@@ -3584,7 +3584,7 @@
  "core.tools.for_needs": "--for: precisa de uma mensagem do titular ao hub de no máximo um dia (mN do rótulo {label})",
  "core.tools.for_no_answer": "o titular não respondeu a este cartão",
  "core.tools.for_no_message": "mensagem não encontrada",
- "core.tools.for_not_named": "--for {ref}: as palavras do titular não citam {tool}. Uma ferramenta arriscada é decisão do titular pelo nome, na mensagem dele ou na pergunta do cartão que respondeu: conceda sem --for, e o núcleo envia ao titular o cartão com o que ela pode fazer",
+ "core.tools.for_not_named": "--for {ref}: as palavras do titular não citam {tool}. Uma ferramenta arriscada é decisão do titular pelo nome, na mensagem dele, na pergunta do cartão que respondeu ou na descrição da opção que escolheu nele: conceda sem --for, e o núcleo envia ao titular o cartão com o que ela pode fazer",
  "core.tools.for_not_owner": "estas não são palavras do titular",
  "core.tools.for_old": "de {hours} h atrás",
  "core.tools.for_own": "; para o seu próprio executor — também a mensagem do titular para você",

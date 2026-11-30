@@ -3581,7 +3581,7 @@
  "core.tools.for_needs": "--for: braucht eine Nachricht des Inhabers an den Hub, höchstens einen Tag alt (mN des Labels {label})",
  "core.tools.for_no_answer": "keine Antwort des Inhabers auf diese Karte",
  "core.tools.for_no_message": "keine solche Nachricht",
- "core.tools.for_not_named": "--for {ref}: Die Worte des Inhabers nennen {tool} nicht – über ein riskantes Tool entscheidet der Inhaber namentlich, in seiner Nachricht oder in der Frage der beantworteten Karte: Gib es ohne --for frei, dann schickt der Kern ihm die Karte mit dem, was es kann",
+ "core.tools.for_not_named": "--for {ref}: Die Worte des Inhabers nennen {tool} nicht – über ein riskantes Tool entscheidet der Inhaber namentlich, in seiner Nachricht, in der Frage der beantworteten Karte oder in der Beschreibung der Option, die er dort gewählt hat: Gib es ohne --for frei, dann schickt der Kern ihm die Karte mit dem, was es kann",
  "core.tools.for_not_owner": "das sind nicht die Worte des Inhabers",
  "core.tools.for_old": "{hours} h alt",
  "core.tools.for_own": "; für den eigenen Executor auch die Nachricht des Inhabers an dich",

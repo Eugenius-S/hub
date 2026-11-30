@@ -3603,7 +3603,7 @@
  "core.tools.for_needs": "--for: hace falta un mensaje del titular al hub de menos de un día (mN de la etiqueta {label})",
  "core.tools.for_no_answer": "esta tarjeta no tiene respuesta del titular",
  "core.tools.for_no_message": "no existe ese mensaje",
- "core.tools.for_not_named": "--for {ref}: las palabras del titular no nombran {tool}. Una herramienta de riesgo la decide el titular por su nombre, en su mensaje o en la pregunta de la tarjeta que respondió: concédela sin --for y el núcleo le enviará la tarjeta con lo que puede hacer",
+ "core.tools.for_not_named": "--for {ref}: las palabras del titular no nombran {tool}. Una herramienta de riesgo la decide el titular por su nombre, en su mensaje, en la pregunta de la tarjeta que respondió o en la descripción de la opción que eligió en ella: concédela sin --for y el núcleo le enviará la tarjeta con lo que puede hacer",
  "core.tools.for_not_owner": "no son palabras del titular",
  "core.tools.for_old": "tiene {hours} h",
  "core.tools.for_own": "; para tu propio ejecutor, también su mensaje a ti",

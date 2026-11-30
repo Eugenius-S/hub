@@ -3581,7 +3581,7 @@
  "core.tools.for_needs": "--for: sahibin hub'a en fazla bir günlük mesajı gerekli ({label} etiketinin mN'i)",
  "core.tools.for_no_answer": "sahibin bu karta yanıtı yok",
  "core.tools.for_no_message": "böyle bir mesaj yok",
- "core.tools.for_not_named": "--for {ref}: sahibin sözlerinde {tool} adı geçmiyor — riskli bir araca sahip adıyla karar verir; bu ad ya mesajında ya da yanıtladığı kartın sorusunda geçer: aracı --for olmadan ver, çekirdek sahibe aracın neler yapabildiğini anlatan kartı gönderir",
+ "core.tools.for_not_named": "--for {ref}: sahibin sözlerinde {tool} adı geçmiyor — riskli bir araca sahip adıyla karar verir; bu ad mesajında, yanıtladığı kartın sorusunda ya da orada seçtiği seçeneğin açıklamasında geçer: aracı --for olmadan ver, çekirdek sahibe aracın neler yapabildiğini anlatan kartı gönderir",
  "core.tools.for_not_owner": "bunlar sahibin sözleri değil",
  "core.tools.for_old": "{hours} sa önce",
  "core.tools.for_own": "; kendi yürütücünüz için — sahibin size mesajı da olur",

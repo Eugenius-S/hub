@@ -2892,7 +2892,7 @@
  "core.tools.for_needs": "--for: needs the owner's message to the hub no older than a day (mN of the label {label})",
  "core.tools.for_no_answer": "no answer of the owner to this card",
  "core.tools.for_no_message": "no such message",
- "core.tools.for_not_named": "--for {ref}: the owner's words do not name {tool} — a risky tool is the owner's decision by its name, in their message or in the question of the card they answered: grant it without --for, the core sends them the card with what it can do",
+ "core.tools.for_not_named": "--for {ref}: the owner's words do not name {tool} — a risky tool is the owner's decision by its name, in their message, in the question of the card they answered or in the description of the option they chose there: grant it without --for, the core sends them the card with what it can do",
  "core.tools.for_not_owner": "these are not the owner's words",
  "core.tools.for_old": "{hours} h old",
  "core.tools.for_own": "; for your own executor — their message to you too",

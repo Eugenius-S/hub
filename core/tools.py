@@ -359,8 +359,8 @@ def name_forms(name, bare=True):
 
 FOR_NOT_NAMED = T("core.tools.for_not_named",
                   "--for {ref}: the owner's words do not name {tool} — a risky tool is the owner's decision by its "
-                  "name, in their message or in the question of the card they answered: grant it without --for, the "
-                  "core sends them the card with what it can do")
+                  "name, in their message, in the question of the card they answered or in the description of the "
+                  "option they chose there: grant it without --for, the core sends them the card with what it can do")
 FOR_DENIED = T("core.tools.for_denied", "--for {ref}: this is \"Deny\" or the owner closing the card — not their \"yes\"")
 FOR_NEEDS = T("core.tools.for_needs",
               "--for: needs the owner's message to the hub no older than a day (mN of the label {label})")

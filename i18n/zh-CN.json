@@ -3553,7 +3553,7 @@
  "core.tools.for_needs": "--for：需要所有者一天内发给 Hub 的消息（标签 {label} 中的 mN）",
  "core.tools.for_no_answer": "所有者没有回答这张卡片",
  "core.tools.for_no_message": "没有这条消息",
- "core.tools.for_not_named": "--for {ref}：所有者的原话中没有提到 {tool}。高风险工具须由所有者点名决定，可以写在消息里，也可以是所回答卡片中的问题。请去掉 --for 再授予，核心会向所有者发送一张说明该工具能做什么的卡片",
+ "core.tools.for_not_named": "--for {ref}：所有者的原话中没有提到 {tool}。高风险工具须由所有者点名决定，可以写在消息里，也可以是所回答卡片中的问题，或所选选项的说明。请去掉 --for 再授予，核心会向所有者发送一张说明该工具能做什么的卡片",
  "core.tools.for_not_owner": "这不是所有者的话",
  "core.tools.for_old": "已过去 {hours} 小时",
  "core.tools.for_own": "；对于你自己的执行者 — 所有者发给你的消息也可以",
