@@ -309,9 +309,10 @@ def names_any(st, words, names):
     """The owner's message (words of owner_word) has one of these names as a word (lowercase). A separator inside a
     name (-, _, a dot, a space) is any of them, and none between two parts of 3+ characters: a voice message writes
     "gpt image" or "gptimage" for gpt-image (name_pattern). A name with / \\ : or @ (a source, a folder, an
-    <account>:<name> key, an entry of a catalog) is said as written."""
+    <account>:<name> key, an entry of a catalog) is said as written. An answer to a card says what the descriptions of
+    the options he chose say (reducer "chose"), not those of the others."""
     msg = st["messages"].get(words.get("message")) or {}
-    text = str(msg.get("text") or words.get("text") or "").lower()
+    text = "\n".join([str(msg.get("text") or words.get("text") or ""), *(msg.get("chose") or [])]).lower()
     return any(re.search(rf"(?<![\w-]){name_pattern(n)}(?![\w-])", text) for n in names)
 
 

@@ -5,6 +5,13 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-11-30
+- An answer to a card now counts with the description of the option the owner chose. A card "Install both" whose
+  option description named the two plugins got the hub's `hub market install … --for qN` refused with "the owner's words
+  do not name …", and the owner was asked again. Now what the chosen option says under its label names what it names
+  for `hub market install`, `hub module add` and `hub tools grant`; the options he did not choose still name nothing.
+  Nothing to do: it comes with the update — thanks: @Eugenius-S (PR #789)
+
 ## 2026-11-29
 - The app for Intel Macs now carries the same `cryptography` library as the other platforms (50.0.2 with OpenSSL
   4.0.3) instead of 48.0.1, which has known advisories (in parts the hub does not call: PKCS#7 decryption and X.509

@@ -5599,6 +5599,9 @@ def _answer_ask(st, ev, data, sess):
                 on_behalf="owner",   # the core's note in his name, not his words: views.core_row reads the mark
                 # his choices themselves: a deputy's area set on this answer quotes them (core/deputies.py)
                 **({"answers": dict(answers)} if data.get("behavior") == "allow" and answers else {}),
+                # what the options he chose say under their labels: his word names what they name (tools.names_any)
+                **({"chose": notes} if data.get("behavior") == "allow" and (notes := owner.chosen_notes(ask, answers))
+                   else {}),
                 **({"card_declined": True} if data.get("behavior") != "allow" else {}),
                 **({"for_delegation": ask["delegation"]} if ask.get("delegation") else {}))
     return True

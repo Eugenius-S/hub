@@ -48,6 +48,21 @@ def answer_words(value):
     return value
 
 
+def chosen_notes(ask, answers):
+    """The descriptions of the options the owner chose on a card: his answer is an option's label (several joined by
+    ", " on a multi-select card, as the page and Telegram send them), and the card shows what the option does under it,
+    so that is part of his choice (an "Install both" whose description named the two plugins was refused for not naming
+    them). Options he did not choose say nothing; his own text is in the answer itself."""
+    out = []
+    for q in (ask.get("input") or {}).get("questions") or []:
+        said = answer_words(str((answers or {}).get(q.get("question", "")) or ""))
+        for o in q.get("options") or []:
+            label, about = (str(o.get(k) or "") for k in ("label", "description")) if isinstance(o, dict) else ("", "")
+            if about and label and (said == label or q.get("multiSelect") and f", {label}, " in f", {said}, "):
+                out.append(about)
+    return out
+
+
 def asks_more(answers):
     """The owner's answers to a card ask for more context (in any language of the catalogs, or the earlier forms), files
     attached on the page or not."""

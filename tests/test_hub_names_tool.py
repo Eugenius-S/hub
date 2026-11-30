@@ -131,6 +131,48 @@ class HubNamesTheTool(unittest.TestCase):
         self.assertFalse(named("tiles geo", {"tiles@geo"}))
         self.assertTrue(named("alice/notes", {"alice/notes"}))
 
+    def options_card(self, options, picked, rid, multi=False):
+        """A card whose options carry descriptions (label, description); the owner picks one label, or several joined
+        by ", " as the page and Telegram send a multi-select answer."""
+        question = "Shall I go on?"
+        self.ev("turn.started", "maps", marker=None, prompt_head="x")
+        self.ev("permission.requested", "maps", request_id=rid, tool="AskUserQuestion", interactive=True,
+                input={"questions": [{"question": question, "header": "Next", "multiSelect": multi,
+                                      "options": [{"label": lb, "description": d} for lb, d in options]}]})
+        self.ev("turn.result", "maps", text="asked")
+        self.ev("turn.stopped", "maps")
+        q = self.st["sessions"]["maps"]["asks"][-1]["id"]
+        self.assertIsNone(self.ev("permission.answered", "maps", request_id=rid, behavior="allow",
+                                  answers={question: picked}, **OWNER))
+        return q
+
+    def test_the_description_of_the_option_he_chose_is_his_word(self):
+        # a card's option says what it does under its label: "Do both" whose description names the plugin and the
+        # tool was refused for not naming them — the owner saw both names on the button he pressed
+        q = self.options_card([("Do both (Recommended)", "connect atlas and alice/hub-plugin-notes now"),
+                               ("Not now", "nothing changes")], "Do both (Recommended)", "r1")
+        self.assertIsNone(self.grant("atlas", q))
+        self.assertIn("atlas", self.tools_of())
+        words = tools.owner_word(self.st, {"for": q, **by("hub")}, self.ts, cards=True)
+        # what hub market install checks: a source by its owner/repo only (owner_gate, bare=False)
+        self.assertTrue(tools.names_any(self.st, words, tools.name_forms("alice/hub-plugin-notes", bare=False)))
+
+    def test_the_description_of_an_option_he_did_not_choose_is_not(self):
+        q = self.options_card([("Only the notes", "connect alice/hub-plugin-notes only"),
+                               ("Both", "connect atlas and alice/hub-plugin-notes")], "Only the notes", "r1")
+        why = self.grant("atlas", q)
+        self.assertNotIn("atlas", self.tools_of())
+        self.assertIn("do not name atlas", why or "")
+
+    def test_every_option_of_a_multi_select_answer_counts(self):
+        q = self.options_card([("Maps, the report", "connect atlas"), ("Tiles", "add the tiles plugin"),
+                               ("Pics", "add pic-maker")], "Maps, the report, Tiles", "r1", multi=True)
+        self.assertIsNone(self.grant("atlas", q))
+        self.assertIsNone(self.grant("tiles@geo", q))
+        why = self.grant("pic-maker", q)
+        self.assertIn("do not name pic-maker", why or "")
+        self.assertEqual(self.tools_of(), ["atlas", "tiles@geo"])
+
     @staticmethod
     def named(text, names):
         return tools.names_any({"messages": {}}, {"text": text}, names)
