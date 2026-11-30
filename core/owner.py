@@ -48,42 +48,35 @@ def answer_words(value):
     return value
 
 
-# the page sends a picked option with a comment as "<label> — <comment>" (cards.js __comment)
-COMMENT_SEP = " — "
+def picks(raw):
+    """The options the owner pressed on a card, as its client sends them with the answer: {question: [option index]}
+    (the page from its marks, Telegram from its buttons). Indexes, not labels: two options may carry one label (a Codex
+    card brings whatever labels it has). Anything else in it is dropped; no picks — {}."""
+    if not isinstance(raw, dict):
+        return {}
+    out = {}
+    for q, idx in raw.items():
+        if isinstance(q, str) and isinstance(idx, list):
+            got = list(dict.fromkeys(i for i in idx if isinstance(i, int) and not isinstance(i, bool) and i >= 0))
+            if got:
+                out[q] = got
+    return out
 
 
-def chosen_labels(said, labels, multi=False):
-    """The labels the owner chose by his answer to one question, or [] when that is not sure. The answer is a label, or on a
-    multi-select card several joined by ", " (the page and Telegram), and the page may add " — <comment>" after them. A
-    label may hold ", " or " — " itself: every way to read the answer is tried, and only one reading counts — "Maps, the
-    report" on a card with "Maps", "the report" and "Maps, the report" names none of them."""
-    labels = [lb for lb in dict.fromkeys(labels) if lb]
-
-    def splits(text, left):   # every way the text is distinct labels joined by ", "
-        for lb in left:
-            if text == lb:
-                yield (lb,)
-            elif multi and text.startswith(lb + ", "):
-                yield from ((lb, *rest) for rest in splits(text[len(lb) + 2:], [x for x in left if x != lb]))
-
-    heads = [said] + [said[:i] for i in range(len(said)) if said.startswith(COMMENT_SEP, i)]
-    reads = {frozenset(r) for head in heads for r in splits(head, labels)}
-    return [lb for lb in labels if lb in next(iter(reads))] if len(reads) == 1 else []
-
-
-def chosen_notes(ask, answers, unseen=()):
-    """The descriptions of the options the owner chose on a card (chosen_labels): the card shows what an option does under its
+def chosen_notes(ask, picked):
+    """The descriptions of the options the owner pressed on a card (picks): the card shows what an option does under its
     label, so that is part of his choice (an "Install both" whose description named the two plugins was refused for not
-    naming them). Options he did not choose say nothing, and nor do the options of a question in unseen — the card he
-    answered did not show their descriptions (Telegram could not add them); his own text is in the answer itself."""
-    out = []
+    naming them). Only what his client says he pressed counts: the answer's text is not read back into picks — his own
+    words that start with a label, a comment, an answer in words in Telegram or from the CLI press nothing, and a client
+    leaves out a question whose descriptions it did not show."""
+    picked, out = picks(picked), []
     for q in (ask.get("input") or {}).get("questions") or []:
-        if q.get("question", "") in (unseen or ()):
-            continue
-        opts = [o for o in q.get("options") or [] if isinstance(o, dict)]
-        said = answer_words(str((answers or {}).get(q.get("question", "")) or ""))
-        picked = chosen_labels(said, [str(o.get("label") or "") for o in opts], bool(q.get("multiSelect")))
-        out += [str(o["description"]) for o in opts if o.get("description") and str(o.get("label") or "") in picked]
+        opts = q.get("options") or []
+        idx = picked.get(q.get("question", "")) or []
+        if not q.get("multiSelect"):
+            idx = idx[:1] if len(idx) == 1 else []   # one pick or none: two on a single choice is no pick he made
+        out += [str(opts[i]["description"]) for i in idx
+                if i < len(opts) and isinstance(opts[i], dict) and opts[i].get("description")]
     return out
 
 

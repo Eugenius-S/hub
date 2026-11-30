@@ -1933,9 +1933,45 @@ class TelegramTest(unittest.TestCase):
         self.assertEqual(closed["reply_markup"], {"inline_keyboard": []})
         self.assertIn("✅ Answer: B", closed["text"])
 
-    def test_an_answer_on_a_card_that_lost_its_option_descriptions_says_so(self):
+    def press(self, uid, data):
+        self.fake.updates = [{"update_id": uid, "callback_query": {"id": f"c{uid}", "from": {"id": OWNER}, "data": data}}]
+        self.bot.poll(timeout=0)
+
+    def card_rows(self):
+        return [m for m in self.fake.sent() if m.get("reply_markup")][-1]["reply_markup"]["inline_keyboard"]
+
+    def test_an_answer_names_the_options_whose_buttons_he_pressed(self):
+        # the answer says which options he pressed, by index (picked): their descriptions are his word (owner.chosen_notes)
+        card = {"questions": [{"question": "Install?", "options": [{"label": "Both", "description": "atlas and tiles"},
+                                                                  {"label": "None", "description": "nothing"}]}]}
+        self.j.append("permission.requested", "hub", {"request_id": "r1", "tool": "AskUserQuestion", "input": card})
+        self.bot.tick()
+        self.press(20, self.card_rows()[1][0]["callback_data"])
+        got = self.spooled()[0]["data"]
+        self.assertEqual((got["answers"], got["picked"]), ({"Install?": "None"}, {"Install?": [1]}))
+        # two buttons with one label look the same: a press on either picks neither
+        self.j.append("permission.requested", "hub", {"request_id": "r2", "tool": "AskUserQuestion", "input": {
+            "questions": [{"question": "Go?", "options": [{"label": "Yes", "description": "nothing changes"},
+                                                          {"label": "Yes", "description": "connect atlas"}]}]}})
+        self.bot.tick()
+        self.press(21, self.card_rows()[1][0]["callback_data"])
+        got = self.spooled()[0]["data"]
+        self.assertEqual(got["answers"], {"Go?": "Yes"})
+        self.assertNotIn("picked", got)
+        # an answer in words — a reply to the card, "Both — wait, only atlas" — presses nothing, though it starts with a label
+        self.j.append("permission.requested", "hub", {"request_id": "r3", "tool": "AskUserQuestion", "input": card})
+        self.bot.tick()
+        mid = next(int(k) for k, r in self.bot.st["routes"].items() if r.get("ask") and r["ask"] in self.bot.st["asks"]
+                   and self.bot.st["asks"][r["ask"]]["request_id"] == "r3")
+        self.fake.updates = [self.msg("Both — wait, only atlas", 900, reply_to=mid)]
+        self.bot.poll(timeout=0)
+        got = [e for e in self.spooled() if e["type"] == "permission.answered"][0]["data"]
+        self.assertEqual(got["answers"], {"Install?": "Both — wait, only atlas"})
+        self.assertNotIn("picked", got)
+
+    def test_a_question_whose_descriptions_were_not_shown_is_not_picked(self):
         # the descriptions come by an edit of the question: on a long card Telegram refuses it (MESSAGE_TOO_LONG) and
-        # the owner presses a bare label — the answer says he did not see them, so they are not his word (owner.chosen_notes)
+        # the owner presses a bare label — that question is left out of picked, the one he saw stays in it
         card = {"questions": [{"question": "Install?", "options": [{"label": "Both", "description": "atlas and tiles"},
                                                                   {"label": "None", "description": "nothing"}]},
                               {"question": "Which?", "multiSelect": True, "options": [
@@ -1945,29 +1981,14 @@ class TelegramTest(unittest.TestCase):
         self.bot.tick()
         cards = [m for m in self.fake.sent() if m.get("reply_markup")]
         self.assertEqual(len(self.fake.sent("editMessageText")), 1)   # the second question got its descriptions
-        self.fake.updates = [{"update_id": 20, "callback_query": {"id": "c1", "from": {"id": OWNER},
-                              "data": cards[0]["reply_markup"]["inline_keyboard"][0][0]["callback_data"]}},
-                             {"update_id": 21, "callback_query": {"id": "c2", "from": {"id": OWNER},
-                              "data": cards[1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"]}}]
-        self.bot.poll(timeout=0)
+        self.press(20, cards[0]["reply_markup"]["inline_keyboard"][0][0]["callback_data"])
+        self.press(21, cards[1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"])
         done = self.bot.ask_rows(next(iter(self.bot.st["asks"])), 1, next(iter(self.bot.st["asks"].values())))
-        self.fake.updates = [{"update_id": 22, "callback_query": {"id": "c3", "from": {"id": OWNER},
-                              "data": done[-2][0]["callback_data"]}}]
-        self.bot.poll(timeout=0)
-        got = self.spooled()[0]
-        self.assertEqual(got["data"]["answers"], {"Install?": "Both", "Which?": "A"})
-        self.assertEqual(got["data"]["unseen"], ["Install?"])
-        # shown: no mark
-        self.j.append("permission.requested", "hub", {"request_id": "r2", "tool": "AskUserQuestion", "input": {
-            "questions": card["questions"][:1]}})
-        self.bot.tick()
-        rows = [m for m in self.fake.sent() if m.get("reply_markup")][-1]["reply_markup"]["inline_keyboard"]
-        self.fake.updates = [{"update_id": 23, "callback_query": {"id": "c4", "from": {"id": OWNER},
-                              "data": rows[0][0]["callback_data"]}}]
-        self.bot.poll(timeout=0)
-        got = self.spooled()[0]
-        self.assertEqual(got["data"]["answers"], {"Install?": "Both"})
-        self.assertNotIn("unseen", got["data"])
+        self.press(22, done[-2][0]["callback_data"])
+        got = self.spooled()[0]["data"]
+        self.assertEqual(got["answers"], {"Install?": "Both", "Which?": "A"})
+        self.assertEqual(got["picked"], {"Which?": [0]})
+        self.assertNotIn("unseen", got)
 
     def test_the_turn_after_an_answer_in_telegram_comes_back_to_telegram(self):
         # 06.10: the owner answered a session's card with "Need more context" — the session wrote the context as its turn

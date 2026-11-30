@@ -1307,6 +1307,10 @@ class Web:
                 if set(answers) != set(questions) or not all(str(v).strip() for v in answers.values()):
                     return 400, self.t("web.srv.answer_each")
             kind, data = "permission.answered", {"request_id": rid, "behavior": "allow", "answers": answers}
+            # the options the owner pressed in the card, by index (cards.js send): the descriptions of those count
+            # as his word (owner.chosen_notes); his own words in the card press nothing
+            if picked := owner.picks(body.get("picked")):
+                data["picked"] = picked
         else:
             behavior = body.get("behavior")
             if behavior not in ("allow", "deny"):

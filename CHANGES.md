@@ -10,8 +10,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   option description named the two plugins got the hub's `hub market install … --for qN` refused with "the owner's words
   do not name …", and the owner was asked again. Now what the chosen option says under its label names what it names
   for `hub market install`, `hub module add` and `hub tools grant`; the options he did not choose still name nothing.
-  A pick with a comment from the page counts too; an answer that reads as two different picks (a label that is a part of
-  another one) and a Telegram card that could not show the descriptions name nothing by them.
+  Only the options his client says he pressed count: the page and Telegram send them with the answer by index, so of
+  two options with one label only the pressed one counts (in Telegram, where such buttons look the same, neither). His
+  own words (typed in the card, a comment in a question he left unpicked, a reply in words in Telegram) press nothing
+  even when they start with a label, nor does a Telegram card that could not show the descriptions, nor an answer from
+  the CLI, an older Telegram process or a plugin.
   Nothing to do: it comes with the update — thanks: @Eugenius-S (PR #789)
 
 ## 2026-11-29

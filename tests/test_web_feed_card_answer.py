@@ -203,6 +203,44 @@ class FeedCardAnswer(PageInChrome):
                         {"eval": self.LINES})
         self.assertTrue(got[-1]["eval"][-1].startswith("Chose Yes, No; not chosen: Later ("), got)
 
+    def answered(self):
+        return [e["data"] for e in self.sent() if e["type"] == "permission.answered"][-1]
+
+    def test_the_answer_names_the_options_pressed_by_index(self):
+        # the core counts the description of a pressed option as the owner's word (owner.chosen_notes): the page says
+        # which options it pressed by index — of two options with one label, the one he pressed
+        self.ask(("Yes", "Yes", "No"))
+        self.web.decide_wait = 0
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "No"}, {"eval": self.TAP.format(1)},
+                        {"until": "!!document.querySelector('.ask-card .sent-line')", "ms": 5000})
+        self.assertTrue(got[-1]["until"], got)
+        got = self.answered()
+        self.assertEqual((got["answers"], got["picked"]), ({"Which?": "Yes"}, {"Which?": [1]}))
+        # his own words typed in the card press nothing, though they start with a label
+        self.ask(("Yes", "No", "Later"), rid="r2")
+        got = self.page({"wait": "Later"},
+                        {"eval": "(() => { const t = document.querySelector('.ask-card [name=other0]'); t.value = 'Yes — later';"
+                                 " t.dispatchEvent(new Event('input', {bubbles: true})); " + self.SUBMIT},
+                        {"until": "!!document.querySelector('.ask-card .sent-line')", "ms": 5000})
+        self.assertTrue(got[-1]["until"], got)
+        got = self.answered()
+        self.assertEqual(got["answers"], {"Which?": "Yes — later"})
+        self.assertNotIn("picked", got)
+
+    def test_a_comment_presses_nothing_in_a_question_left_unpicked(self):
+        # a comment from the session's field answers the question left without a pick: "Yes — later" there is no pick
+        self.ask(("Go", "Stop"), more=(("Maps?", ("Yes", "No")),))
+        self.web.decide_wait = 0
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "Maps?"},
+                        {"eval": "(() => { const c = document.querySelector('.ask-card'); c.classList.add('aimed');"
+                                 " c.querySelectorAll('input[name=q0]')[1].click();"
+                                 " return c.__comment('Yes — later'); })()"},
+                        {"until": "!!document.querySelector('.ask-card .sent-line')", "ms": 5000})
+        self.assertTrue(got[-2]["eval"], got)
+        got = self.answered()
+        self.assertEqual(got["answers"], {"Which?": "Stop", "Maps?": "Yes — later"})
+        self.assertEqual(got["picked"], {"Which?": [1]})
+
 
 def load_tests(loader, standard, pattern):
     return unittest.TestSuite(FeedCardAnswer(name) for name in FeedCardAnswer.__dict__ if name.startswith("test_"))
