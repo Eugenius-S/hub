@@ -5431,6 +5431,31 @@ class PageInChrome(test_web.WebTest):
         self.assertTrue(got[-2]["until"], "Retry did not send it")
         self.assertEqual(got[-1]["eval"], [f"🎤 {i18n.t('web.voice.head')}: kept words"])
 
+    def test_a_recording_ended_with_done_whose_tab_reloaded_goes_into_the_field_on_retry(self):
+        # review: a recording ended with "Done" (its words go into the field, nothing is sent) was kept without that, so its
+        # "Retry" after a reload sent the words to the session. It is kept with "Done" now: "Retry" puts them into the field
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        links = "document.querySelectorAll('.composer .error-text .linkbtn').length"
+        stored = ("(() => { const r = indexedDB.open('hub.voice'); r.onsuccess = () => { const q = r.result.transaction('recordings')"
+                  ".objectStore('recordings').count(); q.onsuccess = () => { window.__stored = q.result; r.result.close(); }; }; })(), 1")
+        with mock.patch.dict(os.environ, {"VOICE_CMD": "true"}):
+            got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": f"!!document.querySelector('{self.VP_MIC}')", "ms": 5000},
+                            {"eval": self.VP_FAKES}, {"eval": self.VP_CLICK}, {"until": self.VP_RECORDING, "ms": 3000},
+                            {"until": "!!document.querySelector('.recstrip .rec-done')", "ms": 3000},
+                            {"eval": "document.querySelector('.recstrip .rec-done').click(), 1"}, {"until": "window.__voice === 1", "ms": 5000},
+                            {"until": f"(window.__stored === 1) || ({stored}, false)", "ms": 8000},
+                            {"eval": "location.reload(), 1"}, {"sleep": 1000},
+                            {"until": "!!document.querySelector('#msg')", "ms": 8000}, {"until": f"{links} === 2", "ms": 15000},
+                            {"eval": self.VP_FAKES},
+                            {"eval": "document.querySelector('.composer .error-text .linkbtn').click(), 1"},
+                            {"until": "window.__voice === 1", "ms": 5000}, {"eval": "window.__go({text: 'kept words'}), 1"},
+                            {"until": f"{self.VP_FIELD}.includes('kept words')", "ms": 5000}, {"sleep": 500},
+                            {"eval": "window.__posts.length"})
+        self.assertTrue(got[-8]["until"], "no Retry/Download for the recording after the reload")
+        self.assertTrue(got[-3]["until"], "Retry did not put the words into the field")
+        self.assertEqual(got[-1]["eval"], 0, "Retry of a recording ended with Done sent it")
+
     def test_a_voice_message_survives_the_tab_being_hidden_and_shown(self):
         # switching to another tab and back mid-recording and mid-recognition does not stop or drop the voice message
         self.ev("session.requested", "a", session_id="s-a", cwd="/w")

@@ -226,7 +226,8 @@ export const failedRecording = (key) => (failed[key] && S.errors[key] === failed
 
 // The recording itself is kept in the browser (IndexedDB) from "send" until its words are in the field or on their way
 // to the core: a tab that reloads or is unloaded meanwhile (a new page version, the browser freeing a background tab)
-// offers it again on its next load, with "Retry" and "Download". Another live tab's recording is left alone (its lock,
+// offers it again on its next load, with "Retry" and "Download"; one ended with "Done" (insert) still puts its words into
+// the field, not into a send. Another live tab's recording is left alone (its lock,
 // drafts.js orphan); after a day it is dropped. No IndexedDB (a private window may refuse it) — as before, in memory only
 const DB = "hub.voice", STORE = "recordings", KEEP_FOR = 864e5;
 let db = null;
@@ -255,7 +256,7 @@ function keepRecording(rec) {
   if (!rec.id) rec.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
   if (freed.has(rec.id)) return;
   freed.set(rec.id, holdLock(`hub.voice.${rec.id}`));
-  store("readwrite", (s) => s.put({ blob: rec.blob, mime: rec.mime, session: rec.session, took: rec.took || 0, at: Date.now() }, rec.id));
+  store("readwrite", (s) => s.put({ blob: rec.blob, mime: rec.mime, session: rec.session, insert: !!rec.insert, took: rec.took || 0, at: Date.now() }, rec.id));
 }
 function letGo(rec) {
   if (!rec.id) return;
@@ -271,7 +272,7 @@ async function recoverRecordings() {
   for (const [id, v] of all) {
     if (!v?.blob || typeof v.session !== "string" || !(Date.now() - v.at < KEEP_FOR)) { store("readwrite", (s) => s.delete(id)); continue; }
     if (freed.has(id) || !(await orphan(`hub.voice.${id}`, v.at, 0))) continue;
-    const rec = { id, blob: v.blob, mime: v.mime || v.blob.type || "audio/webm", session: v.session, took: v.took || 0, data: await asData(v.blob) };
+    const rec = { id, blob: v.blob, mime: v.mime || v.blob.type || "audio/webm", session: v.session, insert: !!v.insert, took: v.took || 0, data: await asData(v.blob) };
     if (failed[rec.session]) letGo(failed[rec.session]);   // one kept per field, as on screen: the later one
     freed.set(id, holdLock(`hub.voice.${id}`));
     const why = t("web.voice.kept");
