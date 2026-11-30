@@ -1933,6 +1933,42 @@ class TelegramTest(unittest.TestCase):
         self.assertEqual(closed["reply_markup"], {"inline_keyboard": []})
         self.assertIn("✅ Answer: B", closed["text"])
 
+    def test_an_answer_on_a_card_that_lost_its_option_descriptions_says_so(self):
+        # the descriptions come by an edit of the question: on a long card Telegram refuses it (MESSAGE_TOO_LONG) and
+        # the owner presses a bare label — the answer says he did not see them, so they are not his word (owner.chosen_notes)
+        card = {"questions": [{"question": "Install?", "options": [{"label": "Both", "description": "atlas and tiles"},
+                                                                  {"label": "None", "description": "nothing"}]},
+                              {"question": "Which?", "multiSelect": True, "options": [
+                                  {"label": "A", "description": "pic-maker"}, {"label": "B"}]}]}
+        self.fake.fail["editMessageText"] = [(400, "Bad Request: MESSAGE_TOO_LONG")]
+        self.j.append("permission.requested", "hub", {"request_id": "r1", "tool": "AskUserQuestion", "input": card})
+        self.bot.tick()
+        cards = [m for m in self.fake.sent() if m.get("reply_markup")]
+        self.assertEqual(len(self.fake.sent("editMessageText")), 1)   # the second question got its descriptions
+        self.fake.updates = [{"update_id": 20, "callback_query": {"id": "c1", "from": {"id": OWNER},
+                              "data": cards[0]["reply_markup"]["inline_keyboard"][0][0]["callback_data"]}},
+                             {"update_id": 21, "callback_query": {"id": "c2", "from": {"id": OWNER},
+                              "data": cards[1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"]}}]
+        self.bot.poll(timeout=0)
+        done = self.bot.ask_rows(next(iter(self.bot.st["asks"])), 1, next(iter(self.bot.st["asks"].values())))
+        self.fake.updates = [{"update_id": 22, "callback_query": {"id": "c3", "from": {"id": OWNER},
+                              "data": done[-2][0]["callback_data"]}}]
+        self.bot.poll(timeout=0)
+        got = self.spooled()[0]
+        self.assertEqual(got["data"]["answers"], {"Install?": "Both", "Which?": "A"})
+        self.assertEqual(got["data"]["unseen"], ["Install?"])
+        # shown: no mark
+        self.j.append("permission.requested", "hub", {"request_id": "r2", "tool": "AskUserQuestion", "input": {
+            "questions": card["questions"][:1]}})
+        self.bot.tick()
+        rows = [m for m in self.fake.sent() if m.get("reply_markup")][-1]["reply_markup"]["inline_keyboard"]
+        self.fake.updates = [{"update_id": 23, "callback_query": {"id": "c4", "from": {"id": OWNER},
+                              "data": rows[0][0]["callback_data"]}}]
+        self.bot.poll(timeout=0)
+        got = self.spooled()[0]
+        self.assertEqual(got["data"]["answers"], {"Install?": "Both"})
+        self.assertNotIn("unseen", got["data"])
+
     def test_the_turn_after_an_answer_in_telegram_comes_back_to_telegram(self):
         # 06.10: the owner answered a session's card with "Need more context" — the session wrote the context as its turn
         # result and a new card "context is in the message below", but there was nothing below: a turn result after a

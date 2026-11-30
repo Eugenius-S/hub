@@ -10,6 +10,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   option description named the two plugins got the hub's `hub market install … --for qN` refused with "the owner's words
   do not name …", and the owner was asked again. Now what the chosen option says under its label names what it names
   for `hub market install`, `hub module add` and `hub tools grant`; the options he did not choose still name nothing.
+  A pick with a comment from the page counts too; an answer that reads as two different picks (a label that is a part of
+  another one) and a Telegram card that could not show the descriptions name nothing by them.
   Nothing to do: it comes with the update — thanks: @Eugenius-S (PR #789)
 
 ## 2026-11-29

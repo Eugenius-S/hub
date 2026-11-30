@@ -2187,7 +2187,8 @@ class Bot:
                 ask["answers"].setdefault(q, "— (the owner answered in words in another question of this form)")
         if len(ask["answers"]) == len(ask["questions"]):
             self.put("permission.answered", ask["session"], {"request_id": ask["request_id"], "behavior": "allow",
-                                                             "answers": ask["answers"]})
+                                                             "answers": ask["answers"],
+                                                             **({"unseen": ask["unseen"]} if ask.get("unseen") else {})})
             ask["done"] = True
         return True
 
@@ -2975,6 +2976,8 @@ class Bot:
                         if e.transient:
                             raise   # the event will repeat as a whole; once() will not send the cards that have gone again
                         sys.stderr.write(f"telegram: the option descriptions of the question {name} were not shown: {e}\n")
+                        # a press on its bare labels names nothing he did not see (owner.chosen_notes)
+                        ask.setdefault("unseen", []).append(q.get("question", ""))
             ask["msg"] = ask["msgs"][0] if ask["msgs"] else None
             return
         preview = json.dumps(inp, ensure_ascii=False)

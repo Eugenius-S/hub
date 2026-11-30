@@ -131,9 +131,9 @@ class HubNamesTheTool(unittest.TestCase):
         self.assertFalse(named("tiles geo", {"tiles@geo"}))
         self.assertTrue(named("alice/notes", {"alice/notes"}))
 
-    def options_card(self, options, picked, rid, multi=False):
+    def options_card(self, options, picked, rid, multi=False, **answered):
         """A card whose options carry descriptions (label, description); the owner picks one label, or several joined
-        by ", " as the page and Telegram send a multi-select answer."""
+        by ", " as the page and Telegram send a multi-select answer. answered — more of the answer's data (unseen)."""
         question = "Shall I go on?"
         self.ev("turn.started", "maps", marker=None, prompt_head="x")
         self.ev("permission.requested", "maps", request_id=rid, tool="AskUserQuestion", interactive=True,
@@ -143,7 +143,7 @@ class HubNamesTheTool(unittest.TestCase):
         self.ev("turn.stopped", "maps")
         q = self.st["sessions"]["maps"]["asks"][-1]["id"]
         self.assertIsNone(self.ev("permission.answered", "maps", request_id=rid, behavior="allow",
-                                  answers={question: picked}, **OWNER))
+                                  answers={question: picked}, **OWNER, **answered))
         return q
 
     def test_the_description_of_the_option_he_chose_is_his_word(self):
@@ -172,6 +172,49 @@ class HubNamesTheTool(unittest.TestCase):
         why = self.grant("pic-maker", q)
         self.assertIn("do not name pic-maker", why or "")
         self.assertEqual(self.tools_of(), ["atlas", "tiles@geo"])
+
+    def test_a_label_that_is_a_part_of_the_chosen_one_is_not_chosen(self):
+        # a multi-select answer is the labels joined by ", ": "the report" is a part of "Maps, the report", and only the
+        # longer one was picked — its description counts, the shorter one's does not
+        q = self.options_card([("Maps, the report", "connect atlas"), ("the report", "add pic-maker"),
+                               ("Tiles", "add the tiles plugin")], "Maps, the report, Tiles", "r1", multi=True)
+        self.assertIsNone(self.grant("atlas", q))
+        self.assertIsNone(self.grant("tiles@geo", q))
+        self.assertIn("do not name pic-maker", self.grant("pic-maker", q) or "")
+
+    def test_an_answer_that_splits_into_labels_two_ways_names_nothing(self):
+        # "Maps, the report" is the one option or the two others: which he picked is unknown, no description counts
+        q = self.options_card([("Maps", "connect atlas"), ("the report", "add pic-maker"),
+                               ("Maps, the report", "add the tiles plugin")], "Maps, the report", "r1", multi=True)
+        for tool in ("atlas", "pic-maker", "tiles@geo"):
+            self.assertIn(f"do not name {tool}", self.grant(tool, q) or "")
+        self.assertEqual(self.tools_of(), [])
+
+    def test_a_chosen_option_with_a_comment_counts(self):
+        # the page sends "<label> — <comment>" when the owner picks an option and writes a comment to it
+        q = self.options_card([("Do both (Recommended)", "connect atlas"), ("Not now", "add pic-maker")],
+                              "Do both (Recommended) — and log it — today", "r1")
+        self.assertIsNone(self.grant("atlas", q))
+        self.assertIn("do not name pic-maker", self.grant("pic-maker", q) or "")
+        q = self.options_card([("Maps, the report", "connect atlas"), ("the report", "add pic-maker"),
+                               ("Tiles", "add the tiles plugin")], "Maps, the report, Tiles — go", "r2", multi=True)
+        self.assertIsNone(self.grant("tiles@geo", q))
+        self.assertIn("do not name pic-maker", self.grant("pic-maker", q) or "")
+
+    def test_a_label_with_a_dash_is_read_whole_or_not_at_all(self):
+        q = self.options_card([("Both — now", "connect atlas"), ("Later", "add pic-maker")], "Both — now", "r1")
+        self.assertIsNone(self.grant("atlas", q))
+        # "A — B" is the option "A — B" or "A" with the comment "B": which one is unknown
+        q = self.options_card([("Both", "add pic-maker"), ("Both — now", "add the tiles plugin")], "Both — now", "r2")
+        self.assertIn("do not name pic-maker", self.grant("pic-maker", q) or "")
+        self.assertIn("do not name tiles@geo", self.grant("tiles@geo", q) or "")
+
+    def test_descriptions_the_card_did_not_show_name_nothing(self):
+        # Telegram could not put the descriptions on a long card (MESSAGE_TOO_LONG): he pressed a bare label
+        q = self.options_card([("Do both (Recommended)", "connect atlas"), ("Not now", "nothing changes")],
+                              "Do both (Recommended)", "r1", unseen=["Shall I go on?"])
+        self.assertIn("do not name atlas", self.grant("atlas", q) or "")
+        self.assertNotIn("atlas", self.tools_of())
 
     @staticmethod
     def named(text, names):
