@@ -1969,6 +1969,29 @@ class TelegramTest(unittest.TestCase):
         self.assertEqual(got["answers"], {"Install?": "Both — wait, only atlas"})
         self.assertNotIn("picked", got)
 
+    def test_two_labels_a_button_cuts_to_one_text_pick_neither(self):
+        # a button shows the first 60 characters of a label: two labels equal that far look like one button, so a
+        # press on either picks neither, on a single and on a multi-select question alike
+        head = "Install the plugins the session found for the reports and maps "[:60]
+        assert len(head) == 60
+        for qi, multi in ((0, False), (1, True)):
+            rid = f"r{qi}"
+            self.j.append("permission.requested", "hub", {"request_id": rid, "tool": "AskUserQuestion", "input": {
+                "questions": [{"question": "Go?", "multiSelect": multi, "options": [
+                    {"label": head + "A", "description": "nothing changes"},
+                    {"label": head + "B", "description": "connect atlas"}]}]}})
+            self.bot.tick()
+            rows = self.card_rows()
+            self.assertEqual(rows[0][0]["text"].lstrip("☐ "), rows[1][0]["text"].lstrip("☐ "))
+            self.press(30 + 2 * qi, rows[1][0]["callback_data"])
+            if multi:
+                ask = next(a for a in self.bot.st["asks"].values() if a["request_id"] == rid)
+                done = self.bot.ask_rows(next(k for k, a in self.bot.st["asks"].items() if a is ask), 0, ask)
+                self.press(31 + 2 * qi, done[-2][0]["callback_data"])
+            got = [e for e in self.spooled() if e["type"] == "permission.answered"][0]["data"]
+            self.assertEqual(got["answers"], {"Go?": head + "B"})
+            self.assertNotIn("picked", got)
+
     def test_a_question_whose_descriptions_were_not_shown_is_not_picked(self):
         # the descriptions come by an edit of the question: on a long card Telegram refuses it (MESSAGE_TOO_LONG) and
         # the owner presses a bare label — that question is left out of picked, the one he saw stays in it

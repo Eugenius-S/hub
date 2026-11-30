@@ -446,9 +446,11 @@ export function askCard(s, req) {
   // lost(why) — the core refused: the words of a comment from the session's field go back there (deliver)
   // marks — the labels picked per question (null — own words); none for "more context"
   // the options pressed per question: labels for the feed (marks), indexes for the core (picked — their descriptions
-  // count as the owner's word, owner.chosen_notes); a question answered in own words presses nothing
+  // count as the owner's word, owner.chosen_notes); a question answered in own words presses nothing, and neither does
+  // an option whose description the card cut off (under a preview it shows its first lines only): he did not read it all
+  const cut = (x) => { const sm = x.closest("label")?.querySelector("small"); return !!sm && sm.scrollHeight > sm.clientHeight + 1; };
   const checked = (i) => [...f.querySelectorAll(`input[name="q${i}"]:checked`)];
-  const pickedOf = (marks) => Object.fromEntries(qs.map((q, i) => [q.question, marks?.[q.question] ? checked(i).map((x) => +x.dataset.i) : []])
+  const pickedOf = (marks) => Object.fromEntries(qs.map((q, i) => [q.question, marks?.[q.question] ? checked(i).filter((x) => !cut(x)).map((x) => +x.dataset.i) : []])
     .filter(([, idx]) => idx.length));
   const send = (answers, lost = null, marks = null) => {
     if (f.dataset.sending || f.dataset.frozen) return;   // an answer already on its way keeps its own lost (and its picks)

@@ -14,8 +14,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   two options with one label only the pressed one counts (in Telegram, where such buttons look the same, neither). His
   own words (typed in the card, a comment in a question he left unpicked, a reply in words in Telegram) press nothing
   even when they start with a label, nor does a Telegram card that could not show the descriptions, nor an answer from
-  the CLI, an older Telegram process or a plugin.
-  Nothing to do: it comes with the update — thanks: @Eugenius-S (PR #789)
+  the CLI, an older Telegram process or a plugin. Nor does an option the owner could not read in full: on the page, a
+  description cut off under an option with a preview; in Telegram, two options whose buttons show the same text (a label
+  is cut to 60 characters there). Needs `hub restart`; reload the page (⌘R / Ctrl+R) after the update — thanks:
+  @Eugenius-S (PR #789)
 
 ## 2026-11-29
 - The app for Intel Macs now carries the same `cryptography` library as the other platforms (50.0.2 with OpenSSL

@@ -346,6 +346,7 @@ def display_name(user):
 
 SAY_GROUP_AGAIN = 600     # s: the bot says telegram.group again while the core's state still differs
 KEEP_ASKS, KEEP_TOOL_KEYS, KEEP_ROUTES = 100, 200, 3000   # how much of the old the bot state file keeps
+BUTTON_LABEL = 60       # characters of an option's label its button shows (the rest is cut)
 KEEP_STOP_KEYS = 50      # buttons of the /stop list: only the last lists can still be pressed
 STOPPABLE = ("starting", "busy", "dialog")   # "working" executors: those /stop offers
 STOP_LIST_TTL = 600      # a /stop list is good for 10 minutes: an old button must not stop the executor's later run
@@ -2019,9 +2020,9 @@ class Bot:
             note = i18n.t("telegram.cb_stale")
         elif payload["do"] == "answer":
             # "i" — the option pressed (a button of an older process has none: it presses nothing for the core); two
-            # buttons with one label look the same, so neither presses its option
-            labels = (self.st["asks"].get(payload["ask"]) or {}).get("labels", {}).get(str(payload["q"]), [])
-            pressed = [payload["i"]] if "i" in payload and labels.count(payload["label"]) == 1 else None
+            # buttons with one text (a label cut to BUTTON_LABEL) look the same, so neither presses its option
+            shown = [lb[:BUTTON_LABEL] for lb in (self.st["asks"].get(payload["ask"]) or {}).get("labels", {}).get(str(payload["q"]), [])]
+            pressed = [payload["i"]] if "i" in payload and shown.count(payload["label"][:BUTTON_LABEL]) == 1 else None
             note = i18n.t("telegram.cb_accepted" if self.answer(payload["ask"], payload["q"], payload["label"], pressed=pressed)
                           else "telegram.cb_answered")
         elif payload["do"] == "pick":   # multiSelect: mark / unmark an option
@@ -2045,8 +2046,10 @@ class Bot:
             if not got:
                 note = i18n.t("telegram.cb_pick_one" if ask and not ask.get("done") else "telegram.cb_answered")
             else:
-                # a button marks by its label: a label two options share marks both, so it presses neither
-                pressed = [i for i, lb in enumerate(labels) if lb in got and labels.count(lb) == 1]
+                # a button marks by its label: a label two options share marks both, and two buttons with one text look
+                # the same, so they press neither
+                shown = [x[:BUTTON_LABEL] for x in labels]
+                pressed = [i for i, lb in enumerate(labels) if lb in got and shown.count(lb[:BUTTON_LABEL]) == 1]
                 note = i18n.t("telegram.cb_accepted" if self.answer(payload["ask"], qi, ", ".join(got), pressed=pressed)
                               else "telegram.cb_answered")
         elif payload["do"] == "perm":
@@ -3042,10 +3045,10 @@ class Bot:
         more = [] if owner.more_forms() & set(labels) else [[{"text": i18n.t("core.owner.more_context"), "callback_data": self.key(
             {"do": "answer", "ask": ask_id, "q": qi, "label": i18n.t("core.owner.more_context")})}]]
         if str(qi) not in ask["multi"]:
-            return [[{"text": lb[:60], "callback_data": self.key({"do": "answer", "ask": ask_id, "q": qi, "label": lb, "i": i})}]
+            return [[{"text": lb[:BUTTON_LABEL], "callback_data": self.key({"do": "answer", "ask": ask_id, "q": qi, "label": lb, "i": i})}]
                     for i, lb in enumerate(labels)] + more
         picked = ask["picked"][str(qi)]
-        rows = [[{"text": f"{'☑' if lb in picked else '☐'} {lb}"[:62],
+        rows = [[{"text": f"{'☑' if lb in picked else '☐'} {lb[:BUTTON_LABEL]}",
                   "callback_data": self.key({"do": "pick", "ask": ask_id, "q": qi, "label": lb})}] for lb in labels]
         return rows + [[{"text": i18n.t("telegram.done_count", count=len(picked)) if picked else i18n.t("telegram.done"),
                          "callback_data": self.key({"do": "picked", "ask": ask_id, "q": qi})}]] + more

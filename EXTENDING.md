@@ -1830,7 +1830,10 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   not sent (before 1.22 such an attachment was silently dropped, and the response was 202). `/api/upload` is an attachment,
   `/api/answer` and `/api/permission` are an answer to a question and a permission (`/api/question/dismiss` closes a question
   without an answer; API 1.28: for all three `client_id` is a string of up to 128 characters, the answer's id on the client's
-  side, and the core puts it into the fact; the receipt is 202 `{ok, seq}`, the number of the accepted fact, and whether it was
+  side, and the core puts it into the fact; `/api/answer` also takes an optional `picked`, `{question: [option index]}`,
+  the options the owner pressed on the card (the page sends its marks, leaving out an option whose description the card cut
+  off): the core keeps the valid indexes in the fact, and the descriptions of those options count as his word for `--for qN`;
+  an answer without it presses nothing; the receipt is 202 `{ok, seq}`, the number of the accepted fact, and whether it was
   applied is in the session's `answered` in the snapshot, `[{request_id, seq, sig, client_id?}]`, the latest closed cards; a
   repeat on an already closed card with the same decision or the same `client_id` is 200 `{ok, already: true, seq}` of that
   fact, with no second fact; with a different decision it is 409 `{error, reason: "answered_other", seq}`; no such card at all
