@@ -5357,6 +5357,98 @@ class PageInChrome(test_web.WebTest):
         return [{"eval": f"delete window.{name}, import('/static/js/{module}').then((m) => {{ window.{name} = {value}; }}), 1"},
                 {"until": f"window.{name} !== undefined", "ms": 3000}, {"eval": f"window.{name}"}]
 
+    # after VP_FAKES: /api/send never answers (its body still goes into window.__posts) — the message is on its way when the tab goes away
+    VP_HANG = ("(() => { const g = window.fetch; window.fetch = (u, o) => String(u).endsWith('/api/send') "
+               "? (window.__posts.push(JSON.parse(o.body)), new Promise(() => {})) : g(u, o); })(), 1")
+    VP_FIELD = "(document.querySelector('#msg')?.value || '')"
+    VP_LINE = "(document.querySelector('.composer .error-text')?.textContent || '')"
+
+    def vp_spoken(self, session="a", hang=True):
+        """Steps: the session's page with the fake microphone, a voice message recorded and stopped; its transcription waits for window.__go."""
+        return [{"go": f"http://127.0.0.1:{self.port}/#/s/{session}"}, {"until": f"!!document.querySelector('{self.VP_MIC}')", "ms": 5000},
+                {"eval": self.VP_FAKES}, *([{"eval": self.VP_HANG}] if hang else []), {"eval": self.VP_CLICK},
+                {"until": self.VP_RECORDING, "ms": 3000}, {"eval": f"document.querySelector('{self.VP_STOP}').click(), 1"},
+                {"until": "window.__voice === 1", "ms": 5000}]
+
+    def test_a_voice_message_cut_off_by_a_reload_while_it_is_sent_comes_back_into_the_field(self):
+        # owner report: a voice message was transcribed (about 1000 characters), the tab reloaded (a new page version or the
+        # browser unloading a background tab) while /api/send was on its way — the words had already left the field and its
+        # stored draft, the core never got them: lost. Now the send is kept until it has an outcome: after the reload the
+        # core is asked about it, and what it never got is back in the field with the same client_id (sent again unchanged,
+        # it cannot become two messages)
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        with mock.patch.dict(os.environ, {"VOICE_CMD": "true"}):
+            got = self.page(*self.vp_spoken(), {"eval": "window.__go({text: 'buy milk on the way home'}), 1"},
+                            {"until": "window.__posts.length === 1", "ms": 5000}, {"eval": "window.__posts[0].client_id"},
+                            {"eval": "location.reload(), 1"}, {"sleep": 1000}, {"until": "!!document.querySelector('#msg')", "ms": 8000},
+                            {"until": f"{self.VP_FIELD}.includes('buy milk on the way home')", "ms": 20000},
+                            {"eval": self.VP_FIELD}, {"eval": self.VP_LINE})
+        cid = got[-7]["eval"]
+        self.assertTrue(got[-3]["until"], f"the words did not come back after the reload: {got[-2:]}")
+        self.assertEqual(got[-2]["eval"].count("buy milk on the way home"), 1, got[-2])
+        self.assertTrue(got[-1]["eval"], "no word under the field about what happened")
+        self.page({"eval": "document.querySelector('form.composer').requestSubmit(), 1"},
+                  {"until": f"{self.VP_FIELD} === ''", "ms": 5000}, {"sleep": 500})
+        (sent,) = [d for d in self.sent() if "buy milk on the way home" in d["text"]]
+        self.assertEqual(sent["client_id"], cid)
+
+    def test_a_tab_does_not_reload_itself_on_a_new_version_while_a_voice_message_is_sent(self):
+        # the same report, its cause: the tab held its reload while the speech was recognized, and reloaded on the next
+        # snapshot once the words were on their way to the core (the field was empty by then) — the reload cut the send off
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        with mock.patch.dict(os.environ, {"VOICE_CMD": "true"}):
+            self.page(*self.vp_spoken(), {"eval": "window.__kept = 1"})
+            with mock.patch.object(self.web, "version", lambda: "new"):
+                self.ev("owner.away", None, hours=1, channel="cli", owner=True)
+                self.page({"until": "document.getElementById('banner').classList.contains('on')", "ms": 8000},
+                          {"eval": "window.__go({text: 'one more thing'}), 1"}, {"until": "window.__posts.length === 1", "ms": 5000})
+                self.ev("owner.back", None, channel="cli", owner=True)
+                got = self.page({"sleep": 2500}, {"eval": "window.__kept"})
+        self.assertEqual(got[-1].get("eval"), 1, "the tab reloaded while the voice message was on its way")
+
+    def test_a_voice_message_whose_tab_reloaded_while_it_was_recognized_is_kept_with_retry(self):
+        # the tab went away while the speech was being recognized: the recording lived only in the page's memory. Now it is
+        # kept in the browser (IndexedDB) until its words are in the field or on their way: after the reload it is offered
+        # under the field with "Retry" and "Download", and "Retry" sends it
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        links = "document.querySelectorAll('.composer .error-text .linkbtn').length"
+        # the reload comes once the recording is written (a busy machine may still be writing it right after "send")
+        stored = ("(() => { const r = indexedDB.open('hub.voice'); r.onsuccess = () => { const q = r.result.transaction('recordings')"
+                  ".objectStore('recordings').count(); q.onsuccess = () => { window.__stored = q.result; r.result.close(); }; }; })(), 1")
+        with mock.patch.dict(os.environ, {"VOICE_CMD": "true"}):
+            got = self.page(*self.vp_spoken(hang=False),
+                            {"until": f"(window.__stored === 1) || ({stored}, false)", "ms": 8000},
+                            {"eval": "location.reload(), 1"}, {"sleep": 1000},
+                            {"until": "!!document.querySelector('#msg')", "ms": 8000}, {"until": f"{links} === 2", "ms": 15000},
+                            {"eval": self.VP_FAKES},
+                            {"eval": "document.querySelector('.composer .error-text .linkbtn').click(), 1"},
+                            {"until": "window.__voice === 1", "ms": 5000}, {"eval": "window.__go({text: 'kept words'}), 1"},
+                            {"until": "window.__posts.length === 1", "ms": 5000}, {"eval": "window.__posts.map((p) => p.text)"})
+        self.assertTrue(got[-7]["until"], "no Retry/Download for the recording after the reload")
+        self.assertTrue(got[-2]["until"], "Retry did not send it")
+        self.assertEqual(got[-1]["eval"], [f"🎤 {i18n.t('web.voice.head')}: kept words"])
+
+    def test_a_voice_message_survives_the_tab_being_hidden_and_shown(self):
+        # switching to another tab and back mid-recording and mid-recognition does not stop or drop the voice message
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        hide = lambda state: {"eval": f"Object.defineProperty(document, 'visibilityState', {{value: '{state}', configurable: true}}), "
+                                      f"Object.defineProperty(document, 'hidden', {{value: {str(state == 'hidden').lower()}, configurable: true}}), "
+                                      f"document.dispatchEvent(new Event('visibilitychange')), "
+                                      f"window.dispatchEvent(new Event({'blur' if state == 'hidden' else 'focus'!r})), 1"}
+        with mock.patch.dict(os.environ, {"VOICE_CMD": "true"}):
+            got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": f"!!document.querySelector('{self.VP_MIC}')", "ms": 5000},
+                            {"eval": self.VP_FAKES}, {"eval": self.VP_CLICK}, {"until": self.VP_RECORDING, "ms": 3000},
+                            hide("hidden"), {"sleep": 500}, hide("visible"), {"eval": self.VP_RECORDING},
+                            {"eval": f"document.querySelector('{self.VP_STOP}').click(), 1"}, {"until": "window.__voice === 1", "ms": 5000},
+                            hide("hidden"), {"sleep": 500}, hide("visible"), {"eval": "window.__go({text: 'still here'}), 1"},
+                            {"until": "window.__posts.length === 1", "ms": 5000})
+        self.assertTrue(got[8]["eval"], "hiding the tab stopped the recording")
+        self.assertTrue(got[-1]["until"], "the voice message was not sent after the tab was hidden and shown")
+
     def test_a_voice_message_goes_with_the_reply_of_the_moment_send_was_pressed(self):
         # owner report: the "Reply" quote of a voice message was read when the transcription came back, not when "send"
         # was pressed — what the owner did meanwhile changed the message already spoken. Now the press addresses it: the

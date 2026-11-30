@@ -5,6 +5,15 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-11-30
+- A voice message is no longer lost when its tab reloads or the browser unloads it in the background. Before, once the
+  words were transcribed they left the field and went to the hub; a reload at that moment (a new page version, a
+  background tab freed by the browser) cut the send off, and the words were gone. Now the tab does not reload itself for
+  a new version while a message is on its way, a send cut off anyway is checked with the hub on the next load, and what
+  the hub never got is back in the field with a line under it (sent again, it cannot arrive twice). A recording whose tab
+  went away while it was being transcribed is kept in the browser for a day and offered under the field with "Retry" and
+  "Download". Takes effect once the page reloads
+
 ## 2026-11-29
 - The app for Intel Macs now carries the same `cryptography` library as the other platforms (50.0.2 with OpenSSL
   4.0.3) instead of 48.0.1, which has known advisories (in parts the hub does not call: PKCS#7 decryption and X.509
