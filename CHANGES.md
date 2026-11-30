@@ -17,7 +17,7 @@ attaches to each session's next message only what it has not seen yet; the page 
   the CLI, an older Telegram process or a plugin. Nor does an option the owner could not read in full: on the page, a
   description cut off under an option with a preview; in Telegram, two options whose buttons show the same text (a label
   is cut to 60 characters there). Needs `hub restart`; reload the page (⌘R / Ctrl+R) after the update — thanks:
-  @Eugenius-S (PR #789)
+  @Eugenius-S (PR #9)
 
 ## 2026-11-29
 - The app for Intel Macs now carries the same `cryptography` library as the other platforms (50.0.2 with OpenSSL
