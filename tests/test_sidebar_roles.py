@@ -146,6 +146,37 @@ class RolesList(PageInChrome):
         self.assertEqual(ev[2], "done")
         self.assertNotIn("asleep", ev[3])
 
+    def test_handed_in_tasks_past_five_fold_behind_one_row(self):
+        # an agent with hundreds of handed-in tasks: the live ones and the freshest five done ones stay, the rest behind
+        # "N more done"; a click shows them all and folds them back; the counter on the agent counts them all
+        self.stand()
+        for i in range(8):
+            n = f"designer-old-{i}"
+            self.ev("session.requested", n, session_id=f"s-{n}", cwd="/w", executor=True, raised_by="designer", about="old")
+            self.ev("session.started", n, session_id=f"s-{n}")
+            self.ev("session.close_requested", n, retire=True)
+            self.ev("session.exited", n, why="sleep")
+        n = "designer-live"
+        self.ev("session.requested", n, session_id=f"s-{n}", cwd="/w", executor=True, raised_by="designer", about="live")
+        self.ev("session.started", n, session_id=f"s-{n}")
+        rows = ("[...document.querySelectorAll('#list li[data-s=\"designer\"] + li.forks li[data-f]')].map((li) => li.dataset.f)")
+        more = "document.querySelector('#list li[data-more=\"designer\"] button')"
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/"},
+                        {"until": "!!document.querySelector('#list li[data-s=\"designer\"] .fork-toggle')"},
+                        {"eval": "document.querySelector('#list li[data-s=\"designer\"] .fork-toggle').click(), 1"},
+                        {"until": f"!!{more}"}, {"eval": rows}, {"eval": f"{more}.textContent.trim()"},
+                        {"eval": "document.querySelector('#list li[data-s=\"designer\"] .fork-toggle .n').textContent"},
+                        {"eval": f"{more}.click(), 1"}, {"sleep": 400}, {"eval": rows}, {"eval": f"{more}.textContent.trim()"},
+                        {"eval": f"{more}.click(), 1"}, {"sleep": 400}, {"eval": rows})
+        ev = [g["eval"] for g in got if "eval" in g and g["eval"] != 1]
+        self.assertEqual(len(ev[0]), 6, ev[0])               # the live one and five done
+        self.assertIn("designer-live", ev[0])
+        self.assertEqual(ev[1], "3 more done")
+        self.assertEqual(ev[2], "9 tasks")
+        self.assertEqual(len(ev[3]), 9)                      # all of them
+        self.assertEqual(ev[4], "Hide done tasks")
+        self.assertEqual(len(ev[5]), 6)                      # folded back
+
 
 def load_tests(loader, standard, pattern):
     return unittest.TestSuite(RolesList(n) for n in RolesList.__dict__ if n.startswith("test_"))

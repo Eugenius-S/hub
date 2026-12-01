@@ -6831,6 +6831,12 @@
  "web.roles.relay": "Suas palavras vão para {name}, o agente desta tarefa, que as repassa; comandos como /compact vão para a própria tarefa",
  "web.roles.relay_stop": "Suas palavras vão para {name}, o agente desta tarefa, que as repassa; comandos como /compact vão para a própria tarefa. Para parar na hora: “Parar tarefa” no topo",
  "web.roles.waits_tasks": "aguarda suas tarefas",
+ "web.roles.less_done": "Ocultar entregues",
+ "web.roles.more_done": {
+  "many": "Mais {count} de entregues",
+  "one": "Mais {count} entregue",
+  "other": "Mais {count} entregues"
+ },
  "web.roles.shelf_sessions": "Sessões",
  "web.roles.shelf_team": "Equipe",
  "web.roles.stop_task": "Parar tarefa",

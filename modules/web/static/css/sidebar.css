@@ -87,6 +87,7 @@ aside { position: relative; display: flex; flex-direction: column; min-height: 0
 .srow .nav-count { margin-inline-start: auto; align-self: center; flex: none; padding-inline-start: 8px; color: var(--foreground); font: 500 var(--text-xs) var(--font); font-variant-numeric: tabular-nums; }
 .srow .nav-count[hidden] { display: none; }
 .srow .txt { display: grid; min-width: 0; }
+.srow.more-done .txt { color: var(--muted-foreground); font-size: var(--text-xs); }   /* by roles: "12 more done" under an agent's tasks */
 .glyph { font-family: var(--font-mono); width: 18px; text-align: center; color: var(--muted-foreground); }
 .glyph[data-s="busy"], .glyph[data-s="starting"] { color: var(--st-work); }
 .glyph[data-s="idle"] { color: var(--st-free); }

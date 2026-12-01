@@ -3086,3 +3086,7 @@ html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="done"] + .t
 html.th-clean.hub-roles .fork-toggle .n { display: inline; }
 html.th-clean.hub-roles .fork-toggle { padding: 0 2px 0 6px; gap: 2px; opacity: 1; color: var(--c-t2); }
 html.th-clean.hub-roles li.has-forks > .srow::after { content: attr(data-fw); }
+/* "12 more done" under the shown tasks: a quiet row in the column of the names */
+html.th-clean.hub-roles #list .srow.more-done { grid-template-columns: 16px minmax(0, 1fr); gap: 8px; min-height: 32px; }
+html.th-clean.hub-roles #list .srow.more-done > .glyph { display: block; order: -1; }
+html.th-clean.hub-roles #list .srow.more-done > .txt { display: block; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }

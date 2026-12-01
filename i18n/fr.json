@@ -6850,6 +6850,11 @@
  "web.roles.relay": "Vos mots vont à {name}, l'agent de cette tâche, qui les transmet ; les commandes comme /compact vont à la tâche elle-même",
  "web.roles.relay_stop": "Vos mots vont à {name}, l'agent de cette tâche, qui les transmet ; les commandes comme /compact vont à la tâche elle-même. Pour l'arrêter aussitôt : « Arrêter la tâche » en haut",
  "web.roles.waits_tasks": "attend ses tâches",
+ "web.roles.less_done": "Masquer les tâches rendues",
+ "web.roles.more_done": {
+  "one": "{count} autre rendue",
+  "other": "{count} autres rendues"
+ },
  "web.roles.shelf_sessions": "Sessions",
  "web.roles.shelf_team": "Équipe",
  "web.roles.stop_task": "Arrêter la tâche",

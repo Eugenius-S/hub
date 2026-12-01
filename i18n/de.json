@@ -6815,6 +6815,11 @@
  "web.roles.relay": "Ihre Worte erhält {name}, der Agent dieser Aufgabe, und gibt sie weiter; Befehle wie /compact gehen an die Aufgabe selbst",
  "web.roles.relay_stop": "Ihre Worte erhält {name}, der Agent dieser Aufgabe, und gibt sie weiter; Befehle wie /compact gehen an die Aufgabe selbst. Sofort stoppen: „Aufgabe stoppen“ oben",
  "web.roles.waits_tasks": "wartet auf seine Aufgaben",
+ "web.roles.less_done": "Erledigte ausblenden",
+ "web.roles.more_done": {
+  "one": "{count} weitere erledigt",
+  "other": "{count} weitere erledigt"
+ },
  "web.roles.shelf_sessions": "Sitzungen",
  "web.roles.shelf_team": "Team",
  "web.roles.stop_task": "Aufgabe stoppen",

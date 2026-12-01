@@ -6717,6 +6717,10 @@
  "web.roles.relay": "你的话会交给此任务的智能体 {name}，由它转达；/compact 等命令直接发给任务本身",
  "web.roles.relay_stop": "你的话会交给此任务的智能体 {name}，由它转达；/compact 等命令直接发给任务本身。要立即停止，点上方的“停止任务”",
  "web.roles.waits_tasks": "等待自己的任务",
+ "web.roles.less_done": "收起已交付",
+ "web.roles.more_done": {
+  "other": "还有 {count} 个已交付"
+ },
  "web.roles.shelf_sessions": "会话",
  "web.roles.shelf_team": "团队",
  "web.roles.stop_task": "停止任务",

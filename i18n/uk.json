@@ -7011,6 +7011,13 @@
  "web.roles.relay": "Ваші слова отримає {name} — агент цього завдання — і передасть їх йому; команди на кшталт /compact ідуть самому завданню",
  "web.roles.relay_stop": "Ваші слова отримає {name} — агент цього завдання — і передасть їх йому; команди на кшталт /compact ідуть самому завданню. Зупинити одразу — кнопка «Зупинити завдання» вгорі",
  "web.roles.waits_tasks": "чекає на свої завдання",
+ "web.roles.less_done": "Згорнути здані",
+ "web.roles.more_done": {
+  "few": "Ще {count} здані",
+  "many": "Ще {count} зданих",
+  "one": "Ще {count} здане",
+  "other": "Ще {count} зданих"
+ },
  "web.roles.shelf_sessions": "Сесії",
  "web.roles.shelf_team": "Команда",
  "web.roles.stop_task": "Зупинити завдання",

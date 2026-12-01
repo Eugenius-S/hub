@@ -6717,6 +6717,10 @@
  "web.roles.relay": "メッセージはこのタスクのエージェント {name} が受け取って伝えます。/compact などのコマンドはタスク自身に届きます",
  "web.roles.relay_stop": "メッセージはこのタスクのエージェント {name} が受け取って伝えます。/compact などのコマンドはタスク自身に届きます。すぐに止めるには上の「タスクを停止」",
  "web.roles.waits_tasks": "自分のタスク待ち",
+ "web.roles.less_done": "完了したタスクを隠す",
+ "web.roles.more_done": {
+  "other": "完了したタスクをあと {count} 件"
+ },
  "web.roles.shelf_sessions": "セッション",
  "web.roles.shelf_team": "チーム",
  "web.roles.stop_task": "タスクを停止",

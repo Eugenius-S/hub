@@ -241,6 +241,31 @@ function foldDot(h, all) {
   h.append(d);
 }
 
+// by roles: handed-in tasks under an agent past the freshest DONE_SHOWN fold behind one row; allDone — the agents whose
+// handed-in tasks are all shown (a click on that row, until the page is reloaded)
+const DONE_SHOWN = 5;
+const allDone = new Set();
+function doneFold(s, sorted) {
+  if (!rolesOn() || searchMatches) return { shown: sorted, extra: 0 };
+  const done = sorted.filter((f) => taskStatus(f, crewOf(f).length) === "done" && f.name !== S.selected);
+  const extra = Math.max(0, done.length - DONE_SHOWN);
+  if (!extra || allDone.has(s.name)) return { shown: sorted, extra };
+  const hide = new Set(done.slice(DONE_SHOWN).map((f) => f.name));   // sorted is freshest first within a rank
+  return { shown: sorted.filter((f) => !hide.has(f.name)), extra };
+}
+// the row under the shown tasks: "12 more done" opens them all, "Hide done" folds them back; a button with a key of its
+// own (reconcile.js keeps it across snapshots), Tab reaches it
+function doneToggle(s, extra) {
+  const open = allDone.has(s.name), li = el("li", "tasks-more"), b = el("button", "srow more-done");
+  li.dataset.more = s.name;
+  b.type = "button";
+  b.setAttribute("aria-expanded", String(open));
+  b.append(el("span", "glyph", ""), el("span", "txt", open ? t("web.roles.less_done") : t("web.roles.more_done", { count: extra })));
+  b.addEventListener("click", () => { if (allDone.has(s.name)) allDone.delete(s.name); else allDone.add(s.name); renderList(); });
+  li.append(b);
+  return li;
+}
+
 // top-level rows with their executors below; mark is "s" (drag and drop, groups) or "m" (row menu only)
 function rowsInto(ul, rows, forks, mark) {
   for (const s of rows) {
@@ -264,8 +289,14 @@ function rowsInto(ul, rows, forks, mark) {
       const fresh = (a, b) => (b.since || 0) - (a.since || 0);
       // nested rows get a key of their own (reconcile.js): data-s / data-m enable drag and the menu of a top-level row
       const own = (li, key, name) => { li.dataset[key] = name; return li; };
-      inner.append(...[...all].sort((a, b) => rank(a) - rank(b) || fresh(a, b)).map((f) => own(sessionRow(f, [], s.name), "f", f.name)),
+      const sorted = [...all].sort((a, b) => rank(a) - rank(b) || fresh(a, b));
+      // by roles an agent may have hundreds of handed-in tasks: the live ones (working, waiting, stopped, error, free)
+      // stay, of the handed-in only the freshest DONE_SHOWN and the open one; the rest behind "N more done" (not while
+      // searching: a match is never hidden). The counter on the agent's row still counts them all
+      const { shown, extra } = doneFold(s, sorted);
+      inner.append(...shown.map((f) => own(sessionRow(f, [], s.name), "f", f.name)),
         ...inQueue.map((q) => own(queueRow(q, s), "q", q.name)));
+      if (extra) inner.append(doneToggle(s, extra));
       sub.append(inner);
       ul.append(sub);
     }

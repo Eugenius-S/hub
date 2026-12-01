@@ -6815,6 +6815,11 @@
  "web.roles.relay": "Sözlerinizi bu görevin ajanı {name} alır ve iletir; /compact gibi komutlar görevin kendisine gider",
  "web.roles.relay_stop": "Sözlerinizi bu görevin ajanı {name} alır ve iletir; /compact gibi komutlar görevin kendisine gider. Hemen durdurmak için üstteki “Görevi durdur”",
  "web.roles.waits_tasks": "görevlerini bekliyor",
+ "web.roles.less_done": "Teslim edilenleri gizle",
+ "web.roles.more_done": {
+  "one": "{count} teslim edilen daha",
+  "other": "{count} teslim edilen daha"
+ },
  "web.roles.shelf_sessions": "Oturumlar",
  "web.roles.shelf_team": "Ekip",
  "web.roles.stop_task": "Görevi durdur",

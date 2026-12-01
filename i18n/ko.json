@@ -6717,6 +6717,10 @@
  "web.roles.relay": "메시지는 이 작업의 에이전트 {name}이(가) 받아 전달합니다. /compact 같은 명령은 작업 자체로 갑니다",
  "web.roles.relay_stop": "메시지는 이 작업의 에이전트 {name}이(가) 받아 전달합니다. /compact 같은 명령은 작업 자체로 갑니다. 바로 중지하려면 위의 «작업 중지»",
  "web.roles.waits_tasks": "자기 작업 대기 중",
+ "web.roles.less_done": "완료한 작업 숨기기",
+ "web.roles.more_done": {
+  "other": "완료한 작업 {count}개 더"
+ },
  "web.roles.shelf_sessions": "세션",
  "web.roles.shelf_team": "팀",
  "web.roles.stop_task": "작업 중지",

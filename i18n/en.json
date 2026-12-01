@@ -6745,6 +6745,11 @@
  "web.roles.relay": "Your words go to {name}, the agent of this task, and it passes them on; commands such as /compact go to the task itself",
  "web.roles.relay_stop": "Your words go to {name}, the agent of this task, and it passes them on; commands such as /compact go to the task itself. To stop it at once — “Stop task” at the top",
  "web.roles.waits_tasks": "waiting for its tasks",
+ "web.roles.less_done": "Hide done tasks",
+ "web.roles.more_done": {
+  "one": "{count} more done",
+  "other": "{count} more done"
+ },
  "web.roles.shelf_sessions": "Sessions",
  "web.roles.shelf_team": "Team",
  "web.roles.stop_task": "Stop task",

@@ -6941,6 +6941,13 @@
  "web.roles.relay": "Ваши слова получит {name} — агент этой задачи — и передаст их ей; команды вроде /compact уходят самой задаче",
  "web.roles.relay_stop": "Ваши слова получит {name} — агент этой задачи — и передаст их ей; команды вроде /compact уходят самой задаче. Остановить сразу — кнопка «Остановить задачу» вверху",
  "web.roles.waits_tasks": "ждёт свои задачи",
+ "web.roles.less_done": "Свернуть сданные",
+ "web.roles.more_done": {
+  "few": "Ещё {count} сданные",
+  "many": "Ещё {count} сданных",
+  "one": "Ещё {count} сданная",
+  "other": "Ещё {count} сданных"
+ },
  "web.roles.shelf_sessions": "Сессии",
  "web.roles.shelf_team": "Команда",
  "web.roles.stop_task": "Остановить задачу",

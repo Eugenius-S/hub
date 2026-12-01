@@ -6815,6 +6815,11 @@
  "web.roles.relay": "आपके शब्द इस कार्य के एजेंट {name} को मिलेंगे और वह उन्हें आगे देगा; /compact जैसे कमांड सीधे कार्य को जाते हैं",
  "web.roles.relay_stop": "आपके शब्द इस कार्य के एजेंट {name} को मिलेंगे और वह उन्हें आगे देगा; /compact जैसे कमांड सीधे कार्य को जाते हैं। तुरंत रोकने के लिए ऊपर «कार्य रोकें»",
  "web.roles.waits_tasks": "अपने कार्यों की प्रतीक्षा में",
+ "web.roles.less_done": "सौंपे गए छिपाएँ",
+ "web.roles.more_done": {
+  "one": "{count} और सौंपा गया",
+  "other": "{count} और सौंपे गए"
+ },
  "web.roles.shelf_sessions": "सत्र",
  "web.roles.shelf_team": "टीम",
  "web.roles.stop_task": "कार्य रोकें",

@@ -6869,6 +6869,12 @@
  "web.roles.relay": "Tus palabras las recibe {name}, el agente de esta tarea, y se las pasa; comandos como /compact van a la tarea misma",
  "web.roles.relay_stop": "Tus palabras las recibe {name}, el agente de esta tarea, y se las pasa; comandos como /compact van a la tarea misma. Para detenerla al instante: «Detener tarea» arriba",
  "web.roles.waits_tasks": "espera sus tareas",
+ "web.roles.less_done": "Ocultar las entregadas",
+ "web.roles.more_done": {
+  "many": "{count} de entregadas más",
+  "one": "{count} entregada más",
+  "other": "{count} entregadas más"
+ },
  "web.roles.shelf_sessions": "Sesiones",
  "web.roles.shelf_team": "Equipo",
  "web.roles.stop_task": "Detener tarea",
