@@ -2213,6 +2213,7 @@
  "core.delegations.by_core": "core",
  "core.delegations.by_hub": "hub",
  "core.delegations.by_owner": "owner",
+ "core.delegations.close_it": "Task {id} is yours to close: the result is final — `hub task done {id}`; interim (waiting, still in work) — leave it open.",
  "core.delegations.closed": "task closed ({who})",
  "core.delegations.cut_error": "the turn broke off with an error",
  "core.delegations.cut_owner": "stopped by the owner",

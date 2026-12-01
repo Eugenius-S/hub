@@ -303,7 +303,7 @@ class Hub(Base):
         self.ev("delegation.created", None, session="frontend", context="T", for_session="maps", **by("hub"))
         did, mid = f"d{self.seq}", f"m{self.seq}"
         self.turn("frontend", mid, "waiting for CI, will write the result")
-        self.assertEqual(len(self.to("hub", f"REPLIED {did}")), 1)       # the first reply goes to the hub, as before
+        self.assertEqual(self.to("hub", f"REPLIED {did}"), [])           # maps set the task and closes it, not the hub
         self.turn("frontend", None, "CI green, MR merged")              # a continuation (a turn without a label)
         self.assertEqual(len(self.to("maps", "CI green")), 1)        # the recipient got the continuation
         self.assertEqual(self.to("hub", "(continuation)"), [])

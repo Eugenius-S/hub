@@ -2277,6 +2277,7 @@
  "core.delegations.by_core": "çekirdek",
  "core.delegations.by_hub": "hub",
  "core.delegations.by_owner": "sahip",
+ "core.delegations.close_it": "{id} görevini sen kapatırsın: sonuç kesinse — `hub task done {id}`; ara sonuçsa (bekleniyor, hâlâ sürüyor) — açık bırak.",
  "core.delegations.closed": "görev kapatıldı ({who})",
  "core.delegations.cut_error": "tur bir hatayla kesildi",
  "core.delegations.cut_owner": "sahip tarafından durduruldu",

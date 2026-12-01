@@ -611,7 +611,9 @@ class With(Delegating):
         self.assertEqual(self.st["delegations"][did]["state"], "replied")
         (answer,) = self.to("docs", mark)
         self.assertIn(f"reply to task {did}", answer["origin"])
-        self.assertTrue([m for m in self.to("hub", mark) if f"REPLIED {did}" in m["text"]])
+        # a task from another session: that session closes it, the hub gets no REPLIED (owner decision 2026-12-01)
+        self.assertIn(f"hub task done {did}", answer["text"])
+        self.assertFalse([m for m in self.to("hub", mark) if f"REPLIED {did}" in m["text"]])
 
     def test_before_the_parallel_setting_the_delegating_turn_answers_as_before(self):
         did, mid = self.task()

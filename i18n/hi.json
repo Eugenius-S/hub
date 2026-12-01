@@ -2277,6 +2277,7 @@
  "core.delegations.by_core": "कोर",
  "core.delegations.by_hub": "हब",
  "core.delegations.by_owner": "उपयोगकर्ता",
+ "core.delegations.close_it": "कार्य {id} तुम्हें बंद करना है: परिणाम अंतिम है — `hub task done {id}`; अंतरिम (प्रतीक्षा में, अभी काम जारी) — खुला छोड़ दो।",
  "core.delegations.closed": "कार्य बंद ({who})",
  "core.delegations.cut_error": "टर्न त्रुटि के साथ टूट गया",
  "core.delegations.cut_owner": "उपयोगकर्ता ने रोका",

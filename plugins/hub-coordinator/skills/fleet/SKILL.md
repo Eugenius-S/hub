@@ -63,8 +63,9 @@ The core itself puts the owner's verbatim words and the contract into the task; 
 executor answers **the owner** directly: its turn result lands under the owner's message. You get `[hub:mK …] REPLIED dN
 …` from the core — read it, check the task is closed, and close it: `hub task done dN`; don't retell it to the owner. An
 interim answer ("waiting for the agent") — no `done`: the continuation goes to the owner (or session) directly, in the
-same thread, not to you — see `hub task list`. `STOPPED` — the turn broke off: read the session's feed, narrow the task
-or give it to another session, don't do the work yourself. `TIMEOUT` — 90 min without a result: check the work is alive;
+same thread, not to you — see `hub task list`. A task between two sessions is closed by the one that set it, no
+`REPLIED` to you. `STOPPED` — the turn broke off: read the session's feed, narrow the task or give it to another
+session, don't do the work yourself. `TIMEOUT` — 90 min without a result: check the work is alive;
 `TIMEOUT` saying it is free with no result, or an interim answer and silence: done → close; needed → nudge (`hub
 send <s> --about dN`; asleep — `hub session wake <s> --about dN`) or reassign; not needed → close. Not to the owner.
 

@@ -2257,6 +2257,7 @@
  "core.delegations.by_core": "コア",
  "core.delegations.by_hub": "ハブ",
  "core.delegations.by_owner": "オーナー",
+ "core.delegations.close_it": "タスク {id} を閉じるのはあなたです：結果が最終なら `hub task done {id}`、途中経過（待機中、作業中）なら開いたままにしてください。",
  "core.delegations.closed": "タスクを完了（{who}）",
  "core.delegations.cut_error": "ターンがエラーで中断しました",
  "core.delegations.cut_owner": "オーナーが停止",

@@ -2357,6 +2357,7 @@
  "core.delegations.by_core": "النواة",
  "core.delegations.by_hub": "المركز",
  "core.delegations.by_owner": "المالك",
+ "core.delegations.close_it": "أنت من يغلق المهمة {id}: النتيجة نهائية — `hub task done {id}`؛ مرحلية (بانتظار شيء، ما زالت قيد العمل) — اتركها مفتوحة.",
  "core.delegations.closed": "أُغلقت المهمة ({who})",
  "core.delegations.cut_error": "انقطع الدور بخطأ",
  "core.delegations.cut_owner": "أوقفه المالك",
