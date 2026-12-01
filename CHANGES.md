@@ -6,6 +6,11 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-01
+- A request in the executor queue no longer waits out `park_after_hours` behind executors that finished their turns and
+  do nothing. When it waits on a ceiling (the raiser's places or `executors.max_live`), the hub parks the longest idle
+  executor under that ceiling after 2 min of quiet, and the request starts in the same pass. One that waits for an
+  answer (`hub wait`) keeps its place, unless it waits for this very request and nobody else can give way; it wakes on
+  the answer as before. A paused queue parks nobody; `park_after_hours: 0` turns this off too. Needs `hub restart`
 - Clean: a session whose turn the usage limit cut reads "Paused" in the quiet grey of the other states —
   in the chat header instead of the green "idle", in the row tooltip (with why, next to the session's own caption) and on
   the second line of the detailed list, before the preview of the last answer, which stays. The row keeps its status dot.
