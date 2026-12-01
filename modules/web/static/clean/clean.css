@@ -3082,6 +3082,8 @@ html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="free"]::bef
 html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="waiting"] + .txt .lb,
 html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="error"] + .txt .lb { color: var(--destructive); }
 html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="done"] + .txt .nm { color: var(--c-t1); }   /* handed in is not asleep: not grayed */
+/* a handed-in task's caption is already its preview (sidebar.js): no second copy under it in the detailed list */
+html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="done"] + .txt::after { display: none; }
 /* "12 more done" under the shown tasks: a quiet row in the column of the names */
 html.th-clean.hub-roles #list .srow.more-done { grid-template-columns: 16px minmax(0, 1fr); gap: 8px; min-height: 32px; }
 html.th-clean.hub-roles #list .srow.more-done > .glyph { display: block; order: -1; }

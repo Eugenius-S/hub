@@ -44,6 +44,7 @@ class RolesList(PageInChrome):
             ev("session.started", n, session_id=f"s-{n}")
         ev("turn.started", "hub-dev-upd-sync", marker=None, prompt_head="x")                 # in progress
         ev("permission.requested", "hub-dev-copy-drop", request_id="r1", tool="Bash", input={"command": "ls"})   # waits for you
+        ev("turn.result", "hub-dev-result-lost", src="hook", text="Merged the fix into main")      # its last reply
         ev("session.close_requested", "hub-dev-result-lost", retire=True)                     # handed in
         ev("session.exited", "hub-dev-result-lost", why="sleep")
         ev("session.stop_requested", "hub-dev-theme-tokens", channel="web", owner=True)       # stopped
@@ -63,7 +64,8 @@ class RolesList(PageInChrome):
             " rows: [...g.querySelectorAll(':scope > ul > li[data-s], :scope > ul > li[data-m]')].map((li) => li.dataset.s || li.dataset.m),"
             " tasks: Object.fromEntries([...g.querySelectorAll(':scope > ul > li.forks')].map((f) => [f.previousElementSibling.dataset.s"
             " || f.previousElementSibling.dataset.m, [...f.querySelectorAll('li[data-f]')].map((li) => [li.dataset.f,"
-            " li.querySelector('.lb').textContent.trim(), li.querySelector('.glyph').dataset.task || ''])]))})))")
+            " li.querySelector('.lb').textContent.trim(), li.querySelector('.glyph').dataset.task || '',"
+            " li.querySelector('.srow').title])]))})))")
     OPEN_ALL = "[...document.querySelectorAll('#list .fork-toggle[aria-expanded=\"false\"]')].forEach((t) => t.click()), 1"
 
     def shelves(self, *pre):
@@ -94,11 +96,15 @@ class RolesList(PageInChrome):
         tasks = by["agents"]["tasks"]
         # the hub's executors are under the hub (one level: an executor's executor too), not in Sessions
         self.assertEqual(sorted(n for n, *_ in groups[0]["tasks"]["hub"]), ["chore", "chore-sub"])
-        status = {n: (lb, mark) for n, lb, mark in tasks["hub-dev"]}
+        status = {n: (lb, mark) for n, lb, mark, _ in tasks["hub-dev"]}
+        tips = {n: tip for n, _, _, tip in tasks["hub-dev"]}
         self.assertEqual({n: status[n][1] for n in status}, {
             "hub-dev-upd-sync": "working", "hub-dev-copy-drop": "waiting", "hub-dev-result-lost": "done",
             "hub-dev-theme-tokens": "stopped", "hub-dev-sidebar-audit": "free"})
-        self.assertTrue(status["hub-dev-result-lost"][0].startswith("done"), status)
+        # handed in says nothing of its own: the row shows the start of its last reply, as every chat does; no "done" in the
+        # tooltip either (the check mark is enough)
+        self.assertEqual(status["hub-dev-result-lost"][0], "Merged the fix into main", status)
+        self.assertNotIn("done", tips["hub-dev-result-lost"].lower(), tips)
         self.assertTrue(status["hub-dev-theme-tokens"][0].startswith("stopped"), status)
         self.assertTrue(status["hub-dev-sidebar-audit"][0].startswith("free"), status)
         self.assertEqual(by["directions"]["tasks"]["design-system"][0][0], "cards")
@@ -129,6 +135,22 @@ class RolesList(PageInChrome):
         self.assertNotEqual(got[1][0], "none", got)         # on: the number, as without roles
         self.assertEqual(got[1][1], "5", got)
         self.assertNotIn("task", got[1][2], got)
+
+    def test_in_clean_detailed_a_handed_in_task_says_its_reply_once(self):
+        # the caption of a handed-in task is the start of its reply; the detailed list's own preview line does not repeat it
+        self.stand()
+        seen = ("(() => { const li = document.querySelector('#list li[data-f=\"hub-dev-result-lost\"]');"
+                " return [li.querySelector('.lb').textContent.trim(), getComputedStyle(li.querySelector('.lb')).display,"
+                " getComputedStyle(li.querySelector('.txt'), '::after').display]; })()")
+        r = self.page({"go": "about:blank", "look": None},
+                      {"local": {"hub.theme": '{"id":"core:clean-light"}', "hub.opt.core:clean": '{"detail":true}'}},
+                      {"go": f"http://127.0.0.1:{self.port}/#/"},
+                      {"until": "document.documentElement.classList.contains('th-clean-detail')"
+                                " && !!document.querySelector('#list li[data-s=\"hub-dev\"] .fork-toggle')"},
+                      {"sleep": 600}, {"eval": self.OPEN_ALL}, {"sleep": 600}, {"eval": seen})
+        lb, shown, after = r[-1]["eval"]
+        self.assertEqual((lb, shown), ("Merged the fix into main", "block"))
+        self.assertEqual(after, "none")
 
     def test_off_by_default_the_list_is_as_before(self):
         self.stand(roles=False)

@@ -635,7 +635,13 @@ function sessionRow(s, forks = [], under = null, queued = []) {
   }
   // by roles: a task row says its status in one word (the details — the core's caption and the task — in the tooltip); an
   // agent with nothing else to say is "free", not "asleep"
-  if (asTask) {
+  // a handed-in task has no word of its own ("done" on every row is noise, the check mark says it): its line is the start
+  // of its last reply, as any chat's, else its gist or its task
+  if (asTask === "done") {
+    const said = s.out_head ? brief(plain(s.out_head), headCut(s)) : s.gist?.text || s.about || "";
+    lb.textContent = said;
+    lb.title = [s.out_head ? plain(s.out_head) : said, s.about !== said ? s.about : ""].filter(Boolean).join("\n");
+  } else if (asTask) {
     const was = lb.title || lb.textContent;
     lb.textContent = taskWord(asTask);
     if (asTask === "working" && s.state === "busy") { const e = el("span", "elapsed", ` · ${elapsed(s.since)}`); e.dataset.since = s.since; lb.append(e); }
