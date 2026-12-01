@@ -3063,7 +3063,7 @@ html.th-clean.th-clean-recent #list { overflow-anchor: none; }
   html.th-clean main > .btn.jumpnew > .icon { width: 24px; height: 24px; }
 }
 /* ---- The list by roles (hub.json sidebar.roles; js/roles.js puts html.hub-roles): a task row under its agent is a status mark,
-   the name and the status word under it — no face, the face is its agent's; the counter says "N tasks" ---- */
+   the name and the status word under it — no face, the face is its agent's; the counter stays the theme's own ("Counts in the list") ---- */
 html.th-clean.hub-roles #list li[data-f] > .srow { grid-template-columns: 16px minmax(0, 1fr); gap: 8px; align-items: center; }   /* the mark first, then the name */
 html.th-clean.hub-roles #list li[data-f] > .srow > .txt { padding-inline-start: 0; }
 html.th-clean.hub-roles #list li[data-f] > .srow > .txt::before,
@@ -3082,10 +3082,6 @@ html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="free"]::bef
 html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="waiting"] + .txt .lb,
 html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="error"] + .txt .lb { color: var(--destructive); }
 html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="done"] + .txt .nm { color: var(--c-t1); }   /* handed in is not asleep: not grayed */
-/* the counter: "3 tasks ›" as a badge; its invisible twin in the row reserves the same width */
-html.th-clean.hub-roles .fork-toggle .n { display: inline; }
-html.th-clean.hub-roles .fork-toggle { padding: 0 2px 0 6px; gap: 2px; opacity: 1; color: var(--c-t2); }
-html.th-clean.hub-roles li.has-forks > .srow::after { content: attr(data-fw); }
 /* "12 more done" under the shown tasks: a quiet row in the column of the names */
 html.th-clean.hub-roles #list .srow.more-done { grid-template-columns: 16px minmax(0, 1fr); gap: 8px; min-height: 32px; }
 html.th-clean.hub-roles #list .srow.more-done > .glyph { display: block; order: -1; }

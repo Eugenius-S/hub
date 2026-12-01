@@ -57,14 +57,15 @@ const hubName = () => (S.snap.sessions.find((x) => x.kind === "hub") || {}).name
 export const avatar = (s) => (s.kind === "hub" ? s.icon || "🧠" : isAgent(s) ? s.icon || "🤖" : isDirection(s) ? s.icon || "🧭" : s.icon || "");   // icon may also be the session's own (own_icon)
 // the group by session kind — where it lands until it is dragged elsewhere (new sessions land here too)
 // (by roles the hub opens the Team shelf: an agent among agents)
-const natural = (s) => (s.kind === "hub" ? (rolesOn() ? "agents" : NONE.id) : isAgent(s) ? "agents" : isDirection(s) ? "directions" : "workers");
+const natural = (s) => (s.kind === "hub" ? NONE.id : isAgent(s) ? "agents" : isDirection(s) ? "directions" : "workers");
 // where a session lands under layout L: a manually assigned group wins wherever the session is; otherwise by kind
 // (agents are always visible, sleeping ones too: they are on duty; only workers and directions go to "rest" when they
 // sleep or fail)
 const home = (s, L) => {
   const g = explicitGroup(s.name, L);
   if (g) return g;
-  // by roles nobody sleeps on the screen: a resting agent stays on its shelf (no "Asleep or failed" group)
+  // by roles nobody sleeps on the screen: a resting agent stays on its shelf (no "Asleep or failed" group); the hub is a
+  // row of its own above the shelves, as without roles
   if (rolesOn()) return hasGroup(natural(s), L) ? natural(s) : NONE.id;
   if (s.kind === "hub" && !resting(s)) return NONE.id;   // the hub is an ordinary row: outside groups at the top, can be put in a group
   if (!isAgent(s) && resting(s)) return "rest";
@@ -456,7 +457,7 @@ function forkToggle(s, mine, queued = []) {
   tog.title = [rolesOn() ? t("web.roles.tasks", { count: n }) : t("web.sidebar.fork_count", { count: mine.length }), working ? t("web.sidebar.fork_working", { count: working }) : "",
     queued.length ? t("web.sidebar.fork_queued", { count: queued.length }) : "", wants ? t("web.sidebar.fork_wants") : ""].filter(Boolean).join(", ")
     + ". " + (open ? t("web.sidebar.collapse") : t("web.sidebar.expand"));
-  tog.append(el("span", "n", rolesOn() ? t("web.roles.tasks", { count: n }) : String(n)), chevron(open));   // by roles: "3 tasks"
+  tog.append(el("span", "n", String(n)), chevron(open));   // the number alone, by roles too; the tooltip says what it counts
   if (!open && (wants || fresh)) tog.append(el("span", wants ? "fdot wants" : "fdot", ""));
   tog.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -809,7 +810,7 @@ export function renderList() {
 }
 
 function buildList() {
-  document.documentElement.classList.toggle("hub-roles", rolesOn());   // themes style task rows and the "N tasks" counter by it
+  document.documentElement.classList.toggle("hub-roles", rolesOn());   // themes style task rows by it
   placeNodes($("slot-sidebar-header"), slotNodes("sidebar.header"));   // in the search row, on the right before ☰
   placeNodes($("slot-sidebar-top"), slotNodes("sidebar.top"));   // plugin slots (ext.js)
   account();   // "Settings" is the first item of the ☰ menu (index.html, api.js), the flame is on it and on ☰; before navMenu: the ☰ mark

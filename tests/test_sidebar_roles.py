@@ -1,9 +1,10 @@
 """The list by roles (sidebar.roles in hub.json, off by default): one word "agent", tasks under their agent.
 
-A journal replay: three shelves (Team: the hub and the agents with a role; Directions; Sessions: the rest), executors as
-task rows under whoever raised them with a status from the task's outcome (no "asleep"), the hub's executors under the
-hub row, a counter "N tasks", the header and the input field of a task. Off — the list as before; the owner's own groups
-and order hold in both views; a plugin ordering the "workers" group keeps working."""
+A journal replay: the hub a row of its own above three shelves (Team: the agents with a role; Directions; Sessions: the
+rest), executors as task rows under whoever raised them with a status from the task's outcome (no "asleep"), the hub's
+executors under the hub row, the counter a number (Clean's "Counts in the list" hides it), the header and the input field
+of a task. Off — the list as before; the owner's own groups and order hold in both views; a plugin ordering the "workers"
+group keeps working."""
 import tests  # noqa: F401
 import json
 import os
@@ -83,15 +84,16 @@ class RolesList(PageInChrome):
         by = {g["g"]: g for g in groups}
         self.assertEqual([g["g"] for g in groups if g["g"] != "none"][:3], ["agents", "directions", "workers"], groups)
         self.assertEqual([by[g]["title"] for g in ("agents", "directions", "workers")], ["Team", "Directions", "Sessions"])
-        # the hub is the first row of the Team; the agents follow; a direction is on its own shelf; the rest are Sessions
-        self.assertEqual(by["agents"]["rows"][:1], ["hub"])
-        self.assertEqual(set(by["agents"]["rows"]), {"hub", "hub-dev", "designer"})
+        # the hub is a row of its own above the shelves, as without roles; the Team is the agents; a direction is on its own
+        # shelf; the rest are Sessions
+        self.assertEqual(groups[0]["rows"], ["hub"], groups)
+        self.assertEqual(set(by["agents"]["rows"]), {"hub-dev", "designer"})
         self.assertEqual(by["directions"]["rows"], ["design-system"])
         self.assertEqual(set(by["workers"]["rows"]), {"notes", "a-very-long-session-name-the-owner-typed-by-hand"})
         self.assertNotIn("rest", by)   # nothing goes into "Asleep or failed": no sleep on the screen
         tasks = by["agents"]["tasks"]
         # the hub's executors are under the hub (one level: an executor's executor too), not in Sessions
-        self.assertEqual(sorted(n for n, *_ in tasks["hub"]), ["chore", "chore-sub"])
+        self.assertEqual(sorted(n for n, *_ in groups[0]["tasks"]["hub"]), ["chore", "chore-sub"])
         status = {n: (lb, mark) for n, lb, mark in tasks["hub-dev"]}
         self.assertEqual({n: status[n][1] for n in status}, {
             "hub-dev-upd-sync": "working", "hub-dev-copy-drop": "waiting", "hub-dev-result-lost": "done",
@@ -100,11 +102,33 @@ class RolesList(PageInChrome):
         self.assertTrue(status["hub-dev-theme-tokens"][0].startswith("stopped"), status)
         self.assertTrue(status["hub-dev-sidebar-audit"][0].startswith("free"), status)
         self.assertEqual(by["directions"]["tasks"]["design-system"][0][0], "cards")
-        self.assertEqual(counter, ["5 tasks"])   # the counter counts the task rows
+        self.assertEqual(counter, ["5"])   # the counter counts the task rows: the core's number, no "tasks" word next to it
         for word in ("asleep", "Specialists", "Executors"):
             self.assertNotIn(word, text)
         self.assertEqual(workers, ["notes", "a-very-long-session-name-the-owner-typed-by-hand"])   # the plugin still runs
         self.assertEqual(problems, 0)
+
+    def test_in_clean_the_counts_in_the_list_option_still_hides_the_counter(self):
+        # Clean's "Counts in the list" (off by default) decides whether the counter carries a number; by roles too
+        self.stand()
+        seen = ("(() => { const t = document.querySelector('#list li[data-s=\"hub-dev\"] .fork-toggle');"
+                " const row = t.closest('li').querySelector(':scope > .srow');"
+                " return [getComputedStyle(t.querySelector('.n')).display, t.querySelector('.n').textContent,"
+                " getComputedStyle(row, '::after').content]; })()")
+        got = []
+        for opt in ("{}", '{"counts":true}'):
+            r = self.page({"go": "about:blank", "look": None},
+                          {"local": {"hub.theme": '{"id":"core:clean-light"}', "hub.opt.core:clean": opt}},
+                          {"go": f"http://127.0.0.1:{self.port}/#/"},
+                          {"until": "document.documentElement.classList.contains('th-clean')"
+                                    " && !!document.querySelector('#list li[data-s=\"hub-dev\"] .fork-toggle')"},
+                          {"sleep": 600}, {"eval": seen})
+            got.append(r[-1]["eval"])
+        self.assertEqual(got[0][0], "none", got)            # off: the badge is "›" alone, no number
+        self.assertIn(got[0][2], ('""', "none"), got)
+        self.assertNotEqual(got[1][0], "none", got)         # on: the number, as without roles
+        self.assertEqual(got[1][1], "5", got)
+        self.assertNotIn("task", got[1][2], got)
 
     def test_off_by_default_the_list_is_as_before(self):
         self.stand(roles=False)
@@ -172,7 +196,7 @@ class RolesList(PageInChrome):
         self.assertEqual(len(ev[0]), 6, ev[0])               # the live one and five done
         self.assertIn("designer-live", ev[0])
         self.assertEqual(ev[1], "3 more done")
-        self.assertEqual(ev[2], "9 tasks")
+        self.assertEqual(ev[2], "9")
         self.assertEqual(len(ev[3]), 9)                      # all of them
         self.assertEqual(ev[4], "Hide done tasks")
         self.assertEqual(len(ev[5]), 6)                      # folded back
