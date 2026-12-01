@@ -379,6 +379,12 @@ def waits(st, raiser, owner_ok=False, force=False, extra=0, now=None, extra_all=
     if paused and not (force or (owner_ok and asked)):   # explicit pause: the queue itself raises nobody, not even a request
         # by the owner's word that waited for a place; the hub/owner use hub task go
         return PAUSED.format(by=paused.get("by") or PAUSED_BY, why=paused.get("why") or PAUSED_WHY)
+    full = _full(st, raiser, force, extra, extra_all, index)
+    return full and full[1]
+
+
+def _full(st, raiser, force=False, extra=0, extra_all=0, index=None):
+    """The ceiling the request meets: ("raiser" | "hub", the reason), or None — there is room."""
     who = st["sessions"].get(raiser or "") or {}
     if raiser and not force and who.get("kind") != "hub":
         caps = (st.get("owner") or {}).get("executors") or {}
@@ -391,13 +397,53 @@ def waits(st, raiser, owner_ok=False, force=False, extra=0, now=None, extra_all=
         index = index or places(st)
         # ready-to-raise requests of the same raiser also take places (analysis 05.10: three in a row with two alive gave five)
         if index["live"].get(raiser, 0) + index["ready"].get(raiser, 0) + extra >= cap:
-            return CAP_RAISER.format(raiser=raiser, cap=cap)
+            return "raiser", CAP_RAISER.format(raiser=raiser, cap=cap)
         top = caps.get("max_live")
         if top:
             running, ready = index["running"], index["ready_all"]
             if running + ready + extra_all >= top:
-                return CAP_HUB.format(cap=top)
+                return "hub", CAP_HUB.format(cap=top)
     return None
+
+
+YIELD_AFTER = 120   # s free before an idle executor gives its place to a request waiting on its ceiling (not between steps)
+
+
+def yielders(st, now, after=YIELD_AFTER):
+    """Idle executors to park now so that queued requests get their places (the daemon writes session.parked): for each
+    request waiting on a ceiling, in request order, the longest idle executor under that ceiling — the raiser's own for
+    its places, any session executor for max_live. Idle: free for `after` s and parkable as for the idle parking
+    (core/parking: no background work, nothing to deliver, no task in work). One that awaits an answer (its `hub wait`
+    check, a fresh `hub waiting`) keeps its place, unless it waits for this very request (the request's raiser or whoever
+    set the raiser's task) and nobody else can go: the answer wakes a parked session by itself. Not under a pause or the
+    budget: those hold the request, not a place."""
+    from core import parking
+    out, taken, index, retire = [], {}, None, None
+    for _, run in sorted((st.get("runs") or {}).items(), key=lambda kv: kv[1].get("ts") or 0):
+        if run.get("state") != "queued" or run.get("held"):
+            continue
+        by, index = run.get("by"), index or places(st)
+        args = (taken.get(by, 0), now, sum(n for k, n in taken.items()
+                                           if k and (st["sessions"].get(k) or {}).get("kind") != "hub"))
+        wait = waits(st, by, run.get("owner_ok"), run.get("force"), *args, run.get("live"), index=index)
+        if not wait:
+            taken[by] = taken.get(by, 0) + 1
+            continue
+        full = _full(st, by, run.get("force"), args[0], args[2], index)
+        if not full or str(full[1]) != str(wait):
+            continue
+        pool = live_of(st, by) if full[0] == "raiser" else \
+            [s for s in st["sessions"].values() if takes_place(s) and sessions_executor(st, s)]
+        if retire is None:   # one that handed in falls asleep this tick by itself (retire_executors): its place frees anyway
+            retire = {n for what, n in retiring(st, now) if what == "sleep"}
+        free = [s for s in pool if s["name"] not in out and s["name"] not in retire and s["state"] == "idle"
+                and now - (s.get("since") or now) >= after and parking.parkable(st, s, now=now)]
+        up = {by, (st["delegations"].get(run.get("parent") or "") or {}).get("for_session")}
+        pick = [s for s in free if s["name"] not in up and not awaits(st, s["name"], s, now)] or \
+            [s for s in free if s["name"] in up]
+        if pick:
+            out.append(min(pick, key=lambda s: s.get("since") or 0)["name"])
+    return out
 
 
 def promotable(st, now=None):
