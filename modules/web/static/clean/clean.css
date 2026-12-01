@@ -647,6 +647,9 @@ html.th-clean main > .head .chip { background: var(--c-fill); box-shadow: none; 
 /* "2 tasks scheduled · in 29 min" — a link badge like the others: no underline (on hover the backing darkens),
    a 12 clock icon 4 from the words, the icon color is the badge text color (clean.js turns it into a mask) */
 html.th-clean main > .head .chip.sched { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; text-decoration: none; line-height: var(--c-lh-s); }   /* inline-block, not flex: with flex the text is in an anonymous node and gets no ellipsis; the full text is the core's title */
+/* by roles (js/roles.js) the header of a task: "task of <agent>" with the agent's face, a link to it */
+html.th-clean main > .head .chip.task-of { display: inline-flex; align-items: center; gap: 4px; line-height: var(--c-lh-s); text-decoration: none; }
+html.th-clean main > .head .chip.task-of .chip-glyph { width: 12px; height: 12px; margin: 0; }
 html.th-clean main > .head .chip.sched .chip-glyph { display: inline-block; width: 12px; height: 12px; margin: 0 4px 0 0; vertical-align: -2px; color: var(--c-t2); }
 /* a paused job: a soft yellow backing, the words and the clock in the "working" color (the core's .warn is a Classic border) */
 html.th-clean main > .head .chip.sched.warn { background: var(--c-busy-bg); color: var(--c-busy); box-shadow: none; border: 0; }
@@ -3059,3 +3062,27 @@ html.th-clean.th-clean-recent #list { overflow-anchor: none; }
     box-shadow: var(--c-field); -webkit-backdrop-filter: none; backdrop-filter: none; }
   html.th-clean main > .btn.jumpnew > .icon { width: 24px; height: 24px; }
 }
+/* ---- The list by roles (hub.json sidebar.roles; js/roles.js puts html.hub-roles): a task row under its agent is a status mark,
+   the name and the status word under it — no face, the face is its agent's; the counter says "N tasks" ---- */
+html.th-clean.hub-roles #list li[data-f] > .srow { grid-template-columns: 16px minmax(0, 1fr); gap: 8px; align-items: center; }   /* the mark first, then the name */
+html.th-clean.hub-roles #list li[data-f] > .srow > .txt { padding-inline-start: 0; }
+html.th-clean.hub-roles #list li[data-f] > .srow > .txt::before,
+html.th-clean.hub-roles #list li[data-f] > .srow .nm > .avatar { display: none; }
+html.th-clean.hub-roles #list li[data-f] > .srow .lb { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
+html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task] { order: -1; display: grid; }
+html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="working"] { display: block; }   /* the three dots: 3 + 6 on each side, as the 16 box */
+html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task]::before { content: ""; }
+html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="working"]::before { content: ""; }
+html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="waiting"]::before { width: 6px; height: 6px; border-radius: 9999px; background: var(--destructive); }
+html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="done"]::before { width: 12px; height: 12px; background: var(--c-t2);
+  -webkit-mask: url("check.svg") center / 12px no-repeat; mask: url("check.svg") center / 12px no-repeat; }
+html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="stopped"]::before { width: 8px; height: 8px; border-radius: 2px; box-shadow: inset 0 0 0 1.5px var(--c-t2); }
+html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="free"]::before { width: 8px; height: 8px; border-radius: 9999px; box-shadow: inset 0 0 0 1.5px var(--c-t3); }
+html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="waiting"] + .txt .lb,
+html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="error"] + .txt .lb { color: var(--destructive); }
+html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="done"] + .txt .nm { color: var(--c-t1); }   /* handed in is not asleep: not grayed */
+/* the counter: "3 tasks ›" as a badge; its invisible twin in the row reserves the same width */
+html.th-clean.hub-roles .fork-toggle .n { display: inline; }
+html.th-clean.hub-roles .fork-toggle { padding: 0 2px 0 6px; gap: 2px; opacity: 1; color: var(--c-t2); }
+html.th-clean.hub-roles li.has-forks > .srow::after { content: attr(data-fw); }
