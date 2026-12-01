@@ -6,6 +6,10 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-01
+- Telegram behind a proxy: if your provider blocks the Telegram Bot API (the bot stops receiving and sending, the log
+  shows `getUpdates: timed out`) while your Claude Code proxy reaches it, set `"telegram": {"proxy": true}` in hub.json
+  and run `hub restart telegram`. The bot then takes `HTTPS_PROXY`/`HTTP_PROXY` from the `env` of your Claude Code
+  settings; the rest of the hub stays direct. Off by default.
 - Clean: a session whose turn the usage limit cut reads "Paused" in the quiet grey of the other states —
   in the chat header instead of the green "idle", in the row tooltip (with why, next to the session's own caption) and on
   the second line of the detailed list, before the preview of the last answer, which stays. The row keeps its status dot.
