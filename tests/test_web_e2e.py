@@ -937,6 +937,66 @@ class PageInChrome(test_web.WebTest):
         self.assertTrue(got[0]["until"])
         self.assertTrue(got[1]["until"])
 
+    def test_back_in_a_tab_that_let_its_stream_go_the_new_has_its_border(self):
+        # the session was open and read, the tab let its stream go in the background, a result came: back in front the
+        # "New" border is built from the fresh snapshot (the old one knew no new), and the result is not marked read unseen
+        self.unread_session()
+        last = self.j.append("owner.seen", "a", {"seq": 1, **self.OWNER})["seq"]
+        self.ev("owner.seen", "a", seq=last, **self.OWNER)
+        self.settle()
+        other = "navigator.locks.request('hub.stream', () => new Promise(() => {}));"
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a", "feed": "compact", "init": other + self.TABS},
+                        {"wait": "New result about the beacon", "ms": 15000}, {"sleep": 800}, {"eval": self.DIVIDER},
+                        {"eval": self.HIDE}, {"until": f"{self.OPEN} === 0", "ms": 5000})
+        self.assertIsNone(got[3]["eval"])                      # all read: no border before the tab went to the background
+        self.assertTrue(got[-1]["until"], "a hidden tab that does not lead keeps its stream")
+        self.ev("turn.started", "a", marker="auto-v")
+        self.ev("session.said", "a", text="Answer about the lamp while the tab is in the background")
+        self.ev("turn.result", "a", text="Answer about the lamp while the tab is in the background", is_error=False)
+        self.settle()                                          # the core knows the result when the tab comes back
+        got = self.page({"eval": self.SHOW},
+                        {"wait": "Answer about the lamp while the tab is in the background", "ms": 15000},
+                        {"until": "!!document.querySelector('.feed .row.newdiv')", "ms": 8000}, {"sleep": 400},
+                        {"eval": self.DIVIDER})
+        d = got[-1]["eval"]
+        self.assertIsNotNone(d, "back in a tab that let its stream go — no border")
+        self.assertEqual(d["tag"], "New · 1")
+
+    def test_a_tab_that_let_a_failing_stream_go_does_not_take_one_back_on_online(self):
+        # the stream was refused (the core page restarts), the hidden tab let it go: the network coming back ("online",
+        # the laptop gets Wi-Fi back) does not open a stream in the background — it comes back when the tab is shown
+        import socket as so
+        from unittest import mock
+        cls = self.server.RequestHandlerClass
+        orig, live, refuse = cls.stream, [], [False]
+
+        def stream(h):
+            if refuse[0]:
+                return h.send(502, b'{"error":"down"}')
+            live.append(h)
+            return orig(h)
+        patch = mock.patch.object(cls, "stream", stream)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("turn.started", "a", marker=None, prompt_head="x")
+        self.tool("a", "t1", "pytest-alpha")
+        other = "navigator.locks.request('hub.stream', () => new Promise(() => {}));"
+        self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a", "init": other + self.TABS}, {"wait": "pytest-alpha"})
+        refuse[0] = True
+        live[-1].connection.shutdown(so.SHUT_RDWR)
+        got = self.page({"until": "document.querySelector('#conn .dot')?.dataset.s === 'off'", "ms": 15000},
+                        {"eval": self.HIDE}, {"sleep": 1500})
+        self.assertTrue(got[0]["until"])
+        refuse[0] = False
+        got = self.page({"eval": "window.__n = window.__es.length, dispatchEvent(new Event('online')), 1"},
+                        {"sleep": 3000}, {"eval": self.OPEN}, {"eval": "window.__es.length - window.__n"})
+        self.assertEqual(got[2]["eval"], 0, "a hidden tab took a stream back on 'online'")
+        self.assertEqual(got[3]["eval"], 0)
+        got = self.page({"eval": self.SHOW}, {"until": f"{self.OPEN} === 1", "ms": 5000})
+        self.assertTrue(got[1]["until"])   # in front again: the stream is back
+
     def test_normal_first_snapshot_wait_has_no_connection_banner(self):
         # A slow first snapshot is not an outage. No new Connecting banner on ordinary load.
         self.seed()
