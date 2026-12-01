@@ -6721,6 +6721,15 @@
  "web.roles.more_done": {
   "other": "完了したタスクをあと {count} 件"
  },
+ "web.roles.role_aria": "役割（1 行）",
+ "web.roles.role_already": "{name} にはすでに役割があります",
+ "web.roles.role_needed": "役割を 1 行で書いてください",
+ "web.roles.role_ok": "役割を設定",
+ "web.roles.role_ph": "例：ブログ記事を書く",
+ "web.roles.role_text": "何をするかを 1 行で。ハブはこれを見てタスクを誰に渡すか決めます。セッションはチームに移ります",
+ "web.roles.role_title": "{name} の役割",
+ "web.roles.set_role": "役割を設定…",
+ "web.roles.set_role_hint": "セッションに役割を与えます。チームに移り、ハブがタスクを渡せるようになります",
  "web.roles.shelf_sessions": "セッション",
  "web.roles.shelf_team": "チーム",
  "web.roles.stop_task": "タスクを停止",

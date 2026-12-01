@@ -1,9 +1,9 @@
 // Confirmations: put to sleep, fire, remove. One <dialog> on the page, the text is filled in.
-import { $ } from "./dom.js";
+import { $, el } from "./dom.js";
 import { S, RESTING, isRunner, render, resting, sessionName } from "./state.js";
 import { banner, post } from "./api.js";
 import { t } from "./i18n.js";
-import { stopTaskLabel } from "./roles.js";
+import { rolesOn, stopTaskLabel } from "./roles.js";
 
 export function confirmDlg(title, text, okLabel, onOk, kind = "danger") {
   $("confirm-title").textContent = title;
@@ -53,6 +53,24 @@ export function askFire(name, resting) {
   confirmDlg(t("web.dialogs.fire_title", { name: sessionName(name) }),
     resting ? t("web.dialogs.fire_text_resting") : t("web.dialogs.fire_text_busy"),
     t("web.dialogs.fire_ok"), async () => { const r = await post("/api/session/fire", { session: name }); if (r.error) banner(r.error); });
+}
+
+// "Set role": the role in one line (the core needs it — by it the hub picks whom to give a task); the field starts with
+// what the session last said about itself, the core's refusal is shown in its words
+export function askRole(s) {
+  const field = el("input", "input par-input role-input");
+  field.type = "text";
+  field.maxLength = 120;
+  field.value = s.about || s.gist?.text || "";
+  field.placeholder = t("web.roles.role_ph");
+  field.setAttribute("aria-label", t("web.roles.role_aria"));
+  confirmDlg(t("web.roles.role_title", { name: sessionName(s.name) }), t("web.roles.role_text"), t("web.roles.role_ok"), async () => {
+    const r = await post("/api/session/role", { session: s.name, about: field.value });
+    if (r.error) banner(r.error);
+  }, "");
+  $("confirm-text").append(field);
+  field.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); $("confirm-ok").click(); } });
+  queueMicrotask(() => { field.focus(); field.select(); });
 }
 
 export function askTrain(name) {
@@ -112,6 +130,9 @@ export function stopItems(s) {
 export function lifeItems(s) {
   const fixed = s.kind === "hub" || s.system, out = [];
   if (fixed) return out;
+  // by roles (roles.js) a session without a role gets one here and moves to the Team shelf; a task is its agent's
+  if (rolesOn() && s.role !== "agent" && !isRunner(s))
+    out.push({ label: t("web.roles.set_role"), title: t("web.roles.set_role_hint"), onClick: () => askRole(s) });
   if (s.role === "agent") out.push({ label: t("web.main.fire"), title: t("web.main.fire_hint"), onClick: () => askFire(s.name, RESTING.includes(s.state)) });
   else if (!RESTING.includes(s.state)) out.push({ label: t("web.main.sleep"), title: t("web.main.sleep_hint"), onClick: () => askSleep(s.name) });
   // a parked session (idle, no process) too: the core accepts its deletion; one waiting for you — no, same as a sleeping one

@@ -6721,6 +6721,15 @@
  "web.roles.more_done": {
   "other": "还有 {count} 个已交付"
  },
+ "web.roles.role_aria": "一句话角色",
+ "web.roles.role_already": "{name} 已有角色",
+ "web.roles.role_needed": "请用一句话写出角色",
+ "web.roles.role_ok": "设定角色",
+ "web.roles.role_ph": "例如：撰写博客文章",
+ "web.roles.role_text": "用一句话说明它做什么：中心据此决定把任务交给谁。会话会移到“团队”",
+ "web.roles.role_title": "{name} 的角色",
+ "web.roles.set_role": "设定角色…",
+ "web.roles.set_role_hint": "给会话一个角色：它会移到“团队”，中心可以把任务交给它",
  "web.roles.shelf_sessions": "会话",
  "web.roles.shelf_team": "团队",
  "web.roles.stop_task": "停止任务",

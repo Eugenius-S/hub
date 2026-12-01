@@ -177,6 +177,25 @@ class RolesList(PageInChrome):
         self.assertEqual(ev[4], "Hide done tasks")
         self.assertEqual(len(ev[5]), 6)                      # folded back
 
+    def test_set_role_moves_a_session_from_sessions_to_the_team(self):
+        self.stand()
+        menu = ("(() => { document.querySelector('main .head .menu-btn').click();"
+                " return [...document.querySelectorAll('.menu [role=menuitem], .menu button')].map((b) => b.textContent.trim()); })()")
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/notes"},
+                        {"until": "main.dataset.for === 'notes' && !!document.querySelector('main .head .menu-btn')"},
+                        {"eval": menu})
+        self.assertIn("Set role…", got[-1]["eval"])
+        self.assertEqual(self.req("POST", "/api/session/role", {"session": "notes", "about": "  "})[0], 400)
+        self.assertEqual(self.req("POST", "/api/session/role", {"session": "hub-dev", "about": "x"})[0], 409)   # an agent already
+        self.req("POST", "/api/session/role", {"session": "notes", "about": "Keeps   the notes"})
+        (ev,) = [e for e in self.spooled() if e["type"] == "session.role_set"]
+        self.assertEqual((ev["entity"], ev["data"]["role"], ev["data"]["about"], ev["data"]["owner"]),
+                         ("notes", "agent", "Keeps the notes", True))   # the same fact as Telegram's "Set role"
+        self.ev("session.role_set", "notes", role="agent", about="Keeps the notes", channel="web", owner=True)
+        by = {g["g"]: g for g in self.shelves()[0]}
+        self.assertIn("notes", by["agents"]["rows"])
+        self.assertNotIn("notes", by["workers"]["rows"])
+
 
 def load_tests(loader, standard, pattern):
     return unittest.TestSuite(RolesList(n) for n in RolesList.__dict__ if n.startswith("test_"))

@@ -1200,6 +1200,14 @@ class Web:
                 return 409, self.t("web.srv.agent_fire_first", name=name)
             # wait for the core's decision, like /compact: a refusal ("a turn is running", "background work in the session", "already asleep") is shown in words on the page
             return self.put_decided("session.close_requested", name, {})
+        if path == "/api/session/role":   # "Set role" (the list by roles, js/roles.js): the session becomes an agent with a
+            # role in one line — the same fact as Telegram's "Set role"; the core decides (who may, the hub has no role)
+            about = " ".join(str(body.get("about") or "").split())[:120]
+            if not about:
+                return 400, self.t("web.roles.role_needed")
+            if sessions[name].get("role") == "agent":
+                return 409, self.t("web.roles.role_already", name=name)
+            return self.put_decided("session.role_set", name, {"role": "agent", "about": about})
         if path == "/api/session/fire":  # demote the agent to a worker and put it to sleep; sleep comes after the role change
             if sessions[name].get("role") != "agent":
                 return 409, self.t("web.srv.not_agent")

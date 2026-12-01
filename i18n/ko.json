@@ -6721,6 +6721,15 @@
  "web.roles.more_done": {
   "other": "완료한 작업 {count}개 더"
  },
+ "web.roles.role_aria": "한 줄 역할",
+ "web.roles.role_already": "{name}에게는 이미 역할이 있습니다",
+ "web.roles.role_needed": "역할을 한 줄로 적어 주세요",
+ "web.roles.role_ok": "역할 지정",
+ "web.roles.role_ph": "예: 블로그 글을 씁니다",
+ "web.roles.role_text": "무엇을 하는지 한 줄로 적으세요. 허브는 이를 보고 작업을 누구에게 줄지 정합니다. 세션은 팀으로 옮겨집니다",
+ "web.roles.role_title": "{name}의 역할",
+ "web.roles.set_role": "역할 지정…",
+ "web.roles.set_role_hint": "세션에 역할을 줍니다. 팀으로 옮겨지고 허브가 작업을 맡길 수 있습니다",
  "web.roles.shelf_sessions": "세션",
  "web.roles.shelf_team": "팀",
  "web.roles.stop_task": "작업 중지",
