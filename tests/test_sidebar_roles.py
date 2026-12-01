@@ -179,12 +179,18 @@ class RolesList(PageInChrome):
 
     def test_set_role_moves_a_session_from_sessions_to_the_team(self):
         self.stand()
+        self.ev("session.gist", "notes", text="Sorted the inbox, nothing left",
+                channel="session", sender="notes")   # a last reply, not a role
         menu = ("(() => { document.querySelector('main .head .menu-btn').click();"
                 " return [...document.querySelectorAll('.menu [role=menuitem], .menu button')].map((b) => b.textContent.trim()); })()")
+        pick = ("[...document.querySelectorAll('.menu [role=menuitem], .menu button')]"
+                ".find((b) => b.textContent.trim() === 'Set role…').click(), 1")
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/notes"},
                         {"until": "main.dataset.for === 'notes' && !!document.querySelector('main .head .menu-btn')"},
-                        {"eval": menu})
-        self.assertIn("Set role…", got[-1]["eval"])
+                        {"eval": menu}, {"eval": pick}, {"until": "!!document.querySelector('.role-input')"},
+                        {"eval": "document.querySelector('.role-input').value"})
+        self.assertIn("Set role…", got[2]["eval"])
+        self.assertEqual(got[-1]["eval"], "")                # without a role there is nothing to offer: the gist is no role
         self.assertEqual(self.req("POST", "/api/session/role", {"session": "notes", "about": "  "})[0], 400)
         self.assertEqual(self.req("POST", "/api/session/role", {"session": "hub-dev", "about": "x"})[0], 409)   # an agent already
         self.req("POST", "/api/session/role", {"session": "notes", "about": "Keeps   the notes"})

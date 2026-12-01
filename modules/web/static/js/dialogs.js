@@ -61,7 +61,7 @@ export function askRole(s) {
   const field = el("input", "input par-input role-input");
   field.type = "text";
   field.maxLength = 120;
-  field.value = s.about || s.gist?.text || "";
+  field.value = s.about || "";   // the last gist is what it did, not what it is for: offer no role it never had
   field.placeholder = t("web.roles.role_ph");
   field.setAttribute("aria-label", t("web.roles.role_aria"));
   confirmDlg(t("web.roles.role_title", { name: sessionName(s.name) }), t("web.roles.role_text"), t("web.roles.role_ok"), async () => {
