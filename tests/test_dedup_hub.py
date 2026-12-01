@@ -1,7 +1,8 @@
 """A task set by the hub itself (for_session=hub): on its result the hub got TWO messages — the result text
 ("answer to task dN") and a separate REPLIED "from the core" about the same thing (10-14: 9 pairs in a day, 4 of them two
-separate hub turns). When the full result already went to the hub in the same turn, a separate REPLIED is not needed. For
-another recipient (a different session, the owner) the hub keeps REPLIED — it is its signal about the task."""
+separate hub turns). When the full result already went to the hub in the same turn, a separate REPLIED is not needed. A
+task between two sessions is closed by the session that set it, so the hub gets no REPLIED for it either; for the owner's
+task the hub keeps REPLIED — it is its signal about the task."""
 import tests  # noqa: F401
 import unittest
 
@@ -46,13 +47,13 @@ class DedupHub(unittest.TestCase):
         self.assertIn("reply to task", got[0]["origin"])            # this is the full result, not a truncated REPLIED
         self.assertFalse(any(o.get("origin") == forms.ORIGIN_CORE and "REPLIED" in (o.get("text") or "") for o in got))
 
-    def test_task_for_another_session_still_notifies_hub(self):
+    def test_task_between_sessions_is_closed_by_its_raiser_not_the_hub(self):
         hub_before, seo_before = len(self.to_hub()), len([m for m in self.st["messages"].values() if m["session"] == "seo"])
-        self.reply("w", for_session="seo")
+        did = self.reply("w", for_session="seo")
         seo_now = [m for m in self.st["messages"].values() if m["session"] == "seo"]
-        hub_now = self.to_hub()
         self.assertEqual(len(seo_now) - seo_before, 1)                 # the recipient gets the result
-        self.assertTrue(any("REPLIED" in (m.get("text") or "") for m in hub_now[hub_before:]))   # the hub gets REPLIED
+        self.assertIn(f"hub task done d{did}", seo_now[-1]["text"])    # with the line on closing it
+        self.assertFalse(any("REPLIED" in (m.get("text") or "") for m in self.to_hub()[hub_before:]))   # no REPLIED
 
     def test_owner_task_still_notifies_hub(self):
         tg = self.ev("message.received", None, to="hub", text="fix it", **OWNER)

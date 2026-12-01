@@ -2257,6 +2257,7 @@
  "core.delegations.by_core": "코어",
  "core.delegations.by_hub": "허브",
  "core.delegations.by_owner": "소유자",
+ "core.delegations.close_it": "작업 {id}은(는) 당신이 닫습니다: 결과가 최종이면 `hub task done {id}`, 중간 결과(대기 중, 아직 진행 중)면 열어 두세요.",
  "core.delegations.closed": "작업 종료({who})",
  "core.delegations.cut_error": "턴이 오류로 중단됨",
  "core.delegations.cut_owner": "소유자가 중지함",

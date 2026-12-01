@@ -2247,6 +2247,7 @@
  "core.delegations.by_core": "ядро",
  "core.delegations.by_hub": "хаб",
  "core.delegations.by_owner": "владелец",
+ "core.delegations.close_it": "Задачу {id} закрываешь ты: результат окончательный — `hub task done {id}`; промежуточный (жду, ещё в работе) — оставь открытой.",
  "core.delegations.closed": "задача закрыта ({who})",
  "core.delegations.cut_error": "ход оборвался с ошибкой",
  "core.delegations.cut_owner": "остановлен владельцем",

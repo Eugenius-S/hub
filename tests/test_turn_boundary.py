@@ -12,6 +12,11 @@ from core import board, busstate, forms, liaison, reducer, restart
 OWNER = {"channel": "web", "owner": True}
 
 
+def result(msg):
+    """The executor's result in a "reply to task", without the core's line on closing the task."""
+    return (msg.get("text") or "").split("\n\n")[0]
+
+
 def by(sender):
     return {"channel": "session", "owner": False, "sender": sender}
 
@@ -75,7 +80,7 @@ class Turn(unittest.TestCase):
                     self.ev("turn.started", "w", marker=None, prompt_head="x")   # a background command ended
                 self.end("w", report)
                 got = self.st["messages"].get(f"m{self.seq - 1}x1") or {}
-                self.assertEqual((got.get("session"), got.get("task"), got.get("text")), ("qa", did, report))
+                self.assertEqual((got.get("session"), got.get("task"), result(got)), ("qa", did, report))
 
     def test_three_short_lines_longer_together_than_the_report_do_not_swallow_it(self):
         # review of the split: "not shorter than the result" is about one message, not the sum of a turn's lines
@@ -88,7 +93,7 @@ class Turn(unittest.TestCase):
             self.ev("message.received", None, to="qa", text=line, **by("w"))
         self.end("w", report)
         got = self.st["messages"].get(f"m{self.seq - 1}x1") or {}
-        self.assertEqual((got.get("session"), got.get("text")), ("qa", report))
+        self.assertEqual((got.get("session"), result(got)), ("qa", report))
 
     def test_a_result_the_session_sent_itself_is_not_sent_twice(self):
         # the other side: the executor sent the result with `hub send`, the turn's text only says so (analysis

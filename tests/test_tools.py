@@ -340,7 +340,8 @@ class ToolsTest(HubCase):
         ev("turn.started", "x", marker=note["id"])
         ev("turn.result", "x", text="done without the browser")
         ev("turn.stopped", "x")
-        self.assertEqual([m["text"] for m in st["messages"].values() if m["session"] == "up"][-1], "done without the browser")
+        last = [m["text"] for m in st["messages"].values() if m["session"] == "up"][-1]
+        self.assertEqual(last.split("\n\n")[0], "done without the browser")   # + the core's line on closing the task
         self.assertEqual(st["delegations"][did]["reply"], "done without the browser")
         ev("tools.requested", "old", tool="browser:z", why="needed", channel="session", owner=False, sender="old")
         st["sessions"]["old"].update(state="asleep", role="executor", retired=True)   # handed in its work, the request remained

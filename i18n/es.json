@@ -2293,6 +2293,7 @@
  "core.delegations.by_core": "núcleo",
  "core.delegations.by_hub": "hub",
  "core.delegations.by_owner": "titular",
+ "core.delegations.close_it": "La tarea {id} la cierras tú: resultado definitivo — `hub task done {id}`; provisional (esperando, aún en curso) — déjala abierta.",
  "core.delegations.closed": "tarea cerrada ({who})",
  "core.delegations.cut_error": "el turno se cortó con un error",
  "core.delegations.cut_owner": "detenida por el titular",

@@ -2277,6 +2277,7 @@
  "core.delegations.by_core": "Kern",
  "core.delegations.by_hub": "Hub",
  "core.delegations.by_owner": "Inhaber",
+ "core.delegations.close_it": "Aufgabe {id} schließt du: Das Ergebnis ist endgültig — `hub task done {id}`; vorläufig (wartet, noch in Arbeit) — offen lassen.",
  "core.delegations.closed": "Aufgabe geschlossen ({who})",
  "core.delegations.cut_error": "der Durchlauf brach mit einem Fehler ab",
  "core.delegations.cut_owner": "vom Inhaber gestoppt",

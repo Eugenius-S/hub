@@ -2277,6 +2277,7 @@
  "core.delegations.by_core": "núcleo",
  "core.delegations.by_hub": "hub",
  "core.delegations.by_owner": "titular",
+ "core.delegations.close_it": "Quem fecha a tarefa {id} é você: resultado final — `hub task done {id}`; parcial (aguardando, ainda em andamento) — deixe aberta.",
  "core.delegations.closed": "tarefa fechada ({who})",
  "core.delegations.cut_error": "o turno foi interrompido por um erro",
  "core.delegations.cut_owner": "interrompido pelo titular",

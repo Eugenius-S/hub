@@ -2257,6 +2257,7 @@
  "core.delegations.by_core": "核心",
  "core.delegations.by_hub": "Hub",
  "core.delegations.by_owner": "所有者",
+ "core.delegations.close_it": "任务 {id} 由你关闭：结果是最终的 — `hub task done {id}`；是中间结果（在等待、仍在进行）— 保持打开。",
  "core.delegations.closed": "任务已关闭（{who}）",
  "core.delegations.cut_error": "轮次因错误中断",
  "core.delegations.cut_owner": "被所有者停止",

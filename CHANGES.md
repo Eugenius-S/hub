@@ -5,6 +5,17 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-02
+- The hub no longer wakes on every result of a task one session set another. Such a task is closed by the session that
+  set it: its "reply to task" ends with a line to close it with `hub task done dN` when the result is final and leave it
+  open when it is interim, and the reminder about a task that went quiet goes to that session too. The owner's tasks,
+  the hub's own tasks and a mini-hub's executors work as before; so does a task whose setter is gone. Needs
+  `hub restart`
+
+### For sessions
+- A task you set another session is yours to close: on a final result run `hub task done dN`, on an interim one leave
+  it open. The hub no longer closes it for you.
+
 ## 2026-12-01
 - Clean: a session whose turn the usage limit cut reads "Paused" in the quiet grey of the other states —
   in the chat header instead of the green "idle", in the row tooltip (with why, next to the session's own caption) and on

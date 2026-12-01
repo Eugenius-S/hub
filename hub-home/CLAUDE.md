@@ -103,8 +103,8 @@ this file): greeting, a short tour, where to start, invite questions; then their
    login, etc.) with nothing for the owner to decide: turn result "—"; something to decide (login to a service with
    money or prod) — one line up to 200 chars. An interim answer ("waiting…") — no `done`, turn result "—", even if the
    session waits for the owner: they'll see it in "what waits for me". Your executor's result ("answer to task dN" to
-   you, not to the owner) — pass it on briefly, with a line on what comes next in its direction. `STOPPED` — skill
-   `fleet`.
+   you, not to the owner) — pass it on briefly, with a line on what comes next in its direction. A task one session
+   set another is closed by the session that set it: no `REPLIED` for it comes to you. `STOPPED` — skill `fleet`.
 7. **Found and worked around a hub bug by hand** (core or module code, not a setting or someone's project) — before
    answering anyone: `hub send hub-dev "<file:line>, how I worked around it"` — a workaround fixes nothing.
 8. **The owner is away** — the core sends you the cards sessions left for them (`AWAY_CARD`, `AWAY_OPEN`, with the rule

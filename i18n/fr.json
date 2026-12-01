@@ -2282,6 +2282,7 @@
  "core.delegations.by_core": "cœur",
  "core.delegations.by_hub": "hub",
  "core.delegations.by_owner": "propriétaire",
+ "core.delegations.close_it": "C'est à toi de clore la tâche {id} : résultat définitif — `hub task done {id}` ; intermédiaire (en attente, encore en cours) — laisse-la ouverte.",
  "core.delegations.closed": "tâche close ({who})",
  "core.delegations.cut_error": "le tour s'est interrompu sur une erreur",
  "core.delegations.cut_owner": "arrêté par le propriétaire",

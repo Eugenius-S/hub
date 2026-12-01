@@ -232,6 +232,7 @@ def move(st, d, event, ev, ctx, first=False):
             text = d["reply"] or ""
             up, me = st["sessions"].get(d.get("for_session") or "") or {}, st["sessions"].get(name) or {}
             sent = False   # whether the full result was sent to the recipient in this turn
+            peer = closes_itself(st, d, me)
             # it wrote to it itself in this turn (`hub send`): the same result is not needed a second time (analysis
             # 2026-10-07: 22 of 101)
             # «—» (passed it on, a check with nothing new) is not a result: it only woke the assigning session with an
@@ -244,6 +245,8 @@ def move(st, d, event, ev, ctx, first=False):
                     from core.executors import ONBOARD   # hub executor: onboarding of the direction (2026-10-04), once
                     text += ONBOARD.format(name=name)
                     d["onboarded"] = True
+                if peer:
+                    text += "\n\n" + CLOSE_IT.format(id=d["id"])
                 ctx["new_message"](st, f"m{ev['seq']}x1", d["for_session"], text, ev["ts"],
                                    origin=forms.from_session(name, forms.is_hub(st, name)) + f", reply to task {d['id']}", task=d["id"],
                                    frm=forms.origin_from("session", name))
@@ -251,8 +254,11 @@ def move(st, d, event, ev, ctx, first=False):
             # the task's recipient is the hub itself, and we already gave it the full result ("reply to task dN") in
             # this turn: a separate REPLIED "from the core" would duplicate it (2026-10-14). If the result was
             # suppressed (the session wrote to the hub itself), REPLIED stays: it is a signal on the task. For
-            # another recipient REPLIED stays for the hub too.
-            if up.get("kind") == "hub" and sent:
+            # another recipient REPLIED stays for the hub too. A task between two ordinary sessions: the one that set it
+            # got the result with the line on closing it and closes it itself (closes_itself) — no REPLIED, not even
+            # as an aside: those would pile up in every next input of the hub with nothing for it to do; the result
+            # stays in the task's record.
+            if sent and (up.get("kind") == "hub" or peer):
                 continue
             # a continuation goes to whoever waits by itself (to sessions as the result above, to the owner into his
             # thread): the hub does not need it (owner 2026-10-16: to "REPLIED (continuation)" the hub answered "—"
@@ -310,6 +316,16 @@ def move(st, d, event, ev, ctx, first=False):
             ctx["notify"](ev, TIMEOUT_HUB.format(id=d["id"], name=name, minutes=TIMEOUT_SECONDS // 60), task=d["id"])
 
 
+def closes_itself(st, d, me):
+    """The task is between two ordinary sessions and the one that set it closes it (owner decision 2026-12-01: over a
+    week the hub woke 576 times on REPLIED from one session to another and ended 569 of those turns with "—"): A set it
+    for itself (for_session, not the hub), with no owner's word (`for`), A is alive, and A is not the mini-hub its
+    executor reports to over the bus (that one has its own rules, _notify_hub)."""
+    up = st["sessions"].get(d.get("for_session") or "") or {}
+    return bool(up) and up.get("kind") != "hub" and not d.get("for") and up.get("state") not in (None, *minihub.GONE) \
+        and minihub.boss(st, me) != up["name"]
+
+
 # the core's lines on a task to the hub and to whoever set it (core/coretext.py: the owner reads them in his language)
 # shown= — the same line as the owner reads it in the hub's feed (core/coretext.py SHOWN): the tag and the task and
 # message numbers are for the session; a line a session acts on (STOPPED_SESSION, with its commands) keeps them. The
@@ -320,6 +336,9 @@ TO_HUB = T("core.delegations.to_hub", "the hub", shown="the hub")
 SESSION_WORD = T("core.delegations.session_word", "session {name}", shown="session {name}")
 REPLIED = T("core.delegations.replied", "REPLIED {id}: {name} replied to {target}: \"{short}\"",
             shown="{name} replied to {target}: \"{short}\"")
+CLOSE_IT = T("core.delegations.close_it",
+             "Task {id} is yours to close: the result is final — `hub task done {id}`; interim (waiting, still in "
+             "work) — leave it open.")
 REPLIED_MORE = T("core.delegations.replied_more",
                  "REPLIED {id} (continuation): {name} replied to {target} again: \"{short}\"",
                  shown="{name} replied to {target} again: \"{short}\"")
@@ -1280,7 +1299,11 @@ def poke(st, d, ev, ctx, step, idle, mark):
     # the fact leads the hub to an action: check, then close or nudge; the owner hears from the executor, not the hub
     did = d["id"]
     how = NUDGED if d.get("open_nudged") else NOT_WOKEN   # a sleeping executor gets no reminder
-    ctx["notify"](ev, OPEN_FACT_TEXT.format(id=did, mins=mins, name=name, how=how), task=did)
+    text = OPEN_FACT_TEXT.format(id=did, mins=mins, name=name, how=how)
+    if closes_itself(st, d, st["sessions"].get(name)):   # the session that set it closes it, not the hub
+        ctx["new_message"](st, f"m{ev['seq']}", d["for_session"], text, ev["ts"], origin=forms.ORIGIN_CORE, task=did)
+        return
+    ctx["notify"](ev, text, task=did)
 
 
 def nudge_at(st, d, queued=None, now=None, kids=None):
