@@ -169,7 +169,8 @@ export function sessionName(name) {
 }
 // note for the label: a mini-hub already writes "waiting for executors · N working" (core, core/minihub.waits_label),
 // others get "executors: N"
-export const crewNote = (s, n) => (n && !s.label_crew ? t("web.state.crew_note", { n }) : "");
+// (by roles — js/roles.js — its executors are its tasks: " · tasks: N")
+export const crewNote = (s, n) => (n && !s.label_crew ? t(S.snap?.roles_view ? "web.roles.crew_note" : "web.state.crew_note", { n }) : "");
 
 let renderer = () => {};
 export function onRender(fn) { renderer = fn; }

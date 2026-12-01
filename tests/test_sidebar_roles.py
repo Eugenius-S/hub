@@ -1,0 +1,151 @@
+"""The list by roles (sidebar.roles in hub.json, off by default): one word "agent", tasks under their agent.
+
+A journal replay: three shelves (Team: the hub and the agents with a role; Directions; Sessions: the rest), executors as
+task rows under whoever raised them with a status from the task's outcome (no "asleep"), the hub's executors under the
+hub row, a counter "N tasks", the header and the input field of a task. Off — the list as before; the owner's own groups
+and order hold in both views; a plugin ordering the "workers" group keeps working."""
+import tests  # noqa: F401
+import json
+import os
+import unittest
+from unittest import mock
+
+from tests.test_web_e2e import PageInChrome
+
+
+class RolesList(PageInChrome):
+    def stand(self, roles=True, layout=None):
+        path = os.path.join(self.state, "plug-workers")
+        os.makedirs(path, exist_ok=True)
+        with open(os.path.join(path, "hub-plugin.json"), "w") as f:
+            json.dump({"name": "workers", "description": "d", "why": "w", "web": "main.js", "hub": "^1.10"}, f)
+        with open(os.path.join(path, "main.js"), "w") as f:   # a plugin written for the old list: it reads the workers group
+            f.write("export default function (hub) {\n"
+                    "  hub.addOrder((g, rows) => { if (g === 'workers') window.__workers = rows.map((r) => r.name);"
+                    " return rows; });\n}\n")
+        self.cfg = os.path.join(self.state, "hub.json")
+        self.roles(roles)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": self.cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        ev = self.ev
+        ev("session.requested", "hub", session_id="s-h", cwd="/h", kind="hub", channel="cli", owner=True)
+        ev("session.started", "hub", session_id="s-h")
+        for n, extra in (("hub-dev", {"role": "agent", "about": "Hub code"}), ("designer", {"role": "agent"}),
+                         ("design-system", {}), ("notes", {}), ("a-very-long-session-name-the-owner-typed-by-hand", {})):
+            ev("session.requested", n, session_id=f"s-{n}", cwd="/w", channel="cli", owner=True, **extra)
+            ev("session.started", n, session_id=f"s-{n}")
+        ev("task.backlog", None, slug="design-system", channel="session", owner=False, sender="design-system")
+        for n, up in (("hub-dev-upd-sync", "hub-dev"), ("hub-dev-copy-drop", "hub-dev"), ("hub-dev-result-lost", "hub-dev"),
+                      ("hub-dev-theme-tokens", "hub-dev"), ("hub-dev-sidebar-audit", "hub-dev"), ("cards", "design-system"),
+                      ("chore", "hub"), ("chore-sub", "chore")):
+            ev("session.requested", n, session_id=f"s-{n}", cwd="/w", executor=True, raised_by=up, about="task " + n)
+            ev("session.started", n, session_id=f"s-{n}")
+        ev("turn.started", "hub-dev-upd-sync", marker=None, prompt_head="x")                 # in progress
+        ev("permission.requested", "hub-dev-copy-drop", request_id="r1", tool="Bash", input={"command": "ls"})   # waits for you
+        ev("session.close_requested", "hub-dev-result-lost", retire=True)                     # handed in
+        ev("session.exited", "hub-dev-result-lost", why="sleep")
+        ev("session.stop_requested", "hub-dev-theme-tokens", channel="web", owner=True)       # stopped
+        ev("session.exited", "hub-dev-theme-tokens", why="stop")
+        ev("session.close_requested", "chore", retire=True)
+        ev("session.exited", "chore", why="sleep")
+        if layout:
+            ev("layout.set", None, layout=layout, base=0, channel="web", owner=True)
+
+    def roles(self, on):
+        with open(self.cfg, "w") as f:
+            json.dump({"extensions": {"workers": {"path": os.path.join(self.state, "plug-workers"), "web": "main.js"}},
+                       **({"sidebar": {"roles": True}} if on else {})}, f)
+
+    LIST = ("JSON.stringify([...document.querySelectorAll('#list > section, #list > details')].map((g) => ({"
+            " g: g.tagName === 'DETAILS' ? 'rest' : g.dataset.g || g.dataset.sec, title: g.querySelector('.gt')?.textContent || '',"
+            " rows: [...g.querySelectorAll(':scope > ul > li[data-s], :scope > ul > li[data-m]')].map((li) => li.dataset.s || li.dataset.m),"
+            " tasks: Object.fromEntries([...g.querySelectorAll(':scope > ul > li.forks')].map((f) => [f.previousElementSibling.dataset.s"
+            " || f.previousElementSibling.dataset.m, [...f.querySelectorAll('li[data-f]')].map((li) => [li.dataset.f,"
+            " li.querySelector('.lb').textContent.trim(), li.querySelector('.glyph').dataset.task || ''])]))})))")
+    OPEN_ALL = "[...document.querySelectorAll('#list .fork-toggle[aria-expanded=\"false\"]')].forEach((t) => t.click()), 1"
+
+    def shelves(self, *pre):
+        got = self.page(*pre, {"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/"},
+                        {"until": "!!document.querySelector('#list li[data-s=\"hub-dev\"], #list li[data-m=\"hub-dev\"]')"},
+                        {"sleep": 600}, {"eval": self.OPEN_ALL}, {"sleep": 400}, {"eval": self.OPEN_ALL}, {"sleep": 400},
+                        {"eval": self.LIST}, {"eval": "document.getElementById('list').innerText"},
+                        {"eval": "[...document.querySelectorAll('#list li[data-s=\"hub-dev\"] .fork-toggle .n')].map((n) => n.textContent)"},
+                        {"eval": "JSON.stringify(window.__workers || null)"},
+                        {"eval": "import('/static/js/ext.js').then((m) => { window.__pr = [...m.problems].length; }), 1"},
+                        {"until": "window.__pr !== undefined"}, {"eval": "window.__pr"})
+        ev = [g.get("eval") for g in got if "eval" in g]
+        return json.loads(ev[-6]), ev[-5], ev[-4], json.loads(ev[-3]), ev[-1]
+
+    def test_three_shelves_tasks_under_their_agent_and_the_hubs_under_the_hub(self):
+        self.stand()
+        groups, text, counter, workers, problems = self.shelves()
+        by = {g["g"]: g for g in groups}
+        self.assertEqual([g["g"] for g in groups if g["g"] != "none"][:3], ["agents", "directions", "workers"], groups)
+        self.assertEqual([by[g]["title"] for g in ("agents", "directions", "workers")], ["Team", "Directions", "Sessions"])
+        # the hub is the first row of the Team; the agents follow; a direction is on its own shelf; the rest are Sessions
+        self.assertEqual(by["agents"]["rows"][:1], ["hub"])
+        self.assertEqual(set(by["agents"]["rows"]), {"hub", "hub-dev", "designer"})
+        self.assertEqual(by["directions"]["rows"], ["design-system"])
+        self.assertEqual(set(by["workers"]["rows"]), {"notes", "a-very-long-session-name-the-owner-typed-by-hand"})
+        self.assertNotIn("rest", by)   # nothing goes into "Asleep or failed": no sleep on the screen
+        tasks = by["agents"]["tasks"]
+        # the hub's executors are under the hub (one level: an executor's executor too), not in Sessions
+        self.assertEqual(sorted(n for n, *_ in tasks["hub"]), ["chore", "chore-sub"])
+        status = {n: (lb, mark) for n, lb, mark in tasks["hub-dev"]}
+        self.assertEqual({n: status[n][1] for n in status}, {
+            "hub-dev-upd-sync": "working", "hub-dev-copy-drop": "waiting", "hub-dev-result-lost": "done",
+            "hub-dev-theme-tokens": "stopped", "hub-dev-sidebar-audit": "free"})
+        self.assertTrue(status["hub-dev-result-lost"][0].startswith("done"), status)
+        self.assertTrue(status["hub-dev-theme-tokens"][0].startswith("stopped"), status)
+        self.assertTrue(status["hub-dev-sidebar-audit"][0].startswith("free"), status)
+        self.assertEqual(by["directions"]["tasks"]["design-system"][0][0], "cards")
+        self.assertEqual(counter, ["5 tasks"])   # the counter counts the task rows
+        for word in ("asleep", "Specialists", "Executors"):
+            self.assertNotIn(word, text)
+        self.assertEqual(workers, ["notes", "a-very-long-session-name-the-owner-typed-by-hand"])   # the plugin still runs
+        self.assertEqual(problems, 0)
+
+    def test_off_by_default_the_list_is_as_before(self):
+        self.stand(roles=False)
+        groups, text, counter, workers, problems = self.shelves()
+        by = {g["g"]: g for g in groups}
+        self.assertEqual(by["agents"]["title"], "Specialists")
+        self.assertNotIn("hub", by["agents"]["rows"])
+        self.assertIn("chore", by.get("workers", {}).get("rows", []) + by.get("rest", {}).get("rows", []))
+        self.assertEqual(counter, ["5"])
+        self.assertEqual(problems, 0)
+
+    def test_the_owners_groups_and_order_hold_in_both_views(self):
+        layout = {"groups": [{"id": "mine", "title": "Mine"}, {"id": "agents", "title": "Specialists"},
+                             {"id": "directions", "title": "Directions"}, {"id": "workers", "title": "Executors"}],
+                  "place": {"notes": "mine", "designer": "mine"}, "order": {"mine": ["notes", "designer"]}}
+        self.stand(layout=layout)
+        on = {g["g"]: g for g in self.shelves()[0]}
+        self.roles(False)
+        off = {g["g"]: g for g in self.shelves()[0]}
+        self.assertEqual(on["mine"]["rows"], ["notes", "designer"])
+        self.assertEqual(off["mine"]["rows"], ["notes", "designer"])
+        self.assertEqual(on["agents"]["title"], "Team")   # the default title, kept in the layout, follows the view
+        self.assertEqual(off["agents"]["title"], "Specialists")
+        self.assertEqual(self.snap()["layout"]["groups"], layout["groups"])   # the view changes no data
+
+    def test_a_task_header_and_its_input_field(self):
+        self.stand()
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/hub-dev-upd-sync"},
+                        {"until": "main.dataset.for === 'hub-dev-upd-sync' && !!document.querySelector('main .head .task-of')"},
+                        {"eval": "document.querySelector('main .head .task-of').textContent.trim()"},
+                        {"eval": "document.querySelector('main .head .pill').textContent.trim()"},
+                        {"go": f"http://127.0.0.1:{self.port}/#/s/hub-dev-result-lost"},
+                        {"until": "main.dataset.for === 'hub-dev-result-lost'"}, {"sleep": 400},
+                        {"eval": "document.querySelector('main .head .pill').textContent.trim()"},
+                        {"eval": "document.querySelector('main').innerText"})
+        ev = [g["eval"] for g in got if "eval" in g]
+        self.assertTrue(ev[0].endswith("task of hub-dev"), ev[0])   # after its agent's face
+        self.assertEqual(ev[1], "working")
+        self.assertEqual(ev[2], "done")
+        self.assertNotIn("asleep", ev[3])
+
+
+def load_tests(loader, standard, pattern):
+    return unittest.TestSuite(RolesList(n) for n in RolesList.__dict__ if n.startswith("test_"))

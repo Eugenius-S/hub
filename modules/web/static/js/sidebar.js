@@ -16,7 +16,8 @@ import { onWaits, waitsShown } from "./tabs.js";
 import { isOpen, setOpen, foldDefault } from "./fold.js";
 import { matcher, setKeyboards } from "./names.js";
 import { layout, explicitGroup, hasGroup, addGroup, resetLayout, renaming, renameField, keepingEditor, startRenaming,
-  groupMenu, iconButton, bindDrag, isDragging, markDirty, NONE } from "./groups.js";
+  groupMenu, iconButton, bindDrag, isDragging, markDirty, NONE, groupTitle } from "./groups.js";
+import { rolesOn, taskStatus, taskWord, TASK_LOOK, TASK_GLYPH, agentWord, labelOf } from "./roles.js";
 
 const GLYPH = { idle: "●", busy: "⠋", starting: "⠋", dialog: "?", held: "⌨", asleep: "·", failed: "✕", closed: "·", absent: "·" };
 // the row icon follows the core status (a terminal window without a form — working, a sleeping session with a question —
@@ -38,11 +39,13 @@ const isDirection = (s) => !isAgent(s) && (!!s.backlog || (S.snap.directions || 
 // where to show it: an executor without a backlog goes under whoever started it (not under the hub)
 // an executor's executor goes under the nearest ancestor that is itself in the list (otherwise an executor started by
 // an auto-executor vanished — the list nests one level only); if the chain reaches the hub or breaks, it goes under
-// the topmost executor of the chain (otherwise executors of an executor started by the hub were separate rows)
+// the topmost executor of the chain (otherwise executors of an executor started by the hub were separate rows).
+// The list by roles (roles.js): the hub is an agent like the others — its tasks stand under its row, one level deep
 const parentOf = (s) => {
   let up = isRunner(s) ? s.raised_by : null, top = null;
   for (let i = 0; up && i < 5; i++) {
     const p = S.snap.sessions.find((x) => x.name === up);
+    if (p?.kind === "hub" && rolesOn()) return p.name;
     if (!p || p.kind === "hub") return top;
     if (!isRunner(p)) return up;
     top = up;
@@ -53,13 +56,16 @@ const parentOf = (s) => {
 const hubName = () => (S.snap.sessions.find((x) => x.kind === "hub") || {}).name;
 export const avatar = (s) => (s.kind === "hub" ? s.icon || "🧠" : isAgent(s) ? s.icon || "🤖" : isDirection(s) ? s.icon || "🧭" : s.icon || "");   // icon may also be the session's own (own_icon)
 // the group by session kind — where it lands until it is dragged elsewhere (new sessions land here too)
-const natural = (s) => (s.kind === "hub" ? NONE.id : isAgent(s) ? "agents" : isDirection(s) ? "directions" : "workers");
+// (by roles the hub opens the Team shelf: an agent among agents)
+const natural = (s) => (s.kind === "hub" ? (rolesOn() ? "agents" : NONE.id) : isAgent(s) ? "agents" : isDirection(s) ? "directions" : "workers");
 // where a session lands under layout L: a manually assigned group wins wherever the session is; otherwise by kind
 // (agents are always visible, sleeping ones too: they are on duty; only workers and directions go to "rest" when they
 // sleep or fail)
 const home = (s, L) => {
   const g = explicitGroup(s.name, L);
   if (g) return g;
+  // by roles nobody sleeps on the screen: a resting agent stays on its shelf (no "Asleep or failed" group)
+  if (rolesOn()) return hasGroup(natural(s), L) ? natural(s) : NONE.id;
   if (s.kind === "hub" && !resting(s)) return NONE.id;   // the hub is an ordinary row: outside groups at the top, can be put in a group
   if (!isAgent(s) && resting(s)) return "rest";
   return hasGroup(natural(s), L) ? natural(s) : NONE.id;
@@ -72,8 +78,15 @@ const arrange = (id, rows, L) => {
   const pos = (r) => { const i = o.indexOf(r.name); return i < 0 ? 1e6 : i; };
   return rows.map((r, i) => [r, i]).sort((x, y) => pos(x[0]) - pos(y[0]) || x[1] - y[1]).map((x) => x[0]);
 };
+// by roles a shelf starts with the hub, and the resting ones (no "Asleep or failed" group) go below the live ones; a
+// plugin's order and the manual one (arrange) are applied over it
+const shelfOrder = (rows) => rows.map((r, i) => [r, i])
+  .sort((a, b) => (b[0].kind === "hub") - (a[0].kind === "hub") || resting(a[0]) - resting(b[0]) || a[1] - b[1]).map((x) => x[0]);
 // who is in a group under layout L, in display order — all sessions, not only the visible rows (collapsed, search)
-const membersOf = (id, L) => arrange(id, S.snap.sessions.filter((s) => !parentOf(s) && home(s, L) === id), L).map((s) => s.name);
+const membersOf = (id, L) => {
+  const rows = S.snap.sessions.filter((s) => !parentOf(s) && home(s, L) === id);
+  return arrange(id, rolesOn() ? shelfOrder(rows) : rows, L).map((s) => s.name);
+};
 
 // the group counter is just a number: red is a single sign for "waiting for you", and a session count is not that
 const countBadge = (n) => el("span", "gcount", String(n));
@@ -166,7 +179,7 @@ const awake = (f) => hot(f) || near(f) || f.state === "held" || crewOf(f).length
 const active = (s, lit) => s.kind === "hub" || near(s) || hot(s) || lit.has(s.name);
 
 function group(g, rows, forks = [], total = rows.length) {
-  const title = g.title, box = el("section", "sgroup");
+  const title = groupTitle(g), box = el("section", "sgroup");
   box.dataset.g = g.id;
   // a group collapses as a whole; when collapsed it shows a dot if anyone in it (executors included) waits for you or
   // sent something new; the state is remembered between visits
@@ -408,10 +421,11 @@ function forkToggle(s, mine, queued = []) {
   const tog = el("button", "fork-toggle" + (wants && !open ? " wants" : ""));
   tog.type = "button";
   tog.setAttribute("aria-expanded", String(open));
-  tog.title = [t("web.sidebar.fork_count", { count: mine.length }), working ? t("web.sidebar.fork_working", { count: working }) : "",
+  const n = mine.length || queued.length;
+  tog.title = [rolesOn() ? t("web.roles.tasks", { count: n }) : t("web.sidebar.fork_count", { count: mine.length }), working ? t("web.sidebar.fork_working", { count: working }) : "",
     queued.length ? t("web.sidebar.fork_queued", { count: queued.length }) : "", wants ? t("web.sidebar.fork_wants") : ""].filter(Boolean).join(", ")
     + ". " + (open ? t("web.sidebar.collapse") : t("web.sidebar.expand"));
-  tog.append(el("span", "n", String(mine.length || queued.length)), chevron(open));
+  tog.append(el("span", "n", rolesOn() ? t("web.roles.tasks", { count: n }) : String(n)), chevron(open));   // by roles: "3 tasks"
   if (!open && (wants || fresh)) tog.append(el("span", wants ? "fdot wants" : "fdot", ""));
   tog.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -474,9 +488,13 @@ function sessionRow(s, forks = [], under = null, queued = []) {
   // manual mode and not yet started — by state: "idle" (a green dot) would be untrue for a session that isn't running
   // an idle session whose executors are working (a mini hub delegated and ended its turn) gets the same icon as a working one
   const crew = crewOf(s).length;
-  const look = s.state === "held" ? "held" : s.state === "absent" ? "absent" : crew ? "busy" : LOOK[s.status] || "idle";
-  const g = el("span", "glyph" + (look === "busy" ? " spin" : ""), GLYPH[look]);
+  // by roles a task row (an executor under whoever raised it) shows its task's status; an agent never shows "asleep"
+  const asTask = under && rolesOn() && isRunner(s) ? taskStatus(s, crew) : null;
+  const look = asTask ? TASK_LOOK[asTask] : s.state === "held" ? "held" : s.state === "absent" ? "absent" : crew ? "busy"
+    : rolesOn() && s.status === "asleep" ? "idle" : LOOK[s.status] || "idle";
+  const g = el("span", "glyph" + (look === "busy" ? " spin" : ""), asTask ? TASK_GLYPH[asTask] : GLYPH[look]);
   g.dataset.s = look;
+  if (asTask) g.dataset.task = asTask;
   g.setAttribute("aria-hidden", "true");
   const txt = el("span", "txt");
   // the session name as is (not the task text); the task goes into the tooltip, and for a sleeping executor — whose
@@ -484,7 +502,7 @@ function sessionRow(s, forks = [], under = null, queued = []) {
   const task = isRunner(s) && s.about;
   const nm = el("span", "nm", s.kind === "hub" || s.system ? sessionLabel(s) : shortName(s.name, under));
   nm.title = (s.role === "agent" || task) && s.about ? `${s.name} — ${s.about}` : s.name;
-  const av = avatar(s);
+  const av = asTask ? "" : avatar(s);   // a task row has a status, not its agent's face
   if (av) {
     nm.prepend(iconButton(avatarNode(av), s.name), document.createTextNode(" "));
   }
@@ -494,7 +512,7 @@ function sessionRow(s, forks = [], under = null, queued = []) {
   const first = cmds[0] || null;
   const cmdLabel = !first ? "" : cmds.length === 1 ? t("web.sidebar.bg_one", { title: first.title || first.id, elapsed: elapsed(first.since) })
     : t("web.sidebar.bg_many", { count: cmds.length, title: first.title || first.id });
-  const label = bgWork ? [helpers, cmdLabel].filter(Boolean).join(" · ") : s.label;
+  const label = bgWork ? [helpers, cmdLabel].filter(Boolean).join(" · ") : labelOf(s);
   // the hub's helpers take the place of "main session": the row is narrow, and the model must not be cut off
   const lb = el("span", "lb", s.kind === "hub" && !(bgWork && helpers) ? t("web.sidebar.main_session", { label })
     : s.role === "agent" && s.about ? `${label} · ${s.about}` : label);
@@ -582,6 +600,16 @@ function sessionRow(s, forks = [], under = null, queued = []) {
     lb.textContent = s.stopped.by === "owner" ? t("web.main.stopped_you", { at: dayTime(s.stopped.ts) })
       : t("web.main.stopped_by", { name: sessionName(s.stopped.by), at: dayTime(s.stopped.ts) });
     lb.title = s.about ? `${lb.textContent}: ${s.about}` : lb.textContent;
+  }
+  // by roles: a task row says its status in one word (the details — the core's caption and the task — in the tooltip); an
+  // agent with nothing else to say is "free", not "asleep"
+  if (asTask) {
+    const was = lb.title || lb.textContent;
+    lb.textContent = taskWord(asTask);
+    if (asTask === "working" && s.state === "busy") { const e = el("span", "elapsed", ` · ${elapsed(s.since)}`); e.dataset.since = s.since; lb.append(e); }
+    lb.title = [was, s.about].filter(Boolean).join("\n");
+  } else if (rolesOn() && s.status === "asleep" && lb.textContent === base) {
+    lb.textContent = s.role === "agent" && s.about ? `${agentWord(s)} · ${s.about}` : agentWord(s);
   }
   // spinning but the executors aren't named (not a mini hub) — a note, otherwise "idle" would sit next to a spinning
   // icon; applied after the other captions so they don't erase it
@@ -750,6 +778,7 @@ export function renderList() {
 }
 
 function buildList() {
+  document.documentElement.classList.toggle("hub-roles", rolesOn());   // themes style task rows and the "N tasks" counter by it
   placeNodes($("slot-sidebar-header"), slotNodes("sidebar.header"));   // in the search row, on the right before ☰
   placeNodes($("slot-sidebar-top"), slotNodes("sidebar.top"));   // plugin slots (ext.js)
   account();   // "Settings" is the first item of the ☰ menu (index.html, api.js), the flame is on it and on ☰; before navMenu: the ☰ mark
@@ -815,7 +844,7 @@ function buildList() {
   const nodes = smart() ? sections(top, forks.filter(awake)) : [group(NONE, rank(arrange(NONE.id, free, lay)), forks)];
   remember();   // after sections: it marks "was in New"
   for (const g of smart() ? [] : lay.groups) {
-    const rows = by[g.id] || [];
+    const rows = rolesOn() ? shelfOrder(by[g.id] || []) : by[g.id] || [];
     if (!rows.length && (!lay.custom || q)) continue;   // empty groups are visible once the layout has been touched
     nodes.push(group(g, rank(arrange(g.id, rows, lay)), forks, total[g.id] || 0));
   }
@@ -1048,7 +1077,8 @@ function stateCounts() {
   const sess = S.snap.sessions;
   // every session is counted exactly once, the sum is the number of sessions; an unknown or empty status counts as idle
   const by = (st) => sess.filter((s) => s.status === st).length;
-  const wait = by("waiting"), work = by("working"), fail = by("failed"), rest = by("asleep");
+  // (by roles no one is asleep on the screen: the resting ones count as free)
+  const wait = by("waiting"), work = by("working"), fail = by("failed"), rest = rolesOn() ? 0 : by("asleep");
   const free = sess.length - wait - work - fail - rest;
   const box = el("div", "counts");
   box.setAttribute("aria-label", t("web.sidebar.counts_aria"));

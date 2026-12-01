@@ -23,6 +23,9 @@ HUB, SESSIONS, EXECUTORS, TELEGRAM = "hub", "sessions", "executors", "telegram"
 CRITIC, VOICE, UPDATE, PUSH = "critic", "voice_reply", "update", "push"
 S = [
     ("title", "hub", "title", "", HUB, False, "title", True, None),   # the default is web.hub.default_title (view)
+    # the session list by roles (js/roles.js): "agent" and "task" instead of specialists and executors, the shelves
+    # Team / Directions / Sessions; off by default — it changes the list for everyone, the page and Telegram read it on the fly
+    ("sidebar.roles", "hub", "bool", False, HUB, False, "sidebar_roles", True, None),
     ("timezone", "hub", "tz", "UTC", HUB, False, "timezone", True, None),
     # interface language (core/i18n.py human): empty — automatic (the language of your messages, of the browser); the choices are the ready languages
     ("language", "hub", "enum", "", HUB, False, "language", True, [""] + [x for x in i18n.LANGS if x in i18n.ready()]),
@@ -182,6 +185,7 @@ def texts(lang):
         "recap_steps": (t("web.settings.recap_steps"), t("web.settings.recap_steps_hint")),
         "recap_task": (t("web.settings.recap_task"), ""),
         "connectors": (t("web.settings.connectors"), t("web.settings.connectors_hint")),
+        "sidebar_roles": (t("web.settings.sidebar_roles"), t("web.settings.sidebar_roles_hint")),
         "plugin_update_restart": (t("web.settings.plugin_update_restart"), t("web.settings.plugin_update_restart_hint")),
         "mcp_reconnect_hold": (t("web.settings.mcp_reconnect_hold"), t("web.settings.mcp_reconnect_hold_hint")),
         "auto_allow": (t("web.settings.auto_allow"), t("web.settings.auto_allow_hint")),

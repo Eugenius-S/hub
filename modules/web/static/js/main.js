@@ -26,6 +26,7 @@ import { showWait } from "./backoff.js";
 import { moreMenu } from "./menu.js";
 import { claim, stand } from "./reconcile.js";
 import { toAsk } from "./strip.js";
+import { agentWord, labelOf, rolesOn, stopTaskLabel, taskOf, taskStatus, taskWord, TASK_LOOK } from "./roles.js";
 import { modelTitle } from "./modelpicker.js";
 import { t, dir as pageDir } from "./i18n.js";
 import { iconButton } from "./groups.js";
@@ -135,7 +136,7 @@ function head(s) {
   back.addEventListener("click", () => { location.hash = "#/sessions"; });
   // idle while its executors work — shown in the "working" color; a mini-hub already writes "waiting for executors · N" (core)
   const crewN = crewOf(s).length;
-  const pill = el("span", "pill", (s.label || "") + crewNote(s, crewN));
+  const pill = el("span", "pill", (labelOf(s) || "") + crewNote(s, crewN));
   pill.dataset.s = crewN ? "busy" : s.state;
   if (s.stopped && s.state === "asleep") {   // stopped at once (owner, hub): not "handed in", and not an error
     pill.textContent = s.stopped.by === "owner" ? t("web.main.stopped_you", { at: dayTime(s.stopped.ts) })
@@ -143,6 +144,15 @@ function head(s) {
     pill.dataset.s = "stopped";
   }
   if (s.compacting && ["idle", "busy"].includes(s.state)) { pill.textContent = t("web.sidebar.compacting"); pill.dataset.s = "busy"; }   // not "idle": its conversation is being compacted
+  // by roles (roles.js): an executor is a task of whoever raised it — its status from the task's outcome, and a chip
+  // "task of <agent>" that opens the agent; an agent is never "asleep" here, it is free
+  const of = taskOf(s), ofS = of && (S.snap.sessions || []).find((x) => x.name === of);
+  if (of) {
+    const k = taskStatus(s, crewN);
+    pill.textContent = taskWord(k);
+    pill.dataset.s = TASK_LOOK[k];
+    pill.dataset.task = k;
+  } else if (rolesOn() && s.status === "asleep" && !s.stopped) { pill.textContent = agentWord(s); pill.dataset.s = "idle"; }
   const title = el("h2", null, sessionLabel(s));
   title.title = s.name;
   // the session icon (as in the list: its own, the previous one or the kind's) sits next to the name; a click opens the palette (js/groups.js)
@@ -151,6 +161,15 @@ function head(s) {
   // plugin nodes before the name (1.35): after "back" (a narrow screen) and before the title in the markup, so Tab
   // follows the visible order
   h.append(back, ...slotNodes("session.header.start", { session: s }).map(stand), title, pill);
+  if (of) {
+    const c = el("a", "chip task-of");
+    const ai = ofS && avatar(ofS);
+    if (ai) c.append(avatarNode(ai, "chip-glyph"), document.createTextNode(" "));
+    c.append(document.createTextNode(t("web.roles.task_of", { name: ofS ? sessionLabel(ofS) : of })));
+    c.href = "#/s/" + encodeURIComponent(of);
+    c.title = s.about || "";
+    h.append(c);
+  }
   // away: the list with its strip is a screen away on a phone, so the mark is in the header too (base.css hides it where the list is beside)
   const away = S.snap.owner || {};
   if (away.state === "away") h.append(Object.assign(el("span", "chip away warn", t("web.main.away_chip")), { title: awayTitle(away) }));
@@ -234,7 +253,7 @@ function head(s) {
   if (runner && STOPPABLE.includes(s.state)) {
     // stop the executor now (the core kills its process tree, even mid-step); it wakes by the owner's message
     const asked = stoppingExecutor(s);
-    btn("danger stop-exec", asked ? t("web.main.stopping") : t("web.main.stop_executor"), t("web.main.stop_executor_hint"),
+    btn("danger stop-exec", asked ? t("web.main.stopping") : stopTaskLabel(), t("web.main.stop_executor_hint"),
       () => { stopExecutor(s); render(); }, "stop");
     if (asked) h.lastChild.disabled = true;
   } else stoppedExecutor(s);   // asleep: a woken one gets a working button at once

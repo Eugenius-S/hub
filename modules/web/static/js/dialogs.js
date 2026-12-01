@@ -3,6 +3,7 @@ import { $ } from "./dom.js";
 import { S, RESTING, isRunner, render, resting, sessionName } from "./state.js";
 import { banner, post } from "./api.js";
 import { t } from "./i18n.js";
+import { stopTaskLabel } from "./roles.js";
 
 export function confirmDlg(title, text, okLabel, onOk, kind = "danger") {
   $("confirm-title").textContent = title;
@@ -105,7 +106,7 @@ export function stopItems(s) {
   if (["busy", "dialog"].includes(s.state) && Date.now() - (stopping.get(s.name) || 0) >= 15000)
     out.push({ label: runner ? t("web.main.stop_turn") : t("web.main.stop"), title: t("web.main.stop_hint"), onClick: () => interrupt(s) });
   if (runner && STOPPABLE.includes(s.state) && !stoppingExecutor(s))
-    out.push({ label: t("web.main.stop_executor"), title: t("web.main.stop_executor_hint"), danger: true, onClick: () => stopExecutor(s) });
+    out.push({ label: stopTaskLabel(), title: t("web.main.stop_executor_hint"), danger: true, onClick: () => stopExecutor(s) });
   return out;
 }
 export function lifeItems(s) {

@@ -1911,6 +1911,9 @@ class Web:
                 "reactions": (snap.get("reactions") or {}) if reactions_on(cfg)
                 else {"taken": (snap.get("reactions") or {}).get("taken") or {}},
                 "directions": directions, "direction_tasks": self.direction_tasks(directions),
+                # the list by roles (hub.json sidebar.roles, off by default; js/roles.js): one word "agent", executors
+                # as tasks under their agent — words and layout only, the data are the same
+                "roles_view": isinstance(cfg.get("sidebar"), dict) and cfg["sidebar"].get("roles") is True,
                 "version": self.version(),
                 # optional for clients outside the page: notifications are sent only when a key is set (modules/web/push.py)
                 "features": (["push", "push.alerts"] if self.push.settings() else []) + (["reactions"] if reactions_on(cfg) else [])

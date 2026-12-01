@@ -18,6 +18,7 @@ import { moreMenu } from "./menu.js";
 import { banner, post } from "./api.js";
 import { carry, clear as clearPicks, list as pickedList, restore as restorePicks, tray as pickTray } from "./mention.js";
 import { locale, t } from "./i18n.js";
+import { rolesOn } from "./roles.js";
 
 // the dock is rebuilt only when its composition changes: another session, or the session closed/crashed; the input
 // field, the strip, the tasks and the status line update themselves on every snapshot (refreshTodosAndStatus)
@@ -448,9 +449,14 @@ function composerProps(s) {
     key: s.name, id: "msg", hotkey: true, to: hub ? t("web.dock.hub") : s.name, commands: s.name,
     label: hub ? t("web.dock.label_hub") : t("web.dock.label_session", { name: sessionName(s.name) }),
     placeholder: (aimed || stale ? t("web.dock.aim_ph") : target ? t("web.dock.reply_ph", { session: sessionName(target.session) }) : hub ? t("web.dock.hub_ph")
-      : relay ? t("web.dock.relay_ph", { name: sessionName(s.relay) }) : t("web.dock.message_ph")) + spaceHint(),   // the session's name is in the header
-    hint: aimed || stale ? "" : relay ? t(STOPPABLE.includes(s.state) ? "web.dock.relay_stop" : "web.dock.relay", { name: sessionName(s.relay) })
+      : relay ? t(rolesOn() ? "web.roles.task_ph" : "web.dock.relay_ph", { name: sessionName(s.relay) }) : t("web.dock.message_ph")) + spaceHint(),   // the session's name is in the header
+    hint: aimed || stale ? "" : relay ? t(STOPPABLE.includes(s.state) ? (rolesOn() ? "web.roles.relay_stop" : "web.dock.relay_stop")
+      : rolesOn() ? "web.roles.relay" : "web.dock.relay", { name: sessionName(s.relay) })
+      // by roles (roles.js) the words "executor" and "asleep" are not on the screen: a handed-in or stopped task is continued
+      : dormant(s) && rolesOn() ? (s.stopped ? (s.stopped.by === "owner" ? t("web.roles.dock_stopped") : t("web.roles.dock_stopped_by", { name: sessionName(s.stopped.by) }))
+        : t("web.roles.dock_done"))
       : dormant(s) ? (s.stopped ? (s.stopped.by === "owner" ? STOPPED : t("web.dock.stopped_by", { name: sessionName(s.stopped.by) })) : DORMANT)
+      : s.state === "asleep" && rolesOn() ? t("web.roles.dock_asleep")
       : HINTS[s.state] || t("web.dock.hint_default"),
     reply,
     // what a message is addressed with right now. A voice message takes it when "send" is pressed and keeps it while
