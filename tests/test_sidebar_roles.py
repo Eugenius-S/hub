@@ -152,6 +152,52 @@ class RolesList(PageInChrome):
         self.assertEqual((lb, shown), ("Merged the fix into main", "block"))
         self.assertEqual(after, "none")
 
+    GEO = r"""(() => {
+      const R = (e) => e.getBoundingClientRect(), mid = (b) => [b.x + b.width / 2, b.y + b.height / 2];
+      const agent = document.querySelector('#list li[data-s="hub-dev"] > .srow'), txt = agent.querySelector(':scope > .txt');
+      const face = getComputedStyle(txt, '::before'), av = R(txt).x + parseFloat(face.left) + parseFloat(face.width) / 2;
+      const time = (r) => { const b = getComputedStyle(r, '::before'); return b.content && !['none', 'normal', '""'].includes(b.content) ? R(r).y + parseFloat(b.top) : null; };
+      const right = (r) => R(r).right - parseFloat(getComputedStyle(r, '::before').right);   // where the time ends
+      const rows = [...document.querySelectorAll('#list li[data-f] > .srow')].map((r) => {
+        const g = r.querySelector(':scope > .glyph'), nm = r.querySelector('.nm'), k = g.dataset.task;
+        const dots = k === 'working' ? ['::before', '::after'].map((p) => parseFloat(getComputedStyle(g, p).width)) : null;
+        const mark = k === 'working' ? R(g) : (() => { const b = R(g), s = getComputedStyle(g, '::before');
+          return { x: b.x + (b.width - parseFloat(s.width)) / 2, y: b.y + (b.height - parseFloat(s.height)) / 2, width: parseFloat(s.width), height: parseFloat(s.height), mask: s.maskImage || s.webkitMaskImage }; })();
+        const box = R(g);
+        return { k, dots, box: [box.width, box.height], cx: mid(box)[0], cy: mid(box)[1], mark: [mark.width, mark.height], mask: mark.mask || '',
+          nmx: R(nm).x, nmy: mid(R(nm))[1], nmTop: R(nm).y, time: time(r), right: right(r), h: R(r).height };
+      });
+      return JSON.stringify({ av, agentNm: R(agent.querySelector('.nm')).x, agentNmTop: R(agent.querySelector('.nm')).y, agentTime: time(agent), agentRight: right(agent), rows });
+    })()"""
+
+    def test_in_clean_the_task_marks_sit_in_the_avatar_column_on_the_name_line(self):
+        # the Figma "Status icons" frame: a 16 mark in the 32 column of the avatars, centred on it and on the name line; task and
+        # agent names start at one x; the time on the right sits 3 lower than the top of the 20 name line, in every row
+        self.stand()
+        r = self.page({"go": "about:blank", "look": None},
+                      {"local": {"hub.theme": '{"id":"core:clean-light"}', "hub.opt.core:clean": '{"detail":true,"avatars":true}'}},
+                      {"go": f"http://127.0.0.1:{self.port}/#/"},
+                      {"until": "document.documentElement.classList.contains('th-clean-detail')"
+                                " && !!document.querySelector('#list li[data-s=\"hub-dev\"] .fork-toggle')"},
+                      {"sleep": 600}, {"eval": self.OPEN_ALL}, {"sleep": 800}, {"eval": self.GEO})
+        geo = json.loads(r[-1]["eval"])
+        rows = {x["k"]: x for x in geo["rows"]}
+        self.assertEqual(set(rows), {"working", "waiting", "done", "stopped", "free"}, geo)
+        for k, x in rows.items():
+            self.assertAlmostEqual(x["cx"], geo["av"], delta=0.5, msg=(k, geo))        # one vertical with the avatars
+            self.assertAlmostEqual(x["cy"], x["nmy"], delta=0.5, msg=(k, x))           # on the name line, not the row's middle
+            self.assertAlmostEqual(x["nmx"], geo["agentNm"], delta=0.5, msg=(k, geo))  # task and agent names at one x
+            self.assertAlmostEqual(x["time"], x["nmTop"] + 3, delta=0.5, msg=(k, x))
+            self.assertEqual(x["h"], 48, (k, x))
+            self.assertAlmostEqual(x["right"], geo["agentRight"], delta=0.5, msg=(k, x))   # the time ends at the agents' edge
+        for k in ("waiting", "done", "stopped", "free"):
+            self.assertEqual(rows[k]["mark"], [16, 16], rows[k])
+            self.assertIn(f"status-{k}.svg", rows[k]["mask"], rows[k])
+        w = rows["working"]
+        # three dots of 2.67 (the wave's 3 dots scaled by 8/9), 13.33 from the first to the last, no ring
+        self.assertEqual([round(v, 1) for v in w["box"] + [w["dots"][0] * 8 / 9]], [13.3, 2.7, 2.7], w)
+        self.assertAlmostEqual(geo["agentTime"], geo["agentNmTop"] + 3, delta=0.5, msg=geo)
+
     def test_off_by_default_the_list_is_as_before(self):
         self.stand(roles=False)
         groups, text, counter, workers, problems = self.shelves()
