@@ -1327,9 +1327,9 @@ function renderMain0() {
   // (the view rolled back when a question appeared or someone wrote)
   const card = same && S.anchor == null && !back ? cardAt(same, s.name, stick) : null;
   const pin = same && !stick && !card && S.anchor == null && !back ? rowAt(same) : null;
+  const held = same ? mediaHeights(same.querySelector(":scope > .feed-inner")) : null;   // before the build: it takes the media out of the old rows
   renderSide(s);   // before the header: it holds the panel button
   const liveInner = same?.querySelector(":scope > .feed-inner");
-  const held = mediaHeights(liveInner);   // before the build: it takes the media out of the old rows
   const fresh = board ? boardFrame(s.name, kept) : feed(s, liveInner);
   // the same session — the feed stays the same node, only its content changes: scrolling (and trackpad inertia)
   // continues by itself, the position is neither read nor set anew. Previously every event of a working session
