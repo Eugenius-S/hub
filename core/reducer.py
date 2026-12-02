@@ -2189,6 +2189,8 @@ def _apply(st, ev, actions):
             sess["context"] = data["after"]
         elif data.get("ok", True):   # the hook of Claude Code's own, Codex (no length after it): unknown until the next turn
             sess.pop("context", None)
+        if data.get("ok", True):
+            news.forgot(st, sess)   # the rules notes are summarized away: the next one is the whole list
     if kind == "settings.changed" and data.get("what") == "reactions.enabled" and not data.get("new"):
         for sess in st["sessions"].values():   # the module was switched off: pending reactions to lines are not sent to sessions
             for line in sess.pop("reacts", None) or {}:
@@ -3039,6 +3041,7 @@ def _session_event(st, ev, data, actions):
             sess.pop("context", None)
             sess.pop("tail_named", None)   # nor its last answer: nothing to repeat from it (a compaction keeps it)
             sess.pop("card_owed", None)   # nor a line it left
+            news.forgot(st, sess)   # and the rules notes of the old one: the next one is the whole list
         cut = sess.pop("cut_turn", None)
         resumes = sess.pop("resume_due", None)   # a turn was cut, not just background work
         limit = sess.get("limit_cut")
