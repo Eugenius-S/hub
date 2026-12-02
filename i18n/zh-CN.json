@@ -2118,7 +2118,6 @@
  "core.busstate.waits_owner": "{id} 等待所有者决定（{status}），不由联络员决定",
  "core.busstate.wrong_basis": "wrong_contact：{id} 是写给 {other} 的，不是写给 {name} 的",
  "core.busstate.wrong_thread": "wrong_contact：对话串 {thread} 是与 {other} 开启的，不是与 {name}",
- "core.cardresults.head": "结果",
  "core.catalog.not_utf8": "{path}：设置不是 UTF-8 编码，请将文件重新保存为 UTF-8",
  "core.chats.answered": "answered：对 {id} 的回复已是 {status}（{out}）；一条消息只能回复一次",
  "core.chats.bad_message": "消息需要包含 from（id, name）、conv 和 msg",

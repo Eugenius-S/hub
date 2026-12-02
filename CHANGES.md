@@ -109,7 +109,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   page, in Telegram and in the card's reminders. Before, the path stayed in the helper's chat, and the card asked you
   to decide without anything to open. Only what the session's own helpers sent in the current turn counts (an earlier
   turn's results, the owner's own files and what the question already names are left out; a folder next to files made
-  in it is left out too), at most 5 links. Needs `hub restart` — thanks: @Eugenius-S (PR #36)
+  in it is left out too), at most 5 links. A path counts only where the page links it (under /Users, /home, /tmp and
+  the other roots the page knows, or in the home folder); patterns (`*.json`, `{a,b}`), commands, files with keys or a
+  tool's settings and addresses inside a cluster are not shown, and a key in an address is masked. Needs `hub restart`
+  — thanks: @Eugenius-S (PR #36)
 
 ### For sessions
 - A task you set another session is yours to close: on a final result run `hub task done dN`, on an interim one leave

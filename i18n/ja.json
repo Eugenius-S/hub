@@ -2118,7 +2118,6 @@
  "core.busstate.waits_owner": "{id} はオーナーの判断待ちです（{status}）— 連絡役ではありません",
  "core.busstate.wrong_basis": "wrong_contact: {id} は {name} ではなく {other} 宛てに書かれています",
  "core.busstate.wrong_thread": "wrong_contact: スレッド {thread} は {name} ではなく {other} と開かれています",
- "core.cardresults.head": "結果",
  "core.catalog.not_utf8": "{path}: 設定が UTF-8 ではありません。ファイルを UTF-8 で保存し直してください",
  "core.chats.answered": "answered: {id} への返信はすでに {status} です（{out}）。1つのメッセージに返信は1つだけ",
  "core.chats.bad_message": "メッセージには from (id, name)、conv、msg が必要",

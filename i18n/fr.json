@@ -2139,7 +2139,6 @@
  "core.busstate.waits_owner": "{id} attend la décision du propriétaire ({status}) — pas celle du correspondant",
  "core.busstate.wrong_basis": "wrong_contact : {id} a été écrit pour {other}, pas pour {name}",
  "core.busstate.wrong_thread": "wrong_contact : le fil {thread} est ouvert avec {other}, pas avec {name}",
- "core.cardresults.head": "Résultat",
  "core.catalog.not_utf8": "{path} : les paramètres ne sont pas en UTF-8, enregistrez à nouveau le fichier en UTF-8",
  "core.chats.answered": "answered : une réponse à {id} est déjà {status} ({out}) ; une seule réponse par message",
  "core.chats.bad_message": "un message nécessite from (id, name), conv et msg",

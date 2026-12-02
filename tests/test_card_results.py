@@ -95,6 +95,59 @@ class CardResults(unittest.TestCase):
         self.hand_in("Moved everything into `/Users/x/proj/Script`.")
         self.assertEqual(self.card(), ["/Users/x/proj/Script"])
 
+    def test_a_message_inserted_mid_turn_keeps_the_hand_in(self):
+        # the turn began with the hand-in; an inserted message (`--now`, the watchdog) moves turn_marker to itself, the
+        # turn's head stays the hand-in (reducer._head)
+        self.hand_in()
+        m = self.ev("message.received", None, to="lead", text="and hurry", **OWNER)
+        self.ev("message.inject", f"m{m}", **OWNER)
+        self.ev("turn.started", "lead", marker=f"m{m}")
+        self.assertEqual(self.card(), ["/Users/x/proj/Script/script-v2.md", "/Users/x/proj/Script/script-v2.html"])
+
+    def test_a_notice_without_a_marker_keeps_the_hand_in(self):
+        # a background helper ended: a prompt with no marker sets turn_marker to None, the turn is the same
+        self.hand_in()
+        self.ev("turn.started", "lead", marker=None)
+        self.assertEqual(self.card(), ["/Users/x/proj/Script/script-v2.md", "/Users/x/proj/Script/script-v2.html"])
+
+    def test_patterns_and_commands_are_not_results(self):
+        self.hand_in("Checked `/Users/x/proj/market/**`, `/Users/x/proj/osv-*.json`, `/Users/x/proj/cmp-{a,b}.png`, "
+                     "`/Users/x/proj/<name>.md`, ran `/Users/x/proj/bin/tool --check`, `/Users/x/proj/a.sh | tee`; "
+                     "the result: `/Users/x/proj/out/report.md`")
+        self.assertEqual(self.card(), ["/Users/x/proj/out/report.md"])
+
+    def test_credential_files_are_not_results(self):
+        self.hand_in("Set up `/Users/me/.claude.json`, `/Users/me/proj/deploy.key`, `/Users/me/.ssh/id_ed25519`, "
+                     "`/Users/me/proj/.env`, `/Users/me/proj/credentials.json`; the page: `/Users/me/proj/site/index.html`")
+        self.assertEqual(self.card(), ["/Users/me/proj/site/index.html"])
+
+    def test_a_cluster_internal_address_is_not_a_result(self):
+        self.hand_in("Deployed: http://api.default.svc.cluster.local:8080/health and https://example.com/preview/v3")
+        self.assertEqual(self.card(), ["https://example.com/preview/v3"])
+
+    def test_a_key_in_an_address_is_masked(self):
+        self.hand_in("The preview: https://example.com/p/v2?token=0123456789abcdef0123456789abcdef")
+        (link,) = self.card()
+        self.assertNotIn("0123456789abcdef", link)
+        self.assertTrue(link.startswith("https://example.com/p/v2?token="))
+
+    def test_only_roots_the_page_links_are_paths(self):
+        # the page makes a link of an absolute path only under these roots (markdown.js HREF_PATH): one list for both
+        import os
+        import re
+        src = open(os.path.join(os.path.dirname(__file__), "..", "modules", "web", "static", "js", "markdown.js"),
+                   encoding="utf-8").read()
+        roots = re.search(r"const HREF_PATH = /\^~\?\\/\(\?:([\w|]+)\)", src)[1]
+        self.assertEqual(cardresults.ROOTS, tuple(roots.split("|")))
+        self.hand_in("Wrote `/srv/app/out.md`, `/mnt/data/out.md`, `/root/out.md`, `C:\\work\\out.md`, "
+                     "`/Users/me/proj/out.md`")
+        self.assertEqual(self.card(), ["/Users/me/proj/out.md"])
+
+    def test_the_block_heading_is_the_pages(self):
+        from core import i18n
+        self.assertEqual(cardresults.block([{"link": "/Users/me/a.md"}]).splitlines()[0],
+                         "**" + i18n.t("web.cards.results") + "**")
+
     def test_a_card_with_nothing_handed_in_has_no_block(self):
         self.hand_in("Started, will write when done.")
         self.card()

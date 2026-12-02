@@ -2981,7 +2981,7 @@ class Bot:
             cwd = (self.reader.state["sessions"].get(name) or {}).get("cwd")
             files = self.files_url()
             # the work it asks about (core/cardresults.py): under the first question, paths as links into "Files"
-            got = self.core_results(name, rid) or data.get("results")
+            got = self.core_results(name, rid)
             for qi, q in enumerate(qs):
                 said = q.get("question", "") + ("\n\n" + cardresults.block(got) if got and qi == 0 else "")
                 ask["labels"][str(qi)] = [o.get("label", "") for o in q.get("options") or []]
