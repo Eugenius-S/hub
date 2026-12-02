@@ -5,6 +5,14 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-02
+- One agent can keep a longer conversation than the rest before the hub compacts it: a lead that writes briefs and
+  accepts work needs more context than the others. Set its own threshold in hub.json, for example
+  `"compact_idle": {"min_tokens_for": {"designer": 400000}}`; every other session keeps `compact_idle.min_tokens`
+  (200k by default). Compaction of an idle session, compaction on wake, the mid-turn window (`compact_idle.mid_turn`,
+  in that agent's own process, Claude Code and Codex) and the conversation-size bar under the session all use the
+  agent's own threshold. The setting applies without a restart; the mid-turn window from the agent's next start.
+
 ## 2026-12-01
 - Clean: a session whose turn the usage limit cut reads "Paused" in the quiet grey of the other states —
   in the chat header instead of the green "idle", in the row tooltip (with why, next to the session's own caption) and on

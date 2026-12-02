@@ -351,9 +351,10 @@ function compactingNote() {
   return m;
 }
 
-// conversation size: tokens and the share of the compaction threshold (S.snap.context_limit); yellow from 75%, red from 90%
+// conversation size: tokens and the share of the compaction threshold (S.snap.context_limit, an agent's own in
+// context_limit_for); yellow from 75%, red from 90%
 function contextMeter(s) {
-  const n = Number(s.context) || 0, limit = Number(S.snap?.context_limit) || 0;
+  const n = Number(s.context) || 0, limit = Number(S.snap?.context_limit_for?.[s.name] || S.snap?.context_limit) || 0;
   if (!n || !limit || ["closed", "failed"].includes(s.state)) return null;
   const pct = Math.round(n / limit * 100);
   const m = el("span", "stat-ctx");

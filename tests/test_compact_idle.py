@@ -390,3 +390,95 @@ class MidTurn(unittest.TestCase):
                     json.dump({"compact_idle": ci}, f)
                 hub.load_catalog()
                 self.assertEqual(host.env.get("CLAUDE_CODE_AUTO_COMPACT_WINDOW"), want)
+
+
+class PerAgent(Daemon):
+    """Owner decision 2026-12-02: the leads that write briefs and accept work hold more context — one agent's own
+    threshold, compact_idle.min_tokens_for.<agent>; the others keep the shared min_tokens. Idle compaction, compaction
+    on wake, the mid-turn window of the session's own process (claude and Codex) and the page all take it."""
+    wake, first = OnWake.wake, OnWake.first
+
+    def test_idle_compaction_takes_the_agents_own_threshold(self):
+        self.h.config["compact_idle"] = {"min_tokens_for": {"b": 400000}}
+        self.turn("a", 250000)
+        self.turn("b", 250000)                                        # over the shared one, under its own
+        self.now[0] += 31 * MIN
+        self.h.compact_idle()
+        self.assertEqual(self.compacted(), ["a"])
+        self.turn("b", 450000)
+        self.now[0] += 31 * MIN
+        self.h.compact_idle()
+        self.assertEqual(self.compacted(), ["b"])
+
+    def test_a_bad_value_falls_back_to_the_shared_threshold(self):
+        from core import parking
+        own = {"b": 400000, "c": "300000", "d": 0, "e": -1, "f": True, "g": None, "h": float("inf"), "i": "x"}
+        self.assertEqual(parking.min_tokens_for({"min_tokens_for": own}), {"b": 400000, "c": 300000})
+        self.assertEqual(parking.min_tokens_for({"min_tokens_for": "b"}), {})
+        self.assertEqual(parking.min_tokens_for(None), {})
+        self.h.config["compact_idle"] = {"min_tokens": 300000, "min_tokens_for": {"b": 0}}
+        self.turn("b", 320000)                                        # 0 is no threshold of its own: the shared one
+        self.now[0] += 31 * MIN
+        self.h.compact_idle()
+        self.assertEqual(self.compacted(), ["b"])
+
+    def test_wake_takes_the_agents_own_threshold(self):
+        self.h.load_catalog = lambda: None
+        self.h.record("owner.settings", None, {"timezone": "UTC", "compact_wake": True, "compact_min": 200000,
+                                               "compact_min_for": {"a": 400000}})
+        self.turn("a", 250000)
+        self.wake("a")
+        self.assertNotEqual(self.first(), "compact")
+        self.turn("b", 250000)
+        self.wake("b")
+        self.assertEqual(self.first(), "compact")
+
+
+class PerAgentHost(unittest.TestCase):
+    def setUp(self):
+        import os, shutil
+        self.d = tempfile.mkdtemp(prefix="peragent-")
+        self.addCleanup(shutil.rmtree, self.d, True)
+        self.cfg = os.path.join(self.d, "hub.json")
+
+    def load(self, host, ci):
+        import json, os
+        from unittest import mock
+        with open(self.cfg, "w", encoding="utf-8") as f:
+            json.dump({"compact_idle": ci}, f)
+        with mock.patch.dict(os.environ, {"HUB_CONFIG": self.cfg}):
+            hub = Hub(self.d, host, registry_dir=os.path.join(self.d, "registry"))
+            hub.load_catalog()
+        return hub
+
+    def test_the_settings_fact_carries_the_agents_thresholds_only_when_set(self):
+        import types
+        hub = self.load(types.SimpleNamespace(env={}), {"mid_turn": True})
+        self.assertNotIn("compact_min_for", hub.state["owner"])       # a hub without it: the journal stays as it was
+        hub = self.load(types.SimpleNamespace(env={}), {"mid_turn": True, "min_tokens_for": {"b": 400000, "c": "x"}})
+        self.assertEqual(hub.state["owner"]["compact_min_for"], {"b": 400000})
+        self.assertEqual(hub.host.compact_for, {"b": 400000})
+
+    def test_the_mid_turn_window_is_the_sessions_own(self):
+        import os
+        from unittest import mock
+        from hosts.streamjson import StreamHost
+        key = "CLAUDE_CODE_AUTO_COMPACT_WINDOW"
+        host = StreamHost(self.d)
+        host.env = {key: "200000"}
+        host.compact_for = {"b": 400000}
+        with mock.patch.dict(os.environ):
+            os.environ.pop(key, None)                                 # a test run from inside a hub session has one
+            self.assertEqual(host._launch_env("b", None, None, []).get(key), "400000")
+            self.assertEqual(host._launch_env("a", None, None, []).get(key), "200000")
+            host.env = {}                                             # mid_turn off: no window for anyone
+            self.assertIsNone(host._launch_env("b", None, None, []).get(key))
+
+    def test_a_codex_session_gets_its_own_limit(self):
+        from hosts.streamjson import StreamHost
+        host = StreamHost(self.d)
+        host.compact_limit, host.compact_for = 200000, {"b": 400000}
+        self.assertEqual(host.compact_limit_of("b"), 400000)
+        self.assertEqual(host.compact_limit_of("a"), 200000)
+        host.compact_limit = None                                     # mid_turn false: Codex's own 90% for everyone
+        self.assertIsNone(host.compact_limit_of("b"))

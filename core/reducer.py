@@ -533,6 +533,12 @@ def _apply(st, ev, actions):
         for k in ("compact_wake", "compact_min", "executors"):
             if k in data:
                 st["owner"][k] = data[k]
+        if "compact_min_for" in data:   # one agent's own threshold (hub.json compact_idle.min_tokens_for, 2026-12-02)
+            own = parking.min_tokens_for({"min_tokens_for": data["compact_min_for"]})
+            if own:
+                st["owner"]["compact_min_for"] = own
+            else:
+                st["owner"].pop("compact_min_for", None)
         if "parallel" in data:   # the first such event is the boundary of the new rules (core/minihub.py)
             st["owner"]["parallel"] = minihub.parallel_of(data["parallel"])
         if "drop_tools" in data:   # tools an agent's executors do not inherit (hub.json executors.agents.<agent>.drop_tools)
@@ -4444,7 +4450,9 @@ def _compact_on_wake(st, sess):
     asked = sess.pop("compact_wake", None)   # compaction was requested while it slept
     if asked:
         sess["compact"] = asked
-    elif own.get("compact_wake", True) and (sess.get("context") or 0) >= (parking.compact_min(own.get("compact_min")) or parking.COMPACT_MIN_TOKENS):
+    elif own.get("compact_wake", True) and (sess.get("context") or 0) >= (
+            (own.get("compact_min_for") or {}).get(sess.get("name"))   # its agent's own (compact_idle.min_tokens_for)
+            or parking.compact_min(own.get("compact_min")) or parking.COMPACT_MIN_TOKENS):
         sess["compact"] = True
 
 

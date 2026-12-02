@@ -118,14 +118,24 @@ def compact_min(raw):
     return number(raw, COMPACT_MIN_TOKENS)
 
 
+def min_tokens_for(section):
+    """compact_idle.min_tokens_for as {agent: threshold}: one agent's own threshold (a lead that writes briefs and
+    accepts work holds more context than the rest); only values above zero (read as number reads them)."""
+    own = (section if isinstance(section, dict) else {}).get("min_tokens_for")
+    if not isinstance(own, dict):
+        return {}
+    return {str(k): int(n) for k, v in own.items() if (n := number(v, None)) is not None and n > 0}
+
+
 def compactable(st, sess, now, cfg=None):
     """Compact a long conversation while the cache is warm (owner decision 2026-10-08): free for after_minutes but less than
-    an hour, the conversation longer than min_tokens, no compaction since the last turn, nothing to do (as for parking, but a hub too)."""
+    an hour, the conversation longer than min_tokens (its agent's own: min_tokens_for), no compaction since the last
+    turn, nothing to do (as for parking, but a hub too)."""
     cfg = cfg if isinstance(cfg, dict) else {}
     after = number(cfg.get("after_minutes", COMPACT_AFTER_MINUTES), COMPACT_AFTER_MINUTES)
     if not after or after <= 0 or sess["state"] != "idle" or sess.get("compact") or sess.get("idle_compacted"):
         return False
-    least = compact_min(cfg.get("min_tokens", COMPACT_MIN_TOKENS))
+    least = min_tokens_for(cfg).get(sess.get("name")) or compact_min(cfg.get("min_tokens", COMPACT_MIN_TOKENS))
     if (sess.get("context") or 0) < least:
         return False
     if (sess.get("context") or 0) >= LONG_TIMES * least:
