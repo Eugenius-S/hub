@@ -167,6 +167,22 @@ class Held(Delegating):
         self.assertEqual((sub["state"], sub["replied_seq"]), ("replied", res))
         self.assertEqual(len(self.to("notes", since)), 1)
 
+    def test_the_hold_running_out_in_a_turn_on_a_letter_is_not_lost(self):
+        # the wait ends mid-turn on a neighbour's letter and BG_HOLD runs out during that turn, which then ends with no
+        # text: the held line still goes out as the reply (the letter's turn is not the task's, its result may be none)
+        self.executor_waits()
+        t0 = self.st["delegations"][self.sub["id"]]["bg_held"]["ts"]
+        self.ev("message.received", None, to="notes-ci", text="which folder?", ts=t0 + 1, **by("api-x"))
+        (m,) = [x for x in self.to("notes-ci") if x["text"] == "which folder?"]
+        self.ev("turn.started", "notes-ci", marker=m["id"], ts=t0 + 2)
+        self.ev("session.background", "notes-ci", tasks=[], ts=t0 + delegations.BG_HOLD - 10)
+        self.ev("turn.started", "notes-ci", marker=None, notice={"ended": ["bw1"]}, ts=t0 + delegations.BG_HOLD - 9)
+        self.ev("timer.fired", self.sub["id"], ts=t0 + delegations.BG_HOLD, src="core", channel="core")
+        self.ev("turn.result", "notes-ci", text="", ts=t0 + delegations.BG_HOLD + 5)
+        self.ev("turn.stopped", "notes-ci", ts=t0 + delegations.BG_HOLD + 6)
+        sub = self.st["delegations"][self.sub["id"]]
+        self.assertEqual((sub["state"], sub["reply"]), ("replied", "layout ready, waiting for the photos"))
+
     def test_the_wake_after_the_hold_ran_out_still_reaches_the_assigner(self):
         # the wait ran longer than BG_HOLD: the held line went out as the reply. Then it answered a neighbour, and the
         # wait ended: that turn's result is the task's next reply (before, it reached nobody: last_task was gone)

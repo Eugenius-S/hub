@@ -119,20 +119,22 @@ class Followup(unittest.TestCase):
         self.assertEqual([(m.get("relay"), self.said(m)) for m in got], [(True, result)])
         self.assertIn(mid, got[0]["origin"])
 
-    def test_background_started_after_a_task_notification_mid_turn_is_the_tasks(self):
-        # the turn on a letter took the task's agent result and started the next agent for the task: its wake is the
-        # task's turn too
+    def test_background_started_after_a_task_notification_mid_turn_is_the_letters(self):
+        # the turn on a letter took the task's agent result and then started a job: the turn is the letter's, so is the
+        # job (it may well be for the letter: a build the neighbour asked for); its wake goes to no task, as before.
+        # The task got this turn's result as its reply
         d2 = self.task_waits_for_its_agent()
-        self.ev("message.received", None, to="fe", text="your agent is quiet", channel="session", owner=False,
+        self.ev("message.received", None, to="fe", text="build the docs?", channel="session", owner=False,
                 sender="sso")
         self.ev("turn.started", "fe", marker=f"m{self.seq}")
         self.ev("turn.started", "fe", marker=None, prompt_head="<task-notification>\n<task-id>a1</task-id>\n")
-        self.ev("session.background", "fe", id="a2", kind="agent", title="verify T-2 again")
-        self.ev("turn.result", "fe", text="the first check failed on the stage, started a second one")
+        self.ev("session.background", "fe", id="a2", kind="bash", title="build the docs")
+        self.ev("turn.result", "fe", text="verified: T-2 works; building the docs")
         self.ev("turn.stopped", "fe")
+        self.assertEqual(self.st["delegations"][d2]["reply"], "verified: T-2 works; building the docs")
         base = len(self.to_seo())
-        self.woke("a2", "verified: T-2 works")
-        self.assertEqual([(m["task"], self.said(m)) for m in self.to_seo()[base:]], [(d2, "verified: T-2 works")])
+        self.woke("a2", "the docs are built")
+        self.assertEqual(len(self.to_seo()), base)
 
     def test_background_of_a_task_ending_mid_turn_on_its_assigners_letter_answers_it_once(self):
         # the one who waits is the task's assigner itself: it gets the result once, as the task's reply

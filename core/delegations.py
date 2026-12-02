@@ -641,12 +641,6 @@ def _also_woke(sess, woke, fresh):
             sess["bg_also"].append(did)
 
 
-def turn_task(sess):
-    """The task the running turn works on: its own, or, in a turn on other work, the first whose background ended in it
-    (bg_also): a job the turn starts is that task's (reducer._bg_task)."""
-    return sess.get("delegation") or (sess.get("bg_also") or [None])[0]
-
-
 def _woke(st, sess, ended, held=True):
     """The tasks a turn on the end of background work is on (on_turn). A task whose result waits for its background
     (_bg_hold): the turn on the end of a wait it held for (ended: notice.ended of this turn), and, in a label-less turn
@@ -1016,7 +1010,7 @@ def bg_holds(sess, d, now):
 def _answered(st, sess, did, ev, data, ctx, aside=False):
     """aside: a task whose background ended in a turn on other work (bg_also). Only a text result is its reply: an
     error or an empty result of that turn leaves the task as it was, and the task is not pinned to the session's next
-    turns (the next letter's result would go to its setter instead of the one who wrote)."""
+    turns (the next letter's result would go to its setter instead of the one who wrote). Nor for an open spec."""
     d = st["delegations"].get(did) if did else None
     if not _takes_reply(sess, d, ev["ts"]):
         return
@@ -1024,8 +1018,8 @@ def _answered(st, sess, did, ev, data, ctx, aside=False):
     # for an already handed-in task, "nothing to continue" in answer to the core's "continue" is not a second reply
     # (roll-up 2026-10-16: the continuation came after the handover and went to the assigner)
     text = "" if later and nothing(data.get("text")) else (data.get("text") or "").strip()
-    if aside and (data.get("is_error") or not text):
-        return
+    if aside and (data.get("is_error") or not text or (d.get("spec") or {}).get("state") == "open"):
+        return   # (an open spec's result is the spec's report: an answer to someone else's letter is not)
     if data.get("is_error") or (later and not text):
         return None if later else move(st, d, "_errored", ev, ctx)
     if not text:
@@ -1483,8 +1477,9 @@ def timeout(st, ev, ctx):
     if bg and (d["state"] != "working" or bg["ts"] + BG_HOLD <= ev["ts"]):
         d.pop("bg_held")
         sess = st["sessions"].get(d["session"]) or {}
-        on_it = sess.get("state") in ("busy", "dialog") and d["id"] in (sess.get("delegation"), *sess.get("also_tasks", []),
-                                                                         *sess.get("bg_also", []))
+        # (a turn on other work that took the end of its background, bg_also, is not on it: its result may be no text,
+        # which leaves the task as it was, so the held line goes out now and that turn's text, if any, follows it)
+        on_it = sess.get("state") in ("busy", "dialog") and d["id"] in (sess.get("delegation"), *sess.get("also_tasks", []))
         if d["state"] == "working" and not on_it:
             # no turn on it (a stand left up, or the wake turn never came): the held result is the reply. A turn on it
             # is running (its background has just ended): that turn's result is the reply, not the older line
