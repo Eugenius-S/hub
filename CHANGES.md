@@ -81,6 +81,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   now the wave goes in six steps, and the browser draws only when a step changes, about five times a second. The dots
   stay in the same places, a close look shows the steps. No restart needed: reload the page — thanks: @tolaysha
   (PR #43)
+- Sessions weigh what they find along the way by the harm it does now. A real harm (an open secret, a broken service,
+  lost money) is named in the result and taken up; a finding that hurts nobody — a gap against the letter of a spec, a
+  rare edge case, an old leftover — no longer turns into a card, a task or a request to people: at most one line in the
+  result. Takes effect for sessions at their next start.
 
 ### For sessions
 - A task you set another session is yours to close: on a final result run `hub task done dN`, on an interim one leave
