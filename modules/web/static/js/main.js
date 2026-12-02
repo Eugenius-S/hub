@@ -920,7 +920,18 @@ function stamp(nodes) {
     n.__built = n.querySelector("img, video") ? null : look + "\0" + unticked(n.outerHTML);
   }
 }
-function mergeFeed(live, inner, cards) {
+// A row with an image or a video is the new one on every redraw: its media node moves into the new row, and until the browser
+// lays the moved node out again (a lazy image gets its place a frame later in Safari) the row is shorter by the media's height.
+// The layout read that keeps the reader's place sees the rows above cut, scrolls up by that height, and a browser without
+// scroll anchoring (Safari) does not carry the view back when the media is there again: the text being read ran away by a
+// picture's height on every event of a working session. So a rebuilt media row keeps the height its predecessor had for
+// two frames: taken before the new feed is built (the build takes the media out of the old rows), put on the new row here
+const mediaHeights = (live) => {
+  const held = new Map();
+  if (live) for (const o of live.children) if (o.__slot && o.querySelector("img, video")) held.set(o.__slot, o.getBoundingClientRect().height);
+  return held;
+};
+function mergeFeed(live, inner, cards, held) {
   if (inner.hasAttribute("aria-live")) live.setAttribute("aria-live", "polite"); else live.removeAttribute("aria-live");
   const had = new Map();
   for (const o of live.children) if (o.__slot && !cards.includes(o)) had.set(o.__slot, o);
@@ -930,6 +941,11 @@ function mergeFeed(live, inner, cards) {
     const o = n.__built != null && had.get(n.__slot);
     if (o && o.__built === n.__built) { adopt(o, n); want[i] = o; had.delete(n.__slot); }
   });
+  const holding = want.filter((n) => n.__built == null && held?.get(n.__slot) > 0);
+  for (const n of holding) n.style.minHeight = held.get(n.__slot) + "px";
+  if (holding.length) requestAnimationFrame(() => requestAnimationFrame(() => {
+    for (const n of holding) { n.style.removeProperty("min-height"); if (!n.getAttribute("style")) n.removeAttribute("style"); }
+  }));
   const keep = new Set([...want, ...cards]);
   for (const o of [...live.childNodes]) if (!keep.has(o)) o.remove();
   let at = live.firstChild;
@@ -1313,11 +1329,12 @@ function renderMain0() {
   const pin = same && !stick && !card && S.anchor == null && !back ? rowAt(same) : null;
   renderSide(s);   // before the header: it holds the panel button
   const liveInner = same?.querySelector(":scope > .feed-inner");
+  const held = mediaHeights(liveInner);   // before the build: it takes the media out of the old rows
   const fresh = board ? boardFrame(s.name, kept) : feed(s, liveInner);
   // the same session — the feed stays the same node, only its content changes: scrolling (and trackpad inertia)
   // continues by itself, the position is neither read nor set anew. Previously every event of a working session
   // replaced the feed with a new node at a position read with a lag, and a step up was rolled back
-  if (same && liveInner) mergeFeed(liveInner, fresh.firstElementChild, fresh.__stay || []);
+  if (same && liveInner) mergeFeed(liveInner, fresh.firstElementChild, fresh.__stay || [], held);
   else if (same) same.replaceChildren(...fresh.childNodes);
   else if (!board) stamp(fresh.firstElementChild.children);   // a feed put in anew: its rows are matched from the next snapshot
   const f = same || fresh, stay = kept || same;

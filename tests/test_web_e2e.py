@@ -8480,6 +8480,55 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[-1]["eval"][0], before[0], (before, got[-1]["eval"]))
         self.assertLess(abs(got[-1]["eval"][1] - before[1]), 3, (before, got[-1]["eval"]))
 
+    def test_what_the_owner_reads_stays_put_when_rows_with_pictures_above_are_laid_out_again(self):
+        # a Safari reader of a working session: a row with a picture is built anew on every redraw, the picture moves into it,
+        # and until the browser lays the moved picture out (a frame later: it is lazy) the row is short by the picture's
+        # height. The layout read that keeps the reader's place saw the rows above cut and scrolled up by that height;
+        # Safari has no scroll anchoring to carry the view back when the picture is there again, and the text being read ran
+        # away by a picture's height on every event. The page here is as in Safari: no overflow-anchor, and a moved picture
+        # has no height until the next frame
+        import struct
+        import zlib
+        shots = self.files("proj/shots/x")
+        shots = os.path.join(shots, "proj", "shots")
+        pics = []
+        for i in range(10):
+            path = os.path.join(shots, f"p{i}.png")
+            rows = b"".join(b"\x00" + bytes((x + y + i) % 256 for x in range(3 * 300)) for y in range(200))
+            body = struct.pack(">IIBBBBB", 300, 200, 8, 2, 0, 0, 0)
+            chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+            with open(path, "wb") as f:
+                f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", body) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+            pics.append(path)
+        self.ev("session.requested", "a", session_id="s-a", cwd=os.path.dirname(shots), channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("turn.started", "a", marker=None, prompt_head="work")
+        for i in range(24):
+            self.ev("session.said", "a", text=f"Paragraph {i}: " + "a line of text " * (3 + i % 7))
+            if i >= 14:
+                self.ev("owner.file", None, path=pics[i - 14], channel="session", owner=False, sender="a")
+        init = ("document.addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); "
+                "s.textContent = '* { overflow-anchor: none !important }'; document.head.append(s); });"
+                "const into = Node.prototype.insertBefore; Node.prototype.insertBefore = function (n, r) { const out = into.call(this, n, r);"
+                "if (n.nodeType === 1 && n.dataset && n.dataset.key) for (const im of n.querySelectorAll('img')) {"
+                "im.style.setProperty('height', '0px', 'important'); im.style.setProperty('max-height', '0px', 'important');"
+                "requestAnimationFrame(() => { im.style.removeProperty('height'); im.style.removeProperty('max-height'); }); } return out; };")
+        spot = ("(() => { const f = document.querySelector('main .feed'), top = f.getBoundingClientRect().top; "
+                "const n = [...f.querySelectorAll('[data-key]')].find((r) => r.getBoundingClientRect().bottom > top + 40); "
+                "return [n.dataset.key, Math.round(n.getBoundingClientRect().top - top)]; })()")
+        loaded = "[...document.querySelectorAll('.feed img')].filter((i) => i.complete && i.naturalWidth > 0).length"
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a", "feed": "full", "init": init}, {"wait": "Paragraph 23"},
+                        {"until": f"{loaded} >= 6", "ms": 8000}, {"sleep": 300}, {"wheel": -120, "times": 3, "every": 40}, {"sleep": 600},
+                        {"eval": spot})
+        self.assertTrue(got[2]["until"], got[2])
+        before = got[-1]["eval"]
+        for i in range(8):
+            self.ev("session.said", "a", text=f"New {i}: " + "a line of text " * 12)
+            self.page({"until": f"document.body.innerText.includes('New {i}')", "ms": 5000}, {"sleep": 150})
+        got = self.page({"sleep": 300}, {"eval": spot})
+        self.assertEqual(got[-1]["eval"][0], before[0], (before, got[-1]["eval"]))
+        self.assertLess(abs(got[-1]["eval"][1] - before[1]), 3, (before, got[-1]["eval"]))
+
     def test_an_open_question_does_not_cut_the_scroll_when_other_sessions_change(self):
         # owner complaint: it rolls back on events when someone writes or a question appears — a session has an open
         # question, you scroll up a little, and other sessions get new questions and replies. The question card is the same
