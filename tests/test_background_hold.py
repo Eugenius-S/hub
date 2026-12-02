@@ -190,6 +190,15 @@ class Held(Delegating):
         self.assertEqual(self.st["sessions"]["notes-ci"]["background"]["bw1"]["task"], self.sub["id"])
         self.assertEqual(self.st["delegations"][self.sub["id"]]["bg_held"]["bg"], ["bw1"])
 
+    def test_no_reminder_races_the_wake_turn(self):
+        # the wait ran 25 min; when it ends, the reminder counts from its end, not from the turn that held the result:
+        # the wake turn comes seconds later
+        self.executor_waits()
+        end = 1000 + self.seq + 25 * 60
+        self.ev("session.background", "notes-ci", tasks=[], ts=end)
+        sub = self.st["delegations"][self.sub["id"]]
+        self.assertEqual(delegations.nudge_at(self.st, sub, now=end), end + delegations.NUDGES[0])
+
     def test_a_hold_never_ends_in_the_ninety_minute_timeout(self):
         # an interim report restarts the task's 90-minute clock: a hold that crosses it is not "worked too long"
         sub = self.st["delegations"][self.sub["id"]]

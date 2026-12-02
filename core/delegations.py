@@ -1183,7 +1183,10 @@ def stuck(st, d, queued=None, now=None, kids=None):
     messages (pending counts them at once). now - the clock: a card stale by it (owner.ASK_TTL) is not waiting. kids -
     minihub.children of the same state (pending builds it once for all tasks)."""
     sess = free(st, d, queued, now=now, kids=kids) if d["state"] == "working" else None
-    return None if sess is None else max(d["since"], sess.get("since") or 0, d.get("nudged_at") or 0, returned(st, d))
+    # free from the end of its background too (background_done, as retiring counts it): the turn Claude Code starts on
+    # that end comes seconds later, a reminder at the same second would race it (a result held for its background)
+    return None if sess is None else max(d["since"], sess.get("since") or 0, d.get("nudged_at") or 0, returned(st, d),
+                                         sess.get("background_done") or 0)
 
 
 def deferred(st, d):
