@@ -103,6 +103,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   answer }`), so a plugin can open the card its own way: it stops the press with `preventDefault()` in the capture phase;
   a press it does not stop goes to the card as before. To check: `hub.capabilities.cardAt === 1`. Needs `hub restart` —
   thanks: @tolaysha (PR #46)
+- The session list now asks once for a GitHub star: after the hub's chat has given its first finished answer, a small
+  card "Enjoying Hub? Star on GitHub" appears above ☰ and the limits. The button opens the repository in a new tab and
+  the card says thanks and leaves; the cross closes it. Either way it does not come back in that browser. Nothing is
+  sent anywhere and the star count is not shown. No restart needed: reload the page — thanks: @kalimullin (PR #45)
 
 ### For sessions
 - A task you set another session is yours to close: on a final result run `hub task done dN`, on an interim one leave
