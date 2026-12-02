@@ -11468,6 +11468,25 @@ class PageInChrome(test_web.WebTest):
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "document.querySelector('.status .stat-ctx')"}, {"eval": q})
         self.assertEqual([g["eval"] for g in got if "eval" in g][-1], ["190k tokens · 95%", "high"])
 
+    def test_bottom_line_counts_toward_the_agents_own_compact_limit(self):
+        # compact_idle.min_tokens_for: an agent with its own threshold — its bar counts toward it, the others' toward
+        # the shared one
+        cfg = self.web.config
+        self.web.config = lambda: {**cfg(), "compact_idle": {"min_tokens_for": {"a": 400000}}}
+        sizes = {"a": 240000, "b": 250000}   # each its own: the bar read is the open session's
+        for name, size in sizes.items():
+            self.ev("session.requested", name, session_id=f"s-{name}", cwd="/home/x/work/apps/proj", channel="cli", owner=True)
+            self.ev("session.started", name, session_id=f"s-{name}")
+            self.ev("turn.result", name, text="ok", context=size)
+        q = "(() => { const e = document.querySelector('.status .stat-ctx'); return e && [e.textContent, e.dataset.level]; })()"
+        got = []
+        for name, size in sizes.items():
+            got += self.page({"go": f"http://127.0.0.1:{self.port}/#/s/{name}"},
+                             {"until": f"(document.querySelector('.status .stat-ctx')?.textContent || '').startsWith('{size // 1000}k')"},
+                             {"eval": q})
+        self.assertEqual([g["eval"] for g in got if "eval" in g],
+                         [["240k tokens · 60%", "ok"], ["250k tokens · 125%", "high"]])
+
     def test_bottom_line_and_list_say_the_conversation_is_being_compacted(self):
         # a message woke the session and the conversation was compacted for 43 s: the page said nothing and looked hung.
         # While it lasts: the line above the input and the session's row in the list say it; after it - they do not

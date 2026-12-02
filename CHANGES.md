@@ -70,10 +70,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   @Eugenius-S (PR #31)
 - One agent can keep a longer conversation than the rest before the hub compacts it: a lead that writes briefs and
   accepts work needs more context than the others. Set its own threshold in hub.json, for example
-  `"compact_idle": {"min_tokens_for": {"designer": 400000}}`; every other session keeps `compact_idle.min_tokens`
-  (200k by default). Compaction of an idle session, compaction on wake, the mid-turn window (`compact_idle.mid_turn`,
-  in that agent's own process, Claude Code and Codex) and the conversation-size bar under the session all use the
-  agent's own threshold. The setting applies without a restart; the mid-turn window from the agent's next start.
+  `"compact_idle": {"min_tokens_for": {"designer": 400000}}` (the key is the session's name: its executors keep the
+  shared threshold); every other session keeps `compact_idle.min_tokens` (200k by default). Compaction of an idle
+  session, compaction on wake, the mid-turn window (`compact_idle.mid_turn`, in that agent's own process, Claude Code and
+  Codex) and the conversation-size bar under the session all use the agent's own threshold. Needs `hub restart` once;
+  after that a change of the setting applies without one, the mid-turn window from the agent's next start — thanks:
+  @Eugenius-S (PR #34)
 
 ### For sessions
 - A task you set another session is yours to close: on a final result run `hub task done dN`, on an interim one leave

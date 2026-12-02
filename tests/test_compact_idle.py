@@ -436,9 +436,10 @@ class PerAgent(Daemon):
 
 class PerAgentHost(unittest.TestCase):
     def setUp(self):
-        import os, shutil
+        import os
+        import platforms
         self.d = tempfile.mkdtemp(prefix="peragent-")
-        self.addCleanup(shutil.rmtree, self.d, True)
+        self.addCleanup(platforms.current.rmtree, self.d)
         self.cfg = os.path.join(self.d, "hub.json")
 
     def load(self, host, ci):
@@ -458,6 +459,19 @@ class PerAgentHost(unittest.TestCase):
         hub = self.load(types.SimpleNamespace(env={}), {"mid_turn": True, "min_tokens_for": {"b": 400000, "c": "x"}})
         self.assertEqual(hub.state["owner"]["compact_min_for"], {"b": 400000})
         self.assertEqual(hub.host.compact_for, {"b": 400000})
+
+    def test_a_threshold_under_one_token_is_none_and_writes_no_fact_on_every_reload(self):
+        # 0.5 read as a number above zero, then cut to 0: the fact carried {"b": 0}, the reducer dropped it, and every
+        # reload of the catalog (30 s) saw a difference and wrote owner.settings again
+        import os, types
+        from core import parking
+        self.assertEqual(parking.min_tokens_for({"min_tokens_for": {"b": 0.5, "c": "0.9", "d": 400000.7}}), {"d": 400000})
+        hub = self.load(types.SimpleNamespace(env={}), {"min_tokens_for": {"b": 0.5}})
+        hub.load_catalog()
+        hub.load_catalog()
+        with open(os.path.join(self.d, "journal.jsonl"), encoding="utf-8") as f:
+            self.assertLessEqual(sum('"owner.settings"' in line for line in f), 1)
+        self.assertEqual(hub.host.compact_for, {})
 
     def test_the_mid_turn_window_is_the_sessions_own(self):
         import os

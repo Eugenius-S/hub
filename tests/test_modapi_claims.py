@@ -98,7 +98,7 @@ class CoreList(unittest.TestCase):
         state = tempfile.mkdtemp(prefix="claims-keys-")
         self.addCleanup(shutil.rmtree, state, True)
         web = Web(state)
-        web.config = lambda: {}
+        web.config = lambda: {"compact_idle": {"min_tokens_for": {"maps": 400000}}}   # context_limit_for only when set
         d = os.path.join(state, "mods", "x")
         os.makedirs(d)
         with open(os.path.join(d, "module.json"), "w") as f:

@@ -445,7 +445,8 @@ class CodexHost(StreamHost):
                        sources=codex_set.setting_sources(flags), home=where)
         enabled = codex_rules.features(FEATURES + tuple(codex_items.features(**session)), **session)
         cmd = self.codex + ["app-server", *codexcli.args(self.state_dir, where), *codex_set.args(enabled),
-                            *codex_set.compact_args(self.compact_limit_of(name)),*[x for f in enabled for x in ("--enable", f)]]
+                            *codex_set.compact_args(self.compact_limit_of(name)),
+                            *[x for f in enabled for x in ("--enable", f)]]
         err = open(os.path.join(self.logs, f"{name}.stderr.log"), "a")
         # session files in projects get the user's umask, not the hub's closed one (core/perms.py)
         popen = subprocess.Popen(platforms.current.below_hub(cmd), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
