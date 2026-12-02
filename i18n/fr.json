@@ -3918,6 +3918,7 @@
  "core.worktree.restored_from": "copie de travail restaurée depuis la branche {branch}",
  "core.worktree.restored_new": "copie de travail restaurée {base}, nouvelle branche {branch}",
  "core.worktree.shell_locked": "{path} a été vidé, mais le dossier lui-même ne peut pas être supprimé ({error}) — un programme l’utilise peut-être encore",
+ "core.worktree.status_slow": "git status dans {path} n’a pas répondu en {minutes} min — nouvel essai plus tard",
  "core.worktree.status_silent": "git status n'a pas répondu dans le dossier",
  "core.worktree.uncommitted": "le dossier {path} contient des modifications non commitées (git status : {count}) — impossible d'en prendre la branche {branch} : réglez d'abord ces modifications (stash) ou utilisez un exécutant sans --branch",
  "critic.disabled": "hub critic : le critique est désactivé - \"critic\": {{\"enabled\": true}} dans hub.json (dites au hub « active le critique »)",

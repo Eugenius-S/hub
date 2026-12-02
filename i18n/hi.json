@@ -3905,6 +3905,7 @@
  "core.worktree.restored_from": "वर्किंग कॉपी ब्रांच {branch} से बहाल की गई",
  "core.worktree.restored_new": "वर्किंग कॉपी {base} बहाल की गई, नई ब्रांच {branch}",
  "core.worktree.shell_locked": "{path} खाली कर दिया गया, लेकिन फ़ोल्डर को हटाया नहीं जा सका ({error}) — शायद कोई प्रोग्राम अभी उसे इस्तेमाल कर रहा है",
+ "core.worktree.status_slow": "{path} में git status ने {minutes} मिनट में जवाब नहीं दिया — बाद में फिर कोशिश होगी",
  "core.worktree.status_silent": "फ़ोल्डर में git status ने जवाब नहीं दिया",
  "core.worktree.uncommitted": "फ़ोल्डर {path} में बिना कमिट किए बदलाव हैं (git status: {count}) — इससे ब्रांच {branch} नहीं ली जा सकती: पहले बदलाव सँभालें (stash) या --branch के बिना निष्पादक चलाएँ",
  "critic.disabled": "hub critic: समीक्षक बंद है - hub.json में \"critic\": {{\"enabled\": true}} (हब से कहें \"समीक्षक चालू करो\")",

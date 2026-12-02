@@ -2359,7 +2359,7 @@ class Hub:
             except Exception as e:   # noqa: BLE001 — the background does not fail silently: a result with the reason, the copy stays
                 ok, why = False, coretext.T("core.daemon.cleanup_failed", "the cleanup did not work: {error}").format(
                     error=f"{type(e).__name__}: {e}")
-            if ok is None:   # an empty shell whose folder does not go now: no result yet, a bounded number of tries
+            if ok is None:   # an empty shell whose folder does not go now, or a slow status: no result yet, a bounded number of tries
                 every, tries = CLEAN_RETRY
                 done = self.clean_retry.get(info["path"], (0, 0))[0] + 1
                 if done < tries:

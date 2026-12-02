@@ -3263,6 +3263,7 @@
  "core.worktree.not_root": "{path} не корень git-копии (корень — {top}): --here — только в корне готовой копии",
  "core.worktree.not_wiped": "не удалил {path} до конца ({error})",
  "core.worktree.shell_locked": "{path} опустошена, но саму папку не удалить ({error}) — возможно, в ней стоит какая-то программа",
+ "core.worktree.status_slow": "git status в {path} не ответил за {minutes} мин — попробую позже",
  "core.worktree.foreign_copy": "рабочая копия {path} — другого хаба ({hub}), не беру: исполнитель под другим именем",
  "core.worktree.foreign_kept": "{path} — другого хаба ({hub}), не трогаю",
  "core.worktree.foreign_live": "в {path} работает сессия другого хаба ({hub}) — не беру: исполнитель под другим именем",

@@ -3931,6 +3931,7 @@
  "core.worktree.restored_from": "se restauró la copia de trabajo desde la rama {branch}",
  "core.worktree.restored_new": "se restauró la copia de trabajo {base}, nueva rama {branch}",
  "core.worktree.shell_locked": "{path} se ha vaciado, pero la carpeta en sí no se puede eliminar ({error}); puede que algún programa la esté usando",
+ "core.worktree.status_slow": "git status en {path} no respondió en {minutes} min; lo intentaré más tarde",
  "core.worktree.status_silent": "git status no respondió en la carpeta",
  "core.worktree.uncommitted": "la carpeta {path} tiene cambios sin confirmar (git status: {count}) — no se puede tomar de ella la rama {branch}: primero resuelve los cambios (stash) o usa un ejecutor sin --branch",
  "critic.disabled": "hub critic: el crítico está desactivado - \"critic\": {{\"enabled\": true}} en hub.json (dígale al hub «activa el crítico»)",

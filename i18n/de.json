@@ -3905,6 +3905,7 @@
  "core.worktree.restored_from": "Arbeitskopie aus Branch {branch} wiederhergestellt",
  "core.worktree.restored_new": "Arbeitskopie {base} wiederhergestellt, neuer Branch {branch}",
  "core.worktree.shell_locked": "{path} wurde geleert, aber der Ordner selbst lässt sich nicht entfernen ({error}) – möglicherweise wird er noch von einem Programm verwendet",
+ "core.worktree.status_slow": "git status in {path} hat in {minutes} Min. nicht geantwortet – neuer Versuch später",
  "core.worktree.status_silent": "git status hat im Ordner nicht geantwortet",
  "core.worktree.uncommitted": "Der Ordner {path} hat nicht committete Änderungen (git status: {count}) – Branch {branch} kann nicht daraus übernommen werden: Erst die Änderungen klären (stash) oder einen Executor ohne --branch",
  "critic.disabled": "hub critic: Der Kritiker ist aus – \"critic\": {{\"enabled\": true}} in hub.json (sag dem Hub „Schalte den Kritiker ein“)",

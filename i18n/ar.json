@@ -4049,6 +4049,7 @@
  "core.worktree.restored_from": "استُعيدت النسخة العاملة من الفرع {branch}",
  "core.worktree.restored_new": "استُعيدت النسخة العاملة {base}، فرع جديد {branch}",
  "core.worktree.shell_locked": "تم إفراغ {path}، لكن تعذّر حذف المجلد نفسه ({error}) — ربما يستخدمه برنامج ما",
+ "core.worktree.status_slow": "لم يستجب git status في {path} خلال {minutes} دقيقة — سأحاول لاحقًا",
  "core.worktree.status_silent": "لم يستجب git status في المجلد",
  "core.worktree.uncommitted": "في المجلد {path} تغييرات غير مودعة (git status: {count}) — لا يمكن أخذ الفرع {branch} منه: عالج التغييرات غير المودعة أولًا (stash) أو استخدم منفّذًا بدون --branch",
  "critic.disabled": "hub critic: الناقد معطّل - \"critic\": {{\"enabled\": true}} في hub.json (قولوا للمركز «شغّل الناقد»)",

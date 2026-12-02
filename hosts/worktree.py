@@ -83,6 +83,7 @@ KEPT_JUNCTION = T("core.worktree.kept_junction", "a junction in {path} cannot be
 NOT_WIPED = T("core.worktree.not_wiped", "did not remove {path} completely ({error})")
 SHELL_LOCKED = T("core.worktree.shell_locked", "{path} is emptied, but the folder itself cannot be removed ({error}) — a "
                  "program may be standing in it")
+STATUS_SLOW = T("core.worktree.status_slow", "git status of {path} did not answer in {minutes} min — trying again later")
 KEPT_COMMITS = T("core.worktree.kept_commits", "the working copy was removed, the branch {branch} kept: it has commits "
                  "merged nowhere")
 KEPT_BRANCH = T("core.worktree.kept_branch", "the working copy was removed, the branch kept")
@@ -1062,7 +1063,7 @@ def remove(info, owner=None, foreign=None):
     (`git branch -d` refuses by itself). Several hubs on one machine: a copy marked by another hub, or one a live
     session of another hub works in (owner, foreign — as in prepare), is left alone. -> (whether it is removed, what
     was done); None instead of the answer: the copy is an empty shell whose folder cannot be removed right now (a program
-    stands in it), nothing is lost, the caller asks again later."""
+    stands in it) or git status did not answer in time, nothing is lost, the caller asks again later."""
     path, repo, branch = info.get("path"), info.get("repo"), info.get("branch")
     if not path or not repo:
         return True, ALREADY_GONE
@@ -1102,7 +1103,10 @@ def remove(info, owner=None, foreign=None):
     code, top, _ = _git(path, "rev-parse", "--show-toplevel")
     if code != 0 or os.path.realpath(top) != os.path.realpath(path):   # otherwise status would answer for the parent repo
         return False, NOT_A_COPY
-    code, dirty, _ = _git(path, "status", "--porcelain", "-z", raw=True)
+    try:   # a cold status of a fresh copy takes seconds, under load more than 30: the copy's time, and a timeout is
+        code, dirty, _ = _git(path, "status", "--porcelain", "-z", raw=True, timeout=COPY_TIMEOUT)
+    except subprocess.TimeoutExpired:   # nothing touched yet: the caller asks again later, not "did not work" for good
+        return None, STATUS_SLOW.format(path=path, minutes=COPY_TIMEOUT // 60)
     if code != 0:
         return False, NOT_A_COPY
     junk = _bytecode_junk(path, dirty)

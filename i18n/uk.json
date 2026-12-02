@@ -3977,6 +3977,7 @@
  "core.worktree.restored_from": "робочу копію відновлено з гілки {branch}",
  "core.worktree.restored_new": "робочу копію відновлено {base}, нова гілка {branch}",
  "core.worktree.shell_locked": "{path} очищено, але саму папку не вдається видалити ({error}) — можливо, в ній працює якась програма",
+ "core.worktree.status_slow": "git status у {path} не відповів за {minutes} хв — спробую пізніше",
  "core.worktree.status_silent": "git status у теці не відповів",
  "core.worktree.uncommitted": "у теці {path} незакомічені зміни (git status: {count}) — гілку {branch} з неї не взяти: спершу розберіться з незакоміченим (stash) або візьміть виконавця без --branch",
  "critic.disabled": "hub critic: критик вимкнений - \"critic\": {{\"enabled\": true}} у hub.json (скажіть хабу «увімкни критика»)",

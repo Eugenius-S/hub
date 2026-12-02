@@ -638,6 +638,30 @@ class Prepare(unittest.TestCase):
         self.assertTrue(ok, why)
         self.assertFalse(os.path.exists(info["path"]))
 
+    def test_a_status_that_does_not_answer_in_time_is_asked_again_later_and_the_copy_goes(self):
+        # a cold git status of a fresh copy takes seconds, under load more than 30: the timeout went up as an error,
+        # the cleanup recorded "did not work" and the copy stayed on disk for good. Now the status gets the copy's time
+        # (COPY_TIMEOUT) and a timeout is "ask again later" (None), as with a locked shell
+        _, info, _ = worktree.prepare(self.repo, "a-11s")
+        real = worktree._git
+        seen = []
+
+        def slow_status(cwd, *a, **kw):
+            if a[:1] == ("status",):
+                seen.append(kw.get("timeout", 30))
+                if len(seen) == 1:
+                    raise subprocess.TimeoutExpired(["git", *a], seen[-1])
+            return real(cwd, *a, **kw)
+        with mock.patch.object(worktree, "_git", slow_status):
+            ok, why = worktree.remove(info)
+            self.assertIsNone(ok, why)
+            self.assertIn("status", why)
+            self.assertTrue(os.path.isdir(info["path"]))   # nothing touched: the next try finds the copy as it was
+            self.assertEqual(worktree.remove(info), (True, "the working copy and the branch were removed"))
+        self.assertEqual(seen, [worktree.COPY_TIMEOUT] * 2)
+        self.assertFalse(os.path.exists(info["path"]))
+        self.assertNotIn("task/a-11s", git(self.repo, "branch"))
+
     def test_a_copy_without_its_git_link_is_left_with_the_reason(self):
         # .git is gone (the cleanup was killed mid worktree remove, or the session removed it): the folder does not
         # show whose work it is, so do not erase it; tell the hub where it is

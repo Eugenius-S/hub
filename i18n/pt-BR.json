@@ -3908,6 +3908,7 @@
  "core.worktree.restored_from": "a cópia de trabalho foi restaurada da branch {branch}",
  "core.worktree.restored_new": "a cópia de trabalho foi restaurada {base}, nova branch {branch}",
  "core.worktree.shell_locked": "{path} foi esvaziada, mas a pasta em si não pode ser removida ({error}) — talvez algum programa esteja usando-a",
+ "core.worktree.status_slow": "o git status em {path} não respondeu em {minutes} min — nova tentativa mais tarde",
  "core.worktree.status_silent": "git status não respondeu na pasta",
  "core.worktree.uncommitted": "a pasta {path} tem alterações não commitadas (git status: {count}) — não dá para usar a branch {branch} dela: primeiro resolva as alterações (stash) ou use um executor sem --branch",
  "critic.disabled": "hub critic: o crítico está desligado - \"critic\": {{\"enabled\": true}} em hub.json (diga ao hub \"ligue o crítico\")",
