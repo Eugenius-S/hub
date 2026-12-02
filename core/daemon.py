@@ -1340,6 +1340,12 @@ class Hub:
         ci = parking.compact_section(self.config)
         want = {"timezone": tz, "compact_wake": ci.get("on_wake") is not False,
                 "compact_min": parking.compact_min(ci.get("min_tokens")) or parking.COMPACT_MIN_TOKENS}
+        own = self.state.get("owner", {})
+        # one agent's own threshold (compact_idle.min_tokens_for, 2026-12-02): only if set, or set before — the
+        # journal of a hub without it stays as it was
+        compact_for = parking.min_tokens_for(ci)
+        if compact_for or own.get("compact_min_for"):
+            want["compact_min_for"] = compact_for
         # non-working hours (hub.json quiet_review, core/owner.py): off - no field, the journal stays as it was
         review = self.review_setting()
         if review or self.state.get("owner", {}).get("review"):
@@ -1369,9 +1375,10 @@ class Hub:
             want["question_links_days"] = days
         if (own.get("question_days", 0), own.get("tz"), own.get("compact_wake", True), own.get("compact_min") or parking.COMPACT_MIN_TOKENS,
                 own.get("executors") or {}, own.get("parallel"), budget.gate(self.state), own.get("mcp_confirm") or [],
-                own.get("drop_tools") or {}, owner.review_of(own.get("review")), bool(own.get("mcp_reconnect_hold"))) != \
+                own.get("drop_tools") or {}, owner.review_of(own.get("review")), bool(own.get("mcp_reconnect_hold")),
+                own.get("compact_min_for") or {}) != \
                 (days, tz, want["compact_wake"], want["compact_min"], caps, want["parallel"], want["budget_gate"],
-                 want["mcp_confirm"], drops, owner.review_of(want.get("quiet_review")), hold):
+                 want["mcp_confirm"], drops, owner.review_of(want.get("quiet_review")), hold, compact_for):
             self.record("owner.settings", data=want)
         env = getattr(self.host, "env", None)
         if isinstance(env, dict):   # applies from the next session start
@@ -1384,6 +1391,8 @@ class Hub:
         # Codex compacts by itself only at 90% of its own window (475k → 450k, past the hub threshold): a Codex session
         # gets the hub threshold as its own limit (hosts/codex_set.compact_args), on unless compact_idle.mid_turn is false
         self.host.compact_limit = None if ci.get("mid_turn") is False else want["compact_min"]
+        # one agent's own threshold: in its process alone (the host puts it into that session's window and limit)
+        self.host.compact_for = compact_for
         self.tools = catalog.build(self.config)
         public = redact.public_catalog(self.tools)   # a change of the key alone — no event: the session picks it up
         if public != self.state["catalog"]:          # at the next spawn

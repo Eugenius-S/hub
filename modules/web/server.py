@@ -1925,6 +1925,8 @@ class Web:
                 "upload": {"raw": "/api/upload/raw", "max_bytes": self.upload_max(cfg), "max_inline": MAX_FILE},
                 # the threshold after which an idle conversation is compacted (core/parking): the page shows progress toward it
                 "context_limit": parking.compact_min(parking.compact_section(cfg).get("min_tokens")) or parking.COMPACT_MIN_TOKENS,
+                # an agent's own threshold (compact_idle.min_tokens_for): its bar counts toward it
+                **({"context_limit_for": own} if (own := parking.min_tokens_for(parking.compact_section(cfg))) else {}),
                 "extensions": [{"name": e["name"], "main": e["main"], **({"css": e["css"]} if e["css"] else {})}
                                for e in self.extensions() if e["main"]] + plugins,
                 "plugins": self.plugins(lang), "plugin_api": PLUGIN_API, **self.accounts(), **self.codex_view(cfg),

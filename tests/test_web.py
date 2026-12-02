@@ -370,6 +370,17 @@ class WebTest(unittest.TestCase):
         snap = json.loads(self.req("GET", "/api/snapshot")[1])
         self.assertEqual([s["context"] for s in snap["sessions"] if s["name"] == "a"], [123456])
         self.assertEqual(snap["context_limit"], 200000)
+        self.assertNotIn("context_limit_for", snap)
+
+    def test_snapshot_has_an_agents_own_compact_limit(self):
+        # 2026-12-02, owner: the leads hold more context (compact_idle.min_tokens_for) — the bar shows its own threshold
+        from unittest import mock
+        self.seed()
+        cfg = {"compact_idle": {"min_tokens": 250000, "min_tokens_for": {"a": 400000, "gone": 0}}}
+        with mock.patch.object(self.web, "config", lambda: cfg):
+            snap = json.loads(self.req("GET", "/api/snapshot")[1])
+        self.assertEqual(snap["context_limit"], 250000)
+        self.assertEqual(snap["context_limit_for"], {"a": 400000})
 
     def test_about_lists_the_hubs_own_addresses(self):
         # a client keeps them as fallbacks: the tailnet IP changes when Tailscale is reinstalled, the name does not

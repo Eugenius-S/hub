@@ -657,6 +657,7 @@ def _close(proc):
 
 class StreamHost(Trees):
     screen_dialogs = False
+    compact_for = {}   # agent -> its own compaction threshold (compact_idle.min_tokens_for), set by hubd (load_catalog)
 
     def __init__(self, state_dir, claude=("claude",), env=None, default_mode=DEFAULT_MODE):
         self.state_dir = state_dir
@@ -1221,6 +1222,12 @@ class StreamHost(Trees):
                 "HUB_REAL_CLAUDE": os.path.abspath(real) if os.sep in real else real,
                 **({"HUB_NESTED_DENY": json.dumps(list(deny), ensure_ascii=False)} if deny else {})}
 
+    def compact_limit_of(self, name):
+        """A Codex session's own compaction limit: its agent's threshold (compact_for) while the hub's limit is on
+        (compact_limit, None when compact_idle.mid_turn is false), else the hub's."""
+        limit = getattr(self, "compact_limit", None)
+        return ((self.compact_for or {}).get(name) or limit) if limit else None
+
     def agent_file(self, profile, name, about=None, lang=None):
         """The agent's own CLAUDE.md at the core (not in the repo: different sessions and people work in one repo). If absent, a template in
         the person's language (lang is from the state, spawn ui_lang; hub.json language is above it); if present, we do not touch it: the
@@ -1352,6 +1359,10 @@ class StreamHost(Trees):
                # a session never needs the interactive REPL; on Windows with Python 3.13+ `python -` on a NUL stdin (an empty heredoc)
                # starts PyREPL, which fails in getheightwidth and spins a core for days. Assigned, not the owner's to turn off
                "PYTHON_BASIC_REPL": "1"}
+        # the mid-turn window (compact_idle.mid_turn, hubd puts the shared one into self.env): an agent with its own
+        # threshold (compact_idle.min_tokens_for) gets it in its own process only
+        if self.env.get("CLAUDE_CODE_AUTO_COMPACT_WINDOW") and (self.compact_for or {}).get(name):
+            env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = str(self.compact_for[name])
         for _, add in added:   # before the core's removals: the module's own internal HUB_* are closed to it anyway
             modlaunch.apply(env, add.get("env"))
         env.pop("HUB_ACCOUNT", None)
