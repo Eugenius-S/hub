@@ -1220,6 +1220,7 @@
  "cli.uninstall.codex_logout": "sign out of Codex in {path}",
  "cli.version.own": "working copy of the core: {path} (release {version}), own commits on local: {count}",
  "cli.version.own_build": "{release} · {commit} + your edits of the core ({count}), the build {build}",
+ "core.cardresults.head": "Result",
  "core.chats.in_rule": "Answer yourself, as the owner's secretary: a work answer on his task, a status, an answer to a question, the owner's own words verbatim. First ask the owner by a form and send only after his yes: money (prices, discounts, payments), promises and deadlines in his name, the first answer to a person not in his contacts book, access, files and data, a refusal or a conflict, anything unusual. The owner's own rules for you come first.",
  "core.daemon.low_disk_dropped": {
   "one": "Little room on the disk: {count} finished copy of a handed-in task removed early, {size} GB freed, {free} GB free now. Branches stay",
@@ -4587,6 +4588,7 @@
  "web.cardref.closed": "Closed, no answer",
  "web.cardref.open": "Open",
  "web.cards.aim_title": "Reply with a comment from the message box",
+ "web.cards.results": "Result",
  "web.cards.runs": "Runs: {list}",
  "web.cards.runs_more": {
   "one": "and {count} more",

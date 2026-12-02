@@ -103,6 +103,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   answer }`), so a plugin can open the card its own way: it stops the press with `preventDefault()` in the capture phase;
   a press it does not stop goes to the card as before. To check: `hub.capabilities.cardAt === 1`. Needs `hub restart` —
   thanks: @tolaysha (PR #46)
+- A session's card that asks you to accept work now shows the work itself. When a specialist or an executor hands a
+  session its result (a file path or a web address in its message) and the session asks you about it in a card in that
+  same turn, the card carries a "Result" block under the question with those files and addresses as links: on the
+  page, in Telegram and in the card's reminders. Before, the path stayed in the helper's chat, and the card asked you
+  to decide without anything to open. Only what the session's own helpers sent in the current turn counts (an earlier
+  turn's results, the owner's own files and what the question already names are left out; a folder next to files made
+  in it is left out too), at most 5 links. Needs `hub restart` — thanks: @Eugenius-S (PR #36)
 
 ### For sessions
 - A task you set another session is yours to close: on a final result run `hub task done dN`, on an interim one leave

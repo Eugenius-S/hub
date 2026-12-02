@@ -28,6 +28,10 @@
 .card hr.q-sep { border: 0; border-top: 1px solid var(--attention-line); margin: var(--space-2) calc(var(--space-4) * -1); }
 .card .q-of { font-size: var(--text-xs); color: var(--muted-foreground); margin-bottom: var(--space-1); }   /* no caps:
   hierarchy by size and color */
+/* the work a card asks about (cards.js askResults): under the question, before the options */
+.card .ask-results { margin-bottom: var(--space-2); overflow-wrap: anywhere; }
+.card .ask-results-head { font-size: var(--text-xs); color: var(--muted-foreground); }
+.card .ask-results ul { margin: 0; padding-inline-start: var(--space-4); }
 .card legend { font-weight: 400; padding: 0; margin-bottom: var(--space-1); }   /* like regular text: 500 next to
   the options (400) read as bold */
 .card textarea.other { width: 100%; min-height: 32px; max-height: 40vh; resize: none; font: inherit; color: inherit; line-height: 1.4;

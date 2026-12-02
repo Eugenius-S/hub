@@ -2134,6 +2134,7 @@
  "core.busstate.waits_owner": "{id} sahibin kararını bekliyor ({status}) — irtibatçının değil",
  "core.busstate.wrong_basis": "wrong_contact: {id}, {name} için değil, {other} için yazıldı",
  "core.busstate.wrong_thread": "wrong_contact: {thread} başlığı {name} ile değil, {other} ile açık",
+ "core.cardresults.head": "Sonuç",
  "core.catalog.not_utf8": "{path}: ayarlar UTF-8 değil, dosyayı yeniden UTF-8 olarak kaydedin",
  "core.chats.answered": "answered: {id} için yanıt zaten {status} ({out}); bir mesaja tek yanıt",
  "core.chats.bad_message": "mesajda from (id, name), conv ve msg olmalı",
@@ -5106,6 +5107,7 @@
  "web.cards.queued": "Yanıtınız: {answer} — kuyrukta, hub henüz kaydetmedi",
  "web.cards.reason_label": "Reddetme nedeni",
  "web.cards.reason_ph": "Reddetme nedeni (isteğe bağlı)",
+ "web.cards.results": "Sonuç",
  "web.cards.risk": "Risk: {list}",
  "web.cards.runs": "Çalıştırır: {list}",
  "web.cards.runs_more": {

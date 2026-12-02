@@ -13,7 +13,7 @@ import json
 import re
 import urllib.parse
 
-from core import coretext, forms, i18n, langdata, redact
+from core import cardresults, coretext, forms, i18n, langdata, redact
 from core.coretext import T
 from core.zones import zone
 
@@ -232,7 +232,8 @@ def question_md(req):
     if req.get("tool") != "AskUserQuestion":
         return None
     parts = [_readable(q.get("question", "")) for q in (req.get("input") or {}).get("questions", [])]
-    return "\n\n".join(p for p in parts if p) or None
+    # the work it asks about (core/cardresults.py): a reminder of the card carries it too
+    return "\n\n".join(p for p in parts + [cardresults.block(req.get("results"))] if p) or None
 
 
 def reminder_md(st, qid, now=None):

@@ -1,0 +1,106 @@
+"""A card to the owner carries what the session's helpers handed it: "do you accept the work?" with the work itself.
+
+The case (a journal of 02.12, texts neutral): a lead session gave a writer a task, the writer finished and sent the lead
+its result with the path to the file; the lead told the owner about it and asked in a card "do you accept it?". The path
+stayed in the writer's message, the card had none: the owner, who reads the card, had nothing to open and had to go to
+the writer's chat. The core puts the files and addresses its helpers handed the session in this turn on the card
+(req["results"], core/cardresults.py); the page and Telegram show them under the question as links.
+
+Not on the card: what came in an earlier turn (it belongs to another question), what the question already names, what a
+session that does not work for it or the owner wrote, a folder next to the files made in it."""
+import tests  # noqa: F401 — keep the machine's settings out
+import unittest
+
+from core import cardresults, reducer, views
+
+OWNER = {"channel": "web", "owner": True}
+DONE = "Script v2 is ready: `/Users/x/proj/Script/script-v2.md`, the timeline `/Users/x/proj/Script/script-v2.html`. " \
+       "Worked in `/Users/x/proj/Script`, notes in the task."
+ACCEPT = {"questions": [{"question": "Script v2 is in. Do you accept it?", "multiSelect": False,
+                         "options": [{"label": "Accept"}, {"label": "Needs edits"}]}]}
+
+
+class CardResults(unittest.TestCase):
+    def setUp(self):
+        self.st, self.seq = reducer.empty(), 0
+        for n, kind in (("hub", "hub"), ("lead", "work"), ("writer", "work"), ("other", "work")):
+            self.ev("session.requested", n, cwd="/w", session_id=f"s-{n}", kind=kind, **OWNER)
+            self.ev("session.started", n)
+        m = self.ev("message.received", None, to="lead", text="make the script", **OWNER)
+        self.ev("turn.started", "lead", marker=f"m{m}")
+        self.ev("delegation.created", None, session="writer", for_session="lead", context="write script v2",
+                channel="session", owner=False, sender="lead")
+        self.ev("turn.result", "lead", text="gave it to the writer")
+
+    def ev(self, type, entity=None, **data):
+        self.seq += 1
+        self.st, _, why = reducer.reduce(self.st, {"seq": self.seq, "ts": 1000 + self.seq, "type": type,
+                                                   "entity": entity, "data": data})
+        self.assertIsNone(why, f"{type} refused: {why}")
+        return self.seq
+
+    def hand_in(self, text=DONE, sender="writer"):
+        """A session's message to the lead; the lead's turn on it starts."""
+        m = self.ev("message.received", None, to="lead", text=text, channel="session", owner=False, sender=sender)
+        self.ev("turn.started", "lead", marker=f"m{m}")
+        return m
+
+    def card(self, q=ACCEPT, rid="r1"):
+        self.ev("permission.requested", "lead", request_id=rid, tool="AskUserQuestion", interactive=True, input=q)
+        (ask,) = [a for a in self.st["sessions"]["lead"].get("asks") or [] if a["request_id"] == rid]
+        return [r["link"] for r in ask.get("results") or []]
+
+    def test_the_helpers_result_is_on_the_card(self):
+        self.hand_in()
+        self.assertEqual(self.card(), ["/Users/x/proj/Script/script-v2.md", "/Users/x/proj/Script/script-v2.html"])
+
+    def test_the_page_gets_it_with_the_card(self):
+        self.hand_in()
+        self.card()
+        rd = views.Reader()
+        rd.state = self.st
+        row = {x["name"]: x for x in rd.snapshot(now=self.seq + 1000)["sessions"]}["lead"]
+        (req,) = row["pending"]
+        self.assertEqual([r["link"] for r in req["results"]][0], "/Users/x/proj/Script/script-v2.md")
+        self.assertEqual(cardresults.block(req["results"]).splitlines()[1:],
+                         ["`/Users/x/proj/Script/script-v2.md`", "`/Users/x/proj/Script/script-v2.html`"])
+
+    def test_an_address_counts_too(self):
+        self.hand_in("Done, the page is up: https://example.com/preview/v2.")
+        self.assertEqual(self.card(), ["https://example.com/preview/v2"])
+
+    def test_a_result_of_an_earlier_turn_is_not(self):
+        self.hand_in()
+        self.ev("turn.result", "lead", text="the script is in")
+        m = self.ev("message.received", None, to="lead", text="and the budget?", **OWNER)
+        self.ev("turn.started", "lead", marker=f"m{m}")
+        self.assertEqual(self.card(), [])
+
+    def test_what_the_question_names_is_not_repeated(self):
+        self.hand_in()
+        q = {"questions": [{"question": "Script v2: `/Users/x/proj/Script/script-v2.md`. Accept?",
+                            "options": [{"label": "Accept"}, {"label": "Edits"}]}]}
+        self.assertEqual(self.card(q), ["/Users/x/proj/Script/script-v2.html"])
+
+    def test_a_session_not_working_for_it_is_not_a_helper(self):
+        self.hand_in(sender="other")
+        self.assertEqual(self.card(), [])
+
+    def test_the_owners_own_file_is_not_a_result(self):
+        m = self.ev("message.received", None, to="lead", text="look at `/Users/x/proj/brief.md`", **OWNER)
+        self.ev("turn.started", "lead", marker=f"m{m}")
+        self.assertEqual(self.card(), [])
+
+    def test_a_folder_alone_is_kept(self):
+        self.hand_in("Moved everything into `/Users/x/proj/Script`.")
+        self.assertEqual(self.card(), ["/Users/x/proj/Script"])
+
+    def test_a_card_with_nothing_handed_in_has_no_block(self):
+        self.hand_in("Started, will write when done.")
+        self.card()
+        (ask,) = self.st["sessions"]["lead"]["asks"]
+        self.assertNotIn("results", ask)
+
+
+if __name__ == "__main__":
+    unittest.main()

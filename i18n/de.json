@@ -2134,6 +2134,7 @@
  "core.busstate.waits_owner": "{id} wartet auf die Entscheidung des Inhabers ({status}) – nicht der Verbindungsstelle",
  "core.busstate.wrong_basis": "wrong_contact: {id} wurde für {other} geschrieben, nicht für {name}",
  "core.busstate.wrong_thread": "wrong_contact: Thread {thread} ist mit {other} offen, nicht mit {name}",
+ "core.cardresults.head": "Ergebnis",
  "core.catalog.not_utf8": "{path}: Die Einstellungen sind nicht in UTF-8, speichern Sie die Datei erneut als UTF-8",
  "core.chats.answered": "answered: eine Antwort auf {id} ist bereits {status} ({out}); eine Antwort pro Nachricht",
  "core.chats.bad_message": "eine Nachricht braucht from (id, name), conv und msg",
@@ -5106,6 +5107,7 @@
  "web.cards.queued": "Ihre Antwort: {answer} — in der Warteschlange, der Hub hat sie noch nicht gespeichert",
  "web.cards.reason_label": "Grund der Ablehnung",
  "web.cards.reason_ph": "Grund der Ablehnung (optional)",
+ "web.cards.results": "Ergebnis",
  "web.cards.risk": "Risiko: {list}",
  "web.cards.runs": "Führt aus: {list}",
  "web.cards.runs_more": {

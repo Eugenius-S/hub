@@ -2134,6 +2134,7 @@
  "core.busstate.waits_owner": "{id} aguarda a decisão do titular ({status}) — não do correspondente",
  "core.busstate.wrong_basis": "wrong_contact: {id} foi escrito para {other}, não para {name}",
  "core.busstate.wrong_thread": "wrong_contact: a conversa {thread} está aberta com {other}, não com {name}",
+ "core.cardresults.head": "Resultado",
  "core.catalog.not_utf8": "{path}: as configurações não estão em UTF-8; salve o arquivo novamente como UTF-8",
  "core.chats.answered": "answered: uma resposta a {id} já está {status} ({out}); uma resposta por mensagem",
  "core.chats.bad_message": "a mensagem precisa de from (id, name), conv e msg",
@@ -5116,6 +5117,7 @@
  "web.cards.queued": "Sua resposta: {answer} — na fila, o hub ainda não a registrou",
  "web.cards.reason_label": "Motivo da recusa",
  "web.cards.reason_ph": "Motivo da recusa (opcional)",
+ "web.cards.results": "Resultado",
  "web.cards.risk": "Risco: {list}",
  "web.cards.runs": "Executa: {list}",
  "web.cards.runs_more": {

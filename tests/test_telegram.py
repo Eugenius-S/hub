@@ -2428,6 +2428,24 @@ class TelegramTest(unittest.TestCase):
         self.bot.tick()
         self.assertIn("Why it asks: the ask rule Bash(git push -f *)", self.fake.sent()[-1]["text"])
 
+    def test_a_card_shows_the_work_its_helper_handed_in(self):
+        # core/cardresults.py: "do you accept it?" in Telegram carries the file the helper made, not only the question
+        for n in ("lead", "writer"):
+            self.j.append("session.requested", n, {"cwd": "/w", "session_id": n})
+            self.j.append("session.started", n, {"session_id": n})
+        self.j.append("delegation.created", None, {"session": "writer", "for_session": "lead", "context": "write it",
+                                                   "channel": "session", "owner": False, "sender": "lead"})
+        m = self.j.append("message.received", None, {"to": "lead", "text": "Done: `/Users/x/out/script-v2.md`",
+                                                     "channel": "session", "owner": False, "sender": "writer"})
+        self.j.append("turn.started", "lead", {"marker": f"m{m['seq']}"})
+        self.j.append("permission.requested", "lead", {"request_id": "r1", "tool": "AskUserQuestion", "interactive": True,
+                                                       "input": {"questions": [{"question": "Accept the script?",
+                                                                                "options": [{"label": "Yes"}, {"label": "No"}]}]}})
+        self.bot.tick()
+        text = self.fake.sent()[-1]["text"]
+        self.assertIn("Accept the script?", text)
+        self.assertIn("script-v2.md", text)
+
     def test_a_request_the_core_allowed_itself_is_not_sent(self):
         # permissions.auto_allow (14.10): the core answered itself — there is no card in Telegram
         self.j.append("session.requested", "w", {"cwd": "/w", "session_id": "w"})
