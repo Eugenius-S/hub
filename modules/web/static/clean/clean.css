@@ -400,13 +400,13 @@ html.th-clean .srow > .dot { width: 16px; height: 16px; display: grid; place-ite
 html.th-clean .srow > .dot::before { content: ""; width: 3px; height: 3px; border-radius: 9999px; background: var(--foreground); }
 html.th-clean .srow:has(> .glyph:is([data-s="busy"], [data-s="starting"], [data-s="failed"])) > .dot { display: none; }
 html.th-clean .srow:has(> .dot) > .glyph:is([data-s="asleep"], [data-s="closed"], [data-s="absent"], [data-s="queued"], [data-s="held"]) { display: none; }
-/* "working" — three 3 dots in a 16 box (+1, +7, +13), gray 25%, with a "typing…" wave (no movement): a dot brightens 25 → 57 → 90 → 57 → 25%,
+/* "working" — three 3 dots in a 16 box (+1, +7, +13), gray 25%, with a "typing…" wave (no movement): a dot brightens 25 → 70 → 90 → 70 → 25%,
    each 0.15 s after the one before it. The wave is a sprite: ::before is a strip of its six frames (15 wide each, painted once) that the
    element's 15-wide window shows one at a time by a stepped translate. A transform step runs on the compositor and is drawn only when the
    frame changes (5 times a second); the earlier smoothly eased opacity and background-color loop made the browser draw — and repaint
    the color — on every frame for as long as a session worked: on a 120 Hz screen a renderer core busy for hours */
 html.th-clean :is(.srow > .glyph:is([data-s="busy"], [data-s="starting"]), .row.working > .g.spin) {
-  --cd-a: color-mix(in srgb, currentColor 25%, transparent); --cd-b: color-mix(in srgb, currentColor 57.5%, transparent);
+  --cd-a: color-mix(in srgb, currentColor 25%, transparent); --cd-b: color-mix(in srgb, currentColor 70%, transparent);
   --cd-c: color-mix(in srgb, currentColor 90%, transparent);
   display: block; position: relative; align-self: center; width: 15px; height: 3px; margin: 7px 0 6px 1px; padding: 0;
   font-size: 0; line-height: 0; overflow: hidden; color: var(--c-ink); background: none; }
