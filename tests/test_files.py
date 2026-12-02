@@ -39,6 +39,11 @@ class FilesTest(unittest.TestCase):
         self.cfg = {"projects": {"proj": {"path": self.proj}}}
         json.dump({"ok": True, "ts": time.time(), "owner": "me@x", "hosts": ["100.1.2.3:8788"]},
                   open(os.path.join(self.dir, "tailnet.json"), "w"))  # as the tailnet module writes it
+        # one disk, the process's: a Windows test machine's other drives do not land in the expected root lists
+        own = mock.patch.object(platforms.current, "disk_roots", create=True,
+                                return_value={"own": os.path.abspath(os.sep)})
+        own.start()
+        self.addCleanup(own.stop)
         self.files = Files(config=lambda: self.cfg, state_dir=self.dir)
         self.server = self.files.serve(port=0)
         self.port = self.server.server_address[1]
@@ -228,6 +233,34 @@ class FilesTest(unittest.TestCase):
         self.assertEqual(sorted(remote.roots(local=False)), ["proj"])
         self.assertIsNone(remote.resolve("Mac", inner, local=False))
         self.assertIsNone(remote.locate(secret, local=False))
+
+    def other_drive(self):
+        """A second disk of this machine (Windows "D:\\"), stood in for by a folder: the OS adapter names the disks."""
+        drive = os.path.realpath(os.path.join(self.dir, "drive-d"))
+        folder = os.path.join(drive, "My work ! 1", "отчёты")
+        os.makedirs(folder)
+        doc = os.path.join(folder, "план работ.md")
+        with open(doc, "w", encoding="utf-8") as f:
+            f.write("# План")
+        disks = {"Z:": os.path.abspath(os.sep), "D:": drive}
+        return doc, drive, mock.patch.object(platforms.current, "disk_roots", create=True, return_value=disks)
+
+    def test_this_machine_sees_files_on_another_drive(self):
+        """Windows: the whole-disk root was only the drive the hub runs from ("C:\\"); a file on "D:" answered "no file"
+        in /open and /raw. From this machine every disk is a root; the process's own disk keeps the old name."""
+        doc, drive, disks = self.other_drive()
+        inner = os.path.relpath(doc, drive).replace(os.sep, "/")
+        with disks:
+            self.assertEqual([r["name"] for r in self.req("GET", "/api/roots")[1]], ["D:", "Mac", "proj"])
+            self.assertEqual(self.open_("path=" + quote(doc)), (302, "/#/" + quote("D:") + "/" + quote(inner)))
+            code, f = self.req("GET", "/api/read?root=D:&path=" + quote(inner))
+            self.assertEqual((code, f["text"]), (200, "# План"))
+            code, raw = self.req("GET", "/raw?path=" + quote(doc))
+            self.assertEqual((code, raw.decode("utf-8")), (200, "# План"))
+            # from the tailnet — projects only, no disk
+            remote = Files(config=lambda: self.cfg, state_dir=self.dir)
+            self.assertEqual(sorted(remote.roots(local=False)), ["proj"])
+            self.assertIsNone(remote.locate(doc, local=False))
 
     def test_raw_by_absolute_path(self):
         """Owner request 2026-09-30 (a `Read(boards.png)` screenshot): an image a session has read is visible in its
@@ -1889,6 +1922,16 @@ class FilesTest(unittest.TestCase):
         """Who is let in from the tailnet is in tests/test_tailnet.py (AccessTest); here — that the check is in place."""
         self.assertEqual(self.req("GET", "/api/roots", host="evil.example")[0], 403)
         self.assertEqual(self.req("GET", "/api/roots", host="100.1.2.3:8788")[0], 403)  # from the Mac, but a Host from the tailnet
+
+
+class DiskRootsTest(unittest.TestCase):
+    def test_disk_roots_per_os(self):
+        from platforms import posix, windows
+        self.assertEqual(posix.disk_roots(), {"/": "/"})
+        with mock.patch("os.listdrives", create=True, return_value=["C:\\", "d:\\"]):
+            self.assertEqual(windows.disk_roots(), {"C:": "C:\\", "D:": "D:\\"})
+        if os.name == "nt":   # the real list has the disk of the temp folder (often not the hub's own disk)
+            self.assertIn(os.path.splitdrive(tempfile.gettempdir())[0].upper() + "\\", windows.disk_roots().values())
 
 
 if __name__ == "__main__":

@@ -515,7 +515,8 @@ class Files:
 
     # --- folders and paths -------------------------------------------------------------------------------------------
     def roots(self, local=False):
-        """Project folders; a request from the Mac itself also gets "Mac" (/): at their own Mac the owner sees everything."""
+        """Project folders; a request from the machine itself also gets its disks: "Mac" (/ or the hub's own drive) and, on
+        Windows, every other drive by its name ("D:"): at their own computer the owner sees everything."""
         cfg = self.config()
         out = {name: p.get("path") for name, p in (cfg.get("projects") or {}).items() if isinstance(p, dict)}
         out.update((cfg.get("files") or {}).get("roots") or {})
@@ -527,8 +528,10 @@ class Files:
             for wt in self.worktrees(base):
                 if wt != base and wt not in out.values():
                     out.setdefault(f"{name}@{os.path.basename(wt)}", wt)
-        if local:
-            out.setdefault(MAC, os.path.abspath(os.sep))   # Windows: the disk root ("C:\\"), not "\\"
+        if local:   # every disk of this machine (Windows: "C:\\", "D:\\"…); the process's own disk keeps the old name
+            own = os.path.normcase(os.path.abspath(os.sep))
+            for name, disk in platforms.current.disk_roots().items():
+                out.setdefault(MAC if os.path.normcase(disk) == own else name, disk)
         return out
 
     def _spec_tasks(self, real, st):

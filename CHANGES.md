@@ -5,6 +5,13 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-02
+- Windows: a link to a file on another drive than the one the hub runs from (the hub on `C:`, the file on `D:`) opens
+  in "Files" again instead of "The file is not there or is not in the hub's project folders"; pictures from such a
+  drive show in the session's steps too. From the computer itself "Files" now lists every drive as a root (`D:`,
+  `E:`…), the hub's own drive keeps its name. From the phone and over the tailnet, project folders only, as before.
+  Mac and Linux are unchanged. Needs `hub restart` — thanks: @Eugenius-S
+
 ## 2026-12-01
 - Clean: a session whose turn the usage limit cut reads "Paused" in the quiet grey of the other states —
   in the chat header instead of the green "idle", in the row tooltip (with why, next to the session's own caption) and on

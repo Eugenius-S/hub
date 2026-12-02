@@ -1002,6 +1002,18 @@ def reveal_command(path, platform=sys.platform):
     return f'explorer /select,"{os.path.normpath(path)}"'
 
 
+def disk_roots():
+    """Every disk of this machine, {"C:": "C:\\", "D:": "D:\\"}: the whole-disk roots of "Files" for a request from this
+    machine. Only the names (GetLogicalDriveStrings), nothing is read on the disks: a disconnected network drive does not
+    hold a request."""
+    try:
+        drives = os.listdrives()
+    except OSError:
+        drives = []
+    own = os.path.abspath(os.sep)
+    return {d.rstrip("\\").upper(): d.upper() for d in drives} or {os.path.splitdrive(own)[0].upper(): own}
+
+
 def file_manager(env=None, platform=sys.platform, which=shutil.which, run=subprocess.run):
     """What the hub machine shows a folder in (the id the page turns into the button's name): always Explorer. The
     arguments are the same as on POSIX (the adapters keep one interface); nothing is asked here."""
