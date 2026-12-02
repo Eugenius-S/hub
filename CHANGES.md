@@ -54,6 +54,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   was written, the hub tells the session so with its next message, once; a card that still waits is not mentioned.
   Before, a session copied the line from its previous answer, another session's card included, for several turns
   after your answer. Needs `hub restart`
+- Clean: the page left open while a session works no longer keeps the browser busy. The three "working" dots changed
+  their brightness smoothly, and the browser redrew them on every frame of the screen for as long as a session worked;
+  now the wave goes in six steps, and the browser draws only when a step changes, about five times a second. The dots
+  stay in the same places, a close look shows the steps. No restart needed: reload the page — thanks: @tolaysha
 
 ## 2026-12-01
 - Clean: a session whose turn the usage limit cut reads "Paused" in the quiet grey of the other states —
