@@ -116,6 +116,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   button stays the same node between redraws, the icons of the Clean theme are drawn by a style rule instead of the node's
   own style (Safari drew those a few frames late), and the reply icon shows at once under the pointer. Chrome looks
   and behaves as before. No restart needed: reload the page — thanks: @ddenny-s
+- The result of a session's background work for a task reaches whoever set the task, even if the session answered
+  someone else meanwhile. Before, when an executor started a background agent for its task, then answered another
+  session's letter, and only then the agent finished, the result of the turn Claude Code started on that end reached
+  nobody. Now the task gets that result as its reply, also when the agent finishes in the middle of the answer to that
+  letter: then the session that wrote and waits gets the answer too, as before. Takes effect after a restart — thanks:
+  @DeValar (PR #47)
 
 ### For sessions
 - A task you set another session is yours to close: on a final result run `hub task done dN`, on an interim one leave
