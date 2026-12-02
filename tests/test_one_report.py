@@ -216,7 +216,9 @@ class Core(unittest.TestCase):
                 self.ev("turn.started", "w", marker=marker, prompt_head="x")   # a notice inserted mid-turn
                 self.end("w", report)
                 got = self.st["messages"].get(f"m{self.seq - 1}x1") or {}
-                self.assertEqual((got.get("session"), got.get("task"), got.get("text")), ("qa", did, report))
+                # the result, then the core's line on closing the task (the session that set it closes it)
+                self.assertEqual((got.get("session"), got.get("task"), (got.get("text") or "").split("\n\n")[0]),
+                                 ("qa", did, report))
                 self.assertEqual(self.st["sessions"]["w"]["merged"]["into"], "qa")   # the reply reached qa: qa tells
 
     def test_a_short_line_to_the_raiser_does_not_fold_a_long_text_answer_away(self):

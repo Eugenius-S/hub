@@ -77,6 +77,11 @@ class Followup(unittest.TestCase):
 MONITOR = '<task-notification>\n<task-id>b1</task-id>\n<summary>Monitor event: "pipeline 7: test/build"</summary>'
 
 
+def result(msg):
+    """The executor's result in a "reply to task" to a session, without the core's line on closing the task."""
+    return msg["text"].split("\n\n")[0]
+
+
 class MonitorTurns(unittest.TestCase):
     """An executor watches CI with a Claude Code monitor and ends its turn on every event with "waiting…" — the core
     forwarded each one to the delegating session and the hub (9 in 16 minutes, each waking both). The core holds a
@@ -110,7 +115,7 @@ class MonitorTurns(unittest.TestCase):
         self.assertEqual(len(self.to_seo()), 1)                       # too early — nothing
         self.fire(due[0][0])
         seo = self.to_seo()
-        self.assertEqual((len(seo), seo[-1]["text"]), (2, "all tests are green, waiting for the build"))
+        self.assertEqual((len(seo), result(seo[-1])), (2, "all tests are green, waiting for the build"))
         self.assertEqual(self.hub_notes(), [])                        # the continuation goes to the session; the hub does not need it
         self.fire(due[0][0] + 600)
         self.assertEqual(len(self.to_seo()), 2)                       # the same does not go out a second time
@@ -119,7 +124,7 @@ class MonitorTurns(unittest.TestCase):
         self.mon("waiting for the jobs")
         self.turn(None, "the build is ready, MR !5")                        # the background command finished — the result goes at once
         seo = self.to_seo()
-        self.assertEqual((len(seo), seo[-1]["text"]), (2, "the build is ready, MR !5"))
+        self.assertEqual((len(seo), result(seo[-1])), (2, "the build is ready, MR !5"))
         self.fire(100 + self.seq + 3600)
         self.assertEqual(len(self.to_seo()), 2)
 
@@ -129,7 +134,7 @@ class MonitorTurns(unittest.TestCase):
         self.ev("turn.started", "fe", marker=None, prompt_head=MONITOR)
         self.ev("turn.result", "fe", text="the build is ready, MR !7")
         self.ev("turn.stopped", "fe")
-        self.assertEqual(self.to_seo()[-1]["text"], "the build is ready, MR !7")
+        self.assertEqual(result(self.to_seo()[-1]), "the build is ready, MR !7")
 
     def test_a_released_monitor_result_restarts_the_quiet_count(self):
         # review: a held result went out without answered_at — the quiet period was counted from the old reply

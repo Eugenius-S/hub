@@ -7124,8 +7124,9 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[5]["eval"], ["rgb(74, 58, 26)", True])
 
     def replied_in_the_hub_feed(self, lang):
-        """Two replies of an executor to tasks set for session b, then a continuation the hub gets because b is gone; the
-        hub's feed in `lang`, detailed and brief, shows the replies without the core's tag."""
+        """Two replies of an executor to tasks set for session b — the first on the owner's word, the second after b is
+        gone (a task between two live sessions is closed by the one that set it, the hub gets no REPLIED) — then a
+        continuation; the hub's feed in `lang`, detailed and brief, shows the replies without the core's tag."""
         cfg = os.path.join(self.state, f"hub-{lang}.json")
         with open(cfg, "w") as f:
             json.dump({"update": {"enabled": False}, "language": lang}, f)
@@ -7139,9 +7140,14 @@ class PageInChrome(test_web.WebTest):
         for name in ("a", "b"):
             self.ev("session.requested", name, session_id=f"s-{name}", cwd="/w", **self.OWNER)
             self.ev("session.started", name, session_id=f"s-{name}")
+        word = self.j.append("message.received", None, {"to": "b", "text": "collect the logs", **self.OWNER})
         for i in range(2):
             d = self.j.append("delegation.created", None, {"session": "a", "for_session": "b", "context": f"collect the log {i}",
-                                                           "channel": "session", "owner": False, "sender": "hub"})
+                                                           "channel": "session", "owner": False, "sender": "hub",
+                                                           **({"for": f"m{word['seq']}"} if i == 0 else {})})
+            if i == 1:   # b is gone: its task goes to the hub, so does the continuation (REPLIED_MORE)
+                self.ev("session.ended", "b")
+                self.ev("session.remove_requested", "b", **self.OWNER)
             self.ev("turn.started", "a", marker=f"m{d['seq']}")
             self.j.append("session.said", "a", {"text": f"Log {i} collected for session b"})
             r = self.j.append("turn.result", "a", {"text": f"Log {i} collected for session b", "is_error": False})
@@ -7149,9 +7155,7 @@ class PageInChrome(test_web.WebTest):
             self.ev("turn.result", "hub", text="—")
             self.ev("turn.stopped", "hub")
         self.ev("turn.stopped", "a")
-        # b is gone: the next result of a goes to the hub as the continuation (core/delegations.py, REPLIED_MORE)
-        self.ev("session.ended", "b")
-        self.ev("session.remove_requested", "b", **self.OWNER)
+        # the next result of a goes to the hub as the continuation (core/delegations.py, REPLIED_MORE)
         self.ev("turn.started", "a", marker=None, prompt_head="x")
         self.j.append("session.said", "a", {"text": "The build on the stand is green"})
         r = self.j.append("turn.result", "a", {"text": "The build on the stand is green", "is_error": False})
