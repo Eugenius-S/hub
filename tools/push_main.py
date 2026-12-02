@@ -22,13 +22,11 @@ Codes: 0 — pushed (checked with --check), 2 — wrong input, 3 — a check fai
 11 — no Claude Code version for the pin."""
 import argparse
 import datetime
-import io
 import json
 import os
 import re
 import subprocess
 import sys
-import tarfile
 import tempfile
 import time
 
@@ -84,12 +82,12 @@ def suite(tree, embed):
         out = os.path.join(work, "tree")
         layer.open_tree(tree, "HEAD", out, cut=False)
         if embed:
+            # a repository of its own at the embed's HEAD, as in the main copy: the tests tell a nested embed from one
+            # tracked in the tree by its .git (a tracked one wants the move's shims, which the open history never had)
             dest = os.path.join(out, embeds.FOLDER, os.path.basename(embed))
-            os.makedirs(dest)
-            tar = subprocess.run(["git", "-C", embed, "archive", "--format=tar", "HEAD"], capture_output=True,
-                                 check=True).stdout
-            with tarfile.open(fileobj=io.BytesIO(tar)) as t:
-                t.extractall(dest, filter="data")
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            git(work, "clone", "-q", "--no-checkout", embed, dest)
+            git(dest, "checkout", "-q", "--detach", git(embed, "rev-parse", "HEAD"))
             with open(os.path.join(out, ".git", "info", "exclude"), "a", encoding="utf-8") as f:
                 f.write(f"/{embeds.FOLDER}/\n")   # nested, as in the main copy: not this repository's files
         return [f"{'with' if embed else 'without'} the embed: {x}" for x in oss_open.suite(out)]

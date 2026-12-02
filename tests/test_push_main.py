@@ -234,14 +234,19 @@ class Suite(Base):
         seen = []
 
         def run(tree):
-            seen.append((os.path.isfile(os.path.join(tree, "embed", "acme", "embed.json")),
+            nested = os.path.join(tree, "embed", "acme")
+            seen.append((os.path.isfile(os.path.join(nested, "embed.json")),
                          os.path.isfile(os.path.join(tree, "core", "version.py")),
-                         git("status", "--porcelain", cwd=tree)))
+                         git("status", "--porcelain", cwd=tree),
+                         os.path.exists(os.path.join(nested, ".git")) and git("rev-parse", "HEAD", cwd=nested)))
             return []
         with mock.patch.object(oss_open, "suite", run):
             self.assertEqual(mod.suite(self.repo, self.embed) + mod.suite(self.repo, None), [])
-        # with the embed at its HEAD, nested and ignored as in the main copy; without it — the open tree; both clean
-        self.assertEqual(seen, [(True, True, ""), (False, True, "")])
+        # with the embed at its HEAD, nested as a repository of its own and ignored as in the main copy (the tests tell
+        # a nested embed from one tracked in the tree by its .git: tracked, they want the move's shims the open history
+        # never carried); without it — the open tree; both clean
+        head = git("rev-parse", "HEAD", cwd=self.embed)
+        self.assertEqual(seen, [(True, True, "", head), (False, True, "", False)])
 
 
 class Release(unittest.TestCase):
