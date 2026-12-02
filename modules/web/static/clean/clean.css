@@ -133,7 +133,7 @@ html.th-clean svg.icon:has(> use[href$="#i-menu"]) { -webkit-mask: url("menu.svg
 html.th-clean svg.icon:has(> use[href$="#i-account"]) { -webkit-mask: url("account.svg") center / contain no-repeat; mask: url("account.svg") center / contain no-repeat; }
 /* theme icons are images with color inside; clean.js turns them into a mask, the color comes from the text: white on the red header and
    the dark button; gray by default, as in the mockup */
-html.th-clean :is(.icon, .chip-glyph).kit-img[data-clean-mask] { background-color: currentColor; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat;
+html.th-clean :is(.icon, .chip-glyph).kit-img[data-clean-mask] { background-color: currentColor; -webkit-mask: var(--clean-mask) center / contain no-repeat; mask: var(--clean-mask) center / contain no-repeat;
   color: var(--muted-foreground); }
 html.th-clean :is(.btn.primary, .btn.solid, .btn.danger, .btn.round.send, .card-x, .stop) .icon.kit-img[data-clean-mask] { color: inherit; }
 html.th-clean .btn.round.send { color: var(--background); }
@@ -916,6 +916,10 @@ html.th-clean .row:is(:focus-within) > .b > .reply-box > .meta > .reply-btn { op
   html.th-clean .row:is(:hover) > .b > .reply-btn, html.th-clean .row:is(:hover) > .b > .reply-box > .meta > .reply-btn { opacity: 1; }
   html.th-clean .row > .b > .reply-btn:hover, html.th-clean .row > .b > .reply-box > .meta > .reply-btn:hover { color: var(--c-t1); background: var(--c-fill); }
 }
+/* Safari: a redraw builds the row's button anew and the fade-in started over from nothing every time (the icon blinked on every event of a
+   working session): while the row is under the pointer the button shows at once; the fade-out stays. Chrome keeps the fade (main.js sets the mark) */
+html.th-clean[data-no-anchor] .row:is(:hover, :focus-within) > .b > .reply-btn,
+html.th-clean[data-no-anchor] .row:is(:hover, :focus-within) > .b > .reply-box > .meta > .reply-btn { transition: none; }
 html.th-clean .reply-box > .meta > .clean-dot { display: none; }
 /* the corner buttons stand at the message, not at the feed's edge: the message block is their box (without it they took the
    whole row's, as wide as the feed). "Reaction" under a session's reply: the core writes it as a word in the name row; here it

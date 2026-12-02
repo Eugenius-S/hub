@@ -8486,7 +8486,7 @@ class PageInChrome(test_web.WebTest):
         # height. The layout read that keeps the reader's place saw the rows above cut and scrolled up by that height;
         # Safari has no scroll anchoring to carry the view back when the picture is there again, and the text being read ran
         # away by a picture's height on every event. The page here is as in Safari: no overflow-anchor, and a moved picture
-        # has no height until the next frame
+        # is not laid out for 350 ms (over a network it is fetched again)
         import struct
         import zlib
         shots = self.files("proj/shots/x")
@@ -8507,12 +8507,14 @@ class PageInChrome(test_web.WebTest):
             self.ev("session.said", "a", text=f"Paragraph {i}: " + "a line of text " * (3 + i % 7))
             if i >= 14:
                 self.ev("owner.file", None, path=pics[i - 14], channel="session", owner=False, sender="a")
-        init = ("document.addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); "
+        init = ("const supports = CSS.supports.bind(CSS); CSS.supports = (...a) => a[0] === 'overflow-anchor' ? false : supports(...a);"
+                "document.addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); "
                 "s.textContent = '* { overflow-anchor: none !important }'; document.head.append(s); });"
                 "const into = Node.prototype.insertBefore; Node.prototype.insertBefore = function (n, r) { const out = into.call(this, n, r);"
                 "if (n.nodeType === 1 && n.dataset && n.dataset.key) for (const im of n.querySelectorAll('img')) {"
                 "im.style.setProperty('height', '0px', 'important'); im.style.setProperty('max-height', '0px', 'important');"
-                "requestAnimationFrame(() => { im.style.removeProperty('height'); im.style.removeProperty('max-height'); }); } return out; };")
+                "Object.defineProperty(im, 'complete', { configurable: true, get: () => false });"
+                "setTimeout(() => { delete im.complete; im.style.removeProperty('height'); im.style.removeProperty('max-height'); }, 350); } return out; };")
         spot = ("(() => { const f = document.querySelector('main .feed'), top = f.getBoundingClientRect().top; "
                 "const n = [...f.querySelectorAll('[data-key]')].find((r) => r.getBoundingClientRect().bottom > top + 40); "
                 "return [n.dataset.key, Math.round(n.getBoundingClientRect().top - top)]; })()")
@@ -8525,7 +8527,7 @@ class PageInChrome(test_web.WebTest):
         for i in range(8):
             self.ev("session.said", "a", text=f"New {i}: " + "a line of text " * 12)
             self.page({"until": f"document.body.innerText.includes('New {i}')", "ms": 5000}, {"sleep": 150})
-        got = self.page({"sleep": 300}, {"eval": spot})
+        got = self.page({"sleep": 900}, {"eval": spot})
         self.assertEqual(got[-1]["eval"][0], before[0], (before, got[-1]["eval"]))
         self.assertLess(abs(got[-1]["eval"][1] - before[1]), 3, (before, got[-1]["eval"]))
 
@@ -20928,7 +20930,7 @@ class PageInChrome(test_web.WebTest):
                         {"until": "!!document.querySelector('details.upd .upd-fold')", "ms": 8000}, {"sleep": 300},
                         {"eval": "(() => { const f = document.querySelector('details.upd .upd-fold'); return ["
                                  "document.documentElement.classList.contains('th-clean'), f.classList.contains('kit-img'), "
-                                 "[f.style.backgroundImage, f.style.webkitMaskImage, f.style.maskImage].join(' ').includes('/clean/i/chevron.svg')]; })()"})
+                                 "[f.style.backgroundImage, f.style.getPropertyValue('--clean-mask')].join(' ').includes('/clean/i/chevron.svg')]; })()"})
         self.assertEqual(got[-1]["eval"], [True, True, True])
         web = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "modules", "web")
         for path in ("icons8.json", "static/clean/icons8.json"):   # the new sign is in both registries of icons

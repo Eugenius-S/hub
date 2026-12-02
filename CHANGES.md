@@ -103,10 +103,15 @@ attaches to each session's next message only what it has not seen yet; the page 
   answer }`), so a plugin can open the card its own way: it stops the press with `preventDefault()` in the capture phase;
   a press it does not stop goes to the card as before. To check: `hub.capabilities.cardAt === 1`. Needs `hub restart` —
   thanks: @tolaysha (PR #46)
-- Safari: the text you read higher up in a working session no longer runs away. A row with a picture or a video is built
-  anew on every redraw, and until the browser laid the moved picture out again the row was short by its height; with no
-  scroll anchoring in Safari the page scrolled up by that height on every event and did not come back. A rebuilt row
-  with media now keeps its height for two frames. No restart needed: reload the page — thanks: @ddenny-s
+- Safari: the text you read higher up in a working session no longer runs away, and the search and reply icons no longer
+  blink. A row with a picture or a video is built anew on every redraw, and until the browser laid the moved picture out
+  again (over a network it is fetched again: it takes hundreds of ms) the row was short by its height; Safari has no scroll
+  anchoring, so the view moved by that height on every event and did not come back. Now a rebuilt row with media keeps
+  its height until its media is laid out, and when a row above the reader changes its height later (a picture or a video
+  loads, a long message folds) the page puts the row being read back where it was, as Chrome does by itself. The search
+  button stays the same node between redraws, the icons of the Clean theme are drawn by a style rule instead of the node's
+  own style (Safari drew those a few frames late), and the reply icon shows at once under the pointer. Chrome looks
+  and behaves as before. No restart needed: reload the page — thanks: @ddenny-s
 
 ### For sessions
 - A task you set another session is yours to close: on a final result run `hub task done dN`, on an interim one leave

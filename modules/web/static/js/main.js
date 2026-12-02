@@ -1,5 +1,5 @@
 // Entry point: the address, session rendering (header, feed, bottom), keys, the spinner and the turn stopwatch.
-import { $, el, icon, elapsed, SPIN, ago, avatarNode, dayTime, lookSig, placeNodes, stepText, unticked, OWN } from "./dom.js";
+import { $, el, icon, kit, elapsed, SPIN, ago, avatarNode, dayTime, lookSig, placeNodes, stepText, unticked, OWN } from "./dom.js";
 import { S, isRunner, resting, onRender, render, renderLive, setCompact, setScroll, ownerScrolled, crewOf, crewNote, notDelivered, sessionLabel, sessionName } from "./state.js";
 import { isFolded, unfold } from "./askfold.js";
 import { banner, connect, post } from "./api.js";
@@ -105,6 +105,28 @@ function directionRecap(s, dir) {
 }
 
 const HEAD_CHIPS = 2;   // no more than two chips in the header
+// The search button is the same node on every redraw (until the theme draws its icon otherwise): the header is built anew on
+// every event of a working session, and a new node's icon was drawn by Safari a few frames late — it blinked
+const lupas = new Map();   // session → its search button
+function lupaOf(name) {
+  const mark = String(kit.icons?.search || "");
+  let b = lupas.get(name);
+  if (!b || b.__icon !== mark) {
+    b = el("button", "btn quiet fs-lupa");
+    b.type = "button";
+    b.append(icon("search"));
+    b.addEventListener("click", () => toggleSearch(name));
+    b.__icon = mark;
+    lupas.set(name, b);
+    if (lupas.size > 50) lupas.delete(lupas.keys().next().value);
+  }
+  const on = searching(name);
+  b.classList.toggle("on", on);
+  b.title = t("web.search.open");
+  b.setAttribute("aria-label", t("web.search.open"));
+  b.setAttribute("aria-pressed", String(on));
+  return b;
+}
 function head(s) {
   const h = el("div", "head");
   const back = el("button", "btn quiet back", t("web.nav.all_sessions"));
@@ -175,14 +197,7 @@ function head(s) {
   if (shown.length) { const box = el("span", "chips"); box.append(...shown.map((x) => x.node)); h.append(box); }
   h.append(el("span", "spacer"));
   if (!((S.snap.directions || []).includes(s.name) && boardOpen(s.name))) {   // feed search (⌘F); a board has no feed
-    const lupa = el("button", "btn quiet fs-lupa" + (searching(s.name) ? " on" : ""));
-    lupa.type = "button";
-    lupa.title = t("web.search.open");
-    lupa.setAttribute("aria-label", t("web.search.open"));
-    lupa.setAttribute("aria-pressed", String(searching(s.name)));
-    lupa.append(icon("search"));
-    lupa.addEventListener("click", () => toggleSearch(s.name));
-    h.append(lupa);
+    h.append(lupaOf(s.name));
   }
   if ((S.snap.directions || []).includes(s.name)) h.append(boardSwitch(s.name));  // a direction session: feed or board
   const seg = el("div", "seg fold-seg");   // fold-seg: a phone moves the switch into the "More" menu (base.css)
@@ -924,13 +939,28 @@ function stamp(nodes) {
 // lays the moved node out again (a lazy image gets its place a frame later in Safari) the row is shorter by the media's height.
 // The layout read that keeps the reader's place sees the rows above cut, scrolls up by that height, and a browser without
 // scroll anchoring (Safari) does not carry the view back when the media is there again: the text being read ran away by a
-// picture's height on every event of a working session. So a rebuilt media row keeps the height its predecessor had for
-// two frames: taken before the new feed is built (the build takes the media out of the old rows), put on the new row here
+// picture's height on every event of a working session. So a rebuilt media row keeps the height its predecessor had: taken
+// before the new feed is built (the build takes the media out of the old rows), put on the new row in mergeFeed
 const mediaHeights = (live) => {
   const held = new Map();
   if (live) for (const o of live.children) if (o.__slot && o.querySelector("img, video")) held.set(o.__slot, o.getBoundingClientRect().height);
   return held;
 };
+// The height is kept for as long as the row's media is not laid out again: two frames at least, and until every picture is
+// loaded and every video has its size (over a network a moved picture is fetched again, it takes hundreds of ms), but not
+// longer than HOLD_MAX
+const HOLD_MAX = 5000;
+const laidOut = (m) => (m.tagName === "VIDEO" ? m.readyState > 0 || !!m.error : m.complete);
+function holdUntilLaidOut(rows) {
+  const t0 = performance.now();
+  let frames = 0;
+  const step = () => {
+    if (++frames > 2 && !rows.some((n) => n.isConnected && [...n.querySelectorAll("img, video")].some((m) => !laidOut(m))) || performance.now() - t0 > HOLD_MAX) {
+      for (const n of rows) { n.style.removeProperty("min-height"); if (!n.getAttribute("style")) n.removeAttribute("style"); }
+    } else requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
 function mergeFeed(live, inner, cards, held) {
   if (inner.hasAttribute("aria-live")) live.setAttribute("aria-live", "polite"); else live.removeAttribute("aria-live");
   const had = new Map();
@@ -943,9 +973,7 @@ function mergeFeed(live, inner, cards, held) {
   });
   const holding = want.filter((n) => n.__built == null && held?.get(n.__slot) > 0);
   for (const n of holding) n.style.minHeight = held.get(n.__slot) + "px";
-  if (holding.length) requestAnimationFrame(() => requestAnimationFrame(() => {
-    for (const n of holding) { n.style.removeProperty("min-height"); if (!n.getAttribute("style")) n.removeAttribute("style"); }
-  }));
+  if (holding.length) holdUntilLaidOut(holding);
   const keep = new Set([...want, ...cards]);
   for (const o of [...live.childNodes]) if (!keep.has(o)) o.remove();
   let at = live.firstChild;
@@ -1153,6 +1181,27 @@ function rowAt(f) {
   }
   return null;
 }
+// A browser without CSS scroll anchoring (Safari): when a row above the reader changes its height later than the redraw that
+// set the place — a picture or a video loaded (a row with media is built anew on every event, and over a network the moved
+// media is fetched again), a long message folded, a card came or went — the text being read ran away by that height, on
+// every event of a working session. Chrome keeps the place by itself (overflow-anchor); here the page does the same:
+// it remembers the row at the top of the window and, when the feed's height changes, puts that row back where it was
+// (ResizeObserver comes after layout and before paint: no frame shows the shift)
+const ANCHORLESS = !window.CSS?.supports?.("overflow-anchor", "auto");
+if (ANCHORLESS) document.documentElement.setAttribute("data-no-anchor", "");   // for the styles that only Safari needs (clean.css)
+// the row is taken when the reader scrolls, not when the browser does (a feed that got shorter for a moment clamps the
+// position — that scroll is not the reader's): within a moment of the reader's input, or while the layout is quiet
+let inputAt = 0;
+if (ANCHORLESS) for (const kind of ["wheel", "touchstart", "touchmove", "pointerdown", "keydown"]) document.addEventListener(kind, () => { inputAt = performance.now(); }, { capture: true, passive: true });
+function keepRow(f) { f.__row = ANCHORLESS && !f.__pinned ? rowAt(f) : null; }
+function backToRow(f) {
+  const r = f.__row;
+  if (!r) return;
+  const n = [...f.querySelectorAll(`[data-key]${OWN}`)].find((x) => x.dataset.key === r.key);
+  if (!n) { f.__row = null; return; }   // the row is gone: the next redraw takes another
+  const dy = n.getBoundingClientRect().top - f.getBoundingClientRect().top - r.y;
+  if (Math.abs(dy) >= 1) setScroll(f, f.scrollTop + dy);
+}
 // the question card being read stays put: new rows land above it, and the place used to be kept by a row above the card,
 // so the card got pushed down, and at the bottom the queue strip made it jump. Hold the card itself while it is in view
 // and the feed was at the bottom, it is already held, or it starts in the upper half of the view
@@ -1192,9 +1241,11 @@ function follow(f, pinned, name) {
   f.__pinned = pinned;
   followRO?.disconnect();
   followRO = new ResizeObserver(() => {
+    f.__roAt = performance.now();
     const dv = newMark[name]?.hold && f.querySelector(".row.newdiv");   // the feed grew after opening — the line stays in the window
     if (dv) setScroll(f, lineTop(f, dv));
     else if (f.__pinned) setScroll(f, f.scrollHeight);
+    else if (performance.now() - inputAt > 120) backToRow(f);   // while the reader scrolls, the page does not pull the view back
   });
   followRO.observe(f);
   followRO.observe(f.firstElementChild);
@@ -1211,6 +1262,7 @@ function follow(f, pinned, name) {
     last = away[name] || gap < 4 ? f.scrollTop : Math.max(last, f.scrollTop);
     f.__top = f.scrollTop;
     gapOf[name] = gap;
+    const own = f.__own;   // the scroll is the reader's, the page's own one (setScroll) does not set it
     if (f.__own) { f.__own = false; release(name); }   // the scroll is not ours (state.js): the bar, keys, search on the page
     // pinned stays until the owner scrolls up: the page's own scroll to the bottom can land short when the dock grows
     // before the next frame — the scroll event comes before ResizeObserver and saw the gap (otherwise the owner would
@@ -1218,6 +1270,8 @@ function follow(f, pinned, name) {
     f.__pinned = !away[name] && !newMark[name]?.hold && (f.__pinned || gap < NEAR);
     if (!f.dataset.restoring) rememberScroll(f, name);
     syncNew(f, name);
+    // the place the reader is at, once a frame; not after the page's own scroll (it puts the row back where it was)
+    if (ANCHORLESS && own && !f.__rq && (performance.now() - inputAt < 200 || performance.now() - (f.__roAt || 0) > 150)) f.__rq = requestAnimationFrame(() => { f.__rq = 0; keepRow(f); });
   }, { passive: true });
   // intent comes before the scroll: wheel up or a finger on the feed — do not pull down, even if the scroll event has not arrived yet
   // and stop holding the question card until it comes into view again
@@ -1327,8 +1381,8 @@ function renderMain0() {
   // (the view rolled back when a question appeared or someone wrote)
   const card = same && S.anchor == null && !back ? cardAt(same, s.name, stick) : null;
   const pin = same && !stick && !card && S.anchor == null && !back ? rowAt(same) : null;
-  const held = same ? mediaHeights(same.querySelector(":scope > .feed-inner")) : null;   // before the build: it takes the media out of the old rows
   renderSide(s);   // before the header: it holds the panel button
+  const held = ANCHORLESS && same ? mediaHeights(same.querySelector(":scope > .feed-inner")) : null;   // before the build: it takes the media out of the old rows
   const liveInner = same?.querySelector(":scope > .feed-inner");
   const fresh = board ? boardFrame(s.name, kept) : feed(s, liveInner);
   // the same session — the feed stays the same node, only its content changes: scrolling (and trackpad inertia)
@@ -1382,6 +1436,7 @@ function renderMain0() {
     if (f.dataset.restoring) setTimeout(() => { delete f.dataset.restoring; rememberScroll(f, s.name); }, 300);
   } else syncNew(null, s.name);   // a board instead of the feed — the "To the latest" button goes away
   painted(board ? null : f, board ? null : s.name, fresh.__items);   // feed search: highlight matches in the new feed
+  if (!board && (f.__pinned || !f.__row)) keepRow(f);   // the row is the reader's own (taken on a scroll); here only the first one
   S.anchor = null;
   const input = low.querySelector("textarea");
   if (hadFocus && low !== oldDock && input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
