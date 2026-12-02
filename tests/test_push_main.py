@@ -72,7 +72,7 @@ class Base(unittest.TestCase):
             self.calls.append("pin")
             write(tree, "core/version.py", f'CLAUDE_TESTED = "{self.claude}"\n')
 
-        def suite(tree, embed):
+        def suite(tree, embed, sha=None):
             self.calls.append(("suite", bool(embed)))
             return self.bad["suite"]
 
@@ -127,7 +127,7 @@ class Push(Base):
     def test_a_commit_made_while_the_suite_runs_does_not_go(self):
         head = git("rev-parse", "HEAD", cwd=self.repo)
 
-        def suite(tree, embed):   # another session commits in the main copy meanwhile
+        def suite(tree, embed, sha=None):   # another session commits in the main copy meanwhile
             if embed:
                 write(self.repo, "core/late.py", "L = 1\n")
                 git("add", "-A", cwd=self.repo)
@@ -235,18 +235,23 @@ class Suite(Base):
 
         def run(tree):
             nested = os.path.join(tree, "embed", "acme")
+            inside = os.path.exists(os.path.join(nested, ".git"))
             seen.append((os.path.isfile(os.path.join(nested, "embed.json")),
                          os.path.isfile(os.path.join(tree, "core", "version.py")),
                          git("status", "--porcelain", cwd=tree),
-                         os.path.exists(os.path.join(nested, ".git")) and git("rev-parse", "HEAD", cwd=nested)))
+                         inside and (git("rev-parse", "HEAD", cwd=nested), git("symbolic-ref", "--short", "HEAD", cwd=nested),
+                                     git("remote", cwd=nested))))
             return []
-        with mock.patch.object(oss_open, "suite", run):
-            self.assertEqual(mod.suite(self.repo, self.embed) + mod.suite(self.repo, None), [])
-        # with the embed at its HEAD, nested as a repository of its own and ignored as in the main copy (the tests tell
-        # a nested embed from one tracked in the tree by its .git: tracked, they want the move's shims the open history
-        # never carried); without it — the open tree; both clean
         head = git("rev-parse", "HEAD", cwd=self.embed)
-        self.assertEqual(seen, [(True, True, "", head), (False, True, "", False)])
+        write(self.embed, "late.py", "L = 1\n")   # committed after push read the sha it pushes: not what is tested
+        git("add", "-A", cwd=self.embed)
+        git("commit", "-q", "-m", "late", cwd=self.embed)
+        with mock.patch.object(oss_open, "suite", run):
+            self.assertEqual(mod.suite(self.repo, self.embed, head) + mod.suite(self.repo, None), [])
+        # with the embed at the sha it pushes, nested as a repository of its own on main, with no remote, ignored as in
+        # the main copy (the tests tell a nested embed from one tracked in the tree by its .git: tracked, they want the
+        # move's shims the open history never carried); without it — the open tree; both clean
+        self.assertEqual(seen, [(True, True, "", (head, "main", "")), (False, True, "", False)])
 
 
 class Release(unittest.TestCase):

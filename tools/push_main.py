@@ -73,8 +73,9 @@ def credits(top):
     contributors.write(top)
 
 
-def suite(tree, embed):
-    """The whole suite on HEAD of tree, with the embed at its HEAD in embed/<name> or without one -> [what is red]."""
+def suite(tree, embed, sha=None):
+    """The whole suite on HEAD of tree, with the embed at sha (its HEAD by default: push passes the one it pushes) in
+    embed/<name> or without one -> [what is red]."""
     import layer
     from tools import oss_open
     work = tempfile.mkdtemp(prefix="hub-push-suite-")
@@ -82,12 +83,14 @@ def suite(tree, embed):
         out = os.path.join(work, "tree")
         layer.open_tree(tree, "HEAD", out, cut=False)
         if embed:
-            # a repository of its own at the embed's HEAD, as in the main copy: the tests tell a nested embed from one
-            # tracked in the tree by its .git (a tracked one wants the move's shims, which the open history never had)
+            # a repository of its own on main, as in the main copy: the tests tell a nested embed from one tracked in the
+            # tree by its .git (a tracked one wants the move's shims, which the open history never had). No remote: a
+            # git command of the suite in it reaches nothing outside
             dest = os.path.join(out, embeds.FOLDER, os.path.basename(embed))
             os.makedirs(os.path.dirname(dest), exist_ok=True)
             git(work, "clone", "-q", "--no-checkout", embed, dest)
-            git(dest, "checkout", "-q", "--detach", git(embed, "rev-parse", "HEAD"))
+            git(dest, "checkout", "-q", "-B", "main", sha or git(embed, "rev-parse", "HEAD"))
+            git(dest, "remote", "remove", "origin")
             with open(os.path.join(out, ".git", "info", "exclude"), "a", encoding="utf-8") as f:
                 f.write(f"/{embeds.FOLDER}/\n")   # nested, as in the main copy: not this repository's files
         return [f"{'with' if embed else 'without'} the embed: {x}" for x in oss_open.suite(out)]
@@ -180,7 +183,7 @@ def push(core_url, embed_url, repo=ROOT, check=False, run_suite=True):
         bad += gate(repo, [head] + ([f"^{core_tip}"] if core_tip else []))
         bad += translations(repo)
     if run_suite and not bad:
-        bad += suite(repo, embed) + suite(repo, None)
+        bad += suite(repo, embed, embed_head) + suite(repo, None)
     elif not run_suite:
         print("the whole suite: NOT RUN (--no-suite)")
     if bad:
