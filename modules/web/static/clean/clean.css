@@ -414,7 +414,7 @@ html[dir="rtl"].th-clean :is(.srow > .glyph:is([data-s="busy"], [data-s="startin
 html.th-clean :is(.srow > .glyph:is([data-s="busy"], [data-s="starting"]), .row.working > .g.spin)::before {
   /* physical: a drawn strip, RTL mirrors the whole glyph. One round 3 dot and its shadows: a shadow takes the dot's rounded
      edge, so every dot is drawn as the 3 dots were before (a radial gradient drew them about a third lighter on a 2x screen) */
-  content: ""; position: absolute; top: 0; left: 0; width: 3px; height: 3px; border-radius: 9999px; background: var(--cd-a);
+  content: ""; position: absolute; top: 0; left: 0; width: 3px; height: 3px; border-radius: 9999px; background: var(--cd-a);   /* physical: above */
   box-shadow: 6px 0 var(--cd-a), 12px 0 var(--cd-a), 15px 0 var(--cd-b), 21px 0 var(--cd-a), 27px 0 var(--cd-a),
     30px 0 var(--cd-c), 36px 0 var(--cd-b), 42px 0 var(--cd-a), 45px 0 var(--cd-b), 51px 0 var(--cd-c), 57px 0 var(--cd-b),
     60px 0 var(--cd-a), 66px 0 var(--cd-b), 72px 0 var(--cd-c), 75px 0 var(--cd-a), 81px 0 var(--cd-a), 87px 0 var(--cd-b);
