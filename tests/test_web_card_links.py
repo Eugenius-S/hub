@@ -5,6 +5,7 @@ opens the card's session at the card: an open one in the dock, briefly lit; an a
 lit, sought in the past when it is older than the loaded feed, with the answer under it in view."""
 import tests  # noqa: F401
 import json
+import os
 import time
 import unittest
 
@@ -212,6 +213,98 @@ class CardLinksFar(CardLinks):
         self.answered()
 
 
+class CardLinksPlugin(CardLinks):
+    """hub.cardAt (Plugin API 1.44): a plugin learns which card a link leads to and opens the card itself — it stops the
+    press (capture phase) and the page does not go there; a press nobody stopped goes to the card as before."""
+
+    PLUGIN = ("export default function register(hub) {\n"
+              "  window.__seen = [];\n"
+              "  window.__take = false;\n"
+              "  window.__at = (sel) => { const n = document.querySelector(sel); return n ? hub.cardAt(n) : 'no node'; };\n"
+              "  window.__text = (sel) => hub.cardAt(document.querySelector(sel).firstChild);\n"
+              "  window.__frozen = (sel) => Object.isFrozen(hub.cardAt(document.querySelector(sel)));\n"
+              "  window.__caps = hub.capabilities.cardAt;\n"
+              "  window.__outside = [hub.cardAt(document.body), hub.cardAt(null), hub.cardAt(document.createTextNode('q1'))];\n"
+              "  document.addEventListener('click', (e) => {\n"
+              "    const c = hub.cardAt(e.target);\n"
+              "    if (!c) return;\n"
+              "    window.__seen.push(c.id + ':' + c.state);\n"
+              "    if (window.__take) e.preventDefault();   // only the default is stopped: the page's own handler still runs\n"
+              "  }, true);\n"
+              "  window.__ready = true;\n}\n")
+
+    def setUp(self):
+        super().setUp()
+        from unittest import mock
+        path = os.path.join(self.state, "plug-card-at")
+        os.makedirs(path)
+        with open(os.path.join(path, "hub-plugin.json"), "w") as f:
+            json.dump({"name": "cardat", "description": "probe", "why": "w", "web": "main.js", "hub": "^1.44"}, f)
+        with open(os.path.join(path, "main.js"), "w") as f:
+            f.write(self.PLUGIN)
+        cfg = os.path.join(self.state, "hub.json")
+        with open(cfg, "w") as f:
+            json.dump({"extensions": {"cardat": {"path": path, "web": "main.js"}}}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+
+    READY = {"until": "window.__ready === true && document.querySelectorAll('main .feed a.card-ref').length >= 2", "ms": 8000}
+
+    def test_the_plugin_reads_the_card_of_a_link(self):
+        link = lambda c: f"main .feed .row a.card-ref[data-card=\"{c}\"]"   # noqa: E731
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/b"}, {"errors": 1500}, self.READY,
+                        {"eval": f"window.__at({json.dumps(link(self.live))})"}, {"eval": f"window.__at({json.dumps(link(self.done))})"},
+                        {"eval": "window.__outside"}, {"eval": "window.__caps"},
+                        {"eval": f"(() => {{ const a = document.querySelector({json.dumps(link(self.live))}); const s = document.createElement('b');"
+                                 "s.textContent = 'x'; a.append(s); return window.__at('main .feed .row a.card-ref b'); })()"},
+                        {"eval": "window.__at('main .feed .row')"},
+                        {"eval": f"window.__text({json.dumps(link(self.done))})"},
+                        {"eval": f"window.__frozen({json.dumps(link(self.done))})"})
+        self.assertEqual(got[1]["errors"], [])
+        self.assertEqual(got[9]["eval"]["id"], self.done, got)   # a text node inside the link: its card
+        self.assertIs(got[10]["eval"], True, got)                # the answer is a frozen copy
+        self.assertEqual(got[3]["eval"], {"id": self.live, "session": "a", "title": self.HEAD, "state": "open", "answer": ""}, got)
+        self.assertEqual(got[4]["eval"], {"id": self.done, "session": "a", "title": "Road", "state": "answered", "answer": "Northern"}, got)
+        self.assertEqual(got[5]["eval"], [None, None, None], got)   # not a card link: null, a null node too
+        self.assertEqual(got[6]["eval"], 1, got)
+        self.assertEqual(got[7]["eval"]["id"], self.live, got)   # a node inside the link
+        self.assertIsNone(got[8]["eval"], got)                   # the row around the link is not a link
+
+    def test_a_press_the_plugin_stopped_does_not_go_to_the_card(self):
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/b"}, self.READY, {"eval": "window.__take = true; 1"},
+                        {"eval": self.press(self.live)}, {"until": "window.__seen.length === 1", "ms": 3000},
+                        {"eval": "window.__t = false; setTimeout(() => { window.__t = true; }, 800); 1"}, {"until": "window.__t", "ms": 3000},
+                        {"eval": "[location.hash, window.__seen, !!document.querySelector('.ask-card[data-ask=\"r2\"]')]"})
+        self.assertEqual(got[-1]["eval"], ["#/s/b", [f"{self.live}:open"], False], got)   # still in "b": the page did not go
+
+    def test_a_press_the_plugin_left_goes_to_the_card_as_before(self):
+        sel = ".ask-card[data-session=\"a\"][data-ask=\"r2\"]"
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/b"}, self.READY, {"eval": self.press(self.live)},
+                        {"until": "location.hash === '#/s/a'", "ms": 5000},
+                        {"until": f"!!document.querySelector('{sel}.flash')", "ms": 8000}, {"eval": "window.__seen"})
+        self.assertEqual(got[-1]["eval"], [f"{self.live}:open"], got)   # the plugin saw it, did not stop it
+
+    def test_the_page_does_not_land_on_a_card_a_plugin_stopped_at_the_address_it_is_at(self):
+        """The page's own handler for a link to the address it is already at (no hashchange) lets a stopped press go."""
+        sel = ".ask-card[data-session=\"a\"][data-ask=\"r2\"]"
+        # a link to the open card of "a", pressed while the address is already that of the card: the page lands anew on it
+        # unless the press was stopped. The address is set without the page hearing of it, the link is put in the feed
+        press = (f"(() => {{ history.replaceState(null, '', '#/s/a/{self.live}'); const a = document.createElement('a');"
+                 f"a.className = 'card-ref'; a.dataset.card = '{self.live}'; a.href = '#/s/a/{self.live}';"
+                 "document.querySelector('main .feed').append(a); a.click(); a.remove(); return location.hash; })()")
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "window.__ready === true", "ms": 8000},
+                        {"wait": f"Step {self.STEPS - 1}"},
+                        {"eval": "window.__take = true; 1"}, {"eval": press},
+                        {"eval": "window.__t = false; setTimeout(() => { window.__t = true; }, 800); 1"}, {"until": "window.__t", "ms": 3000},
+                        {"eval": f"[location.hash, !!document.querySelector('{sel}.flash')]"},
+                        {"eval": "window.__take = false; 1"}, {"eval": press},
+                        {"until": f"!!document.querySelector('{sel}.flash')", "ms": 5000})
+        self.assertEqual(got[4]["eval"], f"#/s/a/{self.live}", got)   # the address was set and the press made in one step
+        self.assertEqual(got[7]["eval"], [f"#/s/a/{self.live}", False], got)   # stopped: no landing, the address stays
+        self.assertEqual(got[9]["eval"], "#/s/a", got)   # not stopped: the page lands on the card as before (the address is the session's)
+
+
 class CardLinksSetting(PageInChrome):
     def test_the_setting_has_its_own_heading_on_the_look_tab(self):
         """The days the hub keeps a card's link are not an option of the feed: they sit under their own heading, after the
@@ -227,4 +320,4 @@ class CardLinksSetting(PageInChrome):
 
 
 def load_tests(loader, standard, pattern):
-    return unittest.TestSuite([cls(name) for cls in (CardLinks, CardLinksFar, CardLinksSetting) for name in cls.__dict__ if name.startswith("test_")])
+    return unittest.TestSuite([cls(name) for cls in (CardLinks, CardLinksFar, CardLinksPlugin, CardLinksSetting) for name in cls.__dict__ if name.startswith("test_")])

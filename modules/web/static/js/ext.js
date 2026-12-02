@@ -117,6 +117,10 @@
 //   where the list is not on screen. To check: hub.capabilities.viewSearch === 1.
 //   1.39: data-hub-message on a plugin's element with the text of one message (a letter, a to-do item): a triple click
 //   selects all of it, a selected piece gets the selection bar with "Copy" (js/quotesel.js); no check needed.
+//   1.44: hub.cardAt(node) — the card a link in a text leads to, for a plugin that opens the card itself: node is the link
+//   (a.card-ref) or anything inside it; → { id: "q123", session, title, state: "open"|"answered"|"closed", answer } or null.
+//   The core adds no handler: a plugin listens to the click (capture) and, when it opens the card itself, calls
+//   preventDefault — then the page does not go to the card; else the link works as before. To check: hub.capabilities.cardAt === 1.
 import { el, icon, kit } from "./dom.js";
 import { inputBox } from "./inputbox.js";
 import { dictateButton, dictable, fieldMic } from "./dictate.js";
@@ -127,6 +131,7 @@ import { lang, locale, t } from "./i18n.js";
 import { clock } from "./clock.js";
 import { isOpen, setOpen } from "./fold.js";
 import { messageOf } from "./feed.js";
+import { cardAt } from "./markdown.js";
 
 export const SLOTS = {
   "sidebar.header": "the sidebar header: in the hub row, at the right edge",
@@ -236,7 +241,7 @@ function problem(name, text, err) {
 const api = (name, base = `/ext/${name}/`, builtIn = false) => ({
   api: S.snap?.plugin_api || "1.1",
   // what the page can do (1.28): name → version; no name means no capability (on an old core the field itself is absent)
-  capabilities: Object.freeze({ clock: 1, composerTransport: 1, composerLeading: 1, views: 1, viewToolbar: 1, openSettings: 1, receipt: 1, banner: 1, subgroups: 1, dictate: 1, sidebar: 1, inputRecord: 1, messageAt: 1, viewBadge: 1, themeOptions: 1, viewSearch: 1 }),
+  capabilities: Object.freeze({ clock: 1, composerTransport: 1, composerLeading: 1, views: 1, viewToolbar: 1, openSettings: 1, receipt: 1, banner: 1, subgroups: 1, dictate: 1, sidebar: 1, inputRecord: 1, messageAt: 1, viewBadge: 1, themeOptions: 1, viewSearch: 1, cardAt: 1 }),
   addView(v) {
     if (!ID.test(v.id || "")) return problem(name, t("web.ext.bad_view_id"));
     const previous = views.get(v.id);
@@ -334,6 +339,7 @@ const api = (name, base = `/ext/${name}/`, builtIn = false) => ({
   receipt: (session, clientId) => receiptOf(session, clientId),
   banner: (text) => say(text),
   messageAt: (node) => messageOf(node),
+  cardAt: (node) => cardAt(node),
   input: (opts) => inputBox({ ...opts, key: `${name}:${opts.key || opts.to}`,
     fault: (err) => problem(name, t("web.ext.leading_failed"), err) }),
   dictate: (field, opts) => (dictable(field)

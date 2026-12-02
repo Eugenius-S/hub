@@ -6,6 +6,9 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-02
+- Plugin API 1.44: `hub.cardAt(node)` tells a plugin which card a link in a text leads to (`{ id, session, title, state,
+  answer }`), so a plugin can open the card its own way: it stops the press with `preventDefault()` in the capture phase;
+  a press it does not stop goes to the card as before. To check: `hub.capabilities.cardAt === 1`. Needs `hub restart`
 - An executor's working copy is now locked in git (`git worktree lock`, reason "hub session <name>"): a plain
   `git worktree remove`, `git worktree prune` or a project's own tidying of merged worktrees no longer takes a handed-in
   executor's copy from under its sleeping session; the hub's own cleanup of a deleted session takes its lock off first,
