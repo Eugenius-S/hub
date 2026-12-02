@@ -6,14 +6,6 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-02
-- A task no longer closes on a "started it, waiting for the result" line while the session still runs work in the
-  background. Before, an executor that started a background wait (for example, for files another session generates)
-  and ended its turn with "layout ready, waiting for the files" counted as handed in: whoever set the task got that line
-  as the result, a lead's quiet "—" could then close its own task, and both had to be woken by hand when the wait
-  finished. Now such a line goes into the task's record as interim; when the background ends, Claude Code wakes the
-  session and the result of that turn is the reply. A background that never ends (a stand or a server left up for a
-  reviewer) delays the hand-in by at most 30 minutes, then the last line goes out as the reply; `hub task done` closes
-  the task at any time, as before. Takes effect after a restart.
 - An executor's working copy is now locked in git (`git worktree lock`, reason "hub session <name>"): a plain
   `git worktree remove`, `git worktree prune` or a project's own tidying of merged worktrees no longer takes a handed-in
   executor's copy from under its sleeping session; the hub's own cleanup of a deleted session takes its lock off first,
@@ -93,6 +85,15 @@ attaches to each session's next message only what it has not seen yet; the page 
   lost money) is named in the result and taken up; a finding that hurts nobody — a gap against the letter of a spec, a
   rare edge case, an old leftover — no longer turns into a card, a task or a request to people: at most one line in the
   result. Takes effect for sessions at their next start.
+- A task no longer closes on a "started it, waiting for the result" line while the session still runs the work it
+  started for that task in the background. Before, an executor that started a background wait (for example, for files
+  another session generates) and ended its turn with "layout ready, waiting for the files" counted as handed in:
+  whoever set the task got that line as the result, a lead's quiet "—" could then close its own task, and both had to
+  be woken by hand when the wait finished. Now such a line goes into the task's record as interim; when the background
+  ends, Claude Code wakes the session and the result of that turn is the reply. Background left from earlier work (a
+  dev server, a watch) holds nothing. A background that never ends (a stand left up for a reviewer) delays the hand-in
+  by at most 30 minutes, then the last line goes out as the reply; `hub task done` closes the task at any time, as
+  before. Takes effect after a restart — thanks: @Eugenius-S (PR #41)
 
 ### For sessions
 - A task you set another session is yours to close: on a final result run `hub task done dN`, on an interim one leave

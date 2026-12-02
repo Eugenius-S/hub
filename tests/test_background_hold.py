@@ -13,7 +13,7 @@ import tests  # noqa: F401 — do not see the machine's settings
 import unittest
 
 from core import delegations
-from tests.test_minihub import Delegating
+from tests.test_minihub import Delegating, by
 
 WAIT = {"id": "bw1", "kind": "bash", "title": "wait for the five photos"}
 
@@ -101,7 +101,81 @@ class Held(Delegating):
         self.executor_waits()
         self.ev("delegation.done", self.sub["id"], channel="session", owner=False, sender="notes")
         self.assertEqual(self.st["delegations"][self.sub["id"]]["state"], "done")
+        self.assertNotIn("bg_held", self.st["delegations"][self.sub["id"]])
         self.assertFalse([d for d, at in [(x[1], x[0]) for x in delegations.pending(self.st)] if d == self.sub["id"]])
+
+    def test_a_rework_after_done_does_not_send_the_old_held_line(self):
+        # closed while held, then its raiser woke the sleeping executor to rework it: the old "waiting for the photos"
+        # must not go out as the rework's reply on the next tick
+        self.executor_waits()
+        self.ev("delegation.done", self.sub["id"], channel="session", owner=False, sender="notes")
+        self.background_ends("photos in")
+        self.st["sessions"]["notes-ci"]["state"] = "retired"   # it handed in and fell asleep
+        t = 1000 + self.seq + 4 * 3600
+        self.ev("message.received", None, to="notes-ci", text="one more: crop them", about=self.sub["id"], ts=t,
+                wake=True, **by("notes"))
+        sub = self.st["delegations"][self.sub["id"]]
+        self.assertEqual(sub["state"], "working")
+        self.assertNotIn("bg_held", sub)
+        self.assertFalse([at for at, did, _ in delegations.pending(self.st, t) if did == self.sub["id"] and at <= t])
+
+    def test_the_timer_during_the_wake_turn_leaves_the_reply_to_that_turn(self):
+        # the background ends just before BG_HOLD and the wake turn is running when the timer fires: the stale "waiting"
+        # line must not become the reply (the lead's "—" would then close its own task, the incident itself)
+        self.executor_waits()
+        t0 = self.st["delegations"][self.sub["id"]]["bg_held"]["ts"]
+        self.ev("session.background", "notes-ci", tasks=[], ts=t0 + delegations.BG_HOLD - 60)
+        self.ev("turn.started", "notes-ci", marker=None, notice={"ended": ["bw1"]}, ts=t0 + delegations.BG_HOLD - 50)
+        since = self.seq
+        self.ev("timer.fired", self.sub["id"], ts=t0 + delegations.BG_HOLD, src="core", channel="core")
+        self.assertEqual(self.st["delegations"][self.sub["id"]]["state"], "working")
+        self.assertEqual(self.to("notes", since), [])
+        self.ev("turn.result", "notes-ci", text="five photos in", ts=t0 + delegations.BG_HOLD + 60)
+        res = self.seq
+        self.ev("turn.stopped", "notes-ci", ts=t0 + delegations.BG_HOLD + 61)
+        sub = self.st["delegations"][self.sub["id"]]
+        self.assertEqual((sub["state"], sub["replied_seq"], sub["reply"]), ("replied", res, "five photos in"))
+
+    def test_the_wake_turn_finds_its_task_after_another_message(self):
+        # it answered a neighbour's plain question while its wait ran: the wake turn is still the task's
+        self.executor_waits()
+        self.ev("message.received", None, to="notes-ci", text="which folder?", **by("api-x"))
+        (m,) = [x for x in self.to("notes-ci") if x["text"] == "which folder?"]
+        self.ev("turn.started", "notes-ci", marker=m["id"])
+        self.ev("turn.result", "notes-ci", text="/x/out")
+        self.ev("turn.stopped", "notes-ci")
+        res = self.background_ends()
+        sub = self.st["delegations"][self.sub["id"]]
+        self.assertEqual((sub["state"], sub["replied_seq"]), ("replied", res))
+
+    def test_a_hold_never_ends_in_the_ninety_minute_timeout(self):
+        # an interim report restarts the task's 90-minute clock: a hold that crosses it is not "worked too long"
+        sub = self.st["delegations"][self.sub["id"]]
+        late = sub["since"] + delegations.TIMEOUT_SECONDS - 60
+        self.ev("turn.started", "notes-ci", marker=self.sub["message"], ts=late - 10)
+        self.ev("session.background", "notes-ci", ts=late - 5, **WAIT)
+        self.ev("turn.result", "notes-ci", text="layout ready, waiting for the photos", ts=late)
+        self.ev("turn.stopped", "notes-ci", ts=late)
+        due = min(at for at, did, _ in delegations.pending(self.st, late) if did == self.sub["id"])
+        self.assertEqual(due, late + delegations.BG_HOLD)
+
+
+class Earlier(Delegating):
+    """Background left from earlier work (a dev server, a watch) is no wait of this task: nothing wakes the session when
+    it ends, so its results reply at once, as before."""
+
+    def test_a_server_from_before_the_task_does_not_hold_its_result(self):
+        self.minihub()
+        did, mid = self.task()
+        self.turn("notes", mid, "handed it to notes-ci", runs=["notes-ci"])
+        self.start("notes-ci")
+        (sub,) = [d for d in self.st["delegations"].values() if d["session"] == "notes-ci"]
+        # started by an earlier task of this session, before this one was set
+        self.ev("session.background", "notes-ci", id="srv", kind="bash", title="npm run dev", ts=sub["since"] - 60)
+        sub, _ = self.executor_done("notes-ci", "done, MR !12")
+        sub = self.st["delegations"][sub["id"]]
+        self.assertEqual((sub["state"], sub["reply"]), ("replied", "done, MR !12"))
+        self.assertNotIn("bg_held", sub)
 
 
 class NoBackground(Delegating):
