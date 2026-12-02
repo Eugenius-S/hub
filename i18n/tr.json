@@ -3902,6 +3902,7 @@
  "core.worktree.restored_from": "çalışma kopyası {branch} dalından geri yüklendi",
  "core.worktree.restored_new": "çalışma kopyası {base} geri yüklendi, yeni dal {branch}",
  "core.worktree.shell_locked": "{path} boşaltıldı, ancak klasörün kendisi kaldırılamıyor ({error}) — klasörü bir program kullanıyor olabilir",
+ "core.worktree.status_slow": "{path} içindeki git status {minutes} dk içinde yanıt vermedi — daha sonra yeniden denenecek",
  "core.worktree.status_silent": "klasörde git status yanıt vermedi",
  "core.worktree.uncommitted": "{path} klasöründe commit edilmemiş değişiklikler var (git status: {count}) — {branch} dalı buradan alınamaz: önce bunları halledin (stash) veya --branch olmadan bir yürütücü kullanın",
  "critic.disabled": "hub critic: eleştirmen kapalı - hub.json içinde \"critic\": {{\"enabled\": true}} (hub'a \"eleştirmeni aç\" deyin)",

@@ -3866,6 +3866,7 @@
  "core.worktree.restored_from": "ブランチ {branch} から作業コピーを復元しました",
  "core.worktree.restored_new": "作業コピーを {base} 復元しました。新しいブランチ {branch}",
  "core.worktree.shell_locked": "{path} の中身は削除しましたが、フォルダー自体を削除できません（{error}）。いずれかのプログラムがこのフォルダーを使用している可能性があります",
+ "core.worktree.status_slow": "{path} の git status が {minutes} 分以内に応答しませんでした。後で再試行します",
  "core.worktree.status_silent": "フォルダーで git status が応答しませんでした",
  "core.worktree.uncommitted": "フォルダー {path} に未コミットの変更があります（git status: {count}）— ここからブランチ {branch} は取得できません: 先に未コミット分を片付ける（stash）か、--branch なしの実行役を使ってください",
  "critic.disabled": "hub critic: クリティックは無効です - hub.json で \"critic\": {{\"enabled\": true}} を設定してください (ハブに「クリティックをオンにして」と伝えます)",

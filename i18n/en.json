@@ -3200,6 +3200,7 @@
  "core.worktree.not_root": "{path} is not the root of a git working copy (the root is {top}): --here only in the root of a ready copy",
  "core.worktree.not_wiped": "did not remove {path} completely ({error})",
  "core.worktree.shell_locked": "{path} is emptied, but the folder itself cannot be removed ({error}) — a program may be standing in it",
+ "core.worktree.status_slow": "git status of {path} did not answer in {minutes} min — trying again later",
  "core.worktree.foreign_copy": "the working copy {path} is another hub's ({hub}) — not taken: an executor under another name",
  "core.worktree.foreign_kept": "{path} is another hub's ({hub}) — leaving it alone",
  "core.worktree.foreign_live": "a session of another hub ({hub}) works in {path} — not taken: an executor under another name",

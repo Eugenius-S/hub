@@ -3866,6 +3866,7 @@
  "core.worktree.restored_from": "已从分支 {branch} 恢复工作副本",
  "core.worktree.restored_new": "工作副本已恢复（{base}），新分支 {branch}",
  "core.worktree.shell_locked": "{path} 已清空，但无法删除该文件夹本身（{error}）——可能有程序正在占用它",
+ "core.worktree.status_slow": "{path} 中的 git status 在 {minutes} 分钟内没有响应，稍后重试",
  "core.worktree.status_silent": "git status 在该文件夹中无响应",
  "core.worktree.uncommitted": "文件夹 {path} 有未提交的更改（git status：{count}）— 无法从中取出分支 {branch}：请先处理未提交的更改（stash），或使用不带 --branch 的执行者",
  "critic.disabled": "hub critic：评审功能已关闭 - 在 hub.json 中设置 \"critic\": {{\"enabled\": true}}（对 Hub 说“开启评审”）",
