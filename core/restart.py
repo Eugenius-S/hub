@@ -350,10 +350,11 @@ def started(st, ev, ctx):
 
 WAIT_MINUTES = 20   # the whole hub waits for busy sessions at most this long (hub.json restart_wait_minutes, 0 — none)
 WAIT_MAX = 7 * 24 * 60
-# a free session's background work (a command, an agent) holds the whole hub at most this long (within the ceiling): a
-# background wait ("Wait for pipeline", `sleep 600`) held restarts the full 20 min while the owner waited for them, and
-# the cut work is cheap to resume — after the bring-up the core tells the session to continue (cut_turn), it starts the
-# wait again in seconds (02.12: 6 s). A turn is a live step of the model: it keeps the ceiling
+# a free session's background command holds the whole hub at most this long (within the ceiling), counted from the
+# request or from the start of the newest such command, whichever is later: a background wait ("Wait for pipeline",
+# `sleep 600`) held restarts the full 20 min while the owner waited for them, and the cut wait is cheap to resume —
+# after the bring-up the core tells the session to continue (cut_turn), it starts the wait again in seconds (02.12:
+# 6 s). A turn is a live step of the model and a background agent is model work lost when cut: both keep the ceiling
 BACKGROUND_MINUTES = 2
 # a background command that runs longer than this and is silent longer than SERVICE_QUIET is a service (a server, a
 # console), not work: restart skips it. Claude Code's own longest background term (`timeout` of run_in_background,
@@ -384,7 +385,8 @@ def blockers(st, now=None):
 
 
 def holders(st, now=None):
-    """blockers() with a mark each: (line, background) — a free session's background work, not a turn."""
+    """blockers() with what holds each: (line, work) — work is the free session's background work (a list of its
+    items), None for a turn."""
     if (st.get("restart") or {}).get("now"):
         return []
     out = []
@@ -399,12 +401,12 @@ def holders(st, now=None):
             # process, nothing to wait for
             # (one spawned in this «starting» — host.done spawn sets spawned — is really starting and holds it, as before)
         if s["state"] in WAITING:
-            out.append((coretext.join(s["name"], ": ", LABEL[s["state"]]), False))
+            out.append((coretext.join(s["name"], ": ", LABEL[s["state"]]), None))
         elif s["state"] in ("idle", "held"):
             work = [b for b in (s.get("background") or {}).values() if not service(b, now)]
             if work:
                 out.append((IN_BACKGROUND.format(name=s["name"], work=", ".join(b.get("title") or b["id"] for b in work)),
-                            True))
+                            work))
     return out
 
 
@@ -425,13 +427,17 @@ def left(st, now, minutes=WAIT_MINUTES):
     return max(0, round(r["since"] + minutes * 60 - now))
 
 
-def waits_left(st, now, minutes=WAIT_MINUTES):
-    """left() for who holds the restart now: only background work — its shorter period (BACKGROUND_MINUTES within the
-    ceiling); a turn among them — the ceiling."""
-    held = holders(st, now)
-    if held and all(bg for _, bg in held) and minutes:
-        return left(st, now, min(minutes, BACKGROUND_MINUTES))
-    return left(st, now, minutes)
+def waits_left(st, now, minutes=WAIT_MINUTES, held=None):
+    """left() for who holds the restart now (held — holders(), when the caller has it): only background commands — their
+    shorter period, BACKGROUND_MINUTES from the request or from the start of the newest of them, within the ceiling; a
+    turn or a background agent among them — the ceiling; no ceiling (0) — None, it waits for all."""
+    full = left(st, now, minutes)
+    held = holders(st, now) if held is None else held
+    if not full or not held or any(work is None or any(b.get("kind") == "agent" for b in work) for _, work in held):
+        return full
+    since = st["restart"]["since"]
+    start = max([since] + [b.get("since") or since for _, work in held for b in work])
+    return min(full, max(0, round(start + BACKGROUND_MINUTES * 60 - now)))
 
 
 HOLD_BEAT = 30       # while it holds, a tab repeats page.held this often (js/api.js)
@@ -513,13 +519,14 @@ def due(st, now=None, minutes=WAIT_MINUTES):
     will cut (told to the hub after the bring-up). Page parts wait for it, the others go at once."""
     r = st.get("restart")
     if r and r["state"] == "waiting" and not page_waits(st, now, r["since"], r.get("now"), minutes):
-        held, holds = blockers(st, now), [] if r.get("now") else page(st, now)
+        who, holds = holders(st, now), [] if r.get("now") else page(st, now)
+        held = [line for line, _ in who]
         # the ceiling passed, but the page holds; the texts keep the marks of their phrases (page_l10n, cut_l10n): the
         # note after the bring-up reads in the owner's language
         gone = coretext.put({}, "page", page_label(holds)) if holds else {}
         if not held:
             return {"parts": [], **gone}
-        if waits_left(st, now, minutes) == 0:
+        if waits_left(st, now, minutes, who) == 0:
             return {"parts": [], **coretext.put({}, "cut", held), **gone}
     parts = st.get("restart_parts") or []
     if parts and page_waits(st, now, st.get("restart_parts_since"), False, minutes):
@@ -530,7 +537,8 @@ def due(st, now=None, minutes=WAIT_MINUTES):
 def note(st, now, minutes=WAIT_MINUTES):
     """A `hub status` line about a waiting restart: who holds it and how long it will still wait up to the ceiling — in
     the language of the process that prints it (a session reads English, the owner's terminal his language)."""
-    r, held, wait = st["restart"], blockers(st, now), waits_left(st, now, minutes)
+    r, who = st["restart"], holders(st, now)
+    held, wait = [line for line, _ in who], waits_left(st, now, minutes, who)
     rest = "" if not held else "; " + (
         WAITS_NO_CEILING if wait is None else CEILING_PASSED if wait == 0 else WAITS_MORE.format(minutes=(wait + 59) // 60))
     by = by_text(r["by"])

@@ -177,6 +177,26 @@ class Core(unittest.TestCase):
         self.ev("turn.result", "b", text="done")
         self.assertEqual(plain(restart.due(self.st, t0 + 10 * 60)), cut)
 
+    def test_background_started_late_gets_its_own_period_and_an_agent_keeps_the_ceiling(self):
+        # a background command that starts while a turn holds the restart is not cut the second the turn ends: it gets
+        # BACKGROUND_MINUTES from its own start, within the ceiling
+        self.ev("hub.restart_requested", None, parts=[], channel="web", owner=True)
+        t0 = self.st["restart"]["since"]
+        self.later = 10 * 60
+        self.ev("session.background", "a", id="t1", kind="bash", title="unit tests")
+        started = self.st["sessions"]["a"]["background"]["t1"]["since"]
+        self.assertIsNone(restart.due(self.st, started + 5))
+        self.assertIn("up to 2 min more", en(restart.note, self.st, started + 5))
+        self.assertEqual(plain(restart.due(self.st, started + restart.BACKGROUND_MINUTES * 60)),
+                         {"parts": [], "cut": ["a: in the background unit tests"]})
+        self.assertIsNone(restart.due(self.st, t0 + 30 * 60, minutes=0))   # no ceiling: it waits for all, as before
+        # a background agent is model work that a cut loses: the ceiling, not the short period
+        self.ev("session.background", "a", id="ag", kind="agent", title="log analysis")
+        self.assertIsNone(restart.due(self.st, started + restart.BACKGROUND_MINUTES * 60))
+        self.assertIsNone(restart.due(self.st, t0 + 20 * 60 - 1))
+        self.assertEqual(plain(restart.due(self.st, t0 + 20 * 60)),
+                         {"parts": [], "cut": ["a: in the background unit tests, log analysis"]})
+
     def test_messages_reach_free_sessions_while_a_restart_waits(self):
         # the wait holds only hubd's restart file: a free session takes new messages and turns as usual
         self.ev("session.background", "hub", id="w1", kind="bash", title="Wait for pipeline")
