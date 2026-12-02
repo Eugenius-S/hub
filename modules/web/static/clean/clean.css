@@ -540,8 +540,8 @@ html.th-clean.th-clean-detail #list .srow[data-clean-d] > .txt[data-clean-prev]:
 html.th-clean.th-clean-detail:not(.th-clean-av) #list .sgroup.bare .srow[data-clean-d]:has(.nm > .avatar) > .txt[data-clean-prev]::after { padding-inline-start: 32px; }   /* under the name, not under the 24 image + 8; for the others the .avatar node is hidden (display: none) — no indent */
 html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two] > :is(.glyph, .dot, .tag) { align-self: end; }
 html.th-clean.th-clean-detail #list li.has-forks > .srow[data-clean-d][data-clean-two] ~ .fork-toggle { top: auto; bottom: 8px; transform: none; }
-/* the open row of the "Detailed" list: a white r16 plate, concentric with its 32 r8 avatar at 8 padding */
-html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two][aria-current="true"] { background: var(--background); border-radius: 16px; box-shadow: 0 0 0 1px var(--c-line-soft); }
+/* the open row of the "Detailed" list: a white plate with the rounding of the hover plate (8, as every row) */
+html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two][aria-current="true"] { background: var(--background); box-shadow: 0 0 0 1px var(--c-line-soft); }
 html.th-clean.th-clean-detail #list .srow[data-clean-d]:not([data-clean-two])[aria-current="true"] { background: var(--c-fill); }
 
 /* all list dots are 3: the black "unread", the gray one in a badge and the red "waiting for you" are one size */
@@ -3083,7 +3083,8 @@ html.th-clean.hub-roles #list .forks li[data-f] > .srow:not(.nav) { grid-templat
 html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow[data-clean-d]:not(.nav)::before { top: 9px; inset-inline-end: 8px; }   /* the mark stands at the start, so the end of the row is the time's */
 html.th-clean.hub-roles #list li[data-f] > .srow > .txt { padding-inline-start: 0; }
 html.th-clean.hub-roles #list li[data-f] > .srow > .txt::before,
-html.th-clean.hub-roles #list li[data-f] > .srow .nm > .avatar { display: none; }
+html.th-clean.hub-roles #list li[data-f] > .srow .nm::before,
+html.th-clean.hub-roles #list li[data-f] > .srow .nm > .avatar { display: none; }   /* the mark is the task's only picture: no face, no tile of its direction */
 html.th-clean.hub-roles #list li[data-f] > .srow .lb { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
 /* the caption under the name is the row's second line (a status, or a handed-in task's last reply): the detailed list's preview

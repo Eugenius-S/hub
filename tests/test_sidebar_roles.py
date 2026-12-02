@@ -198,6 +198,49 @@ class RolesList(PageInChrome):
         self.assertEqual([round(v, 1) for v in w["box"] + [w["dots"][0] * 8 / 9]], [13.3, 2.7, 2.7], w)
         self.assertAlmostEqual(geo["agentTime"], geo["agentNmTop"] + 3, delta=0.5, msg=geo)
 
+    def clean(self, *steps, opt='{"detail":true,"avatars":true}', until="!!document.querySelector('#list li[data-s=\"hub-dev\"] .fork-toggle')", go=None):
+        return self.page({"go": "about:blank", "look": None},
+                         {"local": {"hub.theme": '{"id":"core:clean-light"}', "hub.opt.core:clean": opt}},
+                         {"go": f"http://127.0.0.1:{self.port}/#/", **(go or {})},
+                         {"until": f"document.documentElement.classList.contains('th-clean-detail') && {until}"},
+                         {"sleep": 600}, {"eval": self.OPEN_ALL}, {"sleep": 800}, *steps)
+
+    # every box that draws a picture in a row: the status mark, the avatar frame, a direction's tile icon, the core's icon node
+    PICS = r"""((sel) => { const r = document.querySelector(sel), seen = (e, p) => { const s = getComputedStyle(e, p);
+      return s.display !== 'none' && s.visibility !== 'hidden' && (!p || !['none', 'normal'].includes(s.content)) && parseFloat(s.width) > 0; };
+      const g = r.querySelector(':scope > .glyph'), txt = r.querySelector(':scope > .txt'), nm = r.querySelector('.nm'), av = r.querySelector('.nm > .avatar');
+      return [g && seen(g) && 'mark', seen(txt, '::before') && 'frame', seen(nm, '::before') && 'tile', av && seen(av) && av.getBoundingClientRect().width > 0 && 'icon'].filter(Boolean); })"""
+
+    def test_in_clean_a_task_under_a_direction_shows_its_mark_and_no_tile(self):
+        # owner report: under a direction each task row showed the direction's tile icon over its name, next to its own mark
+        self.stand()
+        r = self.clean({"eval": f"JSON.stringify([{self.PICS}('#list li[data-f=\"cards\"] > .srow'),"
+                                f" {self.PICS}('#list li[data-s=\"design-system\"] > .srow')])"},
+                       until="!!document.querySelector('#list li[data-s=\"design-system\"] .fork-toggle')")
+        task, direction = json.loads(r[-1]["eval"])
+        self.assertEqual(task, ["mark"], task)
+        self.assertIn("tile", direction, direction)    # the direction keeps its own tile
+
+    def test_in_clean_the_open_row_has_the_rounding_of_any_row(self):
+        # owner report: the open row's white plate was rounder (16) than the hover plate (8); every kind of row: the hub, an
+        # agent, a task, a plain session, with a preview line (the white plate) and without
+        self.stand()
+        for n in ("hub", "hub-dev", "notes"):
+            self.ev("session.said", n, text="A last reply of " + n)
+        radius = ("((n) => { const li = document.querySelector(`#list li[data-s=\"${n}\"], #list li[data-m=\"${n}\"], #list li[data-f=\"${n}\"]`);"
+                  " const r = li.querySelector(':scope > .srow'); return [r.getAttribute('aria-current'), getComputedStyle(r).borderRadius]; })")
+        steps = []
+        for n in ("hub", "hub-dev", "hub-dev-upd-sync", "notes", "design-system"):
+            steps += [{"eval": f"location.hash = '#/s/{n}', 1"}, {"until": f"main.dataset.for === '{n}'"}, {"sleep": 500},
+                      {"eval": self.OPEN_ALL}, {"sleep": 300}, {"eval": f"JSON.stringify({radius}('{n}'))"}]
+        r = self.clean({"eval": "JSON.stringify(" + radius + "('hub-dev'))"}, *steps)
+        ev = [json.loads(g["eval"]) for g in r if isinstance(g.get("eval"), str) and g["eval"].startswith("[")]
+        plain = ev[0][1]
+        self.assertEqual(plain, "8px", ev)
+        for cur, rad in ev[1:]:
+            self.assertEqual(cur, "true", ev)
+            self.assertEqual(rad, plain, ev)
+
     def test_off_by_default_the_list_is_as_before(self):
         self.stand(roles=False)
         groups, text, counter, workers, problems = self.shelves()
