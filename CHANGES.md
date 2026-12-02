@@ -8,14 +8,17 @@ attaches to each session's next message only what it has not seen yet; the page 
 ## 2026-12-02
 - The hub no longer wakes on every result of a task one session set another. Such a task is closed by the session that
   set it: its "reply to task" ends with a line to close it with `hub task done dN` when the result is final and leave it
-  open when it is interim, and the reminder about a task that went quiet goes to that session too. The owner's tasks,
+  open when it is interim (if the executor already sent it the result with `hub send`, the line comes alone), and the
+  reminder about a task that went quiet goes to that session too. The owner's tasks,
   the hub's own tasks and a mini-hub's executors work as before; so does a task whose setter is gone. Needs
   `hub restart`
 - A request in the executor queue no longer waits out `park_after_hours` behind executors that finished their turns and
   do nothing. When it waits on a ceiling (the raiser's places or `executors.max_live`), the hub parks the longest idle
-  executor under that ceiling after 2 min of quiet, and the request starts in the same pass. One that waits for an
-  answer (`hub wait`) keeps its place, unless it waits for this very request and nobody else can give way; it wakes on
-  the answer as before. A paused queue parks nobody; `park_after_hours: 0` turns this off too. Needs `hub restart`
+  executor under that ceiling after 2 min of quiet (counted from the end of its background work too), and the request
+  starts in the same pass. One with a card open to you or a `hub run` going keeps its place; so does one that waits for
+  an answer (`hub wait`), unless it waits for this very request and nobody else can give way; it wakes on the answer as
+  before. An executor that falls asleep by itself in that pass frees its place, and nobody else is parked for the same
+  request. A paused queue parks nobody; `park_after_hours: 0` turns this off too. Needs `hub restart`
 
 ### For sessions
 - A task you set another session is yours to close: on a final result run `hub task done dN`, on an interim one leave

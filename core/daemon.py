@@ -2518,8 +2518,8 @@ class Hub:
         self.admit_pass(held=True)   # modules with the task.admit point: lift or keep the holds (nothing raised before it)
         # a request waits on a ceiling while idle executors hold the places: the longest idle one is parked for it (the
         # process stops, the conversation stays, a message raises it); parking off (park_after_hours 0) — not this either
-        hours = self.config.get("park_after_hours", parking.PARK_AFTER_HOURS)
-        for name in executors.yielders(self.state, self.clock()) if hours and hours > 0 else ():
+        hours = parking.park_hours(self.config.get("park_after_hours"))   # hand-written: "2" reads as 2, a word as the default
+        for name in executors.yielders(self.state, self.clock()) if hours > 0 else ():
             self.record("session.parked", name, {"channel": "core", "why": "yield"})
         # queue: a slot freed up or the weekly window reset — start spawning (10-04)
         for name in executors.promotable(self.state, self.clock()):

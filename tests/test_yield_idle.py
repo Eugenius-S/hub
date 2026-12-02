@@ -115,6 +115,46 @@ class Yield(unittest.TestCase):
         self.assertIn(("sleep", "lead-a"), executors.retiring(self.st, later))
         self.assertEqual(executors.yielders(self.st, later), [])
 
+    def test_one_retiring_now_frees_the_place_and_nobody_else_is_parked(self):
+        # lead-a handed in and falls asleep this tick; lead-b sits idle under the same ceiling: one request, one place
+        self.raise_three()
+        self.ends_turn("lead-a")                                                    # nothing ahead: it retires
+        self.ends_turn("lead-b")
+        self.recheck("lead-b")                                                      # stays awake by itself
+        self.assertIsNone(self.ev("task.run_requested", "lead-d", task="post it", **by("lead")))
+        later = self.t + executors.YIELD_AFTER + 1
+        self.assertIn(("sleep", "lead-a"), executors.retiring(self.st, later))
+        self.assertEqual(executors.yielders(self.st, later), [])
+        # a second request under the same ceiling: the retiring place is taken, so lead-b gives way for it
+        self.assertIsNone(self.ev("task.run_requested", "lead-e", task="post more", **by("lead")))
+        self.assertEqual(executors.yielders(self.st, later), ["lead-b"])
+
+    def test_quiet_counts_from_the_end_of_background_work(self):
+        self.raise_three()
+        self.ends_turn("lead-a")
+        self.recheck("lead-a")
+        self.assertIsNone(self.ev("task.run_requested", "lead-d", task="post it", **by("lead")))
+        later = self.t + executors.YIELD_AFTER + 1
+        self.st["sessions"]["lead-a"]["background_done"] = later - 10   # its background agent just finished
+        self.assertEqual(executors.yielders(self.st, later), [])
+        self.assertEqual(executors.yielders(self.st, later + executors.YIELD_AFTER), ["lead-a"])
+
+    def test_one_with_an_open_card_to_the_owner_keeps_its_place(self):
+        self.raise_three()
+        self.ends_turn("lead-a")
+        self.recheck("lead-a")
+        self.st["sessions"]["lead-a"]["asks"] = [{"id": "q9", "since": self.t}]
+        self.assertIsNone(self.ev("task.run_requested", "lead-d", task="post it", **by("lead")))
+        self.assertEqual(executors.yielders(self.st, self.t + executors.YIELD_AFTER + 1), [])
+
+    def test_one_with_a_hub_run_going_keeps_its_place(self):
+        self.raise_three()
+        self.ends_turn("lead-a")
+        self.recheck("lead-a")
+        self.st["hub_runs"] = {"r1": {"id": "r1", "session": "lead-a", "state": "running", "ts": self.t}}
+        self.assertIsNone(self.ev("task.run_requested", "lead-d", task="post it", **by("lead")))
+        self.assertEqual(executors.yielders(self.st, self.t + executors.YIELD_AFTER + 1), [])
+
     def test_when_all_three_work_nobody_is_parked(self):
         self.raise_three()
         self.assertIsNone(self.ev("task.run_requested", "lead-d", task="post it", **by("lead")))
@@ -167,6 +207,15 @@ class Daemon(unittest.TestCase):
         h, host = self.tick(0)
         self.assertEqual(h.state["sessions"]["lead-a"]["state"], "idle")
         self.assertEqual(h.state["runs"]["lead-d"]["state"], "queued")
+
+    def test_a_hand_written_setting_is_read_as_a_number(self):
+        # hub.json edited by hand: "2" is two hours, a word is the default; neither breaks the queue pass
+        for raw in ("2", "soon"):
+            with self.subTest(raw=raw):
+                h, host = self.tick(raw)
+                self.assertEqual(h.state["sessions"]["lead-a"]["state"], "parked")
+        h, host = self.tick("0")
+        self.assertEqual(h.state["sessions"]["lead-a"]["state"], "idle")
 
 
 if __name__ == "__main__":
