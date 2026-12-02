@@ -400,25 +400,35 @@ html.th-clean .srow > .dot { width: 16px; height: 16px; display: grid; place-ite
 html.th-clean .srow > .dot::before { content: ""; width: 3px; height: 3px; border-radius: 9999px; background: var(--foreground); }
 html.th-clean .srow:has(> .glyph:is([data-s="busy"], [data-s="starting"], [data-s="failed"])) > .dot { display: none; }
 html.th-clean .srow:has(> .dot) > .glyph:is([data-s="asleep"], [data-s="closed"], [data-s="absent"], [data-s="queued"], [data-s="held"]) { display: none; }
-/* "working" — three 3 dots in a 16 box (+1, +7, +13), gray 25%, with a "typing…" wave (opacity and color, no movement). The middle
-   dot is the core element itself (the core changes its text spinner every 100 ms — nothing can be nested in it), the outer ones are ::before and ::after */
+/* "working" — three 3 dots in a 16 box (+1, +7, +13), gray 25%, with a "typing…" wave (no movement): a dot brightens 25 → 70 → 90 → 70 → 25%,
+   each 0.15 s after the one before it. The wave is a sprite: ::before is a strip of its six frames (15 wide each, painted once) that the
+   element's 15-wide window shows one at a time by a stepped translate. A transform step runs on the compositor and is drawn only when the
+   frame changes (5 times a second); the earlier smoothly eased opacity and background-color loop made the browser draw — and repaint
+   the color — on every frame for as long as a session worked: on a 120 Hz screen a renderer core busy for hours */
 html.th-clean :is(.srow > .glyph:is([data-s="busy"], [data-s="starting"]), .row.working > .g.spin) {
-  display: block; position: relative; align-self: center; width: 3px; height: 3px; margin: 7px 6px 6px 7px; padding: 0; border-radius: 9999px;
-  font-size: 0; line-height: 0; overflow: visible; color: var(--c-ink); background: color-mix(in srgb, currentColor 25%, transparent);
-  animation: clean-dot-mid 1.2s var(--ease-io) -1.05s infinite; }
-html.th-clean :is(.srow > .glyph:is([data-s="busy"], [data-s="starting"]), .row.working > .g.spin)::before,
-html.th-clean :is(.srow > .glyph:is([data-s="busy"], [data-s="starting"]), .row.working > .g.spin)::after {
-  content: ""; position: absolute; top: 0; inset-inline-start: -6px; width: 3px; height: 3px; border-radius: 9999px; background: currentColor; opacity: .25;
-  animation: clean-dot 1.2s var(--ease-io) -1.2s infinite; }
-html.th-clean :is(.srow > .glyph:is([data-s="busy"], [data-s="starting"]), .row.working > .g.spin)::after { inset-inline-start: 6px; animation-delay: -0.9s; }
-@keyframes clean-dot { 0%, 50%, 100% { opacity: .25; } 25% { opacity: .9; } }
-@keyframes clean-dot-mid { 0%, 50%, 100% { background-color: color-mix(in srgb, currentColor 25%, transparent); }
-  25% { background-color: color-mix(in srgb, currentColor 90%, transparent); } }
-@media (prefers-reduced-motion: reduce) {
-  html.th-clean :is(.srow > .glyph:is([data-s="busy"], [data-s="starting"]), .row.working > .g.spin),
-  html.th-clean :is(.srow > .glyph:is([data-s="busy"], [data-s="starting"]), .row.working > .g.spin)::before,
-  html.th-clean :is(.srow > .glyph:is([data-s="busy"], [data-s="starting"]), .row.working > .g.spin)::after { animation: none; }
-}
+  --cd-a: color-mix(in srgb, currentColor 25%, transparent); --cd-b: color-mix(in srgb, currentColor 70%, transparent);
+  --cd-c: color-mix(in srgb, currentColor 90%, transparent);
+  display: block; position: relative; align-self: center; width: 15px; height: 3px; margin: 7px 0 6px 1px; padding: 0;
+  font-size: 0; line-height: 0; overflow: hidden; color: var(--c-ink); background: none; }
+html[dir="rtl"].th-clean :is(.srow > .glyph:is([data-s="busy"], [data-s="starting"]), .row.working > .g.spin) { transform: scaleX(-1); }   /* the wave runs from the start side */
+html.th-clean :is(.srow > .glyph:is([data-s="busy"], [data-s="starting"]), .row.working > .g.spin)::before {
+  /* physical: a drawn strip, RTL mirrors the whole glyph. One round 3 dot and its shadows: a shadow takes the dot's rounded
+     edge, so every dot is drawn as the 3 dots were before (a radial gradient drew them about a third lighter on a 2x screen) */
+  content: ""; position: absolute; top: 0; left: 0; width: 3px; height: 3px; border-radius: 9999px; background: var(--cd-a);
+  box-shadow: 6px 0 var(--cd-a), 12px 0 var(--cd-a), 15px 0 var(--cd-b), 21px 0 var(--cd-a), 27px 0 var(--cd-a),
+    30px 0 var(--cd-c), 36px 0 var(--cd-b), 42px 0 var(--cd-a), 45px 0 var(--cd-b), 51px 0 var(--cd-c), 57px 0 var(--cd-b),
+    60px 0 var(--cd-a), 66px 0 var(--cd-b), 72px 0 var(--cd-c), 75px 0 var(--cd-a), 81px 0 var(--cd-a), 87px 0 var(--cd-b);
+  animation: clean-dots 1.2s infinite; }
+html.th-clean :is(.srow > .glyph:is([data-s="busy"], [data-s="starting"]), .row.working > .g.spin)::after { content: none; animation: none; }   /* the core's text spinner */
+@keyframes clean-dots {
+  0% { transform: none; animation-timing-function: step-end; }
+  12.5% { transform: translateX(-15px); animation-timing-function: step-end; }
+  25% { transform: translateX(-30px); animation-timing-function: step-end; }
+  37.5% { transform: translateX(-45px); animation-timing-function: step-end; }
+  50% { transform: translateX(-60px); animation-timing-function: step-end; }
+  62.5% { transform: translateX(-75px); animation-timing-function: step-end; }
+  75%, 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { html.th-clean :is(.srow > .glyph:is([data-s="busy"], [data-s="starting"]), .row.working > .g.spin)::before { animation: none; } }
 /* "waiting for you" — a red DS badge 16 r4 with the number of questions (clean.js sets data-n; the words stay for screen readers) */
 html.th-clean :is(.srow .tag:not(.soft), main > .btn.jumpnew .n) { height: calc(16px * var(--c-rel)); min-width: calc(16px * var(--c-rel)); box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
   padding: 0 4px; align-self: center; margin-top: 0; border-radius: 4px; color: #fff; font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); }

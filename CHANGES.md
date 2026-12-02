@@ -75,6 +75,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   Codex) and the conversation-size bar under the session all use the agent's own threshold. Needs `hub restart` once;
   after that a change of the setting applies without one, the mid-turn window from the agent's next start — thanks:
   @Eugenius-S
+- Clean: the page left open while a session works no longer keeps the browser busy. The three "working" dots changed
+  their brightness smoothly, and the browser redrew them on every frame of the screen for as long as a session worked;
+  now the wave goes in six steps, and the browser draws only when a step changes, about five times a second. The dots
+  stay in the same places, a close look shows the steps. No restart needed: reload the page — thanks: @tolaysha
 
 ### For sessions
 - A task you set another session is yours to close: on a final result run `hub task done dN`, on an interim one leave
