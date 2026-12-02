@@ -389,11 +389,18 @@ HELPERS = ("Work you hand off — one whose result the owner or whoever set it w
            "reading, a parallel check — and you gather what they found yourself in the same turn. A refused `hub task "
            "run` is fixed as the refusal says, or reported to whoever set the task; its work does not move to helpers.")
 
-# for all sessions (2026-10-14): findings along the way used to get lost if mentioned in passing
-FINDINGS = ("Found something unrelated along the way (a bug, a stale doc, a broken neighbour) — first answer on your own "
-            "task, naming the finding briefly, then take it up next; if the repo has a drift or parking rule for "
-            "findings — record it where that rule says and name it in the report. A finding that needs the owner's "
-            "decision goes to them as options.")
+# for all sessions (2026-10-14): findings along the way used to get lost if mentioned in passing.
+# 2026-12-02: harmless findings became cards and tasks for people; weigh them by the real harm first.
+# evals/prompts/findings-harm.json
+FINDINGS = ("Found something along the way that your task did not ask for, related to it or not (a bug, a gap against a "
+            "spec or an AC, a stale doc, a broken neighbour) — first answer on your own task, then weigh the finding by "
+            "the harm it does now: a live secret or personal data open to outsiders or to many people, a broken prod or a "
+            "feature people use, money lost, clients or people hurt. Real harm — name it in the result and take it up "
+            "next: fix it or hand it to whoever holds that area; a finding that needs the owner's decision goes to them "
+            "as options. No such harm — a gap against the letter of a law, a spec or an AC that hurts nobody, a rare edge "
+            "case, an old leftover, a \"could be stricter\" — is not work for people, and an earlier decision on it stands: "
+            "no card, no task, no message asking anyone to fix, check or decide it; at most one line in the result — a "
+            "fact, not an offer or a question — or a record where the repo's drift or parking rule says, and go on.")
 
 # for all sessions but the liaison (owner decision 2026-11-06: many hubs' address books were empty, sessions recorded a
 # person only when asked to write to them and the hub skill — where the rule lived — is opened by ~1% of sessions). The book
