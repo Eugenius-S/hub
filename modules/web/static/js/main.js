@@ -943,20 +943,20 @@ function stamp(nodes) {
 // before the new feed is built (the build takes the media out of the old rows), put on the new row in mergeFeed
 const mediaHeights = (live) => {
   const held = new Map();
-  if (live) for (const o of live.children) if (o.__slot && o.querySelector("img, video")) held.set(o.__slot, o.getBoundingClientRect().height);
+  if (live) for (const o of live.children) if (o.__slot && o.querySelector("img, video")) held.set(o.__slot, { h: o.getBoundingClientRect().height, since: o.__holdSince || 0 });
   return held;
 };
 // The height is kept for as long as the row's media is not laid out again: two frames at least, and until every picture is
 // loaded and every video has its size (over a network a moved picture is fetched again, it takes hundreds of ms), but not
-// longer than HOLD_MAX
+// longer than HOLD_MAX since the first hold (a row held at the next redraw is measured with its hold: the time carries over,
+// otherwise a picture that never loads would keep the row tall for as long as the session has events)
 const HOLD_MAX = 5000;
 const laidOut = (m) => (m.tagName === "VIDEO" ? m.readyState > 0 || !!m.error : m.complete);
-function holdUntilLaidOut(rows) {
-  const t0 = performance.now();
+function holdUntilLaidOut(rows, t0) {
   let frames = 0;
   const step = () => {
     if (++frames > 2 && !rows.some((n) => n.isConnected && [...n.querySelectorAll("img, video")].some((m) => !laidOut(m))) || performance.now() - t0 > HOLD_MAX) {
-      for (const n of rows) { n.style.removeProperty("min-height"); if (!n.getAttribute("style")) n.removeAttribute("style"); }
+      for (const n of rows) { n.__holdSince = 0; n.style.removeProperty("min-height"); if (!n.getAttribute("style")) n.removeAttribute("style"); }
     } else requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
@@ -971,9 +971,10 @@ function mergeFeed(live, inner, cards, held) {
     const o = n.__built != null && had.get(n.__slot);
     if (o && o.__built === n.__built) { adopt(o, n); want[i] = o; had.delete(n.__slot); }
   });
-  const holding = want.filter((n) => n.__built == null && held?.get(n.__slot) > 0);
-  for (const n of holding) n.style.minHeight = held.get(n.__slot) + "px";
-  if (holding.length) holdUntilLaidOut(holding);
+  const now = performance.now();
+  const holding = want.filter((n) => n.__built == null && held?.get(n.__slot)?.h > 0 && now - (held.get(n.__slot).since || now) < HOLD_MAX);
+  for (const n of holding) { const o = held.get(n.__slot); n.style.minHeight = o.h + "px"; n.__holdSince = o.since || now; }
+  for (const t of new Set(holding.map((n) => n.__holdSince))) holdUntilLaidOut(holding.filter((n) => n.__holdSince === t), t);
   const keep = new Set([...want, ...cards]);
   for (const o of [...live.childNodes]) if (!keep.has(o)) o.remove();
   let at = live.firstChild;
@@ -1200,7 +1201,7 @@ function backToRow(f) {
   const n = [...f.querySelectorAll(`[data-key]${OWN}`)].find((x) => x.dataset.key === r.key);
   if (!n) { f.__row = null; return; }   // the row is gone: the next redraw takes another
   const dy = n.getBoundingClientRect().top - f.getBoundingClientRect().top - r.y;
-  if (Math.abs(dy) >= 1) setScroll(f, f.scrollTop + dy);
+  if (Math.abs(dy) >= 1) { f.__backAt = performance.now(); setScroll(f, f.scrollTop + dy); }   // marked: its scroll event does not retake the row
 }
 // the question card being read stays put: new rows land above it, and the place used to be kept by a row above the card,
 // so the card got pushed down, and at the bottom the queue strip made it jump. Hold the card itself while it is in view
@@ -1270,8 +1271,10 @@ function follow(f, pinned, name) {
     f.__pinned = !away[name] && !newMark[name]?.hold && (f.__pinned || gap < NEAR);
     if (!f.dataset.restoring) rememberScroll(f, name);
     syncNew(f, name);
-    // the place the reader is at, once a frame; not after the page's own scroll (it puts the row back where it was)
-    if (ANCHORLESS && own && !f.__rq && (performance.now() - inputAt < 200 || performance.now() - (f.__roAt || 0) > 150)) f.__rq = requestAnimationFrame(() => { f.__rq = 0; keepRow(f); });
+    // the place the reader is at, once a frame; the page's own scroll that puts the row back keeps it, any other page scroll
+    // (a jump to a message, a search hit, a redraw to another place) is a new place: the row is taken again
+    const put = performance.now() - (f.__backAt || 0) < 200;
+    if (ANCHORLESS && (own ? performance.now() - inputAt < 200 || performance.now() - (f.__roAt || 0) > 150 : !put) && !f.__rq) f.__rq = requestAnimationFrame(() => { f.__rq = 0; keepRow(f); });
   }, { passive: true });
   // intent comes before the scroll: wheel up or a finger on the feed — do not pull down, even if the scroll event has not arrived yet
   // and stop holding the question card until it comes into view again

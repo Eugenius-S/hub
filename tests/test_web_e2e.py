@@ -8531,6 +8531,52 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[-1]["eval"][0], before[0], (before, got[-1]["eval"]))
         self.assertLess(abs(got[-1]["eval"][1] - before[1]), 3, (before, got[-1]["eval"]))
 
+    SAFARI = ("const supports = CSS.supports.bind(CSS); CSS.supports = (...a) => a[0] === 'overflow-anchor' ? false : supports(...a);"
+              "document.addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); "
+              "s.textContent = '* { overflow-anchor: none !important }'; document.head.append(s); });")
+
+    def test_a_place_the_page_jumped_to_is_the_one_a_layout_change_gives_back(self):
+        # a browser without scroll anchoring: the page remembers the row being read and puts it back after a change above it.
+        # A jump of the page itself (to a message, to a search hit, a redraw to another place) makes another place the one
+        # being read; the old row was still remembered and the next change above pulled the view back to it
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("turn.started", "a", marker=None, prompt_head="work")
+        for i in range(60):
+            self.ev("session.said", "a", text=f"Paragraph {i}: " + "a line of text " * (3 + i % 7))
+        spot = ("(() => { const f = document.querySelector('main .feed'), top = f.getBoundingClientRect().top; "
+                "const n = [...f.querySelectorAll('[data-key]')].find((r) => r.getBoundingClientRect().bottom > top + 40); "
+                "return [n.dataset.key, Math.round(n.getBoundingClientRect().top - top), Math.round(f.scrollTop)]; })()")
+        jump = "(() => { const f = document.querySelector('main .feed'); f.scrollTop = Math.max(0, f.scrollTop - 1500); f.__set = f.scrollTop; return f.scrollTop; })()"
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a", "feed": "full", "init": self.SAFARI}, {"wait": "Paragraph 59"},
+                        {"sleep": 500}, {"wheel": -120, "times": 3, "every": 40}, {"sleep": 600},
+                        {"eval": jump}, {"sleep": 500}, {"eval": spot})
+        before = got[-1]["eval"]
+        self.assertGreater(before[2], 300, before)
+        got = self.page({"eval": "(() => { const r = document.querySelector('main .feed [data-key]'); r.style.minHeight = (r.offsetHeight + 250) + 'px'; return 1; })()"},
+                        {"sleep": 600}, {"eval": spot})
+        after = got[-1]["eval"]
+        self.assertEqual(after[0], before[0], (before, after))
+        self.assertLess(abs(after[1] - before[1]), 3, (before, after))
+
+    def test_the_search_button_of_the_feed_is_one_node_and_the_reply_icon_has_no_fade_under_the_pointer_in_safari(self):
+        # Safari blinked both on every event: the header is built again on a redraw (a new search button, a mask that Safari
+        # paints after its image is loaded), and the reply icon of a new row faded in again under the pointer
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("turn.started", "a", marker=None, prompt_head="work")
+        for i in range(6):
+            self.ev("session.said", "a", text=f"Paragraph {i}: " + "a line of text " * 5)
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a", "feed": "full", "init": self.SAFARI}, {"wait": "Paragraph 5"},
+                        {"sleep": 400}, {"eval": "(document.querySelector('main .fs-lupa').__same = 1, 1)"},
+                        {"hover": ".feed .row .reply-btn"}, {"sleep": 300},
+                        {"eval": "getComputedStyle(document.querySelector('.feed .row:hover > .b > .reply-btn, .feed .row:hover > .b > .reply-box > .meta > .reply-btn')).transitionDuration"})
+        self.assertIn(got[-1]["eval"], ("0s", "0s, 0s"), got[-1])
+        self.ev("session.said", "a", text="New one: " + "a line of text " * 5)
+        got = self.page({"until": "document.body.innerText.includes('New one')", "ms": 5000}, {"sleep": 300},
+                        {"eval": "document.querySelector('main .fs-lupa').__same === 1"})
+        self.assertTrue(got[-1]["eval"], "the search button was built again")
+
     def test_an_open_question_does_not_cut_the_scroll_when_other_sessions_change(self):
         # owner complaint: it rolls back on events when someone writes or a question appears — a session has an open
         # question, you scroll up a little, and other sessions get new questions and replies. The question card is the same
