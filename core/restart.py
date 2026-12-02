@@ -4,9 +4,9 @@
 The whole hub (the core and all modules, new code) is requested by the owner or a hub session; the core waits until
 all sessions are free and have no background commands: a hubd restart cuts turns and kills the background (`--now` —
 do not wait). It waits no longer than the ceiling (WAIT_MINUTES from the first request; friction digest 16.10: someone
-else's turn held a restart for up to 188 min) — a free session's background work no longer than BACKGROUND_MINUTES
-(02.12: a background "Wait for pipeline" held the whole hub the full ceiling): after that the restart goes ahead, and after the bring-up the core tells
-the cut sessions to continue — as after a limit, with the same task (reducer: cut_turn). Parts without the core (the
+else's turn held a restart for up to 188 min), a free session's background command no longer than BACKGROUND_MINUTES
+(02.12: a background "Wait for pipeline" held the whole hub the full ceiling; a background agent keeps the ceiling):
+after that the restart goes ahead, and after the bring-up the core tells the cut sessions to continue — as after a limit, with the same task (reducer: cut_turn). Parts without the core (the
 page, Telegram, files…) do not touch sessions — any session may request them, they run at once. A session for whose
 sake the hub restarts the whole hub (it asks during a turn on that session's message) ends its turn itself — after the
 bring-up the core tells it to continue too, if it is waiting (asker, wake).

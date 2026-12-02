@@ -117,6 +117,17 @@ class HostTakesTheTaskListFromClaudeCode(unittest.TestCase):
                                                    {"id": "ag7", "kind": "agent", "title": "Map the code"}]}),
             ("session.background", "a", {"tasks": []})])
 
+    def test_model_work_of_any_type_is_an_agent_and_a_command_or_monitor_is_a_command(self):
+        # a restart cuts a background command after a short period but waits for model work (core/restart.py
+        # waits_left): a workflow or a teammate in the background is model work, not a command
+        host = StreamHost(tempfile.mkdtemp(prefix="bg-"))
+        types = ("local_bash", "local_command", "monitor_mcp", None, "local_agent", "remote_agent", "local_workflow",
+                 "in_process_teammate", "dream")
+        host.inbox.put(("a", {"type": "system", "subtype": "background_tasks_changed", "tasks": [
+            {"task_id": f"t{i}", "task_type": t, "description": "x"} for i, t in enumerate(types)]}))
+        (fact,) = [f for f in host.poll() if f[0] == "session.background"]
+        self.assertEqual([t["kind"] for t in fact[2]["tasks"]], ["bash"] * 4 + ["agent"] * 5)
+
 
 class HostSeesAForkAsABackgroundAgent(unittest.TestCase):
     """Claude Code 2.1.302 enabled forks in `claude -p` (Agent with subagent_type "fork"): a fork always goes to the

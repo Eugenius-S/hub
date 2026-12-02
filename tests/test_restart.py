@@ -155,7 +155,7 @@ class Core(unittest.TestCase):
     def test_a_background_wait_holds_the_restart_only_briefly(self):
         # 02.12 (also 25.11 four times, 01.12): the owner pressed Restart, a session's background "Wait for pipeline"
         # held the whole hub for the full 20-min ceiling; the cut wait was started again 6 s after the bring-up. A
-        # background command or agent holds a restart up to BACKGROUND_MINUTES; turns keep the ceiling
+        # background command holds a restart up to BACKGROUND_MINUTES; turns and background agents keep the ceiling
         self.ev("session.background", "a", id="w1", kind="bash", title="Wait for pipeline 200742")
         self.ev("hub.restart_requested", None, parts=[], channel="web", owner=True)
         t0 = self.st["restart"]["since"]
