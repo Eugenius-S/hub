@@ -657,7 +657,7 @@ def _close(proc):
 
 class StreamHost(Trees):
     screen_dialogs = False
-    compact_for = {}   # agent -> its own compaction threshold (compact_idle.min_tokens_for), set by hubd (load_catalog)
+    compact_for = {}   # session name -> its own compaction threshold (compact_idle.min_tokens_for), set by hubd (load_catalog)
 
     def __init__(self, state_dir, claude=("claude",), env=None, default_mode=DEFAULT_MODE):
         self.state_dir = state_dir

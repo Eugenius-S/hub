@@ -119,8 +119,8 @@ def compact_min(raw):
 
 
 def min_tokens_for(section):
-    """compact_idle.min_tokens_for as {agent: threshold}: one agent's own threshold (a lead that writes briefs and
-    accepts work holds more context than the rest); only whole tokens above zero (read as number reads them): 0.5
+    """compact_idle.min_tokens_for as {session name: threshold}: one agent's own threshold (a lead that writes briefs
+    and accepts work holds more context than the rest; its executors, other names, keep the shared one); only whole tokens above zero (read as number reads them): 0.5
     cut to 0 is none, else the fact carries it, the reducer drops it and every catalog reload writes the fact again."""
     own = (section if isinstance(section, dict) else {}).get("min_tokens_for")
     if not isinstance(own, dict):
