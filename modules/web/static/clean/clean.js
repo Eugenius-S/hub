@@ -131,14 +131,17 @@ export default function register(hub) {
       const url = k.style.backgroundImage;
       if (!url || url === "none") continue;
       k.dataset.cleanMask = "";
-      k.style.webkitMaskImage = k.style.maskImage = url;
+      // the image goes to the mask through a custom property (clean.css): Safari draws a mask set in the node's own style
+      // only once the image has loaded for that node — the icon was gone for a few frames after every redraw — and one
+      // from a style rule at once
+      k.style.setProperty("--clean-mask", url);
       k.style.backgroundImage = "none";
     }
   };
   const unmaskIcons = () => {
     for (const k of document.querySelectorAll(":is(.icon, .chip-glyph).kit-img[data-clean-mask]")) {
-      k.style.backgroundImage = k.style.maskImage;
-      k.style.webkitMaskImage = k.style.maskImage = "";
+      k.style.backgroundImage = k.style.getPropertyValue("--clean-mask");
+      k.style.removeProperty("--clean-mask");
       delete k.dataset.cleanMask;
     }
   };

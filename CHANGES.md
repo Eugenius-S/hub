@@ -107,6 +107,15 @@ attaches to each session's next message only what it has not seen yet; the page 
   card "Enjoying Hub? Star on GitHub" appears above ☰ and the limits. The button opens the repository in a new tab and
   the card says thanks and leaves; the cross closes it. Either way it does not come back in that browser. Nothing is
   sent anywhere and the star count is not shown. No restart needed: reload the page — thanks: @kalimullin (PR #45)
+- Safari: the text you read higher up in a working session no longer runs away, and the search and reply icons no longer
+  blink. A row with a picture or a video is built anew on every redraw, and until the browser laid the moved picture out
+  again (over a network it is fetched again: it takes hundreds of ms) the row was short by its height; Safari has no scroll
+  anchoring, so the view moved by that height on every event and did not come back. Now a rebuilt row with media keeps
+  its height until its media is laid out, and when a row above the reader changes its height later (a picture or a video
+  loads, a long message folds) the page puts the row being read back where it was, as Chrome does by itself. The search
+  button stays the same node between redraws, the icons of the Clean theme are drawn by a style rule instead of the node's
+  own style (Safari drew those a few frames late), and the reply icon shows at once under the pointer. Chrome looks
+  and behaves as before. No restart needed: reload the page — thanks: @ddenny-s
 
 ### For sessions
 - A task you set another session is yours to close: on a final result run `hub task done dN`, on an interim one leave
