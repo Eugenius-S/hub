@@ -403,24 +403,21 @@ html.th-clean .srow:has(> .dot) > .glyph:is([data-s="asleep"], [data-s="closed"]
 /* "working" — three 3 dots in a 16 box (+1, +7, +13), gray 25%, with a "typing…" wave (no movement): a dot brightens 25 → 57 → 90 → 57 → 25%,
    each 0.15 s after the one before it. The wave is a sprite: ::before is a strip of its six frames (15 wide each, painted once) that the
    element's 15-wide window shows one at a time by a stepped translate. A transform step runs on the compositor and is drawn only when the
-   frame changes (about 4 times a second); the earlier smoothly eased opacity and background-color loop made the browser draw — and repaint
+   frame changes (5 times a second); the earlier smoothly eased opacity and background-color loop made the browser draw — and repaint
    the color — on every frame for as long as a session worked: on a 120 Hz screen a renderer core busy for hours */
 html.th-clean :is(.srow > .glyph:is([data-s="busy"], [data-s="starting"]), .row.working > .g.spin) {
-  --cd-a: radial-gradient(closest-side, color-mix(in srgb, currentColor 25%, transparent) calc(100% - .5px), transparent);
-  --cd-b: radial-gradient(closest-side, color-mix(in srgb, currentColor 57.5%, transparent) calc(100% - .5px), transparent);
-  --cd-c: radial-gradient(closest-side, color-mix(in srgb, currentColor 90%, transparent) calc(100% - .5px), transparent);
+  --cd-a: color-mix(in srgb, currentColor 25%, transparent); --cd-b: color-mix(in srgb, currentColor 57.5%, transparent);
+  --cd-c: color-mix(in srgb, currentColor 90%, transparent);
   display: block; position: relative; align-self: center; width: 15px; height: 3px; margin: 7px 0 6px 1px; padding: 0;
   font-size: 0; line-height: 0; overflow: hidden; color: var(--c-ink); background: none; }
 html[dir="rtl"].th-clean :is(.srow > .glyph:is([data-s="busy"], [data-s="starting"]), .row.working > .g.spin) { transform: scaleX(-1); }   /* the wave runs from the start side */
 html.th-clean :is(.srow > .glyph:is([data-s="busy"], [data-s="starting"]), .row.working > .g.spin)::before {
-  content: ""; position: absolute; top: 0; left: 0; width: 90px; height: 3px;   /* physical: a drawn strip, RTL mirrors the whole glyph */
-  background:
-    var(--cd-a) 0px 0 / 3px 3px no-repeat, var(--cd-a) 6px 0 / 3px 3px no-repeat, var(--cd-a) 12px 0 / 3px 3px no-repeat,
-    var(--cd-b) 15px 0 / 3px 3px no-repeat, var(--cd-a) 21px 0 / 3px 3px no-repeat, var(--cd-a) 27px 0 / 3px 3px no-repeat,
-    var(--cd-c) 30px 0 / 3px 3px no-repeat, var(--cd-b) 36px 0 / 3px 3px no-repeat, var(--cd-a) 42px 0 / 3px 3px no-repeat,
-    var(--cd-b) 45px 0 / 3px 3px no-repeat, var(--cd-c) 51px 0 / 3px 3px no-repeat, var(--cd-b) 57px 0 / 3px 3px no-repeat,
-    var(--cd-a) 60px 0 / 3px 3px no-repeat, var(--cd-b) 66px 0 / 3px 3px no-repeat, var(--cd-c) 72px 0 / 3px 3px no-repeat,
-    var(--cd-a) 75px 0 / 3px 3px no-repeat, var(--cd-a) 81px 0 / 3px 3px no-repeat, var(--cd-b) 87px 0 / 3px 3px no-repeat;
+  /* physical: a drawn strip, RTL mirrors the whole glyph. One round 3 dot and its shadows: a shadow takes the dot's rounded
+     edge, so every dot is drawn as the 3 dots were before (a radial gradient drew them about a third lighter on a 2x screen) */
+  content: ""; position: absolute; top: 0; left: 0; width: 3px; height: 3px; border-radius: 9999px; background: var(--cd-a);
+  box-shadow: 6px 0 var(--cd-a), 12px 0 var(--cd-a), 15px 0 var(--cd-b), 21px 0 var(--cd-a), 27px 0 var(--cd-a),
+    30px 0 var(--cd-c), 36px 0 var(--cd-b), 42px 0 var(--cd-a), 45px 0 var(--cd-b), 51px 0 var(--cd-c), 57px 0 var(--cd-b),
+    60px 0 var(--cd-a), 66px 0 var(--cd-b), 72px 0 var(--cd-c), 75px 0 var(--cd-a), 81px 0 var(--cd-a), 87px 0 var(--cd-b);
   animation: clean-dots 1.2s infinite; }
 html.th-clean :is(.srow > .glyph:is([data-s="busy"], [data-s="starting"]), .row.working > .g.spin)::after { content: none; animation: none; }   /* the core's text spinner */
 @keyframes clean-dots {
