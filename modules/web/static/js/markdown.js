@@ -262,6 +262,14 @@ export function cardOf(id) {
   const q = S.snap?.questions?.[id];
   return Array.isArray(q) ? { session: q[0], title: q[1], state: q[2], answer: q[3] } : null;
 }
+// the card a node stands in (hub.cardAt, Plugin API 1.44): the node is a card link (linkCards) or inside one; the registry's
+// entry of the card as it is now (a frozen copy), null for a node outside a card link or a card the core no longer knows
+export function cardAt(node) {
+  const at = node?.nodeType === 3 ? node.parentElement : node;
+  const id = at?.closest?.("a.card-ref[data-card]")?.dataset.card;
+  const c = id && cardOf(id);
+  return c ? Object.freeze({ id, ...c }) : null;
+}
 const cardState = (c) => (c.state === "answered" ? (c.answer ? t("web.cardref.answered_as", { answer: c.answer }) : t("web.cardref.answered"))
   : c.state === "closed" ? t("web.cardref.closed") : t("web.cardref.open"));
 const cardLabel = (n, c) => (c.title ? `${c.title} (${n})` : n);

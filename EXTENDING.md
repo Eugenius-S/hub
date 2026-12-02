@@ -1416,6 +1416,26 @@ document.addEventListener("contextmenu", (e) => {
 });
 ```
 
+**The card a link leads to (API 1.44)**: a card's number in a session's text (`q123`) is a link while the hub keeps the card
+(`a.card-ref`, with `data-card`). `hub.cardAt(node)` tells a plugin which card a link is, so the plugin can open the card
+its own way (a panel of its own, a gallery of questions). `node` is the link or anything inside it; the result is a frozen
+`{ id, session, title, state, answer }` or `null` when the node is not in a card link or the core no longer knows the card.
+`id` is the number (`"q123"`); `state` is `open`, `answered` or `closed`; `answer` is what answered it (a string), empty
+otherwise.
+
+The core adds no handler of its own for this: the plugin listens to the click itself. A press that nobody stopped goes to the
+card as before (the session at the card, `#/s/<session>/q123`); one the plugin has stopped with `preventDefault()` does not
+(use the capture phase, so the plugin is first). To check for it, use `hub.capabilities.cardAt === 1`.
+
+```js
+document.addEventListener("click", (e) => {
+  const c = hub.capabilities.cardAt && hub.cardAt(e.target);
+  if (!c || c.state !== "open" || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;   // the link works as always
+  e.preventDefault();
+  openMyCard(c.session, c.id);
+}, true);
+```
+
 **A whole message outside the feed (API 1.39)**: a plugin or a module that shows messages of its own (letters, a to-do item's
 text) puts the attribute `data-hub-message` on the element holding the text of one message. A triple click inside it then
 selects all of that text, not one paragraph, as in the feed, and a piece selected inside it gets the core's bar over the

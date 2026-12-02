@@ -1375,10 +1375,11 @@ function renderMain0() {
 }
 
 onRender(() => { renderMain(); renderList(); busNews(); landCard(); });
-// a card link in the text (markdown.js:linkCards) at the address the page is already at: no hashchange, land on it anew
+// a card link in the text (markdown.js:linkCards) at the address the page is already at: no hashchange, land on it anew;
+// a plugin that opened the card itself (hub.cardAt) has stopped the press: the page does not go there
 document.addEventListener("click", (e) => {
   const a = e.target.closest?.("a.card-ref[data-card]");
-  if (!a || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.hash !== location.hash) return;
+  if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.hash !== location.hash) return;
   const m = a.hash.match(/^#\/s\/([^/]+)\/(q\d+)$/);
   if (!m) return;
   e.preventDefault();
