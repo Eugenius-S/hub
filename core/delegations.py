@@ -549,11 +549,14 @@ def on_turn(st, name, marker, head=None, fresh=True, now=None, also=None):
         d = st["delegations"].get(sess.get("last_task") or "")
         if d and d["session"] == name and d["state"] in ("replied", "stopped", "spec"):
             sess["delegation"] = d["id"]
-        # a task whose result waits for its background (_bg_hold): the turn Claude Code starts when that background
-        # ends is its turn, even if the session answered another message meanwhile (last_task moved on), and each
-        # such task's, not only the last (an urgent one inserted mid-turn was held with it)
+        # a task whose result waits for its background (_bg_hold): the turn Claude Code starts when a wait it held for
+        # ends is its turn, even if the session answered another message meanwhile (last_task moved on), and each such
+        # task's (an urgent one inserted mid-turn was held with it). A turn on another background's end is not; a
+        # monitor's event is the task's while the session worked on nothing else (last_task)
+        bg = sess.get("background") or {}
         for did in [x["id"] for x in st["delegations"].values()
-                    if x.get("bg_held") and x["session"] == name and x["state"] == "working"]:
+                    if x.get("bg_held") and x["session"] == name and x["state"] == "working"
+                    and (sess.get("last_task") == x["id"] or any(t not in bg for t in x["bg_held"].get("bg") or ()))]:
             if not sess.get("delegation"):
                 sess["delegation"] = did
             elif did != sess["delegation"] and did not in sess.get("also_tasks", []):
@@ -938,16 +941,18 @@ def reply_lands(sess, d, data, now):
     this before the result is applied, to see whether the assigner can tell the owner in the executor's stead. A result
     held for its background (_bg_hold) reaches nobody yet."""
     later = bool(d) and d["state"] in ("replied", "stopped", "archived")
-    return _takes_reply(sess, d, now) and not (later and nothing(data.get("text"))) and not bg_holds(sess, d, now)
+    held = (data.get("text") or "").strip() and not data.get("is_error") and bg_holds(sess, d, now)
+    return _takes_reply(sess, d, now) and not (later and nothing(data.get("text"))) and not held
 
 
 def _bg_own(sess, d, now):
-    """The session's background work started while this task was in work (sess["background"], Claude Code's list; its
+    """The session's background work started after this task was set (sess["background"], Claude Code's list; its
     since): the wait the turn ended on. A server or a watch left from earlier work is not, nor one that has turned
-    into a service (restart.service): nothing wakes the session when it ends, and every result would wait BG_HOLD."""
+    into a service (restart.service): nothing wakes the session when it ends, and every result would wait BG_HOLD.
+    From the task's creation, not its since: a card to the owner and his answer move that."""
     from core.restart import service
     return [b for b in (sess.get("background") or {}).values()
-            if (b.get("since") or 0) >= d["since"] and not service(b, now)]
+            if (b.get("since") or 0) >= d.get("created", d["since"]) and not service(b, now)]
 
 
 def bg_holds(sess, d, now):
@@ -1042,10 +1047,13 @@ def _bg_hold(st, sess, d, ev, data):
     task again (on_turn) and its result is the reply. The latest interim result is held (bg_held): with no such turn
     it goes out as the reply BG_HOLD after the first one (timeout). An interim report is a report: the 90-minute
     TIMEOUT counts from it, so a hold never ends in "worked longer than 90 minutes"."""
-    if not bg_holds(sess, d, ev["ts"]):
+    own = bg_holds(sess, d, ev["ts"]) and _bg_own(sess, d, ev["ts"])
+    if not own:
         return False
     first = d.get("bg_held")
-    d["bg_held"] = {"reply": data.get("text") or "", "seq": ev["seq"], "ts": first["ts"] if first else ev["ts"]}
+    # bg: the waits it holds for — the turn on the end of one of them is the task's (on_turn)
+    d["bg_held"] = {"reply": data.get("text") or "", "seq": ev["seq"], "ts": first["ts"] if first else ev["ts"],
+                    "bg": sorted(b["id"] for b in own)}
     d["passed_seq"] = ev["seq"]   # interim: not in "Done" and not in Telegram, like a mini-hub's (reducer)
     d["deadline"] = max(d["deadline"], ev["ts"] + TIMEOUT_SECONDS)
     sess["last_task"] = d["id"]

@@ -148,6 +148,35 @@ class Held(Delegating):
         sub = self.st["delegations"][self.sub["id"]]
         self.assertEqual((sub["state"], sub["replied_seq"]), ("replied", res))
 
+    def test_another_background_ending_does_not_take_the_held_task(self):
+        # it answered a neighbour and started a background for that: the end of that one is not this task's turn
+        self.executor_waits()
+        self.ev("message.received", None, to="notes-ci", text="build the docs?", **by("api-x"))
+        (m,) = [x for x in self.to("notes-ci") if x["text"] == "build the docs?"]
+        self.ev("turn.started", "notes-ci", marker=m["id"])
+        self.ev("session.background", "notes-ci", id="docs1", kind="bash", title="build the docs")
+        self.ev("turn.result", "notes-ci", text="building")
+        self.ev("turn.stopped", "notes-ci")
+        self.ev("turn.started", "notes-ci", marker=None, notice={"ended": ["docs1"]})
+        self.assertIsNone(self.st["sessions"]["notes-ci"].get("delegation"))
+        self.ev("turn.result", "notes-ci", text="docs built: /x/docs")
+        self.ev("turn.stopped", "notes-ci")
+        sub = self.st["delegations"][self.sub["id"]]
+        self.assertEqual(sub["bg_held"]["reply"], "layout ready, waiting for the photos")
+        self.assertEqual(sub["state"], "working")
+
+    def test_a_card_to_the_owner_meanwhile_keeps_the_wait_its_own(self):
+        # it started the wait, asked the owner (the task's since moved), got his answer, then ended on "waiting":
+        # still the task's own wait, held
+        self.ev("turn.started", "notes-ci", marker=self.sub["message"])
+        self.ev("session.background", "notes-ci", **WAIT)
+        sub = self.st["delegations"][self.sub["id"]]
+        sub["since"] = 1000 + self.seq + 5   # as move() leaves it after working → waiting-owner → working
+        self.ev("turn.result", "notes-ci", text="layout ready, waiting for the photos", ts=1000 + self.seq + 10)
+        self.ev("turn.stopped", "notes-ci")
+        self.assertEqual(self.st["delegations"][self.sub["id"]]["state"], "working")
+        self.assertIn("bg_held", self.st["delegations"][self.sub["id"]])
+
     def test_a_hold_never_ends_in_the_ninety_minute_timeout(self):
         # an interim report restarts the task's 90-minute clock: a hold that crosses it is not "worked too long"
         sub = self.st["delegations"][self.sub["id"]]
