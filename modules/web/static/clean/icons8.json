@@ -193,6 +193,10 @@
       "question": {
         "id": "bR7fM8NSPDhL",
         "commonName": "question-mark"
+      },
+      "star": {
+        "id": "KuQXYVYhKuCb",
+        "commonName": "star"
       }
     }
   }

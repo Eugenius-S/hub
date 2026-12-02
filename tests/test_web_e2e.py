@@ -18024,6 +18024,51 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[9]["eval"], "gone")
         self.assertIsNone(got[-1]["eval"])
 
+    def test_the_star_card_in_classic_draws_the_pages_own_icons(self):
+        # Classic: the star and the cross are the sprite's icons (m_outlined, like every other sign of the page), not masks of Clean's files
+        self.star_stand()
+        self.star_answer()
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/"}, {"until": "!!document.getElementById('star-card')", "ms": 8000},
+                        {"eval": "(() => { const c = document.getElementById('star-card'); return [c.querySelector('.star-ic use')?.getAttribute('href'),"
+                                 " c.querySelector('.star-x use')?.getAttribute('href'), c.querySelectorAll('[class*=\"-ic\"]:not(svg)').length,"
+                                 " getComputedStyle(c.querySelector('.star-ic')).fill]; })()"})
+        self.assertTrue(got[1]["until"])
+        icons = got[-1]["eval"]
+        self.assertTrue(icons[0].endswith("#i-star"), icons)
+        self.assertTrue(icons[1].endswith("#i-close"), icons)
+        self.assertEqual(icons[2], 0)   # no span drawn by a mask
+        self.assertEqual(icons[3], "rgb(229, 161, 0)")   # the star's yellow
+
+    def test_a_middle_click_answers_the_star_card_like_a_click(self):
+        # a middle click gives no `click` (only `auxclick`): on the cross it closes the card, on the button it opens the tab
+        # and the card says thanks, so the person is not asked again
+        self.star_stand()
+        self.star_answer()
+        url = f"http://127.0.0.1:{self.port}/#/"
+        middle = "(document.querySelector('%s').dispatchEvent(new MouseEvent('auxclick', {button: 1, bubbles: true, cancelable: true})), 1)"
+        got = self.page({"go": url}, {"until": "!!document.getElementById('star-card')", "ms": 8000}, {"eval": self.STAR_NO_TAB},
+                        {"eval": middle % ".star-x"}, {"until": "!document.getElementById('star-card')", "ms": 8000},
+                        {"eval": "localStorage.getItem('hub.star')"}, {"eval": "localStorage.removeItem('hub.star')"},
+                        {"go": "about:blank"}, {"go": url}, {"until": "!!document.getElementById('star-card')", "ms": 8000},
+                        {"eval": self.STAR_NO_TAB}, {"eval": middle % ".star-go"},
+                        {"until": "document.getElementById('star-card')?.dataset.state === 'thanks'"},
+                        {"eval": "localStorage.getItem('hub.star')"})
+        self.assertTrue(got[4]["until"])
+        self.assertEqual(got[5]["eval"], "gone")
+        self.assertTrue(got[12]["until"])
+        self.assertEqual(got[-1]["eval"], "gone")
+
+    def test_the_focus_goes_to_the_session_list_when_the_star_card_closes(self):
+        # the cross (or the button) had the focus and leaves with the card: the focus stays on the page, in the list, not on <body>
+        self.star_stand()
+        self.star_answer()
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/"}, {"until": "!!document.getElementById('star-card')", "ms": 8000},
+                        {"eval": "(document.querySelector('.star-x').focus(), 1)"}, {"key": "Enter"},
+                        {"until": "!document.getElementById('star-card')", "ms": 8000},
+                        {"eval": "[document.activeElement.id, document.activeElement === document.body]"})
+        self.assertTrue(got[4]["until"])
+        self.assertEqual(got[-1]["eval"], ["list", False])
+
     def test_active_keeps_the_hub_pinned_on_top_in_any_state(self):
         # owner decision: the hub must always be shown, in the active view too: first row on top, as in "All"; the section by
         # state does not repeat it (working, asking you)
@@ -24970,6 +25015,18 @@ class CleanTheme(PageInChrome):
                 self.assertEqual(seen[1], alpha)
                 self.assertEqual(seen[2], star)
                 self.assertEqual(seen[3:7], ["none", True, True, True])   # no own gradient, nothing runs out of the card, it sits above the footer
+
+    def test_the_star_card_in_clean_uses_the_themes_star_and_cross(self):
+        # Clean: the star and the cross are the theme's icons (Forma), masked and coloured by the text: the star yellow, the cross grey
+        self.star_answer("hub")
+        got = self.page({"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
+                        {"go": f"http://127.0.0.1:{self.port}/#/"},
+                        {"until": "!!document.querySelector('#star-card .star-ic[data-clean-mask]')", "ms": 8000},
+                        {"eval": "(() => { const c = document.getElementById('star-card'), s = c.querySelector('.star-ic'), x = c.querySelector('.star-x .icon');"
+                                 " return [s.style.maskImage.includes('/clean/i/star.svg'), x.style.maskImage.includes('/clean/i/close.svg'),"
+                                 " getComputedStyle(s).backgroundColor, getComputedStyle(x).backgroundColor === getComputedStyle(c.querySelector('.star-x')).color]; })()"})
+        self.assertTrue(got[3]["until"])
+        self.assertEqual(got[-1]["eval"], [True, True, "rgb(229, 161, 0)", True])
 
     def test_away_typed_in_the_field_is_answered_in_clean_too(self):
         # Clean hides the hint under the field altogether: the answer to a typed command (/away) must still be there, and the

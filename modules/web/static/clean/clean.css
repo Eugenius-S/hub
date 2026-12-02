@@ -232,8 +232,9 @@ html.th-clean .aside-foot .slot-sidebar-footer { display: flex; justify-content:
    own bottom fade (.list[data-clean-fade~="down"]) runs out above it. 20 star, title 14/20, the rest 12/16, the button the size of every Clean button */
 html.th-clean .star-card { margin: 0 12px 4px; padding: 12px; border-radius: 12px; column-gap: 8px; background: var(--c-star-soft); color: var(--c-t1); }
 html.th-clean .star-card::before { display: none; }
-html.th-clean .star-ic { margin-top: 0; background-color: var(--c-star); color: var(--c-star); -webkit-mask-image: url("star.svg"); mask-image: url("star.svg"); }
-html.th-clean .star-x-ic { -webkit-mask-image: url("close.svg"); mask-image: url("close.svg"); }
+html.th-clean .star-card .star-ic { margin-top: 0; }
+html.th-clean .star-card .star-ic.icon.kit-img[data-clean-mask] { color: var(--c-star); }   /* the theme's icons are masks: the colour is the text's */
+html.th-clean .star-x .icon.kit-img[data-clean-mask] { color: inherit; }
 html.th-clean .star-t { font: 500 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; color: var(--c-t1); }
 html.th-clean .star-s { margin-top: 2px; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
 html.th-clean .star-x { width: 24px; height: 24px; margin: -4px -4px 0 0; border-radius: 6px; color: var(--c-t2); }

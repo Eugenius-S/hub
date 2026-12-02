@@ -89,6 +89,10 @@
       "open": {
         "id": "83272",
         "commonName": "open-in-browser"
+      },
+      "star": {
+        "id": "85784",
+        "commonName": "star--v2"
       }
     }
   },

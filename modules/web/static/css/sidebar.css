@@ -134,10 +134,8 @@ details.resting > .btn { margin: var(--space-1) var(--space-2); }
   color: var(--foreground); }
 .star-card::before { content: ""; position: absolute; inset: auto 0 100% 0; height: 24px; pointer-events: none;
   background: linear-gradient(to bottom, transparent, var(--shell)); }
-.star-ic, .star-x-ic { display: block; background: currentColor; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
-.star-ic { grid-row: 1 / span 2; width: 20px; height: 20px; margin-top: 2px; color: var(--star);
-  -webkit-mask-image: url("../clean/star.svg"); mask-image: url("../clean/star.svg"); }
-.star-x-ic { width: 16px; height: 16px; -webkit-mask-image: url("../clean/close.svg"); mask-image: url("../clean/close.svg"); }
+.star-card .star-ic { grid-row: 1 / span 2; width: 20px; height: 20px; margin-top: 2px; color: var(--star); }   /* the sprite's star; the theme's own in Clean */
+.list:focus { outline: none; }   /* the list takes the focus from a closed card (js/starcard.js): the next Tab goes to its first row */
 .star-t, .star-s { grid-column: 2; margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .star-t { font-size: var(--text-sm); font-weight: 500; line-height: 1.4; }
 .star-s { font-size: var(--text-xs); line-height: 1.35; color: var(--muted-foreground); }
