@@ -158,28 +158,38 @@ class RolesList(PageInChrome):
       const face = getComputedStyle(txt, '::before'), av = R(txt).x + parseFloat(face.left) + parseFloat(face.width) / 2;
       const time = (r) => { const b = getComputedStyle(r, '::before'); return b.content && !['none', 'normal', '""'].includes(b.content) ? R(r).y + parseFloat(b.top) : null; };
       const right = (r) => R(r).right - parseFloat(getComputedStyle(r, '::before').right);   // where the time ends
+      // where a name's letters start (past a hidden or emoji avatar inside .nm)
+      const ink = (nm) => { const w = document.createTreeWalker(nm, NodeFilter.SHOW_TEXT); let s;
+        while ((s = w.nextNode()) && (!s.textContent.trim() || s.parentElement.closest('.avatar')));
+        if (!s) return R(nm).x; const t = document.createRange(), i = s.textContent.search(/\S/); t.setStart(s, i); t.setEnd(s, i + 1); return t.getBoundingClientRect().x; };
+      const parentOf = (r) => r.closest('li.forks').previousElementSibling;
       const rows = [...document.querySelectorAll('#list li[data-f] > .srow')].map((r) => {
         const g = r.querySelector(':scope > .glyph'), nm = r.querySelector('.nm'), k = g.dataset.task;
+        const up = parentOf(r), bt = getComputedStyle(r, '::before');
+        const lead = k === 'working' ? Math.min(R(g).x, R(g).x + parseFloat(getComputedStyle(g, '::before').left), R(g).x + parseFloat(getComputedStyle(g, '::after').left)) : null;
         const dots = k === 'working' ? ['::before', '::after'].map((p) => parseFloat(getComputedStyle(g, p).width)) : null;
         const mark = k === 'working' ? R(g) : (() => { const b = R(g), s = getComputedStyle(g, '::before');
           return { x: b.x + (b.width - parseFloat(s.width)) / 2, y: b.y + (b.height - parseFloat(s.height)) / 2, width: parseFloat(s.width), height: parseFloat(s.height), mask: s.maskImage || s.webkitMaskImage }; })();
         const box = R(g);
         return { k, dots, box: [box.width, box.height], cx: mid(box)[0], cy: mid(box)[1], mark: [mark.width, mark.height], mask: mark.mask || '',
-          nmx: R(nm).x, nmy: mid(R(nm))[1], nmTop: R(nm).y, time: time(r), right: right(r), h: R(r).height, x: R(r).x, rx: R(r).right };
+          nmx: R(nm).x, nmy: mid(R(nm))[1], nmTop: R(nm).y, time: time(r), right: right(r), h: R(r).height, x: R(r).x, rx: R(r).right,
+          f: r.closest('li[data-f]').dataset.f, up: up.dataset.s || up.dataset.m || '', upNm: ink(up.querySelector(':scope > .srow .nm')), upX: R(up.querySelector(':scope > .srow')).x,
+          left: k === 'working' ? R(g).x - parseFloat(getComputedStyle(g).marginLeft) : R(g).x + (R(g).width - 16) / 2, lead,   // the 16 column
+          nmRight: R(nm).right, timeLeft: time(r) === null ? null : R(r).right - parseFloat(bt.right) - parseFloat(bt.width) };
       });
       const more = document.querySelector('#list li[data-more] .more-done > .txt'), t = document.createRange();
       if (more) t.selectNodeContents(more);
       const moreOf = more && document.querySelector(`#list li[data-s="${more.closest('li[data-more]').dataset.more}"] .nm`);
       return JSON.stringify({ av, avRight: av + parseFloat(face.width) / 2, agentX: R(agent).x, agentRx: R(agent).right,
         agentNm: R(agent.querySelector('.nm')).x, agentNmTop: R(agent.querySelector('.nm')).y, agentTime: time(agent), agentRight: right(agent), rows,
-        more: more ? t.getBoundingClientRect().x - R(moreOf).x : null });
+        more: more ? t.getBoundingClientRect().x - ink(moreOf) : null });
     })()"""
 
-    def test_in_clean_the_task_marks_stand_right_after_the_avatar_column_on_the_name_line(self):
-        # the Figma "Tree" frame, variant A (a shift): a task row starts 32 after its agent's row, so its 16 mark stands right
-        # after the agent's avatar column (x 40), 8 before the task's name (x 64, 12 after the agent's name); all marks on one
-        # vertical, on the name line; "N more done" in the column of the task names; the time on the right sits 3 lower than
-        # the top of the 20 name line, in every row, at the agents' edge
+    def test_in_clean_a_task_mark_starts_on_the_line_of_its_parents_name(self):
+        # the owner's line (variant A of round 7): the left edge of every task's 16 mark stands where its parent's name starts —
+        # under the hub (its own card), an agent and a direction alike; the task's name 8 after the mark (24 after the line);
+        # "N more done" in the column of the task names; the working dots do not reach left of the line; a long working name
+        # ends in an ellipsis before the time, the time is not squeezed
         self.stand()
         for i in range(6):
             n = f"designer-old-{i}"
@@ -187,25 +197,29 @@ class RolesList(PageInChrome):
             self.ev("session.started", n, session_id=f"s-{n}")
             self.ev("session.close_requested", n, retire=True)
             self.ev("session.exited", n, why="sleep")
-        r = self.page({"go": "about:blank", "look": None},
-                      {"local": {"hub.theme": '{"id":"core:clean-light"}', "hub.opt.core:clean": '{"detail":true,"avatars":true}'}},
-                      {"go": f"http://127.0.0.1:{self.port}/#/"},
-                      {"until": "document.documentElement.classList.contains('th-clean-detail')"
-                                " && !!document.querySelector('#list li[data-s=\"hub-dev\"] .fork-toggle')"},
-                      {"sleep": 600}, {"eval": self.OPEN_ALL}, {"sleep": 800}, {"eval": self.GEO})
+        long = "hub-dev-a-task-whose-name-runs-all-the-way-into-the-time"
+        self.ev("session.requested", long, session_id="s-long", cwd="/w", executor=True, raised_by="hub-dev", about="long")
+        self.ev("session.started", long, session_id="s-long")
+        self.ev("turn.started", long, marker=None, prompt_head="x")
+        r = self.clean({"eval": self.GEO}, until="!!document.querySelector('#list li[data-s=\"design-system\"] .fork-toggle')")
         geo = json.loads(r[-1]["eval"])
-        rows = {x["k"]: x for x in geo["rows"]}
+        rows = {x["k"]: x for x in geo["rows"] if x["up"] == "hub-dev"}
         self.assertEqual(set(rows), {"working", "waiting", "done", "stopped", "free"}, geo)
+        self.assertEqual({x["up"] for x in geo["rows"]} >= {"hub", "hub-dev", "design-system"}, True, geo)
         for x in geo["rows"]:
-            k = x["k"]
-            self.assertAlmostEqual(x["cx"] - 8, geo["avRight"], delta=0.5, msg=(k, geo))   # right after the avatar column (x 40)
-            self.assertAlmostEqual(x["nmx"] - (x["cx"] + 8), 8, delta=0.5, msg=(k, x))     # 8 between the mark and the name
-            self.assertAlmostEqual(x["nmx"], geo["agentNm"] + 12, delta=0.5, msg=(k, geo))  # 12 after the agent's name (x 64)
-            self.assertAlmostEqual(x["x"], geo["agentX"] + 32, delta=0.5, msg=(k, geo))    # the plate starts at the shift
-            self.assertAlmostEqual(x["rx"], geo["agentRx"], delta=0.5, msg=(k, geo))       # and ends at the agents' edge
-            self.assertAlmostEqual(x["cy"], x["nmy"], delta=0.5, msg=(k, x))               # on the name line, not the row's middle
-        self.assertEqual(len({round(x["cx"], 1) for x in geo["rows"]}), 1, geo)            # one vertical of marks, every agent
-        self.assertAlmostEqual(geo["more"], 12, delta=0.5, msg=geo)                         # "N more done" with the task names
+            k = (x["f"], x["k"])
+            self.assertAlmostEqual(x["left"], x["upNm"], delta=0.5, msg=(k, x))          # the mark's left edge on the parent's name line
+            self.assertAlmostEqual(x["nmx"], x["upNm"] + 24, delta=0.5, msg=(k, x))      # 16 mark + 8 to the task's name
+            self.assertAlmostEqual(x["x"], x["upX"] + 44, delta=0.5, msg=(k, x))         # the plate starts at the shift
+            self.assertAlmostEqual(x["rx"], geo["agentRx"], delta=0.5, msg=(k, x))       # and ends at the agents' edge
+            self.assertAlmostEqual(x["cy"], x["nmy"], delta=0.5, msg=(k, x))             # on the name line, not the row's middle
+            if x["lead"] is not None:
+                self.assertGreaterEqual(x["lead"], x["upNm"] - 0.01, (k, x))              # no working dot left of the line
+            if x["timeLeft"] is not None:
+                self.assertLessEqual(x["nmRight"], x["timeLeft"], (k, x))                 # the name stops before the time
+        self.assertEqual(len({round(x["left"], 1) for x in geo["rows"]}), 1, geo)     # one vertical under every parent
+        self.assertEqual(len({round(x["upNm"], 1) for x in geo["rows"]}), 1, geo)     # the hub, agents, directions: one name line
+        self.assertAlmostEqual(geo["more"], 24, delta=0.5, msg=geo)                    # "N more done" with the task names
         for k, x in rows.items():
             self.assertAlmostEqual(x["time"], x["nmTop"] + 3, delta=0.5, msg=(k, x))
             self.assertEqual(x["h"], 48, (k, x))
@@ -217,6 +231,8 @@ class RolesList(PageInChrome):
         # three dots of 2.67 (the wave's 3 dots scaled by 8/9), 13.33 from the first to the last, no ring
         self.assertEqual([round(v, 1) for v in w["box"] + [w["dots"][0] * 8 / 9]], [13.3, 2.7, 2.7], w)
         self.assertAlmostEqual(geo["agentTime"], geo["agentNmTop"] + 3, delta=0.5, msg=geo)
+        lr = next(x for x in geo["rows"] if x["f"] == long)
+        self.assertIsNotNone(lr["timeLeft"], lr)
 
     def clean(self, *steps, opt='{"detail":true,"avatars":true}', until="!!document.querySelector('#list li[data-s=\"hub-dev\"] .fork-toggle')", go=None):
         return self.page({"go": "about:blank", "look": None},

@@ -3074,13 +3074,17 @@ html.th-clean.th-clean-recent #list { overflow-anchor: none; }
 }
 /* ---- The list by roles (hub.json sidebar.roles; js/roles.js puts html.hub-roles): a task row under its agent is a status mark,
    the name and the status word under it — no face, the face is its agent's; the counter stays the theme's own ("Counts in the list") ---- */
-/* a task row (Figma "Status icons in the list" and "Tree", variant A — a shift): 48 high, 6 + the 20 name line + the 16 caption + 6;
-   the row starts 32 after its agent's row, so its plate (open, under the cursor) begins at the shift and its 16 mark stands right
-   after the agent's avatar column (x 40), 8 before the name (x 64, 12 after the agent's name); the mark is centred on the name line,
-   not on the row; the time stands 3 lower than the top of the name line, as in every row, at the agents' edge */
+/* a task row (Figma "Status icons in the list" and "Tree", a shift): 48 high, 6 + the 20 name line + the 16 caption + 6;
+   the row starts 44 after its parent's row, so its plate (open, under the cursor) begins at the shift and the left edge of its 16
+   mark stands on the line where the parent's name starts (8 + the 32 face + 12 of the parent's row: the hub, an agent, a
+   direction alike), 8 before the task's name; the mark is centred on the name line, not on the row; the time stands 3 lower than
+   the top of the name line, as in every row, at the agents' edge */
 html.th-clean.hub-roles #list .forks > ul { margin-inline-start: 0; }
 html.th-clean.hub-roles #list .forks li[data-f] > .srow:not(.nav) { grid-template-columns: 16px minmax(0, 1fr); gap: 8px; align-items: start; align-content: start;
-  min-height: 48px; width: calc(100% - 32px); margin-inline-start: 32px; padding: 6px 8px; }
+  min-height: 48px; width: calc(100% - 44px); margin-inline-start: 44px; padding: 6px 8px; }
+/* the mark is at the start, not at the end: the name keeps the whole width of the time (the detailed list takes 28 off it for an
+   end mark), so a long name ends in an ellipsis before the time */
+html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow[data-clean-d]:not(.nav) .nm { margin-inline-end: var(--clean-ago-w, 0px); }
 html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow[data-clean-d]:not(.nav)::before { top: 9px; inset-inline-end: 8px; }   /* the mark stands at the start, so the end of the row is the time's */
 html.th-clean.hub-roles #list li[data-f] > .srow > .txt { padding-inline-start: 0; }
 html.th-clean.hub-roles #list li[data-f] > .srow > .txt::before,
@@ -3111,6 +3115,6 @@ html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="done"] + .t
 html.th-clean.hub-roles .srow > .glyph[data-s="failed"]::before { width: 16px; height: 16px;
   -webkit-mask: url("status-error.svg") center / 16px no-repeat; mask: url("status-error.svg") center / 16px no-repeat; }
 /* "12 more done" under the shown tasks: a quiet row in the column of the task names, with the same shift */
-html.th-clean.hub-roles #list .srow.more-done { grid-template-columns: 16px minmax(0, 1fr); gap: 8px; min-height: 32px; width: calc(100% - 32px); margin-inline-start: 32px; }
+html.th-clean.hub-roles #list .srow.more-done { grid-template-columns: 16px minmax(0, 1fr); gap: 8px; min-height: 32px; width: calc(100% - 44px); margin-inline-start: 44px; }
 html.th-clean.hub-roles #list .srow.more-done > .glyph { display: block; order: -1; }
 html.th-clean.hub-roles #list .srow.more-done > .txt { display: block; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
