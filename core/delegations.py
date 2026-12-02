@@ -545,26 +545,24 @@ def on_turn(st, name, marker, head=None, fresh=True, now=None, also=None, ended=
         sess.pop("sent_chars", None)   # and its longest message to each (got_result)
         sess.pop("answer_to", None)   # (a notice inserted mid-turn is the same turn: it forgets neither)
         sess.pop("asked_turn", None)   # whose answers this turn read (_asked_neighbour): a new turn says nothing of them
-        sess.pop("bg_also", None)   # tasks whose background ended mid-turn (_bg_turn) were that turn's
+        sess.pop("bg_also", None)   # tasks whose background ended mid-turn (on_turn) were that turn's
     if marker or fresh:   # a notification inserted mid-turn does not make it a monitor turn (review 2026-10-14)
         sess["monitor_turn"] = not marker and monitor_turn(head)
-    if not marker and not sess.get("delegation") and _bg_turn(st, sess, head, fresh):
-        return
     if not marker:
+        woke = _woke(st, sess, ended)
         d = st["delegations"].get(sess.get("last_task") or "")
-        if d and d["session"] == name and d["state"] in ("replied", "stopped", "spec"):
+        if not woke and d and d["session"] == name and d["state"] in ("replied", "stopped", "spec"):
             sess["delegation"] = d["id"]
-        # a task whose result waits for its background (_bg_hold): the turn Claude Code starts when a wait it held for
-        # ends (ended: notice.ended of this turn) is its turn, even if the session answered another message meanwhile
-        # (last_task moved on), and each such task's (an urgent one inserted mid-turn was held with it). A turn on
-        # another background's end is not; a monitor's event is the task's while the session worked on nothing else
-        for did in [x["id"] for x in st["delegations"].values()
-                    if x.get("bg_held") and x["session"] == name and x["state"] == "working"
-                    and (sess.get("last_task") == x["id"] or set(ended or ()) & set(x["bg_held"].get("bg") or ()))]:
-            if not sess.get("delegation"):
+        for did in woke:
+            if fresh and not sess.get("delegation"):
                 sess["delegation"] = did
-            elif did != sess["delegation"] and did not in sess.get("also_tasks", []):
-                sess.setdefault("also_tasks", []).append(did)
+            elif sess.get("delegation"):
+                if did != sess["delegation"] and did not in sess.get("also_tasks", []):
+                    sess.setdefault("also_tasks", []).append(did)
+            elif did not in sess.setdefault("bg_also", []):
+                # inserted into a running turn on other work (a neighbour's letter, the owner's words): the turn stays
+                # its letter's, so whoever wrote and waits still gets its result, and the task gets it too (on_result)
+                sess["bg_also"].append(did)
         return
     _expect_answer(st, sess, msg, fresh)
     if fresh and (sess.get("delegation") or sess.get("also_tasks")) and _service(msg) \
@@ -633,41 +631,25 @@ def on_turn(st, name, marker, head=None, fresh=True, now=None, also=None, ended=
         _followup(st, sess, msg)
 
 
-def bg_started(sess, ids):
-    """Background commands or agents ids started (session.background): each is work of the task the session works on
-    (the turn's delegation; one whose background ended earlier in this turn, bg_also; or the one it worked on last),
-    and the label-less turn Claude Code starts when it ends is that task's turn (_bg_turn), even if the session
-    answered someone else in between (a neighbour's letter clears last_task, and the agent's result reached nobody).
-    Background started on other work (a neighbour's letter) has no task. A record lives while its background runs or
-    is among the recently ended (bg_gone), no longer; ids []: only that cleanup."""
-    did = sess.get("delegation") or (sess.get("bg_also") or [None])[0] or sess.get("last_task")
-    own = dict(sess.get("bg_task") or {})
-    for tid in ids if did else ():
-        own.setdefault(tid, did)
-    live = {*(sess.get("background") or {}), *(sess.get("bg_gone") or {})}
-    own = {tid: d for tid, d in own.items() if tid in live}
-    if own:
-        sess["bg_task"] = own
-    else:
-        sess.pop("bg_task", None)
-
-
-def _bg_turn(st, sess, head, fresh):
-    """A label-less turn on the end of a background the session started for its task (bg_started) is that task's
-    turn, while the task is the session's and still takes a result. Inserted into a running turn on other work (a
-    neighbour's letter, the owner's words), it does not take that turn from its letter: the task gets the turn's result
-    too (bg_also, on_result), and whoever wrote and waits still gets it as before."""
-    if not (head or "").lstrip().startswith("<task-notification>"):
-        return False
-    for tid in re.findall(r"<task-id>(\w+)</task-id>", head):
-        d = st["delegations"].get((sess.get("bg_task") or {}).get(tid) or "")
-        if d and d["session"] == sess["name"] and d["state"] in ("working", "replied", "stopped", "spec"):
-            if fresh:
-                sess["delegation"] = d["id"]
-            elif d["id"] not in sess.setdefault("bg_also", []):
-                sess["bg_also"].append(d["id"])
-            return True
-    return False
+def _woke(st, sess, ended):
+    """The tasks a label-less turn is on (on_turn). A task whose result waits for its background (_bg_hold): the turn
+    on the end of a wait it held for (ended: notice.ended of this turn), and a monitor's event while the session worked
+    on nothing else (last_task). And any task whose own job ended (the reducer marks a job with the task of the turn
+    that started it; bg_task keeps that mark after the end), while the task is the session's and still takes a result:
+    a hold already released (BG_HOLD), a continuation, a spec. Either way even if the session answered another message
+    meanwhile (last_task moved on; before, the job's result reached nobody). A turn on the end of a job of other work
+    (a neighbour's letter: no mark) is no task's."""
+    name = sess["name"]
+    woke = [x["id"] for x in st["delegations"].values()
+            if x.get("bg_held") and x["session"] == name and x["state"] == "working"
+            and (sess.get("last_task") == x["id"] or set(ended or ()) & set(x["bg_held"].get("bg") or ()))]
+    marks = {**(sess.get("bg_task") or {}),
+             **{tid: b["task"] for tid, b in (sess.get("background") or {}).items() if b.get("task")}}
+    for tid in ended or ():
+        d = st["delegations"].get(marks.get(tid) or "")
+        if d and d["session"] == name and d["state"] in ("working", "replied", "stopped", "spec") and d["id"] not in woke:
+            woke.append(d["id"])
+    return woke
 
 
 def _asked_neighbour(st, sess, msg, also=(), now=None):
@@ -1469,7 +1451,8 @@ def timeout(st, ev, ctx):
     if bg and (d["state"] != "working" or bg["ts"] + BG_HOLD <= ev["ts"]):
         d.pop("bg_held")
         sess = st["sessions"].get(d["session"]) or {}
-        on_it = sess.get("state") in ("busy", "dialog") and d["id"] in (sess.get("delegation"), *sess.get("also_tasks", []))
+        on_it = sess.get("state") in ("busy", "dialog") and d["id"] in (sess.get("delegation"), *sess.get("also_tasks", []),
+                                                                         *sess.get("bg_also", []))
         if d["state"] == "working" and not on_it:
             # no turn on it (a stand left up, or the wake turn never came): the held result is the reply. A turn on it
             # is running (its background has just ended): that turn's result is the reply, not the older line

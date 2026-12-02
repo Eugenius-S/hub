@@ -1645,8 +1645,7 @@ def _apply(st, ev, actions):
                                             **_bg_model(t)}
                                   for t in data["tasks"] if t.get("id")}
             # not a set: the order decides which of the departed _bg_gone remembers, and it must not depend on PYTHONHASHSEED
-            _bg_gone(sess, [tid for tid in old if tid not in sess["background"]], ev["ts"])
-            delegations.bg_started(sess, [tid for tid in sess["background"] if tid not in old])
+            _bg_gone(sess, [tid for tid in old if tid not in sess["background"]], ev["ts"], old)
             if old and not sess["background"]:
                 # background ended, the session is about to take its result: count the "free" period from here (07.10:
                 # an executor was put to sleep the same second and never read the result of its own run)
@@ -1655,15 +1654,13 @@ def _apply(st, ev, actions):
         if not sess or not data.get("id"):
             raise Rejected(T("core.reducer.bg_no_session", "no such session or id"))
         if data.get("done"):  # finished mid-turn (a task-notification in the same turn)
-            if sess.setdefault("background", {}).pop(data["id"], None):
-                _bg_gone(sess, [data["id"]], ev["ts"])
-                delegations.bg_started(sess, [])
+            if job := sess.setdefault("background", {}).pop(data["id"], None):
+                _bg_gone(sess, [data["id"]], ev["ts"], {data["id"]: job})
             return
         sess.setdefault("background", {})[data["id"]] = {"id": data["id"], "kind": data.get("kind"),
                                                          "title": data.get("title") or "", "since": ev["ts"],
                                                          **_bg_model(data), **_bg_task(sess),
                                                          **({"output": str(data["output"])[:400]} if data.get("output") else {})}
-        delegations.bg_started(sess, [data["id"]])
         return
     if kind == "session.background_output":
         # the watchdog saw a background command print something (owner decision 2026-10-03: he could not tell what a
@@ -2954,8 +2951,8 @@ def _session_event(st, ev, data, actions):
         # notice carries a status (notice.ended): a monitor's event has none and the monitor keeps running (11.11: an
         # executor watching its runs fell asleep); a turn from an older hook — every id in the head, as before
         for tid in _ended_ids(data):
-            if sess.setdefault("background", {}).pop(tid, None):
-                _bg_gone(sess, [tid], ts)
+            if job := sess.setdefault("background", {}).pop(tid, None):
+                _bg_gone(sess, [tid], ts, {tid: job})
     if kind == "session.exited":
         sess.pop("compacting", None)
         parking.mcp_up(sess)
@@ -3150,6 +3147,7 @@ def _session_event(st, ev, data, actions):
     if to == "removed":
         sess.pop("kit", None)   # a removed session is not shown: its set would only weigh on the state
         sess.pop("bg_gone", None)   # the watchdog will no longer send a removed session's background output
+        sess.pop("bg_task", None)   # and no turn of it will wake on their end
         mcpwatch.removed(st, sess)   # a removed session no longer holds a server "waiting for a login"
 
     for act in todo:
@@ -8198,21 +8196,33 @@ def _ended_ids(data):
 
 def _bg_task(sess):
     """The task of the turn that started a background job (sess["delegation"] while it runs): the job is that task's
-    wait (delegations._bg_own)."""
-    did = sess.get("delegation") if sess.get("state") in ("busy", "dialog") else None
+    wait (delegations._bg_own). A turn on a neighbour's letter that took the end of a task's job (bg_also) works on that
+    task too: a job it starts after that is the task's."""
+    did = (sess.get("delegation") or (sess.get("bg_also") or [None])[0]) if sess.get("state") in ("busy", "dialog") \
+        else None
     return {"task": did} if did else {}
 
 
-def _bg_gone(sess, ids, ts):
-    """When background tasks ended (the last BG_GONE): the fold uses them to tell a stale watchdog output (overtaken)."""
+def _bg_gone(sess, ids, ts, jobs=None):
+    """When background tasks ended (the last BG_GONE): the fold uses them to tell a stale watchdog output (overtaken).
+    jobs: the departed records; the task one of them carried stays in bg_task as long as its end is remembered here
+    (the turn Claude Code starts on that end is the task's: delegations.on_turn)."""
     if not ids:
         return
     gone = sess.setdefault("bg_gone", {})
+    own = sess.get("bg_task") or {}
     for tid in ids:
         gone.pop(tid, None)
         gone[tid] = ts
+        if ((jobs or {}).get(tid) or {}).get("task"):
+            own[tid] = jobs[tid]["task"]
     for tid in list(gone)[:-BG_GONE]:
         del gone[tid]
+    own = {tid: did for tid, did in own.items() if tid in gone}
+    if own:
+        sess["bg_task"] = own
+    else:
+        sess.pop("bg_task", None)
 
 
 BG_GONE = 20

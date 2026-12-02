@@ -148,6 +148,47 @@ class Held(Delegating):
         sub = self.st["delegations"][self.sub["id"]]
         self.assertEqual((sub["state"], sub["replied_seq"]), ("replied", res))
 
+    def test_a_neighbour_who_waits_still_gets_its_answer_when_the_wait_ends_mid_turn(self):
+        # the wait ends while it answers a neighbour who waits for the answer: the turn stays the letter's (the
+        # neighbour gets the result, as for any letter), and the task gets it too, as its reply
+        self.executor_waits()
+        self.ev("message.received", None, to="notes-ci", text="which folder?", **by("api-x"))
+        (m,) = [x for x in self.to("notes-ci") if x["text"] == "which folder?"]
+        self.ev("session.waiting", "api-x", text="answer from notes-ci", **by("api-x"))
+        self.ev("turn.started", "notes-ci", marker=m["id"])
+        since = self.seq
+        self.ev("session.background", "notes-ci", tasks=[])
+        self.ev("turn.started", "notes-ci", marker=None, notice={"ended": ["bw1"]})
+        self.ev("turn.result", "notes-ci", text="the folder is /x/out; the five photos are in it, upscaled")
+        res = self.seq
+        self.ev("turn.stopped", "notes-ci")
+        self.assertEqual([x.get("relay") for x in self.to("api-x", since)], [True])
+        sub = self.st["delegations"][self.sub["id"]]
+        self.assertEqual((sub["state"], sub["replied_seq"]), ("replied", res))
+        self.assertEqual(len(self.to("notes", since)), 1)
+
+    def test_the_wake_after_the_hold_ran_out_still_reaches_the_assigner(self):
+        # the wait ran longer than BG_HOLD: the held line went out as the reply. Then it answered a neighbour, and the
+        # wait ended: that turn's result is the task's next reply (before, it reached nobody: last_task was gone)
+        self.executor_waits()
+        t = self.st["delegations"][self.sub["id"]]["bg_held"]["ts"] + delegations.BG_HOLD
+        self.ev("timer.fired", self.sub["id"], ts=t, src="core", channel="core")
+        self.assertEqual(self.st["delegations"][self.sub["id"]]["state"], "replied")
+        self.ev("message.received", None, to="notes-ci", text="which folder?", ts=t + 1, **by("api-x"))
+        (m,) = [x for x in self.to("notes-ci") if x["text"] == "which folder?"]
+        self.ev("turn.started", "notes-ci", marker=m["id"], ts=t + 2)
+        self.ev("turn.result", "notes-ci", text="/x/out", ts=t + 3)
+        self.ev("turn.stopped", "notes-ci", ts=t + 4)
+        since = self.seq
+        self.ev("session.background", "notes-ci", tasks=[], ts=t + 600)
+        self.ev("turn.started", "notes-ci", marker=None, notice={"ended": ["bw1"]}, ts=t + 601)
+        self.ev("turn.result", "notes-ci", text="five photos in, upscaled: /x/out", ts=t + 602)
+        res = self.seq
+        self.ev("turn.stopped", "notes-ci", ts=t + 603)
+        sub = self.st["delegations"][self.sub["id"]]
+        self.assertEqual((sub["replied_seq"], sub["reply"]), (res, "five photos in, upscaled: /x/out"))
+        self.assertEqual(len(self.to("notes", since)), 1)
+
     def test_another_background_ending_does_not_take_the_held_task(self):
         # it answered a neighbour and started a background for that: the end of that one is not this task's turn
         self.executor_waits()

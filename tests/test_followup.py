@@ -4,7 +4,7 @@ background turn went to another one — as a reply to a long-past delegation).""
 import tests  # noqa: F401 — keep the machine's settings out
 import unittest
 
-from core import reducer
+from core import delegations, reducer
 
 OWNER = {"channel": "web", "owner": True}
 HUB = {"channel": "session", "owner": False, "sender": "hub"}
@@ -37,6 +37,11 @@ class Followup(unittest.TestCase):
 
     def to_sso(self):
         return [m for m in self.st["messages"].values() if m["session"] == "sso"]
+
+    @staticmethod
+    def said(m):
+        """The result a message carries, without the core's line on closing the task that a task's reply ends with."""
+        return m["text"].removesuffix("\n\n" + delegations.CLOSE_IT.format(id=m.get("task")))
 
     def test_background_turn_right_after_the_task_continues_it(self):
         self.turn(None, "and also: checked prod")
@@ -75,7 +80,7 @@ class Followup(unittest.TestCase):
         base, sso = len(self.to_seo()), len(self.to_sso())
         self.woke("a1", "verified: T-2 works")
         got = self.to_seo()[base:]
-        self.assertEqual([(m["task"], m["text"]) for m in got], [(d2, "verified: T-2 works")])
+        self.assertEqual([(m["task"], self.said(m)) for m in got], [(d2, "verified: T-2 works")])
         self.assertEqual(self.st["delegations"][d2]["reply"], "verified: T-2 works")
         self.assertEqual(len(self.to_sso()), sso)        # not to the neighbour whose letter came between
 
@@ -109,9 +114,9 @@ class Followup(unittest.TestCase):
         base, sso = len(self.to_seo()), len(self.to_sso())
         result = "the stage uses port 8443; verified: T-2 works"
         mid = self.ends_mid_turn("which port does the stage use?", result, channel="session", owner=False, sender="sso")
-        self.assertEqual([(m["task"], m["text"]) for m in self.to_seo()[base:]], [(d2, result)])
+        self.assertEqual([(m["task"], self.said(m)) for m in self.to_seo()[base:]], [(d2, result)])
         got = self.to_sso()[sso:]
-        self.assertEqual([(m.get("relay"), m["text"]) for m in got], [(True, result)])
+        self.assertEqual([(m.get("relay"), self.said(m)) for m in got], [(True, result)])
         self.assertIn(mid, got[0]["origin"])
 
     def test_background_started_after_a_task_notification_mid_turn_is_the_tasks(self):
@@ -127,7 +132,7 @@ class Followup(unittest.TestCase):
         self.ev("turn.stopped", "fe")
         base = len(self.to_seo())
         self.woke("a2", "verified: T-2 works")
-        self.assertEqual([(m["task"], m["text"]) for m in self.to_seo()[base:]], [(d2, "verified: T-2 works")])
+        self.assertEqual([(m["task"], self.said(m)) for m in self.to_seo()[base:]], [(d2, "verified: T-2 works")])
 
     def test_background_of_a_task_ending_mid_turn_on_its_assigners_letter_answers_it_once(self):
         # the one who waits is the task's assigner itself: it gets the result once, as the task's reply
@@ -143,7 +148,7 @@ class Followup(unittest.TestCase):
         d2 = self.task_waits_for_its_agent()
         base = len(self.to_seo())
         self.ends_mid_turn("what are you doing now?", "verified: T-2 works", **OWNER)
-        self.assertEqual([(m["task"], m["text"]) for m in self.to_seo()[base:]], [(d2, "verified: T-2 works")])
+        self.assertEqual([(m["task"], self.said(m)) for m in self.to_seo()[base:]], [(d2, "verified: T-2 works")])
         fe = self.st["sessions"]["fe"]
         self.assertEqual(fe.get("owner_out"), self.seq - 1)   # the result is new output for the owner
         self.assertNotEqual((fe.get("merged") or {}).get("seq"), self.seq - 1)   # not folded into the assigner's
