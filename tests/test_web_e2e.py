@@ -25120,7 +25120,8 @@ class CleanTheme(PageInChrome):
                         {"go": f"http://127.0.0.1:{self.port}/#/"},
                         {"until": "!!document.querySelector('#star-card .star-ic[data-clean-mask]')", "ms": 8000},
                         {"eval": "(() => { const c = document.getElementById('star-card'), s = c.querySelector('.star-ic'), x = c.querySelector('.star-x .icon');"
-                                 " return [s.style.maskImage.includes('/clean/i/star.svg'), x.style.maskImage.includes('/clean/i/close.svg'),"
+                                 " const has = (n, f) => [n.style.backgroundImage, n.style.getPropertyValue('--clean-mask')].join(' ').includes(f);"
+                                 " return [has(s, '/clean/i/star.svg'), has(x, '/clean/i/close.svg'),"
                                  " getComputedStyle(s).backgroundColor, getComputedStyle(x).backgroundColor === getComputedStyle(c.querySelector('.star-x')).color]; })()"})
         self.assertTrue(got[3]["until"])
         self.assertEqual(got[-1]["eval"], [True, True, "rgb(229, 161, 0)", True])
