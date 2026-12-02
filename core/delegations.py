@@ -515,7 +515,7 @@ def continued(st, name, mid, ev, did):
         d.pop("bg_held", None)   # and no result held from before it
 
 
-def on_turn(st, name, marker, head=None, fresh=True, now=None, also=None):
+def on_turn(st, name, marker, head=None, fresh=True, now=None, also=None, ended=()):
     """The executor began a turn with a task: it is the delegation's turn, and its result will be the reply. A turn
     without a label (Claude Code woke the session itself: a background helper finished) continues the delegation,
     only if the session worked on nothing else since (2026-10-01: the result of a background turn on one session's
@@ -550,13 +550,12 @@ def on_turn(st, name, marker, head=None, fresh=True, now=None, also=None):
         if d and d["session"] == name and d["state"] in ("replied", "stopped", "spec"):
             sess["delegation"] = d["id"]
         # a task whose result waits for its background (_bg_hold): the turn Claude Code starts when a wait it held for
-        # ends is its turn, even if the session answered another message meanwhile (last_task moved on), and each such
-        # task's (an urgent one inserted mid-turn was held with it). A turn on another background's end is not; a
-        # monitor's event is the task's while the session worked on nothing else (last_task)
-        bg = sess.get("background") or {}
+        # ends (ended: notice.ended of this turn) is its turn, even if the session answered another message meanwhile
+        # (last_task moved on), and each such task's (an urgent one inserted mid-turn was held with it). A turn on
+        # another background's end is not; a monitor's event is the task's while the session worked on nothing else
         for did in [x["id"] for x in st["delegations"].values()
                     if x.get("bg_held") and x["session"] == name and x["state"] == "working"
-                    and (sess.get("last_task") == x["id"] or any(t not in bg for t in x["bg_held"].get("bg") or ()))]:
+                    and (sess.get("last_task") == x["id"] or set(ended or ()) & set(x["bg_held"].get("bg") or ()))]:
             if not sess.get("delegation"):
                 sess["delegation"] = did
             elif did != sess["delegation"] and did not in sess.get("also_tasks", []):
@@ -946,13 +945,12 @@ def reply_lands(sess, d, data, now):
 
 
 def _bg_own(sess, d, now):
-    """The session's background work started after this task was set (sess["background"], Claude Code's list; its
-    since): the wait the turn ended on. A server or a watch left from earlier work is not, nor one that has turned
-    into a service (restart.service): nothing wakes the session when it ends, and every result would wait BG_HOLD.
-    From the task's creation, not its since: a card to the owner and his answer move that."""
+    """The session's background work its turns on this task started (sess["background"]: the reducer marks a job with
+    the task of the turn that started it): the wait the turn ended on. A server or a watch left from earlier work, a
+    job for another message, or one that has turned into a service (restart.service) is not: every result would wait
+    BG_HOLD for it."""
     from core.restart import service
-    return [b for b in (sess.get("background") or {}).values()
-            if (b.get("since") or 0) >= d.get("created", d["since"]) and not service(b, now)]
+    return [b for b in (sess.get("background") or {}).values() if b.get("task") == d["id"] and not service(b, now)]
 
 
 def bg_holds(sess, d, now):

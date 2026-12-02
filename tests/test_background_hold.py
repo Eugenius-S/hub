@@ -165,17 +165,30 @@ class Held(Delegating):
         self.assertEqual(sub["bg_held"]["reply"], "layout ready, waiting for the photos")
         self.assertEqual(sub["state"], "working")
 
-    def test_a_card_to_the_owner_meanwhile_keeps_the_wait_its_own(self):
-        # it started the wait, asked the owner (the task's since moved), got his answer, then ended on "waiting":
-        # still the task's own wait, held
-        self.ev("turn.started", "notes-ci", marker=self.sub["message"])
-        self.ev("session.background", "notes-ci", **WAIT)
-        sub = self.st["delegations"][self.sub["id"]]
-        sub["since"] = 1000 + self.seq + 5   # as move() leaves it after working → waiting-owner → working
-        self.ev("turn.result", "notes-ci", text="layout ready, waiting for the photos", ts=1000 + self.seq + 10)
+    def test_a_job_for_another_message_does_not_hold_the_task(self):
+        # after the task was set it built the docs for a neighbour in the background: the task's own result, while
+        # that job still runs, is the reply at once
+        self.ev("message.received", None, to="notes-ci", text="build the docs?", **by("api-x"))
+        (m,) = [x for x in self.to("notes-ci") if x["text"] == "build the docs?"]
+        self.ev("turn.started", "notes-ci", marker=m["id"])
+        self.ev("session.background", "notes-ci", id="docs1", kind="bash", title="build the docs")
+        self.ev("turn.result", "notes-ci", text="building")
         self.ev("turn.stopped", "notes-ci")
-        self.assertEqual(self.st["delegations"][self.sub["id"]]["state"], "working")
-        self.assertIn("bg_held", self.st["delegations"][self.sub["id"]])
+        self.assertNotIn("task", self.st["sessions"]["notes-ci"]["background"]["docs1"])
+        sub, _ = self.executor_done("notes-ci", "done, MR !1")
+        sub = self.st["delegations"][sub["id"]]
+        self.assertEqual((sub["state"], sub["reply"]), ("replied", "done, MR !1"))
+
+    def test_a_full_list_marks_a_new_job_with_the_turn_task(self):
+        # a host that reports only full lists (Codex): a job new in the list during the task's turn is the task's
+        self.ev("turn.started", "notes-ci", marker=self.sub["message"])
+        self.ev("session.background", "notes-ci", tasks=[{"id": "bw1", "kind": "bash", "title": "wait"}])
+        self.assertEqual(self.st["sessions"]["notes-ci"]["background"]["bw1"]["task"], self.sub["id"])
+        self.ev("turn.result", "notes-ci", text="waiting for the photos")
+        self.ev("turn.stopped", "notes-ci")
+        self.ev("session.background", "notes-ci", tasks=[{"id": "bw1", "kind": "bash", "title": "wait"}])
+        self.assertEqual(self.st["sessions"]["notes-ci"]["background"]["bw1"]["task"], self.sub["id"])
+        self.assertEqual(self.st["delegations"][self.sub["id"]]["bg_held"]["bg"], ["bw1"])
 
     def test_a_hold_never_ends_in_the_ninety_minute_timeout(self):
         # an interim report restarts the task's 90-minute clock: a hold that crosses it is not "worked too long"

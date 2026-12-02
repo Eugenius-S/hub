@@ -1638,9 +1638,10 @@ def _apply(st, ev, actions):
             # the output file and last output (watchdog, 03.10) are unknown to Claude Code's list: keep our own; a
             # helper agent's model too (the start of its call named it, Claude Code's list does not)
             keep = lambda tid: {k: v for k, v in (old.get(tid) or {}).items()  # noqa: E731
-                                if k in ("output", "out", "out_at", "model")}
+                                if k in ("output", "out", "out_at", "model", "task")}
             sess["background"] = {t["id"]: {"id": t["id"], "kind": t.get("kind"), "title": t.get("title") or "",
-                                            "since": (old.get(t["id"]) or {}).get("since", ev["ts"]), **keep(t["id"]),
+                                            "since": (old.get(t["id"]) or {}).get("since", ev["ts"]),
+                                            **({} if t["id"] in old else _bg_task(sess)), **keep(t["id"]),
                                             **_bg_model(t)}
                                   for t in data["tasks"] if t.get("id")}
             # not a set: the order decides which of the departed _bg_gone remembers, and it must not depend on PYTHONHASHSEED
@@ -1658,7 +1659,7 @@ def _apply(st, ev, actions):
             return
         sess.setdefault("background", {})[data["id"]] = {"id": data["id"], "kind": data.get("kind"),
                                                          "title": data.get("title") or "", "since": ev["ts"],
-                                                         **_bg_model(data),
+                                                         **_bg_model(data), **_bg_task(sess),
                                                          **({"output": str(data["output"])[:400]} if data.get("output") else {})}
         return
     if kind == "session.background_output":
@@ -2949,11 +2950,7 @@ def _session_event(st, ev, data, actions):
         # Only such a turn counts: a task number quoted in a human's words removes nothing. The hook names the tasks whose
         # notice carries a status (notice.ended): a monitor's event has none and the monitor keeps running (11.11: an
         # executor watching its runs fell asleep); a turn from an older hook — every id in the head, as before
-        head = data.get("prompt_head") or ""
-        notice = data.get("notice")
-        listed = notice.get("ended") if isinstance(notice, dict) else None
-        for tid in ([t for t in listed if isinstance(t, str)] if isinstance(listed, list) else
-                    re.findall(r"<task-id>(\w+)</task-id>", head) if head.lstrip().startswith("<task-notification>") else []):
+        for tid in _ended_ids(data):
             if sess.setdefault("background", {}).pop(tid, None):
                 _bg_gone(sess, [tid], ts)
     if kind == "session.exited":
@@ -3004,7 +3001,7 @@ def _session_event(st, ev, data, actions):
         if any(took) and fresh:
             sess["taken"] = ev["seq"]
         delegations.on_turn(st, name, data.get("marker"), data.get("prompt_head"), fresh, ev["ts"],
-                            also=data.get("also"))
+                            also=data.get("also"), ended=_ended_ids(data))
 
     if "defer_question" in todo:
         # the owner is away: the question is saved for him, the session continues (ask once and move on)
@@ -8183,6 +8180,24 @@ def _bg_model(task):
     """A background helper agent's model as the host named it (the page shows it in the session's row), else nothing."""
     model = task.get("model") if task.get("kind") == "agent" else None
     return {"model": model[:80]} if isinstance(model, str) and model.strip() else {}
+
+
+def _ended_ids(data):
+    """The background tasks a turn.started reports as ended: the hook's notice.ended (a notice with a status; a
+    monitor's event has none and the monitor keeps running), or for an older hook every id in a task-notification head."""
+    head = data.get("prompt_head") or ""
+    notice = data.get("notice")
+    listed = notice.get("ended") if isinstance(notice, dict) else None
+    if isinstance(listed, list):
+        return [t for t in listed if isinstance(t, str)]
+    return re.findall(r"<task-id>(\w+)</task-id>", head) if head.lstrip().startswith("<task-notification>") else []
+
+
+def _bg_task(sess):
+    """The task of the turn that started a background job (sess["delegation"] while it runs): the job is that task's
+    wait (delegations._bg_own)."""
+    did = sess.get("delegation") if sess.get("state") in ("busy", "dialog") else None
+    return {"task": did} if did else {}
 
 
 def _bg_gone(sess, ids, ts):
