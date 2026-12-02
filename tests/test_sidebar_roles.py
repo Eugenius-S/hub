@@ -165,15 +165,28 @@ class RolesList(PageInChrome):
           return { x: b.x + (b.width - parseFloat(s.width)) / 2, y: b.y + (b.height - parseFloat(s.height)) / 2, width: parseFloat(s.width), height: parseFloat(s.height), mask: s.maskImage || s.webkitMaskImage }; })();
         const box = R(g);
         return { k, dots, box: [box.width, box.height], cx: mid(box)[0], cy: mid(box)[1], mark: [mark.width, mark.height], mask: mark.mask || '',
-          nmx: R(nm).x, nmy: mid(R(nm))[1], nmTop: R(nm).y, time: time(r), right: right(r), h: R(r).height };
+          nmx: R(nm).x, nmy: mid(R(nm))[1], nmTop: R(nm).y, time: time(r), right: right(r), h: R(r).height, x: R(r).x, rx: R(r).right };
       });
-      return JSON.stringify({ av, agentNm: R(agent.querySelector('.nm')).x, agentNmTop: R(agent.querySelector('.nm')).y, agentTime: time(agent), agentRight: right(agent), rows });
+      const more = document.querySelector('#list li[data-more] .more-done > .txt'), t = document.createRange();
+      if (more) t.selectNodeContents(more);
+      const moreOf = more && document.querySelector(`#list li[data-s="${more.closest('li[data-more]').dataset.more}"] .nm`);
+      return JSON.stringify({ av, avRight: av + parseFloat(face.width) / 2, agentX: R(agent).x, agentRx: R(agent).right,
+        agentNm: R(agent.querySelector('.nm')).x, agentNmTop: R(agent.querySelector('.nm')).y, agentTime: time(agent), agentRight: right(agent), rows,
+        more: more ? t.getBoundingClientRect().x - R(moreOf).x : null });
     })()"""
 
-    def test_in_clean_the_task_marks_sit_in_the_avatar_column_on_the_name_line(self):
-        # the Figma "Status icons" frame: a 16 mark in the 32 column of the avatars, centred on it and on the name line; task and
-        # agent names start at one x; the time on the right sits 3 lower than the top of the 20 name line, in every row
+    def test_in_clean_the_task_marks_stand_right_after_the_avatar_column_on_the_name_line(self):
+        # the Figma "Tree" frame, variant A (a shift): a task row starts 32 after its agent's row, so its 16 mark stands right
+        # after the agent's avatar column (x 40), 8 before the task's name (x 64, 12 after the agent's name); all marks on one
+        # vertical, on the name line; "N more done" in the column of the task names; the time on the right sits 3 lower than
+        # the top of the 20 name line, in every row, at the agents' edge
         self.stand()
+        for i in range(6):
+            n = f"designer-old-{i}"
+            self.ev("session.requested", n, session_id=f"s-{n}", cwd="/w", executor=True, raised_by="designer", about="old")
+            self.ev("session.started", n, session_id=f"s-{n}")
+            self.ev("session.close_requested", n, retire=True)
+            self.ev("session.exited", n, why="sleep")
         r = self.page({"go": "about:blank", "look": None},
                       {"local": {"hub.theme": '{"id":"core:clean-light"}', "hub.opt.core:clean": '{"detail":true,"avatars":true}'}},
                       {"go": f"http://127.0.0.1:{self.port}/#/"},
@@ -183,10 +196,17 @@ class RolesList(PageInChrome):
         geo = json.loads(r[-1]["eval"])
         rows = {x["k"]: x for x in geo["rows"]}
         self.assertEqual(set(rows), {"working", "waiting", "done", "stopped", "free"}, geo)
+        for x in geo["rows"]:
+            k = x["k"]
+            self.assertAlmostEqual(x["cx"] - 8, geo["avRight"], delta=0.5, msg=(k, geo))   # right after the avatar column (x 40)
+            self.assertAlmostEqual(x["nmx"] - (x["cx"] + 8), 8, delta=0.5, msg=(k, x))     # 8 between the mark and the name
+            self.assertAlmostEqual(x["nmx"], geo["agentNm"] + 12, delta=0.5, msg=(k, geo))  # 12 after the agent's name (x 64)
+            self.assertAlmostEqual(x["x"], geo["agentX"] + 32, delta=0.5, msg=(k, geo))    # the plate starts at the shift
+            self.assertAlmostEqual(x["rx"], geo["agentRx"], delta=0.5, msg=(k, geo))       # and ends at the agents' edge
+            self.assertAlmostEqual(x["cy"], x["nmy"], delta=0.5, msg=(k, x))               # on the name line, not the row's middle
+        self.assertEqual(len({round(x["cx"], 1) for x in geo["rows"]}), 1, geo)            # one vertical of marks, every agent
+        self.assertAlmostEqual(geo["more"], 12, delta=0.5, msg=geo)                         # "N more done" with the task names
         for k, x in rows.items():
-            self.assertAlmostEqual(x["cx"], geo["av"], delta=0.5, msg=(k, geo))        # one vertical with the avatars
-            self.assertAlmostEqual(x["cy"], x["nmy"], delta=0.5, msg=(k, x))           # on the name line, not the row's middle
-            self.assertAlmostEqual(x["nmx"], geo["agentNm"], delta=0.5, msg=(k, geo))  # task and agent names at one x
             self.assertAlmostEqual(x["time"], x["nmTop"] + 3, delta=0.5, msg=(k, x))
             self.assertEqual(x["h"], 48, (k, x))
             self.assertAlmostEqual(x["right"], geo["agentRight"], delta=0.5, msg=(k, x))   # the time ends at the agents' edge

@@ -3074,12 +3074,13 @@ html.th-clean.th-clean-recent #list { overflow-anchor: none; }
 }
 /* ---- The list by roles (hub.json sidebar.roles; js/roles.js puts html.hub-roles): a task row under its agent is a status mark,
    the name and the status word under it — no face, the face is its agent's; the counter stays the theme's own ("Counts in the list") ---- */
-/* a task row (Figma "Status icons in the list"): 48 high, 6 + the 20 name line + the 16 caption + 6; the mark is a 16 icon in the 32
-   column of the avatars (the tasks are not indented: the mark and the agent's face share one vertical, the names one x), centred on
-   the name line, not on the row; the time stands 3 lower than the top of the name line, as in every row */
+/* a task row (Figma "Status icons in the list" and "Tree", variant A — a shift): 48 high, 6 + the 20 name line + the 16 caption + 6;
+   the row starts 32 after its agent's row, so its plate (open, under the cursor) begins at the shift and its 16 mark stands right
+   after the agent's avatar column (x 40), 8 before the name (x 64, 12 after the agent's name); the mark is centred on the name line,
+   not on the row; the time stands 3 lower than the top of the name line, as in every row, at the agents' edge */
 html.th-clean.hub-roles #list .forks > ul { margin-inline-start: 0; }
-html.th-clean.hub-roles #list .forks li[data-f] > .srow:not(.nav) { grid-template-columns: 32px minmax(0, 1fr); gap: 12px; align-items: start; align-content: start;
-  min-height: 48px; padding: 6px 8px; }
+html.th-clean.hub-roles #list .forks li[data-f] > .srow:not(.nav) { grid-template-columns: 16px minmax(0, 1fr); gap: 8px; align-items: start; align-content: start;
+  min-height: 48px; width: calc(100% - 32px); margin-inline-start: 32px; padding: 6px 8px; }
 html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow[data-clean-d]:not(.nav)::before { top: 9px; inset-inline-end: 8px; }   /* the mark stands at the start, so the end of the row is the time's */
 html.th-clean.hub-roles #list li[data-f] > .srow > .txt { padding-inline-start: 0; }
 html.th-clean.hub-roles #list li[data-f] > .srow > .txt::before,
@@ -3091,7 +3092,7 @@ html.th-clean.hub-roles #list li[data-f] > .srow .lb { display: block; min-width
    would be a third */
 html.th-clean.hub-roles #list .forks li[data-f] > .srow:not(.nav) > .txt::after { display: none; }
 html.th-clean.hub-roles #list .forks li[data-f] > .srow:not(.nav) > .glyph[data-task] { order: -1; display: grid; place-items: center; align-self: start;
-  width: 32px; height: 20px; margin: 0; }
+  width: 16px; height: 20px; margin: 0; }
 html.th-clean.hub-roles #list .forks li[data-f] > .srow:not(.nav) > .glyph[data-task]:not([data-task="working"])::before { content: ""; width: 16px; height: 16px;
   -webkit-mask: var(--st) center / 16px no-repeat; mask: var(--st) center / 16px no-repeat; }
 html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="waiting"] { --st: url("status-waiting.svg"); color: var(--destructive); }
@@ -3100,16 +3101,16 @@ html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="stopped"] {
 html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="error"] { --st: url("status-error.svg"); color: var(--destructive); }
 html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="free"] { --st: url("status-free.svg"); color: var(--c-t3); }
 html.th-clean.hub-roles #list .forks li[data-f] > .srow:not(.nav) > .glyph[data-task]:not([data-task="working"])::before { background: currentColor; }
-/* "working": the three dots of every list (below), in the middle of the 32 × 20 box of the mark */
+/* "working": the three dots of every list (below), in the middle of the 16 × 20 box of the mark */
 html.th-clean.hub-roles #list .forks li[data-f] > .srow:not(.nav) > .glyph[data-task="working"] { display: block; width: 15px; height: 3px;
-  margin: 8.5px 0 8.5px calc(28px / 3); }
+  margin: 8.5px 0 8.5px calc(4px / 3); }
 html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="waiting"] + .txt .lb,
 html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="error"] + .txt .lb { color: var(--destructive); }
 html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="done"] + .txt .nm { color: var(--c-t1); }   /* handed in is not asleep: not grayed */
 /* an agent that failed: the same ring with "!" at the right of its preview line */
 html.th-clean.hub-roles .srow > .glyph[data-s="failed"]::before { width: 16px; height: 16px;
   -webkit-mask: url("status-error.svg") center / 16px no-repeat; mask: url("status-error.svg") center / 16px no-repeat; }
-/* "12 more done" under the shown tasks: a quiet row in the column of the names */
-html.th-clean.hub-roles #list .srow.more-done { grid-template-columns: 32px minmax(0, 1fr); gap: 12px; min-height: 32px; }
+/* "12 more done" under the shown tasks: a quiet row in the column of the task names, with the same shift */
+html.th-clean.hub-roles #list .srow.more-done { grid-template-columns: 16px minmax(0, 1fr); gap: 8px; min-height: 32px; width: calc(100% - 32px); margin-inline-start: 32px; }
 html.th-clean.hub-roles #list .srow.more-done > .glyph { display: block; order: -1; }
 html.th-clean.hub-roles #list .srow.more-done > .txt { display: block; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
