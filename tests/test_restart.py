@@ -197,6 +197,21 @@ class Core(unittest.TestCase):
         self.assertEqual(plain(restart.due(self.st, t0 + 20 * 60)),
                          {"parts": [], "cut": ["a: in the background unit tests, log analysis"]})
 
+    def test_a_command_started_in_a_turn_gets_its_period_from_the_end_of_the_turn(self):
+        # a build started in the background during a turn that held the restart: when the turn ends the session is free
+        # and waits for the build — it gets BACKGROUND_MINUTES from then, not a cut the same second
+        self.ev("turn.started", "a", marker=None, prompt_head="x")
+        self.ev("hub.restart_requested", None, parts=[], channel="web", owner=True)
+        t0 = self.st["restart"]["since"]
+        self.ev("session.background", "a", id="b1", kind="bash", title="build")
+        self.later = 10 * 60
+        self.ev("turn.result", "a", text="building")
+        free = self.st["sessions"]["a"]["since"]
+        self.assertGreaterEqual(free, t0 + 10 * 60)
+        self.assertIsNone(restart.due(self.st, free + 1))
+        self.assertEqual(plain(restart.due(self.st, free + restart.BACKGROUND_MINUTES * 60)),
+                         {"parts": [], "cut": ["a: in the background build"]})
+
     def test_messages_reach_free_sessions_while_a_restart_waits(self):
         # the wait holds only hubd's restart file: a free session takes new messages and turns as usual
         self.ev("session.background", "hub", id="w1", kind="bash", title="Wait for pipeline")

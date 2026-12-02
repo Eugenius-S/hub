@@ -381,12 +381,12 @@ def working(sess, now):
 def blockers(st, now=None):
     """Who blocks a restart of the whole hub: sessions in a turn and with a background (except services — now is
     needed). `--now` — nobody."""
-    return [line for line, _ in holders(st, now)]
+    return [line for line, *_ in holders(st, now)]
 
 
 def holders(st, now=None):
-    """blockers() with what holds each: (line, work) — work is the free session's background work (a list of its
-    items), None for a turn."""
+    """blockers() with what holds each: (line, work, free) — work is the free session's background work (a list of its
+    items) and free is since when the session is free; a turn — (line, None, None)."""
     if (st.get("restart") or {}).get("now"):
         return []
     out = []
@@ -401,12 +401,12 @@ def holders(st, now=None):
             # process, nothing to wait for
             # (one spawned in this «starting» — host.done spawn sets spawned — is really starting and holds it, as before)
         if s["state"] in WAITING:
-            out.append((coretext.join(s["name"], ": ", LABEL[s["state"]]), None))
+            out.append((coretext.join(s["name"], ": ", LABEL[s["state"]]), None, None))
         elif s["state"] in ("idle", "held"):
             work = [b for b in (s.get("background") or {}).values() if not service(b, now)]
             if work:
                 out.append((IN_BACKGROUND.format(name=s["name"], work=", ".join(b.get("title") or b["id"] for b in work)),
-                            work))
+                            work, s.get("since")))
     return out
 
 
@@ -429,14 +429,15 @@ def left(st, now, minutes=WAIT_MINUTES):
 
 def waits_left(st, now, minutes=WAIT_MINUTES, held=None):
     """left() for who holds the restart now (held — holders(), when the caller has it): only background commands — their
-    shorter period, BACKGROUND_MINUTES from the request or from the start of the newest of them, within the ceiling; a
-    turn or a background agent among them — the ceiling; no ceiling (0) — None, it waits for all."""
+    shorter period, BACKGROUND_MINUTES from the latest of the request, the start of a command and the moment its session
+    became free (a command started in a turn is not cut the second the turn ends), within the ceiling; a turn or a
+    background agent among them — the ceiling; no ceiling (0) — None, it waits for all."""
     full = left(st, now, minutes)
     held = holders(st, now) if held is None else held
-    if not full or not held or any(work is None or any(b.get("kind") == "agent" for b in work) for _, work in held):
+    if not full or not held or any(work is None or any(b.get("kind") == "agent" for b in work) for _, work, _ in held):
         return full
     since = st["restart"]["since"]
-    start = max([since] + [b.get("since") or since for _, work in held for b in work])
+    start = max([since] + [t or since for _, work, free in held for t in [free] + [b.get("since") for b in work]])
     return min(full, max(0, round(start + BACKGROUND_MINUTES * 60 - now)))
 
 
@@ -520,7 +521,7 @@ def due(st, now=None, minutes=WAIT_MINUTES):
     r = st.get("restart")
     if r and r["state"] == "waiting" and not page_waits(st, now, r["since"], r.get("now"), minutes):
         who, holds = holders(st, now), [] if r.get("now") else page(st, now)
-        held = [line for line, _ in who]
+        held = [line for line, *_ in who]
         # the ceiling passed, but the page holds; the texts keep the marks of their phrases (page_l10n, cut_l10n): the
         # note after the bring-up reads in the owner's language
         gone = coretext.put({}, "page", page_label(holds)) if holds else {}
@@ -538,7 +539,7 @@ def note(st, now, minutes=WAIT_MINUTES):
     """A `hub status` line about a waiting restart: who holds it and how long it will still wait up to the ceiling — in
     the language of the process that prints it (a session reads English, the owner's terminal his language)."""
     r, who = st["restart"], holders(st, now)
-    held, wait = [line for line, _ in who], waits_left(st, now, minutes, who)
+    held, wait = [line for line, *_ in who], waits_left(st, now, minutes, who)
     rest = "" if not held else "; " + (
         WAITS_NO_CEILING if wait is None else CEILING_PASSED if wait == 0 else WAITS_MORE.format(minutes=(wait + 59) // 60))
     by = by_text(r["by"])
