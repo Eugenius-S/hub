@@ -117,7 +117,7 @@
 //   where the list is not on screen. To check: hub.capabilities.viewSearch === 1.
 //   1.39: data-hub-message on a plugin's element with the text of one message (a letter, a to-do item): a triple click
 //   selects all of it, a selected piece gets the selection bar with "Copy" (js/quotesel.js); no check needed.
-//   1.44: hub.cardAt(node) — the card a link in a text leads to, for a plugin that opens the card itself: node is the link
+//   1.43: hub.cardAt(node) — the card a link in a text leads to, for a plugin that opens the card itself: node is the link
 //   (a.card-ref) or anything inside it; → { id: "q123", session, title, state: "open"|"answered"|"closed", answer } or null.
 //   The core adds no handler: a plugin listens to the click (capture) and, when it opens the card itself, calls
 //   preventDefault — then the page does not go to the card; else the link works as before. To check: hub.capabilities.cardAt === 1.

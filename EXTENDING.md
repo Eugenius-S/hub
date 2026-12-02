@@ -1416,7 +1416,7 @@ document.addEventListener("contextmenu", (e) => {
 });
 ```
 
-**The card a link leads to (API 1.44)**: a card's number in a session's text (`q123`) is a link while the hub keeps the card
+**The card a link leads to (API 1.43)**: a card's number in a session's text (`q123`) is a link while the hub keeps the card
 (`a.card-ref`, with `data-card`). `hub.cardAt(node)` tells a plugin which card a link is, so the plugin can open the card
 its own way (a panel of its own, a gallery of questions). `node` is the link or anything inside it; the result is a frozen
 `{ id, session, title, state, answer }` or `null` when the node is not in a card link or the core no longer knows the card.

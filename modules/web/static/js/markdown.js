@@ -262,7 +262,7 @@ export function cardOf(id) {
   const q = S.snap?.questions?.[id];
   return Array.isArray(q) ? { session: q[0], title: q[1], state: q[2], answer: q[3] } : null;
 }
-// the card a node stands in (hub.cardAt, Plugin API 1.44): the node is a card link (linkCards) or inside one; the registry's
+// the card a node stands in (hub.cardAt, Plugin API 1.43): the node is a card link (linkCards) or inside one; the registry's
 // entry of the card as it is now (a frozen copy), null for a node outside a card link or a card the core no longer knows
 export function cardAt(node) {
   const at = node?.nodeType === 3 ? node.parentElement : node;

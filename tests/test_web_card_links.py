@@ -214,7 +214,7 @@ class CardLinksFar(CardLinks):
 
 
 class CardLinksPlugin(CardLinks):
-    """hub.cardAt (Plugin API 1.44): a plugin learns which card a link leads to and opens the card itself — it stops the
+    """hub.cardAt (Plugin API 1.43): a plugin learns which card a link leads to and opens the card itself — it stops the
     press (capture phase) and the page does not go there; a press nobody stopped goes to the card as before."""
 
     PLUGIN = ("export default function register(hub) {\n"
@@ -239,7 +239,7 @@ class CardLinksPlugin(CardLinks):
         path = os.path.join(self.state, "plug-card-at")
         os.makedirs(path)
         with open(os.path.join(path, "hub-plugin.json"), "w") as f:
-            json.dump({"name": "cardat", "description": "probe", "why": "w", "web": "main.js", "hub": "^1.44"}, f)
+            json.dump({"name": "cardat", "description": "probe", "why": "w", "web": "main.js", "hub": "^1.43"}, f)
         with open(os.path.join(path, "main.js"), "w") as f:
             f.write(self.PLUGIN)
         cfg = os.path.join(self.state, "hub.json")

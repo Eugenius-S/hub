@@ -6,9 +6,6 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-02
-- Plugin API 1.44: `hub.cardAt(node)` tells a plugin which card a link in a text leads to (`{ id, session, title, state,
-  answer }`), so a plugin can open the card its own way: it stops the press with `preventDefault()` in the capture phase;
-  a press it does not stop goes to the card as before. To check: `hub.capabilities.cardAt === 1`. Needs `hub restart`
 - An executor's working copy is now locked in git (`git worktree lock`, reason "hub session <name>"): a plain
   `git worktree remove`, `git worktree prune` or a project's own tidying of merged worktrees no longer takes a handed-in
   executor's copy from under its sleeping session; the hub's own cleanup of a deleted session takes its lock off first,
@@ -102,6 +99,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   cleanup gave up for good. Now the check gets as long as the removal itself, and if it still does not answer, the
   cleanup tries again a minute later, as it does with a folder a program holds. Takes effect after a restart — thanks:
   @Eugenius-S (PR #44)
+- Plugin API 1.43: `hub.cardAt(node)` tells a plugin which card a link in a text leads to (`{ id, session, title, state,
+  answer }`), so a plugin can open the card its own way: it stops the press with `preventDefault()` in the capture phase;
+  a press it does not stop goes to the card as before. To check: `hub.capabilities.cardAt === 1`. Needs `hub restart` —
+  thanks: @tolaysha (PR #46)
 
 ### For sessions
 - A task you set another session is yours to close: on a final result run `hub task done dN`, on an interim one leave
