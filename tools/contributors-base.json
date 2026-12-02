@@ -1,5 +1,10 @@
 {
- "until": "2026-12-03",
+ "until": "2026-12-02",
+ "counted": [
+  ["[@Eugenius-S](https://github.com/Eugenius-S)", 2],
+  ["[@skalingclouds](https://github.com/skalingclouds)", 1],
+  ["[@tolaysha](https://github.com/tolaysha)", 1]
+ ],
  "rows": [
   ["[@visualpharm](https://github.com/visualpharm)", 194, 2],
   ["[@kalimullin](https://github.com/kalimullin)", 90, 4],

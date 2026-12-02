@@ -7,7 +7,9 @@ only in the section, not at the top of the README).
       <tree>/CONTRIBUTORS.md, from <tree>/CHANGES.md (all of it, every date) and the counts of tools/contributors-base.json
       (the history before the day the changelog starts on: the list never shrinks); code 3 — README.md has no author line
   python3 tools/contributors.py base <tree> --until YYYY-MM-DD — tools/contributors-base.json of <tree>: the tally of
-      its CHANGES.md entries before that day (once, from the whole history)
+      its CHANGES.md entries before that day (once, from the whole history); --on YYYY-MM-DD instead — through that day
+      (a move's day: the base names that day's thanks it counts, and an entry added to the day after the move counts
+      on top of them)
   python3 tools/contributors.py coauthors <tree> [--old <CHANGES.md>] [--history <clone>]
       — the "Co-authored-by:" lines of a release commit of <tree>: those its CHANGES.md thanks more often than --old does
       (no --old — the first commit of a repository: all of them); with --history (a clone of the repository, HEAD is its
@@ -24,6 +26,7 @@ how one is written and is not one. A pull request counts once however many items
 (its noreply address) comes from `gh api users/<login>`, cached in github-ids.json of the publishing state folder (next
 to published.json, not in the repository)."""
 import argparse
+import datetime
 import json
 import os
 import re
@@ -43,7 +46,9 @@ HEADING = "## Contributors"
 FILE = "CONTRIBUTORS.md"
 # tools/<BASE>: {"until": "YYYY-MM-DD", "rows": [[login, pull requests, reports]]} — the counts of the history before that
 # day, which the repository's own CHANGES.md does not carry (it starts on that day); the list is the base plus the
-# changelog's thanks from the day on, so a rebuild never loses the earlier contributors
+# changelog's thanks from the day on, so a rebuild never loses the earlier contributors. With "counted": [[login, n]]
+# the rows count that day too, as it stood at the move (the open changelog carries it without the PR numbers): n of the
+# login's thanks of that day are the base's, those without a number first, and the rest of the day counts on top
 BASE = "contributors-base.json"
 # a GitHub login renamed since its thanks were written: old (lowered) -> new. The old thanks of CHANGES.md stay as they
 # are (the updater shows hubs the items new by the difference of CHANGES.md); every list and co-author line built from
@@ -77,8 +82,25 @@ def clauses(text):
 def tally(text, author=None):
     """[(login, pull requests, reports)] most first: a pull request (of the core or of the modules) counts once, an issue
     or a thanks without a number is a report; the author is not on it. A login keeps its first spelling."""
+    return count(clauses(text), author)
+
+
+def left_out(found, skip):
+    """found (clauses()) without skip's thanks — {login lowered: n}: that many of each login's, those without a number
+    first (what a base counted on its day: the open changelog carries that day's entries without their numbers)."""
+    left, drop = dict(skip), set()
+    for i in sorted(range(len(found)), key=lambda i: bool(found[i][1])):
+        for login in found[i][0]:
+            if left.get(login.lower(), 0) > 0:
+                left[login.lower()] -= 1
+                drop.add((i, login.lower()))
+    return [([x for x in logins if (i, x.lower()) not in drop], refs) for i, (logins, refs) in enumerate(found)]
+
+
+def count(found, author=None):
+    """tally() of clauses() already found."""
     seen, refs, notes = {}, {}, {}
-    for logins, got in clauses(text):
+    for logins, got in found:
         for login in logins:
             key = login.lower()
             if author and key == author.lower():
@@ -117,41 +139,80 @@ def link(login):
     return f"[@{login}](https://github.com/{login})"
 
 
-def make_base(text, until, author=None):
+def next_day(day):
+    return (datetime.date.fromisoformat(day) + datetime.timedelta(days=1)).isoformat()
+
+
+def make_base(text, until, author=None, on=False):
     """The base file's content: the tally of the entries of text dated before until — the history a changelog that
-    starts on until no longer carries. A login is written as its profile link: the only form of a login the publish
-    checks spare (tools/publish_allow.py CREDIT_FILES)."""
-    return {"until": until, "rows": [[link(login), prs, reports] for login, prs, reports in
-                                     tally(days(text, before=until), author)]}
+    starts on until no longer carries; with on, also those of the day until as text has them now, and "counted" says
+    how many thanks of that day each login has in the rows (the day of a move: an entry of that day added after it
+    counts on top). A login is written as its profile link: the only form of a login the publish checks spare
+    (tools/publish_allow.py CREDIT_FILES)."""
+    if not on:
+        return {"until": until, "rows": [[link(login), prs, reports] for login, prs, reports in
+                                         tally(days(text, before=until), author)]}
+    got, spelled = {}, {}
+    for logins, _ in clauses(days(text, since=until, before=next_day(until))):
+        for login in logins:
+            if not (author and login.lower() == author.lower()):
+                spelled.setdefault(login.lower(), login)
+                got[login.lower()] = got.get(login.lower(), 0) + 1
+    return {"until": until, "counted": [[link(spelled[k]), n] for k, n in sorted(got.items())],
+            "rows": [[link(login), prs, reports] for login, prs, reports in
+                     tally(days(text, before=next_day(until)), author)]}
+
+
+def credit_login(value, shape):
+    """The login of a profile link of the base file, or ValueError naming shape."""
+    m = isinstance(value, str) and publish_allow.CREDIT_LINK.fullmatch(value)
+    if not m:
+        raise ValueError(f"tools/{BASE}: {shape} — {value!r}")
+    return m.group(1)
 
 
 def load_base(tree):
-    """tree's base file (tools/<BASE>) with plain logins, or None: no file — the changelog is the whole history."""
+    """tree's base file (tools/<BASE>) with plain logins, or None: no file — the changelog is the whole history.
+    "counted" — {login lowered: how many thanks of the day until the rows already count} (none — that day is not in
+    the rows)."""
     try:
         with open(os.path.join(tree, "tools", BASE), encoding="utf-8") as f:
             got = json.load(f)
     except FileNotFoundError:
         return None
     rows = got.get("rows") if isinstance(got, dict) else None
-    if not (isinstance(rows, list) and isinstance(got.get("until"), str)):
+    if not (isinstance(rows, list) and isinstance(got.get("until"), str)
+            and re.fullmatch(r"\d{4}-\d{2}-\d{2}", got["until"]) and isinstance(got.get("counted", []), list)):
         raise ValueError(f"tools/{BASE}: not {{until, rows}}")
+    shape = "a row is [\"[@login](https://github.com/login)\", pull requests, reports]"
     out = []
     for row in rows:
-        m = isinstance(row, list) and len(row) == 3 and isinstance(row[0], str) and \
-            publish_allow.CREDIT_LINK.fullmatch(row[0])
-        if not (m and all(isinstance(n, int) and n >= 0 for n in row[1:])):
-            raise ValueError(f"tools/{BASE}: a row is [\"[@login](https://github.com/login)\", pull requests, reports] — {row!r}")
-        out.append([m.group(1), row[1], row[2]])
-    return {"until": got["until"], "rows": out}
+        if not (isinstance(row, list) and len(row) == 3 and all(isinstance(n, int) and n >= 0 for n in row[1:])):
+            raise ValueError(f"tools/{BASE}: {shape} — {row!r}")
+        out.append([credit_login(row[0], shape), row[1], row[2]])
+    shape = "a counted entry is [\"[@login](https://github.com/login)\", thanks]"
+    counted = {}
+    for row in got.get("counted", []):
+        if not (isinstance(row, list) and len(row) == 2 and isinstance(row[1], int) and row[1] >= 0):
+            raise ValueError(f"tools/{BASE}: {shape} — {row!r}")
+        key = current(credit_login(row[0], shape)).lower()
+        counted[key] = counted.get(key, 0) + row[1]
+    return {"until": got["until"], "rows": out, "counted": counted}
 
 
 def rows_of(text, author=None, base=None):
     """The list of the contributors: the base's counts plus the tally of text's entries from the base's day on (the
-    earlier ones are the base's already); no base — the tally of the whole text."""
+    earlier ones are the base's already; of that day itself, the thanks the base counted are left out); no base — the
+    tally of the whole text."""
     if not base:
         return tally(text, author)
+    until = base["until"]
+    found = clauses(days(text, since=until))
+    if base.get("counted"):
+        found = left_out(clauses(days(text, since=until, before=next_day(until))), base["counted"]) + \
+            clauses(days(text, since=next_day(until)))
     rows, spelled = {}, {}
-    for login, prs, reports in [tuple(r) for r in base["rows"]] + tally(days(text, since=base["until"]), author):
+    for login, prs, reports in [tuple(r) for r in base["rows"]] + count(found, author):
         login = current(login)
         key = login.lower()
         if author and key == author.lower():
@@ -387,7 +448,10 @@ def main(argv=None):
     w.add_argument("tree")
     b = sub.add_parser("base")
     b.add_argument("tree", help="its CHANGES.md is the whole history; tools/" + BASE + " is written")
-    b.add_argument("--until", required=True, help="the day the shorter changelog starts on (YYYY-MM-DD)")
+    day = b.add_mutually_exclusive_group(required=True)
+    day.add_argument("--until", help="the day the shorter changelog starts on (YYYY-MM-DD)")
+    day.add_argument("--on", help="the day of a move (YYYY-MM-DD): its entries as they are now count in the base, one "
+                                  "added to that day later counts on top")
     c = sub.add_parser("coauthors")
     c.add_argument("tree", help="the snapshot: its README.md, CHANGES.md")
     c.add_argument("--old", help="main's CHANGES.md before this commit (none — the first commit)")
@@ -404,16 +468,23 @@ def main(argv=None):
             print("contributors: README.md and CONTRIBUTORS.md rebuilt from CHANGES.md", file=sys.stderr)
         return 0
     if a.cmd == "base":
-        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", a.until):
-            print("--until: YYYY-MM-DD", file=sys.stderr)
+        until = a.on or a.until
+        try:
+            datetime.date.fromisoformat(until)
+        except ValueError:
+            print(f"--{'on' if a.on else 'until'}: YYYY-MM-DD", file=sys.stderr)
             return 2
         with open(os.path.join(a.tree, "README.md"), encoding="utf-8") as f:
             who = author_of(f.read())
-        base = make_base(read(os.path.join(a.tree, "CHANGES.md")), a.until, who and who[1])
-        rows = ",\n".join("  " + json.dumps(r, ensure_ascii=False) for r in base["rows"])   # a contributor a line
+        base = make_base(read(os.path.join(a.tree, "CHANGES.md")), until, who and who[1], on=bool(a.on))
+
+        def lines(rows):   # a contributor a line
+            return ",\n".join("  " + json.dumps(r, ensure_ascii=False) for r in rows)
+        counted = f' "counted": [\n{lines(base["counted"])}\n ],\n' if "counted" in base else ""
         with open(os.path.join(a.tree, "tools", BASE), "w", encoding="utf-8", newline="\n") as f:
-            f.write(f'{{\n "until": {json.dumps(base["until"])},\n "rows": [\n{rows}\n ]\n}}\n')
-        print(f"contributors: tools/{BASE} — {len(base['rows'])} before {a.until}", file=sys.stderr)
+            f.write(f'{{\n "until": {json.dumps(base["until"])},\n{counted} "rows": [\n{lines(base["rows"])}\n ]\n}}\n')
+        print(f"contributors: tools/{BASE} — {len(base['rows'])} {'through' if a.on else 'before'} {until}",
+              file=sys.stderr)
         return 0
     history = None
     if a.history:

@@ -234,6 +234,41 @@ class Write(unittest.TestCase):
             with self.assertRaises(ValueError):
                 c.write(self.tree)
 
+    def test_a_base_made_on_the_day_of_a_move_counts_that_days_later_entries_on_top(self):
+        # the open changelog carries the move's day without its PR numbers: the base counts that day as it stood (with
+        # them, from the whole history), and a pull request merged later that day is its author's on top, once
+        day = "## 2026-03-05\n- a — thanks: @bob (PR #20)\n- b — thanks: @carol (issue #5)\n- c — thanks: @alice (PR #21)\n"
+        whole = CHANGES.replace("## 2026-03-02", day + "\n## 2026-03-02")
+        base = c.make_base(whole, "2026-03-05", "alice", on=True)
+        self.assertEqual(base["until"], "2026-03-05")
+        self.assertEqual(base["counted"], [["[@bob](https://github.com/bob)", 1], ["[@carol](https://github.com/carol)", 1]])
+        self.assertEqual(base["rows"], [[c.link(x), p, r] for x, p, r in c.tally(whole, "alice")])
+        os.makedirs(os.path.join(self.tree, "tools"))
+        self.put(os.path.join("tools", c.BASE), json.dumps(base))
+        loaded = c.load_base(self.tree)
+        self.assertEqual(loaded["counted"], {"bob": 1, "carol": 1})
+        cut = "## 2026-03-05\n- a — thanks: @bob\n- b, reworded — thanks: @carol\n- c — thanks: @alice\n"   # at the move
+        self.assertEqual(c.rows_of(cut, "alice", loaded), c.tally(whole, "alice"))
+        later = cut + "- d — thanks: @bob (PR #22)\n- e — thanks: @carol\n- f — thanks: @gina, @bob (PR #23)\n"
+        later = "## 2026-03-06\n- g — thanks: @carol (PR #24)\n\n" + later
+        got = dict((x, (p, r)) for x, p, r in c.rows_of(later, "alice", loaded))
+        was = dict((x, (p, r)) for x, p, r in c.tally(whole, "alice"))
+        self.assertEqual(got["bob"], (was["bob"][0] + 2, was["bob"][1]))
+        self.assertEqual(got["carol"], (was["carol"][0] + 1, was["carol"][1] + 1))
+        self.assertEqual(got["gina"], (1, 0))
+        # what the base counts is a profile link with a count, as its rows
+        for bad in ([["bob", 1]], [["[@bob](https://github.com/bob)", -1]], [["[@bob](https://github.com/bob)"]], "x"):
+            self.put(os.path.join("tools", c.BASE), json.dumps(dict(base, counted=bad)))
+            with self.assertRaises(ValueError):
+                c.load_base(self.tree)
+        # the command writes the same base
+        self.put("README.md", f"# Hub\n\n{AUTHOR}\n")
+        self.put("CHANGES.md", whole)
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "contributors.py"), "base", self.tree,
+                            "--on", "2026-03-05"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(self.get(os.path.join("tools", c.BASE))), base)
+
     def test_the_base_of_this_repository_with_its_changelog_is_the_whole_history_count(self):
         # the shipped base plus the entries from its day on give what the whole changelog of this tree counts
         base = c.load_base(ROOT)
@@ -241,6 +276,11 @@ class Write(unittest.TestCase):
             changes = f.read()
         with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
             author = c.author_of(f.read())[1]
+        day = c.clauses(c.days(changes, since=base["until"], before=c.next_day(base["until"])))
+        for login, n in base["counted"].items():
+            # the thanks of the move's day the base counts are all still in the changelog: one dropped from it would
+            # take a later pull request's thanks of that day out of the count instead
+            self.assertGreaterEqual(sum(x.lower() == login for logins, _ in day for x in logins), n, login)
         if c.first_day(changes) >= base["until"]:
             self.skipTest("this changelog starts on the base's day: the earlier history is the base itself")
         if "(PR #" not in c.days(changes, before=base["until"]):
