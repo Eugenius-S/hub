@@ -1430,7 +1430,7 @@ card as before (the session at the card, `#/s/<session>/q123`); one the plugin h
 ```js
 document.addEventListener("click", (e) => {
   const c = hub.capabilities.cardAt && hub.cardAt(e.target);
-  if (!c || c.state !== "open" || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;   // the link works as always
+  if (!c || e.defaultPrevented || c.state !== "open" || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;   // the link works as always
   e.preventDefault();
   openMyCard(c.session, c.id);
 }, true);
