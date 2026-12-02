@@ -59,6 +59,7 @@ attaches to each session's next message only what it has not seen yet; the page 
   open when it is interim (if the executor already sent it the result with `hub send`, the line comes alone), and the
   reminder about a task that went quiet goes to that session too. The owner's tasks, the hub's own tasks and a
   mini-hub's executors work as before; so does a task whose setter is gone. Needs `hub restart` — thanks: @Eugenius-S
+  (PR #31)
 - A request in the executor queue no longer waits out `park_after_hours` behind executors that finished their turns and
   do nothing. When it waits on a ceiling (the raiser's places or `executors.max_live`), the hub parks the longest idle
   executor under that ceiling after 2 min of quiet (counted from the end of its background work too), and the request
@@ -66,7 +67,7 @@ attaches to each session's next message only what it has not seen yet; the page 
   an answer (`hub wait`), unless it waits for this very request and nobody else can give way; it wakes on the answer as
   before. An executor that falls asleep by itself in that pass frees its place, and nobody else is parked for the same
   request. A paused queue parks nobody; `park_after_hours: 0` turns this off too. Needs `hub restart` — thanks:
-  @Eugenius-S
+  @Eugenius-S (PR #31)
 - One agent can keep a longer conversation than the rest before the hub compacts it: a lead that writes briefs and
   accepts work needs more context than the others. Set its own threshold in hub.json, for example
   `"compact_idle": {"min_tokens_for": {"designer": 400000}}` (the key is the session's name: its executors keep the
@@ -74,11 +75,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   session, compaction on wake, the mid-turn window (`compact_idle.mid_turn`, in that agent's own process, Claude Code and
   Codex) and the conversation-size bar under the session all use the agent's own threshold. Needs `hub restart` once;
   after that a change of the setting applies without one, the mid-turn window from the agent's next start — thanks:
-  @Eugenius-S
+  @Eugenius-S (PR #34)
 - Clean: the page left open while a session works no longer keeps the browser busy. The three "working" dots changed
   their brightness smoothly, and the browser redrew them on every frame of the screen for as long as a session worked;
   now the wave goes in six steps, and the browser draws only when a step changes, about five times a second. The dots
   stay in the same places, a close look shows the steps. No restart needed: reload the page — thanks: @tolaysha
+  (PR #43)
 
 ### For sessions
 - A task you set another session is yours to close: on a final result run `hub task done dN`, on an interim one leave
