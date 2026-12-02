@@ -178,6 +178,24 @@ if os.name != "nt":
         _f.write('#!/bin/sh\nexec %s "$@"\n' % shlex.quote(sys.executable))
     os.chmod(os.path.join(_bin, "python3"), 0o755)
     os.environ["PATH"] = _bin + os.pathsep + (os.environ.get("PATH") or "/usr/bin:/bin")
+
+
+# ...and the hub's `claude` wrapper of a session (hosts/nested, marker HUB_NESTED_FLAGS: first in a session's PATH) is not
+# the run's claude: it runs the session's real claude (HUB_REAL_CLAUDE), which a sandboxed run does not see — `hub doctor`
+# of a test then read "claude auth status did not answer" only when the suite ran from a hub session. A test of the
+# wrapper puts it into its own PATH
+def _wrapper(folder):
+    for name in ("claude", "claude.cmd"):
+        try:
+            with open(os.path.join(folder, name), "rb") as f:
+                if b"HUB_NESTED_FLAGS" in f.read(4096):
+                    return True
+        except OSError:
+            pass
+    return False
+
+
+os.environ["PATH"] = os.pathsep.join(p for p in (os.environ.get("PATH") or "").split(os.pathsep) if not (p and _wrapper(p)))
 # Hub sessions get the env from the owner's Claude Code settings (catalog.user_env): login and proxy are there. Tests get an empty directory.
 os.environ["CLAUDE_CONFIG_DIR"] = tempfile.mkdtemp(prefix="hub-core-tests-claude-")
 # ...and do not write into the person's profile: the update self-check runs the suite in everyone's real profile, and a
