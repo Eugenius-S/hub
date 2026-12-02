@@ -415,7 +415,7 @@ class OpenAfterAnswer(Ladder):
     def test_an_answer_to_the_reminder_on_a_session_task_goes_to_the_session_only(self):
         # a task set by a session: the answer goes to the session as before, the hub is not told twice (a week of
         # the journal: one extra REPLIED); no second reminder, the fact if the task falls silent — to the session that
-        # set it, which closes it (owner decision 2026-12-01), not to the hub
+        # set it, which closes it (a week of one hub's journal: 569 of 576 such hub turns ended with "—"), not to the hub
         self.ev("delegation.done", self.did, channel="session", owner=False, sender="hub")
         self.ev("session.requested", "maps", cwd="/m", session_id="sid-m", channel="cli", owner=True)
         self.ev("session.started", "maps", session_id="sid-m")

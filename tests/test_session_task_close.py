@@ -1,4 +1,4 @@
-"""A task between two ordinary sessions is closed by the one that set it (owner decision 2026-12-01).
+"""A task between two ordinary sessions is closed by the one that set it.
 
 Session A sets a task for session B (`hub task new B`, for_session = A, no owner's word): B's result goes to A as
 "reply to task dN" with one line on closing it (final — `hub task done dN`, interim — leave it open), and the hub is not
@@ -55,6 +55,25 @@ class Peers(PeerBase):
         self.assertEqual(self.woke_hub(mark), [])
         self.assertIn(f"{CLOSE} {did}", self.reply_to("a", did)[-1]["text"])
 
+    def test_a_result_sent_by_hub_send_gets_the_line_alone_and_stays_off_the_hub(self):
+        # the executor gave a the full result itself (`hub send a`) in the same turn: a gets the line on closing it as
+        # a core message, the result is not repeated, the hub gets no REPLIED either
+        did = self.task("b", "a", "check the certificate")
+        mark = self.seq
+        self.turn("b", self.st["delegations"][did]["message"], "the certificate is fine until May", own_to="a")
+        self.assertEqual(self.woke_hub(mark), [])
+        self.assertEqual(self.reply_to("a", did), [])
+        (line,) = [m for m in self.to("a") if f"{CLOSE} {did}" in m["text"]]
+        self.assertEqual(line["origin"], forms.ORIGIN_CORE)
+        self.assertNotIn("the certificate is fine until May", line["text"])
+
+    def test_a_dash_sends_nothing(self):
+        did = self.task("b", "a", "check the certificate")
+        mark = self.seq
+        self.turn("b", self.st["delegations"][did]["message"], "—")
+        self.assertEqual(self.woke_hub(mark), [])
+        self.assertFalse([m for m in self.to("a") if int(m["id"][1:].split("x")[0]) > mark])
+
     def test_the_owners_task_through_a_session_still_goes_to_the_hub(self):
         self.assertIsNone(self.ev("message.received", None, to="a", text="find the cause", **OWNER))
         mid = f"m{self.seq}"
@@ -102,6 +121,12 @@ class Silent(PeerBase):
         self.assertEqual(len(facts), 1)
         self.assertEqual(facts[0]["origin"], forms.ORIGIN_CORE)
         self.assertEqual(self.woke_hub(mark), [])
+        # a may not wake an executor it did not raise (the core refuses): the fact offers only what a can do
+        self.assertNotIn("session wake", facts[0]["text"])
+        self.assertIn(f"hub task done {did}", facts[0]["text"])
+        # the reminder b got does not promise that the hub closes the task
+        nudge = self.st["messages"][self.st["delegations"][did]["open_nudge_mid"]]
+        self.assertNotIn("hub will", nudge["text"])
 
 
 class MiniHub(Delegating):

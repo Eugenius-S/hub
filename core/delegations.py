@@ -255,10 +255,15 @@ def move(st, d, event, ev, ctx, first=False):
             # this turn: a separate REPLIED "from the core" would duplicate it (2026-10-14). If the result was
             # suppressed (the session wrote to the hub itself), REPLIED stays: it is a signal on the task. For
             # another recipient REPLIED stays for the hub too. A task between two ordinary sessions: the one that set it
-            # got the result with the line on closing it and closes it itself (closes_itself) — no REPLIED, not even
-            # as an aside: those would pile up in every next input of the hub with nothing for it to do; the result
-            # stays in the task's record.
-            if sent and (up.get("kind") == "hub" or peer):
+            # closes it itself (closes_itself) — no REPLIED, not even as an aside: those would pile up in every next
+            # input of the hub with nothing for it to do; the result stays in the task's record. If the executor gave
+            # it the result itself in this turn (`hub send`, got_result), the line on closing it goes alone.
+            if peer:
+                if not sent and text.strip() != "—":
+                    ctx["new_message"](st, f"m{ev['seq']}x1", d["for_session"], CLOSE_IT.format(id=d["id"]), ev["ts"],
+                                       origin=forms.ORIGIN_CORE, task=d["id"])
+                continue
+            if sent and up.get("kind") == "hub":
                 continue
             # a continuation goes to whoever waits by itself (to sessions as the result above, to the owner into his
             # thread): the hub does not need it (owner 2026-10-16: to "REPLIED (continuation)" the hub answered "—"
@@ -317,10 +322,10 @@ def move(st, d, event, ev, ctx, first=False):
 
 
 def closes_itself(st, d, me):
-    """The task is between two ordinary sessions and the one that set it closes it (owner decision 2026-12-01: over a
-    week the hub woke 576 times on REPLIED from one session to another and ended 569 of those turns with "—"): A set it
-    for itself (for_session, not the hub), with no owner's word (`for`), A is alive, and A is not the mini-hub its
-    executor reports to over the bus (that one has its own rules, _notify_hub)."""
+    """The task is between two ordinary sessions and the one that set it closes it (a week of one hub's journal: the hub
+    woke 576 times on REPLIED from one session to another and ended 569 of those turns with "—"): A set it for itself
+    (for_session, not the hub), with no owner's word (`for`), A is alive, and A is not the mini-hub its executor reports
+    to over the bus (that one has its own rules, _notify_hub)."""
     up = st["sessions"].get(d.get("for_session") or "") or {}
     return bool(up) and up.get("kind") != "hub" and not d.get("for") and up.get("state") not in (None, *minihub.GONE) \
         and minihub.boss(st, me) != up["name"]
@@ -1252,9 +1257,9 @@ def quiet(st, d, queued=None, now=None, kids=None, nudged_at=None):
 
 
 OPEN_NUDGE_TEXT = T("core.delegations.open_nudge",
-                    "Task {id} is open, and you have been free for {mins} min. Done — say so in a result (the hub will "
-                    "close it); waiting for something — set `hub wait \"<what, where to look>\"`, the check will wake you "
-                    "itself; stuck — say what is in the way; nothing to add — \"—\".")
+                    "Task {id} is open, and you have been free for {mins} min. Done — say so in a result; waiting for "
+                    "something — set `hub wait \"<what, where to look>\"`, the check will wake you itself; stuck — say "
+                    "what is in the way; nothing to add — \"—\".")
 OPEN_NUDGE_TRAIL = T("core.delegations.open_nudge_trail", "reminder: open, free for {mins} min without a wait")
 OPEN_FACT_TRAIL = T("core.delegations.open_fact_trail",
                     "interim reply and {mins} min of silence — the hub decides the task")
@@ -1265,6 +1270,13 @@ OPEN_FACT_TEXT = T("core.delegations.open_fact",
                    "— done → close it (hub task done {id}), still relevant → nudge the executor (hub send {name} --about "
                    "{id} '<what is needed>'; asleep — hub session wake {name} --about {id} '<what is needed>'), not "
                    "needed → close it; do not write to the owner, the executor will report")
+# the same fact to the session that set the task and closes it (closes_itself): a nudge only, no wake — the core lets
+# only the owner, the hub or whoever raised it wake an executor that handed in (reducer._wake_who); a message to one
+# that sleeps goes to whoever raised it, and the executor reports to this session, not to the owner
+OPEN_FACT_SETTER = T("core.delegations.open_fact_setter",
+                     "TIMEOUT {id}: task {id} has been silent for {mins} min after an interim reply ({name}, {how}): "
+                     "check — done → close it (hub task done {id}), still relevant → nudge the executor (hub send {name} "
+                     "--about {id} '<what is needed>'), not needed → close it")
 NUDGES_TRAIL = T("core.delegations.nudges_trail", "reminders without an answer ({n}) — the hub decides the task")
 NUDGES_FACT = T("core.delegations.nudges_fact",
                 "TIMEOUT {id}: {name} is free, but there is no result — {mins} min in work, {n} reminders without an "
@@ -1299,11 +1311,12 @@ def poke(st, d, ev, ctx, step, idle, mark):
     # the fact leads the hub to an action: check, then close or nudge; the owner hears from the executor, not the hub
     did = d["id"]
     how = NUDGED if d.get("open_nudged") else NOT_WOKEN   # a sleeping executor gets no reminder
-    text = OPEN_FACT_TEXT.format(id=did, mins=mins, name=name, how=how)
     if closes_itself(st, d, st["sessions"].get(name)):   # the session that set it closes it, not the hub
-        ctx["new_message"](st, f"m{ev['seq']}", d["for_session"], text, ev["ts"], origin=forms.ORIGIN_CORE, task=did)
+        ctx["new_message"](st, f"m{ev['seq']}", d["for_session"],
+                           OPEN_FACT_SETTER.format(id=did, mins=mins, name=name, how=how), ev["ts"],
+                           origin=forms.ORIGIN_CORE, task=did)
         return
-    ctx["notify"](ev, text, task=did)
+    ctx["notify"](ev, OPEN_FACT_TEXT.format(id=did, mins=mins, name=name, how=how), task=did)
 
 
 def nudge_at(st, d, queued=None, now=None, kids=None):

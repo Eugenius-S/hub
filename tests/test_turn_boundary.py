@@ -102,7 +102,10 @@ class Turn(unittest.TestCase):
         self.ev("message.received", None, to="qa", text="Checked task 7: all green, details by steps.", **by("w"))
         self.ev("turn.started", "w", marker=None, prompt_head="x")
         self.end("w", "Sent the result to qa.")
-        self.assertNotIn(f"m{self.seq - 1}x1", self.st["messages"])
+        # qa set the task, so it closes it: it gets only the core's line on closing, not the result a second time
+        got = self.st["messages"].get(f"m{self.seq - 1}x1") or {}
+        self.assertEqual(got.get("from"), {"kind": "core"})
+        self.assertNotIn("Sent the result", got["text"])
 
     def test_a_notice_mid_turn_keeps_whom_the_turn_wrote_to(self):
         self.raised()
