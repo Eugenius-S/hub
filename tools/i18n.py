@@ -375,7 +375,7 @@ def ratchet(root=None):
 _KEY = r"[a-z0-9_]+(?:\.[a-z0-9_]+)+"
 # areas whose two-part keys are certainly catalog strings (for others "a.b" may also be an event type: core.started)
 OWN = ("web.", "files.", "agent_file.")
-NOT_KEYS = {"files.roots", "web.upload_max_mb"}   # settings paths in hub.json, not catalog strings
+NOT_KEYS = {"files.roots", "web.upload_max_mb", "files.open_md_in_app"}   # settings paths in hub.json, not catalog strings
 # a key is a whole string literal of the form "area.thing" (t("…"), tr(lang, "…"), self.tx("…"), data-i18n="…"):
 # the area comes from the English catalog, so "a.b" in another sense (a file name, a field) is not counted as a key
 USES = re.compile(rf"""["'`]({_KEY})["'`]""")

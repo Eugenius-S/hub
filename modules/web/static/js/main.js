@@ -33,6 +33,7 @@ import { mcpBar, renderMcp } from "./mcpwait.js";
 import { kitView } from "./kit.js";
 import { minBar, renderMin } from "./minbar.js";
 import { setupBar, renderSetup } from "./setup.js";
+import { launchFor } from "./launch.js";
 import "./quotesel.js";   // the panel by a selection in the feed: reply, reaction, copy
 import "./msgkeys.js";   // ⌘↑/⌘↓ reply, Esc drops the quote, typing outside the field: ahead of the Esc below
 import registerClean from "../clean/clean.js";   // the Clean theme's page code: acts only under html.th-clean
@@ -1383,6 +1384,16 @@ document.addEventListener("click", (e) => {
   if (!m) return;
   e.preventDefault();
   goCard(decodeURIComponent(m[1]), m[2]);
+});
+// a .md link on this computer with files.open_md_in_app: the file opens in its app (launch.js); the server refused —
+// the link opens "Files" as before
+document.addEventListener("click", async (e) => {
+  const a = e.target.closest?.("a[href]");
+  const body = a && launchFor(e, a.href, { features: S.snap?.features, hostname: location.hostname,
+                                            filesPort: S.snap?.files_port || 8788 });
+  if (!body) return;
+  e.preventDefault();
+  if ((await post("/api/launch", body)).error) window.open(a.href, "_blank", "noopener");
 });
 
 window.addEventListener("hub-theme", () => { if (S.snap) render(); });

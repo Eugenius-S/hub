@@ -5,6 +5,14 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-02
+- A new setting, off by default: "Open .md files in their app" (Settings → Hub → Advanced, or `"files": {"open_md_in_app":
+  true}` in hub.json). With it on, a click on a link to a .md file on the hub page opened on this computer
+  (127.0.0.1, localhost) opens the file in the app your system uses for .md files (an editor, a notes app) instead of
+  "Files". Only .md files, only files "Files" would open anyway, only from this computer: from a phone, over the tailnet,
+  with a modifier key (⌘/Ctrl-click) or when the file cannot be opened, the link opens "Files" as before. The hub never
+  runs the file and uses no shell: the system opens it by its type. Needs `hub restart` — thanks: @Eugenius-S
+
 ## 2026-12-01
 - Clean: a session whose turn the usage limit cut reads "Paused" in the quiet grey of the other states —
   in the chat header instead of the green "idle", in the row tooltip (with why, next to the session's own caption) and on

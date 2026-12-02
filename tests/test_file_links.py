@@ -10,9 +10,12 @@ import subprocess
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
+import platforms
 from modules.files import paths
 from modules.web.server import Web
+from tests import winsafe
 
 
 def touch(*parts):
@@ -127,6 +130,106 @@ class Api(unittest.TestCase):
         self.assertEqual(code, 403)
         code, out = self.post({"items": [{"path": "x.md"}] * 600})
         self.assertEqual((code, len(out["items"])), (200, 500))   # no more than 500 at a time
+
+
+class Launch(unittest.TestCase):
+    """files.open_md_in_app (off by default): a click on a markdown file link on this computer opens the file in the
+    computer's own app for it. Only this computer, only a file "Files" would open for it, only markdown, no shell."""
+
+    def setUp(self):
+        self.state = os.path.realpath(tempfile.mkdtemp(prefix="hubweb-"))
+        self.proj = os.path.join(self.state, "work", "proj")
+        self.plan = touch(self.proj, "docs", "plan.md")
+        self.odd = touch(self.proj, "My notes ! 1", "отчёт по задаче.md")
+        self.script = touch(self.proj, "docs", "run.cmd")
+        subprocess.run(["git", "init", "-q", self.proj], check=True)
+        self.hidden = touch(self.proj, ".git", "notes.md")
+        self.cfg = {"projects": {"proj": {"path": self.proj}}, "files": {"open_md_in_app": True}}
+        self.web = Web(self.state)
+        self.web.config = lambda: self.cfg
+        self.server = self.web.serve(port=0)
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.opened = []
+        for name, value in (("open_file", self.opened.append), ("file_manager", lambda *a, **k: "explorer")):
+            p = mock.patch.object(platforms.current, name, value, create=True)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def tearDown(self):
+        self.web.stop.set()
+        self.server.shutdown()
+        self.server.server_close()
+        shutil.rmtree(self.state, ignore_errors=True)
+
+    def post(self, body, host=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        c.request("POST", "/api/launch", json.dumps(body), {"Host": host or f"127.0.0.1:{self.port}", "X-Hub": "1",
+                                                           "Content-Type": "application/json"})
+        r = c.getresponse()
+        data = r.read()
+        c.close()
+        return r.status
+
+    def test_a_markdown_file_opens_in_its_app(self):
+        self.assertEqual(self.post({"root": "proj", "path": "docs/plan.md"}), 200)   # a link "Files" resolved (#/proj/…)
+        self.assertEqual(self.post({"path": self.odd}), 200)                         # an /open link by the full path
+        self.assertEqual(self.post({"path": "docs/plan.md", "cwd": self.proj}), 200)  # …and by a path from the session folder
+        self.assertEqual(self.opened, [self.plan, self.odd, self.plan])
+
+    def test_off_by_default(self):
+        del self.cfg["files"]
+        self.assertEqual(self.post({"root": "proj", "path": "docs/plan.md"}), 403)
+        self.assertEqual(self.opened, [])
+        self.assertNotIn("files.open_md_in_app", self.web.with_clock({})["features"])
+        self.cfg["files"] = {"open_md_in_app": True}
+        self.assertIn("files.open_md_in_app", self.web.with_clock({})["features"])   # the page intercepts the click
+
+    def test_only_markdown(self):
+        self.assertEqual(self.post({"root": "proj", "path": "docs/run.cmd"}), 403)
+        self.assertEqual(self.post({"path": self.script}), 403)
+        link = os.path.join(self.proj, "docs", "looks.md")   # a .md name that leads to a program: by where it leads
+        if winsafe.try_symlink(self.script, link):
+            self.assertNotEqual(self.post({"root": "proj", "path": "docs/looks.md"}), 200)
+        self.assertEqual(self.opened, [])
+
+    def test_only_what_files_would_open(self):
+        for body in ({"root": "proj", "path": "../../elsewhere.md"}, {"root": "proj", "path": ".git/notes.md"},
+                     {"path": self.hidden}, {"root": "nope", "path": "plan.md"}, {"path": "docs/plan.md"}, {}):
+            self.assertEqual(self.post(body), 404, body)
+        self.assertEqual(self.opened, [])
+
+    def test_only_from_this_computer(self):
+        from modules.files.server import Files
+        files = Files(config=lambda: self.cfg, state_dir=self.state)
+        self.assertEqual(files.launch_file({"root": "proj", "path": "docs/plan.md"}, local=False)[0], 403)
+        self.assertNotEqual(self.post({"root": "proj", "path": "docs/plan.md"}, host="100.1.2.3:8787"), 200)
+        self.assertEqual(self.opened, [])
+
+    def test_no_screen_or_no_app(self):
+        with mock.patch.object(platforms.current, "file_manager", lambda *a, **k: None):
+            self.assertEqual(self.post({"root": "proj", "path": "docs/plan.md"}), 409)   # a hub on a server
+
+        def fails(path):
+            raise OSError(1155, "No application is associated with the specified file")
+        with mock.patch.object(platforms.current, "open_file", fails):
+            self.assertEqual(self.post({"root": "proj", "path": "docs/plan.md"}), 409)
+
+
+
+class OpenFileTest(unittest.TestCase):
+    """Outside Launch: there platforms.current.open_file (on Windows — windows.open_file itself) is mocked."""
+
+    def test_open_file_per_os(self):
+        from platforms import posix, windows
+        with mock.patch("subprocess.Popen") as popen:
+            posix.open_file("/p/a b.md", "darwin")
+            posix.open_file("/p/a b.md", "linux")
+        self.assertEqual([c.args[0] for c in popen.call_args_list], [["open", "/p/a b.md"], ["xdg-open", "/p/a b.md"]])
+        self.assertTrue(all(not c.kwargs.get("shell") for c in popen.call_args_list))
+        with mock.patch("os.startfile", create=True) as start:
+            windows.open_file(r"C:\p\a b.md")
+        start.assert_called_once_with(r"C:\p\a b.md")
 
 
 if __name__ == "__main__":

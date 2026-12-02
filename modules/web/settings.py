@@ -32,6 +32,8 @@ S = [
     # a card's number in a text as its title with a link, and for how many days after the card closed; 0 is off
     # (core/questions.py); on "Look"
     ("question_links_days", "hub", "num", 0, HUB, False, "question_links_days", True, (0, 365)),
+    # a click on a .md link on this computer opens it in the OS app (modules/files/server.py launch_file); off — "Files"
+    ("files.open_md_in_app", "hub", "bool", False, HUB, True, "open_md_in_app", True, None),
     # the mailbox sender check (core/admit.py): auto refuses after a clean window; flag — the way out if a legitimate
     # writer of this hub got refused
     ("admit.mode", "hub", "enum", "auto", HUB, True, "admit_mode", True, list(admit.SETTINGS)),
@@ -168,6 +170,7 @@ def texts(lang):
         "upload_max_mb": (t("web.settings.upload_max_mb"), t("web.settings.upload_max_mb_hint")),
         "restart_wait": (t("web.settings.restart_wait"), t("web.settings.restart_wait_hint")),
         "question_links_days": (t("web.settings.question_links_days"), t("web.settings.question_links_days_hint")),
+        "open_md_in_app": (t("web.settings.open_md_in_app"), t("web.settings.open_md_in_app_hint")),
         "admit_mode": (t("web.settings.admit_mode"), t("web.settings.admit_mode_hint")),
         "model": (t("web.settings.model"), t("web.settings.model_hint")),
         "effort": (t("web.settings.effort"), t("web.settings.effort_hint")),

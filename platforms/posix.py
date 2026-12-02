@@ -908,6 +908,12 @@ def _port(env, key="HUB_WEB_PORT"):
     except ValueError:
         return None
 
+def open_file(path, platform=sys.platform):
+    """Open a file in this computer's own app for its type ("Files": files.open_md_in_app); a list, no shell."""
+    subprocess.Popen(["open" if platform == "darwin" else "xdg-open", path], stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def reveal_command(path, platform=sys.platform):
     """Show a file in its folder: Finder with the file selected (macOS), otherwise the folder in a file manager."""
     return ["open", "-R", path] if platform == "darwin" else ["xdg-open", os.path.dirname(path)]

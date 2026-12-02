@@ -1002,6 +1002,12 @@ def reveal_command(path, platform=sys.platform):
     return f'explorer /select,"{os.path.normpath(path)}"'
 
 
+def open_file(path, platform=sys.platform):
+    """Open a file in its app by the Windows association ("Files": files.open_md_in_app); no shell, no command line.
+    No app for the type: OSError (WinError 1155)."""
+    os.startfile(path)
+
+
 def file_manager(env=None, platform=sys.platform, which=shutil.which, run=subprocess.run):
     """What the hub machine shows a folder in (the id the page turns into the button's name): always Explorer. The
     arguments are the same as on POSIX (the adapters keep one interface); nothing is asked here."""

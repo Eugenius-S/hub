@@ -87,6 +87,7 @@ WORKTREES_TTL = 30
 PENDING_MAX = 2000   # events a thread poll may leave unfolded (track()); past it the state is folded
 STATE_TTL = 3   # s: a request that only looks takes the state read this long ago (Files.state(stale_ok=True))
 MAC = "Mac"  # the "whole disk" root, only for requests from the Mac itself
+LAUNCH_TYPES = (".md", ".markdown")   # what files.open_md_in_app opens in the computer's own app: text, nothing that runs
 # root name in "Files" addresses (#/<PROOF>/...) and in links of earlier feeds, the word of the Russian texts (language
 # data, core/langdata.py); hub shot and hub video write here, not into the session's repo: the picture from the feed is
 # visible away from the Mac too
@@ -500,6 +501,7 @@ class Files:
         self._lock = threading.RLock()  # the journal and thread files: one at a time
         self.reveal = lambda path: subprocess.Popen(platforms.current.reveal_command(path), stdin=subprocess.DEVNULL,
                                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.launch = lambda path: platforms.current.open_file(path)
 
     @property
     def desktop(self):
@@ -719,6 +721,38 @@ class Files:
         if not real or not os.path.exists(real):
             return 404, {"error": say(lang or self.lang, "files.no_file")}
         self.reveal(real)
+        return 200, {"ok": True}
+
+    def launch_file(self, body, local=False, lang=None):
+        """Open a markdown file in this computer's own app for it (hub.json files.open_md_in_app, off by default; the hub
+        page's POST /api/launch). Only on this computer, only a file "Files" would open for it (as /open: {root, path}
+        of a resolved link, or {path, cwd, session}), only markdown by where the name leads: nothing that runs."""
+        lang = lang or self.lang
+        if (self.config().get("files") or {}).get("open_md_in_app") is not True:
+            return 403, {"error": say(lang, "files.launch_off")}
+        if not local:   # from a phone the app would open on the hub's screen, not for whoever pressed
+            return 403, {"error": say(lang, "files.launch_local_only")}
+        if not self.desktop:   # a hub on a server: no screen to open an app on
+            return 409, {"error": say(lang, "files.launch_no_desktop")}
+        root, path = body.get("root"), body.get("path")
+        real = None
+        if isinstance(root, str) and root:
+            real = self.resolve(root, path if isinstance(path, str) else "", True)
+        elif isinstance(path, str) and path:
+            cwd, session = body.get("cwd"), body.get("session")
+            found = paths.find(path, self.session_cwd(session if isinstance(session, str) else "",
+                                                      cwd if isinstance(cwd, str) and cwd else None),
+                               extra=[os.path.dirname(catalog.config_path(self.state_dir))])
+            hit = self.locate(found, True) if found else None
+            real = self.resolve(*hit, True) if hit else None
+        if not real or not os.path.isfile(real):
+            return 404, {"error": say(lang, "files.no_file")}
+        if os.path.splitext(real)[1].lower() not in LAUNCH_TYPES:
+            return 403, {"error": say(lang, "files.launch_not_md")}
+        try:
+            self.launch(real)
+        except OSError as e:
+            return 409, {"error": say(lang, "files.launch_failed", error=e.strerror or type(e).__name__)}
         return 200, {"ok": True}
 
     def write(self, body, local=False, lang=None):

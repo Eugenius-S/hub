@@ -1915,6 +1915,8 @@ class Web:
                 # optional for clients outside the page: notifications are sent only when a key is set (modules/web/push.py)
                 "features": (["push", "push.alerts"] if self.push.settings() else []) + (["reactions"] if reactions_on(cfg) else [])
                 + (["modules"] if mods else []) + ["upload.raw"]
+                # a click on a markdown file link opens it in this computer's app (POST /api/launch); off by default
+                + (["files.open_md_in_app"] if (cfg.get("files") or {}).get("open_md_in_app") is True else [])
                 # a Claude account pool (the built-in one or a login module's): "Accounts", the account in the usage
                 # block, choosing an account; the open flavor without a login module has none, its clients show none
                 + (["accounts", "accounts.use"] if self.pooled(cfg) else []) + ["send.tasks", "feed.post_by_id", "bus", "about.addresses", "about.lite", "send.app", "setup", "feed.on_behalf", "session.resume", "stream.delta2", "stream.feed", "page.password", "file.thumb", "file.poster"]
@@ -3727,6 +3729,12 @@ class Web:
                     items = body.get("items") if isinstance(body.get("items"), list) else []
                     local = access.local(self.headers.get("Host"), self.client_address[0], headers=self.headers)
                     return self.send(200, json.dumps({"items": web.resolve_paths(items, local)}, ensure_ascii=False))
+                if self.path == "/api/launch":   # a markdown file link opens in this computer's app (files.open_md_in_app)
+                    from modules.files.server import Files
+                    local = access.local(self.headers.get("Host"), self.client_address[0], headers=self.headers)
+                    cfg = web.config()
+                    code, out = Files(config=lambda: cfg, state_dir=web.state_dir).launch_file(body, local, web.lang_now())
+                    return self.send(code, json.dumps(out, ensure_ascii=False))
                 if self.path == "/api/signout":   # "Sign out": this browser's sign-in cookie is gone
                     from modules.web import signin
                     return signin.signout(web, self)
