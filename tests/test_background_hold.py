@@ -167,6 +167,29 @@ class Held(Delegating):
         self.assertEqual((sub["state"], sub["replied_seq"]), ("replied", res))
         self.assertEqual(len(self.to("notes", since)), 1)
 
+    def test_a_question_asked_in_a_turn_on_the_setters_letter_continues_the_task(self):
+        # the setter writes about the task; in that turn the wait ends and the executor asks a neighbour for a review
+        # (`hub send`): the turn on the neighbour's answer continues the task, its result reaches the setter
+        self.executor_waits()
+        self.ev("message.received", None, to="notes-ci", text="any news on the photos?", **by("notes"))
+        (m,) = [x for x in self.to("notes-ci") if x["text"] == "any news on the photos?"]
+        self.ev("turn.started", "notes-ci", marker=m["id"])
+        self.ev("session.background", "notes-ci", tasks=[])
+        self.ev("turn.started", "notes-ci", marker=None, notice={"ended": ["bw1"]})
+        self.ev("message.received", None, to="api-x", text="review the upscaled photos in /x/out?", **by("notes-ci"))
+        self.ev("turn.result", "notes-ci", text="photos in; asked api-x for a review")
+        self.ev("turn.stopped", "notes-ci")
+        self.ev("message.received", None, to="notes-ci", text="reviewed: two need a crop", **by("api-x"))
+        (a,) = [x for x in self.to("notes-ci") if x["text"] == "reviewed: two need a crop"]
+        since = self.seq
+        self.ev("turn.started", "notes-ci", marker=a["id"])
+        self.ev("turn.result", "notes-ci", text="cropped the two: all five ready in /x/out")
+        res = self.seq
+        self.ev("turn.stopped", "notes-ci")
+        sub = self.st["delegations"][self.sub["id"]]
+        self.assertEqual((sub["replied_seq"], sub["reply"]), (res, "cropped the two: all five ready in /x/out"))
+        self.assertEqual(len(self.to("notes", since)), 1)
+
     def test_the_hold_running_out_in_a_turn_on_a_letter_is_not_lost(self):
         # the wait ends mid-turn on a neighbour's letter and BG_HOLD runs out during that turn, which then ends with no
         # text: the held line still goes out as the reply (the letter's turn is not the task's, its result may be none)

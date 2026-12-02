@@ -642,11 +642,12 @@ def _also_woke(sess, woke, fresh):
 
 
 def job_task(st, sess):
-    """The task a background job the running turn starts is for (the reducer marks the job with it): the turn's own
-    task, or, in a turn on a letter from the setter of a task whose background ended in it (bg_also), that task: its
-    setter writes about it ("main moved, rebase"), and the job the turn then starts is the task's next wait (the week's
-    journal: a full run started again, its result reached nobody). A job started in a turn on anyone else's letter is
-    that letter's work (a build the neighbour asked for)."""
+    """The task the running turn's own steps are for: a background job it starts (the reducer marks the job with it)
+    and a question it asks a neighbour (`hub send`, _asked_neighbour). The turn's own task, or, in a turn on a letter
+    from the setter of a task whose background ended in it (bg_also), that task: its setter writes about it ("main
+    moved, rebase"), and what the turn then starts or asks is the task's next step (the week's journal: a full run
+    started again, a review asked of a neighbour; their results reached nobody). In a turn on anyone else's letter they
+    are that letter's work (a build the neighbour asked for)."""
     if sess.get("delegation"):
         return sess["delegation"]
     wrote = {w["to"] for w in sess.get("answer_to") or []}

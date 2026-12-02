@@ -5120,10 +5120,11 @@ def _received(st, ev, data, actions=None, queued=None):
         chars = me.setdefault("sent_chars", {})
         for x in {data.get("to"), name} - {None}:
             chars[x] = max(chars.get(x, 0), len((data.get("text") or "").strip()))
-        if me.get("role") == "executor" and me.get("delegation") and name and name != me.get("name") and not fyi \
-                and delegations.asks(st, me, name):
-            # it asked a neighbour mid-task: the turn on its answer continues that task (delegations.on_turn)
-            me.setdefault("questions", {})[name] = {"task": me["delegation"], "ts": ev["ts"]}
+        did = delegations.job_task(st, me) if me.get("role") == "executor" else None
+        if did and name and name != me.get("name") and not fyi and delegations.asks(st, me, name):
+            # it asked a neighbour mid-task (or in a turn on its setter's letter that took the end of the task's
+            # background: job_task): the turn on its answer continues that task (delegations.on_turn)
+            me.setdefault("questions", {})[name] = {"task": did, "ts": ev["ts"]}
     if msg.get("from_owner"):
         st["owner"]["greeted"] = True
     if name is None:
