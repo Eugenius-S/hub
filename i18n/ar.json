@@ -2371,6 +2371,7 @@
  "core.delegations.how_send": "للمتابعة — hub send {name} \"…\"",
  "core.delegations.how_wake": "نامت (توقفت أو سلّمت): أيقظها — hub session wake {name} {wakers}",
  "core.delegations.interim": "نتيجة مؤقتة (المنفّذون يعملون): ",
+ "core.delegations.interim_bg": "نتيجة مؤقتة (العمل في الخلفية مستمر): ",
  "core.delegations.not_woken": "نائمة، لم توقظها النواة",
  "core.delegations.nudge": "المهمة {id} من {who} تنتظر ردًا منذ {mins} دقيقة، وأنت متاح. أجب بنتيجة أو بسطر تقدم: ما الذي أُنجز وما التالي؛ وإن تعثرت فاذكر العائق.",
  "core.delegations.nudge_last": "المهمة {id} من {who} تنتظر ردًا منذ {mins} دقيقة، وأنت متاح. أجب بنتيجة أو بسطر تقدم: ما الذي أُنجز وما التالي؛ وإن تعثرت فاذكر العائق. هذا آخر تذكير: بعده يقرر المركز مصير المهمة.",

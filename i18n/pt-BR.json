@@ -2291,6 +2291,7 @@
  "core.delegations.how_send": "continuar — hub send {name} \"…\"",
  "core.delegations.how_wake": "ela adormeceu (parou ou entregou): desperte-a — hub session wake {name} {wakers}",
  "core.delegations.interim": "resultado parcial (executores trabalhando): ",
+ "core.delegations.interim_bg": "resultado parcial (o segundo plano ainda está rodando): ",
  "core.delegations.not_woken": "adormecida, o núcleo não a despertou",
  "core.delegations.nudge": "A tarefa {id} de {who} aguarda resposta há {mins} min, e você está livre. Responda com um resultado ou uma linha de progresso: o que foi feito e o que vem depois; se travou, diga o que está impedindo.",
  "core.delegations.nudge_last": "A tarefa {id} de {who} aguarda resposta há {mins} min, e você está livre. Responda com um resultado ou uma linha de progresso: o que foi feito e o que vem depois; se travou, diga o que está impedindo. Este é o último lembrete: depois dele o hub decide a tarefa.",

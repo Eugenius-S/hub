@@ -2291,6 +2291,7 @@
  "core.delegations.how_send": "fortsetzen – hub send {name} \"…\"",
  "core.delegations.how_wake": "die Sitzung ist eingeschlafen (gestoppt oder hat abgegeben): weck sie – hub session wake {name} {wakers}",
  "core.delegations.interim": "Zwischenergebnis (Executors arbeiten): ",
+ "core.delegations.interim_bg": "Zwischenergebnis (der Hintergrund läuft noch): ",
  "core.delegations.not_woken": "schlafend, der Kern hat nicht geweckt",
  "core.delegations.nudge": "Aufgabe {id} von {who} wartet seit {mins} Min. auf eine Antwort, und du bist frei. Antworte mit einem Ergebnis oder einer Fortschrittszeile: was erledigt ist und was als Nächstes; festgefahren – sag, was im Weg steht.",
  "core.delegations.nudge_last": "Aufgabe {id} von {who} wartet seit {mins} Min. auf eine Antwort, und du bist frei. Antworte mit einem Ergebnis oder einer Fortschrittszeile: was erledigt ist und was als Nächstes; festgefahren – sag, was im Weg steht. Dies ist die letzte Erinnerung: Danach entscheidet der Hub über die Aufgabe.",

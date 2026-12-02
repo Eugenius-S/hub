@@ -2291,6 +2291,7 @@
  "core.delegations.how_send": "devam et — hub send {name} \"…\"",
  "core.delegations.how_wake": "uykuya geçti (durduruldu veya devretti): uyandır — hub session wake {name} {wakers}",
  "core.delegations.interim": "ara sonuç (yürütücüler çalışıyor): ",
+ "core.delegations.interim_bg": "ara sonuç (arka plan işi hâlâ sürüyor): ",
  "core.delegations.not_woken": "uykuda, çekirdek uyandırmadı",
  "core.delegations.nudge": "{who} kaynaklı {id} görevi {mins} dk'dır yanıt bekliyor ve sen boştasın. Bir sonuç veya ilerleme satırıyla yanıtla: ne yapıldı, sırada ne var; takıldıysan önündeki engeli söyle.",
  "core.delegations.nudge_last": "{who} kaynaklı {id} görevi {mins} dk'dır yanıt bekliyor ve sen boştasın. Bir sonuç veya ilerleme satırıyla yanıtla: ne yapıldı, sırada ne var; takıldıysan önündeki engeli söyle. Bu son hatırlatma: bundan sonra görev hakkında hub karar verir.",

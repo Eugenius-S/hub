@@ -2271,6 +2271,7 @@
  "core.delegations.how_send": "続ける — hub send {name} \"…\"",
  "core.delegations.how_wake": "スリープしました（停止または引き渡し済み）: 起こす — hub session wake {name} {wakers}",
  "core.delegations.interim": "中間結果（実行役が作業中）: ",
+ "core.delegations.interim_bg": "中間結果（バックグラウンドがまだ実行中）: ",
  "core.delegations.not_woken": "スリープ中、コアは起こしていません",
  "core.delegations.nudge": "{who} からのタスク {id} が {mins} 分間返答を待っており、あなたは手が空いています。結果か進捗を返してください: 完了したことと次にやること。行き詰まったら何が障害か伝えてください。",
  "core.delegations.nudge_last": "{who} からのタスク {id} が {mins} 分間返答を待っており、あなたは手が空いています。結果か進捗を返してください: 完了したことと次にやること。行き詰まったら何が障害か伝えてください。これが最後のリマインダーです。この後はハブがタスクを判断します。",

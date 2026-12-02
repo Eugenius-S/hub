@@ -2227,6 +2227,7 @@
  "core.delegations.how_send": "continue — hub send {name} \"…\"",
  "core.delegations.how_wake": "it fell asleep (stopped, or handed over): wake it — hub session wake {name} {wakers}",
  "core.delegations.interim": "interim result (executors are working): ",
+ "core.delegations.interim_bg": "interim result (its background is still running): ",
  "core.delegations.not_woken": "asleep, the core did not wake it",
  "core.delegations.nudge": "Task {id} from {who} has waited {mins} min for an answer, and you are free. Answer with a result or a progress line: what is done and what next; stuck — say what is in the way.",
  "core.delegations.nudge_last": "Task {id} from {who} has waited {mins} min for an answer, and you are free. Answer with a result or a progress line: what is done and what next; stuck — say what is in the way. This is the last reminder: after it the hub decides the task.",

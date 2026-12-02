@@ -284,7 +284,15 @@ class Core(unittest.TestCase):
         self.ev("session.background", "frontend-ci", tasks=[], ts=end)
         self.assertEqual(executors.retiring(self.st, end), [])                       # it has just ended — give time to read
         self.assertEqual(executors.retiring(self.st, end + executors.RETIRE_AFTER - 1), [])
-        self.assertEqual(executors.retiring(self.st, end + executors.RETIRE_AFTER), [("sleep", "frontend-ci")])
+        # "started, I will write the result" with the run in the background is interim (delegations.BG_HOLD): the task
+        # waits for the turn Claude Code starts when the run ends, so the executor is not put to sleep without it
+        self.assertEqual(executors.retiring(self.st, end + executors.RETIRE_AFTER), [])
+        self.ev("turn.started", "frontend-ci", marker=None, notice={"ended": ["b1"]}, ts=end + 1)
+        self.ev("turn.result", "frontend-ci", text="Full run green: 812 passed", ts=end + 60)
+        self.ev("turn.stopped", "frontend-ci", ts=end + 60)
+        self.assertEqual(self.st["delegations"][d["id"]]["reply"], "Full run green: 812 passed")
+        self.assertEqual(executors.retiring(self.st, end + 60 + executors.RETIRE_AFTER - 1), [])
+        self.assertEqual(executors.retiring(self.st, end + 60 + executors.RETIRE_AFTER), [("sleep", "frontend-ci")])
 
     def test_an_executor_waiting_for_the_owner_is_not_put_to_sleep(self):
         # an executor answered the owner's comments on a spec and said `hub waiting`, and the core put it to sleep twice,
