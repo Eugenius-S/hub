@@ -641,6 +641,19 @@ def _also_woke(sess, woke, fresh):
             sess["bg_also"].append(did)
 
 
+def job_task(st, sess):
+    """The task a background job the running turn starts is for (the reducer marks the job with it): the turn's own
+    task, or, in a turn on a letter from the setter of a task whose background ended in it (bg_also), that task: its
+    setter writes about it ("main moved, rebase"), and the job the turn then starts is the task's next wait (the week's
+    journal: a full run started again, its result reached nobody). A job started in a turn on anyone else's letter is
+    that letter's work (a build the neighbour asked for)."""
+    if sess.get("delegation"):
+        return sess["delegation"]
+    wrote = {w["to"] for w in sess.get("answer_to") or []}
+    return next((did for did in sess.get("bg_also") or []
+                 if (st["delegations"].get(did) or {}).get("for_session") in wrote), None)
+
+
 def _woke(st, sess, ended, held=True):
     """The tasks a turn on the end of background work is on (on_turn). A task whose result waits for its background
     (_bg_hold): the turn on the end of a wait it held for (ended: notice.ended of this turn), and, in a label-less turn

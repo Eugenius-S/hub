@@ -119,6 +119,24 @@ class Followup(unittest.TestCase):
         self.assertEqual([(m.get("relay"), self.said(m)) for m in got], [(True, result)])
         self.assertIn(mid, got[0]["origin"])
 
+    def test_background_started_after_a_task_notification_in_its_setters_letter_turn_is_the_tasks(self):
+        # the setter wrote about the task ("main moved, rebase"); in that turn the task's agent ended and the session
+        # started the task's next wait: that wait's end is the task's turn (the week's journal: the final result of a
+        # full run started this way reached nobody)
+        d2 = self.task_waits_for_its_agent()
+        self.ev("message.received", None, to="fe", text="main moved, rebase and run it again", channel="session",
+                owner=False, sender="seo")
+        self.ev("turn.started", "fe", marker=f"m{self.seq}")
+        self.ev("turn.started", "fe", marker=None, prompt_head="<task-notification>\n<task-id>a1</task-id>\n")
+        self.ev("session.background", "fe", id="a2", kind="bash", title="the full run again")
+        self.ev("turn.result", "fe", text="rebased; the full run goes again")
+        self.ev("turn.stopped", "fe")
+        self.assertEqual(self.st["delegations"][d2]["state"], "working")   # interim: it waits for a2
+        base = len(self.to_seo())
+        self.woke("a2", "the full run is green: T-2 is ready")
+        self.assertEqual([(m["task"], self.said(m)) for m in self.to_seo()[base:]],
+                         [(d2, "the full run is green: T-2 is ready")])
+
     def test_background_started_after_a_task_notification_mid_turn_is_the_letters(self):
         # the turn on a letter took the task's agent result and then started a job: the turn is the letter's, so is the
         # job (it may well be for the letter: a build the neighbour asked for); its wake goes to no task, as before.

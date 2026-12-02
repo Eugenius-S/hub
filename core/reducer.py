@@ -1641,7 +1641,7 @@ def _apply(st, ev, actions):
                                 if k in ("output", "out", "out_at", "model", "task")}
             sess["background"] = {t["id"]: {"id": t["id"], "kind": t.get("kind"), "title": t.get("title") or "",
                                             "since": (old.get(t["id"]) or {}).get("since", ev["ts"]),
-                                            **({} if t["id"] in old else _bg_task(sess)), **keep(t["id"]),
+                                            **({} if t["id"] in old else _bg_task(st, sess)), **keep(t["id"]),
                                             **_bg_model(t)}
                                   for t in data["tasks"] if t.get("id")}
             # not a set: the order decides which of the departed _bg_gone remembers, and it must not depend on PYTHONHASHSEED
@@ -1659,7 +1659,7 @@ def _apply(st, ev, actions):
             return
         sess.setdefault("background", {})[data["id"]] = {"id": data["id"], "kind": data.get("kind"),
                                                          "title": data.get("title") or "", "since": ev["ts"],
-                                                         **_bg_model(data), **_bg_task(sess),
+                                                         **_bg_model(data), **_bg_task(st, sess),
                                                          **({"output": str(data["output"])[:400]} if data.get("output") else {})}
         return
     if kind == "session.background_output":
@@ -8195,11 +8195,10 @@ def _ended_ids(data):
     return re.findall(r"<task-id>(\w+)</task-id>", head) if head.lstrip().startswith("<task-notification>") else []
 
 
-def _bg_task(sess):
-    """The task of the turn that started a background job (sess["delegation"] while it runs): the job is that task's
-    wait (delegations._bg_own). Not a task whose job ended in a turn on a neighbour's letter (bg_also): a job that turn
-    starts is the letter's work."""
-    did = sess.get("delegation") if sess.get("state") in ("busy", "dialog") else None
+def _bg_task(st, sess):
+    """The task of the turn that started a background job (delegations.job_task while it runs): the job is that task's
+    wait (delegations._bg_own)."""
+    did = delegations.job_task(st, sess) if sess.get("state") in ("busy", "dialog") else None
     return {"task": did} if did else {}
 
 
