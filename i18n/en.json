@@ -6860,6 +6860,7 @@
  "web.srv.no_part": "No such part: {bad}. There are: {parts}",
  "web.srv.no_plugin": "There is no such plugin",
  "web.srv.no_session": "There is no session {name}",
+ "web.srv.no_session_agent": "There is no agent {name}",
  "web.srv.no_switch": "This module has no switch",
  "web.srv.no_training": "{name} does not train executors",
  "web.srv.not_agent": "This is not an agent: there is no one to fire",

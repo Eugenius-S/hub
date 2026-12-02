@@ -6837,6 +6837,7 @@
  "web.srv.no_part": "그런 구성 요소가 없습니다: {bad}. 사용 가능: {parts}",
  "web.srv.no_plugin": "해당 플러그인이 없어요",
  "web.srv.no_session": "{name} 세션이 없어요",
+ "web.srv.no_session_agent": "{name} 에이전트가 없어요",
  "web.srv.no_speech": "녹음에 음성이 없습니다.",
  "web.srv.no_switch": "이 모듈에는 스위치가 없어요",
  "web.srv.no_training": "{name}은(는) 실행자를 교육하지 않습니다",

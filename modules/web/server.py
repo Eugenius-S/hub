@@ -3416,6 +3416,23 @@ class Web:
                         return self.send(404, self.err(self.t("web.srv.no_session", name=name[:80])))
                     got = uses.report(web.uses, st, name, days, time.time())
                     return self.send(200, json.dumps(got, ensure_ascii=False))
+                if urlparse(self.path).path == "/api/profile":
+                    # an agent's own CLAUDE.md item by item, read only (core/profcap.listing): for a page plugin that
+                    # shows the profile; the file is found as the core finds it for the cap (state -> agents/<profile>)
+                    from core import profcap, reducer
+                    name = (parse_qs(urlparse(self.path).query).get("agent") or [""])[0]
+                    with self.reading():
+                        sess = web.tail.reader.state["sessions"].get(name)
+                        prof = None if not sess or sess.get("state") == "removed" else reducer.profile_of(sess)
+                    prof = str(prof or "")
+                    if not prof or prof in (".", "..") or os.path.basename(prof) != prof:
+                        # "agent" in the refusal: a hub without this API answers an unknown GET with a bare {"error"}
+                        return self.send(404, json.dumps({"error": self.t("web.srv.no_session_agent", name=name[:80]),
+                                                          "agent": name}, ensure_ascii=False))
+                    size, its = profcap.listing(os.path.join(web.state_dir, "agents", prof))
+                    cap = profcap.cap_kb(web.config(), name)
+                    return self.send(200, json.dumps({"agent": name, "kb": round(size / 1024, 1), "cap": cap or None,
+                                                      "items": its}, ensure_ascii=False))
                 if self.path == "/api/usage":  # "Usage": session spending and limits from the journal
                     from core import usage
                     with self.reading():

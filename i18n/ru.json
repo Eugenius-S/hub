@@ -7072,6 +7072,7 @@
  "web.srv.no_part": "Нет такой части: {bad}. Есть: {parts}",
  "web.srv.no_plugin": "нет такого плагина",
  "web.srv.no_session": "Сессии {name} нет",
+ "web.srv.no_session_agent": "Агента {name} нет",
  "web.srv.no_switch": "у этого модуля нет переключателя",
  "web.srv.no_training": "{name} не обучает исполнителей",
  "web.srv.not_agent": "Это не агент: увольнять некого",

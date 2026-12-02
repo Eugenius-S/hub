@@ -6961,6 +6961,7 @@
  "web.srv.no_part": "Parte inexistente: {bad}. Existentes: {parts}",
  "web.srv.no_plugin": "Não existe esse plugin",
  "web.srv.no_session": "Não há a sessão {name}",
+ "web.srv.no_session_agent": "Não há o agente {name}",
  "web.srv.no_speech": "Não há fala na gravação.",
  "web.srv.no_switch": "Este módulo não tem interruptor",
  "web.srv.no_training": "{name} não treina executores",

@@ -6943,6 +6943,7 @@
  "web.srv.no_part": "Böyle bir bölüm yok: {bad}. Mevcut olanlar: {parts}",
  "web.srv.no_plugin": "Böyle bir eklenti yok",
  "web.srv.no_session": "{name} adlı oturum yok",
+ "web.srv.no_session_agent": "{name} adlı ajan yok",
  "web.srv.no_speech": "Kayıtta konuşma yok.",
  "web.srv.no_switch": "Bu modülde anahtar yok",
  "web.srv.no_training": "{name} yürütücüleri eğitmez",

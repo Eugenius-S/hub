@@ -6,6 +6,10 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-02
+- For plugin authors: `GET /api/profile?agent=<name>` gives an agent's own CLAUDE.md item by item, read only: each item
+  as written, the heading it sits under, whether it is pinned (📌), and when the core first saw it, plus the file's size
+  and its cap. A page plugin that shows an agent's profile reads it here instead of having a script post profiles into
+  the journal, where every session could read them. Nothing is written. Needs `hub restart` — thanks: @Eugenius-S
 - An executor's working copy is now locked in git (`git worktree lock`, reason "hub session <name>"): a plain
   `git worktree remove`, `git worktree prune` or a project's own tidying of merged worktrees no longer takes a handed-in
   executor's copy from under its sleeping session; the hub's own cleanup of a deleted session takes its lock off first,

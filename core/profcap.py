@@ -91,6 +91,35 @@ def items(text):
     return out
 
 
+def listing(folder):
+    """The agent's file for reading (GET /api/profile, a page plugin that shows the profile): (bytes, [{h, sec, pin,
+    src, ts}]) — the items under a "##" (or deeper) heading as items() splits them: h the sha1 of src, sec the heading
+    without "#" and the pin, pin as items() says, src the item's text with its lines as written, ts when the core first
+    saw it (CLAUDE.ages.json) or None. The head above the first such heading and comment lines (<!-- … -->, block
+    markers) are left out. No file — (0, []). Reads only: no file of the folder is written."""
+    try:
+        with open(os.path.join(folder, AGENT), "rb") as f:
+            raw = f.read()
+    except OSError:
+        return 0, []
+    text = raw.decode("utf-8", errors="replace")
+    first = (_load_ages(folder) or {}).get("first") or {}
+    out, sec = [], None
+    for it in items(text):
+        if it["heading"]:
+            head = it["text"].split("\n")[0]
+            sec = head.strip().lstrip("#").replace(PIN, "").strip() if _level(head) >= 2 else None
+            continue
+        src = it["text"].replace("\r\n", "\n").strip()
+        if sec is None or not src or src.startswith("<!--"):
+            continue
+        ts = first.get(item_id(it["section"], it["text"]))   # the key check() writes: the item's text as read
+        ok = isinstance(ts, (int, float)) and not isinstance(ts, bool) and math.isfinite(ts)
+        out.append({"h": hashlib.sha1(src.encode("utf-8")).hexdigest(), "sec": sec, "pin": bool(it["pinned"]),
+                    "src": src, "ts": int(ts) if ok else None})
+    return len(raw), out
+
+
 def _unclosed(block):
     """A code block whose fence is never closed: it runs to the end of the file, headings and pins included — never moved
     out whole (release review 2026-11-09)."""

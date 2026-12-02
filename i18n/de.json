@@ -6943,6 +6943,7 @@
  "web.srv.no_part": "Kein solcher Teil: {bad}. Vorhanden: {parts}",
  "web.srv.no_plugin": "Es gibt kein solches Plugin",
  "web.srv.no_session": "Es gibt keine Sitzung {name}",
+ "web.srv.no_session_agent": "Es gibt keinen Agenten {name}",
  "web.srv.no_speech": "Keine Sprache in der Aufnahme.",
  "web.srv.no_switch": "Dieses Modul hat keinen Schalter",
  "web.srv.no_training": "{name} trainiert keine Executors",

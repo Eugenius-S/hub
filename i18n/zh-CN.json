@@ -6837,6 +6837,7 @@
  "web.srv.no_part": "没有这个部分：{bad}。可用的有：{parts}",
  "web.srv.no_plugin": "没有此插件",
  "web.srv.no_session": "没有会话 {name}",
+ "web.srv.no_session_agent": "没有智能体 {name}",
  "web.srv.no_speech": "录音中没有语音。",
  "web.srv.no_switch": "此模块没有开关",
  "web.srv.no_training": "{name} 不训练执行者",
