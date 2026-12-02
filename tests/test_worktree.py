@@ -649,6 +649,7 @@ class Prepare(unittest.TestCase):
         def slow_status(cwd, *a, **kw):
             if a[:1] == ("status",):
                 seen.append(kw.get("timeout", 30))
+                self.assertTrue(kw.get("group"))   # a timeout must stop git's children, not only git
                 if len(seen) == 1:
                     raise subprocess.TimeoutExpired(["git", *a], seen[-1])
             return real(cwd, *a, **kw)

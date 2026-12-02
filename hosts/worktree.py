@@ -1104,7 +1104,9 @@ def remove(info, owner=None, foreign=None):
     if code != 0 or os.path.realpath(top) != os.path.realpath(path):   # otherwise status would answer for the parent repo
         return False, NOT_A_COPY
     try:   # a cold status of a fresh copy takes seconds, under load more than 30: the copy's time, and a timeout is
-        code, dirty, _ = _git(path, "status", "--porcelain", "-z", raw=True, timeout=COPY_TIMEOUT)
+        # group: a timeout stops git's children too (a filter, a hook), else one could still write into the copy while
+        # the next try removes it
+        code, dirty, _ = _git(path, "status", "--porcelain", "-z", raw=True, timeout=COPY_TIMEOUT, group=True)
     except subprocess.TimeoutExpired:   # nothing touched yet: the caller asks again later, not "did not work" for good
         return None, STATUS_SLOW.format(path=path, minutes=COPY_TIMEOUT // 60)
     if code != 0:
