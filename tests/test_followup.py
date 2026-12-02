@@ -176,6 +176,80 @@ class Followup(unittest.TestCase):
         self.woke("b3", "the logs are clean")
         self.assertEqual(len(self.to_seo()), base + 1)
 
+    def task_waits_for_two(self):
+        """Task T-2 for fe from seo: its turn starts agents a0 and a1 and ends waiting for them."""
+        self.ev("delegation.created", None, session="fe", for_session="seo", context="T-2", **HUB)
+        did = f"d{self.seq}"
+        self.ev("turn.started", "fe", marker=f"m{self.seq}")
+        self.ev("session.background", "fe", id="a0", kind="agent", title="verify T-2 on the stage")
+        self.ev("session.background", "fe", id="a1", kind="agent", title="verify T-2 locally")
+        self.ev("turn.result", "fe", text="waiting for the agents")
+        self.ev("turn.stopped", "fe")
+        return did
+
+    def test_a_setter_who_waits_gets_its_answer_while_the_result_stays_interim(self):
+        # one of the task's two agents ends mid-turn on its setter's own letter: the task still waits for the other
+        # (the result is interim), so the setter gets the answer to its letter as a relay, not nothing
+        d2 = self.task_waits_for_two()
+        base = len(self.to_seo())
+        self.ends_mid_turn("is T-2 verified locally?", "locally yes; the stage check still runs", channel="session",
+                           owner=False, sender="seo")
+        self.assertEqual([(m.get("relay"), m.get("task")) for m in self.to_seo()[base:]], [(True, None)])
+        self.assertEqual(self.st["delegations"][d2]["state"], "working")
+
+    def test_an_empty_turn_on_a_letter_does_not_pin_the_task(self):
+        # the agent ends mid-turn on a neighbour's letter and that turn ends with no text (it answered by `hub send`):
+        # the next letter's turn is that letter's, its waiting sender gets the answer, the task's setter nothing
+        self.task_waits_for_its_agent()
+        self.ev("message.received", None, to="fe", text="which port?", channel="session", owner=False, sender="sso")
+        self.ev("turn.started", "fe", marker=f"m{self.seq}")
+        self.ev("turn.started", "fe", marker=None, prompt_head="<task-notification>\n<task-id>a1</task-id>\n")
+        self.ev("turn.result", "fe", text="")
+        self.ev("turn.stopped", "fe")
+        self.assertIsNone(self.st["sessions"]["fe"].get("delegation"))
+        base, sso = len(self.to_seo()), len(self.to_sso())
+        self.ev("message.received", None, to="fe", text="and the host?", channel="session", owner=False, sender="sso")
+        mid = f"m{self.seq}"
+        self.ev("session.waiting", "sso", text="answer fe", channel="session", sender="sso")
+        self.ev("turn.started", "fe", marker=mid)
+        self.ev("turn.result", "fe", text="the host is stage.example")
+        self.ev("turn.stopped", "fe")
+        self.assertEqual(len(self.to_seo()), base)
+        self.assertEqual([m.get("relay") for m in self.to_sso()[sso:]], [True])
+
+    def test_a_held_task_from_a_letters_turn_does_not_take_that_letters_wake(self):
+        # a turn on a neighbour's letter starts b2 for it and takes the end of a1; the task still waits for a0 (held).
+        # The wake turn on b2's end is the letter's work, not the task's
+        d2 = self.task_waits_for_two()
+        self.ev("message.received", None, to="fe", text="sort out the logs", channel="session", owner=False,
+                sender="sso")
+        self.ev("turn.started", "fe", marker=f"m{self.seq}")
+        self.ev("session.background", "fe", id="b2", kind="bash", title="grep the logs")
+        self.ev("turn.started", "fe", marker=None, prompt_head="<task-notification>\n<task-id>a1</task-id>\n")
+        self.ev("turn.result", "fe", text="looking into the logs; T-2 is verified locally")
+        self.ev("turn.stopped", "fe")
+        self.assertEqual(self.st["delegations"][d2]["bg_held"]["reply"], "looking into the logs; T-2 is verified locally")
+        base = len(self.to_seo())
+        self.woke("b2", "the logs are clean")
+        self.assertEqual(len(self.to_seo()), base)
+        self.assertEqual(self.st["delegations"][d2]["bg_held"]["reply"], "looking into the logs; T-2 is verified locally")
+
+    def test_a_notice_glued_before_a_letter_answers_its_task_too(self):
+        # Claude Code glued a queued letter after the agent's end notice into one turn (marked, with notice.ended):
+        # the turn is the letter's, and the task gets its result too
+        d2 = self.task_waits_for_its_agent()
+        self.ev("message.received", None, to="fe", text="which port?", channel="session", owner=False, sender="sso")
+        mid = f"m{self.seq}"
+        self.ev("session.waiting", "sso", text="answer fe", channel="session", sender="sso")
+        base, sso = len(self.to_seo()), len(self.to_sso())
+        self.ev("turn.started", "fe", marker=mid, notice={"ended": ["a1"]},
+                prompt_head=f"<task-notification>\n<task-id>a1</task-id>\n</task-notification>\n[hub:{mid}]")
+        self.ev("turn.result", "fe", text="port 8443; verified: T-2 works")
+        self.ev("turn.stopped", "fe")
+        self.assertEqual([(m["task"], self.said(m)) for m in self.to_seo()[base:]],
+                         [(d2, "port 8443; verified: T-2 works")])
+        self.assertEqual([m.get("relay") for m in self.to_sso()[sso:]], [True])
+
     def test_background_records_go_with_their_background(self):
         # the task of a background lives while it runs or is among the recently ended (bg_gone), no longer
         from core.reducer import BG_GONE

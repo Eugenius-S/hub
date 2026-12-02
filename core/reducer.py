@@ -8198,8 +8198,7 @@ def _bg_task(sess):
     """The task of the turn that started a background job (sess["delegation"] while it runs): the job is that task's
     wait (delegations._bg_own). A turn on a neighbour's letter that took the end of a task's job (bg_also) works on that
     task too: a job it starts after that is the task's."""
-    did = (sess.get("delegation") or (sess.get("bg_also") or [None])[0]) if sess.get("state") in ("busy", "dialog") \
-        else None
+    did = delegations.turn_task(sess) if sess.get("state") in ("busy", "dialog") else None
     return {"task": did} if did else {}
 
 
