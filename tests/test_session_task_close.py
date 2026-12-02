@@ -74,6 +74,16 @@ class Peers(PeerBase):
         self.assertEqual(self.woke_hub(mark), [])
         self.assertFalse([m for m in self.to("a") if int(m["id"][1:].split("x")[0]) > mark])
 
+    def test_a_dash_after_hub_send_still_carries_the_line(self):
+        # it gave a the full result itself (`hub send a`) and ended its turn on "—": the hub gets no REPLIED here, so
+        # a must still get the line on closing it, or nobody closes the task
+        did = self.task("b", "a", "check the certificate")
+        mark = self.seq
+        self.turn("b", self.st["delegations"][did]["message"], "—", own_to="a")
+        self.assertEqual(self.woke_hub(mark), [])
+        (line,) = [m for m in self.to("a") if f"{CLOSE} {did}" in m["text"]]
+        self.assertEqual(line["origin"], forms.ORIGIN_CORE)
+
     def test_the_owners_task_through_a_session_still_goes_to_the_hub(self):
         self.assertIsNone(self.ev("message.received", None, to="a", text="find the cause", **OWNER))
         mid = f"m{self.seq}"

@@ -267,7 +267,9 @@ def move(st, d, event, ev, ctx, first=False):
             # input of the hub with nothing for it to do; the result stays in the task's record. If the executor gave
             # it the result itself in this turn (`hub send`, got_result), the line on closing it goes alone.
             if peer:
-                if not sent and text.strip() != "—":
+                # a "—" after it gave the setter the result itself (`hub send`) still carries the line on closing it:
+                # the hub gets no REPLIED here, so without it nobody would close the task (review of PR #31)
+                if not sent and (text.strip() != "—" or got_result(me, d["for_session"], text)):
                     ctx["new_message"](st, f"m{ev['seq']}x1", d["for_session"], CLOSE_IT.format(id=d["id"]), ev["ts"],
                                        origin=forms.ORIGIN_CORE, task=d["id"])
                 continue
