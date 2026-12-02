@@ -2295,6 +2295,7 @@
  "core.delegations.how_send": "continuer — hub send {name} \"…\"",
  "core.delegations.how_wake": "elle s'est mise en veille (arrêtée, ou tâche transmise) : la réveiller — hub session wake {name} {wakers}",
  "core.delegations.interim": "résultat intermédiaire (des exécutants travaillent) : ",
+ "core.delegations.interim_bg": "résultat intermédiaire (son arrière-plan tourne encore) : ",
  "core.delegations.not_woken": "en veille, le cœur ne l'a pas réveillée",
  "core.delegations.nudge": "La tâche {id} de {who} attend une réponse depuis {mins} min, et vous êtes libre. Répondez par un résultat ou un point d'avancement : ce qui est fait et la suite ; bloqué — dites ce qui gêne.",
  "core.delegations.nudge_last": "La tâche {id} de {who} attend une réponse depuis {mins} min, et tu es libre. Réponds avec un résultat ou une ligne d’avancement : ce qui est fait et la suite ; bloqué — dis ce qui gêne. C’est le dernier rappel : ensuite, le hub décide de la tâche.",

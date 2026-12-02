@@ -2270,6 +2270,7 @@
  "core.delegations.how_send": "继续 — hub send {name} \"…\"",
  "core.delegations.how_wake": "已休眠（已停止或已转交）：唤醒 — hub session wake {name} {wakers}",
  "core.delegations.interim": "中间结果（执行者工作中）：",
+ "core.delegations.interim_bg": "中间结果（后台任务仍在运行）：",
  "core.delegations.not_woken": "休眠中，核心未唤醒",
  "core.delegations.nudge": "来自{who}的任务 {id} 已等待回复 {mins} 分钟，而你现在空闲。请回复结果或进度：完成了什么、下一步做什么；卡住了就说明障碍。",
  "core.delegations.nudge_last": "来自{who}的任务 {id} 已等待回复 {mins} 分钟，而你现在空闲。请回复结果或进度：完成了什么、下一步做什么；卡住了就说明障碍。这是最后一次提醒：之后由 Hub 处置该任务。",

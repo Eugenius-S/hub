@@ -2306,6 +2306,7 @@
  "core.delegations.how_send": "continuar: hub send {name} \"…\"",
  "core.delegations.how_wake": "se durmió (detenida o entregada): despiértala con hub session wake {name} {wakers}",
  "core.delegations.interim": "resultado provisional (los ejecutores trabajan): ",
+ "core.delegations.interim_bg": "resultado provisional (su segundo plano sigue en marcha): ",
  "core.delegations.not_woken": "dormida, el núcleo no la despertó",
  "core.delegations.nudge": "La tarea {id} de {who} lleva {mins} min esperando respuesta y estás libre. Responde con un resultado o una línea de avance: qué está hecho y qué sigue; si estás bloqueada, di qué lo impide.",
  "core.delegations.nudge_last": "La tarea {id} de {who} lleva {mins} min esperando respuesta y estás libre. Responde con un resultado o una línea de avance: qué está hecho y qué sigue; si estás bloqueada, di qué lo impide. Es el último recordatorio: después, el hub decide sobre la tarea.",

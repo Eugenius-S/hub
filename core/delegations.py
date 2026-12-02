@@ -45,6 +45,12 @@ POKE_GAP = 10 * 60
 # result (owner decision 2026-10-14: squeeze into one; in 16 min an executor forwarded 9 such lines to the
 # assigning session and the hub, each waking both)
 MONITOR_HOLD = 5 * 60
+# A turn result while the session's own background still runs is interim: Claude Code wakes the session when the
+# background ends, and that turn has the result (journal 02.12: "layout ready, waiting for the photos" went REPLIED,
+# the lead's quiet "—" then closed its own task, both were woken by hand). A background that never ends (a stand left
+# up for a reviewer) releases the held result as the reply after this long: the wait from such a result to the end of
+# its background was 3 min at the median and 27 min at p90 (387 such results in one hub's journal)
+BG_HOLD = 30 * 60
 # Archive (core.archived, spec deleg-archive): a handed-in task of a removed executor after ARCHIVE_AFTER keeps only
 # the beginnings of its texts in the record (full context in tasks/<id>.md, full reply in the journal and the
 # transcript). 600 is the longest reader of the result (a departed executor's "last result" is last[:600]); 2 days
@@ -362,6 +368,7 @@ SET_WORDS = T("core.delegations.set_words", "task set: {who} → {name} (the own
 CLOSED = T("core.delegations.closed", "task closed ({who})")
 RESULT = T("core.delegations.result", "result: ")
 INTERIM = T("core.delegations.interim", "interim result (executors are working): ")
+INTERIM_BG = T("core.delegations.interim_bg", "interim result (its background is still running): ")
 GONE_SESSION = T("core.delegations.gone",
                  "session {name} is gone (it left) — give the task to a live session or a new executor: hub task run "
                  "<name> … --work normal|risky")
@@ -513,7 +520,8 @@ def on_turn(st, name, marker, head=None, fresh=True, now=None, also=None):
         sess["monitor_turn"] = not marker and monitor_turn(head)
     if not marker:
         d = st["delegations"].get(sess.get("last_task") or "")
-        if d and d["session"] == name and d["state"] in ("replied", "stopped", "spec"):
+        if d and d["session"] == name and (d["state"] in ("replied", "stopped", "spec")
+                                           or d["state"] == "working" and d.get("bg_held")):
             sess["delegation"] = d["id"]
         return
     _expect_answer(st, sess, msg, fresh)
@@ -923,9 +931,11 @@ def _answered(st, sess, did, ev, data, ctx):
         else:
             d["held"] = {"reply": data.get("text") or "", "seq": ev["seq"], "ts": ev["ts"]}
         return
-    if not later and d["session"] == sess["name"] and _passed_on(st, sess, d, ev, data, ctx):
+    if not later and d["session"] == sess["name"] and (_passed_on(st, sess, d, ev, data, ctx)
+                                                       or _bg_hold(st, sess, d, ev, data)):
         return
     d.pop("held", None)   # an ordinary result is newer than the held one: it goes out
+    d.pop("bg_held", None)
     # the first turn said only "—" (the task went to replied silently): the real result that comes later is the
     # task's result for the hub, not a continuation, otherwise nobody gets it to close the task. Only for the owner's
     # task: a session that set the task gets the result itself, the hub is not told twice
@@ -971,6 +981,22 @@ def _passed_on(st, sess, d, ev, data, ctx):
             ctx["new_message"](st, f"m{ev['seq']}x1", up["name"], line, ev["ts"], origin=forms.ORIGIN_CORE)
     elif not d.get("for"):
         ctx["notify"](ev, line, task=d["id"])
+    return True
+
+
+def _bg_hold(st, sess, d, ev, data):
+    """The session's own background still runs (sess["background"]: Claude Code's list, the reducer keeps it): the
+    turn result is interim, into the task's record; nobody is told, the task stays in work. The turn Claude Code
+    starts when the background ends attaches the task again (on_turn) and its result is the reply. The latest interim
+    result is held (bg_held): with no such turn it goes out as the reply BG_HOLD after the first one (timeout). A task in
+    spec mode is not held: its card already waits for the background itself (specmode.awaiting)."""
+    if not sess.get("background") or d["state"] != "working" or (d.get("spec") or {}).get("state") == "open":
+        return False
+    first = d.get("bg_held")
+    d["bg_held"] = {"reply": data.get("text") or "", "seq": ev["seq"], "ts": first["ts"] if first else ev["ts"]}
+    d["passed_seq"] = ev["seq"]   # interim: not in "Done" and not in Telegram, like a mini-hub's (reducer)
+    sess["last_task"] = d["id"]   # the label-less wake turn continues it
+    trail(st, d["id"], d["session"], INTERIM_BG + (data.get("text") or ""))
     return True
 
 
@@ -1318,6 +1344,17 @@ def timeout(st, ev, ctx):
     d = st["delegations"].get(ev.get("entity"))
     if not d:
         return
+    bg = d.get("bg_held")
+    if bg and (d["state"] != "working" or bg["ts"] + BG_HOLD <= ev["ts"]):
+        d.pop("bg_held")
+        if d["state"] == "working":   # its background did not end (a stand left up): the held result is the reply
+            d["reply"], d["replied_seq"] = bg["reply"], bg["seq"]
+            if d["reply"].strip() != "—":
+                d["answered_at"] = d["quiet_mark"] = bg["ts"]
+                d["replies"] = d.get("replies", 0) + 1
+            trail(st, d["id"], d["session"], RESULT + d["reply"])
+            move(st, d, "_answered", ev, ctx)
+            return
     held = d.get("held")
     if held and held["ts"] + MONITOR_HOLD <= ev["ts"]:
         d.pop("held")
@@ -1371,7 +1408,8 @@ def pending(st, now=None):
             continue
         if d["state"] not in ("working", "waiting-owner"):
             continue
-        at = [x for x in (None if d["timed_out"] else d["deadline"], nudge_at(st, d, queued, now=now, kids=kids)) if x is not None]
+        at = [x for x in (None if d["timed_out"] else d["deadline"], nudge_at(st, d, queued, now=now, kids=kids),
+                          d["bg_held"]["ts"] + BG_HOLD if d.get("bg_held") else None) if x is not None]
         if at:
             out.append((min(at), d["id"], None))
     return out
