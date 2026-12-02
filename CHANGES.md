@@ -121,9 +121,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   `restart_wait_minutes` while you waited for the new code, and the session started it again seconds after the restart
   anyway. Now a background command holds the restart at most 2 minutes from the request, from its own start or from the
   end of the turn that started it, then the restart goes ahead and the session is told to continue, as before. A
-  session in a turn and a background agent or workflow still hold it up to `restart_wait_minutes`; with `restart_wait_minutes: 0` the restart still waits for everything. A long
-  run that must not be cut belongs in `hub run`, which a restart does not touch. Takes effect after a restart — thanks:
-  @kalimullin (PR #48)
+  session in a turn and a background agent or workflow still hold it up to `restart_wait_minutes`; with
+  `restart_wait_minutes: 0` the restart still waits for everything. A long run that must not be cut belongs in
+  `hub run`, which a restart does not touch. Takes effect after a restart — thanks: @kalimullin (PR #48)
 
 ### For sessions
 - A task you set another session is yours to close: on a final result run `hub task done dN`, on an interim one leave
