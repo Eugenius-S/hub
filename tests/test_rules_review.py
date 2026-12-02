@@ -143,6 +143,52 @@ class Sessions(unittest.TestCase):
         self.assertNotIn(news.RULES_CHANGED, said)
         self.assertNotIn(news.RULES_REMOVED, said)
 
+    def test_a_change_brings_only_the_difference(self):
+        # replay: the owner edits the rules twice; a live session gets the full set once, then only what changed
+        a = ["Save tokens: one question before work, then wait for yes.",
+             "Security: keys never go to public chats.",
+             "Files by place: nothing in the roots of the disks."]
+        self.rules(a)
+        first = self.say("maps")
+        self.assertIn(news.RULES_CHANGED, first)                 # the session's set before is not known: the full list
+        for r in a:
+            self.assertIn(r, first)
+        b = [a[0], "Security: keys and cookies never go to public chats or PRs.", a[2],
+             "Versions: a new version is a new file."]
+        self.rules(b)
+        second = self.say("maps")
+        self.assertIn(news.RULES_DIFF, second)
+        self.assertNotIn(news.RULES_CHANGED, second)
+        self.assertIn("Security: keys and cookies never go to public chats or PRs.", second)   # changed: the new text whole
+        self.assertIn("Versions: a new version is a new file.", second)                        # added
+        self.assertNotIn("Save tokens", second)
+        self.assertNotIn("Files by place", second)
+        c = [b[1], "Files by place: nothing in the roots of the disks; temp goes to the hub's tmp folder.", b[3]]
+        self.rules(c)
+        third = self.say("maps")
+        self.assertIn("Save tokens", third)                       # removed: named by its title
+        self.assertNotIn("then wait for yes", third)
+        self.assertIn(c[1], third)
+        self.assertNotIn("Security", third)
+        self.assertNotIn("Versions", third)
+        self.assertNotIn("Save tokens", self.say("maps"))         # once
+        # a session that slept through both changes gets the sum of them, from the set it had
+        slept = self.say("docs")
+        self.assertIn(news.RULES_CHANGED, slept)                  # docs saw no set: full
+        self.rules(a)
+        back = self.say("docs")
+        self.assertIn(news.RULES_DIFF, back)
+        self.assertIn(a[0], back)                                 # returned
+        self.assertIn(a[1], back)                                 # changed back
+        self.assertIn("- Versions", back)                         # removed: by its title
+        self.assertNotIn("a new version is a new file", back)
+
+    def test_a_reorder_alone_says_nothing(self):
+        self.rules(["one: x", "two: y"])
+        self.say("maps")
+        self.rules(["two: y", "one: x"])
+        self.assertNotIn("two", self.say("maps"))
+
     def test_changes_notes_still_come_alongside(self):
         self.rules(["rule"])
         self.ev("news.loaded", None, notes=["`hub x` new"], channel="core", owner=False)
