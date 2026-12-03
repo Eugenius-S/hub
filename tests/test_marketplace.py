@@ -57,7 +57,8 @@ class Validator(unittest.TestCase):
     def test_a_good_catalog_reads_every_kind_of_entry_and_ignores_unknown_fields(self):
         got = marketplace.parse(catalog(
             entry("unix-terminal", version="1.15.0", description="Theme", category="themes", tags=["theme"],
-                  author="alice", icon="icons/unix-terminal.svg", hubs=7, rights={"page": "full"}, future=1),
+                  author="alice", icon="icons/unix-terminal.svg", hubs=7, added="2026-11-30", rights={"page": "full"},
+                  future=1),
             {"name": "notes", "type": "module",
              "source": {"git": "https://example.org/bob/hub-modules.git", "sha": SHA2, "subdir": "notes", "ref": "v1"}},
             {"name": "dark", "source": "./plugins/dark"},
@@ -72,6 +73,7 @@ class Validator(unittest.TestCase):
                                        "url": "https://github.com/alice/hub-plugin-x.git", "sha": SHA})
         self.assertEqual((t["type"], t["pinned"], t["version"], t["tags"], t["hubs"], t["icon"]),
                          ("plugin", True, "1.15.0", ["theme"], 7, "icons/unix-terminal.svg"))
+        self.assertEqual(t["added"], "2026-11-30")
         self.assertNotIn("future", t)
         self.assertEqual(e["notes"]["source"], {"kind": "git", "url": "https://example.org/bob/hub-modules.git",
                                                 "sha": SHA2, "ref": "v1", "subdir": "notes"})
@@ -137,13 +139,17 @@ class Validator(unittest.TestCase):
 
     def test_wrong_display_fields_are_dropped_and_the_entry_stays(self):
         got = marketplace.parse(catalog(entry(
-            icon="https://example.org/x.svg", tags="theme", hubs=-1, version=3, revoked="", rights=[1], author={})))
+            icon="https://example.org/x.svg", tags="theme", hubs=-1, version=3, revoked="", rights=[1], author={},
+            added="30.11.2026")))
         (e,) = got["entries"]
-        for key in ("icon", "tags", "hubs", "version", "revoked", "rights", "author"):
+        for key in ("icon", "tags", "hubs", "version", "revoked", "rights", "author", "added"):
             with self.subTest(key):
                 self.assertNotIn(key, e)
                 self.assertIn(key, " ".join(e["warnings"]))
         self.assertEqual(marketplace.parse(catalog(entry(hubs=True)))["entries"][0].get("hubs"), None)
+        for day in ("2026-02-30", 20261130, "2026-1-3"):   # not a real day or not the format
+            with self.subTest(day):
+                self.assertNotIn("added", marketplace.parse(catalog(entry(added=day)))["entries"][0])
         self.assertEqual(marketplace.parse(catalog(entry(revoked="dangerous")))["entries"][0]["revoked"], "dangerous")
 
     def test_a_catalog_that_cannot_be_read_fails_whole(self):

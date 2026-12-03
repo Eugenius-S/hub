@@ -34,7 +34,26 @@ let kindBy = "all", catBy = "all", categoryBy = "all";  // kind, catalog and cat
 const SORT = "hub.pluginSort";
 let sortBy = (() => { try { return localStorage.getItem(SORT) || "popular"; } catch { return "popular"; } })();
 const byName = (a, b) => (a.name || "").localeCompare(b.name || "", locale);
-const sorted = (list) => [...list].sort(sortBy === "name" ? byName : (a, b) => (b.hubs || 0) - (a.hubs || 0) || byName(a, b));
+// rows under review by link carry the author's raw manifest, any field included: the day is read only from rows
+// built here from the catalog
+const fromCatalog = new WeakSet();
+const dayOf = (p) => (fromCatalog.has(p) && typeof p.added === "string" && /^\d{4}-\d{2}-\d{2}$/.test(p.added) ? p.added : "");
+const ORDER = {
+  name: byName,
+  newest: (a, b) => dayOf(b).localeCompare(dayOf(a)) || (b.hubs || 0) - (a.hubs || 0) || byName(a, b),
+  popular: (a, b) => (b.hubs || 0) - (a.hubs || 0) || byName(a, b),
+};
+// a server or catalog without `added` (an older core still serving these files): no "Newest first", popularity instead
+let dated = false;
+const order = () => (sortBy === "newest" && !dated ? "popular" : sortBy);
+const sorted = (list) => [...list].sort(ORDER[order()] || ORDER.popular);
+// "added 29 Oct" under "Newest first": the year only when it is not this one
+const addedOn = (day) => {
+  const d = new Date(`${day}T12:00:00`);
+  if (isNaN(d)) return "";
+  const year = d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {};
+  return t("web.plugins.added", { date: d.toLocaleDateString(locale, { day: "numeric", month: "short", ...year }) });
+};
 let updates = null, updLoading = false;  // plugin key -> {commit, version, review?}: the author has a newer one
 const notes = new Map();  // plugin -> {text, warn}: the reply to a button survives a redraw of the tab
 // the outcome of the last action — at the top of the tab and after a page reload (so it does not look as if you enable
@@ -313,6 +332,7 @@ function catalogRow(p) {
   const page = (w) => w === RIGHT.page || w.startsWith(t("web.plugins.kind_page"));   // the page is marked below
   const meta = el("p", "plugin-meta", [...(p.mp ? entryRights(p) : KINDS(p)).filter((w) => !page(w)), p.version && `v${p.version}`]
     .filter(Boolean).join(" · "));
+  if (order() === "newest" && dayOf(p)) meta.prepend(el("span", "plugin-added", addedOn(dayOf(p))), meta.textContent ? " · " : "");
   if (p.hubs) {
     const pop = el("span", "plugin-pop", t("web.plugins.hubs", { count: p.hubs }));
     pop.title = t("web.plugins.hubs_title");
@@ -709,6 +729,7 @@ export function pluginsSection() {
   const sources = new Set(mine.map((p) => (p.source || "").toLowerCase()).filter(Boolean));
   // the engines' catalogs (Claude Code, Codex) are not in the shared list: their plugins have a section of their own
   const entries = (mp?.entries || []).filter((e) => !engineCat(e.catalog)).map((e) => ({ ...e, mp: true, cat: e.catalog }));
+  for (const e of entries) fromCatalog.add(e);
   // by link: if the same repo is pinned in a connected catalog — one row, from the catalog (an unpinned entry cannot
   // be installed from the page — the row with code review stays)
   const fromMp = new Set(entries.filter((e) => e.pinned).map((e) => (e.repo || "").toLowerCase()).filter(Boolean));
@@ -716,6 +737,7 @@ export function pluginsSection() {
   for (const p of available || []) p.cat = p.link ? "" : author(p);
   const old = (available || []).filter((p) => !sources.has((p.repo || "").toLowerCase()) && !fromMp.has((p.repo || "").toLowerCase()));
   const rest = [...entries.filter((e) => !e.installed || e.type === "module"), ...old];
+  dated = rest.some(dayOf);
   // filters: category and kind — always; catalog — when there is more than one
   const cats = [...new Set([...(mp?.catalogs || []).filter((c) => !engineCat(c.name)).map((c) => c.name),
     ...rest.map((p) => p.cat).filter(Boolean)])].sort();
@@ -731,7 +753,7 @@ export function pluginsSection() {
   const ready = available && mp;
   head.append(el("h3", "plugin-section", ready ? t("web.plugins.available_head", { count: rest.length }) : t("web.plugins.available")));
   if (ready && rest.length > 1) {
-    head.append(select("plugin-order", t("web.plugins.sort_label"), [["popular", t("web.plugins.sort_popular")], ["name", t("web.plugins.sort_name")]], sortBy, (v) => {
+    head.append(select("plugin-order", t("web.plugins.sort_label"), [["popular", t("web.plugins.sort_popular")], ...(dated ? [["newest", t("web.plugins.sort_newest")]] : []), ["name", t("web.plugins.sort_name")]], order(), (v) => {
       sortBy = v;
       try { localStorage.setItem(SORT, sortBy); } catch { /* unavailable */ }
       pluginsSection();
@@ -742,9 +764,16 @@ export function pluginsSection() {
   else if (!rest.length) parts.push(el("p", "hint", loadError ? t("web.plugins.load_failed", { error: loadError }) :
     t("web.plugins.empty_catalog")));
   else {
-    // groups by category — as compact rows, not a column of identical cards
+    // groups by category — as compact rows, not a column of identical cards; "Newest first" is one list across categories
     const box = el("div", "plugin-catalog");
-    for (const [category, label] of CATEGORIES) {
+    if (order() === "newest") {
+      const g = el("section", "plugin-group");
+      const list = el("div", "plugin-list");
+      list.append(...sorted(rest).map(catalogRow));
+      g.append(list);
+      box.append(g);
+    }
+    for (const [category, label] of order() === "newest" ? [] : CATEGORIES) {
       const items = sorted(rest.filter((p) => categoryOf(p) === category));
       if (!items.length) continue;
       const g = el("section", "plugin-group");

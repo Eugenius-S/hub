@@ -1705,7 +1705,7 @@ refresh themselves once a day (`hub marketplace update`), and only the owner ins
  "rights": {"page": true, "process": "python3 main.py"}}
 ```
 
-`source` is `"./path"` (a folder in the catalog repo), `{"github": "owner/repo", "sha", "subdir"?}` or `{"git": "<address>", "sha", "subdir"?}`; `type: "module"` is a core module (its `rights` is `{"capabilities": [...], "env": [...]}`). `rights` states the rights in the catalog's words, for the list: the hub checks them against the manifest at the
+`source` is `"./path"` (a folder in the catalog repo), `{"github": "owner/repo", "sha", "subdir"?}` or `{"git": "<address>", "sha", "subdir"?}`; `type: "module"` is a core module (its `rights` is `{"capabilities": [...], "env": [...]}`). `added` (`"YYYY-MM-DD"`, optional) is the day the entry came into the catalog: "Newest first" in Settings → Plugins sorts by it, entries without it go last. `rights` states the rights in the catalog's words, for the list: the hub checks them against the manifest at the
 commit, and code that asks for more than promised is not installed. To check your catalog before publishing, use
 `hub marketplace validate <folder>`.
 
@@ -2353,11 +2353,11 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   chunk; at most 16 are open, the oldest go first) is 404; a wrong `offset` (not ASCII digits, or none with `id`) is
   400; a chunk that would take the recording past 20 MB is 413 and ends the session; a refusal before the body is read
   closes the connection. Session files are readable by the owner only (0600).
-- Plugin catalogs (API 1.30, the marketplaces spec): `GET /api/marketplaces` → `{catalogs: [{name, source, official, commit, updated, entries, skipped, problem, error, description}], entries: [{name, catalog, type: "plugin" | "module", pinned, version?, description?, category?, author?, tags?, hubs?, rights?, revoked?, icon, repo?, installed?, newer?, wider?}], official}`: `catalogs` are the connected catalogs (`problem` is why it cannot be read, `skipped` is how many entries the
+- Plugin catalogs (API 1.30, the marketplaces spec): `GET /api/marketplaces` → `{catalogs: [{name, source, official, commit, updated, entries, skipped, problem, error, description}], entries: [{name, catalog, type: "plugin" | "module", pinned, version?, description?, category?, author?, tags?, hubs?, added?, rights?, revoked?, icon, repo?, installed?, newer?, wider?}], official}`: `catalogs` are the connected catalogs (`problem` is why it cannot be read, `skipped` is how many entries the
   check discarded), and `entries` are the entries of the readable ones; `installed` is the key of the installed plugin or
   module, `newer: true` means the catalog has a newer version, `wider` is what the new version asks for beyond what was
   approved, in the catalog's words (`null` means the catalog did not name the rights, and the install will ask); `rights` is
-  the catalog's words, not a permission. `GET /api/marketplaces/icon?catalog=<name>&entry=<entry>` is the entry's icon from the
+  the catalog's words, not a permission; `added` (API 1.44) is the day the entry came into its catalog. `GET /api/marketplaces/icon?catalog=<name>&entry=<entry>` is the entry's icon from the
   catalog clone (the page does not go to foreign servers; up to 256 KB). To install: `POST /api/plugins/install` `{entry: "<entry>@<catalog>", preview?: true, accept?: true, at?}`: exactly the entry at the catalog's commit. `preview: true`
   installs nothing: 200 `{ok, at, preview}` gives the rights the plugin will ask for according to its manifest at this commit
   (`at` is the catalog's commit; send the same one with the install: if the catalog was updated in the meantime, it is

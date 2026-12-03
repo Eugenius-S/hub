@@ -18,6 +18,7 @@ an entry's code - the storage `<state>/plugins/` (core/codestore.py, strict fold
 install commands are the following slices.
 """
 import collections.abc
+import datetime
 import hashlib
 import json
 import os
@@ -200,6 +201,16 @@ def _display(raw, out):
             out["hubs"] = n
         else:
             warn.append("hubs: an integer ≥ 0 — skipped")
+    if "added" in raw:
+        day = raw["added"]
+        try:
+            ok = isinstance(day, str) and bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", day)) and bool(datetime.date.fromisoformat(day))
+        except ValueError:
+            ok = False
+        if ok:
+            out["added"] = day   # the day the entry came into the catalog: the page's "Newest first"
+        else:
+            warn.append("added: the day the entry came into the catalog, YYYY-MM-DD — skipped")
     if "rights" in raw:
         if isinstance(raw["rights"], dict):
             out["rights"] = raw["rights"]

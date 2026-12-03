@@ -950,8 +950,8 @@ def page(state_dir, cfg_path):
         for e in cat["entries"]:
             s = e["source"]
             out = {"name": e["name"], "catalog": n, "type": e["type"], "pinned": e["pinned"],
-                   **{k: e[k] for k in ("version", "description", "category", "author", "tags", "hubs", "rights",
-                                        "revoked") if k in e},
+                   **{k: e[k] for k in ("version", "description", "category", "author", "tags", "hubs", "added",
+                                        "rights", "revoked") if k in e},
                    "icon": f"/api/marketplaces/icon?catalog={quote(n)}&entry={quote(e['name'])}" if e.get("icon") else None}
             if s["kind"] == "github" and not s.get("subdir"):
                 out["repo"] = s["github"]   # the same repo under review by link — one row on the page
