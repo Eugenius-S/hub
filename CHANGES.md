@@ -229,6 +229,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   it open. The hub no longer closes it for you.
 
 ## 2026-12-01
+- With six or more tabs of the hub open in one browser the page no longer hangs: a voice message stuck on
+  "Recognizing…", the feed did not load and a send did not go. A browser keeps at most six connections to one address,
+  and every tab held one for its live updates, so the page's own requests waited for a free one forever. Now a tab in
+  the background lets its connection go after 30 s and takes it back the moment you open it (with a full refresh, as on
+  a reload). One background tab keeps it for the others, so every tab's title and icon still show "(N)" questions
+  waiting for you. Hubs on other ports are not affected: the limit and the tabs' coordination are per address and port.
+  A page opened over plain http from another machine keeps the old behaviour. No restart needed: reload the open tabs.
 - Clean: a session whose turn the usage limit cut reads "Paused" in the quiet grey of the other states —
   in the chat header instead of the green "idle", in the row tooltip (with why, next to the session's own caption) and on
   the second line of the detailed list, before the preview of the last answer, which stays. The row keeps its status dot.
