@@ -345,6 +345,51 @@ class Rotation(unittest.TestCase):
         self.assertIsNone(h.snapshot_due())
 
 
+class StateCost(unittest.TestCase):
+    """The state file is the whole state, rewritten: a large one is written past STATE_EVERY events and its gap
+    (weight / STATE_RATE, at most STATE_GAP_MAX) — a 29 MB state every 50 events was ~1 MB/s of writes while the journal
+    grew ~0.1 MB a minute. A small one — every STATE_EVERY events, as before."""
+
+    def setUp(self):
+        self.mono = [100.0]
+        self.h = hub(mono=lambda: self.mono[0])
+
+    def writes(self, n, start=0, big=True):
+        real, count = journal.save_state, []
+        with mock.patch.object(journal, "save_state", lambda *a: (count.append(1), real(*a))[1]), \
+                mock.patch.object(daemon, "STATE_SMALL", 0 if big else 1 << 20, create=True), \
+                mock.patch.object(daemon, "STATE_RATE", 1, create=True):   # any state of 300+ bytes: the full gap
+            events(self.h, n, start)
+            self.h.retry_state()   # the tick
+        return len(count)
+
+    def test_a_large_state_is_not_rewritten_every_50_events(self):
+        self.assertEqual(self.writes(daemon.STATE_EVERY), 1)   # the first one: nothing written yet
+        self.assertEqual(self.writes(10 * daemon.STATE_EVERY, start=daemon.STATE_EVERY), 0)
+        self.mono[0] += daemon.STATE_GAP_MAX
+        self.assertEqual(self.writes(0), 1)   # the gap is over: the tick writes it, no new event needed
+        self.assertEqual(journal.read_state_file(self.h.state_dir)["seq"], self.h.state["seq"])
+        self.assertEqual(self.writes(0), 0)
+        self.mono[0] += daemon.STATE_GAP_MAX
+        self.assertEqual(self.writes(daemon.STATE_EVERY - 1, start=11 * daemon.STATE_EVERY), 0)   # nor without the events
+
+    def test_a_small_state_is_written_every_50_events(self):
+        self.assertEqual(self.writes(3 * daemon.STATE_EVERY, big=False), 3)
+
+    def test_a_core_killed_between_writes_comes_back_with_everything(self):
+        """hubd killed with hundreds of events after the last state file: the next start folds them from the journal."""
+        n = 7 * daemon.STATE_EVERY + 3
+        self.assertEqual(self.writes(n), 1)
+        self.assertLess(journal.read_state_file(self.h.state_dir)["seq"], self.h.state["seq"] - 300)
+        live = {k: v for k, v in self.h.state.items() if not k.startswith("_")}
+        got = journal.load_state(self.h.state_dir)
+        self.assertEqual(got["seq"], self.h.state["seq"])
+        self.assertEqual({k: v for k, v in got.items() if not k.startswith("_")}, live)
+        again = Hub(self.h.state_dir, types.SimpleNamespace())   # the next hubd on the same folder
+        self.assertEqual(sorted(again.state["sessions"]), sorted(self.h.state["sessions"]))
+        self.assertEqual(len(again.state["sessions"]), n)
+
+
 class StateFile(unittest.TestCase):
     def test_the_state_file_is_text_as_before(self):
         """Decoded as UTF-8 while it is read (one full-size buffer, not bytes and then their text); a BOM is an error, as

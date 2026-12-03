@@ -51,6 +51,13 @@ SNAPSHOT_EVERY = 2000  # events between snapshots in the journal (each is the wh
 PRUNE_AFTER = 26 * 3600  # delivered messages older than this leave the state (core.pruned); the owner's word in chat lives 24 h
 PRUNE_EVERY = 3600
 STATE_EVERY = 50      # events between state files for commands (journal.save_state)
+# The state file is rewritten whole: past STATE_EVERY events it is written no more often than its weight / STATE_RATE seconds
+# apart (at most STATE_GAP_MAX), a state under STATE_SMALL every STATE_EVERY events as before (state_due). Readers lose
+# nothing: commands and the page fold the journal after it. A 29 MB state every 50 events was ~1 MB/s of writes (~90 GB a
+# day) while the journal grew ~0.1 MB a minute
+STATE_RATE = 100_000   # bytes/s
+STATE_GAP_MAX = 300    # s
+STATE_SMALL = 1 << 20  # bytes
 RETRY_EVERY = 60      # s: a refused state file write or journal rotation (Windows: a reader holds the file) is tried again
 GATEWAY_RETRY = 2   # a spawn waiting for the account gateway (it is starting, checking the new claude) — retried after this long
 ALIVE = "hubd.alive"  # pulse: hubd touches the file every loop; neighbours (the schedule clock) wait for it until hubd is up
@@ -348,11 +355,27 @@ class Hub:
                   flush=True)
         else:
             self.state_retry = None
+            try:
+                weight = os.path.getsize(os.path.join(self.state_dir, journal.STATE_FILE))
+            except OSError:
+                weight = 0
+            self.state_saved = (self.mono(), weight)
+
+    def state_due(self):
+        """Whether the state file is due (STATE_RATE): STATE_EVERY events since the last one, and a large state also its
+        gap since the last written one — on the awake clock."""
+        if getattr(self, "since_state", 0) < STATE_EVERY:
+            return False
+        at, weight = getattr(self, "state_saved", None) or (None, 0)
+        if at is None or weight < STATE_SMALL:
+            return True
+        return self.mono() - at >= min(STATE_GAP_MAX, weight / STATE_RATE)
 
     def retry_state(self):
         """A refused state file write again, by time: a quiet hub may not reach STATE_EVERY events for hours, and the old file
-        (one `hub journal scrub` did not get to clean, for one) would live on."""
-        if self.state_retry is not None and self.clock() >= self.state_retry:
+        (one `hub journal scrub` did not get to clean, for one) would live on. And a write held back by its gap (state_due)
+        once the gap is over, with no new event."""
+        if (self.state_retry is not None and self.clock() >= self.state_retry) or self.state_due():
             self.save_state()
 
     def record(self, type, entity=None, data=None, src="core", by=None, deny=None, dedup=None):
@@ -380,7 +403,7 @@ class Hub:
         except Exception as e:  # noqa: BLE001 — a failure around modules does not crash the core: the tick will try again
             print(f"hubd: module slices — {e.__class__.__name__}: {e}", flush=True)
         self.since_state = getattr(self, "since_state", 0) + 1
-        if self.since_state >= STATE_EVERY:
+        if self.state_due():
             self.save_state()
         for action in actions:
             self.execute(action)

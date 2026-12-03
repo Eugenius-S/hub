@@ -33,6 +33,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   nobody. Now the task gets that result as its reply, also when the agent finishes in the middle of the answer to that
   letter: then the session that wrote and waits gets the answer too, as before. Takes effect after a restart — thanks:
   @DeValar (PR #47)
+- A hub with a large state writes much less to disk. The core rewrote its whole state file (`state.json`, tens of MB
+  on a hub that has lived for months) every 50 events — around 1 MB a second, tens of GB a day, while the journal itself
+  grew by about 0.1 MB a minute. Now a state file over 1 MB is written no more often than once per its size / 100 KB
+  seconds, and at least once in 5 minutes while events come; a smaller one every 50 events, as before. Nothing is lost:
+  the journal still has every event, commands and the page read the events after the state file, and after a crash the
+  core folds them at start. Takes effect after a restart — thanks: @GreatMedivack
 
 ## 2026-12-02
 - An executor's working copy is now locked in git (`git worktree lock`, reason "hub session <name>"): a plain
