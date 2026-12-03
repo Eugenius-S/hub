@@ -1869,7 +1869,7 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   file's size, `cap` its cap in KB (`agents.profile_max_kb`, `agents.profile_max_kb_for`) or `null` with no cap; an agent
   without a file yet has `kb: 0` and no items. Not an agent (no such session, an executor, a removed one): 404 `{error,
   agent}` — a hub without this API answers an unknown GET with 404 `{error}` and no `agent`.
-  The answer also has `base`, what the agent was taught from the start (a hub before that leaves it out): `{package,
+  The answer also has `base` (API 1.44), what the agent was taught from the start (an older core leaves it out): `{package,
   skills, principles, evals}`. `package` is `{name, version}` of the specialist package the agent was installed from
   (the specialists plugin's `<state>/specialists/state.json` and `packages/<package>/`; the core only reads them), `null`
   for an agent without one. `skills` is `[{name, description}]`: the package's own skills, then the ones the host loaded

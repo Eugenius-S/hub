@@ -116,8 +116,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   (PR #53)
 - Settings → General: "Work until the limit" (hub.json `budget.until_limit`, off by default): no economy, the queue holds
   only when every account is at 100% or rejected and rises by itself after the reset — thanks: @ManyLattice (PR #56)
-- For plugin authors: `GET /api/profile` also gives `base` — the agent's package, skills, starting principles and evals;
-  files outside the package are not read; needs `hub restart` — thanks: @Eugenius-S (PR #55)
+- For plugin authors: `GET /api/profile` also gives `base`, what the agent was taught from the start: the specialist
+  package it came from (name and version), its skills with their descriptions, the package's own principles and its
+  eval files with the number of cases, so the page can show the base before the agent's own lines. Files outside the
+  package are not read (Plugin API 1.44); needs `hub restart` — thanks: @Eugenius-S (PR #55)
 
 ### For sessions
 - A recording on disk into text: `hub voice transcribe <file>`; add `--remove` when the file is not needed after it.
@@ -145,10 +147,7 @@ attaches to each session's next message only what it has not seen yet; the page 
 - For plugin authors: `GET /api/profile?agent=<name>` gives an agent's own CLAUDE.md item by item, read only: each item
   as written, the heading it sits under, whether it is pinned (📌), and when the core first saw it, plus the file's size
   and its cap. A page plugin that shows an agent's profile reads it here instead of having a script post profiles into
-  the journal, where every session could read them. The answer also has `base`, what the agent was taught from the
-  start: the specialist package it came from (name and version), its skills with their descriptions, the package's own
-  principles and its eval files with the number of cases, so the page can show the base before the agent's own lines.
-  Nothing is written. Needs `hub restart` — thanks: @Eugenius-S
+  the journal, where every session could read them. Nothing is written. Needs `hub restart` — thanks: @Eugenius-S
 - Windows: a link to a file on another drive than the one the hub runs from (the hub on `C:`, the file on `D:`) opens
   in "Files" again instead of "The file is not there or is not in the hub's project folders"; pictures from such a
   drive show in the session's steps too. From the computer itself "Files" now lists every local drive as a root (`D:`,
