@@ -33,7 +33,7 @@ import { mountFit } from "./fit.js";
 import { AGO, PAUSE, byRecent, detailOf, liveLine, pauseTitle, pausedByLimit, pausedPill, pausedPrev, sessionIndex } from "./rows.js";
 import { WORDS as USAGE_WORDS, emailSteps, usageModel } from "./usage.js";
 import { countsDown, pctNum, pctText } from "../js/limitpct.js";
-import { characterOf, faceByName, faceOf, hubCharacter, loadTags } from "./faces.js";
+import { characterOf, faceByName, faceOf, glyphOf, hubCharacter, loadTags } from "./faces.js";
 
 const on = () => document.documentElement.classList.contains("th-clean");
 
@@ -833,7 +833,7 @@ export default function register(hub) {
     const rows = document.querySelectorAll("#list .srow:not(.nav, .queued)");
     const clear = (r) => {
       for (const k of ["cleanK", "cleanTile", "cleanFace"]) delete r.dataset[k];
-      r.style.removeProperty("--clean-face");
+      for (const p of ["--clean-face", "--clean-ic"]) r.style.removeProperty(p);
       const txt = r.querySelector(":scope > .txt");
       if (txt) delete txt.dataset.cleanLetter;
     };
@@ -848,10 +848,14 @@ export default function register(hub) {
       put(r, "cleanK", k);
       const droot = dirOf(s, ix.byName, dirs), own = droot && droot.own_icon;   // a direction, or whoever it raised: the direction's picture, never a character of their own
       const u = droot ? dirFace(droot) : hubRow ? hubCharacter(s) : characterOf(s, ix.byName), v = u ? `url("${u}")` : "";
-      put(r, "cleanTile", droot && !u && (droot !== s || !own) ? "1" : "");   // the compass; a direction whose own icon is an emoji without a head shows that emoji
-      put(r, "cleanFace", hubRow && !s.icon && !u ? "1" : "");   // no head of its own to draw: the hub's icon (CSS)
+      // ⏰ 🔔 ⛔ the core draws as the theme's icon, a background the frame wipes: no character — a tile with that icon instead of an empty square
+      const glyph = u ? "" : glyphOf(droot ? (droot === s ? own : "") : s.own_icon || s.icon), ic = glyph ? `url("${glyph}")` : "";
+      put(r, "cleanTile", (droot && !u && (droot !== s || !own)) || glyph ? "1" : "");   // the compass; a direction whose own icon is an emoji without a head shows that emoji
+      put(r, "cleanFace", hubRow && !s.icon && !u && !glyph ? "1" : "");   // no head of its own to draw: the hub's icon (CSS)
       if (v) { if (r.style.getPropertyValue("--clean-face") !== v) r.style.setProperty("--clean-face", v); }
       else if (r.style.getPropertyValue("--clean-face")) r.style.removeProperty("--clean-face");
+      if (ic) { if (r.style.getPropertyValue("--clean-ic") !== ic) r.style.setProperty("--clean-ic", ic); }
+      else if (r.style.getPropertyValue("--clean-ic")) r.style.removeProperty("--clean-ic");
       const txt = r.querySelector(":scope > .txt");
       if (txt) put(txt, "cleanLetter", droot || hubRow || u || r.querySelector(".nm > .avatar") ? "" : Array.from(s.name)[0].toUpperCase());
     }

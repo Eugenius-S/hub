@@ -2965,7 +2965,7 @@ html.th-clean.th-clean-av #list .srow[data-clean-tile] .nm > .avatar { font-size
 html.th-clean.th-clean-av #list .srow[data-clean-tile] > .txt::before { background: var(--c-fill); box-shadow: none; }
 html.th-clean.th-clean-av #list .srow[data-clean-tile] .nm::before { content: ""; position: absolute; inset-inline-start: calc(var(--av-left) + (var(--av) - var(--ic)) / 2);
   top: calc(50% - var(--ic) / 2); width: var(--ic); height: var(--ic); background: var(--c-t2);
-  -webkit-mask: url("compass.svg") center / contain no-repeat; mask: url("compass.svg") center / contain no-repeat; }
+  -webkit-mask: var(--clean-ic, url("compass.svg")) center / contain no-repeat; mask: var(--clean-ic, url("compass.svg")) center / contain no-repeat; }   /* --clean-ic: the icon ⏰ 🔔 ⛔ stand for (clean.js rowFaces) */
 /* "External hubs" in the list: a row gets the direction tile with the compass (the core's hub rows are not sessions, rowFaces does
    not mark them — the same picture right by the core's class) */
 html.th-clean.th-clean-av #list .bus-srow { --av: 16px; --av-r: 4px; --av-gap: 8px; --av-left: 0px; --ic: 12px; }

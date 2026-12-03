@@ -55,7 +55,7 @@ test("the Hub is a first-level row: the size of a specialist, the same ring, the
   // without an icon of its own the Hub shows the hub's icon, not an empty tile; the emoji node under it is not seen
   assert.ok(rules.some((l) => /\.srow\[data-clean-face\] > \.txt::before \{ background-image: url\("\/static\/clean\/a\/hub\.png"\); \}/.test(l)));
   assert.ok(rules.some((l) => /\.srow:is\(\[style\*="--clean-face"\], \[data-clean-face\]\) \.nm > \.avatar \{ font-size: 0; color: transparent; \}/.test(l)));
-  assert.match(js, /put\(r, "cleanFace", hubRow && !s\.icon && !u \? "1" : ""\)/);   // the hub's icon only when there is no head of its own to draw
+  assert.match(js, /put\(r, "cleanFace", hubRow && !s\.icon && !u && !glyph \? "1" : ""\)/);   // the hub's icon only when there is no head of its own to draw
 });
 
 test("the characters are png files of the theme (an older page server serves png, not jpg), every one of them is there", async () => {
@@ -219,7 +219,7 @@ test("the old 24px hub picture is only for the setting that is off; the row heig
 });
 
 test("a direction is a tile with the compass", () => {
-  assert.match(block, /\.srow\[data-clean-tile\] \.nm::before \{[^}]*mask: url\("compass\.svg"\) center \/ contain no-repeat;/);
+  assert.match(block, /\.srow\[data-clean-tile\] \.nm::before \{[^}]*mask: var\(--clean-ic, url\("compass\.svg"\)\) center \/ contain no-repeat;/);
   assert.match(block, /\.srow\[data-clean-tile\] \.nm::before \{[^}]*inset-inline-start:/);
   assert.ok(fs.existsSync(path.join(DIR, "compass.svg")));
   assert.match(js, /put\(r, "cleanTile"/);
@@ -340,6 +340,25 @@ test("rowFaces: a hub with a character of its own shows it, not the hub's pictur
   await scene({ sessions: [{ name: "hub", kind: "hub", icon: "\u{1F916}" }], rows: [hubRow], hubRow });
   assert.equal(hubRow.dataset.cleanK, "hub");
   assert.equal(face(hubRow), pic("clay-coral-beanie.png"));
+});
+
+// ⏰ 🔔 ⛔ are no emoji in Clean: the theme draws them as Forma icons (kit.avatars), and the list's frame wipes the core node's
+// background — the row was an empty gray square. Such an icon is a tile with that icon, the way a direction's compass is
+test("rowFaces: an icon the theme draws as a Forma glyph is a tile with that glyph, not an empty frame", async () => {
+  const clock = row("pusher", { emoji: "⏰" }), bell = row("bell", { fork: true, emoji: "\u{1F514}" }), hubRow = row("Hub", { emoji: "⛔" });
+  const fox = row("fox", { emoji: "\u{1F98A}" });
+  await scene({ sessions: [{ name: "hub", kind: "hub", icon: "⛔" }, { name: "pusher", role: "worker", icon: "⏰" },
+    { name: "x-bell", raised_by: "x", role: "executor", own_icon: "\u{1F514}" }, { name: "fox", icon: "\u{1F98A}" }],
+  rows: [hubRow, clock, bell, fox], hubRow });
+  for (const [r, file] of [[clock, "clock.svg"], [bell, "bell.svg"], [hubRow, "noentry.svg"]]) {
+    assert.equal(r.dataset.cleanTile, "1", file);
+    assert.equal(r.style.props["--clean-ic"], `url("/static/clean/i/${file}")`, file);
+    assert.equal(face(r), undefined, file);
+    assert.equal(r.dataset.cleanFace, undefined, file);
+  }
+  assert.equal(fox.dataset.cleanTile, undefined, "an emoji with no glyph stays an emoji");
+  assert.equal(fox.style.props["--clean-ic"], undefined);
+  assert.match(css, /\.srow\[data-clean-tile\] \.nm::before \{[^}]*mask: var\(--clean-ic, url\("compass\.svg"\)\)/);
 });
 
 test("rowFaces: with the setting off no row is typed", async () => {
