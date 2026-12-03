@@ -45,10 +45,14 @@ class Clear(unittest.TestCase):
         self.assertEqual(m["auto"], {"kind": "clear", "context": liaison.CLEAR_AT + 1_234, "limit": liaison.CLEAR_AT})
         row = views.core_row(m, 9, 109, a.st)
         self.assertEqual(row["text"], "/clear")
-        self.assertEqual(row["label"], i18n.tr("en", "core.views.feed_auto_clear", used=61, limit=60))
-        self.assertIn("61", row["label"])
-        self.assertIn("60", row["label"])
-        self.assertIn("61", i18n.tr("ru", "core.views.feed_auto_clear", used=61, limit=60))
+        self.assertEqual(row["label"], "the core cleared the liaison’s conversation: 62k tokens, the limit is 60k — "
+                                       "it needs no memory, its rules come with every message")   # rounded up: 61 234 → 62k
+        ru = i18n.tr("ru", "core.views.feed_auto_clear", used=62, limit=60)   # translated, with both numbers filled
+        self.assertNotEqual(ru, row["label"])
+        self.assertTrue("62" in ru and "60" in ru and "{" not in ru)
+        # only the core's own message explains itself this way: a field on anyone else's words is not shown
+        self.assertNotIn("label", views.core_row({**m, "origin": "session:maps", "from": {"kind": "session", "name": "maps"}},
+                                                 9, 109, a.st))
 
     def test_a_message_without_the_field_keeps_its_old_row(self):
         old = {"id": "m5", "session": liaison.NAME, "text": "/clear", "origin": "", "command": True, "builtin": True}

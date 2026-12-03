@@ -3098,7 +3098,7 @@
  "core.views.decided_revoked": "решение #{seq} снято: {text}",
  "core.views.feed_answer": "ответ: {text}",
  "core.views.feed_auto_clear": "ядро очистило разговор связного: {used} тыс. токенов, порог {limit} тыс. — память ему не нужна, правила приходят с каждым сообщением",
- "core.views.feed_pressed":"вы нажали «{text}»",
+ "core.views.feed_pressed": "вы нажали «{text}»",
  "core.views.handoff_asleep": "сдала дела и уснула: разговор сохранён, сообщение её разбудит",
  "core.views.interrupted": "ход остановлен",
  "core.views.secret.added": "🔑 положила секрет {item} в хранилище хаба из {source}",
