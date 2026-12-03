@@ -6405,6 +6405,7 @@
   "other": "{count} плагіна можна оновити"
  },
  "web.plugins.band_newer_to": "{name} до {version}",
+ "web.plugins.band_show": "Показати",
  "web.plugins.bundled": "вбудовано в хаб",
  "web.plugins.by_link": "за посиланням",
  "web.plugins.cat_feed": "Чат і стрічка",

@@ -6147,6 +6147,7 @@
   "other": "{count} 个插件可以更新"
  },
  "web.plugins.band_newer_to": "{name} 到 {version}",
+ "web.plugins.band_show": "显示",
  "web.plugins.bundled": "内置于 Hub",
  "web.plugins.by_link": "通过链接",
  "web.plugins.cat_feed": "聊天与消息流",

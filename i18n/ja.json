@@ -6147,6 +6147,7 @@
   "other": "{count} 件のプラグインを更新できます"
  },
  "web.plugins.band_newer_to": "{name} を {version} に",
+ "web.plugins.band_show": "表示",
  "web.plugins.bundled": "ハブに内蔵",
  "web.plugins.by_link": "リンク経由",
  "web.plugins.cat_feed": "チャットとフィード",

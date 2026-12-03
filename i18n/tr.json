@@ -6233,6 +6233,7 @@
   "other": "{count} eklenti güncellenebilir"
  },
  "web.plugins.band_newer_to": "{name}, {version} sürümüne",
+ "web.plugins.band_show": "Göster",
  "web.plugins.bundled": "hub'a yerleşik",
  "web.plugins.by_link": "bağlantıyla",
  "web.plugins.cat_feed": "Sohbet ve akış",

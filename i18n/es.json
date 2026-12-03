@@ -6279,6 +6279,7 @@
   "other": "{count} plugins se pueden actualizar"
  },
  "web.plugins.band_newer_to": "{name} a {version}",
+ "web.plugins.band_show": "Mostrar",
  "web.plugins.bundled": "integrado en el hub",
  "web.plugins.by_link": "por enlace",
  "web.plugins.cat_feed": "Chat y cronología",

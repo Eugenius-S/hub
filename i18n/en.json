@@ -6036,6 +6036,7 @@
   "other": "{count} plugins can be updated"
  },
  "web.plugins.band_newer_to": "{name} to {version}",
+ "web.plugins.band_show": "Show",
  "web.plugins.bundled": "built into the hub",
  "web.plugins.by_link": "by link",
  "web.plugins.cat_feed": "Chat and feed",

@@ -6261,6 +6261,7 @@
   "other": "{count} plugins peuvent être mis à jour"
  },
  "web.plugins.band_newer_to": "{name} en {version}",
+ "web.plugins.band_show": "Afficher",
  "web.plugins.bundled": "intégré au hub",
  "web.plugins.by_link": "par lien",
  "web.plugins.cat_feed": "Chat et fil",

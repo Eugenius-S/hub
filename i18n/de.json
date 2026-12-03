@@ -6233,6 +6233,7 @@
   "other": "{count} Plugins können aktualisiert werden"
  },
  "web.plugins.band_newer_to": "{name} auf {version}",
+ "web.plugins.band_show": "Zeigen",
  "web.plugins.bundled": "im Hub eingebaut",
  "web.plugins.by_link": "per Link",
  "web.plugins.cat_feed": "Chat und Feed",

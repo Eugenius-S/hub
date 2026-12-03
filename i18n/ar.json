@@ -6577,6 +6577,7 @@
   "other": "يمكن تحديث {count} إضافة"
  },
  "web.plugins.band_newer_to": "{name} إلى {version}",
+ "web.plugins.band_show": "عرض",
  "web.plugins.bundled": "مدمجة في المركز",
  "web.plugins.by_link": "عبر رابط",
  "web.plugins.cat_feed": "المحادثة والخلاصة",

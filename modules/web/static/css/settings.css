@@ -195,3 +195,8 @@ main > .head.set-head { display: none; }
 .sp-alert .claude-compat .hint { margin: var(--space-1) 0 0; }
 /* the hub check in About: a band when it has remarks, not a card in a card */
 .set-page .app-setup .su-item { border: 0; border-radius: calc(var(--radius) * 1.5); background: color-mix(in oklab, var(--destructive) 8%, var(--card)); box-shadow: none; }
+
+/* the search of the plugins: the magnifier inside the field on the left */
+.plugin-find { position: relative; display: block; min-width: 0; }
+.plugin-find > .icon { position: absolute; inset-inline-start: 12px; top: 50%; width: 16px; height: 16px; margin-top: -8px; color: var(--muted-foreground); pointer-events: none; }
+.plugin-find > .plugin-filter { padding-inline-start: 36px; }

@@ -2550,13 +2550,13 @@ html.th-clean .about .set-more > summary { padding: 0; color: var(--c-t2); font:
    third-party orange), the source 12/16 gray, a problem orange, an error red. The GitHub link from the search — the same card, not the
    core's blue frame ---- */
 html.th-clean .plugins { position: relative; grid-template-columns: minmax(0, 520px) auto minmax(0, 1fr); column-gap: 8px; }
-html.th-clean .plugins > :not(.plugin-filter, .plugin-filters) { grid-column: 1 / -1; }
-html.th-clean .plugins > .plugin-filter { grid-column: 1; height: calc(32px * var(--c-rel)); min-height: 32px; box-sizing: border-box; padding: 0 12px 0 36px;
+html.th-clean .plugins > :not(.plugin-find, .plugin-filters) { grid-column: 1 / -1; }
+html.th-clean .plugins > .plugin-find { grid-column: 1; }
+html.th-clean .plugins .plugin-filter { height: calc(32px * var(--c-rel)); min-height: 32px; box-sizing: border-box; padding: 0 12px 0 36px;
   border: 0; border-radius: 8px; background: var(--c-fill); color: var(--c-t1); font: 400 var(--c-fs)/var(--c-lh) var(--font); }
-html.th-clean .plugins > .plugin-filter::placeholder { color: var(--c-t2); }
-html.th-clean .plugins > .plugin-filter:is(:focus, :focus-visible) { outline: 0; background: var(--background); box-shadow: 0 0 0 1px var(--c-line-strong); }
-html.th-clean .plugins::before { content: ""; position: absolute; inset-inline-start: 12px; top: calc((32px * var(--c-rel) - 16px) / 2); z-index: 1; width: 16px; height: 16px;
-  pointer-events: none; background: var(--c-t2); -webkit-mask: url("search.svg") center / 16px no-repeat; mask: url("search.svg") center / 16px no-repeat; }
+html.th-clean .plugins .plugin-filter::placeholder { color: var(--c-t2); }
+html.th-clean .plugins .plugin-filter:is(:focus, :focus-visible) { outline: 0; background: var(--background); box-shadow: 0 0 0 1px var(--c-line-strong); }
+html.th-clean .plugin-find > .icon { color: var(--c-t2); }
 html.th-clean .plugins > .plugin-filters { grid-column: 2; align-self: center; flex-wrap: nowrap; gap: 8px; }
 html.th-clean .plugin-filters .plugin-sort { field-sizing: content; height: calc(32px * var(--c-rel)); box-sizing: border-box; padding: 6px 28px 6px 12px; border: 0;
   border-radius: 8px; background-color: var(--c-fill); color: var(--c-t1); font: 400 var(--c-fs)/var(--c-lh) var(--font); }
@@ -2944,7 +2944,7 @@ html.th-clean .set-ph h1 { font: 700 calc(24px * var(--c-rel))/calc(32px * var(-
 html.th-clean .set-ph p { margin-top: 4px; color: var(--c-t2); }
 html.th-clean .sp-alert { gap: 12px; margin: 0 0 32px; padding: 12px 12px 12px 16px; border-radius: 12px; background: var(--c-alert-tint); }
 html.th-clean .sp-alert + .sp-alert { margin-top: -24px; }
-html.th-clean .sp-aic { color: var(--c-alert); }
+html.th-clean .sp-aic, html.th-clean .sp-aic .icon.kit-img[data-clean-mask] { color: var(--c-alert); }
 html.th-clean .sp-atl { font-weight: 600; color: var(--c-t1); }
 html.th-clean .sp-alert .btn.primary { background: var(--c-ink); color: var(--card); border-color: transparent; }
 html.th-clean .sp-group { margin: 0 0 32px; }

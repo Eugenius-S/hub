@@ -751,7 +751,17 @@ function bands() {
     out.push(band(t("web.plugins.band_newer", { count: newer.length }),
       newer.map((n) => (n.version ? t("web.plugins.band_newer_to", { name: n.name, version: n.version }) : n.name)).join(", "), [all]));
   }
-  if (failed.length) out.push(band(t("web.plugins.band_failed", { count: failed.length }), failed.map((p) => p.name.replace(/^.*:/, "")).join(", ")));
+  if (failed.length) {
+    // "Show": the first such plugin's row, where its warning and its "Fix" are
+    const show = el("button", "btn small", t("web.plugins.band_show"));
+    show.type = "button";
+    show.addEventListener("click", () => {
+      const r = [...(wrap?.querySelectorAll(".plugin-row:not(.plugin-entry)") || [])].find((x) => x.querySelector(".plugin-warn"));
+      r?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      r?.querySelector("button")?.focus({ preventScroll: true });
+    });
+    out.push(band(t("web.plugins.band_failed", { count: failed.length }), failed.map((p) => p.name.replace(/^.*:/, "")).join(", "), [show]));
+  }
   return out;
 }
 export function pluginsSection() {
@@ -766,7 +776,10 @@ export function pluginsSection() {
     picks = el("div", "plugin-filters");
     body = el("div");
     top = el("div", "plugin-bands");
-    wrap.append(top, input, picks, noticeBox(), body);
+    // the magnifier on the left of the field, the hint after it: as the search of the secrets
+    const find = el("label", "plugin-find");
+    find.append(hubIcon("search"), input);
+    wrap.append(top, find, picks, noticeBox(), body);
   }
   load();
   if (updates === null) loadUpdates(false);

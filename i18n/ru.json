@@ -6206,6 +6206,7 @@
   "other": "{count} плагина можно обновить"
  },
  "web.plugins.band_newer_to": "{name} до {version}",
+ "web.plugins.band_show": "Показать",
  "web.plugins.bundled": "встроен в хаб",
  "web.plugins.by_link": "по ссылке",
  "web.plugins.cat_feed": "Лента и чат",

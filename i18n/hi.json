@@ -6233,6 +6233,7 @@
   "other": "{count} प्लगइन अपडेट किए जा सकते हैं"
  },
  "web.plugins.band_newer_to": "{name} को {version} तक",
+ "web.plugins.band_show": "दिखाएँ",
  "web.plugins.bundled": "हब में अंतर्निहित",
  "web.plugins.by_link": "लिंक से",
  "web.plugins.cat_feed": "चैट और फ़ीड",
