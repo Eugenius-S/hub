@@ -66,6 +66,14 @@ attaches to each session's next message only what it has not seen yet; the page 
   the other roots the page knows, or in the home folder); patterns (`*.json`, `{a,b}`), commands, files with keys or a
   tool's settings and addresses inside a cluster are not shown, and a key in an address is masked. Needs `hub restart`
   — thanks: @Eugenius-S (PR #36)
+- Schedule jobs no longer go silent on a host that is short of memory. The schedule clock sends nothing while it thinks hubd
+  is down, and it judged that by a pulse file hubd touched only at the start of each tick; with the machine in swap a tick
+  ran for tens of seconds, the pulse was older than the clock's 10 s, and for 44 minutes not one slot was sent while hubd
+  went on writing events — then all the missed slots came at once. Now hubd also touches the pulse between the steps of a
+  tick and every time it writes an event (at most once a second), and the clock waits for a pulse older than 60 s, not
+  10 s. The clock also leaves two facts in the journal: `clock.hubd_waiting` when it begins to wait for hubd (with how old
+  the pulse was) and `clock.hubd_resumed` when it stops (when the wait began and how long it lasted), one per change, so
+  a silent schedule can be told from a hubd that did not come. Takes effect after a restart — thanks: @GreatMedivack
 
 ### For sessions
 - A recording on disk into text: `hub voice transcribe <file>`; add `--remove` when the file is not needed after it.

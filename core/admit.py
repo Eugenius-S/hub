@@ -45,7 +45,8 @@ CORE_ONLY = frozenset({
 # bus.peer_seen, bus.relay_seen). The others name who is speaking: a fact without a channel would pass the fold's "not from a session"
 # checks as the owner or the core
 UNNAMED = frozenset({"session.started", "session.compacted", "session.ended", "session.end_other", "turn.started",
-                     "turn.stopped", "schedule.due", "schedule.started", "schedule.ran", "schedule.ended", "browser.reset",
+                     "turn.stopped", "schedule.due", "schedule.started", "schedule.ran", "schedule.ended", "clock.hubd_waiting",
+                     "clock.hubd_resumed", "browser.reset",
                      "browser.status", "account.limits", "codex.spent", "module.error", "module.model", "bus.offered", "bus.handed",
                      "bus.job_done", "bus.invites_seen", "bus.peer_seen", "bus.relay_seen"})
 UNNAMED_PREFIXES = ("ext.", "mod.")

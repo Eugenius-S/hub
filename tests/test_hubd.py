@@ -165,6 +165,49 @@ class HubdTest(unittest.TestCase):
         # portable: the pulse was set 600 s back, the check is a margin of five minutes, not a second
         self.assertGreater(os.path.getmtime(os.path.join(self.state, "hubd.alive")), beat + 300)
 
+    def test_writing_an_event_touches_the_pulse(self):
+        """A tick under memory pressure runs for tens of seconds with the pulse set at its first step; hubd still writes events
+        (and the schedule clock, taking the old pulse for a dead hubd, sent no slots for 44 minutes): the write of an event
+        is a sign of life too, no more often than PULSE_EVERY."""
+        self.hub.start()
+        path = os.path.join(self.state, "hubd.alive")
+        old = time.time() - 600
+        os.utime(path, (old, old))
+        self.hub.pulsed -= 2   # the start has just written events too
+        self.hub.record("turn.tool", "a", {"name": "Read"})
+        self.assertGreater(os.path.getmtime(path), old + 300)  # portable: the set time is 10 minutes back, the margin is minutes
+        os.utime(path, (old, old))
+        self.hub.record("turn.tool", "a", {"name": "Read"})   # in the same second: no second touch
+        self.assertEqual(os.path.getmtime(path), old)  # portable: compared with the time set by os.utime above
+        self.hub.pulsed -= 2
+        self.hub.record("turn.tool", "a", {"name": "Read"})
+        self.assertGreater(os.path.getmtime(path), old + 300)  # portable: the set time is 10 minutes back, the margin is minutes
+
+    def test_the_pulse_is_touched_between_the_steps_of_a_tick(self):
+        """A step with no events (git, a kill) leaves the pulse only as old as the step. A step that hangs still stops it:
+        events are written by the tick's own thread, so `hub status` sees a stalled hubd as before."""
+        self.hub.start()
+        path = os.path.join(self.state, "hubd.alive")
+        old = time.time() - 600
+        seen = []
+
+        def step():
+            seen.append(os.path.getmtime(path))  # portable: the set time is 10 minutes back, the margin is minutes
+        os.utime(path, (old, old))
+        self.hub.pulsed -= 2
+        self.hub.beat = lambda: None   # the tick's own first step touches nothing here: only the between-steps touch is seen
+        self.hub.observe = step
+        self.hub.tick()
+        self.assertGreater(seen[0], old + 300)
+
+    def test_the_clocks_waiting_for_hubd_facts_reach_the_journal(self):
+        self.hub.start()
+        spool.put(os.path.join(self.state, "spool"), "clock.hubd_waiting", None, {"age": 70.0, "fresh": 60}, src="scheduler")
+        spool.put(os.path.join(self.state, "spool"), "clock.hubd_resumed", None, {"since": 1.0, "waited": 60.0}, src="scheduler")
+        self.until(lambda: self.events("clock.hubd_resumed"))
+        self.assertEqual([e["data"] for e in self.events("clock.hubd_waiting")], [{"age": 70.0, "fresh": 60}])
+        self.assertEqual(self.events("core.rejected"), [])
+
     def test_start_says_since_when_the_core_was_down_and_what_waits_in_the_spool(self):
         """The line after start-up: when the previous hubd last showed signs of life —
         the heartbeat or the last event, whichever is later; how many messages wait in the mailbox — the core has
