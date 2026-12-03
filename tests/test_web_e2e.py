@@ -1399,6 +1399,29 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[3]["eval"], "pre-wrap")           # a tap expands it (a phone has no tooltips)
         self.assertEqual(got[7]["eval"], [f"“{long}”", None])  # "Detailed": the whole quote
 
+    def test_the_mark_over_a_quote_is_the_arrow_of_the_reply_button_in_both_looks(self):
+        # the line over a quoted reply wore a speech cloud in Clean, while "Reply" is an arrow everywhere: one sign for one act
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        e = self.j.append("message.received", None, {"to": "a", "text": "why?", "channel": "web", "owner": True, "quote": "What it answers"})
+        self.ev("turn.started", "a", marker=f"m{e['seq']}", prompt_head="why?")
+        self.ev("turn.result", "a", text="ok")
+        self.ev("turn.stopped", "a")
+        probe = ("(() => { const i = document.querySelector('.feed .in-reply .icon'); if (!i) return null; "
+                 "return [i.classList.contains('kit-img') ? [i.style.backgroundImage, i.style.getPropertyValue('--clean-mask')].join(' ') "
+                 ": (i.querySelector('use') || {getAttribute: () => ''}).getAttribute('href'), "
+                 "getComputedStyle(i).width, getComputedStyle(i).height]; })()")
+        for look in ("clean", "classic"):
+            with self.subTest(look=look):
+                got = self.page({"go": "about:blank", **({"look": None} if look == "clean" else {})},
+                                {"local": {"hub.theme": '{"id":"core:%s"}' % look}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/s/a", "feed": "compact", **({"look": None} if look == "clean" else {})},
+                                {"until": "!!document.querySelector('.feed .in-reply .icon')", "ms": 8000}, {"sleep": 300}, {"eval": probe})
+                sign, width, height = got[-1]["eval"]
+                self.assertTrue(sign.endswith("#i-reply") if look == "classic" else "/clean/i/reply.svg" in sign, sign)
+                self.assertNotIn("quote", sign)
+                self.assertEqual(width, height)
+
     # a tap on the "In reply to" quote goes to the row that was replied to: it lands mid-window and is highlighted.
     # The position is judged by the visible row, not by scrollTop
     JUMPED = ("(() => { const f = document.querySelector('main .feed').getBoundingClientRect(), r = document.querySelector('.feed .row.flash'); "
