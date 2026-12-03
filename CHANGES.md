@@ -5,6 +5,18 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-03
+- A saved recording can now be turned into text from the command line: `hub voice transcribe <file> [--remove]`. A
+  plugin that keeps a recording for later (for example, the sound of a screen recording with comments) can ask the
+  session to transcribe it, and before there was no such command, only the page microphone and Telegram used the
+  hub's voice. The text goes to the output through the same voice as the page microphone; `--remove` deletes the file
+  once its text is out. Voice off, no speech or a failure: the reason is printed and the file stays. Takes effect at
+  once.
+
+### For sessions
+- A recording on disk into text: `hub voice transcribe <file>`; add `--remove` when the file is not needed after it.
+  It fails with the reason and keeps the file when the hub's voice is off or nothing was recognized.
+
 ## 2026-12-02
 - An executor's working copy is now locked in git (`git worktree lock`, reason "hub session <name>"): a plain
   `git worktree remove`, `git worktree prune` or a project's own tidying of merged worktrees no longer takes a handed-in
