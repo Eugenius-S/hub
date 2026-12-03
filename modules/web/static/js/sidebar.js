@@ -5,6 +5,7 @@ import { askRemove, confirmDlg, go } from "./dialogs.js";
 import { account, post } from "./api.js";
 import { bare, isolate, locale, t, CLOSED } from "./i18n.js";
 import { scheduleNav } from "./schedule.js";
+import { awayNav } from "./away.js";
 import { modelTitle } from "./modelpicker.js";
 import { hubsDue, hubsGroup } from "./hubs.js";
 import { clearSessionQuery, extNavs, ordered, searchHeld, sessionQuery, slotNodes, subgroups, syncSearch, viewQuery }
@@ -748,7 +749,7 @@ function buildList() {
   placeNodes($("slot-sidebar-header"), slotNodes("sidebar.header"));   // in the search row, on the right before ☰
   placeNodes($("slot-sidebar-top"), slotNodes("sidebar.top"));   // plugin slots (ext.js)
   account();   // "Settings" is the first item of the ☰ menu (index.html, api.js), the flame is on it and on ☰; before navMenu: the ☰ mark
-  navMenu([scheduleNav(), ...extNavs(), ...slotNodes("sidebar.nav")]);
+  navMenu([awayNav(), scheduleNav(), ...extNavs(), ...slotNodes("sidebar.nav")]);
   // plugin tiles sit above the search row and earlier in the markup: Tab follows the visual order in every browser (1.30);
   // nodes stay in place — a focused button doesn't lose focus on a new snapshot
   placeNodes($("slot-sidebar-tiles"), slotNodes("sidebar.tiles"));

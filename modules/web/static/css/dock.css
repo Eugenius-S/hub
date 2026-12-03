@@ -454,3 +454,20 @@ a.card-ref { text-decoration: underline dotted 1px; text-underline-offset: 3px; 
 @media (max-width: 760px) { .btn.round.dictate.mini { width: 32px; height: 32px; min-height: 32px; } }
 .other-row .dictate.mini { align-self: center; }
 .spec-card a.btn { text-decoration: none; }   /* "Open" of a spec card is a link styled as a button */
+
+/* the "Away…" panel of the ☰ menu (js/away.js): a small dialog — the term as a column of choices, the deputies below it */
+.away-dlg form { gap: var(--space-3); }
+.away-dlg h2 { margin-bottom: 0; }
+.away-dlg .away-lead { margin: 0; }
+.away-dlg fieldset { margin: 0; padding: 0; border: 0; display: grid; gap: var(--space-1); min-width: 0; }
+.away-dlg legend { padding: 0; margin-bottom: var(--space-1); font-weight: 600; font-size: var(--text-sm); }
+.away-dlg .hint { margin: 0; }
+.away-opt { display: flex; align-items: center; gap: var(--space-2); min-height: 28px; cursor: pointer; }
+.away-opt input[type=radio], .away-opt input[type=checkbox] { margin: 0; flex: none; accent-color: var(--primary); }
+.away-hours { width: 96px; min-height: 28px; padding: 0 var(--space-2); border: 1px solid var(--input); border-radius: var(--radius);
+  background-color: var(--card); color: var(--foreground); font: inherit; }
+.away-people { list-style: none; margin: 0; padding: 0 0 0 var(--space-5); display: grid; gap: 2px; }
+.away-who { min-width: 0; overflow-wrap: anywhere; }
+.away-who .chip { margin-inline-start: var(--space-2); }
+.away-nav[data-away="true"] .glyph { color: var(--warning); }
+.away-deps > .linkbtn { justify-self: start; margin-top: var(--space-1); }

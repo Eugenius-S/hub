@@ -4519,6 +4519,97 @@ class PageInChrome(test_web.WebTest):
             self.assertIn("Already away (since", again["hint"])                       # a repeat is not silence and not "noted" again
             self.assertIn("until /back", again["hint"])
 
+    DEPUTY = {"person": {"id": "c0000a0b1", "name": "Anna Lee"}, "names": ["Anna"], "zone": "map tiles and stage rollouts",
+              "path": {"kind": "via", "session": "a", "address": {"teams_chat": "19:abc"}}, "channel": "cli", "owner": True}
+
+    def journal_events(self):
+        return list(journal.read(self.j.path))
+
+    def test_the_command_hints_show_what_a_command_takes_and_arrows_complete_it(self):
+        # a command's hint must show what it takes (the `deputies` mode of /away was invisible), for every command.
+        # After "/away " the popup lists the modes of the command, each with its own line; arrows choose, Tab completes
+        self.away_stand()
+        self.ev("contact.deputy_set", None, **self.DEPUTY)
+        self.settle()
+        names = "[...document.querySelectorAll('.cmd-menu .cmd-row')].map((r) => [r.querySelector('.nm').textContent, r.querySelector('.what').textContent])"
+        field = "document.querySelector('#msg').value"
+        key = ("(k) => { const e = new KeyboardEvent('keydown', {key: k, bubbles: true, cancelable: true}); "
+               "document.querySelector('#msg').dispatchEvent(e); return document.querySelector('#msg').value; }")
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "!!document.querySelector('#msg')"},
+                        {"eval": self.fn(self.TYPE, "#msg", "/away ")}, {"eval": names},
+                        {"eval": self.fn(key, "ArrowDown")}, {"eval": self.fn(key, "ArrowDown")},
+                        {"eval": self.fn(key, "Tab")}, {"eval": field}, {"eval": names},
+                        {"eval": self.fn(key, "ArrowDown")}, {"eval": self.fn(key, "Tab")}, {"eval": field})
+        rows = got[3]["eval"]
+        self.assertEqual([r[0] for r in rows], ["/away", "/away <hours>", "/away deputies"])
+        self.assertEqual(rows[0][1], "until I'm back")
+        self.assertIn("their areas go to the deputies", rows[2][1])
+        self.assertEqual(got[7]["eval"], "/away deputies ")           # arrows and Tab: the third row, typed in the field
+        again = got[8]["eval"]
+        self.assertEqual([r[0] for r in again], ["/away deputies", "/away deputies Anna Lee"])   # and the deputies named after it
+        self.assertEqual(again[0][1], "all deputies")
+        self.assertEqual(again[1][1], "map tiles and stage rollouts")                            # with their areas
+        self.assertEqual(got[-1]["eval"], "/away deputies Anna Lee")
+        # a second Enter runs it, the first one only completed; hours before "deputies": "/away 3 " offers both
+        got = self.page({"eval": self.fn(self.KEY, "#msg", False)}, {"until": f"{field} === ''", "ms": 6000},
+                        {"until": "!document.getElementById('away').hidden", "ms": 6000})
+        away = [e for e in self.journal_events() if e["type"] == "owner.away"]
+        self.assertEqual([e["data"].get("deputies") for e in away], [["Anna Lee"]])   # a name with a space goes whole
+        got = self.page({"eval": self.fn(self.TYPE, "#msg", "/away 3 ")}, {"eval": names},
+                        {"eval": self.fn(self.TYPE, "#msg", "/spec ")}, {"eval": names},
+                        {"eval": self.fn(key, "ArrowDown")}, {"eval": self.fn(key, "Tab")}, {"eval": field},
+                        {"eval": self.fn(self.TYPE, "#msg", "/compact ")}, {"eval": names},
+                        {"eval": self.fn(self.TYPE, "#msg", "/stop ")}, {"eval": names})
+        self.assertEqual([r[0] for r in got[1]["eval"]], ["/away 3", "/away 3 deputies"])
+        self.assertEqual(got[1]["eval"][0][1], "for 3 h")
+        self.assertEqual([r[0] for r in got[3]["eval"]], ["/spec on", "/spec off"])
+        self.assertEqual(got[6]["eval"], "/spec off")
+        self.assertEqual([r[0] for r in got[8]["eval"]], ["/compact", "/compact [what to keep]"])
+        self.assertEqual(got[10]["eval"], [])                                                    # a command without arguments: as before
+        # a row that waits for a value never runs the command on Enter (it only types itself); hours typed with no space after them
+        # still show their row
+        got = self.page({"eval": self.fn(self.TYPE, "#msg", "/away ")}, {"eval": self.fn(key, "ArrowDown")},
+                        {"eval": self.fn(self.KEY, "#msg", False)}, {"sleep": 400}, {"eval": field},
+                        {"eval": self.fn(self.TYPE, "#msg", "/away 3")}, {"eval": names},
+                        {"eval": self.fn(self.TYPE, "#msg", "/away deputies Anna L")}, {"eval": names})
+        self.assertEqual(got[4]["eval"], "/away ")
+        self.assertEqual(len([e for e in self.journal_events() if e["type"] == "owner.away"]), 1)   # only the first one ran
+        self.assertEqual([r[0] for r in got[6]["eval"]], ["/away 3"])
+        self.assertEqual([r[0] for r in got[8]["eval"]], ["/away deputies Anna Lee"])             # a name with a space is matched whole
+
+    def test_the_away_item_of_the_burger_menu_goes_away_and_comes_back(self):
+        # the ☰ menu has an «Away…» item: where going away for a vacation, and handing it to the deputies, can be found.
+        self.away_stand()
+        self.ev("contact.deputy_set", None, **self.DEPUTY)
+        self.settle()
+        item = "document.querySelector('#nav-extra .away-nav')"
+        read = (f"(() => {{ const n = {item}; const d = document.querySelector('dialog.away-dlg'); return {{item: n && [...n.querySelectorAll('.nm, .lb')].map((x) => x.textContent), "
+                "open: !!d && d.open, text: d && d.open ? d.innerText : ''}; })()")
+        click = "(sel) => { document.querySelector(sel).click(); return 1; }"
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "!!document.querySelector('#navmenu')"},
+                        {"eval": self.fn(click, "#navmenu")}, {"until": f"!!{item}", "ms": 6000}, {"eval": read},
+                        {"eval": self.fn(click, "#nav-extra .away-nav")}, {"until": "!!document.querySelector('dialog.away-dlg[open]')", "ms": 6000},
+                        {"eval": read})
+        self.assertEqual(got[4]["eval"]["item"], ["Away…", "You are here"])
+        panel = got[-1]["eval"]["text"]
+        for word in ("Until I'm back", "A week", "Two weeks", "Anna Lee", "map tiles and stage rollouts", "Go away"):
+            self.assertIn(word, panel)
+        # a week, the deputies handed their areas: the same request as "/away 168 deputies"
+        pick = ("(() => { const d = document.querySelector('dialog.away-dlg'); "
+                "[...d.querySelectorAll('input[name=away-term]')].find((r) => r.value === '168').click(); "
+                "d.querySelector('.away-deps input[type=checkbox]').click(); d.querySelector('button[type=submit]').click(); return 1; })()")
+        self.page({"eval": pick}, {"until": "!document.querySelector('dialog.away-dlg[open]')", "ms": 6000},
+                  {"until": "!document.getElementById('away').hidden", "ms": 6000})
+        (ev,) = [e for e in self.journal_events() if e["type"] == "owner.away"]
+        self.assertEqual((ev["data"].get("hours"), ev["data"].get("deputies")), (168, True))
+        got = self.page({"until": f"{item}.querySelector('.lb').textContent.includes('Away until')", "ms": 6000},
+                        {"eval": self.fn(click, "#nav-extra .away-nav")}, {"until": "!!document.querySelector('dialog.away-dlg[open]')", "ms": 6000},
+                        {"eval": read})
+        self.assertIn("Away since", got[-1]["eval"]["text"])                                # already away: the panel says so
+        back = "[...document.querySelectorAll('dialog.away-dlg .btns button')].find((b) => b.textContent === \"I'm back\").click()"
+        self.page({"eval": back}, {"until": "document.getElementById('away').hidden", "ms": 6000})
+        self.assertEqual([e["type"] for e in self.journal_events() if e["type"] == "owner.back"], ["owner.back"])
+
     def test_a_card_the_hub_never_took_is_not_left_in_its_queue_after_the_owner_is_back(self):
         # the hub was busy while the owner was away: the card for it waited in its queue, and after his return the page
         # still showed it under the hub's feed (the hub's answer is refused from then on)
@@ -18740,7 +18831,7 @@ class PageInChrome(test_web.WebTest):
                         {"until": "(" + item + ")?.getAttribute('aria-current') === 'true'"})
         same, glyph, sched, hover, names = got[0]["eval"]
         self.assertEqual([same, glyph, sched, hover], [True, True, True, True], got)
-        self.assertEqual(names, ["Settings", "Schedule", "Flow", "Usage", "Board"])   # same order
+        self.assertEqual(names, ["Settings", "Away…", "Schedule", "Flow", "Usage", "Board"])   # same order
         self.assertTrue(got[-1]["until"], got)                   # the chosen kind is marked, on the same item
 
     def test_menu_items_follow_the_theme_icons(self):
@@ -18774,9 +18865,9 @@ class PageInChrome(test_web.WebTest):
         # how many items (schedule, kind) carry the theme's icon
         kits = "document.querySelectorAll('#nav-extra .srow.nav .glyph .kit-img').length"
         items = "[...document.querySelectorAll('#nav-extra .srow.nav')]"
-        same = "(() => { const n = " + items + "; return n.length === 5 && n.every((b, i) => b === window.__nav[i]); })()"
+        same = "(() => { const n = " + items + "; return n.length === 6 && n.every((b, i) => b === window.__nav[i]); })()"
         got = self.page({"local": {"hub.settingsTab": "theme"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
-                        {"wait": "Bricks"}, {"until": items + ".length === 5"},   # the plugin view, "Flow" and "Usage" arrive later
+                        {"wait": "Bricks"}, {"until": items + ".length === 6"},   # the plugin view, "Flow" and "Usage" arrive later
                         {"eval": kits}, {"eval": "(window.__nav = " + items + ", 1)"},
                         {"click": "Bricks"}, {"until": kits + " === 2"}, {"eval": kits}, {"eval": same},
                         {"click": "Classic"}, {"until": kits + " === 0"}, {"eval": kits}, {"eval": same})
@@ -25262,6 +25353,19 @@ class CleanTheme(PageInChrome):
                                  " getComputedStyle(s).backgroundColor, getComputedStyle(x).backgroundColor === getComputedStyle(c.querySelector('.star-x')).color]; })()"})
         self.assertTrue(got[3]["until"])
         self.assertEqual(got[-1]["eval"], [True, True, "rgb(229, 161, 0)", True])
+
+    def test_the_away_item_of_the_menu_has_the_forma_icon_in_clean_light_and_dark(self):
+        # Clean draws its own icons (the Forma pack): the "Away…" item takes clean/i/away.svg, in the dark theme clean/id/away.svg
+        self.away_stand()
+        icon = ("(() => { const g = document.querySelector('#nav-extra .away-nav .glyph .kit-img'); "
+                "return g ? [g.style.backgroundImage, g.style.getPropertyValue('--clean-mask')].join(' ') : null; })()")
+        for theme, folder in (("core:clean-light", "i"), ("core:clean-dark", "id")):
+            with self.subTest(theme=theme):
+                got = self.page({"go": "about:blank", "look": None}, {"local": {"hub.theme": json.dumps({"id": theme})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/s/a", "look": None},
+                                {"until": "!!document.querySelector('#navmenu')"}, {"eval": "(document.querySelector('#navmenu').click(), 1)"},
+                                {"until": "!!document.querySelector('#nav-extra .away-nav')"}, {"eval": icon})
+                self.assertIn(f"/static/clean/{folder}/away.svg", got[-1]["eval"] or "", theme)
 
     def test_away_typed_in_the_field_is_answered_in_clean_too(self):
         # Clean hides the hint under the field altogether: the answer to a typed command (/away) must still be there, and the
