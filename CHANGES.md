@@ -6,11 +6,6 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-03
-- The buttons in the session header ("More", search, the view switch, a plugin's) no longer blink while the mouse rests on
-  them. The header is built anew on every snapshot, and a node taken out of the old header and put into the new one starts
-  its `:hover` and the transition of its fill over. Now the header of the same session stays and takes the new content: a
-  node whose markup did not change is not touched (nor is a plugin's node), a changed one (the status, the set of
-  buttons) is replaced as before, and so is an open "More" menu. No restart needed: reload the page
 - The session list now asks once for a GitHub star: after the hub's chat has given its first finished answer, a small
   card "Enjoying Hub? Star on GitHub" appears above ☰ and the limits. The button opens the repository in a new tab and
   the card says thanks and leaves; the cross closes it. Either way it does not come back in that browser. Nothing is
@@ -41,6 +36,12 @@ attaches to each session's next message only what it has not seen yet; the page 
 - The "working" dots in the session list (the spinner in Classic) now all show the same frame. Each row's animation
   started when that row became busy, so neighbours showed different frames of the wave side by side; now every working
   row runs on the page's one clock. Reload the page (⌘R) to get it.
+- The buttons in the session header ("More", search, the view switch, a plugin's) no longer blink while the mouse rests on
+  them. The header is built anew on every snapshot, and a node taken out of the old header and put into the new one starts
+  its `:hover` and the transition of its fill over. Now the header of the same session stays and takes the new content: a
+  node whose markup did not change is not touched (nor is a plugin's node), a changed one (the status, the set of
+  buttons) is replaced as before, and so is an open "More" menu. No restart needed: reload the page — thanks: @tolaysha
+  (PR #53)
 
 ## 2026-12-02
 - An executor's working copy is now locked in git (`git worktree lock`, reason "hub session <name>"): a plain
