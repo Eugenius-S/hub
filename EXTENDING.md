@@ -1869,6 +1869,14 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   file's size, `cap` its cap in KB (`agents.profile_max_kb`, `agents.profile_max_kb_for`) or `null` with no cap; an agent
   without a file yet has `kb: 0` and no items. Not an agent (no such session, an executor, a removed one): 404 `{error,
   agent}` — a hub without this API answers an unknown GET with 404 `{error}` and no `agent`.
+  The answer also has `base`, what the agent was taught from the start (a hub before that leaves it out): `{package,
+  skills, principles, evals}`. `package` is `{name, version}` of the specialist package the agent was installed from
+  (the specialists plugin's `<state>/specialists/state.json` and `packages/<package>/`; the core only reads them), `null`
+  for an agent without one. `skills` is `[{name, description}]`: the package's own skills, then the ones the host loaded
+  for the agent (`plugin:skill`, the description is cut at 300 characters); `principles` is the package's CLAUDE.md
+  without the agent's own `specialists:local` block, an item as above, `src` only; `evals` is `[{name, cases}]`, one per
+  file of the package's `evals/` (`cases`, the numbered cases in it, or `null`). Names, a version, descriptions and
+  numbers only: no path and no field of the plugin's record. Nothing is written.
 - Actions (POST, JSON): `/api/send` `{session, text, attachments, quote, card}` is a message (with `quote` it is a reply to a
   line; with `card: "qN"` it is an answer to that session question card: another session's, a closed or a stale `qN` still has
   its words delivered to the session, but they do not become an answer to another card or form; without `card` the words

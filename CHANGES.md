@@ -141,7 +141,10 @@ attaches to each session's next message only what it has not seen yet; the page 
 - For plugin authors: `GET /api/profile?agent=<name>` gives an agent's own CLAUDE.md item by item, read only: each item
   as written, the heading it sits under, whether it is pinned (📌), and when the core first saw it, plus the file's size
   and its cap. A page plugin that shows an agent's profile reads it here instead of having a script post profiles into
-  the journal, where every session could read them. Nothing is written. Needs `hub restart` — thanks: @Eugenius-S
+  the journal, where every session could read them. The answer also has `base`, what the agent was taught from the
+  start: the specialist package it came from (name and version), its skills with their descriptions, the package's own
+  principles and its eval files with the number of cases, so the page can show the base before the agent's own lines.
+  Nothing is written. Needs `hub restart` — thanks: @Eugenius-S
 - Windows: a link to a file on another drive than the one the hub runs from (the hub on `C:`, the file on `D:`) opens
   in "Files" again instead of "The file is not there or is not in the hub's project folders"; pictures from such a
   drive show in the session's steps too. From the computer itself "Files" now lists every local drive as a root (`D:`,
