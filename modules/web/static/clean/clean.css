@@ -716,20 +716,6 @@ html.th-clean .menu-btn::after { width: 12px; height: 12px; margin: 0; border: 0
   -webkit-mask: url("chevron-down.svg") center / 12px no-repeat; mask: url("chevron-down.svg") center / 12px no-repeat; }
 html.th-clean .menu-btn[aria-expanded="true"]::after { margin: 0; transform: rotate(180deg); }
 html.th-clean :is(.stat-par, .stat-mod, .stat-eff) > .menu-btn::after { margin: 0 0 0 4px; vertical-align: -2px; transform: none; }
-/* Settings: the section bar that does not fit the column becomes a ☰ button (clean.js tabsFold): the same 24 square as the magnifier; the list
-   opens under the header on the 24 line, the width of the column bounds it (the button sits after the title, an end-aligned list went out on the left) */
-html.th-clean main > .head.clean-tabs-fold { position: relative; }
-html.th-clean main > .head.clean-tabs-fold > .seg.tabs { display: none; }
-html.th-clean main > .head .clean-tabs { position: static; }
-html.th-clean main > .head .clean-tabs > .menu-btn { display: grid; place-items: center; width: 24px; padding: 0; color: var(--c-t2); }
-html.th-clean main > .head .clean-tabs > .menu-btn::after { display: none; }
-html.th-clean main > .head .clean-tabs > .menu-btn .icon { width: 16px; height: 16px; color: inherit; }
-html.th-clean main > .head .clean-tabs > .menu-btn[aria-expanded="true"] { color: var(--c-t1); }
-@media (hover: hover) and (pointer: fine) {
-  html.th-clean main > .head .clean-tabs > .menu-btn:hover { color: var(--c-t1); background: var(--c-fill); }
-}
-html.th-clean main > .head .clean-tabs > .menu { inset-inline: 24px auto; top: calc(100% + 4px); max-width: calc(100% - 48px); }
-html.th-clean .app.left-folded main > .head .clean-tabs > .menu { inset-inline-start: 56px; max-width: calc(100% - 80px); }
 /* a click on a dropdown makes the core redraw the header: the button node is new, :hover on it kicks in a frame later — the 120 ms fill
    faded out and back in ("blinks"), and the pressed button (0.97) jumped to 1. On menu buttons the color changes at once, without the press;
    an expanded one holds the fill itself, not only on :hover */
@@ -2531,11 +2517,6 @@ html.th-clean .cx-row:is([data-state="lost"], [data-state="no"]) .cx-state { col
 html.th-clean .cx-code { border: 1px solid var(--c-line-soft); border-radius: 12px; background: var(--background); }
 html.th-clean .cx-usercode { font: 500 calc(16px * var(--c-rel))/var(--c-lh-h) var(--font-mono); }
 
-/* ---- settings tabs: "something to know there" — a 6 dot in the warning color 4 after the name instead of the core's " ·"
-   (clean.js tabMarks: the sign stays in the button for a screen reader, here it is not seen) ---- */
-html.th-clean [data-settings-tab] .clean-att { display: inline-block; width: 6px; height: 6px; margin-inline-start: 4px; border-radius: 50%;
-  background: var(--warning); font-size: 0; vertical-align: 1px; overflow: hidden; }
-
 /* ---- "About the hub" (updates.js aboutSection) — the facts as an r12 card with a --c-line line, 12/16, up to 640: the label 160 in gray,
    the value t1, 14/20 rows 8 apart. "What's new" — the same card across the width: the date 14/20 Medium, items 14/20 8 apart
    without markers. "Update history" — an underlined link like the hints next to it (12/16 gray), not the feed's link plate ---- */
@@ -2931,6 +2912,95 @@ html.th-clean main > .fsearch .fs-status { padding-inline-start: 0; }
   html.th-clean main > .fsearch .fs-cancel { grid-column: 7; width: auto; margin-inline-start: 4px; padding-inline: 8px; }
 }
 
+/* ---- Settings (redesign 20A, css/settings.css): the sections in the side column instead of the sessions, one section a page.
+   The column: "All sessions" with its Esc, the title in Lora, a grey search field, grey group headings, items 36 r8 with a
+   Forma icon; the open one is a white plate with a hairline. The page: a column of 720, the title Lora 24, groups over a
+   line, rows of 56 with thin lines, a pink band on top, switches 32x20 ink ---- */
+html.th-clean .setnav { padding: 12px 12px 0; gap: 0; font: 400 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
+html.th-clean .setnav-back { height: calc(32px * var(--c-rel)); min-height: 0; padding: 0 8px; margin: 0 -8px; width: calc(100% + 16px); border-radius: 8px;
+  color: var(--c-t2); font: 500 var(--c-fs)/var(--c-lh) var(--font); }
+html.th-clean .setnav-back kbd { font: 500 calc(11px * var(--c-rel))/calc(16px * var(--c-rel)) var(--font); color: var(--c-t3); border-color: var(--c-line); }
+html.th-clean .setnav-title { margin: 12px 0; font: 700 var(--c-fs-h)/var(--c-lh-h) "Clean Lora", var(--font); letter-spacing: -0.1px; color: var(--c-t1); }
+html.th-clean .setnav-find { height: calc(36px * var(--c-rel)); min-height: 0; padding: 0 10px; border: 0; border-radius: 8px; background: var(--c-fill); color: var(--c-t2); margin-bottom: 8px; }
+html.th-clean .setnav-find input { font: 400 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
+html.th-clean .setnav-find input::placeholder { color: var(--c-t3); }
+html.th-clean .setnav-find:focus-within { outline: 0; box-shadow: 0 0 0 2px var(--c-ring); }
+html.th-clean .setnav-groups { gap: 0; margin: 0; }
+html.th-clean .setnav-group { gap: 2px; margin-top: 16px; }
+html.th-clean .setnav-gt { padding: 0 8px 6px; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
+html.th-clean .setnav-item { height: calc(36px * var(--c-rel)); min-height: 0; gap: 10px; padding: 0 8px; border-radius: 8px; color: var(--c-t1);
+  font: 400 var(--c-fs)/var(--c-lh) var(--font); }
+html.th-clean .setnav-item .kit-img, html.th-clean .setnav-item .icon { color: var(--c-t2); }
+html.th-clean .setnav-item[aria-pressed="true"] { background: var(--card); box-shadow: 0 0 0 1px var(--c-line-soft); font-weight: 500; }
+html.th-clean .setnav-warn { background: var(--c-alert); font: 600 calc(11px * var(--c-rel))/calc(16px * var(--c-rel)) var(--font); }
+html.th-clean :is(.setnav-back, .setnav-item):focus-visible { outline: 0; box-shadow: 0 0 0 2px var(--c-ring); }
+@media (hover: hover) and (pointer: fine) {
+  html.th-clean .setnav-back:hover { background: var(--c-fill); color: var(--c-t1); }
+  html.th-clean .setnav-item:not([aria-pressed="true"]):hover { background: var(--c-fill); }
+}
+html.th-clean .set-page { max-width: 720px; padding: 40px 0 64px; font: 400 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
+html.th-clean .set-ph { margin: 0 0 24px; }
+html.th-clean .set-ph h1 { font: 700 calc(24px * var(--c-rel))/calc(32px * var(--c-rel)) "Clean Lora", var(--font); letter-spacing: -0.2px; color: var(--c-t1); }
+html.th-clean .set-ph p { margin-top: 4px; color: var(--c-t2); }
+html.th-clean .sp-alert { gap: 12px; margin: 0 0 32px; padding: 12px 12px 12px 16px; border-radius: 12px; background: var(--c-alert-tint); }
+html.th-clean .sp-alert + .sp-alert { margin-top: -24px; }
+html.th-clean .sp-aic { color: var(--c-alert); }
+html.th-clean .sp-atl { font-weight: 600; color: var(--c-t1); }
+html.th-clean .sp-alert .btn.primary { background: var(--c-ink); color: var(--card); border-color: transparent; }
+html.th-clean .sp-group { margin: 0 0 32px; }
+html.th-clean .sp-gh { padding-bottom: 8px; border-bottom-color: var(--c-line); font: 600 calc(15px * var(--c-rel))/var(--c-lh) var(--font); color: var(--c-t1); }
+html.th-clean .sp-cnt { color: var(--c-t3); margin-inline-start: 4px; }
+html.th-clean :is(.sp-row, .sp-row-more, .sp-fold-body) { border-bottom-color: var(--c-line-soft); }
+html.th-clean .sp-row { min-height: calc(56px * var(--c-rel)); padding: 12px 0; gap: 16px; }
+html.th-clean .sp-lb { font-weight: 500; color: var(--c-t1); }
+html.th-clean :is(.sp-h, .sp-l > .hint, .sp-l > .hint *) { font: 400 calc(13px * var(--c-rel))/calc(18px * var(--c-rel)) var(--font); color: var(--c-t2); }
+html.th-clean .sp-v { color: var(--c-t2); }
+html.th-clean .sp-link .sp-lb { font-weight: 400; }
+html.th-clean .sp-chev { color: var(--c-t3); }
+html.th-clean .about .sp-fold > summary { width: auto; gap: 16px; padding: 12px 0; color: var(--c-t1); font: 400 var(--c-fs)/var(--c-lh) var(--font); }
+html.th-clean .about .sp-fold > summary::after { content: none; }
+html.th-clean .set-page .btn.small { height: calc(24px * var(--c-rel)); min-height: 0; }
+/* the switches of the page: ink when on, the grey of a badge when off */
+html.th-clean .set-page :is(label.opt, label.set-label, .update-report) > input[type="checkbox"],
+html.th-clean .set-page input[type="checkbox"].switch { background: var(--c-badge); }
+html.th-clean .set-page :is(label.opt, label.set-label, .update-report) > input[type="checkbox"]:checked,
+html.th-clean .set-page input[type="checkbox"].switch:checked { background: var(--c-ink); }
+/* the sections still built of the older parts read as rows too: no plates around the settings and checkboxes */
+html.th-clean .set-page .set-row:not(.set-agent .set-row) { padding: 12px 0; border: 0; border-bottom: 1px solid var(--c-line-soft); border-radius: 0; background: none; }
+html.th-clean .set-page :is(.feed-opts, .sp-group) > label.opt { border-bottom-color: var(--c-line-soft); }
+html.th-clean .set-page :is(h3.day, h4.set-sub) { padding-bottom: 8px; border-bottom: 1px solid var(--c-line); font: 600 calc(15px * var(--c-rel))/var(--c-lh) var(--font); }
+@media (max-width: 760px) {
+  html.th-clean .setnav { padding: 4px 16px 32px; }
+  html.th-clean .setnav-item { height: calc(44px * var(--c-rel)); }
+  html.th-clean .setnav-group { margin-top: 20px; }
+  html.th-clean .set-page { padding: 16px 0 48px; }
+  html.th-clean .sp-alert { flex-wrap: wrap; }
+  html.th-clean .sp-at { flex-basis: calc(100% - 40px); }
+  html.th-clean .sp-alert > .btn { margin-inline-start: 28px; }
+  html.th-clean .sp-row:not(.sp-link) { flex-wrap: wrap; row-gap: 8px; }
+}
+/* Plugins in Settings: rows over thin lines, no plate around the list; one line of what a plugin does */
+html.th-clean .set-page .plugin-list:not(:has(> .plugin-mp)) { border: 0; border-radius: 0; background: none; }
+html.th-clean .set-page .plugin-list > .plugin-row:not(.plugin-mp) { padding: 12px 0; border-top: 0; border-bottom: 1px solid var(--c-line-soft); }
+html.th-clean .set-page .plugin-section { padding-bottom: 8px; border-bottom: 1px solid var(--c-line); font: 600 calc(15px * var(--c-rel))/var(--c-lh) var(--font); color: var(--c-t1); }
+html.th-clean .set-page .sp-cnt { font-weight: 500; color: var(--c-t3); }
+html.th-clean .set-page .plugin-row .plugin-what { font: 400 calc(13px * var(--c-rel))/calc(18px * var(--c-rel)) var(--font); color: var(--c-t2); }
+html.th-clean .set-page .plugin-more-body { gap: 4px; }
+/* Secrets in Settings: rows of the vault, the name in the mono face, "Copy" and "…" on the right */
+html.th-clean .set-page .sec-card { padding: 12px 0; border: 0; border-bottom: 1px solid var(--c-line-soft); border-radius: 0; background: none; box-shadow: none; }
+html.th-clean .set-page .sec-card .ac-name { font: 500 calc(13px * var(--c-rel))/var(--c-lh) var(--font-mono); color: var(--c-t1); }
+html.th-clean .set-page .sec-line { font: 400 calc(13px * var(--c-rel))/calc(18px * var(--c-rel)) var(--font); color: var(--c-t2); }
+html.th-clean .set-page .sec-find { height: calc(36px * var(--c-rel)); border: 0; border-radius: 8px; background: var(--c-fill); color: var(--c-t2); }
+html.th-clean .set-page .sec-find input { font: 400 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
+html.th-clean .set-page .sec-find input::placeholder { color: var(--c-t3); }
+html.th-clean .set-page .sec-find:focus-within { outline: 0; box-shadow: 0 0 0 2px var(--c-ring); }
+html.th-clean .set-page .sec-tools .btn.primary { height: calc(36px * var(--c-rel)); background: var(--c-ink); color: var(--card); }
+/* Modules, Accounts, the hubs of this computer in Settings: rows over the soft line instead of cards */
+html.th-clean .set-page :is(.module-card, .module-card.third-party, .ac-card:not(.sec-card)) { max-width: none; padding: 12px 0; border: 0;
+  border-bottom: 1px solid var(--c-line-soft); border-radius: 0; background: none; box-shadow: none; }
+html.th-clean .set-page .inst-list { border: 0; border-radius: 0; background: none; }
+html.th-clean .set-page .inst-list > * { padding-inline: 0; }
+
 /* ---- "Chat avatars" ("Look" setting, on by default; clean.js rowFaces): the row type is data-clean-k (agent / exec / other / dir / hub).
    Two sizes, by level, not by type: the first level ("Hub", specialists, directions) and the second (executors under a parent, inside
    .forks). Compact list: 16 and 12; detailed: 32 and 24, centered on the two lines. A session shows its character (--clean-face,
@@ -3059,3 +3129,4 @@ html.th-clean.th-clean-recent #list { overflow-anchor: none; }
     box-shadow: var(--c-field); -webkit-backdrop-filter: none; backdrop-filter: none; }
   html.th-clean main > .btn.jumpnew > .icon { width: 24px; height: 24px; }
 }
+

@@ -12,7 +12,7 @@ import { askTrain, goCard, interrupt, lifeItems, STOPPABLE, stopExecutor, stoppe
 import { avatar, awayTitle, bindSearch, renderList, shortName } from "./sidebar.js";
 import { bindAttachments } from "./attachments.js";
 import { scheduleView, inTime, jobOf } from "./schedule.js";
-import { settingsView } from "./settings.js";
+import { settingsView, settingsListScreen, narrowScreen, leaveSettings, rememberBeforeSettings } from "./settings.js";
 import { hubView, busNews } from "./hubs.js";
 import { jumpDown } from "./jumpdown.js";
 import { boardChoices, boardFrame, boardOpen, boardSwitch, markOpen } from "./boards.js";
@@ -50,7 +50,9 @@ const readHash = () => {
   if (location.hash === "#/updates") return ":updates";
   if (location.hash === "#/sessions") return ":sessions";   // phone: the session list sits behind the "All sessions" button; on a wide screen — the hub feed
   const x = routeOf(); if (x) return ":x:" + x.id;   // a plugin view; since 1.28 also with the item's params (#/x/<id>?k=v)
-  if (location.hash === "#/settings" || location.hash === "#/browsers") return ":settings";
+  const set = location.hash.match(/^#\/settings(?:\/(.+))?$/);   // Settings, #/settings/<section> — one section (settings.js)
+  if (set) { if (set[1]) localStorage.setItem("hub.settingsTab", decodeURIComponent(set[1])); return ":settings"; }
+  if (location.hash === "#/browsers") return ":settings";
   const hb = location.hash.match(/^#\/hub\/(.+)$/);   // a linked hub: the owners' chat (hubs.js)
   if (hb) return ":hub:" + decodeURIComponent(hb[1]);
   const bd = location.hash.match(/^#\/board\/(.+)$/);   // a direction board (hub direction board <slug>)
@@ -1076,7 +1078,8 @@ if (leftW === LEFT.def) leftW = 0;   // earlier versions wrote the default width
 let leftFolded = localStorage.getItem("hub.leftFolded") === "1";
 let rightW = Number(localStorage.getItem("hub.rightW")) || 0;   // 0 — the default, from CSS
 const clampW = (w, k) => Math.round(Math.min(k.max, Math.max(k.min, w)));
-function applyWidths(left = leftFolded ? 0 : leftW || null, right = rightW) {
+// Settings keep the side column open: their sections are there (a folded column is not unfolded for good)
+function applyWidths(left = leftFolded && S.selected !== ":settings" ? 0 : leftW || null, right = rightW) {
   const a = $("app");
   a.style.setProperty("--left-w", left === null ? `var(--sidebar-default-width, ${LEFT.def}px)` : `${left}px`);
   if (right) a.style.setProperty("--right-w", `${right}px`); else a.style.removeProperty("--right-w");
@@ -1388,7 +1391,8 @@ function renderMain0() {
     const old = main.querySelector(".feed"), top = old && main.dataset.for === S.selected ? old.scrollTop : 0;
     S.cur = null;
     shownFeed = null;
-    $("app").dataset.view = "session";
+    // a phone at #/settings: the list of sections is the side column on its own screen
+    $("app").dataset.view = S.selected === ":settings" && settingsListScreen() ? "list" : "session";
     const view = S.selected === ":schedule" ? scheduleView() : S.selected === ":updates" ? updatesView()
       : S.selected === ":kit" ? kitView() : settingsView();
     placeNodes(main, [...pinned(), $("banner"), main.querySelector(".drop"), ...view.childNodes, el("div")]);
@@ -1540,12 +1544,22 @@ function swap(fn, changed) {
   t.updateCallbackDone.catch(() => {});
   root.__vt = t;
 }
+let lastHash = location.hash;
 window.addEventListener("hashchange", () => {
   const prev = S.selected;
+  rememberBeforeSettings(lastHash);
+  lastHash = location.hash;
   S.selected = readHash();   // the "Reply" target stays with its own thread (drafts.js)
+  inSettings();
+  if ((prev === ":settings") !== (S.selected === ":settings")) applyWidths();
   swap(() => { render(); sync(S.cur?.name || S.selected); }, prev !== S.selected);
 });
 S.selected = readHash();
+// while Settings are open the side column holds their sections instead of the sessions (settings.js sideNav)
+function inSettings() { $("app").toggleAttribute("data-settings", S.selected === ":settings"); }
+inSettings();
+if (S.selected === ":settings") applyWidths();
+narrowScreen.addEventListener("change", () => { if (S.selected === ":settings") render(); });
 
 // keys: ⌘K — find a session, ⌘I (Ctrl+I) — cursor into the hub's input field, Esc — close a question without an answer if one is open, otherwise stop the turn
 document.addEventListener("keydown", (e) => {
@@ -1563,6 +1577,13 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     ta.focus();
     ta.setSelectionRange(ta.value.length, ta.value.length);   // the draft is intact, the caret goes to the end
+    return;
+  }
+  // Settings: Esc goes back to the sessions, as "All sessions" does — not from a field, a menu or a dialog
+  if (e.key === "Escape" && S.selected === ":settings" && !e.defaultPrevented && !document.querySelector("dialog[open]")
+      && !e.target.closest?.("input, textarea, select, [contenteditable], [role=menu], .menu, details[open] > summary")) {
+    e.preventDefault();
+    leaveSettings();
     return;
   }
   const ask = e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]")

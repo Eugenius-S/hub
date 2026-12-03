@@ -1,0 +1,183 @@
+/* Settings (settings.js, redesign 20A): while they are open the side column holds their sections instead of the
+   sessions, and the page shows one section — a title, a line under it, then its groups. The look of every theme;
+   Clean draws it closer to its mockup in clean.css */
+
+/* the side column: only the sections and the foot (limits) */
+.setnav { display: none; }
+.app[data-settings] > aside > :not(.setnav, .aside-foot) { display: none !important; }
+.app[data-settings] > aside > .setnav { display: flex; }
+.app[data-settings] .grip.left { display: none; }   /* the sections stay in view: Settings do not fold the column */
+.setnav { flex-direction: column; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--space-3) var(--space-3) var(--space-4); gap: var(--space-1); }
+.setnav-back { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 32px; padding: 0 var(--space-2); border: 0;
+  border-radius: var(--radius); background: none; color: var(--muted-foreground); font: inherit; text-align: start; cursor: pointer; }
+.setnav-back > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.setnav-back kbd { font: inherit; font-size: var(--text-xs); color: var(--muted-foreground); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
+.setnav-back .icon, .setnav-item .icon, .setnav-find .icon { flex: none; width: 16px; height: 16px; }
+.setnav-title { margin: var(--space-2) var(--space-2) var(--space-1); font-size: var(--text-lg); }
+.setnav-find { display: flex; align-items: center; gap: var(--space-2); min-height: 36px; padding: 0 var(--space-2); border: 1px solid var(--border);
+  border-radius: var(--radius); background: var(--card); color: var(--muted-foreground); }
+.setnav-find input { flex: 1; min-width: 0; border: 0; padding: 0; background: none; color: var(--foreground); font: inherit; outline: none; }
+.setnav-find:focus-within { outline: 2px solid var(--ring); outline-offset: 1px; }
+.setnav-groups { display: grid; gap: var(--space-3); margin-top: var(--space-2); }
+.setnav-group { display: grid; gap: 2px; }
+.setnav-gt { margin: 0; padding: 0 var(--space-2) 2px; font-size: var(--text-xs); color: var(--muted-foreground); }
+.setnav-none { margin: 0; padding: 0 var(--space-2); color: var(--muted-foreground); }
+.setnav-item { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 36px; padding: 0 var(--space-2); border: 0;
+  border-radius: var(--radius); background: none; color: var(--foreground); font: inherit; text-align: start; cursor: pointer; }
+.setnav-item .icon { color: var(--muted-foreground); }
+.setnav-item[aria-pressed="true"] { background: var(--accent); font-weight: 500; }
+.setnav-item[aria-pressed="true"] .icon { color: var(--foreground); }
+.setnav-nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.setnav-warn { flex: none; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--destructive); color: #fff;
+  font-size: 11px; line-height: 16px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+.setnav-chev { display: none; }
+.setnav-chev .icon { width: 12px; height: 12px; transform: rotate(-90deg); }
+:is(.setnav-back, .setnav-item):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) {
+  :is(.setnav-back, .setnav-item):hover { background: var(--accent); }
+}
+
+/* the page of a section: a column of 720 in the middle, its title and line on top */
+.set-page { max-width: 720px; margin-inline: auto; }
+.set-ph { margin: var(--space-4) 0 var(--space-5, 20px); }
+.set-ph h1 { margin: 0; font-size: var(--text-display, 24px); line-height: 1.3; overflow-wrap: anywhere; }
+.set-ph p { margin: var(--space-1) 0 0; color: var(--muted-foreground); }
+/* the header is for a phone (back to the sections) — a wide screen has the side column */
+main > .head.set-head { display: none; }
+
+/* groups and rows (setrows.js): a heading over a line; a row is the name and its line on the left, the value and the
+   actions on the right, thin lines between rows instead of cards */
+.sp-group { margin: 0 0 var(--space-6, 24px); }
+.sp-gh { display: flex; align-items: baseline; gap: 6px; margin: 0; padding-bottom: var(--space-2); border-bottom: 1px solid var(--border);
+  font-size: inherit; font-weight: 600; }
+.sp-cnt { color: var(--muted-foreground); font-weight: 500; }
+.sp-row { display: flex; align-items: center; gap: var(--space-4); min-height: 56px; padding: var(--space-3) 0; box-sizing: border-box;
+  border-bottom: 1px solid var(--muted-2, var(--border)); color: inherit; text-decoration: none; }
+.sp-l { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.sp-lb { display: flex; align-items: center; gap: 6px; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.sp-h, .sp-l > .hint { margin: 0; color: var(--muted-foreground); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.sp-r { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2); flex: 0 1 auto; min-width: 0; }
+.sp-v { color: var(--muted-foreground); text-align: end; overflow-wrap: anywhere; }
+/* About: the update check is a row of its group — the name over the check's line, its buttons on the right, the notes under them */
+.about .upd-check.about-updates { display: grid; grid-template-columns: minmax(min(14em, 50%), 1fr) minmax(0, auto); column-gap: var(--space-4); row-gap: 2px; align-items: center;
+  padding: var(--space-3) 0; border-bottom: 1px solid var(--muted-2, var(--border)); }
+.about .upd-check.about-updates > * { grid-column: 1 / -1; margin: 0; }
+.about .upd-check.about-updates > .sp-lb { grid-column: 1; grid-row: 1; }
+.about .upd-check.about-updates > p.hint:first-of-type { grid-column: 1; grid-row: 2; color: var(--muted-foreground); font-size: var(--text-xs); }
+.about .upd-check.about-updates > .upd-actions { grid-column: 2; grid-row: 1 / span 2; justify-content: flex-end; flex-wrap: wrap; }
+.about .upd-check.about-updates > :nth-child(n+4) { margin-top: var(--space-2); }
+.sp-row-more { padding: var(--space-2) 0 var(--space-3); border-bottom: 1px solid var(--muted-2, var(--border)); }
+.sp-link { cursor: pointer; }
+.sp-link .sp-lb { flex: 1; font-weight: 400; }
+.sp-chev { display: flex; flex: none; color: var(--muted-foreground); }
+.sp-chev .icon { width: 12px; height: 12px; transform: rotate(-90deg); }
+.sp-fold { display: block; width: 100%; }
+.sp-fold > summary { display: flex; list-style: none; }
+.sp-fold > summary::-webkit-details-marker { display: none; }
+.sp-fold[open] > summary .sp-chev .icon { transform: none; }
+.sp-fold-body { padding: var(--space-3) 0; border-bottom: 1px solid var(--muted-2, var(--border)); }
+.sp-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
+@media (hover: hover) and (pointer: fine) {
+  .sp-link:hover .sp-lb { text-decoration: underline; text-underline-offset: 3px; }
+}
+/* what the section asks of the person: a band on top */
+.sp-alert { display: flex; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-4); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border-radius: calc(var(--radius) * 1.5); background: color-mix(in oklab, var(--destructive) 8%, var(--card)); }
+.sp-aic { display: flex; flex: none; align-self: flex-start; margin-top: 2px; color: var(--destructive); }
+.sp-aic .icon { width: 16px; height: 16px; }
+.sp-at { flex: 1; min-width: 0; }
+.sp-at p { margin: 0; overflow-wrap: anywhere; }
+.sp-atl { font-weight: 600; }
+
+/* the sections that are not built of rows yet keep their parts; inside the page they read as rows too: the switches and
+   the checkboxes of a group are lines with the switch on the right */
+.set-page .feed-opts { max-width: none; gap: 0; }
+.set-page .feed-opts > label.opt, .set-page .sp-group > label.opt { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) 0;
+  border: 0; border-bottom: 1px solid var(--muted-2, var(--border)); border-radius: 0; background: none; }
+.set-page :is(.feed-opts, .sp-group) > label.opt > input[type="checkbox"] { order: 2; margin: 0; }
+.set-page :is(.feed-opts, .sp-group) > label.opt > :not(input) { flex: 1; min-width: 0; }
+@media (hover: hover) and (pointer: fine) {
+  .set-page :is(.feed-opts, .sp-group) > label.opt:hover { background: none; }
+}
+.set-page .sp-group > :is(.le-backup, .app-code, .app-move) { padding: var(--space-3) 0; border-bottom: 1px solid var(--muted-2, var(--border)); }
+.set-page .sp-group > :is(.le-backup, .app-code, .app-move) p { margin: 0; }
+
+/* settings that turn on and off are switches: the page's checkboxes in the settings rows */
+.set-page :is(label.opt, label.set-label, .update-report) > input[type="checkbox"],
+.set-page input[type="checkbox"].switch {
+  appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 32px; height: 20px; margin: 0; border-radius: 10px;
+  background: var(--input); cursor: pointer; transition: background-color var(--dur-fast) var(--ease-out); }
+.set-page :is(label.opt, label.set-label, .update-report) > input[type="checkbox"]::after,
+.set-page input[type="checkbox"].switch::after {
+  content: ""; position: absolute; top: 2px; inset-inline-start: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.2); transition: inset-inline-start var(--dur-fast) var(--ease-out); }
+.set-page :is(label.opt, label.set-label, .update-report) > input[type="checkbox"]:checked,
+.set-page input[type="checkbox"].switch:checked { background: var(--foreground); }
+.set-page :is(label.opt, label.set-label, .update-report) > input[type="checkbox"]:checked::after,
+.set-page input[type="checkbox"].switch:checked::after { inset-inline-start: 14px; }
+.set-page :is(label.opt, label.set-label, .update-report) > input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
+.set-page :is(label.opt, label.set-label, .update-report) > input[type="checkbox"]:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .set-page input[type="checkbox"], .set-page input[type="checkbox"]::after { transition: none; }
+}
+
+@media (max-width: 760px) {
+  /* a phone: the sections are a screen of their own (data-view=list), a section is the next one with "back" */
+  .app[data-settings] > aside > .setnav { padding-top: var(--space-2); }
+  .setnav-item { min-height: 44px; }
+  .setnav-item .setnav-chev { display: flex; margin-inline-start: var(--space-1); color: var(--muted-foreground); }
+  .setnav-back kbd { display: none; }
+  main > .head.set-head { display: flex; align-items: center; gap: var(--space-1); }
+  main > .head.set-head h2 { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .set-ph { display: none; }   /* the header says the section */
+  .set-page { padding-top: var(--space-3); }
+}
+
+/* Plugins: a row is the plugin; the version, its source, its rights and the rarer actions are behind "…" */
+.plugin-more-body[hidden] { display: none; }
+.plugin-more-body { display: grid; gap: var(--space-1); margin-top: var(--space-2); }
+.plugin-more-body > .plugin-rare { justify-content: flex-start; max-width: none; }
+.plugin-more-btn .icon { width: 16px; height: 16px; }
+.plugin-section .sp-cnt, .set-page h3 .sp-cnt { margin-inline-start: 6px; }
+.set-page .plugin-list { border: 0; border-radius: 0; background: none; }
+.set-page .plugin-list > .plugin-row:not(.plugin-mp) { padding: var(--space-3) 0; border-top: 0; border-bottom: 1px solid var(--muted-2, var(--border)); }
+
+/* Secrets: a row is the secret, "Copy" on the right, the rest behind "…"; a search from more than eight */
+.set-page .secrets .ac-list { display: block; }
+.set-page .sec-card { display: block; padding: var(--space-3) 0; border: 0; border-bottom: 1px solid var(--muted-2, var(--border)); border-radius: 0; background: none; }
+.set-page .sec-card[hidden] { display: none; }
+.sec-top { display: flex; align-items: center; gap: var(--space-4); }
+.sec-top > .sp-r { flex-wrap: nowrap; }
+.set-page .sec-card .ac-name { font-family: var(--font-mono); }
+.sec-line { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sec-more-body[hidden] { display: none; }
+.sec-more-body { display: grid; gap: var(--space-1); margin-top: var(--space-2); }
+.sec-more-btn .icon, .sec-card .btn .icon { width: 14px; height: 14px; }
+.sec-tools { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-4); }
+.sec-find { display: flex; align-items: center; gap: var(--space-2); flex: 1; min-height: 32px; padding: 0 var(--space-2); border: 1px solid var(--border);
+  border-radius: var(--radius); background: var(--card); color: var(--muted-foreground); }
+.sec-find input { flex: 1; min-width: 0; border: 0; padding: 0; background: none; color: var(--foreground); font: inherit; outline: none; }
+.sec-find .icon { width: 16px; height: 16px; flex: none; }
+.sec-find:focus-within { outline: 2px solid var(--ring); outline-offset: 1px; }
+
+/* Modules, Accounts and the hubs of this computer inside the page: each object a row over a thin line, no card around it */
+.set-page :is(.module-card, .ac-card:not(.sec-card)) { max-width: none; padding: var(--space-3) 0; border: 0; border-bottom: 1px solid var(--muted-2, var(--border));
+  border-radius: 0; background: none; box-shadow: none; }
+.set-page .module-card.third-party { border-style: solid; }
+.set-page .inst-list { max-width: none; border: 0; border-radius: 0; background: none; }
+.set-page .sec-card .ac-title { flex-wrap: wrap; min-width: 0; }
+.set-page .sec-card .ac-name { min-width: 0; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .sec-btn-lb { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .sec-top { gap: var(--space-2); }
+  .sec-tools .btn.primary { flex: none; }
+}
+@media (max-width: 760px) {
+  /* a phone: the plugin's switch and actions under its text, not under its icon */
+  .set-page .plugin-row:not(.plugin-mp) > .plugin-actions { grid-column: 2 / -1; }
+}
+@media (max-width: 760px) {
+  /* a phone: the check's buttons go under its line */
+  .about .upd-check.about-updates { grid-template-columns: minmax(0, 1fr); }
+  .about .upd-check.about-updates > .upd-actions { grid-column: 1; grid-row: 3; justify-content: flex-start; flex-wrap: wrap; margin-top: var(--space-2); }
+}

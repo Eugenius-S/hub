@@ -4,17 +4,16 @@
 // settings), "Accounts", "Plugins", "Look" (everything kept in the browser: theme, size, feed), then the plugin
 // tabs (hub.addSettings). Tabs with their own state (a search field, plugin tabs)
 // are built once and not reset by new core snapshots.
-import { aboutSection, localEditsBand } from "./updates.js";
+import { aboutSection, aboutWarn, localEditsBand } from "./updates.js";
 import { el, icon } from "./dom.js";
 import { S, render, BRIEF, setBrief, setShortPaths, setFeedAtEnd, foldOn } from "./state.js";
 for (const e of ["hub-modules", "hub-plugins", "hub-about"]) window.addEventListener(e, () => { if (S.selected === ":settings") render(); });
-import { toList } from "./dialogs.js";
 import { settingRow, agentRow, tickRow } from "./settingrow.js";
 import { browsersDown } from "./browsers.js";
 import { modulesSection } from "./modules.js";
-import { pluginsSection } from "./plugins.js";
+import { pluginsSection, pluginsWarn } from "./plugins.js";
 import { accountsSection } from "./accounts.js";
-import { secretsSection, refreshSecrets } from "./secrets.js";
+import { secretsSection, refreshSecrets, secretsWarn } from "./secrets.js";
 import { appSetupSection, setupOn } from "./setup.js";
 import { codexSection } from "./codex.js";
 import { instancesSection, refreshInstances } from "./instances.js";
@@ -31,21 +30,38 @@ let pendingTabFocus = null;   // the focused tab — across several re-renders u
 const builtinTabs = () => [
   // no «Setup» tab: what is not set up yet (modules/setup) is a card on top of "About" — a page server without it (older,
   // before its restart) has none
-  { id: "about", title: t("web.settings.tab.about"), make: () => (setupOn() ? withSetup(aboutSection()) : aboutSection()) },
+  { id: "about", title: t("web.settings.tab.about"), make: () => (setupOn() ? withSetup(aboutSection()) : aboutSection()), warn: aboutWarn },
   { id: "general", title: t("web.settings.tab.main"), make: generalSection, keep: true, refresh: refreshGeneral },   // right after "About"
-  { id: "modules", title: t("web.settings.tab.modules") + (browsersDown() ? " ·" : ""), make: modulesSection },
   // session login is handled by a module that did not answer (snapshot accounts: null) — no tab
   // a hub entirely on Codex (hub.json "host": "codex"): the Codex sign-in instead of Claude's accounts
   ...(S.snap?.codex ? [{ id: "codex", title: "Codex", make: codexSection }]
     : S.snap?.accounts === null ? [] : [{ id: "accounts", title: t("web.settings.tab.accounts"), make: accountsSection }]),
   // the hub's vault (spec d2345345): here unless the owner turned it off (secrets.enabled: false in hub.json)
   ...((S.snap.settings || []).find((r) => r.key === "secrets.enabled")?.value === false ? []
-    : [{ id: "secrets", title: t("web.settings.tab.secrets"), make: secretsSection, keep: true, refresh: refreshSecrets }]),
+    : [{ id: "secrets", title: t("web.settings.tab.secrets"), make: secretsSection, keep: true, refresh: refreshSecrets, warn: secretsWarn }]),
   // the hub bus (spec hubbus/ux §3.2): always here — without it the feature cannot be found
   { id: "hubs", title: t("web.settings.tab.hubs"), make: hubsSection, keep: true, refresh: refreshHubs },
-  { id: "plugins", title: t("web.settings.tab.plugins") + ((S.snap.plugins || []).some((p) => p.warning && !p.disabled) ? " ·" : ""), make: pluginsSection },
+  { id: "modules", title: t("web.settings.tab.modules"), make: modulesSection, warn: () => (browsersDown() ? 1 : 0) },
+  { id: "plugins", title: t("web.settings.tab.plugins"), make: pluginsSection, warn: pluginsWarn },
   { id: "theme", title: t("web.settings.tab.look"), make: lookSection, keep: true, refresh: refreshLook },   // theme, size, feed — all "in this browser"
 ];
+// the side column groups the sections (Settings redesign 20A): the hub itself, what it connects to, what extends it, how
+// it looks. A plugin's own tab (hub.addSettings) sits with the extensions
+const PLACE = {
+  about: ["hub", "info"], general: ["hub", "settings"],
+  accounts: ["connect", "person"], codex: ["connect", "person"], secrets: ["connect", "key"], hubs: ["connect", "link"],
+  modules: ["extend", "modules"], plugins: ["extend", "plugin"],
+  theme: ["look", "palette"],
+};
+const GROUPS = [["hub", "web.settings.group_hub"], ["connect", "web.settings.group_connect"], ["extend", "web.settings.group_extend"],
+  ["look", "web.settings.group_look"]];
+const placeOf = (id) => PLACE[id] || ["extend", "plugin"];
+// a line under the section's title: what it is about (a plugin's own tab — its hint)
+const SUBTITLE = {
+  about: () => t("web.settings.sub_about"), general: () => t("web.settings.sub_general"), accounts: () => t("web.settings.sub_accounts"),
+  codex: () => t("web.settings.sub_codex"), secrets: () => t("web.settings.sub_secrets"), hubs: () => t("web.settings.sub_hubs"),
+  modules: () => t("web.settings.sub_modules"), plugins: () => t("web.settings.sub_plugins"), theme: () => t("web.settings.sub_look"),
+};
 const tabs = () => [...builtinTabs(), ...settingsTabs()];
 // the browser and the check come first, before the facts and «What's new»: on the app they are what the person comes here for
 const withSetup = (about) => { about.prepend(appSetupSection()); return about; };
@@ -60,17 +76,8 @@ addEventListener("hub-open-settings", (e) => {
   }
   // whether the tab exists — without tabs(): that calls render() of every plugin's tabs
   if (!S.snap || !(builtinTabs().some((x) => x.id === id) || id.startsWith("x:") && hasSettingsTab(id.slice(2)))) return;
-  localStorage.setItem(TAB, id);
   e.preventDefault();
-  if (location.hash !== "#/settings") location.hash = "#/settings";
-  else {
-    // explicit navigation: a focused "Settings" field would otherwise keep the view from re-rendering; focus that was
-    // on a tab moves to the new one
-    const a = document.activeElement;
-    if (a?.closest?.("[data-settings-tab]")) { pendingTabFocus = id; a.blur(); }
-    else if (a?.closest?.("main .feed")) a.blur();
-    render();
-  }
+  openSection(id);
 });
 
 // checkboxes of the core (what to show in "Brief") and of plugins (hub.addOptions, API 1.12) — plugins and modules can
@@ -215,43 +222,152 @@ function current(list) {
   return list.find((x) => x.id === localStorage.getItem(TAB)) || list[0];
 }
 
+// One section on screen, chosen in the side column (Settings redesign 20A): #/settings/<id> is its address, the last one
+// is remembered for a plain #/settings. On a phone #/settings is the list of sections and a section is the next screen
+export function openSection(id) {
+  localStorage.setItem(TAB, id);
+  // explicit navigation: a focused field of the section would keep the view from re-rendering
+  const a = document.activeElement;
+  if (a?.closest?.("[data-settings-tab]")) pendingTabFocus = id;
+  else if (a?.closest?.("main .feed")) a.blur();
+  const to = `#/settings/${encodeURIComponent(id)}`;
+  if (location.hash !== to) { location.hash = to; return; }
+  render();
+}
+// where "All sessions" (and Esc) leads: the session that was open before Settings, the list when there was none
+let before = "";
+export function rememberBeforeSettings(hash) { if (!/^#\/(settings|browsers)\b/.test(hash || "")) before = hash || ""; }
+export function leaveSettings() {
+  query = "";   // the search of the sections starts empty next time
+  const input = nav?.querySelector(".setnav-find input");
+  if (input) input.value = "";
+  navSig = "";
+  location.hash = !narrowScreen.matches && before && before !== "#/sessions" ? before : "#/sessions";
+}
+export const narrowScreen = matchMedia("(max-width: 760px)");
+// a phone at #/settings shows the list of sections (the side column as its own screen), not a section
+export const settingsListScreen = () => narrowScreen.matches && !/^#\/settings\/./.test(location.hash);
+
+const count = (tab) => { try { return Math.max(0, Number(tab.warn?.()) || 0); } catch { return 0; } };
+
+// the side column while Settings are open: back, the title, a search through the settings, the sections by group. Built
+// once and kept: its search field keeps the text and focus across snapshots, the items are rebuilt only when they change
+let nav = null, navSig = "", query = "";
+function sideNav(list, cur) {
+  const aside = document.querySelector("aside");
+  if (!aside) return;
+  if (!nav) {
+    nav = el("nav", "setnav");
+    nav.id = "setnav";
+    nav.setAttribute("aria-label", t("web.settings.sections"));
+    const back = el("button", "setnav-back");
+    back.type = "button";
+    back.append(icon("back"), el("span", null, t("web.nav.all_sessions")), el("kbd", null, "Esc"));
+    back.addEventListener("click", leaveSettings);
+    const find = el("label", "setnav-find");
+    const input = el("input");
+    input.type = "search";
+    input.placeholder = t("web.settings.find");
+    input.setAttribute("aria-label", t("web.settings.find"));
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.addEventListener("input", () => { query = input.value; navSig = ""; sideNav(tabs(), current(tabs())); });
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && input.value) { e.preventDefault(); e.stopPropagation(); input.value = ""; query = ""; navSig = ""; sideNav(tabs(), current(tabs())); }
+      if (e.key === "Enter") { e.preventDefault(); nav.querySelector("[data-settings-tab]")?.click(); }
+    });
+    find.append(icon("search"), input);
+    nav.append(back, el("h2", "setnav-title", t("web.settings.tab.general")), find, el("div", "setnav-groups"));
+    aside.insertBefore(nav, aside.querySelector("#aside-foot"));
+  }
+  const q = query.trim().toLocaleLowerCase();
+  const shown = list.filter((tab) => !q || words(tab).some((w) => w.includes(q)));
+  const sig = JSON.stringify([shown.map((x) => [x.id, x.title, count(x)]), settingsListScreen() ? "" : cur.id, q]);
+  if (sig === navSig) return;
+  navSig = sig;
+  const focused = document.activeElement?.closest?.(".setnav [data-settings-tab]")?.dataset.settingsTab;
+  const box = nav.querySelector(".setnav-groups");
+  const groups = GROUPS.map(([g, key]) => {
+    const items = shown.filter((x) => placeOf(x.id)[0] === g);
+    if (!items.length) return null;
+    const sec = el("div", "setnav-group");
+    sec.setAttribute("role", "group");
+    const head = el("p", "setnav-gt", t(key));
+    head.id = `setnav-${g}`;
+    sec.setAttribute("aria-labelledby", head.id);
+    sec.append(head, ...items.map((tab) => navItem(tab, cur)));
+    return sec;
+  }).filter(Boolean);
+  box.replaceChildren(...(groups.length ? groups : [el("p", "setnav-none", t("web.settings.find_none"))]));
+  if (focused) box.querySelector(`[data-settings-tab="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+}
+function navItem(tab, cur) {
+  const on = tab.id === cur.id && !settingsListScreen(), n = count(tab);
+  const b = el("button", "setnav-item");
+  b.type = "button";
+  b.dataset.settingsTab = tab.id;
+  b.setAttribute("aria-pressed", String(on));
+  b.setAttribute("aria-selected", String(on));
+  if (on) b.setAttribute("aria-current", "page");
+  b.append(icon(placeOf(tab.id)[1]), el("span", "setnav-nm", tab.title));
+  if (n) {
+    const w = el("span", "setnav-warn", String(n));
+    w.title = t("web.settings.needs_you");
+    b.append(w);
+  }
+  b.append(el("span", "setnav-chev", ""));
+  b.lastChild.append(icon("chevron"));
+  b.addEventListener("click", () => openSection(tab.id));
+  return b;
+}
+// what the search finds a section by: its title and line, and the names it holds (settings, modules, plugins, accounts)
+function words(tab) {
+  const snap = S.snap || {}, rows = snap.settings || [];
+  const of = (r) => [r.label, r.hint, r.group].filter(Boolean);
+  const extra = {
+    general: () => generalRows().flatMap(of),
+    theme: () => [...lookRows().flatMap(of), t("web.settings.brief_title"), ...BRIEF.map((b) => b.label)],
+    modules: () => [...(snap.modules || []).flatMap((m) => [m.name, m.title]), ...rows.filter((r) => r.place?.startsWith("module:")).flatMap(of)],
+    plugins: () => (snap.plugins || []).flatMap((p) => [p.name, p.description]),
+    accounts: () => (snap.accounts?.list || []).flatMap((a) => [a.name, a.email]),
+    about: () => [t("web.updates.fact_version"), t("web.updates.check"), t("web.updates.whats_new"), t("web.updates.history")],
+  }[tab.id];
+  let more = [];
+  try { more = extra ? extra() : []; } catch { more = []; }
+  return [tab.title, tab.hint, SUBTITLE[tab.id]?.(), ...more].filter((x) => typeof x === "string").map((x) => x.toLocaleLowerCase());
+}
+
 export function settingsView() {
   const focusedTab = document.activeElement?.closest?.("[data-settings-tab]")?.dataset.settingsTab
     || (document.activeElement === document.body ? pendingTabFocus : null);
   pendingTabFocus = focusedTab;
   const wrap = el("div");
-  const h = el("div", "head");
-  const back = el("button", "btn quiet back", t("web.nav.all_sessions"));
-  back.type = "button";
-  back.addEventListener("click", toList);
   const list = tabs(), cur = current(list);
-  const bar = el("div", "seg tabs");
-  bar.setAttribute("role", "tablist");
-  bar.setAttribute("aria-label", t("web.settings.sections"));
-  for (const tab of list) {
-    const b = el("button", null, tab.title);
-    b.type = "button";
-    b.setAttribute("role", "tab");
-    b.dataset.settingsTab = tab.id;
-    b.setAttribute("aria-pressed", String(tab.id === cur.id));
-    b.setAttribute("aria-selected", String(tab.id === cur.id));
-    b.addEventListener("click", () => { localStorage.setItem(TAB, tab.id); if (location.hash !== "#/settings") location.hash = "#/settings"; render(); });
-    bar.append(b);
-  }
-  h.append(back, el("h2", null, t("web.settings.tab.general")), bar);
-  const f = el("div", "feed"), inner = el("div", "feed-inner");
+  sideNav(list, cur);
+  // the header is the phone's (and a folded side column's): back to the list of sections and the section's title; on a
+  // wide screen the side column says both
+  const h = el("div", "head set-head");
+  const back = el("button", "btn quiet back set-back", t("web.settings.tab.general"));   // the theme draws its arrow
+  back.type = "button";
+  back.addEventListener("click", () => { location.hash = "#/settings"; });
+  h.append(back, el("h2", null, cur.title));
+  const f = el("div", "feed"), inner = el("div", "feed-inner set-page");
+  inner.dataset.section = cur.id;
   const node = cur.node || (cur.keep ? (keep[cur.id] ||= cur.make()) : cur.make());
   if (cur.keep && cur.refresh) cur.refresh(node);   // the tab keeps its fields (focus, typed text), values come from the snapshot
-  // above every tab: the red band about own edits of the core
-  inner.append(...[localEditsBand(), node].filter(Boolean));
+  const ph = el("header", "set-ph");
+  const sub = SUBTITLE[cur.id]?.() || cur.hint;
+  ph.append(el("h1", null, cur.title), ...(sub ? [el("p", null, sub)] : []));
+  // above every section: the red band about own edits of the core
+  inner.append(...[ph, localEditsBand(), node].filter(Boolean));
   f.append(inner);
   wrap.append(h, f);
-  // the view is moved into the page after returning: focus goes to the tab that held it before the move; if the owner
+  // the view is moved into the page after returning: focus goes to the item that held it before the move; if the owner
   // managed to move to another field within the frame, it stays there
   if (focusedTab) requestAnimationFrame(() => {
     if (pendingTabFocus === focusedTab) pendingTabFocus = null;
-    if (bar.isConnected && document.activeElement === document.body)
-      [...bar.children].find((b) => b.dataset.settingsTab === focusedTab)?.focus({ preventScroll: true });
+    if (nav?.isConnected && document.activeElement === document.body)
+      nav.querySelector(`[data-settings-tab="${CSS.escape(focusedTab)}"]`)?.focus({ preventScroll: true });
   });
   return wrap;
 }

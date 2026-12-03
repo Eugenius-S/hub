@@ -775,11 +775,12 @@ export const hasSettingsTab = (id) => settings.has(id);   // the plugin's tab ex
 export function settingsTabs() {
   return [...settings.values()].map((s) => {
     if (!s.root) {
+      // the title and the hint are the page's header (settings.js): the section holds the plugin's own part only
       s.root = el("section", "settings-sec");
       s.body = el("div");
-      s.root.append(el("h3", "day", s.title || s.id), ...(s.hint ? [el("p", "hint", s.hint)] : []), s.body);
+      s.root.append(s.body);
     }
     draw(s.ext, t("web.ext.settings_failed", { id: s.id }), () => s.render(s.body, S.snap));
-    return { id: `x:${s.id}`, title: s.title || s.id, node: s.root };
+    return { id: `x:${s.id}`, title: s.title || s.id, hint: s.hint || "", node: s.root };
   });
 }

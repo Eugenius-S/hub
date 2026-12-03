@@ -187,7 +187,6 @@ class Catalogs(unittest.TestCase):
         "web.voicehelp.busy": "the hub command prints it too",
         "web.voicehelp.no_ffmpeg": "the hub command raises it too",
         "web.main.feed_stale": "a button follows it in the same line",
-        "web.secrets.unlocked": "a link follows it in the same line",
         "web.modules.third_core_written": "the second sentence of one paragraph",
     }
 

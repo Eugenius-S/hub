@@ -1,0 +1,88 @@
+// The parts of a Settings section (redesign 20A): groups with a heading and thin lines; a row is "name and line on the
+// left, value and action on the right"; reference lines are rows with a chevron that open in place or lead elsewhere; a
+// band on top says what the section asks of the person. Classes .sp-* (css/settings.css, Clean in clean.css)
+import { el, icon } from "./dom.js";
+import { keepOpen } from "./keepopen.js";
+
+// a group: a heading (optional, with a count beside it) and its rows
+export function group(title, rows, { count = null, cls = "" } = {}) {
+  const sec = el("section", `sp-group${cls ? " " + cls : ""}`);
+  if (title) {
+    const h = el("h3", "sp-gh", title);
+    if (count !== null) h.append(el("span", "sp-cnt", String(count)));
+    sec.append(h);
+  }
+  sec.append(...rows.filter(Boolean));
+  return sec;
+}
+
+// a row: label and hint on the left, a value and the actions on the right (any of them may be absent)
+export function row({ label, hint = "", value = "", actions = [], cls = "" }) {
+  const r = el("div", `sp-row${cls ? " " + cls : ""}`);
+  r.append(left(label, hint));
+  const acts = actions.filter(Boolean);
+  if (value !== "" && value !== null || acts.length) {
+    const right = el("div", "sp-r");
+    if (value !== "" && value !== null) right.append(typeof value === "string" ? el("span", "sp-v", value) : value);
+    right.append(...acts);
+    r.append(right);
+  }
+  return r;
+}
+function left(label, hint) {
+  const l = el("div", "sp-l");
+  l.append(typeof label === "string" ? el("span", "sp-lb", label) : label);
+  if (hint) l.append(typeof hint === "string" ? el("span", "sp-h", hint) : hint);
+  return l;
+}
+
+const chevron = () => { const c = el("span", "sp-chev"); c.append(icon("chevron")); return c; };
+
+// a reference line that leads elsewhere (an address)
+export function linkRow(label, href, value = "") {
+  const a = el("a", "sp-row sp-link");
+  a.href = href;
+  a.append(el("span", "sp-lb", label));
+  const right = el("span", "sp-r");
+  if (value) right.append(el("span", "sp-v", value));
+  right.append(chevron());
+  a.append(right);
+  return a;
+}
+
+// a reference line that opens in place: its body is under the row; the open state survives the section's redraw
+export function foldRow(label, body, key, value = "") {
+  const d = el("details", "sp-fold");
+  const s = el("summary", "sp-row sp-link");
+  s.append(el("span", "sp-lb", label));
+  const right = el("span", "sp-r");
+  if (value) right.append(el("span", "sp-v", value));
+  right.append(chevron());
+  s.append(right);
+  const inner = el("div", "sp-fold-body");
+  inner.append(...[body].flat().filter(Boolean));
+  d.append(s, inner);
+  keepOpen(d, key);
+  return d;
+}
+
+// what the section asks of the person, on top of it: a title, a line, the action
+export function band(title, text, actions = [], { tone = "warn" } = {}) {
+  const b = el("div", `sp-alert ${tone}`);
+  b.setAttribute("role", "status");
+  const ic = el("span", "sp-aic");
+  ic.append(icon("warn"));
+  const body = el("div", "sp-at");
+  body.append(el("p", "sp-atl", title));
+  if (text) body.append(typeof text === "string" ? el("p", "sp-h", text) : text);
+  b.append(ic, body, ...actions.filter(Boolean));
+  return b;
+}
+
+// a small button of a row (24 high)
+export function rowButton(label, onClick, cls = "") {
+  const b = el("button", `btn small${cls ? " " + cls : ""}`, label);
+  b.type = "button";
+  b.addEventListener("click", onClick);
+  return b;
+}

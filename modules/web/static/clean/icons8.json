@@ -201,6 +201,38 @@
       "away": {
         "id": "RIGvtEcmUu5A",
         "commonName": "crescent-moon"
+      },
+      "person": {
+        "id": "Or3Eb98tGbJL",
+        "commonName": "user"
+      },
+      "link": {
+        "id": "GQ8so8UtecxA",
+        "commonName": "link"
+      },
+      "modules": {
+        "id": "Ah1tCJqU41Lq",
+        "commonName": "list"
+      },
+      "plugin": {
+        "id": "kenl4bDf1EG0",
+        "commonName": "plugin"
+      },
+      "palette": {
+        "id": "Jis0gWRIEHEt",
+        "commonName": "paint-palette"
+      },
+      "sound": {
+        "id": "gixSgqqxGfkj",
+        "commonName": "high-volume"
+      },
+      "back": {
+        "id": "qfQB8evpASCR",
+        "commonName": "long-arrow-left"
+      },
+      "warn": {
+        "id": "X6qS5Zo4hQPY",
+        "commonName": "error"
       }
     }
   }

@@ -7,6 +7,7 @@ import { S, render } from "./state.js";
 import { confirmDlg, toList } from "./dialogs.js";
 import { post } from "./api.js";
 import { locale, t } from "./i18n.js";
+import { band, foldRow, group, linkRow, row } from "./setrows.js";
 
 const WHY = { conflict: t("web.updates.why_conflict"), tests: t("web.updates.why_tests"), blocked: t("web.updates.why_blocked") };
 const when = (ts) => clock(ts, locale, { day: "numeric", month: "short" });
@@ -293,6 +294,19 @@ async function appAct(path, body, hub, text) {
 // against the oldest one this release works with (core/version.py MIN_CLAUDE)
 const semver = (v) => String(v || "").split(".").map((x) => parseInt(x, 10) || 0);
 const older = (a, b) => { const x = semver(a), y = semver(b); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false; };
+// live sessions on a Claude Code older than the release needs (a hub on Codex runs none)
+function oldClaude() {
+  const need = S.snap.min_claude;
+  if (S.snap.codex || !need) return [];
+  return (S.snap.sessions || []).filter((s) => ["starting", "idle", "busy", "dialog"].includes(s.state) && s.info?.version && older(s.info.version, need));
+}
+// what "About the hub" asks of the person: the red count beside it in the side column of Settings (settings.js)
+export function aboutWarn() {
+  if (!S.snap) return 0;
+  const c = S.snap.update_check;
+  return (oldClaude().length ? 1 : 0) + (c && ["needs-claude", "red", "conflict", "dirty"].includes(c.result) ? 1 : 0)
+    + (staleVersion() ? 1 : 0);
+}
 export function claudeCompat() {
   // a hub on Codex runs no Claude Code — its sessions' versions are Codex's, MIN_CLAUDE is not theirs
   if (S.snap.codex) return el("div", "claude-compat");
@@ -700,11 +714,15 @@ export function localEditsBand() {
   return box;
 }
 
-let aboutMore = false;
+// "About the hub" (Settings redesign 20A): what asks for the person on top, then the version and updates, what to do if
+// an update fails, the way back, and the reference lines (what is new, the history, the technical details) that open in
+// place or lead to their screen
 export function aboutSection() {
   loadAbout();   // every half minute and when the snapshot says the code or the updates changed, not on every snapshot
   const code = fullCode(), a = about || {};
   const wrap = el("div", "about");
+  // the technical facts: one fold at the bottom (paths, Python, the API); private modules that are not installed stay in
+  // view — the person needs to take a step (accept an invitation)
   const facts = [
     ["version", t("web.updates.fact_version"), `${versionText(code)}${code.date ? " · " + when(Date.parse(code.date) / 1000) : ""}`],
     ["core", t("web.updates.fact_core"), uptime(a.core_started)],
@@ -720,42 +738,63 @@ export function aboutSection() {
     ["code", t("web.updates.fact_code"), a.repo || "—"],
     ["state", t("web.updates.fact_state"), a.state || "—"],
   ];
-  const dl = el("dl", "about-facts"), dl2 = el("dl", "about-facts"), more = el("details", "set-more");
-  // version and updates come first; technical items (paths, Python, API) go under "More"
-  // private modules that are not installed stay in view: the person needs to take a step (accept an invitation)
-  const first = (id) => ["version", "core", "updates"].includes(id) || (id === "private" && !S.snap.private_modules.ok);
-  for (const [id, k, v] of facts) (first(id) ? dl : dl2).append(el("dt", null, k), el("dd", null, String(v)));
-  more.open = aboutMore;
-  more.addEventListener("toggle", () => { aboutMore = more.open; });   // the tab is rebuilt with the snapshot
-  more.append(el("summary", null, t("web.updates.more")), dl2);
-  wrap.append(el("h3", "day", t("web.updates.about")), dl, more, updateCheck(), claudeCompat());
-  const report = reportLine();
-  if (report) wrap.append(report);
-  // the hub's own modules in the code folder: a calm line, not an edit of the core (core/codeedits.py); an older core has no list
+  const dl = el("dl", "about-facts");
+  for (const [, k, v] of facts) dl.append(el("dt", null, k), el("dd", null, String(v)));
+  const privateOpen = S.snap.private_modules && !code.layer && !S.snap.private_modules.ok;
+
+  // on top: sessions on an older Claude Code than the release needs, a hub that runs older code than it has
+  const old = oldClaude(), stale = staleVersion(), testing = testingVersion();
+  if (old.length) wrap.append(band(t("web.updates.compat_band", { count: old.length }), t("web.updates.compat_need_line", { need: S.snap.min_claude })));
+  if (stale) wrap.append(band(stale[0].toUpperCase() + stale.slice(1), ""));
+
+  // the version and the updates: the check keeps its own block (its line, its buttons, the notes of a found version), laid out
+  // as a row of the group — the name on top of its line, the buttons on the right
+  const check = updateCheck();
+  check.classList.add("about-updates");
+  check.prepend(el("span", "sp-lb", t("web.updates.fact_updates")));
+  const versionRows = [
+    row({ label: t("web.updates.fact_version"), hint: t("web.updates.version_line"), value: shortVersion(code) }),
+    check,
+    row({ label: t("web.updates.core_running"), hint: a.core_started ? t("web.updates.since", { when: when(a.core_started) }) : "",
+      value: uptime(a.core_started).split(" · ")[0] }),
+  ];
+  // Claude Code of the sessions: which versions run and who is older than needed (Codex runs none)
+  const compat = claudeCompat();
+  if (compat.childNodes.length) versionRows.push(row({ label: "Claude Code", hint: compat, cls: "about-claude" }));
+  else wrap.append(compat);   // an empty block, as before: nothing to say on Codex
+  // the hub's own modules in the code folder: a calm line in sight, not an edit of the core
   const own = S.snap.update_check?.local_edits?.modules;
-  if (Array.isArray(own) && own.length) wrap.append(el("p", "hint own-modules", t("web.updates.own_modules", { list: own.join(", ") })));   // the hub name is under "General"
-  const back = backupLine();
-  if (back) wrap.append(back);
-  const layer = appCodeLine();
-  if (layer) wrap.append(layer);
-  const moved = appMoveLine();
-  if (moved) wrap.append(moved);
+  if (Array.isArray(own) && own.length) versionRows.push(row({ label: t("web.settings.tab.modules"), hint: el("span", "hint own-modules", t("web.updates.own_modules", { list: own.join(", ") })) }));
+  if (privateOpen) versionRows.push(row({ label: t("web.updates.fact_private"), hint: privateText(S.snap.private_modules) }));
   // a module with the core.write right wrote to the core state (core/corewrite.py): always visible until the owner dismisses it
   for (const [name, r] of Object.entries(S.snap.core_written || {})) {
     if (r.forgot) continue;
     const args = { name, since: r.since ? when(r.since) : "?", count: r.count || 0 };
-    wrap.append(el("p", "hint core-written", r.on ? t("web.updates.core_written", args) : t("web.updates.core_written_off", args)));
+    versionRows.push(row({ label: name, hint: el("span", "hint core-written", r.on ? t("web.updates.core_written", args) : t("web.updates.core_written_off", args)) }));
   }
-  const stale = staleVersion(), testing = testingVersion();   // "tests running" — in the check line above, unless it shows an error
-  if (stale) wrap.append(el("p", "hint warn", stale[0].toUpperCase() + stale.slice(1)));
-  if (testing && failed) wrap.append(el("p", "hint", testing[0].toUpperCase() + testing.slice(1)));
+  if (testing && failed) versionRows.push(row({ label: testing[0].toUpperCase() + testing.slice(1) }));
   if (!code.upstream && code.unpublished) {
     const n = unpublishedCount(code);
-    wrap.append(el("p", "hint", n ? t("web.updates.unpublished_changes", { count: n }) : t("web.updates.all_published")));
+    versionRows.push(linkRow(n ? t("web.updates.unpublished_changes", { count: n }) : t("web.updates.all_published"), "#/updates"));
   }
-  const link = el("a", null, t("web.updates.history"));
-  link.href = "#/updates";
-  wrap.append(el("p", "hint"), link, el("h3", "day", t("web.updates.whats_new")), ...changesPlain(code.changes || []));
+  wrap.append(group(t("web.updates.group_version"), versionRows));
+
+  // if an update fails: the report to the hub's developers (a switch)
+  const report = reportLine();
+  if (report) wrap.append(group(t("web.updates.group_report"), [report]));
+
+  // the way back: the saved edits, the app's code layer, the move from a git clone
+  const back = [backupLine(), appCodeLine(), appMoveLine()].filter(Boolean);
+  if (back.length) wrap.append(group(t("web.updates.group_back"), back));
+
+  // reference: what is new (in place, in full), the history of updates (its screen), the technical details (in place)
+  const changes = code.changes || [];
+  const tech = [dl];
+  wrap.append(group(t("web.updates.group_help"), [
+    foldRow(t("web.updates.whats_new"), changesPlain(changes), "about:new", changes[0]?.date ? dayText(changes[0].date) : ""),
+    linkRow(t("web.updates.history"), "#/updates"),
+    foldRow(t("web.updates.tech"), tech, "about:tech", code.head ? t("web.updates.commit", { head: String(code.head).slice(0, 9) }) : ""),
+  ]));
   return wrap;
 }
 

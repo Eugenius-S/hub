@@ -5,7 +5,8 @@
 // screenshots of the page. Through Cloudflare Access values travel neither way (`values: false`): the value field and
 // "Copy" are not there. A session may put a value in itself (`hub secret add`, spec d2441132): the card names it and the
 // file, and "Change" lists the previous values with "Return" — the boxes move sealed, so that works everywhere.
-import { el } from "./dom.js";
+import { el, icon } from "./dom.js";
+import { band, group } from "./setrows.js";
 import { clock } from "./clock.js";
 import { post } from "./api.js";
 import { copyText } from "./markdown.js";
@@ -15,6 +16,8 @@ import { locale, t } from "./i18n.js";
 const AGAIN = 60000;   // the tab is drawn on every snapshot: the state is asked again no more often than this
 const HOLD = 20000;    // a value the browser would not copy after the request waits this long for a second press
 let root = null, info = null, asked = 0, form = null, error = "", said = "";
+let query = "";   // the search over the secrets (shown from more than eight)
+const opened = new Set();   // secrets whose "…" is open: the list is drawn anew after every load
 let held = null;   // {name, field, value, timer}: the value of a refused copy, until the second press or HOLD
 
 function button(label, cls, onClick) {
@@ -144,32 +147,62 @@ function withCode(text) {
   return text.split("`").map((part, i) => (i % 2 ? el("code", null, part) : document.createTextNode(part)));
 }
 
+// a button with an icon before its label; a phone shows the icon only (the label stays its name)
+function iconed(b, name) {
+  const label = b.textContent;
+  b.replaceChildren(icon(name), el("span", "sec-btn-lb", label));
+  b.setAttribute("aria-label", label);
+  return b;
+}
+
+// a row is the secret (Settings redesign 20A): the name, its note or when it was used last, "Copy"; where it goes, who
+// put it in, when it was used, "Change" and "Remove" behind "…"
 function card(m) {
   const c = el("div", "ac-card sec-card");
-  const head = el("div", "ac-head"), title = el("div", "ac-title");
+  c.dataset.name = m.name;
+  const top = el("div", "sec-top"), left = el("div", "sp-l"), title = el("div", "ac-title");
   title.append(el("span", "ac-name", m.name), el("span", "ac-kind", m.login ? t("web.secrets.with_login") : ""));
-  head.append(title);
-  if (m.commands) head.append(el("span", "ac-badge", t("web.secrets.commands_badge")));
-  c.append(head);
-  c.append(el("p", "ac-note", m.sites.length ? t("web.secrets.sites", { sites: m.sites.join(", ") }) : t("web.secrets.no_sites")));
-  if (m.note) c.append(el("p", "ac-note", m.note));
-  const by = byLine(m);
-  if (by) c.append(by);
-  c.append(el("p", "ac-note ac-muted", m.value ? lastLine(m.last) : t("web.secrets.no_value")));
-  const row = el("div", "sec-row");
+  if (m.commands) title.append(el("span", "ac-badge", t("web.secrets.commands_badge")));
+  const used = m.value ? lastLine(m.last) : t("web.secrets.no_value");
+  left.append(title, el("p", "ac-note ac-muted sec-line", m.note || used));
+  const row = el("div", "sec-row sp-r");
   if (m.value && info.values) {
     const again = (f) => held && held.name === m.name && held.field === f;
-    row.append(button(again("password") ? t("web.secrets.copy_again") : t("web.secrets.copy"), again("password") ? "primary" : "",
-      () => copy(m.name, "password")));
-    if (m.login) row.append(button(again("username") ? t("web.secrets.copy_again") : t("web.secrets.copy_login"),
-      again("username") ? "primary" : "", () => copy(m.name, "username")));
+    const cp = button(again("password") ? t("web.secrets.copy_again") : t("web.secrets.copy"), again("password") ? "primary" : "",
+      () => copy(m.name, "password"));
+    row.append(iconed(cp, "copy"));
+    if (m.login) row.append(iconed(button(again("username") ? t("web.secrets.copy_again") : t("web.secrets.copy_login"),
+      again("username") ? "primary" : "", () => copy(m.name, "username")), "person"));
   }
-  row.append(button(t("web.secrets.edit"), "", () => { form = { name: m.name, isNew: false, m }; error = said = ""; draw(); }));
-  row.append(button(t("web.secrets.remove"), "", () => {
+  const more = el("div", "sec-more-body");
+  more.append(el("p", "ac-note", m.sites.length ? t("web.secrets.sites", { sites: m.sites.join(", ") }) : t("web.secrets.no_sites")));
+  if (m.note) more.append(el("p", "ac-note ac-muted", used));
+  const by = byLine(m);
+  if (by) more.append(by);
+  const acts = el("div", "sec-row");
+  acts.append(button(t("web.secrets.edit"), "", () => { form = { name: m.name, isNew: false, m }; error = said = ""; draw(); }));
+  acts.append(button(t("web.secrets.remove"), "danger", () => {
     confirmDlg(t("web.secrets.remove_title", { name: m.name }), t("web.secrets.remove_text"), t("web.secrets.remove"),
       async () => { const r = await act("remove", { name: m.name }); if (!r.error) await load(true); else draw(); });
   }));
-  c.append(row);
+  more.append(acts);
+  const open = opened.has(m.name);
+  more.hidden = !open;
+  const dots = el("button", "btn quiet small sec-more-btn");
+  dots.type = "button";
+  dots.append(icon("more"));
+  dots.setAttribute("aria-label", t("web.settings.more_of", { name: m.name }));
+  dots.title = t("web.settings.more_of", { name: m.name });
+  dots.setAttribute("aria-expanded", String(open));
+  dots.addEventListener("click", () => {
+    const on = more.hidden;
+    more.hidden = !on;
+    dots.setAttribute("aria-expanded", String(on));
+    if (on) opened.add(m.name); else opened.delete(m.name);
+  });
+  row.append(dots);
+  top.append(left, row);
+  c.append(top, more);
   if (held && held.name === m.name) c.append(el("p", "hint", t("web.secrets.press_again")));
   return c;
 }
@@ -246,10 +279,15 @@ function editor() {
 function draw() {
   if (!root) return;
   if (!info) return void root.replaceChildren();
+  const typing = root.contains(document.activeElement) && document.activeElement.matches(".sec-find input");
   const sec = el("section", "settings-sec ac secrets");
-  const intro = el("p", "ac-sum");
-  intro.append(...withCode(t("web.secrets.intro")));
-  sec.append(intro);
+  // the hubs of this account without a page password (spec d2344898 §2.0): anyone on this computer opens their page — on top
+  if (Array.isArray(info.unlocked) && info.unlocked.length) {
+    const go = el("button", "btn small primary", t("web.secrets.set_password"));
+    go.type = "button";
+    go.addEventListener("click", () => dispatchEvent(new CustomEvent("hub-open-settings", { detail: "general" })));
+    sec.append(band(t("web.secrets.unlocked_band", { count: info.unlocked.length }), t("web.secrets.unlocked_who", { names: info.unlocked.join(", ") }), [go]));
+  }
   const warn = { no_lib: "web.secrets.no_lib", lost: "web.secrets.lost", key_inside: "web.secrets.key_inside",
                  broken: "web.secrets.broken" }[info.state];
   if (!info.on) sec.append(el("p", "hint warn", t("web.secrets.off")));
@@ -268,29 +306,52 @@ function draw() {
     sec.append(p);
   }
   if (!info.values) sec.append(el("p", "hint warn", t("web.secrets.no_values_remote")));
-  // the hubs of this account without a page password (spec d2344898 §2.0): anyone on this computer opens their page
-  if (Array.isArray(info.unlocked) && info.unlocked.length) {
-    const p = el("p", "hint warn");
-    const go = el("a", null, t("web.secrets.set_password"));
-    go.href = "#/settings";
-    go.addEventListener("click", () => dispatchEvent(new CustomEvent("hub-open-settings", { detail: "general" })));
-    p.append(document.createTextNode(t("web.secrets.unlocked", { names: info.unlocked.join(", ") }) + " "), go);
-    sec.append(p);
-  }
   if (info.state === "ok" || info.state === "lost") {
-    const top = el("div", "sec-row");
-    if (!form && info.state === "ok") top.append(button(t("web.secrets.add"), "primary", () => { form = { isNew: true }; error = said = ""; draw(); }));
+    const top = el("div", "sec-row sec-tools");
+    // a search from more than eight secrets; "Add" beside it
+    if (info.items.length > 8) {
+      const find = el("label", "sec-find");
+      const input = el("input");
+      input.type = "search";
+      input.value = query;
+      input.placeholder = t("web.secrets.find");
+      input.setAttribute("aria-label", t("web.secrets.find"));
+      input.addEventListener("input", () => { query = input.value; filter(); });
+      find.append(icon("search"), input);
+      top.append(find);
+    }
+    if (!form && info.state === "ok") {
+      const add = button(t("web.secrets.add"), "primary", () => { form = { isNew: true }; error = said = ""; draw(); });
+      top.append(add);
+    }
     if (said) top.append(el("span", "ac-muted", said));
     sec.append(top);
     if (form) sec.append(editor());
     if (error && !form) sec.append(el("p", "hint warn", error));
     const list = el("div", "ac-list");
     list.append(...info.items.map(card));
-    if (info.items.length) sec.append(list);
+    if (info.items.length) sec.append(group(t("web.settings.tab.secrets"), [list], { count: info.items.length }));
     else if (!form) sec.append(el("p", "ac-note", t("web.secrets.empty")));
   }
-  sec.append(el("p", "ac-note", t("web.secrets.boundary")));
+  const intro = el("p", "ac-note sec-intro");
+  intro.append(...withCode(t("web.secrets.intro")));
+  sec.append(intro, el("p", "ac-note", t("web.secrets.boundary")));
   root.replaceChildren(sec);
+  filter();
+  if (typing) root.querySelector(".sec-find input")?.focus();
+}
+// the search hides the secrets whose name and note do not hold it
+function filter() {
+  const q = query.trim().toLocaleLowerCase();
+  for (const c of root?.querySelectorAll(".sec-card") || []) {
+    const m = info.items.find((x) => x.name === c.dataset.name);
+    c.hidden = !!q && !`${m?.name || ""} ${m?.note || ""}`.toLocaleLowerCase().includes(q);
+  }
+}
+
+export function secretsWarn() {
+  if (!info) return 0;
+  return (["no_lib", "lost", "key_inside", "broken"].includes(info.state) ? 1 : 0) + (Array.isArray(info.unlocked) && info.unlocked.length ? 1 : 0);
 }
 
 export function secretsSection() {
