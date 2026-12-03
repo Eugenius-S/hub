@@ -1139,15 +1139,19 @@ function redrawSide(name) {
   queueMicrotask(() => {
     sideQueued = false;
     if (S.cur?.name !== name) return;   // another session is open now: its panel is drawn by its own render
-    const was = !!sideNow.title && !sideNow.open;
-    const now = renderSide(S.cur);
-    if (was !== (!!now.title && !now.open)) render();   // the header's "open" button comes or goes: the header is the page's
+    const button = (x) => (x.title && !x.open ? x.title : "");
+    const was = button(sideNow);
+    // the header's "open" button comes, goes or changes its caption (a title function): the header is the page's
+    if (was !== button(renderSide(S.cur))) render();
   });
 }
 function renderSide(s) {
   // 1.43: isOpen() — the panel is open (drawn as soon as the slot is not empty); redraw() — draw it again now, after the
   // plugin filled or emptied its slot from its own handler; area() — where the session's chat is on screen, for a
   // plugin's own layer over it (a viewer) without reading the page's markup
+  // a slot's render that calls ctx.open()/close() draws the page again inside this one: the inner draw must not clear
+  // the mark for the rest of the outer render
+  const drawing = sideDrawing;
   sideDrawing = true;
   let nodes;
   try {
@@ -1155,7 +1159,7 @@ function renderSide(s) {
       open: () => setSide(s.name, true), isOpen: () => sideOpen(s.name), redraw: () => redrawSide(s.name),
       area: () => { const r = $("main")?.getBoundingClientRect(); return r ? { left: r.left, top: r.top, width: r.width, height: r.height } : null; },
     }) : [];
-  } finally { sideDrawing = false; }
+  } finally { sideDrawing = drawing; }
   // the same nodes are not rearranged: an input field in the panel keeps its focus and text
   if (nodes.length !== side.children.length || nodes.some((n, i) => side.children[i] !== n)) side.replaceChildren(...nodes);
   for (const n of nodes) n.hidden = !n.childNodes.length;

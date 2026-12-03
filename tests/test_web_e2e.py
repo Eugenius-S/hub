@@ -13459,6 +13459,39 @@ class PageInChrome(test_web.WebTest):
         self.assertLess(got[4]["eval"], 50, "render and ctx.redraw() looped")
         self.assertEqual(got[-1]["eval"] - got[5]["eval"], 1, "five calls in one task: one redraw")
 
+    def test_redraw_after_an_open_in_render_is_still_ignored(self):
+        # a render that opens the panel draws the page again inside itself: that inner draw must not lift the "slot is
+        # rendering" mark, so a ctx.redraw() later in the same render is ignored too (the owner closes, the plugin opens:
+        # two panel renders, not a third queued one)
+        self.side_plugin("side-reopen", "window.sideRenders = 0;\n"
+                                        "export default function register(hub) {\n"
+                                        "  hub.addSlot('session.aside', { id: 'probe', title: 'File', render(root, snap, c) {"
+                                        " window.sideRenders++; window.sideCtx = c; root.textContent = 'plugin panel';"
+                                        " if (!c.isOpen()) c.open(); c.redraw(); } });\n}\n")
+        self.quiet_feed()
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "go ahead"},
+                        {"until": "!!window.sideCtx", "ms": 5000}, {"sleep": 500},
+                        {"eval": "(() => { const was = window.sideRenders; window.sideCtx.close(); return was; })()"},
+                        {"sleep": 300}, {"eval": "window.sideRenders"})
+        self.assertTrue(got[2]["until"], got[2])
+        self.assertEqual(got[-1]["eval"] - got[4]["eval"], 2, "close → render (opens) → nested render, and no third")
+
+    def test_redraw_updates_the_caption_of_the_header_button(self):
+        # a closed panel's "open" button carries the slot's title; a title function that changed with the plugin's data
+        # shows the new caption right after ctx.redraw(), not at the next snapshot
+        self.side_plugin("side-title", "let n = 3, ctx = null;\n"
+                                       "export default function register(hub) {\n"
+                                       "  window.sideMore = () => { n = 5; ctx.redraw(); };\n"
+                                       "  hub.addSlot('session.aside', { id: 'probe', title: () => `Files (${n})`,"
+                                       " render(root, snap, c) { ctx = c; root.textContent = 'files: ' + n; } });\n}\n")
+        self.quiet_feed()
+        button = "document.querySelector('.side-toggle')?.textContent || ''"
+        got = self.page({"local": {"hub.side": "closed"}}, {"go": f"http://127.0.0.1:{self.port}/#/s/a"},
+                        {"wait": "go ahead"}, {"until": button + ".includes('Files (3)')", "ms": 5000}, {"sleep": 300},
+                        {"eval": "window.sideMore(); 1"}, {"sleep": 200}, {"eval": button})
+        self.assertTrue(got[3]["until"], got[3])
+        self.assertIn("Files (5)", got[-1]["eval"])
+
     def test_redraw_keeps_a_selection_in_the_feed(self):
         # a plugin calls ctx.redraw() when its fetch comes back: only the panel is drawn again, a piece of text the owner
         # selected in the feed stays selected
