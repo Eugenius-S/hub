@@ -4346,6 +4346,14 @@ def out_head(text):
     return one_line(head_text(str(text or "")[:MD_SCAN]), OUT_HEAD)
 
 
+def backfill_head(sess, ev):
+    """out_head of a session whose last result is older than the field, from that turn.result event (journal.backfill_heads);
+    no such event — None in both keys, so it is not searched again."""
+    text = shown_text((ev.get("data") or {}).get("text")) if ev and ev.get("type") == "turn.result" else ""
+    head = out_head(text) if text.strip() else None
+    sess["out_head"], sess["out_head_ts"] = head, ev["ts"] if head else None
+
+
 def _reflect(st, sess, ev):
     """An agent closed an assignment: ask it to add durable notes to its own CLAUDE.md (owner decision 2026-10-01:
     in a day no agent wrote a single line there, one instruction is not enough). No more often than once per
