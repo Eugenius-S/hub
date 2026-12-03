@@ -5106,6 +5106,7 @@
  "web.cards.queued": "Yanıtınız: {answer} — kuyrukta, hub henüz kaydetmedi",
  "web.cards.reason_label": "Reddetme nedeni",
  "web.cards.reason_ph": "Reddetme nedeni (isteğe bağlı)",
+ "web.cards.results": "Sonuç",
  "web.cards.risk": "Risk: {list}",
  "web.cards.runs": "Çalıştırır: {list}",
  "web.cards.runs_more": {

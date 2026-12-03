@@ -10,7 +10,7 @@ import os
 import re
 import traceback
 
-from core import (appcode, appwatch, askexpired, backbone, board, budget, busstate, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, delegations, deputies, deputyroute, executors, gitaccess, guards, hubrun, identity, journal, layout,
+from core import (appcode, appwatch, askexpired, backbone, board, budget, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, delegations, deputies, deputyroute, executors, gitaccess, guards, hubrun, identity, journal, layout,
                   langdata, i18n, lessons, liaison, forms, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, parking, pathmap, profcap, questions, redact, refusals, restart, schedule, specmode, system,
                   tools)
 from core.coretext import T
@@ -3032,7 +3032,9 @@ def _session_event(st, ev, data, actions):
                                             **({"held_until": hold} if hold else {}),
                                             **({"bus_from": hubs} if hubs else {}),
                                             # the economy card: removed when the budget gate is switched off
-                                            **({"budget_card": True} if budget.card_of(st, sess) else {})})
+                                            **({"budget_card": True} if budget.card_of(st, sess) else {}),
+                                            # what its helpers handed it: the owner sees the work on the card itself
+                                            **_card_results(st, name, data)})
         questions.asked(st, ev, sess, sess["asks"][-1])   # its number in a text is its title with a link
         if liaison.is_liaison(st, name):   # its form on one incoming item: that item waits for the owner (no 30-min mark)
             busstate.liaison_asked(st, sess, data.get("request_id"), ts)
@@ -3071,7 +3073,7 @@ def _session_event(st, ev, data, actions):
         sess["pending"].append({"request_id": data.get("request_id"), "tool": data.get("tool"),
                                 "input": data.get("input") or {}, "interactive": bool(data.get("interactive")),
                                 "since": ts, **({"why": data["why"]} if data.get("why") else {}),
-                                **({"told": told} if told else {}),
+                                **({"told": told} if told else {}), **_card_results(st, name, data),
                                 **({"masked": True} if data.get("masked") else {})})
     if kind == "permission.answered":
         req = _take_request(sess, data.get("request_id"))
@@ -6197,6 +6199,15 @@ def _decision_revoked(st, ev, data, actions):
         new_message(st, f"m{ev['seq']}", up["name"], (DECISION_WITHDRAWN_CARD if rec.get("card") else DECISION_WITHDRAWN)
                     .format(seq=rec["seq"], by=rec["by"], text=rec["text"], card=rec.get("card")),
                     ev["ts"], origin=forms.ORIGIN_CORE)
+
+
+def _card_results(st, name, data):
+    """{"results": [...]} for a question card of session name: the files and addresses its helpers handed it in this run
+    of work (core/cardresults.py), or {}."""
+    if data.get("tool") != "AskUserQuestion":
+        return {}
+    got = cardresults.of_card(st, name, (data.get("input") or {}).get("questions"))
+    return {"results": got} if got else {}
 
 
 def new_message(st, mid, name, text, ts, origin="", frm=None, **extra):

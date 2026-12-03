@@ -4587,6 +4587,7 @@
  "web.cardref.closed": "Closed, no answer",
  "web.cardref.open": "Open",
  "web.cards.aim_title": "Reply with a comment from the message box",
+ "web.cards.results": "Result",
  "web.cards.runs": "Runs: {list}",
  "web.cards.runs_more": {
   "one": "and {count} more",

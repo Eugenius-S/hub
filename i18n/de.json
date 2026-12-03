@@ -5106,6 +5106,7 @@
  "web.cards.queued": "Ihre Antwort: {answer} — in der Warteschlange, der Hub hat sie noch nicht gespeichert",
  "web.cards.reason_label": "Grund der Ablehnung",
  "web.cards.reason_ph": "Grund der Ablehnung (optional)",
+ "web.cards.results": "Ergebnis",
  "web.cards.risk": "Risiko: {list}",
  "web.cards.runs": "Führt aus: {list}",
  "web.cards.runs_more": {

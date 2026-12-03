@@ -5057,6 +5057,7 @@
  "web.cards.queued": "あなたの回答：{answer} — キュー内、ハブはまだ記録していません",
  "web.cards.reason_label": "断る理由",
  "web.cards.reason_ph": "断る理由（任意）",
+ "web.cards.results": "結果",
  "web.cards.risk": "リスク: {list}",
  "web.cards.runs": "実行: {list}",
  "web.cards.runs_more": {

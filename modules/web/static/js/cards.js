@@ -162,6 +162,14 @@ function rich(text, s) {
   return linkAll(md(text), s.cwd, [], s.name, S.snap.jira, S.snap.sessions.map((x) => x.name));
 }
 
+// the results under a card's question: a path in code is a link to the file (as in a session's message), an address — to it
+const askResults = (results, s) => {
+  const box = el("div", "ask-results");
+  box.append(el("div", "ask-results-head", t("web.cards.results")));
+  box.append(rich(results.map((r) => (/^https?:\/\//.test(r.link) ? `- ${r.link}` : `- \`${r.link}\``)).join("\n"), s));
+  return box;
+};
+
 // close a question without answering (Esc, ×): the core withdraws it everywhere and tells the session "no answer will come"
 export async function dismissAsk(f) {
   if (f.dataset.closing || f.dataset.frozen || f.dataset.sending) return;   // the answer is already on its way — nothing to close
@@ -341,6 +349,8 @@ export function askCard(s, req) {
     if (qs.length > 1) legend.append(el("div", "q-of", t("web.cards.q_of", { n: i + 1, total: qs.length })));
     legend.append(rich(readable(q.question), s));
     fs.append(legend);
+    // what the session's helpers handed it in this turn (core/cardresults.py): the work it asks about, to open from here
+    if (i === 0 && req.results?.length) fs.append(askResults(req.results, s));
     const shown = [];   // the options that have a preview, for the big view
     (q.options || []).forEach((o, oi) => {
       const lab = el("label", instant ? "opt pick" : "opt"), r = el("input"), txt = el("span");

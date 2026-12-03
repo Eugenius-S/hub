@@ -5124,6 +5124,7 @@
  "web.cards.queued": "Votre réponse : {answer} — en file d'attente, le hub ne l'a pas encore enregistrée",
  "web.cards.reason_label": "Motif du refus",
  "web.cards.reason_ph": "Motif du refus (facultatif)",
+ "web.cards.results": "Résultat",
  "web.cards.risk": "Risque : {list}",
  "web.cards.runs": "Exécute : {list}",
  "web.cards.runs_more": {

@@ -5302,6 +5302,7 @@
  "web.cards.queued": "إجابتك: {answer} — في الطابور، لم يسجّلها المركز بعد",
  "web.cards.reason_label": "سبب الرفض",
  "web.cards.reason_ph": "سبب الرفض (اختياري)",
+ "web.cards.results": "النتيجة",
  "web.cards.risk": "المخاطرة: {list}",
  "web.cards.runs": "تشغّل: {list}",
  "web.cards.runs_more": {

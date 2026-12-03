@@ -5204,6 +5204,7 @@
  "web.cards.queued": "Ваша відповідь: {answer} — у черзі, хаб ще не записав її",
  "web.cards.reason_label": "Причина відмови",
  "web.cards.reason_ph": "Причина відмови (необов’язково)",
+ "web.cards.results": "Результат",
  "web.cards.risk": "Ризик: {list}",
  "web.cards.runs": "Запускає: {list}",
  "web.cards.runs_more": {
