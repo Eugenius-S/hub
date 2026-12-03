@@ -666,7 +666,13 @@ class Reader:
                       **({"deputies": [r["person"]["name"] for r in deputies.included(st).values()],
                           "at_deputies": len(deputyroute.at_deputies(st)),
                           # held until /back or the term even while no deputy's channel works (deputies.held)
-                          "away_held": deputies.held(st)} if o.get("deputies") else {})}
+                          "away_held": deputies.held(st)} if o.get("deputies") else {}),
+                      # who the deputies are (the "Away…" panel of the ☰ menu offers them): the name, the area in the owner's
+                      # words, "all" (decides everything in the area), and why the channel does not work now, if it does not
+                      **({"deputy_list": [{"name": r["person"]["name"], "zone": r["zone"], **({"all": True} if r.get("all") else {}),
+                                           **({"off": coretext.human(why)} if (why := deputies.why_text(st, r)) else {})}
+                                          for r in (st.get("deputies") or {}).values() if r.get("on")]}
+                         if any(r.get("on") for r in (st.get("deputies") or {}).values()) else {})}
         visible = {s["name"] for s in sessions}
         # a copy: the reader's state is changed in place (reducer.reduce known=accepted), while the snapshot is handed to other threads
         out = reducer.copy_state({

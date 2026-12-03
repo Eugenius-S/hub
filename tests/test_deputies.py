@@ -236,6 +236,24 @@ class AwayWithTheFlag(Base):
         self.ev("owner.back", None, **WEB)
         self.assertNotIn("deputies", owner_view())
 
+    def test_the_snapshot_names_the_deputies_before_any_away_for_the_away_panel(self):
+        # the "Away…" panel of the page and the hints of /away offer them: the name, the area, and why one does not work
+        from core import views
+
+        def listed():
+            r = views.Reader()
+            r.state = self.st
+            return r.snapshot()["owner"].get("deputy_list")
+        self.assertEqual(listed(), [{"name": "Anna Lee", "zone": ZONE}, {"name": "Boris", "zone": "ruby backends"}])
+        self.st["bus"]["contacts"]["anna-hub"]["fp"] = "SHA256:other"   # her channel is not the one he named any more
+        anna, boris = listed()
+        self.assertIn("another key", anna["off"])
+        self.assertNotIn("off", boris)
+        self.ev("contact.deputy_off", None, person=ANNA, **OWNER)
+        self.assertEqual([d["name"] for d in listed()], ["Boris"])
+        self.ev("contact.deputy_off", None, person={"id": "c0000a0b2", "name": "Boris"}, **OWNER)
+        self.assertIsNone(listed())   # none on: no field
+
     def test_the_lines_the_away_prints(self):
         from core import deputycli
         self.ev("owner.away", None, deputies=["Anna", "Mark"], **WEB)

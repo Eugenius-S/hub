@@ -319,8 +319,10 @@ export function buildComposer(props) {
 
   const session = () => (S.snap?.sessions || []).find((x) => x.name === o.commands);
   function drawMenu() {
+    const was = menuFor;
     menuFor = ta.value;
     found = o.commands ? suggest(ta.value) : [];
+    if (/\s/.test(was || "") !== /\s/.test(menuFor)) pick = 0;   // the names gave way to the modes of one command, or back
     pick = Math.min(pick, Math.max(found.length - 1, 0));
     ta.setAttribute("aria-expanded", String(!!found.length));
     if (!found.length) { ta.removeAttribute("aria-activedescendant"); menu.replaceChildren(); return layout(); }
@@ -331,7 +333,9 @@ export function buildComposer(props) {
       row.setAttribute("role", "option");
       row.setAttribute("aria-selected", String(i === pick));
       const nm = el("span", "nm", "/" + c.name);
-      if (c.args) nm.append(el("span", "args", " " + c.args));
+      // a row of the command's arguments names the mode itself (always shown, unlike the argument sketch of a name row)
+      if (c.use !== undefined) { if (c.use) nm.append(el("span", "mode", " " + c.use)); }
+      else if (c.args) nm.append(el("span", "args", " " + c.args));
       row.append(nm, el("span", "what", c.hint || ""), el("span", "by", c.by));
       row.addEventListener("mouseenter", () => { pick = i; mark(); });
       row.addEventListener("click", () => choose(c, true));
@@ -348,8 +352,9 @@ export function buildComposer(props) {
   }
   // a row was chosen: if the command needs arguments, complete the name and wait for them; otherwise run it at once
   function choose(c, go) {
-    ta.value = S.drafts[key] = `/${c.name}` + (c.args ? " " : "");
-    if (go && !(c.args || "").startsWith("<")) return submit();
+    ta.value = S.drafts[key] = c.to;
+    pick = 0;   // the next rows begin with the one that says what is typed now
+    if (go && c.go) return submit();
     drawMenu();
     grow();
     ta.focus();
@@ -554,7 +559,8 @@ export function buildComposer(props) {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); found = []; menu.replaceChildren(); return layout(); }
       // the full name is not typed yet ("/", "/co") — Enter only completes the selection: the command runs on a second
       // Enter, so a single accidental Enter does not compact the conversation or restart the session
-      if (e.key === "Enter" && !e.shiftKey && ta.value.trim() !== `/${found[pick].name}`) { e.preventDefault(); return choose(found[pick], false); }
+      // (the same for a mode of a command: its row types what the row says, a second Enter runs it)
+      if (e.key === "Enter" && !e.shiftKey && ta.value.trim() !== found[pick].to.trim()) { e.preventDefault(); return choose(found[pick], false); }
     }
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); }
   });

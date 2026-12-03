@@ -33,6 +33,15 @@ attaches to each session's next message only what it has not seen yet; the page 
   nobody. Now the task gets that result as its reply, also when the agent finishes in the middle of the answer to that
   letter: then the session that wrote and waits gets the answer too, as before. Takes effect after a restart — thanks:
   @DeValar (PR #47)
+- Going away is easier to find. The hints of the "/" commands in the message box now go on after the name: type `/away `
+  and the popup lists what it takes — until you're back, for N hours (up to 30 days: a vacation), `deputies`, and each
+  of your deputies by name with their area; arrows choose, Tab or Enter completes, a second Enter runs. The same for
+  `/spec on|off`, `/model`, `/effort`, `/compact` and `/restart`; the arguments are described next to each command in
+  `commands.js`, one source for the popup. The ☰ menu has a new "Away…" item: a small panel with the length (until
+  you're back, 3 hours, a day, a week, two weeks, or any number of hours), the deputies to hand their areas to — all or
+  some of them, with their areas — and a link to External hubs where a deputy's card is; while you are away it shows
+  since when and gives "I'm back". It makes the same requests as `/away` and `/back`. The deputies' names come from the
+  snapshot (`owner.deputy_list`): needs `hub restart web`; reload the page
 
 ## 2026-12-02
 - An executor's working copy is now locked in git (`git worktree lock`, reason "hub session <name>"): a plain

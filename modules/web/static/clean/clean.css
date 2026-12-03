@@ -2281,6 +2281,14 @@ html.th-clean .seg:has(> button:focus-visible) { overflow: visible; }
 html.th-clean #confirm-dlg { padding: 24px; border-radius: 12px; }
 html.th-clean #confirm-dlg h2 { margin: 0; font: 700 var(--c-fs-h)/var(--c-lh-h) "Clean Lora", var(--font); letter-spacing: -0.1px; color: var(--c-t1); }
 html.th-clean #confirm-text { margin: 0; font: 400 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t2); }
+/* the "Away…" panel (js/away.js) is the same kind of dialog: the same padding and title, the text grey, the radios and ticks in the text colour */
+html.th-clean .away-dlg { padding: 24px; border-radius: 12px; }
+html.th-clean .away-dlg h2 { margin: 0; font: 700 var(--c-fs-h)/var(--c-lh-h) "Clean Lora", var(--font); letter-spacing: -0.1px; color: var(--c-t1); }
+html.th-clean .away-dlg .hint { font: 400 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t2); }
+html.th-clean .away-dlg legend { font: 600 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
+html.th-clean .away-dlg .away-opt { font: 400 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
+html.th-clean .away-dlg .away-opt input { accent-color: var(--c-t1); }
+html.th-clean .away-dlg .away-hours { border-color: var(--c-line); border-radius: 8px; background: transparent; }
 /* ---- a card's number in the text, shown as its title: the text color, a dotted 1px underline 3 below in --c-t3 (the solid
    --c-line of a link is too faint dotted) ---- */
 html.th-clean a.card-ref { color: inherit; padding: 0; background: none; text-decoration: underline dotted 1px var(--c-t3); text-underline-offset: 3px; }
