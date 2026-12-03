@@ -75,7 +75,8 @@ function build() {
   term.append(el("legend", null, t("web.away.how")));
   const radios = TERMS.map(([label, hours], i) => {
     const r = el("input");
-    r.type = "radio"; r.name = "away-term"; r.value = hours == null ? "" : String(hours); r.checked = i === 0;
+    // already away with a term: none of these — "Other" below keeps the hours left, so "Change" untouched keeps the end
+    r.type = "radio"; r.name = "away-term"; r.value = hours == null ? "" : String(hours); r.checked = !o?.until && i === 0;
     const lab = el("label", "away-opt");
     lab.append(r, el("span", null, label()));
     term.append(lab);
@@ -88,6 +89,10 @@ function build() {
   const otherRadio = el("input");
   otherRadio.type = "radio"; otherRadio.name = "away-term"; otherRadio.value = "other";
   const otherLab = el("label", "away-opt");
+  if (o?.until) {
+    otherRadio.checked = true;
+    other.value = String(Math.min(MAX_HOURS, Math.max(0.1, Math.ceil((o.until - Date.now() / 1000) / 360) / 10)));
+  }
   otherLab.append(otherRadio, el("span", null, t("web.away.t_other")), other);
   term.append(otherLab, el("p", "hint", t("web.away.max")));
   other.addEventListener("input", () => { otherRadio.checked = true; });
@@ -107,7 +112,8 @@ function build() {
     const ul = el("ul", "away-people");
     for (const d of list) {
       const c = el("input");
-      c.type = "checkbox"; c.checked = true; c.disabled = !hand.checked; c.value = d.name;
+      // already handed to some of them: those stay ticked, the others not (all ticked sends the whole flag)
+      c.type = "checkbox"; c.checked = !o?.deputies || o.deputies.includes(d.name); c.disabled = !hand.checked; c.value = d.name;
       const li = el("li");
       const l = el("label", "away-opt");
       const who = el("span", "away-who");

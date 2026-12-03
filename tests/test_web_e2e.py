@@ -4610,6 +4610,34 @@ class PageInChrome(test_web.WebTest):
         self.page({"eval": back}, {"until": "document.getElementById('away').hidden", "ms": 6000})
         self.assertEqual([e["type"] for e in self.journal_events() if e["type"] == "owner.back"], ["owner.back"])
 
+    def test_change_in_the_away_panel_keeps_the_term_and_the_deputies_it_was_not_asked_to_change(self):
+        # away for a week, handed to one of two deputies: "Change" pressed with nothing touched kept neither — the
+        # panel offered "until I'm back" and every deputy, so the away lost its end and went to everyone
+        self.away_stand()
+        self.ev("contact.deputy_set", None, **self.DEPUTY)
+        self.ev("contact.deputy_set", None, **{**self.DEPUTY, "person": {"id": "c0000a0b2", "name": "Ben Ode"},
+                                                "names": ["Ben"], "zone": "the docs site"})
+        self.settle()
+        click = "(sel) => { document.querySelector(sel).click(); return 1; }"
+        opened = "!!document.querySelector('dialog.away-dlg[open]')"
+        pick = ("(() => { const d = document.querySelector('dialog.away-dlg'); "
+                "[...d.querySelectorAll('input[name=away-term]')].find((r) => r.value === '168').click(); "
+                "d.querySelector('.away-deps input[type=checkbox]').click(); "
+                "[...d.querySelectorAll('.away-people input')].find((c) => c.value === 'Ben Ode').click(); "
+                "d.querySelector('button[type=submit]').click(); return 1; })()")
+        self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "!!document.querySelector('#navmenu')"},
+                  {"eval": self.fn(click, "#navmenu")}, {"until": "!!document.querySelector('#nav-extra .away-nav')", "ms": 6000},
+                  {"eval": self.fn(click, "#nav-extra .away-nav")}, {"until": opened, "ms": 6000},
+                  {"eval": pick}, {"until": "!document.querySelector('dialog.away-dlg[open]')", "ms": 6000},
+                  {"until": "document.querySelector('#nav-extra .away-nav .lb').textContent.includes('Away until')", "ms": 6000},
+                  {"eval": self.fn(click, "#nav-extra .away-nav")}, {"until": opened, "ms": 6000},
+                  {"eval": self.fn(click, "dialog.away-dlg button[type=submit]")},
+                  {"until": "!document.querySelector('dialog.away-dlg[open]')", "ms": 6000})
+        first, again = [e["data"] for e in self.journal_events() if e["type"] == "owner.away"]
+        self.assertEqual((first.get("hours"), first.get("deputies")), (168, ["Anna Lee"]))
+        self.assertEqual(again.get("deputies"), ["Anna Lee"])
+        self.assertTrue(167 < (again.get("hours") or 0) <= 168, again.get("hours"))
+
     def test_a_card_the_hub_never_took_is_not_left_in_its_queue_after_the_owner_is_back(self):
         # the hub was busy while the owner was away: the card for it waited in its queue, and after his return the page
         # still showed it under the hub's feed (the hub's answer is refused from then on)
