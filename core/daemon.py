@@ -1388,10 +1388,15 @@ class Hub:
         want["parallel"] = minihub.parallel_of(ex.get("parallel"))
         # the budget gate (core/budget.gate): whether to wait for the owner's word at the limit — yes by default
         bud = self.config.get("budget") if isinstance(self.config.get("budget"), dict) else {}
-        want["budget_gate"] = bud.get("owner_gate") is not False
+        # hub.json budget.until_limit (off by default): no economy, the queue only at a real rejection, no mode lines;
+        # it counts the gate off. Only if set, or set before: the journal of a hub without it stays as it was
+        until = bud.get("until_limit") is True
+        want["budget_gate"] = bud.get("owner_gate") is not False and not until
+        if until or own.get("until_limit"):
+            want["until_limit"] = until
         # MCP servers a sign-in to which waits for the owner's confirmation (core/mcpwatch, owner decision 2026-10-28)
         want["mcp_confirm"] = mcpwatch.confirm_list(self.config.get("mcp_login_confirm"), self.config.get("mcp"))
-        # hub.json mcp_reconnect_hold (off by default): only if set, or set before — the journal of a hub without it stays as it was
+        # hub.json mcp_reconnect_hold (off by default): only if set, or set before: the journal of a hub without it stays as it was
         hold = self.config.get("mcp_reconnect_hold") is True
         if hold or own.get("mcp_reconnect_hold"):
             want["mcp_reconnect_hold"] = hold
@@ -1402,9 +1407,9 @@ class Hub:
         if (own.get("question_days", 0), own.get("tz"), own.get("compact_wake", True), own.get("compact_min") or parking.COMPACT_MIN_TOKENS,
                 own.get("executors") or {}, own.get("parallel"), budget.gate(self.state), own.get("mcp_confirm") or [],
                 own.get("drop_tools") or {}, owner.review_of(own.get("review")), bool(own.get("mcp_reconnect_hold")),
-                own.get("compact_min_for") or {}) != \
+                own.get("compact_min_for") or {}, bool(own.get("until_limit"))) != \
                 (days, tz, want["compact_wake"], want["compact_min"], caps, want["parallel"], want["budget_gate"],
-                 want["mcp_confirm"], drops, owner.review_of(want.get("quiet_review")), hold, compact_for):
+                 want["mcp_confirm"], drops, owner.review_of(want.get("quiet_review")), hold, compact_for, until):
             self.record("owner.settings", data=want)
         env = getattr(self.host, "env", None)
         if isinstance(env, dict):   # applies from the next session start
@@ -3269,7 +3274,9 @@ class Hub:
             return
         cfg = (getattr(self, "config", None) or {}).get("budget")   # the saving threshold is budget.economy_at in hub.json
         want = budget.decide(st, names, switch_at, now,
-                             cfg.get("economy_at") if isinstance(cfg, dict) else None, renewable)
+                             cfg.get("economy_at") if isinstance(cfg, dict) else None, renewable,
+                             # only when on: off, the call is the one before the setting (stand-ins of decide keep working)
+                             **({"until_limit": True} if budget.until_limit(self.state) else {}))
         # the same mode — a fact only on a new window or reset time (the 5 h one reset, the weekly one holds): the reason and time on the
         # page and in the queue do not go stale, while the share, changing every turn, does not clutter the journal
         now_b = self.state.get("budget") or {}

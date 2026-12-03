@@ -85,6 +85,12 @@ def gate(st):
     return (st.get("owner") or {}).get("budget_gate") is not False
 
 
+def until_limit(st):
+    """hub.json budget.until_limit (off by default): work until a real limit rejection - no economy, the queue only when
+    no account is free, whatever the pool's switch threshold, and no lines to the hub about the mode."""
+    return (st.get("owner") or {}).get("until_limit") is True
+
+
 def mode(st):
     """The mode in effect - or None: there are no mini-hubs (a journal from before parallelism, N = 0, all on "self",
     nobody has switched over yet; a departed session is not a mini-hub), the economy rule does not apply."""
@@ -228,13 +234,15 @@ def _resets(seen, window):
     return (((seen or {}).get("windows") or {}).get(window) or {}).get("resets") if window else None
 
 
-def decide(st, names, switch_at, now, economy_at=None, renewable=()):
+def decide(st, names, switch_at, now, economy_at=None, renewable=(), until_limit=False):
     """The mode now: {mode, why, until, window, account, used, resets} (resets - the reset of window). names - the pool's
     accounts in order (the pool is on), None - the single login (the active one's limits, st["limits"]); renewable -
     accounts with a token from a command (a gateway): their share does not count, except in economy a known reading of
     its current token (it keeps the exit hysteresis). released - normal only by a gateway's fresh token nobody has read
     (st["account"]["released"]): the hub is not told the economy is over (apply)."""
     e, s = thresholds(economy_at, switch_at)
+    if until_limit:   # a rejected window counts as 1.0 (fill): held only when no account is free; no economy
+        e = s = 1.0
     acc = st.get("account") or {}
     if names:
         rows = [(n, (acc.get("seen") or {}).get(n), (acc.get("blocked") or {}).get(n) or 0) for n in names]
@@ -269,7 +277,7 @@ def decide(st, names, switch_at, now, economy_at=None, renewable=()):
                 "resets": _resets(lowest[3], lowest[2]) if lowest else None}
     used, name, window, seen = lowest
     level = e - EXIT_GAP if held else e
-    if used >= level:
+    if used >= level and not until_limit:
         until = min([u for u in (_free_at(sn, e - EXIT_GAP, now) for _, _, _, sn in free) if u], default=None)
         pct, win = round(used * 100), _window_text(window)
         why = (WHY_ECONOMY_POOL.format(pct=pct, window=win, account=name) if names and len(rows) > 1 else
@@ -337,7 +345,7 @@ def card_of(st, sess):
 def economize(st, run):
     """A request is raised under economy: `--work normal` - on the economy pair (computed by hub task run from the settings)."""
     pair = run.get("economy")
-    if isinstance(pair, dict) and pair and mode(st) in ("economy", "owner"):
+    if isinstance(pair, dict) and pair and mode(st) in ("economy", "owner") and not until_limit(st):
         run.update({k: v for k, v in pair.items() if k in ("model", "effort") and v})
 
 
@@ -386,7 +394,7 @@ def queued_card(st, ev, ctx):
     b = st.get("budget") or {}
     due = b.get("card_due")
     runs = (st.get("runs") or {}).values()   # after every event while due: a cheap check first
-    if not due or not any(r.get("state") == "queued" and label(r.get("why"), r.get("why_code")) for r in runs) or \
+    if not due or until_limit(st) or not any(r.get("state") == "queued" and label(r.get("why"), r.get("why_code")) for r in runs) or \
             mode(st) not in ("economy", "owner"):
         return
     if (due.get("eta") or ev["ts"]) < ev["ts"]:   # the forecast of the entry is past by now
@@ -469,7 +477,7 @@ def apply(st, ev, data, ctx):
         # held_runs misses them and nothing later recounts them - a put-off card would never go (queued_card)
         executors.recount(st, ev["ts"])
     to = data["mode"]
-    if to == was or released:
+    if to == was or released or until_limit(st):
         return
     if to != "normal" and mode(st) is None:   # without mini-hubs there is no economy rule - and no card either
         return

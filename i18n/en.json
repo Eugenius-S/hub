@@ -6261,6 +6261,8 @@
  "web.settings.budget_economy_at_hint": "only with mini-hubs: 0.85 — when the 5 h or week window of every account is 85% full, normal work moves to the cheaper pair (with the budget gate on, executors also rise at once only for your tasks and urgent ones, the rest wait for the reset); below the accounts' switch threshold (0.95 by default) — otherwise the core takes 0.10 below it, not less than 0.4",
  "web.settings.budget_owner_gate": "Executors wait for your word at the limit",
  "web.settings.budget_owner_gate_hint": "on — from 85% of the week (or in limit saving) a new executor waits for your word; off — nothing waits for your word: limit saving only moves normal work to the cheaper pair, and when the whole pool is at the limit executors wait for the reset and rise by themselves; with the gate off the 85% week threshold holds nothing, and the account can be used up to the limit",
+ "web.settings.budget_until_limit": "Work until the limit",
+ "web.settings.budget_until_limit_hint": "on: no limit saving: normal work keeps its own model; new executors wait only when every account has hit a real limit, whatever the pool's switch threshold, and rise by themselves after the reset; the hub gets no lines about it; counts the gate above as off. The limits row on the page stays. The last part of the window is spent by background work too, so a chat can hit the limit sooner",
  "web.settings.compact_after_minutes": "Compact a conversation after idle time, min",
  "web.settings.compact_after_minutes_hint": "a long conversation of a free session; 0 — do not compact",
  "web.settings.compact_min_tokens": "Compact when the conversation is above, tokens",

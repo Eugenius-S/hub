@@ -550,6 +550,11 @@ def _apply(st, ev, actions):
                 st["owner"]["mcp_reconnect_hold"] = True
             else:
                 st["owner"].pop("mcp_reconnect_hold", None)
+        if "until_limit" in data:   # hub.json budget.until_limit (off by default): core/budget.until_limit
+            if data["until_limit"] is True:
+                st["owner"]["until_limit"] = True
+            else:
+                st["owner"].pop("until_limit", None)
         _modes_follow(st, ev, before)
         if "budget_gate" in data and (data["budget_gate"] is not False) != budget.gate(st):
             _budget_gate(st, ev, data["budget_gate"] is not False)

@@ -1105,5 +1105,93 @@ class BudgetGateSetting(unittest.TestCase):
         self.assertEqual(settings.texts("en")[0]["budget_owner_gate"][0], "Executors wait for your word at the limit")
 
 
+class UntilLimitMode(unittest.TestCase):
+    """hub.json budget.until_limit: no economy, the queue only when no account is free, whatever switch_at."""
+
+    def test_no_economy_and_no_hold_below_a_real_rejection(self):
+        for st, names in ((state(limits=seen(five=0.97, week=0.9)), None),
+                          (state({"a": seen(five=0.99), "b": seen(week=0.96)}), ["a", "b"])):
+            self.assertEqual(budget.decide(st, names, 0.95, 1000, until_limit=True)["mode"], "normal")
+            self.assertNotEqual(budget.decide(st, names, 0.95, 1000)["mode"], "normal")   # as before without it
+
+    def test_held_only_when_every_account_is_rejected_or_busy(self):
+        st = state({"a": seen(five=1, status="rejected"), "b": seen(week=0.99)})
+        self.assertEqual(budget.decide(st, ["a", "b"], 0.95, 1000, until_limit=True)["mode"], "normal")
+        st = state({"a": seen(five=1, status="rejected"), "b": seen(five=0.5)}, blocked={"b": 5000})
+        out = budget.decide(st, ["a", "b"], 0.95, 1000, until_limit=True)
+        self.assertEqual(out["mode"], "owner")
+        self.assertEqual(budget.decide(st, ["a", "b"], 0.95, 6000, until_limit=True)["mode"], "normal")
+        st = state({"a": seen(week=0.97)})
+        st["budget"] = {"mode": "economy"}   # in economy when it was switched on: out at once, no exit gap
+        self.assertEqual(budget.decide(st, ["a"], 0.95, 1000, until_limit=True)["mode"], "normal")
+
+
+class UntilLimit(Core):
+    """Switched on: the gate counts off, no line to the hub about the mode, normal work keeps its own model."""
+
+    def setUp(self):
+        super().setUp()
+        self.eco()
+        self.ev("owner.settings", None, timezone="UTC", budget_gate=False, until_limit=True, channel="core")
+
+    def test_at_a_real_rejection_the_queue_waits_for_the_reset_and_the_hub_hears_nothing(self):
+        self.assertTrue(budget.until_limit(self.st))
+        self.mode("owner", why="all pool accounts are busy until the reset")
+        self.session_task_turn()
+        self.assertIsNone(self.run_task("notes-a"))
+        self.assertEqual(self.state_of("notes-a"), "queued")
+        self.assertIn("waits for the window to reset", self.st["runs"]["notes-a"]["why"])
+        self.mode("normal", why="the window reset")
+        self.assertEqual(self.hub_texts(), [])
+        self.assertNotIn("card_due", self.st["budget"])
+
+    def test_normal_work_keeps_its_own_model(self):
+        self.mode("owner", why="all pool accounts are busy until the reset")
+        self.assertIsNone(self.ev("task.run_requested", "mine", task="x", work="normal", model="opus", effort="high",
+                                  economy={"model": "sonnet", "effort": "medium"}, **OWNER))
+        self.assertEqual({k: self.st["runs"]["mine"].get(k) for k in ("model", "effort")},
+                         {"model": "opus", "effort": "high"})
+
+    def test_switched_off_the_old_rules_are_back(self):
+        self.ev("owner.settings", None, timezone="UTC", budget_gate=True, until_limit=False, channel="core")
+        self.assertFalse(budget.until_limit(self.st))
+        self.assertNotIn("until_limit", self.st["owner"])
+        self.mode("economy", window="five_hour", account="work", used=0.87)
+        self.held("notes-a")
+        self.assertEqual(len(self.hub_texts()), 1)
+
+
+class UntilLimitSetting(unittest.TestCase):
+    hub = BudgetGateSetting.hub
+
+    def test_it_counts_the_gate_off_and_leaves_a_journal_without_it_as_it_was(self):
+        h = self.hub({"budget": {"until_limit": True}})
+        self.assertTrue(budget.until_limit(h.state))
+        self.assertFalse(budget.gate(h.state))
+        for cfg in ({}, {"budget": {"until_limit": False}}, {"budget": {"owner_gate": False}}):
+            h = self.hub(cfg)
+            self.assertFalse(budget.until_limit(h.state))
+            from core import journal
+            settings = [e["data"] for e in journal.read_tail(os.path.join(h.state_dir, "journal.jsonl"))
+                        if e["type"] == "owner.settings"]
+            self.assertTrue(settings and all("until_limit" not in d for d in settings), cfg)
+
+    def test_the_daemon_keeps_the_mode_normal_up_to_a_real_rejection(self):
+        h = self.hub({"budget": {"until_limit": True}})
+        h.record("session.requested", "notes", {"cwd": "/n", "session_id": "s-n", "role": "agent", **OWNER})
+        h.record("session.started", "notes", {})
+        h.record("session.folder", "notes", {"git": "ok", "dirty": 0, "channel": "core"})
+        h.record("account.limits", None, {"windows": {"five_hour": {"used": 0.97, "resets": h.clock() + 3600}}},
+                 src="host")
+        h.budget_mode()
+        self.assertEqual((h.state.get("budget") or {}).get("mode") or "normal", "normal")
+
+    def test_the_page_can_switch_it(self):
+        from modules.web import settings
+        self.assertIs(settings.KEYS["budget.until_limit"][3], False)
+        self.assertEqual(settings.validate("budget.until_limit", True), (True, None))
+        self.assertEqual(settings.texts("en")[0]["budget_until_limit"][0], "Work until the limit")
+
+
 if __name__ == "__main__":
     unittest.main()
