@@ -102,6 +102,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   some of them, with their areas — and a link to External hubs where a deputy's card is; while you are away it shows
   since when and gives "I'm back". It makes the same requests as `/away` and `/back`. The deputies' names come from the
   snapshot (`owner.deputy_list`): needs `hub restart web`; reload the page
+- A long Codex session comes up again. When the host continued a Codex conversation after a restart or a crash, Codex
+  answered with the whole history of the conversation in one line, and the hub read that line whole: for a thread whose
+  rollout was several gigabytes the hub ran out of memory, the Codex process vanished and the session kept restarting.
+  Now the host asks Codex for the thread without its history (it only needs the id, the model and the folder), so the
+  answer is small whatever the length of the conversation, and the conversation continues as before. Takes effect after
+  a restart — thanks: @GreatMedivack
 
 ### For sessions
 - A recording on disk into text: `hub voice transcribe <file>`; add `--remove` when the file is not needed after it.
