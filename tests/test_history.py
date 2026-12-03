@@ -1140,6 +1140,16 @@ class FilesPage(_Archives, unittest.TestCase):
         _, wide = get("/api/history/files?session=a&before=1000000000000&n=50")
         self.assertEqual(len(wide["items"]), 4 + 12)        # without ext any absolute path with an extension counts (/w/code.py)
 
+    def test_a_space_after_a_comma_in_ext_keeps_the_extension(self):
+        # `ext=md, mp4` (a list written by hand): " mp4" is mp4, not an invalid entry that silently drops the mp4 rows
+        self.chat()
+        get = self.serve()
+        code, got = get("/api/history/files?session=a&before=1000000000000&n=50&ext=md,%20mp4")
+        self.assertEqual(code, 200)
+        texts = [it.get("text", "") for it in got["items"] if it.get("kind") == "in" and not it.get("attachments")]
+        self.assertEqual(len(texts), 2, texts)
+        self.assertIn("final.mp4", texts[-1])
+
     def test_an_executors_reply_with_a_path_counts(self):
         # a `reply` row (an executor's answer in the conversation where the owner asked) has its paths linked on the
         # page as an `out` row does

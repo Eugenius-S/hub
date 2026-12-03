@@ -3379,7 +3379,7 @@ class Web:
                     n = min(query_number(q, "n", 100), 500)
                     keep = views.shown_line
                     if files:
-                        exts = [e for e in (q.get("ext") or [""])[0].split(",") if e][:64]
+                        exts = [e.strip() for e in (q.get("ext") or [""])[0].split(",") if e.strip()][:64]   # "png, mp4" too
                         if exts and not views.file_exts(exts):   # asked to narrow: no valid entry is not "any extension"
                             return self.send(400, self.err(self.t("web.srv.err_files_ext")))
                         pattern = views.file_pattern(exts)
