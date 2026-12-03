@@ -36,6 +36,16 @@ attaches to each session's next message only what it has not seen yet; the page 
 - The "working" dots in the session list (the spinner in Classic) now all show the same frame. Each row's animation
   started when that row became busy, so neighbours showed different frames of the wave side by side; now every working
   row runs on the page's one clock. Reload the page (⌘R) to get it.
+- A saved recording can now be turned into text from the command line: `hub voice transcribe <file> [--remove]`. A
+  plugin that keeps a recording for later (for example, the sound of a screen recording with comments) can ask the
+  session to transcribe it, and before there was no such command, only the page microphone and Telegram used the
+  hub's voice. The text goes to the output through the same voice as the page microphone; `--remove` deletes the file
+  once its text is out. Voice off, no speech or a failure: the reason is printed and the file stays. Takes effect at
+  once — thanks: @Eugenius-S (PR #51)
+
+### For sessions
+- A recording on disk into text: `hub voice transcribe <file>`; add `--remove` when the file is not needed after it.
+  It fails with the reason and keeps the file when the hub's voice is off or nothing was recognized.
 
 ## 2026-12-02
 - An executor's working copy is now locked in git (`git worktree lock`, reason "hub session <name>"): a plain
