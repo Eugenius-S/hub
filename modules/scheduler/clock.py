@@ -52,6 +52,7 @@ class Clock:
                     os.unlink(os.path.join(self.logs, n))
                 except OSError:
                     pass
+        self.told_status = 0   # when a write that failed (the pulse, a launch mark) was last told in the log: once a minute
         self.swept = None
         self.sweep(self.clock())
 
@@ -195,9 +196,22 @@ class Clock:
         itself (`hub notify`)."""
         env = self.env(job)
         tmp = self.mark(job["id"]) + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:   # before Popen: a restart right after the launch must see it
-            json.dump({"slot": job["run_slot"], "at": now}, f)
-        platforms.current.replace(tmp, self.mark(job["id"]))
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:   # before Popen: a restart right after the launch must see it
+                json.dump({"slot": job["run_slot"], "at": now}, f)
+            platforms.current.replace(tmp, self.mark(job["id"]))
+        except OSError as e:
+            # without the mark a restart could run the command twice: do not launch, the next turn tries again (the clock lives)
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            self.starting[job["id"]] = (job["run_slot"], now)   # still ours: the next turn starts it, not "outcome unknown"
+            if now - self.told_status >= 60:
+                self.told_status = now
+                print(f"schedule clock: the launch mark of {job['id']} not written ({e}), the launch waits",
+                      file=sys.stderr, flush=True)
+            return
         with open(os.path.join(self.logs, f"{job['id']}.log"), "a") as log:
             log.write(f"--- {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
             log.flush()
@@ -282,9 +296,21 @@ class Clock:
     def status(self, state, soonest):
         path = os.path.join(self.state_dir, STATUS)
         tmp = path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"pid": os.getpid(), "ts": self.clock(), "state": state, "next": soonest}, f)
-        platforms.current.replace(tmp, path)   # Windows: cannot replace while the page reads the file — wait for it
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump({"pid": os.getpid(), "ts": self.clock(), "state": state, "next": soonest}, f)
+            platforms.current.replace(tmp, path)   # Windows: cannot replace while the page reads the file — wait for it
+        except OSError as e:
+            # the pulse only feeds the page: a file that stays locked (an antivirus, an indexer, 2026-12-03) skips this
+            # one — the clock must not exit in the middle of the jobs, the next turn writes it again
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            now = self.clock()
+            if now - self.told_status >= 60:
+                self.told_status = now
+                print(f"schedule clock: {STATUS} not written ({e}), the pulse is skipped", file=sys.stderr, flush=True)
 
 
 def read_status(state_dir, now=None):
