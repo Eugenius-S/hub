@@ -152,6 +152,77 @@ class Core(unittest.TestCase):
         ag = self.st["sessions"]["a"]["background"]["ag"]["since"]
         self.assertEqual(restart.blockers(self.st, now=ag + 120 * 60), ["a: in the background log analysis"])   # an agent is work
 
+    def test_a_background_wait_holds_the_restart_only_briefly(self):
+        # 02.12 (also 25.11 four times, 01.12): the owner pressed Restart, a session's background "Wait for pipeline"
+        # held the whole hub for the full 20-min ceiling; the cut wait was started again 6 s after the bring-up. A
+        # background command holds a restart up to BACKGROUND_MINUTES; turns and background agents keep the ceiling
+        self.ev("session.background", "a", id="w1", kind="bash", title="Wait for pipeline 200742")
+        self.ev("hub.restart_requested", None, parts=[], channel="web", owner=True)
+        t0 = self.st["restart"]["since"]
+        self.assertIsNone(restart.due(self.st, t0 + 60))
+        self.assertIn("up to 1 min more", en(restart.note, self.st, t0 + 60))
+        cut = {"parts": [], "cut": ["a: in the background Wait for pipeline 200742"]}
+        self.assertEqual(plain(restart.due(self.st, t0 + restart.BACKGROUND_MINUTES * 60)), cut)
+        self.assertIsNone(restart.due(self.st, t0 + 60 * 60, minutes=0))     # no ceiling: it waits for all, as before
+        self.assertIsNone(restart.due(self.st, t0 + 59, minutes=1))           # a shorter ceiling is the shorter one
+        self.assertEqual(plain(restart.due(self.st, t0 + 60, minutes=1)), cut)
+        # a running turn elsewhere: the restart still waits for it, up to the ceiling; when it ends — at once
+        self.ev("session.requested", "b", cwd="/w", session_id="s-b", **OWNER)
+        self.ev("session.started", "b")
+        self.ev("turn.started", "b", marker=None, prompt_head="x")
+        self.assertIsNone(restart.due(self.st, t0 + 10 * 60))
+        self.assertIn("up to 10 min more", en(restart.note, self.st, t0 + 10 * 60))
+        self.assertEqual(plain(restart.due(self.st, t0 + 20 * 60)),
+                         {"parts": [], "cut": ["a: in the background Wait for pipeline 200742", "b: a turn is running"]})
+        self.ev("turn.result", "b", text="done")
+        self.assertEqual(plain(restart.due(self.st, t0 + 10 * 60)), cut)
+
+    def test_background_started_late_gets_its_own_period_and_an_agent_keeps_the_ceiling(self):
+        # a background command that starts while a turn holds the restart is not cut the second the turn ends: it gets
+        # BACKGROUND_MINUTES from its own start, within the ceiling
+        self.ev("hub.restart_requested", None, parts=[], channel="web", owner=True)
+        t0 = self.st["restart"]["since"]
+        self.later = 10 * 60
+        self.ev("session.background", "a", id="t1", kind="bash", title="unit tests")
+        started = self.st["sessions"]["a"]["background"]["t1"]["since"]
+        self.assertIsNone(restart.due(self.st, started + 5))
+        self.assertIn("up to 2 min more", en(restart.note, self.st, started + 5))
+        self.assertEqual(plain(restart.due(self.st, started + restart.BACKGROUND_MINUTES * 60)),
+                         {"parts": [], "cut": ["a: in the background unit tests"]})
+        self.assertIsNone(restart.due(self.st, t0 + 30 * 60, minutes=0))   # no ceiling: it waits for all, as before
+        # a background agent is model work that a cut loses: the ceiling, not the short period
+        self.ev("session.background", "a", id="ag", kind="agent", title="log analysis")
+        self.assertIsNone(restart.due(self.st, started + restart.BACKGROUND_MINUTES * 60))
+        self.assertIsNone(restart.due(self.st, t0 + 20 * 60 - 1))
+        self.assertEqual(plain(restart.due(self.st, t0 + 20 * 60)),
+                         {"parts": [], "cut": ["a: in the background unit tests, log analysis"]})
+
+    def test_a_command_started_in_a_turn_gets_its_period_from_the_end_of_the_turn(self):
+        # a build started in the background during a turn that held the restart: when the turn ends the session is free
+        # and waits for the build — it gets BACKGROUND_MINUTES from then, not a cut the same second
+        self.ev("turn.started", "a", marker=None, prompt_head="x")
+        self.ev("hub.restart_requested", None, parts=[], channel="web", owner=True)
+        t0 = self.st["restart"]["since"]
+        self.ev("session.background", "a", id="b1", kind="bash", title="build")
+        self.later = 10 * 60
+        self.ev("turn.result", "a", text="building")
+        free = self.st["sessions"]["a"]["since"]
+        self.assertGreaterEqual(free, t0 + 10 * 60)
+        self.assertIsNone(restart.due(self.st, free + 1))
+        self.assertEqual(plain(restart.due(self.st, free + restart.BACKGROUND_MINUTES * 60)),
+                         {"parts": [], "cut": ["a: in the background build"]})
+
+    def test_messages_reach_free_sessions_while_a_restart_waits(self):
+        # the wait holds only hubd's restart file: a free session takes new messages and turns as usual
+        self.ev("session.background", "hub", id="w1", kind="bash", title="Wait for pipeline")
+        self.ev("hub.restart_requested", None, parts=[], channel="web", owner=True)
+        self.assertIsNone(self.ev("message.received", None, to="a", text="next step", **OWNER))
+        (m,) = [m for m in self.st["messages"].values() if m["session"] == "a" and m["text"] == "next step"]
+        self.assertEqual(m["state"], "typing")   # handed to the session at once, as without a restart
+        self.assertEqual(self.st["restart"]["state"], "waiting")
+        self.ev("turn.started", "a", marker=None, prompt_head="next step")
+        self.assertEqual(self.st["sessions"]["a"]["state"], "busy")
+
     def test_a_long_turn_holds_the_restart_only_up_to_the_ceiling(self):
         # friction digest 16.10: a restart waited for someone else's turn up to 188 min (58 of 355 took over 10 min). A
         # ceiling (hub.json restart_wait_minutes, 20 by default): after it the restart goes ahead, with the cut ones in

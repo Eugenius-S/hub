@@ -116,6 +116,14 @@ attaches to each session's next message only what it has not seen yet; the page 
   button stays the same node between redraws, the icons of the Clean theme are drawn by a style rule instead of the node's
   own style (Safari drew those a few frames late), and the reply icon shows at once under the pointer. Chrome looks
   and behaves as before. No restart needed: reload the page — thanks: @ddenny-s
+- A hub restart no longer waits the full 20 minutes for a background command of a session that is otherwise free (a
+  wait for a pipeline, a `sleep`, a test run). Before, such a command held the whole restart up to
+  `restart_wait_minutes` while you waited for the new code, and the session started it again seconds after the restart
+  anyway. Now a background command holds the restart at most 2 minutes from the request, from its own start or from the
+  end of the turn that started it, then the restart goes ahead and the session is told to continue, as before. A
+  session in a turn and a background agent or workflow still hold it up to `restart_wait_minutes`; with
+  `restart_wait_minutes: 0` the restart still waits for everything. A long run that must not be cut belongs in
+  `hub run`, which a restart does not touch. Takes effect after a restart — thanks: @kalimullin (PR #48)
 - The result of a session's background work for a task reaches whoever set the task, even if the session answered
   someone else meanwhile. Before, when an executor started a background agent for its task, then answered another
   session's letter, and only then the agent finished, the result of the turn Claude Code started on that end reached

@@ -619,6 +619,19 @@ def _own(agent_file):
         return ""
 
 
+# Claude Code's background task types that run a command, not the model: a shell command, a slash command, a monitor
+# (monitor_ws, monitor_mcp). The others (local_agent, remote_agent, local_workflow, in_process_teammate, dream, a type a
+# newer version adds) are model work: a restart cut loses it (core/restart.py waits_left keeps the ceiling for it)
+SHELL_TASKS = ("local_bash", "local_command")
+
+
+def _task_kind(task_type):
+    """The kind of a background task in Claude Code's list: "bash" — a command, "agent" — model work; no type (an older
+    Claude Code) — a command, as before."""
+    t = str(task_type or "")
+    return "bash" if not t or t in SHELL_TASKS or t.startswith("monitor") else "agent"
+
+
 def _background(use, text):
     """The tool's own answer about a background launch (at the start of the text, not a line from command output) -> a fact for the core."""
     if not use:
@@ -870,7 +883,7 @@ class StreamHost(Trees):
             # Claude Code itself says what the session has in the background, as a whole list (both what went to the
             # background on a timeout and what finished in the middle of a turn: 2026-09-30, tests hung "in the background" for half an hour after the end)
             facts.append(("session.background", name, {"tasks": [
-                {"id": t.get("task_id"), "kind": "agent" if "agent" in str(t.get("task_type")) else "bash",
+                {"id": t.get("task_id"), "kind": _task_kind(t.get("task_type")),
                  "title": redact.mask_head(t.get("description") or "", 200)}
                 for t in msg.get("tasks") or []]}))
         elif kind == "system" and msg.get("subtype") == "init":
