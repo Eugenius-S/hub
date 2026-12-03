@@ -663,11 +663,11 @@ html.th-clean main > .head .clean-bg { position: relative; flex: 0 1 auto; min-w
   html.th-clean main > .head .clean-bg:hover { background: var(--c-fill); }
 }   /* not a button: the backing does not darken on hover */
 html.th-clean main > .head .clean-bg-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-html.th-clean main > .head .clean-bg:is(:focus-visible)::after { content: attr(data-tip); position: absolute; z-index: 20; top: calc(100% + 6px); inset-inline-start: 0;
+html.th-clean main > .head .clean-bg:not([data-tip-off]):is(:focus-visible)::after { content: attr(data-tip); position: absolute; z-index: 20; top: calc(100% + 6px); inset-inline-start: 0;
   width: max-content; max-width: min(360px, calc(100vw - 32px)); padding: 8px 12px; border-radius: 8px; background: var(--card, var(--background)); color: var(--c-t1);
   box-shadow: var(--shadow-lift), 0 0 0 1px var(--border); font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; }
 @media (hover: hover) and (pointer: fine) {
-  html.th-clean main > .head .clean-bg:is(:hover)::after { content: attr(data-tip); position: absolute; z-index: 20; top: calc(100% + 6px); inset-inline-start: 0;
+  html.th-clean main > .head .clean-bg:not([data-tip-off]):is(:hover)::after { content: attr(data-tip); position: absolute; z-index: 20; top: calc(100% + 6px); inset-inline-start: 0;
   width: max-content; max-width: min(360px, calc(100vw - 32px)); padding: 8px 12px; border-radius: 8px; background: var(--card, var(--background)); color: var(--c-t1);
   box-shadow: var(--shadow-lift), 0 0 0 1px var(--border); font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; }
 }
@@ -1914,9 +1914,9 @@ html.th-clean .pal-reset:disabled { display: none; }
   html.th-clean main > .head .clean-bg { max-width: 108px; }   /* on a phone the header is two lines; in the second, the chip with "Brief | Detailed", the magnifier and "More" must stay in it */
   html.th-clean main > .head { position: relative; }
   html.th-clean main > .head .clean-bg { position: static; }   /* the tooltip spans the full header width, not from the chip's edge: the chip is at the right edge */
-  html.th-clean main > .head .clean-bg:is(:focus-visible)::after { inset-inline-start: 8px; inset-inline-end: 8px; top: calc(100% + 4px); width: auto; max-width: none; }
+  html.th-clean main > .head .clean-bg:not([data-tip-off]):is(:focus-visible)::after { inset-inline-start: 8px; inset-inline-end: 8px; top: calc(100% + 4px); width: auto; max-width: none; }
 @media (hover: hover) and (pointer: fine) {
-    html.th-clean main > .head .clean-bg:is(:hover)::after { inset-inline-start: 8px; inset-inline-end: 8px; top: calc(100% + 4px); width: auto; max-width: none; }
+    html.th-clean main > .head .clean-bg:not([data-tip-off]):is(:hover)::after { inset-inline-start: 8px; inset-inline-end: 8px; top: calc(100% + 4px); width: auto; max-width: none; }
   }
   html.th-clean .feed { padding: 16px 16px 24px; }
   html.th-clean .row.out > .b { padding-inline-end: 0; }

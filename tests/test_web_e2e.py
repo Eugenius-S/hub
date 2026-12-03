@@ -25826,6 +25826,31 @@ class CleanTheme(PageInChrome):
                         {"sleep": 800}, {"eval": "[...document.querySelectorAll('#list .srow')].map((r) => r.querySelector(':scope > .txt')?.dataset.cleanPrev || '')"})
         self.assertIn("3 helpers · gpt-6.2-astra", got[-1]["eval"])   # without the ticking time: the right column has Clean's own
 
+    def test_a_header_chip_has_a_tooltip_only_when_its_text_is_cut_or_the_tip_says_more(self):
+        # a mini-hub with uncommitted work: the chip next to the status carries the note; its tip repeated the text that is in full view
+        self.ev("owner.settings", None, timezone="UTC", parallel=3, channel="core")
+        self.ev("session.requested", "docs", session_id="s-d", cwd="/d", role="agent", about="docs", channel="cli", owner=True)
+        self.ev("session.started", "docs", session_id="s-d")
+        self.ev("session.folder", "docs", channel="core", git="ok", dirty=16)
+        self.ev("session.wake_requested", "docs", channel="cli", owner=True)
+        self.ev("session.started", "docs", session_id="s-d")
+        hover = "(() => { const c = document.querySelector('main > .head .clean-bg'); c.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); return c.hasAttribute('data-tip-off'); })()"
+        got = self.page(self.go("#/s/docs"), {"until": "!!document.querySelector('main > .head .clean-bg')"}, {"sleep": 300},
+                        {"eval": "document.querySelector('main > .head .clean-bg').dataset.tip"}, {"eval": hover},
+                        # the chip narrows: the text is cut, the tip is needed
+                        {"eval": "(document.querySelector('main > .head .clean-bg').style.maxWidth = '80px', 1)"}, {"eval": hover},
+                        # a chip with a native title: the same text — no title; more than the text — it stays; cut — it stays
+                        {"eval": "(() => { const h = document.querySelector('main > .head'); const mk = (text, title, w) => { const c = document.createElement('span');"
+                                 " c.className = 'chip probe'; c.textContent = text; c.title = title; if (w) c.style.cssText = `display:inline-block;max-width:${w}px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`;"
+                                 " h.append(c); return c; };"
+                                 " const same = mk('Same words', 'Same words'), more = mk('Short', 'Short\\nand the rest'), cut = mk('A very long chip text that gets cut', 'A very long chip text that gets cut', 60);"
+                                 " const out = [same, more, cut].map((c) => { c.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); return c.getAttribute('title'); });"
+                                 " return out; })()"})
+        self.assertIn("(git status: 16)", got[3]["eval"])
+        self.assertTrue(got[4]["eval"], got)   # in full view: no tooltip
+        self.assertFalse(got[6]["eval"], got)   # cut: the tooltip
+        self.assertEqual(got[7]["eval"], [None, "Short\nand the rest", "A very long chip text that gets cut"])
+
     def test_sorting_by_the_last_message_is_off_by_default_and_rows_drag(self):
         # owner decision (10.11): the theme's sorting comes unchecked — the hub's own order stays and rows drag; checked, a
         # drag of a row is not taken (the sorting owns the order)

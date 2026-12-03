@@ -355,6 +355,24 @@ export default function register(hub) {
     const pill = head.querySelector(":scope > .pill");
     if (pill && chip.previousElementSibling !== pill) pill.after(chip);
   };
+  // A tooltip on a header chip says something the chip does not: its text is cut by an ellipsis, or the tip is longer than the text (the
+  // schedule's job list, a refusal's reason). A tip that repeats the whole visible text is dropped — it would only cover the chip.
+  // Decided when the pointer or focus arrives (the width is known then, the core redraws the header on its own): the core's `title`
+  // is taken off and put back (kept in data-clean-title), the chip's own tip (data-tip, CSS) is switched by data-tip-off
+  const tipWords = (x) => (x || "").replace(/\s+/g, " ").trim();
+  const chipCut = (chip) => [chip, ...chip.querySelectorAll("*")].some((n) => n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).overflowX !== "visible");
+  const chipTip = (e) => {
+    const chip = on() && e.target.closest?.("main > .head .chip");
+    if (!chip) return;
+    const own = chip.matches("[data-tip]"), tip = own ? chip.dataset.tip : (chip.title || chip.dataset.cleanTitle);
+    if (!own && !tip) return;
+    const needed = chipCut(chip) || tipWords(tip) !== tipWords(chip.textContent);
+    if (own) { chip.toggleAttribute("data-tip-off", !needed); return; }
+    chip.dataset.cleanTitle = tip;
+    if (needed) chip.title = tip; else chip.removeAttribute("title");
+  };
+  document.addEventListener("mouseover", chipTip);
+  document.addEventListener("focusin", chipTip);
   // "Brief | Detailed" and "Feed | Board" are hidden by CSS in a narrow header (@container hd); their items in "More" are the core's
   // (.head-fold-view, .head-fold-board, main.js), CSS shows them at the same widths. Here only the switches are told apart for that CSS
   const headFold = () => {
