@@ -6,12 +6,6 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-03
-- The schedule clock no longer exits in the middle of the jobs when its status file cannot be written. On Windows the
-  clock's pulse file `scheduler.json` can stay locked by an antivirus or an indexer for longer than the 5 s of retries;
-  the `PermissionError` left the loop, the clock exited and `hub-up` restarted it. Now that pulse is skipped (the
-  leftover temp file is removed, one line a minute goes to the log) and the next turn writes it again. The same holds
-  for the launch mark of a command job: if it cannot be written, the command is not started this turn (a restart could
-  run it twice) and the next turn tries again. Takes effect after a restart.
 - The session list now asks once for a GitHub star: after the hub's chat has given its first finished answer, a small
   card "Enjoying Hub? Star on GitHub" appears above ☰ and the limits. The button opens the repository in a new tab and
   the card says thanks and leaves; the cross closes it. Either way it does not come back in that browser. Nothing is
@@ -47,6 +41,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   10 s. The clock also leaves two facts in the journal: `clock.hubd_waiting` when it begins to wait for hubd (with how old
   the pulse was) and `clock.hubd_resumed` when it stops (when the wait began and how long it lasted), one per change, so
   a silent schedule can be told from a hubd that did not come. Takes effect after a restart — thanks: @GreatMedivack
+- The schedule clock no longer exits in the middle of the jobs when its status file cannot be written. On Windows the
+  clock's pulse file `scheduler.json` can stay locked by an antivirus or an indexer for longer than the 5 s of retries;
+  the `PermissionError` left the loop, the clock exited and `hub-up` restarted it. Now that pulse is skipped (the
+  leftover temp file is removed, one line a minute goes to the log) and the next turn writes it again. The same holds
+  for the launch mark of a command job: if it cannot be written, the command is not started this turn (a restart could
+  run it twice) and the next turn tries again. Takes effect after a restart — thanks: @Eugenius-S (PR #54)
 
 ## 2026-12-02
 - An executor's working copy is now locked in git (`git worktree lock`, reason "hub session <name>"): a plain
