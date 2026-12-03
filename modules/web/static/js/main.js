@@ -1082,21 +1082,30 @@ function grip(which) {
 const grips = { left: grip("left"), right: grip("right") };
 applyWidths();
 
+// whether the panel is open for this session (it shows when a plugin fills it): the core's own choice, not the markup
+const sideOpen = (name) => (narrow.matches ? sideSheet === name : sideWide);
 function renderSide(s) {
+  // 1.44: isOpen() — the panel is open (drawn as soon as the slot is not empty); redraw() — draw it again now, after the
+  // plugin filled or emptied its slot from its own handler; area() — where the session's chat is on screen, for a
+  // plugin's own layer over it (a viewer) without reading the page's markup
   const nodes = s ? slotNodes("session.aside", { session: s, close: () => setSide(s.name, false),
-    open: () => setSide(s.name, true) }) : [];
+    open: () => setSide(s.name, true), isOpen: () => sideOpen(s.name), redraw: () => queueMicrotask(render),
+    area: () => { const r = $("main")?.getBoundingClientRect(); return r ? { left: r.left, top: r.top, width: r.width, height: r.height } : null; },
+  }) : [];
   // the same nodes are not rearranged: an input field in the panel keeps its focus and text
   if (nodes.length !== side.children.length || nodes.some((n, i) => side.children[i] !== n)) side.replaceChildren(...nodes);
   for (const n of nodes) n.hidden = !n.childNodes.length;
   const live = nodes.filter((n) => !n.hidden);
-  const open = !!live.length && (narrow.matches ? sideSheet === s.name : sideWide);
+  const open = !!live.length && sideOpen(s.name);
   side.hidden = !open;
   $("app").classList.toggle("with-side", open);
   if (side.parentNode !== $("app")) $("app").append(side);
-  sideNow = { title: live.length ? live[0].dataset.title || t("web.main.panel") : "", open, name: s?.name };
+  // a panel whose plugin has its own button in the header (opener: false, 1.44) gets no "open" button from the core
+  const titled = live.filter((n) => n.dataset.opener !== "0");
+  sideNow = { title: titled.length ? titled[0].dataset.title || t("web.main.panel") : "", open, name: s?.name, any: !!live.length };
   for (const g of Object.values(grips)) if (g.parentNode !== $("app")) $("app").append(g);
   grips.left.hidden = narrow.matches;
-  grips.right.hidden = narrow.matches || !sideNow.title;   // a session without a panel has nothing to pull out
+  grips.right.hidden = narrow.matches || !sideNow.any;   // a session without a panel has nothing to pull out
   return sideNow;
 }
 

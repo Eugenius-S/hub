@@ -1081,3 +1081,69 @@ class SearchPage(_Archives, unittest.TestCase):
     def test_path_is_the_core_s(self):
         from core import modclaims
         self.assertIn("/api/history/search", modclaims.CORE_PATHS)
+
+
+class FilesPage(_Archives, unittest.TestCase):
+    """/api/history/files: the rows of a session's feed with a file in them (a sent file, an attachment, an absolute path
+    in the text), in the same pages and with the same cursor as /api/history — a panel of the chat's files reads a long
+    chat without fetching and parsing every row of it on the page."""
+
+    serve = SearchPage.serve
+
+    def chat(self):
+        """Three archives: 15 plain lines, among them a sent picture, an attachment and paths in the text; then the live feed."""
+        k = 0
+        for part in range(3):
+            for i in range(5):
+                if (k, part) == (1, 0):
+                    self.hub.record("owner.file", None, {"path": "/w/old.png", "caption": None, "channel": "session",
+                                                         "owner": False, "sender": "a"})
+                elif k == 7:
+                    self.hub.record("message.received", None, {"to": "a", "text": "look", **OWNER,
+                                                               "attachments": [{"path": "/up/clip.mp4", "name": "clip.mp4",
+                                                                                "mime": "video/mp4"}]})
+                elif k == 12:
+                    self.say("the mockup is at `/w/my site/index.html`, notes in /w/notes.md")
+                else:
+                    self.say(f"line {k} about /w/code.py and C:/x/y")
+                k += 1
+            self.rotate()
+        history.History(self.dir).build_all()
+        self.say("now D:\\renders\\final.mp4 is ready")
+
+    def test_only_rows_with_a_file_page_by_page(self):
+        self.chat()
+        get = self.serve()
+        code, got = get("/api/history/files?session=a&before=1000000000000&n=2&ext=png,mp4,html,md")
+        self.assertEqual(code, 200)
+        self.assertTrue(got["files"])                      # a page knows by the answer that the core filtered it
+        first = got["items"]
+        self.assertEqual(len(first), 2)
+        self.assertTrue(got["more"])
+        self.assertIn("final.mp4", first[-1]["text"])      # the newest first: the live feed
+        self.assertIn("index.html", first[0]["text"])
+        code, got = get(f"/api/history/files?session=a&before={first[0]['seq']}&n=2&ext=png,mp4,html,md")
+        rest = got["items"]
+        self.assertEqual([it["kind"] for it in rest], ["file", "in"])
+        self.assertEqual(rest[0]["path"], "/w/old.png")
+        self.assertEqual(rest[1]["attachments"][0]["name"], "clip.mp4")
+        self.assertFalse(got["more"])
+        self.assertFalse(got["building"])
+
+    def test_extensions_narrow_the_paths_in_the_text(self):
+        self.chat()
+        get = self.serve()
+        _, got = get("/api/history/files?session=a&before=1000000000000&n=50&ext=md,png")
+        texts = [it.get("text", "") for it in got["items"] if it.get("kind") == "in" and not it.get("attachments")]
+        self.assertEqual(len(texts), 1)
+        self.assertIn("notes.md", texts[0])                 # a path with another extension does not bring its row
+        _, wide = get("/api/history/files?session=a&before=1000000000000&n=50")
+        self.assertEqual(len(wide["items"]), 4 + 12)        # without ext any absolute path with an extension counts (/w/code.py)
+
+    def test_same_checks_as_history(self):
+        get = self.serve()
+        code, got = get("/api/history/files?session=nobody&before=x&n=y")
+        self.assertEqual(code, 200)
+        self.assertEqual(got["items"], [])
+        from core import modclaims
+        self.assertIn("/api/history/files", modclaims.CORE_PATHS)
