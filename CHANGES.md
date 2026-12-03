@@ -108,6 +108,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   Now the host asks Codex for the thread without its history (it only needs the id, the model and the folder), so the
   answer is small whatever the length of the conversation, and the conversation continues as before. Takes effect after
   a restart — thanks: @GreatMedivack
+- The buttons in the session header ("More", search, the view switch, a plugin's) no longer blink while the mouse rests on
+  them. The header is built anew on every snapshot, and a node taken out of the old header and put into the new one starts
+  its `:hover` and the transition of its fill over. Now the header of the same session stays and takes the new content: a
+  node whose markup did not change is not touched (nor is a plugin's node), a changed one (the status, the set of
+  buttons) is replaced as before, and so is an open "More" menu. No restart needed: reload the page — thanks: @tolaysha
+  (PR #53)
 
 ### For sessions
 - A recording on disk into text: `hub voice transcribe <file>`; add `--remove` when the file is not needed after it.

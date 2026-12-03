@@ -24,6 +24,7 @@ import { failed, loaded, nextTry, olderKnown, retry, sync } from "./timeline.js"
 import { waiting as waitingOut } from "./outgoing.js";
 import { showWait } from "./backoff.js";
 import { moreMenu } from "./menu.js";
+import { claim, stand } from "./reconcile.js";
 import { toAsk } from "./strip.js";
 import { modelTitle } from "./modelpicker.js";
 import { t, dir as pageDir } from "./i18n.js";
@@ -149,7 +150,7 @@ function head(s) {
   if (ic) title.prepend(iconButton(avatarNode(ic, "avatar head-av"), s.name), document.createTextNode(" "));
   // plugin nodes before the name (1.35): after "back" (a narrow screen) and before the title in the markup, so Tab
   // follows the visible order
-  h.append(back, ...slotNodes("session.header.start", { session: s }), title, pill);
+  h.append(back, ...slotNodes("session.header.start", { session: s }).map(stand), title, pill);
   // away: the list with its strip is a screen away on a phone, so the mark is in the header too (base.css hides it where the list is beside)
   const away = S.snap.owner || {};
   if (away.state === "away") h.append(Object.assign(el("span", "chip away warn", t("web.main.away_chip")), { title: awayTitle(away) }));
@@ -197,7 +198,7 @@ function head(s) {
   if (shown.length) { const box = el("span", "chips"); box.append(...shown.map((x) => x.node)); h.append(box); }
   h.append(el("span", "spacer"));
   if (!((S.snap.directions || []).includes(s.name) && boardOpen(s.name))) {   // feed search (⌘F); a board has no feed
-    h.append(lupaOf(s.name));
+    h.append(stand(lupaOf(s.name)));   // the cached button is not taken out of the page's header while the new one is built (placeHead)
   }
   if ((S.snap.directions || []).includes(s.name)) h.append(boardSwitch(s.name));  // a direction session: feed or board
   const seg = el("div", "seg fold-seg");   // fold-seg: a phone moves the switch into the "More" menu (base.css)
@@ -289,7 +290,7 @@ function head(s) {
     b.addEventListener("click", () => setSide(s.name, true));
     h.append(b);
   }
-  h.append(...slotNodes("session.header", { session: s }));   // plugin slots in the session header
+  h.append(...slotNodes("session.header", { session: s }).map(stand));   // plugin slots in the session header: a node already in the page is not taken out of it (placeHead)
   // the direction board and background work go in one thin line under the row with the name and buttons (so they do
   // not take much room at the top); what does not fit goes into the line's tooltip
   const meta = el("div", "head-meta"), tip = [];
@@ -322,6 +323,37 @@ function head(s) {
   }
   if (meta.childNodes.length) { meta.title = tip.join("\n"); h.append(meta); }
   return h;
+}
+
+// The header is built anew on every snapshot. A node taken out of the old one and put in the new one starts over: the button
+// under the mouse loses :hover and its fill runs the transition again (it blinked), a field loses focus. So the header of
+// the same session stays and takes the new content, and a node of it stays as it is when the markup it was put in with
+// (__built, not the live one: a theme marks nodes) is the same as the new one's. The handlers of the header's nodes read the
+// session's name and constants, so the old node does the same as the new one would; an open "More" menu is the exception (its
+// items carry the snapshot's data) and is replaced. A plugin's node is not moved (head() left a marker for it, reconcile.js
+// stand). Otherwise the new header is put in whole. -> the header that ends up in the page (the old one or the new one, not
+// yet inserted)
+function placeHead(old, fresh, same) {
+  const core = (n) => n.nodeType === 1 && n.dataset.plugin === undefined;   // a plugin's node or its marker is not the core's
+  const look = lookSig() + "\0";   // another look puts the nodes in anew: a theme's marks on them stay until then
+  const seal = (list) => { for (const n of list) if (core(n)) n.__built = look + n.outerHTML; };
+  const marks = [...fresh.children].filter((n) => n.standFor);
+  if (!old || !same || !old.__steady || !marks.every((m) => m.standFor.parentNode === old)) {
+    seal(fresh.children);
+    claim(fresh);
+    fresh.__steady = true;
+    return fresh;
+  }
+  const had = new Map();
+  for (const n of old.children) if (core(n) && n.__built && !n.querySelector(".menu")) had.set(n.__built, [...(had.get(n.__built) || []), n]);
+  const want = [...fresh.childNodes].map((n) => {
+    if (n.standFor) return n.standFor;
+    const kept = core(n) && !n.querySelector(".menu") && had.get(look + n.outerHTML)?.shift();
+    if (!kept) seal([n]);
+    return kept || n;
+  });
+  placeNodes(old, want);
+  return old;
 }
 
 // the stops audit line of the agent-dev menu: days since the last marked audit, a requested one not marked, or the alarm
@@ -1402,7 +1434,7 @@ function renderMain0() {
   const prevTop = old ? old.scrollTop : 0;
   const hadFocus = document.activeElement?.tagName === "TEXTAREA";
   // the cursor is in a question card ("own answer") or in a plugin field in the session header: the node moves into the
-  // new feed/header (the header is rebuilt) — restore focus and the caret position
+  // new feed (a plugin's header field stays in the kept header, placeHead) — restore focus and the caret position
   const inCard = document.activeElement?.closest?.(".feed .card, .head .slot") ? document.activeElement : null;
   const caret = inCard && "selectionStart" in inCard ? [inCard.selectionStart, inCard.selectionEnd] : null;
 
@@ -1431,13 +1463,14 @@ function renderMain0() {
   const oldDock = main.querySelector(".dock");
   const low = oldDock && oldDock.dataset.key === key ? oldDock : dock(s);   // the field is not recreated without need
   low.dataset.key = key;
+  const hd = placeHead(main.querySelector(":scope > .head"), head(s), main.dataset.for === s.name);   // the old header itself, or the new one
   if (low === oldDock || stay) {
     // the field stays in place: an element removed from the page loses focus
     // the feed search row is the same node, do not remove it: typed text and focus (feedsearch.js)
-    for (const n of [...main.children]) if (!keep.includes(n) && n !== low && n !== stay && n !== newBtn && !n.classList.contains("fsearch")) n.remove();
-    if (stay) { stay.before(head(s)); if (low !== oldDock) stay.after(low); } else low.before(head(s), f);
+    for (const n of [...main.children]) if (!keep.includes(n) && n !== low && n !== stay && n !== hd && n !== newBtn && !n.classList.contains("fsearch")) n.remove();
+    if (stay) { if (hd.nextSibling !== stay) stay.before(hd); if (low !== oldDock) stay.after(low); } else low.before(...(hd.parentNode ? [f] : [hd, f]));
   } else {
-    placeNodes(main, [...keep, head(s), f, low]);
+    placeNodes(main, [...keep, hd, f, low]);
   }
   main.dataset.for = s.name;
   // the field's strip, tasks and status line first: they take their height from the feed, and the fold is measured against
