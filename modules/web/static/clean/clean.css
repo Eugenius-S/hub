@@ -660,6 +660,10 @@ html.th-clean main > .head .chip.sched { display: inline-block; max-width: 100%;
 /* by roles (js/roles.js) the header of a task: "task of <agent>" with the agent's face, a link to it */
 html.th-clean main > .head .chip.task-of { display: inline-flex; align-items: center; gap: 4px; line-height: var(--c-lh-s); text-decoration: none; }
 html.th-clean main > .head .chip.task-of .chip-glyph { width: 12px; height: 12px; margin: 0; }
+/* the raiser's character (clean.js avatars): its head in colour, 14 round on the chip's own tint; the core's glyph under it (a theme image or
+   a letter) and the mask the glyph may already wear are not seen */
+html.th-clean main > .head .chip.task-of .chip-glyph[data-clean-av] { width: 14px; height: 14px; border-radius: 50%; font-size: 0; color: transparent;
+  background: var(--clean-av) center / cover var(--c-head-bg) !important; -webkit-mask: none !important; mask: none !important; }
 html.th-clean main > .head .chip.sched .chip-glyph { display: inline-block; width: 12px; height: 12px; margin: 0 4px 0 0; vertical-align: -2px; color: var(--c-t2); }
 /* a paused job: a soft yellow backing, the words and the clock in the "working" color (the core's .warn is a Classic border) */
 html.th-clean main > .head .chip.sched.warn { background: var(--c-busy-bg); color: var(--c-busy); box-shadow: none; border: 0; }

@@ -285,6 +285,16 @@ export default function register(hub) {
       if (av.classList.contains("kit-img")) { setKit(av, url); continue; }
       putFace(av, url);
     }
+    // "task of hub-dev" in the header: the glyph in the chip is the character of the session that raised this one, in colour, as the
+    // list shows it (a direction with no head of its own, or a name that is not a session's, keeps the core's glyph)
+    for (const c of document.querySelectorAll("main > .head .chip.task-of")) {
+      const g = c.querySelector(":scope > .chip-glyph");
+      if (!g) continue;
+      let name = "";
+      try { name = decodeURIComponent(c.hash.slice(4)); } catch { /* a broken link keeps the core's glyph */ }
+      const d = name ? directionOf(name, dirs) : null, s = sessionOf(name);
+      putFace(g, !s ? "" : d ? dirFace(d) : characterFor(name));
+    }
     // "hub-dev replied to your message": the name in bold, the replier's face in the left column instead of ●. The name is the
     // first word only where it is a session's name (the order of the words is the language's)
     for (const box of document.querySelectorAll(".row > .b > .reply-box:not([data-clean])")) {

@@ -317,6 +317,28 @@ class RolesList(PageInChrome):
         self.assertEqual(ev[2], "done")
         self.assertNotIn("asleep", ev[3])
 
+    def test_in_clean_the_chip_of_a_task_wears_its_agents_head_in_colour(self):
+        # the glyph in "task of hub-dev" was the agent's head as a gray mask: now the same head as in the list, in colour,
+        # 14 round; light and dark, and the chip's own text is still the link
+        self.stand()
+        for theme in ("clean-light", "clean-dark"):
+            with self.subTest(theme=theme):
+                got = self.page({"go": "about:blank", "look": None},
+                                {"local": {"hub.theme": '{"id":"core:%s"}' % theme}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/s/hub-dev-upd-sync", "look": None},
+                                {"until": "main.dataset.for === 'hub-dev-upd-sync' && !!document.querySelector('main .head .task-of .chip-glyph')"},
+                                {"sleep": 500},
+                                {"eval": "(() => { const c = document.querySelector('main .head .task-of'), g = c.querySelector('.chip-glyph'), "
+                                         "s = getComputedStyle(g), r = g.getBoundingClientRect(); return [s.backgroundImage, s.maskImage, "
+                                         "Math.round(r.width), Math.round(r.height), s.borderRadius, c.textContent.trim(), c.getAttribute('href')]; })()"})
+                image, mask, width, height, radius, text, href = got[-1]["eval"]
+                self.assertIn("/a/clay-", image)           # a head, not the theme's picture of the emoji
+                self.assertIn(mask, ("none", ""))          # in colour: not a mask over a gray fill
+                self.assertEqual((width, height), (14, 14))
+                self.assertIn(radius, ("50%", "7px"))
+                self.assertTrue(text.endswith("task of hub-dev"), text)
+                self.assertEqual(href, "#/s/hub-dev")
+
     def test_handed_in_tasks_past_five_fold_behind_one_row(self):
         # an agent with hundreds of handed-in tasks: the live ones and the freshest five done ones stay, the rest behind
         # "N more done"; a click shows them all and folds them back; the counter on the agent counts them all
