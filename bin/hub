@@ -2770,6 +2770,12 @@ def main(argv):
         from core import catalog
         from modules.critic import critic
         sys.exit(critic.main(rest, catalog.load_config(STATE), account=(current().get("account") or {}).get("active")))
+    elif cmd == "voice" and rest[:1] == ["transcribe"] and len([w for w in rest[1:] if w != "--remove"]) == 1:
+        # a saved recording -> its text, through the hub's voice (modules/voice/transcribe.py)
+        from core import catalog
+        from modules.voice import transcribe as voice
+        path = next(w for w in rest[1:] if w != "--remove")
+        sys.exit(voice.transcribe_file(path, catalog.load_config(STATE), "--remove" in rest, state=STATE))
     elif cmd == "run":   # a long command outside the session, up to 24 h: the result comes as a message (core/hubrun.py)
         run_command(rest)
     elif cmd == "restart" and "--cancel" in rest:

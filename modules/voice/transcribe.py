@@ -277,6 +277,41 @@ def _local_error(stdout):
     return None
 
 
+def transcribe_file(path, cfg, remove=False, state=None):
+    """`hub voice transcribe <file> [--remove]`: a saved recording (a plugin's audio cache, a voice message kept on disk)
+    -> its text on stdout, through the same voice as the page microphone (one call, no retries: the session runs it
+    again). Its type by the first bytes, then by the extension, a browser recording (webm) otherwise. remove — the file
+    goes only after the text is out. Exit code 0 — the text is out; 1 — no file, voice off, no speech or a failure: the
+    reason on stderr and the file stays. No cutting of a long recording: the recognizer has TIMEOUT for the whole of it."""
+    from core import i18n
+    try:
+        with open(path, "rb") as f:
+            raw = f.read()
+    except OSError as e:
+        print(i18n.t("cli.voice.no_file", path=path, why=e.strerror or e), file=sys.stderr)
+        return 1
+    if not enabled(cfg, state):
+        print(i18n.t("cli.voice.off"), file=sys.stderr)
+        return 1
+    try:
+        if not raw:
+            raise Empty("empty file")
+        text = transcribe(raw, cfg, suffix=sniff(raw) or os.path.splitext(path)[1].lower() or ".webm", state=state)
+    except Empty:
+        print(i18n.t("cli.voice.no_speech", path=path), file=sys.stderr)
+        return 1
+    except VoiceError as e:
+        print(i18n.t("cli.voice.failed", path=path, why=e), file=sys.stderr)
+        return 1
+    print(text, flush=True)
+    if remove:
+        try:
+            os.remove(path)
+        except OSError as e:
+            print(i18n.t("cli.voice.not_removed", path=path, why=e.strerror or e), file=sys.stderr)
+    return 0
+
+
 def transcribe_retry(audio, cfg, suffix=".ogg", sleep=time.sleep, state=None):
     """With retries (network, the model has not woken up): pauses voice.backoff; the last error is raised. The built-in
     model: no network to wait for — only engine_busy (another recording holds it) is retried, LOCAL_BACKOFF."""
