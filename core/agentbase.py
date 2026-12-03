@@ -24,6 +24,8 @@ NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 LOCAL = re.compile(r"<!--\s*specialists:local\s*-->.*?<!--\s*/specialists:local\s*-->", re.S)   # the agent's own lines
 CASE = re.compile(r"^\s*(?:#{1,6}\s*)?\d+[.)]\s", re.M)   # "12. text", "## 3. title": a numbered case
 DESC_MAX = 300      # characters of a skill's description
+PRINCIPLES_MAX = 300  # items of the package's profile
+PRINCIPLE_MAX = 2000  # characters of one item
 SKILLS_MAX = 300
 EVALS_MAX = 20
 READ_MAX = 2 << 20  # bytes of one file
@@ -52,7 +54,7 @@ def _inside(pkg, path):
 def _json(path):
     try:
         got = json.loads(_read(path) or "")
-    except ValueError:
+    except (ValueError, RecursionError):   # a deeply nested file is not a record
         return {}
     return got if isinstance(got, dict) else {}
 
@@ -82,7 +84,10 @@ def _record(state_dir, name, profile):
 
 
 def _description(skill_md):
-    text = mine._skill_description(os.path.dirname(skill_md)) if os.path.basename(skill_md) == "SKILL.md" else ""
+    try:
+        text = mine._skill_description(os.path.dirname(skill_md)) if os.path.basename(skill_md) == "SKILL.md" else ""
+    except ValueError:   # a path with a NUL byte
+        text = ""
     return " ".join(text.split())[:DESC_MAX]
 
 
@@ -117,7 +122,7 @@ def _evals(pkg):
         else:
             try:
                 got = json.loads(text)
-            except ValueError:
+            except (ValueError, RecursionError):
                 got = None
             got = got.get("cases") if isinstance(got, dict) else got
             n = len(got) if isinstance(got, list) else 0
@@ -140,8 +145,10 @@ def base(state_dir, name, profile, kit):
     own = os.path.join(pkg, "CLAUDE.md") if pkg else ""
     text = _read(own) if _inside(pkg, own) else None
     manifest = os.path.join(pkg, "hub-plugin.json") if pkg else ""
-    version = rec and str(rec.get("version") or (_json(manifest).get("version") if _inside(pkg, manifest) else "") or "")
+    version = rec and next((str(v) for v in (rec.get("version"), _json(manifest).get("version") if _inside(pkg, manifest) else None)
+                            if isinstance(v, (str, int, float)) and not isinstance(v, bool) and v != ""), "")
     return {"package": {"name": rec["package"], "version": version[:40]} if rec else None,
             "skills": skills,
-            "principles": [it["src"] for it in profcap.listing_of(LOCAL.sub("", text))] if text else [],
+            "principles": [it["src"][:PRINCIPLE_MAX] for it in profcap.listing_of(LOCAL.sub("", text))[:PRINCIPLES_MAX]]
+            if text else [],
             "evals": _evals(pkg) if pkg else []}

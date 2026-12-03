@@ -241,6 +241,22 @@ class ProfileApi(unittest.TestCase):
         self.assertEqual([s["name"] for s in json.loads(raw)["skills"]].count("geo:tiles"), 1)
         self.assertEqual(json.loads(raw)["skills"][0]["name"], "geo:zoom")
 
+    def test_hostile_files_do_not_fail_the_answer(self):
+        pkg = os.path.join(self.state, "specialists", "packages", "geo")
+        with open(os.path.join(pkg, "evals", "deep.json"), "w", encoding="utf-8") as f:
+            f.write("[" * 200000)
+        with open(os.path.join(self.state, "specialists", "state.json"), "w", encoding="utf-8") as f:
+            f.write("[" * 200000)
+        self.assertEqual(self.get("/api/profile?agent=maps")[0], 200)
+        with open(os.path.join(self.state, "specialists", "state.json"), "w", encoding="utf-8") as f:
+            json.dump({"installed": {"maps": {"package": "geo", "version": {"agent_file": "/x/y"}, "session_id": "s-maps"}}}, f)
+        os.remove(os.path.join(pkg, "evals", "deep.json"))
+        # a kit path with a NUL byte
+        self.web.tail.reader.state["sessions"]["maps"]["kit"]["skills"].append({"name": "bad:one", "path": "/x\0/SKILL.md"})
+        got = self.get("/api/profile?agent=maps")
+        self.assertEqual(got[0], 200)
+        self.assertEqual(got[1]["base"]["package"], {"name": "geo", "version": "1.2.0"})   # the manifest's, not the dict
+
     def test_no_state_file_is_no_package(self):
         os.remove(os.path.join(self.state, "specialists", "state.json"))
         self.assertIsNone(self.get("/api/profile?agent=maps")[1]["base"]["package"])
