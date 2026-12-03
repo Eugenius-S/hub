@@ -33,6 +33,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   nobody. Now the task gets that result as its reply, also when the agent finishes in the middle of the answer to that
   letter: then the session that wrote and waits gets the answer too, as before. Takes effect after a restart — thanks:
   @DeValar (PR #47)
+- On macOS a hub browser no longer leaves a copy of Google Chrome in the temporary folder each time it is stopped by force.
+  Chrome copies its app there at every start and removes the copy only when it exits cleanly; a Chrome that hung and
+  was stopped by the hub, or died when memory ran low, left its copy, and the copies piled up until the Mac rebooted
+  (hundreds of GB by `du`, a few GB for real). Now the hub starts its Chrome with that copy turned off, together with any
+  `--disable-features` of your own in `browsers.<name>.args`. Copies already left there stay until a reboot. Linux and
+  Windows are not affected. Takes effect after a restart, for each browser from its next start — thanks: @ManyLattice
+  (PR #50)
 
 ## 2026-12-02
 - An executor's working copy is now locked in git (`git worktree lock`, reason "hub session <name>"): a plain
