@@ -6071,6 +6071,51 @@ class PageInChrome(test_web.WebTest):
         left, width = got[10]["eval"]
         self.assertEqual(got[-1]["eval"], [True, True, left, width], got)   # the same picture node, now the file, in the same place
 
+    def test_the_sending_caption_of_a_short_own_bubble_stays_one_line(self):
+        # a short message on its way: "sending" stood absolutely inside a head line as wide as the time and broke into
+        # syllables in its narrow bubble. A typed one and a voice one, at a desktop and a phone width, in both themes; in
+        # Russian, where the word is longer than the time it stands over
+        cfg = os.path.join(self.state, "hub-ru.json")
+        with open(cfg, "w") as f:
+            json.dump({"update": {"enabled": False}, "language": "ru"}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        i18n.use("ru")
+        self.addCleanup(i18n.use, "en")
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("session.said", "a", text="an earlier line")
+        self.settle()
+        send = ("(async (voice, text) => { const m = await import('/static/js/outgoing.js');"
+                " if (voice) { const c = m.hold('a'); await new Promise((ok) => setTimeout(ok, 200)); m.fill(c, text); m.claim(c, text); }"
+                " else m.typed('c-' + text, { session: 'a', text });"
+                " await new Promise((ok) => setTimeout(ok, 900));"
+                " const w = [...document.querySelectorAll('.feed .row.outgoing .outgoing-sending')].pop(), b = w.closest('.b');"
+                " const t = document.createRange(); t.selectNodeContents(w);"   # the word's own lines, whatever box holds it
+                " const lines = new Set([...t.getClientRects()].map((x) => Math.round(x.top))).size, s = t.getBoundingClientRect(), p = b.getBoundingClientRect();"
+                " const head = w.parentElement.getBoundingClientRect();"
+                " window.__got = JSON.stringify([lines, s.left - p.left, p.right - s.right, Math.abs(s.top - head.top)]); })")
+        got = []
+        for theme in ("core:classic", "core:clean-light"):
+            for width in (1440, 390):
+                r = self.page({"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": theme})}},
+                              {"go": f"http://127.0.0.1:{self.port}/#/s/a", "feed": "compact"},
+                              {"until": "!!document.querySelector('#msg')"},
+                              {"shot": os.path.join(self.state, f"sending-{width}.png"), "width": width, "height": 844}, {"sleep": 400},
+                              {"eval": f"window.__got = null, {send}(false, 'Ok {width}'), 1"}, {"until": "!!window.__got", "ms": 5000},
+                              {"eval": "window.__got"},
+                              {"eval": f"window.__got = null, {send}(true, 'Yes {width}'), 1"}, {"until": "!!window.__got", "ms": 5000},
+                              {"eval": "window.__got"})
+                got += [(theme, width, json.loads(g["eval"])) for g in r if isinstance(g.get("eval"), str) and g["eval"].startswith("[")]
+        self.assertEqual(len(got), 8, got)
+        for theme, width, (lines, start, end, off) in got:
+            k = (theme, width)
+            self.assertEqual(lines, 1, (k, got))          # one line
+            self.assertGreaterEqual(start, 0, (k, got))   # inside its bubble: the bubble is never narrower than the word
+            self.assertGreaterEqual(end, 0, (k, got))
+            self.assertLess(off, 3, (k, got))             # on the head line, where the time will be (Classic's smaller word: 2 lower)
+
     def test_retry_transcription_keeps_the_words_typed_after_the_failure(self):
         # the transcription failed; the person typed a line into the field and pressed "Retry transcription": the voice words
         # go in front of it, the typed line is not dropped
