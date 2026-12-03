@@ -58,6 +58,11 @@ class Drop(unittest.TestCase):
         patch = mock.patch.object(worktree, "cwd_folders", return_value=set())
         patch.start()
         self.addCleanup(patch.stop)
+        # nor its free space: below executors.DROP_BELOW_GB (tools/test.py keeps TMPDIR in a /dev/shm a few GB free)
+        # every finished copy would go before its term; the low-disk tests set their own (low_disk)
+        patch = mock.patch.object(worktree, "free_space", return_value=1000 * worktree.GB)
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def raise_(self, name):
         self.h.record("task.run_requested", name, {"task": "do it", "channel": "session", "owner": False,

@@ -94,7 +94,8 @@ def with_embed(repo, sha, work):
     def objects(path):
         common = git(path, "rev-parse", "--git-common-dir").stdout.strip()
         return os.path.abspath(os.path.join(path, common, "objects"))
-    with open(os.path.join(stand, "objects", "info", "alternates"), "w", encoding="utf-8") as f:
+    # "\n", not the system's: git takes a "\r" at the end of a line on Windows as part of the path
+    with open(os.path.join(stand, "objects", "info", "alternates"), "w", encoding="utf-8", newline="\n") as f:
         f.write("".join(objects(p) + "\n" for p in [repo] + [p for _, p in nested]))
     def run(*args, data=None):
         r = subprocess.run(["git", "-C", stand, *args], capture_output=True, text=True, input=data,
