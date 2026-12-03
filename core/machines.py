@@ -472,7 +472,7 @@ FACTS = {
     "config.seen", "config.changed_outside",
     # the app's code layer (core/appwatch.py): an edit of the layer, the release put back; the fold keeps them in app_code
     "app.code_modified", "app.code_restored", "app.moved",   # app.moved: the move from a git clone, in app_move
-    "clock.hubd_waiting", "clock.hubd_resumed",  # the schedule clock began / stopped waiting for hubd's pulse: its age, how long it waited
+    "clock.hubd_waiting", "clock.hubd_resumed",  # the schedule clock began / stopped waiting for hubd's pulse: the pulse's age (waiting), since when and how long (resumed)
     "schedule.milestone_removed",  # the core removed a progress job (core/schedule._drop): which, why, after how many, the notice
     "tree.kept",  # the tree cleanup of a session spared a shared daemon (hub.json -> tree.keep): whose, pid, name
     "settings.changed",  # the owner changed a setting on the page (hub name…): the page gets a snapshot   # the owner installed, enabled or removed a plugin: the page gets a snapshot and reloads
