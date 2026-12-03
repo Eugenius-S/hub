@@ -81,6 +81,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   the journal still has every event, after a crash the core folds them at start, and commands, the page, `hub show`, the
   watchdog and the browsers' restart on a Chrome update read the events after the state file too.
   Takes effect after a restart — thanks: @GreatMedivack
+- The schedule clock no longer exits in the middle of the jobs when its status file cannot be written. On Windows the
+  clock's pulse file `scheduler.json` can stay locked by an antivirus or an indexer for longer than the 5 s of retries;
+  the `PermissionError` left the loop, the clock exited and `hub-up` restarted it. Now that pulse is skipped (the
+  leftover temp file is removed, one line a minute goes to the log) and the next turn writes it again. The same holds
+  for the launch mark of a command job: if it cannot be written, the command is not started this turn (a restart could
+  run it twice) and the next turn tries again. Takes effect after a restart — thanks: @Eugenius-S (PR #54)
 
 ### For sessions
 - A recording on disk into text: `hub voice transcribe <file>`; add `--remove` when the file is not needed after it.

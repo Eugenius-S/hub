@@ -1,7 +1,9 @@
 """Schedule: time (cron, every, one-off, owner time zone), the clock (waits for hubd, one fact per slot), end to end:
 clock -> spool -> hubd -> message to a session with a label, CLI `hub schedule`."""
 import tests  # noqa: F401 — hide the machine's settings (~/.config/hub-core), see tests/__init__.py
+import contextlib
 import datetime
+import io
 import json
 import os
 import shutil
@@ -11,8 +13,10 @@ import tempfile
 import time
 import threading
 import unittest
+from unittest import mock
 from zoneinfo import ZoneInfo
 
+import platforms
 from core import i18n, journal, langdata, reducer, schedule, spool
 from modules.scheduler.clock import HUBD_FRESH, Clock, read_status
 from tests.fakes import tz
@@ -368,6 +372,60 @@ class ClockTest(unittest.TestCase):
         self.clock.step()
         (e,) = self.spooled()
         self.assertEqual((e["type"], e["data"]["age"]), ("clock.hubd_waiting", None))
+
+    def test_status_that_cannot_be_written_skips_the_pulse_and_does_not_crash_the_clock(self):
+        # 2026-12-03 Windows: os.replace of scheduler.json was refused for the whole 5 s of retries (antivirus, indexer),
+        # PermissionError left step(), the clock exited and hub-up restarted it in the middle of the jobs
+        path = os.path.join(self.state, "scheduler.json")
+        self.beat()
+        err = io.StringIO()
+        with mock.patch.object(platforms.current, "replace", side_effect=PermissionError("[WinError 5] denied")), \
+                contextlib.redirect_stderr(err):
+            self.clock.step()   # hubd is up: the "running" pulse
+            self.now += 10
+            self.clock.step()
+            self.now += 60
+            self.clock.step()
+        self.assertFalse(os.path.exists(path + ".tmp"))
+        self.assertEqual(err.getvalue().count("scheduler.json"), 2)   # the first and the one a minute later, not each turn
+        self.beat()
+        self.clock.step()   # the next pulse is written
+        self.assertEqual(read_status(self.state, self.now)["state"], "running")
+
+    def test_status_that_cannot_be_written_while_hubd_is_down_does_not_crash_either(self):
+        with mock.patch.object(platforms.current, "replace", side_effect=PermissionError("[WinError 5] denied")), \
+                contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(self.clock.step(), 2)   # no beat: "waiting"
+
+    def test_a_launch_mark_that_cannot_be_written_postpones_the_launch_and_does_not_crash_the_clock(self):
+        out = os.path.join(self.state, "ran.txt")
+        cmd = f"\"{sys.executable}\" -c \"open('{out.replace(chr(92), '/')}', 'a').write('x')\""
+        self.j.append("schedule.set", "gate", {"every": "5m", "command": cmd, "channel": "cli", "owner": True},
+                      ts=self.now)
+        self.now += 300
+        self.beat()
+        self.clock.step()
+        due = [e for e in self.spooled() if e["entity"] == "gate"]
+        self.j.append("schedule.due", "gate", due[0]["data"], ts=self.now)
+        self.clock.step()
+        started = [(e["type"], e["data"]) for e in self.spooled()]
+        self.j.append(started[0][0], "gate", started[0][1], ts=self.now)
+        err = io.StringIO()
+        self.clock.told_status = self.now   # the pulse's failure was just told: it must not hide the mark's
+        with mock.patch.object(platforms.current, "replace", side_effect=PermissionError("[WinError 5] denied")), \
+                contextlib.redirect_stderr(err):
+            self.clock.step()   # the mark cannot be written: nothing is launched, the clock lives
+        self.assertIn("launch mark of gate", err.getvalue())
+        self.assertEqual(self.clock.running, {})
+        self.assertFalse(os.path.exists(out))
+        self.assertFalse(os.path.exists(self.clock.mark("gate") + ".tmp"))
+        self.clock.step()   # the disk is fine again: launched once
+        for _ in range(100):
+            if self.clock.running:
+                time.sleep(0.05)
+                self.clock.step()
+        self.clock.step()
+        self.assertEqual(open(out).read(), "x")
 
     def test_waits_for_hubd_then_one_fact_per_slot(self):
         self.now += 1800 + 5
