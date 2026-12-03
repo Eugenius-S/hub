@@ -12578,7 +12578,7 @@ class PageInChrome(test_web.WebTest):
         got = self.page({"local": {"hub.settingsTab": "about"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
                         {"until": f"{box}.includes('v9.0.1')"}, {"eval": box},
                         {"eval": "[...document.querySelectorAll('.upd-check button')].find(b => b.textContent === 'Update').click()"},
-                        {"until": "(() => { const b = [...document.querySelectorAll('.upd-check button')]"
+                        {"until": "(() => { const b = [...document.querySelectorAll('.about button')]"   # under "Rollback" (Settings redesign 20A)
                                   ".find(b => b.textContent === 'Return v9.0.0'); if (b) b.click(); return !!b; })()"},
                         {"sleep": 800})
         self.assertTrue(got[2]["until"])
@@ -13796,7 +13796,8 @@ class PageInChrome(test_web.WebTest):
         # in parentheses: without them `a || b || ''.includes(...)` returns the text itself (always truthy) and until
         # does not wait (the test flaked: the "tests are running" line was still on the page at the check)
         check = "((document.querySelector('.upd-check') || {}).textContent || '')"
-        got = self.page({"until": f"{check}.includes('latest version')", "ms": 8000}, {"eval": check})
+        # About shows "Latest version" as the row's value (Settings redesign 20A)
+        got = self.page({"until": f"{check}.toLowerCase().includes('latest version')", "ms": 8000}, {"eval": check})
         self.assertTrue(got[0]["until"])   # until does not fail by itself on timeout
         self.assertNotIn("tests are running", got[-1]["eval"])
 
@@ -21520,7 +21521,7 @@ class PageInChrome(test_web.WebTest):
         self.ev("update.checked", None, result="current", behind=0, version="v9.0.1", app=True, previous="v9.0.0",
                 channel="cli", owner=True)
         line = "document.querySelector('.upd-check .hint').textContent"
-        back = "[...document.querySelectorAll('.upd-check button')].find((b) => b.textContent === 'Return v9.0.0')"
+        back = "[...document.querySelectorAll('.about button')].find((b) => b.textContent === 'Return v9.0.0')"   # under "Rollback" (Settings redesign 20A)
         answers = ("(() => { const f = window.fetch; window.fetch = (u, o) => String(u).includes('/api/update/rollback')"
                    " ? Promise.resolve(new Response(JSON.stringify({error: 'z'}), {status: 500,"
                    " headers: {'Content-Type': 'application/json'}})) : f(u, o); return 1; })()")
