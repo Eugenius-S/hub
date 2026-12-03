@@ -1134,8 +1134,10 @@ def _apply(st, ev, actions):
             if data.get("turns") and liaison.clear_due(st, st["sessions"][ev["entity"]]):   # a model turn, not a command's
                 # the liaison needs no memory (its rules come with each message): a new conversation, typed by the core
                 # as the owner would type /clear, before anything else reaches it (spec d2505378, part B, /clear)
+                # `auto`: why the core typed it and by what numbers — the feed row says it instead of a bare command
                 new_message(st, f"m{ev['seq']}c", liaison.NAME, "/clear", ev["ts"], origin=forms.ORIGIN_CORE,
-                            command=True, builtin=True)
+                            command=True, builtin=True,
+                            auto={"kind": "clear", "context": data["context"], "limit": liaison.CLEAR_AT})
         # a built-in Claude Code command (/compact, /cost...) gives neither a hook nor a marked turn, only a result
         # with no steps; commands are typed into a free session, so this result is its (07.10: "/compact" from the
         # page failed after 4 attempts)

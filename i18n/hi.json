@@ -3743,6 +3743,7 @@
  "core.views.decided": "उपयोगकर्ता के बिना तय किया गया: {text}",
  "core.views.decided_revoked": "निर्णय #{seq} वापस लिया गया: {text}",
  "core.views.feed_answer": "उत्तर: {text}",
+ "core.views.feed_auto_clear": "कोर ने दूत की बातचीत साफ़ कर दी: {used}k टोकन, सीमा {limit}k है — इसे मेमोरी की ज़रूरत नहीं, इसके नियम हर संदेश के साथ आते हैं",
  "core.views.feed_pressed": "आपने “{text}” दबाया",
  "core.views.handoff_asleep": "काम सौंपकर सो गया: बातचीत सहेजी गई है, संदेश आने पर जाग जाएगा",
  "core.views.interrupted": "टर्न रोका गया",

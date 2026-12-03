@@ -3048,6 +3048,7 @@
  "core.views.decided": "decided without the user: {text}",
  "core.views.decided_revoked": "decision #{seq} withdrawn: {text}",
  "core.views.feed_answer": "answer: {text}",
+ "core.views.feed_auto_clear": "the core cleared the liaison’s conversation: {used}k tokens, the limit is {limit}k — it needs no memory, its rules come with every message",
  "core.views.feed_pressed": "you pressed “{text}”",
  "core.views.handoff_asleep": "handed things over and fell asleep: the conversation is saved, a message will wake it",
  "core.views.interrupted": "turn stopped",

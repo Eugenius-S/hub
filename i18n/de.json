@@ -3743,6 +3743,7 @@
  "core.views.decided": "ohne Sie entschieden: {text}",
  "core.views.decided_revoked": "Entscheidung #{seq} zurückgezogen: {text}",
  "core.views.feed_answer": "Antwort: {text}",
+ "core.views.feed_auto_clear": "Der Kern hat das Gespräch der Verbindungsstelle geleert: {used} Tsd. Token, das Limit liegt bei {limit} Tsd. – sie braucht kein Gedächtnis, ihre Regeln kommen mit jeder Nachricht",
  "core.views.feed_pressed": "Sie haben „{text}“ gedrückt",
  "core.views.handoff_asleep": "übergeben und eingeschlafen: Das Gespräch ist gespeichert, eine Nachricht weckt die Sitzung",
  "core.views.interrupted": "Durchlauf gestoppt",

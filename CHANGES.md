@@ -87,6 +87,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   leftover temp file is removed, one line a minute goes to the log) and the next turn writes it again. The same holds
   for the launch mark of a command job: if it cannot be written, the command is not started this turn (a restart could
   run it twice) and the next turn tries again. Takes effect after a restart — thanks: @Eugenius-S (PR #54)
+- When the core clears the liaison's conversation by itself (a free liaison past 60 thousand tokens needs no memory:
+  its rules come with every message), the feed no longer shows a bare "/clear" from the core. The row says what
+  happened and why: "the core cleared the liaison's conversation: 61k tokens, the limit is 60k — it needs no memory,
+  its rules come with every message". The cause and the numbers come from the core, written on the message; the command
+  itself reaches Claude Code as before, and messages from before the update look as they did. Takes effect after a
+  restart
 
 ### For sessions
 - A recording on disk into text: `hub voice transcribe <file>`; add `--remove` when the file is not needed after it.

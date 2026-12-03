@@ -3809,6 +3809,7 @@
  "core.views.decided": "вирішила без власника: {text}",
  "core.views.decided_revoked": "рішення #{seq} знято: {text}",
  "core.views.feed_answer": "відповідь: {text}",
+ "core.views.feed_auto_clear": "ядро очистило розмову зв’язкового: {used} тис. токенів, ліміт — {limit} тис. Пам’ять йому не потрібна: його правила надходять із кожним повідомленням",
  "core.views.feed_pressed": "ви натиснули «{text}»",
  "core.views.handoff_asleep": "справи передано, сесія заснула: розмову збережено, повідомлення її розбудить",
  "core.views.interrupted": "хід зупинено",

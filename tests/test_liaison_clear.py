@@ -7,7 +7,7 @@ import unittest
 
 from tests.test_hubbus import need_lib, need_ssh
 from tests import test_hubbus_s1 as base
-from core import liaison
+from core import i18n, liaison, views
 
 Q = {"questions": [{"question": "Answer them?", "header": "Answer", "multiSelect": False,
                     "options": [{"label": "Yes", "description": "y"}, {"label": "No", "description": "n"}]}]}
@@ -35,6 +35,35 @@ class Clear(unittest.TestCase):
         self.assertFalse(m.get("from_owner"))
         turn(a, liaison.CLEAR_AT + 2)                     # the /clear on its way: not a second one
         self.assertEqual(len(clears(a)), 1)
+
+    def test_the_feed_row_says_what_the_core_did_and_why(self):
+        # the owner saw a bare "/clear" from the core and asked what it was: the message carries the cause and the
+        # numbers (`auto`), the row shows them in his language; the text the session gets stays /clear
+        a = base.LiveHub("Hub A")
+        turn(a, liaison.CLEAR_AT + 1_234)
+        (m,) = clears(a)
+        self.assertEqual(m["auto"], {"kind": "clear", "context": liaison.CLEAR_AT + 1_234, "limit": liaison.CLEAR_AT})
+        row = views.core_row(m, 9, 109, a.st)
+        self.assertEqual(row["text"], "/clear")
+        self.assertEqual(row["label"], "the core cleared the liaison’s conversation: 62k tokens, the limit is 60k — "
+                                       "it needs no memory, its rules come with every message")   # rounded up: 61 234 → 62k
+        ru = i18n.tr("ru", "core.views.feed_auto_clear", used=62, limit=60)   # translated, with both numbers filled
+        self.assertNotEqual(ru, row["label"])
+        self.assertTrue("62" in ru and "60" in ru and "{" not in ru)
+        # the unit is the page's own ("thousand" in the language), not a Latin k, as in the page's token counter
+        thousand = "".join(chr(c) for c in (0x442, 0x44B, 0x441)) + "."   # the catalog's own abbreviation
+        self.assertIn(f"62 {thousand} ", ru)
+        self.assertIn(f"60 {thousand} ", ru)
+        self.assertNotIn("k", i18n.tr("ru", "core.views.feed_auto_clear", used=62, limit=60).split("—")[0])
+        # only the core's own message explains itself this way: a field on anyone else's words is not shown
+        self.assertNotIn("label", views.core_row({**m, "origin": "session:maps", "from": {"kind": "session", "name": "maps"}},
+                                                 9, 109, a.st))
+
+    def test_a_message_without_the_field_keeps_its_old_row(self):
+        old = {"id": "m5", "session": liaison.NAME, "text": "/clear", "origin": "", "command": True, "builtin": True}
+        self.assertNotIn("label", views.core_row(old, 9, 109, {}))
+        self.assertNotIn("label", views.core_row({**old, "auto": {"kind": "clear", "context": "x"}}, 9, 109, {}))
+        self.assertNotIn("label", views.core_row({**old, "auto": "clear"}, 9, 109, {}))
 
     def test_not_while_its_question_is_open(self):
         a = base.LiveHub("Hub A")

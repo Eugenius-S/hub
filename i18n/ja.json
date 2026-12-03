@@ -3710,6 +3710,7 @@
  "core.views.decided": "ユーザーなしで決定しました: {text}",
  "core.views.decided_revoked": "決定 #{seq} を取り消しました: {text}",
  "core.views.feed_answer": "回答: {text}",
+ "core.views.feed_auto_clear": "コアが連絡役の会話をクリアしました: {used}k トークン、上限は {limit}k — 記憶は不要で、ルールは毎回のメッセージに含まれます",
  "core.views.feed_pressed": "「{text}」を押しました",
  "core.views.handoff_asleep": "引き継ぎを済ませてスリープしました: 会話は保存されており、メッセージが届くと起きます",
  "core.views.interrupted": "ターンを停止しました",

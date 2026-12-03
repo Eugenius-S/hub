@@ -3875,6 +3875,7 @@
  "core.views.decided": "قرّرت دون المالك: {text}",
  "core.views.decided_revoked": "سُحب القرار #{seq}: {text}",
  "core.views.feed_answer": "الجواب: {text}",
+ "core.views.feed_auto_clear": "مسحت النواة محادثة المراسل: {used}k رمز، والحد {limit}k — لا يحتاج إلى ذاكرة، فقواعده تصله مع كل رسالة",
  "core.views.feed_pressed": "لقد ضغطت «{text}»",
  "core.views.handoff_asleep": "سلّم العمل ونام: المحادثة محفوظة، وستوقظه رسالة",
  "core.views.interrupted": "تم إيقاف الدور",

@@ -1080,6 +1080,11 @@ def _feed_label(msg, data=None):
         return i18n.t("core.views.feed_pressed", text=shown)
     if msg.get("answers_question") and msg.get("answer_body"):   # his words without the head (as the bus sends them)
         return i18n.t("core.views.feed_answer", text=coretext.said(msg))
+    auto = msg.get("auto")   # a command the core typed itself: what it did and why, from the numbers it wrote (reducer)
+    if forms.is_core(msg) and isinstance(auto, dict) and auto.get("kind") == "clear" and all(
+            isinstance(auto.get(k), int) and not isinstance(auto.get(k), bool) for k in ("context", "limit")):
+        # thousands rounded up: the context that crossed the limit never reads as equal to it ("60k, the limit is 60k")
+        return i18n.t("core.views.feed_auto_clear", used=-(-auto["context"] // 1000), limit=-(-auto["limit"] // 1000))
     return None
 
 
