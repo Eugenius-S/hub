@@ -13379,6 +13379,110 @@ class PageInChrome(test_web.WebTest):
         self.assertTrue(got[4]["until"], got[4])                      # opened by itself
         self.assertLess(got[-1]["eval"], 50, "render and ctx.open() looped")
 
+    def test_a_panel_with_its_own_button(self):
+        # API 1.43: opener: false — the core draws no "open" button for the panel (the plugin has its own in the
+        # header); ctx.isOpen() tells the panel's state without the markup, ctx.redraw() draws it again from the plugin's
+        # own handler, ctx.area() is where the chat is
+        from unittest import mock
+        path = os.path.join(self.state, "plug-side-own")
+        os.makedirs(path)
+        with open(os.path.join(path, "hub-plugin.json"), "w") as f:
+            json.dump({"name": "side-own", "description": "panel", "why": "w", "web": "main.js", "hub": "^1.43"}, f)
+        cfg = os.path.join(self.state, "hub.json")
+        with open(cfg, "w") as f:
+            json.dump({"extensions": {"side-own": {"path": path, "web": "main.js"}}}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        with open(os.path.join(path, "main.js"), "w") as f:
+            f.write("let text = 'first', ctx = null;\n"
+                    "export default function register(hub) {\n"
+                    "  window.sideCaps = hub.capabilities.asidePanel;\n"
+                    "  window.sideCtx = () => ctx;\n"
+                    "  window.sideSet = (t) => { text = t; ctx.redraw(); };\n"
+                    "  hub.addSlot('session.aside', { id: 'probe', title: 'Files', opener: false,"
+                    " render(root, snap, c) { ctx = c; root.textContent = text; } });\n}\n")
+        self.quiet_feed()
+        side = "!!document.querySelector('.side') && !document.querySelector('.side').hidden"
+        text = "document.querySelector('.side')?.innerText || ''"
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"},
+                        {"eval": "localStorage.setItem('hub.side', 'closed'); 1"}, {"go": f"http://127.0.0.1:{self.port}/#/s/a"},
+                        {"errors": 1500}, {"wait": "go ahead"},
+                        {"until": "typeof window.sideCtx === 'function' && !!window.sideCtx()", "ms": 5000},
+                        {"eval": "[window.sideCaps, window.sideCtx().isOpen(), !!document.querySelector('.side-toggle'),"
+                                 " document.querySelector('.grip.right').hidden]"},
+                        {"eval": "window.sideCtx().open(); 1"}, {"until": side, "ms": 5000},
+                        {"eval": "window.sideCtx().isOpen()"},
+                        {"eval": "window.sideSet('second'); 1"}, {"until": text + ".includes('second')", "ms": 3000},
+                        {"eval": "(() => { const a = window.sideCtx().area(), m = document.querySelector('main')"
+                                 ".getBoundingClientRect(); return !!a && a.width === m.width && a.left === m.left; })()"},
+                        {"eval": "window.sideCtx().close(); 1"}, {"until": "!(" + side + ")", "ms": 5000},
+                        {"eval": "[window.sideCtx().isOpen(), !!document.querySelector('.side-toggle')]"})
+        self.assertEqual(got[6]["eval"], [1, False, False, False])   # closed: no core button, the divider stays
+        self.assertTrue(got[8]["until"], got[8])
+        self.assertTrue(got[9]["eval"])                                # open
+        self.assertTrue(got[11]["until"], got[11])                     # redrawn from the plugin's own handler
+        self.assertTrue(got[12]["eval"])                               # the chat's place
+        self.assertEqual(got[-1]["eval"], [False, False])              # closed again, still no core button
+
+    def side_plugin(self, name, js):
+        """A plugin with a session.aside element, main.js = js (API 1.43)."""
+        from unittest import mock
+        path = os.path.join(self.state, f"plug-{name}")
+        os.makedirs(path)
+        with open(os.path.join(path, "hub-plugin.json"), "w") as f:
+            json.dump({"name": name, "description": "panel", "why": "w", "web": "main.js", "hub": "^1.43"}, f)
+        cfg = os.path.join(self.state, "hub.json")
+        with open(cfg, "w") as f:
+            json.dump({"extensions": {name: {"path": path, "web": "main.js"}}}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        with open(os.path.join(path, "main.js"), "w") as f:
+            f.write(js)
+
+    def test_redraw_called_from_render_does_not_loop(self):
+        # ctx.redraw() straight in render: ignored while the slot renders (otherwise render → redraw → render … as a chain
+        # of microtasks, the tab froze); calls from a handler in one task draw the panel once
+        self.side_plugin("side-redraw", "window.sideRenders = 0;\n"
+                                        "export default function register(hub) {\n"
+                                        "  hub.addSlot('session.aside', { id: 'probe', title: 'File', render(root, snap, c) {"
+                                        " window.sideRenders++; window.sideCtx = c; root.textContent = 'plugin panel'; c.redraw(); } });\n}\n")
+        self.quiet_feed()
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "go ahead"},
+                        {"until": "!!window.sideCtx", "ms": 5000}, {"sleep": 500},
+                        {"eval": "window.sideRenders"},
+                        {"eval": "(() => { const was = window.sideRenders, c = window.sideCtx;"
+                                 " for (let i = 0; i < 5; i++) c.redraw(); return was; })()"},
+                        {"sleep": 300}, {"eval": "window.sideRenders"})
+        self.assertTrue(got[2]["until"], got[2])
+        self.assertLess(got[4]["eval"], 50, "render and ctx.redraw() looped")
+        self.assertEqual(got[-1]["eval"] - got[5]["eval"], 1, "five calls in one task: one redraw")
+
+    def test_redraw_keeps_a_selection_in_the_feed(self):
+        # a plugin calls ctx.redraw() when its fetch comes back: only the panel is drawn again, a piece of text the owner
+        # selected in the feed stays selected
+        self.side_plugin("side-select", "let text = 'first', ctx = null;\n"
+                                        "export default function register(hub) {\n"
+                                        "  window.sideSet = (t) => { text = t; ctx.redraw(); };\n"
+                                        "  window.sideRenders = 0;\n"
+                                        "  hub.addSlot('session.aside', { id: 'probe', title: 'Files',"
+                                        " render(root, snap, c) { ctx = c; window.sideRenders++; root.textContent = text; } });\n}\n")
+        self.quiet_feed()
+        select = ("(() => { const f = document.querySelector('main .feed'), w = document.createTreeWalker(f, NodeFilter.SHOW_TEXT);"
+                  " let n; while ((n = w.nextNode()) && !n.data.includes('accepted')); if (!n) return '';"
+                  " const r = document.createRange(), i = n.data.indexOf('accepted'); r.setStart(n, i); r.setEnd(n, i + 8);"
+                  " getSelection().removeAllRanges(); getSelection().addRange(r); return getSelection().toString(); })()")
+        text = "document.querySelector('.side')?.innerText || ''"
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "go ahead"},
+                        {"until": "typeof window.sideSet === 'function' && window.sideRenders > 0", "ms": 5000},
+                        {"sleep": 500}, {"eval": select},
+                        {"eval": "window.sideSet('second'); 1"}, {"until": text + ".includes('second')", "ms": 3000},
+                        {"sleep": 300}, {"eval": "getSelection().toString()"})
+        self.assertEqual(got[4]["eval"], "accepted", got)
+        self.assertTrue(got[6]["until"], got[6])                       # the panel is drawn again
+        self.assertEqual(got[-1]["eval"], "accepted")                  # the feed's selection is still there
+
     def test_a_saved_minimal_view_becomes_brief_without_extras(self):
         # for a few hours there was a third view, "Minimum": whoever has it saved gets "Brief" with the same checkboxes
         # cleared

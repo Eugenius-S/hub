@@ -6910,6 +6910,7 @@
  "web.srv.err_cloudflare": "Cloudflare Access ने इस हब के लिए आपकी पहचान की पुष्टि नहीं की: कोई मान्य साइन-इन टोकन नहीं, वह समाप्त हो गया, या आपका ई-मेल (सर्विस टोकन) हब की सूची में नहीं है। साइन-इन के लिए हब का पता फिर से खोलें।",
  "web.srv.err_cross_site": "दूसरी साइट से अनुरोध",
  "web.srv.err_feed_post": "पोस्ट post=pNUMBER के रूप में माँगें, एक बार में अधिकतम {count}",
+ "web.srv.err_files_ext": "ext में अक्षर और अंक, हर एक में 8 तक: png,mp4",
  "web.srv.err_localhost": "केवल localhost",
  "web.srv.err_no_attachment": "ऐसा कोई अटैचमेंट नहीं है",
  "web.srv.err_no_direction": "ऐसी कोई कार्यधारा नहीं है",

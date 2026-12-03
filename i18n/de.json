@@ -6910,6 +6910,7 @@
  "web.srv.err_cloudflare": "Cloudflare Access hat deine Identität für diesen Hub nicht bestätigt: kein gültiges Anmelde-Token, es ist abgelaufen, oder deine E-Mail (Service-Token) steht nicht auf der Liste des Hubs. Öffne die Adresse des Hubs erneut, um dich anzumelden.",
  "web.srv.err_cross_site": "eine Anfrage von einer fremden Website",
  "web.srv.err_feed_post": "Posts als post=pNUMMER anfordern, höchstens {count} auf einmal",
+ "web.srv.err_files_ext": "ext erwartet Buchstaben und Ziffern, je bis zu 8: png,mp4",
  "web.srv.err_localhost": "nur localhost",
  "web.srv.err_no_attachment": "Kein solcher Anhang",
  "web.srv.err_no_direction": "Kein solcher Arbeitsstrang",

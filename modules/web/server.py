@@ -3369,21 +3369,30 @@ class Web:
                     if not got:
                         return self.send(404, self.err(self.t("web.srv.err_no_steps")))
                     return self.send(200, json.dumps(got, ensure_ascii=False))
-                if self.path.startswith("/api/history?"):  # the feed's past: the core's live feed, then the journal archives
+                # the feed's past: the core's live feed, then the journal archives; /files — only the rows with a file in
+                # them (a panel of the chat's files), the same pages, cursor and checks
+                files = self.path.startswith("/api/history/files?")
+                if self.path.startswith("/api/history?") or files:
                     q = parse_qs(urlparse(self.path).query)
                     name = (q.get("session") or [""])[0]
                     before = query_number(q, "before", 10 ** 12)
                     n = min(query_number(q, "n", 100), 500)
+                    keep = views.shown_line
+                    if files:
+                        exts = [e for e in (q.get("ext") or [""])[0].split(",") if e][:64]
+                        if exts and not views.file_exts(exts):   # asked to narrow: no valid entry is not "any extension"
+                            return self.send(400, self.err(self.t("web.srv.err_files_ext")))
+                        pattern = views.file_pattern(exts)
+                        keep = lambda it: views.file_line(it, pattern)  # noqa: E731
                     from core.history import names
                     with self.reading():
                         live = list(web.tail.reader.timelines.get(name) or [])
                         known = names(web.tail.reader.state, name)
                     if "after" in q:   # a window around a search hit: rows newer than after
-                        page = web.history.newer(name, query_number(q, "after", 0), n, live, keep=views.shown_line,
-                                                 names=known)
+                        page = web.history.newer(name, query_number(q, "after", 0), n, live, keep=keep, names=known)
                     else:
-                        page = web.history.older(name, before, n, live, build=False, keep=views.shown_line, names=known)
-                    return self.send(200, json.dumps(page, ensure_ascii=False))
+                        page = web.history.older(name, before, n, live, build=False, keep=keep, names=known)
+                    return self.send(200, json.dumps({**page, "files": True} if files else page, ensure_ascii=False))
                 if self.path.startswith("/api/history/search?"):  # text search in the feed's past (older than what is loaded)
                     q = parse_qs(urlparse(self.path).query)
                     name, text = (q.get("session") or [""])[0], (q.get("q") or [""])[0]

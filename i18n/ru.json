@@ -7041,6 +7041,7 @@
  "web.srv.err_cloudflare": "Cloudflare Access не подтвердил, кто вы, для этого хаба: нет действующего токена входа, он истёк или вашего e-mail (сервисного токена) нет в списке хаба. Откройте адрес хаба заново, чтобы войти.",
  "web.srv.err_cross_site": "запрос с чужого сайта",
  "web.srv.err_feed_post": "Посты запрашиваются как post=pНОМЕР, не больше {count} за раз",
+ "web.srv.err_files_ext": "ext принимает буквы и цифры, до 8 знаков каждое: png,mp4",
  "web.srv.err_localhost": "только localhost",
  "web.srv.err_no_attachment": "нет такого вложения",
  "web.srv.err_no_direction": "нет такого направления",
