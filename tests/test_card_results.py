@@ -95,6 +95,24 @@ class CardResults(unittest.TestCase):
         self.hand_in("Moved everything into `/Users/x/proj/Script`.")
         self.assertEqual(self.card(), ["/Users/x/proj/Script"])
 
+    def test_a_folder_with_a_trailing_slash_is_kept(self):
+        # the page links `/x/pairs/` as it links `/x/pairs`; the same folder written both ways is one result
+        self.hand_in("Snapshots in `/Users/x/out/pairs/`, the same as `/Users/x/out/pairs`.")
+        self.assertEqual(self.card(), ["/Users/x/out/pairs/"])
+
+    def test_a_masked_address_next_to_a_file_stays_an_address(self):
+        # mask_head turns `?token=…` into `?token=[masked]`, which the address pattern does not match: still an address,
+        # not a folder dropped next to the file, and not a path in code in the block
+        self.hand_in("The file `/Users/x/proj/out.md`, the preview https://example.com/p/v2?token=0123456789abcdef0123456789abcdef")
+        self.card()
+        (ask,) = self.st["sessions"]["lead"]["asks"]
+        links = [r["link"] for r in ask["results"]]
+        self.assertEqual(links[0], "/Users/x/proj/out.md")
+        self.assertEqual(len(links), 2)
+        self.assertTrue(links[1].startswith("https://example.com/p/v2?token="))
+        self.assertNotIn("0123456789abcdef", links[1])
+        self.assertEqual(cardresults.block(ask["results"]).splitlines()[1:], ["`/Users/x/proj/out.md`", links[1]])
+
     def test_a_message_inserted_mid_turn_keeps_the_hand_in(self):
         # the turn began with the hand-in; an inserted message (`--now`, the watchdog) moves turn_marker to itself, the
         # turn's head stays the hand-in (reducer._head)

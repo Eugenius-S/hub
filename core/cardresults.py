@@ -21,9 +21,10 @@ LINK = 2000    # one link, masked (redact.mask_head)
 
 CODE = re.compile(r"`([^`\n]{3,400})`")
 # an absolute path under a root the page links (markdown.js HREF_PATH, the same list) or in the home; "/api/x" and
-# "/compact" are not files, nor are paths the page would leave as text (/srv, /mnt, a Windows drive)
+# "/compact" are not files, nor are paths the page would leave as text (/srv, /mnt, a Windows drive); a folder may end
+# with one slash (`/x/pairs/`), the page links it as well
 ROOTS = ("Users", "private", "tmp", "opt", "var", "etc", "home", "data", "Volumes")
-PATH = re.compile(r"^(?:~|~?/(?:" + "|".join(ROOTS) + r"))(?:/[^/?#]+)+$")
+PATH = re.compile(r"^(?:~|~?/(?:" + "|".join(ROOTS) + r"))(?:/[^/?#]+)+/?$")
 URL = re.compile(r"https?://[^\s<>()\[\]{}`'\"]+[^\s<>()\[\]{}`'\".,;:!?*]")
 # a glob, a brace or a placeholder (`market/**`, `osv-*.json`, `cmp-{a,b}`, `<name>.md`, `$HOME/x`): a pattern, not a file
 PATTERN = re.compile(r"[*?{}\[\]<>$]")
@@ -99,8 +100,9 @@ def of_card(st, name, questions):
     out, seen = [], set()
     for m in came:
         for link in links(m.get("text")):
-            key = link.replace("\\", "/").rstrip("/").lower()
-            if key in seen or link in asked or link.replace("\\", "/") in asked.replace("\\", "/"):
+            bare = link.replace("\\", "/").rstrip("/")   # a folder with its trailing slash and without is one result
+            key = bare.lower()
+            if key in seen or bare in asked.replace("\\", "/"):
                 continue
             seen.add(key)
             # sessions' messages to each other are not masked, and the block goes to Telegram: a key in an address
@@ -111,9 +113,16 @@ def of_card(st, name, questions):
     return out[:MAX]
 
 
+def _url(link):
+    """A web address among the links (the rest are paths, which start with ~ or /). Not URL.fullmatch: a masked key
+    (`?token=[masked]`, redact.mask_head) is outside its characters, the address stays one; the page tells them apart
+    the same way (cards.js askResults)."""
+    return link.startswith(("http://", "https://"))
+
+
 def _made(link):
     """A file (a name with an extension) or a web address: something to open, not a folder."""
-    if URL.fullmatch(link):
+    if _url(link):
         return True
     last = re.split(r"[\\/]", link.rstrip("\\/"))[-1]
     return "." in last.strip(".")
@@ -124,5 +133,5 @@ def block(results):
     make paths in code links; an address stays as it is)."""
     if not results:
         return ""
-    lines = [f"`{r['link']}`" if not URL.fullmatch(r["link"]) else r["link"] for r in results]
+    lines = [r["link"] if _url(r["link"]) else f"`{r['link']}`" for r in results]
     return "**" + i18n.t("web.cards.results") + "**\n" + "\n".join(lines)
