@@ -5,6 +5,35 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-03
+- The session list now asks once for a GitHub star: after the hub's chat has given its first finished answer, a small
+  card "Enjoying Hub? Star on GitHub" appears above ☰ and the limits. The button opens the repository in a new tab and
+  the card says thanks and leaves; the cross closes it. Either way it does not come back in that browser. Nothing is
+  sent anywhere and the star count is not shown. No restart needed: reload the page — thanks: @kalimullin (PR #45)
+- Safari: the text you read higher up in a working session no longer runs away, and the search and reply icons no longer
+  blink. A row with a picture or a video is built anew on every redraw, and until the browser laid the moved picture out
+  again (over a network it is fetched again: it takes hundreds of ms) the row was short by its height; Safari has no scroll
+  anchoring, so the view moved by that height on every event and did not come back. Now a rebuilt row with media keeps
+  its height until its media is laid out, and when a row above the reader changes its height later (a picture or a video
+  loads, a long message folds) the page puts the row being read back where it was, as Chrome does by itself. The search
+  button stays the same node between redraws, the icons of the Clean theme are drawn by a style rule instead of the node's
+  own style (Safari drew those a few frames late), and the reply icon shows at once under the pointer. Chrome looks
+  and behaves as before. No restart needed: reload the page — thanks: @ddenny-s
+- A hub restart no longer waits the full 20 minutes for a background command of a session that is otherwise free (a
+  wait for a pipeline, a `sleep`, a test run). Before, such a command held the whole restart up to
+  `restart_wait_minutes` while you waited for the new code, and the session started it again seconds after the restart
+  anyway. Now a background command holds the restart at most 2 minutes from the request, from its own start or from the
+  end of the turn that started it, then the restart goes ahead and the session is told to continue, as before. A
+  session in a turn and a background agent or workflow still hold it up to `restart_wait_minutes`; with
+  `restart_wait_minutes: 0` the restart still waits for everything. A long run that must not be cut belongs in
+  `hub run`, which a restart does not touch. Takes effect after a restart — thanks: @kalimullin (PR #48)
+- The result of a session's background work for a task reaches whoever set the task, even if the session answered
+  someone else meanwhile. Before, when an executor started a background agent for its task, then answered another
+  session's letter, and only then the agent finished, the result of the turn Claude Code started on that end reached
+  nobody. Now the task gets that result as its reply, also when the agent finishes in the middle of the answer to that
+  letter: then the session that wrote and waits gets the answer too, as before. Takes effect after a restart — thanks:
+  @DeValar (PR #47)
+
 ## 2026-12-02
 - An executor's working copy is now locked in git (`git worktree lock`, reason "hub session <name>"): a plain
   `git worktree remove`, `git worktree prune` or a project's own tidying of merged worktrees no longer takes a handed-in
@@ -103,33 +132,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   answer }`), so a plugin can open the card its own way: it stops the press with `preventDefault()` in the capture phase;
   a press it does not stop goes to the card as before. To check: `hub.capabilities.cardAt === 1`. Needs `hub restart` —
   thanks: @tolaysha (PR #46)
-- The session list now asks once for a GitHub star: after the hub's chat has given its first finished answer, a small
-  card "Enjoying Hub? Star on GitHub" appears above ☰ and the limits. The button opens the repository in a new tab and
-  the card says thanks and leaves; the cross closes it. Either way it does not come back in that browser. Nothing is
-  sent anywhere and the star count is not shown. No restart needed: reload the page — thanks: @kalimullin (PR #45)
-- Safari: the text you read higher up in a working session no longer runs away, and the search and reply icons no longer
-  blink. A row with a picture or a video is built anew on every redraw, and until the browser laid the moved picture out
-  again (over a network it is fetched again: it takes hundreds of ms) the row was short by its height; Safari has no scroll
-  anchoring, so the view moved by that height on every event and did not come back. Now a rebuilt row with media keeps
-  its height until its media is laid out, and when a row above the reader changes its height later (a picture or a video
-  loads, a long message folds) the page puts the row being read back where it was, as Chrome does by itself. The search
-  button stays the same node between redraws, the icons of the Clean theme are drawn by a style rule instead of the node's
-  own style (Safari drew those a few frames late), and the reply icon shows at once under the pointer. Chrome looks
-  and behaves as before. No restart needed: reload the page — thanks: @ddenny-s
-- A hub restart no longer waits the full 20 minutes for a background command of a session that is otherwise free (a
-  wait for a pipeline, a `sleep`, a test run). Before, such a command held the whole restart up to
-  `restart_wait_minutes` while you waited for the new code, and the session started it again seconds after the restart
-  anyway. Now a background command holds the restart at most 2 minutes from the request, from its own start or from the
-  end of the turn that started it, then the restart goes ahead and the session is told to continue, as before. A
-  session in a turn and a background agent or workflow still hold it up to `restart_wait_minutes`; with
-  `restart_wait_minutes: 0` the restart still waits for everything. A long run that must not be cut belongs in
-  `hub run`, which a restart does not touch. Takes effect after a restart — thanks: @kalimullin (PR #48)
-- The result of a session's background work for a task reaches whoever set the task, even if the session answered
-  someone else meanwhile. Before, when an executor started a background agent for its task, then answered another
-  session's letter, and only then the agent finished, the result of the turn Claude Code started on that end reached
-  nobody. Now the task gets that result as its reply, also when the agent finishes in the middle of the answer to that
-  letter: then the session that wrote and waits gets the answer too, as before. Takes effect after a restart — thanks:
-  @DeValar (PR #47)
 
 ### For sessions
 - A task you set another session is yours to close: on a final result run `hub task done dN`, on an interim one leave
