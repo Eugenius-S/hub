@@ -37,7 +37,12 @@ const byName = (a, b) => (a.name || "").localeCompare(b.name || "", locale);
 // rows under review by link carry the author's raw manifest, any field included: the day is read only from rows
 // built here from the catalog
 const fromCatalog = new WeakSet();
-const dayOf = (p) => (fromCatalog.has(p) && typeof p.added === "string" && /^\d{4}-\d{2}-\d{2}$/.test(p.added) ? p.added : "");
+// a catalog may name any real day: one later than today (UTC, plus a day for the time zones) is not "newest" — the entry
+// counts as undated
+const dayOf = (p) => {
+  if (!fromCatalog.has(p) || typeof p.added !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(p.added)) return "";
+  return p.added <= new Date(Date.now() + 864e5).toISOString().slice(0, 10) ? p.added : "";
+};
 const ORDER = {
   name: byName,
   newest: (a, b) => dayOf(b).localeCompare(dayOf(a)) || (b.hubs || 0) - (a.hubs || 0) || byName(a, b),

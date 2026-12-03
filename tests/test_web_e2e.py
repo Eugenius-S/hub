@@ -6892,6 +6892,42 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[6]["eval"], "newest")
         self.assertEqual(got[-1]["errors"], [])
 
+    def test_catalog_newest_first_counts_an_entry_dated_in_the_future_as_undated(self):
+        # a catalog may name any real day: one later than today (UTC, a day of slack for the time zones) is not "newest"
+        import datetime
+        from core import marketplaces
+        from modules.market import market
+        from tests.test_marketplace import Catalog
+        cfg = os.path.join(self.state, "hub.json")
+        with open(cfg, "w") as f:
+            json.dump({}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        today = datetime.datetime.now(datetime.timezone.utc).date()
+        day = lambda n: (today + datetime.timedelta(days=n)).isoformat()  # noqa: E731
+        plugin = lambda name, **x: {"name": name, "source": f"./plugins/{name}", "description": "x",  # noqa: E731
+                                    "rights": {"page": True}, **x}
+        names_ = ("alpha", "soon", "far", "zeta", "owl")
+        files = {f"plugins/{n}/hub-plugin.json": {"name": n, "web": "main.js", "version": "1.0.0"} for n in names_}
+        files.update({f"plugins/{n}/main.js": "export default function register() {}\n" for n in names_})
+        shop = Catalog(self, {"name": "shop", "plugins": [
+            plugin("alpha", added="2026-10-01"), plugin("soon", added=day(1)), plugin("far", added=day(3)),
+            plugin("zeta", added="2099-12-31"), plugin("owl", hubs=4)]}, files)
+        marketplaces.add(self.state, cfg, shop.bare)
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        names = "[...document.querySelectorAll('.plugin-entry h4')].map((x) => x.textContent).join()"
+        with mock.patch.object(market.Market, "search", return_value=[]), \
+                mock.patch.object(market.Market, "updates", return_value={}):
+            got = self.page({"local": {"hub.settingsTab": "plugins", "hub.pluginSort": "newest"}},
+                            {"go": f"http://127.0.0.1:{self.port}/#/settings"}, {"wait": "zeta"},
+                            {"eval": names},
+                            {"eval": "[...document.querySelectorAll('.plugin-meta')].filter((m) => m.firstChild?.className === 'plugin-added').length"},
+                            {"errors": 1500})
+        self.assertEqual(got[3]["eval"], "soon,alpha,owl,far,zeta")   # a day ahead stays; later ones go with the undated
+        self.assertEqual(got[4]["eval"], 2)                            # and show no "added" day
+        self.assertEqual(got[-1]["errors"], [])
+
     def test_catalog_without_days_offers_no_newest_first_and_sorts_by_popularity(self):
         from unittest import mock
         from modules.market import market
