@@ -98,11 +98,13 @@ def with_embed(repo, sha, work):
     with open(os.path.join(stand, "objects", "info", "alternates"), "w", encoding="utf-8", newline="\n") as f:
         f.write("".join(objects(p) + "\n" for p in [repo] + [p for _, p in nested]))
     def run(*args, data=None):
-        r = subprocess.run(["git", "-C", stand, *args], capture_output=True, text=True, input=data,
+        # bytes, not text: a text stdin turns "\n" into "\r\n" on Windows, and mktree takes the "\r" into the names
+        r = subprocess.run(["git", "-C", stand, *args], capture_output=True,
+                           input=data.encode("utf-8") if data is not None else None,
                            stdin=None if data is not None else subprocess.DEVNULL)
         if r.returncode:
-            raise RuntimeError(f"git {' '.join(args)}: {tail(r.stderr)}")
-        return r.stdout.strip()
+            raise RuntimeError(f"git {' '.join(args)}: {tail(r.stderr.decode('utf-8', 'replace'))}")
+        return r.stdout.decode("utf-8", "replace").strip()
     embeds = {name: git(path, "rev-parse", "HEAD").stdout.strip() for name, path in nested}
     # the trees by hand (mktree): the core's top as it is, plus embed/ holding each embed's tree under its name
     folder = run("mktree", data="".join(f"040000 tree {run('rev-parse', f'{s}^{{tree}}')}\t{n}\n"
