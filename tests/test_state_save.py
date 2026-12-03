@@ -434,6 +434,19 @@ class BehindStateFile(unittest.TestCase):
         self.assertEqual(self.h.state["messages"][mid]["state"], "delivered")
         self.assertFalse(watch.Watcher.core_waits(reader, mid))
 
+    def test_a_fold_that_fails_answers_by_the_file(self):
+        """This process's reducer on a newer core's events (a module started before an update) may raise anything:
+        the readers answer by the file alone, as before, not crash."""
+        self.h.record("message.received", None, {"to": "s-0", "text": "go on", **OWN})
+        mid = f"m{self.h.state['seq']}"
+        self.h.save_state()
+        self.h.record("turn.started", "s-0", {"marker": mid, "prompt_head": "go on"})
+        reader = types.SimpleNamespace(state_dir=self.dir)
+        with mock.patch("core.reducer.fold", side_effect=IndexError("a newer event")):
+            self.assertTrue(watch.Watcher.core_waits(reader, mid))   # queued in the file
+            self.assertFalse(Supervisor.busy(reader, "x"))
+            self.assertTrue(tail.known(self.dir, "nobody"))
+
 
 class StateFile(unittest.TestCase):
     def test_the_state_file_is_text_as_before(self):

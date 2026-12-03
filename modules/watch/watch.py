@@ -1254,22 +1254,25 @@ class Watcher:
 
     def core_waits(self, mid):
         """The core (state.json and the journal after it: a large one is minutes behind) confirms that the message waits for
-        delivery. A state older than the message — we do not know: yes."""
+        delivery. A state older than the message — we do not know: yes. A fold that fails — by the file alone, judged
+        before the fold (it changes the file's state in place)."""
+        m = re.match(r"m(\d+)", mid)
+
+        def waits(st, seq):
+            msg = ((st or {}).get("messages") or {}).get(mid)
+            if msg is None:
+                return not m or int(m.group(1)) > (seq or 0)
+            return msg.get("state") in ("queued", "typing")
         try:
             snap = journal.read_state_file(self.state_dir)
         except (OSError, ValueError, AttributeError):   # AttributeError: the v1.4.0 page server's own core.journal in
             return True                                 # memory has no read_state_file (as SLEEP above) — we do not know
-        seq = snap.get("seq") or 0
+        by_file = waits(snap.get("state"), snap.get("seq"))
         try:
-            st = journal.state_at(self.state_dir, None, snap) or snap.get("state") or {}
-        except AttributeError:   # an older core.journal in memory has no state_at: the file alone, as before
-            st = snap.get("state") or {}
-        seq = st.get("seq") or seq
-        m = re.match(r"m(\d+)", mid)
-        msg = (st.get("messages") or {}).get(mid)
-        if msg is None:
-            return not m or int(m.group(1)) > seq
-        return msg.get("state") in ("queued", "typing")
+            now = journal.state_at(self.state_dir, None, snap)
+        except Exception:  # noqa: BLE001 — an older core.journal in memory (no state_at), its reducer on newer events
+            now = None
+        return by_file if now is None else waits(now, now.get("seq"))
 
     def facts(self, now):
         """What is visible from the core state without a model: an undelivered message, a crashing process, a failure in the core code."""

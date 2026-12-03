@@ -37,8 +37,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   on a hub that has lived for months) every 50 events — around 1 MB a second, tens of GB a day, while the journal itself
   grew by about 0.1 MB a minute. Now a state file over 1 MB is written after 50 events and no sooner than its size /
   100 KB seconds after the previous one (at most 5 minutes); a smaller one every 50 events, as before. Nothing is lost:
-  the journal still has every event, whatever reads the state file (commands, the page, `hub show`, the watchdog, the
-  browsers' restart on a Chrome update) also reads the events after it, and after a crash the core folds them at start.
+  the journal still has every event, after a crash the core folds them at start, and commands, the page, `hub show`, the
+  watchdog and the browsers' restart on a Chrome update read the events after the state file too.
   Takes effect after a restart — thanks: @GreatMedivack
 
 ## 2026-12-02

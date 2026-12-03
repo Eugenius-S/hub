@@ -50,7 +50,7 @@ SNAPSHOT_EVERY = 2000  # events between snapshots in the journal (each is the wh
                        # no more often than the events since the last one weigh a snapshot (snapshot_due)
 PRUNE_AFTER = 26 * 3600  # delivered messages older than this leave the state (core.pruned); the owner's word in chat lives 24 h
 PRUNE_EVERY = 3600
-STATE_EVERY = 50      # events between state files for commands (journal.save_state)
+STATE_EVERY = 50      # events at least between state files for commands (journal.save_state, state_due)
 # The state file is rewritten whole: past STATE_EVERY events it is written no more often than its weight / STATE_RATE seconds
 # apart (at most STATE_GAP_MAX), a state under STATE_SMALL every STATE_EVERY events as before (state_due). Readers lose
 # nothing: commands and the page fold the journal after it. A 29 MB state every 50 events was ~1 MB/s of writes (~90 GB a
@@ -282,7 +282,7 @@ class Hub:
         since the last snapshot weigh at least one (the state file is its size); a snapshot that would push the journal
         over the rotation threshold is not written — the rotation starts the new journal with one ("rotate"; None while a
         refused one waits for its retry). Computed afresh every time: a new threshold is not remembered. A crashed hubd still folds from
-        state.json (every STATE_EVERY events), not from the last snapshot. 31.10: a 23 MB state was snapshotted every
+        state.json (state_due), not from the last snapshot. 31.10: a 23 MB state was snapshotted every
         2000 events (~3 MB): 73 MB of every 82 MB archive were snapshots, and each periodic snapshot itself pushed the
         journal over too_big — 37 rotations a day, 3 GB of archive."""
         if getattr(self, "since_snapshot", 0) <= SNAPSHOT_EVERY:

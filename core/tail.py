@@ -383,12 +383,12 @@ def cached(state_dir, full=False):
 
 def known(state_dir, name):
     """Whether such a session exists - by the core state file and the journal after it (a large one is minutes behind:
-    a session raised since then is in the tail); no file or it cannot be read - "yes", let the feed decide."""
+    a session raised since then is in the tail); no file, it cannot be read or folded - "yes", let the feed decide."""
     try:
         snap = journal.read_state_file(state_dir)
         if name in snap["state"]["sessions"]:
             return True
         now = journal.state_at(state_dir, None, snap)
         return now is None or name in now["sessions"]
-    except (OSError, ValueError, KeyError, TypeError):
+    except Exception:  # noqa: BLE001 — the reducer of this code on a newer core's events: let the feed decide
         return True
