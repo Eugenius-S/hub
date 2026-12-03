@@ -851,6 +851,12 @@ html.th-clean .clamp-more[aria-expanded="true"]::after { transform: rotate(180de
 @media (hover: hover) and (pointer: fine) {
   html.th-clean .clamp-more:hover { background: var(--c-fill); color: var(--c-t1); }
 }
+/* "For the model only" (dom.js svcButton) is the same button, quieter: the third text color, and no ▸/▾ in front of it — the chevron says it */
+html.th-clean .hubth-svc .clamp-more { color: var(--c-t3); }
+html.th-clean .clamp-more .fold-mark { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  html.th-clean .hubth-svc .clamp-more:hover { color: var(--c-t1); }
+}
 html.th-clean :is(.stat-dir, .tool .call .arg a) { text-decoration: none; }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean :is(.stat-dir, .tool .call .arg a):hover, html.th-clean .tool:hover .call b, html.th-clean .steps-head:hover > span:last-child { text-decoration: none; }

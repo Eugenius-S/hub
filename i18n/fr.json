@@ -5515,7 +5515,7 @@
  "web.feed.hub_chip": "Autre hub",
  "web.feed.hub_count": "messages : {n}",
  "web.feed.hub_decided": "Le hub a décidé pour vous, veuillez vérifier",
- "web.feed.hub_svc": "pour le modèle uniquement",
+ "web.feed.hub_svc": "Pour le modèle uniquement",
  "web.feed.hub_thread": "Échanges avec le hub {name}",
  "web.feed.hub_waiting": "attend une réponse",
  "web.feed.image": "image",
