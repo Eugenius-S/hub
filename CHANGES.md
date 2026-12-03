@@ -114,6 +114,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   node whose markup did not change is not touched (nor is a plugin's node), a changed one (the status, the set of
   buttons) is replaced as before, and so is an open "More" menu. No restart needed: reload the page — thanks: @tolaysha
   (PR #53)
+- Settings → General: "Work until the limit" (hub.json `budget.until_limit`, off by default): no economy, the queue holds
+  only when every account is at 100% or rejected and rises by itself after the reset — thanks: @ManyLattice (PR #56)
+- For plugin authors: `GET /api/profile` also gives `base` — the agent's package, skills, starting principles and evals;
+  files outside the package are not read; needs `hub restart` — thanks: @Eugenius-S (PR #55)
 
 ### For sessions
 - A recording on disk into text: `hub voice transcribe <file>`; add `--remove` when the file is not needed after it.
