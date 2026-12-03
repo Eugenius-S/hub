@@ -5111,6 +5111,7 @@
  "web.cards.queued": "आपका जवाब: {answer} — कतार में है, हब ने अभी दर्ज नहीं किया",
  "web.cards.reason_label": "अस्वीकार करने का कारण",
  "web.cards.reason_ph": "अस्वीकार करने का कारण (वैकल्पिक)",
+ "web.cards.results": "परिणाम",
  "web.cards.risk": "जोखिम: {list}",
  "web.cards.runs": "चलाता है: {list}",
  "web.cards.runs_more": {

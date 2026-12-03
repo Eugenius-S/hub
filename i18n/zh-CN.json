@@ -5062,6 +5062,7 @@
  "web.cards.queued": "你的回答：{answer}——已排队，Hub 尚未记录",
  "web.cards.reason_label": "婉拒的原因",
  "web.cards.reason_ph": "婉拒的原因（可选）",
+ "web.cards.results": "结果",
  "web.cards.risk": "风险：{list}",
  "web.cards.runs": "运行：{list}",
  "web.cards.runs_more": {

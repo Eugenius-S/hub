@@ -5147,6 +5147,7 @@
  "web.cards.queued": "Tu respuesta: {answer} — en cola, el hub aún no la ha registrado",
  "web.cards.reason_label": "Motivo del rechazo",
  "web.cards.reason_ph": "Motivo del rechazo (opcional)",
+ "web.cards.results": "Resultado",
  "web.cards.risk": "Riesgo: {list}",
  "web.cards.runs": "Ejecuta: {list}",
  "web.cards.runs_more": {

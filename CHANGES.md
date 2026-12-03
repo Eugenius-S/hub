@@ -56,6 +56,16 @@ attaches to each session's next message only what it has not seen yet; the page 
   `opener: false` for a plugin with its own button in the header, so it does not have to hide the core's button or read
   the page's markup. Nothing changes until a plugin uses them (Plugin API 1.44, EXTENDING.md). No restart needed for the
   page part: reload it; the new address needs `hub restart` — thanks: @Eugenius-S (PR #40)
+- A session's card that asks you to accept work now shows the work itself. When a specialist or an executor hands a
+  session its result (a file path or a web address in its message) and the session asks you about it in a card in that
+  same turn, the card carries a "Result" block under the question with those files and addresses as links: on the
+  page, in Telegram and in the card's reminders. Before, the path stayed in the helper's chat, and the card asked you
+  to decide without anything to open. Only what the session's own helpers sent in the current turn counts (an earlier
+  turn's results, the owner's own files and what the question already names are left out; a folder next to files made
+  in it is left out too), at most 5 links. A path counts only where the page links it (under /Users, /home, /tmp and
+  the other roots the page knows, or in the home folder); patterns (`*.json`, `{a,b}`), commands, files with keys or a
+  tool's settings and addresses inside a cluster are not shown, and a key in an address is masked. Needs `hub restart`
+  — thanks: @Eugenius-S (PR #36)
 
 ### For sessions
 - A recording on disk into text: `hub voice transcribe <file>`; add `--remove` when the file is not needed after it.

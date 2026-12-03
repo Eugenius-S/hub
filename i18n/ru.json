@@ -4674,6 +4674,7 @@
  "web.cardref.closed": "Закрыта без ответа",
  "web.cardref.open": "Открыта",
  "web.cards.aim_title": "Ответить комментарием из поля сообщения",
+ "web.cards.results": "Результат",
  "web.cards.runs": "Запускает: {list}",
  "web.cards.runs_more": {
   "one": "и ещё {count}",

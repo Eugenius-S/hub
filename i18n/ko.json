@@ -5062,6 +5062,7 @@
  "web.cards.queued": "내 답변: {answer} — 대기 중, 허브가 아직 기록하지 않음",
  "web.cards.reason_label": "거절 사유",
  "web.cards.reason_ph": "거절 사유 (선택)",
+ "web.cards.results": "결과",
  "web.cards.risk": "위험: {list}",
  "web.cards.runs": "실행: {list}",
  "web.cards.runs_more": {

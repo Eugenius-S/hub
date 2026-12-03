@@ -40,7 +40,7 @@ import traceback
 import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-from core import busstate, catalog, chain, coretext, delegations, forms, i18n, identity, minihub, net, news, owner, reducer, shown, specmode, spool, tools, views  # noqa: E402
+from core import busstate, cardresults, catalog, chain, coretext, delegations, forms, i18n, identity, minihub, net, news, owner, reducer, shown, specmode, spool, tools, views  # noqa: E402
 from core.daemon import default_state_dir  # noqa: E402
 from core.hold import Hold  # noqa: E402
 from modules.jira import links as jira  # noqa: E402
@@ -2980,14 +2980,17 @@ class Bot:
             # uses, so the edit with the descriptions keeps the links the first message had (a path in `code` too)
             cwd = (self.reader.state["sessions"].get(name) or {}).get("cwd")
             files = self.files_url()
+            # the work it asks about (core/cardresults.py): under the first question, paths as links into "Files"
+            got = self.core_results(name, rid)
             for qi, q in enumerate(qs):
+                said = q.get("question", "") + ("\n\n" + cardresults.block(got) if got and qi == 0 else "")
                 ask["labels"][str(qi)] = [o.get("label", "") for o in q.get("options") or []]
                 self.option_previews(name, q)   # before the question: the buttons stay the last thing in the chat
                 if q.get("multiSelect"):  # several options: buttons mark, "Done" answers
                     ask["multi"][str(qi)], ask["picked"][str(qi)] = True, []
                 rows = self.ask_rows(ask_id, qi, ask)
                 described = [o for o in q.get("options") or [] if o.get("description")]
-                ids = self.send(q.get("question", "") + ("\n\n<i>" + i18n.t("telegram.ask_multi_hint") + "</i>"
+                ids = self.send(said + ("\n\n<i>" + i18n.t("telegram.ask_multi_hint") + "</i>"
                                                          if q.get("multiSelect") else ""),
                                 head=i18n.t("telegram.asks", name=f"<b>{html.escape(name)}</b>"), buttons=rows,
                                 route={"ask": ask_id, "q": qi, "session": name}, cwd=cwd)
@@ -2997,7 +3000,7 @@ class Bot:
                     def card(link):
                         opts = "\n".join(f"• <b>{fmt._inline(o.get('label', ''))}</b> — {link(fmt._inline(o['description']))}"
                                          for o in described)
-                        return (i18n.t("telegram.asks", name=f"<b>{html.escape(name)}</b>") + f"\n{link(fmt._inline(q.get('question', '')))}\n\n{opts}\n\n"
+                        return (i18n.t("telegram.asks", name=f"<b>{html.escape(name)}</b>") + f"\n{link(fmt._inline(said))}\n\n{opts}\n\n"
                                 + ("<i>" + i18n.t("telegram.ask_multi_hint") + " </i>" if q.get("multiSelect") else "")
                                 + "<i>" + i18n.t("telegram.ask_own") + "</i>")
                     text = card(self.linker(cwd, name))
@@ -3089,6 +3092,12 @@ class Bot:
         """The question card in the core (sessions[*].asks) by request_id, or None."""
         sess = self.reader.state["sessions"].get(name) or {}
         return next((a for a in sess.get("asks") or [] if a.get("request_id") == rid), None)
+
+    def core_results(self, name, rid):
+        """What the session's helpers handed it, kept on its question in the core (a card or a held form), or None."""
+        sess = self.reader.state["sessions"].get(name) or {}
+        req = next((r for r in (sess.get("asks") or []) + (sess.get("pending") or []) if r.get("request_id") == rid), None)
+        return (req or {}).get("results")
 
     def open_in_core(self, ask, now=None):
         """The card's question is still open in the core (a session waits for the answer or it hangs as a card)."""
