@@ -2,6 +2,8 @@
 spinner) animates only what the compositor applies by itself (transform, opacity) and in steps: Chrome then draws only when a step
 changes the value. A smooth loop draws at the display's refresh rate, and a looping color (background-color, color) is painted
 again on every frame even when stepped — for as long as a session works, on a 120 Hz screen a whole renderer core busy for hours."""
+import time
+
 import tests  # noqa: F401
 
 from tests.test_web_e2e import PageInChrome
@@ -26,11 +28,11 @@ SAMPLE = """(() => {
 
 
 class IdleFrames(PageInChrome):
-    def working(self):
-        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
-        self.ev("session.started", "a")
-        e = self.j.append("message.received", None, {"to": "a", "text": "make a report", "channel": "web", "owner": True})
-        self.ev("turn.started", "a", marker=f"m{e['seq']}", prompt_head="make")
+    def working(self, name="a"):
+        self.ev("session.requested", name, session_id=f"s-{name}", cwd="/w")
+        self.ev("session.started", name)
+        e = self.j.append("message.received", None, {"to": name, "text": "make a report", "channel": "web", "owner": True})
+        self.ev("turn.started", name, marker=f"m{e['seq']}", prompt_head="make")
 
     def values(self, clean):
         go = {"go": f"http://127.0.0.1:{self.port}/#/s/a", **({"look": None} if clean else {})}   # without "look" — Classic
@@ -57,6 +59,19 @@ class IdleFrames(PageInChrome):
         values = self.values(clean=False)
         self.assertCheap(values)
         self.assertEqual([r for r in values if r[1] > 12], [], values)   # steps(10): 10 a second
+
+    def test_the_classic_spinners_of_all_rows_turn_in_one_phase(self):
+        # the spinner of a row starts when it becomes busy; the page puts every one on the document's clock (startTime 0)
+        spins = "document.getAnimations().filter((a) => a.animationName === 'spin-frames')"
+        self.working("a")
+        self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": f"{spins}.length >= 1", "ms": 8000})
+        time.sleep(0.37)   # portable: a deliberate offset between two starts; not a whole number of the loop (1 s)
+        self.working("b")
+        got = self.page({"until": f"{spins}.length >= 2 && {spins}.every((a) => a.startTime === 0)", "ms": 8000},
+                        {"eval": f"{spins}.map((a) => a.currentTime % 1000)"})
+        phases = got[-1]["eval"]
+        self.assertGreaterEqual(len(phases), 2, phases)
+        self.assertLess(max(phases) - min(phases), 1, phases)
 
 
 def load_tests(loader, standard, pattern):   # only its own tests, not the ~420 inherited from the page

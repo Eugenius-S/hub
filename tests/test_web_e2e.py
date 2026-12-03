@@ -25147,6 +25147,23 @@ class CleanTheme(PageInChrome):
                 self.assertIn("you are away until /back", seen["hint"])
                 self.assertEqual(seen["chip"], width < 761, (width, theme, seen))
 
+    def test_the_working_dots_of_all_rows_turn_in_one_phase(self):
+        # the dots of a row start when it becomes busy; with stepped frames rows that started apart showed different frames side
+        # by side. The page puts every such animation on the document's clock (startTime 0): the same frame in every row
+        for name in ("a", "b"):
+            self.ev("session.requested", name, session_id=f"s-{name}", cwd="/w")
+            self.ev("session.started", name)
+        dots = "document.getAnimations().filter((a) => a.animationName === 'clean-dots')"
+        self.ev("turn.started", "a", marker="m1", prompt_head="one")
+        self.page(self.go("#/"), {"until": f"{dots}.length >= 1", "ms": 8000})
+        time.sleep(0.7)   # portable: a deliberate offset between two starts, no condition to wait for; the second row starts apart from the first (and from the stand's busy executor)
+        self.ev("turn.started", "b", marker="m2", prompt_head="two")
+        got = self.page({"until": f"{dots}.length >= 3 && {dots}.every((a) => a.startTime === 0)", "ms": 8000},
+                        {"eval": f"{dots}.map((a) => a.currentTime % 1200)"})
+        phases = got[-1]["eval"]
+        self.assertGreaterEqual(len(phases), 3, phases)
+        self.assertLess(max(phases) - min(phases), 1, phases)   # one frame, not just the same step: the same moment of the loop
+
     def test_a_fresh_browser_gets_clean_before_the_first_render_and_classic_is_a_click_away(self):
         state = ("[%s, getComputedStyle(document.body).fontFamily.includes('Clean Geist'), localStorage.getItem('hub.theme'),"
                  " document.querySelector('.theme-row[aria-pressed=true] .nm')?.textContent, window.__same]" % self.CLASSES)

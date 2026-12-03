@@ -33,6 +33,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   nobody. Now the task gets that result as its reply, also when the agent finishes in the middle of the answer to that
   letter: then the session that wrote and waits gets the answer too, as before. Takes effect after a restart — thanks:
   @DeValar (PR #47)
+- The "working" dots in the session list (the spinner in Classic) now all show the same frame. Each row's animation
+  started when that row became busy, so neighbours showed different frames of the wave side by side; now every working
+  row runs on the page's one clock. Reload the page (⌘R) to get it.
 
 ## 2026-12-02
 - An executor's working copy is now locked in git (`git worktree lock`, reason "hub session <name>"): a plain

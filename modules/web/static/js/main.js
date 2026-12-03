@@ -1526,6 +1526,21 @@ setInterval(() => {
   for (const n of document.querySelectorAll(`.step-run[data-since]${OWN}`)) tick(n, stepText(n.dataset.tool, Number(n.dataset.since), !!n.dataset.head));
   for (const n of document.querySelectorAll(`[data-next]${OWN}`)) tick(n, inTime(Number(n.dataset.next)));
 }, 1000);
+// The looping animations of a working session (the spinner in Classic, the dots in Clean) start when their row becomes busy, so
+// with stepped frames neighbours would show different frames. All of them go on the document's clock (startTime 0): the same
+// frame everywhere. Looked at once a frame, and only after the page changed its tree or a class/state of a node — not on a timer
+const LOOPS = new Set(["spin-frames", "clean-dots"]);
+let loopsQueued = false;
+const alignLoops = () => {
+  loopsQueued = false;
+  for (const a of document.getAnimations()) if (a.startTime !== 0 && LOOPS.has(a.animationName)) a.startTime = 0;
+};
+new MutationObserver((list) => {
+  if (loopsQueued || !list.some((m) => m.type === "attributes" || m.addedNodes.length)) return;
+  loopsQueued = true;
+  requestAnimationFrame(alignLoops);
+}).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "data-s"] });
+alignLoops();
 setInterval(() => {  // "5 min ago" on messages grows by itself
   for (const n of document.querySelectorAll(`.ago${OWN}`)) tick(n, ago(Number(n.dataset.ts)));
 }, 30000);
