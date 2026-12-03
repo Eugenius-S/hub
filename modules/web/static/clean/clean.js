@@ -155,8 +155,8 @@ export default function register(hub, core = {}) {
     box.append(x);
   };
   // hide/show the list with an icon button (as in ChatGPT and Claude): next to search, and for a hidden list — in the page
-  // corner. The hiding itself is native: the core hides the list with the .grip.left divider strip (click or Enter), remembers the choice
-  // in localStorage hub.leftFolded and keeps a "›" strip by the hidden list; the button presses that strip
+  // corner. The hiding itself is native: the core hides the list with the .grip.left divider handle (click or Enter), remembers the choice
+  // in localStorage hub.leftFolded and keeps the handle on the edge of the hidden list; the button presses it
   const FOLD = { hide: T("web.clean.hide_list", "Hide the session list"), show: T("web.clean.show_list", "Show the session list") };
   const toggleList = (e) => {
     const g = document.querySelector(".grip.left");

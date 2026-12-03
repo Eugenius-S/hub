@@ -17848,6 +17848,48 @@ class PageInChrome(test_web.WebTest):
         self.assertFalse(opened["seen"], opened)                                        # open: unseen at rest again, no stuck hover
         self.assertEqual(got[-1]["errors"], [])
 
+    def test_the_list_handle_pulled_from_the_fold_does_not_warn_and_a_taken_pointer_gives_the_width_back(self):
+        # a folded list pulled out and let go short of the line stays hidden — so there is no "Release to hide" and no paling;
+        # a page opened folded has its tip text and no native title at once; a drag the browser cancels puts the width back;
+        # a held ← stops at the minimum, only a press folds
+        self.quiet_feed()
+        url = f"http://127.0.0.1:{self.port}/#/s/a"
+        ready = "document.querySelectorAll('#list .srow').length >= 2"
+        ptr = ("((type, x) => { const o = {bubbles: true, pointerId: 1, button: 0, clientY: 300, clientX: x};"
+               " (type === 'pointerdown' ? document.querySelector('.grip.left') : document).dispatchEvent(new PointerEvent(type, o)); return 1; })")
+        look = ("(() => { const g = document.querySelector('.grip.left'), tip = g.querySelector('.grip-tip'); return {title: g.title, text: tip.textContent,"
+                " folding: g.classList.contains('folding'), pale: getComputedStyle(document.querySelector('aside')).opacity !== '1',"
+                " aside: Math.round(document.querySelector('aside').getBoundingClientRect().width), resizing: document.body.classList.contains('resizing'),"
+                " folded: document.querySelector('#app').classList.contains('left-folded')}; })()")
+        held = ("(() => { const g = document.querySelector('.grip.left'); g.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowLeft', repeat: true, bubbles: true}));"
+                " return document.querySelector('#app').classList.contains('left-folded'); })()")
+        got = self.page({"go": "about:blank", "look": None},
+                        {"local": {"hub.theme": json.dumps({"id": "core:classic"}), "hub.leftFolded": "1", "hub.leftW": "0"}},
+                        {"go": url, "look": None}, {"until": ready, "ms": 8000}, {"eval": look},
+                        {"eval": f"({ptr}('pointerdown', 10), {ptr}('pointermove', 40), {ptr}('pointermove', 100))"}, {"sleep": 250}, {"eval": look},
+                        {"eval": f"{ptr}('pointerup', 100)"}, {"sleep": 250}, {"eval": look},
+                        {"local": {"hub.leftFolded": "0", "hub.leftW": "0"}}, {"go": "about:blank", "look": None}, {"go": url, "look": None},
+                        {"until": ready, "ms": 8000},
+                        {"eval": f"({ptr}('pointerdown', 280), {ptr}('pointermove', 240), {ptr}('pointermove', 140))"}, {"sleep": 250}, {"eval": look},
+                        {"eval": "document.dispatchEvent(new PointerEvent('pointercancel', {bubbles: true, pointerId: 1})); 1"}, {"sleep": 250}, {"eval": look},
+                        {"eval": "document.querySelector('.grip.left').dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowLeft', shiftKey: true, bubbles: true})); 1"},
+                        {"eval": "document.querySelector('.grip.left').dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowLeft', shiftKey: true, bubbles: true})); 1"},
+                        {"sleep": 150}, {"eval": look}, {"eval": held}, {"eval": look})
+        self.assertTrue(got[3]["until"], got[3])
+        start = got[4]["eval"]
+        self.assertEqual((start["text"], start["title"], start["folded"]), ("Drag or click to show the list", "", True), start)
+        pull = got[7]["eval"]
+        self.assertEqual((pull["folding"], pull["pale"]), (False, False), pull)
+        self.assertTrue(got[10]["eval"]["folded"], got[10])
+        self.assertTrue(got[14]["until"], got[14])
+        warn = got[17]["eval"]
+        self.assertEqual((warn["folding"], warn["pale"], warn["text"], warn["aside"]), (True, True, "Release to hide the list", 200), warn)
+        back = got[20]["eval"]
+        self.assertEqual((back["folding"], back["pale"], back["resizing"], back["aside"], back["folded"]), (False, False, False, 272, False), back)
+        edge = got[-3]["eval"]
+        self.assertEqual((edge["aside"], edge["folded"]), (200, False), edge)    # two Shift+← took it down to the minimum
+        self.assertFalse(got[-2]["eval"], got[-2])                               # a held ← does not fold there
+
     def test_plugin_by_github_link_only_through_review(self):
         # owner decision: just paste a GitHub link to a plugin → yes, but only through a check
         from unittest import mock

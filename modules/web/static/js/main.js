@@ -1097,7 +1097,8 @@ function setSide(name, open) {
   render();
 }
 // dividers beside the list on the left and the panel on the right (both sidebars can be moved, collapsed and pulled
-// out): dragging sets the width; dragging to the edge folds (closes, for the right one); dragging from the edge pulls it
+// out): dragging sets the width; dragging to the edge folds (closes, for the right one; the list stops at its minimum and
+// folds only a little further, see LEFT); dragging from the edge pulls it
 // out; a click folds or unfolds; the keyboard arrows change the width. Widths are remembered in the browser; a narrow
 // screen has no dividers — there the panels open with buttons, as before
 // the list: dragged left it stops at min; 48 px further (fold) it pales and, released there, folds like the "Hide" button
@@ -1151,13 +1152,16 @@ function grip(which) {
   if (tip) { tip.setAttribute("aria-hidden", "true"); g.append(tip); }
   const tipNow = (folding) => {
     if (!tip) return;
-    tip.textContent = t(folding || !leftFolded ? "web.main.grip_left_release" : "web.main.grip_left_show");
+    tip.textContent = folding ? t("web.main.grip_left_release") : leftFolded ? t("web.main.grip_left_show") : "";   // open and not dragged: nothing to say
     g.title = leftFolded || folding ? "" : t("web.main.grip_left_hint");
   };
   if (left) {   // .hot — a mouse is over the handle (a finger's tap leaves no stuck hover, and no hover media query is needed)
     g.addEventListener("pointerenter", (e) => { tipNow(false); g.classList.toggle("hot", e.pointerType === "mouse"); });
     g.addEventListener("pointerleave", () => g.classList.remove("hot"));
     g.addEventListener("focus", () => tipNow(false));
+    // the text follows the list however it was folded (the Clean button, a plugin's request, a page opened folded)
+    addEventListener("hub-sidebar-changed", () => tipNow(g.classList.contains("folding")));
+    tipNow(false);
   }
   const fromLeft = left !== (pageDir === "rtl");   // a right-to-left page has the session list on the right
   const widthAt = (x) => (fromLeft ? x : innerWidth - x);
@@ -1168,7 +1172,8 @@ function grip(which) {
     if (!drag) return;
     drag.moved = drag.moved || Math.abs(e.clientX - drag.x) > 3;
     if (!drag.moved) return;
-    const w = Math.max(0, widthAt(e.clientX)), folding = w < (left ? LEFT.fold : RIGHT.fold);
+    // a list pulled out of the fold is not "about to hide": it stays hidden when let go short of the line, with no warning
+    const w = Math.max(0, widthAt(e.clientX)), folding = w < (left ? LEFT.fold : RIGHT.fold) && !(left && drag.wasFolded);
     if (left) {   // not narrower than the minimum: past it the list stands still and only pales before it folds
       applyWidths(clampW(w, LEFT), rightW);
       $("app").classList.toggle("left-folding", folding);
@@ -1176,12 +1181,22 @@ function grip(which) {
     } else if (sideNow.open) applyWidths(leftFolded ? 0 : leftW || null, Math.min(RIGHT.max, Math.max(RIGHT.fold, w)));
     g.classList.toggle("folding", folding);
   };
-  const up = (e) => {
+  const stop = () => {
     document.removeEventListener("pointermove", move);
     document.removeEventListener("pointerup", up);
+    document.removeEventListener("pointercancel", cancel);
     document.body.classList.remove("resizing");
     g.classList.remove("dragging", "folding");
     if (left) $("app").classList.remove("left-folding");
+  };
+  const cancel = () => {   // the browser took the pointer (a touch or pen gesture, the window lost focus): back to what was set
+    stop();
+    drag = null;
+    applyWidths();
+    tipNow(false);
+  };
+  const up = (e) => {
+    stop();
     const d = drag;
     drag = null;
     if (!d) return;
@@ -1192,11 +1207,12 @@ function grip(which) {
   g.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
     e.preventDefault();
-    drag = { x: e.clientX, moved: false };
+    drag = { x: e.clientX, moved: false, wasFolded: left && leftFolded };
     g.classList.add("dragging");
     document.body.classList.add("resizing");
     document.addEventListener("pointermove", move);
     document.addEventListener("pointerup", up);
+    document.addEventListener("pointercancel", cancel);
   });
   g.addEventListener("keydown", (e) => {
     const step = e.shiftKey ? 64 : 16, dir = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
@@ -1204,7 +1220,7 @@ function grip(which) {
       e.preventDefault();
       const d = fromLeft ? dir : -dir, w = now();
       if (leftFolded) { if (d > 0) toggle(); return; }
-      if (d < 0 && w <= LEFT.min) return toggle();
+      if (d < 0 && w <= LEFT.min) return e.repeat ? undefined : toggle();   // a held key shrinks the list to the minimum and stops there
       return setLeft(w + d * step, false);
     }
     if (dir) { e.preventDefault(); return setRight(now() + (fromLeft ? dir : -dir) * step); }

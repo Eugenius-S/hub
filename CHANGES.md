@@ -6,6 +6,13 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-08
+- The divider of the session list is a small pill on the edge of the chat window, seen under the mouse (or on Tab, or
+  while dragged); in Classic a folded list keeps the pill in view at rest, and on a touch screen it has a 24 px target to
+  tap, so there is always a way back (Clean's folded list has its corner button). Dragged to the left, the list now stops
+  at its minimum width; a little further (48 px) it pales with "Release to hide the list" and folds when you let go
+  there. A folded list shows "Drag or click to show the list" under the mouse; from the keyboard, ← at the minimum width
+  folds the list and → on a folded list shows it. The look follows both themes. No restart needed: reload the page —
+  thanks: @kalimullin (PR #57)
 - The model and its reasoning level are one pick now: the model button under the input field says both ("GPT-6.2-Astra
   high") and opens one menu — the models of each engine with the engine's own words on them, and beside the one under
   the pointer its levels (on a phone, a tap on a model shows its levels in the list's place). A level picks the model
