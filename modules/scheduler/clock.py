@@ -58,7 +58,8 @@ class Clock:
                 except OSError:
                     pass
         self.waiting = None   # since when this life of the clock waits for hubd (None — hubd was up at the last turn)
-        self.told_status = 0   # when a write that failed (the pulse, a launch mark) was last told in the log: once a minute
+        self.told_status = 0   # when a pulse write that failed was last told in the log: once a minute
+        self.told_mark = 0     # the same for a launch mark: its own timer, a locked pulse file must not hide it
         self.swept = None
         self.sweep(self.clock())
 
@@ -234,8 +235,8 @@ class Clock:
             except OSError:
                 pass
             self.starting[job["id"]] = (job["run_slot"], now)   # still ours: the next turn starts it, not "outcome unknown"
-            if now - self.told_status >= 60:
-                self.told_status = now
+            if now - self.told_mark >= 60:
+                self.told_mark = now
                 print(f"schedule clock: the launch mark of {job['id']} not written ({e}), the launch waits",
                       file=sys.stderr, flush=True)
             return

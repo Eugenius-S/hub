@@ -372,6 +372,7 @@ class ClockTest(unittest.TestCase):
         self.clock.step()
         (e,) = self.spooled()
         self.assertEqual((e["type"], e["data"]["age"]), ("clock.hubd_waiting", None))
+
     def test_status_that_cannot_be_written_skips_the_pulse_and_does_not_crash_the_clock(self):
         # 2026-12-03 Windows: os.replace of scheduler.json was refused for the whole 5 s of retries (antivirus, indexer),
         # PermissionError left step(), the clock exited and hub-up restarted it in the middle of the jobs
@@ -409,9 +410,12 @@ class ClockTest(unittest.TestCase):
         self.clock.step()
         started = [(e["type"], e["data"]) for e in self.spooled()]
         self.j.append(started[0][0], "gate", started[0][1], ts=self.now)
+        err = io.StringIO()
+        self.clock.told_status = self.now   # the pulse's failure was just told: it must not hide the mark's
         with mock.patch.object(platforms.current, "replace", side_effect=PermissionError("[WinError 5] denied")), \
-                contextlib.redirect_stderr(io.StringIO()):
+                contextlib.redirect_stderr(err):
             self.clock.step()   # the mark cannot be written: nothing is launched, the clock lives
+        self.assertIn("launch mark of gate", err.getvalue())
         self.assertEqual(self.clock.running, {})
         self.assertFalse(os.path.exists(out))
         self.assertFalse(os.path.exists(self.clock.mark("gate") + ".tmp"))
