@@ -104,8 +104,12 @@ def listing(folder):
             raw = f.read()
     except OSError:
         return 0, []
-    text = raw.decode("utf-8", errors="replace")
-    first = (_load_ages(folder) or {}).get("first") or {}
+    return len(raw), listing_of(raw.decode("utf-8", errors="replace"), (_load_ages(folder) or {}).get("first") or {})
+
+
+def listing_of(text, first=None):
+    """listing() of a text already read: the items as the page shows them; `first` the ages' {item id: seconds}."""
+    first = first or {}
     out, sec, started = [], "", False
     for it in items(text):
         if it["heading"]:
@@ -120,7 +124,7 @@ def listing(folder):
         ok = isinstance(ts, (int, float)) and not isinstance(ts, bool) and math.isfinite(ts)
         out.append({"h": hashlib.sha1(src.encode("utf-8")).hexdigest(), "sec": sec, "pin": bool(it["pinned"]),
                     "src": src, "ts": int(ts) if ok else None})
-    return len(raw), out
+    return out
 
 
 def _unclosed(block):

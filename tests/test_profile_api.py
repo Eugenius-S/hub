@@ -39,6 +39,7 @@ class ProfileApi(unittest.TestCase):
         j = journal.Journal(self.jpath)
         j.append("session.requested", "maps", {"cwd": "/m", "session_id": "s-maps", "role": "agent", **OWNER})
         j.append("session.requested", "plain", {"cwd": "/p", "session_id": "s-plain", **OWNER})
+        j.append("session.requested", "solo", {"cwd": "/s", "session_id": "s-solo", "role": "agent", **OWNER})
         self.folder = os.path.join(self.state, "agents", "s-maps")
         os.makedirs(self.folder)
         with open(os.path.join(self.folder, profcap.AGENT), "w", encoding="utf-8", newline="") as f:
@@ -47,11 +48,52 @@ class ProfileApi(unittest.TestCase):
         self.pinned = next(it for it in its if profcap.PIN in it["text"])
         with open(os.path.join(self.folder, profcap.AGES), "w", encoding="utf-8") as f:
             json.dump({"first": {profcap.item_id(self.pinned["section"], self.pinned["text"]): 1762128000}}, f)
+        self.make_package()
+        for name, skills in (("maps", [{"name": "geo:tiles", "path": self.skill("geo-set", "tiles", "Tiles from the cache.")},
+                                       {"name": "hub-base:hub", "path": self.skill("hub-base", "hub", "Talk to the hub.")},
+                                       {"name": "batch", "source": "built-in"}]),
+                             ("solo", [{"name": "own:note", "path": self.skill("own", "note", "A private note.")}])):
+            j.append("session.kit", name, {"engine": "claude", "skills": skills, "plugin_errors": [], "mcp": []})
         self.web = Web(self.state)
         self.web.config = lambda: {"agents": {"profile_max_kb": 90, "profile_max_kb_for": {"maps": 40}}}
         self.server = self.web.serve(port=0)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.web.tail.poll()
+
+    def skill(self, plugin, name, description):
+        """A SKILL.md under the test's own folder; its path."""
+        d = os.path.join(self.state, "skills", plugin, name)
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, "SKILL.md"), "w", encoding="utf-8") as f:
+            f.write(f"---\nname: {name}\ndescription: {description}\n---\n\nbody\n")
+        return os.path.join(d, "SKILL.md")
+
+    def make_package(self):
+        """The specialist package of "maps" as the specialists plugin leaves it: <state>/specialists/state.json and
+        packages/<package>/ (profile, plugins with skills, evals)."""
+        root = os.path.join(self.state, "specialists")
+        pkg = os.path.join(root, "packages", "geo")
+        os.makedirs(os.path.join(pkg, "evals"))
+        with open(os.path.join(root, "state.json"), "w", encoding="utf-8") as f:
+            json.dump({"installed": {"maps": {
+                "package": "geo", "version": "1.2.0", "session_id": "s-maps", "repo": "https://example.test/geo.git",
+                "agent_file": os.path.join(self.state, "secret-place", "CLAUDE.md"), "tools": {"asked": []}}}}, f)
+        with open(os.path.join(pkg, "CLAUDE.md"), "w", encoding="utf-8", newline="") as f:
+            f.write("# Agent geo\n\n## Profile\nMaps expert.\n\n## Knowledge\n- Tiles come from the cache first.\n"
+                    "- Zoom levels above 18 are refused.\n\n## Mine\n<!-- specialists:local -->\n- The owner's own line\n"
+                    "<!-- /specialists:local -->\n")
+        with open(os.path.join(pkg, "hub-plugin.json"), "w", encoding="utf-8") as f:
+            json.dump({"name": "geo", "kind": "specialist", "version": "1.2.0"}, f)
+        for name, head in (("tiles", "description: Cache tiles.\n"),
+                           ("zoom", "description: >\n  Limit the zoom.\n  Second line.\n")):
+            d = os.path.join(pkg, "plugins", "geo", "skills", name)
+            os.makedirs(d)
+            with open(os.path.join(d, "SKILL.md"), "w", encoding="utf-8") as f:
+                f.write("---\nname: %s\n%s---\n\nbody\n" % (name, head))
+        with open(os.path.join(pkg, "evals", "cases.md"), "w", encoding="utf-8") as f:
+            f.write("# Cases\n\n1. first\n2. second\n## 3. third\n\nnot a case\n")
+        with open(os.path.join(pkg, "evals", "notes.md"), "w", encoding="utf-8") as f:
+            f.write("free text, no numbered cases\n")
 
     def tearDown(self):
         self.web.stop.set()
@@ -118,13 +160,18 @@ class ProfileApi(unittest.TestCase):
         self.web.config = lambda: {"agents": {"profile_max_kb": 0}}
         os.remove(os.path.join(self.folder, profcap.AGENT))
         code, got = self.get("/api/profile?agent=maps")
+        got.pop("base")   # the base comes from the package, not from the agent's file (the tests below)
         self.assertEqual((code, got), (200, {"agent": "maps", "kb": 0, "cap": None, "items": []}))
 
     def test_reading_changes_nothing(self):
         before, journal_before = files(self.folder), os.path.getsize(self.jpath)
+        tree = lambda: sorted((os.path.join(d, n), os.stat(os.path.join(d, n)).st_mtime_ns)
+                              for d, _, ns in os.walk(os.path.join(self.state, "specialists")) for n in ns)
+        pkg_before = tree()
         for _ in range(2):
             self.assertEqual(self.get("/api/profile?agent=maps")[0], 200)
         self.assertEqual(files(self.folder), before)
+        self.assertEqual(tree(), pkg_before)
         self.assertEqual(os.path.getsize(self.jpath), journal_before)
 
     def test_a_crlf_file_reads_the_same(self):
@@ -137,6 +184,41 @@ class ProfileApi(unittest.TestCase):
         got = self.get("/api/profile?agent=maps")[1]
         self.assertEqual([i["src"] for i in got["items"]][2], "- A plain lesson\n  with a second line.")
         self.assertEqual([i["ts"] for i in got["items"]], [5, None, None])
+
+    def test_the_base_of_an_agent_with_a_package(self):
+        got = self.get("/api/profile?agent=maps")[1]["base"]
+        self.assertEqual(got["package"], {"name": "geo", "version": "1.2.0"})
+        # the package's own skills (plugin:skill, as the host names them) first, then the set's that the host loaded
+        self.assertEqual(got["skills"], [
+            {"name": "geo:tiles", "description": "Cache tiles."},
+            {"name": "geo:zoom", "description": "Limit the zoom. Second line."},
+            {"name": "hub-base:hub", "description": "Talk to the hub."}])
+        # the package's profile without the agent's own block (specialists:local), an item as the core counts it
+        self.assertEqual(got["principles"], ["Maps expert.", "- Tiles come from the cache first.",
+                                             "- Zoom levels above 18 are refused."])
+        self.assertEqual(got["evals"], [{"name": "cases", "cases": 3}, {"name": "notes", "cases": None}])
+
+    def test_the_base_of_an_agent_without_a_package(self):
+        got = self.get("/api/profile?agent=solo")[1]
+        self.assertEqual(got["base"], {"package": None, "principles": [], "evals": [],
+                                       "skills": [{"name": "own:note", "description": "A private note."}]})
+
+    def test_the_base_has_no_machine_paths_and_no_record_fields(self):
+        raw = json.dumps(self.get("/api/profile?agent=maps")[1], ensure_ascii=False)
+        for leak in (self.state, "secret-place", "example.test", "agent_file", "session_id", "tools"):
+            self.assertNotIn(leak, raw)
+
+    def test_a_package_that_is_not_where_the_record_says_is_not_followed(self):
+        for bad in ("../geo", "a/b", "..", ""):
+            with open(os.path.join(self.state, "specialists", "state.json"), "w", encoding="utf-8") as f:
+                json.dump({"installed": {"maps": {"package": bad, "version": "9", "session_id": "s-maps"}}}, f)
+            got = self.get("/api/profile?agent=maps")[1]["base"]
+            self.assertEqual((got["package"], got["principles"], got["evals"]), (None, [], []), bad)
+            self.assertEqual([s["name"] for s in got["skills"]], ["geo:tiles", "hub-base:hub"], bad)   # the set only
+
+    def test_no_state_file_is_no_package(self):
+        os.remove(os.path.join(self.state, "specialists", "state.json"))
+        self.assertIsNone(self.get("/api/profile?agent=maps")[1]["base"]["package"])
 
 
 class Listing(unittest.TestCase):
