@@ -36,6 +36,12 @@ attaches to each session's next message only what it has not seen yet; the page 
 - The "working" dots in the session list (the spinner in Classic) now all show the same frame. Each row's animation
   started when that row became busy, so neighbours showed different frames of the wave side by side; now every working
   row runs on the page's one clock. Reload the page (⌘R) to get it.
+- A long Codex session comes up again. When the host continued a Codex conversation after a restart or a crash, Codex
+  answered with the whole history of the conversation in one line, and the hub read that line whole: for a thread whose
+  rollout was several gigabytes the hub ran out of memory, the Codex process vanished and the session kept restarting.
+  Now the host asks Codex for the thread without its history (it only needs the id, the model and the folder), so the
+  answer is small whatever the length of the conversation, and the conversation continues as before. Takes effect after
+  a restart — thanks: @GreatMedivack
 
 ## 2026-12-02
 - An executor's working copy is now locked in git (`git worktree lock`, reason "hub session <name>"): a plain
