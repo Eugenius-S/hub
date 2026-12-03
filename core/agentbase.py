@@ -37,6 +37,18 @@ def _read(path):
         return None
 
 
+def _inside(pkg, path):
+    """`path` if it really lies in the package folder (a link that leads out of it is not followed: a package comes from a
+    repository, and the answer must not be a way to read some other file), else None."""
+    if not pkg or not path:
+        return None
+    try:
+        root, real = os.path.normcase(os.path.realpath(pkg)), os.path.normcase(os.path.realpath(path))
+        return path if os.path.commonpath([root, real]) == root else None
+    except ValueError:   # another drive on Windows
+        return None
+
+
 def _json(path):
     try:
         got = json.loads(_read(path) or "")
@@ -78,6 +90,8 @@ def _package_skills(pkg):
     """[(plugin:skill, SKILL.md)] of the package, named as the host names a plugin's skill."""
     out = []
     for path in sorted(glob.glob(os.path.join(glob.escape(pkg), "plugins", "*", "skills", "*", "SKILL.md"))):
+        if not _inside(pkg, path):
+            continue
         skill = os.path.dirname(path)
         out.append((os.path.basename(os.path.dirname(os.path.dirname(skill))) + ":" + os.path.basename(skill), path))
     return out
@@ -93,7 +107,7 @@ def _evals(pkg):
     for fname in names:
         stem, ext = os.path.splitext(fname)
         path = os.path.join(folder, fname)
-        if ext.lower() not in (".md", ".json", ".jsonl") or not os.path.isfile(path):
+        if ext.lower() not in (".md", ".json", ".jsonl") or not os.path.isfile(path) or not _inside(pkg, path):
             continue
         text = _read(path) or ""
         if ext.lower() == ".md":
@@ -123,8 +137,10 @@ def base(state_dir, name, profile, kit):
         if skill not in seen and len(skills) < SKILLS_MAX:
             seen.add(skill)
             skills.append({"name": skill[:200], "description": _description(path)})
-    text = _read(os.path.join(pkg, "CLAUDE.md")) if pkg else None
-    version = rec and str(rec.get("version") or _json(os.path.join(pkg or "", "hub-plugin.json")).get("version") or "")
+    own = os.path.join(pkg, "CLAUDE.md") if pkg else ""
+    text = _read(own) if _inside(pkg, own) else None
+    manifest = os.path.join(pkg, "hub-plugin.json") if pkg else ""
+    version = rec and str(rec.get("version") or (_json(manifest).get("version") if _inside(pkg, manifest) else "") or "")
     return {"package": {"name": rec["package"], "version": version[:40]} if rec else None,
             "skills": skills,
             "principles": [it["src"] for it in profcap.listing_of(LOCAL.sub("", text))] if text else [],

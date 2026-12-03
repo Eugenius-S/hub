@@ -165,8 +165,13 @@ class ProfileApi(unittest.TestCase):
 
     def test_reading_changes_nothing(self):
         before, journal_before = files(self.folder), os.path.getsize(self.jpath)
-        tree = lambda: sorted((os.path.join(d, n), os.stat(os.path.join(d, n)).st_mtime_ns)
-                              for d, _, ns in os.walk(os.path.join(self.state, "specialists")) for n in ns)
+        def tree():
+            out = []
+            for d, _, ns in os.walk(os.path.join(self.state, "specialists")):
+                for n in ns:
+                    with open(os.path.join(d, n), "rb") as f:
+                        out.append((os.path.join(d, n), f.read()))
+            return sorted(out)
         pkg_before = tree()
         for _ in range(2):
             self.assertEqual(self.get("/api/profile?agent=maps")[0], 200)
@@ -215,6 +220,26 @@ class ProfileApi(unittest.TestCase):
             got = self.get("/api/profile?agent=maps")[1]["base"]
             self.assertEqual((got["package"], got["principles"], got["evals"]), (None, [], []), bad)
             self.assertEqual([s["name"] for s in got["skills"]], ["geo:tiles", "hub-base:hub"], bad)   # the set only
+
+    def test_a_link_out_of_the_package_is_not_followed(self):
+        outside = os.path.join(self.state, "outside.md")
+        with open(outside, "w", encoding="utf-8") as f:
+            f.write("## Secret\n- not for the page\n1. a case\n")
+        pkg = os.path.join(self.state, "specialists", "packages", "geo")
+        for rel in ("CLAUDE.md", os.path.join("evals", "linked.md"),
+                    os.path.join("plugins", "geo", "skills", "tiles", "SKILL.md")):
+            os.remove(os.path.join(pkg, rel)) if os.path.exists(os.path.join(pkg, rel)) else None
+            try:
+                os.symlink(outside, os.path.join(pkg, rel))
+            except (OSError, NotImplementedError):
+                self.skipTest("no symbolic links here")
+        raw = json.dumps(self.get("/api/profile?agent=maps")[1]["base"])
+        self.assertNotIn("not for the page", raw)
+        self.assertNotIn("linked", raw)
+        self.assertNotIn("a case", raw)
+        # the linked SKILL.md is not the package's skill; the set's "geo:tiles" (its own file) is still listed once
+        self.assertEqual([s["name"] for s in json.loads(raw)["skills"]].count("geo:tiles"), 1)
+        self.assertEqual(json.loads(raw)["skills"][0]["name"], "geo:zoom")
 
     def test_no_state_file_is_no_package(self):
         os.remove(os.path.join(self.state, "specialists", "state.json"))
