@@ -11,7 +11,7 @@ attaches to each session's next message only what it has not seen yet; the page 
   session to transcribe it, and before there was no such command, only the page microphone and Telegram used the
   hub's voice. The text goes to the output through the same voice as the page microphone; `--remove` deletes the file
   once its text is out. Voice off, no speech or a failure: the reason is printed and the file stays. Takes effect at
-  once.
+  once — thanks: @Eugenius-S (PR #51)
 
 ### For sessions
 - A recording on disk into text: `hub voice transcribe <file>`; add `--remove` when the file is not needed after it.
