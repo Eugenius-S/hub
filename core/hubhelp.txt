@@ -774,8 +774,9 @@ $ hub critic /home/x/maps/spec.md --task "tile cache on a CDN" --evidence /home/
 ! there is no --engine or --model: the model is the hub's setting ("critic" in hub.json)
 
 hub voice transcribe <file> [--remove]
-: a saved recording into text, through the hub's voice (as the page microphone)
-  The text goes to the output. Voice off, no speech or a failure: the reason on stderr, exit code 1, the file stays.
+: a saved recording into text, through the hub's voice
+  The same voice as the page microphone; the text goes to the output.
+  Voice off, no speech or a failure: the reason on stderr, exit code 1, the file stays.
   Audio ffmpeg reads (webm, ogg, m4a, mp4, mp3, wav, flac); recognition has up to 5 min for the whole recording.
 --remove  delete the file once its text is out
 @ anyone
