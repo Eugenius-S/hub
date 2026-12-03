@@ -346,6 +346,7 @@ class ClockTest(unittest.TestCase):
         """The journal tells how long the clock waited for hubd and what the pulse said (before, nothing: a silent clock could not be
         told from a hubd that did not come)."""
         self.beat(age=70)
+        began = self.now
         self.clock.step()
         self.now += 20
         self.clock.step()
@@ -358,7 +359,7 @@ class ClockTest(unittest.TestCase):
         self.clock.step()
         self.clock.step()
         self.assertEqual([(e["type"], e["data"]) for e in self.spooled()],
-                         [("clock.hubd_resumed", {"age": 0.0, "waited": 60.0})])
+                         [("clock.hubd_resumed", {"since": began, "waited": 60.0})])
         self.now += 5
         self.clock.step()
         self.assertEqual(self.spooled(), [])   # up and staying up: nothing

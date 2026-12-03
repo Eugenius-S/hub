@@ -58,7 +58,7 @@ def pending(spool_dir):
 
 RESTART_GAP = 15   # s: hubd was just stopped or is just starting — the mailbox is not yet its business
 SLOW_START = 60    # s: hubd's pulse is fresh, but it has not taken the oldest fact for so long
-PULSE_FRESH = 30   # s: hubd touches its pulse file every tick (core/daemon.py ALIVE; a tick with git can take long)
+PULSE_FRESH = 30   # s: hubd touches its pulse file between the steps of a tick and at every event (core/daemon.py ALIVE; one step with git can take long)
 PULSE = "hubd.alive"   # the same file name as daemon.ALIVE (the daemon imports this module): the status only reads its time
 
 

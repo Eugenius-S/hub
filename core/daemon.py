@@ -53,7 +53,7 @@ PRUNE_EVERY = 3600
 STATE_EVERY = 50      # events between state files for commands (journal.save_state)
 RETRY_EVERY = 60      # s: a refused state file write or journal rotation (Windows: a reader holds the file) is tried again
 GATEWAY_RETRY = 2   # a spawn waiting for the account gateway (it is starting, checking the new claude) — retried after this long
-ALIVE = "hubd.alive"  # pulse: hubd touches the file every loop; neighbours (the schedule clock) wait for it until hubd is up
+ALIVE = "hubd.alive"  # pulse: hubd touches the file at every step of a tick and event write (pulse); neighbours (the schedule clock) wait for it until hubd is up
 PULSE_EVERY = 1   # s: writing a journal event also touches the pulse, no more often than this (a tick can run for minutes under load)
 CLEAN_RETRY = (60, 30)   # s between tries, how many: a deleted executor's copy that is an empty shell with a locked root (a program stands in it)
 MERGED_RETRY = 60   # experiment, slice C: s — retry the merge check after a git error (a lock, a timeout)
@@ -1835,6 +1835,7 @@ class Hub:
             if self.stopping:
                 return
             self.check_slept()   # before every step: a sleep inside the previous one (git, a module) is known before the next judges a term
+            self.pulse()   # between steps too: a long one (git, kills) with no events leaves the pulse a step old, not a tick old
             step()
 
     def runs_tick(self):

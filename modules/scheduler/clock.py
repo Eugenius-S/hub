@@ -3,8 +3,8 @@
 The core decides what to do (the SCHEDULE automaton); the clock only reports facts: "the job's slot has come" (`schedule.due`) and
 "the recurring job's term has ended" (`schedule.ended`). Until hubd is up (no fresh `hubd.alive` pulse), the clock waits and
 sends nothing: after downtime a recurring job fires once for the last slot (older than 6 h — skipped), a one-shot one —
-marked as late. Going into the wait and out of it is one fact each (`clock.hubd_waiting`, `clock.hubd_resumed`, with the age of
-the pulse). Its own pulse and the nearest term go to `scheduler.json`: the page shows it.
+marked as late. Going into the wait and out of it is one fact each (`clock.hubd_waiting`, `clock.hubd_resumed`: the age of the
+pulse when the wait began, when it began and how long it lasted). Its own pulse and the nearest term go to `scheduler.json`: the page shows it.
 """
 import json
 import os
@@ -93,8 +93,8 @@ class Clock:
             self.waiting = now
             spool.put(self.spool, "clock.hubd_waiting", None, {"age": shown, "fresh": HUBD_FRESH}, src="scheduler")
         elif up and self.waiting is not None:
-            spool.put(self.spool, "clock.hubd_resumed", None, {"age": shown, "waited": round(max(now - self.waiting, 0), 1)},
-                      src="scheduler")
+            spool.put(self.spool, "clock.hubd_resumed", None,
+                      {"since": self.waiting, "waited": round(max(now - self.waiting, 0), 1)}, src="scheduler")
             self.waiting = None
 
     def step(self):

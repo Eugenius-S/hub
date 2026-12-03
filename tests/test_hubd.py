@@ -183,10 +183,27 @@ class HubdTest(unittest.TestCase):
         self.hub.record("turn.tool", "a", {"name": "Read"})
         self.assertGreater(os.path.getmtime(path), old + 300)  # portable: the set time is 10 minutes back, the margin is minutes
 
+    def test_the_pulse_is_touched_between_the_steps_of_a_tick(self):
+        """A step with no events (git, a kill) leaves the pulse only as old as the step. A step that hangs still stops it:
+        events are written by the tick's own thread, so `hub status` sees a stalled hubd as before."""
+        self.hub.start()
+        path = os.path.join(self.state, "hubd.alive")
+        old = time.time() - 600
+        seen = []
+
+        def step():
+            seen.append(os.path.getmtime(path))  # portable: the set time is 10 minutes back, the margin is minutes
+        os.utime(path, (old, old))
+        self.hub.pulsed -= 2
+        self.hub.beat = lambda: None   # the tick's own first step touches nothing here: only the between-steps touch is seen
+        self.hub.observe = step
+        self.hub.tick()
+        self.assertGreater(seen[0], old + 300)
+
     def test_the_clocks_waiting_for_hubd_facts_reach_the_journal(self):
         self.hub.start()
         spool.put(os.path.join(self.state, "spool"), "clock.hubd_waiting", None, {"age": 70.0, "fresh": 60}, src="scheduler")
-        spool.put(os.path.join(self.state, "spool"), "clock.hubd_resumed", None, {"age": 0.0, "waited": 60.0}, src="scheduler")
+        spool.put(os.path.join(self.state, "spool"), "clock.hubd_resumed", None, {"since": 1.0, "waited": 60.0}, src="scheduler")
         self.until(lambda: self.events("clock.hubd_resumed"))
         self.assertEqual([e["data"] for e in self.events("clock.hubd_waiting")], [{"age": 70.0, "fresh": 60}])
         self.assertEqual(self.events("core.rejected"), [])
