@@ -37,6 +37,7 @@ async function load(force = false) {
     info = null;
   }
   draw();
+  window.dispatchEvent(new Event("hub-secrets"));   // the count in the side column of Settings
 }
 
 async function act(what, body) {
@@ -320,17 +321,16 @@ function draw() {
       find.append(icon("search"), input);
       top.append(find);
     }
-    if (!form && info.state === "ok") {
-      const add = button(t("web.secrets.add"), "primary", () => { form = { isNew: true }; error = said = ""; draw(); });
-      top.append(add);
-    }
+    // "Add a secret" is a small button on the right of the list's heading; with no list yet, on its own line
+    const add = !form && info.state === "ok" ? button(t("web.secrets.add"), "", () => { form = { isNew: true }; error = said = ""; draw(); }) : null;
+    if (add && !info.items.length) top.append(add);
     if (said) top.append(el("span", "ac-muted", said));
-    sec.append(top);
+    if (top.children.length) sec.append(top);
     if (form) sec.append(editor());
     if (error && !form) sec.append(el("p", "hint warn", error));
     const list = el("div", "ac-list");
     list.append(...info.items.map(card));
-    if (info.items.length) sec.append(group(t("web.settings.tab.secrets"), [list], { count: info.items.length }));
+    if (info.items.length) sec.append(group(t("web.settings.tab.secrets"), [list], { count: info.items.length, action: add }));
     else if (!form) sec.append(el("p", "ac-note", t("web.secrets.empty")));
   }
   const intro = el("p", "ac-note sec-intro");
@@ -350,7 +350,7 @@ function filter() {
 }
 
 export function secretsWarn() {
-  if (!info) return 0;
+  if (!info) { load(); return 0; }   // asked at most once a minute; its answer redraws Settings (hub-secrets)
   return (["no_lib", "lost", "key_inside", "broken"].includes(info.state) ? 1 : 0) + (Array.isArray(info.unlocked) && info.unlocked.length ? 1 : 0);
 }
 

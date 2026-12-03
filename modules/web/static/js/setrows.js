@@ -5,11 +5,14 @@ import { el, icon } from "./dom.js";
 import { keepOpen } from "./keepopen.js";
 
 // a group: a heading (optional, with a count beside it) and its rows
-export function group(title, rows, { count = null, cls = "" } = {}) {
+// (and an action on the right of the heading, a small button)
+export function group(title, rows, { count = null, cls = "", action = null } = {}) {
   const sec = el("section", `sp-group${cls ? " " + cls : ""}`);
   if (title) {
-    const h = el("h3", "sp-gh", title);
-    if (count !== null) h.append(el("span", "sp-cnt", String(count)));
+    const h = el("div", "sp-gh");
+    const name = el("h3", null, title);
+    if (count !== null) name.append(el("span", "sp-cnt", String(count)));
+    h.append(name, ...(action ? [action] : []));
     sec.append(h);
   }
   sec.append(...rows.filter(Boolean));

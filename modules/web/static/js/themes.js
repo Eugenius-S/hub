@@ -41,7 +41,9 @@ export const builtIn = (id) => Object.hasOwn(BUILTIN, id || "");
 const MOVED = { "kalimullin:clean:clean.json": "core:clean-light", "kalimullin:clean:clean-dark.json": "core:clean-dark" };
 const MOVED_OPTIONS = ["hub.opt.kalimullin:clean", "hub.opt.core:clean"];   // main.js registers Clean as core:clean
 const CLEAN_ICONS = ["send", "attach", "mic", "search", "settings", "menu", "allow", "deny", "close", "stop", "clock", "info",
-  "board", "browser", "flow", "usage", "chevron", "star", "away", "copy", "reply", "quote"];
+  "board", "browser", "flow", "usage", "chevron", "star", "away",
+  "person", "link", "modules", "plugin", "palette", "sound", "back", "warn", "more", "key",   // Settings (settings.js, setrows.js)
+  "copy", "reply", "quote"];
 const darkSystem = matchMedia("(prefers-color-scheme: dark)");
 const REQUIRED = ["background", "foreground", "primary"];
 const KEYS = ["background", "foreground", "card", "muted", "muted-2", "muted-foreground", "accent", "border", "input",

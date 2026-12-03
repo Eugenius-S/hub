@@ -1211,6 +1211,12 @@ earlier. The preinstalled "Usage" is a ☰ view (`#/x/usage`), no longer a tab: 
 To check whether the hub has this, use `hub.capabilities?.views` and `hub.capabilities?.openSettings` (a hub older than
 1.28 does not have them).
 
+**Where a settings tab stands (1.44).** Settings show their sections in the side column, in groups: `"hub"`, `"connect"`,
+`"extend"`, `"look"`. A plugin's tab goes under `"extend"` with the plugin icon unless it names its own:
+`hub.addSettings({ id: "sounds", title: "Sounds", group: "look", icon: "sound", render(root) { … } })`; `icon` is a hub icon
+name. The tab's title and hint are the page's header; `root` holds only the plugin's own part. Each section has its own
+address, `#/settings/<tab>` (`#/settings/x:sounds` for this one); an older hub ignores `group` and `icon`.
+
 **Sidebar controls (capability `sidebar: 1`, 1.31).** `hub.sidebar()` returns
 `{open, available}` for the core left sidebar. `hub.sidebar({open: false})` closes it;
 `open: true` restores it. The core remembers the choice and retains the current route,

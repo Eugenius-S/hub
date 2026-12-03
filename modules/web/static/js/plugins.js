@@ -13,6 +13,7 @@ import { S } from "./state.js";
 import { post } from "./api.js";
 import { problems } from "./ext.js";
 import { locale, t } from "./i18n.js";
+import { band } from "./setrows.js";
 
 const KINDS = (p) => p.kinds || [p.web && t("web.plugins.kind_page"), p.run && t("web.plugins.kind_process"), (p.themes || []).length && t("web.plugins.kind_themes")].filter(Boolean);
 const LACK = { icon: t("web.plugins.lack_icon"), description: t("web.plugins.lack_description"), why: t("web.plugins.lack_why") };
@@ -266,7 +267,7 @@ function installedRow(p) {
   if (warns.length && p.source && !entry) bar.append(action(t("web.plugins.fix_pr"), "/api/plugins/fix", { name: p.name }, note, "btn small"));
   if (entry?.newer && !entry.revoked) {  // from a catalog — exactly its version: "Update", new rights — "Allow and update"
     const at = (mp.catalogs || []).find((c) => c.name === from)?.commit;   // the version and rights belong to the commit shown on screen
-    bar.append(action(t("web.plugins.update"), "/api/plugins/update", { name: p.name, ...(at ? { at } : {}) }, note, "btn small primary", reload));
+    bar.append(action(t("web.plugins.update"), "/api/plugins/update", { name: p.name, ...(at ? { at } : {}) }, note, "btn small plugin-upd", reload));
   } else if (up && !from) {  // update only when there is something to update; check a new version first
     const rv = up.review;
     if (rv) {
@@ -277,9 +278,9 @@ function installedRow(p) {
       main.append(box);
     }
     if (rv && ["ok", "risky"].includes(rv.state))
-      bar.append(action(t("web.plugins.update_reviewed"), "/api/plugins/update", { name: p.name, reviewed: true }, note, "btn small primary", refreshUpdates));
+      bar.append(action(t("web.plugins.update_reviewed"), "/api/plugins/update", { name: p.name, reviewed: true }, note, "btn small plugin-upd", refreshUpdates));
     else if (!rv || rv.state === "bad")
-      bar.append(action(rv ? t("web.plugins.check_again") : t("web.plugins.check_update"), "/api/plugins/review", { repo: p.source }, note, "btn small primary", refreshUpdates));
+      bar.append(action(rv ? t("web.plugins.check_again") : t("web.plugins.check_update"), "/api/plugins/review", { repo: p.source }, note, "btn small plugin-upd", refreshUpdates));
     // without a review this core installs nothing outside catalogs (unchecked: false — it would refuse); a server of an
     // earlier release still running on the new files (until its restart) may send true or no field — and installs it
     if (!(rv && rv.state === "bad") && up.unchecked !== false)
@@ -534,7 +535,7 @@ function filter(root) {
   if (none) none.hidden = shown > 0 || !(words.length || kindBy !== "all" || catBy !== "all" || categoryBy !== "all") || !!link;
 }
 
-let wrap = null, input = null, body = null, picks = null;
+let wrap = null, input = null, body = null, picks = null, top = null;
 // search the catalog by words (from Themes — "Find themes in the plugin catalog")
 export function findPlugins(q) {
   query = q;
@@ -724,8 +725,34 @@ function engineBlock() {
 // what the plugins ask of the person (the red count in the side column of Settings): a plugin that failed, and newer
 // versions (the author's or the catalog's) once the section has asked for them
 export function pluginsWarn() {
-  const list = (S.snap?.plugins || []).filter((p) => !p.disabled);
-  return list.filter((p) => p.warning).length + list.filter((p) => !p.warning && ((updates || {})[p.name] || entryOf(p.name)?.newer)).length;
+  if (updates === null && S.snap) loadUpdates(false);   // its answer redraws Settings (hub-plugins)
+  const { failed, newer } = needs();
+  return failed.length + newer.length;   // the plugins the bands on top of the section name
+}
+// what the plugins ask of the person: the enabled ones that failed, and every installed one with a newer version (the
+// author's or the catalog's)
+function needs() {
+  const mine = S.snap?.plugins || [];
+  const failed = mine.filter((p) => !p.disabled && (p.warning || p.missing === true || p.exits || (problems.get(p.name) || []).length));
+  const newer = mine.filter((p) => { const e = entryOf(p.name); return e ? e.newer && !e.revoked : !p.market && (updates || {})[p.name]; })
+    .map((p) => { const e = entryOf(p.name), up = e ? { version: e.version } : updates[p.name]; return { name: p.name.replace(/^.*:/, ""), version: up?.version || "" }; });
+  return { failed, newer };
+}
+// the bands on top of the section: what can be updated (with "Update all": each plugin's own update button, the reviewed
+// path for one from GitHub), what failed (its row says how)
+function bands() {
+  const { failed, newer } = needs(), out = [];
+  if (newer.length) {
+    const all = el("button", "btn small primary", t("web.plugins.update_all"));
+    all.type = "button";
+    all.addEventListener("click", () => {
+      for (const b of wrap?.querySelectorAll(".plugin-row:not(.plugin-entry) .plugin-actions .plugin-upd:not(:disabled)") || []) b.click();
+    });
+    out.push(band(t("web.plugins.band_newer", { count: newer.length }),
+      newer.map((n) => (n.version ? t("web.plugins.band_newer_to", { name: n.name, version: n.version }) : n.name)).join(", "), [all]));
+  }
+  if (failed.length) out.push(band(t("web.plugins.band_failed", { count: failed.length }), failed.map((p) => p.name.replace(/^.*:/, "")).join(", ")));
+  return out;
 }
 export function pluginsSection() {
   if (!wrap) {
@@ -738,11 +765,13 @@ export function pluginsSection() {
     input.addEventListener("input", () => { query = input.value; filter(body); });
     picks = el("div", "plugin-filters");
     body = el("div");
-    wrap.append(input, picks, noticeBox(), body);
+    top = el("div", "plugin-bands");
+    wrap.append(top, input, picks, noticeBox(), body);
   }
   load();
   if (updates === null) loadUpdates(false);
   iconUses.clear();
+  top.replaceChildren(...bands());
   const mine = S.snap.plugins || [];
   const sources = new Set(mine.map((p) => (p.source || "").toLowerCase()).filter(Boolean));
   // the engines' catalogs (Claude Code, Codex) are not in the shared list: their plugins have a section of their own

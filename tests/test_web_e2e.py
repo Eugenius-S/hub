@@ -12674,6 +12674,9 @@ class PageInChrome(test_web.WebTest):
         self.ev("session.stop_requested", "nap", channel="cli", owner=True)    # the executor is asleep
         with mock.patch.object(version, "MIN_CLAUDE", "2.1.290"):
             got = self.page({"local": {"hub.settingsTab": "about"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                            # the sessions with their versions open under the band (Settings redesign 20A)
+                            {"until": "!!document.querySelector('.sp-alert .sp-a')", "ms": 8000},
+                            {"eval": "(document.querySelector('.sp-alert .sp-a').click(), 1)"},
                             {"wait": "Older than needed"}, {"eval": "document.querySelector('.claude-compat').innerText"})
         text = [g["eval"] for g in got if "eval" in g][-1]
         self.assertIn("2.1.290", text)          # required: not older than
@@ -13759,7 +13762,10 @@ class PageInChrome(test_web.WebTest):
         def reached(got):
             self.assertTrue(all(r["until"] for r in got if "until" in r), got)
         got = self.page({"local": {"hub.settingsTab": "about"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
-                        row("not checked yet"), {"click": "Check for updates"}, row("Checking whether"))
+                        row("not checked yet"),
+                        # About's own button is "Check" (Settings redesign 20A)
+                        {"eval": "([...document.querySelectorAll('.upd-check button')].find((b) => b.textContent === 'Check').click(), 1)"},
+                        row("Checking whether"))
         reached(got)
         # "Looking..." is drawn at the click itself, before the POST reaches the server: the flag appears a little later
         end = time.time() + 8

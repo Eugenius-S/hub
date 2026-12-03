@@ -595,7 +595,7 @@ function doctorRow(it) {
       for (const [level, what, detail] of bad.slice(0, 20)) {
         const li = el("li");
         li.dataset.level = level;
-        li.append(el("b", null, what), document.createTextNode(detail ? ` — ${detail}` : ""));
+        li.append(el("b", null, what), document.createTextNode(detail ? `: ${detail}` : ""));
         list.append(li);
       }
       body.push(list);

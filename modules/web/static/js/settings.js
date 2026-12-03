@@ -7,7 +7,7 @@
 import { aboutSection, aboutWarn, localEditsBand } from "./updates.js";
 import { el, icon } from "./dom.js";
 import { S, render, BRIEF, setBrief, setShortPaths, setFeedAtEnd, foldOn } from "./state.js";
-for (const e of ["hub-modules", "hub-plugins", "hub-about"]) window.addEventListener(e, () => { if (S.selected === ":settings") render(); });
+for (const e of ["hub-modules", "hub-plugins", "hub-about", "hub-secrets"]) window.addEventListener(e, () => { if (S.selected === ":settings") render(); });
 import { settingRow, agentRow, tickRow } from "./settingrow.js";
 import { browsersDown } from "./browsers.js";
 import { modulesSection } from "./modules.js";
@@ -55,7 +55,8 @@ const PLACE = {
 };
 const GROUPS = [["hub", "web.settings.group_hub"], ["connect", "web.settings.group_connect"], ["extend", "web.settings.group_extend"],
   ["look", "web.settings.group_look"]];
-const placeOf = (id) => PLACE[id] || ["extend", "plugin"];
+// a plugin's tab: the group and the icon it asked for (hub.addSettings, 1.44), else with the extensions
+const placeOf = (tab) => PLACE[tab.id] || [GROUPS.some(([g]) => g === tab.group) ? tab.group : "extend", tab.icon || "plugin"];
 // a line under the section's title: what it is about (a plugin's own tab — its hint)
 const SUBTITLE = {
   about: () => t("web.settings.sub_about"), general: () => t("web.settings.sub_general"), accounts: () => t("web.settings.sub_accounts"),
@@ -288,7 +289,7 @@ function sideNav(list, cur) {
   const focused = document.activeElement?.closest?.(".setnav [data-settings-tab]")?.dataset.settingsTab;
   const box = nav.querySelector(".setnav-groups");
   const groups = GROUPS.map(([g, key]) => {
-    const items = shown.filter((x) => placeOf(x.id)[0] === g);
+    const items = shown.filter((x) => placeOf(x)[0] === g);
     if (!items.length) return null;
     const sec = el("div", "setnav-group");
     sec.setAttribute("role", "group");
@@ -309,7 +310,7 @@ function navItem(tab, cur) {
   b.setAttribute("aria-pressed", String(on));
   b.setAttribute("aria-selected", String(on));
   if (on) b.setAttribute("aria-current", "page");
-  b.append(icon(placeOf(tab.id)[1]), el("span", "setnav-nm", tab.title));
+  b.append(icon(placeOf(tab)[1]), el("span", "setnav-nm", tab.title));
   if (n) {
     const w = el("span", "setnav-warn", String(n));
     w.title = t("web.settings.needs_you");

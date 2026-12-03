@@ -4,7 +4,7 @@
 //   export default function register(hub) {
 //     hub.addView({ id, title, subtitle?, icon?, full?, render(root, snap), show?(root), hide?(root), toolbar?(root, snap) })
 //                                                                         own view: a sidebar item, #/x/<id>
-//     hub.addSettings({ id, title, hint?, render(root, snap) })          own tab in "Settings"
+//     hub.addSettings({ id, title, hint?, group?, icon?, render(root, snap) })   own tab in "Settings"
 //     hub.addSlot(slot, { id, order?, render(root, snap, ctx) })          an element at a place on the page (SLOTS below)
 //   }
 //   render is called on every core snapshot with the same root, so the element's state in it is not lost; for session
@@ -781,6 +781,8 @@ export function settingsTabs() {
       s.root.append(s.body);
     }
     draw(s.ext, t("web.ext.settings_failed", { id: s.id }), () => s.render(s.body, S.snap));
-    return { id: `x:${s.id}`, title: s.title || s.id, hint: s.hint || "", node: s.root };
+    // 1.44: where the tab stands in the side column of Settings — a group ("hub", "connect", "extend", "look") and a hub icon
+    return { id: `x:${s.id}`, title: s.title || s.id, hint: s.hint || "", node: s.root,
+      group: typeof s.group === "string" ? s.group : "", icon: typeof s.icon === "string" ? s.icon : "" };
   });
 }

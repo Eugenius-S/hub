@@ -2948,8 +2948,13 @@ html.th-clean .sp-aic { color: var(--c-alert); }
 html.th-clean .sp-atl { font-weight: 600; color: var(--c-t1); }
 html.th-clean .sp-alert .btn.primary { background: var(--c-ink); color: var(--card); border-color: transparent; }
 html.th-clean .sp-group { margin: 0 0 32px; }
-html.th-clean .sp-gh { padding-bottom: 8px; border-bottom-color: var(--c-line); font: 600 calc(15px * var(--c-rel))/var(--c-lh) var(--font); color: var(--c-t1); }
+html.th-clean .sp-gh { padding-bottom: 8px; border-bottom-color: var(--c-line); }
+html.th-clean .sp-gh > h3 { font: 600 calc(15px * var(--c-rel))/var(--c-lh) var(--font); color: var(--c-t1); }
 html.th-clean .sp-cnt { color: var(--c-t3); margin-inline-start: 4px; }
+html.th-clean .sp-a { text-decoration-color: var(--c-line-strong); color: inherit; }
+html.th-clean .set-page .app-setup .su-item { max-width: none; margin-bottom: 8px; border: 0; border-radius: 12px; background: var(--c-alert-tint); box-shadow: none; }
+html.th-clean .set-page .sec-card .ac-badge { background: var(--c-fill); color: var(--c-t2); }
+html.th-clean .set-page .sp-gh .btn.small { margin-inline-start: auto; font-weight: 500; }
 html.th-clean :is(.sp-row, .sp-row-more, .sp-fold-body) { border-bottom-color: var(--c-line-soft); }
 html.th-clean .sp-row { min-height: calc(56px * var(--c-rel)); padding: 12px 0; gap: 16px; }
 html.th-clean .sp-lb { font-weight: 500; color: var(--c-t1); }
@@ -2994,7 +2999,6 @@ html.th-clean .set-page .sec-find { height: calc(36px * var(--c-rel)); border: 0
 html.th-clean .set-page .sec-find input { font: 400 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
 html.th-clean .set-page .sec-find input::placeholder { color: var(--c-t3); }
 html.th-clean .set-page .sec-find:focus-within { outline: 0; box-shadow: 0 0 0 2px var(--c-ring); }
-html.th-clean .set-page .sec-tools .btn.primary { height: calc(36px * var(--c-rel)); background: var(--c-ink); color: var(--card); }
 /* Modules, Accounts, the hubs of this computer in Settings: rows over the soft line instead of cards */
 html.th-clean .set-page :is(.module-card, .module-card.third-party, .ac-card:not(.sec-card)) { max-width: none; padding: 12px 0; border: 0;
   border-bottom: 1px solid var(--c-line-soft); border-radius: 0; background: none; box-shadow: none; }
