@@ -7211,6 +7211,7 @@
  "web.updates.check_short": "Check",
  "web.updates.check_tag_moved": "release tag {version} was moved to another commit — not installing; Hub Developer is looking into it",
  "web.updates.checked": "Checked {when}",
+ "web.updates.checked_said": "Checked {when}: {result}",
  "web.updates.checking": "Checking whether a new version exists…",
  "web.updates.checks_more": "… and {count} more",
  "web.updates.commit": "commit {head}",

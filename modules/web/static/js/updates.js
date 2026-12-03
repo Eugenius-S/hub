@@ -343,8 +343,12 @@ function updateCheck(about = false) {
   const result = c ? (CHECK[c.result] || (() => c.result))(c) : "";
   // About (Settings redesign 20A): the line says when it was checked, the outcome is the row's value; the Updates screen
   // keeps its one line
-  const line = el("p", "hint", said || (about ? t("web.updates.checked", { when: when(c.ts) }) : t("web.updates.status", { result, when: when(c.ts) })));
-  if (about && !said && result) box.value = result[0].toUpperCase() + result.slice(1);
+  // About (Settings redesign 20A): "latest version" is the row's value and the line says when it was checked; any other
+  // outcome is a sentence, it stays in the line after the time
+  const plain = about && !said && c?.result === "current";
+  const line = el("p", "hint", said || (plain ? t("web.updates.checked", { when: when(c.ts) })
+    : about ? t("web.updates.checked_said", { when: when(c.ts), result }) : t("web.updates.status", { result, when: when(c.ts) })));
+  if (plain && result) box.value = result[0].toUpperCase() + result.slice(1);
   const row = el("div", "upd-actions");
   // a layer's download that broke off or did not pass the check: "Update" tries again
   // the new app that "Update" puts in place, or one that did not pass the check (it is downloaded again)

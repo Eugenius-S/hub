@@ -7283,6 +7283,7 @@
  "web.updates.check_short": "Kontrol et",
  "web.updates.check_tag_moved": "{version} sürüm etiketi başka bir commit'e taşınmış — kurulmuyor; Hub Developer inceliyor",
  "web.updates.checked": "Kontrol edildi: {when}",
+ "web.updates.checked_said": "Kontrol edildi ({when}): {result}",
  "web.updates.checking": "Yeni sürüm olup olmadığı denetleniyor…",
  "web.updates.checks_more": "… ve {count} tane daha",
  "web.updates.commit": "commit {head}",

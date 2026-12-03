@@ -7169,6 +7169,7 @@
  "web.updates.check_short": "检查",
  "web.updates.check_tag_moved": "发布标签 {version} 被移到了另一个提交——不予安装；Hub Developer 正在处理",
  "web.updates.checked": "检查于 {when}",
+ "web.updates.checked_said": "检查于 {when}：{result}",
  "web.updates.checking": "正在检查是否有新版本…",
  "web.updates.checks_more": "… 还有 {count} 项",
  "web.updates.commit": "提交 {head}",

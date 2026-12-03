@@ -7169,6 +7169,7 @@
  "web.updates.check_short": "確認",
  "web.updates.check_tag_moved": "リリースタグ {version} が別のコミットに移動されました。インストールしません。Hub Developer が調査中です",
  "web.updates.checked": "{when} に確認",
+ "web.updates.checked_said": "{when} に確認：{result}",
  "web.updates.checking": "新しいバージョンがあるか確認しています…",
  "web.updates.checks_more": "… ほか{count}件",
  "web.updates.commit": "コミット {head}",

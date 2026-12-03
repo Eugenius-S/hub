@@ -7283,6 +7283,7 @@
  "web.updates.check_short": "जाँचें",
  "web.updates.check_tag_moved": "रिलीज़ टैग {version} किसी दूसरे कमिट पर ले जाया गया — इंस्टॉल नहीं हो रहा; Hub Developer इसे देख रहा है",
  "web.updates.checked": "जाँचा गया {when}",
+ "web.updates.checked_said": "जाँचा गया {when}: {result}",
  "web.updates.checking": "जाँच हो रही है कि नया संस्करण है या नहीं…",
  "web.updates.checks_more": "… और {count}",
  "web.updates.commit": "कमिट {head}",

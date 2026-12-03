@@ -7739,6 +7739,7 @@
  "web.updates.check_short": "تحقّق",
  "web.updates.check_tag_moved": "نُقل وسم الإصدار {version} إلى commit آخر — لن يُثبَّت؛ يتولى Hub Developer الأمر",
  "web.updates.checked": "تم التحقق {when}",
+ "web.updates.checked_said": "تم التحقق {when}: {result}",
  "web.updates.checking": "جارٍ التحقق من وجود إصدار جديد…",
  "web.updates.checks_more": "… و{count} أخرى",
  "web.updates.commit": "الإيداع {head}",

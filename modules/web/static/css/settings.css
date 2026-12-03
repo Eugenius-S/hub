@@ -28,8 +28,8 @@
 .setnav-item[aria-pressed="true"] { background: var(--accent); font-weight: 500; }
 .setnav-item[aria-pressed="true"] .icon { color: var(--foreground); }
 .setnav-nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.setnav-warn { flex: none; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--destructive); color: #fff;
-  font-size: 11px; line-height: 16px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+.setnav-warn { flex: none; min-width: 1.45em; height: 1.45em; padding: 0 0.36em; box-sizing: border-box; border-radius: 0.73em; background: var(--destructive); color: #fff;
+  font-size: 0.75em; line-height: 1.45em; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }   /* follows "Text size" */
 .setnav-chev { display: none; }
 .setnav-chev .icon { width: 12px; height: 12px; transform: rotate(-90deg); }
 :is(.setnav-back, .setnav-item):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }

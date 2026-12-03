@@ -7325,6 +7325,7 @@
  "web.updates.check_short": "Vérifier",
  "web.updates.check_tag_moved": "le tag de version {version} a été déplacé vers un autre commit — pas d'installation ; Hub Developer s'en occupe",
  "web.updates.checked": "Vérifié {when}",
+ "web.updates.checked_said": "Vérifié {when} : {result}",
  "web.updates.checking": "Recherche d’une nouvelle version…",
  "web.updates.checks_more": "… et {count} de plus",
  "web.updates.commit": "commit {head}",

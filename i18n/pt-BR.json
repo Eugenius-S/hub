@@ -7302,6 +7302,7 @@
  "web.updates.check_short": "Verificar",
  "web.updates.check_tag_moved": "a tag de versão {version} foi movida para outro commit — sem instalar; o Hub Developer está verificando",
  "web.updates.checked": "Verificado {when}",
+ "web.updates.checked_said": "Verificado {when}: {result}",
  "web.updates.checking": "Verificando se existe uma nova versão…",
  "web.updates.checks_more": "… e mais {count}",
  "web.updates.commit": "commit {head}",

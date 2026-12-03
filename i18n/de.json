@@ -7283,6 +7283,7 @@
  "web.updates.check_short": "Prüfen",
  "web.updates.check_tag_moved": "Release-Tag {version} wurde auf einen anderen Commit verschoben – keine Installation; Hub Developer kümmert sich darum",
  "web.updates.checked": "Geprüft {when}",
+ "web.updates.checked_said": "Geprüft {when}: {result}",
  "web.updates.checking": "Es wird geprüft, ob es eine neue Version gibt…",
  "web.updates.checks_more": "… und {count} weitere",
  "web.updates.commit": "Commit {head}",

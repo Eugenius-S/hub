@@ -7511,6 +7511,7 @@
  "web.updates.check_short": "Перевірити",
  "web.updates.check_tag_moved": "тег випуску {version} перенесено на інший коміт — не встановлюю; Hub Developer розбирається",
  "web.updates.checked": "Перевірено {when}",
+ "web.updates.checked_said": "Перевірено {when}: {result}",
  "web.updates.checking": "Перевіряю, чи є нова версія…",
  "web.updates.checks_more": "… і ще {count}",
  "web.updates.commit": "коміт {head}",

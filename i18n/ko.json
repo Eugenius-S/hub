@@ -7169,6 +7169,7 @@
  "web.updates.check_short": "확인",
  "web.updates.check_tag_moved": "릴리스 태그 {version}이 다른 커밋으로 옮겨졌습니다. 설치하지 않습니다. Hub Developer가 확인 중입니다",
  "web.updates.checked": "{when} 확인",
+ "web.updates.checked_said": "{when} 확인: {result}",
  "web.updates.checking": "새 버전이 있는지 확인하는 중…",
  "web.updates.checks_more": "… 외 {count}개",
  "web.updates.commit": "커밋 {head}",
