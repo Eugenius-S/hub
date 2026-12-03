@@ -6832,6 +6832,7 @@
  "web.srv.err_cloudflare": "Cloudflare Access did not confirm who you are for this hub: no valid sign-in token, it expired, or your e-mail (service token) is not on the hub's list. Open the hub's address again to sign in.",
  "web.srv.err_cross_site": "a request from another site",
  "web.srv.err_feed_post": "Ask for posts as post=pNUMBER, at most {count} at a time",
+ "web.srv.err_files_ext": "ext takes letters and digits, up to 8 each: png,mp4",
  "web.srv.err_localhost": "localhost only",
  "web.srv.err_no_attachment": "No such attachment",
  "web.srv.err_no_direction": "No such direction",

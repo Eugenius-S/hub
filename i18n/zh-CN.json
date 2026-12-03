@@ -6808,6 +6808,7 @@
  "web.srv.err_cloudflare": "Cloudflare Access 未能为此 Hub 确认你的身份：没有有效的登录令牌、令牌已过期，或你的邮箱（服务令牌）不在 Hub 的名单中。请重新打开 Hub 地址登录。",
  "web.srv.err_cross_site": "来自其他网站的请求",
  "web.srv.err_feed_post": "请按 post=p编号 请求帖子，每次最多 {count} 个",
+ "web.srv.err_files_ext": "ext 只接受字母和数字，每个最多 8 位：png,mp4",
  "web.srv.err_localhost": "仅限 localhost",
  "web.srv.err_no_attachment": "没有此附件",
  "web.srv.err_no_direction": "没有此方向",

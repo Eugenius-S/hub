@@ -49,6 +49,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   `--disable-features` of your own in `browsers.<name>.args`. Copies already left there stay until a reboot. Linux and
   Windows are not affected. Takes effect after a restart, for each browser from its next start — thanks: @ManyLattice
   (PR #50)
+- For plugins of the right-hand panel: `GET /api/history/files` gives only the feed rows that carry a file (a sent
+  file, an attachment, a path in the text), with the same pages and checks as `/api/history`. A panel that lists a
+  session's files no longer has to download and parse the whole chat history to find them. The panel also gets
+  `isOpen()`, `redraw()` (it draws the panel only, the feed keeps its scroll and selection) and `area()`, and
+  `opener: false` for a plugin with its own button in the header, so it does not have to hide the core's button or read
+  the page's markup. Nothing changes until a plugin uses them (Plugin API 1.44, EXTENDING.md). No restart needed for the
+  page part: reload it; the new address needs `hub restart` — thanks: @Eugenius-S (PR #40)
 
 ### For sessions
 - A recording on disk into text: `hub voice transcribe <file>`; add `--remove` when the file is not needed after it.

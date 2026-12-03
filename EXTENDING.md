@@ -1279,13 +1279,24 @@ Places (`addSlot`):
 | `session.header.start` | the header of the open session, before the name, after the back-to-the-list button where it is shown (a narrow screen) (1.35): earlier than the title in the markup, so Tab follows the visible order (a badge or a mark before the name, a plugin's own buttons); empty means the header is as before | `{session}` |
 | `session.header` | the header of the open session | `{session}` |
 | `session.composer` | above the open session's input field | `{session}` |
-| `session.aside` | a panel to the right of the open session (1.6) | `{session, close, open}` |
+| `session.aside` | a panel to the right of the open session (1.6) | `{session, close, open, isOpen, redraw, area}` |
 
 **The right-hand panel (1.6)** is `session.aside`: if the place is left empty, there is no panel; on a narrow screen it
 opens with a button in the session header, over the feed. An element's `title` is the caption of this button (a string or
 `title(snap, ctx)`, for example "Notes · 3"), `ctx.close()` closes the panel, and `ctx.open()` (1.14) opens it yourself: the
 plugin showed its content in response to an event (a file on click), even if the owner had closed the panel before. Call
 them from your own event handler, not from `render`: if the panel is already open (closed), the call does nothing.
+
+**A panel with its own button (API 1.44)**, when `hub.capabilities.asidePanel === 1`. `ctx.isOpen()` tells whether the
+panel is open for this session (it is drawn as soon as the slot is not empty), so a plugin does not read the page's
+markup for it. `ctx.redraw()` draws the panel again: a plugin that filled or emptied its slot from its own handler
+(a click, a fetch that came back) calls it instead of closing and opening the panel. Only the panel is drawn, the feed
+keeps its scroll and selection; a call from the slot's `render` is ignored, and the calls of one task are drawn once.
+`ctx.area()` is where the session's
+chat is on the screen, `{left, top, width, height}` or `null`, for a layer of the plugin's own over it (a viewer). An
+element with `opener: false` in `hub.addSlot("session.aside", {…})` gets no "open" button from the core in the session
+header: the plugin puts its own into `session.header` and calls `ctx.open()`/`ctx.close()`; the panel's divider stays.
+An older core ignores `opener` and keeps its button, so a plugin there leaves it alone.
 
 A file in the panel is a "Files" window in an iframe: `<Files address>/open?path=<path>&embed=1` (the Files port is
 `files_port` in the snapshot): only the file, without the folder list; navigating to a folder (the path above the file, the
@@ -1817,6 +1828,13 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
 - `GET /api/history?session=<name>&before=<seq>&n=<up to 500>` is the feed's past older than the event `before` (the core's
   live feed, then the journal archives): `{items, more, building}`; with `after=<seq>` instead of `before`, up to `n` rows
   newer than `after` (a window around something found by search): `{items, building}`.
+- `GET /api/history/files?session=<name>&before=<seq>&n=<up to 500>[&ext=<a,b,…>]` (API 1.44) is the same past, only the
+  rows that carry a file: a sent file (`kind: "file"`), a message with `attachments`, or a path to a file in the text of
+  an `in`, `out` or `reply` row; `ext` (up to 64 extensions, letters and digits without the dot) narrows the paths in
+  the text to those extensions, the other two kinds are always in, and an `ext` with no valid entry (`.png`) answers
+  400. The same pages, cursor, `after` and checks as `/api/history`; `n` counts the rows that matched, and the
+  answer has `files: true`. An older core answers 404: a plugin falls back to `/api/history` by that answer, not by the
+  version.
 - `GET /api/history/search?session=<name>&q=<text>&before=<seq>[&cursor=<archive>][&tab=<id>]` is a text search in the feed's
   past older than `before` (the page passes the number of the earliest loaded one), without a model: case-insensitive, the Cyrillic
   yo = ye, in the row fields from the snapshot's `search_fields` (row kind to fields; the page searches what it has loaded by

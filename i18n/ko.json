@@ -6808,6 +6808,7 @@
  "web.srv.err_cloudflare": "Cloudflare Access가 이 허브에 대한 신원을 확인하지 못했습니다: 유효한 로그인 토큰이 없거나 만료되었거나, 이메일(서비스 토큰)이 허브 목록에 없습니다. 허브 주소를 다시 열어 로그인하세요.",
  "web.srv.err_cross_site": "다른 사이트에서 온 요청",
  "web.srv.err_feed_post": "게시물은 post=p번호 형식으로, 한 번에 최대 {count}개까지 요청하세요",
+ "web.srv.err_files_ext": "ext는 영문자와 숫자만, 각각 8자까지예요: png,mp4",
  "web.srv.err_localhost": "localhost에서만 가능",
  "web.srv.err_no_attachment": "해당 첨부 파일이 없어요",
  "web.srv.err_no_direction": "해당 트랙이 없습니다",

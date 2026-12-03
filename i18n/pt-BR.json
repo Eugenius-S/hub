@@ -6933,6 +6933,7 @@
  "web.srv.err_cloudflare": "O Cloudflare Access não confirmou sua identidade para este hub: não há token de login válido, ele expirou ou seu e-mail (service token) não está na lista do hub. Abra o endereço do hub de novo para fazer login.",
  "web.srv.err_cross_site": "uma requisição de outro site",
  "web.srv.err_feed_post": "Peça posts como post=pNÚMERO, no máximo {count} por vez",
+ "web.srv.err_files_ext": "ext aceita letras e dígitos, até 8 cada: png,mp4",
  "web.srv.err_localhost": "somente localhost",
  "web.srv.err_no_attachment": "Anexo inexistente",
  "web.srv.err_no_direction": "Frente inexistente",

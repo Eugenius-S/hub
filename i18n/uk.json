@@ -7129,6 +7129,7 @@
  "web.srv.err_cloudflare": "Cloudflare Access не підтвердив, хто ви, для цього хаба: немає дійсного токена входу, він сплив або вашої e-mail (service token) немає в списку хаба. Відкрийте адресу хаба знову, щоб увійти.",
  "web.srv.err_cross_site": "запит із чужого сайту",
  "web.srv.err_feed_post": "Пости запитуються як post=pНОМЕР, не більше {count} за раз",
+ "web.srv.err_files_ext": "ext приймає літери й цифри, до 8 знаків кожне: png,mp4",
  "web.srv.err_localhost": "лише localhost",
  "web.srv.err_no_attachment": "Такого вкладення немає",
  "web.srv.err_no_direction": "Такого напряму немає",

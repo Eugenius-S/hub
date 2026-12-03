@@ -1127,21 +1127,53 @@ function grip(which) {
 const grips = { left: grip("left"), right: grip("right") };
 applyWidths();
 
+// whether the panel is open for this session (it shows when a plugin fills it): the core's own choice, not the markup
+const sideOpen = (name) => (narrow.matches ? sideSheet === name : sideWide);
+// ctx.redraw(): the panel of the open session only, not the page (render() is for the owner's own actions: it drops a
+// selection in the feed and its scroll holds). A call while the slot renders is ignored (render → redraw → render looped
+// as a chain of microtasks), calls in one task are drawn once
+let sideDrawing = false, sideQueued = false;
+function redrawSide(name) {
+  if (sideDrawing || sideQueued) return;
+  sideQueued = true;
+  queueMicrotask(() => {
+    sideQueued = false;
+    if (S.cur?.name !== name) return;   // another session is open now: its panel is drawn by its own render
+    const button = (x) => (x.title && !x.open ? x.title : "");
+    const was = button(sideNow);
+    // the header's "open" button comes, goes or changes its caption (a title function): the header is the page's
+    if (was !== button(renderSide(S.cur))) render();
+  });
+}
 function renderSide(s) {
-  const nodes = s ? slotNodes("session.aside", { session: s, close: () => setSide(s.name, false),
-    open: () => setSide(s.name, true) }) : [];
+  // 1.44: isOpen() — the panel is open (drawn as soon as the slot is not empty); redraw() — draw it again now, after the
+  // plugin filled or emptied its slot from its own handler; area() — where the session's chat is on screen, for a
+  // plugin's own layer over it (a viewer) without reading the page's markup
+  // a slot's render that calls ctx.open()/close() draws the page again inside this one: the inner draw must not clear
+  // the mark for the rest of the outer render
+  const drawing = sideDrawing;
+  sideDrawing = true;
+  let nodes;
+  try {
+    nodes = s ? slotNodes("session.aside", { session: s, close: () => setSide(s.name, false),
+      open: () => setSide(s.name, true), isOpen: () => sideOpen(s.name), redraw: () => redrawSide(s.name),
+      area: () => { const r = $("main")?.getBoundingClientRect(); return r ? { left: r.left, top: r.top, width: r.width, height: r.height } : null; },
+    }) : [];
+  } finally { sideDrawing = drawing; }
   // the same nodes are not rearranged: an input field in the panel keeps its focus and text
   if (nodes.length !== side.children.length || nodes.some((n, i) => side.children[i] !== n)) side.replaceChildren(...nodes);
   for (const n of nodes) n.hidden = !n.childNodes.length;
   const live = nodes.filter((n) => !n.hidden);
-  const open = !!live.length && (narrow.matches ? sideSheet === s.name : sideWide);
+  const open = !!live.length && sideOpen(s.name);
   side.hidden = !open;
   $("app").classList.toggle("with-side", open);
   if (side.parentNode !== $("app")) $("app").append(side);
-  sideNow = { title: live.length ? live[0].dataset.title || t("web.main.panel") : "", open, name: s?.name };
+  // a panel whose plugin has its own button in the header (opener: false, 1.44) gets no "open" button from the core
+  const titled = live.filter((n) => n.dataset.opener !== "0");
+  sideNow = { title: titled.length ? titled[0].dataset.title || t("web.main.panel") : "", open, name: s?.name, any: !!live.length };
   for (const g of Object.values(grips)) if (g.parentNode !== $("app")) $("app").append(g);
   grips.left.hidden = narrow.matches;
-  grips.right.hidden = narrow.matches || !sideNow.title;   // a session without a panel has nothing to pull out
+  grips.right.hidden = narrow.matches || !sideNow.any;   // a session without a panel has nothing to pull out
   return sideNow;
 }
 

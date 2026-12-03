@@ -6971,6 +6971,7 @@
  "web.srv.err_cloudflare": "Cloudflare Access no confirmó tu identidad para este hub: no hay un token de inicio de sesión válido, ha caducado o tu correo (token de servicio) no está en la lista del hub. Vuelve a abrir la dirección del hub para iniciar sesión.",
  "web.srv.err_cross_site": "una solicitud de otro sitio",
  "web.srv.err_feed_post": "Pide las publicaciones como post=pNÚMERO, como máximo {count} a la vez",
+ "web.srv.err_files_ext": "ext admite letras y dígitos, hasta 8 cada uno: png,mp4",
  "web.srv.err_localhost": "solo localhost",
  "web.srv.err_no_attachment": "No existe ese adjunto",
  "web.srv.err_no_direction": "No existe esa línea",

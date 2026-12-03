@@ -7343,6 +7343,7 @@
  "web.srv.err_cloudflare": "لم يؤكد Cloudflare Access هويتك لهذا المركز: لا يوجد رمز تسجيل دخول صالح، أو انتهت صلاحيته، أو بريدك (رمز الخدمة) ليس في قائمة المركز. افتح عنوان المركز مجددًا لتسجيل الدخول.",
  "web.srv.err_cross_site": "طلب من موقع آخر",
  "web.srv.err_feed_post": "اطلب المنشورات بصيغة post=pNUMBER، بحد أقصى {count} في المرة",
+ "web.srv.err_files_ext": "ext يقبل حروفًا وأرقامًا، حتى 8 لكل امتداد: png,mp4",
  "web.srv.err_localhost": "على localhost فقط",
  "web.srv.err_no_attachment": "لا يوجد مرفق بهذا الاسم",
  "web.srv.err_no_direction": "لا يوجد هذا المحور",

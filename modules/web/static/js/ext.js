@@ -241,7 +241,7 @@ function problem(name, text, err) {
 const api = (name, base = `/ext/${name}/`, builtIn = false) => ({
   api: S.snap?.plugin_api || "1.1",
   // what the page can do (1.28): name → version; no name means no capability (on an old core the field itself is absent)
-  capabilities: Object.freeze({ clock: 1, composerTransport: 1, composerLeading: 1, views: 1, viewToolbar: 1, openSettings: 1, receipt: 1, banner: 1, subgroups: 1, dictate: 1, sidebar: 1, inputRecord: 1, messageAt: 1, viewBadge: 1, themeOptions: 1, viewSearch: 1, cardAt: 1 }),
+  capabilities: Object.freeze({ clock: 1, composerTransport: 1, composerLeading: 1, views: 1, viewToolbar: 1, openSettings: 1, receipt: 1, banner: 1, subgroups: 1, dictate: 1, sidebar: 1, inputRecord: 1, messageAt: 1, viewBadge: 1, themeOptions: 1, viewSearch: 1, cardAt: 1, asidePanel: 1 }),
   addView(v) {
     if (!ID.test(v.id || "")) return problem(name, t("web.ext.bad_view_id"));
     const previous = views.get(v.id);
@@ -566,6 +566,7 @@ export function slotNodes(slot, ctx = {}) {
       it.render(root, S.snap, ctx);
       if (it.title) root.dataset.title = typeof it.title === "function" ? it.title(S.snap, ctx) || "" : it.title;
     });
+    if (it.opener === false) root.dataset.opener = "0"; else delete root.dataset.opener;   // session.aside, 1.44
     return root;
   });
 }

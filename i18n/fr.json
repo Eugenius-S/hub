@@ -6953,6 +6953,7 @@
  "web.srv.err_cloudflare": "Cloudflare Access n'a pas confirmé votre identité pour ce hub : jeton de connexion absent ou expiré, ou votre e-mail (jeton de service) n'est pas sur la liste du hub. Rouvrez l'adresse du hub pour vous connecter.",
  "web.srv.err_cross_site": "une requête venant d'un autre site",
  "web.srv.err_feed_post": "Demandez les posts sous la forme post=pNUMÉRO, {count} au plus à la fois",
+ "web.srv.err_files_ext": "ext attend des lettres et des chiffres, 8 au plus chacun : png,mp4",
  "web.srv.err_localhost": "localhost uniquement",
  "web.srv.err_no_attachment": "Pièce jointe introuvable",
  "web.srv.err_no_direction": "Axe introuvable",

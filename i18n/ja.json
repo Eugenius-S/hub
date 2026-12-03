@@ -6808,6 +6808,7 @@
  "web.srv.err_cloudflare": "Cloudflare Access がこのハブであなたを確認できませんでした: 有効なサインイントークンがないか期限切れ、またはメールアドレス (サービストークン) がハブのリストにありません。ハブのアドレスを開き直してサインインしてください。",
  "web.srv.err_cross_site": "他のサイトからのリクエスト",
  "web.srv.err_feed_post": "投稿は post=pNUMBER の形式で、一度に {count} 件まで指定してください",
+ "web.srv.err_files_ext": "ext は英数字のみ、各 8 文字まで: png,mp4",
  "web.srv.err_localhost": "localhost のみ",
  "web.srv.err_no_attachment": "該当する添付ファイルはありません",
  "web.srv.err_no_direction": "該当するワークストリームがありません",

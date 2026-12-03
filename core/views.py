@@ -982,6 +982,37 @@ def shown_line(it):
     return not quiet_line(it)
 
 
+# An absolute path with an extension in a row's text (C:\…, D:/…, /…, ~/…; a path in `backticks` may hold spaces). A
+# superset of what a page would show as a file: the page checks the path itself (/api/paths).
+_ANY_EXT = r"[A-Za-z0-9]{1,8}"
+_PATH_IN_TEXT = r"(?:(?<![\w:/\\.~-])(?:[A-Za-z]:[\\/]|~?/)[^\s`'\"<>|*?]*?|`(?:[A-Za-z]:[\\/]|~?/)[^`\n'\"<>|*?]*?)\.(?:{ext})(?!\w)"
+
+
+def file_exts(exts):
+    """The valid extensions of a list (letters and digits, up to 8), lowercased; the server refuses a list with none."""
+    return [e.lower() for e in exts or [] if re.fullmatch(r"[A-Za-z0-9]{1,8}", e or "")]
+
+
+def file_pattern(exts=None):
+    """The search for a path in the text; exts — only these extensions (a list of letters and digits), None — any."""
+    clean = file_exts(exts)
+    alt = "|".join(sorted(set(clean), key=len, reverse=True)) if clean else _ANY_EXT
+    return re.compile(_PATH_IN_TEXT.format(ext=alt), re.I)
+
+
+def file_line(it, pattern):
+    """A shown timeline row with a file in it (/api/history/files): a file sent to the owner, a message with attachments,
+    or a message whose text names an absolute path matching pattern (file_pattern)."""
+    if not shown_line(it):
+        return False
+    kind = it.get("kind")
+    if kind == "file":
+        return True
+    if kind not in ("in", "out", "reply"):   # reply: an executor's answer, its paths are links on the page as in out
+        return False
+    return bool(it.get("attachments")) or bool(pattern.search(str(it.get("text") or "")))
+
+
 # Timeline search of a session (the page: what is loaded — on its own, the past — /api/history/search): which row fields are searched
 # for text, by row kind. A field is what the timeline shows in "Details"; dicts and lists — their strings at any depth
 # (a step argument, answers to a question). "a|b" — the first non-empty one: a short string (label) is shown instead of the raw text.

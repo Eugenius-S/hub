@@ -6915,6 +6915,7 @@
  "web.srv.err_cloudflare": "Cloudflare Access bu hub için kim olduğunuzu doğrulamadı: geçerli giriş tokenı yok, süresi doldu ya da e-postanız (servis tokenı) hub listesinde yok. Giriş yapmak için hub adresini yeniden açın.",
  "web.srv.err_cross_site": "başka bir siteden gelen istek",
  "web.srv.err_feed_post": "Gönderileri post=pNUMARA biçiminde, bir seferde en fazla {count} tane isteyin",
+ "web.srv.err_files_ext": "ext harf ve rakam alır, her biri en fazla 8: png,mp4",
  "web.srv.err_localhost": "yalnızca localhost",
  "web.srv.err_no_attachment": "Böyle bir ek yok",
  "web.srv.err_no_direction": "Böyle bir iş kolu yok",
