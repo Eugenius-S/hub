@@ -25826,6 +25826,25 @@ class CleanTheme(PageInChrome):
                         {"sleep": 800}, {"eval": "[...document.querySelectorAll('#list .srow')].map((r) => r.querySelector(':scope > .txt')?.dataset.cleanPrev || '')"})
         self.assertIn("3 helpers · gpt-6.2-astra", got[-1]["eval"])   # without the ticking time: the right column has Clean's own
 
+    def test_a_detailed_row_with_helpers_and_no_preview_keeps_name_and_time_on_the_first_line(self):
+        # "N ›" of a row with helpers stands at the bottom right, so the row is two-line even with an empty second line; the lone name
+        # floated to the middle, below the time (which stands on the first line). It stays on the first line, where a row with a preview has it
+        got = self.page({"local": {"hub.opt.core:clean": '{"detail":true}'}}, self.go(),
+                        {"until": "document.documentElement.classList.contains('th-clean-detail') && !!document.querySelector('#list li.has-forks > .srow')"},
+                        {"sleep": 400},
+                        {"eval": "JSON.stringify([...document.querySelectorAll('#list li.has-forks > .srow')].map((r) => { const t = r.querySelector(':scope > .txt'),"
+                                 " b = r.getBoundingClientRect(), n = r.querySelector('.nm').getBoundingClientRect(), s = r.querySelector(':scope > .dot, :scope > .glyph, :scope > .tag');"
+                                 " return [r.querySelector('.nm').textContent.trim(), t.dataset.cleanPrev || '', r.dataset.cleanTwo || '', n.top - b.top, getComputedStyle(r, '::before').top,"
+                                 " t.getBoundingClientRect().height, b.height]; }))"})
+        rows = {r[0]: r for r in json.loads(got[-1]["eval"])}
+        bare = [r for r in rows.values() if not r[1]]
+        self.assertTrue(bare, rows)   # a row with helpers and no preview is on the stand
+        for name, prev, two, name_top, ago_top, txt_h, row_h in bare:
+            with self.subTest(row=name):
+                self.assertEqual(two, "1")
+                self.assertEqual(round(name_top), 8, rows)   # the row's padding: the first line
+                self.assertEqual(round(txt_h), round(row_h) - 16, rows)   # the text box fills the row: the avatar is centered on it
+
     def test_sorting_by_the_last_message_is_off_by_default_and_rows_drag(self):
         # owner decision (10.11): the theme's sorting comes unchecked — the hub's own order stays and rows drag; checked, a
         # drag of a row is not taken (the sorting owns the order)

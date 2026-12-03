@@ -521,7 +521,10 @@ html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two]::before 
 /* single line (no project): the status next to the name, centered, the time to its left, not on top of it */
 html.th-clean.th-clean-detail #list .srow[data-clean-d]:not([data-clean-two]):has(> :is(.dot, .tag, .glyph:not([data-s="idle"], [data-s="dialog"])))::before { inset-inline-end: 36px; }
 html.th-clean.th-clean-detail:not(.th-clean-av) #list .sgroup.bare .srow[data-clean-d][data-clean-two]:has(.nm > .avatar)::before { top: 12px; }   /* the first line with a 24 image is 4 higher */
-html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two] > .txt { align-self: center; }
+/* the name stays on the first line with or without a preview, on the time's line: the row's grid track fills the row (by default it is
+   centered, and a lone name floated to the middle, below the time), the text box fills the track (the avatar is centered on it) */
+html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two] { align-content: stretch; }
+html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two] > .txt { align-self: stretch; }
 html.th-clean.th-clean-detail #list .srow[data-clean-d] .nm { font-weight: 400; }   /* in the detailed view the name is always Regular: "active" reads from the status and time on the right, not from the weight */
 html.th-clean.th-clean-detail.th-clean-av #list .srow[data-clean-k="hub"] .nm { font-weight: 500; }   /* "Hub" is the main one: the name slightly heavier, no second color */
 /* second line — the start of the last message: regular font (it is text, not a path), quieter than the title, one line with an ellipsis */
