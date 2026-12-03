@@ -93,6 +93,10 @@
       "star": {
         "id": "85784",
         "commonName": "star--v2"
+      },
+      "away": {
+        "id": "96205",
+        "commonName": "do-not-disturb-2"
       }
     }
   },
