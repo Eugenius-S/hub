@@ -63,6 +63,7 @@ function build() {
   const o = away(), list = people();
   const form = el("form");
   form.method = "dialog";
+  form.noValidate = true;   // the hours are checked by submit below, in the page's language
   const title = el("h2", null, t("web.away.title"));
   title.id = "away-title";
   form.append(title);
@@ -95,9 +96,8 @@ function build() {
   }
   otherLab.append(otherRadio, el("span", null, t("web.away.t_other")), other);
   term.append(otherLab, el("p", "hint", t("web.away.max")));
-  let termTouched = false;
-  term.addEventListener("change", () => { termTouched = true; });
-  other.addEventListener("input", () => { otherRadio.checked = true; termTouched = true; });
+  const shown = other.value;   // the term is untouched while "Other" still holds what the panel put there
+  other.addEventListener("input", () => { otherRadio.checked = true; });
   form.append(term);
 
   // deputies
@@ -173,7 +173,9 @@ function build() {
     err.textContent = "";
     const pick = radios.find((r) => r.checked);
     let hours = null;
-    if (o?.until && !termTouched) hours = Math.min(MAX_HOURS, Math.max(1 / 60, (o.until - Date.now() / 1000) / 3600));
+    // the away ended while the panel was open (its term, /back elsewhere): no leftover hours — the panel as it is now
+    if (o && (!away() || (o.until && o.until <= Date.now() / 1000))) { build(); return; }
+    if (o?.until && otherRadio.checked && other.value === shown) hours = Math.min(MAX_HOURS, Math.max(1 / 60, (o.until - Date.now() / 1000) / 3600));
     else if (pick) hours = pick.value ? Number(pick.value) : null;
     else if (otherRadio.checked) {
       hours = Number(String(other.value).replace(",", "."));
