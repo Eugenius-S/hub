@@ -30,22 +30,24 @@ async function call(path, body, ok) {
 // fill — what Tab/Enter types after the name (default: use; "" for a placeholder: the row only leaves the cursor where
 // the value goes, or, with nothing else to type, runs the command as typed); more — the command cannot run yet; when —
 // what the words typed before this one must look like (default: none at all), so "deputies" may follow the hours but
-// not itself. `modes` may be a function: a row can depend on the snapshot (the deputies' names).
+// not itself; after — instead of `when`: a pattern the text after the command starts with (it may end the text), the
+// rest is what the row's fill is matched against (a name with spaces, hours typed without the space after them).
+// `modes` may be a function: a row can depend on the snapshot (the deputies' names).
 const mode = (use, hint, rest = {}) => ({ use, hint, fill: use, ...rest });
 const HOURS = "\\d+(?:[.,]\\d+)?";
 const AWAY_HEAD = new RegExp(`^(?:${HOURS})?$`);   // nothing, or the hours: "deputies" may follow
-const AWAY_DEPUTIES = new RegExp(`^(?:${HOURS}\\s+)?deputies$`);   // after "deputies": whom
+const AWAY_DEPUTIES = new RegExp(`^(?:${HOURS}\\s+)?deputies\\s+`, "i");   // after "deputies": whom
 const awayModes = () => {
   const people = S.snap?.owner?.deputy_list || [];
   return [
     mode("", t("web.cmd.away_m_open")),
-    mode("", (head) => t("web.cmd.away_m_for", { hours: head.trim() }), { when: new RegExp(`^${HOURS}$`) }),
+    mode("", (head) => t("web.cmd.away_m_for", { hours: head.trim() }), { after: new RegExp(`^${HOURS}\\s*$`) }),
     mode(t("web.cmd.away_m_hours_use"), t("web.cmd.away_m_hours"), { fill: "", more: true }),
     // "deputies" waits for a name once the core knows some (the snapshot's owner.deputy_list); after it the row of them all
     // and one row per deputy, with the area
     mode("deputies", t("web.cmd.away_m_deputies"), { when: AWAY_HEAD, more: people.length > 0 }),
-    ...(people.length ? [mode("", t("web.cmd.away_m_all"), { when: AWAY_DEPUTIES })] : []),
-    ...people.map((d) => mode("", d.zone, { fill: d.name, when: AWAY_DEPUTIES })),
+    ...(people.length ? [mode("", t("web.cmd.away_m_all"), { after: AWAY_DEPUTIES })] : []),
+    ...people.map((d) => mode("", d.zone, { fill: d.name, after: AWAY_DEPUTIES })),
   ];
 };
 
@@ -76,7 +78,16 @@ const CORE = [
   { name: "away", args: t("web.cmd.away_args"), hint: t("web.cmd.away_hint"), modes: awayModes, run: (a) => {
     // /away [hours] [deputies [<person> …]]: the deputies' areas go to them (core/deputies.py)
     const words = a.split(/\s+/).filter(Boolean), at = words.findIndex((w) => w.toLowerCase() === "deputies");
-    const flag = at < 0 ? null : (words.slice(at + 1).length ? words.slice(at + 1) : true);
+    // a deputy's name may have spaces: the longest known names are taken whole, the other words one by one
+    const known = (S.snap?.owner?.deputy_list || []).map((d) => d.name).sort((x, y) => y.length - x.length);
+    const names = [];
+    for (let rest = at < 0 ? [] : words.slice(at + 1); rest.length;) {
+      const hit = known.find((n) => n.toLowerCase().split(/\s+/).every((w, i) => (rest[i] || "").toLowerCase() === w));
+      const take = hit ? hit.split(/\s+/).length : 1;
+      names.push(hit || rest[0]);
+      rest = rest.slice(take);
+    }
+    const flag = at < 0 ? null : (names.length ? names : true);
     const h = at < 0 ? words : words.slice(0, at);
     const hours = h.length ? Number(h[0].replace(",", ".")) : null;
     if (h.length > 1 || (h.length && !(hours > 0))) throw new Error(t("web.cmd.away_bad"));
@@ -144,10 +155,21 @@ export function suggest(text) {
   const cmd = a && CORE.find((c) => c.name === a[1].toLowerCase());
   if (!cmd?.modes) return [];
   const rest = a[2], cut = rest.lastIndexOf(" ") + 1, head = rest.slice(0, cut), tail = rest.slice(cut).toLowerCase();
-  return cmd.modes().filter((md) => (md.when || /^$/).test(head.trim()) && (!tail || md.fill.toLowerCase().startsWith(tail)))
-    .map((md) => ({ name: cmd.name, by: cmd.by, hint: typeof md.hint === "function" ? md.hint(head) : md.hint,
-      use: (md.fill ? head + md.fill : md.more ? head + md.use : head).trim(),
-      to: `/${cmd.name} ${head}${md.fill}`.trimEnd() + (md.more ? " " : ""), go: !md.more }));
+  const rows = [];
+  for (const md of cmd.modes()) {
+    let h = head, t = tail;
+    if (md.after) {
+      const m = md.after.exec(rest);
+      if (!m) continue;
+      h = m[0];
+      t = rest.slice(h.length).toLowerCase();
+    } else if (!(md.when || /^$/).test(head.trim())) continue;
+    if (t && !md.fill.toLowerCase().startsWith(t)) continue;
+    rows.push({ name: cmd.name, by: cmd.by, hint: typeof md.hint === "function" ? md.hint(h) : md.hint,
+      use: (md.fill ? h + md.fill : md.more ? h + md.use : h).trim(),
+      to: `/${cmd.name} ${h}${md.fill}`.trimEnd() + (md.more ? " " : ""), go: !md.more });
+  }
+  return rows;
 }
 
 // execute: returns a result string for the hint under the field; an error is an exception with text for the owner

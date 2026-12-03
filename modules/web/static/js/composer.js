@@ -560,7 +560,9 @@ export function buildComposer(props) {
       // the full name is not typed yet ("/", "/co") — Enter only completes the selection: the command runs on a second
       // Enter, so a single accidental Enter does not compact the conversation or restart the session
       // (the same for a mode of a command: its row types what the row says, a second Enter runs it)
-      if (e.key === "Enter" && !e.shiftKey && ta.value.trim() !== found[pick].to.trim()) { e.preventDefault(); return choose(found[pick], false); }
+      // a row that still waits for a value (<hours>, [what to keep]) never runs the command: Enter types it and waits
+      const row = found[pick];
+      if (e.key === "Enter" && !e.shiftKey && (ta.value.trim() !== row.to.trim() || (row.use !== undefined && !row.go))) { e.preventDefault(); return choose(found[pick], false); }
     }
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); }
   });

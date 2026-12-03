@@ -39,7 +39,7 @@ export function awayNav() {
     txt.append(nm, lb);
     b.append(g, txt);
     b.addEventListener("click", open);
-    nav = { b, lb, g, kit: "" };
+    nav = { b, lb };
   }
   const text = line();
   if (nav.lb.textContent !== text) nav.lb.textContent = text;

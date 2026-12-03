@@ -4543,7 +4543,7 @@ class PageInChrome(test_web.WebTest):
         rows = got[3]["eval"]
         self.assertEqual([r[0] for r in rows], ["/away", "/away <hours>", "/away deputies"])
         self.assertEqual(rows[0][1], "until I'm back")
-        self.assertIn("the deputies take the questions of their areas", rows[2][1])
+        self.assertIn("their areas go to the deputies", rows[2][1])
         self.assertEqual(got[7]["eval"], "/away deputies ")           # arrows and Tab: the third row, typed in the field
         again = got[8]["eval"]
         self.assertEqual([r[0] for r in again], ["/away deputies", "/away deputies Anna Lee"])   # and the deputies named after it
@@ -4554,7 +4554,7 @@ class PageInChrome(test_web.WebTest):
         got = self.page({"eval": self.fn(self.KEY, "#msg", False)}, {"until": f"{field} === ''", "ms": 6000},
                         {"until": "!document.getElementById('away').hidden", "ms": 6000})
         away = [e for e in self.journal_events() if e["type"] == "owner.away"]
-        self.assertEqual([e["data"].get("deputies") for e in away], [["Anna", "Lee"]])   # the words the command takes: each names her
+        self.assertEqual([e["data"].get("deputies") for e in away], [["Anna Lee"]])   # a name with a space goes whole
         got = self.page({"eval": self.fn(self.TYPE, "#msg", "/away 3 ")}, {"eval": names},
                         {"eval": self.fn(self.TYPE, "#msg", "/spec ")}, {"eval": names},
                         {"eval": self.fn(key, "ArrowDown")}, {"eval": self.fn(key, "Tab")}, {"eval": field},
@@ -4566,6 +4566,16 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[6]["eval"], "/spec off")
         self.assertEqual([r[0] for r in got[8]["eval"]], ["/compact", "/compact [what to keep]"])
         self.assertEqual(got[10]["eval"], [])                                                    # a command without arguments: as before
+        # a row that waits for a value never runs the command on Enter (it only types itself); hours typed with no space after them
+        # still show their row
+        got = self.page({"eval": self.fn(self.TYPE, "#msg", "/away ")}, {"eval": self.fn(key, "ArrowDown")},
+                        {"eval": self.fn(self.KEY, "#msg", False)}, {"sleep": 400}, {"eval": field},
+                        {"eval": self.fn(self.TYPE, "#msg", "/away 3")}, {"eval": names},
+                        {"eval": self.fn(self.TYPE, "#msg", "/away deputies Anna L")}, {"eval": names})
+        self.assertEqual(got[4]["eval"], "/away ")
+        self.assertEqual(len([e for e in self.journal_events() if e["type"] == "owner.away"]), 1)   # only the first one ran
+        self.assertEqual([r[0] for r in got[6]["eval"]], ["/away 3"])
+        self.assertEqual([r[0] for r in got[8]["eval"]], ["/away deputies Anna Lee"])             # a name with a space is matched whole
 
     def test_the_away_item_of_the_burger_menu_goes_away_and_comes_back(self):
         # the ☰ menu has an «Away…» item: where going away for a vacation, and handing it to the deputies, can be found.
