@@ -74,6 +74,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   10 s. The clock also leaves two facts in the journal: `clock.hubd_waiting` when it begins to wait for hubd (with how old
   the pulse was) and `clock.hubd_resumed` when it stops (when the wait began and how long it lasted), one per change, so
   a silent schedule can be told from a hubd that did not come. Takes effect after a restart — thanks: @GreatMedivack
+- A hub with a large state writes much less to disk. The core rewrote its whole state file (`state.json`, tens of MB
+  on a hub that has lived for months) every 50 events — around 1 MB a second, tens of GB a day, while the journal itself
+  grew by about 0.1 MB a minute. Now a state file over 1 MB is written after 50 events and no sooner than its size /
+  100 KB seconds after the previous one (at most 5 minutes); a smaller one every 50 events, as before. Nothing is lost:
+  the journal still has every event, after a crash the core folds them at start, and commands, the page, `hub show`, the
+  watchdog and the browsers' restart on a Chrome update read the events after the state file too.
+  Takes effect after a restart — thanks: @GreatMedivack
 
 ### For sessions
 - A recording on disk into text: `hub voice transcribe <file>`; add `--remove` when the file is not needed after it.
