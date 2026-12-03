@@ -6,12 +6,6 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-02
-- For plugins of the right-hand panel: `GET /api/history/files` gives only the feed rows that carry a file (a sent
-  file, an attachment, a path in the text), with the same pages and checks as `/api/history`. A panel that lists a
-  session's files no longer has to download and parse the whole chat history to find them. The panel also gets
-  `isOpen()`, `redraw()` and `area()`, and `opener: false` for a plugin with its own button in the header, so it does
-  not have to hide the core's button or read the page's markup. Nothing changes until a plugin uses them
-  (Plugin API 1.44, EXTENDING.md). No restart needed for the page part: reload it; the new address needs `hub restart`
 - An executor's working copy is now locked in git (`git worktree lock`, reason "hub session <name>"): a plain
   `git worktree remove`, `git worktree prune` or a project's own tidying of merged worktrees no longer takes a handed-in
   executor's copy from under its sleeping session; the hub's own cleanup of a deleted session takes its lock off first,
@@ -109,6 +103,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   answer }`), so a plugin can open the card its own way: it stops the press with `preventDefault()` in the capture phase;
   a press it does not stop goes to the card as before. To check: `hub.capabilities.cardAt === 1`. Needs `hub restart` —
   thanks: @tolaysha (PR #46)
+- For plugins of the right-hand panel: `GET /api/history/files` gives only the feed rows that carry a file (a sent
+  file, an attachment, a path in the text), with the same pages and checks as `/api/history`. A panel that lists a
+  session's files no longer has to download and parse the whole chat history to find them. The panel also gets
+  `isOpen()`, `redraw()` (it draws the panel only, the feed keeps its scroll and selection) and `area()`, and
+  `opener: false` for a plugin with its own button in the header, so it does not have to hide the core's button or read
+  the page's markup. Nothing changes until a plugin uses them (Plugin API 1.43, EXTENDING.md). No restart needed for the
+  page part: reload it; the new address needs `hub restart` — thanks: @Eugenius-S (PR #40)
 
 ### For sessions
 - A task you set another session is yours to close: on a final result run `hub task done dN`, on an interim one leave

@@ -1140,6 +1140,26 @@ class FilesPage(_Archives, unittest.TestCase):
         _, wide = get("/api/history/files?session=a&before=1000000000000&n=50")
         self.assertEqual(len(wide["items"]), 4 + 12)        # without ext any absolute path with an extension counts (/w/code.py)
 
+    def test_an_executors_reply_with_a_path_counts(self):
+        # a `reply` row (an executor's answer in the conversation where the owner asked) has its paths linked on the
+        # page as an `out` row does
+        pattern = views.file_pattern()
+        self.assertTrue(views.file_line({"kind": "reply", "seq": 5, "text": "done: `/w/out/report.md`"}, pattern))
+        self.assertTrue(views.file_line({"kind": "out", "seq": 6, "text": "done: /w/out/report.md"}, pattern))
+        self.assertFalse(views.file_line({"kind": "reply", "seq": 7, "text": "done, nothing to open"}, pattern))
+
+    def test_ext_with_no_valid_entry_is_refused(self):
+        # `.png` with a dot, or a name longer than 8: not narrowed to nothing and not widened to every extension
+        self.chat()
+        get = self.serve()
+        for bad in (".png", ".png,.mp4", "averyverylongext"):
+            with self.subTest(ext=bad):
+                code, got = get(f"/api/history/files?session=a&before=1000000000000&n=50&ext={bad}")
+                self.assertEqual(code, 400)
+                self.assertIn("error", got)
+        code, got = get("/api/history/files?session=a&before=1000000000000&n=50&ext=.png,md")   # one valid entry is enough
+        self.assertEqual(code, 200)
+
     def test_same_checks_as_history(self):
         get = self.serve()
         code, got = get("/api/history/files?session=nobody&before=x&n=y")

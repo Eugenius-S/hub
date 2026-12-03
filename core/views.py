@@ -988,9 +988,14 @@ _ANY_EXT = r"[A-Za-z0-9]{1,8}"
 _PATH_IN_TEXT = r"(?:(?<![\w:/\\.~-])(?:[A-Za-z]:[\\/]|~?/)[^\s`'\"<>|*?]*?|`(?:[A-Za-z]:[\\/]|~?/)[^`\n'\"<>|*?]*?)\.(?:{ext})(?!\w)"
 
 
+def file_exts(exts):
+    """The valid extensions of a list (letters and digits, up to 8), lowercased; the server refuses a list with none."""
+    return [e.lower() for e in exts or [] if re.fullmatch(r"[A-Za-z0-9]{1,8}", e or "")]
+
+
 def file_pattern(exts=None):
     """The search for a path in the text; exts — only these extensions (a list of letters and digits), None — any."""
-    clean = [e.lower() for e in exts or [] if re.fullmatch(r"[A-Za-z0-9]{1,8}", e or "")]
+    clean = file_exts(exts)
     alt = "|".join(sorted(set(clean), key=len, reverse=True)) if clean else _ANY_EXT
     return re.compile(_PATH_IN_TEXT.format(ext=alt), re.I)
 
@@ -1003,7 +1008,7 @@ def file_line(it, pattern):
     kind = it.get("kind")
     if kind == "file":
         return True
-    if kind not in ("in", "out"):
+    if kind not in ("in", "out", "reply"):   # reply: an executor's answer, its paths are links on the page as in out
         return False
     return bool(it.get("attachments")) or bool(pattern.search(str(it.get("text") or "")))
 

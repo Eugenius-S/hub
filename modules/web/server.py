@@ -3379,7 +3379,10 @@ class Web:
                     n = min(query_number(q, "n", 100), 500)
                     keep = views.shown_line
                     if files:
-                        pattern = views.file_pattern([e for e in (q.get("ext") or [""])[0].split(",") if e][:64])
+                        exts = [e for e in (q.get("ext") or [""])[0].split(",") if e][:64]
+                        if exts and not views.file_exts(exts):   # asked to narrow: no valid entry is not "any extension"
+                            return self.send(400, self.err(self.t("web.srv.err_files_ext")))
+                        pattern = views.file_pattern(exts)
                         keep = lambda it: views.file_line(it, pattern)  # noqa: E731
                     from core.history import names
                     with self.reading():
