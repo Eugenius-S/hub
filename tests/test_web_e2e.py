@@ -25217,6 +25217,19 @@ class CleanTheme(PageInChrome):
         self.assertTrue(got[3]["until"])
         self.assertEqual(got[-1]["eval"], [True, True, "rgb(229, 161, 0)", True])
 
+    def test_the_away_item_of_the_menu_has_the_forma_icon_in_clean_light_and_dark(self):
+        # Clean draws its own icons (the Forma pack): the "Away…" item takes clean/i/away.svg, in the dark theme clean/id/away.svg
+        self.away_stand()
+        icon = ("(() => { const g = document.querySelector('#nav-extra .away-nav .glyph .kit-img'); "
+                "return g ? [g.style.backgroundImage, g.style.getPropertyValue('--clean-mask')].join(' ') : null; })()")
+        for theme, folder in (("core:clean-light", "i"), ("core:clean-dark", "id")):
+            with self.subTest(theme=theme):
+                got = self.page({"go": "about:blank", "look": None}, {"local": {"hub.theme": json.dumps({"id": theme})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/s/a", "look": None},
+                                {"until": "!!document.querySelector('#navmenu')"}, {"eval": "(document.querySelector('#navmenu').click(), 1)"},
+                                {"until": "!!document.querySelector('#nav-extra .away-nav')"}, {"eval": icon})
+                self.assertIn(f"/static/clean/{folder}/away.svg", got[-1]["eval"] or "", theme)
+
     def test_away_typed_in_the_field_is_answered_in_clean_too(self):
         # Clean hides the hint under the field altogether: the answer to a typed command (/away) must still be there, and the
         # header carries the mark of the away on a phone (see PageInChrome.test_away_typed_in_the_field_is_answered_where_it_was_typed)
