@@ -7,12 +7,12 @@ changes thank it):
 
 - [@visualpharm](https://github.com/visualpharm): 194 pull requests, 2 reports and ideas
 - [@kalimullin](https://github.com/kalimullin): 92 pull requests, 4 reports and ideas
-- [@Eugenius-S](https://github.com/Eugenius-S): 83 pull requests
-- [@ManyLattice](https://github.com/ManyLattice): 59 pull requests, 5 reports and ideas
+- [@Eugenius-S](https://github.com/Eugenius-S): 88 pull requests
+- [@ManyLattice](https://github.com/ManyLattice): 61 pull requests, 5 reports and ideas
 - [@Serjiios](https://github.com/Serjiios): 45 pull requests, 3 reports and ideas
 - [@eniwito](https://github.com/eniwito): 34 pull requests, 1 report or idea
-- [@tolaysha](https://github.com/tolaysha): 23 pull requests
-- [@GreatMedivack](https://github.com/GreatMedivack): 4 pull requests, 18 reports and ideas
+- [@GreatMedivack](https://github.com/GreatMedivack): 4 pull requests, 21 reports and ideas
+- [@tolaysha](https://github.com/tolaysha): 24 pull requests
 - [@Scremliss](https://github.com/Scremliss): 16 pull requests
 - [@Enwimo](https://github.com/Enwimo): 14 pull requests, 1 report or idea
 - [@DeValar](https://github.com/DeValar): 14 pull requests
