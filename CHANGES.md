@@ -35,10 +35,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   @DeValar (PR #47)
 - A hub with a large state writes much less to disk. The core rewrote its whole state file (`state.json`, tens of MB
   on a hub that has lived for months) every 50 events — around 1 MB a second, tens of GB a day, while the journal itself
-  grew by about 0.1 MB a minute. Now a state file over 1 MB is written no more often than once per its size / 100 KB
-  seconds, and at least once in 5 minutes while events come; a smaller one every 50 events, as before. Nothing is lost:
-  the journal still has every event, commands and the page read the events after the state file, and after a crash the
-  core folds them at start. Takes effect after a restart — thanks: @GreatMedivack
+  grew by about 0.1 MB a minute. Now a state file over 1 MB is written after 50 events and no sooner than its size /
+  100 KB seconds after the previous one (at most 5 minutes); a smaller one every 50 events, as before. Nothing is lost:
+  the journal still has every event, whatever reads the state file (commands, the page, `hub show`, the watchdog, the
+  browsers' restart on a Chrome update) also reads the events after it, and after a crash the core folds them at start.
+  Takes effect after a restart — thanks: @GreatMedivack
 
 ## 2026-12-02
 - An executor's working copy is now locked in git (`git worktree lock`, reason "hub session <name>"): a plain

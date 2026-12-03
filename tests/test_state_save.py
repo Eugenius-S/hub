@@ -357,8 +357,8 @@ class StateCost(unittest.TestCase):
     def writes(self, n, start=0, big=True):
         real, count = journal.save_state, []
         with mock.patch.object(journal, "save_state", lambda *a: (count.append(1), real(*a))[1]), \
-                mock.patch.object(daemon, "STATE_SMALL", 0 if big else 1 << 20, create=True), \
-                mock.patch.object(daemon, "STATE_RATE", 1, create=True):   # any state of 300+ bytes: the full gap
+                mock.patch.object(daemon, "STATE_SMALL", 0 if big else 1 << 20), \
+                mock.patch.object(daemon, "STATE_RATE", 1):   # any state of 300+ bytes: the full gap
             events(self.h, n, start)
             self.h.retry_state()   # the tick
         return len(count)
@@ -388,6 +388,51 @@ class StateCost(unittest.TestCase):
         again = Hub(self.h.state_dir, types.SimpleNamespace())   # the next hubd on the same folder
         self.assertEqual(sorted(again.state["sessions"]), sorted(self.h.state["sessions"]))
         self.assertEqual(len(again.state["sessions"]), n)
+
+
+class BehindStateFile(unittest.TestCase):
+    """Readers of the state file alone that need it fresh fold the journal after it: a large state file is minutes behind
+    (state_due) — `hub show` of a session raised since then, a browser session that went busy, a delivered message."""
+
+    def setUp(self):
+        self.h = hub(mono=lambda: 100.0)
+        for p in (mock.patch.object(daemon, "STATE_SMALL", 0), mock.patch.object(daemon, "STATE_RATE", 1)):
+            p.start()
+            self.addCleanup(p.stop)
+        events(self.h, 2)
+        self.h.record("session.started", "s-0", {})
+        self.h.state["sessions"]["s-0"]["tools"] = ["browser:x"]   # (granting a tool needs a catalog — not the point here)
+        self.h.save_state()
+        self.dir, self.seq = self.h.state_dir, self.h.state["seq"]
+
+    def behind(self):
+        self.assertEqual(journal.read_state_file(self.dir)["seq"], self.seq)   # the file stayed where it was
+        self.assertGreater(self.h.state["seq"], self.seq)
+
+    def test_a_session_raised_since_the_file_is_known(self):
+        events(self.h, 1, start=7)
+        self.behind()
+        self.assertTrue(tail.known(self.dir, "s-7"))
+        self.assertFalse(tail.known(self.dir, "s-8"))
+
+    def test_a_browser_session_that_went_busy_is_busy(self):
+        browser = types.SimpleNamespace(state_dir=self.dir)
+        self.assertFalse(Supervisor.busy(browser, "x"))
+        self.h.record("turn.started", "s-0", {"marker": None, "prompt_head": "x"})
+        self.behind()
+        self.assertEqual(self.h.state["sessions"]["s-0"]["state"], "busy")
+        self.assertTrue(Supervisor.busy(browser, "x"))
+
+    def test_a_message_delivered_since_the_file_is_not_waiting(self):
+        self.h.record("message.received", None, {"to": "s-0", "text": "go on", **OWN})
+        mid = f"m{self.h.state['seq']}"
+        self.assertIn(mid, self.h.state["messages"])
+        reader = types.SimpleNamespace(state_dir=self.dir)
+        self.assertTrue(watch.Watcher.core_waits(reader, mid))
+        self.h.record("turn.started", "s-0", {"marker": mid, "prompt_head": "go on"})
+        self.behind()
+        self.assertEqual(self.h.state["messages"][mid]["state"], "delivered")
+        self.assertFalse(watch.Watcher.core_waits(reader, mid))
 
 
 class StateFile(unittest.TestCase):

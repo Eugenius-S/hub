@@ -407,11 +407,13 @@ class Supervisor:
         return self._disk[exe][1]
 
     def busy(self, name):
-        """Is there a session with this browser in the middle of a turn (by the core snapshot, state.json)."""
+        """Is there a session with this browser in the middle of a turn (by the core snapshot, state.json, and the journal
+        after it: a large one is minutes behind)."""
         from core import journal
         try:
-            sessions = (journal.read_state_file(self.state_dir).get("state") or {}).get("sessions") or {}
-        except (OSError, ValueError):
+            snap = journal.read_state_file(self.state_dir)
+            sessions = ((journal.state_at(self.state_dir, None, snap) or snap.get("state") or {}).get("sessions") or {})
+        except (OSError, ValueError, AttributeError):
             return False
         return any(f"browser:{name}" in (s.get("tools") or []) and s.get("state") in ("busy", "dialog")
                    for s in sessions.values())

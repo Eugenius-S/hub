@@ -1253,15 +1253,22 @@ class Watcher:
         return True
 
     def core_waits(self, mid):
-        """The core (state.json) confirms that the message waits for delivery. A snapshot older than the message — we do not know: yes."""
+        """The core (state.json and the journal after it: a large one is minutes behind) confirms that the message waits for
+        delivery. A state older than the message — we do not know: yes."""
         try:
             snap = journal.read_state_file(self.state_dir)
         except (OSError, ValueError, AttributeError):   # AttributeError: the v1.4.0 page server's own core.journal in
             return True                                 # memory has no read_state_file (as SLEEP above) — we do not know
+        seq = snap.get("seq") or 0
+        try:
+            st = journal.state_at(self.state_dir, None, snap) or snap.get("state") or {}
+        except AttributeError:   # an older core.journal in memory has no state_at: the file alone, as before
+            st = snap.get("state") or {}
+        seq = st.get("seq") or seq
         m = re.match(r"m(\d+)", mid)
-        msg = ((snap.get("state") or {}).get("messages") or {}).get(mid)
+        msg = (st.get("messages") or {}).get(mid)
         if msg is None:
-            return not m or int(m.group(1)) > (snap.get("seq") or 0)
+            return not m or int(m.group(1)) > seq
         return msg.get("state") in ("queued", "typing")
 
     def facts(self, now):
