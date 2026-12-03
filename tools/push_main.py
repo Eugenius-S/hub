@@ -73,15 +73,16 @@ def credits(top):
     contributors.write(top)
 
 
-def suite(tree, embed, sha=None):
-    """The whole suite on HEAD of tree, with the embed at sha (its HEAD by default: push passes the one it pushes) in
-    embed/<name> or without one -> [what is red]."""
+def suite(tree, embed, sha=None, core="HEAD"):
+    """The whole suite on the commit core of tree (push passes the one it gated and pushes: another session may move
+    HEAD meanwhile), with the embed at sha (its HEAD by default: push passes the one it pushes) in embed/<name> or
+    without one -> [what is red]."""
     import layer
     from tools import oss_open
     work = tempfile.mkdtemp(prefix="hub-push-suite-")
     try:
         out = os.path.join(work, "tree")
-        layer.open_tree(tree, "HEAD", out, cut=False)
+        layer.open_tree(tree, core, out, cut=False)
         if embed:
             # a repository of its own on main, as in the main copy: the tests tell a nested embed from one tracked in the
             # tree by its .git (a tracked one wants the move's shims, which the open history never had). No remote: a
@@ -183,7 +184,7 @@ def push(core_url, embed_url, repo=ROOT, check=False, run_suite=True):
         bad += gate(repo, [head] + ([f"^{core_tip}"] if core_tip else []))
         bad += translations(repo)
     if run_suite and not bad:
-        bad += suite(repo, embed, embed_head) + suite(repo, None)
+        bad += suite(repo, embed, embed_head, head) + suite(repo, None, core=head)
     elif not run_suite:
         print("the whole suite: NOT RUN (--no-suite)")
     if bad:
