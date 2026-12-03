@@ -3275,7 +3275,8 @@ class Hub:
         cfg = (getattr(self, "config", None) or {}).get("budget")   # the saving threshold is budget.economy_at in hub.json
         want = budget.decide(st, names, switch_at, now,
                              cfg.get("economy_at") if isinstance(cfg, dict) else None, renewable,
-                             until_limit=budget.until_limit(self.state))
+                             # only when on: off, the call is the one before the setting (stand-ins of decide keep working)
+                             **({"until_limit": True} if budget.until_limit(self.state) else {}))
         # the same mode — a fact only on a new window or reset time (the 5 h one reset, the weekly one holds): the reason and time on the
         # page and in the queue do not go stale, while the share, changing every turn, does not clutter the journal
         now_b = self.state.get("budget") or {}
