@@ -2119,7 +2119,9 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   once, `owner` means only on the owner's word; `until` is when the window resets, and `queued` is how many are waiting in the queue.
   Since 1.30, alongside it there is `gate`, the budget gate (hub.json `budget.owner_gate`, `true` by default): `false` means the
   owner's words do not wait at the limit: in `economy` the queue is not held (only `--work normal` on a cheap pair), and in
-  `owner` they wait for the window to reset.
+  `owner` they wait for the window to reset. With hub.json `budget.until_limit: true` (`false` by default) `economy` never
+  comes, `owner` comes only when no account is free (a real limit rejection, whatever the pool's switch threshold), `gate`
+  is `false`, and the hub session gets no lines about the mode.
 - Tasks in the snapshot (`delegations`, API 1.30): a handed-in task of a deleted executor goes to the archive after two days,
   `state: "archived"` (the fact `core.archived`); for such an entry `context` and `reply` are only the beginnings of the texts
   (`trimmed`), and the full answer is in the journal and in the task's record. Since 1.31 the snapshot carries only open

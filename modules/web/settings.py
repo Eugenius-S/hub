@@ -130,7 +130,8 @@ S[_AT:_AT] = [
      [""] + list(EFFORTS)),
     ("budget.economy_at", "hub", "num", 0.85, EXECUTORS, True, "budget_economy_at", True, (0.4, 1)),
     # budget gate (core/budget.gate): whether to wait for the owner's word at the limit — yes by default
-    ("budget.owner_gate", "hub", "bool", True, EXECUTORS, True, "budget_owner_gate", True, None)]
+    ("budget.owner_gate", "hub", "bool", True, EXECUTORS, True, "budget_owner_gate", True, None),
+    ("budget.until_limit", "hub", "bool", False, EXECUTORS, True, "budget_until_limit", True, None)]
 # parallelism is the single knob of mini-hubs (the key task is simply to steer parallelism); the core learns it from
 # the owner.settings fact (core/minihub.parallel_of); the overall ceiling is under "Advanced"
 _AT = next(i for i, row in enumerate(S) if row[4] == CRITIC)
@@ -231,6 +232,7 @@ def texts(lang):
         "executors_economy_effort": (t("web.settings.executors_economy_effort"), ""),
         "budget_economy_at": (t("web.settings.budget_economy_at"), t("web.settings.budget_economy_at_hint")),
         "budget_owner_gate": (t("web.settings.budget_owner_gate"), t("web.settings.budget_owner_gate_hint")),
+        "budget_until_limit": (t("web.settings.budget_until_limit"), t("web.settings.budget_until_limit_hint")),
         "executors_max_live": (t("web.settings.executors_max_live"), t("web.settings.executors_max_live_hint")),
         "executors_parallel_scope": (t("web.settings.executors_parallel"),
                                      t("web.settings.executors_parallel_scope_hint")),
