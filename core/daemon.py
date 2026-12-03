@@ -54,6 +54,7 @@ STATE_EVERY = 50      # events between state files for commands (journal.save_st
 RETRY_EVERY = 60      # s: a refused state file write or journal rotation (Windows: a reader holds the file) is tried again
 GATEWAY_RETRY = 2   # a spawn waiting for the account gateway (it is starting, checking the new claude) — retried after this long
 ALIVE = "hubd.alive"  # pulse: hubd touches the file every loop; neighbours (the schedule clock) wait for it until hubd is up
+PULSE_EVERY = 1   # s: writing a journal event also touches the pulse, no more often than this (a tick can run for minutes under load)
 CLEAN_RETRY = (60, 30)   # s between tries, how many: a deleted executor's copy that is an empty shell with a locked root (a program stands in it)
 MERGED_RETRY = 60   # experiment, slice C: s — retry the merge check after a git error (a lock, a timeout)
 FOLDER_EVERY = 60     # seconds between checks of the specialist's folder (check_folders): git status — not on every tick
@@ -137,6 +138,7 @@ class Hub:
         self.dark_wake = dark or (platforms.current.dark_wake if clock is time.time and mono is time.monotonic
                                   else lambda: False)
         self.dark_asked = self.dark_since = None
+        self.pulsed = float("-inf")   # when (self.mono) an event write last touched the pulse (pulse)
         self.after_crash = False   # start(): the previous hubd left with no clean shutdown (until the start-up steps are done)
         self.state_retry = self.rotate_retry = None   # when a refused state file write / journal rotation is tried again
         self.spool_dir = os.path.join(state_dir, "spool")
@@ -370,6 +372,7 @@ class Hub:
             actions = self.fold_write(ev)[0]
         else:
             actions = self.corewrite.record(ev, mod, deny)
+        self.pulse()   # an event is written: hubd is alive even if its tick has been running for a long time
         # the module's own state and readiness — as a slice for its process; modules with rights to parts (sessions, account limits,
         # owner messages — modstate.views) get the parts after every event (the file is written only if they changed)
         try:
@@ -1782,12 +1785,28 @@ class Hub:
         if now != dark:
             self.record("core.dark", data={"on": now})
 
-    def beat(self):
+    def touch_pulse(self):
         path = os.path.join(self.state_dir, ALIVE)
         try:
             os.utime(path)
         except FileNotFoundError:
             open(path, "w").close()
+
+    def beat(self):
+        self.touch_pulse()
+
+    def pulse(self):
+        """The pulse from the write of an event too, not only from the first step of a tick: a tick under memory pressure (swap,
+        a git call, a host kill) runs far longer than the 10 s the schedule clock waits, while hubd keeps writing events —
+        the clock took it for dead and sent nothing for 44 minutes. A failed touch must not stop the write."""
+        now = self.mono()
+        if now - self.pulsed < PULSE_EVERY:
+            return
+        self.pulsed = now
+        try:
+            self.touch_pulse()   # not self.beat: tests replace the tick's step, and the write of an event must not run it
+        except OSError as e:
+            print(f"hubd: pulse — {e!r}", flush=True)
 
     def tick(self):
         """The tick steps. The core sees a stop between ticks (self.stopping) both between steps and between the items of long steps

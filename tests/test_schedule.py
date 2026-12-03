@@ -14,7 +14,7 @@ import unittest
 from zoneinfo import ZoneInfo
 
 from core import i18n, journal, langdata, reducer, schedule, spool
-from modules.scheduler.clock import Clock, read_status
+from modules.scheduler.clock import HUBD_FRESH, Clock, read_status
 from tests.fakes import tz
 from tests.test_replays import run
 from tests.test_tools import HUB_CLI, HubCase
@@ -324,10 +324,55 @@ class ClockTest(unittest.TestCase):
         held.close()
         self.assertEqual(read_status(self.state, self.now)["state"], "running")
 
+    def due(self):
+        return [e for e in self.spooled() if e["type"] == "schedule.due"]
+
+    def test_a_pulse_late_by_a_slow_tick_is_not_a_dead_hubd(self):
+        """A host under memory pressure: hubd's tick was silent for 30 s (a git call, swap) while it kept writing events —
+        a pulse older than 10 s was taken for a dead hubd and the clock sent no slots for 44 minutes."""
+        self.now += 1800 + 5
+        self.beat(age=30)
+        self.clock.step()
+        self.assertEqual([e["data"] for e in self.due()], [{"slot": ts("2026-09-29 10:30")}])
+
+    def test_a_pulse_a_minute_old_still_waits(self):
+        self.now += 1800 + 5
+        self.beat(age=90)
+        self.clock.step()
+        self.assertEqual(self.due(), [])
+        self.assertEqual(read_status(self.state, self.now)["state"], "waiting")
+
+    def test_going_into_the_wait_and_out_of_it_is_told_once_each(self):
+        """The journal tells how long the clock waited for hubd and what the pulse said (before, nothing: a silent clock could not be
+        told from a hubd that did not come)."""
+        self.beat(age=70)
+        self.clock.step()
+        self.now += 20
+        self.clock.step()
+        self.now += 20
+        self.clock.step()
+        self.assertEqual([(e["type"], e["entity"], e["data"], e["src"]) for e in self.spooled()],
+                         [("clock.hubd_waiting", None, {"age": 70.0, "fresh": HUBD_FRESH}, "scheduler")])
+        self.now += 20
+        self.beat()
+        self.clock.step()
+        self.clock.step()
+        self.assertEqual([(e["type"], e["data"]) for e in self.spooled()],
+                         [("clock.hubd_resumed", {"age": 0.0, "waited": 60.0})])
+        self.now += 5
+        self.clock.step()
+        self.assertEqual(self.spooled(), [])   # up and staying up: nothing
+
+    def test_no_pulse_file_is_told_with_no_age(self):
+        self.clock.step()
+        (e,) = self.spooled()
+        self.assertEqual((e["type"], e["data"]["age"]), ("clock.hubd_waiting", None))
+
     def test_waits_for_hubd_then_one_fact_per_slot(self):
         self.now += 1800 + 5
         self.clock.step()
-        self.assertEqual(self.spooled(), [])  # no heartbeat: wait, send nothing
+        # no heartbeat: wait, send no slot (only the word that it waits)
+        self.assertEqual([e["type"] for e in self.spooled()], ["clock.hubd_waiting"])
         self.assertEqual(read_status(self.state, self.now)["state"], "waiting")
         self.beat(age=60)
         self.clock.step()
@@ -335,8 +380,9 @@ class ClockTest(unittest.TestCase):
         self.beat()
         wait = self.clock.step()
         items = self.spooled()
-        self.assertEqual([(e["type"], e["entity"], e["data"]) for e in items],
-                         [("schedule.due", "x", {"slot": ts("2026-09-29 10:30")})])
+        self.assertEqual([(e["type"], e["entity"]) for e in items], [("clock.hubd_resumed", None), ("schedule.due", "x")])
+        items = items[1:]
+        self.assertEqual(items[0]["data"], {"slot": ts("2026-09-29 10:30")})
         self.assertEqual(items[0]["src"], "scheduler")
         self.clock.step()
         self.assertEqual(self.spooled(), [])  # the core has not recorded it yet: do not send a second time

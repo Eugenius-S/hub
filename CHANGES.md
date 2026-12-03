@@ -33,6 +33,14 @@ attaches to each session's next message only what it has not seen yet; the page 
   nobody. Now the task gets that result as its reply, also when the agent finishes in the middle of the answer to that
   letter: then the session that wrote and waits gets the answer too, as before. Takes effect after a restart — thanks:
   @DeValar (PR #47)
+- Schedule jobs no longer go silent on a host that is short of memory. The schedule clock sends nothing while it thinks hubd
+  is down, and it judged that by a pulse file hubd touched only at the start of each tick; with the machine in swap a tick
+  ran for tens of seconds, the pulse was older than the clock's 10 s, and for 44 minutes not one slot was sent while hubd
+  went on writing events — then all the missed slots came at once. Now hubd also touches the pulse every time it writes an
+  event (at most once a second), and the clock waits for a pulse older than 60 s, not 10 s. The clock also leaves two
+  facts in the journal: `clock.hubd_waiting` when it begins to wait for hubd and `clock.hubd_resumed` when it stops (with
+  how old the pulse was and how long it waited), one per change, so a silent schedule can be told from a hubd that did
+  not come. Takes effect after a restart — thanks: @GreatMedivack
 
 ## 2026-12-02
 - An executor's working copy is now locked in git (`git worktree lock`, reason "hub session <name>"): a plain
