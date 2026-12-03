@@ -83,37 +83,43 @@ function build() {
     return r;
   });
   const other = el("input", "away-hours");
-  other.type = "number"; other.min = "1"; other.max = String(MAX_HOURS); other.step = "any"; other.inputMode = "decimal";
+  other.type = "number"; other.min = "0.1"; other.max = String(MAX_HOURS); other.step = "any"; other.inputMode = "decimal";
   other.setAttribute("aria-label", t("web.away.hours_label"));
   other.placeholder = t("web.away.hours_ph");
   const otherRadio = el("input");
   otherRadio.type = "radio"; otherRadio.name = "away-term"; otherRadio.value = "other";
   const otherLab = el("label", "away-opt");
-  if (o?.until) {
+  if (o?.until) {   // shown to a tenth; sent untouched as the exact seconds left (submit), so the end does not move
     otherRadio.checked = true;
     other.value = String(Math.min(MAX_HOURS, Math.max(0.1, Math.ceil((o.until - Date.now() / 1000) / 360) / 10)));
   }
   otherLab.append(otherRadio, el("span", null, t("web.away.t_other")), other);
   term.append(otherLab, el("p", "hint", t("web.away.max")));
-  other.addEventListener("input", () => { otherRadio.checked = true; });
+  let termTouched = false;
+  term.addEventListener("change", () => { termTouched = true; });
+  other.addEventListener("input", () => { otherRadio.checked = true; termTouched = true; });
   form.append(term);
 
   // deputies
   const dep = el("fieldset", "away-deps");
   dep.append(el("legend", null, t("web.away.deputies")));
   const boxes = [];
+  // already handed (the snapshot names the deputies whose channel works): a repeat only adds to the flag
+  // (core/deputies.away_flag) — the ones in it stay ticked and locked, only /back takes them off
+  const had = o?.deputies;
   let hand = null;
   if (list.length) {
     hand = el("input");
-    hand.type = "checkbox"; hand.checked = !!o?.deputies;
+    hand.type = "checkbox"; hand.checked = !!had; hand.disabled = !!had;
     const lab = el("label", "away-opt");
     lab.append(hand, el("span", null, t("web.away.hand")));
     dep.append(lab, el("p", "hint", t("web.away.hand_hint")));
     const ul = el("ul", "away-people");
     for (const d of list) {
       const c = el("input");
-      // already handed to some of them: those stay ticked, the others not (all ticked sends the whole flag)
-      c.type = "checkbox"; c.checked = !o?.deputies || o.deputies.includes(d.name); c.disabled = !hand.checked; c.value = d.name;
+      const locked = !!had && had.includes(d.name);
+      c.type = "checkbox"; c.checked = !had || locked; c.disabled = locked || !hand.checked; c.value = d.name;
+      c.dataset.locked = String(locked);
       const li = el("li");
       const l = el("label", "away-opt");
       const who = el("span", "away-who");
@@ -125,7 +131,7 @@ function build() {
       ul.append(li);
       boxes.push(c);
     }
-    hand.addEventListener("change", () => boxes.forEach((c) => { c.disabled = !hand.checked; }));
+    hand.addEventListener("change", () => boxes.forEach((c) => { c.disabled = c.dataset.locked === "true" || !hand.checked; }));
     dep.append(ul);
   } else {
     dep.append(el("p", "hint", t("web.away.none")));
@@ -167,15 +173,17 @@ function build() {
     err.textContent = "";
     const pick = radios.find((r) => r.checked);
     let hours = null;
-    if (pick) hours = pick.value ? Number(pick.value) : null;
+    if (o?.until && !termTouched) hours = Math.min(MAX_HOURS, Math.max(1 / 60, (o.until - Date.now() / 1000) / 3600));
+    else if (pick) hours = pick.value ? Number(pick.value) : null;
     else if (otherRadio.checked) {
       hours = Number(String(other.value).replace(",", "."));
       if (!(hours > 0 && hours <= MAX_HOURS)) { err.textContent = t("web.away.bad_hours", { max: MAX_HOURS }); other.focus(); return; }
     }
-    const chosen = hand?.checked ? boxes.filter((c) => c.checked).map((c) => c.value) : [];
-    if (hand?.checked && !chosen.length) { err.textContent = t("web.away.no_one"); return; }
+    // already handed: only the newly ticked, by name (the flag keeps the others; "all" would widen it to later deputies)
+    const chosen = hand?.checked ? boxes.filter((c) => c.checked && c.dataset.locked !== "true").map((c) => c.value) : [];
+    if (hand?.checked && !had && !chosen.length) { err.textContent = t("web.away.no_one"); return; }
     // all of them ticked — the whole flag, as "/away deputies"; some — their names, as "/away deputies <person> …"
-    const flag = !chosen.length ? null : chosen.length === boxes.length ? true : chosen;
+    const flag = !chosen.length ? null : !had && chosen.length === boxes.length ? true : chosen;
     go.disabled = true;
     const r = await post("/api/away", { ...(hours ? { hours } : {}), ...(flag ? { deputies: flag } : {}) });
     go.disabled = false;

@@ -4625,18 +4625,22 @@ class PageInChrome(test_web.WebTest):
                 "d.querySelector('.away-deps input[type=checkbox]').click(); "
                 "[...d.querySelectorAll('.away-people input')].find((c) => c.value === 'Ben Ode').click(); "
                 "d.querySelector('button[type=submit]').click(); return 1; })()")
-        self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "!!document.querySelector('#navmenu')"},
-                  {"eval": self.fn(click, "#navmenu")}, {"until": "!!document.querySelector('#nav-extra .away-nav')", "ms": 6000},
-                  {"eval": self.fn(click, "#nav-extra .away-nav")}, {"until": opened, "ms": 6000},
-                  {"eval": pick}, {"until": "!document.querySelector('dialog.away-dlg[open]')", "ms": 6000},
-                  {"until": "document.querySelector('#nav-extra .away-nav .lb').textContent.includes('Away until')", "ms": 6000},
-                  {"eval": self.fn(click, "#nav-extra .away-nav")}, {"until": opened, "ms": 6000},
-                  {"eval": self.fn(click, "dialog.away-dlg button[type=submit]")},
-                  {"until": "!document.querySelector('dialog.away-dlg[open]')", "ms": 6000})
+        boxes = ("[...document.querySelectorAll('dialog.away-dlg .away-deps input[type=checkbox]')]"
+                 ".map((c) => [c.value, c.checked, c.disabled])")
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "!!document.querySelector('#navmenu')"},
+                        {"eval": self.fn(click, "#navmenu")}, {"until": "!!document.querySelector('#nav-extra .away-nav')", "ms": 6000},
+                        {"eval": self.fn(click, "#nav-extra .away-nav")}, {"until": opened, "ms": 6000},
+                        {"eval": pick}, {"until": "!document.querySelector('dialog.away-dlg[open]')", "ms": 6000},
+                        {"until": "document.querySelector('#nav-extra .away-nav .lb').textContent.includes('Away until')", "ms": 6000},
+                        {"eval": self.fn(click, "#nav-extra .away-nav")}, {"until": opened, "ms": 6000}, {"eval": boxes},
+                        {"eval": self.fn(click, "dialog.away-dlg button[type=submit]")},
+                        {"until": "!document.querySelector('dialog.away-dlg[open]')", "ms": 6000})
+        # the hand-over and Anna are in this away's flag: ticked and locked (a repeat only adds); Ben can be added
+        self.assertEqual(got[11]["eval"], [["on", True, True], ["Anna Lee", True, True], ["Ben Ode", False, False]])
         first, again = [e["data"] for e in self.journal_events() if e["type"] == "owner.away"]
         self.assertEqual((first.get("hours"), first.get("deputies")), (168, ["Anna Lee"]))
-        self.assertEqual(again.get("deputies"), ["Anna Lee"])
-        self.assertTrue(167 < (again.get("hours") or 0) <= 168, again.get("hours"))
+        self.assertNotIn("deputies", again)                          # the flag of the period stays as it is
+        self.assertTrue(167.9 < (again.get("hours") or 0) < 168, again.get("hours"))   # the hours left, not "until I'm back"
 
     def test_a_card_the_hub_never_took_is_not_left_in_its_queue_after_the_owner_is_back(self):
         # the hub was busy while the owner was away: the card for it waited in its queue, and after his return the page
