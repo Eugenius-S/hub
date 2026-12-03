@@ -33,6 +33,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   nobody. Now the task gets that result as its reply, also when the agent finishes in the middle of the answer to that
   letter: then the session that wrote and waits gets the answer too, as before. Takes effect after a restart — thanks:
   @DeValar (PR #47)
+- When the core clears the liaison's conversation by itself (a free liaison past 60 thousand tokens needs no memory:
+  its rules come with every message), the feed no longer shows a bare "/clear" from the core. The row says what
+  happened and why: "the core cleared the liaison's conversation: 61k tokens, the limit is 60k — it needs no memory,
+  its rules come with every message". The cause and the numbers come from the core, written on the message; the command
+  itself reaches Claude Code as before, and messages from before the update look as they did. Takes effect after a
+  restart
 
 ## 2026-12-02
 - An executor's working copy is now locked in git (`git worktree lock`, reason "hub session <name>"): a plain

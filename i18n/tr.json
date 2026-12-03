@@ -3738,6 +3738,7 @@
  "core.views.decided": "sahip olmadan karar verildi: {text}",
  "core.views.decided_revoked": "#{seq} numaralı karar geri çekildi: {text}",
  "core.views.feed_answer": "yanıt: {text}",
+ "core.views.feed_auto_clear": "çekirdek irtibatçının konuşmasını temizledi: {used}k token, limit {limit}k — belleğe ihtiyacı yok, kuralları her mesajla birlikte gelir",
  "core.views.feed_pressed": "“{text}” düğmesine bastınız",
  "core.views.handoff_asleep": "devir teslim edip uykuya geçti: konuşma kaydedildi, bir mesaj onu uyandırır",
  "core.views.interrupted": "tur durduruldu",

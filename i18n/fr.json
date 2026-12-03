@@ -3749,6 +3749,7 @@
  "core.views.decided": "décidé sans le propriétaire : {text}",
  "core.views.decided_revoked": "décision #{seq} retirée : {text}",
  "core.views.feed_answer": "réponse : {text}",
+ "core.views.feed_auto_clear": "le cœur a vidé la conversation du correspondant : {used}k jetons, la limite est de {limit}k — il n’a pas besoin de mémoire, ses règles accompagnent chaque message",
  "core.views.feed_pressed": "vous avez appuyé sur « {text} »",
  "core.views.handoff_asleep": "passation faite et mise en veille : la conversation est sauvegardée, un message la réveillera",
  "core.views.interrupted": "tour arrêté",

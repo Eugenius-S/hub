@@ -3705,6 +3705,7 @@
  "core.views.decided": "未经所有者决定：{text}",
  "core.views.decided_revoked": "决策 #{seq} 已撤回：{text}",
  "core.views.feed_answer": "回答：{text}",
+ "core.views.feed_auto_clear": "核心已清空联络员的对话：{used}k 令牌，上限为 {limit}k — 它无需记忆，每条消息都附带它的规则",
  "core.views.feed_pressed": "您点击了“{text}”",
  "core.views.handoff_asleep": "已交接并进入休眠：对话已保存，收到消息时会唤醒",
  "core.views.interrupted": "轮次已停止",

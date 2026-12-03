@@ -3741,6 +3741,7 @@
  "core.views.decided": "decidido sem o titular: {text}",
  "core.views.decided_revoked": "decisão #{seq} retirada: {text}",
  "core.views.feed_answer": "resposta: {text}",
+ "core.views.feed_auto_clear": "o núcleo limpou a conversa do correspondente: {used}k tokens, o limite é {limit}k — ele não precisa de memória, suas regras vêm em cada mensagem",
  "core.views.feed_pressed": "você pressionou “{text}”",
  "core.views.handoff_asleep": "passou o trabalho adiante e adormeceu: a conversa está salva, uma mensagem a despertará",
  "core.views.interrupted": "turno interrompido",

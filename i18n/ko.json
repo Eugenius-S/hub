@@ -3705,6 +3705,7 @@
  "core.views.decided": "소유자 없이 결정함: {text}",
  "core.views.decided_revoked": "결정 #{seq} 철회됨: {text}",
  "core.views.feed_answer": "답변: {text}",
+ "core.views.feed_auto_clear": "코어가 연락 담당의 대화를 비웠습니다: {used}k 토큰, 한도는 {limit}k — 연락 담당은 기억이 필요 없고 규칙은 메시지마다 함께 전달됩니다",
  "core.views.feed_pressed": "“{text}” 버튼을 눌렀습니다",
  "core.views.handoff_asleep": "인계를 마치고 잠들었습니다. 대화는 저장되었으며 메시지가 오면 깨어납니다",
  "core.views.interrupted": "턴이 중지되었습니다",
