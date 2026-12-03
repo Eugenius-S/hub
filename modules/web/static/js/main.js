@@ -37,6 +37,7 @@ import { setupBar, renderSetup } from "./setup.js";
 import "./quotesel.js";   // the panel by a selection in the feed: reply, reaction, copy
 import "./msgkeys.js";   // ⌘↑/⌘↓ reply, Esc drops the quote, typing outside the field: ahead of the Esc below
 import registerClean from "../clean/clean.js";   // the Clean theme's page code: acts only under html.th-clean
+import { V as voiceNow } from "./recorder.js";   // the microphone stream Clean's live recording wave listens to
 
 const readHash = () => {
   S.card = null;
@@ -1616,6 +1617,6 @@ connect();
 
 applySavedTextScale();   // the text size from settings — also before the first render
 applySavedTheme();   // the selected theme (the core's, a plugin's or its own; none — Clean) — before the first render, without flicker
-registerBuiltIn("core:clean", "/static/clean/", registerClean);   // after the theme: Clean's code reads its class
+registerBuiltIn("core:clean", "/static/clean/", (hub) => registerClean(hub, { micStream: () => voiceNow.stream }));   // after the theme: Clean's code reads its class
 reconcileSavedTheme();   // then: the plugin that provided it may no longer be in the catalog — check and drop it
 bindModuleViews();   // HTML views of core modules inside frames — wired to their own module's endpoints (modview.js)

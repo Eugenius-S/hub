@@ -1770,6 +1770,11 @@ html.th-clean .btn.round.dictate.mini.stop .icon { display: none; }
 html.th-clean .btn.round.dictate.mini.stop::before { content: ""; width: 21px; height: 12px; margin: auto;
   background: linear-gradient(currentColor, currentColor) 0 50% / 3px 6px no-repeat, linear-gradient(currentColor, currentColor) 6px 50% / 3px 12px no-repeat,
     linear-gradient(currentColor, currentColor) 12px 50% / 3px 9px no-repeat, linear-gradient(currentColor, currentColor) 18px 50% / 3px 4px no-repeat; }
+/* the live wave (wave.js) stands in the plate like in the composer's recording strip: 8 bars 2 wide, step 4, by the microphone's level; the
+   four static bars above are what shows until it is mounted, and when there is no stream to follow */
+html.th-clean .btn.round.dictate.mini.stop > .clean-wave { width: 30px; height: 14px; margin: auto; color: var(--c-t1); }
+html.th-clean .btn.round.dictate.mini.stop > .clean-wave > canvas { width: 30px; height: 14px; }
+html.th-clean .btn.round.dictate.mini.stop:has(> .clean-wave)::before { display: none; }
 html.th-clean form.ask-card .btns .btn.primary > .icon { display: none; }
 /* ---- a waiting card after the answer (Figma 07, Clean/Question: Sending / Queued / Answered / Answered elsewhere / Error; the core's
    cards.js, dock.js): an answer error — a 12 r8 plate on --c-alert-tint, the text 12/16 in red; "sent" / "queued" — one line 8/16,
@@ -2377,25 +2382,22 @@ html.th-clean .away-strip button:disabled { background: var(--c-fill); color: va
 }
 html.th-clean .away-strip button:focus-visible { outline: 2px solid var(--c-ring); outline-offset: 2px; }
 
-/* ---- voice recording: the field stays in place; on the right of the bottom row a cancel 32 on --c-fill, a 54×24 wave (14 bars of
-   2 every 2: ten in the text colour, four 28%), the time 12/16 Medium grey and a dark send 32 with the arrow; while held, "Release…"
-   before the wave. Recognising: "Recognising…" in place of the time and a 14 spinner in a 32 plate on --c-fill, so the row does not
-   jump ---- */
-html.th-clean .composer.rec .bar:not(.reply-bar) { grid-template-columns: minmax(0, 1fr) auto auto auto auto; grid-template-rows: var(--row, 32px); row-gap: 0; }
+/* ---- voice recording: the field stays in place; on the right of the bottom row a cancel 32 on --c-fill, a 54×24 wave (14 live bars of
+   2 every 2 in the text colour, wave.js), the time 12/16 Medium grey and a dark send 32 with the arrow; while held, "Release…" before
+   the wave. Recognising: "Recognising…" in place of the time and a 14 spinner in a 32 plate on --c-fill, so the row does not jump ---- */
+html.th-clean .composer.rec .bar:not(.reply-bar) { grid-template-columns: minmax(0, 1fr) auto auto auto auto auto; grid-template-rows: var(--row, 32px); row-gap: 0; }
 html.th-clean .composer.rec:has(.recstrip > .spin-dot) > .prompt textarea { color: var(--c-t2); }
 html.th-clean .composer.rec .recstrip > .rec-dot { display: none; }
 html.th-clean .composer.rec .recstrip > .rec-cancel { grid-area: 1 / 2; justify-self: end; width: 32px; height: 32px; margin: 0; padding: 0;
   display: grid; place-items: center; background: var(--c-fill); color: var(--c-t2); }
 html.th-clean .composer.rec .recstrip > .rec-cancel .icon { width: 16px; height: 16px; }
 html.th-clean .composer.rec .recstrip > .hint { grid-area: 1 / 3; justify-self: end; font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
-html.th-clean .composer.rec .recstrip > .t { grid-area: 1 / 4; display: inline-flex; align-items: center; gap: 8px;
-  font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); font-variant-numeric: tabular-nums; color: var(--c-t2); }
-html.th-clean .composer.rec .recstrip > .t[data-rec-clock]::before { content: ""; flex: none; width: 54px; height: 24px;
-  background: linear-gradient(to right, var(--c-t1) 0 38px, var(--c-t3) 38px);
-  -webkit-mask: var(--clean-wave) center / 54px 24px no-repeat; mask: var(--clean-wave) center / 54px 24px no-repeat; }
-html.th-clean { --clean-wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 54 24'%3E%3Cg%3E%3Crect x='0' y='10' width='2' height='4' rx='1'/%3E%3Crect x='4' y='8' width='2' height='8' rx='1'/%3E%3Crect x='8' y='9' width='2' height='6' rx='1'/%3E%3Crect x='12' y='5' width='2' height='14' rx='1'/%3E%3Crect x='16' y='2' width='2' height='20' rx='1'/%3E%3Crect x='20' y='6' width='2' height='12' rx='1'/%3E%3Crect x='24' y='3' width='2' height='18' rx='1'/%3E%3Crect x='28' y='1' width='2' height='22' rx='1'/%3E%3Crect x='32' y='7' width='2' height='10' rx='1'/%3E%3Crect x='36' y='4' width='2' height='16' rx='1'/%3E%3Crect x='40' y='8' width='2' height='8' rx='1'/%3E%3Crect x='44' y='6' width='2' height='12' rx='1'/%3E%3Crect x='48' y='9' width='2' height='6' rx='1'/%3E%3Crect x='52' y='10' width='2' height='4' rx='1'/%3E%3C/g%3E%3C/svg%3E"); }
-html.th-clean .composer.rec .recstrip > .spin-dot ~ .t { grid-area: 1 / 4; font-weight: 400; }
-html.th-clean .composer.rec .bar > .btn.round { grid-area: 1 / 5; }
+html.th-clean .composer.rec .recstrip > .t { grid-area: 1 / 5; font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); font-variant-numeric: tabular-nums; color: var(--c-t2); }
+/* the live waveform (wave.js) stands before the clock: a 54×24 canvas of 14 bars, in the text colour */
+html.th-clean .composer.rec .recstrip > .clean-wave { grid-area: 1 / 4; width: 54px; height: 24px; color: var(--c-t1); }
+html.th-clean .clean-wave > canvas { display: block; width: 54px; height: 24px; }
+html.th-clean .composer.rec .recstrip > .spin-dot ~ .t { grid-area: 1 / 5; font-weight: 400; }
+html.th-clean .composer.rec .bar > .btn.round { grid-area: 1 / 6; }
 html.th-clean .composer.rec .bar > .btn.round:is(.stop, :disabled) { width: 32px; height: 32px; animation: none; }
 html.th-clean .composer.rec .btn.round.stop > .clean-bars { display: none; }
 html.th-clean .composer.rec .btn.round.stop::before { display: block; inset-inline-end: 8px; color: inherit; animation: none;

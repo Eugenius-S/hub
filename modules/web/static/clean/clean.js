@@ -23,13 +23,15 @@
 // - "Reply" as an icon on the floating toolbar (as in Slack): the tooltip is the button's words, the " · " before it is a separate mark
 //   the theme hides; an expanded conversation between sessions collapses with a chevron labelled "Collapse"; list context
 //   menus without a heading get a menu name for screen readers;
-// - voice recording from the keyboard: Enter stops and sends, a double Esc cancels, a single Esc leaves the recording alone.
+// - voice recording from the keyboard: Enter stops and sends, a double Esc cancels, a single Esc leaves the recording alone;
+//   while it records, the bars follow the microphone's level (wave.js).
 // - the "Detailed list" of sessions (an option in "Settings → Look", off by default): the second line holds the start of the session's
 //   last message (like a messenger preview), on the right — the time of last activity; the open session's row is a card (rowDetail);
 // - bottom row of the composer card (+, status chips, plugin buttons, camera, mic, send): room is shared by the measured
 //   width and nothing overlaps (fit.js).
 import { clock } from "../js/clock.js";
 import { mountFit } from "./fit.js";
+import { mountWave } from "./wave.js";
 import { AGO, PAUSE, byRecent, detailOf, liveLine, pauseTitle, pausedByLimit, pausedPill, pausedPrev, sessionIndex } from "./rows.js";
 import { WORDS as USAGE_WORDS, emailSteps, usageModel } from "./usage.js";
 import { countsDown, pctNum, pctText } from "../js/limitpct.js";
@@ -37,8 +39,10 @@ import { characterOf, faceByName, faceOf, hubCharacter, loadTags } from "./faces
 
 const on = () => document.documentElement.classList.contains("th-clean");
 
-export default function register(hub) {
+// core — what the page itself hands its built-in theme: micStream() is the voice recorder's open microphone stream
+export default function register(hub, core = {}) {
   const fit = mountFit(on);   // composer bottom row: room is shared by the real width (fit.js)
+  const wave = mountWave(on, core.micStream);   // the live waveform in the recording strip (wave.js)
   const T = (k, fb, vars) => { try { const v = hub.t?.(k, vars); return v && v !== k ? v : fb; } catch { return fb; } };
   // sessions by name: every row and every byline asks for its session on each redraw, so the snapshot's sessions are put into
   // maps once per sessions array (the core hands out a new array only when a session changed), not scanned per row
@@ -969,7 +973,7 @@ export default function register(hub) {
     navTags(); tagBylines(document); splitTabs(); tabMarks(); pauseMarks(); rowTitles(); waitCounts(); chevrons(); tabsFold(); maskIcons(); searchBox(); foldButtons();
     avatars(); boardCount(); headNote(); groupTools(); placeholders(); separators(); forkCounts(); recBars(); actions(); queuePlate(); notices(); finishItem();
     boardRecap(); rowDetail(); rowFaces(); recentOrder(); keepList();
-    boardHint(); fade(); feedEnd(); holdView(); foldTop();
+    boardHint(); fade(); feedEnd(); holdView(); foldTop(); wave.sweep();
     headFold();   // reads computed style (is a switch hidden by the narrow header?) — after the layout the reads above already paid for
     fit.hook();
   };
@@ -1467,7 +1471,7 @@ export default function register(hub) {
       if (!on()) {
         for (const b of document.querySelectorAll(".lightbox.clean-tall")) b.classList.remove("clean-tall");
         for (const x of document.querySelectorAll("[data-settings-tab] .clean-att")) x.replaceWith(" ·");
-        unmaskIcons(); unAvatars(); unPause(); fade(); feedEnd(); unPlaceholders(); unPlate(); fit.reset();
+        unmaskIcons(); unAvatars(); unPause(); fade(); feedEnd(); unPlaceholders(); unPlate(); fit.reset(); wave.reset();
         for (const h of document.querySelectorAll(".chat-head[data-clean-label]")) { h.removeAttribute("aria-label"); h.removeAttribute("title"); delete h.dataset.cleanLabel; }
         tabsOff();
         for (const x of document.querySelectorAll(".search-row .clean-x, .clean-bg, .clean-fold, .clean-fold-show, .clean-bars, .ce-n, .clean-recap")) x.remove();

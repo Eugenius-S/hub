@@ -25491,6 +25491,39 @@ class CleanTheme(PageInChrome):
     def go(self, where="#/", **kw):
         return {"go": f"http://127.0.0.1:{self.port}/{where}", "look": None, **kw}
 
+    def test_the_recording_wave_follows_the_microphone_the_core_opened(self):
+        # Clean's recording strip drew one fixed picture of bars, the same for silence and speech. Now a canvas stands
+        # before the clock and listens to the stream the core's recorder opened (no second getUserMedia): a loud tone
+        # raises the bars to the full 24, silence keeps them at the 4 px floor
+        from unittest import mock
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        mic = "form.composer .btn.round.mic"
+        stub = ("((loud) => { navigator.permissions.query = () => Promise.resolve({state: 'granted'}); window.__mics = 0;"
+                " navigator.mediaDevices.getUserMedia = () => { window.__mics++; const c = new AudioContext({sinkId: {type: 'none'}}),"
+                " o = c.createOscillator(), g = c.createGain(), d = c.createMediaStreamDestination(); g.gain.value = loud ? 0.9 : 0;"
+                " o.connect(g); g.connect(d); o.start(); c.resume(); return Promise.resolve(d.stream); }; return 1; })")
+        probe = ("(() => { const w = document.querySelector('form.composer.rec .recstrip > .clean-wave'), cv = w && w.querySelector('canvas');"
+                 " if (!cv) return null; const g = cv.getContext('2d'), k = cv.width / 54, px = g.getImageData(0, 0, cv.width, cv.height).data;"
+                 " let top = 0; for (let x = 0; x < cv.width; x++) { let n = 0; for (let y = 0; y < cv.height; y++) if (px[(y * cv.width + x) * 4 + 3] > 128) n++;"
+                 " top = Math.max(top, n); }"
+                 " return {tall: Math.round(top / k), before: !!w.nextElementSibling?.matches('[data-rec-clock]'), mics: window.__mics,"
+                 " size: [Math.round(w.getBoundingClientRect().width), Math.round(w.getBoundingClientRect().height)]}; })()")
+        got = {}
+        with mock.patch.dict(os.environ, {"VOICE_CMD": "true"}):
+            for loud in (True, False):
+                got[loud] = self.page(self.go("#/s/a"), {"until": f"!!document.querySelector('{mic}')", "ms": 8000},
+                                      {"eval": f"{stub}({'true' if loud else 'false'})"}, {"mclick": mic},
+                                      {"until": "!!document.querySelector('form.composer.rec .recstrip > .clean-wave canvas')", "ms": 5000},
+                                      {"sleep": 1500}, {"eval": probe}, {"errors": 300})
+        for loud, steps in got.items():
+            self.assertTrue(steps[4]["until"], (loud, steps[4]))
+            seen = steps[6]["eval"]
+            self.assertEqual((seen["before"], seen["mics"], seen["size"]), (True, 1, [54, 24]), (loud, seen))
+            self.assertEqual(steps[-1]["errors"], [], loud)
+        self.assertGreaterEqual(got[True][6]["eval"]["tall"], 20, got[True][6])   # speech: the bars rise
+        self.assertLessEqual(got[False][6]["eval"]["tall"], 5, got[False][6])     # silence: the floor
+
     def test_the_star_card_is_a_warm_plate_in_both_clean_themes_and_tab_reaches_the_cross_and_the_button(self):
         # Clean: the plate is the star's yellow at 14% (light) / 16% (dark) — the --c-star-soft token; the list's own fade runs under
         # the card, so the card draws no gradient of its own; one key press moves the focus: the cross, then the button
