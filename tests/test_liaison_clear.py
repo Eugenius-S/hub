@@ -50,6 +50,11 @@ class Clear(unittest.TestCase):
         ru = i18n.tr("ru", "core.views.feed_auto_clear", used=62, limit=60)   # translated, with both numbers filled
         self.assertNotEqual(ru, row["label"])
         self.assertTrue("62" in ru and "60" in ru and "{" not in ru)
+        # the unit is the page's own ("thousand" in the language), not a Latin k, as in the page's token counter
+        thousand = "".join(chr(c) for c in (0x442, 0x44B, 0x441)) + "."   # the catalog's own abbreviation
+        self.assertIn(f"62 {thousand} ", ru)
+        self.assertIn(f"60 {thousand} ", ru)
+        self.assertNotIn("k", i18n.tr("ru", "core.views.feed_auto_clear", used=62, limit=60).split("—")[0])
         # only the core's own message explains itself this way: a field on anyone else's words is not shown
         self.assertNotIn("label", views.core_row({**m, "origin": "session:maps", "from": {"kind": "session", "name": "maps"}},
                                                  9, 109, a.st))
