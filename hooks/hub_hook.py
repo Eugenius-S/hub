@@ -25,6 +25,15 @@ COMPACTED = ("The context has just been compacted. You lead the direction {slug}
              "on it and on the backlog documents.")
 CUT = ("The output is longer than fits here and is cut: before you go on, read the whole `hub direction resume {slug}` "
        "and the backlog documents:")
+TASK = ("The context has just been compacted. You are doing the task {did}: the core keeps its record, the brief and the "
+        "notes (the owner's corrections, what is done, the paths of versions). Below is `hub task show {did} --full`, taken "
+        "by the core; rely on it over the compaction summary, and note each new step and correction with "
+        "`hub task note {did} \"…\"`.")
+TASK_OTHERS = "Your other open tasks: {ids} (`hub task show <id>`)."
+TASK_CUT = "The record is longer than fits here: before you go on, read the whole `hub task show {did} --full`."
+BRIEF_CUT = "… (the brief is cut)"
+NOTES_CUT = "… ({n} earlier lines)"
+BRIEF_SHARE = 0.4   # of the limit, the most a cut brief takes: the newest notes are what a compaction loses
 
 
 def translate(hook):
@@ -86,8 +95,10 @@ def compacted_context(session, state_dir, run=None, start=None):
         session = st["aliases"][f"was:{session}"]   # renamed: its process keeps the old name, as in reducer._apply
     sess = st["sessions"].get(session) or {}
     slug, left = sess.get("backlog"), BUDGET - (time.monotonic() - start)
-    if not slug or sess.get("kind") == "hub" or left < 1:
+    if sess.get("kind") == "hub" or left < 1:
         return None
+    if not slug:
+        return task_context(st, session, state_dir)
     try:
         r = (run or platforms.current.run)(
             [sys.executable, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bin", "hub"),
@@ -116,6 +127,59 @@ def compacted_context(session, state_dir, run=None, start=None):
         lines.append(line)
         size += len(line) + 1
     return head + "\n\n" + "\n".join(lines)
+
+
+def _clip(line):
+    return line if len(line) <= LINE_CHARS else line[:LINE_CHARS] + "…"
+
+
+def task_context(st, session, state_dir):
+    """The context after a compaction for a session with an open task (core/taskrec): the record of its newest one — the
+    brief and the notes — within Claude Code's limit. Too long: the brief is cut to BRIEF_SHARE of the limit and the
+    newest notes that fit stay. Only from the core's data; hub.json keep_work false — None (02.12: executors on long
+    renders lost the owner's corrections and what they had done with each compaction)."""
+    from core import taskrec
+    if (st.get("owner") or {}).get("keep_work") is False:
+        return None
+    tasks = taskrec.open_of(st, session)
+    if not tasks:
+        return None
+    did = tasks[-1]["id"]
+    text = taskrec.read(state_dir, st, did).strip()
+    head = TASK.format(did=did)
+    if len(tasks) > 1:
+        head += "\n" + TASK_OTHERS.format(ids=", ".join(d["id"] for d in tasks[:-1]))
+    lines = [_clip(x) for x in text.split("\n")]
+    whole = head + "\n\n" + "\n".join(lines)
+    if "\n".join(lines) == text and len(whole) <= CONTEXT_CHARS and whole.count("\n") < CONTEXT_LINES:
+        return whole
+    try:
+        _, end = taskrec._section(text + "\n")
+        top, log = [_clip(x) for x in text[:end].rstrip().split("\n")], [_clip(x) for x in text[end:].strip().split("\n")]
+    except ValueError:   # a record without the usual sections: its tail is the newest
+        top, log = [], lines
+    head += "\n" + TASK_CUT.format(did=did)
+    chars, rows = CONTEXT_CHARS - len(head) - 2, CONTEXT_LINES - head.count("\n") - 4
+    # the brief: up to its share, then the notes from the newest back
+    brief, size = [], 0
+    for line in top:
+        if size + len(line) + 1 > chars * BRIEF_SHARE or len(brief) >= rows * BRIEF_SHARE:
+            line = BRIEF_CUT
+        brief.append(line)
+        size += len(line) + 1
+        if line == BRIEF_CUT:
+            break
+    title, notes = (log[0], log[1:]) if log and log[0].startswith("## ") else (None, log)
+    tail, budget = [], chars - size - len(title or "") - len(NOTES_CUT) - 20
+    for line in reversed(notes):
+        if budget - len(line) - 1 < 0 or len(brief) + len(tail) + 3 >= rows:
+            break
+        tail.insert(0, line)
+        budget -= len(line) + 1
+    gone = len(notes) - len(tail)
+    body = brief + ([""] if brief else []) + ([title] if title else []) + \
+        ([NOTES_CUT.format(n=gone)] if gone else []) + tail
+    return head + "\n\n" + "\n".join(body)
 
 
 def main():
