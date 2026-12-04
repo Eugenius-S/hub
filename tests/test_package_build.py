@@ -845,7 +845,7 @@ class Factory(unittest.TestCase):
         doc["parts"]["git"]["sha256"] = "0" * 64
         with open(os.path.join(top, "fetch.json"), "w") as f:
             json.dump(doc, f)
-        shutil.rmtree(os.path.join(rt, "git"))
+        platforms.current.rmtree(os.path.join(rt, "git"))
         with self.assertRaisesRegex(OSError, "not the pinned"):
             app.fetch_parts(top, said.append, system=marked.append)
         self.assertFalse(os.path.exists(os.path.join(rt, "git")))
@@ -951,7 +951,7 @@ class Factory(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(lic, "gh", "elsewhere")))   # another platform's
         with open(os.path.join(self.src, "COPYING"), "ab") as f:                 # a notice is a pin like any other
             f.write(b"!")
-        shutil.rmtree(self.cache)
+        platforms.current.rmtree(self.cache)
         with self.assertRaisesRegex(self.build.Refused, "not building"):
             self.run_build("linux-x64", versions=v)
         v["gh"]["notices"] = [{"name": "../out", **self.pin("COPYING")}]

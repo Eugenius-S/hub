@@ -470,10 +470,21 @@ class Install(unittest.TestCase):
         self.assertIsNone(local.installed(self.state))
 
     def test_without_ffmpeg_nothing_is_downloaded(self):
-        with mock.patch.object(install, "has_ffmpeg", lambda cfg: False):
+        # none on the machine and none pinned for it: nothing at all (one pinned: it comes first — test_setup_ffmpeg)
+        with mock.patch.object(install, "has_ffmpeg", lambda cfg: False), \
+                mock.patch("modules.setup.ffmpeg.pinned", lambda *a, **k: None):
             with self.assertRaises(install.Refused) as e:
                 install.install(self.state, "ru", cfg={})
         self.assertEqual((e.exception.why, self.fetched), ("ffmpeg", []))
+        order = []   # one pinned: ffmpeg first, then the engine and the model
+        with mock.patch.object(install, "has_ffmpeg", lambda cfg: False), \
+                mock.patch("modules.setup.ffmpeg.pinned", lambda *a, **k: {"version": "9.1", "size": 1}), \
+                mock.patch("modules.setup.ffmpeg.install", lambda *a, **k: order.append("ffmpeg") or "/x/ffmpeg"), \
+                mock.patch("core.fetch.download", lambda *a, **k: order.append("model") or (_ for _ in ()).throw(
+                    install.Refused("stop here", "cancelled"))):
+            with self.assertRaises(install.Refused):
+                install.install(self.state, "ru", cfg={})
+        self.assertEqual(order[:2], ["ffmpeg", "model"])
 
     def test_off_pressed_after_the_last_check_removes_what_came(self):
         from modules.setup import job
@@ -691,7 +702,8 @@ class Choices(unittest.TestCase):
             self.assertEqual(install.engine_pin()["platform"], "mac-x64")
 
     def test_no_ffmpeg_no_offer(self):
-        with mock.patch.object(install, "has_ffmpeg", lambda cfg: False):
+        with mock.patch.object(install, "has_ffmpeg", lambda cfg: False), \
+                mock.patch("modules.setup.ffmpeg.pinned", lambda *a, **k: None):   # none to download either
             self.assertEqual(install.offer("ru", "linux-x64", cfg={}), {"why": "ffmpeg"})
         self.assertEqual(install.offer("ru", "linux-x64")["name"], "GigaAM v3")   # without cfg: not asked
 

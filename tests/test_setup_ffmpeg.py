@@ -15,6 +15,7 @@ import unittest
 import zipfile
 from unittest import mock
 
+import platforms
 from core import fetch, runtime
 from modules.setup import ffmpeg
 
@@ -41,7 +42,7 @@ def txz(path, files):
 class Ffmpeg(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="hub-ffmpeg-")
-        self.addCleanup(shutil.rmtree, self.root, True)
+        self.addCleanup(platforms.current.rmtree, self.root)
         self.state = os.path.join(self.root, "state")
         os.makedirs(self.state)
         self.src = {}   # url -> local file
@@ -110,7 +111,7 @@ class Ffmpeg(unittest.TestCase):
         with self.assertRaises(fetch.Failed):
             self.install(pin)
         self.assertEqual(len(self.got), 1)                                              # not downloaded again
-        shutil.rmtree(os.path.join(self.state, "downloads"))
+        platforms.current.rmtree(os.path.join(self.state, "downloads"))
         zipped(os.path.join(self.root, "ffmpeg.zip"), {"ffmpeg": PROGRAM})               # other bytes than pinned
         with self.assertRaises(fetch.Failed) as e:
             self.install(pin)
