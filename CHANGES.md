@@ -36,6 +36,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   the same button as "Show all" under a long message — a label with a chevron on the right that turns when it is open,
   a little quieter. In every theme the label now starts with a capital letter ("For the model only"; in all
   languages), Classic keeps its ▸/▾ mark. No restart needed: reload the page — thanks: @kalimullin (PR #61)
+- Clean: the mark over a quoted reply in a sent message is the same arrow as the Reply button (it was a speech cloud, a
+  second sign for the same act). Classic is unchanged. No restart needed: reload the page — thanks: @kalimullin (PR #60)
 
 ## 2026-12-03
 - The session list now asks once for a GitHub star: after the hub's chat has given its first finished answer, a small
