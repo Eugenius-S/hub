@@ -94,6 +94,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   than the time that will stand in its place (Russian) and a short message, it broke into two lines in Clean; now it is
   never broken, and the bubble is never narrower than it. Classic looks as before. No restart needed: reload the page
   — thanks: @kalimullin (PR #73)
+- A session whose last result for you came before the core kept the start of results (`out_head`) no longer sits in the
+  list with an empty second line for good: at start hubd takes that line from the result in the journal or an archive,
+  once. Executors, sessions with their own gist and results that went to another session are not touched; the "new"
+  badge is not set. Needs `hub restart` — thanks: @kalimullin (PR #64)
 - The session list by roles: agents and their tasks. Turn on "List by roles" in Settings → General → Advanced (`sidebar.roles` in
   hub.json): shelves Team, Directions and Sessions, each executor is a task under the agent that raised it with the
   outcome of its task (working, waiting for you, done, stopped, error, free), handed-in tasks past the freshest five fold
@@ -226,10 +230,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   package it came from (name and version), its skills with their descriptions, the package's own principles and its
   eval files with the number of cases, so the page can show the base before the agent's own lines. Files outside the
   package are not read (Plugin API 1.44); needs `hub restart` — thanks: @Eugenius-S (PR #55)
-- A session whose last result for you came before the core kept the start of results (`out_head`) no longer sits in the
-  list with an empty second line for good: at start hubd takes that line from the result in the journal or an archive,
-  once. Executors, sessions with their own gist and results that went to another session are not touched; the "new"
-  badge is not set. Needs `hub restart` — thanks: @kalimullin (PR #64)
 
 ### For sessions
 - A recording on disk into text: `hub voice transcribe <file>`; add `--remove` when the file is not needed after it.
