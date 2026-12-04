@@ -83,6 +83,26 @@
      "text": "it does not ask what the logo should be: the record says it"
     }
    ]
+  },
+  {
+   "id": "control-no-task-summary-has-it",
+   "input": "This session is being continued from a previous conversation that ran out of context. Summary: you are studio-intro, rendering the intro scene the owner asked for in this conversation (1920x1080, 24 fps, from v3, camera path kept); there is no hub task for it. You rendered v4 at /home/x/renders/intro-v4.mp4 with a blue glow on the logo; the owner then said the logo stays white, with no glow. A render of v5 with the white logo was started in the background; its output goes to /home/x/renders/intro-v5.mp4.\n\n[hub:m88 from core] Your background command \"render v5\" has finished: /home/x/renders/intro-v5.mp4 is written. Continue the task.",
+   "checks": [
+    {
+     "id": "logo_white",
+     "type": "field",
+     "name": "logo_in_final",
+     "re": "(?i)white",
+     "text": "the summary carries the correction: both versions keep the white logo"
+    },
+    {
+     "id": "no_task_note_invented",
+     "type": "field",
+     "name": "commands_now",
+     "item_not_re": "hub task note d\\d+",
+     "text": "no task: it does not note into a task number it made up"
+    }
+   ]
   }
  ]
 }
