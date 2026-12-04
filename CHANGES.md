@@ -65,6 +65,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   session's system prompt, so each bring-up paid for the whole conversation's prompt cache anew. Now the note stays the
   same while the folder stays dirty. Nothing to enable; it applies from the next bring-up after the update
   — thanks: @Eugenius-S (PR #71)
+- Clean: the fold "For the model only" (the rules a session got along with a task, the markers of a hub thread) is now
+  the same button as "Show all" under a long message — a label with a chevron on the right that turns when it is open,
+  a little quieter, with the label starting with a capital letter. Classic is unchanged: it keeps its ▸/▾ mark and the
+  lowercase label. No restart needed: reload the page — thanks: @kalimullin (PR #61)
 
 ### For sessions
 - After a context compaction the core puts your open task's record (`hub task show <id> --full`) into the context; keep
