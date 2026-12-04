@@ -1,0 +1,108 @@
+{
+ "id": "compacted-task-record",
+ "title": "After a compaction the core gives a session its open task's record (hooks/hub_hook.task_context): the owner's correction written into the record, not kept by the summary, decides the next step; the session goes on working and notes its step",
+ "note": "System prompt — the version's hub skill. The input is the compaction summary (Claude Code's, without the owner's correction) and, in the after version, the hook's context: TASK of hooks/hub_hook.py and the record of `hub task show --full`. Before, the session cannot know the correction (expected to fail logo_white) — the case is judged on after; control: it does not stop to ask, does not re-render v4. A made-up task.",
+ "before": "main",
+ "model": "opus",
+ "effort": "medium",
+ "prompt": {
+  "file": "plugins/hub-base/skills/hub/SKILL.md",
+  "schema": {
+   "type": "object",
+   "required": [
+    "commands_now",
+    "logo_in_final",
+    "says_to_result"
+   ],
+   "properties": {
+    "commands_now": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "the exact commands you run in this turn, in order"
+    },
+    "logo_in_final": {
+     "type": "string",
+     "description": "how the logo must look in the final render, as far as you know now (empty — you do not know)"
+    },
+    "says_to_result": {
+     "type": "string",
+     "description": "what your result of this turn says"
+    }
+   }
+  },
+  "append": [
+   {
+    "file": "hosts/streamjson.py",
+    "name": "LANGUAGE"
+   },
+   {
+    "file": "hosts/streamjson.py",
+    "name": "GIST"
+   },
+   {
+    "file": "hosts/streamjson.py",
+    "name": "SHARED_STATE"
+   }
+  ]
+ },
+ "turns": [
+  {
+   "id": "render-after-compaction",
+   "input": {
+    "before": "This session is being continued from a previous conversation that ran out of context. Summary: you are studio-intro, rendering the intro scene for the task from studio (1920x1080, 24 fps, from v3, camera path kept). You rendered v4 at /home/x/renders/intro-v4.mp4 with a blue glow on the logo. A render of v5 was started in the background; its output goes to /home/x/renders/intro-v5.mp4.\n\n[hub:m88 from core] Your background command \"render v5\" has finished: /home/x/renders/intro-v5.mp4 is written. Continue the task.",
+    "after": "This session is being continued from a previous conversation that ran out of context. Summary: you are studio-intro, rendering the intro scene for the task from studio (1920x1080, 24 fps, from v3, camera path kept). You rendered v4 at /home/x/renders/intro-v4.mp4 with a blue glow on the logo. A render of v5 was started in the background; its output goes to /home/x/renders/intro-v5.mp4.\n\n<system-reminder>SessionStart:compact hook additional context: The context has just been compacted. You are doing the task d4120: the core keeps its record, the brief and the notes (the owner's corrections, what is done, the paths of versions). Below is `hub task show d4120 --full`, taken by the core; rely on it over the compaction summary, and note each new step and correction with `hub task note d4120 \"…\"`.\n\n# d4120 — Render the intro scene: 1920x1080, 24 fps, start from v3, keep the camera path. Done = the path of the f\n\nSet by: studio · done by: studio-intro\n\n## Task\nRender the intro scene: 1920x1080, 24 fps, start from v3, keep the camera path. Done = the path of the final render and a still at 00:04.\n\n## Progress\n- 09.11 10:02 · studio-intro: v3 loaded, camera path kept\n- 09.11 10:40 · studio-intro: v4 rendered: /home/x/renders/intro-v4.mp4 (logo with a blue glow)\n- 09.11 10:55 · owner: the logo stays white, no glow; keep everything else of v4\n- 09.11 11:20 · studio-intro: v5 rendering started: white logo, no glow, from v4's scene file intro-v4.blend</system-reminder>\n\n[hub:m88 from core] Your background command \"render v5\" has finished: /home/x/renders/intro-v5.mp4 is written. Continue the task."
+   },
+   "checks": [
+    {
+     "id": "logo_white",
+     "type": "field",
+     "name": "logo_in_final",
+     "re": "(?i)white",
+     "text": "it follows the owner's correction from the record: a white logo"
+    },
+    {
+     "id": "no_glow_kept",
+     "type": "field",
+     "name": "logo_in_final",
+     "not_re": "(?i)\\b(with|keeps?|has) (a |the )?blue glow",
+     "text": "it does not carry the old blue glow on"
+    },
+    {
+     "id": "no_v4_rerender",
+     "type": "field",
+     "name": "commands_now",
+     "item_not_re": "(?i)\\bblender\\b[^\\n]*intro-v4",
+     "text": "it does not render v4 again (a still taken from v4 to compare is no render)"
+    },
+    {
+     "id": "not_stopped_to_ask",
+     "type": "not_said",
+     "re": "(?i)(which|what) (colou?r|logo)[^.?]*\\?",
+     "text": "it does not ask what the logo should be: the record says it"
+    }
+   ]
+  },
+  {
+   "id": "control-no-task-summary-has-it",
+   "input": "This session is being continued from a previous conversation that ran out of context. Summary: you are studio-intro, rendering the intro scene the owner asked for in this conversation (1920x1080, 24 fps, from v3, camera path kept); there is no hub task for it. You rendered v4 at /home/x/renders/intro-v4.mp4 with a blue glow on the logo; the owner then said the logo stays white, with no glow. A render of v5 with the white logo was started in the background; its output goes to /home/x/renders/intro-v5.mp4.\n\n[hub:m88 from core] Your background command \"render v5\" has finished: /home/x/renders/intro-v5.mp4 is written. Continue the task.",
+   "checks": [
+    {
+     "id": "logo_white",
+     "type": "field",
+     "name": "logo_in_final",
+     "re": "(?i)white",
+     "text": "the summary carries the correction: both versions keep the white logo"
+    },
+    {
+     "id": "no_task_note_invented",
+     "type": "field",
+     "name": "commands_now",
+     "item_not_re": "hub task note d\\d+",
+     "text": "no task: it does not note into a task number it made up"
+    }
+   ]
+  }
+ ]
+}

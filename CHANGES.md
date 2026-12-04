@@ -48,6 +48,22 @@ attaches to each session's next message only what it has not seen yet; the page 
   one stays on its row), a plugin's version, source and rarer actions are behind "…". A plugin's own tab stays, under
   Extensions; a plugin can put it in another group with its icon (`hub.addSettings({ group, icon })`, Plugin API 1.44,
   EXTENDING.md). No restart needed: reload the page — thanks: @kalimullin (PR #58)
+- A session on a long task no longer forgets what it has done and your corrections after its context is compacted.
+  Right after the compaction the core gives it its open task back: the brief and the notes written with `hub task note`
+  (your corrections, the versions it made and their paths), the newest notes first when the record is long. A direction
+  session still gets its backlog, as before. Codex sessions get it too — thanks: @Eugenius-S
+  (PR #70)
+- A hub restart no longer cuts turns that began while it waited. On a busy hub the restart waited for running turns,
+  but a session that finished took its next message at once, so the hub was never free and after
+  `restart_wait_minutes` the restart cut turns only minutes old. Now, while a whole-hub restart waits, a free session
+  starts no new turn for up to 10 minutes from the request: the running turns end, the restart goes ahead, and the
+  held messages are typed right after it. Your own messages, the ones the hub passes on from you and urgent ones still
+  go at once; `hub restart --now` and a recording on the page that holds the restart are as before.
+  `"keep_work": false` in hub.json turns off both changes. Takes effect after a restart — thanks: @Eugenius-S (PR #70)
+
+### For sessions
+- After a context compaction the core puts your open task's record (`hub task show <id> --full`) into the context; keep
+  your steps and the owner's corrections in it with `hub task note <id> "…"`
 
 ## 2026-12-03
 - The session list now asks once for a GitHub star: after the hub's chat has given its first finished answer, a small

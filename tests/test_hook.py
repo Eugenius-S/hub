@@ -213,5 +213,81 @@ class CompactedDirection(unittest.TestCase):
         self.assertIn("… and 5 more in ", head)
 
 
+class CompactedTask(unittest.TestCase):
+    """A session on a long task (a render, a scene, an animation) lost after a compaction what it had done and the
+    owner's corrections: the summary kept the gist, the brief and the notes it wrote with `hub task note` were in the
+    core, and nobody gave them back. Now the SessionStart(compact) hook gives a session with an open task its record
+    (`hub task show <id> --full`: the brief and the notes) within Claude Code's limit; the newest notes win when it is
+    long. hub.json keep_work false turns it off; a direction's session keeps its backlog as before."""
+
+    BRIEF = "Render the scene of the intro: 1920x1080, 24 fps, start from v3, keep the camera path"
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="hook-task-")
+        import platforms
+        self.addCleanup(platforms.current.rmtree, self.tmp)
+        self.state = os.path.join(self.tmp, "state")
+        os.makedirs(self.state)
+        self.env = {**{k: v for k, v in os.environ.items() if not k.startswith("HUB_")}, "HUB_STATE_DIR": self.state}
+        self.events = [("session.requested", "hub", {"cwd": "/h", "session_id": "s-hub", "kind": "hub", **OWNER}),
+                       ("session.requested", "lead", {"cwd": "/w", "session_id": "s-lead", **OWNER}),
+                       ("session.requested", "lead-r", {"cwd": "/w", "session_id": "s-lead-r", **OWNER}),
+                       ("delegation.created", None, {"session": "lead-r", "for_session": "lead", "context": self.BRIEF,
+                                                     "channel": "session", "owner": False, "sender": "lead"})]
+        self.did = "d4"
+        self.journal()
+
+    def journal(self, *more):
+        self.events += more
+        with open(os.path.join(self.state, "journal.jsonl"), "w", encoding="utf-8") as f:
+            for seq, (type, entity, data) in enumerate(self.events, 1):
+                f.write(json.dumps({"seq": seq, "ts": 1000 + seq, "type": type, "entity": entity, "data": data},
+                                   ensure_ascii=False) + "\n")
+
+    def note(self, text, who="lead-r"):
+        from core import taskrec
+        taskrec.note(self.state, journal.load_state(self.state), self.did, who, text, now=1_800_000_000)
+
+    hook, context = CompactedDirection.hook, CompactedDirection.context
+
+    def test_the_task_and_its_notes_come_back_after_compaction(self):
+        self.note("the owner: the logo stays white, no glow")
+        self.note("v4 rendered: /renders/intro-v4.mp4")
+        out, facts = self.hook("lead-r")
+        self.assertEqual(facts, ["session.compacted"])
+        text = self.context(out)
+        self.assertIn(self.did, text)
+        self.assertIn(self.BRIEF, text)                                   # the brief, not one line of it
+        self.assertIn("the logo stays white, no glow", text)              # the owner's correction
+        self.assertIn("/renders/intro-v4.mp4", text)                      # what it had done
+        self.assertIn(f"hub task show {self.did}", text)
+
+    def test_the_same_for_a_host_without_hooks(self):
+        self.note("v4 rendered: /renders/intro-v4.mp4")
+        out = subprocess.run([sys.executable, HOOK, "--compacted"], capture_output=True, timeout=60,
+                             env={**self.env, "HUB_SESSION": "lead-r"})
+        self.assertIn("/renders/intro-v4.mp4", out.stdout.decode("utf-8"))
+
+    def test_a_long_record_fits_the_limit_and_keeps_the_newest_notes(self):
+        self.journal(("delegation.created", None, {"session": "lead", "context": "x " * 6000, **OWNER}))
+        self.did = "d5"
+        for i in range(300):
+            self.note(f"step {i}: " + "detail " * 20)
+        text = self.context(self.hook("lead")[0])
+        self.assertLessEqual(len(text), hub_hook.CONTEXT_CHARS)
+        self.assertLess(text.count("\n"), hub_hook.CONTEXT_LINES)
+        self.assertIn("step 299:", text)                                  # the newest
+        self.assertNotIn("step 0:", text)
+        self.assertIn(f"hub task show d5 --full", text)
+
+    def test_nothing_without_a_task_for_the_hub_or_with_the_setting_off(self):
+        self.assertEqual(self.hook("lead"), ("", ["session.compacted"]))      # its own task is not open: it asked for it
+        self.assertEqual(self.hook("lead-r", source="startup")[0], "")
+        self.journal(("delegation.created", None, {"session": "hub", "context": "look after the fleet", **OWNER}))
+        self.assertEqual(self.hook("hub")[0], "")
+        self.journal(("owner.settings", None, {"timezone": "UTC", "keep_work": False}))
+        self.assertEqual(self.hook("lead-r")[0], "")
+
+
 if __name__ == "__main__":
     unittest.main()

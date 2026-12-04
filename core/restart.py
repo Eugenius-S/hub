@@ -487,6 +487,70 @@ def page(st, now):
     return out
 
 
+HOLD_TURNS_MINUTES = 10   # while a whole-hub restart waits, free sessions start no new turn this long from the request
+
+
+HOLD_TIMER = "restart:hold"   # hubd's timer at the end of the hold (reducer.pending_timers): the held lines are typed then
+
+
+def _hold_end(st, page_holds):
+    """turns_held_until without the clock: page_holds — whether the page holds the restart now."""
+    r = st.get("restart") or {}
+    if r.get("since") is None or (st.get("owner") or {}).get("keep_work") is False:
+        return None
+    if r.get("state") == "started":
+        # under way: a line typed now goes into a process hub-up is stopping, its turn is cut at once (a stand, 04.12);
+        # up to UNREAD — a restart nobody carries out lets go, as hubd's own request does
+        return r["since"] + UNREAD
+    if r.get("state") != "waiting" or r.get("now") or page_holds:
+        return None
+    return r["since"] + HOLD_TURNS_MINUTES * 60
+
+
+def turns_held_until(st, now):
+    """Until when free sessions start no new turn (core/reducer._pump): a whole-hub restart waits for the running turns
+    and, on a busy fleet, used to wait in vain — a session that finished took its next message, the ceiling passed and
+    the restart cut a turn begun minutes before. Not with `--now`, not while the page holds the restart (a recording may
+    last two hours), not with hub.json keep_work false; None — no hold. Once the restart is under way, until the
+    bring-up. The owner's words and urgent ones are not held (lets_through)."""
+    if now is None:
+        return None
+    return _hold_end(st, bool(page(st, now)))
+
+
+def holds_turns(st, now):
+    end = turns_held_until(st, now)
+    return end is not None and now < end
+
+
+def lets_through(st, m):
+    """A message the hold does not keep: the owner's words — his own, a task with his words (`--for`), whatever the hub
+    session sends (it passes his requests on) — and urgent ones."""
+    if m.get("from_owner") or m.get("urgent"):
+        return True
+    if ((st.get("delegations") or {}).get(m.get("delegation") or "") or {}).get("for"):
+        return True
+    return (st["sessions"].get(m.get("sender") or "") or {}).get("kind") == "hub"
+
+
+def hold_timer(st):
+    """[(end, HOLD_TIMER, 0)] while the hold keeps a line and its end has not fired yet: with nothing else happening
+    (a quiet long turn) the queue would wait for the next event of the journal."""
+    end = _hold_end(st, False)
+    if end is None or (st.get("restart") or {}).get("hold_fired") == end:
+        return []
+    if not any(m["state"] == "queued" and not lets_through(st, m) for m in (st.get("messages") or {}).values()):
+        return []
+    return [(end, HOLD_TIMER, 0)]
+
+
+def hold_fired(st):
+    """timer.fired HOLD_TIMER: it fires once per end; the queue is typed by _pump after it."""
+    end = _hold_end(st, False)
+    if end is not None:
+        st["restart"]["hold_fired"] = end
+
+
 def page_label(holds):
     return NOT_DELIVERED.format(what=coretext.join(*_commas([HOLD_LABEL.get(h, h) for h in holds])))
 
