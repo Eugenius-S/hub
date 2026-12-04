@@ -241,7 +241,17 @@ See `modules/web/static/fonts/OFL.txt` (also next to the Clean fonts, `modules/w
 ## Not in this repository
 
 Programs that you install yourself and the hub only runs are not bundled and have their own licenses: Claude Code,
-tmux, git, Tailscale and the browsers. The release packages built with `tools/package` download their runtimes at build
-time (python-build-standalone, Node.js, git, GitHub CLI, ffmpeg, chrome-devtools-mcp; versions, licenses and sources in
-`tools/package/versions.json`); they are not stored in the repository, and their license files go into the package
-(`licenses/`). Chrome for Testing is not in the packages: it is downloaded separately from its own address.
+tmux, git, Tailscale and the browsers.
+
+The release packages built with `tools/package` carry only what their licenses let us hand on, each with its license
+texts inside the package (`licenses/<part>/`, and `licenses/VERSIONS.json` — versions, addresses, sha256): Python
+(python-build-standalone, with the texts of the libraries built into it — OpenSSL, libffi, SQLite, Tcl/Tk and the
+others), Node.js, GitHub CLI (the licenses of its Go modules are inside the program: `gh licenses`), the hub bus's
+cryptography with cffi and pycparser, and chrome-devtools-mcp. Versions, licenses and pins of everything are in
+`tools/package/versions.json`; none of it is stored in this repository.
+
+What we do not hand on, the hub downloads from its author when it is needed, by a pinned sha256: git (while a package
+installs: dugite-native's build on macOS, Git for Windows on Windows; Linux uses the system's git), Claude Code (from
+Anthropic), Chrome for Testing (from Google, at the first start), ffmpeg (when voice is turned on or at the first `hub
+video`: BtbN's LGPL builds for Linux and Windows, a static build's own release for macOS — the addresses are in `tools/package/versions.json`) and the voice engine
+and models (when voice is turned on).

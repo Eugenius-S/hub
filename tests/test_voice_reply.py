@@ -64,9 +64,40 @@ class Speak(unittest.TestCase):
             raise speech.SpeakError("Codex realtime: not logged in")
 
         before = set(os.listdir(tempfile.gettempdir()))
+        ff = exe.script(os.path.join(tempfile.mkdtemp(), "ffmpeg"), "pass\n")
         with self.assertRaisesRegex(speech.SpeakError, "not logged in"):
-            speak.reply("Done.", {}, voice=voice)
+            speak.reply("Done.", {"voice": {"ffmpeg": ff}}, voice=voice)
         self.assertEqual({n for n in os.listdir(tempfile.gettempdir()) if n.startswith("hub-speak-")} - before, set())
+
+    def test_without_ffmpeg_the_hub_s_step_brings_it_and_this_reply_goes_without_its_voice(self):
+        # a package of environment 3+ carries no ffmpeg (2026-12-04): the setup step `ffmpeg` downloads it in a process
+        # of its own — never inside a reply, which has no time for 60–80 MB; nothing is paid for before it is there
+        from unittest import mock
+        from modules.setup import ffmpeg
+        started, voiced = [], []
+        with mock.patch.object(ffmpeg, "find", lambda *a, **k: None), \
+                mock.patch.object(ffmpeg, "pinned", lambda *a, **k: {"version": "9.1"}), \
+                mock.patch.object(speak, "_start_ffmpeg", started.append), \
+                mock.patch.object(speak, "brief", lambda *a, **k: voiced.append("brief") or "x"):
+            with self.assertRaises(speech.SpeakError):
+                speak.reply("Done.", {"voice": {"ffmpeg": "/gone/ffmpeg"}}, voice=lambda *a: voiced.append("voice"))
+            self.assertEqual((len(started), voiced), (1, []))
+            # «Settings → Modules» only looks: a view of the page starts nothing
+            self.assertIn(speak._t("voice.speak.no_ffmpeg"), speak.missing({"voice": {"ffmpeg": "/gone/ffmpeg"}}))
+            with mock.patch.object(ffmpeg, "pinned", lambda *a, **k: None):   # nothing to download for this machine
+                self.assertFalse(speak.ffmpeg_ready({}, start=started.append))
+            self.assertEqual(len(started), 1)
+        # a step that failed for anything but the network waits for the person (the voice card's «Try again»)
+        from modules.setup import job as setup_job, setup as setup_mod
+        state = tempfile.mkdtemp()
+        ran = []
+        with mock.patch("core.runtime.state_dir", lambda: state), \
+                mock.patch.object(setup_mod.Setup, "run", lambda s, step, lang=None, arg=None: ran.append(step)):
+            setup_job.Job(state, "ffmpeg").finish("failed", why="checksum")
+            speak._start_ffmpeg({})
+            setup_job.Job(state, "ffmpeg").finish("failed", why="network")
+            speak._start_ffmpeg({})
+        self.assertEqual(ran, ["ffmpeg"])
 
     def test_live_voice_is_not_called_in_tests(self):
         with self.assertRaisesRegex(speech.SpeakError, "HUB_NO_MODEL"):

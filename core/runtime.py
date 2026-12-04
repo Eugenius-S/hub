@@ -2,13 +2,15 @@
 downloads it): where they live in the state folder. `<state>/runtime/chrome/<version>/` holds the unpacked build and
 `<state>/runtime/chrome.json` {"version", "path"} names its program; the agents' browser (modules/browser
 find_chrome) takes it when the machine has no Chrome of its own. A package may keep one for the whole machine
-(PACKAGED "shared", shared()): it comes first.
+(PACKAGED "shared", shared()): it comes first. ffmpeg the same way (owner 2026-12-04: not in the package either —
+modules/setup/ffmpeg downloads it at its first need): `<state>/runtime/ffmpeg/<version>/` and `runtime/ffmpeg.json`.
 
 The stdlib only: it is read by the browser launcher and by git's environment in every hub process."""
 import json
 import os
 
 CHROME_FILE = "chrome.json"
+FFMPEG_FILE = "ffmpeg.json"   # ffmpeg the hub downloaded at its first need (modules/setup/ffmpeg.py), as chrome.json
 
 
 def state_dir():
@@ -27,10 +29,10 @@ def folder(state):
     return os.path.join(state, "runtime")
 
 
-def _record(base):
-    """The program that base/chrome.json names ({"version", "path"}; relative to base), or None."""
+def _record(base, name=CHROME_FILE):
+    """The program that base/<name> names ({"version", "path"}; relative to base), or None."""
     try:
-        with open(os.path.join(base, CHROME_FILE), encoding="utf-8") as f:
+        with open(os.path.join(base, name), encoding="utf-8") as f:
             got = json.load(f)
     except (OSError, ValueError):
         return None
@@ -67,3 +69,9 @@ def chrome(state=None):
         return got
     state = state if state is not None else state_dir()
     return _record(folder(state)) if state else None
+
+
+def ffmpeg(state=None):
+    """The program of the ffmpeg the hub downloaded into the state folder (runtime/ffmpeg.json), or None."""
+    state = state if state is not None else state_dir()
+    return _record(folder(state), FFMPEG_FILE) if state else None

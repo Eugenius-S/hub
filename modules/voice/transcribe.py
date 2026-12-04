@@ -104,7 +104,11 @@ def enabled(cfg, state=None):
 
 
 def ffmpeg(cfg):
-    return ((cfg or {}).get("voice") or {}).get("ffmpeg") or shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
+    """The ffmpeg voice runs (modules/setup/ffmpeg.find: the setting, the one the hub downloaded, PATH, Homebrew); none
+    on this machine — the setting or Homebrew's path as a name, which then does not start (ffmpeg_start)."""
+    from modules.setup import ffmpeg as ff
+    setting = ((cfg or {}).get("voice") or {}).get("ffmpeg")
+    return ff.find(setting) or setting or ff.HOMEBREW
 
 
 def suffix_for(media):

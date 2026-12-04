@@ -4,7 +4,7 @@ the hub session rules and settings — once, later it touches nothing. Prints th
 runs hub-up from it).
 
 The same as deploy/mac/install.sh, but without the system Python: everything needed is in the package folder (python,
-node, gh, ffmpeg, chrome-devtools-mcp), the paths to them are taken from it."""
+node, gh, chrome-devtools-mcp), the paths to them are taken from it."""
 import hashlib
 import importlib.util
 import json
@@ -52,8 +52,11 @@ def config(state, root=ROOT, mcp=None, ffmpeg=None):
         "mcp": {}, "connectors": False, "timezone": timezone(), "setting_sources": "project,local",
         "projects": {"sandbox": {"path": os.path.join(state, "sandbox"), "about": "a sandbox: try the hub and sessions"}},
         "browser": {"mcp": mcp or [os.path.join(root, "bin", "chrome-devtools-mcp")]},
-        "voice": {"ffmpeg": ffmpeg or os.path.join(root, "bin", "ffmpeg")},
     }
+    # an older package carried ffmpeg; a newer one does not (the hub downloads it at the first need: modules/setup/ffmpeg)
+    ffmpeg = ffmpeg or (os.path.join(root, "bin", "ffmpeg") if os.path.exists(os.path.join(root, "bin", "ffmpeg")) else None)
+    if ffmpeg:
+        cfg["voice"] = {"ffmpeg": ffmpeg}
     return cfg
 
 

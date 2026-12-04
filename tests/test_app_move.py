@@ -106,9 +106,13 @@ class Base(unittest.TestCase):
                 "EnvironmentVariables": {"HUB_STATE_DIR": self.state}}, f)
         return path
 
-    def deb(self):
+    def deb(self, ffmpeg=True):
+        """A .deb's folder; ffmpeg — one of an environment before 3, which carried it (bin/ffmpeg)."""
         root = os.path.join(self.root, "opt-agents-hub")
         os.makedirs(os.path.join(root, "bin"), exist_ok=True)
+        if ffmpeg:
+            with open(os.path.join(root, "bin", "ffmpeg"), "w") as f:
+                f.write("#!/bin/sh\n")
         return root
 
     def snapshot(self):
@@ -268,6 +272,8 @@ class Config(Base):
         self.assertEqual(mac["mcp"][0], os.path.join(self.state, "app", "runtime/node/bin/node"))   # through <state>/app
         deb = appmove.app_programs(self.deb(), self.state, "linux")
         self.assertTrue(deb["ffmpeg"].endswith(os.path.join("bin", "ffmpeg")))
+        os.remove(os.path.join(self.deb(ffmpeg=False), "bin", "ffmpeg"))   # a newer .deb has none: nothing named
+        self.assertNotIn("ffmpeg", appmove.app_programs(self.deb(ffmpeg=False), self.state, "linux"))
 
 
 class SaveRestore(Base):

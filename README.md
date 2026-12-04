@@ -47,8 +47,9 @@ A team's own build has its own line, with the team's build key in it: take that 
 
 Nothing has to be installed first and no administrator rights are needed, except on Linux without git: there the line
 installs it through the system's package manager with `sudo`, so use an account that has `sudo` or install git first.
-The line puts the hub's own environment (Python, Node, gh, ffmpeg; git too on macOS and Windows), the hub's code, its
-service and the `hub` command into your user folder, then opens the page. The hub installs Claude Code and a browser for agents itself; what is left for you is
+The line puts the hub's own environment (Python, Node, gh; on macOS and Windows git too, downloaded from its builder's
+release while it installs), the hub's code, its service and the `hub` command into your user folder, then opens the
+page. ffmpeg comes when voice or video first needs it. The hub installs Claude Code and a browser for agents itself; what is left for you is
 "Sign in to Claude" on the band above the page. To work on Codex instead, choose "Sign in to Codex" there: the hub
 restarts on Codex and installs its CLI by itself ([Codex](#codex)). See [One path](#one-path) for updates and your own edits.
 
@@ -331,7 +332,7 @@ On Windows, schedule command jobs (`hub schedule add --command`) and the pre-che
 `bash.exe` in the `bin` folder next to `git`), with `hub` in `PATH`: write them as in Bash, with pipes, `$(...)` and single quotes. If
 Git Bash is not found, they stay in cmd.exe with a line in the log. On macOS and Linux the setting changes nothing.
 
-A `.deb` package with its own environment inside (Python, Node, gh, ffmpeg) is built by `tools/package/deb/build.sh`;
+A `.deb` package with its own environment inside (Python, Node, gh) is built by `tools/package/deb/build.sh`;
 the parts of the app installers for every OS — by `tools/package/build.py <platform>`.
 
 </details>

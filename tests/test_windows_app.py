@@ -320,7 +320,9 @@ class AppSetup(unittest.TestCase):
                                                                                          "build.py"))
         build = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(build)
+        # an environment before runtime 3 named its ffmpeg (a newer one has none: the hub downloads it at the first need)
         self.rel = {**build.PATHS["windows"], "launch": "launch.py", "app": "app.py",
+                    "ffmpeg": "runtime/ffmpeg/bin/ffmpeg.exe",
                     "mcp": "runtime/mcp/node_modules/chrome-devtools-mcp/build/src/bin/chrome-devtools-mcp.js"}
         with open(os.path.join(self.app_dir, "paths.json"), "w") as f:      # the factory's map of the programs
             json.dump(self.rel, f)

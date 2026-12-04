@@ -23,7 +23,7 @@ if REPO not in sys.path:
 import platforms  # noqa: E402
 from core import catalog, i18n, redact  # noqa: E402
 
-STEPS = ("claude", "claude_upgrade", "codex", "login", "chrome", "github", "access", "doctor", "voice")
+STEPS = ("claude", "claude_upgrade", "codex", "login", "chrome", "github", "access", "doctor", "voice", "ffmpeg")
 LOGIN_LIFE = 600     # s: a Claude sign-in waits this long for the person (the link and its local port live with it)
 GITHUB_LIFE = 900    # s: GitHub's device code lives 15 minutes
 INVITE_LIFE = 900    # s: after the sign-in, access is looked for this long (the invitation accepted on github.com)
@@ -411,6 +411,26 @@ def step_chrome(job, pin=None, run=subprocess.run):
     job.finish("done", path=exe, version=pin["version"])
 
 
+def step_ffmpeg(job, run=subprocess.run):
+    """ffmpeg for a voice that is on and has none (modules/setup/ffmpeg): an app hub whose new environment no longer
+    carries it (environment 3, 2026-12-04) gets it back at its start (modules/setup/auto.py), with no step of the
+    person's; a failure is the voice card's (its Retry turns voice on again, which brings ffmpeg too)."""
+    from core import fetch
+    from modules.setup import ffmpeg
+    setting = ((catalog.config_or_last(job.state) or {}).get("voice") or {}).get("ffmpeg")
+    have = ffmpeg.find(setting, job.state)
+    if have:
+        return job.finish("done", path=have)
+    pin = ffmpeg.pinned()
+    if not pin:
+        return job.finish("failed", why="platform", text=i18n.t("cli.setup.ffmpeg_platform"))
+    try:
+        exe = ffmpeg.install(job.state, pin, say=job.say, progress=job.progress, log=job.log, run=run)
+    except (fetch.Failed, ffmpeg.Refused, OSError, ValueError) as e:
+        return job.finish("failed", why=getattr(e, "why", None) or "unpack", text=str(e)[-800:])
+    job.finish("done", path=exe, version=pin["version"])
+
+
 class Cancelled(Exception):
     """The person pressed «Cancel» during a download: what came so far stays (.part) for the next try."""
 
@@ -469,14 +489,22 @@ CLOUD_WHY = {"cloud_login": "web.srv.voice_why_cloud_login", "cloud_limit": "web
 
 
 def step_voice_cloud(job):
-    """The cloud row (modules/voice/chatgpt.py, spec d2140189): nothing is downloaded — the hub's Codex sign-in and the
+    """The cloud row (modules/voice/chatgpt.py, spec d2140189): no model is downloaded — the hub's Codex sign-in and the
     service answer one call on 1 s of silence, then the choice is written; a local model on disk stays as the fallback.
-    The open flavor has no such row."""
-    from core import cutout
+    Every recording still goes through ffmpeg: a machine without one gets it first (modules/setup/ffmpeg; not in the
+    package since 2026-12-04). The open flavor has no such row."""
+    from core import cutout, fetch
+    from modules.setup import ffmpeg
     from modules.voice import install
     job.set(model=job.arg)
     if not cutout.present("voice_cloud"):
         return job.finish("failed", why="model", text=i18n.t("cli.setup.voice_no_model", model=job.arg))
+    try:
+        ff = install.ffmpeg_pin(catalog.config_or_last(job.state) or {})
+        if ff:
+            ffmpeg.install(job.state, ff, say=job.say, progress=job.progress, log=job.log)
+    except (install.Refused, ffmpeg.Refused, fetch.Failed, OSError) as e:
+        return job.finish("failed", why=getattr(e, "why", None) or "ffmpeg", text=str(e)[-800:])
     from modules.voice import chatgpt
     job.say(i18n.t("cli.setup.voice_checking"))
     why = chatgpt.check(job.state, install.base(i18n.current()))
@@ -588,7 +616,7 @@ def step_doctor(job, run=subprocess.run):
 
 
 RUN = {"claude": step_claude, "claude_upgrade": step_claude_upgrade, "codex": step_codex, "login": step_login,
-       "chrome": step_chrome,
+       "chrome": step_chrome, "ffmpeg": step_ffmpeg,
        "github": step_github, "access": step_access, "doctor": step_doctor, "voice": step_voice}
 
 

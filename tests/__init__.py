@@ -137,6 +137,9 @@ os.environ["HUB_TEST_CLAUDE_RELEASE"] = ""
 # a test that needs them starts its own fake server and points these at it
 os.environ["HUB_CLOUDFLARE_API"] = "http://127.0.0.1:9/client/v4"
 os.environ["HUB_CLOUDFLARED_DOWNLOADS"] = "http://127.0.0.1:9"
+# ...and do not download ffmpeg from its builds' authors (modules/setup/ffmpeg: 55–80 MB at voice's turning on, an app
+# hub's start, a voice reply): a test that needs the download fakes it
+os.environ["HUB_FFMPEG_DOWNLOADS"] = "http://127.0.0.1:9"
 # ...and do not see the machine's git settings: the update self-check runs on everyone's machine with their git (a global
 # ignore `**/.claude/settings.local.json` on a Mac turned the test «not in .gitignore — do not write» red, and v1.3.0 was
 # rolled back). Own global config instead of ~/.gitconfig and XDG git/config, no system one; the default ignore and

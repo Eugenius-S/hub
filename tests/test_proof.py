@@ -193,16 +193,40 @@ class Scenario(unittest.TestCase):
         self.assertIn('"video": {"enabled": true}', err)
         self.assertIn("hub shot", err)
 
-    def test_without_ffmpeg_says_so(self):
+    def test_without_ffmpeg_the_first_recording_downloads_it_and_says_why_when_it_cannot(self):
+        # owner 2026-12-04: ffmpeg is not in the package — the first `hub video` downloads it (modules/setup/ffmpeg);
+        # where none is pinned, or the download fails, the words say so, never a silent refusal
+        from unittest import mock
+        from core import fetch
+        from modules.setup import ffmpeg as ff
         cfg = {"video": {"enabled": True, "ffmpeg": "/nope/ffmpeg"}}
-        old = os.environ.get("PATH")
-        os.environ["PATH"] = tempfile.mkdtemp()
-        try:
-            code, _, err = run(video.main, ["x.json"], cfg, tempfile.mkdtemp())
-        finally:
-            os.environ["PATH"] = old
-        self.assertEqual(code, 2)
-        self.assertIn("ffmpeg", err)
+        scenario = self.write({"steps": [{"goto": "u"}]})
+        asked = []
+
+        def install(state, pin, **kw):
+            asked.append(pin["version"])
+            kw["say"]("downloading ffmpeg (1 MB)")
+            raise fetch.Failed("broken", "the download broke off at 0.1 MB: run the same command again")
+        pin = {"version": "9.1", "files": [], "dir": "", "keep": [], "size": 1}
+        with mock.patch.object(ff, "find", lambda *a, **k: None), mock.patch.object(ff, "install", install), \
+                mock.patch.object(ff, "pinned", lambda *a, **k: pin):
+            code, _, err = run(video.main, [scenario], cfg, tempfile.mkdtemp())
+            self.assertEqual((code, asked), (2, ["9.1"]))
+            self.assertIn("hub video: downloading ffmpeg", err)
+            self.assertIn("run the same command again", err)
+            with mock.patch.object(ff, "pinned", lambda *a, **k: None):   # nothing to download for this machine
+                code, _, err = run(video.main, [scenario], cfg, tempfile.mkdtemp())
+            self.assertEqual(code, 2)
+            self.assertIn("brew install ffmpeg", err)
+            code, _, err = run(video.main, ["x.json"], cfg, tempfile.mkdtemp())   # a wrong scenario: before a download
+            self.assertEqual((code, asked), (2, ["9.1"]))
+            self.assertIn("x.json", err)
+        got = {}
+        with mock.patch.object(ff, "find", lambda *a, **k: None), mock.patch.object(ff, "pinned", lambda *a, **k: pin), \
+                mock.patch.object(ff, "install", lambda state, pin, **kw: "/hub/runtime/ffmpeg/9.1/bin/ffmpeg"), \
+                mock.patch.object(video, "record", lambda sc, out, f: (got.update(ff=f) or out, 1.0)):
+            code, _, _ = run(video.main, [scenario], cfg, tempfile.mkdtemp())
+        self.assertEqual((code, got["ff"]), (0, "/hub/runtime/ffmpeg/9.1/bin/ffmpeg"))
 
     def fake_ffmpeg(self, listed):
         """A program that answers -encoders with the given names, like an ffmpeg build without some encoders."""
@@ -455,7 +479,13 @@ class Modules(unittest.TestCase):
         def entry(cfg):
             return next(m for m in modinfo.modules(state, cfg, {}) if m["id"] == "video")
         self.assertEqual(entry({})["state"], modinfo.OFF)
-        self.assertEqual(entry({"video": {"enabled": True, "ffmpeg": "/nope"}})["state"], modinfo.PART)
+        from unittest import mock
+        from modules.setup import ffmpeg as ff
+        with mock.patch.object(ff, "find", lambda *a, **k: None):
+            with mock.patch.object(ff, "pinned", lambda *a, **k: None):   # none here and none to download: says so
+                self.assertEqual(entry({"video": {"enabled": True, "ffmpeg": "/nope"}})["state"], modinfo.PART)
+            got = entry({"video": {"enabled": True, "ffmpeg": "/nope"}})     # the first recording downloads it
+            self.assertEqual((got["state"], got["detail"]), (modinfo.ON, ""))
 
     def test_shots_folder_is_a_files_root_once_it_exists(self):
         from modules.files import server

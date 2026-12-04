@@ -8,6 +8,9 @@ of an install is always the release's, never the environment's.
 
 What is the environment's, done here once (each step is harmless again):
 - Windows: the links the factory took out of the archive (links.json: hard links, msys's own links — app.py);
+- the parts the archive does not hand on, downloaded from their authors by their pins (fetch.json, envfetch.py: git —
+  dugite-native's build on a Mac, ~65 MB; Git for Windows, ~120 MB on x64, ~160 MB on ARM64), with "<part>: N%" lines
+  on stderr while they come;
 - the bytecode of the environment's Python standard library (the folder is read-only next, its Python would compile it
   in memory at every start);
 - the environment read-only (files and folders: the sign "not to be edited", as a code layer's).
@@ -139,20 +142,39 @@ def stdlib(env):
     return os.path.join(lib, sorted(names)[-1]) if names else lib
 
 
+def _envfetch(env):
+    """envfetch.py of the environment (frozen with it), or a stand-in that fetches nothing (an environment before
+    runtime 3 has no such file: it carries its git)."""
+    import importlib.util
+    path = os.path.join(env, "envfetch.py")
+    if not os.path.isfile(path):
+        return type("none", (), {"fetch_parts": staticmethod(lambda env, tell=None, link=None: 0)})
+    spec = importlib.util.spec_from_file_location("hub_shell_envfetch", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def prepare(env, run=subprocess.run):
     """The environment's own steps, once (SEALED marks them done). -> None, or why it is not ready."""
     if os.path.exists(os.path.join(env, SEALED)):
         return None
-    if WINDOWS and os.path.isfile(os.path.join(env, "app.py")):
-        sys.path.insert(0, env)
-        try:
-            import app
-            made = app.restore_links(env)
-        except Exception as e:  # noqa: BLE001 — a person reads it
-            return f"the links of the environment are not restored: {e}"
-        finally:
-            sys.path.remove(env)
-        log(f"links of the environment: {made} restored")
+    tell = lambda text: (say(text), log(text))   # noqa: E731
+    try:
+        if WINDOWS and os.path.isfile(os.path.join(env, "app.py")):
+            sys.path.insert(0, env)
+            try:
+                import app
+                log(f"links of the environment: {app.restore_links(env)} restored")
+                # what the archive does not hand on (fetch.json: git) — from its author, before the hub runs
+                fetched = app.fetch_parts(env, tell)
+            finally:
+                sys.path.remove(env)
+        else:
+            fetched = _envfetch(env).fetch_parts(env, tell)
+    except Exception as e:  # noqa: BLE001 — a person reads it
+        return f"the environment is not ready ({type(e).__name__}): {e}"
+    log(f"downloaded at install: {fetched}")
     lib = stdlib(env)
     if os.path.isdir(lib):
         r = run([sys.executable, "-I", "-m", "compileall", "-q", "-j", "0", lib], stdin=subprocess.DEVNULL,

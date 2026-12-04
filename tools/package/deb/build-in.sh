@@ -25,8 +25,6 @@ ln -s ../runtime/python/bin/python3 "$P/bin/python3"
 ln -s ../runtime/node/bin/node "$P/bin/node"
 ln -s ../runtime/node/bin/npx "$P/bin/npx"
 ln -s ../runtime/gh/bin/gh "$P/bin/gh"
-ln -s ../runtime/ffmpeg/bin/ffmpeg "$P/bin/ffmpeg"
-ln -s ../runtime/ffmpeg/bin/ffprobe "$P/bin/ffprobe"
 ln -s ../runtime/mcp/node_modules/.bin/chrome-devtools-mcp "$P/bin/chrome-devtools-mcp"
 ln -s /opt/agents-hub/bin/hub "$R/usr/bin/hub"
 ln -s /opt/agents-hub/bin/agents-hub "$R/usr/bin/agents-hub"
@@ -53,7 +51,8 @@ Depends: git, ca-certificates, fonts-liberation, libnss3, libnspr4, libgbm1, lib
  libatk-bridge2.0-0t64 | libatk-bridge2.0-0, libcups2t64 | libcups2, libasound2t64 | libasound2
 Recommends: xdg-utils
 Description: Hub by Icons8 — a fleet of Claude Code sessions through a web page and Telegram
- Everything it needs is inside: Python, Node, gh, ffmpeg (LGPL), chrome-devtools-mcp.
- The hub's code updates from its repository; the hub downloads Claude Code and Chrome itself.
+ Everything it needs is inside: Python, Node, gh, chrome-devtools-mcp.
+ The hub's code updates from its repository; the hub downloads Claude Code, Chrome and, when voice or video
+ first needs it, ffmpeg itself.
 CTL
 dpkg-deb --build --root-owner-group -Zxz "$R" "/out/agents-hub_${VERSION}_$ARCH.deb" >/dev/null

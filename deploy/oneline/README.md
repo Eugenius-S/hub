@@ -91,7 +91,9 @@ apart (and said, with or without a terminal) by install.py's `setup.py`.
 
 `install.py` is the environment's (frozen at build time, `tools/package/install.py`), and an environment stays on a
 machine across many releases, so it only gets the environment ready — Windows: the links the factory took out
-(`links.json`); the bytecode of its Python's standard library; the folder read-only (`.agents-hub-sealed` marks it
+(`links.json`); macOS and Windows: git downloaded from its builder's release by its pin (`fetch.json`, `envfetch.py`;
+"git: N%" lines on stderr while it comes — a failure stops the install, a rerun goes on); the bytecode of its Python's
+standard library; the folder read-only (`.agents-hub-sealed` marks it
 done) — and runs `deploy/oneline/setup.py` of the newest code there is: the hub's current layer when it is at least the
 environment's seed and unedited, else the seed's. That one is the release's own, and of a seed only its first step
 runs: before it reads anything of the state folder, it reads the channel's latest release and, when that one is newer,

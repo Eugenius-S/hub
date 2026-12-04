@@ -61,8 +61,9 @@ class Versions(unittest.TestCase):
             for key, item in self.v.items():
                 if not isinstance(item, dict):
                     continue
-                for pin in [(item.get("files") or {}).get(plat)] + [((item.get("build") or {}).get(plat) or {})
-                                                                     .get("source")]:
+                own = (item.get("files") or {}).get(plat)
+                for pin in [own, *((own or {}).get("more") or []), ((item.get("build") or {}).get(plat) or {})
+                            .get("source"), *self.build.notices(item, plat)]:
                     if pin is None:
                         continue
                     with self.subTest(part=key, platform=plat):
@@ -73,12 +74,14 @@ class Versions(unittest.TestCase):
 
     def test_each_platform_gets_what_the_hub_needs(self):
         bus = {"cryptography", "cffi", "pycparser"}   # the hub bus: the library in the environment's Python
-        need = {"linux-x64": {"python", "node", "gh", "ffmpeg", *bus}, "linux-arm64": {"python", "node", "gh", "ffmpeg", *bus},
-                "mac-arm64": {"python", "node", "gh", "ffmpeg", "git", *bus},
-                "mac-x64": {"python", "node", "gh", "ffmpeg", "git", *bus},
-                "windows-x64": {"python", "node", "gh", "ffmpeg", "git", *bus},
+        # owner 2026-12-04: only what may be handed on goes in, and not even that when it can be downloaded — ffmpeg at
+        # the first need, git (dugite-native, Git for Windows) by the environment's installer
+        need = {"linux-x64": {"python", "node", "gh", *bus}, "linux-arm64": {"python", "node", "gh", *bus},
+                "mac-arm64": {"python", "node", "gh", *bus},
+                "mac-x64": {"python", "node", "gh", *bus},
+                "windows-x64": {"python", "node", "gh", *bus},
                 # no cryptography >= 47 for Windows on ARM: its wheels ended with 46.0.3 (the bus says no_lib there)
-                "windows-arm64": {"python", "node", "gh", "ffmpeg", "git"}}
+                "windows-arm64": {"python", "node", "gh"}}
         # owner 2026-11-08 (q1880847): an Intel Mac and Windows on ARM get their own build, the install picks it
         self.assertEqual(set(self.build.PLATFORMS), set(need))
         fetch = load("fetch")
@@ -227,25 +230,58 @@ class Versions(unittest.TestCase):
         self.assertIsInstance(self.v["runtime"], int)
         self.assertGreaterEqual(self.v["runtime"], version.RUNTIME_MIN)
 
-    def test_ffmpeg_comes_from_builds_that_stay_and_without_gpl(self):
+    def test_what_is_not_ours_to_hand_on_stays_out_of_the_package_and_comes_from_its_author(self):
+        # owner 2026-12-04: ffmpeg and the like are not to be embedded, no license is broken — ffmpeg and Chrome are
+        # downloaded by the hub at the first need, Git for Windows by the environment's installer
+        for key in ("ffmpeg", "chrome", "chrome-headless-shell"):
+            self.assertIs(self.v[key]["bundle"], False, key)
+            self.assertEqual(set(self.v[key]["files"]), set(self.build.PLATFORMS), key)
+        self.assertNotIn("build", self.v["ffmpeg"])   # no ffmpeg of ours any more
+        # git too (owner 2026-12-04: why carry its code and grow the package): its builder's release, at install
+        self.assertEqual(sorted(self.v["git"]["install"]), ["mac-arm64", "mac-x64", "windows-arm64", "windows-x64"])
+        self.assertNotIn("sources", self.v["git"])
+        for plat, at in (("windows-x64", "git-for-windows/git"), ("windows-arm64", "git-for-windows/git"),
+                         ("mac-arm64", "desktop/dugite-native"), ("mac-x64", "desktop/dugite-native")):
+            self.assertTrue(self.v["git"]["files"][plat]["url"].startswith(
+                f"https://github.com/{at}/releases/download/"), plat)
+        # the field says what the archive is, not what it was believed to be: BtbN's lgpl builds are --enable-version3
+        self.assertNotIn("LGPL-2.1", self.v["ffmpeg"]["license"])
+        self.assertIn("LGPL-3.0", self.v["ffmpeg"]["license"])
+
+    def test_ffmpeg_comes_from_builds_that_stay(self):
         # BtbN keeps 14 daily builds and the last build of every month for two years (2026-10-06 was gone by 11-01)
-        for plat, pin in self.v["ffmpeg"]["files"].items():
+        for plat in ("linux-x64", "linux-arm64", "windows-x64", "windows-arm64"):
+            pin = self.v["ffmpeg"]["files"][plat]
             with self.subTest(platform=plat):
                 m = re.search(r"/autobuild-(\d{4})-(\d\d)-(\d\d)-\d\d-\d\d/", pin["url"])
                 self.assertTrue(m, pin["url"])
                 y, mo, d = map(int, m.groups())
                 self.assertEqual(d, calendar.monthrange(y, mo)[1], "not the last build of a month")
                 self.assertIn("-lgpl", pin["url"])
-        for plat in ("mac-arm64", "mac-x64"):
-            configure = self.v["ffmpeg"]["build"][plat]["configure"]
-            self.assertFalse({"--enable-gpl", "--enable-nonfree", "--enable-version3"} & set(configure))
-            self.assertEqual(self.v["ffmpeg"]["build"][plat]["source"], self.v["ffmpeg"]["build"]["mac-arm64"]["source"])
-        # an Intel Mac's ffmpeg is built on the arm Mac bridge: compiled and linked for x86_64, run under Rosetta
-        x64 = self.v["ffmpeg"]["build"]["mac-x64"]["configure"]
-        self.assertIn("--arch=x86_64", x64)
-        self.assertIn("--enable-cross-compile", x64)
-        self.assertTrue(any(c.startswith("--extra-cflags=") and "-arch x86_64" in c for c in x64), x64)
-        self.assertTrue(any(c.startswith("--extra-ldflags=") and "-arch x86_64" in c for c in x64), x64)
+        # a Mac: release builds of the builder's own server (kept there for years) — ffmpeg and ffprobe of one build,
+        # two archives of one bare program each, put into bin/
+        for plat, arch in (("mac-arm64", "arm64"), ("mac-x64", "amd64")):
+            pin = self.v["ffmpeg"]["files"][plat]
+            with self.subTest(platform=plat):
+                got = [pin["url"], *(m["url"] for m in pin["more"])]
+                build_id = re.fullmatch(rf"https://ffmpeg\.martin-riedl\.de/download/macos/{arch}/(\d+_[\d.]+)/ffmpeg\.zip",
+                                        got[0])
+                self.assertTrue(build_id, got[0])
+                self.assertEqual(got[1:], [got[0].replace("/ffmpeg.zip", "/ffprobe.zip")])
+                self.assertEqual(pin["dir"], "bin")
+                self.assertEqual(build_id.group(1).split("_")[1], pin["version"])
+
+    def test_the_package_carries_the_licenses_its_archives_lack(self):
+        # python-build-standalone's install_only archive has CPython's LICENSE.txt alone: its libraries' texts
+        for plat in self.build.PLATFORMS:
+            names = {n["name"] for n in self.build.notices(self.v["python"], plat)}
+            with self.subTest(platform=plat):
+                self.assertLessEqual({"LICENSE.openssl-3.txt", "LICENSE.libffi.txt", "LICENSE.sqlite.txt",
+                                      "LICENSE.zlib.txt", "LICENSE.mpdecimal.txt"}, names)
+                self.assertEqual("LICENSE.ncurses.txt" in names, not plat.startswith("windows"))
+                tag = re.search(r"\+(\d{8})$", self.v["python"]["version"]).group(1)
+                for n in self.build.notices(self.v["python"], plat):
+                    self.assertIn(f"/python-build-standalone/{tag}/", n["url"])   # of the same release
 
     def test_git_on_windows_is_the_full_one_with_bash(self):
         # S0-2: MinGit and dugite have no bash — Claude Code finds no shell
@@ -327,31 +363,6 @@ class MacBuild(unittest.TestCase):
         # an x86_64 ffmpeg on an arm Mac without Rosetta: "Bad CPU type in executable" is an OSError of exec
         with self.assertRaisesRegex(self.build.Refused, "cannot start"):
             self.build.run([os.path.join(tempfile.gettempdir(), "no-such-program-o0")])
-
-    def test_the_built_ffmpeg_is_for_the_platform_it_goes_into(self):
-        # cross-compiled on the arm Mac bridge: a configure line without -arch would quietly give an arm64 binary; the
-        # check reads the Mach-O header, so a build brought from a Mac is checked on the server too
-        d = tempfile.mkdtemp(prefix="hub-arch-")
-        self.addCleanup(platforms.current.rmtree, d)
-
-        def made(name, data):
-            path = os.path.join(d, name)
-            with open(path, "wb") as f:
-                f.write(data)
-            return path
-        arm, x64 = made("arm", ARM_MACHO), made("x64", X64_MACHO)
-        fat, script = made("fat", macho(0x07, 0x01000007)), made("script", b"#!/bin/sh\n")
-        with self.assertRaisesRegex(self.build.Refused, "arm is built for arm64, and the platform needs x86_64"):
-            self.build.check_arch(arm, ["--arch=x86_64"])
-        self.build.check_arch(arm, ["--arch=arm64"])
-        self.build.check_arch(x64, ["--enable-cross-compile", "--arch=x86_64"])
-        with self.assertRaisesRegex(self.build.Refused, "arm64"):
-            self.build.check_arch(x64, ["--arch=arm64"])
-        with self.assertRaisesRegex(self.build.Refused, "x86 x86_64"):           # a fat binary is not one platform's
-            self.build.check_arch(fat, ["--arch=x86_64"])
-        with self.assertRaisesRegex(self.build.Refused, "built for \\?"):           # not a program at all
-            self.build.check_arch(script, ["--arch=arm64"])
-        self.build.check_arch(script, ["--disable-doc"])                         # no --arch: nothing to check
 
     def test_an_intel_build_is_smoke_run_on_an_arm_mac_with_rosetta(self):
         cases = [("mac-x64", "mac-x64", None, True), ("mac-x64", "mac-arm64", True, True),
@@ -553,13 +564,13 @@ class Factory(unittest.TestCase):
              "node": {"version": "24", "license": "MIT", "files": {plat: self.pin("node.tar.xz")}},
              "gh": {"version": "2", "license": "MIT", "files": {plat: self.pin("gh.zip" if win else "gh.tar.gz")}},
              "ffmpeg": {"version": "8.1", "license": "LGPL", "keep": self.build.fetch.load()["ffmpeg"]["keep"],
-                        "files": {plat: self.pin("ff.zip" if win else "ff.tar.xz")}},
+                        "bundle": False, "files": {plat: self.pin("ff.zip" if win else "ff.tar.xz")}},
              "chrome": {"version": "155", "bundle": False, "files": {plat: {"url": "https://example.test/c.zip",
                                                                            "sha256": "0" * 64, "size": 1}}}}
-        if win:
+        if win:   # Git for Windows: its installer downloads it (versions.json "install"), as the real one
             real = self.build.fetch.load()["git"]
             v["git"] = {"version": "2.56", "license": "GPL-2.0", "msys": real["msys"], "drop": real["drop"],
-                        "files": {plat: self.pin("git.tar.bz2")}}
+                        "install": [plat], "files": {plat: self.pin("git.tar.bz2")}}
         return v
 
     def run_build(self, plat, versions=None, **kw):
@@ -572,13 +583,11 @@ class Factory(unittest.TestCase):
         sheet = self.run_build("linux-x64")
         top = os.path.join(self.out, "agents-hub-v1.2.3-linux-x64")
         rt = os.path.join(top, "runtime")
-        for rel in ("python/bin/python3", "node/bin/node", "gh/bin/gh", "ffmpeg/bin/ffmpeg", "ffmpeg/bin/ffprobe"):
+        for rel in ("python/bin/python3", "node/bin/node", "gh/bin/gh"):
             with self.subTest(rel):
                 self.assertTrue(os.access(os.path.join(rt, rel), os.X_OK), rel)
-        self.assertTrue(os.path.exists(os.path.join(rt, "ffmpeg", "lib", "libavcodec.so.62")))
-        for rel in ("ffmpeg/bin/ffplay", "ffmpeg/include", "ffmpeg/doc", "ffmpeg/lib/pkgconfig"):
-            self.assertFalse(os.path.exists(os.path.join(rt, rel)), rel)       # only what the hub calls
-        self.assertFalse(os.path.exists(os.path.join(rt, "chrome")))           # downloaded at the first start
+        self.assertFalse(os.path.exists(os.path.join(rt, "chrome")))           # downloaded at the first need
+        self.assertFalse(os.path.exists(os.path.join(rt, "ffmpeg")))           # (owner 2026-12-04: not ours to embed)
         self.assertFalse(os.path.exists(os.path.join(rt, "git")))               # Linux: the system git (Depends)
         seed = os.path.join(top, "code-seed")   # the code layer of the tag (app spec §3.1), not a git clone
         self.assertFalse(os.path.isdir(os.path.join(seed, ".git")))
@@ -604,10 +613,15 @@ class Factory(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(self.out, "code-1.2.3-team.tar.gz")))   # the layer alone, for updates
         with open(os.path.join(top, "licenses", "VERSIONS.json")) as f:
             told = json.load(f)
-        self.assertEqual(told["parts"]["ffmpeg"]["sha256"], self.versions("linux-x64")["ffmpeg"]["files"]["linux-x64"]
-                         ["sha256"])
+        self.assertEqual(told["parts"]["gh"]["sha256"], self.versions("linux-x64")["gh"]["files"]["linux-x64"]["sha256"])
+        self.assertNotIn("ffmpeg", told["parts"])
         self.assertEqual(told["code"]["tag"], "v1.2.3")
-        self.assertIn("chrome", told["first_start"])
+        self.assertEqual(sorted(told["first_start"]), ["chrome", "ffmpeg"])   # what the hub downloads, for whoever reads
+        self.assertEqual(told["first_start"]["ffmpeg"]["sha256"], self.versions("linux-x64")["ffmpeg"]["files"]
+                         ["linux-x64"]["sha256"])
+        self.assertEqual(told["at_install"], {})
+        for part in ("python", "node", "gh"):   # every part's license inside the archive (the installer takes no more)
+            self.assertTrue(os.listdir(os.path.join(top, "licenses", part)), part)
         self.assertTrue(os.path.exists(os.path.join(top, "licenses", "node", "LICENSE")))
         archive = os.path.join(self.out, "agents-hub-v1.2.3-linux-x64.tar.gz")
         self.assertEqual(sheet["archive"], {"name": os.path.basename(archive), "sha256": sha(archive),
@@ -620,9 +634,9 @@ class Factory(unittest.TestCase):
             self.assertEqual(json.load(f), sheet)
         self.assertEqual(sheet["parts"]["python"]["download"], os.path.getsize(os.path.join(self.src, "py.tar.gz")))
         self.assertGreater(sheet["parts"]["python"]["disk"], 0)
-        self.assertEqual(sheet["parts"]["ffmpeg"]["files"], 4)                 # ffmpeg, ffprobe, libavcodec, LICENSE
-        self.assertEqual(sheet["paths"]["ffmpeg"], "runtime/ffmpeg/bin/ffmpeg")
-        self.assertEqual(sheet["paths"]["launch"], "launch.py")                  # the shell's copy, not the seed's
+        self.assertNotIn("ffmpeg", sheet["parts"])
+        self.assertNotIn("ffmpeg", sheet["paths"])
+        self.assertEqual(sheet["paths"]["launch"], "launch.py")                 # the shell's copy, not the seed's
         with open(os.path.join(top, "paths.json")) as f:                         # the shell reads its programs here
             self.assertEqual(json.load(f), sheet["paths"])
         with open(os.path.join(top, "launch.py")) as f, open(os.path.join(PKG, "launch.py")) as want:
@@ -769,25 +783,48 @@ class Factory(unittest.TestCase):
                          "https://github.com/acme/core/releases/latest")
         self.assertIsNone(self.build.download_of("/srv/core.git"))
 
-    def test_a_windows_build_brings_git_with_bash_and_keeps_no_links(self):
+    def test_a_windows_build_leaves_git_to_its_installer_and_keeps_no_links(self):
+        # owner 2026-12-04: Git for Windows (its MSYS2) is not ours to hand on — the environment's installer downloads
+        # it from its release before the hub runs (install.py prepare, Setup.exe's app.py install)
         self.run_build("windows-x64")
         rt = os.path.join(self.out, "agents-hub-v1.2.3-windows-x64", "runtime")
-        for rel in ("git/usr/bin/bash.exe", "git/cmd/git.exe", "gh/bin/gh.exe", "node/node.exe",
-                    "python/python.exe", "ffmpeg/bin/ffmpeg.exe", "ffmpeg/bin/avcodec-62.dll"):
+        for rel in ("gh/bin/gh.exe", "node/node.exe", "python/python.exe"):
             self.assertTrue(os.path.exists(os.path.join(rt, rel)), rel)
-        self.assertFalse(os.path.exists(os.path.join(rt, "ffmpeg", "bin", "ffplay.exe")))
-        self.assertFalse(os.path.lexists(os.path.join(rt, "git", "dev", "fd")))
+        self.assertFalse(os.path.exists(os.path.join(rt, "git")))
+        self.assertFalse(os.path.exists(os.path.join(rt, "ffmpeg")))
         top = os.path.dirname(rt)
-        with open(os.path.join(top, "links.json")) as f:
-            links = json.load(f)
-        # the shell makes them again on Windows (tools/package/windows/app.py): msys's own link files and hard links
-        self.assertEqual(links["msys"], {"runtime/git/dev/fd": "/proc/self/fd", "runtime/git/etc/mtab": "/proc/mounts",
-                                         "runtime/git/dev/shm": None})
-        self.assertEqual(links["hard"], {"runtime/git/ucrt64/libexec/git-core/git.exe": "runtime/git/ucrt64/bin/git.exe"})
-        self.assertFalse(os.path.lexists(os.path.join(rt, "git", "ucrt64", "libexec", "git-core", "git.exe")))
+        with open(os.path.join(top, "fetch.json")) as f:
+            later = json.load(f)["parts"]
+        pin = self.versions("windows-x64")["git"]["files"]["windows-x64"]
+        self.assertEqual({k: later["git"][k] for k in ("url", "sha256", "size", "dest")},
+                         {**pin, "dest": "runtime/git"})
+        with open(os.path.join(top, "licenses", "VERSIONS.json")) as f:
+            self.assertEqual(json.load(f)["at_install"]["git"]["sha256"], pin["sha256"])
+        with open(os.path.join(self.out, "agents-hub-v1.2.3-windows-x64.json")) as f:
+            sheet = json.load(f)
+        self.assertEqual(sheet["paths"]["bash"], "runtime/git/bin/bash.exe")      # what CLAUDE_CODE_GIT_BASH_PATH names
+        self.assertEqual(sheet["paths"]["git"], "runtime/git/cmd/git.exe")        # there once the install is done
+        self.assertEqual(sheet["paths"]["app"], "app.py")
+        self.assertNotIn("git", sheet["parts"])
+        # the installer: the archive by its pin, msys's links as its own files, hard links, the trimmed tree
+        spec = importlib.util.spec_from_file_location("hub_built_app", os.path.join(top, "app.py"))
+        app = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(app)
+        marked, said = [], []
+        self.assertEqual(app.fetch_parts(top, said.append, system=marked.append), 1)
+        self.assertTrue(said and said[-1] == "git: in place", said)
+        self.assertFalse(os.path.exists(os.path.join(top, ".download")))
+        for rel in ("git/usr/bin/bash.exe", "git/bin/bash.exe", "git/cmd/git.exe", "git/usr/bin/vim.exe"):
+            self.assertTrue(os.path.exists(os.path.join(rt, rel)), rel)
+        with open(os.path.join(rt, "git", "dev", "fd"), "rb") as f:
+            self.assertEqual(f.read(), app.MSYS_LINK + "/proc/self/fd".encode("utf-16-le") + b"\x00\x00")
+        self.assertTrue(os.path.isdir(os.path.join(rt, "git", "dev", "shm")))
+        self.assertEqual(sorted(os.path.basename(p)[:-len(".part")] for p in marked), ["fd", "mtab"])
+        with open(os.path.join(rt, "git", "ucrt64", "libexec", "git-core", "git.exe"), "rb") as f:
+            self.assertEqual(f.read(), EXE + b"git")                               # the hard link of the archive
         for rel in ("ucrt64/share/doc/git-doc/git.html", "ucrt64/lib/tk8.6", "usr/bin/view.exe"):
             self.assertFalse(os.path.lexists(os.path.join(rt, "git", rel)), rel)   # docs, GUI, copies of vim
-        self.assertTrue(os.path.exists(os.path.join(rt, "git", "usr", "bin", "vim.exe")))
+        self.assertEqual(app.fetch_parts(top, said.append, system=marked.append), 0)   # a rerun is harmless
         with open(os.path.join(rt, "git", "etc", "gitconfig")) as f:
             got = f.read()
         self.assertTrue(got.startswith("[core]\n\tautocrlf = true\n"), got)      # Git for Windows' own settings stay
@@ -802,17 +839,55 @@ class Factory(unittest.TestCase):
             ico = f.read()
         self.assertEqual(ico[:4], b"\x00\x00\x01\x00")
         self.assertIn(256 % 256, [ico[6 + 16 * i] for i in range(int.from_bytes(ico[4:6], "little"))])
-        with open(os.path.join(self.out, "agents-hub-v1.2.3-windows-x64.json")) as f:
-            sheet = json.load(f)
-        self.assertEqual(sheet["paths"]["bash"], "runtime/git/bin/bash.exe")      # what CLAUDE_CODE_GIT_BASH_PATH names
-        self.assertEqual(sheet["paths"]["app"], "app.py")
+        # a download that is not its pin is never used, and nothing of it stays
+        with open(os.path.join(top, "fetch.json")) as f:
+            doc = json.load(f)
+        doc["parts"]["git"]["sha256"] = "0" * 64
+        with open(os.path.join(top, "fetch.json"), "w") as f:
+            json.dump(doc, f)
+        platforms.current.rmtree(os.path.join(rt, "git"))
+        with self.assertRaisesRegex(OSError, "not the pinned"):
+            app.fetch_parts(top, said.append, system=marked.append)
+        self.assertFalse(os.path.exists(os.path.join(rt, "git")))
+        self.assertFalse(os.path.exists(os.path.join(top, ".download")))
         v = self.versions("windows-x64")
-        tgz(os.path.join(self.src, "git.tar.bz2"), {"./bin/bash.exe": (EXE, 0o755)}, "w:bz2",
-            links={"./bin/sh.exe": "bash.exe"})
-        v["git"]["files"]["windows-x64"] = self.pin("git.tar.bz2")
+        tgz(os.path.join(self.src, "node.tar.xz"), {"node-v1-x/node.exe": (EXE, 0o755), "node-v1-x/LICENSE": (b"MIT", 0o644)},
+            "w:xz", links={"node-v1-x/nodejs.exe": "node.exe"})
+        v["node"]["files"]["windows-x64"] = self.pin("node.tar.xz")
         shutil.rmtree(self.out)
-        with self.assertRaisesRegex(self.build.Refused, "sh.exe"):
+        with self.assertRaisesRegex(self.build.Refused, "nodejs.exe"):
             self.run_build("windows-x64", versions=v)       # Windows: a link would not unpack for a regular user
+
+    def test_the_one_line_install_and_the_update_get_git_before_the_environment_is_sealed(self):
+        # install.py prepare — the one-line install's and the update's new environment (Setup.exe: app.py install)
+        self.run_build("windows-x64")
+        top = os.path.join(self.out, "agents-hub-v1.2.3-windows-x64")
+        spec = importlib.util.spec_from_file_location("hub_built_install", os.path.join(top, "install.py"))
+        inst = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(inst)
+        ran = []
+        fake = lambda cmd, **kw: ran.append(cmd) or subprocess.CompletedProcess(cmd, 0, "", "")   # noqa: E731
+        with open(os.path.join(top, "fetch.json")) as f:
+            good = f.read()
+        with open(os.path.join(top, "fetch.json"), "w") as f:     # its release is not reachable / not its pin
+            f.write(good.replace(self.versions("windows-x64")["git"]["files"]["windows-x64"]["sha256"], "0" * 64))
+        with mock.patch.object(inst, "WINDOWS", True), contextlib.redirect_stderr(io.StringIO()) as err:
+            why = inst.prepare(top, run=fake)
+        self.assertIn("not ready", why or "")
+        self.assertIn("git", err.getvalue())                       # the person sees what it was doing
+        self.assertFalse(os.path.exists(os.path.join(top, inst.SEALED)))   # the next run tries again
+        with open(os.path.join(top, "fetch.json"), "w") as f:
+            f.write(good)
+        with mock.patch.object(inst, "WINDOWS", True), contextlib.redirect_stderr(io.StringIO()):
+            self.assertIsNone(inst.prepare(top, run=fake))
+        self.assertTrue(os.path.exists(os.path.join(top, "runtime", "git", "cmd", "git.exe")))
+        self.assertTrue(os.path.exists(os.path.join(top, inst.SEALED)))
+        for d, dirs, names in os.walk(top):   # read-only again for the next test's cleanup
+            for n in dirs + names:
+                p = os.path.join(d, n)
+                if not os.path.islink(p):
+                    os.chmod(p, os.lstat(p).st_mode | 0o200)
+        os.chmod(top, os.lstat(top).st_mode | 0o200)
 
     def test_the_publisher_of_the_windows_signature_goes_into_the_mark(self):
         # the app puts a newer one in place only when it is validly signed by this publisher (shellswap.py, §4.4)
@@ -852,32 +927,36 @@ class Factory(unittest.TestCase):
         with self.assertRaisesRegex(self.build.Refused, "needs the same"):
             self.run_build("linux-x64", versions=v)
 
-    def test_ffmpeg_for_a_mac_is_built_only_on_a_mac(self):
+    def test_nothing_goes_out_without_its_license_and_a_pinned_notice_fills_what_the_archive_lacks(self):
+        # owner 2026-12-04: no license is broken — dugite's archive had no COPYING of git, python-build-standalone's
+        # install_only none of its libraries' texts: a part with no license file stops the build, a pinned one fills it
         v = self.versions("linux-x64")
-        v = {k: ({**x, "files": {"mac-arm64": x["files"]["linux-x64"]}} if isinstance(x, dict) and "files" in x
-                 else x) for k, x in v.items()}
-        del v["ffmpeg"]["files"]
-        v["ffmpeg"]["build"] = {"mac-arm64": {"source": self.pin("py.tar.gz"), "configure": ["--disable-doc"]}}
-        if sys.platform != "darwin":
-            with self.assertRaisesRegex(self.build.Refused, "Mac"):
-                self.run_build("mac-arm64", versions=v)
-        sheet = self.run_build("mac-arm64", versions=v, skip=("mcp", "ffmpeg"))
-        self.assertEqual(sheet["skipped"], ["ffmpeg", "mcp"])                  # a test build says what it lacks
-
-        def made(spec, cache, dest):                                           # what the Mac build leaves
-            os.makedirs(os.path.join(dest, "bin"))
-            for n in ("ffmpeg", "ffprobe"):                                    # on a Mac the build runs them
-                with open(os.path.join(dest, "bin", n), "wb") as f:
-                    f.write(EXE + f"# {n}\n".encode())
-                os.chmod(os.path.join(dest, "bin", n), 0o755)
-        shutil.rmtree(self.out)
-        with mock.patch.object(self.build, "ffmpeg_mac", made):
-            self.run_build("mac-arm64", versions=v)
-        with open(os.path.join(self.out, "agents-hub-v1.2.3-mac-arm64", "licenses", "VERSIONS.json")) as f:
-            told = json.load(f)["parts"]["ffmpeg"]
-        self.assertEqual(told["source"], v["ffmpeg"]["build"]["mac-arm64"]["source"])
-        self.assertEqual(told["built"], {f"bin/{n}": hashlib.sha256(EXE + f"# {n}\n".encode()).hexdigest()
-                                         for n in ("ffmpeg", "ffprobe")})
+        tgz(os.path.join(self.src, "gh.tar.gz"), {"gh_1_x/bin/gh": (EXE, 0o755)})   # an archive without its LICENSE
+        v["gh"]["files"]["linux-x64"] = self.pin("gh.tar.gz")
+        with self.assertRaisesRegex(self.build.Refused, "gh: no license file"):
+            self.run_build("linux-x64", versions=v)
+        self.assertFalse(os.path.exists(os.path.join(self.out, "agents-hub-v1.2.3-linux-x64.tar.gz")))
+        for name, text in (("COPYING", b"GPL text"), ("LICENSE.md", b"MIT text")):
+            with open(os.path.join(self.src, name), "wb") as f:
+                f.write(text)
+        v["gh"]["notices"] = [{"name": "COPYING", **self.pin("COPYING")},
+                              {"name": "lfs/LICENSE.md", **self.pin("LICENSE.md")},
+                              {"name": "elsewhere", **self.pin("COPYING"), "platforms": ["mac-arm64"]}]
+        self.run_build("linux-x64", versions=v)
+        lic = os.path.join(self.out, "agents-hub-v1.2.3-linux-x64", "licenses")
+        with open(os.path.join(lic, "gh", "COPYING"), "rb") as f:
+            self.assertEqual(f.read(), b"GPL text")
+        with open(os.path.join(lic, "gh", "lfs", "LICENSE.md"), "rb") as f:
+            self.assertEqual(f.read(), b"MIT text")
+        self.assertFalse(os.path.exists(os.path.join(lic, "gh", "elsewhere")))   # another platform's
+        with open(os.path.join(self.src, "COPYING"), "ab") as f:                 # a notice is a pin like any other
+            f.write(b"!")
+        platforms.current.rmtree(self.cache)
+        with self.assertRaisesRegex(self.build.Refused, "not building"):
+            self.run_build("linux-x64", versions=v)
+        v["gh"]["notices"] = [{"name": "../out", **self.pin("COPYING")}]
+        with self.assertRaisesRegex(self.build.Refused, "outside"):
+            self.run_build("linux-x64", versions=v)
 
     def built(self, plat="mac-x64", v=None):
         """versions of plat whose cryptography is built from its sdist (an Intel Mac's), and the wheel such a build
@@ -1059,25 +1138,23 @@ HEADER = {"linux-x64": X64_ELF, "linux-arm64": ARM_ELF, "mac-arm64": ARM_MACHO, 
 @POSIX_ONLY
 class Release(unittest.TestCase):
     """tools/package/factory.py: one release of the one-line install — the six environments built here (the one part
-    only a Mac makes, its ffmpeg, brought from the Mac's `mac-parts`), deliver.json of the team build sealed into each,
-    one layer, the sheets checked, the plan."""
+    only a Mac makes, the Intel Mac's cryptography, brought from the Mac's `mac-parts`), deliver.json of the team build
+    sealed into each, one layer, the sheets checked, the sources the environments owe beside them, the plan."""
     setUp, shared_repo, pin, versions = Factory.setUp, Factory.shared_repo, Factory.pin, Factory.versions
     with_wheel, built = Factory.with_wheel, Factory.built
 
     def all_versions(self, plats):
-        """One versions.json for every platform: each one's parts under its own names, its ffmpeg library a program of
-        its own processor (the parts that run in the smoke stay scripts)."""
+        """One versions.json for every platform: each one's parts under its own names, a library of gh a program of its
+        own processor (the parts that run in the smoke stay scripts)."""
         merged = {}
         for plat in plats:
             v = self.versions(plat)
             win = plat.startswith("windows")
-            lib = "ffmpeg-x/bin/avcodec-62.dll" if win else "ffmpeg-x/lib/libavcodec.so.62"
-            ff = os.path.join(self.src, "ff.zip" if win else "ff.tar.xz")
-            files = {"ffmpeg-x/bin/ffmpeg" + (".exe" if win else ""): (EXE, 0o755),
-                     "ffmpeg-x/bin/ffprobe" + (".exe" if win else ""): (EXE, 0o755), lib: (HEADER[plat], 0o644),
-                     "ffmpeg-x/LICENSE.txt": (b"LGPL", 0o644)}
-            zipped(ff, files) if win else tgz(ff, files, "w:xz")
-            v["ffmpeg"]["files"][plat] = self.pin(os.path.basename(ff))
+            gh = os.path.join(self.src, "gh.zip" if win else "gh.tar.gz")
+            files = {"gh_1_x/bin/gh" + (".exe" if win else ""): (EXE, 0o755),
+                     "gh_1_x/lib/x" + (".dll" if win else ".so"): (HEADER[plat], 0o644), "gh_1_x/LICENSE": (b"MIT", 0o644)}
+            zipped(gh, files) if win else tgz(gh, files)
+            v["gh"]["files"][plat] = self.pin(os.path.basename(gh))
             for key, item in v.items():
                 if not isinstance(item, dict) or not item.get("files"):
                     merged.setdefault(key, item)
@@ -1088,7 +1165,10 @@ class Release(unittest.TestCase):
                     new = f"{old}-{plat}{os.path.splitext(old)[1]}"
                     shutil.copyfile(old, new)
                     part = {"url": "file://" + new, "sha256": sha(new), "size": os.path.getsize(new)}   # portable: POSIX_ONLY class
-                merged.setdefault(key, {**item, "files": {}})["files"][plat] = part
+                into = merged.setdefault(key, {**item, "files": {}})
+                into["files"][plat] = part
+                if item.get("install"):   # every Windows build's installer downloads git
+                    into["install"] = sorted(set(into.get("install") or ()) | set(item["install"]))
         return merged
 
     def setUp(self):  # noqa: F811 — Factory's, then the factory module
@@ -1104,22 +1184,15 @@ class Release(unittest.TestCase):
                                     python=sys.executable, **kw)
 
     def as_on_a_mac(self):
-        """versions.json whose Mac ffmpeg is built from source, and what `mac-parts` leaves on a Mac for it: here from
-        a Mac's cache laid out by hand (the build itself runs only on a Mac)."""
+        """versions.json whose Intel Mac cryptography is built from its sdist, and what `mac-parts` leaves on a Mac for
+        it: here from a Mac's cache laid out by hand (the build itself runs only on a Mac)."""
+        self.v, wheel = self.built(v=self.v)
         mac_cache = os.path.join(self.root, "mac-cache")
-        for plat, header in (("mac-arm64", ARM_MACHO), ("mac-x64", X64_MACHO)):
-            del self.v["ffmpeg"]["files"][plat]
-            arch = "arm64" if plat == "mac-arm64" else "x86_64"
-            self.v["ffmpeg"].setdefault("build", {})[plat] = {"source": self.pin("py.tar.gz"),
-                                                              "configure": ["--disable-doc", f"--arch={arch}"]}
-            built = os.path.join(mac_cache, self.build.ffmpeg_key(self.v["ffmpeg"]["build"][plat]))
-            os.makedirs(os.path.join(built, "bin"))
-            for n in ("ffmpeg", "ffprobe"):
-                with open(os.path.join(built, "bin", n), "wb") as f:
-                    f.write(header)
-                os.chmod(os.path.join(built, "bin", n), 0o755)
-            with open(os.path.join(built, "COPYING.LGPLv2.1"), "w") as f:
-                f.write("LGPL")
+        name = self.build.wheel_key(self.v, "cryptography", "mac-x64")
+        os.makedirs(os.path.join(mac_cache, name, "openssl"))
+        shutil.copy2(wheel, os.path.join(mac_cache, name))
+        with open(os.path.join(mac_cache, name, "openssl", "LICENSE.txt"), "w") as f:
+            f.write("Apache")
         return self.factory.mac_parts(self.parts, versions=self.v, cache=mac_cache)
 
     def test_six_environments_sealed_with_the_team_build_and_checked_with_the_plan_layer_last(self):
@@ -1184,24 +1257,6 @@ class Release(unittest.TestCase):
                 self.release(platforms=("linux-x64",), deliver=deliver)
             self.assertFalse([n for n in os.listdir(self.out) if n.endswith(".tar.gz")])
 
-    def test_the_mac_ffmpeg_comes_from_a_mac_s_parts_checked_and_the_mac_builds_are_made_here(self):
-        told = self.as_on_a_mac()
-        self.assertEqual(sorted(x["platform"] for x in told.values()), ["mac-arm64", "mac-x64"])
-        if sys.platform != "darwin":   # no part in this cache and no Mac to build it: the refusal says what to do
-            with self.assertRaisesRegex(self.factory.Refused, "mac-arm64: .*only on a Mac.*mac-parts"):
-                self.release(platforms=("mac-arm64",))
-        # the Mac parts here are a program's header, not a program: a Mac (the bridge) would start them in its smoke run
-        # (the smoke run of an Intel build on an arm Mac has its own test)
-        runs = self.factory.build.runs_here
-        with mock.patch.object(self.factory.build, "runs_here", lambda plat: not plat.startswith("mac-") and runs(plat)):
-            got = self.release(platforms=("linux-x64", "mac-arm64", "mac-x64"), parts=self.parts)
-        for plat, header in (("mac-arm64", ARM_MACHO), ("mac-x64", X64_MACHO)):
-            self.assertEqual(got["platforms"][plat]["arch"]["programs"], 2)        # ffmpeg, ffprobe (static)
-            with tarfile.open(os.path.join(self.out, f"agents-hub-v1.2.3-{plat}.tar.gz")) as t:
-                self.assertEqual(t.extractfile(f"agents-hub-v1.2.3-{plat}/runtime/ffmpeg/bin/ffprobe").read(), header)
-        self.assertEqual(len({p["layer"]["sum"] for p in [self.factory.read_sheet(os.path.join(
-            self.out, f"agents-hub-v1.2.3-{plat}.json")) for plat in got["platforms"]]}), 1)   # one layer for all
-
     def test_a_mac_part_of_other_bytes_or_beyond_its_folder_is_not_brought(self):
         told = self.as_on_a_mac()
         name = next(n for n, x in told.items() if x["platform"] == "mac-x64")
@@ -1210,7 +1265,7 @@ class Release(unittest.TestCase):
             f.write(b"\0")
         with self.assertRaisesRegex(self.factory.Refused, "mac-x64: .* is not the part"):
             self.release(platforms=("mac-x64",), parts=self.parts)
-        tgz(path, {f"{name}/bin/ffmpeg": (X64_MACHO, 0o755), "elsewhere/x": (b"x", 0o644)})
+        tgz(path, {f"{name}/x.whl": (b"w", 0o644), "elsewhere/x": (b"x", 0o644)})
         told[name].update(sha256=sha(path), size=os.path.getsize(path))
         with open(os.path.join(self.parts, self.factory.PARTS), "w") as f:
             json.dump(told, f)
@@ -1218,27 +1273,44 @@ class Release(unittest.TestCase):
             self.release(platforms=("mac-x64",), parts=self.parts)
         self.assertFalse(os.path.exists(os.path.join(self.cache, "elsewhere")))
 
-    def test_a_mac_part_of_the_wrong_processor_stops_the_mac_build(self):
-        told = self.as_on_a_mac()
-        name = next(n for n, x in told.items() if x["platform"] == "mac-x64")
-        path = os.path.join(self.parts, name + ".tar.gz")   # a Mac whose cross build quietly gave arm64
-        tgz(path, {f"{name}/bin/ffmpeg": (ARM_MACHO, 0o755), f"{name}/bin/ffprobe": (ARM_MACHO, 0o755)})
-        told[name].update(sha256=sha(path), size=os.path.getsize(path))
-        with open(os.path.join(self.parts, self.factory.PARTS), "w") as f:
-            json.dump(told, f)
-        with self.assertRaisesRegex(self.factory.Refused, "mac-x64: ffmpeg is built for arm64, and the platform needs x86_64"):
-            self.release(platforms=("mac-x64",), parts=self.parts)
+    def test_a_mac_s_git_comes_from_its_builder_at_install(self):
+        # owner 2026-12-04 («why carry its code and grow the package?»): a Mac's git (dugite-native) is no part of the
+        # archive either; install.py prepare downloads it from its release, and the shell's map names it already
+        tgz(os.path.join(self.src, "dugite.tar.gz"), {"bin/git": (EXE, 0o755), "libexec/git-core/git-lfs": (EXE, 0o755)},
+            links={"libexec/git-core/git-upload-pack": "../../bin/git"})
+        self.v["git"]["files"]["mac-arm64"] = self.pin("dugite.tar.gz")
+        self.v["git"]["install"] = sorted(set(self.v["git"]["install"]) | {"mac-arm64"})
+        runs = self.factory.build.runs_here
+        with mock.patch.object(self.factory.build, "runs_here", lambda plat: not plat.startswith("mac-") and runs(plat)):
+            self.release(platforms=("mac-arm64",), keep_folders=True)
+        top = os.path.join(self.out, "agents-hub-v1.2.3-mac-arm64")
+        self.assertFalse(os.path.exists(os.path.join(top, "runtime", "git")))
+        with open(os.path.join(top, "paths.json")) as f:
+            self.assertEqual(json.load(f)["git"], "runtime/git/bin/git")
+        with open(os.path.join(top, "fetch.json")) as f:
+            self.assertEqual(json.load(f)["parts"]["git"]["sha256"], self.v["git"]["files"]["mac-arm64"]["sha256"])
+        self.assertTrue(os.path.isfile(os.path.join(top, "envfetch.py")))
+        spec = importlib.util.spec_from_file_location("hub_built_install_mac", os.path.join(top, "install.py"))
+        inst = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(inst)
+        fake = lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, "", "")   # noqa: E731
+        with mock.patch.object(inst, "WINDOWS", False), contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertIsNone(inst.prepare(top, run=fake))
+        self.assertIn("git: in place", err.getvalue())
+        self.assertTrue(os.access(os.path.join(top, "runtime", "git", "bin", "git"), os.X_OK))
+        self.assertEqual(os.readlink(os.path.join(top, "runtime", "git", "libexec", "git-core", "git-upload-pack")),
+                         "../../bin/git")                                        # dugite's own links stay
+        for d, dirs, names in os.walk(top):   # writable again for the cleanup
+            for n in dirs + names:
+                p = os.path.join(d, n)
+                if not os.path.islink(p):
+                    os.chmod(p, os.lstat(p).st_mode | 0o200)
+        os.chmod(top, os.lstat(top).st_mode | 0o200)
 
     def test_the_intel_mac_cryptography_comes_from_a_mac_s_parts_into_its_environment(self):
         # the wheel a Mac built (and smoke-ran) for mac-x64: in its cache, packed by mac-parts, brought here by its sum
-        self.v, wheel = self.built(v=self.v)
-        mac_cache = os.path.join(self.root, "mac-cache")
+        told = self.as_on_a_mac()
         name = self.build.wheel_key(self.v, "cryptography", "mac-x64")
-        os.makedirs(os.path.join(mac_cache, name, "openssl"))
-        shutil.copy2(wheel, os.path.join(mac_cache, name))
-        with open(os.path.join(mac_cache, name, "openssl", "LICENSE.txt"), "w") as f:
-            f.write("Apache")
-        told = self.factory.mac_parts(self.parts, versions=self.v, cache=mac_cache)
         self.assertEqual(told[name]["platform"], "mac-x64")
         self.assertEqual(told[name]["part"], "cryptography")
         if sys.platform != "darwin":   # no part in this cache and no Mac to build it: the refusal says what to do
@@ -1262,7 +1334,7 @@ class Release(unittest.TestCase):
         for what, edit, said in (("tag", lambda s: s.update(tag="v1.2.2"), "not mac-x64 v1.2.3"),
                                  ("layer", lambda s: s["layer"].update(sum="0" * 64), "the builds differ"),
                                  ("programs", lambda s: s.pop("arch"), "no check of its programs"),
-                                 ("trial", lambda s: s.update(skipped=["ffmpeg"]), "a trial"),
+                                 ("trial", lambda s: s.update(skipped=["gh"]), "a trial"),
                                  ("bytes", lambda s: s["archive"].update(size=1), "is not the archive its sheet names")):
             with self.subTest(what):
                 bad = json.loads(json.dumps(sheets))

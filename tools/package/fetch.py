@@ -1,10 +1,10 @@
 """Download what the hub packages pin (versions.json) for one platform into a cache and verify sha256 and size.
 
-  python3 tools/package/fetch.py <platform> <cache>   → KEY=file_name lines (python, node, git, gh, ffmpeg) for a build
+  python3 tools/package/fetch.py <platform> <cache>   → KEY=file_name lines (python, node, git, gh…) for a build
 
 Platforms: linux-x64, linux-arm64, mac-arm64, mac-x64, windows-x64, windows-arm64 (tools/package/build.py PLATFORMS).
-Only what goes into the package: parts with "bundle": false (Chrome for Testing — the hub downloads it at the first
-start) are not fetched.
+Only what goes into the package: parts with "bundle": false (Chrome for Testing, ffmpeg — the hub downloads them at the
+first need) and those the installer downloads ("install": Git for Windows) are not fetched.
 A file already in the cache with a matching sha256 and size is not downloaded again. A mismatch is an error and the
 download is deleted: nothing unverified goes into a build. The stdlib only — runs on any python3."""
 import hashlib
@@ -41,11 +41,14 @@ def name_of(url):
 
 
 def parts(versions, platform, bundled=True, tools=False):
-    """[{key, url, sha256, size, name}] of the platform: one file per part that has a pin for it. Build tools ("tool":
-    true — Inno Setup) only with tools=True, and then only they."""
+    """[{key, url, sha256, size, name}] of the platform: one file per part that has a pin for it. bundled — only what
+    goes into the package: not what the hub downloads at the first need ("bundle": false) nor what the environment's
+    installer downloads there ("install": [platforms]). Build tools ("tool": true — Inno Setup) only with tools=True,
+    and then only they."""
     out = []
     for key, item in versions.items():
-        if not isinstance(item, dict) or (bundled and item.get("bundle") is False) or bool(item.get("tool")) != tools:
+        if not isinstance(item, dict) or bool(item.get("tool")) != tools or (bundled and (
+                item.get("bundle") is False or platform in (item.get("install") or ()))):
             continue
         pin = (item.get("files") or {}).get(platform)
         if pin:

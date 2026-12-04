@@ -2,7 +2,8 @@
 Start menu run. It lies in the app folder next to launch.py and, like it, is frozen at build time: an update of the
 code cannot break it. Run with the app's own Python; it imports nothing of the hub.
 
-  app.py install [--silent]   after Setup.exe copied the files: the links the build took out (links.json), the seed
+  app.py install [--silent]   after Setup.exe copied the files: the links the build took out (links.json), the parts
+                          it does not hand on downloaded from their authors (fetch.json: Git for Windows), the seed
                           becomes the code in the state folder (launch.py), then the code's deploy/windows/install.ps1
                           -App: settings, the `hub` command, the scheduler task, the hub started (log: logs/install.log).
                           A hub this user runs from a git clone first: "Move / Stay on the clone / Later" (app spec §8,
@@ -121,6 +122,19 @@ def restore_links(app=APP, system=None):
             msys_link(path, target, system)
             made += 1
     return made
+
+
+def fetch_parts(app=APP, tell=None, system=None):
+    """fetch.json of the build: Git for Windows (its MSYS2 is not ours to hand on), downloaded from its release and
+    unpacked before the hub runs, msys's links as its own files (envfetch.py, the environment's — next to this file in
+    an app, one folder up in the core's tree). -> how many came; OSError — what did not."""
+    import importlib.util
+    here = next(p for p in (os.path.join(app, "envfetch.py"), os.path.join(os.path.dirname(APP), "envfetch.py"),
+                            os.path.join(APP, "envfetch.py")) if os.path.isfile(p))
+    spec = importlib.util.spec_from_file_location("hub_shell_envfetch", here)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.fetch_parts(app, tell, link=lambda path, target: msys_link(path, target, system))
 
 
 def log_to(state, name):
@@ -259,6 +273,8 @@ def install(app=APP, state=None, run=subprocess.run, silent=False, ask=None, up=
         step, moving, code = "links of the build", None, None
         try:   # whatever breaks is written down: Setup.exe and the Start menu send the person to this log
             say(log, f"links of the build: {restore_links(app)} restored")
+            step = "the parts downloaded at install"   # Git for Windows from its release (fetch.json)
+            say(log, f"downloaded at install: {fetch_parts(app, lambda text: say(log, text))}")
             step = "the hub from git"
             sys.path.insert(0, app)
             import launch

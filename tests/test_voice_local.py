@@ -376,6 +376,29 @@ class CloudCut(unittest.TestCase):
         setup_job.step_voice(Job())
         self.assertEqual(made, [("failed", "model")])
 
+    def test_the_voice_card_says_why_ffmpeg_did_not_come_back(self):
+        # an app hub's start brings ffmpeg back for a voice that is on (modules/setup/auto.py, step ffmpeg): its failure
+        # is the voice card's, until voice has ffmpeg again
+        from modules.setup import job as setup_job
+        from tests import test_web
+        w = test_web.WebTest("run")
+        w.setUp()
+        self.addCleanup(w.tearDown)
+        from modules.setup import setup as setup_mod
+        w.web._setup = setup_mod.Setup(w.state, lambda: {})   # the real one: it reads the steps' files
+        lay_out(w.state)
+        setup_job.Job(w.state, "ffmpeg").finish("failed", why="broken", text="the download broke off")
+        with mock.patch.object(install, "has_ffmpeg", lambda cfg: False):
+            code, out = w.req("GET", "/api/voice/local")
+            got = json.loads(out)
+            self.assertEqual((code, got["on"], got["job"]["step"], got["job"]["why"]), (200, True, "ffmpeg", "broken"))
+            ran = []   # the card's «Try again»: that step alone, voice and its model stay as they are
+            with mock.patch.object(w.web._setup, "run", lambda step, lang=None, arg=None: ran.append(step) or (202, {})):
+                code, out = w.req("POST", "/api/voice/local", {"ffmpeg": True})
+            self.assertEqual((code, ran, json.loads(out)["on"]), (200, ["ffmpeg"], True))
+        code, out = w.req("GET", "/api/voice/local")   # ffmpeg is there again: nothing to say
+        self.assertNotEqual((json.loads(out).get("job") or {}).get("why"), "broken")
+
     def test_the_page_does_not_sign_a_claude_hub_in(self):
         from tests import test_web
         w = test_web.WebTest("run")
@@ -470,10 +493,21 @@ class Install(unittest.TestCase):
         self.assertIsNone(local.installed(self.state))
 
     def test_without_ffmpeg_nothing_is_downloaded(self):
-        with mock.patch.object(install, "has_ffmpeg", lambda cfg: False):
+        # none on the machine and none pinned for it: nothing at all (one pinned: it comes first — test_setup_ffmpeg)
+        with mock.patch.object(install, "has_ffmpeg", lambda cfg: False), \
+                mock.patch("modules.setup.ffmpeg.pinned", lambda *a, **k: None):
             with self.assertRaises(install.Refused) as e:
                 install.install(self.state, "ru", cfg={})
         self.assertEqual((e.exception.why, self.fetched), ("ffmpeg", []))
+        order = []   # one pinned: ffmpeg first, then the engine and the model
+        with mock.patch.object(install, "has_ffmpeg", lambda cfg: False), \
+                mock.patch("modules.setup.ffmpeg.pinned", lambda *a, **k: {"version": "9.1", "size": 1}), \
+                mock.patch("modules.setup.ffmpeg.install", lambda *a, **k: order.append("ffmpeg") or "/x/ffmpeg"), \
+                mock.patch("core.fetch.download", lambda *a, **k: order.append("model") or (_ for _ in ()).throw(
+                    install.Refused("stop here", "cancelled"))):
+            with self.assertRaises(install.Refused):
+                install.install(self.state, "ru", cfg={})
+        self.assertEqual(order[:2], ["ffmpeg", "model"])
 
     def test_off_pressed_after_the_last_check_removes_what_came(self):
         from modules.setup import job
@@ -691,7 +725,8 @@ class Choices(unittest.TestCase):
             self.assertEqual(install.engine_pin()["platform"], "mac-x64")
 
     def test_no_ffmpeg_no_offer(self):
-        with mock.patch.object(install, "has_ffmpeg", lambda cfg: False):
+        with mock.patch.object(install, "has_ffmpeg", lambda cfg: False), \
+                mock.patch("modules.setup.ffmpeg.pinned", lambda *a, **k: None):   # none to download either
             self.assertEqual(install.offer("ru", "linux-x64", cfg={}), {"why": "ffmpeg"})
         self.assertEqual(install.offer("ru", "linux-x64")["name"], "GigaAM v3")   # without cfg: not asked
 

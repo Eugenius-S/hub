@@ -88,7 +88,13 @@ class VoiceTest(unittest.TestCase):
             return e.exception.kind
         asr = f"{script(os.path.join(self.dir, 'ok'), 'print(1)')} {{wav}}"
         self.assertEqual(kind({"voice": {"cmd": asr, "ffmpeg": self.ffmpeg}}, suffix=".xyz"), "format")
-        self.assertEqual(kind({"voice": {"cmd": asr, "ffmpeg": "/none/ffmpeg"}}), "ffmpeg_start")
+        with mock.patch("modules.setup.ffmpeg.find", lambda *a, **k: None), \
+                mock.patch("modules.setup.ffmpeg.pinned", lambda *a, **k: None):   # none here and none to download
+            self.assertEqual(kind({"voice": {"cmd": asr, "ffmpeg": "/none/ffmpeg"}}), "ffmpeg_start")
+        # a recording never downloads (no deadline, no cancel there): turning voice on does
+        with mock.patch("modules.setup.ffmpeg.find", lambda *a, **k: None), \
+                mock.patch("modules.setup.ffmpeg.install", lambda *a, **k: self.fail("a recording downloaded")):
+            self.assertEqual(kind({"voice": {"cmd": asr, "ffmpeg": "/none/ffmpeg"}}), "ffmpeg_start")
         nowav = script(os.path.join(self.dir, "nowav"), "import sys\nsys.exit(1)\n")
         self.assertEqual(kind({"voice": {"cmd": asr, "ffmpeg": nowav}}), "ffmpeg_failed")
         self.assertEqual(kind({"voice": {"cmd": "/none/asr {wav}", "ffmpeg": self.ffmpeg}}), "engine_start")

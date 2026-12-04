@@ -1311,6 +1311,8 @@ class WebTest(unittest.TestCase):
         ffmpeg = exe.script(os.path.join(d, "ffmpeg"), "import sys, shutil\na = sys.argv\nshutil.copy(a[a.index('-i') + 1], a[-1])\n")
         bad = exe.script(os.path.join(d, "asr"), "import sys\nprint('SECRET-OUTPUT /home/x/key', file=sys.stderr)\nsys.exit(3)\n")
         rec = base64.b64encode(b"rec").decode()
+        from unittest import mock   # a setting naming no program no longer hides the machine's ffmpeg: none here
+        self.enterContext(mock.patch("modules.setup.ffmpeg.find", lambda *a, **k: None))
         for cfg, why in (({"cmd": "/no/asr {wav}", "ffmpeg": "/no/ffmpeg"}, "ffmpeg_start"),
                          ({"cmd": "/no/asr {wav}", "ffmpeg": ffmpeg}, "engine_start"),
                          ({"cmd": f"{bad} {{wav}}", "ffmpeg": ffmpeg}, "engine_failed")):
