@@ -81,6 +81,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   the same button as "Show all" under a long message — a label with a chevron on the right that turns when it is open,
   a little quieter, with the label starting with a capital letter. Classic is unchanged: it keeps its ▸/▾ mark and the
   lowercase label. No restart needed: reload the page — thanks: @kalimullin (PR #61)
+- Feed: the word "sending" over your own message on its way stays in one line. In a language where the word is longer
+  than the time that will stand in its place (Russian) and a short message, it broke into two lines in Clean; now it is
+  never broken, and the bubble is never narrower than it. Classic looks as before. No restart needed: reload the page
+  — thanks: @kalimullin (PR #73)
 
 ### For sessions
 - After a context compaction the core puts your open task's record (`hub task show <id> --full`) into the context; keep
