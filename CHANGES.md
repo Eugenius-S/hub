@@ -38,6 +38,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   languages), Classic keeps its ▸/▾ mark. No restart needed: reload the page — thanks: @kalimullin (PR #61)
 - Clean: the mark over a quoted reply in a sent message is the same arrow as the Reply button (it was a speech cloud, a
   second sign for the same act). Classic is unchanged. No restart needed: reload the page — thanks: @kalimullin (PR #60)
+- Clean: the wave in the voice recording strip now follows the level of your microphone instead of a fixed picture: bars
+  rise with your voice and sit low in silence, in the composer and in the small recording button of a question card or
+  the search. It listens to the stream the page's recorder already opened (the microphone is not opened a second time),
+  stops when the recording ends, and with "reduce motion" on the bars stand still. Classic is unchanged. No restart
+  needed: reload the page — thanks: @kalimullin (PR #59)
 
 ## 2026-12-03
 - The session list now asks once for a GitHub star: after the hub's chat has given its first finished answer, a small
