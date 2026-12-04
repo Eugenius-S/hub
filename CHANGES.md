@@ -107,8 +107,7 @@ attaches to each session's next message only what it has not seen yet; the page 
 - When the model that checks a running turn fails (an expired login, a weekly limit), the hub no longer asks it again
   every three minutes for each busy session — the log used to fill with "the model did not answer" for days. It now
   waits with growing pauses, as the "what it works on" line does: a minute, two, up to half an hour, or until the
-  limit's reset when it is known; another account of the pool or a good answer lifts the pause, and so does the end of
-  the turn. Nothing to do to update. Needs a `hub restart` (the watcher is a core process)
+  limit's reset when it is known; another account of the pool or a good answer lifts the pause. Nothing to do to update. Needs a `hub restart` (the watcher is a core process)
   — thanks: @nexusct (PR #75)
 
 ### For sessions

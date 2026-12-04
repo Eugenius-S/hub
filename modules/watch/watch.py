@@ -940,10 +940,8 @@ class Watcher:
         on_codex = codex_recap = None
         for name, sess in list(self.state["sessions"].items()):
             if sess.get("state") != "busy":
-                if sess.get("state") != "dialog":   # the turn ended; one waiting for a window reset — across turns too
-                    for box in (self.recap_pause, self.ask_pause):
-                        if not (box.get(name) or {}).get("reset"):
-                            box.pop(name, None)
+                if sess.get("state") != "dialog" and not (self.recap_pause.get(name) or {}).get("reset"):
+                    self.recap_pause.pop(name, None)   # the turn ended; one waiting for a window reset — across turns too
                 continue
             steps = list(self.steps.get(name) or [])
             n = self.counted.get(name, 0)
