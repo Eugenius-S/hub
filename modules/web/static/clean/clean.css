@@ -528,9 +528,10 @@ html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two]:has(> .t
 html.th-clean.th-clean-detail #list .srow[data-clean-d]:not([data-clean-two]):has(> .tag.soft)::before { content: none; }   /* one line: no room for both; a "reply?" always comes with a fresh result */
 html.th-clean.th-clean-detail:not(.th-clean-av) #list .sgroup.bare .srow[data-clean-d] .nm > .avatar { float: inline-start; margin: -2px 8px 0 0; }   /* a 24 image left of the name (shown only in the "Hub" group); flex gives the name no ellipsis */
 html.th-clean.th-clean-detail #list .srow[data-clean-d]::before { content: attr(data-clean-ago); position: absolute; top: calc(50% - 7px); inset-inline-end: 8px; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); white-space: nowrap; }
-/* the time stands on the name's baseline: 3 lower than the top of the 20 name line (Figma "Status icons in the list"); a lone name
-   is in the middle of the row, with a preview under it the name line starts at the row's 8 */
-html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two]:has(> .txt[data-clean-prev])::before { top: 11px; }
+/* the time stands on the name's baseline: 3 lower than the top of the 20 name line (Figma "Status icons in the list"); a one-line row's
+   name is in the middle of the row, a two-line row's name line starts at the row's 8 — with a preview under it or without one (the
+   name keeps the first line, see the grid track below) */
+html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two]::before { top: 11px; }
 /* single line (no project): the status next to the name, centered, the time to its left, not on top of it */
 html.th-clean.th-clean-detail #list .srow[data-clean-d]:not([data-clean-two]):has(> :is(.dot, .tag, .glyph:not([data-s="idle"], [data-s="dialog"])))::before { inset-inline-end: 36px; }
 html.th-clean.th-clean-detail:not(.th-clean-av) #list .sgroup.bare .srow[data-clean-d][data-clean-two]:has(.nm > .avatar)::before { top: 12px; }   /* the first line with a 24 image is 4 higher */
