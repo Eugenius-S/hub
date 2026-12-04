@@ -60,10 +60,17 @@ attaches to each session's next message only what it has not seen yet; the page 
   held messages are typed right after it. Your own messages, the ones the hub passes on from you and urgent ones still
   go at once; `hub restart --now` and a recording on the page that holds the restart are as before.
   `"keep_work": false` in hub.json turns off both changes. Takes effect after a restart — thanks: @Eugenius-S (PR #70)
+- A mini-hub with uncommitted changes in its folder costs less to bring up: its note no longer carries the list of
+  changed files, only the command that shows it. The list changed with every write in the folder, and with it the
+  session's system prompt, so each bring-up paid for the whole conversation's prompt cache anew. Now the note stays the
+  same while the folder stays dirty. Nothing to enable; it applies from the next bring-up after the update
+  — thanks: @Eugenius-S (PR #71)
 
 ### For sessions
 - After a context compaction the core puts your open task's record (`hub task show <id> --full`) into the context; keep
   your steps and the owner's corrections in it with `hub task note <id> "…"`
+- A mini-hub's note about uncommitted changes names the command (`git -C <repo root> status --short`) instead of
+  listing the files: run it yourself to see what to sort out.
 
 ## 2026-12-03
 - The session list now asks once for a GitHub star: after the hub's chat has given its first finished answer, a small
