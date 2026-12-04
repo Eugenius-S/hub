@@ -376,6 +376,25 @@ class CloudCut(unittest.TestCase):
         setup_job.step_voice(Job())
         self.assertEqual(made, [("failed", "model")])
 
+    def test_the_voice_card_says_why_ffmpeg_did_not_come_back(self):
+        # an app hub's start brings ffmpeg back for a voice that is on (modules/setup/auto.py, step ffmpeg): its failure
+        # is the voice card's, until voice has ffmpeg again
+        from modules.setup import job as setup_job
+        from tests import test_web
+        w = test_web.WebTest("run")
+        w.setUp()
+        self.addCleanup(w.tearDown)
+        from modules.setup import setup as setup_mod
+        w.web._setup = setup_mod.Setup(w.state, lambda: {})   # the real one: it reads the steps' files
+        lay_out(w.state)
+        setup_job.Job(w.state, "ffmpeg").finish("failed", why="broken", text="the download broke off")
+        with mock.patch.object(install, "has_ffmpeg", lambda cfg: False):
+            code, out = w.req("GET", "/api/voice/local")
+            got = json.loads(out)
+            self.assertEqual((code, got["on"], got["job"]["step"], got["job"]["why"]), (200, True, "voice", "broken"))
+        code, out = w.req("GET", "/api/voice/local")   # ffmpeg is there again: nothing to say
+        self.assertNotEqual((json.loads(out).get("job") or {}).get("why"), "broken")
+
     def test_the_page_does_not_sign_a_claude_hub_in(self):
         from tests import test_web
         w = test_web.WebTest("run")

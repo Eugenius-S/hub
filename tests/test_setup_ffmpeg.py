@@ -163,6 +163,67 @@ class Ffmpeg(unittest.TestCase):
             self.assertTrue(voice.has_ffmpeg({}))
 
 
+@unittest.skipIf(os.name == "nt", "the fake programs are shell scripts")
+class BackAfterTheEnvironment(Ffmpeg):
+    """A packaged hub with voice on whose environment changes from 2 (it carried ffmpeg) to 3 (none): at its next
+    start auto.py brings ffmpeg back with no step of the person's; a failure for the network is tried again, any other
+    is the voice card's."""
+
+    def hub(self, cfg):
+        from modules.setup import auto, job, setup
+
+        def spawn(argv, env):   # the step's own process, here in this one (job.py <state> <step>)
+            with mock.patch("core.fetch.download", self.download), \
+                    mock.patch("core.catalog.config_or_last", lambda state: cfg):
+                job.main(argv[2:])
+        real = setup.Setup(self.state, lambda: cfg, app=True, spawn=spawn)
+        done = {"state": "ok", "job": {"state": "done"}}
+        fake = type("S", (), {
+            "cfg": lambda s: cfg, "item_ffmpeg": lambda s: real.item_ffmpeg(),
+            "status": lambda s, full=True, working=False: {"ready": True, "blocking": [], "items": [
+                {"id": "claude", **done}, {"id": "login", **done}, {"id": "chrome", **done},
+                {"id": "doctor", **done, "stale": False}]},
+            "run": lambda s, step, lang=None: real.run(step, lang)})()
+        return auto.Auto(self.state, fake, clock=lambda: 100.0, sleep=lambda s: None, working=True), real
+
+    def test_voice_on_environment_2_then_3_has_ffmpeg_back_by_itself(self):
+        env2 = os.path.join(self.root, "shells", "2-team", "runtime", "ffmpeg", "bin", "ffmpeg")
+        os.makedirs(os.path.dirname(env2))
+        with open(env2, "wb") as f:
+            f.write(PROGRAM)
+        os.chmod(env2, 0o755)
+        cfg = {"voice": {"cmd": "asr {wav}", "ffmpeg": env2}}   # voice on, its ffmpeg the environment's
+        empty = os.path.join(self.root, "empty")
+        os.makedirs(empty)
+        pin = self.mac_pin()
+        with mock.patch.dict(os.environ, {"PATH": empty}), mock.patch.object(ffmpeg, "HOMEBREW", "/nope/ffmpeg"), \
+                mock.patch.object(ffmpeg, "pinned", lambda *a, **k: pin):
+            a, real = self.hub(cfg)
+            self.assertFalse(a.round())                                    # environment 2: nothing to do
+            self.assertEqual(self.got, [])
+            platforms.current.rmtree(os.path.join(self.root, "shells"))   # environment 3 carries none
+            a, real = self.hub(cfg)
+            a.round()
+            self.assertEqual(len(self.got), 2)                             # ffmpeg and ffprobe, by the hub itself
+            exe = runtime.ffmpeg(self.state)
+            self.assertTrue(exe and os.access(exe, os.X_OK))
+            from modules.voice import transcribe
+            with mock.patch.dict(os.environ, {"HUB_STATE_DIR": self.state}):   # the hub's own processes
+                self.assertEqual(transcribe.ffmpeg(cfg), exe)              # the next recording runs it
+            self.assertEqual((real.job("ffmpeg") or {}).get("state"), "done")
+            self.assertFalse(a.round())                                    # in place: nothing more
+            # a download that fails for the network is tried again by itself; another failure waits for the person
+            platforms.current.rmtree(os.path.join(self.state, "runtime"))
+            self.src = {}
+            a, real = self.hub(cfg)
+            with mock.patch.object(self, "download", lambda *a_, **k: (_ for _ in ()).throw(
+                    fetch.Failed("broken", "the download broke off"))):
+                a.round()
+                self.assertEqual((real.job("ffmpeg") or {}).get("why"), "broken")
+                self.assertTrue(a.round())                                 # it waits to try again
+                self.assertIn("ffmpeg", a.waits)
+
+
 def ffmpeg_keep():
     with open(ffmpeg.VERSIONS, encoding="utf-8") as f:
         return json.load(f)["ffmpeg"]["keep"]

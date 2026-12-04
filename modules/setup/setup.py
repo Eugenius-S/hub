@@ -34,7 +34,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 HERE = os.path.dirname(os.path.abspath(__file__))
 JOB = os.path.join(HERE, "job.py")
 REQUIRED = ("claude", "login")
-APP_STEPS = ("claude", "claude_upgrade", "codex", "login", "chrome", "doctor", "voice")   # an app hub: no GitHub, no team's modules (§4a.3)
+APP_STEPS = ("claude", "claude_upgrade", "codex", "login", "chrome", "doctor", "voice", "ffmpeg")   # an app hub: no GitHub, no team's modules (§4a.3)
 CODEX_REQUIRED = ("codex", "codex_login")   # Codex (experimental): a hub entirely on Codex
 VERSION_TTL = 60
 LOGIN_TTL_OK = 300   # s: a sign-in that is there is asked about again this rarely (a program start each time)
@@ -342,6 +342,22 @@ class Setup:
         if st is None:   # an older Claude Code or a crash: unknown — not red, sessions show their own sign-in trouble
             return {"id": "login", "state": "unknown", "job": j}
         return {"id": "login", "state": "failed" if (j or {}).get("state") == "failed" else "todo", "job": j}
+
+    def item_ffmpeg(self, cfg=None):
+        """ffmpeg a voice that is on needs and does not have (not on the checklist: modules/setup/auto.py starts its step
+        at an app hub's start — an environment of 3+ carries none): ok — voice is off, or has one; none — nothing pinned
+        for this machine; else todo / running / failed with the step's job."""
+        from modules.setup import ffmpeg
+        from modules.voice import install, transcribe
+        cfg = self.cfg() if cfg is None else cfg
+        if not transcribe.enabled(cfg, self.state_dir) or install.has_ffmpeg(cfg):
+            return {"id": "ffmpeg", "state": "ok"}
+        if not ffmpeg.pinned():
+            return {"id": "ffmpeg", "state": "none"}
+        j = self.job("ffmpeg")
+        state = (j or {}).get("state")
+        return {"id": "ffmpeg", "state": "running" if state == "running" else "failed" if state == "failed" else "todo",
+                "job": j}
 
     def item_chrome(self, cfg):
         from modules.browser import browsers

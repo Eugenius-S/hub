@@ -685,6 +685,13 @@ class Web:
         job = self.setup().job("voice")
         if started and (job or {}).get("state") != "running":   # the step's process has not written its file yet
             job = {"step": "voice", "state": "running", **({"model": started} if isinstance(started, str) else {})}
+        elif (job or {}).get("state") != "running" and out.get("on"):
+            # the hub's own bringing back of ffmpeg at its start (modules/setup/auto.py) failed: the card says why, and
+            # its Retry (voice on again) brings ffmpeg too
+            ff = self.setup().job("ffmpeg") or {}
+            if ff.get("state") == "failed" and (ff.get("ts") or 0) > ((job or {}).get("ts") or 0) \
+                    and not install.has_ffmpeg(cfg):
+                job = {**ff, "step": "voice"}
         out.update(cmd=bool(voice.command(cfg)), job=job)
         return 200, out
 

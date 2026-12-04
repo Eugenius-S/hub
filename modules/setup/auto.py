@@ -10,6 +10,8 @@ is left for it:
   has a build for this machine and the system lets it start;
 - the sign-in (login) once Claude Code is there and the hub has none — neither its own nor through conduit or the
   team's pool (setup.item_login): the step waits for the person with its link, the band shows that link as one button;
+- ffmpeg (ffmpeg) when voice is on and the machine has none: an environment of 3+ carries none, so a hub with voice that
+  moved onto one gets it back here, from the pinned build (modules/setup/ffmpeg) — its failure is the voice card's;
 - `hub doctor` last, when Claude Code and Chrome are no longer under way and the last check is older than DOCTOR_FRESH.
 A step this run started that failed for the network starts again by itself after a pause (WAIT, doubling up to
 WAIT_MAX; auto.json names when — the band says "no network, the hub will try again"); any other failure is the band's,
@@ -135,6 +137,11 @@ class Auto:
         if wanted and self.due("chrome", ch):
             self.start("chrome")
         busy |= ch.get("state") == "running" or "chrome" in self.waits or "chrome" in self.just
+        # ffmpeg of a voice that is on: a hub whose new environment no longer carries it (environment 3) gets it here
+        ff = self.setup.item_ffmpeg() if hasattr(self.setup, "item_ffmpeg") else {}
+        if ff.get("state") in ("todo", "failed") and self.due("ffmpeg", ff):
+            self.start("ffmpeg")
+        busy |= ff.get("state") == "running" or "ffmpeg" in self.waits or "ffmpeg" in self.just
         doc = items.get("doctor") or {}
         before = doc.get("state") in ("fail", "warn") and ((doc.get("job") or {}).get("ts") or 0) < self.began
         if not busy and doc.get("state") != "running" and (self.redo or (doc.get("stale") or before)
