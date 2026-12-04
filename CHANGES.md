@@ -19,6 +19,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   catalog names the day (`added`, `YYYY-MM-DD`, an optional field of a catalog entry; entries without it go last); until
   then the choice is not offered and the order stays "Most popular first". Plugins under review by link take no part in
   the order, whatever their own manifest says. No restart needed: reload the page — thanks: @ManyLattice (PR #23)
+- Clean, the detailed session list: a row that has helpers but no message preview keeps its name on the first line,
+  next to the time, as a row with a preview does; before, the lone name floated to the middle of the row, below the
+  time. Classic is unchanged. No restart needed: reload the page — thanks: @kalimullin (PR #67)
 
 ## 2026-12-03
 - The session list now asks once for a GitHub star: after the hub's chat has given its first finished answer, a small
