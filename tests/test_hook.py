@@ -224,7 +224,8 @@ class CompactedTask(unittest.TestCase):
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="hook-task-")
-        self.addCleanup(shutil.rmtree, self.tmp, True)
+        import platforms
+        self.addCleanup(platforms.current.rmtree, self.tmp)
         self.state = os.path.join(self.tmp, "state")
         os.makedirs(self.state)
         self.env = {**{k: v for k, v in os.environ.items() if not k.startswith("HUB_")}, "HUB_STATE_DIR": self.state}
