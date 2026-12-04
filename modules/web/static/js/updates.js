@@ -767,13 +767,19 @@ function staleBand(stale) {
     const r = el("button", "btn small primary", t("web.updates.restart_hub"));
     r.type = "button";
     r.disabled = !!sentRestart;
+    const b = band(t("web.updates.band_restart"), "", [r]);
+    const note = el("p", "sp-h", sentRestart ? t("web.updates.restart_sent") : "");   // the press is answered at once, not on the next snapshot
+    note.hidden = !sentRestart;
+    b.querySelector(".sp-at")?.append(note);
     r.addEventListener("click", async () => {
       sentRestart = Date.now();
       r.disabled = true;
+      note.hidden = false;
+      note.textContent = t("web.updates.restart_sent");
       const got = await post("/api/restart", { parts: [] });
-      if (got.error) { sentRestart = 0; r.disabled = false; }
+      if (got.error) { sentRestart = 0; r.disabled = false; note.textContent = t("web.updates.failed", { error: got.error }); }
     });
-    return band(t("web.updates.band_restart"), sentRestart ? t("web.updates.restart_sent") : "", [r]);
+    return b;
   }
   const h = el("a", "btn small", t("web.updates.history"));
   h.href = "#/updates";
@@ -813,7 +819,9 @@ export function aboutSection() {
   const old = oldClaude(), stale = staleVersion(), testing = testingVersion();
   const compat = claudeCompat();   // which Claude Code versions run: under the band, else in the technical details
   if (old.length) wrap.append(oldClaudeBand(old, compat));
-  if (stale) wrap.append(staleBand(stale));
+  // the check's line already asks for the restart with its own button: one "Restart" on screen
+  const uc = S.snap.update_check;
+  if (stale && !(stale === t("web.updates.stale_restart") && lineSaysRestart(uc, checkWaiting(uc), testing))) wrap.append(staleBand(stale));
 
   // the version and the updates: the check keeps its own block (its line, its outcome and its buttons, the notes of a found
   // version), laid out as a row of the group; its "Return the released" goes under "Rollback"

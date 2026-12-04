@@ -4199,6 +4199,72 @@ class PageInChrome(test_web.WebTest):
         self.assertTrue(phone[4]["until"])                        # a section is the next screen
         self.assertTrue(phone[6]["until"])                        # its back goes to the sections
 
+    def test_settings_links_open_their_section_and_a_theme_link_leaves_esc_to_the_session(self):
+        # a link into Settings (a theme link, the limits line, "Link this hub") names its section in the address: a phone
+        # opens that section, not the list of sections. The theme link's own address is not "where Esc goes back to" —
+        # Esc would land on it, apply the theme again and stay in Settings. A broken escape in the address does not stop
+        # the page
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        base = f"http://127.0.0.1:{self.port}/"
+        got = self.page({"go": base + "#/s/a"}, {"sleep": 1500}, {"eval": "location.hash = '#/theme/core%3Aclassic'; 1"},
+                        {"until": "location.hash === '#/settings/theme' && document.querySelector('.set-ph h1')?.textContent === 'Look'", "ms": 8000},
+                        {"eval": "document.querySelector('[data-settings-tab=about]').click(); 1"},
+                        {"until": "location.hash === '#/settings/about'", "ms": 5000},
+                        {"eval": "document.activeElement.blur(); 1"}, {"key": "Escape"},
+                        {"until": "location.hash === '#/s/a'", "ms": 5000}, {"sleep": 500}, {"eval": "location.hash"})
+        self.assertTrue(got[3]["until"], got)
+        self.assertTrue(got[8]["until"], got)
+        self.assertEqual(got[-1]["eval"], "#/s/a")               # and it stays there
+        phone = self.page({"go": base + "#/s/a"}, {"shot": os.path.join(self.state, "settings-link-phone.png"), "width": 390, "height": 844},
+                          {"eval": "location.hash = '#/theme/core%3Aclassic'; 1"},
+                          {"until": "document.querySelector('#app').dataset.view === 'session' && document.querySelector('main > .head.set-head h2')?.textContent === 'Look'", "ms": 8000},
+                          {"go": base + "#/settings/%E0"}, {"errors": 1500},
+                          {"eval": "[location.hash, !!document.querySelector('.setnav')]"})
+        self.assertTrue(phone[3]["until"], phone)                # the section, not the list of sections
+        self.assertEqual(phone[5]["errors"], [])
+        self.assertEqual(phone[6]["eval"], ["#/settings/%E0", True])
+
+    def test_update_all_presses_only_the_safe_updates_and_show_leads_to_the_failed_plugin(self):
+        # "Update all" on the Plugins band presses the updates a catalog or a fine review stands behind; a review still to
+        # start (a task for Hub Developer) and a "risky" verdict stay on their rows. "Show" leads to the plugin that failed,
+        # not to a disabled one with a warning
+        from unittest import mock
+        path = os.path.join(self.state, "plug-up")
+        os.makedirs(path)
+        gone = os.path.join(self.state, "no-such-folder")
+        cfg = os.path.join(self.state, "hub.json")
+        ext = {"aoff": {"path": gone, "source": "acme/off", "hub": "^1.3", "disabled": True},
+               "bbroken": {"path": gone, "source": "acme/broken", "hub": "^1.3"},
+               **{n: {"path": path, "source": f"acme/{n}", "hub": "^1.3"} for n in ("cok", "drisky", "enew")}}
+        with open(cfg, "w") as f:
+            json.dump({"extensions": ext}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        # the authors' newer versions and the presses: the page's own fetch, answered here
+        init = ("window.__posts = []; const f0 = window.fetch;"
+                " const ok = (o) => Promise.resolve(new Response(JSON.stringify(o), { headers: { 'Content-Type': 'application/json' } }));"
+                " window.fetch = (u, o) => { const s = String(u);"
+                "  if (s.startsWith('/api/plugins/updates')) return ok({ updates: {"
+                "   cok: { version: '2.0', unchecked: false, review: { state: 'ok', commit: 'abc1234' } },"
+                "   drisky: { version: '3.0', unchecked: false, review: { state: 'risky', commit: 'def5678' } },"
+                "   enew: { version: '4.0', unchecked: false } } });"
+                "  if (o?.method === 'POST' && /^\\/api\\/plugins\\/(update|review)/.test(s)) { window.__posts.push([s, JSON.parse(o.body)]); return ok({ ok: true }); }"
+                "  return f0(u, o); };")
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/settings/plugins", "init": init},
+                        {"until": "document.querySelectorAll('.plugin-bands .sp-alert').length === 2", "ms": 10000},
+                        {"eval": "[...document.querySelectorAll('.plugin-bands .sp-alert')][0].querySelector('button').click(), 1"},
+                        {"sleep": 800}, {"eval": "window.__posts"},
+                        # the focus right at the press: the list is drawn anew with the next snapshot
+                        {"eval": "[...document.querySelectorAll('.plugin-bands .sp-alert')][1].querySelector('button').click(),"
+                                 " [document.querySelectorAll('.plugin-row[data-failed]').length,"
+                                 " document.activeElement.closest('.plugin-row') === document.querySelector('.plugin-row[data-failed]'),"
+                                 " document.querySelector('.plugin-row[data-failed]')?.textContent.includes('bbroken')]"})
+        self.assertTrue(got[1]["until"], got)
+        self.assertEqual(got[4]["eval"], [["/api/plugins/update", {"name": "cok", "reviewed": True}]])
+        self.assertEqual(got[-1]["eval"], [1, True, True])
+
     def test_the_theme_tab_names_the_folder_of_this_hubs_own_themes(self):
         # not the main hub's ~/.config/hub-core/themes/: the page asks /api/themes, which names the folder it reads
         got = self.page({"local": {"hub.settingsTab": "theme"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
@@ -17597,7 +17663,7 @@ class PageInChrome(test_web.WebTest):
                         {"eval": "[document.documentElement.classList.contains('has-art'), location.hash, "
                                  "document.querySelector('.theme-row[aria-pressed=true] .nm').textContent]"})
         self.assertEqual(got[2]["eval"], False)
-        self.assertEqual(got[-1]["eval"], [True, "#/settings", "Neon"])
+        self.assertEqual(got[-1]["eval"], [True, "#/settings/theme", "Neon"])   # the section's address: a phone opens it too
 
     # --- free groups and a custom icon (docs/spec-session-groups.md) -----------------------------------------------
     def fleet(self):
@@ -23026,7 +23092,7 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[9]["eval"], "#/hub/maps")
         got = self.page({"key": "Escape"}, {"rclick": row}, {"until": "!!document.querySelector('.gpop')", "ms": 3000},
                         {"eval": "document.querySelectorAll('.gpop .gi-l')[1].click(), 1"}, {"sleep": 400}, {"eval": "location.hash"})
-        self.assertEqual(got[-1]["eval"], "#/settings")
+        self.assertEqual(got[-1]["eval"], "#/settings/hubs")
 
     def rights_page(self, init, extra=(), theme=None):
         """The hub's card in Settings (the row's menu «Link to a contact»), the page's own fetches left alone; `theme`:
@@ -23748,7 +23814,7 @@ class PageInChrome(test_web.WebTest):
                          "ms": 10000},
                         {"eval": "location.hash"}, {"eval": sends})
         self.assertIn(link, got[1]["until"])
-        self.assertEqual(got[2:], [{"eval": "#/settings"}, {"eval": 0}])
+        self.assertEqual(got[2:], [{"eval": "#/settings/hubs"}, {"eval": 0}])
         # «Send as text» — the owner's word: it goes
         got = self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/s/maps"},
                         {"until": "!!document.querySelector('#msg')"}, {"eval": self.PREP}, {"sleep": 300},

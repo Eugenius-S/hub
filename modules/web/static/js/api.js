@@ -103,7 +103,7 @@ export function account() {
   b.setAttribute("aria-label", text);
   b.title = text;
   b.setAttribute("aria-current", String(S.selected === ":settings"));
-  b.onclick = () => { if (notes[0] === t("web.api.note_update")) localStorage.setItem("hub.settingsTab", "about"); location.hash = "#/settings"; };
+  b.onclick = () => { location.hash = notes[0] === t("web.api.note_update") ? "#/settings/about" : "#/settings"; };
 }
 
 // Left the page — close the stream: Chrome keeps the page in the back/forward cache together with the open

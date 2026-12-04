@@ -16,8 +16,7 @@ const people = () => S.snap?.owner?.deputy_list || [];
 
 // where the deputies are: their hub's card, in Settings → Hubs (the area is on it, in the owner's words)
 function openHubs() {
-  localStorage.setItem("hub.settingsTab", "hubs");
-  location.hash = "#/settings";
+  location.hash = "#/settings/hubs";   // the section's address: a phone opens it, not the list of sections
 }
 
 // the line under the item's name: where the owner is now

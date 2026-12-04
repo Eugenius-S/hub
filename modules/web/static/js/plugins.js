@@ -242,8 +242,13 @@ function sectionHead(text, count) {
   return h;
 }
 const moreOpen = new Set();   // plugins whose "…" is open: the section is rebuilt with every snapshot
+// an enabled plugin that failed: the band names it and its "Show" leads to its row
+const failedOf = (p) => !p.disabled && !!(p.warning || p.missing === true || p.exits || (problems.get(p.name) || []).length);
+// an update button "Update all" presses (bands())
+const bulk = (b) => { b.dataset.bulk = "1"; return b; };
 function installedRow(p) {
   const r = el("article", "plugin-row" + (p.disabled ? " off" : ""));
+  if (failedOf(p)) r.dataset.failed = "1";
   // from the catalog: installed from it (market) or installed before catalogs from a source the catalog pinned (the
   // core matches them by source) — updated to the catalog's version
   const entry = entryOf(p.name) || null;
@@ -291,7 +296,7 @@ function installedRow(p) {
   if (warns.length && p.source && !entry) bar.append(action(t("web.plugins.fix_pr"), "/api/plugins/fix", { name: p.name }, note, "btn small"));
   if (entry?.newer && !entry.revoked) {  // from a catalog — exactly its version: "Update", new rights — "Allow and update"
     const at = (mp.catalogs || []).find((c) => c.name === from)?.commit;   // the version and rights belong to the commit shown on screen
-    bar.append(action(t("web.plugins.update"), "/api/plugins/update", { name: p.name, ...(at ? { at } : {}) }, note, "btn small plugin-upd", reload));
+    bar.append(bulk(action(t("web.plugins.update"), "/api/plugins/update", { name: p.name, ...(at ? { at } : {}) }, note, "btn small plugin-upd", reload)));
   } else if (up && !from) {  // update only when there is something to update; check a new version first
     const rv = up.review;
     if (rv) {
@@ -301,8 +306,11 @@ function installedRow(p) {
       if (rv.summary) box.append(el("p", null, rv.summary));
       main.append(box);
     }
-    if (rv && ["ok", "risky"].includes(rv.state))
-      bar.append(action(t("web.plugins.update_reviewed"), "/api/plugins/update", { name: p.name, reviewed: true }, note, "btn small plugin-upd", refreshUpdates));
+    if (rv && ["ok", "risky"].includes(rv.state)) {
+      // a "risky" verdict is read on its row and updated there, not by "Update all"
+      const b = action(t("web.plugins.update_reviewed"), "/api/plugins/update", { name: p.name, reviewed: true }, note, "btn small plugin-upd", refreshUpdates);
+      bar.append(rv.state === "ok" ? bulk(b) : b);
+    }
     else if (!rv || rv.state === "bad")
       bar.append(action(rv ? t("web.plugins.check_again") : t("web.plugins.check_update"), "/api/plugins/review", { repo: p.source }, note, "btn small plugin-upd", refreshUpdates));
     // without a review this core installs nothing outside catalogs (unchecked: false — it would refuse); a server of an
@@ -758,32 +766,37 @@ export function pluginsWarn() {
 // author's or the catalog's)
 function needs() {
   const mine = S.snap?.plugins || [];
-  const failed = mine.filter((p) => !p.disabled && (p.warning || p.missing === true || p.exits || (problems.get(p.name) || []).length));
+  const failed = mine.filter(failedOf);
   const newer = mine.filter((p) => { const e = entryOf(p.name); return e ? e.newer && !e.revoked : !p.market && (updates || {})[p.name]; })
-    .map((p) => { const e = entryOf(p.name), up = e ? { version: e.version } : updates[p.name]; return { name: p.name.replace(/^.*:/, ""), version: up?.version || "" }; });
+    .map((p) => {
+      const e = entryOf(p.name), up = e ? { version: e.version } : updates[p.name];
+      // bulk: "Update all" can do it — a catalog's version, or the author's one its review found fine
+      return { name: p.name.replace(/^.*:/, ""), version: up?.version || "", bulk: !!e || up?.review?.state === "ok" };
+    });
   return { failed, newer };
 }
-// the bands on top of the section: what can be updated (with "Update all": each plugin's own update button, the reviewed
-// path for one from GitHub), what failed (its row says how)
+// the bands on top of the section: what can be updated (with "Update all": the update buttons a catalog version or a
+// review found fine has; a review to start or a "risky" verdict stays on its row), what failed (its row says how)
 function bands() {
   const { failed, newer } = needs(), out = [];
   if (newer.length) {
     const all = el("button", "btn small primary", t("web.plugins.update_all"));
     all.type = "button";
     all.addEventListener("click", () => {
-      for (const b of wrap?.querySelectorAll(".plugin-row:not(.plugin-entry) .plugin-actions .plugin-upd:not(:disabled)") || []) b.click();
+      for (const b of wrap?.querySelectorAll(".plugin-row:not(.plugin-entry) .plugin-actions .plugin-upd[data-bulk]:not(:disabled)") || []) b.click();
     });
     out.push(band(t("web.plugins.band_newer", { count: newer.length }),
-      newer.map((n) => (n.version ? t("web.plugins.band_newer_to", { name: n.name, version: n.version }) : n.name)).join(", "), [all]));
+      newer.map((n) => (n.version ? t("web.plugins.band_newer_to", { name: n.name, version: n.version }) : n.name)).join(", "),
+      newer.some((n) => n.bulk) ? [all] : []));
   }
   if (failed.length) {
     // "Show": the first such plugin's row, where its warning and its "Fix" are
     const show = el("button", "btn small", t("web.plugins.band_show"));
     show.type = "button";
     show.addEventListener("click", () => {
-      const r = [...(wrap?.querySelectorAll(".plugin-row:not(.plugin-entry)") || [])].find((x) => x.querySelector(".plugin-warn"));
+      const r = wrap?.querySelector(".plugin-row[data-failed]");
       r?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-      r?.querySelector("button")?.focus({ preventScroll: true });
+      r?.querySelector(":scope > .plugin-actions button")?.focus({ preventScroll: true });   // the row's own buttons: those behind "…" are hidden
     });
     out.push(band(t("web.plugins.band_failed", { count: failed.length }), failed.map((p) => p.name.replace(/^.*:/, "")).join(", "), [show]));
   }

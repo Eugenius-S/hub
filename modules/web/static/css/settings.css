@@ -180,7 +180,7 @@ main > .head.set-head { display: none; }
   .set-page .plugin-row:not(.plugin-mp, .plugin-entry) > .plugin-actions { grid-column: 3; grid-row: 1; max-width: 50vw; align-self: start; }
   .set-page .plugin-row:not(.plugin-mp, .plugin-entry) .plugin-icon { width: 32px; height: 32px; }
   .set-page .plugin-row:not(.plugin-mp, .plugin-entry) > .plugin-actions { flex-wrap: nowrap; }
-  .set-page .plugin-row:not(.plugin-mp, .plugin-entry) > .plugin-actions > .plugin-upd { display: none; }   /* "Update all" on top does it */
+  .set-page .plugin-row:not(.plugin-mp, .plugin-entry) > .plugin-actions > .plugin-upd[data-bulk] { display: none; }   /* "Update all" on top does it; a review or a "risky" update stays on its row */
 }
 @media (max-width: 760px) {
   /* a phone: the check's buttons go under its line */

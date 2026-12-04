@@ -51,7 +51,11 @@ const readHash = () => {
   if (location.hash === "#/sessions") return ":sessions";   // phone: the session list sits behind the "All sessions" button; on a wide screen — the hub feed
   const x = routeOf(); if (x) return ":x:" + x.id;   // a plugin view; since 1.28 also with the item's params (#/x/<id>?k=v)
   const set = location.hash.match(/^#\/settings(?:\/(.+))?$/);   // Settings, #/settings/<section> — one section (settings.js)
-  if (set) { if (set[1]) localStorage.setItem("hub.settingsTab", decodeURIComponent(set[1])); return ":settings"; }
+  if (set) {
+    // a broken escape in a pasted link opens Settings where they were, not a page that stops on a URIError
+    if (set[1]) { try { localStorage.setItem("hub.settingsTab", decodeURIComponent(set[1])); } catch { /* keep the last section */ } }
+    return ":settings";
+  }
   if (location.hash === "#/browsers") return ":settings";
   const hb = location.hash.match(/^#\/hub\/(.+)$/);   // a linked hub: the owners' chat (hubs.js)
   if (hb) return ":hub:" + decodeURIComponent(hb[1]);
@@ -1554,17 +1558,18 @@ function swap(fn, changed) {
   t.updateCallbackDone.catch(() => {});
   root.__vt = t;
 }
-let lastHash = location.hash;
+let lastHash = "";
 window.addEventListener("hashchange", () => {
   const prev = S.selected;
   rememberBeforeSettings(lastHash);
-  lastHash = location.hash;
   S.selected = readHash();   // the "Reply" target stays with its own thread (drafts.js)
+  lastHash = location.hash;   // after readHash: a #/theme/<id> link has become #/settings/theme there
   inSettings();
   if ((prev === ":settings") !== (S.selected === ":settings")) applyWidths();
   swap(() => { render(); sync(S.cur?.name || S.selected); }, prev !== S.selected);
 });
 S.selected = readHash();
+lastHash = location.hash;
 // while Settings are open the side column holds their sections instead of the sessions (settings.js sideNav)
 function inSettings() { $("app").toggleAttribute("data-settings", S.selected === ":settings"); }
 inSettings();

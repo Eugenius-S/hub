@@ -237,7 +237,7 @@ export function openSection(id) {
 }
 // where "All sessions" (and Esc) leads: the session that was open before Settings, the list when there was none
 let before = "";
-export function rememberBeforeSettings(hash) { if (!/^#\/(settings|browsers)\b/.test(hash || "")) before = hash || ""; }
+export function rememberBeforeSettings(hash) { if (!/^#\/(settings|browsers|theme)\b/.test(hash || "")) before = hash || ""; }
 export function leaveSettings() {
   query = "";   // the search of the sections starts empty next time
   const input = nav?.querySelector(".setnav-find input");
@@ -247,7 +247,8 @@ export function leaveSettings() {
 }
 export const narrowScreen = matchMedia("(max-width: 760px)");
 // a phone at #/settings shows the list of sections (the side column as its own screen), not a section
-export const settingsListScreen = () => narrowScreen.matches && !/^#\/settings\/./.test(location.hash);
+// (#/browsers, the old address, is the Modules section)
+export const settingsListScreen = () => narrowScreen.matches && !/^#\/(settings\/.|browsers$)/.test(location.hash);
 
 const count = (tab) => { try { return Math.max(0, Number(tab.warn?.()) || 0); } catch { return 0; } };
 
@@ -272,9 +273,11 @@ function sideNav(list, cur) {
     input.setAttribute("aria-label", t("web.settings.find"));
     input.autocomplete = "off";
     input.spellcheck = false;
-    input.addEventListener("input", () => { query = input.value; navSig = ""; sideNav(tabs(), current(tabs())); });
+    // tabs() draws every plugin's tab: once per keystroke
+    const redo = () => { const l = tabs(); sideNav(l, current(l)); };
+    input.addEventListener("input", () => { query = input.value; navSig = ""; redo(); });
     input.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && input.value) { e.preventDefault(); e.stopPropagation(); input.value = ""; query = ""; navSig = ""; sideNav(tabs(), current(tabs())); }
+      if (e.key === "Escape" && input.value) { e.preventDefault(); e.stopPropagation(); input.value = ""; query = ""; navSig = ""; redo(); }
       if (e.key === "Enter") { e.preventDefault(); nav.querySelector("[data-settings-tab]")?.click(); }
     });
     find.append(icon("search"), input);

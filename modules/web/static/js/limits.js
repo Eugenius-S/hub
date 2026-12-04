@@ -53,7 +53,7 @@ export function limitsLine() {
     line.setAttribute("role", "link");
     line.tabIndex = 0;
     line.title = t("web.limits.all_accounts");
-    const open = () => { localStorage.setItem("hub.settingsTab", "accounts"); location.hash = "#/settings"; };
+    const open = () => { location.hash = "#/settings/accounts"; };   // the section's address: a phone opens it, not the list
     line.addEventListener("click", open);
     line.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
   }

@@ -45,8 +45,7 @@ export const busLinkIn = (text) => busOn() && /hub-link-1:|hub-relay-invite-1:/.
 export function pasteIntoHubs(text) {
   V.paste = text;
   V.preview = null;
-  localStorage.setItem("hub.settingsTab", "hubs");
-  location.hash = "#/settings";
+  location.hash = "#/settings/hubs";   // the section's address: a phone opens it, not the list of sections
   look(text);
 }
 const canCopy = () => !!(window.isSecureContext && navigator.clipboard?.writeText);
@@ -857,10 +856,9 @@ function renameIn(node, c, after, fmt = (l) => l) {
 // not live); «Link to a contact» — the person of the contacts book on the hub's card in Settings
 const openPerson = (name) => {
   const c = (S.snap?.bus?.contacts || []).find((x) => x.name === name);
-  localStorage.setItem("hub.settingsTab", "hubs");
   V.personFor = name;
   V.pickPerson = { pick: c?.person || "", fresh: "" };
-  location.hash = "#/settings";
+  location.hash = "#/settings/hubs";
 };
 export function hubMenu(anchor, name) {
   const c = (S.snap?.bus?.contacts || []).find((x) => x.name === name);

@@ -24,7 +24,6 @@
 // It goes as the page background under a veil of the background color (veil is its density, 0.5-0.95: the feed text
 // stays readable); glass — translucent panels with blur. The server provides the image address (/api/themes/art).
 import { el, kit } from "./dom.js";
-import { render } from "./state.js";
 import { findPlugins } from "./plugins.js";
 import { themeOptions, optionValue, setOption, setChosenTheme } from "./ext.js";
 import { tickRow } from "./settingrow.js";
@@ -242,7 +241,7 @@ export function themeFromLink() {
   if (!m) return;
   const id = MOVED[decodeURIComponent(m[1])] || decodeURIComponent(m[1]);
   localStorage.setItem("hub.settingsTab", "theme");
-  history.replaceState(null, "", "#/settings");
+  history.replaceState(null, "", "#/settings/theme");   // the section's address: a phone opens it, not the list of sections
   if (builtIn(id)) { choose({ id }); return; }
   fetch("/api/themes").then((r) => r.json()).then((j) => {
     const t = (j.themes || []).find((x) => x.id === id);
@@ -312,7 +311,7 @@ export function themesSection() {
   const list = el("div", "theme-list");
   const more = el("button", "btn quiet small", t("web.themes.find_more"));
   more.type = "button";
-  more.addEventListener("click", () => { localStorage.setItem("hub.settingsTab", "plugins"); findPlugins(t("web.themes.find_query")); render(); });
+  more.addEventListener("click", () => { findPlugins(t("web.themes.find_query")); location.hash = "#/settings/plugins"; });   // the address follows the section
   const intro = el("p", "hint");   // names the folder of this hub's own themes: the answer of /api/themes has it
   intro.hidden = true;
   const showIntro = (folder) => {   // a server that does not name it yet (not restarted after an update): the main hub's

@@ -19,6 +19,15 @@ attaches to each session's next message only what it has not seen yet; the page 
   catalog names the day (`added`, `YYYY-MM-DD`, an optional field of a catalog entry; entries without it go last); until
   then the choice is not offered and the order stays "Most popular first". Plugins under review by link take no part in
   the order, whatever their own manifest says. No restart needed: reload the page — thanks: @ManyLattice (PR #23)
+- Settings are a page per section. While they are open, the side column holds the sections in four groups (Hub,
+  Connections, Extensions, Look) with a search through the settings, and a red number beside a section that waits for you
+  (a plugin that failed or can be updated, an old Claude Code, a hub to restart); "All sessions" and Esc go back to the
+  session you came from. Each section has its own address, `#/settings/<section>`, and a title with a line about it; a
+  phone shows the list of sections first and a section on the next screen. About, Plugins and Secrets are laid out as
+  rows: "Update all" on top of Plugins updates what a catalog or a review found fine (a review to start or a "risky"
+  one stays on its row), a plugin's version, source and rarer actions are behind "…". A plugin's own tab stays, under
+  Extensions; a plugin can put it in another group with its icon (`hub.addSettings({ group, icon })`, Plugin API 1.44,
+  EXTENDING.md). No restart needed: reload the page — thanks: @kalimullin (PR #58)
 
 ## 2026-12-03
 - The session list now asks once for a GitHub star: after the hub's chat has given its first finished answer, a small
