@@ -25,6 +25,9 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Clean: the session list's scroll bar now sits on the edge of the left panel instead of hanging 12 px inside it; the rows
   keep the same margin on both sides. Classic and the phone layout are unchanged. No restart needed: reload the page
   — thanks: @kalimullin (PR #68)
+- Clean: a session that wears the ⏰, 🔔 or ⛔ icon is drawn in the list as a tile with that icon (the same Forma icons the
+  theme uses elsewhere) instead of an empty gray square; so is the Hub row when it wears one. Classic is unchanged. No
+  restart needed: reload the page — thanks: @kalimullin (PR #65)
 
 ## 2026-12-03
 - The session list now asks once for a GitHub star: after the hub's chat has given its first finished answer, a small
