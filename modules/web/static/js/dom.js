@@ -19,6 +19,17 @@ export function chevron(open, cls = "chev") {
   return c;
 }
 
+// the button that folds "for the model only" — what a session itself got (the frame, the markers). It is the "Show all" button of a
+// folded message (clamp-more), so the two read as one control in Clean: a label and a chevron on the right that turns when open;
+// Classic has no chevron there and keeps the "▾ / ▸" mark in front of the label (fold-mark, hidden in Clean)
+export function svcButton(open) {
+  const b = el("button", "linkbtn clamp-more svc-fold");
+  b.type = "button";
+  b.setAttribute("aria-expanded", String(open));
+  b.append(el("span", "fold-mark", (open ? "▾" : CLOSED) + " "), t("web.feed.hub_svc"));
+  return b;
+}
+
 // a button of the "Waiting for you" strip: disabled while the click is being handled
 export function btn(label, onClick, cls = "") {
   const b = el("button", "btn small " + cls, label);

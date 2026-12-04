@@ -24534,6 +24534,46 @@ class PageInChrome(test_web.WebTest):
                         {"until": "!document.querySelector('.hubth-svc pre')", "ms": 5000})
         self.assertTrue(got[2]["until"] and got[4]["until"], got)
 
+    def test_the_fold_for_the_model_is_the_show_all_button_with_a_chevron_in_clean(self):
+        # "Show all" and "For the model only" were two looks of one act (a text button with a chevron, a small gray ▸ link):
+        # in Clean both are the clamp-more button, the second one quieter; Classic keeps the ▸/▾ mark in front of the label
+        self.ev("session.requested", "hub", session_id="s-hub", cwd="/w", kind="hub")
+        self.ev("session.started", "hub", session_id="s-hub")
+        self.ev("session.requested", "w", session_id="s-w", cwd="/w", executor=True, raised_by="hub")
+        self.ev("session.started", "w", session_id="s-w")
+        brief = "map the exports"
+        d = self.j.append("delegation.created", None, {"session": "w", "for_session": "hub", "channel": "session", "owner": False,
+                                                       "sender": "hub", "context": brief + "\n\nFRAME-RULE: report in the result.",
+                                                       "lead": len(brief)})
+        self.ev("turn.started", "w", marker=f"m{d['seq']}")
+        self.settle()
+        probe = ("(() => { const b = document.querySelector('.hubth-svc > button'), cs = getComputedStyle(b), a = getComputedStyle(b, '::after'), "
+                 "m = b.querySelector('.fold-mark'); return [b.classList.contains('clamp-more'), b.innerText.trim(), "
+                 "b.getAttribute('aria-expanded'), cs.color, a.content, a.transform, m ? getComputedStyle(m).display : null, "
+                 "Math.round(b.getBoundingClientRect().height), document.activeElement === b]; })()")
+        for look in ("clean", "classic"):
+            with self.subTest(look=look):
+                url = f"http://127.0.0.1:{self.port}/#/s/w"
+                opts = {"look": None} if look == "clean" else {}
+                got = self.page({"go": "about:blank", **opts}, {"local": {"hub.theme": '{"id":"core:%s"}' % look}},
+                                {"go": url, "feed": "full", **opts},
+                                {"until": "!!document.querySelector('.hubth-svc > button')", "ms": 10000}, {"sleep": 300}, {"eval": probe},
+                                {"eval": "document.querySelector('.hubth-svc > button').focus(), 1"}, {"key": "Enter"},
+                                {"until": "!!document.querySelector('.hubth-svc pre')", "ms": 5000}, {"sleep": 300}, {"eval": probe})
+                shut, open_ = got[5]["eval"], got[10]["eval"]
+                self.assertTrue(shut[0] and open_[0])
+                self.assertEqual((shut[2], open_[2]), ("false", "true"))
+                if look == "classic":
+                    self.assertEqual(shut[1], "▸ For the model only")
+                    self.assertEqual(shut[6], "inline")
+                    continue
+                self.assertEqual(shut[1], "For the model only")          # a capital, the label of a button
+                self.assertEqual(shut[6], "none")                        # the chevron is the sign, no ▸ before the label
+                self.assertEqual(shut[4], '""')                          # the chevron box (::after) is there
+                self.assertEqual(shut[5], "none")
+                self.assertNotEqual(open_[5], "none")                    # turned when open
+                self.assertEqual(shut[7], 24)
+
     def test_a_search_hit_in_a_tasks_folded_frame_opens_the_fold(self):
         self.ev("session.requested", "hub", session_id="s-hub", cwd="/w", kind="hub")
         self.ev("session.started", "hub", session_id="s-hub")
