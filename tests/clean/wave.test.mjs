@@ -59,6 +59,23 @@ test("the wave listens to the stream the core's recorder opened, once", () => {
   assert.equal(w.opened, 1, "a second sweep does not start a second run");
 });
 
+test("the strip's last 4 bars are pale (28%), the others are full", () => {
+  const w = page({ calm: true });
+  const drawn = [];
+  const g = { globalAlpha: 1, setTransform() {}, clearRect() {}, beginPath() {}, rect() {}, fill() {}, set fillStyle(v) {},
+    roundRect(x) { drawn.push([x, g.globalAlpha]); } };
+  const canvas = { width: 0, height: 0, getContext: () => g };
+  const make = document.createElement;
+  document.createElement = (t) => (t === "canvas" ? canvas : make(t));
+  mountWave(() => true, w.micStream).sweep();
+  const seen = drawn.filter(([x]) => x < 54);   // the 15th bar waits beyond the right edge to glide in
+  assert.equal(seen.length, 14);
+  const pale = seen.filter(([, a]) => a === 0.28).map(([x]) => x);
+  assert.deepEqual(pale, [40, 44, 48, 52], "the last four, at the right");
+  assert.equal(seen.filter(([, a]) => a === 1).length, 10);
+  assert.equal(g.globalAlpha, 1, "the opacity is put back after the bars");
+});
+
 test("a strip before the microphone is open stays low and listens from the moment the stream is live", () => {
   const w = page();
   w.mic = null;

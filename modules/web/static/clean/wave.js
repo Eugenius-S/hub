@@ -2,7 +2,7 @@
 // microphone; main.js hands Clean a getter of that stream (micStream), so the theme listens to the same stream and never
 // opens the microphone a second time. While a recording strip with the clock [data-rec-clock] is on the page, a 54×24
 // canvas stands before the clock and shows the level of that stream: 14 bars (2 wide, step 4, radius 1) glide left, the
-// newest enters at the right. A strip that shows before the stream is open listens from the moment it is. When the stream
+// newest enters at the right; the last 4 are pale (28% opacity), as in the design. A strip that shows before the stream is open listens from the moment it is. When the stream
 // ends or the strip is gone, the loop stops and the audio context is closed. With reduced motion the bars stand still at
 // half height and no audio context is made at all (the core's own timer keeps counting).
 //
@@ -15,9 +15,11 @@
 
 const STEP = 4, H = 24, MIN = 4;   // bar 2 wide, step 4, r1; the strip: 14 bars 54×24
 const EVERY = 80;   // ms between two new bars: 14 bars are about a second of sound
-// where a wave stands: the strip before the clock, or inside a field's recording button; the width follows from the bars
+export const PALE = 0.28;   // the strip's last bars are drawn at this opacity, as in the design
+// where a wave stands: the strip before the clock, or inside a field's recording button; the width follows from the bars;
+// pale — how many of the last bars of the strip are pale
 const KINDS = [
-  { sel: "form.composer.rec .recstrip > .t[data-rec-clock]", bars: 14, h: H, min: MIN,
+  { sel: "form.composer.rec .recstrip > .t[data-rec-clock]", bars: 14, h: H, min: MIN, pale: 4,
     glide: true, put: (at, host) => at.before(host), placed: (at, host) => host.nextSibling === at },
   { sel: ".btn.round.dictate.mini.stop", bars: 8, h: 14, min: 3,   // no glide: every bar stands whole inside the plate
     put: (at, host) => at.append(host), placed: (at, host) => host.parentNode === at },
@@ -49,12 +51,16 @@ export function mountWave(on, micStream = () => null) {
     if (now - r.tintAt > 500) { r.tint = getComputedStyle(r.host).color; r.tintAt = now; }
     g.fillStyle = r.tint;
     const slide = r.calm || !r.kind.glide ? 0 : Math.min(1, (now - r.at) / EVERY) * STEP;   // the row glides left between two new bars
+    const edge = (r.kind.bars - (r.kind.pale || 0)) * STEP;   // from this x on, the bars are pale
     for (let i = 0; i < r.bars.length; i++) {
       const h = r.bars[i], x = i * STEP - slide;
+      // a gliding bar fades from full to pale over one step, so no bar flips at the edge
+      g.globalAlpha = !r.kind.pale || x <= edge - STEP ? 1 : x >= edge ? PALE : 1 - (1 - PALE) * (x - edge + STEP) / STEP;
       g.beginPath();
       if (g.roundRect) g.roundRect(x, (H - h) / 2, 2, h, 1); else g.rect(x, (H - h) / 2, 2, h);
       g.fill();
     }
+    g.globalAlpha = 1;
   }
 
   function frame(now) {
