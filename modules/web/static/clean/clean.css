@@ -2988,6 +2988,8 @@ html.th-clean .set-page :is(h3.day, h4.set-sub) { padding-bottom: 8px; border-bo
 html.th-clean .set-page .plugin-list:not(:has(> .plugin-mp)) { border: 0; border-radius: 0; background: none; }
 html.th-clean .set-page .plugin-list > .plugin-row:not(.plugin-mp) { padding: 12px 0; border-top: 0; border-bottom: 1px solid var(--c-line-soft); }
 html.th-clean .set-page .plugin-section { padding-bottom: 8px; border-bottom: 1px solid var(--c-line); font: 600 calc(15px * var(--c-rel))/var(--c-lh) var(--font); color: var(--c-t1); }
+/* "Available to install" shares its row with the order: its line runs on to it, as the other headings' lines do */
+html.th-clean .set-page .plugin-section-row > .plugin-section { flex: 1 1 auto; }
 html.th-clean .set-page .sp-cnt { font-weight: 500; color: var(--c-t3); }
 html.th-clean .set-page .plugin-row .plugin-what { font: 400 calc(13px * var(--c-rel))/calc(18px * var(--c-rel)) var(--font); color: var(--c-t2); }
 html.th-clean .set-page .plugin-more-body { gap: 4px; }
