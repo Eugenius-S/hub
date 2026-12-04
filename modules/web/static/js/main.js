@@ -75,7 +75,7 @@ function directionRecap(s, dir) {
   if (dir.working) parts.push(t("web.main.dir_working", { count: dir.working }));
   if (dir.unsorted) parts.push(t("web.main.dir_unsorted", { count: dir.unsorted }));
   if (dir.doing.length) parts.push(t("web.main.dir_doing", { list: dir.doing.join("; ") }));
-  box.append(el("span", "dir-board", t("web.main.dir_board", { parts: parts.join(" · ") })));
+  box.append(el("span", "dir-board", t("web.main.dir_board", { parts: parts.join(", ") })));
   const ask = (label, to, text, done) => {
     const key = `${s.name}|${label}`, was = recapAsked.get(key);
     const b = el("button", "btn quiet small", was?.text || label);
@@ -183,7 +183,7 @@ function head(s) {
   if (jobs.length) {
     const tasks = new Set(jobs.map((j) => j.group || j.id)).size;
     const next = Math.min(...jobs.map((j) => j.next || Infinity));
-    const text = t("web.main.sched_tasks", { count: tasks }) + (Number.isFinite(next) ? ` · ${inTime(next)}` : "");
+    const text = t("web.main.sched_tasks", { count: tasks }) + (Number.isFinite(next) ? `, ${inTime(next)}` : "");
     const c = el("a", "chip sched" + (jobs.some((j) => j.state === "paused") ? " warn" : ""));
     // ⏰ as the theme's image if it has one (avatars: the page's glyphs are treated like session emoji)
     c.append(avatarNode("⏰", "chip-glyph"), document.createTextNode(` ${text}`));
@@ -302,21 +302,21 @@ function head(s) {
     const line = el("span", "bg-line"), what = (b) => { const p = { title: b.title || b.id, elapsed: elapsed(b.since) }; return b.kind === "agent" ? t("web.main.bg_agent", p) : t("web.main.bg_command", p); };
     line.append(el("b", null, (bgs.length > 1 ? t("web.main.bg_many", { count: bgs.length }) : t("web.main.bg_one")) + " "), document.createTextNode(bgs.map(what).join("; ")));
     const one = bgs.length === 1 ? bgs[0] : null;
-    if (one?.out_at) line.append(el("span", "muted", ` · ${t("web.main.bg_output", { ago: ago(one.out_at) })} `), el("code", null, one.out || "—"));
-    if (dir) meta.append(el("span", "sep", "·"));
+    if (one?.out_at) line.append(el("span", "muted", `, ${t("web.main.bg_output", { ago: ago(one.out_at) })} `), el("code", null, one.out || "—"));
+    if (dir) meta.append(el("span", "sep"));
     meta.append(line);
-    tip.push(...bgs.map((b) => `${t("web.main.bg_one")} ${what(b)}${b.out_at ? ` · ${t("web.main.bg_output", { ago: ago(b.out_at) })} ${b.out || "—"}` : ""}`));
+    tip.push(...bgs.map((b) => `${t("web.main.bg_one")} ${what(b)}${b.out_at ? `, ${t("web.main.bg_output", { ago: ago(b.out_at) })} ${b.out || "—"}` : ""}`));
   }
   // will become a mini-hub after the current task (core/minihub.py) — until then it works the old way, on its own
   if (s.minihub_pending) {
-    if (meta.childNodes.length) meta.append(el("span", "sep", "·"));
+    if (meta.childNodes.length) meta.append(el("span", "sep"));
     const line = el("span", "muted", s.minihub_pending[0].toUpperCase() + s.minihub_pending.slice(1));
     meta.append(line);
     tip.push(t("web.main.pending_general_tip", { text: line.textContent }));
   }
   // a mini-hub with uncommitted changes in its folder: executors do not see them — it hands the sorting to them (core/minihub.py)
   if (s.minihub_dirty) {
-    if (meta.childNodes.length) meta.append(el("span", "sep", "·"));
+    if (meta.childNodes.length) meta.append(el("span", "sep"));
     const line = el("span", "muted", s.minihub_dirty[0].toUpperCase() + s.minihub_dirty.slice(1));
     meta.append(line);
     tip.push(t("web.main.dirty_tip", { text: line.textContent }));
@@ -364,7 +364,7 @@ function stopsLine(a) {
   if (a.alarm === "failed") return t("web.main.stops_failed", { code: String(a.check) });
   if (a.alarm === "skipped") return t("web.main.stops_skipped", { count: days(a.asked) });
   const last = a.done ? t("web.main.stops_last", { count: days(a.done) }) : t("web.main.stops_never");
-  return a.asked ? last + " · " + t("web.main.stops_asked", { count: days(a.asked) }) : last;
+  return a.asked ? last + ", " + t("web.main.stops_asked", { count: days(a.asked) }) : last;
 }
 
 function empty(title, text) {
@@ -894,13 +894,13 @@ function feed(s, live) {
   if (["busy", "starting"].includes(s.state)) {
     const w = el("div", "row working"), sp = el("span", "g spin", SPIN[0]), txt = el("span", "b");
     sp.setAttribute("aria-hidden", "true");
-    const tm = el("span", "muted elapsed", ` · ${elapsed(s.since)}`);
+    const tm = el("span", "muted elapsed", `, ${elapsed(s.since)}`);
     tm.dataset.since = s.since;
     // recap — what it is working on now, like the line next to the spinner in Claude Code
     const recap = s.state === "busy" && s.recap && s.recap.ts >= s.since ? s.recap.text : "";
     txt.append(document.createTextNode(recap || (s.state === "starting" ? t("web.main.starting") : t("web.main.working"))), tm,
       el("span", "muted", s.state !== "busy" ? "" : (s.pending || []).some((r) => r.tool === "AskUserQuestion")
-        ? ` · ${t("web.main.esc_close")}` : ` · ${t("web.main.esc_stop")}`));   // Esc closes an open question first
+        ? `, ${t("web.main.esc_close")}` : `, ${t("web.main.esc_stop")}`));   // Esc closes an open question first
     w.append(sp, txt);
     inner.append(w);
   }
@@ -908,7 +908,7 @@ function feed(s, live) {
   for (const b of s.background || []) {
     const w = el("div", "row working bg"), sp = el("span", "g spin", SPIN[0]), txt = el("span", "b");
     sp.setAttribute("aria-hidden", "true");
-    const tm = el("span", "muted elapsed", ` · ${elapsed(b.since)}`);
+    const tm = el("span", "muted elapsed", `, ${elapsed(b.since)}`);
     tm.dataset.since = b.since;
     txt.append(el("span", "muted", (b.kind === "agent" ? t("web.main.bg_row_agent") : t("web.main.bg_row_command")) + " "),
       document.createTextNode(b.title || b.id), tm);
@@ -1596,7 +1596,7 @@ const tick = (n, v) => {
 setInterval(() => {
   for (const n of document.querySelectorAll(`.elapsed${OWN}`)) {
     const v = elapsed(Number(n.dataset.since));
-    if (n.textContent.replace(/^ · /, "") !== v) tick(n, ` · ${v}`);
+    if (n.textContent.replace(/^, /, "") !== v) tick(n, `, ${v}`);
   }
   for (const n of document.querySelectorAll(`.step-run[data-since]${OWN}`)) tick(n, stepText(n.dataset.tool, Number(n.dataset.since), !!n.dataset.head));
   for (const n of document.querySelectorAll(`[data-next]${OWN}`)) tick(n, inTime(Number(n.dataset.next)));

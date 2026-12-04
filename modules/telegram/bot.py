@@ -1235,7 +1235,7 @@ class Bot:
             if n in bound:
                 link = self.topic_link(bound[n])
                 topic = i18n.t("telegram.group.here_topic")
-                line += f" · [{topic}]({link})" if link else f" · {topic}"
+                line += f", [{topic}]({link})" if link else f", {topic}"
             lines.append(line)
         if len(names) > HERE_LIST:
             lines.append(i18n.t("telegram.group.here_more", count=len(names) - HERE_LIST))
@@ -3387,7 +3387,7 @@ def summary_text(sm):
     def sec(title, rows):
         # a question with the core's words ("allow X?") keeps their marks (owner.came_back): in the bot's language
         return f"**{title}**\n" + ("\n".join(f"- {r.get('session')}: {coretext.human(coretext.got(r, 'text'))}"
-                                            + (f" · {r['card']}" if r.get("card") else "")
+                                            + (f", {r['card']}" if r.get("card") else "")
                                             for r in rows) if rows else i18n.t("telegram.summary_none"))
     # the hub's answers to cards for him (spec d2549241): first, and only when there are some (older summaries have none)
     hub = [sec(i18n.t("telegram.summary_hub"), sm["hub"])] if sm.get("hub") else []

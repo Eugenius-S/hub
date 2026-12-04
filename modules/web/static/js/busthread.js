@@ -55,16 +55,16 @@ export function busRow(it, words) {
   chip.append(el("span", "hubth-arrow", "⇄"), " " + t("web.feed.hub_chip"));   // the sign is its own span: a hook for themes
   head.append(chip, el("b", null, t("web.feed.hub_thread", { name })),
     el("span", "hubth-dim", [answer && answer.hubbus.agent ? answer.hubbus.agent : null,
-      t("web.feed.hub_count", { n: (req ? 1 : 0) + (answer ? 1 : 0) }), answer ? null : t("web.feed.hub_waiting")].filter(Boolean).join(" · ")));
+      t("web.feed.hub_count", { n: (req ? 1 : 0) + (answer ? 1 : 0) }), answer ? null : t("web.feed.hub_waiting")].filter(Boolean).join(", ")));
   th.append(head);
   if (req) {
     const by = el("div", "hubth-by");
-    by.append(el("span", null, `${isolate(S.cur ? nameOf(S.cur.name) : "…")} ${TO} ${isolate(name)} · `), stamp(req.ts));
+    by.append(el("span", null, `${isolate(S.cur ? nameOf(S.cur.name) : "…")} ${TO} ${isolate(name)}, `), stamp(req.ts));
     th.append(message("out", by, words(req.text, "bo" + req.id)));
   }
   if (answer) {
     const by = el("div", "hubth-by");
-    by.append(el("b", null, answer.hubbus.agent ? `${name} · ${answer.hubbus.agent}` : name), el("span", null, " · "), stamp(answer.ts));
+    by.append(el("b", null, answer.hubbus.agent ? `${name}, ${answer.hubbus.agent}` : name), el("span", null, ", "), stamp(answer.ts));
     th.append(message("in", by, words(answer.hubbus.body, "bi" + answer.id)));
     // what the session itself got (the frame, the markers) — for the one who wants to see it, folded
     const svc = el("div", "hubth-svc");

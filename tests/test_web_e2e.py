@@ -956,7 +956,7 @@ class PageInChrome(test_web.WebTest):
                         {"eval": self.DIVIDER})
         d = got[-1]["eval"]
         self.assertIsNotNone(d, "back in a tab that let its stream go — no border")
-        self.assertEqual(d["tag"], "New · 1")
+        self.assertEqual(d["tag"], "New 1")
 
     def test_a_tab_that_let_a_failing_stream_go_does_not_take_one_back_on_online(self):
         # the stream was refused (the core page restarts), the hidden tab let it go: the network coming back ("online",
@@ -1375,8 +1375,8 @@ class PageInChrome(test_web.WebTest):
         # the window is still a phone's after the last shot: widen it first, the folded row hides the second text
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, shot(1300), {"wait": "in queue 2"}, {"eval": self.PREP}, {"sleep": 400},
                         {"eval": queued}, {"sleep": 300}, {"eval": heads}, shot(390), {"sleep": 300}, {"eval": heads})
-        self.assertEqual(json.loads(got[7]["eval"]), ["In the queue · 2"])         # two: the count is back
-        self.assertEqual(json.loads(got[10]["eval"]), ["In the queue · 2 ▸"])
+        self.assertEqual(json.loads(got[7]["eval"]), ["In the queue 2"])           # two: the count is back
+        self.assertEqual(json.loads(got[10]["eval"]), ["In the queue 2 ▸"])
 
     def test_hooks_for_themes_on_feed_rows_the_hub_thread_chip_and_the_restart_dialog(self):
         # a theme reaches these places by class, not by the row's key or the button's colour: the ask and the terminal
@@ -1649,7 +1649,7 @@ class PageInChrome(test_web.WebTest):
         first, again = got[2]["eval"]
         self.assertIn("w replied to your message", first[0])
         self.assertEqual(first[1:], [True, False])             # the quote is on the first result
-        self.assertIn("w · on task “fix the site map”", again[0])
+        self.assertIn("w, on task “fix the site map”", again[0])
         self.assertEqual(again[1:], [False, True])             # on the second there is none, only the note
 
     def test_a_quote_beyond_the_loaded_feed_loads_earlier_history(self):
@@ -2833,7 +2833,7 @@ class PageInChrome(test_web.WebTest):
     # the spinner itself (.glyph.spin text changes between frames), and "working · 3 s" changes once a second: they are
     # excluded from the comparison
     SCRATCH = ("(() => { window.__cmp = null; const l = document.getElementById('list'),"
-               " flat = (h) => h.replace(/(class=\"glyph spin\"[^>]*>)[^<]*/g, '$1').replace(/· \\d+ [a-z]+/g, '· N'), was = flat(l.innerHTML); l.replaceChildren();"
+               " flat = (h) => h.replace(/(class=\"glyph spin\"[^>]*>)[^<]*/g, '$1').replace(/, \\d+ [a-z]+/g, ', N'), was = flat(l.innerHTML); l.replaceChildren();"
                "import('/static/js/state.js').then((m) => { m.render(); window.__cmp = was === flat(l.innerHTML); }); return 1; })()")
 
     def test_the_list_merged_into_place_equals_the_list_built_from_scratch(self):
@@ -3966,7 +3966,7 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[2]["eval"], "executors: 3")
         self.assertTrue(got[5]["eval"])                                          # the menu is above the row, not under the window edge
         items = json.loads(got[6]["eval"])
-        self.assertEqual(items[:3], [["Default · 3", "true"], ["Solo — no executors", "false"],
+        self.assertEqual(items[:3], [["Default (3)", "true"], ["Solo — no executors", "false"],
                                      ["1 executor", "false"]])
         self.assertEqual(items[-1], ["Another number…", None])
         self.assertIn("Mini-hub", got[7]["eval"])
@@ -4843,7 +4843,7 @@ class PageInChrome(test_web.WebTest):
                         {"eval": press % "'Turn on voice'"},
                         {"until": f"{sec}.includes('Downloading the model: 100 of 298 MB')", "ms": 8000},
                         *([seen, {"shot": os.path.join(shots, "voice-downloading.png")}] if shots else []))
-        self.assertIn(f"Turn on voice · GigaAM v3 · {total} MB", got[3]["eval"])   # the model, the detector and the engine
+        self.assertIn(f"Turn on voice: GigaAM v3, {total} MB", got[3]["eval"])   # the model, the detector and the engine
         self.assertIn("Parakeet Ultra", got[3]["eval"])   # the other row of the hub's language
         self.assertTrue(got[-1 if not shots else -3]["until"])
         self.assertEqual(started.count("voice"), 1)   # (the page may start its own claude step on a stand without one)
@@ -5011,7 +5011,7 @@ class PageInChrome(test_web.WebTest):
         with mock.patch.dict(os.environ, {"VOICE_CMD": "true"}):
             got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"},
                             {"until": "!!document.querySelector('form.composer .btn.round.mic')"}, {"eval": ph})
-        self.assertEqual(got[-1]["eval"], "Message · hold Space to record")   # the session's name is in the header
+        self.assertEqual(got[-1]["eval"], "Message (hold Space to record)")   # the session's name is in the header
 
     def test_voice_press_shows_at_once_and_a_silent_mic_says_so(self):
         # owner report: voice recording broke, space no longer works and the icon does nothing. The page has the permission,
@@ -7027,7 +7027,7 @@ class PageInChrome(test_web.WebTest):
             self.ev("turn.result", name, is_error=False)
 
     OWNER = {"channel": "web", "owner": True}
-    # the "New · N, from HH:MM" mark and the "To the latest" button (as in messengers)
+    # the "NewN, from HH:MM" mark and the "To the latest" button (as in messengers)
     DIVIDER = ("(() => { const f = document.querySelector('main .feed'), d = [...f.querySelectorAll('.row.newdiv')]; "
                "if (!d.length) return null; const fr = f.getBoundingClientRect(), r = d[0].getBoundingClientRect(); "
                "return {n: d.length, tag: d[0].querySelector('.nlab').innerText, since: d[0].querySelector('.nsince')?.innerText ?? null, "
@@ -7077,7 +7077,7 @@ class PageInChrome(test_web.WebTest):
         d, jump = got[4]["eval"], got[5]["eval"]
         self.assertIsNotNone(d, "the \"Last read\" line is missing")
         self.assertEqual(d["n"], 1)
-        self.assertEqual(d["tag"], "New · 3")               # answers below the mark — three, the turn steps do not count
+        self.assertEqual(d["tag"], "New 3")               # answers below the mark — three, the turn steps do not count
         self.assertRegex(d["since"], r"^since 5:\d\d AM$")                  # time of the first unread, the hour without a zero
         self.assertTrue(d["in"])                               # the mark is in the feed window — not at the end
         self.assertGreater(d["gap"], 100)                      # there is still unread below
@@ -7283,7 +7283,7 @@ class PageInChrome(test_web.WebTest):
                         {"until": "!!document.querySelector('.feed .row.newdiv')", "ms": 8000},
                         {"eval": "(() => { const d = document.querySelector('.feed .row.newdiv'); return [d.getAttribute('role'), d.getAttribute('aria-label')]; })()"})
         self.assertEqual(got[3]["eval"][0], "separator")
-        self.assertRegex(got[3]["eval"][1], r"^New · 1 since 5:\d\d AM$")
+        self.assertRegex(got[3]["eval"][1], r"^New 1 since 5:\d\d AM$")
 
     def test_the_jump_button_pressed_with_the_keyboard_hands_focus_to_the_input(self):
         # the button goes away when the end of the feed is shown — focus was lost from it into body
@@ -7390,7 +7390,7 @@ class PageInChrome(test_web.WebTest):
                         {"eval": self.DIVIDER}, {"eval": self.JUMP},
                         {"eval": "document.querySelectorAll('.feed .row.tool').length"})
         self.assertGreater(got[6]["eval"], 20)                 # many steps below the mark, in "Detailed" they are in view
-        self.assertEqual(got[4]["eval"]["tag"], "New · 2")   # two answers
+        self.assertEqual(got[4]["eval"]["tag"], "New 2")   # two answers
         self.assertIsNone(got[5]["eval"])                      # two answers — no button, though there are many steps
 
     LONG = "\n\n".join(f"Paragraph {i} about the beacon" for i in range(60))
@@ -7615,7 +7615,7 @@ class PageInChrome(test_web.WebTest):
         self.assertIn(f"STOPPED d{db['seq']}", got[2]["eval"], lang)
 
     def test_the_new_label_counts_only_what_the_core_calls_new_for_the_owner(self):
-        # in the hub's session "New · 17" with one new answer (the rest is core service), the line with an old date
+        # in the hub's session "New 17" with one new answer (the rest is core service), the line with an old date
         # because of a four-day-old reply to the hub: the page counted any answer after seen as new. New is what the core
         # counts as new for the owner (the news row); the line goes after the last service one, before the steps of the new turn
         self.ev("session.requested", "hub", session_id="s-hub", cwd="/w", kind="hub", **self.OWNER)
@@ -7637,7 +7637,7 @@ class PageInChrome(test_web.WebTest):
                         {"eval": self.DIVIDER})
         d = got[4]["eval"]
         self.assertIsNotNone(d, "no line")
-        self.assertEqual(d["tag"], "New · 3")                # three answers to the owner; the reply to the hub and the hub task do not count
+        self.assertEqual(d["tag"], "New 3")                # three answers to the owner; the reply to the hub and the hub task do not count
         self.assertEqual(d["above"], theirs)                   # the line goes after the service one, not above it
 
     def test_the_last_read_line_is_found_without_loading_the_far_past_when_the_news_are_marked(self):
@@ -7659,12 +7659,12 @@ class PageInChrome(test_web.WebTest):
                         {"until": "!!document.querySelector('.feed .row.newdiv')", "ms": 20000}, {"sleep": 800},
                         {"eval": self.DIVIDER}, {"eval": "window.__hist"})
         self.assertIsNotNone(got[5]["eval"], "no line")
-        self.assertEqual(got[5]["eval"]["tag"], "New · 1")
+        self.assertEqual(got[5]["eval"]["tag"], "New 1")
         self.assertTrue(got[5]["eval"]["in"])
         self.assertEqual(got[6]["eval"], 0, "the past was loaded although new is marked")
 
     def test_leaving_a_search_excerpt_brings_back_the_line_the_button_and_the_place(self):
-        # after "Back to the feed" from a search excerpt the "New · 4" mark was 50 screens below the window, the "To the latest"
+        # after "Back to the feed" from a search excerpt the "New 4" mark was 50 screens below the window, the "To the latest"
         # button was missing, the feed stood anywhere: new not yet seen — the feed is at the mark, the button in place; seen
         # (the first new one stayed in the window) — the feed is at the bottom, as on opening a session
         from core import history, journal, reducer
@@ -7723,7 +7723,7 @@ class PageInChrome(test_web.WebTest):
 
     def test_news_that_come_while_the_reader_is_scrolled_up_are_not_marked_read_until_seen(self):
         # the reader scrolled up, four long answers arrived — the page immediately marked the session as read
-        # (no mark, no button): "read — when seen". The "New · N" mark and "To the latest · N" — as on opening
+        # (no mark, no button): "read — when seen". The "NewN" mark and "To the latest · N" — as on opening
         self.unread_session(steps=3, before=20)
         self.ev("owner.seen", "a", seq=self.j.seq, **self.OWNER)
         self.settle()
@@ -7741,7 +7741,7 @@ class PageInChrome(test_web.WebTest):
                          {"eval": self.DIVIDER}, {"eval": self.JUMP}, {"eval": top})
         d, jump = got2[2]["eval"], got2[3]["eval"]
         self.assertIsNotNone(d, "no \"New\" mark")
-        self.assertEqual(d["tag"], "New · 4")
+        self.assertEqual(d["tag"], "New 4")
         self.assertIsNotNone(jump, "no \"To the latest\" button")
         self.assertEqual(jump["count"], "4")
         self.assertLess(abs(got2[4]["eval"] - got[-1]["eval"]), 5, "the reader above was carried away")
@@ -7765,11 +7765,11 @@ class PageInChrome(test_web.WebTest):
         self.ev("session.said", "a", text=self.LONG)
         self.ev("turn.result", "a", text=self.LONG, is_error=False)
         self.settle()
-        # the "New · 1" mark is right even before the new answer (the old, seen one) — wait until the line moves under the seen one
+        # the "New 1" mark is right even before the new answer (the old, seen one) — wait until the line moves under the seen one
         moved = "document.querySelector('.feed .row.newdiv')?.previousElementSibling?.innerText.includes('New result about the beacon') === true"
         got2 = self.page({"until": moved, "ms": 8000}, {"sleep": 1800}, {"eval": self.DIVIDER}, {"eval": top})
         self.assertEqual(got2[2]["eval"]["n"], 1)
-        self.assertEqual(got2[2]["eval"]["tag"], "New · 1")
+        self.assertEqual(got2[2]["eval"]["tag"], "New 1")
         self.assertGreater(got2[2]["eval"]["above"], seen, "the boundary did not move under the seen one")
         self.assertLess(abs(got2[3]["eval"] - got[-1]["eval"]), 5, "the reader above was carried away")
         self.assertEqual([e for e in self.spooled() if e["type"] == "owner.seen"], [], "marked as read before it was seen")
@@ -7791,7 +7791,7 @@ class PageInChrome(test_web.WebTest):
         self.settle()
         moved = "document.querySelector('.feed .row.newdiv')?.previousElementSibling?.innerText.includes('New result about the beacon') === true"
         got = self.page({"until": moved, "ms": 8000}, {"sleep": 1800}, {"eval": self.DIVIDER})
-        self.assertEqual(got[2]["eval"]["tag"], "New · 1")
+        self.assertEqual(got[2]["eval"]["tag"], "New 1")
         self.assertGreater(got[2]["eval"]["above"], seen, "the boundary did not move under the seen one")
         self.assertEqual([e for e in self.spooled() if e["type"] == "owner.seen"], [], "marked as read before it was seen")
 
@@ -7856,7 +7856,7 @@ class PageInChrome(test_web.WebTest):
                         {"eval": self.JUMP}, {"eval": self.DIVIDER})
         self.assertEqual(got[2]["eval"]["count"], "1")         # the counter is only what came while reading
         self.assertEqual(got[2]["eval"]["live"], "New: 1")
-        self.assertEqual(got[3]["eval"]["tag"], "New · 4")   # the mark is at the old boundary, the number grew
+        self.assertEqual(got[3]["eval"]["tag"], "New 4")   # the mark is at the old boundary, the number grew
         self.assertLess(abs(got[3]["eval"]["top"] - line["top"]), 3)   # did not move the feed
 
     def test_one_or_two_replies_get_no_jump_button_and_three_that_fit_get_none_either(self):
@@ -7866,7 +7866,7 @@ class PageInChrome(test_web.WebTest):
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a", "feed": "full"}, {"wait": "Paragraph 59 about the beacon", "ms": 15000},
                         {"until": "!!document.querySelector('.feed .row.newdiv')", "ms": 8000}, {"sleep": 800},
                         {"eval": self.DIVIDER}, {"eval": self.JUMP})
-        self.assertEqual(got[4]["eval"]["tag"], "New · 1")   # the mark is there
+        self.assertEqual(got[4]["eval"]["tag"], "New 1")   # the mark is there
         self.assertIsNone(got[5]["eval"], "one long answer — yet the button appeared")
 
     def test_three_short_replies_that_fit_the_window_get_no_jump_button(self):
@@ -7875,7 +7875,7 @@ class PageInChrome(test_web.WebTest):
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a", "feed": "full"}, {"wait": "Another result 1 about the beacon", "ms": 15000},
                         {"until": "!!document.querySelector('.feed .row.newdiv')", "ms": 8000}, {"sleep": 800},
                         {"eval": self.DIVIDER}, {"eval": self.JUMP})
-        self.assertEqual(got[4]["eval"]["tag"], "New · 3")
+        self.assertEqual(got[4]["eval"]["tag"], "New 3")
         self.assertIsNone(got[5]["eval"], "three short answers fit the window — yet the button appeared")
 
     def test_typing_in_the_input_does_not_drag_a_reader_scrolled_up_to_the_end(self):
@@ -7912,7 +7912,7 @@ class PageInChrome(test_web.WebTest):
                         {"eval": self.DIVIDER})
         d = got[4]["eval"]
         self.assertIsNotNone(d)
-        self.assertEqual(d["tag"], "New · 2", "the result that came before the question was delivered ended up above the line")
+        self.assertEqual(d["tag"], "New 2", "the result that came before the question was delivered ended up above the line")
 
     def test_the_jump_button_goes_away_when_a_direction_board_replaces_the_feed(self):
         from unittest import mock
@@ -7977,7 +7977,7 @@ class PageInChrome(test_web.WebTest):
                         {"hash": "#/s/b"}, {"sleep": 1800}, {"hash": "#/s/a"}, {"sleep": 800}, {"eval": self.DIVIDER})
         self.assertEqual([e["data"] for e in self.spooled() if e["type"] == "owner.seen"], [],
                          "left at once — yet the session was marked as read")
-        self.assertEqual(got[7]["eval"]["tag"], "New · 1")   # the boundary is in place
+        self.assertEqual(got[7]["eval"]["tag"], "New 1")   # the boundary is in place
 
     def test_staying_with_the_new_in_view_marks_the_session_read(self):
         seen = self.unread_session()
@@ -8012,7 +8012,7 @@ class PageInChrome(test_web.WebTest):
         self.assertIsNone(got[3]["eval"])                      # before the tab went to the background — no boundary
         d = got[-1]["eval"]
         self.assertIsNotNone(d, "returned to the tab with new — no boundary")
-        self.assertEqual(d["tag"], "New · 1")
+        self.assertEqual(d["tag"], "New 1")
         self.assertTrue(d["in"])
 
     def test_a_session_without_news_opens_at_the_end_with_no_line(self):
@@ -9488,7 +9488,7 @@ class PageInChrome(test_web.WebTest):
                         {"until": "!!window.__x"}, {"eval": "window.__x"})
         pauses, soon, now = got[-1]["eval"]
         self.assertEqual(pauses, [1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 60, 60, 60])
-        self.assertEqual(soon, "Connecting to the hub… · in 5 s")
+        self.assertEqual(soon, "Connecting to the hub… in 5 s")
         self.assertEqual(now, "Connecting to the hub…")
 
     def test_feed_loading_stub_has_its_own_class(self):
@@ -10024,10 +10024,10 @@ class PageInChrome(test_web.WebTest):
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/"}, {"until": "document.querySelectorAll('#list .srow').length >= 3"},
                         {"sleep": 400}, *[{"eval": self.ROW_CAPTION + f"('{n}')"} for n in ("tiles", "geo", "ops")])
         tiles, geo, ops = (g["eval"] for g in got[-3:])
-        self.assertRegex(tiles[0], r"^3 helpers · gpt-6\.2-astra · \d+ min( \d+ s)?$")   # idle: the count, the model and how long, not a title
-        self.assertIn("/root/review_perf · gpt-6.2-astra · ", tiles[1])         # the tooltip names each with its model
-        self.assertRegex(geo[0], r" · 1 helper · in background 1$")            # working: no model named — the count alone
-        self.assertTrue(ops[0].startswith("1 helper · opus · in background: Wait · "), ops)   # the command keeps its caption
+        self.assertRegex(tiles[0], r"^3 helpers, gpt-6\.2-astra, \d+ min( \d+ s)?$")   # idle: the count, the model and how long, not a title
+        self.assertIn("/root/review_perf, gpt-6.2-astra, ", tiles[1])           # the tooltip names each with its model
+        self.assertRegex(geo[0], r", 1 helper, in background 1$")              # working: no model named — the count alone
+        self.assertTrue(ops[0].startswith("1 helper, opus, in background: Wait, "), ops)   # the command keeps its caption
 
     def test_a_file_sent_to_the_owner_is_shown_in_the_feed(self):
         # owner request: check that screenshots can be forwarded to the page: hub send-file went only to Telegram, and the
@@ -10133,7 +10133,7 @@ class PageInChrome(test_web.WebTest):
         got = self.page({"go": f"http://127.0.0.1:{self.port}/"}, {"sleep": 2500}, {"eval": row},
                         {"hash": "#/s/ux"}, {"wait": "In the background"},
                         {"eval": "document.querySelector('.head .bg-line').textContent"})
-        self.assertEqual(got[2]["eval"], "in background: Restart local console · 1 h 40 min")
+        self.assertEqual(got[2]["eval"], "in background: Restart local console, 1 h 40 min")
         line = got[-1]["eval"]
         for part in ("Restart local console", "1 h 40 min", "output 1 hour ago","owner console: http://127.0.0.1:7070/admin"):
             self.assertIn(part, line)
@@ -11300,7 +11300,7 @@ class PageInChrome(test_web.WebTest):
         self.assertTrue(got[3]["eval"].startswith("executors: 1 working, 1 queued"), got[3]["eval"])
         europe, africa = json.loads(got[-1]["eval"])
         self.assertEqual((europe[0].split()[-1], europe[2]), ("europe", False))
-        self.assertEqual(africa, [africa[0], "in the queue #1 · comes up when someone hands in", True, "DIV"])
+        self.assertEqual(africa, [africa[0], "in the queue #1, comes up when someone hands in", True, "DIV"])
         self.assertEqual(africa[0].split()[-1], "africa")
 
     def test_a_minihub_whose_executor_works_looks_working(self):
@@ -11393,7 +11393,7 @@ class PageInChrome(test_web.WebTest):
         # question icon
         self.assertEqual(got[3]["eval"], [False, "", "waits for an answer in the terminal window — hub attach tty", "busy"])
         self.assertEqual(got[4]["eval"], [True, "waiting for you", "waits for an answer in the terminal window — hub attach ttq", "dialog"])
-        self.assertIn("Waiting for you·2", got[5]["eval"])                      # ttq, prm
+        self.assertIn("Waiting for you2", got[5]["eval"])                      # ttq, prm
         self.assertEqual(got[6]["eval"], "2 waiting for you2 working1 idle")     # ttq, prm; tty, bg (background); hub
         self.assertEqual([got[7]["eval"][i] for i in (0, 1, 3)], [True, "waiting for you", "dialog"])
         self.assertNotIn("terminal window", got[7]["eval"][2])
@@ -11431,7 +11431,7 @@ class PageInChrome(test_web.WebTest):
                         {"eval": "document.querySelector('.counts').textContent"},
                         {"eval": "document.querySelector('.fork-toggle').title"})
         self.assertEqual(got[3]["eval"], [False, False, True])          # x: failed, in the collapsed group
-        self.assertIn("Waiting for you·2", got[4]["eval"])                     # fe-2, fe-3
+        self.assertIn("Waiting for you2", got[4]["eval"])                     # fe-2, fe-3
         # 8 sessions, each once: waiting fe-2, fe-3; working fe-1, fe-4 (background); free hub, fe; failed x, y
         self.assertEqual(got[5]["eval"], "2 waiting for you2 working2 idle2 failed")
         self.assertIn("2 working", got[6]["eval"])       # fe-1 and fe-4 (background); counted by turn (as before) it would be 3: fe-1, fe-2, fe-3
@@ -11897,7 +11897,7 @@ class PageInChrome(test_web.WebTest):
         self.ev("turn.result", "a", text="ok", context=190000)
         q = "(() => { const e = document.querySelector('.status .stat-ctx'); return e && [e.textContent, e.dataset.level]; })()"
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "document.querySelector('.status .stat-ctx')"}, {"eval": q})
-        self.assertEqual([g["eval"] for g in got if "eval" in g][-1], ["190k tokens · 95%", "high"])
+        self.assertEqual([g["eval"] for g in got if "eval" in g][-1], ["190k tokens, 95%", "high"])
 
     def test_bottom_line_counts_toward_the_agents_own_compact_limit(self):
         # compact_idle.min_tokens_for: an agent with its own threshold — its bar counts toward it, the others' toward
@@ -11916,7 +11916,7 @@ class PageInChrome(test_web.WebTest):
                              {"until": f"(document.querySelector('.status .stat-ctx')?.textContent || '').startsWith('{size // 1000}k')"},
                              {"eval": q})
         self.assertEqual([g["eval"] for g in got if "eval" in g],
-                         [["240k tokens · 60%", "ok"], ["250k tokens · 125%", "high"]])
+                         [["240k tokens, 60%", "ok"], ["250k tokens, 125%", "high"]])
 
     def test_bottom_line_and_list_say_the_conversation_is_being_compacted(self):
         # a message woke the session and the conversation was compacted for 43 s: the page said nothing and looked hung.
@@ -11984,7 +11984,7 @@ class PageInChrome(test_web.WebTest):
                         {"eval": look})
         hidden, text = [g["eval"] for g in got if "eval" in g][-1]
         self.assertFalse(hidden)
-        self.assertEqual(text, "Executor queue paused: the owner — resource review · waiting: 1 To lift: hub task resume")
+        self.assertEqual(text, "Executor queue paused: the owner — resource review, waiting: 1 To lift: hub task resume")
         self.ev("task.queue_resumed", None, channel="cli", owner=True)
         got = self.page({"until": "document.querySelector('#queue-paused').hidden"}, {"eval": look})
         self.assertTrue([g["eval"] for g in got if "eval" in g][-1][0])
@@ -12443,7 +12443,7 @@ class PageInChrome(test_web.WebTest):
                         {"eval": "document.querySelector('main .dock').innerText"},
                         {"eval": "!!document.querySelector('main .head .stop-exec')"})
         self.assertTrue(got[2]["until"] and got[4]["until"], got)
-        self.assertRegex(got[3]["eval"], r"^stopped by you · 5:\d\d AM$")   # the hour without a zero
+        self.assertRegex(got[3]["eval"], r"^stopped by you, 5:\d\d AM$")   # the hour without a zero
         self.assertIn("Stopped by you — the turn was cut at the Bash step", got[5]["eval"])
         self.assertIn("1 message inserted in the middle of the turn withdrawn", got[5]["eval"])
         self.assertIn("The executor was stopped", got[6]["eval"])
@@ -12458,7 +12458,7 @@ class PageInChrome(test_web.WebTest):
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/maps-x"}, {"until": "main.dataset.for === 'maps-x'"},
                         {"until": f"!!{lb} && /stopped/.test({lb}.textContent)"}, {"eval": f"{lb}.textContent"})
         self.assertTrue(got[2]["until"], got)
-        self.assertRegex(got[3]["eval"], r"^stopped by you · 5:\d\d AM")   # the hour without a zero
+        self.assertRegex(got[3]["eval"], r"^stopped by you, 5:\d\d AM")   # the hour without a zero
 
     def unread_stand(self, name="a", step_ago=90, step_after=False):
         """A busy session (name; "maps-x" — an executor of maps) in one long Bash step that started step_ago seconds ago,
@@ -12498,7 +12498,7 @@ class PageInChrome(test_web.WebTest):
                         {"until": f"{row}.querySelector('button').textContent === 'Stopping…'"}, {"sleep": 300})
         self.assertTrue(got[3]["until"] and got[7]["until"], got)
         (meta,) = got[4]["eval"]
-        self.assertRegex(meta, r"inserted, not read yet · Bash step running 1 min \d+ s$")
+        self.assertRegex(meta, r"inserted, not read yet, Bash step running 1 min \d+ s$")
         k, text, hint, buttons = got[5]["eval"]
         self.assertEqual(k, "Not read yet")
         self.assertRegex(text, r"^Bash step running 1 min \d+ s — what was inserted mid-turn is not read yet: ")
@@ -12554,7 +12554,7 @@ class PageInChrome(test_web.WebTest):
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "main.dataset.for === 'a'"},
                         {"until": "document.querySelector('main').innerText.includes('STOP, interrupt the step')"},
                         {"eval": self.UNREAD_META}, {"eval": f"!!{row}"}, {"until": f"!!{row}", "ms": 15000})
-        self.assertRegex(got[3]["eval"][0], r"inserted, not read yet · Bash step running \d+ s")
+        self.assertRegex(got[3]["eval"][0], r"inserted, not read yet, Bash step running \d+ s")
         self.assertFalse(got[4]["eval"])
         self.assertTrue(got[5]["until"])
 
@@ -14877,12 +14877,12 @@ class PageInChrome(test_web.WebTest):
         rows = got[2]["eval"]
         # the board is shown in words in the caption; the number on the right counts executors only (owner decision:
         # a task count there conflicts with the executor count on specialists)
-        self.assertEqual(rows["maps"], ["1 task · waiting: support reply on request 42", ""])
-        self.assertTrue(rows["silent"][0].startswith("2 tasks · "))
+        self.assertEqual(rows["maps"], ["1 task, waiting: support reply on request 42", ""])
+        self.assertTrue(rows["silent"][0].startswith("2 tasks, "))
         self.assertNotIn("no turn going", rows["silent"][0])
         self.assertFalse(rows["done-one"][0][:1].isdigit())   # no open ones — nothing is written
         self.assertEqual(rows["w"], ["waiting: MR review", ""])
-        self.assertRegex(rows["old"][0], r"^waited: customer reply · until 5:\d\d AM$")   # the hour without a zero
+        self.assertRegex(rows["old"][0], r"^waited: customer reply, until 5:\d\d AM$")   # the hour without a zero
         self.assertEqual(got[3]["eval"], 0)                # nothing is flagged yellow
         sent = [m for m in self.spooled() if m["type"] == "message.received"]
         self.assertEqual([m["data"]["to"] for m in sent], ["silent"])
@@ -16635,7 +16635,7 @@ class PageInChrome(test_web.WebTest):
         self.assertIn("no executor", got[3]["eval"])
 
     def test_a_session_opened_on_its_board_counts_as_read(self):
-        # the "New · N" mark waits until the owner has seen the new in the feed; a direction opened straight on its board
+        # the "NewN" mark waits until the owner has seen the new in the feed; a direction opened straight on its board
         # builds no feed — the session stayed unread for as long as the board was shown (before the mark: read on opening)
         import time
         from unittest import mock
@@ -18340,9 +18340,9 @@ class PageInChrome(test_web.WebTest):
         # neither "N more" nor group buttons — the rest is in "All" (owner decision)
         self.assertEqual(got[12]["eval"], [None, None])
         # the tab shows the word alone; its number is in the tooltip and in the name a screen reader reads
-        self.assertEqual(got[13]["eval"], [["All · 5", "All sessions by group · 5"],
-                                           ["Now · 3", "Only those working, waiting for you or with something new; the hub and "
-                                                       "the open one — always · 3"]])
+        self.assertEqual(got[13]["eval"], [["All 5", "All sessions by group, 5"],
+                                           ["Now 3", "Only those working, waiting for you or with something new; the hub and "
+                                                     "the open one — always, 3"]])
         # the choice survives a reload; search looks through all
         got = self.page({"go": "about:blank"}, {"go": url}, {"until": "document.querySelector('#list li:is([data-s=\"maps\"], [data-m=\"maps\"])')"},
                         {"eval": self.TOP},
@@ -18811,7 +18811,7 @@ class PageInChrome(test_web.WebTest):
                         {"eval": line})
         self.assertEqual(got[-1]["eval"], self.AWAY)
         got = self.page({"click": "All"}, {"until": "!!document.querySelector('#list li[data-s=\"maps\"]')"}, {"eval": line})
-        self.assertTrue(got[-1]["eval"].startswith("executors: 1 working, 1 queued · Finishing"), got[-1]["eval"])
+        self.assertTrue(got[-1]["eval"].startswith("executors: 1 working, 1 queued, Finishing"), got[-1]["eval"])
         # its own "waiting…" outranks the recap even while executors work (review finding)
         self.ev("session.waiting", "maps", text="reviewer answer", channel="session", sender="maps")
         got = self.page({"click": "Now"}, {"until": f"{line} === 'waiting: reviewer answer'"})
@@ -18987,7 +18987,7 @@ class PageInChrome(test_web.WebTest):
         self.ev("permission.requested", "seo", request_id="r1", tool="AskUserQuestion", interactive=True,
                 input={"questions": [{"question": "Next?", "options": [{"label": "Yes"}, {"label": "No"}]}]})
         got = self.page({"until": "!document.getElementById('wpill').hidden"}, {"eval": pill})
-        self.assertEqual(got[-1]["eval"], [False, "Waiting for you·1"])
+        self.assertEqual(got[-1]["eval"], [False, "Waiting for you1"])
 
     def test_sections_live_behind_the_menu_button(self):
         # owner decision: schedule, flow and summary must be folded into a burger, they take half of the useful sidebar.
@@ -21857,7 +21857,7 @@ class PageInChrome(test_web.WebTest):
         # the gist is the text as is: the page neither parses nor cuts the module's "[agent X]" mark (who wrote it — by the field)
         gist1 = "[agent codex-audit] Build is ready: checked the branch on fresh main, all tests green."
         gist2 = "[agent bot] Reminding about the bill for internet at the house by the sea without any…"
-        by = "Agent {} · module agent-relay"
+        by = "Agent {}, module agent-relay"
         for mode in ("compact", "full"):
             with self.subTest(mode=mode):
                 got = self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/s/a", "feed": mode},
@@ -24493,7 +24493,7 @@ class PageInChrome(test_web.WebTest):
                         {"eval": "[document.querySelectorAll('.cast').length, document.querySelectorAll('.cast video').length, "
                                  "[...document.querySelectorAll('.cast-caption')].map((c) => c.textContent), "
                                  "document.querySelector('.feed').innerText.includes('screencast-ab12')]"})
-        self.assertEqual(got[-1]["eval"], [2, 2, ["Screen recording · 0:05"] * 2, False], got)
+        self.assertEqual(got[-1]["eval"], [2, 2, ["Screen recording, 0:05"] * 2, False], got)
 
     def test_a_tasks_frame_for_the_model_is_folded_and_the_setters_words_stay(self):
         """The first message of an executor: the setter's words, then the core's frame. The core says where the words
@@ -24954,7 +24954,7 @@ class CodexModels(PageInChrome):
                 " return [...l.querySelectorAll('.limseg:not(.limacc)')].map((s) => { const r = s.getBoundingClientRect();"
                 " return [s.querySelector('.limpct').textContent, r.bottom <= b.bottom + 1 && r.top >= b.top - 1"
                 " && r.right <= b.right + 1 && r.left >= b.left - 1 && r.width > 0]; }).concat([[l.title || "
-                "[...l.querySelectorAll('.limseg')].map((s) => s.title).join(' · ')]]); })()") % box
+                "[...l.querySelectorAll('.limseg')].map((s) => s.title).join(', ')]]); })()") % box
         size = {"width": 390, "height": 844} if classic else {"width": 1300, "height": 900}
         got = self.page(*([{"local": {"hub.theme": '{"id":"core:classic"}'}}] if classic else []),
                         {"go": f"http://127.0.0.1:{self.port}/" + ("#/s/a" if classic else "#/"), "look": None},
@@ -25189,9 +25189,9 @@ class RussianOwner(Languages):
         self.helpers_stand()
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/"}, {"until": "document.querySelectorAll('#list .srow').length >= 3"},
                         {"sleep": 400}, {"eval": self.ROW_CAPTION + "('tiles')"}, {"eval": self.ROW_CAPTION + "('geo')"})
-        self.assertTrue(got[-2]["eval"][0].startswith(i18n.tr("ru", "web.sidebar.bg_helpers_model", count=3, model="gpt-6.2-astra") + " · "),
+        self.assertTrue(got[-2]["eval"][0].startswith(i18n.tr("ru", "web.sidebar.bg_helpers_model", count=3, model="gpt-6.2-astra") + ", "),
                         got[-2]["eval"])
-        self.assertIn(" · " + i18n.tr("ru", "web.sidebar.bg_helpers", count=1) + " · ", got[-1]["eval"][0])
+        self.assertIn(", " + i18n.tr("ru", "web.sidebar.bg_helpers", count=1) + ", ", got[-1]["eval"][0])
         self.assertNotEqual(i18n.tr("ru", "web.sidebar.bg_helpers", count=3), i18n.tr("en", "web.sidebar.bg_helpers", count=3))
 
     @cut.needs("profile")
@@ -26024,10 +26024,10 @@ class CleanTheme(PageInChrome):
         self.assertEqual(shown["sleeper"][0], "Result of sleeper: all is ready.", shown)
         self.assertEqual(shown["y"][0], "Handed in: the feed fix", shown)   # the executor under maps, no result, not working
         self.assertEqual(shown["gisted"][0], "Checking the October invoices", shown)   # working, said what it does in this turn
-        self.assertEqual(shown["stale"][0], "working · stale", shown)   # working, its gist is from the previous turn: the core's caption
+        self.assertEqual(shown["stale"][0], "working, stale", shown)   # working, its gist is from the previous turn: the core's caption
         self.assertEqual(shown["maps"][0], "Result of maps: all is ready.", shown)   # free, spins for its executor: its result
         self.assertEqual(shown["x"][0], "working", shown)   # working: the core caption, without the ticking time (".lb" has " · 5s" after it)
-        self.assertTrue(shown["x"][1].startswith("working · "), shown)
+        self.assertTrue(shown["x"][1].startswith("working, "), shown)
 
     def test_a_row_with_helpers_shows_them_in_its_line(self):
         # the second line of a row (the "Detail" option) takes the core's caption of an idle session with background work
@@ -26035,7 +26035,7 @@ class CleanTheme(PageInChrome):
         got = self.page({"local": {"hub.opt.core:clean": '{"detail":true}'}}, self.go(),
                         {"until": "document.documentElement.classList.contains('th-clean-detail') && document.querySelectorAll('#list .srow').length > 5"},
                         {"sleep": 800}, {"eval": "[...document.querySelectorAll('#list .srow')].map((r) => r.querySelector(':scope > .txt')?.dataset.cleanPrev || '')"})
-        self.assertIn("3 helpers · gpt-6.2-astra", got[-1]["eval"])   # without the ticking time: the right column has Clean's own
+        self.assertIn("3 helpers, gpt-6.2-astra", got[-1]["eval"])   # without the ticking time: the right column has Clean's own
 
     def test_sorting_by_the_last_message_is_off_by_default_and_rows_drag(self):
         # owner decision (10.11): the theme's sorting comes unchecked — the hub's own order stays and rows drag; checked, a
@@ -26457,7 +26457,7 @@ class CleanTheme(PageInChrome):
         self.assertIn(mark, title)                                       # the tooltip says paused and why
         r_mark, r_title, r_aria, r_prev = got[6]["eval"]
         self.assertEqual(r_mark, mark)
-        self.assertEqual(r_prev, f"{mark} · Tests pass on the branch")   # the second line: "Paused · " before the preview, which stays
+        self.assertEqual(r_prev, f"{mark}: Tests pass on the branch")   # the second line: "Paused · " before the preview, which stays
         self.assertEqual(r_aria, title)
         self.assertIn(title, r_title)
         self.assertNotRegex(r_title, r"\d\d?:\d\d")

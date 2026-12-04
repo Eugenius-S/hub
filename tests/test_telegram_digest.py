@@ -75,7 +75,7 @@ class Digest(unittest.TestCase):
     def test_grouped_by_the_owners_task_not_by_status(self):
         text = build(self.chain())
         self.assertEqual(text.splitlines(), [
-            "**📋 Open tasks · 1**", "",
+            "**📋 Open tasks: 1**", "",
             "**Digest by tasks**",
             "- ⏭ **Emoji**: asks which one → waiting for your word",
             "- 🔄 **Grouping**: tests first"])
@@ -88,7 +88,7 @@ class Digest(unittest.TestCase):
 
     def test_a_task_without_sub_tasks_is_one_row(self):
         st = world([session("dev", recap={"text": "Fixing the bot"}, delegation="d1")], [task("d1", "dev", "Fix the bot")])
-        self.assertEqual(build(st).splitlines(), ["**📋 Open tasks · 1**", "", "- 🔄 **Fix the bot**: Fixing the bot"])
+        self.assertEqual(build(st).splitlines(), ["**📋 Open tasks: 1**", "", "- 🔄 **Fix the bot**: Fixing the bot"])
 
     def test_every_status_has_its_own_emoji(self):
         st = world([session("dev", "idle"), session("ask", "idle", pending=[{"id": "q"}]), session("w", delegation="d2"),
@@ -115,7 +115,7 @@ class Digest(unittest.TestCase):
     def test_stuck_shows_the_reason_and_the_date(self):
         st = world([session("ops", "idle")], [task("d1", "ops", "Stuck", nudges=1, nudged_at=NOW - 600)])
         with mock.patch.object(digest.delegations, "stuck", return_value=NOW - 600):
-            self.assertEqual(rows(build(st)), [f"- ⏸ **Stuck**: the core is nudging · since {digest.when(NOW - 600, st)}"])
+            self.assertEqual(rows(build(st)), [f"- ⏸ **Stuck**: the core is nudging, since {digest.when(NOW - 600, st)}"])
             st["delegations"]["d1"].update(nudges=3, timed_out=True)
             self.assertIn("the hub decides", rows(build(st))[0])
 
@@ -136,7 +136,7 @@ class Digest(unittest.TestCase):
             task("d4", "dev", "Stopped", state="stopped")])
         text = build(st)
         self.assertEqual(text.count("\n- "), 1)          # d14 only: the others are not open
-        self.assertTrue(text.startswith("**📋 Open tasks · 1**"))
+        self.assertTrue(text.startswith("**📋 Open tasks: 1**"))
         for gone in ("Replied task", "Closed", "Stopped"):
             self.assertNotIn(gone, text)
 
@@ -149,7 +149,7 @@ class Digest(unittest.TestCase):
         st["delegations"]["d3"].pop("parent")
         text = build(st)
         self.assertNotIn("Set by a session", text)
-        self.assertEqual(text.splitlines()[0], "**📋 Open tasks · 1**")
+        self.assertEqual(text.splitlines()[0], "**📋 Open tasks: 1**")
 
     def test_a_sub_task_below_a_sub_task_is_listed_under_the_task(self):
         st = world([session("dev", "idle"), session("ex1", delegation="d11", gist={"text": "Middle: one"}),
@@ -178,7 +178,7 @@ class Digest(unittest.TestCase):
     def test_eight_tasks_then_and_n_more_tasks(self):
         tasks = [task(f"d{i}", "dev", f"Task number {i}: do it", created=NOW - 100 + i) for i in range(1, 12)]
         text = build(world([session("dev")], tasks))
-        self.assertEqual(text.splitlines()[0], "**📋 Open tasks · 11**")
+        self.assertEqual(text.splitlines()[0], "**📋 Open tasks: 11**")
         self.assertEqual(len(rows(text)), 9)
         self.assertEqual(rows(text)[-1], "- and 3 more tasks")
 
@@ -339,12 +339,12 @@ class Language(unittest.TestCase):
                 digest.tr("ru", "head", n=1), "", "**Fix the bot**",
                 "- ⏭ **Emoji**: pick → " + digest.tr("ru", "owner")])
         with mock.patch.object(i18n, "current", return_value="en"):
-            self.assertEqual(digest.build(self.st()).splitlines()[0], "**📋 Open tasks · 1**")
+            self.assertEqual(digest.build(self.st()).splitlines()[0], "**📋 Open tasks: 1**")
 
     def test_an_unknown_language_falls_back_to_english(self):
-        self.assertEqual(build(self.st(), "nl").splitlines()[0], "**📋 Open tasks · 1**")   # no catalog
+        self.assertEqual(build(self.st(), "nl").splitlines()[0], "**📋 Open tasks: 1**")   # no catalog
         self.assertEqual(build(self.st(), "RU").splitlines()[0], build(self.st(), "ru").splitlines()[0])   # any case
-        self.assertNotEqual(build(self.st(), "ru").splitlines()[0], "**📋 Open tasks · 1**")
+        self.assertNotEqual(build(self.st(), "ru").splitlines()[0], "**📋 Open tasks: 1**")
 
     def test_both_catalogs_have_the_same_keys_and_placeholders(self):
         en, ru = i18n.catalog("en"), i18n.catalog("ru")

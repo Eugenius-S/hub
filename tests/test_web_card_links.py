@@ -102,8 +102,8 @@ class CardLinks(PageInChrome):
         links = {c: (text, title, href) for c, text, title, href in got[3]["eval"]}
         self.assertEqual(set(links), {self.live, self.done}, got)   # gone and unknown: text
         # the number stays visible beside the title, as in Telegram: a phone has no tooltip
-        self.assertEqual(links[self.live], (f"{self.HEAD} ({self.live})", f"{self.live} · {self.tr('web.cardref.open')}", f"#/s/a/{self.live}"), got)
-        self.assertEqual(links[self.done], (f"Road ({self.done})", f"{self.done} · {self.tr('web.cardref.answered_as', answer='Northern')}",
+        self.assertEqual(links[self.live], (f"{self.HEAD} ({self.live})", f"{self.live}, {self.tr('web.cardref.open')}", f"#/s/a/{self.live}"), got)
+        self.assertEqual(links[self.done], (f"Road ({self.done})", f"{self.done}, {self.tr('web.cardref.answered_as', answer='Northern')}",
                                             f"#/s/a/{self.done}"), got)
         self.assertEqual(got[4]["eval"], [[self.live, False]], got)   # code stays code
         text = got[5]["eval"][0]

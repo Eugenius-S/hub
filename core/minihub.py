@@ -367,7 +367,7 @@ def queue_line(q):
     """A row of `hub status` under a mini-hub for a row of queue(): a request, a rework of its task (wake with --about) or a
     wake without one."""
     from core import coretext, i18n
-    kind = " · " + coretext.human(wake_kind(q["about"])) if q.get("wake") else ""
+    kind = ", " + coretext.human(wake_kind(q["about"])) if q.get("wake") else ""
     return i18n.t("core.minihub.queue_line", name=q["name"], pos=q["pos"], kind=kind, why=q["why"])
 
 

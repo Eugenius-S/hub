@@ -247,15 +247,15 @@ function unpath(root, hide) {
   }
 }
 
-// the "who · when · more" line: when is "12 min ago", the exact time on hover
+// the "who, when, more" line: when is "12 min ago", the exact time on hover
 function meta(head, ts, tail = "") {
-  const m = el("div", "meta", head ? `${head} · ` : "");
+  const m = el("div", "meta", head ? `${head}, ` : "");
   m.append(stamp(ts));
   if (tail) m.append(...after(tail));
   return m;
 }
-// " · status": a string, or a node that keeps itself up to date (a running step ticks)
-const after = (tail) => [document.createTextNode(" · "), typeof tail === "string" ? document.createTextNode(tail) : tail];
+// ", status": a string, or a node that keeps itself up to date (a running step ticks)
+const after = (tail) => [document.createTextNode(", "), typeof tail === "string" ? document.createTextNode(tail) : tail];
 
 // a line inserted mid-turn that the session has not read yet (the core: unread; Claude Code reads stdin only between
 // steps) — said so, with the step it waits behind; the core sees the reading only as a turn with the message's mark
@@ -263,7 +263,7 @@ function unreadNote(m, name) {
   const n = el("span", "unread-note", m.label);
   n.title = t("web.feed.unread_hint");
   const step = runningStep(name, m.delivered_at);
-  if (step) n.append(document.createTextNode(" · "), stepNode(step));
+  if (step) n.append(document.createTextNode(", "), stepNode(step));
   return n;
 }
 
@@ -367,7 +367,7 @@ export function attachList(files, ver) {
         return img;
       }));
     } else {
-      a.append(icon("attach"), document.createTextNode(`${f.name} · ${kb(f.size || 0)}`));
+      a.append(icon("attach"), document.createTextNode(`${f.name}, ${kb(f.size || 0)}`));
     }
     (a.classList.contains("paste-tile") ? cards : box).append(a);
   }
@@ -760,9 +760,9 @@ function letterRow(it, status) {
   const gist = letterGist(it.text);   // the text as the session got it; the page does not touch a label in it
   const r = row("me from letter", "", (b) => {
     const head = el("div", "meta");
-    head.append(agentByline(it), document.createTextNode(" · "), stamp(it.ts));
+    head.append(agentByline(it), document.createTextNode(", "), stamp(it.ts));
     if (status) head.append(...after(status));
-    if (S.cur) head.append(document.createTextNode(" · "), replyBtn(t("web.feed.reply"), { session: S.cur.name, quote: it.text }));
+    if (S.cur) head.append(document.createTextNode(", "), replyBtn(t("web.feed.reply"), { session: S.cur.name, quote: it.text }));
     b.append(head);
     if (it.quote) b.append(...inReply(it));
     // collapsed: the gist with ▸ (a press expands it); expanded: the text with "▾ collapse" under it, like a long message
@@ -982,7 +982,7 @@ const KINDS = {
       : S.snap.messages[it.id] || {};
     const failed = m.state === "failed" ? t("web.feed.undelivered", { reason: (REASONS[m.reason] || m.reason) + (m.hook ? `: ${m.hook}` : "") }) : "";
     // the bus: words for this executor that its mini-hub got instead (core/views.py) — whom they went to, not its delivery state
-    const status = it.relayed ? [t("web.feed.relayed", { name: nameOf(it.relayed) }), failed].filter(Boolean).join(" · ")
+    const status = it.relayed ? [t("web.feed.relayed", { name: nameOf(it.relayed) }), failed].filter(Boolean).join(", ")
       : failed || (m.inserted_unread ? unreadNote(m, it.to || S.cur?.name)   // an "FYI" rider too: typed with its carrier
         : m.fyi ? t("web.feed.fyi") : (m.label || ""));   // hub send --fyi: arrived together with the next one, without a turn of its own
     if (it.agent && it.sender) return letterRow(it, status);
@@ -1002,7 +1002,7 @@ const KINDS = {
         if (words) b.append(el("span", "own-text", words));
       } else {
         const head = el("div", "meta");
-        head.append(member !== null ? byline(null, whoOfMember(member)) : byline(it.sender || "hub"), document.createTextNode(" · "), stamp(it.ts));
+        head.append(member !== null ? byline(null, whoOfMember(member)) : byline(it.sender || "hub"), document.createTextNode(", "), stamp(it.ts));
         if (it.to) head.append(document.createTextNode(` ${TO} ${isolate(nameOf(it.to))}`));
         if (status) head.append(...after(status));
         b.append(head);
@@ -1112,13 +1112,13 @@ const KINDS = {
   // the owner's answer to a card: "Reply" quotes what he chose, like on his own message
   answer: (it) => quotable(row("sys answer", "↳", (b) => {
     const what = answerWhat(it), rest = notChosen(it), where = { channel: CHANNELS[it.channel] || it.channel, time: time(it.ts) };
-    if (rest.length) b.append(el("span", "own-text", t("web.feed.answer_rest", { what, rest: rest.join(" · "), ...where })));
+    if (rest.length) b.append(el("span", "own-text", t("web.feed.answer_rest", { what, rest: rest.join(", "), ...where })));
     else b.append(el("span", "own-text", t("web.feed.answer", { what, ...where })));
     if (S.cur) b.append(replyBtn(t("web.feed.reply"), { session: S.cur.name, quote: what }));
   }), S.cur && quoteTo()),
   terminal: (it) => {
     const note = serviceNote(it);
-    if (note) return row("sys terminal", "·", (b) => { b.textContent = `${note} · ${time(it.ts)}`; });
+    if (note) return row("sys terminal", "", (b) => { b.textContent = `${note}, ${time(it.ts)}`; });
     return row("me mine terminal", "⌨", (b) => b.append(meta(t("web.feed.terminal_input"), it.ts), document.createTextNode(it.text)));
   },
   // the head says who waits, the time is the stamp as on every row; the questions are the core's Markdown (a paragraph each)
@@ -1131,7 +1131,7 @@ const KINDS = {
     const target = { ...replyOf(it), quote: it.text };
     const head = meta(it.again ? (it.task ? t("web.feed.replied_again", { from: nameOf(it.from), task: it.task }) : nameOf(it.from))
       : t("web.feed.replied", { from: nameOf(it.from) }), it.ts);
-    head.append(document.createTextNode(" · "), copyBtn(it.text), replyBtn(t("web.feed.reply_to", { from: nameOf(it.from) }), target));
+    head.append(document.createTextNode(", "), copyBtn(it.text), replyBtn(t("web.feed.reply_to", { from: nameOf(it.from) }), target));
     box.append(head);
     if (it.quote && (!S.compact || S.brief.quote)) box.append(el("div", "quote", t("web.feed.quote", { text: it.quote })));
     const text = mdIn(it.text, it.from, it.seq);
@@ -1151,7 +1151,7 @@ const KINDS = {
         // a question asked in its absence is a card in its own session: a link to it while it is open
         const open = r.card && (S.snap?.sessions || []).some((s) => s.name === r.session && (s.pending || []).some((q) => q.id === r.card));
         if (!open) { ul.append(el("li", null, `${r.session}: ${r.text}`)); continue; }
-        const a = el("a", null, t("web.strip.to_question")), li = el("li", null, `${r.session}: ${r.text} · `);
+        const a = el("a", null, t("web.strip.to_question")), li = el("li", null, `${r.session}: ${r.text}, `);
         a.href = "#/s/" + encodeURIComponent(r.session);
         li.append(a);
         ul.append(li);
@@ -1207,7 +1207,7 @@ function detailed(list) {
   for (const it of list) {
     if (silent(it)) continue;
     const sys = !KINDS[it.kind] && it.code !== "stopped";   // a stop is the owner's act: a row of its own
-    if (sys && group) { group.append(el("div", null, `${it.text} · ${time(it.ts)}`)); continue; }
+    if (sys && group) { group.append(el("div", null, `${it.text}, ${time(it.ts)}`)); continue; }
     const node = item(it);
     group = sys ? node.querySelector(".b") : null;
     if (it.kind === "in" && out.length) node.classList.add("turn");  // a new message is a new turn: top margin
@@ -1257,10 +1257,10 @@ function stepsLabel(mid, live) {
   const who = from ? t("web.feed.from", { who: FROM[from.sender] || nameOf(from.sender), text: said.slice(0, 60) + (said.length > 60 ? "…" : "") }) : "";
   if (!n) return who || t("web.feed.service_events", { count: sys });
   const secs = Math.round(mid[n - 1].ts - mid[0].ts);
-  const took = secs >= 5 ? ` · ${secs < 60 ? t("web.feed.took_s", { s: secs }) : t("web.feed.took_ms", { m: Math.floor(secs / 60), s: secs % 60 })}` : "";
+  const took = secs >= 5 ? `, ${secs < 60 ? t("web.feed.took_s", { s: secs }) : t("web.feed.took_ms", { m: Math.floor(secs / 60), s: secs % 60 })}` : "";
   const last = [...mid].reverse().find((x) => x.kind === "tool");
-  return (who ? who + " · " : "") + (live ? t("web.feed.working_steps", { count: n }) : t("web.feed.steps", { count: n }))
-    + `: ${parts.join(", ")}` + (live && last ? " · " + t("web.feed.now", { tool: toolName(last.name).split(" (")[0] }) : took);
+  return (who ? who + ", " : "") + (live ? t("web.feed.working_steps", { count: n }) : t("web.feed.steps", { count: n }))
+    + `: ${parts.join(", ")}` + (live && last ? ", " + t("web.feed.now", { tool: toolName(last.name).split(" (")[0] }) : took);
 }
 
 function stepsRow(mid, live) {
@@ -1435,7 +1435,7 @@ export function adopt(old, fresh) {
 
 export function item(it) {
   const make = KINDS[it.kind];
-  const node = make ? make(it) : row(it.code === "stopped" ? "sys stopped" : "sys", it.code === "stopped" ? "●" : "·", (b) => { b.textContent = `${it.text} · ${time(it.ts)}`; });
+  const node = make ? make(it) : row(it.code === "stopped" ? "sys stopped" : "sys", it.code === "stopped" ? "●" : "", (b) => { b.textContent = `${it.text}, ${time(it.ts)}`; });
   if (node?.dataset) node.dataset.key = keyOf(it);   // the feed uses it to keep the reading position (main.js)
   if (node?.dataset && it.news) node.dataset.news = "1";   // a result that is new for the owner (the core): the "New" count and the mark go by it
   if (node?.classList && jump.flash === keyOf(it) && Date.now() < jump.until) node.classList.add("flash");

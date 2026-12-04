@@ -143,7 +143,7 @@ def result(proc, turn):
         now = time.time()
         resets = [w.get("resets") for w in ((_prev(proc) or {}).get("windows") or {}).values()
                   if isinstance(w, dict) and (w.get("resets") or 0) > now and (w.get("used") or 0) >= 1]
-        extra.update(limit=True, text=f"Codex: usage limit reached ({info})" + (f" · {message}" if message else ""),
+        extra.update(limit=True, text=f"Codex: usage limit reached ({info})" + (f": {message}" if message else ""),
                      **({"limit_resets": max(resets)} if resets else {}))
     elif info == "unauthorized" or _http_status(info) == 401 or AUTH_TEXT.search(message):
         extra["auth_lost"] = True

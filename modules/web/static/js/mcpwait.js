@@ -139,7 +139,7 @@ function rowBody(row, st) {
   const tx = el("span", "mcpwait-t");
   tx.append(el("b", null, row.server), row.host ? el("span", "mcpwait-who", ` ${row.host}`) : "");
   if (row.sessions) {
-    tx.append(" ", t("web.mcp.since", { when: when(row.since) }), " · ",
+    tx.append(" ", t("web.mcp.since", { when: when(row.since) }), ", ",
       t("web.mcp.need", { count: row.sessions.length }), ": ", el("span", "mcpwait-who", row.sessions.join(", ")));
   }
   tx.title = tx.textContent;

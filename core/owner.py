@@ -1046,8 +1046,8 @@ def new_period(owner, ev, data):
     owner["away_seq"] = ev["seq"]   # which "away" set the current period (Telegram confirms only that one)
 
 
-OWN_MARK = T("core.owner.own_mark", " · their own request")   # a deputy's decision on their own request
-OPENED = T("core.owner.opened", " · it opened: {gates}")   # the gates of the core that passed on it (tools.owner_word)
+OWN_MARK = T("core.owner.own_mark", ", their own request")   # a deputy's decision on their own request
+OPENED = T("core.owner.opened", ", it opened: {gates}")   # the gates of the core that passed on it (tools.owner_word)
 GATES = {"tools.granted": T("core.owner.gate_tool", "a tool"), "task.run_requested": T("core.owner.gate_run", "an executor"),
          "task.run_go": T("core.owner.gate_go", "an executor out of turn"),
          "delegation.spec_accepted": T("core.owner.gate_spec", "a spec accepted"),
@@ -1070,14 +1070,14 @@ def came_back(st, ev, deputies_waiting=()):
     # their own request (core/deputyroute.py, a deputy who decides everything) is marked so, in his language
     deps = [coretext.put({"session": d["deputy"]["asker"], "card": d["deputy"]["card"], "deputy": d["deputy"]["deputy"],
                           "via": d["deputy"].get("via"), **({"own": True} if d["deputy"].get("own") else {})}, "text",
-                         coretext.join(f"{d['deputy']['card']} · {d['deputy']['deputy']} ({d['deputy'].get('via')}): "
+                         coretext.join(f"{d['deputy']['card']}, {d['deputy']['deputy']} ({d['deputy'].get('via')}): "
                                        f"«{d['deputy'].get('words') or ''}» → {d.get('text') or ''}",
                                        *([OWN_MARK] if d["deputy"].get("own") else []),
                                        *([OPENED.format(gates=coretext.join(*[x for n, g in enumerate(
                                            d["deputy"]["opened"]) for x in ([", "] if n else []) + [GATES.get(g, g)]]))]
                                          if d["deputy"].get("opened") else [])))
             for d in owner["decided"] if isinstance(d.get("deputy"), dict)]
-    deputies_waiting = [{**w, "text": f"{w['card']} · {w['deputy']}"} for w in deputies_waiting]
+    deputies_waiting = [{**w, "text": f"{w['card']}, {w['deputy']}"} for w in deputies_waiting]
     summary = {
         "from": owner["away_since"], "to": ev["ts"],
         "decided": [d for d in owner["decided"] if not d.get("hub") and not d.get("deputy")],

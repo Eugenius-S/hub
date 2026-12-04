@@ -18,7 +18,7 @@ import { matcher, setKeyboards } from "./names.js";
 import { layout, explicitGroup, hasGroup, addGroup, resetLayout, renaming, renameField, keepingEditor, startRenaming,
   groupMenu, iconButton, bindDrag, isDragging, markDirty, NONE } from "./groups.js";
 
-const GLYPH = { idle: "●", busy: "⠋", starting: "⠋", dialog: "?", held: "⌨", asleep: "·", failed: "✕", closed: "·", absent: "·" };
+const GLYPH = { idle: "●", busy: "⠋", starting: "⠋", dialog: "?", held: "⌨", asleep: "", failed: "✕", closed: "", absent: "" };
 // the row icon follows the core status (a terminal window without a form — working, a sleeping session with a question —
 // waiting); icon names and data-s keep their old values (busy, dialog…): themes color by them. Manual mode has its own
 // ⌨ icon, its status is idle
@@ -430,7 +430,7 @@ const queueLine = (q) => t(q.wake ? (q.about ? "web.sidebar.queue_line_rework" :
 function queueRow(q, up) {
   const li = el("li");
   const b = el("div", "srow queued");
-  const g = el("span", "glyph", "·");
+  const g = el("span", "glyph");
   g.dataset.s = "queued";
   g.setAttribute("aria-hidden", "true");
   const txt = el("span", "txt"), nm = el("span", "nm", shortName(q.name, up.name));
@@ -494,35 +494,35 @@ function sessionRow(s, forks = [], under = null, queued = []) {
   const first = cmds[0] || null;
   const cmdLabel = !first ? "" : cmds.length === 1 ? t("web.sidebar.bg_one", { title: first.title || first.id, elapsed: elapsed(first.since) })
     : t("web.sidebar.bg_many", { count: cmds.length, title: first.title || first.id });
-  const label = bgWork ? [helpers, cmdLabel].filter(Boolean).join(" · ") : s.label;
+  const label = bgWork ? [helpers, cmdLabel].filter(Boolean).join(", ") : s.label;
   // the hub's helpers take the place of "main session": the row is narrow, and the model must not be cut off
   const lb = el("span", "lb", s.kind === "hub" && !(bgWork && helpers) ? t("web.sidebar.main_session", { label })
-    : s.role === "agent" && s.about ? `${label} · ${s.about}` : label);
+    : s.role === "agent" && s.about ? `${label}, ${s.about}` : label);
   const base = lb.textContent;   // nothing on top (recap, result) — then "waited" is allowed
   // what it is working on now — the watchdog's recap (like the recap in Claude Code) instead of the agent description
   const recap = s.state === "busy" && s.recap && s.recap.ts >= s.since ? s.recap.text : "";
   // "Now": the gist the session stated in this turn replaces the watchdog's guess; an idle session shows its gist
   // instead of the Claude Code recap (which is longer than 160 characters)
   const said = smart() && s.state === "busy" ? gistAfter(s, s.since) : null;
-  if (said) { lb.textContent = said; lb.title = `${label} · ${said}`; }
-  else if (recap) { lb.textContent = recap; lb.title = `${label} · ${recap}`; }
+  if (said) { lb.textContent = said; lb.title = `${label}, ${said}`; }
+  else if (recap) { lb.textContent = recap; lb.title = `${label}, ${recap}`; }
   else if (smart() && !bgWork && s.state === "idle" && s.gist) { lb.textContent = s.gist.text; lb.title = s.gist.text; }
   // idle after a big turn — the Claude Code recap: the goal, where it stopped, what is next
   // ("Now" has no leading "idle ·" or "waiting for executors · N ·": the gist takes up to two lines, the service info
   // is carried by the icon and the counter)
-  else if (s.state === "idle" && s.away && s.away.ts >= (s.since || 0) - 5) { lb.textContent = smart() && !bgWork ? s.away.text : `${label} · ${s.away.text}`; lb.title = s.away.text; }
+  else if (s.state === "idle" && s.away && s.away.ts >= (s.since || 0) - 5) { lb.textContent = smart() && !bgWork ? s.away.text : `${label}, ${s.away.text}`; lb.title = s.away.text; }
   // its task is with executors and there is no recap — the start of its last result to you (what it delegated and to
   // whom), not "waiting for executors"; only if its last result was addressed to you (owner_out = last_out): otherwise
   // the delegation bypassed you and the start would be about something old
   else if (smart() && crew && s.state === "idle" && s.out_head && s.owner_out === s.last_out) lb.textContent = brief(plain(s.out_head), headCut(s));
-  if (s.state === "busy") { const t = el("span", "elapsed", ` · ${elapsed(s.since)}`); t.dataset.since = s.since; lb.append(t); }
+  if (s.state === "busy") { const t = el("span", "elapsed", `, ${elapsed(s.since)}`); t.dataset.since = s.since; lb.append(t); }
   // helpers alone: how long the first one runs, ticking (it is alive, not stopped); a command's caption has its own time
   else if (bgWork && agents.length && !cmds.length && lb.textContent === label) {
-    const t = el("span", "elapsed", ` · ${elapsed(agents[0].since)}`); t.dataset.since = agents[0].since; lb.append(t);
+    const t = el("span", "elapsed", `, ${elapsed(agents[0].since)}`); t.dataset.since = agents[0].since; lb.append(t);
   }
-  if (!bgWork && helpers) lb.append(document.createTextNode(` · ${helpers}`));
-  if (!bgWork && cmds.length) lb.append(document.createTextNode(` · ${t("web.sidebar.bg_count", { count: cmds.length })}`));
-  if (bgWork) lb.title = s.background.map((x) => `${x.title || x.id}${x.kind === "agent" && x.model ? ` · ${x.model}` : ""} · ${elapsed(x.since)}`
+  if (!bgWork && helpers) lb.append(document.createTextNode(`, ${helpers}`));
+  if (!bgWork && cmds.length) lb.append(document.createTextNode(`, ${t("web.sidebar.bg_count", { count: cmds.length })}`));
+  if (bgWork) lb.title = s.background.map((x) => `${x.title || x.id}${x.kind === "agent" && x.model ? `, ${x.model}` : ""}, ${elapsed(x.since)}`
     + (x.out ? `\n  ${x.out}` : "")).join("\n");
   // idle or asleep — what it waits for, in its own word (hub waiting; "idle" alone says nothing useful).
   // The rest about the direction board lives inside the session (the "Board" under the header); the list shows only a counter (more would be noisy)
@@ -548,7 +548,7 @@ function sessionRow(s, forks = [], under = null, queued = []) {
   if (s.compacting && ["idle", "busy"].includes(s.state)) {
     lb.textContent = t("web.sidebar.compacting");
     lb.title = t("web.dock.compacting_title");
-    if (s.state === "busy") { const e = el("span", "elapsed", ` · ${elapsed(s.since)}`); e.dataset.since = s.since; lb.append(e); }   // the turn's clock goes on
+    if (s.state === "busy") { const e = el("span", "elapsed", `, ${elapsed(s.since)}`); e.dataset.since = s.since; lb.append(e); }   // the turn's clock goes on
   }
   // a new process that has not read its input: Claude Code takes the first line only once its MCP servers are up (core: mcp_wait);
   // its own "waiting for" and a model it was moved off say more than the start; past `until` the snapshot that drew it is old
@@ -621,7 +621,7 @@ function sessionRow(s, forks = [], under = null, queued = []) {
     lb.prepend(document.createTextNode(t("web.sidebar.tasks_prefix", { count: open })));   // "3 tasks", not "board 3"
     // delivered but not reviewed by the lead (core/board.py) — with the same counter as in the board header
     if (dirInfo.unsorted) lb.firstChild.textContent += t("web.sidebar.unsorted_prefix", { count: dirInfo.unsorted });
-    lb.title = t("web.sidebar.board_title", { count: open }) + (lb.title ? ` · ${lb.title}` : "");
+    lb.title = t("web.sidebar.board_title", { count: open }) + (lb.title ? `, ${lb.title}` : "");
   }
   // a direction with its own icon gets 🧭 at the start of the second line: in custom groups it sits next to specialists
   // (a badge in the icon's corner looked like a bug)
@@ -677,7 +677,7 @@ function attentionPill() {
   p.hidden = !list.length;
   if (!list.length) return;
   p.className = "wpill alarm";
-  p.replaceChildren(el("span", "wl", label), el("span", "ws", "·"), el("b", "wn", String(list.length)));   // a narrow header hides the label, the number stays
+  p.replaceChildren(el("span", "wl", label), el("span", "ws"), el("b", "wn", String(list.length)));   // a narrow header hides the label, the number stays
   p.setAttribute("aria-label", `${label}: ${list.length}`);
   p.onclick = () => go(list[0].name);
   p.title = `${label}: ${list.map((s) => s.name).join(", ")}`;
@@ -984,8 +984,8 @@ function activeBar(n, a) {
   const clean = document.documentElement.classList.contains("th-clean");
   for (const [b, text, title, k] of [[all, t("web.sidebar.bar_all", { n }), t("web.sidebar.bar_all_title"), n],
     [act, t("web.sidebar.bar_active", { n: a }), t("web.sidebar.bar_active_title"), a]]) {
-    b.textContent = clean ? text : bare(text).replace(/\s*·\s*\d+$/, "");
-    b.title = `${title} · ${isolate(k)}`;
+    b.textContent = clean ? text : bare(text).replace(/\s+\d+$/, "");
+    b.title = `${title}, ${isolate(k)}`;
     if (clean) b.removeAttribute("aria-label");
     else b.setAttribute("aria-label", bare(text));
   }

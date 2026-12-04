@@ -104,7 +104,7 @@ export function toolCard(s, r) {
   // the header has the same style as the question window's
   const head = el("div", "card-head");
   head.append(el("h3", null, t("web.cards.connect_title", { tool: r.tool })));
-  f.append(head, el("p", "hint", [info.description, r.why ? t("web.cards.why", { why: r.why }) : "", risk, runs].filter(Boolean).join(" · ")));
+  f.append(head, el("p", "hint", [info.description, r.why ? t("web.cards.why", { why: r.why }) : "", risk, runs].filter(Boolean).join(", ")));
   const why = reasonInput(), err = errorLine(), btns = el("div", "btns");
   const yes = button("primary", "allow", t("web.cards.connect")), no = button("", "deny", t("web.cards.decline"));
   // the question was withdrawn — the card is frozen (dock.js freeze), deliver sends nothing from it
@@ -448,7 +448,7 @@ export function askCard(s, req) {
   const said = (answers) => [...new Set(Object.values(answers).map((a) => {
     const [words, files] = a.split(new RegExp(`\\n?\\n?${FILES_HEAD}\\n`));
     const names = files ? files.split("\n").map((l) => l.replace(/^- /, "").replace(/ \(\[[^\]]*\]\)$/, "").split("/").pop()) : [];
-    return [words === MORE_CONTEXT ? t("web.cards.more_context") : words, ...names].filter(Boolean).join(" · ");
+    return [words === MORE_CONTEXT ? t("web.cards.more_context") : words, ...names].filter(Boolean).join(", ");
   }))].join("; ");
   // files still uploading: the answer waits for them (as the chat field's send does)
   const uploading = () => keys.some((k) => (S.pending[k] || []).some((p) => !p.meta));

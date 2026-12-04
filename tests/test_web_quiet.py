@@ -83,7 +83,7 @@ class QuietPage(PageInChrome):
         self.assertEqual(got[7]["eval"], [0, 0, 0], got)
         # the stopwatch still goes, and Clean still draws its "·" as a mark of its own
         self.assertNotEqual(got[8]["eval"][0], got[4]["eval"], got)
-        self.assertFalse(got[8]["eval"][0].startswith(" · "), got)
+        self.assertFalse(got[8]["eval"][0].startswith(", "), got)
         self.assertEqual(got[8]["eval"][1], "clean-sep", got)
 
     def test_snapshots_do_not_rebuild_the_status_line_or_force_a_style_pass_from_the_input_box(self):
@@ -143,7 +143,7 @@ class QuietPage(PageInChrome):
                         {"eval": "localStorage.setItem('hub.theme', JSON.stringify({id: 'core:classic'})),"
                                  " import('/static/js/themes.js').then((m) => { m.applySavedTheme(); window.dispatchEvent(new CustomEvent('hub-theme')); }), 1"},
                         {"until": "!document.documentElement.classList.contains('th-clean')", "ms": 5000}, {"sleep": 600},
-                        {"eval": f"[{marks}, document.querySelector('main .row.working .elapsed').textContent.startsWith(' · ')]"})
+                        {"eval": f"[{marks}, document.querySelector('main .row.working .elapsed').textContent.startsWith(', ')]"})
         self.assertTrue(got[1]["until"] and got[3]["until"], got)
         self.assertEqual(got[-1]["eval"], [0, True], got)
 

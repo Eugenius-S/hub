@@ -253,7 +253,7 @@ export function refreshTodosAndStatus(dockEl, s) {
   const live = !["closed", "failed"].includes(s.state);
   // left: the model and effort (buttons for a live session, text for a closed one), the folder (the name; the path on
   // hover) and the last turn's summary; right: the limits
-  const stat = el("span", "stat-main", live ? "" : [info.model, info.effort].filter(Boolean).join(" · "));
+  const stat = el("span", "stat-main", live ? "" : [info.model, info.effort].filter(Boolean).join(", "));
   // the last turn's summary is not in the line but in the tooltip (owner decision: hide it)
   const last = u && u.duration_ms ? t("web.dock.last_turn", { seconds: Math.round(u.duration_ms / 1000) }) + (u.turns ? t("web.dock.steps", { count: u.turns }) : "")
     + (u.tokens_in || u.tokens_out ? t("web.dock.tokens", { input: kTok(u.tokens_in), output: kTok(u.tokens_out) }) : "") : "";
@@ -276,7 +276,7 @@ export function refreshTodosAndStatus(dockEl, s) {
     a.replaceChildren(el("span", "dir-long", segs.length > 3 ? `${segs[0] === "~" ? "~/" : "/"}…/${segs.slice(-2).join("/")}` : home),
       el("span", "dir-short", segs[segs.length - 1] || home));   // narrow (phone) — only the folder name
     // when narrow, the model, effort and turn summary are not in the line — they are in the folder's tooltip
-    a.title = [t("web.dock.open_in_files", { path: s.cwd }), [(s.model || info.model) && modelLabel(s), (s.effort || info.effort) && effortLabel(s)].filter(Boolean).join(" · "), last].filter(Boolean).join("\n");
+    a.title = [t("web.dock.open_in_files", { path: s.cwd }), [(s.model || info.model) && modelLabel(s), (s.effort || info.effort) && effortLabel(s)].filter(Boolean).join(", "), last].filter(Boolean).join("\n");
     left.append(a);
   }
   const ctx = contextMeter(s);

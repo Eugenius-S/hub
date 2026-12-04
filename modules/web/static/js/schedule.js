@@ -126,7 +126,7 @@ function jobRow(j, js = [j], key = `${j.state}:${j.id}`) {
   const text = j.command ? j.command : j.prompt || "";
   const cad = el("div", "cad");
   cad.append(el("span", null, js.length > 1 ? t("web.schedule.runs_planned", { count: js.length }) : j.when));
-  if (j.command && j.last_exit) cad.append(" · ", el("span", "bad", t("web.schedule.last_err", { code: j.last_exit })));
+  if (j.command && j.last_exit) cad.append(", ", el("span", "bad", t("web.schedule.last_err", { code: j.last_exit })));
   const title = el("p", "prompt", titleOf(j));
   what.append(title, cad);
   sum.append(when, what);
@@ -305,7 +305,7 @@ function foldWaits(all, show) {
   for (const js of series.values()) {
     const rep = js.slice().sort((a, b) => (a.next || 9e12) - (b.next || 9e12) || (b.since || 0) - (a.since || 0))[0];
     const n = js.length, gist = rep.wait_gist || (rep.prompt || "").replace(/\. Check now[\s\S]*/, "");
-    out.push({ ...rep, prompt: `${gist} · ${t("web.schedule.checks_n", { count: n })}` });
+    out.push({ ...rep, prompt: `${gist}, ${t("web.schedule.checks_n", { count: n })}` });
   }
   return out;
 }

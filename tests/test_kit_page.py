@@ -51,14 +51,14 @@ class KitPage(PageInChrome):
         got = self.open()
         self.assertTrue(got[3]["eval"])
         rows = {r["key"]: r for r in got[-1]["eval"]}
-        self.assertIn("1 · 2", rows["geo:tiles"]["text"])                   # itself · its executors
+        self.assertIn("1, 2", rows["geo:tiles"]["text"])                   # itself · its executors
         self.assertFalse(rows["geo:tiles"]["unused"])
         self.assertIn("Plugin geo", rows["geo:tiles"]["text"])
         self.assertIn("Repo maps", rows["release-notes"]["text"])           # a repo skill says whose repo, not just "Repo"
         self.assertTrue(rows["geo:styles"]["unused"])
         self.assertIn("Not in the model's list", rows["release-notes"]["text"])
         self.assertIn("Not in the session now", rows["atlas"]["text"])     # the core has no live status of it
-        self.assertIn("name=atlas-tiles ×1 · name=atlas-styles ×1", rows["skill_reference"]["text"])
+        self.assertIn("name=atlas-tiles ×1, name=atlas-styles ×1", rows["skill_reference"]["text"])
         failed = [r for r in got[-1]["eval"] if "geo-extra" in r["text"]]
         self.assertTrue(failed and "did not load" in failed[0]["text"], got[-1]["eval"])
 
@@ -68,7 +68,7 @@ class KitPage(PageInChrome):
             self.ev("turn.started", s, prompt_head="redo the tiles")
         got = self.open({"eval": "document.querySelector('main .kit-notes').innerText"})
         notes = got[-2]["eval"]
-        self.assertIn("3 of 4 skills in the model's list · 120 tokens of the context", notes)
+        self.assertIn("3 of 4 skills in the model's list, 120 tokens of the context", notes)
         self.assertIn("In the period: conversations 1, turns 2; executors: conversations 1, turns 1", notes)
 
     def test_a_server_that_does_not_say_the_volume_shows_the_page_as_before(self):

@@ -205,7 +205,7 @@ html.th-clean #conn:has(.dot[data-s="warn"], .dot[data-s="off"]) .txt { padding-
 /* no connection: what is going on, right in the item — "Settings · no connection" (the core's second line, hidden in the other states) */
 html.th-clean .nav-pop #conn .txt { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html.th-clean .nav-pop #conn:has(.dot[data-s="off"]) .lb { display: inline; font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; color: var(--c-t1); }
-html.th-clean .nav-pop #conn:has(.dot[data-s="off"]) .lb::before { content: " · "; }
+html.th-clean .nav-pop #conn:has(.dot[data-s="off"]) .lb::before { content: ", "; }
 /* "Schedule" with a paused or an expired job: the tag is a quiet 16 r4 badge, 12/16 gray words; paused on a soft yellow
    backing, expired on gray (the core's tag has no class for its state: clean.js navTags tells them apart by the words) */
 html.th-clean .nav-pop .srow.nav > .tag:not(.soft) { order: 0; height: calc(16px * var(--c-rel)); min-width: 0; margin: 0; padding: 0 6px; border-radius: 4px;
@@ -1175,6 +1175,7 @@ html.th-clean main > .btn.jumpnew .n { background: var(--c-alert); }
 html.th-clean .row.working { grid-template-columns: 16px minmax(0, 1fr); column-gap: 12px; align-items: center; min-height: 16px;
   font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); letter-spacing: 0; color: var(--c-t2); }
 html.th-clean .row.working > .b > .muted { color: inherit; }
+html.th-clean .clean-sep { display: inline-block; width: 1px; height: 0.9em; vertical-align: -0.1em; background: currentColor; }   /* a thin line between parts of a line (clean.js separators) */
 html.th-clean .row.working .clean-sep { margin: 0 6px; color: var(--c-t3); }
 html.th-clean .feed .steps:not(.open):has(> .steps-head > .g.spin) { display: none; }
 /* "Detailed": the agent's steps (call, output, "task … →", recap) are part of its message. The text
@@ -1353,13 +1354,13 @@ html.th-clean .status > .stat-left > .stat-dir { order: 2; margin-inline-start: 
 html.th-clean .status :is(.stat-left > * + *::before, .stat-mod::after, .stat-eff::after, .clean-sep) { color: var(--c-t3); }
 html.th-clean .status { padding-inline-start: 0; }
 html.th-clean .status > :is(.stat-mod, .stat-eff) { margin-inline-end: 0; }
-html.th-clean .status > :is(.stat-mod, .stat-eff)::after { padding: 0 4px; }
+html.th-clean .status > :is(.stat-mod, .stat-eff)::after { margin-inline: 4px; }
 html.th-clean :is(.stat-par, .stat-mod, .stat-eff) > .menu-btn { height: calc(24px * var(--c-rel)); padding: 4px 4px 4px 8px; border-radius: 4px; color: inherit; }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean :is(.stat-par, .stat-mod, .stat-eff) > .menu-btn:hover:not(:disabled) { background: var(--c-fill); color: var(--c-t1); }
 }
 html.th-clean .status > .stat-par { margin-inline-end: 0; }
-html.th-clean .status > .stat-par:has(+ .stat-mod)::after { content: "·"; padding: 0 4px; color: var(--c-t3); }
+html.th-clean .status > .stat-par:has(+ .stat-mod)::after { content: ""; display: inline-block; width: 1px; height: 0.9em; margin-inline: 4px; vertical-align: -0.1em; background: currentColor; color: var(--c-t3); }
 html.th-clean .stat-ctx .clean-sep { margin: 0 8px; }
 /* the camera of the "video feedback" plugin (slot session.composer above the field) — in the field, next to the paperclip: its space is taken on the bottom
    row of the field (line under the field 24 + gap 6 + field padding 12 at the bottom); the field row shifts by its width */

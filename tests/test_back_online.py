@@ -1,5 +1,5 @@
 """The line after coming back up (owner decision 2026-10-08): the hub was down (a crash, a reboot, a long restart) — the
-bot writes one line «Hub is back online · was down from HH:MM to HH:MM · waiting: N messages». When it was down is a core
+bot writes one line «Hub is back online, was down from HH:MM to HH:MM, waiting: N messages». When it was down is a core
 fact: `core.started` carries `down_since` (the last pulse of the previous hubd or its last event) and `spooled`
 (messages in the inbox, not yet in the journal). A short break (up to 2 min: a quick restart) and a restart of the bot
 alone — no line."""
@@ -32,13 +32,13 @@ class BackOnline(unittest.TestCase):
     def test_a_long_outage_is_one_line_with_the_queue(self):
         self.queue(2)
         self.started(NOW - 25 * 60, spooled=1)
-        self.assertEqual(self.lines(), ["Hub is back online · it was not there from 11:35 to 12:00 · waiting: 3 messages"])
+        self.assertEqual(self.lines(), ["Hub is back online, it was not there from 11:35 to 12:00, waiting: 3 messages"])
         self.bot.tick()
         self.assertEqual(len(self.lines()), 1)   # once
 
     def test_an_empty_queue_is_not_mentioned(self):
         self.started(NOW - 10 * 60)
-        self.assertEqual(self.lines(), ["Hub is back online · it was not there from 11:50 to 12:00"])
+        self.assertEqual(self.lines(), ["Hub is back online, it was not there from 11:50 to 12:00"])
 
     def test_a_quick_restart_says_nothing(self):
         self.queue(1)
@@ -57,10 +57,10 @@ class BackOnline(unittest.TestCase):
     def test_a_day_boundary_shows_dates(self):
         self.j.append("core.started", None, {"pid": 1, "down_since": NOW - 30 * 3600}, ts=NOW)
         self.bot.tick()
-        self.assertEqual(self.lines(), ["Hub is back online · it was not there from 15.10 06:00 to 16.10 12:00"])
+        self.assertEqual(self.lines(), ["Hub is back online, it was not there from 15.10 06:00 to 16.10 12:00"])
 
     def test_ten_minutes_over_midnight_show_dates(self):
         midnight = datetime(2026, 10, 17, 0, 3, tzinfo=timezone.utc).timestamp()
         self.j.append("core.started", None, {"pid": 1, "down_since": midnight - 10 * 60}, ts=midnight)
         self.bot.tick()
-        self.assertEqual(self.lines(), ["Hub is back online · it was not there from 16.10 23:53 to 17.10 00:03"])
+        self.assertEqual(self.lines(), ["Hub is back online, it was not there from 16.10 23:53 to 17.10 00:03"])

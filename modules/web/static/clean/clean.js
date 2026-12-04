@@ -71,7 +71,7 @@ export default function register(hub) {
     for (const b of bar.children) {
       const badge = b.querySelector(".c-n");
       if (badge) { if (!counts) b.replaceChildren(document.createTextNode(b.firstChild?.textContent || "")); continue; }
-      const m = /^(.*?)\s*·\s*(\d+)$/.exec(b.textContent || "");
+      const m = /^(.*?)\s+(\d+)$/.exec(b.textContent || "");
       if (!m) continue;
       if (!counts) { b.replaceChildren(document.createTextNode(m[1])); continue; }
       const n = document.createElement("span");
@@ -599,7 +599,11 @@ export default function register(hub) {
   // field placeholders — shorter, as in the mockup: "Find…", "A task or a question for the hub…" (the space-to-record hint is in the mic
   // tooltip); the previous ones are kept in data-clean-ph, to restore them without the theme
   const FIND = T("web.clean.find", "Find…");
-  const shortHint = (ph) => { const h = ph.split(" · ")[0].trim(); return h && !h.endsWith("…") ? h + "…" : h; };
+  const shortHint = (ph) => {   // the core adds " (hold Space to record)" to the placeholder; the theme keeps the phrase before it
+    const tail = ` (${T("web.voice.space_hint", "hold Space to record")})`;
+    const h = (ph.endsWith(tail) ? ph.slice(0, -tail.length) : ph).trim();
+    return h && !h.endsWith("…") ? h + "…" : h;
+  };
   const placeholders = () => {
     const f = document.getElementById("filter");
     // an open plugin view holds the field with its own placeholder (data-view, Plugin API 1.39): not shortened
@@ -616,22 +620,22 @@ export default function register(hub) {
       delete i.dataset.cleanPh;
     }
   };
-  // "·" between parts of a line — as a separate mark (gray 28%, 6 apart), the words — 55%: in the "working" row the core writes
-  // " · 9 min 12 s" at the start of a part (and rewrites it every second), under the field — "73k tokens · " at the end
-  const sep = () => hub.el("span", "clean-sep", "·");
+  // the comma between parts of a line — as a separate mark (a thin line, gray 28%, 6 apart), the words — 55%: in the "working" row the
+  // core writes ", 9 min 12 s" at the start of a part (and rewrites it every second), under the field — "73k tokens, " at the end
+  const sep = () => hub.el("span", "clean-sep");
   const separators = () => {
     for (const part of document.querySelectorAll(".row.working > .b > span.muted")) {
       const t = part.textContent;
-      if (!t.startsWith(" · ")) continue;
+      if (!t.startsWith(", ")) continue;
       const tn = part.firstChild;   // the text node keeps its place (main.js tick): no tree change for the :has() rules
-      if (tn?.nodeType === 3 && !tn.nextSibling) tn.nodeValue = t.slice(3); else part.textContent = t.slice(3);
+      if (tn?.nodeType === 3 && !tn.nextSibling) tn.nodeValue = t.slice(2); else part.textContent = t.slice(2);
       if (!part.previousElementSibling?.classList.contains("clean-sep") || part.previousSibling !== part.previousElementSibling) part.before(sep());
     }
     for (const tok of document.querySelectorAll(".stat-ctx-tok:not([data-clean])")) {
       const t = tok.textContent;
-      if (!t.endsWith(" · ")) continue;
+      if (!t.endsWith(", ")) continue;
       tok.dataset.clean = "";
-      tok.replaceChildren(document.createTextNode(t.slice(0, -3)), sep());
+      tok.replaceChildren(document.createTextNode(t.slice(0, -2)), sep());
     }
   };
   // "Counts in the list" (Look): the executors badge "2 ›" — its room is held by an invisible double of the row, it needs only the number
@@ -651,7 +655,7 @@ export default function register(hub) {
       b.append(bars);
     }
   };
-  // "Reply" and "Reaction" as icons: the words go to the tooltip; the " · " before it in "replied to your message" — a mark the theme hides.
+  // "Reply" and "Reaction" as icons: the words go to the tooltip; the ", " before it in "replied to your message" — a mark the theme hides.
   // An expanded conversation: what is left of the core's button is a chevron — labelled "Collapse". A group menu without a heading — a name
   // for screen readers
   const COLLAPSE = T("web.clean.collapse", "Collapse");
@@ -660,7 +664,7 @@ export default function register(hub) {
       b.title = b.textContent.trim();
       let dot = b.previousSibling;
       if (dot?.nodeType === 1 && dot.matches(".copy-btn")) dot = dot.previousSibling;   // "Copy" stands between the dot and "Reply"
-      if (b.parentElement.matches(".reply-box > .meta") && dot?.nodeType === 3 && dot.nodeValue === " · ") dot.replaceWith(hub.el("span", "clean-dot", " · "));
+      if (b.parentElement.matches(".reply-box > .meta") && dot?.nodeType === 3 && dot.nodeValue === ", ") dot.replaceWith(hub.el("span", "clean-dot", ", "));
     }
     for (const h of document.querySelectorAll('.chat-head[aria-expanded="true"]:not([data-clean-label])')) {
       h.dataset.cleanLabel = "";
@@ -795,7 +799,7 @@ export default function register(hub) {
   // every paused session of one account resumes at the same moment. The marks go with the next redraw after it
   const pauseMarks = () => {
     const ix = sessions(), firstRow = document.querySelector("#list .sgroup.bare .srow");
-    const paused = T("web.clean.paused", PAUSE.paused), tip = `${paused} · ${T("web.clean.pause_why", PAUSE.why)}`;
+    const paused = T("web.clean.paused", PAUSE.paused), tip = `${paused}: ${T("web.clean.pause_why", PAUSE.why)}`;
     for (const r of document.querySelectorAll("#list .srow:not(.nav, .queued)")) {
       const s = rowSession(r, ix, firstRow), m = pausedByLimit(s), had = "cleanPause" in r.dataset;
       put(r, "cleanPause", m && paused); put(r, "cleanPauseTip", m && tip); put(r, "cleanPausePlain", m && s.state === "idle" && s.label);
@@ -1001,7 +1005,7 @@ export default function register(hub) {
   const SHORT = { five_hour: ["web.limits.short_five_hour", "5 h"], seven_day: ["web.limits.short_week", "week"],
     seven_day_opus: ["web.limits.short_week_opus", "Opus"], seven_day_sonnet: ["web.limits.short_week_sonnet", "Sonnet"] };
   const FULL = { five_hour: ["web.limits.name_five_hour", "5 hours"], seven_day: ["web.limits.name_week", "Week"],
-    seven_day_opus: ["web.limits.name_week_opus", "Week · Opus"], seven_day_sonnet: ["web.limits.name_week_sonnet", "Week · Sonnet"] };
+    seven_day_opus: ["web.limits.name_week_opus", "Week (Opus)"], seven_day_sonnet: ["web.limits.name_week_sonnet", "Week (Sonnet)"] };
   const limitsLine = (root, snap) => {
     const wins = on() ? Object.entries(snap?.limits?.windows || {}).filter(([name, w]) => name in SHORT && typeof w.used === "number") : [];
     if (!wins.length) { root.replaceChildren(); return; }
@@ -1023,12 +1027,12 @@ export default function register(hub) {
       seg.dataset.tone = tone(used);
       const reset = w.resets && w.resets > now ? clock(w.resets, hub.locale, { day: "numeric", month: "short" }) : "";
       seg.dataset.full = `${T(...FULL[name])} ${pctText(used, down, left)}`;
-      seg.title = seg.dataset.full + (reset ? ` · ${reset}` : "");   // short names in the line; the full name and reset — in the tooltip
+      seg.title = seg.dataset.full + (reset ? `, ${reset}` : "");   // short names in the line; the full name and reset — in the tooltip
       const [k, fb] = SHORT[name];
       seg.append(hub.el("span", "limname", T(k, fb)), hub.el("span", "limpct", pctNum(used, down)));
       line.append(seg);
     }
-    line.title = [...line.querySelectorAll(".limseg[data-full]")].map((x) => x.dataset.full).join(" · ");
+    line.title = [...line.querySelectorAll(".limseg[data-full]")].map((x) => x.dataset.full).join(", ");
     if (acc) {   // accounts are on: a click shows the limits of all accounts
       line.classList.add("limlink");
       line.tabIndex = 0;
@@ -1085,7 +1089,7 @@ export default function register(hub) {
       const shown = usage.peek === w.id && (host.classList.contains("cu-bar") || (!m.stale && !w.lapsed));
       tip.hidden = !shown;
       if (!shown) continue;
-      tip.textContent = host.classList.contains("cu-row") ? ` · ${captionText(m, w)}` : captionText(m, w);
+      tip.textContent = host.classList.contains("cu-row") ? `, ${captionText(m, w)}` : captionText(m, w);
       if (!host.classList.contains("cu-bar")) continue;
       // placed after layout: over the filled part or over the mark, measured from the bar's start edge
       const r = host.querySelector(".cu-track").getBoundingClientRect(), base = tip.offsetParent?.getBoundingClientRect() || r;

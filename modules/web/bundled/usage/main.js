@@ -106,7 +106,7 @@ function windowCard(w, unit) {
   }
   const cost = [hub.t("web.usage.since_start", { cost: money(w.total, unit, true) })];
   if (w.per_pct) cost.push(hub.t("web.usage.per_pct", { cost: money(w.per_pct, unit, true) }));
-  if (!w.gone) lines.append(el("div", "us-muted", cost.join(" · ")));   // after the reset the window's spend is unknown, not $0
+  if (!w.gone) lines.append(el("div", "us-muted", cost.join(", ")));   // after the reset the window's spend is unknown, not $0
   card.append(lines);
   return card;
 }
@@ -265,7 +265,7 @@ function topTurns(v) {
     a.href = "#/s/" + encodeURIComponent(t.session);
     const meta = el("div", "us-turn-meta");
     const mins = t.ms ? Math.max(1, Math.round(t.ms / 60000)) : null;
-    meta.append(a, el("span", "us-muted", when(t.ts) + (mins ? ` · ${hub.t("web.usage.minutes", { mins })}` : "")), el("span", "us-usd", money(t.usd, v.unit)));
+    meta.append(a, el("span", "us-muted", when(t.ts) + (mins ? `, ${hub.t("web.usage.minutes", { mins })}` : "")), el("span", "us-usd", money(t.usd, v.unit)));
     const text = (t.text || "").split("\n").find((s) => s.trim()) || hub.t("web.usage.no_text");
     li.append(meta, el("div", "us-turn-text", text.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/[*_`#>]/g, "")));
     list.append(li);

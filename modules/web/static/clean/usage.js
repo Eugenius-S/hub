@@ -16,7 +16,7 @@ const HOUR = 3600;
 
 // the English words — what clean.js falls back to when a catalog has no string; {time} is filled in here
 export const WORDS = {
-  five_hour: "5 hours", seven_day: "Week", seven_day_opus: "Week · Opus", seven_day_sonnet: "Week · Sonnet",
+  five_hour: "5 hours", seven_day: "Week", seven_day_opus: "Week (Opus)", seven_day_sonnet: "Week (Sonnet)",
   left: "{pct}% left", mark: "even pace", lapsed: "limit reset, no fresh reading", compact: "Compact", expanded: "Expanded", accounts: "Accounts",
   active: "active", soon: "soon", resets: "resets {when}", at: "Measured at {time}",
   link: "No connection to the hub since {time} — showing the last measurement received. It updates by itself once the connection is back",

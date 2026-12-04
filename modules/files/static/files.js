@@ -425,7 +425,7 @@ function specBar(f) {
     if (x.changed) {
       const a = el("a", null, t("files.spec_changed_since"));
       a.href = x.accepted_href;
-      bar.append(" · ", a);
+      bar.append(", ", a);
     }
   } else {
     bar.append(el("span", null, t("files.spec_dropped", { id: x.task })));
@@ -433,11 +433,11 @@ function specBar(f) {
   return bar;
 }
 
-// line above the file: path (mono) · size · when it changed
+// line above the file: path (mono), size, when it changed
 function meta(f) {
   const m = el("div", "meta");
   if (S.chrome) return m;   // path, size and date are in the hub page's menu; here only the comment hint
-  m.append(el("span", "path", f.path), ` · ${size(f.size)} · ${new Date(f.mtime * 1000).toLocaleString(locale)}`);
+  m.append(el("span", "path", f.path), `, ${size(f.size)}, ${new Date(f.mtime * 1000).toLocaleString(locale)}`);
   return m;
 }
 

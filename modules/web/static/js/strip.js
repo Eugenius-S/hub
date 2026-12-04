@@ -123,7 +123,7 @@ function undoCancel(id) {
 
 function queueRow(s, it, first, total) {
   const m = stateOf(it), e = cancels.get(it.id), fyi = m.state === "aside";
-  const label = first ? (fyi ? HEAD_FYI : HEAD_QUEUE) + (total > 1 ? ` · ${total}` : "") : "";   // one row: the heading alone, no "· 1"
+  const label = first ? (fyi ? HEAD_FYI : HEAD_QUEUE) + (total > 1 ? ` ${total}` : "") : "";   // one row: the heading alone, no "· 1"
   if (e) {
     return e.failed
       ? line("fail", label, t("web.strip.not_removed", { text: clip(textOf(it), 60) }), "", btn(t("web.strip.retry"), () => sendCancel(it.id), "quiet"))
@@ -198,7 +198,7 @@ function queueRows(s, queued, head = HEAD_QUEUE) {
   const base = `q${head}${sig}|${s.state}|${open}`;
   if (phone()) {
     // on a phone the queue must not cover the feed: one row "In queue · N ▸" that expands in place when tapped
-    const sum = { sig: base + "p", make: () => { const r = el("div", "strip-row strip-sum"); r.dataset.k = "queue"; r.append(toggle(key, n > 1 ? `${head} · ${n}` : head, open)); return r; } };
+    const sum = { sig: base + "p", make: () => { const r = el("div", "strip-row strip-sum"); r.dataset.k = "queue"; r.append(toggle(key, n > 1 ? `${head} ${n}` : head, open)); return r; } };
     return open ? [sum, ...queued.map((it, i) => ({ sig: base + "p" + i, make: () => queueRow(s, it, false, n) }))] : [sum];
   }
   const shown = open ? queued : queued.slice(0, SHOWN_QUEUE);
