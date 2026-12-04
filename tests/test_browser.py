@@ -375,22 +375,25 @@ class SupervisorTest(unittest.TestCase):
         self.sup.step()   # no TypeError
         self.assertEqual(dict(self.facts())["vm"]["problem"], "starting")
 
-    def test_mcp_launcher_hands_over_through_the_platform_with_the_resolved_program(self):
-        """os.execvpe on Windows starts a new process and the launcher exits: Claude Code saw the MCP server die, and
-        npx (npx.cmd there) was not found without PATHEXT. The launcher goes through platforms.exec_instead, with the
-        program found by shutil.which on the browser's PATH and the browser's environment."""
+    def test_mcp_launcher_runs_the_resolved_program_under_it(self):
+        """npx (npx.cmd on Windows) was not found without PATHEXT; the launcher stays the session's MCP server (exec on
+        Windows started a new process and the launcher exited: Claude Code saw the server die), chrome-devtools-mcp
+        runs under it with the program found by shutil.which on the browser's PATH and the browser's environment, its
+        answers through the mask of secrets."""
         from modules.browser import run
         self.write_config({"vm": {"kind": "local", "port": self.port}}, mcp=["npx", "chrome-devtools-mcp"])
         got = {}
         with mock.patch.dict(os.environ, {"HUB_STATE_DIR": self.state}), \
                 mock.patch.object(run, "wait_for_browser", return_value=True), \
                 mock.patch.object(run.shutil, "which", side_effect=lambda c, path=None: "/bin/" + c + ".cmd"), \
-                mock.patch.object(run.platforms.current, "exec_instead",
-                                  side_effect=lambda argv: got.update(argv=argv, env=dict(os.environ))):
+                mock.patch.object(run, "relay", side_effect=lambda argv, env, mask: got.update(
+                    argv=argv, env=env, mask=mask) or 0), \
+                self.assertRaises(SystemExit):
             run.mcp("vm")
         self.assertEqual(got["argv"][0], "/bin/npx.cmd")
         self.assertIn("chrome-devtools-mcp", got["argv"])
         self.assertEqual(got["env"].get("HUB_STATE_DIR"), self.state)
+        self.assertEqual(got["mask"].__self__.state_dir, self.state)
 
     def test_the_mcp_of_a_remote_browser_never_sees_its_key_in_its_own_command_line(self):
         # the launcher becomes chrome-devtools-mcp: whatever is in that process's argv, `ps` shows to every user
@@ -1186,6 +1189,158 @@ class OnDemand(unittest.TestCase):
         self.assertTrue(ensure(lambda p: None))
         self.assertEqual(len(launched), 1)
         other.close()
+
+
+FILLED = "Fk3$q&Lm-x9+Wz-probe"   # made up: a value `hub secret fill` put into a sign-in field
+
+
+@unittest.skipIf(os.name == "nt", "fake Chrome is a .py instead of a program: Windows cannot launch it so")
+class SecretsNeverReachTheSession(unittest.TestCase):
+    """A hub's bug report (04.12): after `hub secret fill` a session working with browser:<name> read the value back in
+    the answers of chrome-devtools-mcp — evaluate_script of the field, the body of the sign-in request in
+    get_network_request — and it went into its transcript. Every line of that MCP server now goes through the page's
+    mask (POST /api/secrets/mask) before the session reads it; an answer the mask could not check is a refusal."""
+
+    def setUp(self):
+        from tests.test_secrets import LIB_WHY, fake_keychain
+        from modules.secrets import mask, vault
+        if LIB_WHY:
+            self.skipTest(f"no cryptography for the vault: {LIB_WHY}")
+        base = tempfile.mkdtemp(prefix="secmask-")
+        self.addCleanup(platforms.current.rmtree, base)
+        self.state, conf = os.path.join(base, "state"), os.path.join(base, "conf")   # the key is never in the state
+        os.makedirs(self.state)
+        p = mock.patch.dict(os.environ, {"HUB_CONFIG_DIR": conf, "HUB_STATE_DIR": self.state,
+                                         "HUB_CONFIG": os.path.join(self.state, "hub.json")})
+        p.start()
+        self.addCleanup(p.stop)
+        fake_keychain(self)
+        vault.save(self.state, "demo", password=FILLED, sites=["http://127.0.0.1:8799"])
+        # the page process's side, as the page server answers it (modules/web/server.py secret_mask)
+        import http.server
+        import threading
+        page = mask.Vaulted(self.state)
+
+        class Page(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
+                code, out = page.answer(body) if self.path == mask.PATH else (404, {})
+                data = json.dumps(out).encode()
+                self.send_response(code)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def log_message(self, *a):
+                pass
+        self.page = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Page)
+        threading.Thread(target=self.page.serve_forever, daemon=True).start()
+        self.addCleanup(self.page.server_close)
+        self.rport = free_port()
+        self.remote = subprocess.Popen([sys.executable, FAKE_CHROME, f"--remote-debugging-port={self.rport}",
+                                        f"--user-data-dir={self.state}/far"])
+        self.addCleanup(lambda: (self.remote.kill(), self.remote.wait()))
+        for _ in range(100):
+            if browsers.probe(f"http://127.0.0.1:{self.rport}"):
+                break
+            time.sleep(0.1)
+        with open(os.environ["HUB_CONFIG"], "w") as f:
+            json.dump({"browsers": {"far": {"kind": "remote", "url": f"http://127.0.0.1:{self.rport}"}},
+                       "browser": {"mcp": [sys.executable, FAKE_MCP_STDIO]}}, f)
+        # chrome-devtools-mcp hands back what the page holds: the field read back, the sign-in request's body
+        self.env = {**os.environ, "HUB_WEB_PORT": str(self.page.server_address[1]),
+                    "FAKE_MCP_OK_TEXT": f'Script ran on page and returned:\n```json\n"{FILLED}"\n```\n'
+                                        f"### Request Body\nuser=kim&password={FILLED.replace('$', '%24').replace('&', '%26').replace('+', '%2B')}"}
+
+    def session(self, argv, calls):
+        p = subprocess.Popen(argv, cwd=ROOT, env=self.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, text=True, encoding="utf-8")
+        outs = []
+        try:
+            for i, between in enumerate(calls, 1):
+                between()
+                p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": i, "method": "tools/call",
+                                          "params": {"name": "evaluate_script", "arguments": {}}}) + "\n")
+                p.stdin.flush()
+                outs.append(p.stdout.readline())
+            p.stdin.close()
+            p.wait(timeout=20)
+        finally:
+            p.kill()
+            p.wait()
+            for f in (p.stdin, p.stdout, p.stderr):
+                f.close()
+        return outs
+
+    def page_down(self):
+        self.page.shutdown()
+        self.page.server_close()
+
+    def check(self, outs):
+        for line in outs:
+            self.assertNotIn("Fk3", line)
+            self.assertNotIn("x9", line)
+        first = json.loads(outs[0])["result"]
+        self.assertFalse(first.get("isError"), first)
+        self.assertEqual(first["content"][0]["text"].count("[secret:demo]"), 2)   # the script's result and the body
+        last = json.loads(outs[1])
+        self.assertEqual(last["id"], 2)
+        self.assertTrue(last["result"]["isError"])
+        self.assertIn("not shown", last["result"]["content"][0]["text"])
+
+    def test_a_browser_the_session_does_not_bring_up(self):
+        # always on or remote: chrome-devtools-mcp ran in place of the launcher, nothing between it and the session
+        self.check(self.session([sys.executable, HUB_BROWSER, "mcp", "far"], [lambda: None, self.page_down]))
+
+    def test_with_the_page_down_a_session_still_connects_its_browser_tool(self):
+        # the page restarts while a session starts: initialize and tools/list describe the server, never a page —
+        # a refusal there would leave the session without its browser tool until a reload
+        self.page_down()
+        p = subprocess.Popen([sys.executable, HUB_BROWSER, "mcp", "far"], cwd=ROOT, env=self.env, stdin=subprocess.PIPE,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
+        try:
+            for i, method in ((1, "initialize"), (2, "tools/list")):
+                p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": i, "method": method}) + "\n")
+                p.stdin.flush()
+                got = json.loads(p.stdout.readline())
+                self.assertEqual((got["id"], got["method"], got["result"].get("isError")), (i, method, None))
+            p.stdin.close()
+            self.assertEqual(p.wait(timeout=20), 0)
+        finally:
+            p.kill()
+            p.wait()
+            for f in (p.stdin, p.stdout, p.stderr):
+                f.close()
+
+    def test_what_the_session_gets_when_the_mask_fails(self):
+        from modules.secrets.mask import Unmasked
+
+        def broken(line):
+            raise Unmasked("503")
+
+        def line(msg):
+            return (json.dumps({"jsonrpc": "2.0", **msg}) + "\n").encode()
+        call = json.loads(run.masked(broken, line({"id": 4, "result": {"content": []}}), "tools/call"))
+        self.assertTrue(call["result"]["isError"])
+        self.assertIn("not shown", call["result"]["content"][0]["text"])
+        other = json.loads(run.masked(broken, line({"id": 5, "result": {"contents": []}}), "resources/read"))
+        self.assertEqual((other["id"], other["error"]["code"]), (5, -32603))   # the shape of any request's answer
+        init = line({"id": 1, "result": {"serverInfo": {"name": "x"}}})
+        self.assertEqual(run.masked(broken, init, "initialize"), init)
+        self.assertIsNone(run.masked(broken, line({"method": "notifications/message", "params": {}})))
+        ask = line({"id": 9, "method": "roots/list"})
+        self.assertEqual(run.masked(broken, ask), ask)   # the server's own request: no page in it
+
+    def test_the_relay_ends_with_its_childs_code(self):
+        self.assertEqual([run.exit_code(c) for c in (0, 3, -15, -9, 0xC000013A)], [0, 3, 143, 137, 1])
+
+    def test_a_browser_brought_up_on_demand(self):
+        # the intermediary of mcp() for a local browser with start demand|login, with the mask it is given there
+        script = ("import os, sys; from modules.browser import run; from modules.secrets.mask import Client; "
+                  "sys.exit(run.proxy(sys.argv[1:], None, lambda: None, "
+                  "mask=Client(os.environ['HUB_STATE_DIR']).line))")
+        self.check(self.session([sys.executable, "-c", script, sys.executable, FAKE_MCP_STDIO, "--browserUrl",
+                                 f"http://127.0.0.1:{self.rport}"], [lambda: None, self.page_down]))
 
 
 class McpLauncherNeverRacesTheSupervisor(unittest.TestCase):
