@@ -15,6 +15,14 @@ attaches to each session's next message only what it has not seen yet; the page 
   on an Intel one; a machine with ffmpeg in `PATH` or in the settings downloads nothing. A hub with voice on that later
   moves onto the new environment gets ffmpeg back by itself at its start; if that fails, the Voice card says why and has
   «Try again». Hubs already installed keep their environment; nothing to do
+- Secrets: an agent no longer sees a value it put into a sign-in form with `hub secret fill`. Before, the agents'
+  browser tool handed it back in its answers — a script reading the field, the body of the sign-in request in the
+  network list — and it went into the session's conversation. Now every answer of that tool passes through the hub's
+  mask, the same forms `hub secret exec` masks in a command's output plus the url-encoded one of a form's body, and the
+  agent reads `[secret:<name>]` instead; if the hub's page does not answer, the agent gets "the answer was not shown"
+  rather than the unchecked text. Screenshots are not checked (a password field shows dots). Hubs without secrets pay
+  nothing; with secrets an answer takes about 1 ms more (10 ms for a 500 KB one). A session running since before the
+  update picks it up when its browser tool starts again (`hub session reload <name>`)
 - With six or more tabs of the hub open in one browser the page no longer hangs: a voice message stuck on
   "Recognizing…", the feed did not load and a send did not go. A browser keeps at most six connections to one address,
   and every tab held one for its live updates, so the page's own requests waited for a free one forever. Now a tab in
