@@ -6847,7 +6847,7 @@
  "web.roles.dock_done": "Görev teslim edildi: mesajınız onu aynı konuşmada sürdürür",
  "web.roles.dock_stopped": "Görevi durdurdunuz: tur kesildi, iş dalda kaldı. Mesajınız onu aynı konuşmada sürdürür",
  "web.roles.dock_stopped_by": "Görevi {name} durdurdu: tur kesildi, iş dalda kaldı. Mesajınız onu aynı konuşmada sürdürür",
- "web.roles.crew_note": " · görevler: {n}",
+ "web.roles.crew_note": ", görevler: {n}",
  "web.roles.relay": "Sözlerinizi bu görevin ajanı {name} alır ve iletir; /compact gibi komutlar görevin kendisine gider",
  "web.roles.relay_stop": "Sözlerinizi bu görevin ajanı {name} alır ve iletir; /compact gibi komutlar görevin kendisine gider. Hemen durdurmak için üstteki “Görevi durdur”",
  "web.roles.waits_tasks": "görevlerini bekliyor",

@@ -6746,7 +6746,7 @@
  "web.roles.dock_done": "작업이 완료되었습니다. 메시지를 보내면 같은 대화에서 이어집니다",
  "web.roles.dock_stopped": "작업을 중지했습니다. 턴이 끊겼고 작업 내용은 브랜치에 남았습니다. 메시지를 보내면 같은 대화에서 이어집니다",
  "web.roles.dock_stopped_by": "{name}이(가) 작업을 중지했습니다. 턴이 끊겼고 작업 내용은 브랜치에 남았습니다. 메시지를 보내면 같은 대화에서 이어집니다",
- "web.roles.crew_note": " · 작업: {n}",
+ "web.roles.crew_note": ", 작업: {n}",
  "web.roles.relay": "메시지는 이 작업의 에이전트 {name}이(가) 받아 전달합니다. /compact 같은 명령은 작업 자체로 갑니다",
  "web.roles.relay_stop": "메시지는 이 작업의 에이전트 {name}이(가) 받아 전달합니다. /compact 같은 명령은 작업 자체로 갑니다. 바로 중지하려면 위의 «작업 중지»",
  "web.roles.waits_tasks": "자기 작업 대기 중",

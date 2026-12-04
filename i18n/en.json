@@ -6777,7 +6777,7 @@
  "web.roles.dock_done": "The task is done: your message continues it in the same conversation",
  "web.roles.dock_stopped": "You stopped the task: the turn was cut, the work stays in its branch. Your message continues it in the same conversation",
  "web.roles.dock_stopped_by": "{name} stopped the task: the turn was cut, the work stays in its branch. Your message continues it in the same conversation",
- "web.roles.crew_note": " · tasks: {n}",
+ "web.roles.crew_note": ", tasks: {n}",
  "web.roles.relay": "Your words go to {name}, the agent of this task, and it passes them on; commands such as /compact go to the task itself",
  "web.roles.relay_stop": "Your words go to {name}, the agent of this task, and it passes them on; commands such as /compact go to the task itself. To stop it at once — “Stop task” at the top",
  "web.roles.waits_tasks": "waiting for its tasks",

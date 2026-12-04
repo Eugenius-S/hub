@@ -6885,7 +6885,7 @@
  "web.roles.dock_done": "La tâche est rendue : votre message la poursuit dans la même conversation",
  "web.roles.dock_stopped": "Vous avez arrêté la tâche : le tour est coupé, le travail reste dans sa branche. Votre message la poursuit dans la même conversation",
  "web.roles.dock_stopped_by": "{name} a arrêté la tâche : le tour est coupé, le travail reste dans sa branche. Votre message la poursuit dans la même conversation",
- "web.roles.crew_note": " · tâches : {n}",
+ "web.roles.crew_note": ", tâches : {n}",
  "web.roles.relay": "Vos mots vont à {name}, l'agent de cette tâche, qui les transmet ; les commandes comme /compact vont à la tâche elle-même",
  "web.roles.relay_stop": "Vos mots vont à {name}, l'agent de cette tâche, qui les transmet ; les commandes comme /compact vont à la tâche elle-même. Pour l'arrêter aussitôt : « Arrêter la tâche » en haut",
  "web.roles.waits_tasks": "attend ses tâches",

@@ -646,10 +646,10 @@ function sessionRow(s, forks = [], under = null, queued = []) {
   } else if (asTask) {
     const was = lb.title || lb.textContent;
     lb.textContent = taskWord(asTask);
-    if (asTask === "working" && s.state === "busy") { const e = el("span", "elapsed", ` · ${elapsed(s.since)}`); e.dataset.since = s.since; lb.append(e); }
+    if (asTask === "working" && s.state === "busy") { const e = el("span", "elapsed", `, ${elapsed(s.since)}`); e.dataset.since = s.since; lb.append(e); }
     lb.title = [was, s.about].filter(Boolean).join("\n");
   } else if (rolesOn() && s.status === "asleep" && lb.textContent === base) {
-    lb.textContent = s.role === "agent" && s.about ? `${agentWord(s)} · ${s.about}` : agentWord(s);
+    lb.textContent = s.role === "agent" && s.about ? `${agentWord(s)}, ${s.about}` : agentWord(s);
   }
   // spinning but the executors aren't named (not a mini hub) — a note, otherwise "idle" would sit next to a spinning
   // icon; applied after the other captions so they don't erase it

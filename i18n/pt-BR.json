@@ -6863,7 +6863,7 @@
  "web.roles.dock_done": "A tarefa foi entregue: sua mensagem a continua na mesma conversa",
  "web.roles.dock_stopped": "Você parou a tarefa: o turno foi cortado, o trabalho fica na branch. Sua mensagem a continua na mesma conversa",
  "web.roles.dock_stopped_by": "{name} parou a tarefa: o turno foi cortado, o trabalho fica na branch. Sua mensagem a continua na mesma conversa",
- "web.roles.crew_note": " · tarefas: {n}",
+ "web.roles.crew_note": ", tarefas: {n}",
  "web.roles.relay": "Suas palavras vão para {name}, o agente desta tarefa, que as repassa; comandos como /compact vão para a própria tarefa",
  "web.roles.relay_stop": "Suas palavras vão para {name}, o agente desta tarefa, que as repassa; comandos como /compact vão para a própria tarefa. Para parar na hora: “Parar tarefa” no topo",
  "web.roles.waits_tasks": "aguarda suas tarefas",

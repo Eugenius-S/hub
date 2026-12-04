@@ -6746,7 +6746,7 @@
  "web.roles.dock_done": "タスクは完了しました。メッセージを送ると同じ会話で続きます",
  "web.roles.dock_stopped": "タスクを停止しました。ターンは中断され、作業はブランチに残っています。メッセージを送ると同じ会話で続きます",
  "web.roles.dock_stopped_by": "{name} がタスクを停止しました。ターンは中断され、作業はブランチに残っています。メッセージを送ると同じ会話で続きます",
- "web.roles.crew_note": " · タスク: {n}",
+ "web.roles.crew_note": ", タスク: {n}",
  "web.roles.relay": "メッセージはこのタスクのエージェント {name} が受け取って伝えます。/compact などのコマンドはタスク自身に届きます",
  "web.roles.relay_stop": "メッセージはこのタスクのエージェント {name} が受け取って伝えます。/compact などのコマンドはタスク自身に届きます。すぐに止めるには上の「タスクを停止」",
  "web.roles.waits_tasks": "自分のタスク待ち",

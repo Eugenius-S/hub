@@ -6746,7 +6746,7 @@
  "web.roles.dock_done": "任务已交付：发送消息会在同一对话中继续它",
  "web.roles.dock_stopped": "你停止了这个任务：本轮已中断，工作保留在分支中。发送消息会在同一对话中继续它",
  "web.roles.dock_stopped_by": "{name} 停止了这个任务：本轮已中断，工作保留在分支中。发送消息会在同一对话中继续它",
- "web.roles.crew_note": " · 任务：{n}",
+ "web.roles.crew_note": ", 任务：{n}",
  "web.roles.relay": "你的话会交给此任务的智能体 {name}，由它转达；/compact 等命令直接发给任务本身",
  "web.roles.relay_stop": "你的话会交给此任务的智能体 {name}，由它转达；/compact 等命令直接发给任务本身。要立即停止，点上方的“停止任务”",
  "web.roles.waits_tasks": "等待自己的任务",
