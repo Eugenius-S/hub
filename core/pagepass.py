@@ -20,7 +20,8 @@ the sign-in form gives.
   password puts a new random page-key next to it that nobody sees: a release rolled back to a code that knows no
   password finds the page closed by the key, not open.
 - The local token: <state>/page-local (0600, new at every start of the page) lets the hub's own `hub secret fill|add` reach
-  POST /api/secrets/fill and /add of its page without the cookie, those paths only: the file is read by the owner's OS account
+  POST /api/secrets/fill and /add of its page without the cookie (and `hub-browser mcp` /mask, the masking of a browser
+  tool's answer), those paths only: the file is read by the owner's OS account
   alone, which can decrypt the secrets' store anyway; it opens neither the page nor /api/send.
 
 Neither the password nor the secret is ever written to the journal, a log or an event."""
@@ -317,7 +318,8 @@ def mark_secret(folder=None):
 
 # --- the local token of the hub's own commands --------------------------------------------------------------------
 
-LOCAL_PATHS = ("/api/secrets/fill", "/api/secrets/add")   # `hub secret fill` and `hub secret add` (spec d2441132)
+# `hub secret fill` and `hub secret add` (spec d2441132); `hub-browser mcp` masks a browser tool's answer (modules/secrets/mask.py)
+LOCAL_PATHS = ("/api/secrets/fill", "/api/secrets/add", "/api/secrets/mask")
 
 
 def new_local(state_dir):

@@ -11,7 +11,6 @@ boundary of the same OS user (spec d2345345 §5). `add` reads the file in this p
 and sandbox, the page process never opens a path — and sends the value to the page process, the vault's only writer;
 it prints names and keys, never a line of the file."""
 import json
-import locale
 import os
 import re
 import shutil
@@ -24,6 +23,7 @@ import urllib.request
 from core import i18n
 from core import net  # noqa: F401 — the page is on 127.0.0.1: connect directly, bypassing the machine's proxy
 from modules.secrets import engine
+from modules.secrets.mask import Mask, forms  # noqa: F401 — one list of forms for exec and the browser (mask.py)
 
 ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
 CHUNK = 65536
@@ -116,65 +116,6 @@ def parse(argv):
     if not pairs or i >= len(argv) or argv[i] != "--" or i + 1 >= len(argv):
         return None
     return pairs, argv[i + 1:]
-
-
-def forms(value):
-    """The byte forms of a value the mask looks for: as is, JSON-escaped, in the console's code page (Windows)."""
-    out = {value.encode("utf-8"), json.dumps(value)[1:-1].encode("utf-8"),
-           json.dumps(value, ensure_ascii=False)[1:-1].encode("utf-8")}
-    import platforms
-    for enc in {platforms.current.console_encoding(), locale.getpreferredencoding(False)}:
-        try:
-            out.add(value.encode(enc))
-        except (LookupError, UnicodeError):
-            pass
-    return out
-
-
-class Mask:
-    """Replaces every form of every value in a byte stream with `[secret:<name>]`, also across the boundary of two
-    pieces: the raw tail no form can still complete stays until the next piece."""
-
-    def __init__(self, values):
-        self.forms = sorted(((f, f"[secret:{n}]".encode()) for n, v in values for f in forms(v) if f),
-                            key=lambda x: -len(x[0]))
-        self.keep = max((len(f) for f, _ in self.forms), default=1) - 1
-        self.firsts = {f[0] for f, _ in self.forms}
-        self.buf = b""
-
-    def _replace(self, out, final):
-        while True:
-            hits = [(self.buf.find(f), -len(f), f, m) for f, m in self.forms if f in self.buf]
-            if not hits:
-                return
-            pos, _, f, m = min(hits)
-            # a longer form may begin here or before and end in the next piece: wait for it rather than cut it in two
-            if not final and any(self.buf[p] in self.firsts and any(len(g) > len(self.buf) - p
-                                                                    and g.startswith(self.buf[p:]) for g, _ in self.forms)
-                                 for p in range(max(0, len(self.buf) - self.keep), pos + 1)):
-                return
-            out += self.buf[:pos] + m
-            self.buf = self.buf[pos + len(f):]
-
-    def feed(self, data):
-        self.buf += data
-        out = bytearray()
-        self._replace(out, False)
-        # hold back only a tail that can still begin a form (a prompt waiting for input goes out now); only the places
-        # holding a form's first byte are tried, so a long value costs no more than its first bytes in the tail
-        start = max(0, len(self.buf) - self.keep)
-        cut = next((i for i in range(start, len(self.buf)) if self.buf[i] in self.firsts
-                    and any(f.startswith(self.buf[i:]) for f, _ in self.forms)), len(self.buf))
-        out += self.buf[:cut]
-        self.buf = self.buf[cut:]
-        return bytes(out)
-
-    def close(self):
-        out = bytearray()
-        self._replace(out, True)
-        out += self.buf
-        self.buf = b""
-        return bytes(out)
 
 
 def _pump(src, dst, mask):

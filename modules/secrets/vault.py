@@ -9,7 +9,8 @@ value sealed with AES-256-GCM of the `cryptography` library (core/cryptolib.py) 
   settings folder on Linux (platforms.current.secret_key). A copy of the state folder (stands, archives, backups of it
   alone) does not open the values; a settings folder inside the state folder is refused.
 - Only the page process writes (under its lock, temp file -> fsync -> replace -> fsync of the folder); the others read.
-- A value never leaves this module except as the return of `value()`: not in an exception, a log or a fact.
+- A value never leaves this module except as the return of `value()` (and of `passwords()`, for the page process's mask
+  of the agents' browser): not in an exception, a log or a fact.
 - Who set the value and from where (`by`: a session's name and its file, spec d2441132) is in the open; the last
   HISTORY values before it stay sealed in `history` for the owner to return (`restore`) — `value()` never reads them."""
 import base64
@@ -272,6 +273,25 @@ def value(state_dir, name, field):
     if not got:
         raise Error("cli.secrets.not_listed")
     return got
+
+
+def passwords(state_dir):
+    """[(name, password)] of every secret with a value, the key read once: for the page process's mask of what the
+    agents' browser shows (modules/secrets/mask.py). A box that does not open (a lost key) is left out: its value cannot
+    be filled either. Error: the key store refused."""
+    sealed = [(n, it["box"]) for n, it in load(state_dir)["items"].items() if (_meta(n, it) or {}).get("value")]
+    if not sealed:
+        return []
+    k = key(state_dir)
+    out = []
+    for name, box in sealed if k is not None else ():
+        try:
+            got = _open(state_dir, k, name, box)["password"]
+        except Error:
+            continue
+        if got:
+            out.append((name, got))
+    return out
 
 
 def check_value(text, what="password"):

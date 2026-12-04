@@ -669,7 +669,77 @@ def retire(proc):
         pass
 
 
-def proxy(cmd, env, ensure, stdin=None, stdout=None, tidy=lambda: None, touch=lambda: None, changed=lambda: False):
+WITHHELD = ("Browser: the answer was not shown: the hub could not check it for the values of its secrets ({why}). "
+            "Repeat the call; if it fails again, the hub's page is down (hub status).")
+
+
+def masked(mask, line):
+    """A line of chrome-devtools-mcp as the session may see it (modules/secrets/mask.py): the values of the hub's
+    secrets masked; an answer the mask could not check is a refusal for its call, any other message is dropped (None)."""
+    from modules.secrets.mask import Unmasked
+    try:
+        return mask(line)
+    except Unmasked as e:
+        why = str(e)
+    except Exception as e:   # whatever broke, the answer is not shown unchecked
+        why = type(e).__name__
+    try:
+        msg = json.loads(line)
+    except ValueError:
+        return None
+    if not isinstance(msg, dict) or msg.get("id") is None or not ("result" in msg or "error" in msg):
+        return None
+    return (json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": {"isError": True, "content": [
+        {"type": "text", "text": WITHHELD.format(why=why)}]}}, ensure_ascii=False) + "\n").encode()
+
+
+def relay(cmd, env, mask, stdin=None, stdout=None, exit=os._exit):
+    """A browser the session does not bring up (always on, remote): chrome-devtools-mcp under this process, only for the
+    mask of its answers — the session's lines go to it as they are, its lines come back through `masked`. SIGINT and
+    SIGTERM (Claude Code leaving) go on to it; when it ends this process ends with its exit code, as the exec'd one did."""
+    stdin, stdout = stdin or sys.stdin.buffer, stdout or sys.stdout.buffer
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
+
+    def answers():
+        for line in proc.stdout:
+            shown = masked(mask, line)
+            if shown:
+                try:
+                    stdout.write(shown)
+                    stdout.flush()
+                except OSError:   # the session is gone: so is its server
+                    retire(proc)
+                    break
+        exit(proc.wait())   # the session waits on its stdin no longer: the server it talks to is gone
+
+    reader = threading.Thread(target=answers, daemon=True)
+    reader.start()
+
+    def forward(sig, _frame):
+        try:
+            proc.send_signal(sig)
+        except OSError:
+            pass
+    if threading.current_thread() is threading.main_thread():
+        signal.signal(signal.SIGTERM, forward)
+        signal.signal(signal.SIGINT, forward)
+    try:
+        for line in stdin:
+            proc.stdin.write(line)
+            proc.stdin.flush()
+    except OSError:   # it went away: its exit code below
+        pass
+    try:
+        proc.stdin.close()
+    except OSError:
+        pass
+    code = proc.wait()
+    reader.join(STOP_WAIT)
+    return code
+
+
+def proxy(cmd, env, ensure, stdin=None, stdout=None, tidy=lambda: None, touch=lambda: None, changed=lambda: False,
+          mask=lambda line: line):
     """The MCP intermediary: chrome-devtools-mcp connects to the browser itself on a tool call, so before every tools/call
     start the browser if it is not there (ensure: None if it answers, otherwise the reason, which the session gets). Session start does not start the browser. Before the session's first call, its own
     tab (new_page also makes it current): otherwise chrome-devtools-mcp takes the first one and the session steers a foreign one, for example
@@ -683,7 +753,8 @@ def proxy(cmd, env, ensure, stdin=None, stdout=None, tidy=lambda: None, touch=la
     owner, or brought up by a neighbouring session) has none of the old tabs, so the session's own one is opened anew.
     A chrome-devtools-mcp whose connection to the browser hung (no reply to its own tab, the HUNG error, or the STUCK error
     at once) is replaced by a new one before the next call: up to RESPAWNS in a row, then the session gets an error that
-    says to reload. The STUCK ones count apart, until a session call goes well or RESPAWN_PAUSE passes."""
+    says to reload. The STUCK ones count apart, until a session call goes well or RESPAWN_PAUSE passes. Every line the
+    session gets from chrome-devtools-mcp goes through mask (`masked`: the values of the hub's secrets)."""
     stdin, stdout = stdin or sys.stdin.buffer, stdout or sys.stdout.buffer
     kid = {"proc": None}   # the current chrome-devtools-mcp: a replaced one is no longer heard
     page, opened, closed = {}, threading.Event(), threading.Event()   # the number of its own tab; replies to new_page, close_page
@@ -847,7 +918,9 @@ def proxy(cmd, env, ensure, stdin=None, stdout=None, tidy=lambda: None, touch=la
             except (ValueError, AttributeError, TypeError, OSError):
                 pass
             touch()
-            say(line)
+            line = masked(mask, line)   # the values of the hub's secrets: never in what the session reads
+            if line:
+                say(line)
         if proc is not kid["proc"]:
             return
         closed.set()
@@ -1039,6 +1112,8 @@ def mcp(name):
     npm_dir = os.path.join(state_dir, "browsers", ".npx")   # empty: see mcp_command; profiles are browsers/<name>
     os.makedirs(npm_dir, exist_ok=True)
     cmd = browsers.mcp_command(cfg, b, npm_dir, private_dir=os.path.join(state_dir, "browsers", ".mcp", name))
+    from modules.secrets.mask import Client
+    mask = Client(state_dir).line   # after `hub secret fill` the value is in the page: never in an answer
     if b["kind"] == "local" and b.get("start") in ("demand", "login"):
         def ensure():
             if ensure_browser(cfg, state_dir, name, b):
@@ -1046,15 +1121,13 @@ def mcp(name):
             return unreachable(name, b, alive(browsers.profile_dir(state_dir, name, b)),
                                os.path.join(state_dir, "browsers", f"{name}.log"))
         sys.exit(proxy(cmd, browsers.env(cfg), ensure, tidy=lambda: close_launch_tabs(b["url"]),
-                       touch=lambda: browsers.touch_active(state_dir, name), changed=chrome_watch(b["url"])))
+                       touch=lambda: browsers.touch_active(state_dir, name), changed=chrome_watch(b["url"]),
+                       mask=mask))
     if not wait_for_browser(cfg, state_dir, name, b):
         sys.exit(i18n.t("cli.browser.mcp_no_answer", name=name, url=b["url"], seconds=MCP_WAIT))
-    # through the platform: exec on Windows starts a new process and this one exits, so Claude Code would see the MCP
-    # server die. npx there is npx.cmd, found only by shutil.which (PATHEXT)
+    # not exec: its answers go through the mask. npx on Windows is npx.cmd, found only by shutil.which (PATHEXT)
     env = browsers.env(cfg)
-    os.environ.clear()
-    os.environ.update(env)
-    platforms.current.exec_instead([shutil.which(cmd[0], path=env.get("PATH")) or cmd[0], *cmd[1:]])
+    sys.exit(relay([shutil.which(cmd[0], path=env.get("PATH")) or cmd[0], *cmd[1:]], env, mask))
 
 
 def status(as_json):

@@ -389,6 +389,15 @@ class Web:
         code, out = self.secrets.fill(who, item, field)
         return code, json.dumps(out, ensure_ascii=False)
 
+    def secret_mask(self, body):
+        """`hub-browser mcp` of a session: the texts of a browser tool's answer with the vault's values masked
+        (modules/secrets/mask.py). The values stay in this process."""
+        from modules.secrets import mask
+        if getattr(self, "secrets_mask", None) is None:
+            self.secrets_mask = mask.Vaulted(self.state_dir)
+        code, out = self.secrets_mask.answer(body)
+        return code, json.dumps(out, ensure_ascii=False)
+
     def own_file(self, path):
         """An owner attachment: a file uploaded from the page (attachments/)."""
         return attach.inside(self.state_dir, path)
@@ -3780,6 +3789,8 @@ class Web:
                     return web.setup_bundle(self)
                 if self.path == "/api/secrets/fill":   # `hub secret fill` (modules/secrets): the value goes into the agents' Chrome
                     return self.send(*web.secret_fill(body))
+                if self.path == "/api/secrets/mask":   # `hub-browser mcp`: a browser tool's answer, the values masked
+                    return self.send(*web.secret_mask(body))
                 if self.path.startswith("/api/secrets/"):   # Settings -> Secrets: the owner's vault (modules/web/secretsweb.py)
                     from modules.web import secretsweb
                     return self.send(*secretsweb.act(web, self, body))

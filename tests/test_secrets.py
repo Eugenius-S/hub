@@ -590,6 +590,155 @@ class Mask(unittest.TestCase):
         self.assertEqual(self.run_mask([("secret", "secret")], [b"a secret b", b" secret"]),
                          b"a [secret:secret] b [secret:secret]")
 
+    def test_url_encoded_form_is_masked_too(self):
+        # `curl -d` echoing its request, a debug line with the form's body: the value goes url-encoded
+        out = self.run_mask([("x", "a&b c/é9")], [b"body: user=k&password=a%26b+c%2F%C3%A99 done"])
+        self.assertEqual(out, b"body: user=k&password=[secret:x] done")
+
+
+# A value in the agents' browser after `hub secret fill`: a script reads the field back (evaluate_script), the sign-in
+# request carries it in its body (get_network_request) — in the forms a page has them
+FILLED = 'Fk3$q&Lm"x9+Wz/é'
+SHOWN = {
+    "as is": FILLED,
+    "a script's JSON result": 'Script ran on page and returned:\n```json\n"Fk3$q&Lm\\"x9+Wz/é"\n```',
+    "JSON with \\u escapes": json.dumps({"password": FILLED}),
+    "a form body, UTF-8": "user=kim%40example.com&password=Fk3%24q%26Lm%22x9%2BWz%2F%C3%A9",
+    "a form body, a page without a charset": "user=kim%40example.com&password=Fk3%24q%26Lm%22x9%2BWz%2F%E9",
+    "encodeURIComponent": "?p=Fk3%24q%26Lm%22x9%2BWz%2F%C3%A9",
+    "lower-case hex": "password=Fk3%24q%26Lm%22x9%2bWz%2f%c3%a9",
+    "HTML": "<input value=\"Fk3$q&amp;Lm&quot;x9+Wz/é\">",
+}
+
+
+class MaskText(unittest.TestCase):
+    def test_every_form_a_page_shows_is_masked(self):
+        from modules.secrets import mask
+        text = mask.Text([("demo", FILLED)])
+        for what, shown in SHOWN.items():
+            out = text(shown)
+            self.assertIn("[secret:demo]", out, what)
+            for form in mask.text_forms(FILLED):
+                self.assertNotIn(form, out, what)
+
+    def test_a_space_goes_as_plus_or_percent_20(self):
+        from modules.secrets import mask
+        text = mask.Text([("s", "two words")])
+        self.assertEqual(text("a=two+words&b=two%20words"), "a=[secret:s]&b=[secret:s]")
+
+    def test_text_without_a_value_is_the_same_text(self):
+        from modules.secrets import mask
+        self.assertEqual(mask.Text([("demo", FILLED)])("nothing here"), "nothing here")
+        self.assertEqual(mask.Text([])("nothing here"), "nothing here")
+
+
+def answer_line(text, id=7, image=None):
+    content = [{"type": "text", "text": text}] + ([{"type": "image", "mimeType": "image/png", "data": image}]
+                                                  if image else [])
+    return (json.dumps({"jsonrpc": "2.0", "id": id, "result": {"content": content}}) + "\n").encode()
+
+
+@needs_lib
+class PageMask(Folders):
+    """POST /api/secrets/mask in the page process: the vault's passwords, opened once per change of its file."""
+
+    def test_the_texts_come_back_masked_and_a_changed_value_is_followed(self):
+        from modules.secrets import mask
+        self.put(password=FILLED)
+        m = mask.Vaulted(self.state)
+        code, out = m.answer({"texts": list(SHOWN.values()) + ["plain"]})
+        self.assertEqual(code, 200)
+        self.assertNotIn("Fk3", json.dumps(out))
+        self.assertEqual(out["texts"][-1], "plain")
+        self.put(password="n3w-pass-probe")   # the owner changed it: the mask follows the file
+        code, out = m.answer({"texts": [f"a {FILLED} b n3w-pass-probe"]})
+        self.assertEqual(out["texts"], [f"a {FILLED} b [secret:npm]"])
+
+    def test_the_vault_is_opened_once_per_change_not_per_answer(self):
+        from modules.secrets import mask
+        self.put()
+        m = mask.Vaulted(self.state)
+        with mock.patch.object(vault, "passwords", wraps=vault.passwords) as opened:
+            for _ in range(5):
+                m.answer({"texts": [VALUE]})
+        self.assertEqual(opened.call_count, 1)
+
+    def test_a_login_is_no_secret_and_is_not_masked(self):
+        from modules.secrets import mask
+        self.put()
+        code, out = mask.Vaulted(self.state).answer({"texts": [f"{LOGIN} {VALUE}"]})
+        self.assertEqual(out["texts"], [f"{LOGIN} [secret:npm]"])
+
+    def test_a_key_store_that_refuses_is_a_502_without_a_value(self):
+        from modules.secrets import mask
+        self.put()
+        with mock.patch.object(platforms.current, "secret_key", side_effect=OSError("locked")):
+            code, out = mask.Vaulted(self.state).answer({"texts": [VALUE]})
+        self.assertEqual(code, 502)
+        self.assertNotIn(VALUE, json.dumps(out))
+
+    def test_a_body_that_is_not_a_list_of_texts_is_a_400(self):
+        from modules.secrets import mask
+        for body in ({}, {"texts": "x"}, {"texts": [1]}, []):
+            self.assertEqual(mask.Vaulted(self.state).answer(body)[0], 400, body)
+
+
+@needs_lib
+class BrowserMaskClient(Folders):
+    """In `hub-browser mcp`: a line of chrome-devtools-mcp before the session reads it."""
+
+    def client(self, answer=None):
+        from modules.secrets import mask
+        sent = []
+
+        def send(body, path, timeout):
+            sent.append((path, body))
+            if answer:
+                return answer
+            return mask.Vaulted(self.state).answer(body)
+        return mask.Client(self.state, send=send), sent
+
+    def test_without_a_value_in_the_vault_the_page_is_not_asked(self):
+        c, sent = self.client()
+        line = answer_line(VALUE)
+        self.assertIs(c.line(line), line)
+        self.assertEqual(sent, [])
+
+    def test_a_value_anywhere_in_the_message_is_masked_the_screenshot_is_not_sent(self):
+        self.put(password=FILLED)
+        c, sent = self.client()
+        image = "iVBORw0KGgo" + "A" * 100
+        nested = {"jsonrpc": "2.0", "id": 3, "result": {"content": [{"type": "text", "text": SHOWN["a form body, UTF-8"]},
+                                                                   {"type": "image", "mimeType": "image/png", "data": image}],
+                                                       "structuredContent": {FILLED: [SHOWN["as is"]]}}}
+        out = c.line((json.dumps(nested) + "\n").encode())
+        self.assertTrue(out.endswith(b"\n"))
+        got = json.loads(out)
+        self.assertNotIn("Fk3", json.dumps(got, ensure_ascii=False))
+        self.assertEqual(got["result"]["content"][1]["data"], image)
+        self.assertEqual(got["result"]["structuredContent"], {"[secret:npm]": ["[secret:npm]"]})
+        self.assertEqual(sent[0][0], "/api/secrets/mask")
+        self.assertNotIn(image, json.dumps(sent))
+
+    def test_an_answer_without_a_value_comes_as_the_same_bytes(self):
+        self.put()
+        c, _ = self.client()
+        line = answer_line("## Pages\n1: about:blank [selected]")
+        self.assertIs(c.line(line), line)
+
+    def test_a_page_that_does_not_mask_is_unmasked_not_a_pass(self):
+        from modules.secrets import mask
+        self.put()
+        for answer in ((503, {"error": "down"}), (200, {"texts": []}), (200, {"texts": [1]}), (200, {})):
+            c, _ = self.client(answer)
+            with self.assertRaises(mask.Unmasked, msg=answer):
+                c.line(answer_line(f"x {VALUE}"))
+
+    def test_a_line_that_is_not_json_is_one_text(self):
+        self.put()
+        c, _ = self.client()
+        self.assertEqual(c.line(f"debug {VALUE}\n".encode()), b"debug [secret:npm]\n")
+
 
 @needs_lib
 class Cli(Folders):
