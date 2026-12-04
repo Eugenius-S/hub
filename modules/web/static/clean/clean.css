@@ -843,20 +843,20 @@ html.th-clean .linkbtn { color: var(--c-t2); }
 }
 /* "Show all" / "Show less" under a folded message: the same button as the header's "More" (DS Dropdown Text Small) — 24 high,
    radius 8, 12/16 in the text color, a 12 chevron that turns when open; the text lines up with the message */
-html.th-clean .clamp-more { display: inline-flex; align-items: center; gap: 4px; height: calc(24px * var(--c-rel)); margin: 4px 0 0 -8px; padding: 4px 6px 4px 8px; border-radius: 8px;
+html.th-clean :is(.clamp-more, .svc-fold) { display: inline-flex; align-items: center; gap: 4px; height: calc(24px * var(--c-rel)); margin: 4px 0 0 -8px; padding: 4px 6px 4px 8px; border-radius: 8px;
   font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t1); }
-html.th-clean .clamp-more::after { content: ""; flex: none; width: 12px; height: 12px; background: currentColor;
+html.th-clean :is(.clamp-more, .svc-fold)::after { content: ""; flex: none; width: 12px; height: 12px; background: currentColor;
   -webkit-mask: url("chevron-down.svg") center / 12px no-repeat; mask: url("chevron-down.svg") center / 12px no-repeat; }
-html.th-clean .clamp-more[aria-expanded="true"]::after { transform: rotate(180deg); }
+html.th-clean :is(.clamp-more, .svc-fold)[aria-expanded="true"]::after { transform: rotate(180deg); }
 @media (hover: hover) and (pointer: fine) {
-  html.th-clean .clamp-more:hover { background: var(--c-fill); color: var(--c-t1); }
+  html.th-clean :is(.clamp-more, .svc-fold):hover { background: var(--c-fill); color: var(--c-t1); }
 }
-/* "For the model only" (dom.js svcButton) is the same button, quieter: the third text color, and no ▸/▾ in front of it — the chevron says it */
-html.th-clean .hubth-svc .clamp-more { color: var(--c-t3); }
-html.th-clean .clamp-more .fold-mark { display: none; }
-@media (hover: hover) and (pointer: fine) {
-  html.th-clean .hubth-svc .clamp-more:hover { color: var(--c-t1); }
-}
+/* "For the model only" (dom.js svcButton) is the same button, quieter: the second text color, and no ▸/▾ in front of it — the chevron
+   says it. The catalog string stays lowercase (Classic shows it as it is); Clean gives the label its capital here */
+html.th-clean .svc-fold { color: var(--c-t2); }
+html.th-clean .svc-fold .fold-mark { display: none; }
+html.th-clean .svc-fold .svc-label { display: inline-block; }
+html.th-clean .svc-fold .svc-label::first-letter { text-transform: uppercase; }
 html.th-clean :is(.stat-dir, .tool .call .arg a) { text-decoration: none; }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean :is(.stat-dir, .tool .call .arg a):hover, html.th-clean .tool:hover .call b, html.th-clean .steps-head:hover > span:last-child { text-decoration: none; }
@@ -1903,7 +1903,7 @@ html.th-clean .pal-reset:disabled { display: none; }
   html.th-clean aside { padding: 4px 8px 8px; }
   html.th-clean { --clean-row-h: 44px; }
   /* a finger-sized touch under a folded message; the button stays where it was (10 of the 44 go above it, 10 below) */
-  html.th-clean .clamp-more { box-sizing: border-box; height: auto; min-height: 44px; margin-top: -6px; margin-bottom: -10px; }
+  html.th-clean :is(.clamp-more, .svc-fold) { box-sizing: border-box; height: auto; min-height: 44px; margin-top: -6px; margin-bottom: -10px; }
   html.th-clean { --clean-menu-x: 20px; --clean-menu-w: 40px; }
   html.th-clean .navmenu { inset-inline-start: var(--clean-menu-x); width: var(--clean-menu-w); height: var(--clean-menu-w); }
   html.th-clean .nav-pop { inset-inline-start: 20px; inset-inline-end: 20px; }   /* left edge as on ☰; item icon 4 + 8 = 12 from the edge — under the ☰ 40 icon */

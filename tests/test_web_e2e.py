@@ -24536,7 +24536,8 @@ class PageInChrome(test_web.WebTest):
 
     def test_the_fold_for_the_model_is_the_show_all_button_with_a_chevron_in_clean(self):
         # "Show all" and "For the model only" were two looks of one act (a text button with a chevron, a small gray ▸ link):
-        # in Clean both are the clamp-more button, the second one quieter; Classic keeps the ▸/▾ mark in front of the label
+        # in Clean both are drawn as one button (a chevron on the right, the label with a capital by CSS, in the second text color);
+        # Classic keeps the plain link with the ▸/▾ mark in front of the lowercase label, as it was
         self.ev("session.requested", "hub", session_id="s-hub", cwd="/w", kind="hub")
         self.ev("session.started", "hub", session_id="s-hub")
         self.ev("session.requested", "w", session_id="s-w", cwd="/w", executor=True, raised_by="hub")
@@ -24548,9 +24549,11 @@ class PageInChrome(test_web.WebTest):
         self.ev("turn.started", "w", marker=f"m{d['seq']}")
         self.settle()
         probe = ("(() => { const b = document.querySelector('.hubth-svc > button'), cs = getComputedStyle(b), a = getComputedStyle(b, '::after'), "
-                 "m = b.querySelector('.fold-mark'); return [b.classList.contains('clamp-more'), b.innerText.trim(), "
-                 "b.getAttribute('aria-expanded'), cs.color, a.content, a.transform, m ? getComputedStyle(m).display : null, "
-                 "Math.round(b.getBoundingClientRect().height), document.activeElement === b]; })()")
+                 "m = b.querySelector('.fold-mark'), l = b.querySelector('.svc-label'), p = document.createElement('i'); "
+                 "p.style.color = 'var(--c-t2)'; document.body.append(p); const t2 = getComputedStyle(p).color; p.remove(); "
+                 "return [b.classList.contains('svc-fold'), b.innerText.trim(), "
+                 "b.getAttribute('aria-expanded'), cs.color === t2, a.content, a.transform, m ? getComputedStyle(m).display : null, "
+                 "Math.round(b.getBoundingClientRect().height), getComputedStyle(l, '::first-letter').textTransform]; })()")
         for look in ("clean", "classic"):
             with self.subTest(look=look):
                 url = f"http://127.0.0.1:{self.port}/#/s/w"
@@ -24564,10 +24567,12 @@ class PageInChrome(test_web.WebTest):
                 self.assertTrue(shut[0] and open_[0])
                 self.assertEqual((shut[2], open_[2]), ("false", "true"))
                 if look == "classic":
-                    self.assertEqual(shut[1], "▸ For the model only")
-                    self.assertEqual(shut[6], "inline")
+                    self.assertEqual(shut[1], "▸ for the model only")    # the catalog string as it is
+                    self.assertEqual((shut[6], shut[8]), ("inline", "none"))
                     continue
-                self.assertEqual(shut[1], "For the model only")          # a capital, the label of a button
+                self.assertEqual(shut[1], "For the model only")          # the catalog string is lowercase; the capital is CSS
+                self.assertEqual(shut[8], "uppercase")
+                self.assertTrue(shut[3] and open_[3])                    # the second text color: the third is for time and the disabled
                 self.assertEqual(shut[6], "none")                        # the chevron is the sign, no ▸ before the label
                 self.assertEqual(shut[4], '""')                          # the chevron box (::after) is there
                 self.assertEqual(shut[5], "none")
