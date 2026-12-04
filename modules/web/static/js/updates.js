@@ -61,10 +61,11 @@ function channelText(code) {
 }
 
 // "2026-11-14" → "14 November" in the page language (the year — only when it is not this one)
-export function dayText(iso, year = new Date().getFullYear()) {
+// (month "short" for a row's value: "14 Nov", as the other dates of the page's rows)
+export function dayText(iso, year = new Date().getFullYear(), month = "long") {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
   if (!m) return iso || "";
-  return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString(locale, { day: "numeric", month: "long", ...(+m[1] !== year ? { year: "numeric" } : {}) });
+  return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString(locale, { day: "numeric", month, ...(+m[1] !== year ? { year: "numeric" } : {}) });
 }
 // a note's text: `code` becomes <code>, no backticks on screen
 function noteText(text) {
@@ -858,7 +859,7 @@ export function aboutSection() {
   const changes = code.changes || [];
   const tech = [dl, ...(old.length ? [] : [compat])];
   wrap.append(group(t("web.updates.group_help"), [
-    foldRow(t("web.updates.whats_new"), changesPlain(changes), "about:new", changes[0]?.date ? dayText(changes[0].date) : ""),
+    foldRow(t("web.updates.whats_new"), changesPlain(changes), "about:new", changes[0]?.date ? dayText(changes[0].date, undefined, "short") : ""),
     linkRow(t("web.updates.history"), "#/updates"),
     foldRow(t("web.updates.tech"), tech, "about:tech", code.head ? t("web.updates.commit", { head: String(code.head).slice(0, 9) }) : ""),
   ]));
