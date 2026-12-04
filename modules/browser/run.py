@@ -675,7 +675,7 @@ WITHHELD = ("Browser: the answer was not shown: the hub could not check it for t
 
 # Answers that describe the server itself, never a page: shown without the mask (a session starting while the page
 # restarts must still connect its browser tool); requests of chrome-devtools-mcp to the session that carry no page
-UNMASKED_REPLIES = ("initialize", "tools/list", "prompts/list", "resources/list", "resources/templates/list", "ping")
+UNMASKED_REPLIES = ("initialize", "tools/list", "ping")
 UNMASKED_ASKS = ("roots/list", "ping")
 
 
@@ -961,7 +961,7 @@ def proxy(cmd, env, ensure, stdin=None, stdout=None, tidy=lambda: None, touch=la
         if proc is not kid["proc"]:
             return
         closed.set()
-        os._exit(proc.wait())
+        os._exit(exit_code(proc.wait()))
 
     gone = {}   # a replaced chrome-devtools-mcp -> {"id": its own-tab attempt left unanswered, "done": it is settled}
 

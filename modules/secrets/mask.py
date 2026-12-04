@@ -26,7 +26,7 @@ MARK = "[secret:{}]"
 # the characters application/x-www-form-urlencoded (a form's body), RFC 3986 quoting and encodeURIComponent leave as they are
 URL_KEEP = ("-._*", "-._~", "-._~!*'()")
 TEXT_MIN = vault.VALUE_MIN   # no form is shorter than a value: a shorter string is not sent to the page
-TIMEOUT = 10   # s: well under the proxy's OWN_TAB_WAIT — a slow mask must not make a working MCP server look hung
+TIMEOUT = 20   # s: under the proxy's OWN_TAB_WAIT — a slow mask must not make a working MCP server look hung
 PATH = "/api/secrets/mask"
 
 
@@ -158,7 +158,14 @@ class Vaulted:
         self.values = set()
 
     def current(self):
-        with self.lock:
+        sig = _signature(vault.path(self.state_dir))
+        if sig == self.sig and self.text is not None:
+            return self.text
+        # another answer is opening the vault (a Keychain prompt may hold it): the mask as it was — a value added in
+        # the meantime is hardly in the page yet, `hub secret fill` waits for the same key store
+        if not self.lock.acquire(blocking=self.text is None):
+            return self.text
+        try:
             sig = _signature(vault.path(self.state_dir))
             if sig != self.sig or self.text is None:
                 for name, password, login in vault.passwords(self.state_dir) if sig else ():
@@ -168,6 +175,8 @@ class Vaulted:
                 self.text = Text(sorted(self.values))
                 self.sig = sig
             return self.text
+        finally:
+            self.lock.release()
 
     def answer(self, body):
         """POST /api/secrets/mask {"texts": [str]} -> (code, {"texts": [str]}): the same texts with the values masked.
@@ -247,6 +256,19 @@ class Client:
     def __init__(self, state_dir, send=None):
         self.state_dir = state_dir
         self._send = send
+        self.sig, self.any = False, True
+
+    def holds(self):
+        """Whether the vault keeps a value, current or previous (names only, no value is read). A page that does not
+        answer then hides nothing it could know of: the line goes as it is."""
+        sig = _signature(vault.path(self.state_dir))
+        if sig != self.sig:
+            try:
+                self.any = any(m["value"] or m["prev"] for m in vault.items(self.state_dir).values()) if sig else False
+            except vault.Error:   # a file that does not read: it may hold one
+                self.any = True
+            self.sig = sig
+        return self.any
 
     def send(self, body):
         if self._send is None:
@@ -273,6 +295,8 @@ class Client:
         got = out.get("texts") if isinstance(out, dict) else None
         if code != 200 or not isinstance(got, list) or len(got) != len(found) or \
                 not all(isinstance(t, str) for t in got):
+            if not self.holds():   # a vault with no value left: nothing to hide from the page being down
+                return raw
             if code == 404:   # an update came, the page process still runs the code before it
                 raise Unmasked("the hub's page runs an earlier version: hub restart web")
             why = (out.get("key") or out.get("error")) if isinstance(out, dict) else None

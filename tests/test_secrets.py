@@ -681,6 +681,17 @@ class PageMask(Folders):
                 m.answer({"texts": [VALUE]})
         self.assertEqual(opened.call_count, 1)
 
+    def test_while_one_answer_opens_the_vault_the_others_use_the_mask_as_it_was(self):
+        # a Keychain prompt after a change holds the opening: the other answers must not wait out their timeout
+        from modules.secrets import mask
+        self.put()
+        m = mask.Vaulted(self.state)
+        m.current()
+        self.put(password="n3xt-value-probe")
+        with m.lock:   # the opening in progress
+            self.assertEqual(m.answer({"texts": [VALUE]}), (200, {"texts": ["[secret:npm]"]}))
+        self.assertEqual(m.answer({"texts": ["n3xt-value-probe"]})[1]["texts"], ["[secret:npm]"])
+
     def test_a_login_is_no_secret_and_is_not_masked(self):
         from modules.secrets import mask
         self.put()
@@ -755,6 +766,13 @@ class BrowserMaskClient(Folders):
             c, _ = self.client(answer)
             with self.assertRaises(mask.Unmasked, msg=answer):
                 c.line(answer_line(f"x {VALUE}"))
+
+    def test_a_page_that_is_down_holds_back_nothing_when_the_vault_keeps_no_value(self):
+        self.put()
+        vault.remove(self.state, "npm")   # the file stays, with no value in it
+        c, _ = self.client((503, {"error": "down"}))
+        line = answer_line("## Pages\n1: about:blank [selected]")
+        self.assertIs(c.line(line), line)
 
     def test_a_line_that_is_not_json_is_one_text(self):
         self.put()

@@ -280,8 +280,8 @@ def passwords(state_dir):
     may still hold one filled before a change), the key read once: for the page process's mask of what the agents'
     browser shows (modules/secrets/mask.py). A box that does not open (a lost key) is left out: its value cannot be
     filled either. Error: the key store refused."""
-    sealed = [(n, box) for n, it in load(state_dir)["items"].items() if (_meta(n, it) or {}).get("value")
-              for box in [it["box"]] + [h["box"] for h in _history(it)]]
+    sealed = [(n, box) for n, it in load(state_dir)["items"].items() if _meta(n, it)
+              for box in ([it["box"]] if _meta(n, it)["value"] else []) + [h["box"] for h in _history(it)]]
     if not sealed:
         return []
     k = key(state_dir)
