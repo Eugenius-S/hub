@@ -2391,6 +2391,14 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   reader is busy, there are no `facts`. In the snapshot,
   `direction_tasks[<direction>]` has the same `working`, `unsorted`, `unlinked`. The core does not set Done: the facts only
   show where the board diverges from the work.
+- The list by roles (API 1.44): `roles_view` in the snapshot is `true` when hub.json `sidebar.roles` is on (Settings → Hub,
+  off by default; an older core leaves the key out). Only the words and the layout of the page's session list change — the
+  three shelves Team, Directions, Sessions, an executor shown as a task under whoever raised it, no "asleep" — the sessions,
+  roles and events in the snapshot are the same, so a client that does not draw the list needs nothing from it. A plugin
+  that orders or draws list rows reads `roles_view` (the page also puts the class `hub-roles` on `<html>`).
+  `POST /api/session/role` `{session, about}` makes a session an agent with a role in one line (the "Set role" item of a row's
+  menu): the same `session.role_set` fact as Telegram's "Set role" button; no `about` — 400, already an agent — 409, the
+  core's own refusal (the hub has no role, who may assign one) comes back in words; an older core answers 404.
 - `owner.lang` in the snapshot is the owner's language as a code (`ru`, `en`; since 1.25 also `uk`, `ja`, `zh-CN`, `ko`, `hi`,
   `ar`, by the script of the owner's messages), if the hub has already determined it; Latin script gives `en`, as before.
 - Captions in the snapshot (a session's `label`, etc.) are in the hub's language; for clients and plugins, use the `state` and
