@@ -26,7 +26,7 @@ export const voiceMode = () => {
 };
 // hint in the empty field: voice is on and there is a keyboard (a phone has no hold-space recording) — so the space
 // shortcut is advertised
-export const spaceHint = () => (R.canRecord() && !matchMedia("(pointer: coarse)").matches ? " · " + t("web.voice.space_hint") : "");
+export const spaceHint = () => (R.canRecord() && !matchMedia("(pointer: coarse)").matches ? ` (${t("web.voice.space_hint")})` : "");
 
 // Dictation into a message field: one microphone per field (it survives the action icon being rebuilt in the middle of a
 // recording). A failure goes to the field's error line, an untranscribed recording is kept there with "Retry"/"Download"

@@ -111,7 +111,7 @@ export function chipNodes(name, redraw) {
     if (p.preview) { const img = el("img"); img.src = p.preview; img.alt = ""; c.append(img); }
     else if (p.text) c.append(el("span", "ptile", p.text));   // a long paste: the start of its text in a small square
     else c.append(icon("attach"));
-    c.append(el("span", "nm", `${chipTitle(p)} · ${p.meta ? kb(p.size) : t("web.composer.uploading")}`));
+    c.append(el("span", "nm", `${chipTitle(p)}, ${p.meta ? kb(p.size) : t("web.composer.uploading")}`));
     const x = el("button", "x");
     x.type = "button";
     x.append(icon("close"));

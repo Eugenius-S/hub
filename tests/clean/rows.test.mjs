@@ -93,12 +93,12 @@ test("the second line: a working or waiting session shows the core caption, the 
   assert.equal(detailOf(s, NOW, AGO, "waiting: review of the branch").prev, "waiting: review of the branch");
   assert.equal(detailOf(s, NOW, AGO, "").prev, "Fixed the flash", "no caption given — as before");
   assert.equal(detailOf({ ...s, out_head: null, gist: null }, NOW, AGO, "Fixing **the feed**").prev, "Fixing the feed", "an executor without a result: the caption too");
-  assert.equal(detailOf({ ...s, kind: "hub" }, NOW, AGO, "main session · working").prev, "main session · working");
+  assert.equal(detailOf({ ...s, kind: "hub" }, NOW, AGO, "main session: working").prev, "main session: working");
   // liveLine: what the session says it does, else the core caption; "" for a session that does not work or wait itself
   const w = { name: "b", state: "busy", since: 100, status: "working", gist: { text: "Checking invoices", ts: 101 } };
-  assert.equal(liveLine(w, "working · Billing"), "Checking invoices", "the gist of this turn");
-  assert.equal(liveLine({ ...w, gist: { text: "old", ts: 99 } }, "working · Billing"), "working · Billing", "a gist of the previous turn: the caption");
-  assert.equal(liveLine({ ...w, gist: null }, "working · Billing"), "working · Billing");
+  assert.equal(liveLine(w, "working, Billing"), "Checking invoices", "the gist of this turn");
+  assert.equal(liveLine({ ...w, gist: { text: "old", ts: 99 } }, "working, Billing"), "working, Billing", "a gist of the previous turn: the caption");
+  assert.equal(liveLine({ ...w, gist: null }, "working, Billing"), "working, Billing");
   assert.equal(liveLine({ ...w, state: "starting" }, "x"), "Checking invoices");
   assert.equal(liveLine({ ...w, status: "waiting" }, "waiting: a card"), "waiting: a card", "waits for the owner: the caption, not the gist");
   assert.equal(liveLine({ ...w, state: "idle", status: "idle", attention: { ask: "Deploy?" } }, "Deploy?"), "Deploy?",
@@ -106,7 +106,7 @@ test("the second line: a working or waiting session shows the core caption, the 
   assert.equal(liveLine({ ...w, state: "dialog" }, "waiting"), "waiting");
   assert.equal(liveLine({ name: "i", state: "idle", waiting: { text: "a reply" }, gist: { text: "g", ts: 5 }, since: 1 }, "waiting: a reply"), "waiting: a reply");
   assert.equal(liveLine({ name: "i", state: "idle", background: [{ id: "b1" }], since: 1 }, "running: build"), "running: build", "background work");
-  assert.equal(liveLine({ name: "p", state: "idle", status: "idle", since: 1 }, "idle · executors: 1"), "", "a free parent that spins for its executors");
+  assert.equal(liveLine({ name: "p", state: "idle", status: "idle", since: 1 }, "idle, executors: 1"), "", "a free parent that spins for its executors");
   assert.equal(liveLine({ name: "a", state: "asleep", waiting: { text: "a reply" } }, "x"), "", "asleep — the result, as the owner asked");
   assert.equal(liveLine(null, "x"), "");
   assert.equal(liveLine(w, ""), "Checking invoices");

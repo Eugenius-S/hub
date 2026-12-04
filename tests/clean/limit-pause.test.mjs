@@ -53,9 +53,9 @@ test("the pill in the head reads Paused only over the session's own state, not o
 });
 
 test("the row tooltip keeps the core's caption under the pause line; only the plain state word goes", () => {
-  const tip = "Paused · Hit the usage limit";
+  const tip = "Paused: Hit the usage limit";
   assert.deepEqual(pauseTitle(tip, "idle", "idle"), [tip]);
-  assert.deepEqual(pauseTitle(tip, "2 helpers · build 3 min", "idle"), [tip, "2 helpers · build 3 min"]);   // background work
+  assert.deepEqual(pauseTitle(tip, "2 helpers, build 3 min", "idle"), [tip, "2 helpers, build 3 min"]);   // background work
   assert.deepEqual(pauseTitle(tip, "parked", undefined), [tip, "parked"]);                                    // a parked one
   assert.deepEqual(pauseTitle(undefined, "idle", undefined), ["idle"]);                                       // not paused: as it was
   assert.deepEqual(pauseTitle(undefined, undefined, undefined), []);
@@ -82,7 +82,7 @@ test("the page says that it is paused, not when it resumes: no time, whether the
 });
 
 test("the detailed list puts Paused before the preview: the session's last answer stays readable", () => {
-  assert.equal(pausedPrev("Paused", "Tests pass on the branch"), "Paused · Tests pass on the branch");
+  assert.equal(pausedPrev("Paused", "Tests pass on the branch"), "Paused: Tests pass on the branch");
   assert.equal(pausedPrev("Paused", ""), "Paused");   // no answer yet — the word alone
   assert.equal(pausedPrev("", "Tests pass on the branch"), "Tests pass on the branch");   // not paused — the preview as it was
   assert.equal(pausedPrev(undefined, undefined), "");

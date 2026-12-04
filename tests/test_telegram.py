@@ -612,7 +612,7 @@ class TelegramTest(unittest.TestCase):
         texts = [(s["text"], s.get("reply_parameters", {}).get("message_id")) for s in self.fake.sent()]
         self.assertIn(("<b>w</b> replies:\nwaiting for the agent", 5), texts)
         # the result after it is the same session message but without a quote: one quote, for the first reply (25.10)
-        self.assertIn(("<b>w</b> · on the task “fix the site map”:\ndone: MR !31", None), texts)
+        self.assertIn(("<b>w</b>, on the task “fix the site map”:\ndone: MR !31", None), texts)
 
     def task_for_owner_message(self, text="shall we finish the rest on sqlalchemy?"):
         """His message (m3, Telegram 5) -> the hub created a task for session w with --for m3 (like a mini-hub's on 25.10)."""
@@ -642,7 +642,7 @@ class TelegramTest(unittest.TestCase):
         self.assertEqual([t.split("\n")[1] for t, _ in sent[1:]], ["report 0", "report 1", "report 2"])
         for text, quoted in sent[1:]:
             self.assertEqual(quoted, None, text)
-            self.assertTrue(text.startswith("<b>w</b> · on the task “shall we finish the rest on sqlalchemy?”:\n"), text)
+            self.assertTrue(text.startswith("<b>w</b>, on the task “shall we finish the rest on sqlalchemy?”:\n"), text)
         reacted = [b for m, b in self.fake.calls if m == "setMessageReaction"]
         self.assertEqual([b["message_id"] for b in reacted], [5])   # 👍 once, on the first reply
         # the owner's reply to any of them goes by the task, as before

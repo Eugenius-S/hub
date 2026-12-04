@@ -316,7 +316,7 @@ function draw() {
   else if (srv.state === "failed") parts.push(t("web.search.failed"), link(t("web.search.retry"), () => searchOlder(false)));
   else if (srv.state === "old") parts.push(t("web.search.old_server"));
   else if (srv.state === "off") parts.push(t("web.search.unavailable"));
-  status.replaceChildren(...parts.flatMap((p, k) => (k ? [document.createTextNode(" · "), p] : [p])));
+  status.replaceChildren(...parts.flatMap((p, k) => (k ? [document.createTextNode(", "), p] : [p])));
   status.hidden = !fs.needle;
 }
 

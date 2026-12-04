@@ -293,7 +293,7 @@ export function linkCards(root) {
       a.href = `#/s/${encodeURIComponent(c.session)}/${m[0]}`;
       a.dataset.card = m[0];
       a.textContent = cardLabel(m[0], c);
-      a.title = `${m[0]} · ${cardState(c)}`;
+      a.title = `${m[0]}, ${cardState(c)}`;
       parts.push(a);
       last = m.index + m[0].length;
     }

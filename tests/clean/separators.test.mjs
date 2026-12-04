@@ -1,0 +1,45 @@
+// The core joins the parts of a line with a comma, not with a middle dot (the owner's rule); Clean reads those commas where it
+// restyles a part of the line: the number on a filter tab, the stopwatch of the "working" row, the size of the conversation
+// under the field, the "Reply" mark, the short placeholder. clean.js and clean.css are read as text.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+
+const DIR = path.join(import.meta.dirname, "..", "..", "modules", "web", "static", "clean");
+const js = fs.readFileSync(path.join(DIR, "clean.js"), "utf8");
+const css = fs.readFileSync(path.join(DIR, "clean.css"), "utf8");
+const body = (from, upto) => js.slice(js.indexOf(from), js.indexOf(upto, js.indexOf(from)));
+
+test("a filter tab is split on the space before the number: \"All 38\" is the word and the badge", () => {
+  const src = body("const splitTabs", "\n  };");
+  const lit = /const m = (\/.*\/)\.exec\(b\.textContent/.exec(src);
+  assert.ok(lit, "the split is a regular expression on the tab's text");
+  const re = new Function(`return ${lit[1]}`)();
+  assert.deepEqual(re.exec("All 38").slice(1), ["All", "38"]);
+  assert.deepEqual(re.exec("Now 3").slice(1), ["Now", "3"]);
+  assert.deepEqual(re.exec("Active chats 12").slice(1), ["Active chats", "12"], "a word of several words stays whole");
+  assert.equal(re.exec("All"), null, "no number — nothing to split");
+});
+
+test("the working row and the line under the field take the comma as the sign of a part, not a dot", () => {
+  const src = body("const separators", "\n  };");
+  assert.match(src, /startsWith\(", "\)/, "the stopwatch part starts with a comma");
+  assert.match(src, /slice\(2\)/);
+  assert.match(src, /endsWith\(", "\)/, "the size of the conversation ends with one");
+  assert.match(src, /slice\(0, -2\)/);
+  assert.match(js, /const sep = \(\) => hub\.el\("span", "clean-sep"\);/, "the mark is drawn by CSS, it has no character");
+  assert.match(css, /html\.th-clean \.clean-sep \{[^}]*width: 1px[^}]*background: currentColor/, "a thin line");
+});
+
+test("the comma before \"Reply\" is the node the theme hides", () => {
+  assert.match(js, /dot\.nodeValue === ", "\) dot\.replaceWith\(hub\.el\("span", "clean-dot", ", "\)\)/);
+  assert.match(css, /\.reply-box > \.meta > \.clean-dot \{ display: none; \}/);
+});
+
+test("the short placeholder drops the core's \"(hold Space to record)\", whatever the language", () => {
+  const src = body("const shortHint", "\n  };");
+  assert.match(src, /web\.voice\.space_hint/, "the phrase comes from the same catalog key as the core's");
+  assert.match(src, /ph\.endsWith\(tail\)/);
+  assert.doesNotMatch(src, /split\(/, "no cutting at a separator character");
+});

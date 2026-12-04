@@ -80,7 +80,7 @@ function fact(f) {
   if (!f) return null;
   if (f.kind === "working") {
     const sub = [f.gist, f.waiting ? t("web.boards.fact_waiting") : f.stuck ? t("web.boards.fact_stuck") : "",
-      f.handed ? t("web.boards.fact_part", { done: f.handed, total: f.total }) : ""].filter(Boolean).join(" · ");
+      f.handed ? t("web.boards.fact_part", { done: f.handed, total: f.total }) : ""].filter(Boolean).join(", ");
     return { kind: "working", head: t("web.boards.fact_working", { who: f.who.join(", ") }), sub };
   }
   if (f.kind === "unsorted") return { kind: "unsorted", head: t("web.boards.fact_unsorted", { when: stamp(f.since) }),
@@ -152,7 +152,7 @@ function card(slug, t, facts) {
   const meta = [t.id, t.ac.length ? `${done}/${t.ac.length}` : "", t.priority || "", ...(t.labels || [])].filter(Boolean);
   const on = picked(slug, t.id);
   b.classList.toggle("picked", on);
-  b.append(el("span", "meta", meta.join(" · ")), el("span", "t", t.title));
+  b.append(el("span", "meta", meta.join(", ")), el("span", "t", t.title));
   const f = fact(facts?.cards?.[t.id]);
   if (f) {
     const box = el("span", "board-fact " + f.kind);
@@ -284,7 +284,7 @@ function selectBar(slug) {
   const cancel = btn("quiet sel-cancel-all", t("web.boards.pick_cancel"), () => leave(slug));
   if (!n) return foot.append(el("span", "hint", t("web.boards.pick_hint")), cancel), foot;
   const top = el("div", "sel-top");
-  top.append(el("b", null, t("web.boards.selected", { count: n })), el("span", "sel-ids", pickedIds(slug).join(" · ")),
+  top.append(el("b", null, t("web.boards.selected", { count: n })), el("span", "sel-ids", pickedIds(slug).join(", ")),
     btn("quiet sel-drop", t("web.boards.reset"), () => { clearPicks(slug); bar[slug] = {}; render(); }), cancel);
   const row = el("div", "sel-row");
   row.append(btn("send-ask sel-main", t("web.boards.ask", { count: n }), () => { selecting.delete(slug); bar[slug] = {}; render(); document.getElementById("msg")?.focus(); }),
@@ -321,7 +321,7 @@ function unlinkedCol(facts) {
     const when = u.state === "working" ? t("web.boards.unlinked_working")
       : u.state === "handed" ? t("web.boards.unlinked_handed", { when: stamp(u.since) })
         : t("web.boards.unlinked_stopped", { when: stamp(u.since) });
-    item.append(el("span", "meta", `${u.name} · ${when}`), el("span", "t", u.about || u.name));
+    item.append(el("span", "meta", `${u.name}, ${when}`), el("span", "t", u.about || u.name));
     col.append(item);
   }
   if (list.length > 12) col.append(el("p", "hint", t("web.boards.unlinked_more", { count: list.length - 12 })));

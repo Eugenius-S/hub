@@ -270,14 +270,14 @@ class Queued(Base):
         self.assertEqual(label(), "executors: 1 working, 1 queued")
         self.st["sessions"]["notes-a"].update(state="retired")              # finished and asleep — the slot is free
         self.ev("task.run_ready", "notes-b", channel="core", owner=False)
-        self.assertEqual(label(), "waiting for executors · 1 working")                            # notes-b is coming up
+        self.assertEqual(label(), "waiting for executors, 1 working")                             # notes-b is coming up
         self.start("notes-b")
         self.st["sessions"]["notes-b"].update(state="retired")
         self.assertEqual(label(), views.STATE_LABELS["idle"])
 
     def test_the_label_reads_plainly_for_every_mix_of_working_and_queued(self):
         label = minihub.waits_label
-        self.assertEqual(label((2, 0)), "waiting for executors · 2 working")
+        self.assertEqual(label((2, 0)), "waiting for executors, 2 working")
         self.assertEqual(label((0, 1)), "executor queued (1)")
         self.assertEqual(label((0, 3)), "executors queued (3)")
         self.assertEqual(label((2, 1)), "executors: 2 working, 1 queued")
@@ -305,7 +305,7 @@ class Queued(Base):
         self.turn("notes", mid, "delegated", runs=["notes-a"])
         self.start("notes-a")
         snap = self.snapshot()
-        self.assertEqual(next(s for s in snap["sessions"] if s["name"] == "notes")["label"], "waiting for executors · 1 working")
+        self.assertEqual(next(s for s in snap["sessions"] if s["name"] == "notes")["label"], "waiting for executors, 1 working")
         self.assertEqual(snap["queue"], [])
 
     def test_a_busy_minihub_keeps_its_label(self):
@@ -379,12 +379,12 @@ class WakeQueued(Base):
         from core import i18n
         i18n.use("en")   # `hub status` in a session's process
         self.addCleanup(i18n.use, "en")
-        self.assertEqual(minihub.queue_line(q), f"notes-ci · queued #1 · rework {sub['id']} · {q['why']}")
-        self.assertEqual(minihub.queue_line({**q, "about": ""}), f"notes-ci · queued #1 · wake-up · {q['why']}")
-        self.assertEqual(minihub.queue_line({**q, "wake": False, "about": ""}), f"notes-ci · queued #1 · {q['why']}")
+        self.assertEqual(minihub.queue_line(q), f"notes-ci, queued #1, rework {sub['id']}, {q['why']}")
+        self.assertEqual(minihub.queue_line({**q, "about": ""}), f"notes-ci, queued #1, wake-up, {q['why']}")
+        self.assertEqual(minihub.queue_line({**q, "wake": False, "about": ""}), f"notes-ci, queued #1, {q['why']}")
         i18n.use("ru")   # the owner's terminal: the line and the wake's name in his language
         self.assertEqual(minihub.queue_line(q), i18n.tr("ru", "core.minihub.queue_line", name="notes-ci", pos=1, why=q["why"],
-                                                        kind=" · " + i18n.tr("ru", "core.minihub.rework", about=sub["id"])))
+                                                        kind=", " + i18n.tr("ru", "core.minihub.rework", about=sub["id"])))
 
     def test_a_wake_is_named_in_one_place(self):
         # the core, `hub` and the page name a wake alike: a "rework dN" label with a task, a plain "wake-up" without

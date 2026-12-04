@@ -1,5 +1,5 @@
 """An answer to a card with one question in the feed names the options not chosen along with the one chosen: "Chose X;
-not chosen: Y · Z". The answer is read as whole labels (a label's own comma included, a shorter label inside a longer one
+not chosen: Y, Z". The answer is read as whole labels (a label's own comma included, a shorter label inside a longer one
 apart); what the page itself sent is known from its picks, so a comment after the pick hides nothing and own words
 that start with a label ("Yes — later") stay "Answer: …"; a card with several questions stays "Answer: …" too. The
 page's own pick counts only for the answer it really sent: a tap the core refused, or one that lost to the tap in
@@ -50,7 +50,7 @@ class FeedCardAnswer(PageInChrome):
         for feed in ("compact", "full"):
             got = self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/s/a", "feed": feed},
                             {"wait": "Northern road"}, self.ROW, {"eval": self.LINE})
-            self.assertTrue(got[-1]["eval"].startswith("Chose Northern road; not chosen: Southern road · Coast road ("),
+            self.assertTrue(got[-1]["eval"].startswith("Chose Northern road; not chosen: Southern road, Coast road ("),
                             (feed, got))
         # typed in the card instead of a pick: what was not chosen is not known, the row stays as it was
         self.ask(("Northern road", "Southern road"), rid="r2")
@@ -70,7 +70,7 @@ class FeedCardAnswer(PageInChrome):
         # "Yes" is its own option: choosing "Yes, today" does not choose it
         self.card(("Yes", "Yes, today", "Tomorrow"), "Yes, today")
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "Tomorrow"}, self.ROW, {"eval": self.LINE})
-        self.assertIn("; not chosen: Yes · Tomorrow (", got[-1]["eval"], got)
+        self.assertIn("; not chosen: Yes, Tomorrow (", got[-1]["eval"], got)
 
     def test_a_pick_with_a_comment_from_this_page_keeps_the_pick(self):
         # the pick and a comment from the session's field go as "B — text": the page knows its pick, and a label named
@@ -85,7 +85,7 @@ class FeedCardAnswer(PageInChrome):
         self.assertTrue(got[-2]["eval"], got)
         self.sent()
         got = self.page(self.ROW, {"eval": self.LINE})
-        self.assertIn("Chose Southern road — not the north, Coast road, too narrow; not chosen: Northern road · Coast road (",
+        self.assertIn("Chose Southern road — not the north, Coast road, too narrow; not chosen: Northern road, Coast road (",
                       got[-1]["eval"], got)
 
     def test_own_words_that_start_with_a_label_stay_an_answer(self):
@@ -115,7 +115,7 @@ class FeedCardAnswer(PageInChrome):
         self.assertTrue(got[-1]["until"], got)
         self.sent()
         got = self.page({"until": "document.querySelectorAll('.row.answer .own-text').length === 3", "ms": 10000}, {"eval": self.LINES})
-        self.assertTrue(got[-1]["eval"][-1].startswith("Chose Later; not chosen: Yes · No ("), got)
+        self.assertTrue(got[-1]["eval"][-1].startswith("Chose Later; not chosen: Yes, No ("), got)
 
     def test_a_card_with_several_questions_stays_an_answer(self):
         # the same labels in two questions: "Yes" to one and "No" to the other are not "not chosen" of each other, while
@@ -151,7 +151,7 @@ class FeedCardAnswer(PageInChrome):
         self.ev("permission.answered", "a", request_id="r1", behavior="allow", answers={"Which?": "Northern road"},
                 channel="telegram", owner=True)
         got = self.page(self.ROW, {"eval": self.LINE})
-        self.assertTrue((got[-1]["eval"] or "").startswith("Chose Northern road; not chosen: Southern road · Coast road ("), got)
+        self.assertTrue((got[-1]["eval"] or "").startswith("Chose Northern road; not chosen: Southern road, Coast road ("), got)
 
     def test_more_context_after_a_refused_tap_stays_an_answer(self):
         # after the refusal "more context" goes out: it is no pick of a label — nothing is "not chosen"
@@ -173,7 +173,7 @@ class FeedCardAnswer(PageInChrome):
         self.assertTrue(got[-1]["until"], got)
         self.sent()
         got = self.page({"until": "document.querySelectorAll('.row.answer .own-text').length === 2", "ms": 10000}, {"eval": self.LINES})
-        self.assertTrue(got[-1]["eval"][-1].startswith("Chose Coast road; not chosen: Northern road · Southern road ("), got)
+        self.assertTrue(got[-1]["eval"][-1].startswith("Chose Coast road; not chosen: Northern road, Southern road ("), got)
 
     def test_a_double_tap_and_a_tap_on_the_other_option_tell_the_answer_that_went(self):
         # two taps on "Northern road" and one on "Southern road" while the first is in flight: one answer goes, the
@@ -188,7 +188,7 @@ class FeedCardAnswer(PageInChrome):
         sent = [e["data"]["answers"] for e in self.sent() if e["type"] == "permission.answered"]
         self.assertEqual(sent, [{"Which?": "Northern road"}])
         got = self.page(self.ROW, {"eval": self.LINE})
-        self.assertTrue((got[-1]["eval"] or "").startswith("Chose Northern road; not chosen: Southern road · Coast road ("), got)
+        self.assertTrue((got[-1]["eval"] or "").startswith("Chose Northern road; not chosen: Southern road, Coast road ("), got)
 
     def test_own_words_made_of_labels_with_a_comma_are_not_a_pick_of_one(self):
         # "Yes, No" to a single-pick card is the owner's own words (two picks are impossible there); to a multi-pick card

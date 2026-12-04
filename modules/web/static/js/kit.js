@@ -79,7 +79,7 @@ function row(name, sub, own, ex, d, tags = [], title = "") {
     if (title) tag.title = title;
     what.append(tag);
   }
-  const n = el("span", "kit-n", d.used.executors_count ? `${none(calls(own))} · ${none(calls(ex))}` : none(calls(own)));
+  const n = el("span", "kit-n", d.used.executors_count ? `${none(calls(own))}, ${none(calls(ex))}` : none(calls(own)));
   n.title = [how(own), d.used.executors_count && ex ? t("web.kit.executors_how") + "\n" + how(ex) : ""].filter(Boolean).join("\n\n");
   const last = el("span", "kit-last", lastText(own, ex, d));
   if (!d.complete && !calls(own) && !calls(ex) && !(own?.last || ex?.last)) last.title = t("web.kit.reading", { when: dayTime(d.read_from || Date.now() / 1000) });
@@ -142,7 +142,7 @@ function servers(d, live) {
     // a session with no process now (asleep, parked): the status is the last process's
     const word = st ? t(STATUS[st] || "web.kit.mcp_pending") : t("web.kit.mcp_not_now");
     const sub = [st && !live ? t("web.kit.mcp_last", { status: word }) : word,
-      count != null ? t("web.kit.mcp_tools", { count }) : ""].filter(Boolean).join(" · ");
+      count != null ? t("web.kit.mcp_tools", { count }) : ""].filter(Boolean).join(", ");
     const keys = tools(server);
     const li = row(server, sub, keys.length ? { tool: sum(own, keys), command: 0, file: 0, last: Math.max(0, ...keys.map((k) => own[k]?.last || 0)) } : null,
       keys.length ? { tool: sum(ex, keys), command: 0, file: 0, last: Math.max(0, ...keys.map((k) => ex[k]?.last || 0)) } : null, d,
@@ -158,7 +158,7 @@ function servers(d, live) {
       if (Object.keys(args).length) {
         const more = (own[k]?.args_more || 0) + (ex[k]?.args_more || 0);
         tool.querySelector(".kit-what").append(el("span", "kit-args", Object.entries(args).sort((a, b) => b[1] - a[1])
-          .map(([a, n]) => `${a} ×${n}`).join(" · ") + (more ? " · " + t("web.kit.args_more", { count: more }) : "")));
+          .map(([a, n]) => `${a} ×${n}`).join(", ") + (more ? ", " + t("web.kit.args_more", { count: more }) : "")));
       }
       ul.append(tool);
     }
@@ -197,8 +197,8 @@ export function kitView() {
     const kit = d.kit;
     const notes = [];
     if (kit) notes.push(t("web.kit.set_at", { when: dayTime(kit.at) })
-      + (kit.listed ? " · " + t("web.kit.listed", { count: kit.listed.in_prompt, total: kit.listed.total }) : "")
-      + (Number.isInteger(kit.listed?.tokens) ? " · " + t("web.kit.list_tokens", { count: kit.listed.tokens }) : ""));
+      + (kit.listed ? ", " + t("web.kit.listed", { count: kit.listed.in_prompt, total: kit.listed.total }) : "")
+      + (Number.isInteger(kit.listed?.tokens) ? ", " + t("web.kit.list_tokens", { count: kit.listed.tokens }) : ""));
     else notes.push(t("web.kit.no_set"));
     // the denominator of the counts below: how much happened in the period (an older server does not say it)
     if (d.volume) notes.push(t("web.kit.volume", d.volume.own)

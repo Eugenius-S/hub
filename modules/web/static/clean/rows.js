@@ -104,7 +104,7 @@ export const pausedPill = (s, shown) => pausedByLimit(s) && shown === s.state;
 // the row tooltip of a paused session: paused and why, then the core's caption (background work, the agent's description, a
 // recap) — only the plain state word ("idle") goes, "Paused" says more
 export const pauseTitle = (tip, caption, plain) => (!tip ? [caption] : caption && caption !== plain ? [tip, caption] : [tip]).filter(Boolean);
-// the second line of the detailed list of a paused session: "Paused · " before the preview, so the last answer stays readable
-export const pausedPrev = (paused, prev) => (paused ? [paused, prev].filter(Boolean).join(" · ") : prev || "");
+// the second line of the detailed list of a paused session: "Paused: " before the preview, so the last answer stays readable
+export const pausedPrev = (paused, prev) => (paused ? [paused, prev].filter(Boolean).join(": ") : prev || "");
 // English, when the page's catalog has no words (clean.js, web.clean.paused / pause_why)
 export const PAUSE = { paused: "Paused", why: "Hit the usage limit" };

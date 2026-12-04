@@ -104,6 +104,15 @@ attaches to each session's next message only what it has not seen yet; the page 
   the task the executor was raised for (on one line, up to 200 characters) instead of "at the start of the task". A run
   without a task text keeps the old words. Needs a `hub restart`: the card's text is set when the executor is raised
   — thanks: @visualpharm (PR #66)
+- The middle dot is no longer used as a separator on the page and in Telegram. The parts of a line are joined by a
+  comma ("working, Storefront: React app", "You are back, 11:35 to 12:00", "Hub is back online, it was not there from
+  11:35 to 12:00"), a label and its count by a space ("All 38", "In background 2"), a label and its value by a colon
+  ("Open tasks: 3"), a qualifier goes into parentheses ("Week (Opus)"). The parts of the line under the field and of the
+  header are parted by a thin line drawn in CSS, and the sign for a sleeping session in the list is gone. The 77 phrases
+  are changed in all 13 languages; the Settings sections have their own change, `hub` output and the texts sessions
+  read keep their form. A theme or a plugin that looks for the dot in the core's lines (the filter tab "All · 38", the
+  placeholder with "hold Space to record") should look for the space and the parentheses now. No restart needed: reload
+  the page — thanks: @kalimullin (PR #76)
 
 ### For sessions
 - After a context compaction the core puts your open task's record (`hub task show <id> --full`) into the context; keep

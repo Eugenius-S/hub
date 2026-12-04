@@ -96,8 +96,8 @@ export function account() {
   if (m) m.dataset.s = state;
   const ic = b.querySelector(".icon"), want = kit.icons.account || "";   // the account icon — a theme may have its own
   if ((ic.dataset.kit || "") !== want) { const n = icon("account"); n.dataset.kit = want; ic.replaceWith(n); }
-  const said = [state === "off" ? t("web.api.state_off") : state === "wait" ? t("web.api.state_wait") : t("web.api.state_ok"), ...notes].join(" · ");
-  const text = `${t("web.settings.tab.general")} · ${said}`;
+  const said = [state === "off" ? t("web.api.state_off") : state === "wait" ? t("web.api.state_wait") : t("web.api.state_ok"), ...notes].join(", ");
+  const text = `${t("web.settings.tab.general")}, ${said}`;
   const lb = b.querySelector(".lb");
   if (lb.textContent !== said) lb.textContent = said;
   b.setAttribute("aria-label", text);

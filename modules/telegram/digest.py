@@ -187,7 +187,7 @@ def status(st, d, kids, lang, now):
     if stuck is not None:
         hub_decides = d.get("timed_out") or (d.get("nudges") or 0) >= len(delegations.NUDGES)
         why = tr(lang, "stuck_hub" if hub_decides else "stuck_core")
-        return "idle", f"{why} · {tr(lang, 'since', date=when(stuck, st))}"
+        return "idle", f"{why}, {tr(lang, 'since', date=when(stuck, st))}"
     if s in ("working", "waiting"):
         other = (st["delegations"].get(sess.get("delegation") or "")) or {}
         what = split_name(heading(st, other, other.get("root"), True, now)[0])[0] if other else ""

@@ -87,7 +87,7 @@ function facts(m) {
     m.file_license ? t("web.voicehelp.two_licenses", { author: m.license, file: m.file_license }) : m.license,
   ];
   if (m.memory) parts.push(t("web.voicehelp.memory", { n: num(Math.round(m.memory / 1e8) / 10) }));
-  return parts.filter(Boolean).join(" · ");
+  return parts.filter(Boolean).join(", ");
 }
 
 function rows(sec) {

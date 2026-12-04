@@ -93,7 +93,7 @@ class ChildSearch(PageInChrome):
         got = self.page({"local": {"hub.sidebar": "active"}},
                         {"go": f"http://127.0.0.1:{self.port}/#/sessions"},
                         # the fleet is drawn: the tab's count (in Classic it is in the tooltip, the tab shows the word)
-                        {"until": "(document.querySelector('#active-bar button')?.title || '').endsWith(' · 1')"},
+                        {"until": "(document.querySelector('#active-bar button')?.title || '').endsWith(', 1')"},
                         self.query("needle-leaf"),
                         {"eval": "[...document.querySelectorAll('#list .srow .nm')].map(n => n.textContent.trim().split(/\\s+/).pop())"},
                         {"eval": "(() => { import('/static/js/state.js').then(m => window.searchState = m); return true; })()"},
