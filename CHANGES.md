@@ -76,7 +76,7 @@ attaches to each session's next message only what it has not seen yet; the page 
   than the time that will stand in its place (Russian) and a short message, it broke into two lines in Clean; now it is
   never broken, and the bubble is never narrower than it. Classic looks as before. No restart needed: reload the page
   — thanks: @kalimullin (PR #73)
-- The session list by roles: agents and their tasks. Turn on "List by roles" in Settings → Hub (`sidebar.roles` in
+- The session list by roles: agents and their tasks. Turn on "List by roles" in Settings → General → Advanced (`sidebar.roles` in
   hub.json): shelves Team, Directions and Sessions, each executor is a task under the agent that raised it with the
   outcome of its task (working, waiting for you, done, stopped, error, free), handed-in tasks past the freshest five fold
   behind one row, "Set role" in the row menu, and no "asleep" on the screen or in Telegram. Off by default; turn it off
