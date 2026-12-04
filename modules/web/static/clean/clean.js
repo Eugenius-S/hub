@@ -23,22 +23,26 @@
 // - "Reply" as an icon on the floating toolbar (as in Slack): the tooltip is the button's words, the " · " before it is a separate mark
 //   the theme hides; an expanded conversation between sessions collapses with a chevron labelled "Collapse"; list context
 //   menus without a heading get a menu name for screen readers;
-// - voice recording from the keyboard: Enter stops and sends, a double Esc cancels, a single Esc leaves the recording alone.
+// - voice recording from the keyboard: Enter stops and sends, a double Esc cancels, a single Esc leaves the recording alone;
+//   while it records, the bars follow the microphone's level (wave.js).
 // - the "Detailed list" of sessions (an option in "Settings → Look", off by default): the second line holds the start of the session's
 //   last message (like a messenger preview), on the right — the time of last activity; the open session's row is a card (rowDetail);
 // - bottom row of the composer card (+, status chips, plugin buttons, camera, mic, send): room is shared by the measured
 //   width and nothing overlaps (fit.js).
 import { clock } from "../js/clock.js";
 import { mountFit } from "./fit.js";
+import { mountWave } from "./wave.js";
 import { AGO, PAUSE, byRecent, detailOf, liveLine, pauseTitle, pausedByLimit, pausedPill, pausedPrev, sessionIndex } from "./rows.js";
 import { WORDS as USAGE_WORDS, emailSteps, usageModel } from "./usage.js";
 import { countsDown, pctNum, pctText } from "../js/limitpct.js";
-import { characterOf, faceByName, faceOf, hubCharacter, loadTags } from "./faces.js";
+import { characterOf, faceByName, faceOf, glyphOf, hubCharacter, loadTags } from "./faces.js";
 
 const on = () => document.documentElement.classList.contains("th-clean");
 
-export default function register(hub) {
+// core — what the page itself hands its built-in theme: micStream() is the voice recorder's open microphone stream
+export default function register(hub, core = {}) {
   const fit = mountFit(on);   // composer bottom row: room is shared by the real width (fit.js)
+  const wave = mountWave(on, core.micStream);   // the live waveform in the recording strip (wave.js)
   const T = (k, fb, vars) => { try { const v = hub.t?.(k, vars); return v && v !== k ? v : fb; } catch { return fb; } };
   // sessions by name: every row and every byline asks for its session on each redraw, so the snapshot's sessions are put into
   // maps once per sessions array (the core hands out a new array only when a session changed), not scanned per row
@@ -355,6 +359,24 @@ export default function register(hub) {
     const pill = head.querySelector(":scope > .pill");
     if (pill && chip.previousElementSibling !== pill) pill.after(chip);
   };
+  // A tooltip on a header chip says something the chip does not: its text is cut by an ellipsis, or the tip is longer than the text (the
+  // schedule's job list, a refusal's reason). A tip that repeats the whole visible text is dropped — it would only cover the chip.
+  // Decided when the pointer or focus arrives (the width is known then, the core redraws the header on its own): the core's `title`
+  // is taken off and put back (kept in data-clean-title), the chip's own tip (data-tip, CSS) is switched by data-tip-off
+  const tipWords = (x) => (x || "").replace(/\s+/g, " ").trim();
+  const chipCut = (chip) => [chip, ...chip.querySelectorAll("*")].some((n) => n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).overflowX !== "visible");
+  const chipTip = (e) => {
+    const chip = on() && e.target.closest?.("main > .head .chip");
+    if (!chip) return;
+    const own = chip.matches("[data-tip]"), tip = own ? chip.dataset.tip : (chip.title || chip.dataset.cleanTitle);
+    if (!own && !tip) return;
+    const needed = chipCut(chip) || tipWords(tip) !== tipWords(chip.textContent);
+    if (own) { chip.toggleAttribute("data-tip-off", !needed); return; }
+    chip.dataset.cleanTitle = tip;
+    if (needed) chip.title = tip; else chip.removeAttribute("title");
+  };
+  document.addEventListener("mouseover", chipTip);
+  document.addEventListener("focusin", chipTip);
   // "Brief | Detailed" and "Feed | Board" are hidden by CSS in a narrow header (@container hd); their items in "More" are the core's
   // (.head-fold-view, .head-fold-board, main.js), CSS shows them at the same widths. Here only the switches are told apart for that CSS
   const headFold = () => {
@@ -833,7 +855,7 @@ export default function register(hub) {
     const rows = document.querySelectorAll("#list .srow:not(.nav, .queued)");
     const clear = (r) => {
       for (const k of ["cleanK", "cleanTile", "cleanFace"]) delete r.dataset[k];
-      r.style.removeProperty("--clean-face");
+      for (const p of ["--clean-face", "--clean-ic"]) r.style.removeProperty(p);
       const txt = r.querySelector(":scope > .txt");
       if (txt) delete txt.dataset.cleanLetter;
     };
@@ -848,10 +870,14 @@ export default function register(hub) {
       put(r, "cleanK", k);
       const droot = dirOf(s, ix.byName, dirs), own = droot && droot.own_icon;   // a direction, or whoever it raised: the direction's picture, never a character of their own
       const u = droot ? dirFace(droot) : hubRow ? hubCharacter(s) : characterOf(s, ix.byName), v = u ? `url("${u}")` : "";
-      put(r, "cleanTile", droot && !u && (droot !== s || !own) ? "1" : "");   // the compass; a direction whose own icon is an emoji without a head shows that emoji
-      put(r, "cleanFace", hubRow && !s.icon && !u ? "1" : "");   // no head of its own to draw: the hub's icon (CSS)
+      // ⏰ 🔔 ⛔ the core draws as the theme's icon, a background the frame wipes: no character — a tile with that icon instead of an empty square
+      const glyph = u ? "" : glyphOf(droot ? (droot === s ? own : "") : s.own_icon || s.icon), ic = glyph ? `url("${glyph}")` : "";
+      put(r, "cleanTile", (droot && !u && (droot !== s || !own)) || glyph ? "1" : "");   // the compass; a direction whose own icon is an emoji without a head shows that emoji
+      put(r, "cleanFace", hubRow && !s.icon && !u && !glyph ? "1" : "");   // no head of its own to draw: the hub's icon (CSS)
       if (v) { if (r.style.getPropertyValue("--clean-face") !== v) r.style.setProperty("--clean-face", v); }
       else if (r.style.getPropertyValue("--clean-face")) r.style.removeProperty("--clean-face");
+      if (ic) { if (r.style.getPropertyValue("--clean-ic") !== ic) r.style.setProperty("--clean-ic", ic); }
+      else if (r.style.getPropertyValue("--clean-ic")) r.style.removeProperty("--clean-ic");
       const txt = r.querySelector(":scope > .txt");
       if (txt) put(txt, "cleanLetter", droot || hubRow || u || r.querySelector(".nm > .avatar") ? "" : Array.from(s.name)[0].toUpperCase());
     }
@@ -969,7 +995,7 @@ export default function register(hub) {
     navTags(); tagBylines(document); splitTabs(); tabMarks(); pauseMarks(); rowTitles(); waitCounts(); chevrons(); tabsFold(); maskIcons(); searchBox(); foldButtons();
     avatars(); boardCount(); headNote(); groupTools(); placeholders(); separators(); forkCounts(); recBars(); actions(); queuePlate(); notices(); finishItem();
     boardRecap(); rowDetail(); rowFaces(); recentOrder(); keepList();
-    boardHint(); fade(); feedEnd(); holdView(); foldTop();
+    boardHint(); fade(); feedEnd(); holdView(); foldTop(); wave.sweep();
     headFold();   // reads computed style (is a switch hidden by the narrow header?) — after the layout the reads above already paid for
     fit.hook();
   };
@@ -1467,7 +1493,7 @@ export default function register(hub) {
       if (!on()) {
         for (const b of document.querySelectorAll(".lightbox.clean-tall")) b.classList.remove("clean-tall");
         for (const x of document.querySelectorAll("[data-settings-tab] .clean-att")) x.replaceWith(" ·");
-        unmaskIcons(); unAvatars(); unPause(); fade(); feedEnd(); unPlaceholders(); unPlate(); fit.reset();
+        unmaskIcons(); unAvatars(); unPause(); fade(); feedEnd(); unPlaceholders(); unPlate(); fit.reset(); wave.reset();
         for (const h of document.querySelectorAll(".chat-head[data-clean-label]")) { h.removeAttribute("aria-label"); h.removeAttribute("title"); delete h.dataset.cleanLabel; }
         tabsOff();
         for (const x of document.querySelectorAll(".search-row .clean-x, .clean-bg, .clean-fold, .clean-fold-show, .clean-bars, .ce-n, .clean-recap")) x.remove();

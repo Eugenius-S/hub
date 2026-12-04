@@ -19,6 +19,26 @@ attaches to each session's next message only what it has not seen yet; the page 
   catalog names the day (`added`, `YYYY-MM-DD`, an optional field of a catalog entry; entries without it go last); until
   then the choice is not offered and the order stays "Most popular first". Plugins under review by link take no part in
   the order, whatever their own manifest says. No restart needed: reload the page — thanks: @ManyLattice (PR #23)
+- Clean, the detailed session list: a row that has helpers but no message preview keeps its name on the first line,
+  next to the time, as a row with a preview does; before, the lone name floated to the middle of the row, below the
+  time. Classic is unchanged. No restart needed: reload the page — thanks: @kalimullin (PR #67)
+- Clean: the session list's scroll bar now sits on the edge of the left panel instead of hanging 12 px inside it; the rows
+  keep the same margin on both sides. Classic and the phone layout are unchanged. No restart needed: reload the page
+  — thanks: @kalimullin (PR #68)
+- Clean: a session that wears the ⏰, 🔔 or ⛔ icon is drawn in the list as a tile with that icon (the same Forma icons the
+  theme uses elsewhere) instead of an empty gray square; so is the Hub row when it wears one. Classic is unchanged. No
+  restart needed: reload the page — thanks: @kalimullin (PR #65)
+- Clean: a chip in the session header (the note about uncommitted work, a refusal's reason, the schedule's jobs) shows its
+  tooltip only when it tells something the chip does not — its text is cut by an ellipsis or the tip is longer than the
+  text; a tip that merely repeats the visible text no longer covers the chip. Classic is unchanged. No restart needed:
+  reload the page — thanks: @kalimullin (PR #69)
+- Clean: the mark over a quoted reply in a sent message is the same arrow as the Reply button (it was a speech cloud, a
+  second sign for the same act). Classic is unchanged. No restart needed: reload the page — thanks: @kalimullin (PR #60)
+- Clean: the wave in the voice recording strip now follows the level of your microphone instead of a fixed picture: bars
+  rise with your voice and sit low in silence, in the composer and in the small recording button of a question card or
+  the search. It listens to the stream the page's recorder already opened (the microphone is not opened a second time),
+  stops when the recording ends, and with "reduce motion" on the bars stand still. Classic is unchanged. No restart
+  needed: reload the page — thanks: @kalimullin (PR #59)
 - A session on a long task no longer forgets what it has done and your corrections after its context is compacted.
   Right after the compaction the core gives it its open task back: the brief and the notes written with `hub task note`
   (your corrections, the versions it made and their paths), the newest notes first when the record is long. A direction

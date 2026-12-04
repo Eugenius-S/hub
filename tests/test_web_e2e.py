@@ -1518,6 +1518,29 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[3]["eval"], "pre-wrap")           # a tap expands it (a phone has no tooltips)
         self.assertEqual(got[7]["eval"], [f"“{long}”", None])  # "Detailed": the whole quote
 
+    def test_the_mark_over_a_quote_is_the_arrow_of_the_reply_button_in_both_looks(self):
+        # the line over a quoted reply wore a speech cloud in Clean, while "Reply" is an arrow everywhere: one sign for one act
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        e = self.j.append("message.received", None, {"to": "a", "text": "why?", "channel": "web", "owner": True, "quote": "What it answers"})
+        self.ev("turn.started", "a", marker=f"m{e['seq']}", prompt_head="why?")
+        self.ev("turn.result", "a", text="ok")
+        self.ev("turn.stopped", "a")
+        probe = ("(() => { const i = document.querySelector('.feed .in-reply .icon'); if (!i) return null; "
+                 "return [i.classList.contains('kit-img') ? [i.style.backgroundImage, i.style.getPropertyValue('--clean-mask')].join(' ') "
+                 ": (i.querySelector('use') || {getAttribute: () => ''}).getAttribute('href'), "
+                 "getComputedStyle(i).width, getComputedStyle(i).height]; })()")
+        for look in ("clean", "classic"):
+            with self.subTest(look=look):
+                got = self.page({"go": "about:blank", **({"look": None} if look == "clean" else {})},
+                                {"local": {"hub.theme": '{"id":"core:%s"}' % look}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/s/a", "feed": "compact", **({"look": None} if look == "clean" else {})},
+                                {"until": "!!document.querySelector('.feed .in-reply .icon')", "ms": 8000}, {"sleep": 300}, {"eval": probe})
+                sign, width, height = got[-1]["eval"]
+                self.assertTrue(sign.endswith("#i-reply") if look == "classic" else "/clean/i/reply.svg" in sign, sign)
+                self.assertNotIn("quote", sign)
+                self.assertEqual(width, height)
+
     # a tap on the "In reply to" quote goes to the row that was replied to: it lands mid-window and is highlighted.
     # The position is judged by the visible row, not by scrollTop
     JUMPED = ("(() => { const f = document.querySelector('main .feed').getBoundingClientRect(), r = document.querySelector('.feed .row.flash'); "
@@ -25702,6 +25725,39 @@ class CleanTheme(PageInChrome):
     def go(self, where="#/", **kw):
         return {"go": f"http://127.0.0.1:{self.port}/{where}", "look": None, **kw}
 
+    def test_the_recording_wave_follows_the_microphone_the_core_opened(self):
+        # Clean's recording strip drew one fixed picture of bars, the same for silence and speech. Now a canvas stands
+        # before the clock and listens to the stream the core's recorder opened (no second getUserMedia): a loud tone
+        # raises the bars to the full 24, silence keeps them at the 4 px floor
+        from unittest import mock
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        mic = "form.composer .btn.round.mic"
+        stub = ("((loud) => { navigator.permissions.query = () => Promise.resolve({state: 'granted'}); window.__mics = 0;"
+                " navigator.mediaDevices.getUserMedia = () => { window.__mics++; const c = new AudioContext({sinkId: {type: 'none'}}),"
+                " o = c.createOscillator(), g = c.createGain(), d = c.createMediaStreamDestination(); g.gain.value = loud ? 0.9 : 0;"
+                " o.connect(g); g.connect(d); o.start(); c.resume(); return Promise.resolve(d.stream); }; return 1; })")
+        probe = ("(() => { const w = document.querySelector('form.composer.rec .recstrip > .clean-wave'), cv = w && w.querySelector('canvas');"
+                 " if (!cv) return null; const g = cv.getContext('2d'), k = cv.width / 54, px = g.getImageData(0, 0, cv.width, cv.height).data;"
+                 " let top = 0; for (let x = 0; x < cv.width; x++) { let n = 0; for (let y = 0; y < cv.height; y++) if (px[(y * cv.width + x) * 4 + 3] > 128) n++;"
+                 " top = Math.max(top, n); }"
+                 " return {tall: Math.round(top / k), before: !!w.nextElementSibling?.matches('[data-rec-clock]'), mics: window.__mics,"
+                 " size: [Math.round(w.getBoundingClientRect().width), Math.round(w.getBoundingClientRect().height)]}; })()")
+        got = {}
+        with mock.patch.dict(os.environ, {"VOICE_CMD": "true"}):
+            for loud in (True, False):
+                got[loud] = self.page(self.go("#/s/a"), {"until": f"!!document.querySelector('{mic}')", "ms": 8000},
+                                      {"eval": f"{stub}({'true' if loud else 'false'})"}, {"mclick": mic},
+                                      {"until": "!!document.querySelector('form.composer.rec .recstrip > .clean-wave canvas')", "ms": 5000},
+                                      {"sleep": 1500}, {"eval": probe}, {"errors": 300})
+        for loud, steps in got.items():
+            self.assertTrue(steps[4]["until"], (loud, steps[4]))
+            seen = steps[6]["eval"]
+            self.assertEqual((seen["before"], seen["mics"], seen["size"]), (True, 1, [54, 24]), (loud, seen))
+            self.assertEqual(steps[-1]["errors"], [], loud)
+        self.assertGreaterEqual(got[True][6]["eval"]["tall"], 20, got[True][6])   # speech: the bars rise
+        self.assertLessEqual(got[False][6]["eval"]["tall"], 5, got[False][6])     # silence: the floor
+
     def test_the_star_card_is_a_warm_plate_in_both_clean_themes_and_tab_reaches_the_cross_and_the_button(self):
         # Clean: the plate is the star's yellow at 14% (light) / 16% (dark) — the --c-star-soft token; the list's own fade runs under
         # the card, so the card draws no gradient of its own; one key press moves the focus: the cross, then the button
@@ -26036,6 +26092,64 @@ class CleanTheme(PageInChrome):
                         {"until": "document.documentElement.classList.contains('th-clean-detail') && document.querySelectorAll('#list .srow').length > 5"},
                         {"sleep": 800}, {"eval": "[...document.querySelectorAll('#list .srow')].map((r) => r.querySelector(':scope > .txt')?.dataset.cleanPrev || '')"})
         self.assertIn("3 helpers · gpt-6.2-astra", got[-1]["eval"])   # without the ticking time: the right column has Clean's own
+
+    def test_a_detailed_row_with_helpers_and_no_preview_keeps_name_and_time_on_the_first_line(self):
+        # "N ›" of a row with helpers stands at the bottom right, so the row is two-line even with an empty second line; the lone name
+        # floated to the middle, below the time (which stands on the first line). It stays on the first line, where a row with a preview has it
+        got = self.page({"local": {"hub.opt.core:clean": '{"detail":true}'}}, self.go(),
+                        {"until": "document.documentElement.classList.contains('th-clean-detail') && !!document.querySelector('#list li.has-forks > .srow')"},
+                        {"sleep": 400},
+                        {"eval": "JSON.stringify([...document.querySelectorAll('#list li.has-forks > .srow')].map((r) => { const t = r.querySelector(':scope > .txt'),"
+                                 " b = r.getBoundingClientRect(), n = r.querySelector('.nm').getBoundingClientRect(), s = r.querySelector(':scope > .dot, :scope > .glyph, :scope > .tag');"
+                                 " return [r.querySelector('.nm').textContent.trim(), t.dataset.cleanPrev || '', r.dataset.cleanTwo || '', n.top - b.top, getComputedStyle(r, '::before').top,"
+                                 " t.getBoundingClientRect().height, b.height]; }))"})
+        rows = {r[0]: r for r in json.loads(got[-1]["eval"])}
+        bare = [r for r in rows.values() if not r[1]]
+        self.assertTrue(bare, rows)   # a row with helpers and no preview is on the stand
+        for name, prev, two, name_top, ago_top, txt_h, row_h in bare:
+            with self.subTest(row=name):
+                self.assertEqual(two, "1")
+                self.assertEqual(round(name_top), 8, rows)   # the row's padding: the first line
+                self.assertEqual(round(txt_h), round(row_h) - 16, rows)   # the text box fills the row: the avatar is centered on it
+
+    def test_the_list_scroll_bar_sits_on_the_panels_edge_and_the_rows_keep_the_same_margin_on_both_sides(self):
+        # the scroll bar was 12 inside the panel (its padding) with the rows 12 further in: it hung in the air. The list reaches the edge
+        # and keeps the padding itself: the bar is on the edge, the rows end as far from it as they start from the left edge
+        got = self.page(self.go(),
+                        {"until": "document.documentElement.classList.contains('th-clean') && document.querySelectorAll('#list .srow').length > 3"},
+                        {"sleep": 300},
+                        {"eval": "(() => { const a = document.querySelector('aside').getBoundingClientRect(), l = document.getElementById('list').getBoundingClientRect(),"
+                                 " rows = [...document.querySelectorAll('#list .srow:not(.nav)')].map((r) => r.getBoundingClientRect()).filter((b) => b.width);"
+                                 " return [innerWidth, l.right - a.right, Math.min(...rows.map((b) => b.left)) - a.left, a.right - Math.max(...rows.map((b) => b.right))]; })()"})
+        width, edge, left, right = got[-1]["eval"]
+        self.assertGreater(width, 761)
+        self.assertEqual(round(edge, 1), 0, got[-1])
+        self.assertEqual(round(right, 1), round(left, 1), got[-1])
+
+    def test_a_header_chip_has_a_tooltip_only_when_its_text_is_cut_or_the_tip_says_more(self):
+        # a mini-hub with uncommitted work: the chip next to the status carries the note; its tip repeated the text that is in full view
+        self.ev("owner.settings", None, timezone="UTC", parallel=3, channel="core")
+        self.ev("session.requested", "docs", session_id="s-d", cwd="/d", role="agent", about="docs", channel="cli", owner=True)
+        self.ev("session.started", "docs", session_id="s-d")
+        self.ev("session.folder", "docs", channel="core", git="ok", dirty=16)
+        self.ev("session.wake_requested", "docs", channel="cli", owner=True)
+        self.ev("session.started", "docs", session_id="s-d")
+        hover = "(() => { const c = document.querySelector('main > .head .clean-bg'); c.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); return c.hasAttribute('data-tip-off'); })()"
+        got = self.page(self.go("#/s/docs"), {"until": "!!document.querySelector('main > .head .clean-bg')"}, {"sleep": 300},
+                        {"eval": "document.querySelector('main > .head .clean-bg').dataset.tip"}, {"eval": hover},
+                        # the chip narrows: the text is cut, the tip is needed
+                        {"eval": "(document.querySelector('main > .head .clean-bg').style.maxWidth = '80px', 1)"}, {"eval": hover},
+                        # a chip with a native title: the same text — no title; more than the text — it stays; cut — it stays
+                        {"eval": "(() => { const h = document.querySelector('main > .head'); const mk = (text, title, w) => { const c = document.createElement('span');"
+                                 " c.className = 'chip probe'; c.textContent = text; c.title = title; if (w) c.style.cssText = `display:inline-block;max-width:${w}px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`;"
+                                 " h.append(c); return c; };"
+                                 " const same = mk('Same words', 'Same words'), more = mk('Short', 'Short\\nand the rest'), cut = mk('A very long chip text that gets cut', 'A very long chip text that gets cut', 60);"
+                                 " const out = [same, more, cut].map((c) => { c.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); return c.getAttribute('title'); });"
+                                 " return out; })()"})
+        self.assertIn("(git status: 16)", got[3]["eval"])
+        self.assertTrue(got[4]["eval"], got)   # in full view: no tooltip
+        self.assertFalse(got[6]["eval"], got)   # cut: the tooltip
+        self.assertEqual(got[7]["eval"], [None, "Short\nand the rest", "A very long chip text that gets cut"])
 
     def test_sorting_by_the_last_message_is_off_by_default_and_rows_drag(self):
         # owner decision (10.11): the theme's sorting comes unchecked — the hub's own order stays and rows drag; checked, a

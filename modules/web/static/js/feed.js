@@ -956,7 +956,7 @@ function inReply(it) {
   const full = !S.compact || S.brief.quote;
   const line = full ? el("div", "quote quote-jump", t("web.feed.quote", { text: quote })) : el("div", "in-reply");
   if (!full) {
-    line.append(icon("quote", "reply"), document.createTextNode(t("web.feed.quote", { text: quote.replace(/\s+/g, " ").trim() })));
+    line.append(icon("reply"), document.createTextNode(t("web.feed.quote", { text: quote.replace(/\s+/g, " ").trim() })));
     line.title = t("web.feed.in_reply", { text: quote });
     if (note && note !== "seek") line.classList.add("open");
   }
