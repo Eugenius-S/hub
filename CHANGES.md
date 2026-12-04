@@ -18,8 +18,8 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Secrets: an agent no longer sees a value it put into a sign-in form with `hub secret fill`. Before, the agents'
   browser tool handed it back in its answers — a script reading the field, the body of the sign-in request in the
   network list — and it went into the session's conversation. Now every answer of that tool passes through the hub's
-  mask, the same forms `hub secret exec` masks in a command's output plus the url-encoded one of a form's body, and the
-  agent reads `[secret:<name>]` instead; if the hub's page does not answer, the agent gets "the answer was not shown"
+  mask, the same forms `hub secret exec` masks in a command's output plus the url-encoded one of a form's body and an
+  HTTP Basic sign-in, and the agent reads `[secret:<name>]` instead (also for a value changed or removed since); if the hub's page does not answer, the agent gets "the answer was not shown"
   rather than the unchecked text. Screenshots are not checked (a password field shows dots). Hubs without secrets pay
   nothing; with secrets an answer takes about 1 ms more (10 ms for a 500 KB one). A session running since before the
   update picks it up when its browser tool starts again (`hub session reload <name>`)
