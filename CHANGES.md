@@ -39,6 +39,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   the search. It listens to the stream the page's recorder already opened (the microphone is not opened a second time),
   stops when the recording ends, and with "reduce motion" on the bars stand still. Classic is unchanged. No restart
   needed: reload the page — thanks: @kalimullin (PR #59)
+- Clean: the last four bars of the recording wave in the composer's strip are pale (28% opacity), as in the design; a
+  bar fades over one step as it glides into the pale zone. The small wave in a field's recording button is unchanged.
+  Classic is unchanged. No restart needed: reload the page — thanks: @kalimullin (PR #72)
 - Settings are a page per section. While they are open, the side column holds the sections in four groups (Hub,
   Connections, Extensions, Look) with a search through the settings, and a red number beside a section that waits for you
   (a plugin that failed or can be updated, an old Claude Code, a hub to restart); "All sessions" and Esc go back to the
