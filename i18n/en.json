@@ -5431,7 +5431,7 @@
  "web.feed.hub_chip": "Another hub",
  "web.feed.pasted_text": "Pasted text",
  "web.feed.hub_count": "messages: {n}",
- "web.feed.hub_svc": "For the model only",
+ "web.feed.hub_svc": "for the model only",
  "web.feed.hub_thread": "Thread with hub {name}",
  "web.feed.hub_waiting": "waiting for a reply",
  "web.feed.allow": "Allow {tool}?",

@@ -5605,7 +5605,7 @@
  "web.feed.hub_chip": "Інший хаб",
  "web.feed.hub_count": "повідомлень: {n}",
  "web.feed.hub_decided": "Хаб вирішив за вас, перевірте",
- "web.feed.hub_svc": "Службове для моделі",
+ "web.feed.hub_svc": "службове для моделі",
  "web.feed.hub_thread": "Листування з хабом {name}",
  "web.feed.hub_waiting": "чекає відповіді",
  "web.feed.image": "зображення",
