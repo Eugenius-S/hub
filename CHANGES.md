@@ -22,6 +22,9 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Clean, the detailed session list: a row that has helpers but no message preview keeps its name on the first line,
   next to the time, as a row with a preview does; before, the lone name floated to the middle of the row, below the
   time. Classic is unchanged. No restart needed: reload the page — thanks: @kalimullin (PR #67)
+- Clean: the session list's scroll bar now sits on the edge of the left panel instead of hanging 12 px inside it; the rows
+  keep the same margin on both sides. Classic and the phone layout are unchanged. No restart needed: reload the page
+  — thanks: @kalimullin (PR #68)
 
 ## 2026-12-03
 - The session list now asks once for a GitHub star: after the hub's chat has given its first finished answer, a small
