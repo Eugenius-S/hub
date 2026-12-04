@@ -97,6 +97,46 @@
       "away": {
         "id": "96205",
         "commonName": "do-not-disturb-2"
+      },
+      "info": {
+        "id": "82742",
+        "commonName": "info"
+      },
+      "person": {
+        "id": "82751",
+        "commonName": "user"
+      },
+      "link": {
+        "id": "85777",
+        "commonName": "link"
+      },
+      "modules": {
+        "id": "82758",
+        "commonName": "list"
+      },
+      "plugin": {
+        "id": "120389",
+        "commonName": "plugin"
+      },
+      "palette": {
+        "id": "86294",
+        "commonName": "paint-palette"
+      },
+      "sound": {
+        "id": "86839",
+        "commonName": "high-volume"
+      },
+      "back": {
+        "id": "87017",
+        "commonName": "long-arrow-left"
+      },
+      "warn": {
+        "id": "82783",
+        "commonName": "error"
+      },
+      "more": {
+        "id": "85460",
+        "commonName": "more"
       }
     }
   },

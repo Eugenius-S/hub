@@ -7,6 +7,7 @@ import { S, render } from "./state.js";
 import { confirmDlg, toList } from "./dialogs.js";
 import { post } from "./api.js";
 import { locale, t } from "./i18n.js";
+import { band, foldRow, group, linkRow, row } from "./setrows.js";
 
 const WHY = { conflict: t("web.updates.why_conflict"), tests: t("web.updates.why_tests"), blocked: t("web.updates.why_blocked") };
 const when = (ts) => clock(ts, locale, { day: "numeric", month: "short" });
@@ -60,10 +61,11 @@ function channelText(code) {
 }
 
 // "2026-11-14" → "14 November" in the page language (the year — only when it is not this one)
-export function dayText(iso, year = new Date().getFullYear()) {
+// (month "short" for a row's value: "14 Nov", as the other dates of the page's rows)
+export function dayText(iso, year = new Date().getFullYear(), month = "long") {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
   if (!m) return iso || "";
-  return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString(locale, { day: "numeric", month: "long", ...(+m[1] !== year ? { year: "numeric" } : {}) });
+  return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString(locale, { day: "numeric", month, ...(+m[1] !== year ? { year: "numeric" } : {}) });
 }
 // a note's text: `code` becomes <code>, no backticks on screen
 function noteText(text) {
@@ -293,6 +295,17 @@ async function appAct(path, body, hub, text) {
 // against the oldest one this release works with (core/version.py MIN_CLAUDE)
 const semver = (v) => String(v || "").split(".").map((x) => parseInt(x, 10) || 0);
 const older = (a, b) => { const x = semver(a), y = semver(b); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false; };
+// live sessions on a Claude Code older than the release needs (a hub on Codex runs none)
+function oldClaude() {
+  const need = S.snap.min_claude;
+  if (S.snap.codex || !need) return [];
+  return (S.snap.sessions || []).filter((s) => ["starting", "idle", "busy", "dialog"].includes(s.state) && s.info?.version && older(s.info.version, need));
+}
+// what "About the hub" asks of the person: the red count beside it in the side column of Settings (settings.js)
+export function aboutWarn() {
+  if (!S.snap) return 0;
+  return (oldClaude().length ? 1 : 0) + (staleVersion() ? 1 : 0);   // as many as the bands on top of the section
+}
 export function claudeCompat() {
   // a hub on Codex runs no Claude Code — its sessions' versions are Codex's, MIN_CLAUDE is not theirs
   if (S.snap.codex) return el("div", "claude-compat");
@@ -309,7 +322,7 @@ export function claudeCompat() {
   return box;
 }
 
-function updateCheck() {
+function updateCheck(about = false) {
   const c = S.snap.update_check;
   const box = el("div", "upd-check");
   const waiting = checkWaiting(c);
@@ -321,14 +334,22 @@ function updateCheck() {
     line.textContent = failed.text;
     window.dispatchEvent(new Event("hub-about"));
   };
-  const line = el("p", "hint", failed ? failed.text : testing ? testing[0].toUpperCase() + testing.slice(1)
+  const said = failed ? failed.text : testing ? testing[0].toUpperCase() + testing.slice(1)
     : waiting ? t("web.updates.checking")
     : sentToHub && c?.result === "available" ? t("web.updates.sent_install")
     : sentRestart && c?.ask_restart ? t("web.updates.restart_sent")
     : sentClaude === onCheck(c) && c?.result === "needs-claude" ? t("web.updates.sent_claude")
     : sentBack === onCheck(c) && c?.previous ? t("web.updates.sent_rollback", { version: c.previous })
-    : !c ? t("web.updates.not_checked")
-    : t("web.updates.status", { result: (CHECK[c.result] || (() => c.result))(c), when: when(c.ts) }));
+    : !c ? t("web.updates.not_checked") : "";
+  const result = c ? (CHECK[c.result] || (() => c.result))(c) : "";
+  // About (Settings redesign 20A): the line says when it was checked, the outcome is the row's value; the Updates screen
+  // keeps its one line
+  // About (Settings redesign 20A): "latest version" is the row's value and the line says when it was checked; any other
+  // outcome is a sentence, it stays in the line after the time
+  const plain = about && !said && c?.result === "current";
+  const line = el("p", "hint", said || (plain ? t("web.updates.checked", { when: when(c.ts) })
+    : about ? t("web.updates.checked_said", { when: when(c.ts), result }) : t("web.updates.status", { result, when: when(c.ts) })));
+  if (plain && result) box.value = result[0].toUpperCase() + result.slice(1);
   const row = el("div", "upd-actions");
   // a layer's download that broke off or did not pass the check: "Update" tries again
   // the new app that "Update" puts in place, or one that did not pass the check (it is downloaded again)
@@ -399,9 +420,9 @@ function updateCheck() {
       const r = await appAct("/api/update/rollback", { version: c.previous }, hub, t("web.updates.msg_rollback", { version: c.previous }));
       if (r.error) { sentBack = null; back.disabled = false; fail(r.error); }
     });
-    row.append(back);
+    if (about) { box.back = back; box.backVersion = c.previous; } else row.append(back);   // About puts it under "Rollback"
   }
-  const b = el("button", "btn small", t("web.updates.check"));
+  const b = el("button", "btn small", about ? t("web.updates.check_short") : t("web.updates.check"));
   b.type = "button";
   b.disabled = !!(waiting || testing);
   b.addEventListener("click", async () => {
@@ -700,11 +721,74 @@ export function localEditsBand() {
   return box;
 }
 
-let aboutMore = false;
+// the version as a value: the release, and how many own edits of the core are over it
+function versionValue(code) {
+  if (code.own?.release) return t("web.updates.version_edits", { version: String(code.own.release).replace(/^v(?=\d)/, ""), count: code.own.edits ?? 0 });
+  return String(code.version || code.head || "?").replace(/^v(?=\d)/, "");
+}
+
+let oldOpen = false, oldSent = 0;   // the list of old sessions under the band is open; when its button was pressed
+function oldClaudeBand(old, compat) {
+  const show = el("button", "sp-a", oldOpen ? t("web.updates.hide_sessions") : t("web.updates.show_sessions"));
+  show.type = "button";
+  show.setAttribute("aria-expanded", String(oldOpen));
+  const text = el("p", "sp-h");
+  text.append(document.createTextNode(t("web.updates.compat_need_line", { need: S.snap.min_claude }) + " "), show);
+  const hub = (S.snap.sessions || []).find((x) => x.kind === "hub");
+  const go = el("button", "btn small primary", t("web.updates.update_claude"));
+  go.type = "button";
+  go.disabled = Date.now() - oldSent < 120000;
+  const note = el("p", "sp-h");
+  go.addEventListener("click", async () => {
+    oldSent = Date.now();
+    go.disabled = true;
+    const r = await post("/api/send", { session: hub.name, action: true,
+      text: t("web.updates.msg_old_claude", { need: S.snap.min_claude, list: old.map((x) => `${x.name} (${x.info.version})`).join(", ") }) });
+    note.textContent = r.error ? t("web.updates.failed", { error: r.error }) : t("web.updates.sent_old_claude");
+    if (r.error) { oldSent = 0; go.disabled = false; }
+  });
+  const b = band(t("web.updates.compat_band", { count: old.length }), text, hub ? [go] : []);
+  const body = b.querySelector(".sp-at");
+  body.append(note);
+  if (Date.now() - oldSent < 120000) note.textContent = t("web.updates.sent_old_claude");
+  compat.hidden = !oldOpen;
+  body.append(compat);
+  show.addEventListener("click", () => {
+    oldOpen = !oldOpen;
+    compat.hidden = !oldOpen;
+    show.textContent = oldOpen ? t("web.updates.hide_sessions") : t("web.updates.show_sessions");
+    show.setAttribute("aria-expanded", String(oldOpen));
+  });
+  return b;
+}
+// a hub on older code than it has: the restart is its action; an install that failed leads to the history
+function staleBand(stale) {
+  if (stale === t("web.updates.stale_restart")) {
+    const r = el("button", "btn small primary", t("web.updates.restart_hub"));
+    r.type = "button";
+    r.disabled = !!sentRestart;
+    r.addEventListener("click", async () => {
+      sentRestart = Date.now();
+      r.disabled = true;
+      const got = await post("/api/restart", { parts: [] });
+      if (got.error) { sentRestart = 0; r.disabled = false; }
+    });
+    return band(t("web.updates.band_restart"), sentRestart ? t("web.updates.restart_sent") : "", [r]);
+  }
+  const h = el("a", "btn small", t("web.updates.history"));
+  h.href = "#/updates";
+  return band(t("web.updates.band_failed"), "", [h]);
+}
+
+// "About the hub" (Settings redesign 20A): what asks for the person on top, then the version and updates, what to do if
+// an update fails, the way back, and the reference lines (what is new, the history, the technical details) that open in
+// place or lead to their screen
 export function aboutSection() {
   loadAbout();   // every half minute and when the snapshot says the code or the updates changed, not on every snapshot
   const code = fullCode(), a = about || {};
   const wrap = el("div", "about");
+  // the technical facts: one fold at the bottom (paths, Python, the API); private modules that are not installed stay in
+  // view — the person needs to take a step (accept an invitation)
   const facts = [
     ["version", t("web.updates.fact_version"), `${versionText(code)}${code.date ? " · " + when(Date.parse(code.date) / 1000) : ""}`],
     ["core", t("web.updates.fact_core"), uptime(a.core_started)],
@@ -720,42 +804,65 @@ export function aboutSection() {
     ["code", t("web.updates.fact_code"), a.repo || "—"],
     ["state", t("web.updates.fact_state"), a.state || "—"],
   ];
-  const dl = el("dl", "about-facts"), dl2 = el("dl", "about-facts"), more = el("details", "set-more");
-  // version and updates come first; technical items (paths, Python, API) go under "More"
-  // private modules that are not installed stay in view: the person needs to take a step (accept an invitation)
-  const first = (id) => ["version", "core", "updates"].includes(id) || (id === "private" && !S.snap.private_modules.ok);
-  for (const [id, k, v] of facts) (first(id) ? dl : dl2).append(el("dt", null, k), el("dd", null, String(v)));
-  more.open = aboutMore;
-  more.addEventListener("toggle", () => { aboutMore = more.open; });   // the tab is rebuilt with the snapshot
-  more.append(el("summary", null, t("web.updates.more")), dl2);
-  wrap.append(el("h3", "day", t("web.updates.about")), dl, more, updateCheck(), claudeCompat());
-  const report = reportLine();
-  if (report) wrap.append(report);
-  // the hub's own modules in the code folder: a calm line, not an edit of the core (core/codeedits.py); an older core has no list
+  const dl = el("dl", "about-facts");
+  for (const [, k, v] of facts) dl.append(el("dt", null, k), el("dd", null, String(v)));
+  const privateOpen = S.snap.private_modules && !code.layer && !S.snap.private_modules.ok;
+
+  // on top: sessions on an older Claude Code than the release needs (the hub updates it and restarts them: its button; the
+  // sessions with their versions open under the band), a hub that runs older code than it has (its restart)
+  const old = oldClaude(), stale = staleVersion(), testing = testingVersion();
+  const compat = claudeCompat();   // which Claude Code versions run: under the band, else in the technical details
+  if (old.length) wrap.append(oldClaudeBand(old, compat));
+  if (stale) wrap.append(staleBand(stale));
+
+  // the version and the updates: the check keeps its own block (its line, its outcome and its buttons, the notes of a found
+  // version), laid out as a row of the group; its "Return the released" goes under "Rollback"
+  const check = updateCheck(true);
+  check.classList.add("about-updates");
+  check.prepend(el("span", "sp-lb", t("web.updates.fact_updates")));
+  const acts = check.querySelector(":scope > .upd-actions");
+  if (check.value && acts) acts.prepend(el("span", "sp-v", check.value));
+  const versionRows = [
+    row({ label: t("web.updates.fact_version"), hint: t("web.updates.version_line"), value: versionValue(code) }),
+    check,
+    row({ label: t("web.updates.core_running"), hint: a.core_started ? t("web.updates.since", { when: when(a.core_started) }) : "",
+      value: uptime(a.core_started).split(" · ")[0] }),
+  ];
+  // the hub's own modules in the code folder: a calm line in sight, not an edit of the core
   const own = S.snap.update_check?.local_edits?.modules;
-  if (Array.isArray(own) && own.length) wrap.append(el("p", "hint own-modules", t("web.updates.own_modules", { list: own.join(", ") })));   // the hub name is under "General"
-  const back = backupLine();
-  if (back) wrap.append(back);
-  const layer = appCodeLine();
-  if (layer) wrap.append(layer);
-  const moved = appMoveLine();
-  if (moved) wrap.append(moved);
+  if (Array.isArray(own) && own.length) versionRows.push(row({ label: t("web.settings.tab.modules"), hint: el("span", "hint own-modules", t("web.updates.own_modules", { list: own.join(", ") })) }));
+  if (privateOpen) versionRows.push(row({ label: t("web.updates.fact_private"), hint: privateText(S.snap.private_modules) }));
   // a module with the core.write right wrote to the core state (core/corewrite.py): always visible until the owner dismisses it
   for (const [name, r] of Object.entries(S.snap.core_written || {})) {
     if (r.forgot) continue;
     const args = { name, since: r.since ? when(r.since) : "?", count: r.count || 0 };
-    wrap.append(el("p", "hint core-written", r.on ? t("web.updates.core_written", args) : t("web.updates.core_written_off", args)));
+    versionRows.push(row({ label: name, hint: el("span", "hint core-written", r.on ? t("web.updates.core_written", args) : t("web.updates.core_written_off", args)) }));
   }
-  const stale = staleVersion(), testing = testingVersion();   // "tests running" — in the check line above, unless it shows an error
-  if (stale) wrap.append(el("p", "hint warn", stale[0].toUpperCase() + stale.slice(1)));
-  if (testing && failed) wrap.append(el("p", "hint", testing[0].toUpperCase() + testing.slice(1)));
+  if (testing && failed) versionRows.push(row({ label: testing[0].toUpperCase() + testing.slice(1) }));
   if (!code.upstream && code.unpublished) {
     const n = unpublishedCount(code);
-    wrap.append(el("p", "hint", n ? t("web.updates.unpublished_changes", { count: n }) : t("web.updates.all_published")));
+    versionRows.push(linkRow(n ? t("web.updates.unpublished_changes", { count: n }) : t("web.updates.all_published"), "#/updates"));
   }
-  const link = el("a", null, t("web.updates.history"));
-  link.href = "#/updates";
-  wrap.append(el("p", "hint"), link, el("h3", "day", t("web.updates.whats_new")), ...changesPlain(code.changes || []));
+  wrap.append(group(t("web.updates.group_version"), versionRows));
+
+  // if an update fails: the report to the hub's developers (a switch)
+  const report = reportLine();
+  if (report) wrap.append(group(t("web.updates.group_report"), [report]));
+
+  // the way back: the saved edits, the app's code layer, the move from a git clone
+  const released = check.back ? row({ label: t("web.updates.released", { version: check.backVersion }),
+    actions: [check.back], cls: "about-released" }) : null;
+  const back = [released, backupLine(), appCodeLine(), appMoveLine()].filter(Boolean);
+  if (back.length) wrap.append(group(t("web.updates.group_back"), back));
+
+  // reference: what is new (in place, in full), the history of updates (its screen), the technical details (in place)
+  const changes = code.changes || [];
+  const tech = [dl, ...(old.length ? [] : [compat])];
+  wrap.append(group(t("web.updates.group_help"), [
+    foldRow(t("web.updates.whats_new"), changesPlain(changes), "about:new", changes[0]?.date ? dayText(changes[0].date, undefined, "short") : ""),
+    linkRow(t("web.updates.history"), "#/updates"),
+    foldRow(t("web.updates.tech"), tech, "about:tech", code.head ? t("web.updates.commit", { head: String(code.head).slice(0, 9) }) : ""),
+  ]));
   return wrap;
 }
 

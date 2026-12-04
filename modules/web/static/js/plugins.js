@@ -7,12 +7,13 @@
 // under review (/api/plugins/search). At the bottom — the marketplaces
 // themselves: the owner connects and disconnects them with a command, the page only displays them. Page code is
 // "full access to the page" wherever it exists.
-import { el } from "./dom.js";
+import { el, icon as hubIcon } from "./dom.js";
 import { clock } from "./clock.js";
 import { S } from "./state.js";
 import { post } from "./api.js";
 import { problems } from "./ext.js";
 import { locale, t } from "./i18n.js";
+import { band } from "./setrows.js";
 
 const KINDS = (p) => p.kinds || [p.web && t("web.plugins.kind_page"), p.run && t("web.plugins.kind_process"), (p.themes || []).length && t("web.plugins.kind_themes")].filter(Boolean);
 const LACK = { icon: t("web.plugins.lack_icon"), description: t("web.plugins.lack_description"), why: t("web.plugins.lack_why") };
@@ -234,6 +235,13 @@ function tag(r, p, cat) {
   r.dataset.text += " " + CATEGORY.get(r.dataset.category).toLowerCase();
 }
 
+// a heading of the section with its count beside it, not after a dot (Settings redesign 20A)
+function sectionHead(text, count) {
+  const h = el("h3", "plugin-section", text);
+  if (count !== null) h.append(el("span", "sp-cnt", String(count)));
+  return h;
+}
+const moreOpen = new Set();   // plugins whose "…" is open: the section is rebuilt with every snapshot
 function installedRow(p) {
   const r = el("article", "plugin-row" + (p.disabled ? " off" : ""));
   // from the catalog: installed from it (market) or installed before catalogs from a source the catalog pinned (the
@@ -252,21 +260,26 @@ function installedRow(p) {
   // newer: for one installed from a catalog — the catalog's version, for older ones — the author's head (/api/plugins/updates)
   const up = entry ? (entry.newer ? { version: entry.version } : null) : (updates || {})[p.name];
   if (up) title.append(el("span", "chip warn", up.version ? t("web.plugins.update_to", { version: up.version }) : t("web.plugins.update_newer")));
-  main.append(title, el("p", "plugin-what", p.description || t("web.plugins.no_description")));
+  // a row is the plugin (Settings redesign 20A): its name, what it does in one line, a warning if any; the switch and an
+  // update on the right; the version, its source, its rights and the rarer actions behind "…"
+  const what = el("p", "plugin-what clamp-1", p.description || t("web.plugins.no_description"));
+  what.title = p.description || "";
+  main.append(title, what);
+  const extra = el("div", "plugin-more-body");
   const meta = [p.version && `v${p.version}`, from && t("web.plugins.from_catalog", { name: from }),
     p.commit && t("web.plugins.commit", { commit: p.commit })].filter(Boolean).join(" · ");
   const link = repoLink(p.source);
   if (meta || link) {
     const m = el("p", "plugin-meta", meta);
     if (link) m.append(meta ? " · " : "", link);
-    main.append(m);
+    extra.append(m);
   }
   const warns = [p.warning, p.missing === true && t("web.plugins.missing_dir"), entry?.revoked && t("web.plugins.revoked", { why: entry.revoked }),
     // its process keeps exiting: hub-up restarts it, the plugin only looks installed and fine
     p.exits && t("web.plugins.process_exits", { code: p.exits.code, count: p.exits.count }),
     ...(problems.get(p.name) || [])].filter(Boolean);
   const note = noteFor(p.name);
-  if (!p.bundled && p.web) main.append(fullAccess());
+  if (!p.bundled && p.web) extra.append(fullAccess());
   if (warns.length) {
     const w = el("p", "plugin-warn", `⚠ ${warns.length > 1 ? t("web.plugins.warn_more", { first: warns[0], count: warns.length - 1 }) : warns[0]}`);
     w.title = warns.join("\n");
@@ -274,12 +287,11 @@ function installedRow(p) {
   }
   // what the new version asks for beyond what was approved — in the catalog's words; the core gives the exact list on "Update"
   if (entry?.newer && entry.wider?.length) main.append(el("p", "plugin-warn", `⚠ ${t("web.plugins.asks_more", { list: rightsText(entry.wider) })}`));
-  const bar = el("div", "plugin-actions");
+  const bar = el("div", "plugin-actions"), rare = el("div", "plugin-actions plugin-rare");
   if (warns.length && p.source && !entry) bar.append(action(t("web.plugins.fix_pr"), "/api/plugins/fix", { name: p.name }, note, "btn small"));
-  bar.append(action(p.disabled ? t("web.plugins.enable") : t("web.plugins.disable"), "/api/plugins/toggle", { name: p.name, enabled: p.disabled }, note));
   if (entry?.newer && !entry.revoked) {  // from a catalog — exactly its version: "Update", new rights — "Allow and update"
     const at = (mp.catalogs || []).find((c) => c.name === from)?.commit;   // the version and rights belong to the commit shown on screen
-    bar.append(action(t("web.plugins.update"), "/api/plugins/update", { name: p.name, ...(at ? { at } : {}) }, note, "btn small primary", reload));
+    bar.append(action(t("web.plugins.update"), "/api/plugins/update", { name: p.name, ...(at ? { at } : {}) }, note, "btn small plugin-upd", reload));
   } else if (up && !from) {  // update only when there is something to update; check a new version first
     const rv = up.review;
     if (rv) {
@@ -290,15 +302,36 @@ function installedRow(p) {
       main.append(box);
     }
     if (rv && ["ok", "risky"].includes(rv.state))
-      bar.append(action(t("web.plugins.update_reviewed"), "/api/plugins/update", { name: p.name, reviewed: true }, note, "btn small primary", refreshUpdates));
+      bar.append(action(t("web.plugins.update_reviewed"), "/api/plugins/update", { name: p.name, reviewed: true }, note, "btn small plugin-upd", refreshUpdates));
     else if (!rv || rv.state === "bad")
-      bar.append(action(rv ? t("web.plugins.check_again") : t("web.plugins.check_update"), "/api/plugins/review", { repo: p.source }, note, "btn small primary", refreshUpdates));
+      bar.append(action(rv ? t("web.plugins.check_again") : t("web.plugins.check_update"), "/api/plugins/review", { repo: p.source }, note, "btn small plugin-upd", refreshUpdates));
     // without a review this core installs nothing outside catalogs (unchecked: false — it would refuse); a server of an
     // earlier release still running on the new files (until its restart) may send true or no field — and installs it
     if (!(rv && rv.state === "bad") && up.unchecked !== false)
-      bar.append(action(t("web.plugins.update_unchecked"), "/api/plugins/update", { name: p.name }, note, "btn quiet small", refreshUpdates));
+      rare.append(action(t("web.plugins.update_unchecked"), "/api/plugins/update", { name: p.name }, note, "btn quiet small", refreshUpdates));
   }
-  if (p.source) bar.append(action(t("web.plugins.remove"), "/api/plugins/remove", { name: p.name }, note, "btn quiet small danger", reload));
+  bar.append(action(p.disabled ? t("web.plugins.enable") : t("web.plugins.disable"), "/api/plugins/toggle", { name: p.name, enabled: p.disabled }, note));
+  if (p.source) rare.append(action(t("web.plugins.remove"), "/api/plugins/remove", { name: p.name }, note, "btn quiet small danger", reload));
+  if (rare.children.length) extra.append(rare);
+  if (extra.children.length) {
+    // "…": the rest of the plugin, open across the redraws of the section
+    const open = moreOpen.has(p.name);
+    const dots = el("button", "btn quiet small plugin-more-btn");
+    dots.type = "button";
+    dots.append(hubIcon("more"));
+    dots.setAttribute("aria-label", t("web.settings.more_of", { name: p.name.replace(/^.*:/, "") }));
+    dots.title = t("web.settings.more_of", { name: p.name.replace(/^.*:/, "") });
+    dots.setAttribute("aria-expanded", String(open));
+    extra.hidden = !open;
+    dots.addEventListener("click", () => {
+      const on = extra.hidden;
+      extra.hidden = !on;
+      dots.setAttribute("aria-expanded", String(on));
+      if (on) moreOpen.add(p.name); else moreOpen.delete(p.name);
+    });
+    bar.append(dots);
+    main.append(extra);
+  }
   main.append(note);
   r.append(icon(p), main, bar);
   return r;
@@ -527,7 +560,7 @@ function filter(root) {
   if (none) none.hidden = shown > 0 || !(words.length || kindBy !== "all" || catBy !== "all" || categoryBy !== "all") || !!link;
 }
 
-let wrap = null, input = null, body = null, picks = null;
+let wrap = null, input = null, body = null, picks = null, top = null;
 // search the catalog by words (from Themes — "Find themes in the plugin catalog")
 export function findPlugins(q) {
   query = q;
@@ -707,13 +740,55 @@ function giveBox(key, have, note) {
 function engineBlock() {
   const list = enginePlugins();
   const sec = el("section", "plugin-engines");   // the search hides it whole when none of its rows matches
-  sec.append(el("h3", "plugin-section", t("web.plugins.engine_head", { count: list.length })));
+  sec.append(sectionHead(t("web.plugins.engine_title"), list.length));
   if (!list.length) sec.append(el("p", "hint", t("web.plugins.engine_empty")));
   else { const box = el("div", "plugin-list"); box.append(...list.map(engineRow)); sec.append(box); }
   for (const k of [...giving.keys()]) if (!list.some((p) => p.key === k)) { giving.delete(k); giveBoxes.delete(k); }
   return [sec];
 }
 
+// what the plugins ask of the person (the red count in the side column of Settings): a plugin that failed, and newer
+// versions (the author's or the catalog's) once the section has asked for them
+export function pluginsWarn() {
+  if (updates === null && S.snap) loadUpdates(false);   // its answer redraws Settings (hub-plugins)
+  const { failed, newer } = needs();
+  return failed.length + newer.length;   // the plugins the bands on top of the section name
+}
+// what the plugins ask of the person: the enabled ones that failed, and every installed one with a newer version (the
+// author's or the catalog's)
+function needs() {
+  const mine = S.snap?.plugins || [];
+  const failed = mine.filter((p) => !p.disabled && (p.warning || p.missing === true || p.exits || (problems.get(p.name) || []).length));
+  const newer = mine.filter((p) => { const e = entryOf(p.name); return e ? e.newer && !e.revoked : !p.market && (updates || {})[p.name]; })
+    .map((p) => { const e = entryOf(p.name), up = e ? { version: e.version } : updates[p.name]; return { name: p.name.replace(/^.*:/, ""), version: up?.version || "" }; });
+  return { failed, newer };
+}
+// the bands on top of the section: what can be updated (with "Update all": each plugin's own update button, the reviewed
+// path for one from GitHub), what failed (its row says how)
+function bands() {
+  const { failed, newer } = needs(), out = [];
+  if (newer.length) {
+    const all = el("button", "btn small primary", t("web.plugins.update_all"));
+    all.type = "button";
+    all.addEventListener("click", () => {
+      for (const b of wrap?.querySelectorAll(".plugin-row:not(.plugin-entry) .plugin-actions .plugin-upd:not(:disabled)") || []) b.click();
+    });
+    out.push(band(t("web.plugins.band_newer", { count: newer.length }),
+      newer.map((n) => (n.version ? t("web.plugins.band_newer_to", { name: n.name, version: n.version }) : n.name)).join(", "), [all]));
+  }
+  if (failed.length) {
+    // "Show": the first such plugin's row, where its warning and its "Fix" are
+    const show = el("button", "btn small", t("web.plugins.band_show"));
+    show.type = "button";
+    show.addEventListener("click", () => {
+      const r = [...(wrap?.querySelectorAll(".plugin-row:not(.plugin-entry)") || [])].find((x) => x.querySelector(".plugin-warn"));
+      r?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      r?.querySelector("button")?.focus({ preventScroll: true });
+    });
+    out.push(band(t("web.plugins.band_failed", { count: failed.length }), failed.map((p) => p.name.replace(/^.*:/, "")).join(", "), [show]));
+  }
+  return out;
+}
 export function pluginsSection() {
   if (!wrap) {
     wrap = el("div", "plugins");
@@ -725,11 +800,16 @@ export function pluginsSection() {
     input.addEventListener("input", () => { query = input.value; filter(body); });
     picks = el("div", "plugin-filters");
     body = el("div");
-    wrap.append(input, picks, noticeBox(), body);
+    top = el("div", "plugin-bands");
+    // the magnifier on the left of the field, the hint after it: as the search of the secrets
+    const find = el("label", "plugin-find");
+    find.append(hubIcon("search"), input);
+    wrap.append(top, find, picks, noticeBox(), body);
   }
   load();
   if (updates === null) loadUpdates(false);
   iconUses.clear();
+  top.replaceChildren(...bands());
   const mine = S.snap.plugins || [];
   const sources = new Set(mine.map((p) => (p.source || "").toLowerCase()).filter(Boolean));
   // the engines' catalogs (Claude Code, Codex) are not in the shared list: their plugins have a section of their own
@@ -750,13 +830,13 @@ export function pluginsSection() {
   picks.replaceChildren(select("plugin-category", t("web.plugins.category_label"), [["all", t("web.plugins.category_all")], ...CATEGORIES],
     categoryBy, (v) => { categoryBy = v; }), select("plugin-kind", t("web.plugins.kind_label"), [["all", t("web.plugins.kind_all")], ...GROUPS], kindBy, (v) => { kindBy = v; }),
     ...(cats.length > 1 ? [select("plugin-cat", t("web.plugins.catalog_label"), [["all", t("web.plugins.catalog_all")], ...cats.map((c) => [c, c])], catBy, (v) => { catBy = v; })] : []));
-  const parts = [el("div", "plugin-link-slot"), el("h3", "plugin-section", t("web.plugins.installed_head", { count: mine.length }))];
+  const parts = [el("div", "plugin-link-slot"), sectionHead(t("web.plugins.installed_title"), mine.length)];
   if (mine.length) { const list = el("div", "plugin-list"); list.append(...mine.map(installedRow)); parts.push(list); }
   else parts.push(el("p", "hint", t("web.plugins.none_installed")));
   parts.push(...engineBlock());
   const head = el("div", "plugin-section-row");
   const ready = available && mp;
-  head.append(el("h3", "plugin-section", ready ? t("web.plugins.available_head", { count: rest.length }) : t("web.plugins.available")));
+  head.append(sectionHead(t("web.plugins.available"), ready ? rest.length : null));
   if (ready && rest.length > 1) {
     head.append(select("plugin-order", t("web.plugins.sort_label"), [["popular", t("web.plugins.sort_popular")], ...(dated ? [["newest", t("web.plugins.sort_newest")]] : []), ["name", t("web.plugins.sort_name")]], order(), (v) => {
       sortBy = v;

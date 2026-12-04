@@ -80,21 +80,6 @@ export default function register(hub) {
       b.replaceChildren(document.createTextNode(m[1]), n);
     }
   };
-  // settings tabs: the core adds " ·" to a tab's name when there is something to know there ("Modules ·", "Plugins ·"); the theme
-  // shows it as a 6 dot in the warning color 4 after the name. The "·" stays in the button (a screen reader reads it), clean.css
-  // hides it; the core redraws the tabs, the sweep puts the dot back
-  const tabMarks = () => {
-    for (const b of document.querySelectorAll("[data-settings-tab]")) {
-      const tx = b.firstChild;
-      if (b.childNodes.length !== 1 || tx?.nodeType !== 3) continue;
-      const m = /^(.*?)\s*·$/.exec(tx.data);
-      if (!m) continue;
-      const dot = document.createElement("span");
-      dot.className = "clean-att";
-      dot.textContent = " ·";
-      b.replaceChildren(document.createTextNode(m[1]), dot);
-    }
-  };
   // the theme hides the session row caption (what it does, what it waits for), as in the mockup — it stays in the row tooltip
   const rowTitles = () => {
     if (!on()) return;
@@ -389,125 +374,6 @@ export default function register(hub) {
       menu.append(mark);
     }
   };
-  // Settings: the section bar (.seg.tabs) is one row in the header, which does not wrap here; when it does not fit the column it turns into
-  // a "☰" button with the list of sections under it. Fit is measured, not guessed from a breakpoint: the bar's width follows the language.
-  // The core's bar stays in the markup (hidden): a pick clicks its button, so the core itself switches the section. The core redraws
-  // the header on every snapshot, so the open list is remembered here (tabsOpen) and the sweep builds it again
-  // tabsFocus — where focus must go now (an action: "btn" or "item", the ticked one); tabsAt — where it was last (null, "btn" or an item's
-  // index): the redraw drops focus to <body>, and it goes back there on its own
-  // tabsKept — the button with its list: the same nodes go into every new header (a list built anew each time replayed its fade-in
-  // and replaced the items under the pointer on every snapshot: "it twitches when I move the mouse over it")
-  let tabsOpen = false, tabsFocus = null, tabsAt = null, tabsWatch = () => {}, tabsKept = null;
-  const tabsOff = () => {
-    for (const h of document.querySelectorAll("main > .head.clean-tabs-fold")) h.classList.remove("clean-tabs-fold");
-    for (const w of document.querySelectorAll(".clean-tabs")) w.remove();
-    tabsKept = null;
-    tabsOpen = false;
-    tabsFocus = tabsAt = null;   // not in Settings, or it all fits: nothing stays open or waits for focus
-  };
-  const tabsClose = (refocus) => {
-    tabsOpen = false;
-    tabsAt = null;
-    tabsFocus = refocus ? "btn" : null;
-    tabsFold();
-  };
-  const tabsRefocus = (btn, items) => {
-    const want = tabsFocus || (document.activeElement === document.body ? tabsAt : null);
-    tabsFocus = null;
-    if (want === null) return;
-    const to = want === "item" ? items?.find((x) => x.getAttribute("aria-checked") === "true") || items?.[0]
-      : typeof want === "number" ? items?.[Math.min(want, (items?.length || 1) - 1)] : null;
-    (to || btn).focus({ preventScroll: true });
-  };
-  const tabsFold = () => {
-    const head = document.querySelector("main > .head"), bar = head?.querySelector(":scope > .seg.tabs");
-    const cs = head && getComputedStyle(head);
-    if (!bar || cs.containerType !== "inline-size") { tabsOff(); return; }   // a phone's header wraps (no container there): the bar wraps with it
-    tabsWatch(head);
-    let wrap = head.querySelector(":scope > .clean-tabs");
-    head.classList.remove("clean-tabs-fold");   // measure with the bar shown
-    const gap = parseFloat(cs.columnGap) || 0;
-    const kids = [...head.children].filter((k) => k !== wrap && getComputedStyle(k).display !== "none");
-    const need = kids.reduce((n, k) => n + (k.matches("h2") ? k.scrollWidth : k.offsetWidth), 0) + gap * (kids.length - 1);
-    const room = head.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-    if (need <= room) { tabsOff(); return; }
-    head.classList.add("clean-tabs-fold");
-    const tabs = [...bar.children], label = T("web.settings.sections", "Settings sections");
-    const cur = tabs.find((b) => b.getAttribute("aria-pressed") === "true");
-    if (!wrap) {
-      wrap = tabsKept || hub.el("div", "menu-wrap clean-tabs");
-      tabsKept = wrap;
-      bar.before(wrap);
-    }
-    let btn = wrap.firstElementChild;
-    if (!btn) {
-      btn = hub.el("button", "btn quiet menu-btn clean-tabs-btn");
-      btn.type = "button";
-      btn.setAttribute("aria-haspopup", "menu");
-      btn.append(hub.icon("menu"));
-      btn.addEventListener("click", () => { tabsOpen = !tabsOpen; tabsFocus = tabsOpen ? "item" : null; tabsFold(); });
-      btn.addEventListener("keydown", (e) => { if (e.key === "ArrowDown" && !tabsOpen) { e.preventDefault(); tabsOpen = true; tabsFocus = "item"; tabsFold(); } });
-      wrap.append(btn);
-    }
-    btn.setAttribute("aria-expanded", String(tabsOpen));
-    btn.setAttribute("aria-label", label);
-    btn.title = cur ? `${label}: ${cur.textContent}` : label;
-    let menu = wrap.querySelector(":scope > .menu");
-    if (!tabsOpen) { menu?.remove(); tabsRefocus(btn, null); return; }
-    const sig = tabs.map((b) => b.textContent + b.getAttribute("aria-pressed")).join("\n");
-    if (menu?.dataset.sig === sig) { tabsRefocus(btn, [...menu.children]); return; }
-    const opening = !menu;   // it fades in when it opens, not each time the items change under the pointer
-    menu?.remove();
-    menu = hub.el("div", opening ? "menu enter" : "menu");
-    if (opening) menu.addEventListener("animationend", (e) => { if (e.target === menu) menu.classList.remove("enter"); }, { once: true });
-    menu.dataset.sig = sig;
-    menu.setAttribute("role", "menu");
-    menu.setAttribute("aria-label", label);
-    const items = tabs.map((b) => {
-      const it = hub.el("button", "menu-item check", b.textContent);
-      it.type = "button";
-      it.tabIndex = -1;
-      it.setAttribute("role", "menuitemradio");
-      it.setAttribute("aria-checked", String(b === cur));
-      // the list outlives the header it was built from: the section's button is looked up in the live bar at the click
-      it.addEventListener("click", () => {
-        tabsOpen = false;
-        tabsFocus = "btn";
-        const key = b.dataset.settingsTab;
-        [...document.querySelectorAll("main > .head > .seg.tabs > button")].find((x) => x.dataset.settingsTab === key)?.click();
-        tabsFold();
-      });
-      return it;
-    });
-    menu.append(...items);
-    menu.addEventListener("keydown", (e) => {
-      if (e.key === "Tab") { tabsClose(false); return; }   // Tab moves on through the page, the list closes
-      const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-      if (!step && e.key !== "Home" && e.key !== "End") return;
-      e.preventDefault();
-      const at = items.indexOf(document.activeElement);
-      items[step ? (Math.max(at, step > 0 ? -1 : 0) + step + items.length) % items.length : e.key === "Home" ? 0 : items.length - 1].focus();
-    });
-    wrap.append(menu);
-    tabsRefocus(btn, items);
-  };
-  document.addEventListener("focusin", (e) => {
-    const w = e.target.closest?.(".clean-tabs");
-    tabsAt = !w ? null : e.target.matches(".menu-item") ? [...w.querySelectorAll(".menu-item")].indexOf(e.target) : "btn";
-  });
-  document.fonts?.addEventListener?.("loadingdone", () => { if (on()) tabsFold(); });   // the title's webfont arrives after the first measure
-  // a press outside closes the list (Esc is in the one capture-phase key listener below: it closes only the list, not the turn too)
-  document.addEventListener("pointerdown", (e) => {
-    if (e.target.closest?.(".clean-tabs")) return;
-    tabsAt = null;   // a press elsewhere is a choice of focus: the redraw does not pull it back
-    if (tabsOpen) tabsClose(false);
-  });
-  if (typeof ResizeObserver === "function") {
-    // the core draws the header anew on every snapshot: watch the live one only (a new target reports once at once — no loop: it is the same node then)
-    let watched = null;
-    const ro = new ResizeObserver(() => { if (on()) tabsFold(); });
-    tabsWatch = (head) => { if (watched === head) return; watched = head; ro.disconnect(); ro.observe(head); };
-  }
   // Thread ⋯ menu: the core's «Put to sleep» item becomes «Finish and sleep», and its confirmation dialog says the same.
   // Same item, same dialog, same close action as the native «Finish»: the session hands its work over and goes to sleep.
   // The core rebuilds the menu on every snapshot, so the rename is an idempotent pass over whatever the menu holds now
@@ -966,7 +832,7 @@ export default function register(hub) {
   };
   const sweep = () => {
     if (!on()) return;
-    navTags(); tagBylines(document); splitTabs(); tabMarks(); pauseMarks(); rowTitles(); waitCounts(); chevrons(); tabsFold(); maskIcons(); searchBox(); foldButtons();
+    navTags(); tagBylines(document); splitTabs(); pauseMarks(); rowTitles(); waitCounts(); chevrons(); maskIcons(); searchBox(); foldButtons();
     avatars(); boardCount(); headNote(); groupTools(); placeholders(); separators(); forkCounts(); recBars(); actions(); queuePlate(); notices(); finishItem();
     boardRecap(); rowDetail(); rowFaces(); recentOrder(); keepList();
     boardHint(); fade(); feedEnd(); holdView(); foldTop();
@@ -1414,7 +1280,6 @@ export default function register(hub) {
   };
   addEventListener("keydown", (e) => {
     if (!on() || (e.key !== "Escape" && e.key !== "Enter")) return;
-    if (e.key === "Escape" && tabsOpen) { e.preventDefault(); e.stopImmediatePropagation(); tabsClose(true); return; }   // Settings sections list
     const strip = recStrip(), clock = strip?.querySelector("[data-rec-clock]");
     if (!strip || !strip.querySelector("[data-rec-clock], .rec-cancel")) { lastEsc = 0; return; }
     const spent = e.timeStamp - spentAt < SPENT_MS;
@@ -1466,10 +1331,8 @@ export default function register(hub) {
       for (const b of document.querySelectorAll(".byline[data-clean]")) { delete b.dataset.clean; delete b.dataset.cleanHub; }
       if (!on()) {
         for (const b of document.querySelectorAll(".lightbox.clean-tall")) b.classList.remove("clean-tall");
-        for (const x of document.querySelectorAll("[data-settings-tab] .clean-att")) x.replaceWith(" ·");
         unmaskIcons(); unAvatars(); unPause(); fade(); feedEnd(); unPlaceholders(); unPlate(); fit.reset();
         for (const h of document.querySelectorAll(".chat-head[data-clean-label]")) { h.removeAttribute("aria-label"); h.removeAttribute("title"); delete h.dataset.cleanLabel; }
-        tabsOff();
         for (const x of document.querySelectorAll(".search-row .clean-x, .clean-bg, .clean-fold, .clean-fold-show, .clean-bars, .ce-n, .clean-recap")) x.remove();
       }
       hub.redraw?.();
