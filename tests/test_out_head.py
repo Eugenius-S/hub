@@ -8,7 +8,7 @@ import tempfile
 import unittest
 import unittest.mock
 
-from core import journal, reducer, views
+from core import journal, reducer, tools, views
 
 OWNER = {"channel": "web", "owner": True}
 HUB = {"channel": "session", "owner": False, "sender": "hub"}
@@ -201,13 +201,13 @@ class OlderThanTheField(unittest.TestCase):
             j.append("session.said", "hub", {"text": f"t{i}"})
         state = reducer.replay(journal.read(self.path))
         for name in ("w", "v"):   # the state of a core without the field
-            for key in ("out_head", "out_head_ts", "out_turn", "gist", "owner_out", "owner_reply", "reply_head", "reply_ts"):
+            for key in ("out_head", "out_head_ts", "out_turn", "gist", "owner_reply", "reply_head", "reply_ts"):
                 state["sessions"][name].pop(key, None)
         self.assertEqual(state["sessions"]["w"]["last_out"], self.result)
         journal.rotate(self.dir, state, keep=2, per_session=0)
         self.assertNotIn(self.result, [e["seq"] for e in journal.read(self.path)])
         st = journal.load_state(self.dir)
-        st["sessions"]["v"]["last_out"] = self.gone + 1000   # its result is nowhere any more
+        st["sessions"]["v"]["last_out"] = st["sessions"]["v"]["owner_out"] = self.gone + 1000   # its result is nowhere any more
         journal.save_state(self.dir, st)
 
     def test_hubd_takes_the_head_from_the_archived_result(self):
@@ -215,7 +215,14 @@ class OlderThanTheField(unittest.TestCase):
         w = st["sessions"]["w"]
         self.assertEqual(w["out_head"], "Done. The window survives restarts now.")
         self.assertEqual(w["out_head_ts"], journal.event_at(self.dir, self.result)["ts"])
-        self.assertNotIn("owner_out", w)   # no "new" badge for an old result
+        self.assertEqual(w["owner_out"], self.result)   # the "new" badge is as it was: no news in an old result
+        self.assertEqual(tools.gist_now(w, 0)["text"], "Done. The window survives restarts now.")   # the Classic line too
+
+    def test_a_result_not_for_the_owner_gets_no_head(self):
+        st = journal.load_state(self.dir)
+        st["sessions"]["w"]["owner_out"] = self.result - 1   # its last output went to another session
+        journal.save_state(self.dir, st)
+        self.assertNotIn("out_head", journal.load_state(self.dir, decisions=True)["sessions"]["w"])
 
     def test_a_result_that_is_gone_is_searched_once(self):
         st = journal.load_state(self.dir, decisions=True)

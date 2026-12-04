@@ -904,12 +904,14 @@ def backfill_heads(state_dir, state):
     """A session whose last result came before the core kept out_head (the second line of its list row) has last_out and
     no out_head_ts and no gist: the list showed it with an empty second line for good. hubd takes the head from that result
     in the journal or an archive at start (decisions=True of load_state), once: out_head_ts marks it, None when the result
-    is gone. Not the "new" badge (owner_out): an old result is no news. Not an executor: its results go to whoever raised
+    is gone. Only a result for the owner (owner_out == last_out: out_head is never kept for another one, and the list line
+    of such a session is empty by design). Not the "new" badge (owner_out): an old result is no news. Not an executor: its results go to whoever raised
     it, its line is its gist by design (a head of its report would hide the gists of its later turns). Removed sessions are
     not shown, so not searched."""
     from core import reducer
     want = {s["last_out"]: s for s in state["sessions"].values()
-            if isinstance(s.get("last_out"), int) and "out_head_ts" not in s and not s.get("gist")
+            if isinstance(s.get("last_out"), int) and s.get("owner_out") == s["last_out"] and "out_head_ts" not in s
+            and not s.get("gist")
             and s.get("role") != "executor" and s.get("state") != "removed"}
     if want:
         found = events_at(state_dir, list(want))
