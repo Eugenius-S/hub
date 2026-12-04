@@ -14,9 +14,12 @@
 .row.mine .meta { text-align: end; }
 /* a voice message being transcribed (js/outgoing.js): the spinner and the caption in the line of its future words */
 .row.mine.outgoing .outgoing-wait { display: inline-flex; align-items: center; gap: var(--space-2); }
-/* a typed message on its way: "sending" in its head line only after 400 ms (counted from the press, feed.js) — a quick core never shows it */
+/* a typed message on its way: "sending" in its head line only after 400 ms (counted from the press, feed.js) — a quick core never shows it.
+   The word is a block of no height right under the line, lifted onto it: it is never broken, and the bubble is never narrower than it
+   (a short message under a short time had "sending" in two lines) */
 .row.mine.outgoing .outgoing-head { position: relative; visibility: hidden; }
-.row.mine.outgoing .outgoing-sending { position: absolute; inset-inline-end: 0; animation: outgoing-late 0s 400ms both; }
+.row.mine.outgoing .outgoing-sending { position: relative; display: block; height: 0; top: -1lh; white-space: nowrap; text-align: end;
+  animation: outgoing-late 0s 400ms both; }
 /* its Copy and Reply hold the row's height but are not there yet: nothing to press while the send is on its way */
 .row.mine.outgoing :is(.copy-btn, .reply-btn, .reply-btn-bottom) { visibility: hidden; }
 @keyframes outgoing-late { from { visibility: hidden; } to { visibility: visible; } }
