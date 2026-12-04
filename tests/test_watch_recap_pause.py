@@ -172,6 +172,23 @@ class AskPause(unittest.TestCase):
         self.assertGreater(len(self.asks), n)
         self.assertEqual(self.w.ask_pause, {})
 
+    def test_the_pause_does_not_outlive_the_turn(self):
+        self.run_passes(115, 115 + 3600)
+        self.assertIn("a", self.w.ask_pause)
+        journal(self.state, [(6, 4000, "turn.result", "a", {"text": "done"})])
+        self.w.step(4001)
+        self.assertEqual(self.w.ask_pause, {})
+
+    def test_a_pause_waiting_for_a_window_reset_outlives_the_turn(self):
+        journal(self.state, [(6, 112, "account.limits", None, {
+            "status": "rejected", "type": "five_hour", "windows": {"five_hour": {"used": 1.0, "resets": 5000}},
+            **OWNER})])
+        self.run_passes(115, 1000)
+        self.assertTrue(self.w.ask_pause["a"]["reset"])
+        journal(self.state, [(7, 1100, "turn.result", "a", {"text": "done"})])
+        self.w.step(1101)
+        self.assertIn("a", self.w.ask_pause)
+
 
 class Turn(unittest.TestCase):
     """The "what it is working on" line is only about the running turn: a new turn clears it, and a late line from the
