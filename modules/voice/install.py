@@ -5,7 +5,8 @@ before that.
 What comes: transcribe.cpp's native library for this platform and its ctypes wrapper of the same version
 (tools/package/versions.json "transcribe-native"), the model a person chose among the rows of the hub's language — the
 recommended one by default — and the speech detector (modules/voice/models.json, made by tools/voice_catalog.py) —
-every file by its pinned address, sha256 and size through core/fetch. Laid out as
+every file by its pinned address, sha256 and size through core/fetch; before them ffmpeg, when the machine has none
+(modules/setup/ffmpeg.py: <state>/runtime/ffmpeg/, kept when voice goes). Laid out as
 
     <state>/runtime/voice/<engine version>/native/   the library (the archive's files, no links)
     <state>/runtime/voice/<engine version>/py/transcribe_cpp/   the wrapper's Python files
@@ -184,10 +185,23 @@ def engine_ready(state, version, plat):
 
 
 def has_ffmpeg(cfg):
-    """Every recording goes through ffmpeg to the model (transcribe.py): the package brings one, a hub from git needs it."""
+    """Every recording goes through ffmpeg to the model (transcribe.py): the machine's, or the one the hub downloaded."""
     from modules.voice import transcribe
     path = transcribe.ffmpeg(cfg or {})
     return bool(path and (os.path.isfile(path) or shutil.which(path)))
+
+
+def ffmpeg_pin(cfg):
+    """The ffmpeg turning voice on downloads with the engine (modules/setup/ffmpeg: not in the package, owner
+    2026-12-04): its pin when the machine has none, None when it has one; Refused(ffmpeg) — none and none pinned here."""
+    from core import i18n
+    from modules.setup import ffmpeg
+    if cfg is None or has_ffmpeg(cfg):
+        return None
+    pin = ffmpeg.pinned()
+    if not pin:
+        raise Refused(i18n.t("web.voicehelp.no_ffmpeg"), "ffmpeg")
+    return pin
 
 
 def _present(path, pin):
@@ -208,9 +222,12 @@ def offer(lang, plat=None, cfg=None, state=None):
         return {"why": "lang"}
     if not e:
         return {"why": "platform"}
-    if cfg is not None and not has_ffmpeg(cfg):
+    try:
+        ff = ffmpeg_pin(cfg)
+    except Refused:
         return {"why": "ffmpeg"}
     extra = 0 if state and engine_ready(state, e["version"], e["platform"]) else e["lib"]["size"] + e["wrapper"]["size"]
+    extra += ff["size"] if ff else 0
     if not (state and _present(os.path.join(local.runtime(state), "voice-models", m["vad"]["file"]), m["vad"])):
         extra += m["vad"]["size"]
     return {"name": m["model"]["name"], "lang": m["model"]["lang"], "size": m["model"]["size"] + extra, "extra": extra,
@@ -266,7 +283,8 @@ def install(state, lang, say=None, progress=None, log=None, run=subprocess.run, 
     """Download, check and name in runtime/voice.json the model `model` of the hub language's rows (None — the
     recommended one); -> the record (local.installed). Refused (lang, model, platform, ffmpeg, space, unpack, check,
     cancelled — `cancelled()` said so before the record was written) or fetch.Failed (the network, a checksum). cfg —
-    the hub's settings: without ffmpeg there (or in PATH) nothing is downloaded. The record keeps naming the model in use
+    the hub's settings: without an ffmpeg (theirs, PATH, the hub's) it is downloaded first (ffmpeg_pin), and with none
+    pinned for this platform nothing is downloaded. The record keeps naming the model in use
     until the new one passes its check; the files no record names go after (prune)."""
     from core import catalog, fetch, i18n
     say = say or (lambda text: None)
@@ -277,8 +295,7 @@ def install(state, lang, say=None, progress=None, log=None, run=subprocess.run, 
         raise Refused(i18n.t("cli.setup.voice_no_lang"), "lang")
     if not e:
         raise Refused(i18n.t("cli.setup.voice_no_platform"), "platform")
-    if cfg is not None and not has_ffmpeg(cfg):
-        raise Refused(i18n.t("web.voicehelp.no_ffmpeg"), "ffmpeg")
+    ff = ffmpeg_pin(cfg)
     rt = local.runtime(state)
     downloads = os.path.join(state, "downloads")
     os.makedirs(downloads, exist_ok=True)
@@ -292,10 +309,19 @@ def install(state, lang, say=None, progress=None, log=None, run=subprocess.run, 
                if not (_present(dest, pin) and fetch.sha256(dest) == pin["sha256"])]
     total = sum(pin["size"] for _, pin, _ in pending)
     need = total + (3 * (e["lib"]["size"] + e["wrapper"]["size"]) if engine else 0)   # the archive and what it unpacks to
+    need += 4 * ff["size"] if ff else 0   # ffmpeg's archives and what they unpack to (a static Mac build: about 4×)
     if need and shutil.disk_usage(rt).free < need * 1.1:
         raise Refused(i18n.t("cli.setup.voice_no_space", gb=f"{need * 1.1 / 1e9:.1f}"), "space")
-    done = 0
-    say(i18n.t("cli.setup.voice_downloading", name=m["model"]["name"], mb=f"{total / 1e6:.0f}"))
+    done = ff["size"] if ff else 0   # one bar for all: ffmpeg first, then the engine and the model
+    total += done
+    if ff:   # first, and kept: voice without it recognizes nothing, and it is no part of a model to take back
+        from modules.setup import ffmpeg
+        try:
+            ffmpeg.install(state, ff, say=say, progress=(lambda d, t: progress and progress(d, total)), log=log,
+                           run=run)
+        except ffmpeg.Refused as err:
+            raise Refused(str(err), "ffmpeg") from None
+    say(i18n.t("cli.setup.voice_downloading", name=m["model"]["name"], mb=f"{(total - done) / 1e6:.0f}"))
     for _, pin, dest in pending:
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         fetch.download(pin["url"], dest, pin["sha256"], pin["size"], os.path.basename(dest),

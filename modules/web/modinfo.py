@@ -86,7 +86,8 @@ def modules(state_dir, cfg, snap, lang=None):
         t("web.modinfo.browsers_how"), section="browsers")
 
     from modules.proof import video
-    ff = video.ffmpeg(cfg)
+    from modules.setup import ffmpeg as ffget
+    ff = video.ffmpeg(cfg) or (video.enabled(cfg) and ffget.pinned() and "later")   # the first recording downloads it
     add("video", t("web.modinfo.video_title"), t("web.modinfo.video_gives"),
         (ON if ff else PART) if video.enabled(cfg) else OFF,
         t("web.modinfo.video_no_ffmpeg") if video.enabled(cfg) and not ff else "",

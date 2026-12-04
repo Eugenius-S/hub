@@ -1,5 +1,6 @@
 """hub video: a video of a scenario in the browser, up to 60 s (an optional module).
-Turned on by hand: "video": {"enabled": true} in hub.json; ffmpeg is needed (path: video.ffmpeg, otherwise from PATH).
+Turned on by hand: "video": {"enabled": true} in hub.json; ffmpeg is needed (path: video.ffmpeg, otherwise the hub's own
+or one in PATH; none on the machine — the first recording downloads it: modules/setup/ffmpeg.py).
 
 Its own headless Chrome walks through the scenario steps, the CDP screencast gives frames with timestamps, ffmpeg joins them by those
 timestamps into an H.264 MP4 (faststart: plays right in Telegram). The cursor is a yellow dot, a click is a red wave, a step has
@@ -32,8 +33,28 @@ def enabled(cfg):
 
 
 def ffmpeg(cfg):
-    path = os.path.expanduser((cfg.get("video") or {}).get("ffmpeg") or "") or shutil.which("ffmpeg")
-    return path if path and os.path.exists(path) else None
+    """video.ffmpeg when it is there, else the hub's (modules/setup/ffmpeg.find), or None."""
+    from modules.setup import ffmpeg as ff
+    path = os.path.expanduser((cfg.get("video") or {}).get("ffmpeg") or "")
+    return path if path and os.path.exists(path) else ff.find()
+
+
+def get_ffmpeg(cfg):
+    """The ffmpeg of the recording, downloaded at the first one when the machine has none (owner 2026-12-04: it is
+    not in the package); Usage — it is not there and did not come, with why."""
+    from core import fetch
+    from modules.setup import ffmpeg as ff
+    have = ffmpeg(cfg)
+    if have:
+        return have
+    try:
+        return ff.ensure(say=lambda text: print(f"hub video: {text}", file=sys.stderr, flush=True))
+    except ff.Refused as e:
+        if e.why == "platform":   # nothing to download here: the machine's own, as before
+            raise Usage(i18n.t("cli.proof.no_ffmpeg")) from None
+        raise Usage(i18n.t("cli.proof.no_ffmpeg_download", error=str(e)[-400:])) from None
+    except (fetch.Failed, OSError) as e:
+        raise Usage(i18n.t("cli.proof.no_ffmpeg_download", error=str(e)[-400:])) from None
 
 
 # In order of preference: the encoder and its quality options. An LGPL ffmpeg build has no libx264; the hardware ones
@@ -154,9 +175,6 @@ def main(argv, cfg, folder):
     try:
         if not enabled(cfg):
             raise Usage(i18n.t("cli.proof.video_off"))
-        ff = ffmpeg(cfg)
-        if not ff:
-            raise Usage(i18n.t("cli.proof.no_ffmpeg"))
         args = list(argv)
         out = None
         if "--out" in args[:-1]:
@@ -164,13 +182,15 @@ def main(argv, cfg, folder):
             out, args = args[i + 1], args[:i] + args[i + 2:]
         if len(args) != 1:
             raise Usage(i18n.t("cli.proof.video_usage"))
+        scenario = load(args[0])   # a wrong scenario says so before a download
+        ff = get_ffmpeg(cfg)
         # --out is the user's place: a new file there gets the user's permissions, not the hub's closed ones; an existing one keeps its own
         made = [os.path.abspath(out)] if out and not os.path.exists(out) else []
         if not out:   # as in hub shot: not in the session's repo
             os.makedirs(folder, exist_ok=True)
             out = os.path.join(folder, time.strftime("video-%Y%m%d-%H%M%S.mp4"))
         try:
-            path, secs = record(load(args[0]), os.path.abspath(out), ff)
+            path, secs = record(scenario, os.path.abspath(out), ff)
         finally:
             perms.give_to_user(made)
         print(i18n.t("cli.proof.video_done", path=path, seconds=f"{secs:.0f}"))

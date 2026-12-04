@@ -88,7 +88,15 @@ class VoiceTest(unittest.TestCase):
             return e.exception.kind
         asr = f"{script(os.path.join(self.dir, 'ok'), 'print(1)')} {{wav}}"
         self.assertEqual(kind({"voice": {"cmd": asr, "ffmpeg": self.ffmpeg}}, suffix=".xyz"), "format")
-        self.assertEqual(kind({"voice": {"cmd": asr, "ffmpeg": "/none/ffmpeg"}}), "ffmpeg_start")
+        with mock.patch("modules.setup.ffmpeg.find", lambda *a, **k: None), \
+                mock.patch("modules.setup.ffmpeg.pinned", lambda *a, **k: None):   # none here and none to download
+            self.assertEqual(kind({"voice": {"cmd": asr, "ffmpeg": "/none/ffmpeg"}}), "ffmpeg_start")
+        fetched = []   # none here, one pinned: the recording downloads it first (a hub whose environment lost it)
+        with mock.patch("modules.setup.ffmpeg.find", lambda *a, **k: None), \
+                mock.patch("modules.setup.ffmpeg.pinned", lambda *a, **k: {"version": "9.1"}), \
+                mock.patch("modules.setup.ffmpeg.install", lambda state, pin, **k: fetched.append(pin) or self.ffmpeg):
+            self.assertEqual(kind({"voice": {"cmd": "/none/asr {wav}", "ffmpeg": "/gone/ffmpeg"}}), "engine_start")
+        self.assertEqual(fetched, [{"version": "9.1"}])
         nowav = script(os.path.join(self.dir, "nowav"), "import sys\nsys.exit(1)\n")
         self.assertEqual(kind({"voice": {"cmd": asr, "ffmpeg": nowav}}), "ffmpeg_failed")
         self.assertEqual(kind({"voice": {"cmd": "/none/asr {wav}", "ffmpeg": self.ffmpeg}}), "engine_start")
