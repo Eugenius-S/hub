@@ -350,6 +350,9 @@ html.th-clean .c-n { height: calc(16px * var(--c-rel)); padding: 0 4px; display:
 
 /* ---- list: "Hub" card 36, groups 24 apart, row 40; on the right — badges (6 apart) and the status in a 16 box (12 apart) ---- */
 html.th-clean .list { padding: 28px 12px 0; }
+/* the list's scroll bar sits on the panel's edge, not 12 inside it (the panel's own padding): the list grows into that padding and keeps it
+   as its own, so the rows still end 24 from the edge, as they start 24 from the left (the phone hides the bar) */
+@media (min-width: 761px) { html.th-clean .list { margin-inline-end: -12px; padding-inline-end: 24px; } }
 html.th-clean .list.scrolled { border-top-color: transparent; }
 /* scroll edge — a soft fade, not a hard cut: 24 at the top, 64 at the bottom (mockup), only where there is something to scroll to (clean.js) */
 html.th-clean .list[data-clean-fade] { --fade-top: 0px; --fade-bottom: 0px;

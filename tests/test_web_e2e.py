@@ -26056,6 +26056,20 @@ class CleanTheme(PageInChrome):
                 self.assertEqual(round(name_top), 8, rows)   # the row's padding: the first line
                 self.assertEqual(round(txt_h), round(row_h) - 16, rows)   # the text box fills the row: the avatar is centered on it
 
+    def test_the_list_scroll_bar_sits_on_the_panels_edge_and_the_rows_keep_the_same_margin_on_both_sides(self):
+        # the scroll bar was 12 inside the panel (its padding) with the rows 12 further in: it hung in the air. The list reaches the edge
+        # and keeps the padding itself: the bar is on the edge, the rows end as far from it as they start from the left edge
+        got = self.page(self.go(),
+                        {"until": "document.documentElement.classList.contains('th-clean') && document.querySelectorAll('#list .srow').length > 3"},
+                        {"sleep": 300},
+                        {"eval": "(() => { const a = document.querySelector('aside').getBoundingClientRect(), l = document.getElementById('list').getBoundingClientRect(),"
+                                 " rows = [...document.querySelectorAll('#list .srow:not(.nav)')].map((r) => r.getBoundingClientRect()).filter((b) => b.width);"
+                                 " return [innerWidth, l.right - a.right, Math.min(...rows.map((b) => b.left)) - a.left, a.right - Math.max(...rows.map((b) => b.right))]; })()"})
+        width, edge, left, right = got[-1]["eval"]
+        self.assertGreater(width, 761)
+        self.assertEqual(round(edge, 1), 0, got[-1])
+        self.assertEqual(round(right, 1), round(left, 1), got[-1])
+
     def test_sorting_by_the_last_message_is_off_by_default_and_rows_drag(self):
         # owner decision (10.11): the theme's sorting comes unchecked — the hub's own order stays and rows drag; checked, a
         # drag of a row is not taken (the sorting owns the order)
