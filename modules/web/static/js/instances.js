@@ -334,7 +334,8 @@ function draw() {
     root.replaceChildren(sec);
   }
   // the list of rows is rebuilt unless the owner is typing in it (the name to remove one, a password)
-  if (!((removing !== null || passFor !== null) && listBox.contains(document.activeElement))) {
+  // (nor while a "…" menu of a row is open: a rebuild would close it under the pointer; the next refresh draws the rows)
+  if (!((removing !== null || passFor !== null) && listBox.contains(document.activeElement)) && !listBox.querySelector(".sp-menu[open]")) {
     const warn = openOthers(info.hubs || [], info.unprotected);
     listBox.replaceChildren(...(info.hubs || []).map(hubRow), ...(warn ? [warn] : []));
   }

@@ -15,7 +15,6 @@ const STATE = { on: t("web.modules.state_on"), part: t("web.modules.state_part")
 const SECTIONS = { browsers: browsersSection, voice: voiceSection, stats: statsSection };
 let got = null, installed = [], pending = false;
 const failed = new Map();   // third-party module -> refusal of the last action (the view is rebuilt after load)
-const opened = new Map();   // module -> whether its description (":gives") is expanded (the view is rebuilt with the core snapshot)
 const reports = new Map();   // the stats report shown last: a rebuilt block shows it at once
 const asking = new Map();   // stats report -> its request in flight
 
@@ -84,7 +83,7 @@ function card(m) {
       sw.disabled = true;
       const r = await post("/api/modules/toggle", { id: m.id, enabled: sw.checked });
       if (r.error) { sw.checked = !sw.checked; sw.disabled = false; sw.title = r.error; return; }
-      load();
+      if (!(await load())) window.dispatchEvent(new Event("hub-modules"));   // even without new data: the switch comes back enabled
     }, m.title));
   } else {
     const word = m.detail && m.detail.length <= 28 ? m.detail : m.core ? t("web.modules.core") : STATE[m.state] || m.state;

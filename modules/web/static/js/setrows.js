@@ -109,8 +109,9 @@ export function menuButton(label, items) {
     list.append(x);
   }
   d.append(sum, list);
-  const away = (e) => { if (!d.isConnected) return removeEventListener("pointerdown", away, true); if (d.open && !d.contains(e.target)) d.open = false; };
-  addEventListener("pointerdown", away, true);
+  // the press elsewhere is listened to only while the menu is open: a tab that redraws its rows keeps no listener of a dead one
+  const away = (e) => { if (!d.isConnected || !d.open) return removeEventListener("pointerdown", away, true); if (!d.contains(e.target)) d.open = false; };
+  d.addEventListener("toggle", () => { if (d.open) addEventListener("pointerdown", away, true); else removeEventListener("pointerdown", away, true); });
   d.addEventListener("keydown", (e) => { if (e.key === "Escape" && d.open) { e.stopPropagation(); d.open = false; sum.focus(); } });
   return d;
 }

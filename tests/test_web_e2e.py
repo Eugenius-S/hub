@@ -24199,6 +24199,38 @@ class PageInChrome(test_web.WebTest):
         self.settle()
         return f"d{seq}"
 
+    def test_the_menu_of_a_hub_row_stays_open_while_the_list_is_asked_again_and_a_press_elsewhere_closes_it(self):
+        # the "…" menu of a hub on this computer: the list is rebuilt when it is asked again (every 10 s, a snapshot calls it);
+        # an open menu is not rebuilt under the pointer, and a press outside closes it
+        from unittest import mock
+        from core import instancecli
+        from modules.web import instancesweb
+        rows = [{"name": "", "command": "hub", "title": "", "state": self.state, "config_dir": "", "ports": {"web": self.port},
+                 "running": True, "port_busy": False, "engine": "claude"},
+                {"name": "personal", "command": "hub-personal", "title": "personal", "state": "/home/x/.hub-personal",
+                 "config_dir": "", "ports": {"web": 8801}, "running": True, "port_busy": False, "engine": "claude", "gone": False}]
+        for target, name, value in ((instancecli, "rows", lambda: rows), (instancesweb, "refusal", lambda: None),
+                                    (instancesweb, "knows_password", lambda row: True),
+                                    (instancesweb.instance, "entries", lambda *a: [{"name": "personal", "gone": False}])):
+            p = mock.patch.object(target, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        instancesweb._seen.clear()
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        init = "window.__s = {off: 0}; const now = Date.now; Date.now = () => now.call(Date) + __s.off;"
+        menu = "document.querySelector('.inst-row[data-hub=\"personal\"] .sp-menu')"
+        got = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings", "init": init},
+                        {"until": "document.querySelectorAll('.instances .inst-row').length === 2", "ms": 8000},
+                        {"eval": f"{menu}.querySelector('summary').click(); 1"},
+                        {"until": f"{menu}.open", "ms": 3000}, {"eval": "(__s.off = 60000, 1)"})
+        self.assertTrue(got[2]["until"], got)
+        self.ev("session.said", "a", text="one more snapshot")
+        self.settle()
+        got = self.page({"sleep": 1500}, {"eval": f"[!!{menu}.open, document.querySelectorAll('.inst-row .sp-menu[open]').length]"},
+                        {"mclick": ".set-ph h1"}, {"sleep": 300}, {"eval": f"[document.querySelectorAll('.inst-row .sp-menu[open]').length]"})
+        self.assertEqual(got[1]["eval"], [True, 1])   # the snapshot did not rebuild the rows under the open menu
+        self.assertEqual(got[4]["eval"], [0])         # a press elsewhere closed it
+
     def test_spec_on_in_the_composer_is_the_owners_fact_and_the_chip_says_specs(self):
         # /spec on|off (core/specmode.py): a core command like /model — the fact, not text to the session; the status line
         # of a session with specs on carries "specs"

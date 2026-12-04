@@ -948,7 +948,7 @@ function contactRow(c, v) {
   const toggle = () => { V.hubOpen.set(c.name, !hubIsOpen(c)); redraw(); };
   more.addEventListener("click", toggle);
   // the row opens on a click anywhere but a field or a button (the chevron is the keyboard's way)
-  top.addEventListener("click", (e) => { if (!e.target.closest("button, a, input, select, textarea")) toggle(); });
+  top.addEventListener("click", (e) => { if (!e.target.closest("button, a, input, select, textarea") && !getSelection()?.toString()) toggle(); });
   right.append(write, more);
   top.append(l, right);
   box.append(top);
