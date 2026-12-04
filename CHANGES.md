@@ -28,6 +28,10 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Clean: a session that wears the ⏰, 🔔 or ⛔ icon is drawn in the list as a tile with that icon (the same Forma icons the
   theme uses elsewhere) instead of an empty gray square; so is the Hub row when it wears one. Classic is unchanged. No
   restart needed: reload the page — thanks: @kalimullin (PR #65)
+- Clean: a chip in the session header (the note about uncommitted work, a refusal's reason, the schedule's jobs) shows its
+  tooltip only when it tells something the chip does not — its text is cut by an ellipsis or the tip is longer than the
+  text; a tip that merely repeats the visible text no longer covers the chip. Classic is unchanged. No restart needed:
+  reload the page — thanks: @kalimullin (PR #69)
 
 ## 2026-12-03
 - The session list now asks once for a GitHub star: after the hub's chat has given its first finished answer, a small
