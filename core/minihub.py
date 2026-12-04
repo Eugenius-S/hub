@@ -87,14 +87,18 @@ BUS_ASKS = ("the owner's decisions — not to the owner directly: ask {boss} (`h
 # deleted files — and cleans the folder in one step; the stash is shared by all copies of the repo — the executor
 # applies it in its own copy by sha
 STASH = 'git stash push --include-untracked -m "{name}: uncommitted before the mini-hub"'
+# the list the core's own check counts (hosts/worktree.changes): names as is (no C-quoting of non-ASCII), without the
+# executors' working copies in .claude/worktrees
+LIST = "-c core.quotepath=off status --short -- ':(top,exclude).claude/worktrees'"
 DIRTY = ("Your folder has uncommitted changes — the executors do not see them (their copy is from the last commit). Sort "
          "them out with the first task, and work in progress — at once: hand it to an executor. The steps for it: in your "
          "folder `" + STASH + "` (saves everything — edits, the index, new and deleted files — and cleans the folder in "
          "one step), the stash's sha (`git stash list --format='%H %gs'`, the first line with this message is the latest) "
          "— into `hub task note`; in its own copy `git stash apply <sha>`; finish what is needed and hand it in as usual; "
          "do not commit junk; do not drop the stash. What is work in progress and what is junk is your decision; in "
-         "doubt — ask the owner.{shared}\nThe list: `git -C {top} status --short` (paths from the repo root) — run it "
-         "yourself, it is not copied here: the list changes with every write in the folder, this text does not.")
+         "doubt — ask the owner.{shared}\nThe list: `git -C {top} " + LIST + "` (paths from the repo root, as is; the "
+         "executors' working copies are left out) — run it yourself, it is not copied here: the list changes with every "
+         "write in the folder, this text does not.")
 # other sessions share the folder (the same working tree): a stash of the whole folder would take their work in progress
 SHARED = (" This folder is also shared by: {who} — their uncommitted changes are not yours: stash only your own paths (`"
           + STASH + " -- ':/<path>' …`, paths from the repo root, as git status lists them); whose it is is unclear "

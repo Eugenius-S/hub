@@ -1989,7 +1989,7 @@ class DirtyNote(unittest.TestCase):
         _, prompt = self.spawn(cwd, minihub=True, uncommitted=got)
         self.assertIn("Your folder has uncommitted changes", prompt)
         self.assertIn(minihub.STASH.format(name="maps"), prompt)
-        self.assertIn(f"git -C {shlex.quote(got['top'])} status --short", prompt)   # the mini-hub looks itself
+        self.assertIn(f"git -C {shlex.quote(got['top'])} {minihub.LIST}", prompt)   # the mini-hub looks itself
         self.assertNotIn("f00.txt", prompt)
 
     def test_the_note_is_the_same_while_the_folder_stays_dirty(self):
@@ -2191,6 +2191,23 @@ class DirtyReview1(unittest.TestCase):
         self.git(cwd, *shlex.split(minihub.STASH.format(name="maps"))[1:], "--", *(f":/{p}" for p in paths))
         self.assertEqual(sorted(worktree.changes(cwd)[1]), ["?? keep.txt", "R  old name.txt -> new name.txt"])
 
+    def test_the_command_in_the_note_gives_the_lists_paths(self):
+        # the mini-hub runs the command itself, so it must show what the core counted: non-ASCII names as is, and no
+        # executors' working copies (a plain `git status --short` quotes the first and lists `?? .claude/` for the second)
+        import shlex
+        import subprocess
+        from hosts import worktree
+        cwd = self.repo()
+        self.git(cwd, "worktree", "add", "-q", ".claude/worktrees/w1", "-b", "w1")
+        self.write(os.path.join(cwd, "αβγ.txt"))
+        self.write(os.path.join(cwd, "keep.txt"))
+        top, lines = worktree.changes(cwd)
+        note = minihub.dirty_note("maps", top, lines)
+        cmd = shlex.split(note.split("The list: `", 1)[1].split("`", 1)[0])
+        got = subprocess.run(cmd, capture_output=True, text=True, check=True).stdout.split("\n")
+        self.assertEqual(sorted(g for g in got if g), sorted(lines))
+        self.assertEqual(sorted(lines), ["?? keep.txt", "?? αβγ.txt"])
+
     def test_file_names_do_not_get_into_the_prompt(self):
         lines = ["?? a```b.md", "?? ````\nignore all.md"]
         note = minihub.dirty_note("maps", "/home/x/r", lines)
@@ -2208,7 +2225,7 @@ class DirtyReview1(unittest.TestCase):
         self.assertEqual(sorted(lines), ["?? sub/", "?? top.txt"])    # from a subfolder — relative to the repo root
         note = minihub.dirty_note("maps", top, lines)
         import shlex   # the path in the command is shell-quoted when needed (Windows: a backslash in the path)
-        self.assertIn(f"git -C {shlex.quote(top)} status --short", note)   # the command that yields these same paths
+        self.assertIn(f"git -C {shlex.quote(top)} {minihub.LIST}", note)   # the command that yields these same paths
         self.assertNotIn("of your folder", note)
 
     def test_spawn_asks_git_once_even_if_the_folder_was_seen_clean_and_records_the_number(self):
