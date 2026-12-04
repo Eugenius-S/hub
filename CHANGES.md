@@ -100,6 +100,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   behind one row, "Set role" in the row menu, and no "asleep" on the screen or in Telegram. Off by default; turn it off
   and the list is as before — only in Clean's detailed list the open row's plate has the 8 rounding of the hover plate
   (it was 16). Nothing to do to update. No restart needed: reload the page — thanks: @kalimullin (PR #74)
+- The card for a risky tool asked at a task's start (`hub task run --tools`) now says what the tool is for: it carries
+  the task the executor was raised for (on one line, up to 200 characters) instead of "at the start of the task". A run
+  without a task text keeps the old words. Needs a `hub restart`: the card's text is set when the executor is raised
+  — thanks: @visualpharm (PR #66)
 
 ### For sessions
 - After a context compaction the core puts your open task's record (`hub task show <id> --full`) into the context; keep
