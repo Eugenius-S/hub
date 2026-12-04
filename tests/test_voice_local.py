@@ -391,7 +391,11 @@ class CloudCut(unittest.TestCase):
         with mock.patch.object(install, "has_ffmpeg", lambda cfg: False):
             code, out = w.req("GET", "/api/voice/local")
             got = json.loads(out)
-            self.assertEqual((code, got["on"], got["job"]["step"], got["job"]["why"]), (200, True, "voice", "broken"))
+            self.assertEqual((code, got["on"], got["job"]["step"], got["job"]["why"]), (200, True, "ffmpeg", "broken"))
+            ran = []   # the card's «Try again»: that step alone, voice and its model stay as they are
+            with mock.patch.object(w.web._setup, "run", lambda step, lang=None, arg=None: ran.append(step) or (202, {})):
+                code, out = w.req("POST", "/api/voice/local", {"ffmpeg": True})
+            self.assertEqual((code, ran, json.loads(out)["on"]), (200, ["ffmpeg"], True))
         code, out = w.req("GET", "/api/voice/local")   # ffmpeg is there again: nothing to say
         self.assertNotEqual((json.loads(out).get("job") or {}).get("why"), "broken")
 

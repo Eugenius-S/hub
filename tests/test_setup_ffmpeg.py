@@ -38,8 +38,9 @@ def txz(path, files):
             t.addfile(info, io.BytesIO(data))
 
 
-@unittest.skipIf(os.name == "nt", "the fake programs are shell scripts")
-class Ffmpeg(unittest.TestCase):
+class Base(unittest.TestCase):
+    """A state folder and faked downloads (no tests of its own)."""
+
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="hub-ffmpeg-")
         self.addCleanup(platforms.current.rmtree, self.root)
@@ -75,6 +76,9 @@ class Ffmpeg(unittest.TestCase):
         return {"version": "9.1", "files": files, "dir": "bin", "keep": ffmpeg_keep(),
                 "size": sum(f["size"] for f in files)}
 
+
+@unittest.skipIf(os.name == "nt", "the fake programs are shell scripts")
+class Ffmpeg(Base):
     def test_a_mac_build_of_two_archives_lands_in_bin_and_is_named(self):
         exe = self.install(self.mac_pin())
         final = os.path.join(self.state, "runtime", "ffmpeg", "9.1")
@@ -164,7 +168,7 @@ class Ffmpeg(unittest.TestCase):
 
 
 @unittest.skipIf(os.name == "nt", "the fake programs are shell scripts")
-class BackAfterTheEnvironment(Ffmpeg):
+class BackAfterTheEnvironment(Base):
     """A packaged hub with voice on whose environment changes from 2 (it carried ffmpeg) to 3 (none): at its next
     start auto.py brings ffmpeg back with no step of the person's; a failure for the network is tried again, any other
     is the voice card's."""

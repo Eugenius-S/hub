@@ -669,6 +669,8 @@ class Web:
                 if code >= 300:
                     return code, self.t("web.srv.setup_bad")
                 started = model or True
+            elif body.get("ffmpeg") is True:   # «Try again» of the card after the step ffmpeg failed: that step alone
+                self.setup().run("ffmpeg", self.lang_now())
             elif body.get("cancel") is True:
                 install.mark_stop(self.state_dir)   # also a step spawned a moment ago that has not written its file yet
                 self.setup().cancel("voice")
@@ -686,12 +688,12 @@ class Web:
         if started and (job or {}).get("state") != "running":   # the step's process has not written its file yet
             job = {"step": "voice", "state": "running", **({"model": started} if isinstance(started, str) else {})}
         elif (job or {}).get("state") != "running" and out.get("on"):
-            # the hub's own bringing back of ffmpeg at its start (modules/setup/auto.py) failed: the card says why, and
-            # its Retry (voice on again) brings ffmpeg too
+            # the hub's own bringing back of ffmpeg at its start (modules/setup/auto.py) failed: the card says why and
+            # offers «Try again» of that step ({ffmpeg: true}) — never «Turn off», which would remove the model
             ff = self.setup().job("ffmpeg") or {}
             if ff.get("state") == "failed" and (ff.get("ts") or 0) > ((job or {}).get("ts") or 0) \
                     and not install.has_ffmpeg(cfg):
-                job = {**ff, "step": "voice"}
+                job = {**ff, "step": "ffmpeg"}
         out.update(cmd=bool(voice.command(cfg)), job=job)
         return 200, out
 

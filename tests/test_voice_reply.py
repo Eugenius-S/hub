@@ -82,10 +82,22 @@ class Speak(unittest.TestCase):
             with self.assertRaises(speech.SpeakError):
                 speak.reply("Done.", {"voice": {"ffmpeg": "/gone/ffmpeg"}}, voice=lambda *a: voiced.append("voice"))
             self.assertEqual((len(started), voiced), (1, []))
+            # «Settings → Modules» only looks: a view of the page starts nothing
             self.assertIn(speak._t("voice.speak.no_ffmpeg"), speak.missing({"voice": {"ffmpeg": "/gone/ffmpeg"}}))
             with mock.patch.object(ffmpeg, "pinned", lambda *a, **k: None):   # nothing to download for this machine
                 self.assertFalse(speak.ffmpeg_ready({}, start=started.append))
-            self.assertEqual(len(started), 2)
+            self.assertEqual(len(started), 1)
+        # a step that failed for anything but the network waits for the person (the voice card's «Try again»)
+        from modules.setup import job as setup_job, setup as setup_mod
+        state = tempfile.mkdtemp()
+        ran = []
+        with mock.patch("core.runtime.state_dir", lambda: state), \
+                mock.patch.object(setup_mod.Setup, "run", lambda s, step, lang=None, arg=None: ran.append(step)):
+            setup_job.Job(state, "ffmpeg").finish("failed", why="checksum")
+            speak._start_ffmpeg({})
+            setup_job.Job(state, "ffmpeg").finish("failed", why="network")
+            speak._start_ffmpeg({})
+        self.assertEqual(ran, ["ffmpeg"])
 
     def test_live_voice_is_not_called_in_tests(self):
         with self.assertRaisesRegex(speech.SpeakError, "HUB_NO_MODEL"):

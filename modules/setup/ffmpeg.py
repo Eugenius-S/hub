@@ -21,6 +21,7 @@ from core import fetch, i18n, runtime
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 VERSIONS = os.path.join(REPO, "tools", "package", "versions.json")
 HOMEBREW = "/opt/homebrew/bin/ffmpeg"
+ROOT_ENV = "HUB_FFMPEG_DOWNLOADS"
 
 
 class Refused(Exception):
@@ -61,6 +62,10 @@ def pinned(path=VERSIONS, plat=None):
     if None in files or not ver or not (isinstance(keep, list) and all(isinstance(k, str) for k in keep)) or \
             not (where == "" or re.fullmatch(r"[a-z]+", str(where))):
         return None
+    root = os.environ.get(ROOT_ENV)
+    if root:   # tests: a fake server's root (the sha256 still decides); tests/__init.py points it nowhere
+        import urllib.parse
+        files = [{**f, "url": root.rstrip("/") + urllib.parse.urlsplit(f["url"]).path} for f in files]
     return {"version": ver.group(0).rstrip("."), "files": files, "dir": where, "keep": keep,
             "size": sum(f["size"] for f in files)}
 

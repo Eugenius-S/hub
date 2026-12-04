@@ -141,7 +141,8 @@ class Auto:
         ff = self.setup.item_ffmpeg() if hasattr(self.setup, "item_ffmpeg") else {}
         if ff.get("state") in ("todo", "failed") and self.due("ffmpeg", ff):
             self.start("ffmpeg")
-        busy |= ff.get("state") == "running" or "ffmpeg" in self.waits or "ffmpeg" in self.just
+        # it keeps the run going, not the check: an optional part of voice waiting for the network holds no doctor
+        later = ff.get("state") == "running" or "ffmpeg" in self.waits or "ffmpeg" in self.just
         doc = items.get("doctor") or {}
         before = doc.get("state") in ("fail", "warn") and ((doc.get("job") or {}).get("ts") or 0) < self.began
         if not busy and doc.get("state") != "running" and (self.redo or (doc.get("stale") or before)
@@ -149,7 +150,7 @@ class Auto:
             self.redo = False
             self.start("doctor")
             busy = True
-        return busy or doc.get("state") == "running"
+        return busy or later or doc.get("state") == "running"
 
     def write(self):
         data = {"pid": os.getpid(), "started": self.began, "waits": {k: round(v) for k, v in self.waits.items()}}

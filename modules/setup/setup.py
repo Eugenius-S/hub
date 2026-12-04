@@ -347,10 +347,14 @@ class Setup:
         """ffmpeg a voice that is on needs and does not have (not on the checklist: modules/setup/auto.py starts its step
         at an app hub's start — an environment of 3+ carries none): ok — voice is off, or has one; none — nothing pinned
         for this machine; else todo / running / failed with the step's job."""
+        from core import cutout
         from modules.setup import ffmpeg
-        from modules.voice import install, transcribe
+        from modules.voice import speech, transcribe
         cfg = self.cfg() if cfg is None else cfg
-        if not transcribe.enabled(cfg, self.state_dir) or install.has_ffmpeg(cfg):
+        # voice: recognition, or the reply's own voice (the built-in one turns its recording into ogg with ffmpeg)
+        wanted = transcribe.enabled(cfg, self.state_dir) or (speech.enabled(cfg) and cutout.present("speech"))
+        setting = (cfg.get("voice") or {}).get("ffmpeg") if isinstance(cfg.get("voice"), dict) else None
+        if not wanted or ffmpeg.find(setting, self.state_dir):   # this hub's folder: not whatever HUB_STATE_DIR says
             return {"id": "ffmpeg", "state": "ok"}
         if not ffmpeg.pinned():
             return {"id": "ffmpeg", "state": "none"}
