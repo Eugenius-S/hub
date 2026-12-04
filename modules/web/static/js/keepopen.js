@@ -6,3 +6,5 @@ export function keepOpen(d, key, open = false) {
   d.open = state.has(key) ? state.get(key) : open;
   d.addEventListener("toggle", () => state.set(key, d.open));
 }
+// open a block by its key before it is drawn (a link elsewhere that leads to an opened row)
+export function setOpen(key, open = true) { state.set(key, open); }

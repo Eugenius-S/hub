@@ -19,12 +19,13 @@ async function saveSetting(note, key, value) {
 // A tick of a choice kept in this browser ("Look": the feed, plugin groups, a theme's own settings): o is { key, label,
 // hint? }, value(key) reads the choice, set(key, on) keeps it; sync() of the row re-reads it
 export function tickRow(o, value, set) {
-  const l = el("label", "opt"), box = el("input"), txt = el("span");
+  // a row of the page (setrows.js): the name and its line on the left, the switch on the right; the whole row is the label
+  const l = el("label", "opt sp-row sp-tick"), box = el("input", "switch"), txt = el("span", "sp-l");
   box.type = "checkbox";
   box.checked = value(o.key);
   box.addEventListener("change", () => set(o.key, box.checked));
-  txt.append(document.createTextNode(o.label), ...(o.hint ? [el("small", null, o.hint)] : []));
-  l.append(box, txt);
+  txt.append(el("span", "sp-lb", o.label), ...(o.hint ? [el("span", "sp-h", o.hint)] : []));
+  l.append(txt, box);
   l.sync = () => { box.checked = value(o.key); };
   return l;
 }

@@ -9,6 +9,7 @@ import { el } from "./dom.js";
 import { post } from "./api.js";
 import { t } from "./i18n.js";
 import { keepOpen } from "./keepopen.js";
+import { menuButton } from "./setrows.js";
 
 const AGAIN = 10000;   // the tab is drawn on every snapshot: the list is asked again no more often than this
 const RUNNING = 1500;  // while a job runs
@@ -80,37 +81,31 @@ function hubRow(h) {
   if (h.gone) bits.push(t("web.instances.gone"));
   else if (h.port_busy) bits.push(t("web.instances.port_busy", { port: h.port }));
   else if (!h.running) bits.push(t("web.instances.stopped"));
-  const meta = el("div", "inst-meta", bits.filter(Boolean).join(" · "));
+  const meta = el("div", "inst-meta", bits.filter(Boolean).join(", "));
   who.append(head, meta);
   const acts = el("div", "inst-acts");
   const url = !h.me && h.running ? urlOf(h.port) : "";
-  if (url) {
-    const a = el("a", "btn small", t("web.instances.open"));
-    a.href = url;
-    a.target = "_blank";
-    a.rel = "noopener";
-    acts.append(a);
-  }
   if (passFor !== h.name) {
-    const b = button(t("web.pass.button"), "quiet inst-pass-btn", async () => {
+    const b = button(t(h.signin === "password" ? "web.instances.change_password" : "web.instances.set_password"), "inst-pass-btn", async () => {
       passFor = h.name; removing = null; error = { text: "", at: "" }; draw();
       root?.querySelector(".inst-pass input")?.focus();
     });
     if (h.password_ok === false) { b.disabled = true; b.title = t("web.pass.old_code"); }
     acts.append(b);
   }
-  if (h.me && h.signin === "password") {
-    const out = button(t("web.pass.sign_out"), "quiet", async () => {
+  // the rarer actions are behind "…": open its page, sign out of this hub, remove a hub
+  const items = [
+    url && { label: t("web.instances.open"), href: url, blank: true },
+    h.me && h.signin === "password" && { label: t("web.pass.sign_out"), onClick: async () => {
       const r = await post("/api/signout", {});
       if (!r.error) location.reload();
-    });
-    out.title = t("web.pass.sign_out_hint");
-    acts.append(out);
-  }
-  if (!h.main && removing !== h.name) acts.append(button(t("web.instances.remove"), "quiet inst-remove", async () => {
-    removing = h.name; passFor = null; typed = ""; draw();
-    root?.querySelector(".inst-confirm input")?.focus();
-  }));
+    } },
+    !h.main && removing !== h.name && { label: t("web.instances.remove"), danger: true, cls: "inst-remove", onClick: () => {
+      removing = h.name; passFor = null; typed = ""; draw();
+      root?.querySelector(".inst-confirm input")?.focus();
+    } },
+  ].filter(Boolean);
+  if (items.length) acts.append(menuButton(t("web.instances.more_actions"), items));
   row.append(dot, who, acts);
   if (removing === h.name) row.append(confirmRow(h));
   if (passFor === h.name) row.append(passwordRow(h));
@@ -332,8 +327,10 @@ function draw() {
     more = el("details", "set-more inst-more");
     keepOpen(more, "general:instances");
     more.append(el("summary", null, t("web.instances.more")));
-    const sec = el("section", "settings-sec instances");
-    sec.append(el("h3", "day", t("web.instances.title")), el("p", "hint", t("web.instances.hint")), listBox, jobBox, more);
+    const sec = el("section", "sp-group instances");
+    const head = el("div", "sp-gh");
+    head.append(el("h3", null, t("web.instances.title")));
+    sec.append(head, el("p", "sp-h inst-hint", t("web.instances.hint")), listBox, jobBox, more);
     root.replaceChildren(sec);
   }
   // the list of rows is rebuilt unless the owner is typing in it (the name to remove one, a password)

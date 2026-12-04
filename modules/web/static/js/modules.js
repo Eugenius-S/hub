@@ -1,7 +1,8 @@
 // Settings → Modules: lists every module (browsers, Tailscale, everything else) with a detailed description of what it
 // gives. A module card shows what it gives, whether it is on, and how to turn it on; browsers and voice carry their
 // setup inside; optional modules (voice reply) have a toggle.
-import { el } from "./dom.js";
+import { el, icon } from "./dom.js";
+import { group, row } from "./setrows.js";
 import { clock } from "./clock.js";
 import { post } from "./api.js";
 import { browsersSection } from "./browsers.js";
@@ -18,52 +19,81 @@ const opened = new Map();   // module -> whether its description (":gives") is e
 const reports = new Map();   // the stats report shown last: a rebuilt block shows it at once
 const asking = new Map();   // stats report -> its request in flight
 
+// a module is a row: its name and what it gives in one line on the left; on the right its state, or the switch; the chevron opens
+// the rest (the full words, the command, how to turn it on, its settings and setup)
+function switchFor(on, busy, onChange, name = "") {
+  const sw = el("input", "switch module-toggle");
+  sw.type = "checkbox";
+  sw.checked = !!on;
+  sw.setAttribute("role", "switch");
+  if (name) sw.setAttribute("aria-label", name);   // the switch sits in a row's summary: it needs its own name
+  sw.disabled = !!busy;
+  sw.addEventListener("click", (e) => e.stopPropagation());   // the row is not folded by a press on its switch
+  sw.addEventListener("change", onChange);
+  return sw;
+}
+
+function foldedRow(key, name, line, right, body, { cls = "", open = false } = {}) {
+  const d = el("details", `sp-fold mod${cls ? " " + cls : ""}`);
+  keepOpen(d, key, open);
+  const sum = el("summary", "sp-row sp-link mod-row");
+  const left = el("div", "sp-l"), lb = el("span", "sp-lb");
+  lb.append(...[].concat(name));
+  left.append(lb);
+  if (line) left.append(el("span", "sp-h mod-line", line));
+  const r = el("span", "sp-r");
+  r.append(...right.filter(Boolean));
+  const chev = el("span", "sp-chev");
+  chev.append(icon("chevron"));
+  r.append(chev);
+  sum.append(left, r);
+  const inner = el("div", "sp-fold-body mod-body");
+  inner.append(...body.filter(Boolean));
+  d.append(sum, inner);
+  return d;
+}
+
 function card(m) {
-  const c = el("section", "module-card");
-  c.dataset.state = m.state;
-  const head = el("div", "module-head");
-  head.append(el("h3", null, m.title), el("span", "pill", STATE[m.state] || m.state));
-  if (m.core) head.append(el("span", "pill module-core", t("web.modules.core")));   // no switch: the hub needs it to work
-  if (m.toggle) head.append(toggle(m));
-  c.append(head, ...(m.gives ? [gives(m)] : []));
-  if (m.detail) c.append(el("p", "hint", m.detail));
+  const body = [];
+  if (m.gives) body.push(el("p", "sp-h", m.gives));
+  if (m.detail) body.push(el("p", "sp-h", m.detail));
   if (m.command) {  // which command it runs — display only: changed in the hub settings, not from the page
     const cmd = el("code", "module-cmd", m.command);
     cmd.title = t("web.modules.command_title");
-    c.append(el("p", "hint", t("web.modules.command")), cmd);
+    body.push(el("p", "sp-h", t("web.modules.command")), cmd);
   }
-  if (m.how && m.state !== "on" && !(m.toggle && m.enabled)) c.append(el("p", "hint", t("web.modules.how", { how: m.how })));
+  if (m.how && m.state !== "on" && !(m.toggle && m.enabled)) body.push(el("p", "sp-h", t("web.modules.how", { how: m.how })));
   const own = moduleSettings(m.id);   // the module's settings live here too (the core serves them only while the module is on)
   if (own) {
     const det = el("details");
-    keepOpen(det, m.id + ":set");
     det.append(el("summary", null, t("web.settings.tab.general")), own);
-    c.append(det);
+    keepOpen(det, m.id + ":set");
+    body.push(det);
   }
   if (m.section && SECTIONS[m.section]) {
     const det = el("details");
-    keepOpen(det, m.id, m.state !== "on");
     det.append(el("summary", null, t("web.modules.setup")), SECTIONS[m.section]());
-    c.append(det);
+    keepOpen(det, m.id, m.state !== "on");
+    body.push(det);
   }
+  // on the right: the switch of an optional module, else a short word of its state (the detail when it is short)
+  const right = [];
+  if (m.toggle) {
+    right.push(switchFor(m.enabled, false, async (e) => {
+      const sw = e.target;
+      sw.disabled = true;
+      const r = await post("/api/modules/toggle", { id: m.id, enabled: sw.checked });
+      if (r.error) { sw.checked = !sw.checked; sw.disabled = false; sw.title = r.error; return; }
+      load();
+    }, m.title));
+  } else {
+    const word = m.detail && m.detail.length <= 28 ? m.detail : m.core ? t("web.modules.core") : STATE[m.state] || m.state;
+    right.push(el("span", "sp-v", word));
+  }
+  // a module that is not set up and has its setup here (voice, statistics) comes open: that is what the person came for
+  const c = foldedRow(`mod:${m.id}`, m.title, m.gives, right, body, { cls: "mod-item module-card", open: !!m.section && m.state !== "on" });
+  c.dataset.state = m.state;
   return c;
-}
-
-// what the module gives — in two lines; a click or Enter expands it (selecting text with the mouse is not a click)
-function gives(m) {
-  const p = el("p", "module-gives" + (opened.get(m.id + ":gives") ? " open" : ""), m.gives);
-  p.tabIndex = 0;
-  p.setAttribute("role", "button");
-  const flip = () => {
-    const on = !p.classList.contains("open");
-    p.classList.toggle("open", on);
-    p.setAttribute("aria-expanded", String(on));
-    opened.set(m.id + ":gives", on);
-  };
-  p.setAttribute("aria-expanded", String(p.classList.contains("open")));
-  p.addEventListener("click", () => { if (!String(getSelection())) flip(); });
-  p.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); } });
-  return p;
 }
 
 // statistics (telemetry settings): what will be sent and what was sent — the same text as hub stats and
@@ -99,19 +129,6 @@ function statsSection() {
   return wrap;
 }
 
-function toggle(m) {
-  const b = el("button", m.enabled ? "btn quiet small module-toggle" : "btn small primary module-toggle",
-    m.enabled ? t("web.modules.disable") : t("web.modules.enable"));
-  b.type = "button";
-  b.addEventListener("click", async () => {
-    b.disabled = true;
-    const r = await post("/api/modules/toggle", { id: m.id, enabled: !m.enabled });
-    if (r.error) { b.disabled = false; b.title = r.error; return; }
-    load();
-  });
-  return b;
-}
-
 function load() {
   pending = true;
   // on failure the previous list stays; 503 (the page is still reading the journal) while there is no list — ask again in 3 s
@@ -130,18 +147,63 @@ function load() {
   });
 }
 
+// the filter of the list: a module stays when its words hold what was typed
+let query = "";
+const holds = (m) => !query || [m.title, m.gives, m.name, m.description].some((x) => String(x || "").toLocaleLowerCase().includes(query));
+
 export function modulesSection() {
   const wrap = el("div", "modules");
-  wrap.append(el("p", "hint", t("web.modules.intro")));
-  // working core parts without a toggle or settings go in one collapsed row; disabled and faulty ones stay in view
-  const quiet = (m) => m.state === "on" && !m.toggle && !m.section && !hasModuleSettings(m.id);
-  if (got) {
-    const always = got.filter(quiet), det = el("details", "set-more");
-    keepOpen(det, ":quiet");
-    det.append(el("summary", null, t("web.modules.quiet", { count: always.length })), ...always.map(card));
-    wrap.append(...got.filter((m) => !quiet(m)).map(card), ...(always.length ? [det] : []), thirdParty());
+  if (!got) {
+    wrap.append(el("p", "hint", t("web.modules.loading")));
+    if (!pending) load();
+    return wrap;
   }
-  else wrap.append(el("p", "hint", t("web.modules.loading")));
+  const find = el("label", "sec-find mod-find");
+  const input = el("input");
+  input.type = "search";
+  input.value = query;
+  input.placeholder = t("web.modules.find");
+  input.setAttribute("aria-label", t("web.modules.find"));
+  input.autocomplete = "off";
+  input.addEventListener("input", () => { query = input.value.trim().toLocaleLowerCase(); if (wrap.isConnected) fill(); });
+  find.append(icon("search"), input);
+  const body = el("div", "mod-groups");
+  wrap.append(find, body);
+  function fill() {
+    // working core parts without a toggle or settings go in one folded row; the ones that work, the ones that can be turned on,
+    // and the third-party ones are the groups
+    const quiet = (m) => m.state === "on" && !m.toggle && !m.section && !hasModuleSettings(m.id);
+    const mine = got.filter(holds);
+    const running = mine.filter((m) => !quiet(m) && (m.state !== "off" || (m.toggle && m.enabled)));
+    const can = mine.filter((m) => !quiet(m) && !running.includes(m));
+    const always = mine.filter(quiet);
+    const parts = [];
+    if (running.length || always.length) {
+      const rows = running.map(card);
+      if (always.length) {
+        const det = el("details", "sp-fold mod-quiet");
+        keepOpen(det, ":quiet");
+        const sum = el("summary", "sp-row sp-link");
+        const lb = el("span", "sp-lb", t("web.modules.quiet_row"));
+        const r = el("span", "sp-r");
+        const chev = el("span", "sp-chev");
+        chev.append(icon("chevron"));
+        r.append(el("span", "sp-v", String(always.length)), chev);
+        sum.append(lb, r);
+        const inner = el("div", "sp-fold-body mod-body");
+        inner.append(...always.map(card));
+        det.append(sum, inner);
+        rows.push(det);
+      }
+      parts.push(group(t("web.modules.group_running"), rows, { count: running.length + always.length }));
+    }
+    if (can.length) parts.push(group(t("web.modules.group_can"), can.map(card), { count: can.length }));
+    const third = thirdParty();
+    if (third) parts.push(third);
+    if (!parts.length) parts.push(el("p", "hint", t("web.settings.find_none")));
+    body.replaceChildren(...parts);
+  }
+  fill();
   if (!pending) load();   // fresh data on each opening of the tab; core snapshots do not trigger it
   return wrap;
 }
@@ -167,66 +229,71 @@ const THIRD_LABEL = {
 const hhmm = (ts) => clock(ts, locale);
 
 function thirdParty() {
-  const sec = el("section", "third-party-list");
-  sec.append(el("h3", "day", t("web.modules.third_title")), el("p", "hint", t("web.modules.third_intro")),
-    ...installed.map(thirdCard));
-  if (!installed.length) sec.append(el("p", "hint", t("web.modules.third_none")));
+  const mine = installed.filter(holds);
+  if (query && !mine.length) return null;
+  const rows = [el("p", "sp-h mod-third-intro", t("web.modules.third_intro")), ...mine.map(thirdCard)];
+  if (!installed.length) rows.push(el("p", "hint", t("web.modules.third_none")));
   const cmd = el("code", "module-cmd", t("web.modules.third_cmd"));
-  sec.append(el("p", "hint", t("web.modules.third_how")), cmd);
-  return sec;
+  rows.push(row({ label: t("web.modules.third_add"), hint: t("web.modules.third_how"), value: cmd, cls: "mod-add" }));
+  return group(t("web.modules.third_title"), rows, { count: installed.length, cls: "third-party-list" });
 }
 
+// a third-party module is a row like the others: the name with its version, the description, the switch; the rights, the
+// source and the rarer actions are in the opened part
 function thirdCard(m) {
-  const c = el("section", "module-card third-party");
-  c.dataset.state = THIRD_STATE[m.state] || "bad";
-  c.dataset.name = m.name;
-  const head = el("div", "module-head");
-  const badge = el("span", "pill third-badge", t("web.modules.third_badge"));
-  badge.title = t("web.modules.third_badge_title");
-  head.append(el("h3", null, m.name), el("span", "module-ver", m.version), badge,
-    el("span", "pill module-state", THIRD_LABEL[m.state] || m.state), act(m, "enable", m.enabled ? t("web.modules.disable") : t("web.modules.enable"),
-      { enabled: !m.enabled, embed: !!m.embed }, m.enabled ? "btn quiet small module-toggle" : "btn small primary module-toggle"));
-  c.append(head);
-  if (m.description) c.append(el("p", null, m.description));
+  const body = [];
   const from = m.origin === "git"
     ? t(m.ref ? "web.modules.third_from_git_ref" : "web.modules.third_from_git", { source: m.source, ref: m.ref, commit: (m.commit || "").slice(0, 12) })
     : m.embed ? t("web.modules.third_from_embed", { embed: m.embed, source: m.source })   // the build's code (core/embed.py)
     : t("web.modules.third_from_path", { source: m.source });
-  const where = el("p", "hint module-from", from);
-  where.append(el("span", null, " · " + t("web.modules.third_api", { api: m.api || "—" })));
-  if (m.trusted) where.append(el("span", null, " · " + t("web.modules.third_trusted")));
-  c.append(where);
+  const where = el("p", "sp-h module-from", from);
+  where.append(el("span", null, ", " + t("web.modules.third_api", { api: m.api || "—" })));
+  if (m.trusted) where.append(el("span", null, ", " + t("web.modules.third_trusted")));
+  body.push(where);
   const why = m.state === "suspended" ? t("web.modules.third_why_suspended", { time: m.until ? hhmm(m.until) : "?", failure: m.failure })
     : m.state === "stopped" ? t("web.modules.third_why_stopped", { failure: m.failure })
     : m.state === "blocked" ? t("web.modules.third_why_blocked", { reason: m.reason }) : "";
   if (why || m.halt !== "ok") {   // the reason and the button that clears it — on one row
-    const row = el("div", "module-row");
-    row.append(...(why ? [el("p", "hint warn module-why", why)] : []));
-    if (m.halt !== "ok") row.append(act(m, "reset", m.halt === "suspended" ? t("web.modules.third_reset_pause") : t("web.modules.third_reset_stop"), {}, "btn small"));
-    c.append(row);
+    const r = el("div", "module-row");
+    r.append(...(why ? [el("p", "hint warn module-why", why)] : []));
+    if (m.halt !== "ok") r.append(act(m, "reset", m.halt === "suspended" ? t("web.modules.third_reset_pause") : t("web.modules.third_reset_stop"), {}, "btn small"));
+    body.push(r);
   }
   if (m.core_write) {   // the right to write to core state — made prominent, ahead of the permissions list
-    const row = el("div", "module-row"), w = el("p", "hint core-written", t("web.modules.third_core_write", { name: m.name }));
+    const r = el("div", "module-row"), w = el("p", "hint core-written", t("web.modules.third_core_write", { name: m.name }));
     const done = m.core_written;
     if (done) w.append(el("span", null, " " + t("web.modules.third_core_written", { count: done.count || 0 })));
-    row.append(w);
-    if (done && !done.forgot) row.append(act(m, "forget", t("web.modules.third_forget"), {}, "btn quiet small"));
-    c.append(row);
+    r.append(w);
+    if (done && !done.forgot) r.append(act(m, "forget", t("web.modules.third_forget"), {}, "btn quiet small"));
+    body.push(r);
   }
   if (m.model) {   // model calls on the hub accounts spend the owner's limits: the owner allows it with the button here
-    const row = el("div", "module-row model-right");
-    row.append(el("p", "hint" + (m.model_allowed ? "" : " warn"), t(m.model_allowed ? "web.modules.third_model_on" : "web.modules.third_model")),
+    const r = el("div", "module-row model-right");
+    r.append(el("p", "hint" + (m.model_allowed ? "" : " warn"), t(m.model_allowed ? "web.modules.third_model_on" : "web.modules.third_model")),
       act(m, "model", m.model_allowed ? t("web.modules.model_deny") : t("web.modules.model_allow"), { allowed: !m.model_allowed },
         m.model_allowed ? "btn quiet small" : "btn small"));
-    c.append(row);
+    body.push(r);
   }
   const caps = el("p", "module-caps");
   caps.append(el("span", "hint", t("web.modules.third_rights")));
   for (const cap of m.capabilities) caps.append(el("span", "cap" + (cap === "core.write" || cap === "model" ? " danger" : ""), CAPS[cap] || cap));
   if (!m.capabilities.length) caps.append(el("span", "hint", t(m.state === "static" ? "web.modules.third_rights_static" : "web.modules.third_rights_none")));
-  c.append(caps);
-  if (m.dev) c.append(el("p", "hint", t("web.modules.third_dev")));
-  if (failed.has(m.name)) c.append(el("p", "hint warn", failed.get(m.name)));
+  body.push(caps);
+  if (m.dev) body.push(el("p", "hint", t("web.modules.third_dev")));
+  if (failed.has(m.name)) body.push(el("p", "hint warn", failed.get(m.name)));
+  const name = [el("span", null, m.name), el("span", "module-ver", m.version)];
+  const state = m.state === "ready" ? null : el("span", "pill module-state", THIRD_LABEL[m.state] || m.state);
+  const sw = switchFor(m.enabled, false, async (e) => {
+    const box = e.target;
+    box.disabled = true;
+    const r = await post("/api/modules/enable", { name: m.name, enabled: box.checked, embed: !!m.embed });
+    if (r.error) failed.set(m.name, r.error); else failed.delete(m.name);
+    if (!(await load())) window.dispatchEvent(new Event("hub-modules"));   // even without new data: show the refusal, restore the switch
+  }, m.name);
+  sw.dataset.act = "enable";
+  const c = foldedRow(`third:${m.name}`, name, m.description, [state, sw], body, { cls: "mod-item module-card third-party" });
+  c.dataset.state = THIRD_STATE[m.state] || "bad";
+  c.dataset.name = m.name;
   return c;
 }
 

@@ -80,7 +80,7 @@ export function limitsLine() {
     const head = owner ? (word ? t("web.limits.budget_owner") : t("web.limits.budget_owner_reset"))
       : t("web.limits.budget_economy");
     const seg = el("span", "limseg " + (owner ? "limstop" : "limeco"), head +
-      (b.queued ? ` · ${t("web.limits.budget_queued", { n: b.queued })}` : ""));
+      (b.queued ? `, ${t("web.limits.budget_queued", { n: b.queued })}` : ""));
     seg.title = (owner ? (word ? t("web.limits.budget_owner_title") : t("web.limits.budget_owner_reset_title"))
       : (word ? t("web.limits.budget_economy_title") : t("web.limits.budget_economy_cheap_title"))) +
       (b.why ? ` (${b.why})` : "") + (b.until ? `; ${t("web.limits.budget_reset", { when: when(b.until) })}` : "") +

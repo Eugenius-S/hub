@@ -13,7 +13,7 @@ import { S } from "./state.js";
 import { post } from "./api.js";
 import { problems } from "./ext.js";
 import { locale, t } from "./i18n.js";
-import { band } from "./setrows.js";
+import { band, linkRow, menuButton } from "./setrows.js";
 
 const KINDS = (p) => p.kinds || [p.web && t("web.plugins.kind_page"), p.run && t("web.plugins.kind_process"), (p.themes || []).length && t("web.plugins.kind_themes")].filter(Boolean);
 const LACK = { icon: t("web.plugins.lack_icon"), description: t("web.plugins.lack_description"), why: t("web.plugins.lack_why") };
@@ -130,7 +130,7 @@ const SENDS = new Set(["/api/plugins/fix", "/api/plugins/review"]), HOLD = 8000;
 const sentAt = new Map();   // path + body -> when it was pressed
 const held = (key) => Date.now() - (sentAt.get(key) || 0) < HOLD;
 
-function action(label, path, body, note, cls = "btn quiet small", after) {
+function action(label, path, body, note, cls = "btn quiet small", after, done) {
   const b = el("button", cls, label);
   b.type = "button";
   const sends = SENDS.has(path), key = path + JSON.stringify(body);
@@ -162,6 +162,7 @@ function action(label, path, body, note, cls = "btn quiet small", after) {
       note.append(askBox(note.dataset.key, note));
     }
     setNotice({ ...got, ts: Date.now() });
+    done?.(r);   // a control that stands for this button (the switch) learns the outcome
     wrap?.querySelector(".plugin-notice, .plugin-notice-slot")?.replaceWith(noticeBox());
     if (sends && !r.error) setTimeout(() => { b.disabled = false; }, Math.max(0, HOLD - (Date.now() - sentAt.get(key))));
     else b.disabled = false;
@@ -189,15 +190,6 @@ function askBox(key, note) {
       a.preview ? "btn small primary" : "btn small danger", a.after));
   }
   return box;
-}
-
-// page code has full access to the page (there is no isolation): we always say so, whether or not the plugin declared
-// page_access; on a single line (a long list stays compact), what exactly that means goes in the tooltip and in the
-// list of rights before installation
-function fullAccess() {
-  const p = el("p", "plugin-warn", `⚠ ${t("web.plugins.full_access_short")}`);
-  p.title = t("web.plugins.full_access");
-  return p;
 }
 
 const reload = () => load(true);
@@ -241,12 +233,52 @@ function sectionHead(text, count) {
   if (count !== null) h.append(el("span", "sp-cnt", String(count)));
   return h;
 }
-const moreOpen = new Set();   // plugins whose "…" is open: the section is rebuilt with every snapshot
 // an enabled plugin that failed: the band names it and its "Show" leads to its row
 const failedOf = (p) => !p.disabled && !!(p.warning || p.missing === true || p.exits || (problems.get(p.name) || []).length);
 // an update button "Update all" presses (bands())
 const bulk = (b) => { b.dataset.bulk = "1"; return b; };
+// a reference row that opens in place (the long lists: the rest of the installed, the catalog, the marketplaces). While a
+// search or a filter is on, a block that holds a match is open and one that holds none is hidden; the owner's own choice
+// comes back with the search gone
+const folds = new Map();   // key -> opened by the owner
+function fold(key, label, body, value, cls = "") {
+  const d = el("details", `sp-fold plugin-fold${cls ? " " + cls : ""}`);
+  d.dataset.key = key;
+  d.open = folds.get(key) === true;
+  const sum = el("summary", "sp-row sp-link");
+  sum.append(el("span", "sp-lb", label));
+  const right = el("span", "sp-r");
+  if (value !== "" && value !== null && value !== undefined) right.append(el("span", "sp-v", String(value)));
+  const chev = el("span", "sp-chev");
+  chev.append(hubIcon("chevron"));
+  right.append(chev);
+  sum.append(right);
+  const inner = el("div", "sp-fold-body plugin-fold-body");
+  inner.append(...[body].flat().filter(Boolean));
+  d.append(sum, inner);
+  d.addEventListener("toggle", () => { if (!d.closest("[data-filtering]")) folds.set(key, d.open); });
+  return d;
+}
+function openFold(d) { if (d) { folds.set(d.dataset.key, true); d.open = true; } }
+
+let menuName = null;   // the plugin whose "…" menu is open: the section is rebuilt with every snapshot
+// the switch of a plugin: it presses the same hidden "Enable / Disable" button, so that the request, the note and the
+// outcome stay in one place; a refused request puts the switch back
+function switchOf(p, note) {
+  const short = p.name.replace(/^.*:/, "");
+  const s = el("input", "switch");
+  s.type = "checkbox";
+  s.checked = !p.disabled;
+  s.setAttribute("role", "switch");
+  s.setAttribute("aria-label", short);
+  s.title = p.disabled ? t("web.plugins.enable") : t("web.plugins.disable");
+  const press = action(s.title, "/api/plugins/toggle", { name: p.name, enabled: p.disabled }, note, "btn quiet small", null,
+    (r) => { s.disabled = false; if (r.error) s.checked = !p.disabled; });
+  s.addEventListener("change", () => { s.disabled = true; press.click(); });
+  return s;
+}
 function installedRow(p) {
+  const short = p.name.replace(/^.*:/, "");
   const r = el("article", "plugin-row" + (p.disabled ? " off" : ""));
   if (failedOf(p)) r.dataset.failed = "1";
   // from the catalog: installed from it (market) or installed before catalogs from a source the catalog pinned (the
@@ -258,33 +290,35 @@ function installedRow(p) {
   tag(r, { ...p, category: entry?.category ?? old?.category }, from || old?.cat);
   const main = el("div", "plugin-main");
   const title = el("div", "plugin-title");
-  title.append(el("h4", null, p.name.replace(/^.*:/, "")));
+  title.append(el("h4", null, short));
   if (author(p)) title.append(el("span", "plugin-author", author(p)));
   if (p.bundled) title.append(el("span", "plugin-author", t("web.plugins.bundled")));
-  title.append(el("span", "chip " + (p.disabled ? "" : "ok"), p.disabled ? t("web.plugins.off") : t("web.plugins.on")));
   // newer: for one installed from a catalog — the catalog's version, for older ones — the author's head (/api/plugins/updates)
   const up = entry ? (entry.newer ? { version: entry.version } : null) : (updates || {})[p.name];
-  if (up) title.append(el("span", "chip warn", up.version ? t("web.plugins.update_to", { version: up.version }) : t("web.plugins.update_newer")));
-  // a row is the plugin (Settings redesign 20A): its name, what it does in one line, a warning if any; the switch and an
-  // update on the right; the version, its source, its rights and the rarer actions behind "…"
+  // a row is the plugin (Settings redesign 20A): its name, what it does in one line, then the facts (the version, a newer
+  // one, the page access) and a warning if any; the update and the switch on the right; the rarer actions behind "…"
   const what = el("p", "plugin-what clamp-1", p.description || t("web.plugins.no_description"));
   what.title = p.description || "";
   main.append(title, what);
-  const extra = el("div", "plugin-more-body");
-  const meta = [p.version && `v${p.version}`, from && t("web.plugins.from_catalog", { name: from }),
-    p.commit && t("web.plugins.commit", { commit: p.commit })].filter(Boolean).join(" · ");
-  const link = repoLink(p.source);
-  if (meta || link) {
-    const m = el("p", "plugin-meta", meta);
-    if (link) m.append(meta ? " · " : "", link);
-    extra.append(m);
+  const facts = el("p", "plugin-meta plugin-facts");
+  if (p.version) {
+    const v = el("span", "plugin-ver", `v${p.version}`);
+    const where = [from && t("web.plugins.from_catalog", { name: from }), p.commit && t("web.plugins.commit", { commit: p.commit })].filter(Boolean).join(", ");
+    if (where) v.title = where;
+    facts.append(v);
   }
+  if (up) facts.append(el("span", "plugin-chip", up.version ? t("web.plugins.update_to", { version: up.version }) : t("web.plugins.update_newer")));
+  if (!p.bundled && p.web) {   // page code has full access to the page (there is no isolation): always said, what it means is the tooltip
+    const full = el("span", "plugin-chip warn", t("web.plugins.full_chip"));
+    full.title = t("web.plugins.full_access");
+    facts.append(full);
+  }
+  if (facts.children.length) main.append(facts);
   const warns = [p.warning, p.missing === true && t("web.plugins.missing_dir"), entry?.revoked && t("web.plugins.revoked", { why: entry.revoked }),
     // its process keeps exiting: hub-up restarts it, the plugin only looks installed and fine
     p.exits && t("web.plugins.process_exits", { code: p.exits.code, count: p.exits.count }),
     ...(problems.get(p.name) || [])].filter(Boolean);
   const note = noteFor(p.name);
-  if (!p.bundled && p.web) extra.append(fullAccess());
   if (warns.length) {
     const w = el("p", "plugin-warn", `⚠ ${warns.length > 1 ? t("web.plugins.warn_more", { first: warns[0], count: warns.length - 1 }) : warns[0]}`);
     w.title = warns.join("\n");
@@ -292,7 +326,7 @@ function installedRow(p) {
   }
   // what the new version asks for beyond what was approved — in the catalog's words; the core gives the exact list on "Update"
   if (entry?.newer && entry.wider?.length) main.append(el("p", "plugin-warn", `⚠ ${t("web.plugins.asks_more", { list: rightsText(entry.wider) })}`));
-  const bar = el("div", "plugin-actions"), rare = el("div", "plugin-actions plugin-rare");
+  const bar = el("div", "plugin-actions"), items = [];
   if (warns.length && p.source && !entry) bar.append(action(t("web.plugins.fix_pr"), "/api/plugins/fix", { name: p.name }, note, "btn small"));
   if (entry?.newer && !entry.revoked) {  // from a catalog — exactly its version: "Update", new rights — "Allow and update"
     const at = (mp.catalogs || []).find((c) => c.name === from)?.commit;   // the version and rights belong to the commit shown on screen
@@ -313,33 +347,28 @@ function installedRow(p) {
     }
     else if (!rv || rv.state === "bad")
       bar.append(action(rv ? t("web.plugins.check_again") : t("web.plugins.check_update"), "/api/plugins/review", { repo: p.source }, note, "btn small plugin-upd", refreshUpdates));
-    // without a review this core installs nothing outside catalogs (unchecked: false — it would refuse); a server of an
-    // earlier release still running on the new files (until its restart) may send true or no field — and installs it
-    if (!(rv && rv.state === "bad") && up.unchecked !== false)
-      rare.append(action(t("web.plugins.update_unchecked"), "/api/plugins/update", { name: p.name }, note, "btn quiet small", refreshUpdates));
   }
-  bar.append(action(p.disabled ? t("web.plugins.enable") : t("web.plugins.disable"), "/api/plugins/toggle", { name: p.name, enabled: p.disabled }, note));
-  if (p.source) rare.append(action(t("web.plugins.remove"), "/api/plugins/remove", { name: p.name }, note, "btn quiet small danger", reload));
-  if (rare.children.length) extra.append(rare);
-  if (extra.children.length) {
-    // "…": the rest of the plugin, open across the redraws of the section
-    const open = moreOpen.has(p.name);
-    const dots = el("button", "btn quiet small plugin-more-btn");
-    dots.type = "button";
-    dots.append(hubIcon("more"));
-    dots.setAttribute("aria-label", t("web.settings.more_of", { name: p.name.replace(/^.*:/, "") }));
-    dots.title = t("web.settings.more_of", { name: p.name.replace(/^.*:/, "") });
-    dots.setAttribute("aria-expanded", String(open));
-    extra.hidden = !open;
-    dots.addEventListener("click", () => {
-      const on = extra.hidden;
-      extra.hidden = !on;
-      dots.setAttribute("aria-expanded", String(on));
-      if (on) moreOpen.add(p.name); else moreOpen.delete(p.name);
-    });
-    bar.append(dots);
-    main.append(extra);
+  bar.append(switchOf(p, note));
+  // behind "…": the repository, the rarer update and the removal (each item presses its own hidden button)
+  const gh = /^[\w.-]+\/[\w.-]+$/.test(p.source || "") ? p.source : "";
+  if (gh) items.push({ label: t("web.plugins.open_github"), href: `https://github.com/${gh}`, blank: true });
+  // without a review this core installs nothing outside catalogs (unchecked: false — it would refuse); a server of an
+  // earlier release still running on the new files (until its restart) may send true or no field — and installs it
+  if (up && !from && !entry?.newer && !(up.review && up.review.state === "bad") && up.unchecked !== false) {
+    const unchecked = action(t("web.plugins.update_unchecked"), "/api/plugins/update", { name: p.name }, note, "btn quiet small", refreshUpdates);
+    items.push({ label: t("web.plugins.update_unchecked"), onClick: () => unchecked.click() });
   }
+  if (p.source) {
+    const drop = action(t("web.plugins.remove"), "/api/plugins/remove", { name: p.name }, note, "btn quiet small danger", reload);
+    items.push({ label: t("web.plugins.remove_plugin"), danger: true, onClick: () => drop.click() });
+  }
+  if (items.length) {
+    const menu = menuButton(t("web.settings.more_of", { name: short }), items);
+    menu.classList.add("plugin-menu");
+    if (menuName === p.name) menu.open = true;
+    menu.addEventListener("toggle", () => { if (menu.open) menuName = p.name; else if (menuName === p.name) menuName = null; });
+    bar.append(menu);
+  } else bar.append(el("span", "plugin-sp"));   // the switches stand in one column
   main.append(note);
   r.append(icon(p), main, bar);
   return r;
@@ -377,19 +406,19 @@ function catalogRow(p) {
   if (p.why) { const w = el("p", "plugin-why clamp-1", t("web.plugins.why", { why: p.why })); w.title = p.why; main.append(w); }
   const page = (w) => w === RIGHT.page || w.startsWith(t("web.plugins.kind_page"));   // the page is marked below
   const meta = el("p", "plugin-meta", [...(p.mp ? entryRights(p) : KINDS(p)).filter((w) => !page(w)), p.version && `v${p.version}`]
-    .filter(Boolean).join(" · "));
-  if (order() === "newest" && dayOf(p)) meta.prepend(el("span", "plugin-added", addedOn(dayOf(p))), meta.textContent ? " · " : "");
+    .filter(Boolean).join(", "));
+  if (order() === "newest" && dayOf(p)) meta.prepend(el("span", "plugin-added", addedOn(dayOf(p))), meta.textContent ? ", " : "");
   if (p.hubs) {
     const pop = el("span", "plugin-pop", t("web.plugins.hubs", { count: p.hubs }));
     pop.title = t("web.plugins.hubs_title");
-    meta.append(" · ", pop);
+    meta.append(", ", pop);
   }
   const link = repoLink(p.repo, "GitHub");   // short in a catalog row: the author is already in the heading
-  if (link) meta.append(" · ", link);
+  if (link) meta.append(", ", link);
   if (p.page_access === "full" || p.rights?.page) {   // page code — on the same line, in the warning color
     const full = el("span", "plugin-full", `⚠ ${t("web.plugins.full_access_short")}`);
     full.title = t("web.plugins.full_access");
-    meta.append(" · ", full);
+    meta.append(", ", full);
   }
   main.append(meta);
   const lack = (p.missing || []).map((k) => LACK[k]).filter(Boolean);
@@ -458,7 +487,7 @@ function oldActions(p, main, bar, note) {
   if (rv) {
     const [label, cls] = VERDICT[rv.state] || [rv.state, ""];
     const box = el("div", "plugin-review " + cls);
-    box.append(el("b", null, `${label}${rv.commit ? ` · ${rv.commit.slice(0, 7)}` : ""}`));
+    box.append(el("b", null, `${label}${rv.commit ? `, ${rv.commit.slice(0, 7)}` : ""}`));
     if (rv.summary) box.append(el("p", null, rv.summary));
     main.append(box);
   }
@@ -561,11 +590,19 @@ function filter(root) {
     c.hidden = !ok;
     shown += ok;
   }
-  // a group with no visible rows has no heading; the Claude and Codex section — only while the search hides all its rows
+  // a group with no visible rows has no heading
   for (const g of root.querySelectorAll(".plugin-group")) g.hidden = !g.querySelector(".plugin-row:not([hidden])");
-  for (const g of root.querySelectorAll(".plugin-engines")) g.hidden = !!g.querySelector(".plugin-row") && !g.querySelector(".plugin-row:not([hidden])");
+  const active = !!(words.length || kindBy !== "all" || catBy !== "all" || categoryBy !== "all");
+  // the opened blocks: with a search on, those that hold a match are open and the others are not shown (an empty Claude and
+  // Codex block too); without one, the owner's choice
+  if (active) root.dataset.filtering = "1"; else delete root.dataset.filtering;
+  for (const d of root.querySelectorAll("details.plugin-fold")) {
+    const has = !!d.querySelector(".plugin-row:not([hidden], .plugin-mp)");
+    d.hidden = active && !has;
+    d.open = active ? has : folds.get(d.dataset.key) === true;
+  }
   const none = root.querySelector(".plugin-none");
-  if (none) none.hidden = shown > 0 || !(words.length || kindBy !== "all" || catBy !== "all" || categoryBy !== "all") || !!link;
+  if (none) none.hidden = shown > 0 || !active || !!link;
 }
 
 let wrap = null, input = null, body = null, picks = null, top = null;
@@ -590,7 +627,7 @@ function select(cls, label, options, value, set) {
 
 // marketplaces: what is connected and from where; connecting and disconnecting is done by a command (or by telling the hub), the page only displays them
 function marketsBlock() {
-  const parts = [el("h3", "plugin-section", t("web.plugins.markets_head"))];
+  const parts = [];
   if (mp.error) parts.push(el("p", "plugin-warn bad", `⚠ ${t("web.plugins.load_failed", { error: mp.error })}`));
   const rows = [...(mp.catalogs || [])];
   if (rows.length) {
@@ -603,7 +640,7 @@ function marketsBlock() {
       if (c.description) main.append(el("p", "plugin-what clamp-2", c.description));
       const when = c.updated ? clock(c.updated, locale, { day: "numeric", month: "short" }) : "";
       main.append(el("p", "plugin-meta", [c.source, t("web.plugins.entries", { count: c.entries || 0 }),
-        c.skipped && t("web.plugins.skipped", { count: c.skipped }), when && t("web.plugins.updated", { when })].filter(Boolean).join(" · ")));
+        c.skipped && t("web.plugins.skipped", { count: c.skipped }), when && t("web.plugins.updated", { when })].filter(Boolean).join(", ")));
       for (const bad of [c.problem, c.error && t("web.plugins.not_updated", { error: c.error })].filter(Boolean)) main.append(el("p", "plugin-warn", `⚠ ${bad}`));
       const mark = el("div", "plugin-icon letter", c.name[0].toUpperCase());
       r.append(mark, main, el("div", "plugin-actions"));
@@ -611,8 +648,7 @@ function marketsBlock() {
     }
     parts.push(list);
   }
-  const how = el("p", "hint", t("web.plugins.markets_how"));
-  parts.push(how);
+  parts.push(el("p", "hint", t("web.plugins.markets_how")));
   return parts;
 }
 
@@ -747,12 +783,11 @@ function giveBox(key, have, note) {
 
 function engineBlock() {
   const list = enginePlugins();
-  const sec = el("section", "plugin-engines");   // the search hides it whole when none of its rows matches
-  sec.append(sectionHead(t("web.plugins.engine_title"), list.length));
-  if (!list.length) sec.append(el("p", "hint", t("web.plugins.engine_empty")));
-  else { const box = el("div", "plugin-list"); box.append(...list.map(engineRow)); sec.append(box); }
+  const body = [];
+  if (!list.length) body.push(el("p", "hint", t("web.plugins.engine_empty")));
+  else { const box = el("div", "plugin-list"); box.append(...list.map(engineRow)); body.push(box); }
   for (const k of [...giving.keys()]) if (!list.some((p) => p.key === k)) { giving.delete(k); giveBoxes.delete(k); }
-  return [sec];
+  return fold("plugins:engine", t("web.plugins.engine_title"), body, list.length, "plugin-engines");   // the search hides it whole when none of its rows matches
 }
 
 // what the plugins ask of the person (the red count in the side column of Settings): a plugin that failed, and newer
@@ -795,6 +830,7 @@ function bands() {
     show.type = "button";
     show.addEventListener("click", () => {
       const r = wrap?.querySelector(".plugin-row[data-failed]");
+      openFold(r?.closest(".plugin-fold"));
       r?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
       r?.querySelector(":scope > .plugin-actions button")?.focus({ preventScroll: true });   // the row's own buttons: those behind "…" are hidden
     });
@@ -844,22 +880,31 @@ export function pluginsSection() {
     categoryBy, (v) => { categoryBy = v; }), select("plugin-kind", t("web.plugins.kind_label"), [["all", t("web.plugins.kind_all")], ...GROUPS], kindBy, (v) => { kindBy = v; }),
     ...(cats.length > 1 ? [select("plugin-cat", t("web.plugins.catalog_label"), [["all", t("web.plugins.catalog_all")], ...cats.map((c) => [c, c])], catBy, (v) => { catBy = v; })] : []));
   const parts = [el("div", "plugin-link-slot"), sectionHead(t("web.plugins.installed_title"), mine.length)];
-  if (mine.length) { const list = el("div", "plugin-list"); list.append(...mine.map(installedRow)); parts.push(list); }
-  else parts.push(el("p", "hint", t("web.plugins.none_installed")));
-  parts.push(...engineBlock());
-  const head = el("div", "plugin-section-row");
-  const ready = available && mp;
-  head.append(sectionHead(t("web.plugins.available"), ready ? rest.length : null));
+  if (mine.length) {
+    // the first ten are in view, the rest is one row away (a long list is not a wall)
+    const cut = mine.length > 11 ? 10 : mine.length, list = el("div", "plugin-list");
+    list.append(...mine.slice(0, cut).map(installedRow));
+    if (cut < mine.length) {
+      const more = el("div", "plugin-list");
+      more.append(...mine.slice(cut).map(installedRow));
+      list.append(fold("plugins:rest", t("web.plugins.more_n", { count: mine.length - cut }), more, "", "plugin-rest"));
+    }
+    parts.push(list);
+  } else parts.push(el("p", "hint", t("web.plugins.none_installed")));
+  const none = el("p", "hint plugin-none", t("web.plugins.no_match"));
+  none.hidden = true;
+  parts.push(none);
+  // the catalog: what can be installed (by category), the Claude and Codex plugins, the marketplaces, the core modules
+  const ready = available && mp, avail = [];
   if (ready && rest.length > 1) {
-    head.append(select("plugin-order", t("web.plugins.sort_label"), [["popular", t("web.plugins.sort_popular")], ...(dated ? [["newest", t("web.plugins.sort_newest")]] : []), ["name", t("web.plugins.sort_name")]], order(), (v) => {
+    avail.push(select("plugin-order", t("web.plugins.sort_label"), [["popular", t("web.plugins.sort_popular")], ...(dated ? [["newest", t("web.plugins.sort_newest")]] : []), ["name", t("web.plugins.sort_name")]], order(), (v) => {
       sortBy = v;
       try { localStorage.setItem(SORT, sortBy); } catch { /* unavailable */ }
       pluginsSection();
     }));
   }
-  parts.push(head);
-  if (!ready) parts.push(el("p", "hint", t("web.plugins.loading")));
-  else if (!rest.length) parts.push(el("p", "hint", loadError ? t("web.plugins.load_failed", { error: loadError }) :
+  if (!ready) avail.push(el("p", "hint", t("web.plugins.loading")));
+  else if (!rest.length) avail.push(el("p", "hint", loadError ? t("web.plugins.load_failed", { error: loadError }) :
     t("web.plugins.empty_catalog")));
   else {
     // groups by category — as compact rows, not a column of identical cards; "Newest first" is one list across categories
@@ -877,16 +922,19 @@ export function pluginsSection() {
       const g = el("section", "plugin-group");
       const list = el("div", "plugin-list");
       list.append(...items.map(catalogRow));
-      g.append(el("h4", "plugin-group-head", `${label} · ${items.length}`), list);
+      const head = el("h4", "plugin-group-head", label);
+      head.append(el("span", "sp-cnt", String(items.length)));
+      g.append(head, list);
       box.append(g);
     }
-    parts.push(box);
+    avail.push(box);
   }
-  const none = el("p", "hint plugin-none", t("web.plugins.no_match"));
-  none.hidden = true;
-  parts.push(none);
-  if (mp && !mp.none) parts.push(...marketsBlock());
-  parts.push(el("p", "hint plugin-foot", t("web.plugins.footer", { api: S.snap.plugin_api || "1.0" })));
+  const foot = el("p", "hint plugin-foot", t("web.plugins.footer", { api: S.snap.plugin_api || "1.0" }));
+  const rows = [fold("plugins:avail", t("web.plugins.available"), avail, ready ? rest.length : "", "plugin-avail"), engineBlock()];
+  if (mp && !mp.none) rows.push(fold("plugins:markets", t("web.plugins.markets_head"), [...marketsBlock(), foot], (mp.catalogs || []).length, "plugin-markets"));
+  rows.push(linkRow(t("web.plugins.core_modules"), "#/settings/modules", t("web.plugins.core_modules_where")));
+  parts.push(el("h3", "plugin-section plugin-catalog-head", t("web.plugins.catalog_head")), ...rows);
+  if (!(mp && !mp.none)) parts.push(foot);
   body.replaceChildren(...parts);
   filter(body);
   return wrap;

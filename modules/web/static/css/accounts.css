@@ -37,6 +37,48 @@
 .ac-bar { height: 8px; border-radius: 9999px; background: var(--muted); overflow: hidden; }
 .ac-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--lim); }
 .ac-pct { text-align: end; font-weight: 500; }
+/* Accounts as rows (Settings redesign): number, name with the 5-hour line, the weekly bar with its reset, "Switch" and the chevron;
+   the rest of an account opens under the row */
+.acr > .acr-row { align-items: center; gap: var(--space-4); }
+.acr-num { flex: none; width: 20px; text-align: end; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.acr > .acr-row > .acr-who { flex: 0 0 200px; min-width: 0; }
+.acr-who > .sp-lb { flex-wrap: wrap; row-gap: 2px; }   /* a long "busy until …" drops under the name instead of cutting it */
+.acr-name { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acr.on .acr-name { font-weight: 600; }
+.acr-who > .sp-h { overflow-wrap: normal; }
+.acr-wk { display: grid; flex: 1 1 0; gap: 2px; min-width: 0; font-variant-numeric: tabular-nums; }
+.acr-lim { --lim: var(--muted-foreground); display: grid; grid-template-columns: 4.4em minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.acr-lim[data-level="warn"] { --lim: color-mix(in srgb, var(--warning) 75%, var(--muted-foreground)); }
+.acr-lim[data-level="high"] { --lim: color-mix(in srgb, var(--destructive) 75%, var(--muted-foreground)); }
+.acr-lk { color: var(--muted-foreground); font-size: var(--text-sm); }
+.acr-bar { height: 4px; border-radius: 2px; }
+.acr-pc { min-width: 3em; text-align: end; font-weight: 500; }
+.acr-rs { padding-inline-start: calc(4.4em + 10px); }
+.acr-lim { grid-template-columns: 4.4em minmax(0, 1fr) 3em; }
+.acr > .acr-row > .acr-act { flex: 0 0 auto; min-width: 96px; flex-wrap: nowrap; }
+.acr-more { display: grid; gap: var(--space-1); padding-inline-start: 36px; }
+.acr-more > p { margin: 0; }
+.acr-meas { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.acr-ga { display: flex; align-items: center; gap: var(--space-3); margin-inline-start: auto; }
+.acr-how { margin: 0; }
+.acr-err { margin: var(--space-2) 0 0; }
+.acr-gw { cursor: pointer; }
+.acr-gw .ac-gw-note { color: var(--warning); }
+.acr-gw .ac-gw-note:empty { display: none; }
+.acr-gw:has(.ac-gw-state[data-level="warn"]) input.switch { cursor: progress; pointer-events: none; }   /* the hub is checking the gateway */
+/* a row narrower than 560 (a phone, or a window with a wide side column): the number, the name and "Switch" in one line, the weekly bar
+   under them; the row measures itself (container), not the window */
+.acr { container-type: inline-size; }
+@container (max-width: 560px) {
+  .acr > .acr-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: var(--space-3); row-gap: 6px; }
+  .acr > .acr-row > .acr-num { grid-column: 1; grid-row: 1; }
+  .acr > .acr-row > .acr-who { grid-column: 2; grid-row: 1; flex: none; }
+  .acr > .acr-row > .acr-act { grid-column: 3; grid-row: 1; min-width: 0; }
+  .acr > .acr-row > .acr-wk { grid-column: 2 / -1; grid-row: 2; }
+  .acr-more { padding-inline-start: 32px; } }
+@media (max-width: 760px) {
+  .acr-meas { flex-wrap: wrap; }
+  .acr-list .sp-gh { flex-wrap: wrap; row-gap: var(--space-2); } }
 /* accounts gateway: a switch with an explanation and a status line (NOT WORKING is shown in the error color) */
 .ac-gw { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-3) var(--space-4);
   background: var(--card); display: grid; gap: var(--space-2); }
@@ -154,3 +196,4 @@
 @media (max-width: 760px) {
   .cx-row { grid-template-columns: minmax(0, 1fr) auto; }
   .cx-row .cx-lim { grid-column: 1; } }
+.acr-who .ac-badge { max-width: 100%; white-space: normal; }   /* "busy until Sat, Dec 5, 9:00" wraps inside the name's column */

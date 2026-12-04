@@ -465,28 +465,10 @@ main > .btn.jumpnew .n { min-width: 1.64em; height: 1.64em; padding: 0 0.45em; b
 
 /* "Settings" → "Modules" */
 .modules { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: var(--space-3); max-width: 820px; }
-.module-card { min-width: 0; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-3) var(--space-4); }
-.module-card[data-state=off] { opacity: 0.85; }
-.module-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.module-head h3 { min-width: 0; margin: 0; font-size: var(--text-base); }
-.module-head .module-toggle { margin-inline-start: auto; }
-.module-card[data-state=on] .pill { color: var(--success); }
-.module-card[data-state=part] .pill { color: var(--warning); }
-.module-card details { margin-top: var(--space-2); }
 .stats-peek pre { max-height: 360px; overflow: auto; margin: var(--space-2) 0 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); font: var(--text-xs) var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-.module-card details > summary { cursor: pointer; color: var(--muted-foreground); }
 /* third-party modules (Module API): a dashed border and a "third-party" label — not to be confused with the core parts above */
-.third-party-list { display: grid; gap: var(--space-3); }
-.third-party-list > .hint, .third-party-list > h3 { margin: 0; }
-.module-card.third-party { border-style: dashed; }
-.module-card.third-party .module-head { flex-wrap: wrap; }
-.module-card.third-party p { margin: var(--space-2) 0 0; }
 .module-ver { color: var(--muted-foreground); font: var(--text-xs) var(--font-mono); }
-.module-card.third-party .pill.third-badge { background: color-mix(in oklch, var(--warning) 18%, var(--card)); color: color-mix(in oklch, var(--warning) 55%, var(--foreground)); }
-.module-card[data-state=bad] .module-state { color: var(--destructive); }
 .module-from { overflow-wrap: anywhere; }
-.module-card.third-party .module-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-top: var(--space-2); }
-.module-card.third-party .module-row > p { flex: 1 1 16rem; margin: 0; }
 .module-caps { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); }
 .module-caps .cap { font-size: var(--text-xs); padding: 1px var(--space-2); border: 1px solid var(--border); border-radius: 9999px; }
 .module-caps .cap.danger { color: var(--destructive); border-color: color-mix(in oklch, var(--destructive) 50%, var(--border)); }

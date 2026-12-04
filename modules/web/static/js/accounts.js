@@ -4,11 +4,13 @@
 // that account now, "Refresh" takes a fresh limits reading without a switch (/api/accounts/probe).
 // The core does the switching (modules/accounts); the pool is edited with `hub accounts …`, the page never sees
 // secrets. The limits line under the input field leads here.
-import { el } from "./dom.js";
+import { el, icon } from "./dom.js";
 import { clock } from "./clock.js";
 import { post } from "./api.js";
 import { S, render } from "./state.js";
 import { locale, t } from "./i18n.js";
+import { band, foldRow, group, row } from "./setrows.js";
+import { keepOpen } from "./keepopen.js";
 
 const WIN = [["five_hour", t("web.accounts.win_five_hour")], ["seven_day", t("web.accounts.win_week")]];
 
@@ -84,7 +86,7 @@ function probeError(key) {
 
 function probeButton(name) {
   const busy = probing.has(name || "*") || (!!name && probing.has("*"));
-  const b = el("button", "btn quiet small ac-probe", busy ? t("web.accounts.probing") : t(name ? "web.accounts.probe" : "web.accounts.probe_all"));
+  const b = el("button", "btn small ac-probe", busy ? t("web.accounts.probing") : t(name ? "web.accounts.probe" : "web.accounts.probe_all"));
   b.type = "button";
   b.title = t(name ? "web.accounts.probe_title" : "web.accounts.probe_all_title");
   b.dataset.probe = name || "*";
@@ -99,70 +101,118 @@ function accountLabel(name, pool) {
   return email ? `${name} (${email})` : name;
 }
 
-function card(a, acc, now, i, on) {
+// the weekly window of an account: its name, a bar, the percent, and under it the reset. No reading (never measured, or the
+// reset has passed) — an empty bar and the words
+function weekBlock(w, now) {
+  const box = el("div", "acr-wk"), line = el("div", "acr-lim");
+  const label = WIN[1][1];
+  const gone = !!(w && w.resets && w.resets <= now);
+  const none = !w || typeof w.used !== "number" || gone;
+  const track = el("span", "ac-bar acr-bar");
+  const fill = el("span");
+  fill.style.width = "0";
+  track.append(fill);
+  line.append(el("span", "acr-lk", label), track);
+  if (none) {   // an empty bar and the reason under it, where the reset stands for an account with a reading
+    line.append(el("span", "acr-pc", ""));
+    box.append(line, el("span", "sp-h acr-rs", gone ? t("web.accounts.window_gone") : t("web.accounts.no_reading")));
+    return box;
+  }
+  const used = Math.round(w.used * 100);
+  line.dataset.level = used >= 90 ? "high" : used >= 75 ? "warn" : "ok";
+  track.setAttribute("role", "progressbar");
+  track.setAttribute("aria-valuemin", "0");
+  track.setAttribute("aria-valuemax", "100");
+  track.setAttribute("aria-valuenow", String(Math.min(used, 100)));
+  track.setAttribute("aria-label", `${label}: ${used}%`);
+  fill.style.width = `${Math.min(used, 100)}%`;
+  line.append(el("span", "acr-pc", `${used}%`));
+  box.append(line);
+  if (w.resets) box.append(el("span", "sp-h acr-rs", t("web.accounts.resets", { when: when(w.resets) })));
+  return box;
+}
+
+// the 5-hour window as one line under the name: "5 hours 27%, resets at 23:00", or why there is no number
+function fiveLine(w, now) {
+  const label = WIN[0][1];
+  const gone = !!(w && w.resets && w.resets <= now);
+  if (!w || typeof w.used !== "number" || gone) return `${label}: ${gone ? t("web.accounts.window_gone") : t("web.accounts.no_reading")}`;
+  return `${label} ${Math.round(w.used * 100)}%${w.resets ? ", " + t("web.accounts.resets", { when: when(w.resets) }) : ""}`;
+}
+
+// an account is a row: number, name (with "now" or "busy until"), the 5-hour line, the weekly bar, "Switch"; the chevron opens
+// the rest — the email, when it was measured, "Refresh" and its failure
+function accountRow(a, acc, now, i, on) {
   const active = a.name === acc.active;
   const until = (acc.blocked || {})[a.name] || 0;
-  const seen = (acc.seen || {})[a.name] || {};
-  const box = el("section", "ac-card");
+  const seen = (acc.seen || {})[a.name] || {}, win = seen.windows || {};
+  const box = el("details", "sp-fold acr");
+  box.dataset.account = a.name;
   if (active) box.classList.add("on");
-  const head = el("div", "ac-head");
-  const title = el("div", "ac-title");
-  title.append(el("span", "ac-num", String(i + 1)), el("span", "ac-name", a.name));
-  if (a.email) { const kind = el("span", "ac-kind", a.email); kind.title = a.email; title.append(kind); }
-  head.append(title);
-  if (active) head.append(el("span", "ac-badge", acc.pinned ? t("web.accounts.badge_now_manual") : t("web.accounts.badge_now")));
-  else if (until > now) head.append(el("span", "ac-badge busy", t("web.accounts.busy_until", { time: stamp(until) })));
-  else if (on) {
-    const go = el("button", "btn quiet ac-go", t("web.accounts.go"));
+  keepOpen(box, `acc:${a.name}`);
+  const sum = el("summary", "sp-row sp-link acr-row");
+  const who = el("div", "sp-l acr-who"), lb = el("span", "sp-lb");
+  lb.append(el("span", "acr-name", a.name));
+  if (active) lb.append(el("span", "ac-badge", acc.pinned ? t("web.accounts.badge_now_manual") : t("web.accounts.badge_now")));
+  else if (until > now) lb.append(el("span", "ac-badge busy", t("web.accounts.busy_until", { time: stamp(until) })));
+  who.append(lb, el("span", "sp-h", fiveLine(win.five_hour, now)));
+  const act = el("span", "sp-r acr-act");
+  if (!active && until <= now && on) {
+    const go = el("button", "btn small ac-go", t("web.accounts.go"));
     go.type = "button";
     go.title = t("web.accounts.go_title");
-    go.addEventListener("click", async () => {
+    go.addEventListener("click", async (e) => {
+      e.stopPropagation();   // a press on the button is not a press on the row (it would fold the account)
       if (go.dataset.sure !== "1") { go.dataset.sure = "1"; go.textContent = t("web.accounts.go_sure"); return; }
       go.disabled = true;
       const r = await post("/api/accounts/use", { name: a.name });
       go.textContent = r.error ? r.error : t("web.accounts.going");
     });
-    head.append(go);
+    act.append(go);
   }
-  box.append(head);
-  for (const [key, label] of WIN) box.append(bar(label, (seen.windows || {})[key], now));
-  const note = el("div", "ac-note-row");
-  note.append(el("p", "ac-note", seen.ts ? (seen.status === "rejected" ? t("web.accounts.measured_refused", { when: when(seen.ts) }) : t("web.accounts.measured", { when: when(seen.ts) }))
+  const chev = el("span", "sp-chev");
+  chev.append(icon("chevron"));
+  act.append(chev);
+  sum.append(el("span", "acr-num", String(i + 1)), who, weekBlock(win.seven_day, now), act);
+  const more = el("div", "sp-fold-body acr-more");
+  if (a.email) more.append(el("p", "sp-h acr-email", a.email));
+  const line = el("div", "acr-meas");
+  line.append(el("span", "sp-h", seen.ts ? (seen.status === "rejected" ? t("web.accounts.measured_refused", { when: when(seen.ts) }) : t("web.accounts.measured", { when: when(seen.ts) }))
     : t("web.accounts.no_limits_yet")));
-  if (a.probe) note.append(probeButton(a.name));
-  box.append(note);
+  if (a.probe) line.append(probeButton(a.name));
+  more.append(line);
   const err = a.probe && probeError(a.name);
-  if (err) box.append(el("p", "ac-note ac-probe-err", err));
+  if (err) more.append(el("p", "sp-h ac-probe-err", err));
+  box.append(sum, more);
   return box;
 }
 
-// accounts gateway (modules/gateway, off by default): a switch with an explanation and the state. Turning it on does
+// accounts gateway (modules/gateway, off by default): a switch row with the explanation and the state. Turning it on does
 // not restart sessions (running ones go direct until their own restart); turning it off restarts the sessions on the
 // gateway with the same conversation, hence it takes a second click. The tab is drawn anew with every snapshot (the new
-// view is built while the old one is still on the screen): the box on the screen is kept while the core has the same
-// on/off and level, with the snapshot's words in the line under it — a new box lost what the click made it say (the
+// view is built while the old one is still on the screen): the row on the screen is kept while the core has the same
+// on/off and level, with the snapshot's words in the line under it — a new row lost what the click made it say (the
 // second click asked for, "…" while the request runs, the answer)
 let gwBox = null, gwKey = "";
 
-function gatewayBox(g) {
+function gatewayRow(g) {
   const key = `${!!g.enabled}|${g.level || "off"}`;
   if (gwBox?.isConnected && gwKey === key) {
     gwBox.querySelector(".ac-gw-state").textContent = g.text || "";
     return gwBox;
   }
-  const box = el("section", "ac-gw");
+  const box = el("label", "sp-row acr-gw");
   gwBox = box;
   gwKey = key;
-  const l = el("label", "opt");
-  const sw = el("input");
+  const sw = el("input", "switch");
   sw.type = "checkbox";
   sw.checked = !!g.enabled;
-  const txt = el("span");
   const note = el("small", "ac-gw-note");
-  txt.append(document.createTextNode(t("web.accounts.gateway")),
-    el("small", null, t("web.accounts.gateway_hint")),
-    note);
-  l.append(sw, txt);
+  const state = el("p", "sp-h ac-gw-state", g.text || "");
+  state.dataset.level = g.level || "off";
+  const left = el("div", "sp-l");
+  left.append(el("span", "sp-lb", t("web.accounts.gateway")), el("span", "sp-h", t("web.accounts.gateway_line")), note, state);
+  box.append(left, sw);
   sw.addEventListener("change", async () => {
     if (!sw.checked && g.level !== "off" && sw.dataset.sure !== "1") {
       sw.dataset.sure = "1";
@@ -178,52 +228,55 @@ function gatewayBox(g) {
     const r = await post("/api/settings/set", { key: "gateway.enabled", value: want });
     note.textContent = r.error ? t("web.updates.failed", { error: r.error }) : want ? t("web.accounts.gateway_starting") : t("web.accounts.gateway_off");
     if (!r.error && want) note.dataset.kind = "starting";
-    sw.disabled = false;   // the box may stay now: the switch answers again (a refused one goes back to the core's position)
+    sw.disabled = false;   // the row may stay now: the switch answers again (a refused one goes back to the core's position)
     if (r.error) sw.checked = !want;
   });
-  const state = el("p", "ac-gw-state", g.text || "");
-  state.dataset.level = g.level || "off";
-  box.append(l, state);
   return box;
 }
 
-// the Accounts tab in Settings: redrawn with the core snapshot
+// the Accounts tab in Settings (redesign 20A): how it switches, the accounts as rows, how to add one; redrawn with the core snapshot
 export function accountsSection() {
   const conf = S.snap?.accounts || { pool: [] }, acc = S.snap?.account || {}, now = Date.now() / 1000;
   const wrap = el("div", "ac");
   const pool = conf.pool || [];
-  const top = el("p", "ac-sum");
-  const current = acc.active ? accountLabel(acc.active, pool) : t("web.accounts.default_login");
-  top.textContent = !pool.length
-    ? t("web.accounts.pool_empty")
-    : !conf.on
-      ? t("web.accounts.pool_paused")
-      : acc.since ? t("web.accounts.pool_now_since", { name: current, time: stamp(acc.since),
-        pct: Math.round((conf.switch_at || 0.95) * 100) })
-        : t("web.accounts.pool_now", { name: current, pct: Math.round((conf.switch_at || 0.95) * 100) });
-  wrap.append(top);
-  if (conf.gateway) wrap.append(gatewayBox(conf.gateway));
+  const pct = Math.round((conf.switch_at || 0.95) * 100);
   if (conf.on && acc.exhausted && acc.exhausted.until > now) {
-    wrap.append(el("p", "ac-stop", t("web.accounts.pool_exhausted", { when: when(acc.exhausted.until) })));
+    wrap.append(band(t("web.accounts.pool_exhausted", { when: when(acc.exhausted.until) }), ""));
   }
-  if (pool.filter((a) => a.probe).length > 1) {   // right above the cards it refreshes
-    const row = el("div", "ac-tools");
-    row.append(probeButton(null));
-    wrap.append(row);
-    const err = probeError("*");
-    if (err) wrap.append(el("p", "ac-note ac-probe-err ac-tools-err", err));
+  const current = acc.active ? accountLabel(acc.active, pool) : t("web.accounts.default_login");
+  const how = [row({ label: t("web.accounts.now_label"), value: current,
+    hint: !pool.length ? t("web.accounts.pool_empty") : !conf.on ? t("web.accounts.pool_paused")
+      : acc.since ? t("web.accounts.since", { time: stamp(acc.since) }) : "", cls: "ac-now" })];
+  if (pool.length && conf.on) how.push(row({ label: t("web.accounts.rule_label"), hint: t("web.accounts.rule_line", { pct }) }));
+  if (conf.gateway) how.push(gatewayRow(conf.gateway));
+  wrap.append(group(t("web.accounts.group_how"), how));
+  if (pool.length) {
+    // the one in use first, with its own number; the rest in the pool's order
+    const order = pool.map((a, i) => [a, i]);
+    const first = conf.on ? order.findIndex(([a]) => a.name === acc.active) : -1;
+    if (first > 0) order.unshift(...order.splice(first, 1));
+    const seenAt = Math.max(0, ...pool.map((a) => ((acc.seen || {})[a.name] || {}).ts || 0));
+    let action = null;
+    if (pool.filter((a) => a.probe).length > 1) {   // right in the heading of the rows it refreshes
+      action = el("span", "acr-ga");
+      if (seenAt) action.append(el("span", "sp-h", t("web.accounts.measured_head", { when: when(seenAt) })));
+      action.append(probeButton(null));
+    }
+    const rows = order.map(([a, i]) => accountRow(a, conf.on ? acc : { ...acc, active: null }, now, i, conf.on));
+    const err = pool.some((a) => a.probe) ? probeError("*") : "";
+    if (err) rows.unshift(el("p", "sp-h ac-probe-err acr-err", err));
+    wrap.append(group(t("web.settings.tab.accounts"), rows, { count: pool.length, action, cls: "acr-list" }));
   }
-  const list = el("div", "ac-list");
-  pool.forEach((a, i) => list.append(card(a, conf.on ? acc : { ...acc, active: null }, now, i, conf.on)));
-  wrap.append(list);
-  const how = el("p", "ac-note");
-  how.append(...withCode(t("web.accounts.how"), { setup: "claude setup-token", add: t("web.accounts.how_add"),
+  // adding and replacing a token happen with `hub accounts …` (or by telling the hub): the rows open the words
+  const addText = el("p", "sp-h acr-how");
+  addText.append(...withCode(t("web.accounts.how"), { setup: "claude setup-token", add: t("web.accounts.how_add"),
     move: t("web.accounts.how_move"), off: "hub accounts off" }));
-  wrap.append(how);
+  const adds = [foldRow(t("web.accounts.add_label"), addText, "acc:add", t("web.accounts.add_value"))];
   if (pool.length) {   // replacing a token happens in place, not remove + add (that drops out of the pool for a moment and lands at the end)
-    const tok = el("p", "ac-note");
+    const tok = el("p", "sp-h acr-how");
     tok.append(...withCode(t("web.accounts.how_token"), { token: t("web.accounts.how_token_cmd") }));
-    wrap.append(tok);
+    adds.push(foldRow(t("web.accounts.replace_label"), tok, "acc:replace"));
   }
+  wrap.append(group(t("web.accounts.group_add"), adds));
   return wrap;
 }

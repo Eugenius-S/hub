@@ -89,3 +89,28 @@ export function rowButton(label, onClick, cls = "") {
   b.addEventListener("click", onClick);
   return b;
 }
+
+// a "…" button of a row with a short menu under it: items are {label, onClick | href, danger, blank, cls}; a press elsewhere, Esc or a
+// chosen item closes it
+export function menuButton(label, items) {
+  const d = el("details", "sp-menu");
+  const sum = el("summary", "btn small quiet sp-menu-btn");
+  sum.setAttribute("aria-label", label);
+  sum.title = label;
+  sum.append(icon("more"));
+  const list = el("div", "sp-menu-list");
+  list.setAttribute("role", "menu");
+  for (const it of items.filter(Boolean)) {
+    const x = el(it.href ? "a" : "button", `sp-menu-item${it.danger ? " danger" : ""}${it.cls ? " " + it.cls : ""}`, it.label);
+    x.setAttribute("role", "menuitem");
+    if (it.href) { x.href = it.href; if (it.blank) { x.target = "_blank"; x.rel = "noopener"; } }
+    else x.type = "button";
+    x.addEventListener("click", () => { d.open = false; it.onClick?.(); });
+    list.append(x);
+  }
+  d.append(sum, list);
+  const away = (e) => { if (!d.isConnected) return removeEventListener("pointerdown", away, true); if (d.open && !d.contains(e.target)) d.open = false; };
+  addEventListener("pointerdown", away, true);
+  d.addEventListener("keydown", (e) => { if (e.key === "Escape" && d.open) { e.stopPropagation(); d.open = false; sum.focus(); } });
+  return d;
+}

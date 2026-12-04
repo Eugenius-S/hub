@@ -7,7 +7,8 @@ import { S, render } from "./state.js";
 import { confirmDlg, toList } from "./dialogs.js";
 import { post } from "./api.js";
 import { locale, t } from "./i18n.js";
-import { band, foldRow, group, linkRow, row } from "./setrows.js";
+import { band, foldRow, group, row } from "./setrows.js";
+import { setOpen } from "./keepopen.js";
 
 const WHY = { conflict: t("web.updates.why_conflict"), tests: t("web.updates.why_tests"), blocked: t("web.updates.why_blocked") };
 const when = (ts) => clock(ts, locale, { day: "numeric", month: "short" });
@@ -51,12 +52,12 @@ function caughtUpSince(last) {
 // a build of the person's edits on a code layer (`hub app apply`): the release it is over + the count
 const releaseText = (code) => (code.own?.release ? t("web.updates.own_version", { version: code.own.release, count: code.own.edits ?? "?" })
   : code.version);
-const versionText = (code) => [releaseText(code), code.head].filter(Boolean).join(" · ") || "?";
+const versionText = (code) => [releaseText(code), code.head].filter(Boolean).join(", ") || "?";
 const CHANNEL = { stable: t("web.updates.channel_stable"), main: t("web.updates.channel_main") };
 // the pill beside the title: the version alone — the commit is in "About the hub"
 const shortVersion = (code) => releaseText(code) || code.head || "?";
 function channelText(code) {
-  if (!code.upstream) return t("web.updates.updates_self") + (code.release ? ` · ${t("web.updates.last_release_inline", { tag: code.release.tag })}${code.release.at ? " · " + when(code.release.at) : ""}` : "");
+  if (!code.upstream) return t("web.updates.updates_self") + (code.release ? `, ${t("web.updates.last_release_inline", { tag: code.release.tag })}${code.release.at ? ", " + when(code.release.at) : ""}` : "");
   return t("web.updates.updates_every", { channel: CHANNEL[code.update_channel] || CHANNEL.main });
 }
 
@@ -91,7 +92,7 @@ function keepOpen(d, key, byDefault) {
 function notesBox(head, notes, key, open, { why = "", now = false, state = "", cls = "" } = {}) {
   // nothing inside (a past update with no notes and no reason) — a plain line: a fold would open an empty row
   const folds = notes.length > 0 || !!why;
-  const box = el(folds ? "details" : "div", `upd${cls ? " " + cls : ""}`), sum = el(folds ? "summary" : "div", "upd-head");
+  const box = el(folds ? "details" : "div", `upd${folds ? "" : " upd-flat"}${cls ? " " + cls : ""}`), sum = el(folds ? "summary" : "div", "upd-head");
   if (folds) {
     const fold = icon("chevron");
     fold.classList.add("upd-fold");
@@ -120,7 +121,7 @@ function changesList(changes) {
 function changesPlain(changes) {
   return changes.map((c) => {
     const box = el("div", "upd"), ul = el("ul");
-    box.append(el("div", "upd-head", c.date));
+    box.append(el("div", "upd-head", dayText(c.date, undefined, "short")));
     for (const n of c.items) ul.append(el("li", null, n));
     box.append(ul);
     return box;
@@ -168,11 +169,13 @@ const fullUpdates = () => {
 };
 window.addEventListener("hub-about", () => { if (S.selected === ":updates") render(); });
 const fmtSize = (b) => b > 1e9 ? t("web.updates.size_gb", { n: (b / 1e9).toFixed(1) }) : b > 1e6 ? t("web.updates.size_mb", { n: (b / 1e6).toFixed(1) }) : t("web.updates.size_kb", { n: Math.round(b / 1e3) });
+function uptimeSpan(ts) {
+  const s = Math.max(0, Date.now() / 1000 - ts), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  return `${d ? t("web.updates.unit_d", { n: d }) + " " : ""}${h ? t("web.updates.unit_h", { n: h }) + " " : ""}${t("web.updates.unit_min", { n: m })}`;
+}
 function uptime(ts) {
   if (!ts) return "—";
-  const s = Math.max(0, Date.now() / 1000 - ts), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
-  const span = `${d ? t("web.updates.unit_d", { n: d }) + " " : ""}${h ? t("web.updates.unit_h", { n: h }) + " " : ""}${t("web.updates.unit_min", { n: m })}`;
-  return t("web.updates.uptime", { span, when: when(ts) });
+  return t("web.updates.uptime", { span: uptimeSpan(ts), when: when(ts) });
 }
 
 // "Check for updates": the outcome of the last check (the update.checked fact) — what came out and what next.
@@ -256,7 +259,7 @@ const CHECK = {
 function privateText(p) {
   const mods = Object.entries(p.modules || {});
   const shown = (s) => mods.filter(([, v]) => v === s).map(([n]) => n).join(", ");
-  if (p.ok) return t("web.updates.private_ok", { list: shown("ready") || "—" }) + (p.declined?.length ? " · " + t("web.updates.private_declined", { list: p.declined.join(", ") }) : "");
+  if (p.ok) return t("web.updates.private_ok", { list: shown("ready") || "—" }) + (p.declined?.length ? ", " + t("web.updates.private_declined", { list: p.declined.join(", ") }) : "");
   // no access: the cause git named, as a hint for its kind; one the core did not recognise is shown as git worded it
   if (!p.access) {
     const said = String(p.why || "").replace(/\s+/g, " ").trim().slice(0, 200);
@@ -315,7 +318,7 @@ export function claudeCompat() {
   const versions = [...new Set(live.map((s) => s.info.version))].sort((a, b) => (older(a, b) ? -1 : 1));
   const box = el("div", "claude-compat");
   const head = t("web.updates.compat_head", { versions: versions.join(", ") || t("web.updates.compat_unknown") })
-    + (need ? ` · ${t("web.updates.compat_need", { need })}` : "");
+    + (need ? `, ${t("web.updates.compat_need", { need })}` : "");
   box.append(el("p", "hint", head));
   const bad = need ? live.filter((s) => older(s.info.version, need)) : [];
   if (bad.length) box.append(el("p", "hint warn", t("web.updates.compat_old", { list: bad.map((s) => `${s.name} (${s.info.version})`).join(", ") })));
@@ -578,7 +581,7 @@ function reportLine() {
   box.type = "checkbox";
   box.checked = on;
   box.dataset.act = "update-report";
-  const hint = el("small", null, on ? t("web.updates.report_line") : t("web.updates.report_off"));
+  const hint = el("small", null, on ? t("web.updates.report_short") : t("web.updates.report_off"));
   const note = el("span", "hint set-note");
   box.addEventListener("change", async () => {
     const want = box.checked;
@@ -592,10 +595,14 @@ function reportLine() {
     }
     reportSet = { on: want, at: Date.now() };
     note.textContent = "";
-    hint.textContent = want ? t("web.updates.report_line") : t("web.updates.report_off");
+    hint.textContent = want ? t("web.updates.report_short") : t("web.updates.report_off");
   });
   const txt = el("span");
-  txt.append(document.createTextNode(t("web.updates.report_toggle")), hint, note);
+  // what goes in a report is the person's to know: the whole list stays, one fold away
+  const more = el("details", "sp-more");
+  more.append(el("summary", null, t("web.updates.report_more")), el("p", "sp-h", t("web.updates.report_line")));
+  keepOpen(more, "about:report", false);
+  txt.append(document.createTextNode(t("web.updates.report_toggle")), hint, note, more);
   l.append(box, txt);
   return l;
 }
@@ -607,10 +614,6 @@ let moveAsk = false, moveSent = false, moveNote = "";
 function appMoveLine() {
   const m = S.snap.app_move;
   if (!m || typeof m !== "object" || typeof m.repo !== "string") return null;
-  const box = el("div", "app-move");
-  box.append(el("p", "hint app-moved", t("web.updates.app_moved", { repo: m.repo, time: m.done ? when(m.done) : "?" })));
-  if (typeof m.branch === "string" && m.branch) box.append(el("p", "hint app-moved-branch", t("web.updates.app_moved_branch", { branch: m.branch })));
-  const row = el("div", "upd-actions");
   const askText = () => moveSent ? t("web.updates.app_undoing")
     : moveNote || (moveAsk ? t("web.updates.app_undo_what", { time: m.until ? when(m.until) : "?" })
       : t("web.updates.app_undo_until", { time: m.until ? when(m.until) : "?" }));   // a redraw keeps the line the press set
@@ -637,9 +640,15 @@ function appMoveLine() {
     line.textContent = askText();
     if (!line.isConnected) render();   // the page was redrawn while the request went: the new line shows the answer
   });
-  row.append(go, " ", line);
-  box.append(row);
-  return box;
+  // a row of "Rollback": the clone by its name, when it can still be done and where the edits are kept; the clone's path and
+  // the day of the move are its tooltip
+  const hint = el("span", "sp-h upd-actions");
+  hint.append(line);
+  if (typeof m.branch === "string" && m.branch) hint.append(" ", el("span", "hint app-moved-branch", t("web.updates.app_moved_branch", { branch: m.branch })));
+  const name = m.repo.split(/[\\/]/).filter(Boolean).pop() || m.repo;
+  const r = row({ label: t("web.updates.app_clone", { name }), hint, actions: [go], cls: "app-move" });
+  r.title = t("web.updates.app_moved", { repo: m.repo, time: m.done ? when(m.done) : "?" });
+  return r;
 }
 
 export function localEditsBand() {
@@ -781,9 +790,16 @@ function staleBand(stale) {
     });
     return b;
   }
-  const h = el("a", "btn small", t("web.updates.history"));
-  h.href = "#/updates";
+  const h = el("button", "btn small", t("web.updates.history"));
+  h.type = "button";
+  h.addEventListener("click", () => { setOpen("about:history"); location.hash = "#/settings/about"; render(); });
   return band(t("web.updates.band_failed"), "", [h]);
+}
+
+// the body of the "Update history" row: the past updates, or a word that there were none
+function historyBody() {
+  const ups = fullUpdates().reverse();
+  return ups.length ? pastUpdates(ups) : el("p", "hint", t("web.updates.none"));
 }
 
 // "About the hub" (Settings redesign 20A): what asks for the person on top, then the version and updates, what to do if
@@ -796,17 +812,17 @@ export function aboutSection() {
   // the technical facts: one fold at the bottom (paths, Python, the API); private modules that are not installed stay in
   // view — the person needs to take a step (accept an invitation)
   const facts = [
-    ["version", t("web.updates.fact_version"), `${versionText(code)}${code.date ? " · " + when(Date.parse(code.date) / 1000) : ""}`],
+    ["version", t("web.updates.fact_version"), `${versionText(code)}${code.date ? ", " + when(Date.parse(code.date) / 1000) : ""}`],
     ["core", t("web.updates.fact_core"), uptime(a.core_started)],
     ["page", t("web.updates.fact_page"), uptime(a.web_started)],
     ["api", t("web.updates.fact_api"), a.plugin_api || S.snap.plugin_api || "1.0"],
     ["sessions", t("web.updates.fact_sessions"), a.sessions ?? (S.snap.sessions || []).length],
-    ["journal", t("web.updates.fact_journal"), a.journal != null ? `${fmtSize(a.journal)}${a.archive ? " · " + t("web.updates.archive", { size: fmtSize(a.archive) }) : ""}` : "—"],
+    ["journal", t("web.updates.fact_journal"), a.journal != null ? `${fmtSize(a.journal)}${a.archive ? ", " + t("web.updates.archive", { size: fmtSize(a.archive) }) : ""}` : "—"],
     // a hub on a code layer (installed by the line) takes updates from the distribution server, with no private modules
     // repository: neither "this is the shared hub itself" nor the last word of the git-era modules step is true there
     ...(code.layer ? [] : [["updates", t("web.updates.fact_updates"), channelText(code)]]),
     ...(S.snap.private_modules && !code.layer ? [["private", t("web.updates.fact_private"), privateText(S.snap.private_modules)]] : []),
-    ["python", "Python", a.python ? `${a.python} · ${a.os || ""}` : "—"],
+    ["python", "Python", a.python ? `${a.python}${a.os ? ", " + a.os : ""}` : "—"],
     ["code", t("web.updates.fact_code"), a.repo || "—"],
     ["state", t("web.updates.fact_state"), a.state || "—"],
   ];
@@ -834,7 +850,7 @@ export function aboutSection() {
     row({ label: t("web.updates.fact_version"), hint: t("web.updates.version_line"), value: versionValue(code) }),
     check,
     row({ label: t("web.updates.core_running"), hint: a.core_started ? t("web.updates.since", { when: when(a.core_started) }) : "",
-      value: uptime(a.core_started).split(" · ")[0] }),
+      value: a.core_started ? uptimeSpan(a.core_started) : "—" }),
   ];
   // the hub's own modules in the code folder: a calm line in sight, not an edit of the core
   const own = S.snap.update_check?.local_edits?.modules;
@@ -849,7 +865,7 @@ export function aboutSection() {
   if (testing && failed) versionRows.push(row({ label: testing[0].toUpperCase() + testing.slice(1) }));
   if (!code.upstream && code.unpublished) {
     const n = unpublishedCount(code);
-    versionRows.push(linkRow(n ? t("web.updates.unpublished_changes", { count: n }) : t("web.updates.all_published"), "#/updates"));
+    versionRows.push(foldRow(n ? t("web.updates.unpublished_changes", { count: n }) : t("web.updates.all_published"), unpublishedNodes(code), "about:unpublished"));
   }
   wrap.append(group(t("web.updates.group_version"), versionRows));
 
@@ -868,7 +884,7 @@ export function aboutSection() {
   const tech = [dl, ...(old.length ? [] : [compat])];
   wrap.append(group(t("web.updates.group_help"), [
     foldRow(t("web.updates.whats_new"), changesPlain(changes), "about:new", changes[0]?.date ? dayText(changes[0].date, undefined, "short") : ""),
-    linkRow(t("web.updates.history"), "#/updates"),
+    foldRow(t("web.updates.history"), historyBody(), "about:history"),
     foldRow(t("web.updates.tech"), tech, "about:tech", code.head ? t("web.updates.commit", { head: String(code.head).slice(0, 9) }) : ""),
   ]));
   return wrap;
@@ -877,6 +893,33 @@ export function aboutSection() {
 // the full count; the server truncates the list, and an old server does not send the count — then count the list
 function unpublishedCount(code) {
   return Number.isInteger(code.unpublished_count) ? code.unpublished_count : code.unpublished.length;
+}
+
+// the past updates, the newest first: a line each with its outcome and date, the notes inside (the screen of the updates and
+// the "Update history" row of About)
+function pastUpdates(ups) {
+  return ups.map((u, k) => {
+    // the app went back from a release (the owner or its watchdog), or the owner cancelled one before the restart (a
+    // code layer): the line is in notes
+    const back = u.why === "rolled-back" || u.why === "cancelled", latest = k === 0;
+    const holds = latest && !u.ok && !caughtUpSince(u);   // a failure the hub has got past reads as the rest
+    return notesBox(`${u.ok ? (u.version ? t("web.updates.upd_ok_version", { version: u.version }) : t("web.updates.upd_ok"))
+      : back ? t("web.updates.upd_rolled_back", { version: u.version || "?" }) : t("web.updates.upd_fail")}, ${when(u.ts)}`,
+      u.notes || [], `u/${u.seq ?? u.ts}/${u.ok ? 1 : 0}/${u.version || ""}`, holds,
+      { why: !u.ok && !back ? WHY[u.why] || u.why || "" : "", now: holds, state: u.ok ? "ok" : back ? "" : "fail", cls: latest ? "upd-past" : "" });
+  });
+}
+
+// what the hub has that is not published yet (a hub that is the shared one itself): the commits, in full
+function unpublishedNodes(code) {
+  const n = unpublishedCount(code), out = [];
+  if (code.published_at) out.push(el("p", "hint", t("web.updates.last_published", { when: when(code.published_at) })));
+  if (code.release) out.push(el("p", "hint", t("web.updates.last_release", { tag: code.release.tag }) + (code.release.at ? ", " + when(code.release.at) : "")));
+  const ul = el("ul", "jobs");
+  for (const c of code.unpublished) ul.append(el("li", "job-note", c));
+  out.push(ul);
+  if (about && n > code.unpublished.length) out.push(el("p", "hint", t("web.updates.unpublished_more", { count: n - code.unpublished.length })));
+  return out;
 }
 
 export function updatesView() {
@@ -895,12 +938,7 @@ export function updatesView() {
   if (!code.upstream && code.unpublished) {
     const n = unpublishedCount(code);
     inner.append(el("h3", "day", n ? t("web.updates.unpublished", { count: n }) : t("web.updates.all_published")));
-    if (code.published_at) inner.append(el("p", "hint", t("web.updates.last_published", { when: when(code.published_at) })));
-    if (code.release) inner.append(el("p", "hint", t("web.updates.last_release", { tag: code.release.tag }) + (code.release.at ? " · " + when(code.release.at) : "")));
-    const ul = el("ul", "jobs");
-    for (const c of code.unpublished) ul.append(el("li", "job-note", c));
-    inner.append(ul);
-    if (about && n > code.unpublished.length) inner.append(el("p", "hint", t("web.updates.unpublished_more", { count: n - code.unpublished.length })));
+    inner.append(...unpublishedNodes(code));
   }
   // the check line above already says a version on trial, and says the restart while the check itself asks for it: a
   // heading would say it twice. After a background update the next check says "latest version" while the hub still
@@ -913,16 +951,7 @@ export function updatesView() {
   if (testing && (!code.upstream || failed)) inner.append(el("h3", "day", testing[0].toUpperCase() + testing.slice(1)));
   inner.append(...changesList((code.changes || []).slice(0, 2)));
   // no "Update history" heading: a space sets the past updates apart from the releases
-  ups.forEach((u, k) => {
-    // the app went back from a release (the owner or its watchdog), or the owner cancelled one before the restart (a
-    // code layer): the line is in notes
-    const back = u.why === "rolled-back" || u.why === "cancelled", latest = k === 0;
-    const holds = latest && !u.ok && !caughtUpSince(u);   // a failure the hub has got past reads as the rest
-    inner.append(notesBox(`${u.ok ? (u.version ? t("web.updates.upd_ok_version", { version: u.version }) : t("web.updates.upd_ok"))
-      : back ? t("web.updates.upd_rolled_back", { version: u.version || "?" }) : t("web.updates.upd_fail")} · ${when(u.ts)}`,
-      u.notes || [], `u/${u.seq ?? u.ts}/${u.ok ? 1 : 0}/${u.version || ""}`, holds,
-      { why: !u.ok && !back ? WHY[u.why] || u.why || "" : "", now: holds, state: u.ok ? "ok" : back ? "" : "fail", cls: latest ? "upd-past" : "" }));
-  });
+  inner.append(...pastUpdates(ups));
   if (!ups.length && code.upstream) inner.append(el("p", "hint", t("web.updates.none")));
   f.append(inner);
   wrap.append(h, f);
