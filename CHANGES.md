@@ -28,9 +28,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   but a session that finished took its next message at once, so the hub was never free and after
   `restart_wait_minutes` the restart cut turns only minutes old. Now, while a whole-hub restart waits, a free session
   starts no new turn for up to 10 minutes from the request: the running turns end, the restart goes ahead, and the
-  held messages are typed right after it. Your own messages and urgent ones still go at once; `hub restart --now` and a
-  recording on the page that holds the restart are as before. `"keep_work": false` in hub.json turns off both changes.
-  Takes effect after a restart — thanks: @Eugenius-S (PR #70)
+  held messages are typed right after it. Your own messages, the ones the hub passes on from you and urgent ones still
+  go at once; `hub restart --now` and a recording on the page that holds the restart are as before.
+  `"keep_work": false` in hub.json turns off both changes. Takes effect after a restart — thanks: @Eugenius-S (PR #70)
 
 ### For sessions
 - After a context compaction the core puts your open task's record (`hub task show <id> --full`) into the context; keep
