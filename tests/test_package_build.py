@@ -258,7 +258,7 @@ class Versions(unittest.TestCase):
                 y, mo, d = map(int, m.groups())
                 self.assertEqual(d, calendar.monthrange(y, mo)[1], "not the last build of a month")
                 self.assertIn("-lgpl", pin["url"])
-        # a Mac: the release builds of ffmpeg.martin-riedl.de (kept there for years) — ffmpeg and ffprobe of one build,
+        # a Mac: release builds of the builder's own server (kept there for years) — ffmpeg and ffprobe of one build,
         # two archives of one bare program each, put into bin/
         for plat, arch in (("mac-arm64", "arm64"), ("mac-x64", "amd64")):
             pin = self.v["ffmpeg"]["files"][plat]

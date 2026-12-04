@@ -469,14 +469,22 @@ CLOUD_WHY = {"cloud_login": "web.srv.voice_why_cloud_login", "cloud_limit": "web
 
 
 def step_voice_cloud(job):
-    """The cloud row (modules/voice/chatgpt.py, spec d2140189): nothing is downloaded — the hub's Codex sign-in and the
+    """The cloud row (modules/voice/chatgpt.py, spec d2140189): no model is downloaded — the hub's Codex sign-in and the
     service answer one call on 1 s of silence, then the choice is written; a local model on disk stays as the fallback.
-    The open flavor has no such row."""
-    from core import cutout
+    Every recording still goes through ffmpeg: a machine without one gets it first (modules/setup/ffmpeg; not in the
+    package since 2026-12-04). The open flavor has no such row."""
+    from core import cutout, fetch
+    from modules.setup import ffmpeg
     from modules.voice import install
     job.set(model=job.arg)
     if not cutout.present("voice_cloud"):
         return job.finish("failed", why="model", text=i18n.t("cli.setup.voice_no_model", model=job.arg))
+    try:
+        ff = install.ffmpeg_pin(catalog.config_or_last(job.state) or {})
+        if ff:
+            ffmpeg.install(job.state, ff, say=job.say, progress=job.progress, log=job.log)
+    except (install.Refused, ffmpeg.Refused, fetch.Failed, OSError) as e:
+        return job.finish("failed", why=getattr(e, "why", None) or "ffmpeg", text=str(e)[-800:])
     from modules.voice import chatgpt
     job.say(i18n.t("cli.setup.voice_checking"))
     why = chatgpt.check(job.state, install.base(i18n.current()))

@@ -1,6 +1,6 @@
 """ffmpeg on first need (owner 2026-12-04: not in the package — it is not ours to embed): the build pinned in
 tools/package/versions.json "ffmpeg" (per platform the archive its author hands out — BtbN's for Linux and Windows,
-ffmpeg.martin-riedl.de's for a Mac — and the "more" archives of the same build), downloaded from that author through core/fetch
+a static build's own release for a Mac — and the "more" archives of the same build), downloaded from that author through core/fetch
 by sha256 and size, unpacked into `<state>/runtime/ffmpeg/<version>/` (only its "keep") and named in
 `<state>/runtime/ffmpeg.json` (core/runtime.ffmpeg).
 
@@ -150,40 +150,39 @@ def _install(state, base, pin, say, progress, log, run):
     os.makedirs(downloads, exist_ok=True)
     got, done = [], 0
     say(i18n.t("cli.setup.ffmpeg_downloading", mb=f"{pin['size'] / 1e6:.0f}"))
-    try:
-        for f in pin["files"]:
-            # by its sum: a download cut off goes on from its .part next time
-            dest = os.path.join(downloads, f"ffmpeg-{f['sha256'][:16]}{_suffix(f['url'])}")
+    for f in pin["files"]:
+        # by its sum: a download cut off goes on from its .part next time, a whole one is not downloaded again
+        dest = os.path.join(downloads, f"ffmpeg-{f['sha256'][:16]}{_suffix(f['url'])}")
+        if not (os.path.isfile(dest) and os.path.getsize(dest) == f["size"] and fetch.sha256(dest) == f["sha256"]):
             fetch.download(f["url"], dest, f["sha256"], f["size"], f"ffmpeg {pin['version']}",
                            i18n.t("cli.setup.ffmpeg_again"),
                            progress=(lambda d, t, off=done: progress and progress(off + d, pin["size"])),
                            log=log, say=say)
-            got.append(dest)
-            done += f["size"]
-        tmp = final + ".new"
-        shutil.rmtree(tmp, ignore_errors=True)
-        os.makedirs(os.path.join(tmp, *([pin["dir"]] if pin["dir"] else [])))
-        try:
-            for path in got:
-                _unpack(path, os.path.join(tmp, pin["dir"]) if pin["dir"] else tmp)
-            _keep(tmp, pin["keep"])
-            rel = program(tmp)
-            if not rel:
-                raise Refused("no ffmpeg program in the archive")
-            bad = _runs(os.path.join(tmp, rel), run)
-            if bad is not None:
-                raise fetch.Failed("start", i18n.t("cli.setup.ffmpeg_no_start", output=bad))
-            shutil.rmtree(final, ignore_errors=True)
-            os.replace(tmp, final)
-        except BaseException:
-            shutil.rmtree(tmp, ignore_errors=True)
-            raise
-    finally:
+        got.append(dest)
+        done += f["size"]
+    tmp = final + ".new"
+    shutil.rmtree(tmp, ignore_errors=True)
+    os.makedirs(os.path.join(tmp, *([pin["dir"]] if pin["dir"] else [])))
+    try:
         for path in got:
-            try:
-                os.remove(path)
-            except OSError:
-                pass
+            _unpack(path, os.path.join(tmp, pin["dir"]) if pin["dir"] else tmp)
+        _keep(tmp, pin["keep"])
+        rel = program(tmp)
+        if not rel:
+            raise Refused("no ffmpeg program in the archive")
+        bad = _runs(os.path.join(tmp, rel), run)
+        if bad is not None:
+            raise fetch.Failed("start", i18n.t("cli.setup.ffmpeg_no_start", output=bad))
+        shutil.rmtree(final, ignore_errors=True)
+        os.replace(tmp, final)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    for path in got:   # only once it is in place: a verified archive stays for the next try until then
+        try:
+            os.remove(path)
+        except OSError:
+            pass
     return _name(base, pin, final, rel)
 
 

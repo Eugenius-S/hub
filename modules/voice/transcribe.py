@@ -111,19 +111,6 @@ def ffmpeg(cfg):
     return ff.find(setting) or setting or ff.HOMEBREW
 
 
-def ffmpeg_here(cfg, state=None):
-    """The ffmpeg of a recording, downloaded now when the machine has none (modules/setup/ffmpeg.ensure): voice turned
-    on with the cloud row, or a hub whose new environment no longer carries the one its setting names. A download
-    that does not work out leaves the name (ffmpeg_start says it then)."""
-    from core import fetch
-    from modules.setup import ffmpeg as ff
-    setting = ((cfg or {}).get("voice") or {}).get("ffmpeg")
-    try:
-        return ff.ensure(setting, state)
-    except (ff.Refused, fetch.Failed, OSError):
-        return ffmpeg(cfg)
-
-
 def suffix_for(media):
     """File suffix for a Telegram voice message, audio or video note — by what Telegram says about it; None — a type
     that transcription does not accept."""
@@ -220,7 +207,7 @@ def transcribe(audio, cfg, suffix=".ogg", cancel=None, deadline=None, state=None
         with open(src, "wb") as f:
             f.write(audio)
         try:
-            conv = _run([ffmpeg_here(cfg, state), "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+            conv = _run([ffmpeg(cfg), "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
                          "-protocol_whitelist", "file", "-f", fmt, "-i", src,
                          "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", wav], 120, cancel, deadline)
         except (OSError, subprocess.TimeoutExpired) as e:

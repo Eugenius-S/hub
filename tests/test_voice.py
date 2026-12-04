@@ -91,12 +91,10 @@ class VoiceTest(unittest.TestCase):
         with mock.patch("modules.setup.ffmpeg.find", lambda *a, **k: None), \
                 mock.patch("modules.setup.ffmpeg.pinned", lambda *a, **k: None):   # none here and none to download
             self.assertEqual(kind({"voice": {"cmd": asr, "ffmpeg": "/none/ffmpeg"}}), "ffmpeg_start")
-        fetched = []   # none here, one pinned: the recording downloads it first (a hub whose environment lost it)
+        # a recording never downloads (no deadline, no cancel there): turning voice on does
         with mock.patch("modules.setup.ffmpeg.find", lambda *a, **k: None), \
-                mock.patch("modules.setup.ffmpeg.pinned", lambda *a, **k: {"version": "9.1"}), \
-                mock.patch("modules.setup.ffmpeg.install", lambda state, pin, **k: fetched.append(pin) or self.ffmpeg):
-            self.assertEqual(kind({"voice": {"cmd": "/none/asr {wav}", "ffmpeg": "/gone/ffmpeg"}}), "engine_start")
-        self.assertEqual(fetched, [{"version": "9.1"}])
+                mock.patch("modules.setup.ffmpeg.install", lambda *a, **k: self.fail("a recording downloaded")):
+            self.assertEqual(kind({"voice": {"cmd": asr, "ffmpeg": "/none/ffmpeg"}}), "ffmpeg_start")
         nowav = script(os.path.join(self.dir, "nowav"), "import sys\nsys.exit(1)\n")
         self.assertEqual(kind({"voice": {"cmd": asr, "ffmpeg": nowav}}), "ffmpeg_failed")
         self.assertEqual(kind({"voice": {"cmd": "/none/asr {wav}", "ffmpeg": self.ffmpeg}}), "engine_start")

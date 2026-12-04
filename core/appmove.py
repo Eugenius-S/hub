@@ -429,8 +429,9 @@ def app_programs(app, state, osname=None):
     except (OSError, ValueError):
         rel = None
     if not isinstance(rel, dict):
-        if osname == "linux":
-            return {"mcp": [os.path.join(app, "bin", "chrome-devtools-mcp")], "ffmpeg": os.path.join(app, "bin", "ffmpeg")}
+        if osname == "linux":   # a .deb of environment 3+ carries no ffmpeg (the hub downloads it at the first need)
+            ff = os.path.join(app, "bin", "ffmpeg")
+            return {"mcp": [os.path.join(app, "bin", "chrome-devtools-mcp")], **({"ffmpeg": ff} if os.path.exists(ff) else {})}
         return {}
     import ntpath
     base = os.path.join(state, "app") if osname == "mac" else app

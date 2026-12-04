@@ -67,7 +67,7 @@ class Ffmpeg(unittest.TestCase):
             return ffmpeg.install(self.state, pin)
 
     def mac_pin(self):
-        """As the Mac builds of ffmpeg.martin-riedl.de: ffmpeg and ffprobe, a bare program in each archive, into bin/."""
+        """As the Mac builds pinned: ffmpeg and ffprobe, a bare program in each archive, into bin/."""
         zipped(os.path.join(self.root, "ffmpeg.zip"), {"ffmpeg": PROGRAM})
         zipped(os.path.join(self.root, "ffprobe.zip"), {"ffprobe": PROGRAM})
         files = [self.pin_of("ffmpeg.zip"), self.pin_of("ffprobe.zip")]
@@ -106,6 +106,11 @@ class Ffmpeg(unittest.TestCase):
         with self.assertRaises(fetch.Failed) as e:
             self.install(pin)
         self.assertEqual(e.exception.why, "start")
+        self.assertEqual(len(os.listdir(os.path.join(self.state, "downloads"))), 1)   # a verified archive stays
+        with self.assertRaises(fetch.Failed):
+            self.install(pin)
+        self.assertEqual(len(self.got), 1)                                              # not downloaded again
+        shutil.rmtree(os.path.join(self.state, "downloads"))
         zipped(os.path.join(self.root, "ffmpeg.zip"), {"ffmpeg": PROGRAM})               # other bytes than pinned
         with self.assertRaises(fetch.Failed) as e:
             self.install(pin)

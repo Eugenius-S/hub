@@ -253,5 +253,5 @@ cryptography with cffi and pycparser, and chrome-devtools-mcp. Versions, license
 What we do not hand on, the hub downloads from its author when it is needed, by a pinned sha256: git (while a package
 installs: dugite-native's build on macOS, Git for Windows on Windows; Linux uses the system's git), Claude Code (from
 Anthropic), Chrome for Testing (from Google, at the first start), ffmpeg (when voice is turned on or at the first `hub
-video`: BtbN's LGPL builds for Linux and Windows, the builds of ffmpeg.martin-riedl.de for macOS) and the voice engine
+video`: BtbN's LGPL builds for Linux and Windows, a static build's own release for macOS — the addresses are in `tools/package/versions.json`) and the voice engine
 and models (when voice is turned on).
