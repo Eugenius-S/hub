@@ -872,7 +872,8 @@ def _rotated(path):
 def load_state(state_dir, decisions=False):
     """The state now: the state file + the journal tail after it; a file not from this journal — the whole journal.
     decisions (hubd at start): a state not yet searched for `hub decided list` records (reducer.decisions_pending) gets
-    them from the live journal and the newest archives; commands read the state often and skip that."""
+    them from the live journal and the newest archives, and the sessions older than out_head get theirs (backfill_heads);
+    commands read the state often and skip that."""
     from core import reducer
     path = os.path.join(state_dir, "journal.jsonl")
     try:
@@ -889,13 +890,32 @@ def load_state(state_dir, decisions=False):
         state = reducer.replay(read(path))
         if decisions and _rotated(path) and reducer.decisions_pending(state, True):   # a whole journal has them all
             reducer.backfill_decisions(state, decided_events(state_dir, reducer.DECISIONS_KEPT), complete=True)
-        return state
+        return backfill_heads(state_dir, state) if decisions else state
     state = reducer.loaded({**reducer.empty(), **snap["state"]})
     state["seq"] = snap["seq"]
     rotated = _rotated(path)
     if decisions and reducer.decisions_pending(state, rotated):
         reducer.backfill_decisions(state, decided_events(state_dir, reducer.DECISIONS_KEPT, archived=rotated), complete=True)
-    return reducer.fold(state, tail)
+    state = reducer.fold(state, tail)
+    return backfill_heads(state_dir, state) if decisions else state
+
+
+def backfill_heads(state_dir, state):
+    """A session whose last result came before the core kept out_head (the second line of its list row) has last_out and
+    no out_head_ts and no gist: the list showed it with an empty second line for good. hubd takes the head from that result
+    in the journal or an archive at start (decisions=True of load_state), once: out_head_ts marks it, None when the result
+    is gone. Not the "new" badge (owner_out): an old result is no news. Not an executor: its results go to whoever raised
+    it, its line is its gist by design (a head of its report would hide the gists of its later turns). Removed sessions are
+    not shown, so not searched."""
+    from core import reducer
+    want = {s["last_out"]: s for s in state["sessions"].values()
+            if isinstance(s.get("last_out"), int) and "out_head_ts" not in s and not s.get("gist")
+            and s.get("role") != "executor" and s.get("state") != "removed"}
+    if want:
+        found = events_at(state_dir, list(want))
+        for seq, sess in want.items():
+            reducer.backfill_head(sess, found.get(seq))
+    return state
 
 
 AHEAD = object()   # state_at: the state file is further along the journal than the reader - the reader will get there

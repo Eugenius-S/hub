@@ -3,9 +3,12 @@ line in the "Now" column of the session list. The core gives a fact — a short 
 show it is up to the page. A result to another session or the hub does not change it; the snapshot does not bloat
 (truncation)."""
 import tests  # noqa: F401
+import os
+import tempfile
 import unittest
+import unittest.mock
 
-from core import reducer, views
+from core import journal, reducer, views
 
 OWNER = {"channel": "web", "owner": True}
 HUB = {"channel": "session", "owner": False, "sender": "hub"}
@@ -178,6 +181,58 @@ class OutHead(unittest.TestCase):
         s = self.snap()
         self.assertEqual(s["out_head"], "result before the update")
         self.assertIsNone(s["out_head_ts"])
+
+
+class OlderThanTheField(unittest.TestCase):
+    """A session whose last result came before the core kept out_head: its state has last_out and no out_head, and the
+    result itself is only in an archive after a rotation. The list showed an empty second line for it forever: hubd takes
+    the head from that result at start, once."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="out-head-old-")
+        self.path = os.path.join(self.dir, "journal.jsonl")
+        j = journal.Journal(self.path)
+        j.append("session.requested", "w", {"cwd": "/w", "session_id": "s", **OWNER})
+        j.append("session.started", "w", {})
+        self.result = j.append("turn.result", "w", {"text": "## Done\n\nThe window survives restarts now."})["seq"]
+        j.append("session.requested", "v", {"cwd": "/v", "session_id": "v", **OWNER})
+        self.gone = j.append("turn.result", "v", {"text": "lost"})["seq"]
+        for i in range(4):
+            j.append("session.said", "hub", {"text": f"t{i}"})
+        state = reducer.replay(journal.read(self.path))
+        for name in ("w", "v"):   # the state of a core without the field
+            for key in ("out_head", "out_head_ts", "out_turn", "gist", "owner_out", "owner_reply", "reply_head", "reply_ts"):
+                state["sessions"][name].pop(key, None)
+        self.assertEqual(state["sessions"]["w"]["last_out"], self.result)
+        journal.rotate(self.dir, state, keep=2, per_session=0)
+        self.assertNotIn(self.result, [e["seq"] for e in journal.read(self.path)])
+        st = journal.load_state(self.dir)
+        st["sessions"]["v"]["last_out"] = self.gone + 1000   # its result is nowhere any more
+        journal.save_state(self.dir, st)
+
+    def test_hubd_takes_the_head_from_the_archived_result(self):
+        st = journal.load_state(self.dir, decisions=True)
+        w = st["sessions"]["w"]
+        self.assertEqual(w["out_head"], "Done. The window survives restarts now.")
+        self.assertEqual(w["out_head_ts"], journal.event_at(self.dir, self.result)["ts"])
+        self.assertNotIn("owner_out", w)   # no "new" badge for an old result
+
+    def test_a_result_that_is_gone_is_searched_once(self):
+        st = journal.load_state(self.dir, decisions=True)
+        self.assertIsNone(st["sessions"]["v"]["out_head"])
+        journal.save_state(self.dir, st)
+        with unittest.mock.patch.object(journal, "events_at", side_effect=AssertionError("searched again")):
+            journal.load_state(self.dir, decisions=True)
+
+    def test_an_executor_keeps_its_gist_line(self):
+        st = journal.load_state(self.dir)
+        st["sessions"]["w"]["role"] = "executor"   # its results go to whoever raised it
+        journal.save_state(self.dir, st)
+        self.assertNotIn("out_head", journal.load_state(self.dir, decisions=True)["sessions"]["w"])
+
+    def test_commands_do_not_read_the_archives_for_it(self):
+        with unittest.mock.patch.object(journal, "events_at", side_effect=AssertionError("searched")):
+            self.assertNotIn("out_head", journal.load_state(self.dir)["sessions"]["w"])
 
 
 if __name__ == "__main__":
