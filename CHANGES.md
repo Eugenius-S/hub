@@ -32,10 +32,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   tooltip only when it tells something the chip does not — its text is cut by an ellipsis or the tip is longer than the
   text; a tip that merely repeats the visible text no longer covers the chip. Classic is unchanged. No restart needed:
   reload the page — thanks: @kalimullin (PR #69)
-- Clean: the fold "For the model only" (the rules a session got along with a task, the markers of a hub thread) is now
-  the same button as "Show all" under a long message — a label with a chevron on the right that turns when it is open,
-  a little quieter. In every theme the label now starts with a capital letter ("For the model only"; in all
-  languages), Classic keeps its ▸/▾ mark. No restart needed: reload the page — thanks: @kalimullin (PR #61)
 - Clean: the mark over a quoted reply in a sent message is the same arrow as the Reply button (it was a speech cloud, a
   second sign for the same act). Classic is unchanged. No restart needed: reload the page — thanks: @kalimullin (PR #60)
 - Clean: the wave in the voice recording strip now follows the level of your microphone instead of a fixed picture: bars
