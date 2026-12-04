@@ -6,6 +6,15 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-04
+- The middle dot is no longer used as a separator on the page and in Telegram. The parts of a line are joined by a
+  comma ("working, Storefront: React app", "You are back, 11:35 to 12:00", "Hub is back online, it was not there from
+  11:35 to 12:00"), a label and its count by a space ("All 38", "In background 2"), a label and its value by a colon
+  ("Open tasks: 3"), a qualifier goes into parentheses ("Week (Opus)"). The parts of the line under the field and of the
+  header are parted by a thin line drawn in CSS, and the sign for a sleeping session in the list is gone. The 77 phrases
+  are changed in all 13 languages; the Settings sections have their own change, `hub` output and the texts sessions
+  read keep their form. A theme or a plugin that looks for the dot in the core's lines (the filter tab "All · 38", the
+  placeholder with "hold Space to record") should look for the space and the parentheses now. No restart needed: reload
+  the page — thanks: @kalimullin (PR #NNN)
 - With six or more tabs of the hub open in one browser the page no longer hangs: a voice message stuck on
   "Recognizing…", the feed did not load and a send did not go. A browser keeps at most six connections to one address,
   and every tab held one for its live updates, so the page's own requests waited for a free one forever. Now a tab in

@@ -1283,7 +1283,7 @@ Places (`addSlot`):
 
 **The right-hand panel (1.6)** is `session.aside`: if the place is left empty, there is no panel; on a narrow screen it
 opens with a button in the session header, over the feed. An element's `title` is the caption of this button (a string or
-`title(snap, ctx)`, for example "Notes · 3"), `ctx.close()` closes the panel, and `ctx.open()` (1.14) opens it yourself: the
+`title(snap, ctx)`, for example "Notes 3"), `ctx.close()` closes the panel, and `ctx.open()` (1.14) opens it yourself: the
 plugin showed its content in response to an event (a file on click), even if the owner had closed the panel before. Call
 them from your own event handler, not from `render`: if the panel is already open (closed), the call does nothing.
 
@@ -1585,7 +1585,7 @@ Since API 1.31 there is the color `"code-bg"`: the background of code blocks in 
 `--muted` backdrop, as before; a source view and the permission cards keep their own) and a plate behind inline code (a 2px ring around the text, so the line box does not change; code
 inside a link has no plate). A theme with its own CSS that restyles code sets its own `background` or `box-shadow` on `.md :not(pre, a) > code`.
 Since API 1.32 there are feed tokens that a theme (with its own CSS on `:root`) can override: `--radius-pill` (default `999px`)
-is the rounding of the "New · N" mark, the counter and the "To the latest" button; `--jump-shadow` is the shadow of that button
+is the rounding of the "New N" mark, the counter and the "To the latest" button; `--jump-shadow` is the shadow of that button
 (`none` for no shadow).
 Since API 1.36 there is `"measure": "110ch"`: the longest line of the feed text and of the rendered text in "Files"
 (`--measure`, 68 characters in the system theme). A wide monospace font makes 68 characters a narrow column with empty
@@ -2030,7 +2030,7 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
 - `stopped` on a session in the snapshot (API 1.31) is `{ts, by}` for an executor stopped at once (`hub session stop`,
   the page's "Stop executor"): `ts` is when, `by` is `"owner"` or the name of the session that stopped it (the hub or
   whoever raised it). It stays while the executor sleeps (`state` `asleep`, `retired` true) and is gone once it is woken;
-  `null` otherwise, and for a hub of an earlier version. Show "stopped by you · 13:02" instead of "handed in". To stop an
+  `null` otherwise, and for a hub of an earlier version. Show "stopped by you, 13:02" instead of "handed in". To stop an
   executor from a client — `POST /api/session/stop` `{session}`: the core kills its process tree at once, even mid-step,
   withdraws the lines it has not read yet (their messages become `failed` with `reason` `"stopped by owner"`) and puts
   it to sleep with its conversation; the owner's message to it wakes it. Only an executor (`role` `executor`, no
@@ -2097,7 +2097,7 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   and the Telegram bot do not, their label stays as it was. A hub without `send.app` in `features` ignores both fields.
 - `news: true` on a feed row `out` (API 1.32) is a result that the core counts as new for the owner (the same one as `out_head`
   and `unread`: an answer to the owner, not an answer to the hub or a result sent to another session). The page counts
-  "New · N" from such rows and places the "Last read" line; a plugin that draws its own "new" mark should take them too, not
+  "New N" from such rows and places the "Last read" line; a plugin that draws its own "new" mark should take them too, not
   any result after `seen`. For a hub of an earlier version and for old records the field is absent — then any result after
   `seen`.
 - `gist` on a session in the snapshot (API 1.25) is its essence in one line, which it writes itself, as the first line of a
@@ -2121,7 +2121,7 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   a specialist or direction (`0` means on its own, `null` the default), `executors_live` is how many places its live
   executors occupy, and `parallel` at the snapshot's root is the hub's overall parallelism; to set it, use `POST /api/session/parallel` `{session, n}` (`n` is an integer ≥ 0 or `"default"`; a core refusal is 409 with a reason). Since
   1.19 `queue` in the snapshot holds the mini-hub executors' requests waiting in the queue `[{name, by, pos, wake, task, why}]` (`by` is the mini-hub, `pos` is the number in the common queue, `wake` means finishing work for an executor that
-  handed in, not a new one), and a mini-hub's `label`, while its task is with executors, reads "waiting for executors · N working",
+  handed in, not a new one), and a mini-hub's `label`, while its task is with executors, reads "waiting for executors, N working",
   "executor queued (K)" or "executors: N working, K queued" instead of "free". Since 1.20 `budget` in the snapshot is the limit-saving mode (only with mini-hubs): `null` is
   normal, otherwise `{mode, why, until, queued}`: `economy` means new executors only for the owner's tasks and urgent ones at
   once, `owner` means only on the owner's word; `until` is when the window resets, and `queued` is how many are waiting in the queue.
@@ -2206,7 +2206,7 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
 - A session's helper agents (API 1.38): an entry of a session row's `background` with `kind: "agent"` has `model` when the
   start of the call named one — the Codex subagent's model, or the `model` of Claude Code's Agent call (without it the agent
   runs on its definition's or the session's model, which Claude Code does not say, and the entry has none). The page's row
-  shows them as "3 helpers · <model>"; a core before has no field.
+  shows them as "3 helpers, <model>"; a core before has no field.
 - The app's start without a wizard (API 1.36): on an app hub `features` has `setup.app` — its steps run
   by themselves (modules/setup/auto.py) and one band shows them (no hub has a «Setup» tab any more: the band says what
   holds the hub, and "About the hub" has a card for each thing not done). `GET /api/setup` of such a hub always gives the whole
@@ -2439,7 +2439,7 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
 - An external agent's letter (1.31): a core module that relays a message from an external agent (Codex, your own script) to
   a session puts the agent's name into the data of its `message.received` as the `agent` field; on the `in` feed row it is
   `agent` (one line, 1-40 characters, without control or invisible characters; otherwise there is no field), next to
-  `sender` `mod:<module>`. The byline "agent X · module Y" comes from these fields; do not parse a label in the message
+  `sender` `mod:<module>`. The byline "agent X, module Y" comes from these fields; do not parse a label in the message
   text. The field is taken only from a module's fact (channel `plugin`, sender `mod:<name>`, not the owner): the page,
   Telegram, the owner's words from a module handle, sessions and plugin processes (through `hub` commands) cannot pass as
   an agent. Earlier records and hubs have no such field.
