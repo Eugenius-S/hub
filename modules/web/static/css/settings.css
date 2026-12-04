@@ -129,8 +129,13 @@ main > .head.set-head { display: none; }
 .set-page input[type="checkbox"].switch:checked::after { transform: translateX(12px); }
 .set-page :is(label.opt, label.set-label, .update-report) > input[type="checkbox"]:checked:dir(rtl)::after,
 .set-page input[type="checkbox"].switch:checked:dir(rtl)::after { transform: translateX(-12px); }
-.set-page :is(label.opt, label.set-label, .update-report) > input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
-.set-page :is(label.opt, label.set-label, .update-report) > input[type="checkbox"]:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+/* the knob of an "on" switch takes the page's background: the track is the foreground, white on white in the dark */
+.set-page :is(label.opt, label.set-label, .update-report) > input[type="checkbox"]:checked::after,
+.set-page input[type="checkbox"].switch:checked::after { background: var(--background); }
+.set-page :is(label.opt, label.set-label, .update-report) > input[type="checkbox"]:disabled,
+.set-page input[type="checkbox"].switch:disabled { opacity: 0.5; cursor: default; }
+.set-page :is(label.opt, label.set-label, .update-report) > input[type="checkbox"]:focus-visible,
+.set-page input[type="checkbox"].switch:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   .set-page input[type="checkbox"], .set-page input[type="checkbox"]::after { transition: none; }
 }

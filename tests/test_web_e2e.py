@@ -19528,6 +19528,27 @@ class PageInChrome(test_web.WebTest):
         with open(cfg) as f:
             self.assertIs(json.load(f)["update"]["report"], False)
 
+    def test_an_on_switch_of_settings_shows_its_knob_against_the_track_in_every_theme(self):
+        # the track of an "on" switch is the foreground (white in the dark): a white knob was white on white
+        cfg = os.path.join(self.state, "hub.json")
+        with open(cfg, "w") as f:
+            json.dump({"update": {"enabled": True}}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        self.ev("update.checked", None, result="current", app=True, layer=True, report={"on": True})
+        look = ("(() => { const e = document.querySelector('[data-act=update-report]'); "
+                "return JSON.stringify([e.checked, getComputedStyle(e).backgroundColor, getComputedStyle(e, '::after').backgroundColor]); })()")
+        for theme in ("core:classic", "core:clean-light", "core:clean-dark"):
+            got = self.page({"go": "about:blank", "look": None}, {"local": {"hub.theme": json.dumps({"id": theme}), "hub.settingsTab": "about"}},
+                            {"go": f"http://127.0.0.1:{self.port}/#/settings", "look": None},
+                            {"until": "!!document.querySelector('[data-act=update-report]')", "ms": 10000},
+                            {"sleep": 400}, {"eval": look})
+            self.assertTrue(got[3]["until"], (theme, got))
+            checked, track, knob = json.loads(got[-1]["eval"])
+            self.assertTrue(checked, theme)
+            self.assertNotEqual(track, knob, (theme, "the knob is the color of the track"))
+
     def test_an_installed_release_waiting_for_the_restart_has_the_restart_button(self):
         # the owner's decision of 2026-11-09 (m1917410): a hub on a layer installs in the background and asks the person
         # to restart; no "Update" button, no count of hubs

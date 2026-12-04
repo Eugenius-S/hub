@@ -2988,6 +2988,9 @@ html.th-clean .set-page :is(label.opt, label.set-label, .update-report) > input[
 html.th-clean .set-page input[type="checkbox"].switch { background: var(--c-badge); }
 html.th-clean .set-page :is(label.opt, label.set-label, .update-report) > input[type="checkbox"]:checked,
 html.th-clean .set-page input[type="checkbox"].switch:checked { background: var(--c-ink); }
+/* unavailable: the track keeps its state (ink or gray) at half strength, so an "on" switch that cannot be changed does not read as live */
+html.th-clean .set-page :is(label.opt, label.set-label, .update-report) > input[type="checkbox"]:disabled,
+html.th-clean .set-page input[type="checkbox"].switch:disabled { opacity: 0.5; }
 /* the sections still built of the older parts read as rows too: no plates around the settings and checkboxes */
 html.th-clean .set-page .set-row:not(.set-agent .set-row) { padding: 12px 0; border: 0; border-bottom: 1px solid var(--c-line-soft); border-radius: 0; background: none; }
 html.th-clean .set-page :is(.feed-opts, .sp-group) > label.opt { border-bottom-color: var(--c-line-soft); }

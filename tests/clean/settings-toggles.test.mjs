@@ -49,3 +49,14 @@ test("the Clean options' hints say Off, not Unchecked", () => {
   assert.ok(hints.length >= 6);
   for (const [k, v] of hints) assert.doesNotMatch(v, /unchecked|untick/i, k);
 });
+
+test("the switches of the Settings pages: the knob of an on switch takes the page background, so it never sits white on a white track", () => {
+  const settings = readFileSync(path.join(ROOT, "modules", "web", "static", "css", "settings.css"), "utf8");
+  const sel = '.set-page input[type="checkbox"].switch:checked::after {';
+  const i = settings.lastIndexOf(sel);
+  assert.ok(i >= 0, "no rule for the knob of an on switch");
+  assert.match(settings.slice(i, settings.indexOf("}", i)), /background: var\(--background\)/);
+  assert.match(settings, /\.switch:focus-visible \{ outline: 2px solid var\(--ring\)/, "a keyboard ring on every switch");
+  assert.match(settings, /\.switch:disabled \{ opacity: 0\.5/, "unavailable: half strength");
+  assert.match(css, /html\.th-clean \.set-page input\[type="checkbox"\]\.switch:disabled \{ opacity: 0\.5; \}/, "Clean: the older gateway rule does not make an on switch look live");
+});
