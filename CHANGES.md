@@ -6,6 +6,14 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-04
+- The hub's packages are smaller and carry only what their licenses let us hand on, each part with its license texts
+  inside (Python's too, for the libraries built into it). A new environment (number 3) has neither ffmpeg nor git in it.
+  git comes while the hub installs, from its builder's own release: on a Mac dugite-native's build (about 65 MB), on
+  Windows Git for Windows (about 120 MB, 160 MB on Windows on ARM); Linux keeps using the system's git. ffmpeg comes the
+  first time it is needed — when you turn voice on (counted in the size the switch shows), at the first `hub video` or the
+  first voice message — from its build's author: 55–80 MB on Linux and Windows, 57 MB on an Apple silicon Mac and 68 MB
+  on an Intel one; a machine with ffmpeg in `PATH` or in the settings downloads nothing. Hubs already installed keep
+  their environment; nothing to do
 - With six or more tabs of the hub open in one browser the page no longer hangs: a voice message stuck on
   "Recognizing…", the feed did not load and a send did not go. A browser keeps at most six connections to one address,
   and every tab held one for its live updates, so the page's own requests waited for a free one forever. Now a tab in
