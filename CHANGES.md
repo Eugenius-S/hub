@@ -5,6 +5,16 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-04
+- A mini-hub with uncommitted changes in its folder costs less to bring up: its note no longer carries the list of
+  changed files, only the command that shows it. The list changed with every write in the folder, and with it the
+  session's system prompt, so each bring-up paid for the whole conversation's prompt cache anew. Now the note stays the
+  same while the folder stays dirty. Nothing to enable; it applies from the next bring-up after the update.
+
+### For sessions
+- A mini-hub's note about uncommitted changes names the command (`git -C <repo root> status --short`) instead of
+  listing the files: run it yourself to see what to sort out.
+
 ## 2026-12-03
 - The session list now asks once for a GitHub star: after the hub's chat has given its first finished answer, a small
   card "Enjoying Hub? Star on GitHub" appears above ☰ and the limits. The button opens the repository in a new tab and
