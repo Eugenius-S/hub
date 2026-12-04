@@ -453,13 +453,14 @@ html.th-clean :is(.srow > .glyph:is([data-s="busy"], [data-s="starting"]), .row.
   62.5% { transform: translateX(-75px); animation-timing-function: step-end; }
   75%, 100% { transform: none; } }
 @media (prefers-reduced-motion: reduce) { html.th-clean :is(.srow > .glyph:is([data-s="busy"], [data-s="starting"]), .row.working > .g.spin)::before { animation: none; } }
-/* in the list (Figma "Status icons in the list"): dots of 2.67 at 2.67 / 8 / 13.33 of the 16 box, as wide as the 13.3 rings of the other marks —
-   the wave's 15-wide window scaled by 8/9 from its start edge (dots 3 → 2.67, steps 6 → 5.33), 1.33 in from the box's edge */
-html.th-clean #list .srow > .glyph:is([data-s="busy"], [data-s="starting"]) { margin: 6.5px 0 6.5px calc(4px / 3); transform-origin: 0 50%;
+/* in the list by roles (Figma "Status icons in the list"; only under hub-roles — the list without the setting keeps its dots): dots of
+   2.67 at 2.67 / 8 / 13.33 of the 16 box, as wide as the 13.3 rings of the other marks — the wave's 15-wide window scaled by 8/9 from its
+   start edge (dots 3 → 2.67, steps 6 → 5.33), 1.33 in from the box's edge */
+html.th-clean.hub-roles #list .srow > .glyph:is([data-s="busy"], [data-s="starting"]) { margin: 6.5px 0 6.5px calc(4px / 3); transform-origin: 0 50%;
   transform: scale(calc(8 / 9)); }   /* physical: the strip is drawn left to right */
-html[dir="rtl"].th-clean #list .srow > .glyph:is([data-s="busy"], [data-s="starting"]) { transform: translateX(calc(40px / 3)) scale(calc(-8 / 9), calc(8 / 9)); }
+html[dir="rtl"].th-clean.hub-roles #list .srow > .glyph:is([data-s="busy"], [data-s="starting"]) { transform: translateX(calc(40px / 3)) scale(calc(-8 / 9), calc(8 / 9)); }
 @media (prefers-reduced-motion: reduce) {   /* the list's dots stand still and whole */
-  html.th-clean #list .srow > .glyph:is([data-s="busy"], [data-s="starting"])::before { background: currentColor; box-shadow: 6px 0 currentColor, 12px 0 currentColor; }
+  html.th-clean.hub-roles #list .srow > .glyph:is([data-s="busy"], [data-s="starting"])::before { background: currentColor; box-shadow: 6px 0 currentColor, 12px 0 currentColor; }
 }
 /* "waiting for you" — a red DS badge 16 r4 with the number of questions (clean.js sets data-n; the words stay for screen readers) */
 html.th-clean :is(.srow .tag:not(.soft), main > .btn.jumpnew .n) { height: calc(16px * var(--c-rel)); min-width: calc(16px * var(--c-rel)); box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
@@ -527,11 +528,13 @@ html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two]:has(> :i
 html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two]:has(> .tag.soft) .nm { margin-inline-end: 0; }
 html.th-clean.th-clean-detail #list .srow[data-clean-d]:not([data-clean-two]):has(> .tag.soft)::before { content: none; }   /* one line: no room for both; a "reply?" always comes with a fresh result */
 html.th-clean.th-clean-detail:not(.th-clean-av) #list .sgroup.bare .srow[data-clean-d] .nm > .avatar { float: inline-start; margin: -2px 8px 0 0; }   /* a 24 image left of the name (shown only in the "Hub" group); flex gives the name no ellipsis */
-html.th-clean.th-clean-detail #list .srow[data-clean-d]::before { content: attr(data-clean-ago); position: absolute; top: calc(50% - 7px); inset-inline-end: 8px; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); white-space: nowrap; }
-/* the time stands on the name's baseline: 3 lower than the top of the 20 name line (Figma "Status icons in the list"); a one-line row's
-   name is in the middle of the row, a two-line row's name line starts at the row's 8 — with a preview under it or without one (the
-   name keeps the first line, see the grid track below) */
-html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two]::before { top: 11px; }
+html.th-clean.th-clean-detail #list .srow[data-clean-d]::before { content: attr(data-clean-ago); position: absolute; top: 12px; inset-inline-end: 8px; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); white-space: nowrap; }
+html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two]::before { top: 10px; }
+/* the list by roles: the time stands on the name's baseline, 3 lower than the top of the 20 name line (Figma "Status icons in the list");
+   a one-line row's name is in the middle of the row, a two-line row's name line starts at the row's 8 — with a preview under it or
+   without one (the name keeps the first line, see the grid track below). Without the setting the times stand as they did */
+html.th-clean.th-clean-detail.hub-roles #list .srow[data-clean-d]::before { top: calc(50% - 7px); }
+html.th-clean.th-clean-detail.hub-roles #list .srow[data-clean-d][data-clean-two]::before { top: 11px; }
 /* single line (no project): the status next to the name, centered, the time to its left, not on top of it */
 html.th-clean.th-clean-detail #list .srow[data-clean-d]:not([data-clean-two]):has(> :is(.dot, .tag, .glyph:not([data-s="idle"], [data-s="dialog"])))::before { inset-inline-end: 36px; }
 html.th-clean.th-clean-detail:not(.th-clean-av) #list .sgroup.bare .srow[data-clean-d][data-clean-two]:has(.nm > .avatar)::before { top: 12px; }   /* the first line with a 24 image is 4 higher */

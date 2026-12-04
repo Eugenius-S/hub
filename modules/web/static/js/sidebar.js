@@ -248,10 +248,12 @@ const DONE_SHOWN = 5;
 const allDone = new Set();
 function doneFold(s, sorted) {
   if (!rolesOn() || searchMatches) return { shown: sorted, extra: 0 };
-  const done = sorted.filter((f) => taskStatus(f, crewOf(f).length) === "done" && f.name !== S.selected);
+  // the freshest are the freshest whatever their rank in the list (a handed-in one still idle outranks an asleep one there)
+  const done = sorted.filter((f) => taskStatus(f, crewOf(f).length) === "done" && f.name !== S.selected)
+    .sort((a, b) => (b.since || 0) - (a.since || 0));
   const extra = Math.max(0, done.length - DONE_SHOWN);
   if (!extra || allDone.has(s.name)) return { shown: sorted, extra };
-  const hide = new Set(done.slice(DONE_SHOWN).map((f) => f.name));   // sorted is freshest first within a rank
+  const hide = new Set(done.slice(DONE_SHOWN).map((f) => f.name));
   return { shown: sorted.filter((f) => !hide.has(f.name)), extra };
 }
 // the row under the shown tasks: "12 more done" opens them all, "Hide done" folds them back; a button with a key of its

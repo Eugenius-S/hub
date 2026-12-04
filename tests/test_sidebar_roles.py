@@ -257,6 +257,21 @@ class RolesList(PageInChrome):
         self.assertEqual(task, ["mark"], task)
         self.assertIn("tile", direction, direction)    # the direction keeps its own tile
 
+    def test_in_clean_without_the_setting_the_working_dots_and_the_times_stand_as_they_did(self):
+        # off is the list as before: the roles view's smaller dots (8/9) and its time positions (the one-line row's middle, the
+        # two-line row's 11) are under the setting; the two-line row's time stays at 10, the one-line row's at 12
+        self.stand(roles=False)
+        probe = ("(() => { const dots = [...document.querySelectorAll('#list .srow > .glyph[data-s=\"busy\"]')].map((g) => getComputedStyle(g).transform);"
+                 " const tops = [...document.querySelectorAll('#list .srow[data-clean-d]')].map((r) => [r.hasAttribute('data-clean-two'),"
+                 " getComputedStyle(r, '::before').top]);"
+                 " return JSON.stringify([dots, tops]); })()")
+        r = self.clean({"eval": probe}, until="!!document.querySelector('#list li[data-s=\"hub-dev\"] .fork-toggle')")
+        dots, tops = json.loads(r[-1]["eval"])
+        self.assertTrue(dots, dots)
+        self.assertEqual(set(dots), {"none"}, dots)
+        self.assertEqual({top for two, top in tops if two}, {"10px"}, tops)
+        self.assertEqual({top for two, top in tops if not two}, {"12px"}, tops)
+
     def test_in_clean_the_open_row_has_the_rounding_of_any_row(self):
         # owner report: the open row's white plate was rounder (16) than the hover plate (8); every kind of row: the hub, an
         # agent, a task, a plain session, with a preview line (the white plate) and without
@@ -369,6 +384,36 @@ class RolesList(PageInChrome):
         self.assertEqual(len(ev[3]), 9)                      # all of them
         self.assertEqual(ev[4], "Hide done tasks")
         self.assertEqual(len(ev[5]), 6)                      # folded back
+
+    def test_the_more_done_row_stays_the_same_node_across_snapshots(self):
+        # a keyboard user who tabbed to "N more done" keeps the focus when a snapshot comes: reconcile.js keeps the row by its key
+        self.stand()
+        for i in range(8):
+            n = f"designer-old-{i}"
+            self.ev("session.requested", n, session_id=f"s-{n}", cwd="/w", executor=True, raised_by="designer", about="old")
+            self.ev("session.started", n, session_id=f"s-{n}")
+            self.ev("session.close_requested", n, retire=True)
+            self.ev("session.exited", n, why="sleep")
+        more = "document.querySelector('#list li[data-more=\"designer\"] button')"
+        self.page({"go": f"http://127.0.0.1:{self.port}/#/"},
+                  {"until": "!!document.querySelector('#list li[data-s=\"designer\"] .fork-toggle')"},
+                  {"eval": "document.querySelector('#list li[data-s=\"designer\"] .fork-toggle').click(), 1"},
+                  {"until": f"!!{more}"}, {"eval": f"window.__more = {more}, window.__more.focus(), 1"})
+        self.ev("session.said", "notes", text="a new line moves the snapshot on")
+        self.settle()
+        got = self.page({"sleep": 800}, {"eval": f"[window.__more === {more}, document.activeElement === window.__more]"})
+        self.assertEqual(got[-1]["eval"], [True, True])
+
+    def test_set_role_is_not_offered_to_a_direction(self):
+        # a direction has its own shelf and board: "Set role" would turn it into an agent
+        self.stand()
+        menu = ("(() => { document.querySelector('main .head .menu-btn').click();"
+                " return [...document.querySelectorAll('.menu [role=menuitem], .menu button')].map((b) => b.textContent.trim()); })()")
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/design-system"},
+                        {"until": "main.dataset.for === 'design-system' && !!document.querySelector('main .head .menu-btn')"},
+                        {"eval": menu})
+        self.assertTrue(got[-1]["eval"], got)
+        self.assertNotIn("Set role…", got[-1]["eval"])
 
     def test_set_role_moves_a_session_from_sessions_to_the_team(self):
         self.stand()

@@ -131,7 +131,8 @@ export function lifeItems(s) {
   const fixed = s.kind === "hub" || s.system, out = [];
   if (fixed) return out;
   // by roles (roles.js) a session without a role gets one here and moves to the Team shelf; a task is its agent's
-  if (rolesOn() && s.role !== "agent" && !isRunner(s))
+  // (a direction has its own shelf and its board: not a session that waits for a role)
+  if (rolesOn() && s.role !== "agent" && !isRunner(s) && !s.backlog && !(S.snap.directions || []).includes(s.name))
     out.push({ label: t("web.roles.set_role"), title: t("web.roles.set_role_hint"), onClick: () => askRole(s) });
   if (s.role === "agent") out.push({ label: t("web.main.fire"), title: t("web.main.fire_hint"), onClick: () => askFire(s.name, RESTING.includes(s.state)) });
   else if (!RESTING.includes(s.state)) out.push({ label: t("web.main.sleep"), title: t("web.main.sleep_hint"), onClick: () => askSleep(s.name) });
