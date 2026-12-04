@@ -350,6 +350,9 @@ html.th-clean .c-n { height: calc(16px * var(--c-rel)); padding: 0 4px; display:
 
 /* ---- list: "Hub" card 36, groups 24 apart, row 40; on the right — badges (6 apart) and the status in a 16 box (12 apart) ---- */
 html.th-clean .list { padding: 28px 12px 0; }
+/* the list's scroll bar sits on the panel's edge, not 12 inside it (the panel's own padding): the list grows into that padding and keeps it
+   as its own, so the rows still end 24 from the edge, as they start 24 from the left (the phone hides the bar) */
+@media (min-width: 761px) { html.th-clean .list { margin-inline-end: -12px; padding-inline-end: 24px; } }
 html.th-clean .list.scrolled { border-top-color: transparent; }
 /* scroll edge — a soft fade, not a hard cut: 24 at the top, 64 at the bottom (mockup), only where there is something to scroll to (clean.js) */
 html.th-clean .list[data-clean-fade] { --fade-top: 0px; --fade-bottom: 0px;
@@ -521,7 +524,10 @@ html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two]::before 
 /* single line (no project): the status next to the name, centered, the time to its left, not on top of it */
 html.th-clean.th-clean-detail #list .srow[data-clean-d]:not([data-clean-two]):has(> :is(.dot, .tag, .glyph:not([data-s="idle"], [data-s="dialog"])))::before { inset-inline-end: 36px; }
 html.th-clean.th-clean-detail:not(.th-clean-av) #list .sgroup.bare .srow[data-clean-d][data-clean-two]:has(.nm > .avatar)::before { top: 12px; }   /* the first line with a 24 image is 4 higher */
-html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two] > .txt { align-self: center; }
+/* the name stays on the first line with or without a preview, on the time's line: the row's grid track fills the row (by default it is
+   centered, and a lone name floated to the middle, below the time), the text box fills the track (the avatar is centered on it) */
+html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two] { align-content: stretch; }
+html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two] > .txt { align-self: stretch; }
 html.th-clean.th-clean-detail #list .srow[data-clean-d] .nm { font-weight: 400; }   /* in the detailed view the name is always Regular: "active" reads from the status and time on the right, not from the weight */
 html.th-clean.th-clean-detail.th-clean-av #list .srow[data-clean-k="hub"] .nm { font-weight: 500; }   /* "Hub" is the main one: the name slightly heavier, no second color */
 /* second line — the start of the last message: regular font (it is text, not a path), quieter than the title, one line with an ellipsis */
@@ -663,11 +669,11 @@ html.th-clean main > .head .clean-bg { position: relative; flex: 0 1 auto; min-w
   html.th-clean main > .head .clean-bg:hover { background: var(--c-fill); }
 }   /* not a button: the backing does not darken on hover */
 html.th-clean main > .head .clean-bg-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-html.th-clean main > .head .clean-bg:is(:focus-visible)::after { content: attr(data-tip); position: absolute; z-index: 20; top: calc(100% + 6px); inset-inline-start: 0;
+html.th-clean main > .head .clean-bg:not([data-tip-off]):is(:focus-visible)::after { content: attr(data-tip); position: absolute; z-index: 20; top: calc(100% + 6px); inset-inline-start: 0;
   width: max-content; max-width: min(360px, calc(100vw - 32px)); padding: 8px 12px; border-radius: 8px; background: var(--card, var(--background)); color: var(--c-t1);
   box-shadow: var(--shadow-lift), 0 0 0 1px var(--border); font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; }
 @media (hover: hover) and (pointer: fine) {
-  html.th-clean main > .head .clean-bg:is(:hover)::after { content: attr(data-tip); position: absolute; z-index: 20; top: calc(100% + 6px); inset-inline-start: 0;
+  html.th-clean main > .head .clean-bg:not([data-tip-off]):is(:hover)::after { content: attr(data-tip); position: absolute; z-index: 20; top: calc(100% + 6px); inset-inline-start: 0;
   width: max-content; max-width: min(360px, calc(100vw - 32px)); padding: 8px 12px; border-radius: 8px; background: var(--card, var(--background)); color: var(--c-t1);
   box-shadow: var(--shadow-lift), 0 0 0 1px var(--border); font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; }
 }
@@ -1756,6 +1762,11 @@ html.th-clean .btn.round.dictate.mini.stop .icon { display: none; }
 html.th-clean .btn.round.dictate.mini.stop::before { content: ""; width: 21px; height: 12px; margin: auto;
   background: linear-gradient(currentColor, currentColor) 0 50% / 3px 6px no-repeat, linear-gradient(currentColor, currentColor) 6px 50% / 3px 12px no-repeat,
     linear-gradient(currentColor, currentColor) 12px 50% / 3px 9px no-repeat, linear-gradient(currentColor, currentColor) 18px 50% / 3px 4px no-repeat; }
+/* the live wave (wave.js) stands in the plate like in the composer's recording strip: 8 bars 2 wide, step 4, by the microphone's level; the
+   four static bars above are what shows until it is mounted, and when there is no stream to follow */
+html.th-clean .btn.round.dictate.mini.stop > .clean-wave { width: 30px; height: 14px; margin: auto; color: var(--c-t1); }
+html.th-clean .btn.round.dictate.mini.stop > .clean-wave > canvas { width: 30px; height: 14px; }
+html.th-clean .btn.round.dictate.mini.stop:has(> .clean-wave)::before { display: none; }
 html.th-clean form.ask-card .btns .btn.primary > .icon { display: none; }
 /* ---- a waiting card after the answer (Figma 07, Clean/Question: Sending / Queued / Answered / Answered elsewhere / Error; the core's
    cards.js, dock.js): an answer error — a 12 r8 plate on --c-alert-tint, the text 12/16 in red; "sent" / "queued" — one line 8/16,
@@ -1900,9 +1911,9 @@ html.th-clean .pal-reset:disabled { display: none; }
   html.th-clean main > .head .clean-bg { max-width: 108px; }   /* on a phone the header is two lines; in the second, the chip with "Brief | Detailed", the magnifier and "More" must stay in it */
   html.th-clean main > .head { position: relative; }
   html.th-clean main > .head .clean-bg { position: static; }   /* the tooltip spans the full header width, not from the chip's edge: the chip is at the right edge */
-  html.th-clean main > .head .clean-bg:is(:focus-visible)::after { inset-inline-start: 8px; inset-inline-end: 8px; top: calc(100% + 4px); width: auto; max-width: none; }
+  html.th-clean main > .head .clean-bg:not([data-tip-off]):is(:focus-visible)::after { inset-inline-start: 8px; inset-inline-end: 8px; top: calc(100% + 4px); width: auto; max-width: none; }
 @media (hover: hover) and (pointer: fine) {
-    html.th-clean main > .head .clean-bg:is(:hover)::after { inset-inline-start: 8px; inset-inline-end: 8px; top: calc(100% + 4px); width: auto; max-width: none; }
+    html.th-clean main > .head .clean-bg:not([data-tip-off]):is(:hover)::after { inset-inline-start: 8px; inset-inline-end: 8px; top: calc(100% + 4px); width: auto; max-width: none; }
   }
   html.th-clean .feed { padding: 16px 16px 24px; }
   html.th-clean .row.out > .b { padding-inline-end: 0; }
@@ -2363,25 +2374,22 @@ html.th-clean .away-strip button:disabled { background: var(--c-fill); color: va
 }
 html.th-clean .away-strip button:focus-visible { outline: 2px solid var(--c-ring); outline-offset: 2px; }
 
-/* ---- voice recording: the field stays in place; on the right of the bottom row a cancel 32 on --c-fill, a 54×24 wave (14 bars of
-   2 every 2: ten in the text colour, four 28%), the time 12/16 Medium grey and a dark send 32 with the arrow; while held, "Release…"
-   before the wave. Recognising: "Recognising…" in place of the time and a 14 spinner in a 32 plate on --c-fill, so the row does not
-   jump ---- */
-html.th-clean .composer.rec .bar:not(.reply-bar) { grid-template-columns: minmax(0, 1fr) auto auto auto auto; grid-template-rows: var(--row, 32px); row-gap: 0; }
+/* ---- voice recording: the field stays in place; on the right of the bottom row a cancel 32 on --c-fill, a 54×24 wave (14 live bars of
+   2 every 2 in the text colour, wave.js), the time 12/16 Medium grey and a dark send 32 with the arrow; while held, "Release…" before
+   the wave. Recognising: "Recognising…" in place of the time and a 14 spinner in a 32 plate on --c-fill, so the row does not jump ---- */
+html.th-clean .composer.rec .bar:not(.reply-bar) { grid-template-columns: minmax(0, 1fr) auto auto auto auto auto; grid-template-rows: var(--row, 32px); row-gap: 0; }
 html.th-clean .composer.rec:has(.recstrip > .spin-dot) > .prompt textarea { color: var(--c-t2); }
 html.th-clean .composer.rec .recstrip > .rec-dot { display: none; }
 html.th-clean .composer.rec .recstrip > .rec-cancel { grid-area: 1 / 2; justify-self: end; width: 32px; height: 32px; margin: 0; padding: 0;
   display: grid; place-items: center; background: var(--c-fill); color: var(--c-t2); }
 html.th-clean .composer.rec .recstrip > .rec-cancel .icon { width: 16px; height: 16px; }
 html.th-clean .composer.rec .recstrip > .hint { grid-area: 1 / 3; justify-self: end; font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
-html.th-clean .composer.rec .recstrip > .t { grid-area: 1 / 4; display: inline-flex; align-items: center; gap: 8px;
-  font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); font-variant-numeric: tabular-nums; color: var(--c-t2); }
-html.th-clean .composer.rec .recstrip > .t[data-rec-clock]::before { content: ""; flex: none; width: 54px; height: 24px;
-  background: linear-gradient(to right, var(--c-t1) 0 38px, var(--c-t3) 38px);
-  -webkit-mask: var(--clean-wave) center / 54px 24px no-repeat; mask: var(--clean-wave) center / 54px 24px no-repeat; }
-html.th-clean { --clean-wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 54 24'%3E%3Cg%3E%3Crect x='0' y='10' width='2' height='4' rx='1'/%3E%3Crect x='4' y='8' width='2' height='8' rx='1'/%3E%3Crect x='8' y='9' width='2' height='6' rx='1'/%3E%3Crect x='12' y='5' width='2' height='14' rx='1'/%3E%3Crect x='16' y='2' width='2' height='20' rx='1'/%3E%3Crect x='20' y='6' width='2' height='12' rx='1'/%3E%3Crect x='24' y='3' width='2' height='18' rx='1'/%3E%3Crect x='28' y='1' width='2' height='22' rx='1'/%3E%3Crect x='32' y='7' width='2' height='10' rx='1'/%3E%3Crect x='36' y='4' width='2' height='16' rx='1'/%3E%3Crect x='40' y='8' width='2' height='8' rx='1'/%3E%3Crect x='44' y='6' width='2' height='12' rx='1'/%3E%3Crect x='48' y='9' width='2' height='6' rx='1'/%3E%3Crect x='52' y='10' width='2' height='4' rx='1'/%3E%3C/g%3E%3C/svg%3E"); }
-html.th-clean .composer.rec .recstrip > .spin-dot ~ .t { grid-area: 1 / 4; font-weight: 400; }
-html.th-clean .composer.rec .bar > .btn.round { grid-area: 1 / 5; }
+html.th-clean .composer.rec .recstrip > .t { grid-area: 1 / 5; font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); font-variant-numeric: tabular-nums; color: var(--c-t2); }
+/* the live waveform (wave.js) stands before the clock: a 54×24 canvas of 14 bars, in the text colour */
+html.th-clean .composer.rec .recstrip > .clean-wave { grid-area: 1 / 4; width: 54px; height: 24px; color: var(--c-t1); }
+html.th-clean .clean-wave > canvas { display: block; width: 54px; height: 24px; }
+html.th-clean .composer.rec .recstrip > .spin-dot ~ .t { grid-area: 1 / 5; font-weight: 400; }
+html.th-clean .composer.rec .bar > .btn.round { grid-area: 1 / 6; }
 html.th-clean .composer.rec .bar > .btn.round:is(.stop, :disabled) { width: 32px; height: 32px; animation: none; }
 html.th-clean .composer.rec .btn.round.stop > .clean-bars { display: none; }
 html.th-clean .composer.rec .btn.round.stop::before { display: block; inset-inline-end: 8px; color: inherit; animation: none;
@@ -3041,7 +3049,7 @@ html.th-clean.th-clean-av #list .srow[data-clean-tile] .nm > .avatar { font-size
 html.th-clean.th-clean-av #list .srow[data-clean-tile] > .txt::before { background: var(--c-fill); box-shadow: none; }
 html.th-clean.th-clean-av #list .srow[data-clean-tile] .nm::before { content: ""; position: absolute; inset-inline-start: calc(var(--av-left) + (var(--av) - var(--ic)) / 2);
   top: calc(50% - var(--ic) / 2); width: var(--ic); height: var(--ic); background: var(--c-t2);
-  -webkit-mask: url("compass.svg") center / contain no-repeat; mask: url("compass.svg") center / contain no-repeat; }
+  -webkit-mask: var(--clean-ic, url("compass.svg")) center / contain no-repeat; mask: var(--clean-ic, url("compass.svg")) center / contain no-repeat; }   /* --clean-ic: the icon ⏰ 🔔 ⛔ stand for (clean.js rowFaces) */
 /* "External hubs" in the list: a row gets the direction tile with the compass (the core's hub rows are not sessions, rowFaces does
    not mark them — the same picture right by the core's class) */
 html.th-clean.th-clean-av #list .bus-srow { --av: 16px; --av-r: 4px; --av-gap: 8px; --av-left: 0px; --ic: 12px; }

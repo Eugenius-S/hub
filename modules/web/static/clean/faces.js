@@ -91,6 +91,10 @@ export const faceByName = (name) => (missing ? "" : PICTURES[hash(name || "") % 
 export const faceByRole = (s) => (missing || s?.role !== "agent" || !byTag.size ? "" : headOfText(s.name) || headOfText(String(s.about || "").split(/[:—\n]/)[0].slice(0, 60)));
 export const hubFace = () => (missing ? "" : HUB_FACE);
 export const faceOf = (icon) => (!missing && icon && Object.hasOwn(FACES, bare(icon)) ? DIR + FACES[bare(icon)] : "");
+// the page's marks ⏰ 🔔 ⛔ (a reminder, a notice, a refusal) are no emoji in Clean but Forma icons, light and dark (js/themes.js
+// puts them into kit.avatars); a session wearing one has no character: its row in the list is a tile with that icon (clean.js rowFaces)
+export const GLYPHS = { "⏰": "clock.svg", "🔔": "bell.svg", "⛔": "noentry.svg" };
+export const glyphOf = (icon) => (icon && Object.hasOwn(GLYPHS, bare(icon)) ? `/static/clean/i/${GLYPHS[bare(icon)]}` : "");
 // kit.avatars of the theme: every emoji in both forms, with and without U+FE0F (the core looks up the icon as the session has it)
 export function kitFaces() {
   const out = {};

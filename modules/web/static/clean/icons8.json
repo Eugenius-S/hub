@@ -76,11 +76,6 @@
         "id": "VKrv4hKyreHf",
         "commonName": "undo"
       },
-      "quote": {
-        "id": "Jqpd8DduHipC",
-        "commonName": "response",
-        "note": "the quote mark inside a sent bubble (i/quote.svg, id/quote.svg); the Reply action everywhere is undo"
-      },
       "react": {
         "id": "yTE6bJv3ee2S",
         "commonName": "happy"

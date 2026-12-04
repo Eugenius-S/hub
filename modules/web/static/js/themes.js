@@ -29,7 +29,7 @@ import { themeOptions, optionValue, setOption, setChosenTheme } from "./ext.js";
 import { tickRow } from "./settingrow.js";
 import { t } from "./i18n.js";
 import { STEPS, savedScale, setTextScale } from "./textscale.js";
-import { kitFaces, probe as probeFaces } from "../clean/faces.js";
+import { GLYPHS, kitFaces, probe as probeFaces } from "../clean/faces.js";
 
 const KEY = "hub.theme";
 export const DEFAULT = "core:clean";
@@ -42,7 +42,7 @@ const MOVED_OPTIONS = ["hub.opt.kalimullin:clean", "hub.opt.core:clean"];   // m
 const CLEAN_ICONS = ["send", "attach", "mic", "search", "settings", "menu", "allow", "deny", "close", "stop", "clock", "info",
   "board", "browser", "flow", "usage", "chevron", "star", "away",
   "person", "link", "modules", "plugin", "palette", "sound", "back", "warn", "more", "key",   // Settings (settings.js, setrows.js)
-  "copy", "reply", "quote"];
+  "copy", "reply"];
 const darkSystem = matchMedia("(prefers-color-scheme: dark)");
 const REQUIRED = ["background", "foreground", "primary"];
 const KEYS = ["background", "foreground", "card", "muted", "muted-2", "muted-foreground", "accent", "border", "input",
@@ -152,7 +152,7 @@ function applyBuiltIn(id, quiet = false) {
     root.classList.add("th-clean");
     root.classList.toggle("th-clean-dark", dark);
     kit.icons = { ...Object.fromEntries(CLEAN_ICONS.map((n) => [n, `${dir}${n}.svg`])), account: `${dir}settings.svg` };
-    kit.avatars = { ...kitFaces(), "⏰": `${dir}clock.svg`, "🔔": `${dir}bell.svg`, "⛔": `${dir}noentry.svg` };
+    kit.avatars = { ...kitFaces(), ...Object.fromEntries(Object.entries(GLYPHS).map(([e, f]) => [e, dir + f])) };
     // the characters do not load (an older page server, no network): the emoji and letters stay, once
     if (!probed) { probed = true; probeFaces(() => { if (shownBuiltIn === id) applyBuiltIn(id); }); }
   }
