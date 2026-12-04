@@ -196,4 +196,6 @@
 @media (max-width: 760px) {
   .cx-row { grid-template-columns: minmax(0, 1fr) auto; }
   .cx-row .cx-lim { grid-column: 1; } }
+.ac-now > .sp-r { flex: none; max-width: 45%; }   /* "the default login" keeps its words: the long hint beside it wraps, not the value */
+.ac-now .sp-v { overflow-wrap: normal; }
 .acr-who .ac-badge { max-width: 100%; white-space: normal; }   /* "busy until Sat, Dec 5, 9:00" wraps inside the name's column */

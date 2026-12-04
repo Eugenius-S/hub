@@ -17530,7 +17530,8 @@ class PageInChrome(test_web.WebTest):
         with mock.patch.object(market.Market, "search", return_value=found):
             got = self.page({"local": {"hub.settingsTab": "plugins"}}, {"go": f"http://127.0.0.1:{self.port}/#/", "init": init},
                             {"until": "window.__s.n >= 1", "ms": 8000},      # fetched before the tab was ever opened
-                            {"go": f"http://127.0.0.1:{self.port}/#/settings"}, {"wait": "Owl"}, {"eval": shown},
+                            {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                            open_until("document.querySelector('main').innerText.includes('Owl')"), {"eval": shown},
                             {"eval": f"(__s.mode = '{mode}', __s.off = 45 * 60 * 1000, window.dispatchEvent(new Event('hub-plugins')), 1)"},
                             {"until": "window.__s.n >= 2", "ms": 5000}, {"sleep": 800}, {"eval": shown}, {"errors": 1500})
         self.assertEqual(got[2]["until"], True, got[2])
