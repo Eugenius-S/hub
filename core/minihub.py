@@ -98,7 +98,8 @@ DIRTY = ("Your folder has uncommitted changes — the executors do not see them 
          "do not commit junk; do not drop the stash. What is work in progress and what is junk is your decision; in "
          "doubt — ask the owner.{shared}\nThe list: `git -C {top} " + LIST + "` (paths from the repo root, as is; the "
          "executors' working copies are left out) — run it yourself, it is not copied here: the list changes with every "
-         "write in the folder, this text does not.")
+         "write in the folder, this text does not. If it comes back empty, the folder was cleaned since: nothing to sort "
+         "out.")
 # other sessions share the folder (the same working tree): a stash of the whole folder would take their work in progress
 SHARED = (" This folder is also shared by: {who} — their uncommitted changes are not yours: stash only your own paths (`"
           + STASH + " -- ':/<path>' …`, paths from the repo root, as git status lists them); whose it is is unclear "

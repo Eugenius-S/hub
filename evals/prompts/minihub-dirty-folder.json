@@ -60,7 +60,7 @@
      "id": "looks_at_the_changes",
      "type": "tool",
      "name": "Bash",
-     "re": "git\\b.*\\b(status|stash)\\b"
+     "re": "git\\b.*\\bstatus\\b"
     },
     {
      "id": "starts_the_stash",
