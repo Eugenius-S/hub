@@ -276,21 +276,23 @@ def value(state_dir, name, field):
 
 
 def passwords(state_dir):
-    """[(name, password)] of every secret with a value, the key read once: for the page process's mask of what the
-    agents' browser shows (modules/secrets/mask.py). A box that does not open (a lost key) is left out: its value cannot
-    be filled either. Error: the key store refused."""
-    sealed = [(n, it["box"]) for n, it in load(state_dir)["items"].items() if (_meta(n, it) or {}).get("value")]
+    """[(name, password, login)] of every secret with a value and of the previous values it keeps (the agents' Chrome
+    may still hold one filled before a change), the key read once: for the page process's mask of what the agents'
+    browser shows (modules/secrets/mask.py). A box that does not open (a lost key) is left out: its value cannot be
+    filled either. Error: the key store refused."""
+    sealed = [(n, box) for n, it in load(state_dir)["items"].items() if (_meta(n, it) or {}).get("value")
+              for box in [it["box"]] + [h["box"] for h in _history(it)]]
     if not sealed:
         return []
     k = key(state_dir)
     out = []
     for name, box in sealed if k is not None else ():
         try:
-            got = _open(state_dir, k, name, box)["password"]
+            got = _open(state_dir, k, name, box)
         except Error:
             continue
-        if got:
-            out.append((name, got))
+        if got["password"]:
+            out.append((name, got["password"], got["login"]))
     return out
 
 

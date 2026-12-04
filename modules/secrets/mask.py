@@ -12,6 +12,7 @@ program printed with a secret in it.
 Like the mask of `exec`, it is against showing a value by accident (a field read back, a request body), not against a page
 script that means to hide it (base64, reversed): that is the boundary of the same OS user (spec d2345345 §5). A login is
 no secret (the card shows it), only passwords are masked."""
+import base64
 import html
 import json
 import locale
@@ -25,7 +26,7 @@ MARK = "[secret:{}]"
 # the characters application/x-www-form-urlencoded (a form's body), RFC 3986 quoting and encodeURIComponent leave as they are
 URL_KEEP = ("-._*", "-._~", "-._~!*'()")
 TEXT_MIN = vault.VALUE_MIN   # no form is shorter than a value: a shorter string is not sent to the page
-TIMEOUT = 30
+TIMEOUT = 10   # s: well under the proxy's OWN_TAB_WAIT — a slow mask must not make a working MCP server look hung
 PATH = "/api/secrets/mask"
 
 
@@ -141,19 +142,30 @@ def _signature(path):
 
 # --- the page process -------------------------------------------------------------------------------------------------
 
+def basic(login, password):
+    """The value as HTTP Basic sign-in carries it: `Authorization: Basic base64(login:password)`."""
+    return base64.b64encode(f"{login}:{password}".encode("utf-8")).decode("ascii")
+
+
 class Vaulted:
     """The page process's mask over the vault's passwords, made again when the vault's file changes (a value added,
     changed, removed): the vault is opened once per change, not once per answer (on macOS each opening asks the
-    Keychain)."""
+    Keychain; the lock keeps it to one opening at a time). A value stays in the mask for the life of the process, also
+    once its secret is changed or removed: the agents' Chrome may still hold it in a field or a request."""
 
     def __init__(self, state_dir):
         self.state_dir, self.sig, self.text, self.lock = state_dir, False, None, threading.Lock()
+        self.values = set()
 
     def current(self):
         with self.lock:
             sig = _signature(vault.path(self.state_dir))
             if sig != self.sig or self.text is None:
-                self.text = Text(vault.passwords(self.state_dir) if sig else [])
+                for name, password, login in vault.passwords(self.state_dir) if sig else ():
+                    self.values.add((name, password))
+                    if login:
+                        self.values.add((name, basic(login, password)))
+                self.text = Text(sorted(self.values))
                 self.sig = sig
             return self.text
 
@@ -227,14 +239,14 @@ def _put(node, it):
 
 
 class Client:
-    """In `hub-browser mcp`: every line chrome-devtools-mcp sends the session goes through `line`. While the vault holds
-    no value (most hubs) nothing is asked; otherwise the texts of the message go to the page process and come back
-    masked. Unmasked: the page did not answer — the line is not shown."""
+    """In `hub-browser mcp`: every line chrome-devtools-mcp sends the session goes through `line`. A hub that never kept
+    a secret (no vault file — most hubs) asks nothing; otherwise the texts of the message go to the page process and
+    come back masked (a value removed from the vault may still be in the page: the page masks it too). Unmasked: the
+    page did not answer — the line is not shown."""
 
     def __init__(self, state_dir, send=None):
         self.state_dir = state_dir
         self._send = send
-        self.sig, self.any = False, True
 
     def send(self, body):
         if self._send is None:
@@ -243,14 +255,7 @@ class Client:
         return self._send(body, path=PATH, timeout=TIMEOUT)
 
     def needed(self):
-        sig = _signature(vault.path(self.state_dir))
-        if sig != self.sig:
-            try:
-                self.any = any(m["value"] for m in vault.items(self.state_dir).values()) if sig else False
-            except vault.Error:   # a file that does not read: the page decides
-                self.any = True
-            self.sig = sig
-        return self.any
+        return os.path.lexists(vault.path(self.state_dir))
 
     def line(self, raw):
         """bytes -> bytes: the line with the values masked (the same bytes when nothing changed). Unmasked."""

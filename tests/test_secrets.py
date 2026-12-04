@@ -652,7 +652,25 @@ class PageMask(Folders):
         self.assertEqual(out["texts"][-1], "plain")
         self.put(password="n3w-pass-probe")   # the owner changed it: the mask follows the file
         code, out = m.answer({"texts": [f"a {FILLED} b n3w-pass-probe"]})
-        self.assertEqual(out["texts"], [f"a {FILLED} b [secret:npm]"])
+        # the old value may still be in a field or a request of the agents' Chrome: it stays masked
+        self.assertEqual(out["texts"], ["a [secret:npm] b [secret:npm]"])
+        vault.remove(self.state, "npm")
+        code, out = m.answer({"texts": ["n3w-pass-probe"]})
+        self.assertEqual(out["texts"], ["[secret:npm]"])
+        # a page process started later knows the previous values the vault keeps, not the removed ones
+        third, fourth = "third-value-probe", "fourth-value-probe"
+        self.put(password=third)
+        self.put(password=fourth)
+        code, out = mask.Vaulted(self.state).answer({"texts": [f"{third} {fourth}"]})
+        self.assertEqual(out["texts"], ["[secret:npm] [secret:npm]"])
+
+    def test_http_basic_sign_in_is_masked(self):
+        import base64
+        from modules.secrets import mask
+        self.put()
+        header = "Authorization: Basic " + base64.b64encode(f"{LOGIN}:{VALUE}".encode()).decode()
+        code, out = mask.Vaulted(self.state).answer({"texts": [header]})
+        self.assertEqual(out["texts"], ["Authorization: Basic [secret:npm]"])
 
     def test_the_vault_is_opened_once_per_change_not_per_answer(self):
         from modules.secrets import mask
@@ -698,11 +716,15 @@ class BrowserMaskClient(Folders):
             return mask.Vaulted(self.state).answer(body)
         return mask.Client(self.state, send=send), sent
 
-    def test_without_a_value_in_the_vault_the_page_is_not_asked(self):
+    def test_a_hub_that_never_kept_a_secret_does_not_ask_the_page(self):
         c, sent = self.client()
         line = answer_line(VALUE)
         self.assertIs(c.line(line), line)
         self.assertEqual(sent, [])
+        self.put()
+        vault.remove(self.state, "npm")   # removed, its value may still be in the page: the page is asked
+        c.line(line)
+        self.assertEqual(len(sent), 1)
 
     def test_a_value_anywhere_in_the_message_is_masked_the_screenshot_is_not_sent(self):
         self.put(password=FILLED)

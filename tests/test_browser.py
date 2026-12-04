@@ -1292,6 +1292,48 @@ class SecretsNeverReachTheSession(unittest.TestCase):
         # always on or remote: chrome-devtools-mcp ran in place of the launcher, nothing between it and the session
         self.check(self.session([sys.executable, HUB_BROWSER, "mcp", "far"], [lambda: None, self.page_down]))
 
+    def test_with_the_page_down_a_session_still_connects_its_browser_tool(self):
+        # the page restarts while a session starts: initialize and tools/list describe the server, never a page —
+        # a refusal there would leave the session without its browser tool until a reload
+        self.page_down()
+        p = subprocess.Popen([sys.executable, HUB_BROWSER, "mcp", "far"], cwd=ROOT, env=self.env, stdin=subprocess.PIPE,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
+        try:
+            for i, method in ((1, "initialize"), (2, "tools/list")):
+                p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": i, "method": method}) + "\n")
+                p.stdin.flush()
+                got = json.loads(p.stdout.readline())
+                self.assertEqual((got["id"], got["method"], got["result"].get("isError")), (i, method, None))
+            p.stdin.close()
+            self.assertEqual(p.wait(timeout=20), 0)
+        finally:
+            p.kill()
+            p.wait()
+            for f in (p.stdin, p.stdout, p.stderr):
+                f.close()
+
+    def test_what_the_session_gets_when_the_mask_fails(self):
+        from modules.secrets.mask import Unmasked
+
+        def broken(line):
+            raise Unmasked("503")
+
+        def line(msg):
+            return (json.dumps({"jsonrpc": "2.0", **msg}) + "\n").encode()
+        call = json.loads(run.masked(broken, line({"id": 4, "result": {"content": []}}), "tools/call"))
+        self.assertTrue(call["result"]["isError"])
+        self.assertIn("not shown", call["result"]["content"][0]["text"])
+        other = json.loads(run.masked(broken, line({"id": 5, "result": {"contents": []}}), "resources/read"))
+        self.assertEqual((other["id"], other["error"]["code"]), (5, -32603))   # the shape of any request's answer
+        init = line({"id": 1, "result": {"serverInfo": {"name": "x"}}})
+        self.assertEqual(run.masked(broken, init, "initialize"), init)
+        self.assertIsNone(run.masked(broken, line({"method": "notifications/message", "params": {}})))
+        ask = line({"id": 9, "method": "roots/list"})
+        self.assertEqual(run.masked(broken, ask), ask)   # the server's own request: no page in it
+
+    def test_the_relay_ends_with_its_childs_code(self):
+        self.assertEqual([run.exit_code(c) for c in (0, 3, -15, -9, 0xC000013A)], [0, 3, 143, 137, 1])
+
     def test_a_browser_brought_up_on_demand(self):
         # the intermediary of mcp() for a local browser with start demand|login, with the mask it is given there
         script = ("import os, sys; from modules.browser import run; from modules.secrets.mask import Client; "

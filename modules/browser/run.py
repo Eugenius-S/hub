@@ -673,36 +673,66 @@ WITHHELD = ("Browser: the answer was not shown: the hub could not check it for t
             "Repeat the call; if it fails again, the hub's page is down (hub status).")
 
 
-def masked(mask, line):
+# Answers that describe the server itself, never a page: shown without the mask (a session starting while the page
+# restarts must still connect its browser tool); requests of chrome-devtools-mcp to the session that carry no page
+UNMASKED_REPLIES = ("initialize", "tools/list", "prompts/list", "resources/list", "resources/templates/list", "ping")
+UNMASKED_ASKS = ("roots/list", "ping")
+
+
+def masked(mask, line, method=None):
     """A line of chrome-devtools-mcp as the session may see it (modules/secrets/mask.py): the values of the hub's
-    secrets masked; an answer the mask could not check is a refusal for its call, any other message is dropped (None)."""
+    secrets masked. method — of the session's request this line answers. An answer the mask could not check is a
+    refusal for its request (a tool's error for a tool call, a JSON-RPC error otherwise); a notification is dropped
+    (None)."""
     from modules.secrets.mask import Unmasked
+    try:
+        msg = json.loads(line)
+    except ValueError:
+        msg = None
+    msg = msg if isinstance(msg, dict) else {}
+    reply = msg.get("id") is not None and ("result" in msg or "error" in msg)
+    if (reply and method in UNMASKED_REPLIES) or (not reply and msg.get("method") in UNMASKED_ASKS):
+        return line
     try:
         return mask(line)
     except Unmasked as e:
         why = str(e)
     except Exception as e:   # whatever broke, the answer is not shown unchecked
         why = type(e).__name__
-    try:
-        msg = json.loads(line)
-    except ValueError:
+    if not reply:
         return None
-    if not isinstance(msg, dict) or msg.get("id") is None or not ("result" in msg or "error" in msg):
-        return None
-    return (json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": {"isError": True, "content": [
-        {"type": "text", "text": WITHHELD.format(why=why)}]}}, ensure_ascii=False) + "\n").encode()
+    text = WITHHELD.format(why=why)
+    out = {"jsonrpc": "2.0", "id": msg["id"], **({"result": {"isError": True, "content": [{"type": "text", "text": text}]}}
+                                                 if method in ("tools/call", None) else
+                                                 {"error": {"code": -32603, "message": text}})}
+    return (json.dumps(out, ensure_ascii=False) + "\n").encode()
+
+
+def exit_code(code):
+    """A child's returncode as this process's exit status: killed by a signal (-n) is 128+n, as a shell says it; on
+    Windows an NTSTATUS (Ctrl+C) is 1 (platforms/windows.py _exit_code)."""
+    if code < 0:
+        return 128 - code
+    return code if code <= 255 else 1
 
 
 def relay(cmd, env, mask, stdin=None, stdout=None, exit=os._exit):
     """A browser the session does not bring up (always on, remote): chrome-devtools-mcp under this process, only for the
     mask of its answers — the session's lines go to it as they are, its lines come back through `masked`. SIGINT and
-    SIGTERM (Claude Code leaving) go on to it; when it ends this process ends with its exit code, as the exec'd one did."""
+    SIGTERM (Claude Code leaving) go on to it (Windows: the child gets Ctrl+C in the console itself, as under
+    platforms exec_instead); when it ends this process ends with its exit code, as the exec'd one did."""
     stdin, stdout = stdin or sys.stdin.buffer, stdout or sys.stdout.buffer
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
+    methods = {}   # id of a session's request -> its method, for `masked`
 
     def answers():
         for line in proc.stdout:
-            shown = masked(mask, line)
+            try:
+                msg = json.loads(line)
+                id = msg.get("id") if isinstance(msg, dict) and ("result" in msg or "error" in msg) else None
+            except ValueError:
+                id = None
+            shown = masked(mask, line, methods.pop(id, None) if isinstance(id, (str, int)) else None)
             if shown:
                 try:
                     stdout.write(shown)
@@ -710,7 +740,7 @@ def relay(cmd, env, mask, stdin=None, stdout=None, exit=os._exit):
                 except OSError:   # the session is gone: so is its server
                     retire(proc)
                     break
-        exit(proc.wait())   # the session waits on its stdin no longer: the server it talks to is gone
+        exit(exit_code(proc.wait()))   # the session waits on its stdin no longer: the server it talks to is gone
 
     reader = threading.Thread(target=answers, daemon=True)
     reader.start()
@@ -718,13 +748,19 @@ def relay(cmd, env, mask, stdin=None, stdout=None, exit=os._exit):
     def forward(sig, _frame):
         try:
             proc.send_signal(sig)
-        except OSError:
+        except (OSError, ValueError):
             pass
     if threading.current_thread() is threading.main_thread():
         signal.signal(signal.SIGTERM, forward)
-        signal.signal(signal.SIGINT, forward)
+        signal.signal(signal.SIGINT, forward if os.name == "posix" else signal.SIG_IGN)
     try:
         for line in stdin:
+            try:
+                msg = json.loads(line)
+                if isinstance(msg, dict) and msg.get("id") is not None and isinstance(msg.get("method"), str):
+                    methods[msg["id"]] = msg["method"]
+            except (ValueError, TypeError):   # TypeError: an id that is no key (a list)
+                pass
             proc.stdin.write(line)
             proc.stdin.flush()
     except OSError:   # it went away: its exit code below
@@ -733,7 +769,7 @@ def relay(cmd, env, mask, stdin=None, stdout=None, exit=os._exit):
         proc.stdin.close()
     except OSError:
         pass
-    code = proc.wait()
+    code = exit_code(proc.wait())
     reader.join(STOP_WAIT)
     return code
 
@@ -867,6 +903,7 @@ def proxy(cmd, env, ensure, stdin=None, stdout=None, tidy=lambda: None, touch=la
             if proc is not kid["proc"]:
                 stale(proc, line)
                 continue
+            method = None   # of the session's request this line answers: for the mask
             try:
                 msg = json.loads(line) or {}
                 reply = "result" in msg or "error" in msg   # not a request of chrome-devtools-mcp to the session
@@ -918,7 +955,7 @@ def proxy(cmd, env, ensure, stdin=None, stdout=None, tidy=lambda: None, touch=la
             except (ValueError, AttributeError, TypeError, OSError):
                 pass
             touch()
-            line = masked(mask, line)   # the values of the hub's secrets: never in what the session reads
+            line = masked(mask, line, method)   # the values of the hub's secrets: never in what the session reads
             if line:
                 say(line)
         if proc is not kid["proc"]:
