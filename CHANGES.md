@@ -19,11 +19,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   catalog names the day (`added`, `YYYY-MM-DD`, an optional field of a catalog entry; entries without it go last); until
   then the choice is not offered and the order stays "Most popular first". Plugins under review by link take no part in
   the order, whatever their own manifest says. No restart needed: reload the page — thanks: @ManyLattice (PR #23)
-
-## 2026-12-03
 - The card for a risky tool asked at a task's start (`hub task run --tools`) now says what the tool is for: it carries
   the task the executor was raised for (on one line, up to 200 characters) instead of "at the start of the task". A run
-  without a task text keeps the old words. Needs a `hub restart`: the card's text is set when the executor is raised.
+  without a task text keeps the old words. Needs a `hub restart`: the card's text is set when the executor is raised
+  — thanks: @visualpharm (PR #66)
+
+## 2026-12-03
 - The session list now asks once for a GitHub star: after the hub's chat has given its first finished answer, a small
   card "Enjoying Hub? Star on GitHub" appears above ☰ and the limits. The button opens the repository in a new tab and
   the card says thanks and leaves; the cross closes it. Either way it does not come back in that browser. Nothing is
