@@ -139,7 +139,7 @@ class AnswersWhereAsked(unittest.TestCase):
         self.j.append("turn.stopped", "w", {})
         # a quote of the owner's message goes on the first reply; the result later arrives in the same session message, without a quote (2026-10-25)
         self.assertEqual(self.texts(), [("<b>w</b> replies:\nwaiting for the agent", 5),
-                                        ("<b>w</b> · on the task “fix the feed”:\ndone: MR !31", None)])
+                                        ("<b>w</b>, on the task “fix the feed”:\ndone: MR !31", None)])
         # the owner received the continuation himself — the hub is not sent "REPLIED (continuation)" (owner decision 2026-10-16)
         self.assertFalse(any("(continuation)" in m["text"] for m in self.core()["messages"].values()))
         self.assertTrue(res)
@@ -198,7 +198,7 @@ class AnswersWhereAsked(unittest.TestCase):
         self.j.append("turn.started", "w", {"marker": back["id"]})
         self.j.append("turn.result", "w", {"text": "the landing page is ready"})
         self.assertEqual(self.texts(), [("<b>w</b> replies:\nhanded the pictures to v, waiting", 5),
-                                        ("<b>w</b> · on the task “make a landing page”:\nthe landing page is ready", None)])
+                                        ("<b>w</b>, on the task “make a landing page”:\nthe landing page is ready", None)])
 
     # --- files and schedule-------------------------------------------------------------------------------------------
     def shot(self):

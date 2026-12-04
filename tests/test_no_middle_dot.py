@@ -1,7 +1,7 @@
 """The owner's rule: the middle dot is not a separator in the page and in Telegram. The parts of a line are joined by a
 comma, a colon or a space, a qualifier goes into parentheses, the parts of a flex row are parted by a thin line drawn in
-CSS. This test keeps the strings and the code that build them clean; the CLI output and the texts that sessions read keep
-their form, and the Settings sections have their own pass (the page-per-section redesign)."""
+CSS. This test keeps the strings and the code that build them clean; the CLI output (but the mini-hub queue row of
+`hub status`, core.minihub.) and the texts that sessions read keep their form, and the Settings sections have their own pass (the page-per-section redesign)."""
 import json
 import os
 import re
@@ -19,7 +19,7 @@ SETTINGS = ("web.accounts.", "web.brief.", "web.bus.", "web.modinfo.", "web.modu
 PAGE_FILES = [
     "modules/web/static/js/" + f for f in (
         "api.js", "attachments.js", "boards.js", "busthread.js", "cards.js", "dock.js", "feed.js", "feedsearch.js", "kit.js",
-        "main.js", "markdown.js", "mcpwait.js", "schedule.js", "sidebar.js", "strip.js", "voice.js", "voicehelp.js")
+        "limits.js", "main.js", "markdown.js", "mcpwait.js", "schedule.js", "sidebar.js", "strip.js", "voice.js", "voicehelp.js")
 ] + [
     "modules/web/static/clean/rows.js", "modules/web/static/clean/usage.js", "modules/web/static/index.html",
     "modules/web/static/css/dock.css", "modules/web/static/css/feed.css", "modules/web/static/css/sidebar.css",

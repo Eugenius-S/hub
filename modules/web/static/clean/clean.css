@@ -2133,6 +2133,8 @@ html.th-clean .boards-body:not(:has(> .board)) > p.hint[data-clean-kind="error"]
 html.th-clean .clean-recap { margin: 0 0 24px; font: 400 var(--c-fs-s)/var(--c-lh) var(--font); color: var(--c-t2); overflow-wrap: anywhere; text-wrap: pretty; }
 html.th-clean .clean-recap > * { margin-inline-end: 8px; }
 html.th-clean .clean-recap .dir-wait:not(.muted) { color: var(--c-t1); }
+/* the copy is not under .head: the thin line before "waiting for" (feed.css .dir-recap > .dir-wait) is drawn here again */
+html.th-clean .clean-recap > .dir-wait::before { content: ""; display: inline-block; width: 1px; height: 0.9em; margin-inline-end: 8px; vertical-align: -0.1em; background: var(--c-t3); }
 html.th-clean .clean-recap .btn { display: inline-flex; vertical-align: top; height: calc(20px * var(--c-rel)); min-height: 0; padding: 0 8px; border-radius: 6px; font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t1); background: var(--c-fill); }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean .clean-recap .btn:hover:not(:disabled) { background: var(--c-badge); }
