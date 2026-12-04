@@ -487,6 +487,26 @@ def page(st, now):
     return out
 
 
+HOLD_TURNS_MINUTES = 10   # while a whole-hub restart waits, free sessions start no new turn this long from the request
+
+
+def turns_held_until(st, now):
+    """Until when free sessions start no new turn (core/reducer._pump): a whole-hub restart waits for the running turns
+    and, on a busy fleet, used to wait in vain — a session that finished took its next message, the ceiling passed and
+    the restart cut a turn begun minutes before. Not with `--now`, not while the page holds the restart (a recording may
+    last two hours), not with hub.json keep_work false; None — no hold. The owner's words and urgent ones are not held."""
+    r = st.get("restart") or {}
+    if r.get("state") != "waiting" or r.get("now") or now is None or r.get("since") is None \
+            or (st.get("owner") or {}).get("keep_work") is False or page(st, now):
+        return None
+    return r["since"] + HOLD_TURNS_MINUTES * 60
+
+
+def holds_turns(st, now):
+    end = turns_held_until(st, now)
+    return end is not None and now < end
+
+
 def page_label(holds):
     return NOT_DELIVERED.format(what=coretext.join(*_commas([HOLD_LABEL.get(h, h) for h in holds])))
 

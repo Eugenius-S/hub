@@ -21,7 +21,7 @@ import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO)
-from core import catalog, coretext, forms, journal, langdata, minihub, owner, parking, redact, reducer, spool  # noqa: E402
+from core import catalog, coretext, forms, journal, langdata, minihub, owner, parking, redact, reducer, restart, spool  # noqa: E402
 from core import machines  # noqa: E402
 from core.coretext import T  # noqa: E402
 from core.daemon import SLEPT_MIN  # noqa: E402
@@ -1301,8 +1301,10 @@ class Watcher:
             # nor is the time the machine slept or was in a dark wake (the queue waits for the full wake on purpose)
             # (and from the end of a reconnect request in place: hub.json mcp_reconnect_hold, reducer.reconnecting)
             # (the end of it is in the future while the request may still run: no alarm until then)
+            # (and from the end of the turns hold of a waiting whole-hub restart: core/restart.turns_held_until)
+            held = None if m.get("from_owner") or m.get("urgent") else restart.turns_held_until(st, now)
             since = max(m["created"], sess["since"], sess.get("mcp_init", -MCP_WAIT) + MCP_WAIT,
-                        reducer.reconnect_end(st, sess, now)) if sess else now
+                        reducer.reconnect_end(st, sess, now), held or 0) if sess else now
             if sess and sess["state"] == "idle" and \
                     not (sess.get("compacting") and now - sess["compacting"] < COMMAND_CONFIRM_SECONDS) and \
                     now - since - reducer.paused(st, since, now) >= UNDELIVERED and \
