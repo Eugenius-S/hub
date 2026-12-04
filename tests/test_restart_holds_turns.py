@@ -83,6 +83,49 @@ class Hold(unittest.TestCase):
         self.ev("message.received", None, to="b", text="next step", **FROM_A)
         self.assertEqual(self.msg("next step"), "typing")
 
+    def test_not_typed_into_a_process_the_restart_is_ending(self):
+        # a stand on the PR's first version: the last turn ended, hubd recorded hub.restart_started and in the same
+        # step typed the held line into b — its turn began in the process hub-up was stopping, was cut, and b got
+        # "a hub restart cut off your turn" after the bring-up
+        self.waiting_restart()
+        self.ev("message.received", None, to="b", text="next step", **FROM_A)
+        self.ev("turn.result", "a", text="rendered")
+        self.ev("hub.restart_started", None, parts=[])
+        self.assertEqual(self.msg("next step"), "queued")
+        self.ev("core.started", None, pid=1)
+        self.ev("session.started", "b")
+        self.assertEqual(self.msg("next step"), "typing")
+
+    def test_a_restart_that_does_not_come_up_lets_go(self):
+        self.waiting_restart()
+        self.ev("message.received", None, to="b", text="next step", **FROM_A)
+        self.ev("turn.result", "a", text="rendered")
+        self.ev("hub.restart_started", None, parts=[])
+        self.later = restart.UNREAD
+        self.ev("page.held", None, tab="t1", holds=[], channel="web")
+        self.assertEqual(self.msg("next step"), "typing")
+
+    def test_the_owners_words_through_the_hub_go_at_once(self):
+        self.waiting_restart()
+        self.ev("message.received", None, to="b", text="the owner asks to stop", channel="session", owner=False,
+                sender="hub")
+        self.assertEqual(self.msg("the owner asks to stop"), "typing")
+
+    def test_a_timer_types_the_held_line_when_the_hold_ends(self):
+        # nothing else may happen for ten minutes (a quiet long turn): the hold's end is a timer of its own
+        self.waiting_restart()
+        self.ev("message.received", None, to="b", text="next step", **FROM_A)
+        end = self.st["restart"]["since"] + restart.HOLD_TURNS_MINUTES * 60
+        self.assertIn((end, restart.HOLD_TIMER, 0), reducer.pending_timers(self.st, self.seq))
+        self.later = end - self.seq - 1
+        self.ev("timer.fired", restart.HOLD_TIMER, attempt=0, n=0)
+        self.assertEqual(self.msg("next step"), "typing")
+        self.assertNotIn(restart.HOLD_TIMER, [t for _, t, _ in reducer.pending_timers(self.st, self.seq)])
+
+    def test_no_timer_without_a_held_line(self):
+        self.waiting_restart()
+        self.assertNotIn(restart.HOLD_TIMER, [t for _, t, _ in reducer.pending_timers(self.st, self.seq)])
+
 
 class Watcher(unittest.TestCase):
     """A message held for the restart is no undelivered one; once the hold ends, the usual period counts from its end."""

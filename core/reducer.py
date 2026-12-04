@@ -1073,6 +1073,8 @@ def _apply(st, ev, actions):
         return _handoff_timer(st, ev, ctx)
     if kind == "timer.fired" and str(ev.get("entity", "")).startswith(NET_TIMER):
         return _net_resume(st, ev)
+    if kind == "timer.fired" and ev.get("entity") == restart.HOLD_TIMER:   # the turns hold ended: _pump types the queue
+        return restart.hold_fired(st)
     if kind == "timer.fired":
         return _timer(st, ev, data, actions)
     if kind == "delegation.created":
@@ -7906,7 +7908,7 @@ def _pump(st, ev, actions):
                 m.pop("handover")
         queued = [m for m in mine if m["state"] == "queued" and not m.get("handover")]
         if queued and restart.holds_turns(st, ts):   # a whole-hub restart waits: no new turn to cut (core/restart.py)
-            queued = [m for m in queued if m.get("from_owner") or m.get("urgent")]
+            queued = [m for m in queued if restart.lets_through(st, m)]
         if queued:
             msg = min(queued, key=queue_key)   # urgent first
             _msg_move(msg, "_pump", ts)
@@ -8864,5 +8866,6 @@ def pending_timers(state, now=None):
                   + (handoff_timers(state) if "sessions" in state else [])
                   + (schedule.pending(state) if "schedule" in state else [])
                   + [(s["net_cut"]["due"], NET_TIMER + n, 0) for n, s in state.get("sessions", {}).items()
-                     if s.get("net_cut") and n not in _awaited(state)],
+                     if s.get("net_cut") and n not in _awaited(state)]
+                  + (restart.hold_timer(state) if "sessions" in state else []),
                   key=lambda x: x[0])

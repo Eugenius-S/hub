@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Core hook: puts a fact into the spool and always exits 0. Says nothing to the model, with one exception: after context
-compaction a direction's session gets its backlog (`hub direction resume`) as context, see compacted_context.
+compaction a direction's session gets its backlog (`hub direction resume`) and a session with an open task its record
+(`hub task show <id> --full`) as context, see compacted_context.
 
 Connected through `claude --settings <state>/hooks-settings.json` only in sessions the core started
 (the session name and the state directory are in HUB_SESSION and HUB_STATE_DIR).
@@ -82,8 +83,8 @@ def translate(hook):
 
 def compacted_context(session, state_dir, run=None, start=None):
     """The context for a session whose conversation was just compacted: a direction's session (one with a backlog,
-    core/reducer task.backlog) gets `hub direction resume <slug>` within Claude Code's limit; anyone else, a failure or
-    no answer within BUDGET seconds from start: None. 30.10: the direction skill tells the session to run resume after
+    core/reducer task.backlog) gets `hub direction resume <slug>` within Claude Code's limit, any other session with an
+    open task its record (task_context); the hub session, a failure or no answer within BUDGET seconds from start: None. 30.10: the direction skill tells the session to run resume after
     compaction, it did not, and the rules from the backlog documents fell out of its context."""
     import glob
     import time
