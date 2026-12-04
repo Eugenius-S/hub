@@ -5,6 +5,21 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-04
+- With six or more tabs of the hub open in one browser the page no longer hangs: a voice message stuck on
+  "Recognizing…", the feed did not load and a send did not go. A browser keeps at most six connections to one address,
+  and every tab held one for its live updates, so the page's own requests waited for a free one forever. Now a tab in
+  the background lets its connection go after 30 s and takes it back the moment you open it (with a full refresh, as on
+  a reload). One background tab keeps it for the others, so every tab's title and icon still show "(N)" questions
+  waiting for you. Hubs on other ports are not affected: the limit and the tabs' coordination are per address and port.
+  A page opened over plain http from another machine keeps the old behaviour. No restart needed: reload the open tabs
+  — thanks: @Eugenius-S (PR #27)
+- Settings → Plugins: a new order "Newest first" puts the plugins of the connected catalogs in one list by the day each
+  came into its catalog, with "added 29 Oct" on the row (the year shows only when it is not this one). It appears once a
+  catalog names the day (`added`, `YYYY-MM-DD`, an optional field of a catalog entry; entries without it go last); until
+  then the choice is not offered and the order stays "Most popular first". Plugins under review by link take no part in
+  the order, whatever their own manifest says. No restart needed: reload the page — thanks: @ManyLattice (PR #23)
+
 ## 2026-12-03
 - The session list now asks once for a GitHub star: after the hub's chat has given its first finished answer, a small
   card "Enjoying Hub? Star on GitHub" appears above ☰ and the limits. The button opens the repository in a new tab and
@@ -120,19 +135,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   package it came from (name and version), its skills with their descriptions, the package's own principles and its
   eval files with the number of cases, so the page can show the base before the agent's own lines. Files outside the
   package are not read (Plugin API 1.44); needs `hub restart` — thanks: @Eugenius-S (PR #55)
-- With six or more tabs of the hub open in one browser the page no longer hangs: a voice message stuck on
-  "Recognizing…", the feed did not load and a send did not go. A browser keeps at most six connections to one address,
-  and every tab held one for its live updates, so the page's own requests waited for a free one forever. Now a tab in
-  the background lets its connection go after 30 s and takes it back the moment you open it (with a full refresh, as on
-  a reload). One background tab keeps it for the others, so every tab's title and icon still show "(N)" questions
-  waiting for you. Hubs on other ports are not affected: the limit and the tabs' coordination are per address and port.
-  A page opened over plain http from another machine keeps the old behaviour. No restart needed: reload the open tabs
-  — thanks: @Eugenius-S (PR #27)
-- Settings → Plugins: a new order "Newest first" puts the plugins of the connected catalogs in one list by the day each
-  came into its catalog, with "added 29 Oct" on the row (the year shows only when it is not this one). It appears once a
-  catalog names the day (`added`, `YYYY-MM-DD`, an optional field of a catalog entry; entries without it go last); until
-  then the choice is not offered and the order stays "Most popular first". Plugins under review by link take no part in
-  the order, whatever their own manifest says. No restart needed: reload the page — thanks: @ManyLattice (PR #23)
 
 ### For sessions
 - A recording on disk into text: `hub voice transcribe <file>`; add `--remove` when the file is not needed after it.
