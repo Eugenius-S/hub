@@ -14,7 +14,7 @@ attaches to each session's next message only what it has not seen yet; the page 
   are changed in all 13 languages; the Settings sections have their own change, `hub` output and the texts sessions
   read keep their form. A theme or a plugin that looks for the dot in the core's lines (the filter tab "All · 38", the
   placeholder with "hold Space to record") should look for the space and the parentheses now. No restart needed: reload
-  the page — thanks: @kalimullin (PR #NNN)
+  the page — thanks: @kalimullin (PR #76)
 - With six or more tabs of the hub open in one browser the page no longer hangs: a voice message stuck on
   "Recognizing…", the feed did not load and a send did not go. A browser keeps at most six connections to one address,
   and every tab held one for its live updates, so the page's own requests waited for a free one forever. Now a tab in
