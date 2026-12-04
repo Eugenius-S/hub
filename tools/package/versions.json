@@ -1,9 +1,26 @@
 {
-  "_": "What goes into the hub packages (tools/package): pinned versions, sha256 and size per platform, so the build is reproducible. A new version means editing this file; a new environment (Python, Node, git…) — raising runtime as well. \"bundle\": false — not in the package, the hub downloads it at the first start (core/fetch).",
-  "runtime": 2,
+  "_": "What goes into the hub packages (tools/package): pinned versions, sha256 and size per platform, so the build is reproducible. A new version means editing this file; a new environment (Python, Node, git…) — raising runtime as well. Only what may be handed on goes in, with its notices inside the archive (owner 2026-12-04: no license is broken). \"bundle\": false — not in the package, the hub downloads it from its author when it is first needed (core/fetch); \"install\": [platforms] — not in the package there, the environment's installer downloads it from its author before the hub runs (tools/package/envfetch.py); \"notices\" — license texts the archive lacks, pinned, into licenses/<part>/ (\"platforms\": only there).",
+  "runtime": 3,
   "python": {
     "version": "3.14.8+20261003",
-    "license": "PSF-2.0 (python-build-standalone: a CPython build, its licenses are in python/)",
+    "license": "PSF-2.0 (python/LICENSE.txt of the archive); the libraries built into it — OpenSSL Apache-2.0, libffi, expat, mpdecimal, xz, zlib MIT-like, bzip2, sqlite (public domain), Tcl/Tk, ncurses, libedit, libX11/libXau/libxcb, libuuid (Linux) — their texts pinned from the release's repository (\"notices\")",
+    "notices": [
+      {"name": "LICENSE.bzip2.txt", "url": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261003/LICENSE.bzip2.txt", "sha256": "1f38bbc7caacafd65169276d759c0d88c991b753b643ce35d0e45ea1971dd441", "size": 1743},
+      {"name": "LICENSE.expat.txt", "url": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261003/LICENSE.expat.txt", "sha256": "122f2c27000472a201d337b9b31f7eb2b52d091b02857061a8880371612d9534", "size": 1144},
+      {"name": "LICENSE.libX11.txt", "url": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261003/LICENSE.libX11.txt", "sha256": "2daec087a88e7c9b8082557cdeebad5bbb8155a4137472f0b22e269cd99d0c1e", "size": 47018, "platforms": ["linux-x64", "linux-arm64"]},
+      {"name": "LICENSE.libXau.txt", "url": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261003/LICENSE.libXau.txt", "sha256": "56abe29bb1d9806a9e04fa9f80fed2c0f18027594df3f098148d814aef6bddfa", "size": 1148, "platforms": ["linux-x64", "linux-arm64"]},
+      {"name": "LICENSE.libxcb.txt", "url": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261003/LICENSE.libxcb.txt", "sha256": "c5ffbfeaa501071ceeb97b7de2c0d703fdaa35de01c0fb6cbac1c28453a3e9fd", "size": 1337, "platforms": ["linux-x64", "linux-arm64"]},
+      {"name": "LICENSE.libuuid.txt", "url": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261003/LICENSE.libuuid.txt", "sha256": "122ee1f7e258f2c3c0e538a75c037684f420454bf3850ddc74ce750bbf5fe86b", "size": 1432, "platforms": ["linux-x64", "linux-arm64"]},
+      {"name": "LICENSE.libedit.txt", "url": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261003/LICENSE.libedit.txt", "sha256": "29cea33c32bbc9785142386377915612a2fa786482c46843383384aded2e09b1", "size": 1614, "platforms": ["linux-x64", "linux-arm64", "mac-arm64", "mac-x64"]},
+      {"name": "LICENSE.ncurses.txt", "url": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261003/LICENSE.ncurses.txt", "sha256": "87a4c4442337b8968ef956031c406b74f9cb7149b7ba87311bdaba534816201c", "size": 1447, "platforms": ["linux-x64", "linux-arm64", "mac-arm64", "mac-x64"]},
+      {"name": "LICENSE.libffi.txt", "url": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261003/LICENSE.libffi.txt", "sha256": "deaf3a42effb551a5b140fa9afefed183a27f1341c6d1bf430d106a5e6931fc0", "size": 1132},
+      {"name": "LICENSE.liblzma.txt", "url": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261003/LICENSE.liblzma.txt", "sha256": "9a4062de0a2c388a98cf35a35d348b62fa97c838a71c3c28ee1a2d7d0a565b02", "size": 660},
+      {"name": "LICENSE.mpdecimal.txt", "url": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261003/LICENSE.mpdecimal.txt", "sha256": "669512af7219f58be03a398766d7c9da11a3b3df9d3f05cb74c5ceca25c8da3b", "size": 1284},
+      {"name": "LICENSE.openssl-3.txt", "url": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261003/LICENSE.openssl-3.txt", "sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a", "size": 10175},
+      {"name": "LICENSE.sqlite.txt", "url": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261003/LICENSE.sqlite.txt", "sha256": "38bef3d28b24f145ea293bd3b6eb4b20396982abc8303128fb493986ea5bc719", "size": 1481},
+      {"name": "LICENSE.tcl.txt", "url": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261003/LICENSE.tcl.txt", "sha256": "c0a69a2bfd757361ec7e6143973b103c90409316b49e9c88db26ad6388e79f16", "size": 2255},
+      {"name": "LICENSE.zlib.txt", "url": "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261003/LICENSE.zlib.txt", "sha256": "818922b2620f12801a12bf78e399644a30990e66824abd8ca8ec24d451d6f92c", "size": 995}
+    ],
     "files": {
       "linux-x64": {
         "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261003/cpython-3.14.8%2B20261003-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
@@ -241,8 +258,8 @@
   },
   "git": {
     "version": "2.56.0",
-    "note": "Mac: dugite-native v2.56.0-2; Windows: Git for Windows 2.56.0.windows.4, the full tree with bash (on ARM64 its native part is clangarm64/, msys's usr/ with bash stays x64 — emulated, Windows 11 only); Linux: the system git",
-    "license": "GPL-2.0 (git); the binaries are unmodified",
+    "note": "not in the package (owner 2026-12-04: why carry its code and grow the package) — the environment's installer downloads it from its builder's release before the hub runs (\"install\": tools/package/envfetch.py; install.py prepare, Setup.exe's app.py install). Mac: dugite-native v2.56.0-2 (git, git-lfs v3.8.1, Git Credential Manager v2.9.1 with its .NET runtime), ~65 MB; Windows: Git for Windows 2.56.0.windows.4, the full tree with bash (on ARM64 its native part is clangarm64/, msys's usr/ with bash stays x64 — emulated, Windows 11 only), ~120 MB on x64, ~160 MB on ARM64; Linux: the system git",
+    "license": "GPL-2.0 (git), MIT (git-lfs, Git Credential Manager); Git for Windows also the licenses of its MSYS2/MinGW packages — downloaded from their builders, not handed on by us",
     "msys": ["dev/*", "etc/mtab"],
     "drop": {"windows-x64": ["ucrt64/share/doc/*", "usr/share/vim/vim92/doc/*", "usr/share/vim/vim92/lang/*",
                              "usr/share/vim/vim92/spell/*", "usr/share/vim/vim92/tutor/*", "usr/bin/vimtutor",
@@ -268,12 +285,7 @@
                                "clangarm64/share/git-gui*", "clangarm64/bin/gitk", "clangarm64/share/gitk*",
                                "cmd/git-gui.exe", "cmd/gitk.exe", "clangarm64/bin/git-update-git-for-windows",
                                "clangarm64/libexec/git-core/git-update"]},
-    "source": {
-      "mac-arm64": "https://github.com/git/git/archive/refs/tags/v2.56.0.tar.gz (build: https://github.com/desktop/dugite-native/tree/v2.56.0-2)",
-      "windows-x64": "https://github.com/git-for-windows/git/archive/refs/tags/v2.56.0.windows.4.tar.gz (build: https://github.com/git-for-windows/build-extra)",
-      "mac-x64": "https://github.com/git/git/archive/refs/tags/v2.56.0.tar.gz (build: https://github.com/desktop/dugite-native/tree/v2.56.0-2)",
-      "windows-arm64": "https://github.com/git-for-windows/git/archive/refs/tags/v2.56.0.windows.4.tar.gz (build: https://github.com/git-for-windows/build-extra)"
-    },
+    "install": ["mac-arm64", "mac-x64", "windows-x64", "windows-arm64"],
     "files": {
       "mac-arm64": {
         "url": "https://github.com/desktop/dugite-native/releases/download/v2.56.0-2/dugite-native-v2.56.0-a44aeca-macOS-arm64.tar.gz",
@@ -299,7 +311,7 @@
   },
   "gh": {
     "version": "2.103.3",
-    "license": "MIT (gh/LICENSE)",
+    "license": "MIT (gh/LICENSE); the Go modules built into it — their licenses inside the program (`gh licenses`)",
     "files": {
       "linux-x64": {
         "url": "https://github.com/cli/cli/releases/download/v2.103.3/gh_2.103.3_linux_amd64.tar.gz",
@@ -335,8 +347,9 @@
   },
   "ffmpeg": {
     "version": "8.1.3",
-    "note": "Linux, Windows (x64, ARM64): BtbN n8.1.3-27-g8dca1586f4, the last build of October (BtbN keeps it two years); Mac (arm64, x86_64): our build from the source — x86_64 is cross-compiled on the arm Mac bridge without x86 assembly (no nasm there) and checked under Rosetta",
-    "license": "LGPL-2.1-or-later (no GPL parts; ffmpeg/LICENSE.txt)",
+    "note": "not in the package (owner 2026-12-04: ffmpeg is not ours to embed): the hub downloads it from its build's author when it is first needed — turning voice on, the first `hub video` (modules/setup/ffmpeg.py) — into <state>/runtime/ffmpeg/<version>/. Linux, Windows (x64, ARM64): BtbN n8.1.3-27-g8dca1586f4, the last build of October (BtbN keeps it two years); Mac (arm64, x86_64): the static release build 9.1 of ffmpeg.martin-riedl.de (signed by its author; its release builds stay downloadable for years, the 2022 ones too), ffmpeg and ffprobe as two archives (\"more\") of one bare program each (\"dir\": where they go)",
+    "license": "Linux, Windows: LGPL-3.0-or-later (BtbN lgpl: --enable-version3, the libraries it links are LGPL-compatible; LICENSE.txt of the archive); Mac: GPL-3.0-or-later (--enable-gpl --enable-version3 in `ffmpeg -buildconf`: x264, x265 and others) — downloaded by the hub from its author, not handed on by us",
+    "bundle": false,
     "keep": ["bin/ffmpeg", "bin/ffprobe", "bin/ffmpeg.exe", "bin/ffprobe.exe", "bin/*.dll", "lib/*.so*", "LICENSE*", "COPYING*"],
     "files": {
       "linux-x64": {
@@ -358,38 +371,31 @@
         "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-10-31-12-59/ffmpeg-n8.1.3-27-g8dca1586f4-winarm64-lgpl-shared-8.1.zip",
         "sha256": "7cc09ffd85f4f74609564f157d037b202cf91f9d3a349ef42e3f72ee19277320",
         "size": 55859627
-      }
-    },
-    "build": {
+      },
       "mac-arm64": {
-        "source": {
-          "url": "https://ffmpeg.org/releases/ffmpeg-8.1.3.tar.xz",
-          "sha256": "7138d28c96d9d3e3af4ee3d8cad72741f8ffb40da90c1112235dea3ecd3178a3",
-          "size": 11732036
-        },
-        "configure": ["--disable-doc", "--disable-ffplay", "--disable-network", "--disable-autodetect",
-                      "--enable-videotoolbox", "--enable-audiotoolbox", "--enable-static", "--disable-shared",
-                      "--disable-debug", "--arch=arm64", "--extra-cflags=-mmacosx-version-min=13.0",
-                      "--extra-ldflags=-mmacosx-version-min=13.0"]
+        "url": "https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/ffmpeg.zip",
+        "sha256": "1f66e9a690a7f1c9e60b012379f8869c11818d1797f45b21dbb2f2564ba61ae1",
+        "size": 28623086,
+        "version": "9.1",
+        "dir": "bin",
+        "more": [{"url": "https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/ffprobe.zip",
+                  "sha256": "6ef2df5f575042923a28537ab37adf936f28bf3e7b85de23a1447ed447ec1dbd", "size": 28541295}]
       },
       "mac-x64": {
-        "source": {
-          "url": "https://ffmpeg.org/releases/ffmpeg-8.1.3.tar.xz",
-          "sha256": "7138d28c96d9d3e3af4ee3d8cad72741f8ffb40da90c1112235dea3ecd3178a3",
-          "size": 11732036
-        },
-        "configure": ["--disable-doc", "--disable-ffplay", "--disable-network", "--disable-autodetect",
-                      "--enable-videotoolbox", "--enable-audiotoolbox", "--enable-static", "--disable-shared",
-                      "--disable-debug", "--enable-cross-compile", "--target-os=darwin", "--arch=x86_64",
-                      "--disable-x86asm", "--extra-cflags=-arch x86_64 -mmacosx-version-min=13.0",
-                      "--extra-ldflags=-arch x86_64 -mmacosx-version-min=13.0"]
+        "url": "https://ffmpeg.martin-riedl.de/download/macos/amd64/1795212433_9.1/ffmpeg.zip",
+        "sha256": "35b3d82cccc2c1d644d49d15f5e57eb913a08ef68f798042c90eecec62c51f1e",
+        "size": 34064287,
+        "version": "9.1",
+        "dir": "bin",
+        "more": [{"url": "https://ffmpeg.martin-riedl.de/download/macos/amd64/1795212433_9.1/ffprobe.zip",
+                  "sha256": "41ca7b7cba7992e33f1da3f1bf54db8ec103a4d387b1bfac3162062e8b1074ad", "size": 33959464}]
       }
     }
   },
   "chrome": {
     "version": "155.0.8059.39 (Chrome for Testing)",
     "note": "windows-arm64: Chrome for Testing has no ARM64 Windows build — the win64 one, run by Windows 11's x64 emulation",
-    "license": "BSD-3-Clause and others (chrome/ABOUT, LICENSE files of the archive)",
+    "license": "Google Chrome for Testing: © Google LLC, all rights reserved, Google's terms (chrome/ABOUT) — no right to hand it on: not in the package, the hub downloads it from Google",
     "bundle": false,
     "files": {
       "linux-x64": {

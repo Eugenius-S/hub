@@ -1,18 +1,19 @@
 """The release factory (installer spec S4): everything one platform's app shell (S5–S7: .dmg, Setup.exe, .deb) is made of.
 
   python3 tools/package/build.py <platform> --out <dir> --repo <path> --tag vX.Y.Z [--flavor team|open]
-        [--forbid STRING …] [--issues <account>/<repo>] [--download URL] [--cache DIR] [--runtime-only] [--skip ffmpeg,mcp]
+        [--forbid STRING …] [--issues <account>/<repo>] [--download URL] [--cache DIR] [--runtime-only] [--skip gh,mcp]
         [--publisher NAME]
 
 Platforms: linux-x64, linux-arm64, mac-arm64, mac-x64, windows-x64, windows-arm64. Any platform is assembled on any
-machine (the parts are archives of ready builds), except what is built from the pinned source on an arm Mac: ffmpeg for
-a Mac (Apple's toolchain; the x86_64 one cross-compiled there) and the bus's cryptography for an Intel Mac (its makers
-ship no x86_64 macOS wheel since 49.0: cross-built there as they built their universal2 wheels, smoke-run under
-Rosetta by cryptosmoke.py) — a Mac's build is brought to another machine's cache (factory.py mac-parts).
+machine (the parts are archives of ready builds), except what is built from the pinned source on an arm Mac: the bus's
+cryptography for an Intel Mac (its makers ship no x86_64 macOS wheel since 49.0: cross-built there as they built their
+universal2 wheels, smoke-run under Rosetta by cryptosmoke.py) — a Mac's build is brought to another machine's cache
+(factory.py mac-parts).
 Result:
 
   <out>/agents-hub-<tag>-<platform>/
-      runtime/     python, node, git (Mac, Windows; Linux takes the system git), gh, ffmpeg, mcp (chrome-devtools-mcp);
+      runtime/     python, node, gh, mcp (chrome-devtools-mcp); git comes at install (fetch.json: dugite-native for
+                   a Mac, Git for Windows) — Linux takes the system git;
                    the "wheel" parts (the hub bus's cryptography, cffi, pycparser) in python's own site-packages, each
                    checked by its tags against the platform and the Python, by its METADATA against its pin
       code-seed/   the code layer of the tag (tools/package/layer.py: the tree without tests, its bytecode by the
@@ -31,8 +32,14 @@ Result:
       install.py   the one-line install's hand-over (deploy/oneline/README.md, contract 1): the environment's own steps,
                    then deploy/oneline/setup.py of the newest code
       start.py     what the one-line install's service runs at every start (launch.py, then hub-up)
-      paths.json   the programs of the environment relative to this folder (python, node, git, gh, ffmpeg, mcp, launch)
-      licenses/    VERSIONS.json (what went in: version, license, address, sha256, sources) and the license files
+      paths.json   the programs of the environment relative to this folder (python, node, git, gh, mcp, launch)
+      fetch.json   Mac, Windows: {"parts": {part: {url, sha256, size, version, dest, drop, msys, append}}} — what the
+                   environment's installer downloads from its author before the hub runs (versions.json "install":
+                   git; envfetch.py, from install.py prepare and Setup.exe's app.py install)
+      envfetch.py  that download, frozen with install.py
+      licenses/    VERSIONS.json (what went in: version, license, address, sha256; what comes at install and at the first
+                   need) and every part's license files — the archive's own and the pinned "notices" it lacks; a part
+                   without one stops the build
   <out>/agents-hub-<tag>-<platform>.tar.gz   the same folder as one archive (the shells' input, a release asset;
                                              not with --runtime-only)
   <out>/agents-hub-<tag>-<platform>.json     the sheet: parts, sizes (download, on disk, files), the archive's sha256,
@@ -43,8 +50,9 @@ The open flavor (--flavor open) is named agents-hub-<tag>-open-<platform>: its l
 carries none of the --forbid strings nor those of .open-deny in the main copy (core/appcode.open_guard, layer.deny_of).
 
 Every download is checked against versions.json (sha256 and size) before it is used; an archive that reaches outside
-its folder, and a link in a Windows build, stop the build. Chrome for Testing is not in the package ("bundle": false,
-owner 2026-11-01): its pins go into licenses/VERSIONS.json for the first start. --runtime-only — the environment
+its folder, and a link in a Windows build, stop the build. Chrome for Testing (owner 2026-11-01) and ffmpeg (owner
+2026-12-04: nothing that is not ours to hand on) are not in the package ("bundle": false): their pins go into
+licenses/VERSIONS.json for the first need. --runtime-only — the environment
 without the seed and PACKAGED (the older .deb takes its code from git archive). --skip — for trying the factory
 without a part; the sheet names what is missing, a release is not built that way. The stdlib only."""
 import argparse
@@ -77,12 +85,14 @@ PLATFORMS = {"linux-x64": ("linux", "x86_64"), "linux-arm64": ("linux", "aarch64
 # what the shell and the hub run, relative to the platform folder (only what is there goes into the sheet)
 PATHS = {
     "posix": {"python": "runtime/python/bin/python3", "node": "runtime/node/bin/node", "git": "runtime/git/bin/git",
-              "gh": "runtime/gh/bin/gh", "ffmpeg": "runtime/ffmpeg/bin/ffmpeg", "ffprobe": "runtime/ffmpeg/bin/ffprobe"},
+              "gh": "runtime/gh/bin/gh"},
     "windows": {"python": "runtime/python/python.exe", "pythonw": "runtime/python/pythonw.exe",
                 "node": "runtime/node/node.exe", "git": "runtime/git/cmd/git.exe",
-                "bash": "runtime/git/bin/bash.exe", "gh": "runtime/gh/bin/gh.exe",
-                "ffmpeg": "runtime/ffmpeg/bin/ffmpeg.exe", "ffprobe": "runtime/ffmpeg/bin/ffprobe.exe"},
+                "bash": "runtime/git/bin/bash.exe", "gh": "runtime/gh/bin/gh.exe"},
 }
+# the programs of a part the environment's installer downloads (versions.json "install"), named in paths.json before
+# they are there
+AT_INSTALL = {"git": ("git", "bash")}   # (a Mac's PATHS has no bash: only what is there is named)
 REPO = os.path.dirname(os.path.dirname(HERE))
 # the Windows shell (tools/package/windows): app.py — the install step, the Start menu, the uninstaller; the icon is the
 # Mac one's drawing
@@ -152,19 +162,6 @@ def runs_here(plat):
     Rosetta (an arm Mac builds mac-x64) — so the smoke run sees what goes to Intel Macs."""
     here = host()
     return here == plat or (plat == "mac-x64" and here == "mac-arm64" and rosetta())
-
-
-def check_arch(path, configure):
-    """The built program is for the configure line's --arch, one slice only (its Mach-O header — on any machine: a
-    build brought from a Mac is checked where it is used): a cross build without -arch in its flags gives the build
-    machine's architecture quietly."""
-    want = next((c.split("=", 1)[1] for c in configure if c.startswith("--arch=")), None)
-    if not want:
-        return
-    got = arch_of(path)
-    if got != ("macho", {want}):
-        raise Refused(f"{os.path.basename(path)} is built for {' '.join(sorted(got[1])) if got else '?'}, and the "
-                      f"platform needs {want}")
 
 
 def arch_of(path):
@@ -247,15 +244,14 @@ def check_programs(top, plat):
 
 
 def made_here(versions, plat):
-    """Parts built from the source for this platform (ffmpeg on a Mac, the bus's cryptography for an Intel Mac)."""
-    return [k for k, item in versions.items() if isinstance(item, dict)
+    """Parts built from the source for this platform (the bus's cryptography for an Intel Mac)."""
+    return [k for k, item in versions.items() if isinstance(item, dict) and item.get("wheel")
             and ((item.get("build") or {}).get(plat)) and not (item.get("files") or {}).get(plat)]
 
 
 def made_key(versions, key, plat):
-    """The name of a part built from source in the cache (the same on the Mac that builds it and here)."""
-    spec = versions[key]["build"][plat]
-    return wheel_key(versions, key, plat) if versions[key].get("wheel") else ffmpeg_key(spec)
+    """The name of a part built from source in the cache (the same on the Mac that builds it and here): a wheel's."""
+    return wheel_key(versions, key, plat)
 
 
 def download_of(repo):
@@ -398,49 +394,6 @@ def wheel_version(versions, key, plat):
     """The version of a part on a platform: its pin's own (an older wheel where a newer has none), else the part's."""
     item = versions[key]
     return ((item.get("files") or {}).get(plat) or {}).get("version") or item.get("version")
-
-
-def ffmpeg_key(spec):
-    """The name of a Mac ffmpeg build in the cache: its source and configure line."""
-    return "ffmpeg-mac-" + hashlib.sha256((spec["source"]["sha256"] + json.dumps(spec["configure"])).encode()).hexdigest()[:12]
-
-
-def ffmpeg_mac(spec, cache, dest):
-    """Our LGPL ffmpeg for a Mac from the pinned source (S0-4: ≈3 min on an M2 Mac); built once per source and
-    configure line, kept in the cache. Built only on a Mac (Apple's toolchain); any machine takes a build already in its
-    cache — one a Mac made and the factory brought (tools/package/factory.py mac-parts there, --mac-parts here), checked
-    by its headers like any other."""
-    src = spec["source"]
-    built = os.path.join(cache, ffmpeg_key(spec))
-    if not os.path.exists(os.path.join(built, "bin", "ffprobe")):
-        if sys.platform != "darwin":
-            raise Refused("ffmpeg for a Mac is built from source only on a Mac: there `factory.py mac-parts --out "
-                          "DIR`, its DIR copied here, then `factory.py … --mac-parts DIR`")
-        part = pin_part(src, "ffmpeg-src")
-        work = tempfile.mkdtemp(prefix="hub-ffmpeg-")
-        try:
-            unpack(get(part, cache), os.path.join(work, "src"))
-            s = os.path.join(work, "src")
-            run(["./configure", *spec["configure"]], cwd=s)
-            run(["make", f"-j{os.cpu_count() or 4}"], cwd=s, timeout=3600)
-            check_arch(os.path.join(s, "ffmpeg"), spec["configure"])   # before running it: a wrong arch may not start
-            conf = run(["./ffmpeg", "-hide_banner", "-buildconf"], cwd=s)
-            if "--enable-gpl" in conf or "--enable-nonfree" in conf:
-                raise Refused("ffmpeg was built with GPL/nonfree — not putting it into the package")
-            os.makedirs(os.path.join(work, "out", "bin"))
-            for name in ("ffmpeg", "ffprobe"):
-                shutil.copy2(os.path.join(s, name), os.path.join(work, "out", "bin", name))
-                run(["strip", os.path.join(work, "out", "bin", name)])
-            for name in os.listdir(s):
-                if name.startswith(("COPYING.LGPL", "LICENSE")):
-                    shutil.copy2(os.path.join(s, name), os.path.join(work, "out", name))
-            shutil.rmtree(built, ignore_errors=True)
-            os.replace(os.path.join(work, "out"), built)
-        finally:
-            shutil.rmtree(work, ignore_errors=True)
-    for name in ("ffmpeg", "ffprobe"):   # a cached build too: it may predate the check
-        check_arch(os.path.join(built, "bin", name), spec["configure"])
-    shutil.copytree(built, dest, symlinks=True)
 
 
 # a wheel part built from its pinned sdist (versions.json "build" of a "wheel" part: cryptography for an Intel Mac, whose
@@ -647,12 +600,20 @@ def source(repo, tag, work):
     return local
 
 
-def licenses(top, versions, plat, used, skipped, code, dist=None, built=None):
+def notices(item, plat):
+    """The pinned license texts of a part for this platform (versions.json "notices": [{name, url, sha256, size,
+    platforms?}])."""
+    return [n for n in item.get("notices") or () if plat in n.get("platforms", (plat,))]
+
+
+def licenses(top, versions, plat, used, skipped, code, dist=None, built=None, cache=None, later=None):
     """licenses/: the license files of every part and VERSIONS.json — what went in and where its sources are.
     dist — {part: its .dist-info folder}: a wheel's license files are there (licenses/<part>/…), its version may be the
     pin's; built — {part: its wheel built from source}: the sources it was built from and the OpenSSL license beside it
-    (licenses/<part>/openssl/)."""
+    (licenses/<part>/openssl/); cache — where the pinned "notices" are downloaded to (licenses/<part>/<name>); later —
+    what the installer downloads (at_install). Refused: a part with no license file at all."""
     dist, built = dist or {}, built or {}
+    cache = cache or os.path.join(os.path.expanduser("~"), ".cache", "hub-package")
     lic = os.path.join(top, "licenses")
     os.makedirs(lic)
     parts = {}
@@ -671,14 +632,6 @@ def licenses(top, versions, plat, used, skipped, code, dist=None, built=None):
             ssl = os.path.join(os.path.dirname(built[key]), WHEEL_OPENSSL)
             if os.path.isdir(ssl):
                 shutil.copytree(ssl, os.path.join(lic, key, WHEEL_OPENSSL))
-        elif build:   # built here: what came out, so that a later build can be compared with this one
-            about.update(source=build["source"], configure=build["configure"], built={
-                rel: fetch.sha256(os.path.join(top, "runtime", key, rel)) for rel in sorted(
-                    os.path.relpath(os.path.join(d, n), os.path.join(top, "runtime", key)).replace(os.sep, "/")
-                    for d, _, names in os.walk(os.path.join(top, "runtime", key)) for n in names)})
-        src = (item.get("source") or {}).get(plat)
-        if src:
-            about["source"] = src
         if key == "mcp":
             about = {k: versions["chrome-devtools-mcp"].get(k) for k in ("version", "license", "npm_integrity")}
         parts[key] = about
@@ -691,11 +644,28 @@ def licenses(top, versions, plat, used, skipped, code, dist=None, built=None):
                     rel = os.path.relpath(os.path.join(d, n), where)
                     os.makedirs(os.path.join(lic, key, os.path.dirname(rel)), exist_ok=True)
                     shutil.copy2(os.path.join(d, n), os.path.join(lic, key, rel))
-    later = {p["key"]: {k: p[k] for k in ("url", "sha256", "size")}
-             for p in fetch.parts(versions, plat, bundled=False) if versions[p["key"]].get("bundle") is False}
+        for n in notices(item, plat):   # the texts the archive lacks (Python's libraries)
+            if not _safe(n["name"]):
+                raise Refused(f"{key}: notice {n['name']!r} — a path outside its folder")
+            dest = os.path.join(lic, key, *n["name"].split("/"))
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            # in the cache by its sum: notices of one name (two LICENSE.md of two projects) are other files
+            shutil.copy2(get({**pin_part(n, f"{key}-notice"), "name": f"notice-{n['sha256'][:16]}"}, cache), dest)
+        have = os.path.join(lic, key)
+        if not (os.path.isdir(have) and any(names for _, _, names in os.walk(have))):
+            raise Refused(f"{key}: no license file in its archive nor a pinned one (versions.json \"notices\") — "
+                          "nothing goes out without its license")
+    first = {}   # what the hub downloads at the first need: every file of it
+    for p in fetch.parts(versions, plat, bundled=False):
+        if versions[p["key"]].get("bundle") is False:
+            pin = versions[p["key"]]["files"][plat]
+            first[p["key"]] = {**{k: p[k] for k in ("url", "sha256", "size")},
+                               **({"more": pin["more"]} if pin.get("more") else {})}
     with open(os.path.join(lic, "VERSIONS.json"), "w") as f:
         json.dump({"runtime": versions["runtime"], "platform": plat, "code": code, "parts": parts,
-                   "first_start": later, "skipped": sorted(skipped),
+                   "first_start": first, "at_install": {k: {x: v[x] for x in ("version", "url", "sha256", "size")}
+                                                        for k, v in (later or {}).items()},
+                   "skipped": sorted(skipped),
                    "built": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")},
                   f, ensure_ascii=False, indent=1)
 
@@ -751,6 +721,30 @@ def icon(icns, out):
         f.write(head + entries + blobs)
 
 
+FETCH = "fetch.json"   # what the environment's installer downloads before the hub runs (tools/package/windows/app.py)
+
+
+def at_install(versions, plat, skip=()):
+    """{part: {url, sha256, size, version, dest, drop, msys, append}} of the parts this platform's installer downloads
+    from their authors (versions.json "install": Git for Windows — its MSYS2 is not ours to hand on): the pin, what of the
+    archive is not unpacked (drop) or is made as msys's own links (msys), where it goes, and the lines added to a file of
+    it (the app's git takes long paths)."""
+    out = {}
+    for key, item in versions.items():
+        if not isinstance(item, dict) or key in skip or plat not in (item.get("install") or ()):
+            continue
+        pin = (item.get("files") or {}).get(plat)
+        if not pin:
+            raise Refused(f"{key}: \"install\" names {plat}, and it has no pin there")
+        out[key] = {"url": pin["url"], "sha256": pin["sha256"], "size": pin["size"],
+                    "version": pin.get("version") or item.get("version"), "dest": f"runtime/{key}",
+                    "drop": for_platform(item.get("drop"), plat) or [],
+                    # msys's own links are Git for Windows' (MSYS2): a Mac's dugite carries ordinary links
+                    "msys": (for_platform(item.get("msys"), plat) or []) if kind(plat) == "windows" else [],
+                    **({"append": {"etc/gitconfig": LONGPATHS}} if key == "git" and kind(plat) == "windows" else {})}
+    return out
+
+
 def windows_shell(top, msys):
     """What only the Windows shell has: the app's git takes long paths, the links the build took out (links.json:
     "hard" — hard links, "msys" — msys's links and folders), app.py and the icon."""
@@ -790,9 +784,8 @@ BUS_PROBE = ("from cryptography.hazmat.primitives import hpke; "
 def smoke(top, paths, bus=False):
     """This machine's platform: every program of the environment starts; bus — the library of the hub bus imports."""
     for key, args in (("python", ["-c", "import ssl, sqlite3, zoneinfo, venv"]), ("node", ["--version"]),
-                      ("git", ["--version"]), ("gh", ["--version"]), ("ffmpeg", ["-hide_banner", "-version"]),
-                      ("ffprobe", ["-hide_banner", "-version"])):
-        if key in paths:
+                      ("git", ["--version"]), ("gh", ["--version"])):
+        if key in paths and os.path.exists(os.path.join(top, paths[key])):   # not one the installer brings later
             run([os.path.join(top, paths[key]), *args], timeout=120)
     if bus:
         run([os.path.join(top, paths["python"]), "-I", "-c", BUS_PROBE], timeout=120)
@@ -859,11 +852,7 @@ def build(plat, out, repo=None, tag=None, origin=None, issues=None, download=Non
         for key in made_here(versions, plat):
             if key in skip:
                 continue
-            if versions[key].get("wheel"):
-                built[key] = built_wheel(versions, key, plat, cache)
-                continue
-            ffmpeg_mac(versions[key]["build"][plat], cache, os.path.join(rt, key))
-            used.append(key)
+            built[key] = built_wheel(versions, key, plat, cache)
         site = os.path.join(top, *SITE[kind(plat)].format(minor=python_minor(versions)).split("/"))
         # after the Python they go into; the hub imports them as its own (core/bus.py)
         for key, wheel in [(p["key"], files[p["key"]]) for p in wheel_parts] + list(built.items()):
@@ -871,7 +860,14 @@ def build(plat, out, repo=None, tag=None, origin=None, issues=None, download=Non
                 raise Refused(f"{os.path.basename(wheel)}: the environment's Python has no {os.path.relpath(site, top)}")
             installed[key] = install_wheel(wheel, site, wheel_version(versions, key, plat))
             used.append(key)
-        paths = {k: v for k, v in PATHS[kind(plat)].items() if os.path.exists(os.path.join(top, v))}
+        later = at_install(versions, plat, skip)   # the installer downloads them: named now, there before the hub runs
+        named = {name for key in later for name in AT_INSTALL.get(key, ())}
+        paths = {k: v for k, v in PATHS[kind(plat)].items() if os.path.exists(os.path.join(top, v)) or k in named}
+        if later:
+            if runtime_only:   # no installer of its own (the .deb): nothing would download them
+                raise Refused(f"{', '.join(later)}: the installer downloads it on {plat}, and --runtime-only has none")
+            with open(os.path.join(top, FETCH), "w", encoding="utf-8") as f:
+                json.dump({"parts": later}, f, ensure_ascii=False, indent=1)
         if "mcp" not in skip and "chrome-devtools-mcp" in versions:
             paths["mcp"] = mcp(os.path.join(rt, "mcp"), node or os.path.join(top, paths["node"]), cache, windows)
             used.append("mcp")
@@ -927,14 +923,15 @@ def build(plat, out, repo=None, tag=None, origin=None, issues=None, download=Non
             # the replacement of the app by a newer one (app spec §4.4): its watchdog is always the old shell's own copy
             shutil.copy2(os.path.join(HERE, "shellswap.py"), os.path.join(top, "shellswap.py"))
             # the one-line install (spec §4.5): its scripts hand over to install.py, its service runs start.py
-            for script in ("install.py", "start.py"):
+            # envfetch.py: the parts install.py downloads before the hub runs (fetch.json), frozen with it
+            for script in ("install.py", "start.py", "envfetch.py"):
                 shutil.copy2(os.path.join(HERE, script), os.path.join(top, script))
             paths.update(launch="launch.py", install="install.py", start="start.py")
         skipped = sorted(skip)
         with open(os.path.join(top, "paths.json"), "w") as f:   # the shell's own map of its programs (S5–S7)
             json.dump(paths, f, indent=1)
         licenses(top, versions, plat, used, skipped, code, {k: os.path.join(site, d) for k, (_, _, d) in installed.items()},
-                 built)
+                 built, cache, later)
         sheet = {"platform": plat, "tag": tag, "code": code, "runtime": versions["runtime"], "parts": {}, "arch": arch}
         for key in used:
             disk, count = installed[key][:2] if key in installed else tree(os.path.join(rt, key))

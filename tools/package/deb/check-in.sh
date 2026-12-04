@@ -57,8 +57,8 @@ su u -c 'hub version' > /tmp/ver.txt 2>&1 && grep -q "hub app: code v.*app .* (e
   ok "hub version: $(tr '\n' ' ' < /tmp/ver.txt)" || { bad "hub version"; cat /tmp/ver.txt; }
 ps -eo args | grep -q "$A/runtime/python/bin/python3 .*$(readlink -f "$CODE")/bin/hub-update" && ok "hub-up and the update run on the package's Python" ||
   bad "parts of the hub not on the package's Python: $(ps -eo args | grep -m2 'bin/hub-')"
-su u -c "$A/bin/ffmpeg -nostdin -loglevel error -f lavfi -i sine=frequency=440:duration=1 -ar 16000 -ac 1 /tmp/t.wav" &&
-  [ -s /tmp/t.wav ] && ok "ffmpeg of the package: sound → WAV 16 kHz (as for voice)" || bad "ffmpeg of the package"
+[ ! -e $A/runtime/ffmpeg ] && [ ! -e $A/bin/ffmpeg ] && ok "no ffmpeg in the package (downloaded at the first need)" ||
+  bad "ffmpeg in the package"
 for t in gh node; do su u -c "$A/bin/$t --version" >/dev/null 2>&1 && ok "$t of the package starts" || bad "$t of the package"; done
 su u -c "$A/bin/node $A/runtime/mcp/node_modules/chrome-devtools-mcp/build/src/bin/chrome-devtools-mcp.js --help" >/dev/null 2>&1 &&
   ok "chrome-devtools-mcp starts" || bad "chrome-devtools-mcp"

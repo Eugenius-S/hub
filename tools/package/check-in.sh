@@ -15,7 +15,7 @@ A=$(ls -d /opt/app/agents-hub-*-linux-*) && ok "unpacked: $(du -sm "$A" | cut -f
 chmod -R a+rX,go-w /opt/app
 useradd -m u
 cat > /tmp/env.sh <<ENV
-export PATH="$A/runtime/python/bin:$A/runtime/node/bin:$A/runtime/gh/bin:$A/runtime/ffmpeg/bin:\$PATH"
+export PATH="$A/runtime/python/bin:$A/runtime/node/bin:$A/runtime/gh/bin:\$PATH"
 export HUB_NO_SYSTEM_AGENTS=1 HUB_NO_INVITE=1 HUB_NO_MODEL=1 HUB_LANG=ru
 ENV
 chmod a+r /tmp/env.sh
@@ -45,9 +45,9 @@ ps -eo args | grep -q "^$A/runtime/python/bin/python3 .*$(readlink -f "$CODE")/b
 new=$(find "$CODE/" -name '*.pyc' -newer /tmp/mark | head -3)
 [ -z "$new" ] && ok "the first start took the factory's bytecode ($(find "$CODE/" -name '*.pyc' | wc -l) .pyc), compiled nothing itself" ||
   bad "the first start compiled again: $new"
-run "ffmpeg -nostdin -loglevel error -f lavfi -i sine=frequency=440:duration=1 -ar 16000 -ac 1 /tmp/t.wav" &&
-  [ "$(run "ffprobe -v error -show_entries stream=sample_rate -of csv=p=0 /tmp/t.wav")" = 16000 ] &&
-  ok "ffmpeg and ffprobe of the build: sound → WAV 16 kHz (as for voice)" || bad "ffmpeg/ffprobe of the build"
+[ ! -e "$A/runtime/ffmpeg" ] && ok "no ffmpeg in the build (downloaded at the first need)" || bad "ffmpeg in the build"
+for p in python node gh mcp; do [ -n "$(find "$A/licenses/$p" -type f 2>/dev/null | head -1)" ] || bad "no license of $p in licenses/"; done
+[ -f "$A/licenses/python/LICENSE.openssl-3.txt" ] && ok "licenses/: every part's, Python's libraries too" || bad "licenses/python"
 run "gh --version" > /tmp/gh.txt 2>&1 && ok "$(head -1 /tmp/gh.txt)" || bad "gh"
 run "node -e 'console.log(process.version)'" > /tmp/node.txt && ok "node $(cat /tmp/node.txt)" || bad "node"
 run "node $A/runtime/mcp/node_modules/chrome-devtools-mcp/build/src/bin/chrome-devtools-mcp.js --help" > /tmp/mcp.txt 2>&1 &&

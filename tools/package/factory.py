@@ -11,16 +11,16 @@ publishing: this only builds, checks and prints; tools/package/upload.py sends, 
 
 A tag (vX.Y.Z):
 - each platform of --platforms (all six by default) is built here by build.py, with one Python compiling the code, so
-  the six carry the same layer. The parts only a Mac makes — our ffmpeg for mac-arm64 and mac-x64, built from source
-  with Apple's tools, and the bus's cryptography for mac-x64, built from its sdist (its makers ship no x86_64 macOS
-  wheel) and smoke-run under Rosetta — come from `factory.py mac-parts --out DIR` run on an arm Mac of the same tag,
+  the six carry the same layer. The part only a Mac makes — the bus's cryptography for mac-x64, built from its sdist
+  (its makers ship no x86_64 macOS wheel) and smoke-run under Rosetta — comes from `factory.py mac-parts --out DIR`
+  run on an arm Mac of the same tag,
   its DIR copied here; --mac-parts DIR puts them into this machine's cache, each checked by its sha256, its folder and its programs'
   headers; a part of another versions.json is left out. No key goes to the Mac;
 - with --deliver-url, every environment carries the team build's deliver.json (build.py: the address, the build key —
   it only reads releases — and with --report-dsn the Sentry DSN failed installs report to), the same in all six;
 - every sheet is checked: its platform and tag, one runtime and one layer (the manifest's sum) for all six, the
-  archive's size and sha256 on disk, build.py's check of the programs (each of the platform's OS and processor; the x64
-  half of Git for Windows on ARM counted as emulated) — a mismatch stops the release and names it;
+  archive's size and sha256 on disk, build.py's check of the programs (each of the platform's OS and processor) — a
+  mismatch stops the release and names it;
 - <out>/release.json — what was checked; <out>/upload-plan.txt — the commands, in the order a hub can live with: the
   environments and the scripts first, the layer last (a hub sees a release when its channel names the layer);
 - the unpacked platform folders go once checked (--keep-folders keeps them): each is 0.5-0.8 GB.
@@ -89,16 +89,10 @@ def mac_parts(out, versions=None, cache=None):
     os.makedirs(out, exist_ok=True)
     told = {}
     for name, (plat, key) in sorted(wanted_parts(versions).items()):
-        scratch = os.path.join(out, name + ".check")
-        try:   # builds once (a wheel: smoke-run before it is kept), checks the arch every time
-            if versions[key].get("wheel"):
-                build.built_wheel(versions, key, plat, cache)
-            else:
-                build.ffmpeg_mac(versions[key]["build"][plat], cache, scratch)
+        try:   # builds once (smoke-run before it is kept), checks the arch every time
+            build.built_wheel(versions, key, plat, cache)
         except build.Refused as e:
             raise Refused(f"{plat}: {e}") from None
-        finally:
-            shutil.rmtree(scratch, ignore_errors=True)
         path = os.path.join(out, name + ".tar.gz")
         with tarfile.open(path + ".part", "w:gz") as t:
             t.add(os.path.join(cache, name), arcname=name, filter=build._norm)

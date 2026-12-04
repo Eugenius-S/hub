@@ -94,8 +94,9 @@ class Shell(unittest.TestCase):
         with open(os.path.join(self.home, ".config", "hub-core", "hub.json")) as f:
             cfg = json.load(f)
         self.assertEqual(cfg["browser"]["mcp"], [os.path.join(self.opt, "bin", "chrome-devtools-mcp")])
-        self.assertEqual(cfg["voice"]["ffmpeg"], os.path.join(self.opt, "bin", "ffmpeg"))
-        link = os.path.join(self.home, ".hub-core", "hub-home", "CLAUDE.md")
+        # the package has no ffmpeg any more (owner 2026-12-04): the hub's own default, not a path that is not there
+        self.assertNotIn("voice", cfg)
+        link =os.path.join(self.home, ".hub-core", "hub-home", "CLAUDE.md")
         self.assertEqual(os.readlink(link), os.path.join(self.home, ".hub-core", "code", "hub-home", "CLAUDE.md"))
         self.assertEqual(read(link), "rules\n")
 

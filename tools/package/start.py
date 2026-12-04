@@ -21,7 +21,7 @@ import launch  # noqa: E402
 WINDOWS = os.name == "nt"
 # the environment's programs first in PATH (Mac: git through the wrapper in <state>/bin — dugite's git needs its
 # GIT_EXEC_PATH; Linux takes the system's git; Windows: hub-up.cmd sets its own PATH)
-BINS = ("runtime/node/bin", "runtime/gh/bin", "runtime/ffmpeg/bin")
+BINS = ("runtime/node/bin", "runtime/gh/bin", "runtime/ffmpeg/bin")   # ffmpeg: an environment before runtime 3
 
 
 def state_dir():
