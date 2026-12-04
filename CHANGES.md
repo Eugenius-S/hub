@@ -19,6 +19,15 @@ attaches to each session's next message only what it has not seen yet; the page 
   catalog names the day (`added`, `YYYY-MM-DD`, an optional field of a catalog entry; entries without it go last); until
   then the choice is not offered and the order stays "Most popular first". Plugins under review by link take no part in
   the order, whatever their own manifest says. No restart needed: reload the page — thanks: @ManyLattice (PR #23)
+- A mini-hub with uncommitted changes in its folder costs less to bring up: its note no longer carries the list of
+  changed files, only the command that shows it. The list changed with every write in the folder, and with it the
+  session's system prompt, so each bring-up paid for the whole conversation's prompt cache anew. Now the note stays the
+  same while the folder stays dirty. Nothing to enable; it applies from the next bring-up after the update
+  — thanks: @Eugenius-S (PR #71)
+
+### For sessions
+- A mini-hub's note about uncommitted changes names the command (`git -C <repo root> status --short`) instead of
+  listing the files: run it yourself to see what to sort out.
 
 ## 2026-12-03
 - The session list now asks once for a GitHub star: after the hub's chat has given its first finished answer, a small
