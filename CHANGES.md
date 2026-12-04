@@ -64,9 +64,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   Connections, Extensions, Look) with a search through the settings, and a red number beside a section that waits for you
   (a plugin that failed or can be updated, an old Claude Code, a hub to restart); "All sessions" and Esc go back to the
   session you came from. Each section has its own address, `#/settings/<section>`, and a title with a line about it; a
-  phone shows the list of sections first and a section on the next screen. About, Plugins and Secrets are laid out as
-  rows: "Update all" on top of Plugins updates what a catalog or a review found fine (a review to start or a "risky"
-  one stays on its row), a plugin's version, source and rarer actions are behind "…". A plugin's own tab stays, under
+  phone shows the list of sections first and a section on the next screen. Every section is laid out as rows: Accounts
+  as a row per account with its limits and "Switch", General in groups with the hubs of this computer behind "…",
+  Modules with a search and a switch per module, Look with the themes as rows, "Update history" opens in place under
+  its row, and there is no middle dot in the texts of Settings. "Update all" on top of Plugins updates what a catalog or
+  a review found fine (a review to start or a "risky" one stays on its row), a plugin's version, source and rarer
+  actions are behind "…". A plugin's own tab stays, under
   Extensions; a plugin can put it in another group with its icon (`hub.addSettings({ group, icon })`, Plugin API 1.44,
   EXTENDING.md). No restart needed: reload the page — thanks: @kalimullin (PR #58)
 - A session on a long task no longer forgets what it has done and your corrections after its context is compacted.
