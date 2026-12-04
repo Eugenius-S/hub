@@ -1187,7 +1187,7 @@ class Bot:
             offer = secrets.token_hex(4)
             self.st["here_offers"][offer] = {"session": name, "thread": thread, "ts": self.clock()}
             rows = [[{"text": i18n.t(label), "callback_data": self.key({"do": "here", "offer": offer, "as": role})}]
-                    for label, role in (("telegram.group.here_make_agent", "agent"),
+                    for label, role in (("telegram.roles.set_role" if self.roles() else "telegram.group.here_make_agent", "agent"),
                                         ("telegram.group.here_make_direction", "direction"),
                                         ("telegram.group.here_cancel", None))]
             return say(i18n.t("telegram.group.here_offer", name=name, role=self.role_word(name)), buttons=rows)
@@ -1206,14 +1206,20 @@ class Bot:
             del topics[k]
         topics[key] = name
 
+    def roles(self):
+        """The session list by roles (hub.json sidebar.roles, off by default; the page's js/roles.js): an executor is a task
+        of its agent, "Make an agent" is "Set role", and nobody is asleep in the words — read on each use, as the page does."""
+        cfg = catalog.load_config(self.state_dir)
+        return isinstance(cfg.get("sidebar"), dict) and cfg["sidebar"].get("roles") is True
+
     def role_word(self, name):
         """Who the session is, in a word: the hub, an agent, a direction, an executor, a session (+ its icon)."""
         sess = self.reader.state["sessions"].get(name) or {}
         if sess.get("kind") == "hub":
             return i18n.t("telegram.hub")
         key = "telegram.group.role_direction" if sess.get("backlog") else "telegram.group.role_agent" \
-            if sess.get("role") == "agent" else "telegram.group.role_executor" if minihub.runner(sess) \
-            else "telegram.group.role_session"
+            if sess.get("role") == "agent" else ("telegram.roles.role_task" if self.roles() else "telegram.group.role_executor") \
+            if minihub.runner(sess) else "telegram.group.role_session"
         icon = sess.get("own_icon") or sess.get("icon")
         return i18n.t(key) + (f" {icon}" if icon else "")
 
@@ -1668,7 +1674,8 @@ class Bot:
         tg = {"chat": m["chat"]["id"], "id": m["message_id"]}
         rows = [[{"text": n[:60], "callback_data": self.key({"do": "stop", "session": n, "tg": tg, "ts": self.clock()})}]
                 for n in names]
-        self.send(i18n.t("telegram.stop_pick"), reply_to=m["message_id"], buttons=rows)
+        self.send(i18n.t("telegram.roles.stop_pick" if self.roles() else "telegram.stop_pick"), reply_to=m["message_id"],
+                  buttons=rows)
 
     def spec_cmd(self, arg, m):
         """/spec — the sessions that raise executors, a button each to turn specs on or off; /spec <session> on|off — at
@@ -1748,6 +1755,8 @@ class Bot:
             text = " ".join(note["text"].split())[:200]
             return i18n.t("telegram.doing_waits", text=text) if note is now else text
         state = STATE_WORDS.get(views.shown(sess.get("state")))
+        if state == STATE_WORDS["asleep"] and self.roles():
+            state = STATE_WORDS["idle"]   # by roles nobody is asleep: any message answers it
         return i18n.t(state) if state else sess.get("state") or i18n.t("telegram.state_none")
 
     def status_text(self):
@@ -1758,6 +1767,8 @@ class Bot:
         # as on the page (core/views.shown): a parked one is free, an executor that has finished is asleep
         asleep = sum(views.shown(s["state"]) == "asleep" for s in live)
         idle = sum(views.shown(s["state"]) == "idle" for s in live)
+        if asleep and self.roles():   # by roles the resting ones are free, as on the page
+            idle, asleep = idle + asleep, 0
         lines = [i18n.t("telegram.status_head_asleep" if asleep else "telegram.status_head", busy=len(busy), idle=idle,
                         asleep=asleep)]
         for s in sorted(busy, key=lambda s: (s.get("kind") != "hub", s["name"])):

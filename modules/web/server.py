@@ -1200,6 +1200,14 @@ class Web:
                 return 409, self.t("web.srv.agent_fire_first", name=name)
             # wait for the core's decision, like /compact: a refusal ("a turn is running", "background work in the session", "already asleep") is shown in words on the page
             return self.put_decided("session.close_requested", name, {})
+        if path == "/api/session/role":   # "Set role" (the list by roles, js/roles.js): the session becomes an agent with a
+            # role in one line — the same fact as Telegram's "Set role"; the core decides (who may, the hub has no role)
+            about = " ".join(str(body.get("about") or "").split())[:120]
+            if not about:
+                return 400, self.t("web.roles.role_needed")
+            if sessions[name].get("role") == "agent":
+                return 409, self.t("web.roles.role_already", name=name)
+            return self.put_decided("session.role_set", name, {"role": "agent", "about": about})
         if path == "/api/session/fire":  # demote the agent to a worker and put it to sleep; sleep comes after the role change
             if sessions[name].get("role") != "agent":
                 return 409, self.t("web.srv.not_agent")
@@ -1911,6 +1919,9 @@ class Web:
                 "reactions": (snap.get("reactions") or {}) if reactions_on(cfg)
                 else {"taken": (snap.get("reactions") or {}).get("taken") or {}},
                 "directions": directions, "direction_tasks": self.direction_tasks(directions),
+                # the list by roles (hub.json sidebar.roles, off by default; js/roles.js): one word "agent", executors
+                # as tasks under their agent — words and layout only, the data are the same
+                "roles_view": isinstance(cfg.get("sidebar"), dict) and cfg["sidebar"].get("roles") is True,
                 "version": self.version(),
                 # optional for clients outside the page: notifications are sent only when a key is set (modules/web/push.py)
                 "features": (["push", "push.alerts"] if self.push.settings() else []) + (["reactions"] if reactions_on(cfg) else [])

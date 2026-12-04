@@ -453,6 +453,14 @@ html.th-clean :is(.srow > .glyph:is([data-s="busy"], [data-s="starting"]), .row.
   62.5% { transform: translateX(-75px); animation-timing-function: step-end; }
   75%, 100% { transform: none; } }
 @media (prefers-reduced-motion: reduce) { html.th-clean :is(.srow > .glyph:is([data-s="busy"], [data-s="starting"]), .row.working > .g.spin)::before { animation: none; } }
+/* in the list (Figma "Status icons in the list"): dots of 2.67 at 2.67 / 8 / 13.33 of the 16 box, as wide as the 13.3 rings of the other marks —
+   the wave's 15-wide window scaled by 8/9 from its start edge (dots 3 → 2.67, steps 6 → 5.33), 1.33 in from the box's edge */
+html.th-clean #list .srow > .glyph:is([data-s="busy"], [data-s="starting"]) { margin: 6.5px 0 6.5px calc(4px / 3); transform-origin: 0 50%;
+  transform: scale(calc(8 / 9)); }   /* physical: the strip is drawn left to right */
+html[dir="rtl"].th-clean #list .srow > .glyph:is([data-s="busy"], [data-s="starting"]) { transform: translateX(calc(40px / 3)) scale(calc(-8 / 9), calc(8 / 9)); }
+@media (prefers-reduced-motion: reduce) {   /* the list's dots stand still and whole */
+  html.th-clean #list .srow > .glyph:is([data-s="busy"], [data-s="starting"])::before { background: currentColor; box-shadow: 6px 0 currentColor, 12px 0 currentColor; }
+}
 /* "waiting for you" — a red DS badge 16 r4 with the number of questions (clean.js sets data-n; the words stay for screen readers) */
 html.th-clean :is(.srow .tag:not(.soft), main > .btn.jumpnew .n) { height: calc(16px * var(--c-rel)); min-width: calc(16px * var(--c-rel)); box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
   padding: 0 4px; align-self: center; margin-top: 0; border-radius: 4px; color: #fff; font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); }
@@ -519,8 +527,10 @@ html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two]:has(> :i
 html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two]:has(> .tag.soft) .nm { margin-inline-end: 0; }
 html.th-clean.th-clean-detail #list .srow[data-clean-d]:not([data-clean-two]):has(> .tag.soft)::before { content: none; }   /* one line: no room for both; a "reply?" always comes with a fresh result */
 html.th-clean.th-clean-detail:not(.th-clean-av) #list .sgroup.bare .srow[data-clean-d] .nm > .avatar { float: inline-start; margin: -2px 8px 0 0; }   /* a 24 image left of the name (shown only in the "Hub" group); flex gives the name no ellipsis */
-html.th-clean.th-clean-detail #list .srow[data-clean-d]::before { content: attr(data-clean-ago); position: absolute; top: 12px; inset-inline-end: 8px; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); white-space: nowrap; }
-html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two]::before { top: 10px; }
+html.th-clean.th-clean-detail #list .srow[data-clean-d]::before { content: attr(data-clean-ago); position: absolute; top: calc(50% - 7px); inset-inline-end: 8px; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); white-space: nowrap; }
+/* the time stands on the name's baseline: 3 lower than the top of the 20 name line (Figma "Status icons in the list"); a lone name
+   is in the middle of the row, with a preview under it the name line starts at the row's 8 */
+html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two]:has(> .txt[data-clean-prev])::before { top: 11px; }
 /* single line (no project): the status next to the name, centered, the time to its left, not on top of it */
 html.th-clean.th-clean-detail #list .srow[data-clean-d]:not([data-clean-two]):has(> :is(.dot, .tag, .glyph:not([data-s="idle"], [data-s="dialog"])))::before { inset-inline-end: 36px; }
 html.th-clean.th-clean-detail:not(.th-clean-av) #list .sgroup.bare .srow[data-clean-d][data-clean-two]:has(.nm > .avatar)::before { top: 12px; }   /* the first line with a 24 image is 4 higher */
@@ -536,8 +546,8 @@ html.th-clean.th-clean-detail #list .srow[data-clean-d] > .txt[data-clean-prev]:
 html.th-clean.th-clean-detail:not(.th-clean-av) #list .sgroup.bare .srow[data-clean-d]:has(.nm > .avatar) > .txt[data-clean-prev]::after { padding-inline-start: 32px; }   /* under the name, not under the 24 image + 8; for the others the .avatar node is hidden (display: none) — no indent */
 html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two] > :is(.glyph, .dot, .tag) { align-self: end; }
 html.th-clean.th-clean-detail #list li.has-forks > .srow[data-clean-d][data-clean-two] ~ .fork-toggle { top: auto; bottom: 8px; transform: none; }
-/* the open row of the "Detailed" list: a white r16 plate, concentric with its 32 r8 avatar at 8 padding */
-html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two][aria-current="true"] { background: var(--background); border-radius: 16px; box-shadow: 0 0 0 1px var(--c-line-soft); }
+/* the open row of the "Detailed" list: a white plate with the rounding of the hover plate (8, as every row) */
+html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two][aria-current="true"] { background: var(--background); box-shadow: 0 0 0 1px var(--c-line-soft); }
 html.th-clean.th-clean-detail #list .srow[data-clean-d]:not([data-clean-two])[aria-current="true"] { background: var(--c-fill); }
 
 /* all list dots are 3: the black "unread", the gray one in a badge and the red "waiting for you" are one size */
@@ -653,6 +663,13 @@ html.th-clean main > .head .chip { background: var(--c-fill); box-shadow: none; 
 /* "2 tasks scheduled · in 29 min" — a link badge like the others: no underline (on hover the backing darkens),
    a 12 clock icon 4 from the words, the icon color is the badge text color (clean.js turns it into a mask) */
 html.th-clean main > .head .chip.sched { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; text-decoration: none; line-height: var(--c-lh-s); }   /* inline-block, not flex: with flex the text is in an anonymous node and gets no ellipsis; the full text is the core's title */
+/* by roles (js/roles.js) the header of a task: "task of <agent>" with the agent's face, a link to it */
+html.th-clean main > .head .chip.task-of { display: inline-flex; align-items: center; gap: 4px; line-height: var(--c-lh-s); text-decoration: none; }
+html.th-clean main > .head .chip.task-of .chip-glyph { width: 12px; height: 12px; margin: 0; }
+/* the raiser's character (clean.js avatars): its head in colour, 14 round on the chip's own tint; the core's glyph under it (a theme image or
+   a letter) and the mask the glyph may already wear are not seen */
+html.th-clean main > .head .chip.task-of .chip-glyph[data-clean-av] { width: 14px; height: 14px; border-radius: 50%; font-size: 0; color: transparent;
+  background: var(--clean-av) center / cover var(--c-head-bg) !important; -webkit-mask: none !important; mask: none !important; }
 html.th-clean main > .head .chip.sched .chip-glyph { display: inline-block; width: 12px; height: 12px; margin: 0 4px 0 0; vertical-align: -2px; color: var(--c-t2); }
 /* a paused job: a soft yellow backing, the words and the clock in the "working" color (the core's .warn is a Classic border) */
 html.th-clean main > .head .chip.sched.warn { background: var(--c-busy-bg); color: var(--c-busy); box-shadow: none; border: 0; }
@@ -3150,3 +3167,49 @@ html.th-clean.th-clean-recent #list { overflow-anchor: none; }
   html.th-clean main > .btn.jumpnew > .icon { width: 24px; height: 24px; }
 }
 
+/* ---- The list by roles (hub.json sidebar.roles; js/roles.js puts html.hub-roles): a task row under its agent is a status mark,
+   the name and the status word under it — no face, the face is its agent's; the counter stays the theme's own ("Counts in the list") ---- */
+/* a task row (Figma "Status icons in the list" and "Tree", a shift): 48 high, 6 + the 20 name line + the 16 caption + 6;
+   the row starts 44 after its parent's row, so its plate (open, under the cursor) begins at the shift and the left edge of its 16
+   mark stands on the line where the parent's name starts (8 + the 32 face + 12 of the parent's row: the hub, an agent, a
+   direction alike), 8 before the task's name; the mark is centred on the name line, not on the row; the time stands 3 lower than
+   the top of the name line, as in every row, at the agents' edge */
+html.th-clean.hub-roles #list .forks > ul { margin-inline-start: 0; }
+html.th-clean.hub-roles #list .forks li[data-f] > .srow:not(.nav) { grid-template-columns: 16px minmax(0, 1fr); gap: 8px; align-items: start; align-content: start;
+  min-height: 48px; width: calc(100% - 44px); margin-inline-start: 44px; padding: 6px 8px; }
+/* the mark is at the start, not at the end: the name keeps the whole width of the time (the detailed list takes 28 off it for an
+   end mark), so a long name ends in an ellipsis before the time */
+html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow[data-clean-d]:not(.nav) .nm { margin-inline-end: var(--clean-ago-w, 0px); }
+html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow[data-clean-d]:not(.nav)::before { top: 9px; inset-inline-end: 8px; }   /* the mark stands at the start, so the end of the row is the time's */
+html.th-clean.hub-roles #list li[data-f] > .srow > .txt { padding-inline-start: 0; }
+html.th-clean.hub-roles #list li[data-f] > .srow > .txt::before,
+html.th-clean.hub-roles #list li[data-f] > .srow .nm::before,
+html.th-clean.hub-roles #list li[data-f] > .srow .nm > .avatar { display: none; }   /* the mark is the task's only picture: no face, no tile of its direction */
+html.th-clean.hub-roles #list li[data-f] > .srow .lb { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
+/* the caption under the name is the row's second line (a status, or a handed-in task's last reply): the detailed list's preview
+   would be a third */
+html.th-clean.hub-roles #list .forks li[data-f] > .srow:not(.nav) > .txt::after { display: none; }
+html.th-clean.hub-roles #list .forks li[data-f] > .srow:not(.nav) > .glyph[data-task] { order: -1; display: grid; place-items: center; align-self: start;
+  width: 16px; height: 20px; margin: 0; }
+html.th-clean.hub-roles #list .forks li[data-f] > .srow:not(.nav) > .glyph[data-task]:not([data-task="working"])::before { content: ""; width: 16px; height: 16px;
+  -webkit-mask: var(--st) center / 16px no-repeat; mask: var(--st) center / 16px no-repeat; }
+html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="waiting"] { --st: url("status-waiting.svg"); color: var(--destructive); }
+html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="done"] { --st: url("status-done.svg"); color: var(--c-t2); }
+html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="stopped"] { --st: url("status-stopped.svg"); color: var(--c-t2); }
+html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="error"] { --st: url("status-error.svg"); color: var(--destructive); }
+html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="free"] { --st: url("status-free.svg"); color: var(--c-t3); }
+html.th-clean.hub-roles #list .forks li[data-f] > .srow:not(.nav) > .glyph[data-task]:not([data-task="working"])::before { background: currentColor; }
+/* "working": the three dots of every list (below), in the middle of the 16 × 20 box of the mark */
+html.th-clean.hub-roles #list .forks li[data-f] > .srow:not(.nav) > .glyph[data-task="working"] { display: block; width: 15px; height: 3px;
+  margin: 8.5px 0 8.5px calc(4px / 3); }
+html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="waiting"] + .txt .lb,
+html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="error"] + .txt .lb { color: var(--destructive); }
+html.th-clean.hub-roles #list li[data-f] > .srow > .glyph[data-task="done"] + .txt .nm { color: var(--c-t1); }   /* handed in is not asleep: not grayed */
+/* an agent that failed: the same ring with "!" at the right of its preview line */
+html.th-clean.hub-roles .srow > .glyph[data-s="failed"]::before { width: 16px; height: 16px;
+  -webkit-mask: url("status-error.svg") center / 16px no-repeat; mask: url("status-error.svg") center / 16px no-repeat; }
+/* "12 more done" under the shown tasks: a quiet row in the column of the task names, with the same shift */
+html.th-clean.hub-roles #list .srow.more-done { grid-template-columns: 16px minmax(0, 1fr); gap: 8px; min-height: 32px; width: calc(100% - 44px); margin-inline-start: 44px; }
+html.th-clean.hub-roles #list .srow.more-done > .glyph { display: block; order: -1; }
+html.th-clean.hub-roles #list .srow.more-done > .txt { display: block; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }

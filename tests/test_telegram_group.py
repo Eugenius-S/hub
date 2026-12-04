@@ -7,6 +7,7 @@ import tests  # noqa: F401 — keeps the machine's settings out
 import html
 import importlib
 import io
+import json
 import os
 import unittest
 from unittest import mock
@@ -270,6 +271,19 @@ class Group(unittest.TestCase):
                                                         tg.i18n.t("telegram.group.here_cancel")])
         self.assertIn("anim", card["text"])
         self.assertEqual(self.spooled(), [])
+
+    def test_by_roles_an_executor_is_a_task_and_the_button_sets_a_role(self):
+        # hub.json sidebar.roles (js/roles.js on the page): the same words in Telegram; the button makes the same fact
+        cfg = os.path.join(self.dir, "hub.json")
+        with open(cfg, "w") as f:
+            json.dump({"sidebar": {"roles": True}}, f)
+        with mock.patch.dict(os.environ, {"HUB_CONFIG": cfg}):
+            self.executor()
+            card, buttons = self.offer()
+            self.assertEqual(buttons[0]["text"], tg.i18n.t("telegram.roles.set_role"))
+            self.assertIn(tg.i18n.t("telegram.roles.role_task"), card["text"])
+            self.assertNotIn(tg.i18n.t("telegram.group.role_executor"), card["text"])
+        self.assertEqual(self.bot.role_word("anim"), tg.i18n.t("telegram.group.role_executor"))   # off: as before
 
     def test_an_admins_press_makes_it_an_agent_and_binds_the_topic(self):
         self.executor(busy=True)

@@ -8,6 +8,7 @@ import { interrupt, stopping, stopExecutor, stoppingUntil } from "./dialogs.js";
 import { post } from "./api.js";
 import { inBubble } from "./outgoing.js";
 import { t, CLOSED } from "./i18n.js";
+import { stopTaskLabel } from "./roles.js";
 import { needsOwner } from "./sidebar.js";
 import { isFolded, foldable, foldToggle, openAsks } from "./askfold.js";
 import { memberOf, whoOf, whoOfMember } from "./who.js";
@@ -300,7 +301,7 @@ function unreadRow(s, live) {
   const asked = Date.now() < until;
   if (asked) unreadTimer = setTimeout(render, until - Date.now() + 50);
   return { sig: `unread${ids.join(",")}${step.id}${runner}${asked}`, make: () => {
-    const label = asked ? t("web.main.stopping") : runner ? t("web.main.stop_executor") : t("web.strip.interrupt");
+    const label = asked ? t("web.main.stopping") : runner ? stopTaskLabel() : t("web.strip.interrupt");
     const b = btn(label, () => (runner ? stopExecutor(s) : interrupt(s)).then(render), runner ? "danger" : "");
     if (asked) b.disabled = true;
     b.title = runner ? t("web.main.stop_executor_hint") : t("web.main.stop_hint");

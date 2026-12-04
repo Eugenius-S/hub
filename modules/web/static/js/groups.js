@@ -7,6 +7,7 @@ import { banner, post } from "./api.js";
 import { locale, t } from "./i18n.js";
 import { hubMenu } from "./hubs.js";
 import { lifeItems, stopItems } from "./dialogs.js";
+import { rolesOn } from "./roles.js";
 
 // the default groups — the same keys as hub.addOrder (core/layout.py DEFAULT_GROUPS)
 export const DEFAULT_GROUPS = [{ id: "agents", title: t("web.sidebar.group_agents") }, { id: "directions", title: t("web.sidebar.group_directions") },
@@ -15,6 +16,14 @@ export const NONE = { id: "none", title: t("web.groups.none") };
 // collapsed groups used to be remembered by the names of the default ones (localStorage hub.closedGroups) — name → id
 // (the old names are the titles in the owner's language, as the browser remembers them)
 export const OLD_KEYS = { [t("web.sidebar.group_agents")]: "agents", [t("web.sidebar.group_directions")]: "directions", [t("web.sidebar.group_workers")]: "workers" };
+// The list by roles (roles.js) names the default shelves "Team" and "Sessions": a default group still under its default
+// title — never touched, or written into the layout as it was shown — takes the new one; a title the owner gave stays.
+// Only the words: the ids and the stored titles do not change, so turning the setting off brings the old ones back
+const ROLE_TITLES = { agents: ["web.sidebar.group_agents", "web.roles.shelf_team"], workers: ["web.sidebar.group_workers", "web.roles.shelf_sessions"] };
+export function groupTitle(g) {
+  const r = rolesOn() && ROLE_TITLES[g.id];
+  return r && g.title === t(r[0]) ? t(r[1]) : g.title;
+}
 
 const DEFAULT = () => ({ custom: false, groups: DEFAULT_GROUPS, place: {}, order: {} });
 const fromSnap = () => {
@@ -146,7 +155,7 @@ export function renameGroup(id, title) {
   renaming = null;
   editor = null;
   const t = title.trim().slice(0, 60), g = layout().groups.find((x) => x.id === id);
-  if (g && t && t !== g.title) edit((L) => { const x = L.groups.find((q) => q.id === id); if (x) x.title = t; });
+  if (g && t && t !== groupTitle(g)) edit((L) => { const x = L.groups.find((q) => q.id === id); if (x) x.title = t; });
   else render();
 }
 export function deleteGroup(id) {
@@ -193,7 +202,7 @@ export function startRenaming(id) { renaming = id; editor = null; render(); }
 export function renameField(g) {
   if (editor?.id === g.id) return editor.inp;
   const inp = el("input", "gt-edit");
-  inp.value = g.title;
+  inp.value = groupTitle(g);
   inp.setAttribute("aria-label", t("web.groups.name_aria"));
   let done = false;
   const finish = (ok) => {
@@ -290,7 +299,7 @@ export function rowMenu(anchor, s, natural) {
     const cur = explicitGroup(s.name) || natural;
     items(p, [
       { label: t("web.groups.loose"), mark: cur === NONE.id ? "✓" : "", onClick: () => { closePop(); moveSession(s.name, NONE.id, null, natural); } },
-      ...layout().groups.map((g) => ({ label: g.title, mark: g.id === cur ? "✓" : "", onClick: () => { closePop(); moveSession(s.name, g.id, null, natural); } })),
+      ...layout().groups.map((g) => ({ label: groupTitle(g), mark: g.id === cur ? "✓" : "", onClick: () => { closePop(); moveSession(s.name, g.id, null, natural); } })),
       { sep: true },
       { label: t("web.groups.new_group_item"), onClick: () => { closePop(); addGroup(s.name); } },
     ]);
@@ -298,7 +307,7 @@ export function rowMenu(anchor, s, natural) {
   top();
 }
 export function groupMenu(anchor, g) {
-  const p = popup("menu", anchor, g.title);
+  const p = popup("menu", anchor, groupTitle(g));
   items(p, [
     { label: t("web.groups.rename"), onClick: () => { closePop(); startRenaming(g.id); } },
     { label: t("web.groups.ungroup"), onClick: () => { closePop(); deleteGroup(g.id); } },
