@@ -6,11 +6,6 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-05
-- The app's update watchdog no longer counts the time the computer slept against a new release. It gives a release back
-  if the hub does not answer from it within three minutes of the restart, and it counted those minutes on the wall
-  clock: a Mac that went to sleep right after a start woke hours later, and a release that had not yet had a minute of
-  awake time was taken back as "did not come up in time". The window is now counted in awake time. The watchdog is the
-  code of the release the update runs from, so this works from the update after the one that carries it
 - Settings: every section is now laid out as rows, as in the design: Accounts as a row per account with its limits and
   "Switch", General in groups with the hubs of this computer behind "…", Modules with a search and a switch per module,
   Look with the themes as rows, "Update history" opens in place under its row. Every switch has a focus ring and is
@@ -31,6 +26,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   the dot in the core's lines (the filter tab "All · 38", the placeholder with "hold Space to record") should look for
   the space and the parentheses now. The page changes on a reload; Telegram's lines and `hub status` after a
   `hub restart` — thanks: @kalimullin (PR #76)
+- The app's update watchdog no longer counts the time the computer slept against a new release. It gives a release back
+  if the hub does not answer from it within three minutes of the restart, and it counted those minutes on the wall
+  clock: a Mac that went to sleep right after a start woke hours later, and a release that had not yet had a minute of
+  awake time was taken back as "did not come up in time". The window is now counted in awake time. The watchdog is the
+  code of the release the update runs from, so this works from the update after the one that carries it
 
 ## 2026-12-04
 - The hub's packages are smaller and carry only what their licenses let us hand on, each part with its license texts
