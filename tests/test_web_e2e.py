@@ -5097,7 +5097,7 @@ class PageInChrome(test_web.WebTest):
                "x.textContent.includes('ChatGPT')); if (!b) return 0; b.scrollIntoView({block: 'center'}); b.click(); return 1; })()")
         got = self.page({"local": {"hub.settingsTab": "modules"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
                         {"until": "!!document.querySelector('.voice-local')", "ms": 8000},
-                        {"eval": "document.querySelector('.voice-local').closest('details').open = true, 1"},
+                        {"eval": "(() => { for (let d = document.querySelector('.voice-local')?.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true; return 1; })()"},
                         {"until": f"{sec}.includes('press to sign in')", "ms": 8000}, {"eval": sec},
                         *([{"shot": os.path.join(shots, "voice-cloud-row.png")}] if shots else []),
                         {"eval": row}, {"until": f"{sec}.includes('AB12-CD34')", "ms": 8000},
@@ -5112,7 +5112,7 @@ class PageInChrome(test_web.WebTest):
         mark = "document.querySelector('.voice-local')"
         got = self.page({"eval": f"window.__old = {mark}; window.dispatchEvent(new Event('hub-modules')); 1"},
                         {"until": f"!!{mark} && {mark} !== window.__old", "ms": 8000},
-                        {"eval": "document.querySelector('.voice-local').closest('details').open = true, 1"},
+                        {"eval": "(() => { for (let d = document.querySelector('.voice-local')?.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true; return 1; })()"},
                         {"until": f"{sec}.includes('AB12-CD34')", "ms": 8000})
         self.assertTrue(got[1]["until"])
         self.assertTrue(got[-1]["until"])
@@ -7075,7 +7075,7 @@ class PageInChrome(test_web.WebTest):
         with mock.patch.object(market.Market, "search", return_value=found), \
                 mock.patch.object(market.Market, "updates", return_value={}):
             got = self.page({"local": {"hub.settingsTab": "plugins", "hub.pluginSort": "newest"}},
-                            {"go": f"http://127.0.0.1:{self.port}/#/settings"}, {"wait": "odd"},
+                            {"go": f"http://127.0.0.1:{self.port}/#/settings"}, open_until("document.querySelector('main').innerText.includes('odd')"),
                             {"eval": names}, {"eval": "document.querySelectorAll('.plugin-group-head').length"},
                             {"eval": "[...document.querySelectorAll('.plugin-meta')].filter((m) => m.firstChild?.className === 'plugin-added').length"},
                             {"eval": "document.querySelector('.plugin-order').value"}, {"errors": 1500})
@@ -7113,7 +7113,7 @@ class PageInChrome(test_web.WebTest):
         with mock.patch.object(market.Market, "search", return_value=[]), \
                 mock.patch.object(market.Market, "updates", return_value={}):
             got = self.page({"local": {"hub.settingsTab": "plugins", "hub.pluginSort": "newest"}},
-                            {"go": f"http://127.0.0.1:{self.port}/#/settings"}, {"wait": "zeta"},
+                            {"go": f"http://127.0.0.1:{self.port}/#/settings"}, open_until("document.querySelector('main').innerText.includes('zeta')"),
                             {"eval": names},
                             {"eval": "[...document.querySelectorAll('.plugin-meta')].filter((m) => m.firstChild?.className === 'plugin-added').length"},
                             {"errors": 1500})
@@ -7131,7 +7131,7 @@ class PageInChrome(test_web.WebTest):
         names = "[...document.querySelectorAll('.plugin-entry h4')].map((x) => x.textContent).join()"
         with mock.patch.object(market.Market, "search", return_value=found):
             got = self.page({"local": {"hub.settingsTab": "plugins", "hub.pluginSort": "newest"}},
-                            {"go": f"http://127.0.0.1:{self.port}/#/settings"}, {"wait": "owl"},
+                            {"go": f"http://127.0.0.1:{self.port}/#/settings"}, open_until("document.querySelector('main').innerText.includes('owl')"),
                             {"eval": names},
                             {"eval": "[...document.querySelector('.plugin-order').options].map((o) => o.value).join()"},
                             {"eval": "document.querySelector('.plugin-order').value"})
@@ -21755,7 +21755,7 @@ class PageInChrome(test_web.WebTest):
                         {"until": "document.querySelectorAll('.upd-list .upd .upd-state').length >= 3", "ms": 8000},
                         {"sleep": 300},
                         {"eval": "[...document.querySelectorAll('.upd-list .upd')].filter((b) => b.querySelector('.upd-state'))"
-                                 ".map((b) => [b.querySelector('.upd-title').textContent.split(' · ')[0], b.tagName,"
+                                 ".map((b) => [b.querySelector('.upd-title').textContent.split(', ')[0], b.tagName,"
                                  " !!b.querySelector('.upd-fold'), !!b.querySelector('ul'),"
                                  " Math.round(b.querySelector('.upd-state').getBoundingClientRect().left)])"})
         rows = got[-1]["eval"]
