@@ -12163,7 +12163,7 @@ class PageInChrome(test_web.WebTest):
         q ="(() => { const e = document.querySelector('.status .limeco'); return e && [e.textContent, /; reset/.test(e.title)]; })()"
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "document.querySelector('.status .limeco')"},
                         {"eval": q})
-        self.assertEqual([g["eval"] for g in got if "eval" in g][-1], ["saving · in the queue 1", True])
+        self.assertEqual([g["eval"] for g in got if "eval" in g][-1], ["saving, in the queue 1", True])
 
     def test_the_page_says_the_executor_queue_is_paused_and_how_to_lift_it(self):
         # queue pause (hub task pause): who, why, how many are waiting and how to lift it — a badge above the list; lifted —
@@ -23824,7 +23824,7 @@ class PageInChrome(test_web.WebTest):
                         {"eval": "document.querySelector('main .head h2, main .head .title, main .head').innerText"})
         self.assertTrue(got[2]["until"], got)
         self.assertIn("Person A", got[3]["eval"])
-        self.assertIn("Maps hub · Person A", got[4]["eval"])
+        self.assertIn("Maps hub, Person A", got[4]["eval"])
 
     def test_the_hub_name_field_saves_and_the_invitation_carries_its_own_name_when_changed(self):
         init = self.feed_stand(rows=[])
@@ -24666,7 +24666,7 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual([(c["waiting"], c["answered"] > 0) for c in self.bus_contacts()],
                          [(0, False), (0, True), (0, False)])
         # answered three days ago (the row says so), and a word of an hour ago
-        self.assertEqual(got[5]["eval"], ["Code not checked", "answered you · Code checked · 1 new"])   # sorted as strings: capital first
+        self.assertEqual(got[5]["eval"], ["Code not checked", "answered you, Code checked, 1 new"])   # sorted as strings: capital first
         self.assertTrue(got[7]["until"], got)
         self.assertEqual(got[10]["eval"], ["hub-0", "hub-1"])
         self.assertTrue(got[14]["until"], got)
