@@ -746,7 +746,9 @@ class Watchdog(unittest.TestCase):
         def about(port):
             return answers(len(passes))
 
-        fake = types.SimpleNamespace(time=lambda: clock["wall"], monotonic=lambda: clock["mono"], sleep=sleep)
+        fake = types.ModuleType("time")   # the real module with the two clocks and sleep swapped: the rest still works
+        fake.__dict__.update({k: v for k, v in vars(time).items() if not k.startswith("__")})
+        fake.time, fake.monotonic, fake.sleep = (lambda: clock["wall"]), (lambda: clock["mono"]), sleep
         # a fresh copy of the module loaded with the fake clocks: a clock bound as a default argument when the module
         # is loaded (now=time.time) sees them too, so the test is red on such code (review: a patched module kept the
         # real clock in its defaults and passed on the old code)
