@@ -29,7 +29,8 @@ attaches to each session's next message only what it has not seen yet; the page 
 - The app's update watchdog no longer counts the time the computer slept against a new release. It gives a release back
   if the hub does not answer from it within three minutes of the restart, and it counted those minutes on the wall
   clock: a Mac that went to sleep right after a start woke hours later, and a release that had not yet had a minute of
-  awake time was taken back as "did not come up in time". The window is now counted in awake time. The watchdog is the
+  awake time was taken back as "did not come up in time". The window is now counted in awake time on macOS and Linux
+  (on Windows the system's clock keeps running through sleep, as before). The watchdog is the
   code of the release the update runs from, so this works from the update after the one that carries it
 
 ## 2026-12-04

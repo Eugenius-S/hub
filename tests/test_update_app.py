@@ -747,15 +747,23 @@ class Watchdog(unittest.TestCase):
             return answers(len(passes))
 
         fake = types.SimpleNamespace(time=lambda: clock["wall"], monotonic=lambda: clock["mono"], sleep=sleep)
-        with mock.patch.object(trial, "time", fake), \
-                mock.patch.object(trial, "roll_tree", return_value="rolled-back") as roll, \
-                mock.patch.object(trial, "restart_hub", return_value="taken"):
-            got = trial.run(d, resume=resume, sleep=sleep, about=about)
+        # a fresh copy of the module loaded with the fake clocks: a clock bound as a default argument when the module
+        # is loaded (now=time.time) sees them too, so the test is red on such code (review: a patched module kept the
+        # real clock in its defaults and passed on the old code)
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("trial_on_fake_clocks", trial.__file__)
+        fresh = importlib.util.module_from_spec(spec)
+        with mock.patch.dict(sys.modules, {"time": fake}):
+            spec.loader.exec_module(fresh)
+        with mock.patch.object(fresh, "roll_tree", return_value="rolled-back") as roll, \
+                mock.patch.object(fresh, "restart_hub", return_value="taken"):
+            got = fresh.run(d, resume=resume, sleep=sleep, about=about)
         return got, roll
 
     def test_the_window_counts_the_time_the_machine_was_awake_not_the_wall_clock(self):
-        # a Mac that went to sleep right after the reboot (2 h 13 min of wall time, 3 s awake): the watchdog is no later
-        # than the window of the hub that had not come up yet — it gave the release back as "did not come up in time"
+        # a Mac that went to sleep right after the restart (over two hours of wall time, a few seconds awake): counted on
+        # the wall clock, the sleep used up the window and the release was given back as "did not come up in time"
+        # before the hub had any awake time to come up
         up = {"code": {"running": "a" * 40}, "core_started": 1, "web_started": 1}
         self.wall_jump = [8000]
         got, roll = self.run_on_clocks(lambda n: up if n >= 3 else None)
