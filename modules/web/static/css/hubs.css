@@ -1,9 +1,7 @@
 /* The hub bus (js/hubs.js): Settings → Hubs, the «Hubs» group of the list, a linked hub's page. Page tokens only:
    themes color it through them. */
-.bus-tab { display: grid; gap: var(--space-3); max-width: 820px; }
-.bus-tab .lead { font-size: var(--text-base); line-height: 1.55; margin: 0; }
-.bus-head { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
-.bus-head .day { margin: 0; }
+.bus-tab { display: block; max-width: none; }   /* groups of rows (setrows.js) inside the Settings page, whose column is the width */
+.bus-tab .lead { font-size: inherit; line-height: 1.5; margin: 0 0 var(--space-5, 20px); color: var(--muted-foreground); }
 .bus-panel { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-3) var(--space-4);
   background: var(--card); display: grid; gap: var(--space-2); min-width: 0; }
 .bus-row { display: flex; align-items: center; gap: var(--space-2) var(--space-3); flex-wrap: wrap; min-width: 0; }
@@ -145,3 +143,50 @@ html.art-plates .bus-bub.me .st { align-self: flex-end; } html.art-plates .bus-b
 .bus-ttl-pick { padding-block: 3px; padding-inline-start: 10px; border: 1px solid var(--border); border-radius: var(--radius);
   background-color: var(--card); font-size: var(--text-sm); }
 .bus-bub .bub.gone { color: var(--muted-foreground); font-style: italic; }
+
+/* Settings → External hubs: groups of rows. A linked hub is a row (name and the state of its code, whose hub it is; «Write» and a
+   chevron); opened, it has a plate with its code and the rarer actions. «Invite a hub» is a fold under the group's heading */
+.bus-tab > .hint, .bus-tab > .bus-err, .bus-tab > .bus-fail { margin: 0 0 var(--space-4); }
+.bus-mono { font-family: var(--font-mono); }
+.bus-code-me { font-family: var(--font-mono); overflow-wrap: anywhere; user-select: all; }
+.bus-name-now { color: var(--muted-foreground); font-weight: 400; }
+.bus-hubname .sp-l { flex: 1 1 14em; }
+.bus-hubname .sp-r { flex: 1 1 18em; flex-wrap: wrap; }
+.bus-hubname-in { flex: 1 1 14em; min-width: 0; }
+.bus-icon { width: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.bus-icon .icon { width: 14px; height: 14px; }
+.bus-hub .bus-hrow { cursor: pointer; }
+.bus-hub .bus-hrow .sp-lb { flex-wrap: wrap; }
+.bus-hub .bus-name { min-width: 0; overflow-wrap: anywhere; }
+.bus-hub.open > .bus-hrow { border-bottom-color: transparent; }   /* the opened row is joined to its body: one line, under the body */
+.bus-hrow .sp-r { flex-wrap: nowrap; }
+.bus-chev { display: flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; padding: 0; border: 0; background: none;
+  cursor: pointer; }
+.bus-hub.open .bus-chev .sp-chev .icon { transform: none; }   /* the chevron of setrows: right when folded, down when open */
+.bus-chev:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
+.bus-hbody { display: grid; gap: var(--space-2); padding: 0 0 var(--space-3); border-bottom: 1px solid var(--muted-2, var(--border)); min-width: 0; }
+.bus-plate { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-4); padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius); background: var(--muted); min-width: 0; }
+.bus-plate-code { overflow-wrap: anywhere; }
+.bus-pacts { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin-inline-start: auto; }
+.bus-pacts .sp-a { font-size: var(--text-xs); }
+.bus-pacts .sp-a.danger { color: color-mix(in oklab, var(--destructive) 75%, var(--foreground)); text-decoration-color: currentColor; }   /* the plain red is 4.06:1 on the plate in Classic */
+.bus-invite-wrap { display: grid; gap: var(--space-5, 20px); padding: var(--space-4) 0 var(--space-5, 20px); border-bottom: 1px solid var(--muted-2, var(--border)); min-width: 0; }
+.bus-invite-wrap[hidden] { display: none; }
+/* what is inside «Invite a hub», a joining, the open invitations: sections of the page, not cards */
+.bus-tab :is(.bus-invite-wrap, [data-part="links"]) .bus-panel, .bus-tab [data-part="links"].bus-panel { border: 0; border-radius: 0; background: none; padding: 0; max-width: none; }
+.bus-tab .bus-invite-wrap .bus-panel > h4 { font-weight: 600; }
+.bus-tab .bus-joinrow { grid-template-columns: minmax(0, 1fr) auto auto; padding: var(--space-3) 0; border: 0; border-bottom: 1px solid var(--muted-2, var(--border)); border-radius: 0; background: none; max-width: none; }
+.bus-tab [data-part="links"] > .bus-inv { padding: var(--space-3) 0; border-bottom: 1px solid var(--muted-2, var(--border)); }
+.bus-tab [data-part="links"] > .bus-inv + .bus-inv { border-top: 0; padding-top: var(--space-3); }
+.bus-adv { display: grid; gap: var(--space-2); }
+.bus-adv > .hint { margin: 0; }
+.bus-mode { display: grid; gap: var(--space-1); padding: 0; }
+.bus-mode .sp-row { min-height: 0; padding-top: 0; border-bottom: 0; }
+@media (hover: hover) and (pointer: fine) { .bus-hub .bus-hrow:hover .sp-chev { color: var(--foreground); } }
+.bus-tab .sp-fold > summary .sp-lb { flex: 0 0 auto; }   /* the fold's name keeps its width, its line gives way */
+.bus-tab .sp-fold > summary .sp-r { flex: 1 1 0; flex-wrap: nowrap; }
+.bus-tab .sp-row:is([data-part="switch"], .bus-hrow, .bus-name-line) { flex-wrap: nowrap; }
+.bus-hrow .sp-l { flex: 1 1 0; }
+.bus-person-field, .bus-ttl-field, .bus-invite-field { min-width: 0; }
+.bus-person, .bus-person-new { min-width: 0; max-width: min(28em, 100%); }   /* a narrow screen: the field is not wider than the column */

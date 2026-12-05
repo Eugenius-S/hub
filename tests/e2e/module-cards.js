@@ -30,7 +30,7 @@
     check();
   });
   const cards = [...host.querySelectorAll('.module-card')];
-  for (const card of cards) card.querySelector('.module-toggle').textContent = 'Enable this example module';
+  for (const card of cards) card.open = true;   // a module is a row; its words, command and rights are in the opened part
   // Intentional inner scroll content must stay scrollable, not clipped or force-wrapped.
   const code = document.createElement('pre');
   code.id = 'unwrapped-code';
@@ -59,9 +59,9 @@
       dark: matchMedia('(prefers-color-scheme: dark)').matches,
       pageFits: document.documentElement.scrollWidth <= width,
       cardsFit: cards.every(card => inside(card, host) && card.getBoundingClientRect().right <= width),
-      contentsFit: cards.every(card => [...card.querySelectorAll('h3, button, .module-ver, .pill, .module-cmd')]
+      contentsFit: cards.every(card => [...card.querySelectorAll('.sp-lb, button, .module-toggle, .module-ver, .pill, .module-cmd')]
         .every(node => inside(node, card) && node.scrollWidth <= node.clientWidth + 1)),
-      buttonsNatural: cards.every(card => card.querySelector('button').getBoundingClientRect().width
+      buttonsNatural: cards.every(card => card.querySelector('.module-toggle').getBoundingClientRect().width
         < card.getBoundingClientRect().width - 40),
       codeScrolls: scrolls(code), railScrolls: scrolls(rail),
       codeWhitespace: getComputedStyle(code).whiteSpace,

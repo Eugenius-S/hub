@@ -6,7 +6,7 @@
 // "Copy" are not there. A session may put a value in itself (`hub secret add`, spec d2441132): the card names it and the
 // file, and "Change" lists the previous values with "Return" — the boxes move sealed, so that works everywhere.
 import { el, icon } from "./dom.js";
-import { band, group } from "./setrows.js";
+import { band, group, row as spRow, foldRow } from "./setrows.js";
 import { clock } from "./clock.js";
 import { post } from "./api.js";
 import { copyText } from "./markdown.js";
@@ -16,8 +16,8 @@ import { locale, t } from "./i18n.js";
 const AGAIN = 60000;   // the tab is drawn on every snapshot: the state is asked again no more often than this
 const HOLD = 20000;    // a value the browser would not copy after the request waits this long for a second press
 let root = null, info = null, asked = 0, form = null, error = "", said = "";
-let query = "";   // the search over the secrets (shown from more than eight)
-const opened = new Set();   // secrets whose "…" is open: the list is drawn anew after every load
+let query = "";   // the search over the secrets
+const opened = new Set();   // secrets whose row is open: the list is drawn anew after every load
 let held = null;   // {name, field, value, timer}: the value of a refused copy, until the second press or HOLD
 
 function button(label, cls, onClick) {
@@ -112,12 +112,12 @@ function sourceText(by) {
   return by.key ? `${by.source || ""} (${by.key})` : by.source || "";
 }
 
-// the line under a secret whose value a session put in or changed; none once the owner set a value or returned one here
+// who put a value in, as a text (the "Added" line of an opened secret); none once the owner set a value or returned one here
 // (a note or a switch the owner edits leaves the value the session's)
-function byLine(m) {
-  if (!m.by || !m.by.who || m.by.restored) return null;
-  return el("p", "ac-note ac-muted", t(m.prev && m.prev.length ? "web.secrets.changed_by" : "web.secrets.added_by",
-    { who: whoName(m.by.who), source: sourceText(m.by), when: ago(m.by.ts || m.changed) }));
+function byText(m) {
+  if (!m.by || !m.by.who || m.by.restored) return "";
+  return t(m.prev && m.prev.length ? "web.secrets.changed_by" : "web.secrets.added_by",
+    { who: whoName(m.by.who), source: sourceText(m.by), when: ago(m.by.ts || m.changed) });
 }
 
 // "Change": the previous values (up to three), each with "Return"; the current one goes to them in its turn
@@ -156,53 +156,64 @@ function iconed(b, name) {
   return b;
 }
 
-// a row is the secret (Settings redesign 20A): the name, its note or when it was used last, "Copy"; where it goes, who
-// put it in, when it was used, "Change" and "Remove" behind "…"
+// a chip beside a name ("commands", "with login")
+const chip = (text) => el("span", "sec-chip", text);
+
+// a row is the secret (Settings redesign 20A): the name, its note or when it was used last, "Copy"; opened with the chevron:
+// the whole note, where it goes, who put it in, when it was used, "Change" and "Remove"
 function card(m) {
-  const c = el("div", "ac-card sec-card");
+  const open = opened.has(m.name);
+  const c = el("div", "sec-card" + (open ? " open" : ""));
   c.dataset.name = m.name;
-  const top = el("div", "sec-top"), left = el("div", "sp-l"), title = el("div", "ac-title");
-  title.append(el("span", "ac-name", m.name), el("span", "ac-kind", m.login ? t("web.secrets.with_login") : ""));
-  if (m.commands) title.append(el("span", "ac-badge", t("web.secrets.commands_badge")));
+  const top = el("div", "sec-top"), left = el("div", "sp-l"), title = el("div", "sec-title");
+  title.append(el("span", "sec-name", m.name));
+  if (m.commands) title.append(chip(t("web.secrets.commands_badge")));
+  if (m.login) title.append(chip(t("web.secrets.with_login")));
   const used = m.value ? lastLine(m.last) : t("web.secrets.no_value");
-  left.append(title, el("p", "ac-note ac-muted sec-line", m.note || used));
-  const row = el("div", "sec-row sp-r");
-  if (m.value && info.values) {
-    const again = (f) => held && held.name === m.name && held.field === f;
-    const cp = button(again("password") ? t("web.secrets.copy_again") : t("web.secrets.copy"), again("password") ? "primary" : "",
-      () => copy(m.name, "password"));
-    row.append(iconed(cp, "copy"));
-    if (m.login) row.append(iconed(button(again("username") ? t("web.secrets.copy_again") : t("web.secrets.copy_login"),
-      again("username") ? "primary" : "", () => copy(m.name, "username")), "person"));
+  left.append(title, el("p", "sp-h sec-line", m.note || used));
+  const right = el("div", "sec-row sp-r");
+  const again = (f) => held && held.name === m.name && held.field === f;
+  const canCopy = m.value && info.values;
+  if (canCopy) {
+    // with a login the word says which one it copies; without, the short one
+    const label = again("password") ? t("web.secrets.copy_again") : t(m.login ? "web.secrets.copy" : "web.secrets.copy_short");
+    right.append(iconed(button(label, again("password") ? "primary" : "", () => copy(m.name, "password")), "copy"));
   }
   const more = el("div", "sec-more-body");
-  more.append(el("p", "ac-note", m.sites.length ? t("web.secrets.sites", { sites: m.sites.join(", ") }) : t("web.secrets.no_sites")));
-  if (m.note) more.append(el("p", "ac-note ac-muted", used));
-  const by = byLine(m);
-  if (by) more.append(by);
-  const acts = el("div", "sec-row");
+  if (m.note) more.append(el("p", "sec-desc", m.note));
+  const facts = el("dl", "sec-facts"), fact = (k, v) => { if (v) facts.append(el("dt", null, k), el("dd", null, v)); };
+  fact(t("web.secrets.fact_where"), m.sites.length ? m.sites.join(", ") : t("web.secrets.no_sites"));
+  fact(t("web.secrets.fact_added"), byText(m));
+  fact(t("web.secrets.fact_used"), used);
+  more.append(facts);
+  const acts = el("div", "sec-row sec-acts");
+  if (canCopy && m.login) acts.append(iconed(button(again("username") ? t("web.secrets.copy_again") : t("web.secrets.copy_login"),
+    again("username") ? "primary" : "", () => copy(m.name, "username")), "person"));
   acts.append(button(t("web.secrets.edit"), "", () => { form = { name: m.name, isNew: false, m }; error = said = ""; draw(); }));
   acts.append(button(t("web.secrets.remove"), "danger", () => {
     confirmDlg(t("web.secrets.remove_title", { name: m.name }), t("web.secrets.remove_text"), t("web.secrets.remove"),
       async () => { const r = await act("remove", { name: m.name }); if (!r.error) await load(true); else draw(); });
   }));
   more.append(acts);
-  const open = opened.has(m.name);
   more.hidden = !open;
+  // closed: "…", opened: the chevron up (the same button)
   const dots = el("button", "btn quiet small sec-more-btn");
   dots.type = "button";
-  dots.append(icon("more"));
+  const face = (on) => { dots.replaceChildren(icon(on ? "chevron" : "more")); };
+  face(open);
   dots.setAttribute("aria-label", t("web.settings.more_of", { name: m.name }));
   dots.title = t("web.settings.more_of", { name: m.name });
   dots.setAttribute("aria-expanded", String(open));
   dots.addEventListener("click", () => {
     const on = more.hidden;
     more.hidden = !on;
+    c.classList.toggle("open", on);
+    face(on);
     dots.setAttribute("aria-expanded", String(on));
     if (on) opened.add(m.name); else opened.delete(m.name);
   });
-  row.append(dots);
-  top.append(left, row);
+  right.append(dots);
+  top.append(left, right);
   c.append(top, more);
   if (held && held.name === m.name) c.append(el("p", "hint", t("web.secrets.press_again")));
   return c;
@@ -308,9 +319,9 @@ function draw() {
   }
   if (!info.values) sec.append(el("p", "hint warn", t("web.secrets.no_values_remote")));
   if (info.state === "ok" || info.state === "lost") {
-    const top = el("div", "sec-row sec-tools");
-    // a search from more than eight secrets; "Add" beside it
-    if (info.items.length > 8) {
+    const top = el("div", "sec-tools");
+    // the search and "Add a secret" in one line (a phone: the search over the button)
+    if (info.items.length) {
       const find = el("label", "sec-find");
       const input = el("input");
       input.type = "search";
@@ -321,21 +332,31 @@ function draw() {
       find.append(icon("search"), input);
       top.append(find);
     }
-    // "Add a secret" is a small button on the right of the list's heading; with no list yet, on its own line
-    const add = !form && info.state === "ok" ? button(t("web.secrets.add"), "", () => { form = { isNew: true }; error = said = ""; draw(); }) : null;
-    if (add && !info.items.length) top.append(add);
-    if (said) top.append(el("span", "ac-muted", said));
+    if (!form && info.state === "ok") {
+      const add = button(t("web.secrets.add"), "primary", () => { form = { isNew: true }; error = said = ""; draw(); });
+      add.classList.replace("small", "sec-add");   // 36 high, as the search beside it
+      add.prepend(icon("plus"));
+      top.append(add);
+    }
     if (top.children.length) sec.append(top);
+    if (said) sec.append(el("p", "ac-note ac-muted sec-said", said));
     if (form) sec.append(editor());
     if (error && !form) sec.append(el("p", "hint warn", error));
-    const list = el("div", "ac-list");
-    list.append(...info.items.map(card));
-    if (info.items.length) sec.append(group(t("web.settings.tab.secrets"), [list], { count: info.items.length, action: add }));
-    else if (!form) sec.append(el("p", "ac-note", t("web.secrets.empty")));
+    if (info.items.length) {
+      const list = el("div", "sec-list");
+      list.append(...info.items.map(card), el("p", "sp-h sec-none", t("web.secrets.no_match")));
+      sec.append(group(t("web.settings.tab.secrets"), [list], { count: info.items.length }));
+    } else if (!form) sec.append(group(t("web.settings.tab.secrets"), [spRow({ label: t("web.secrets.empty") })], { count: 0 }));
   }
+  // for agents: the commands they use, and how the vault keeps the values (the long words are one row away)
   const intro = el("p", "ac-note sec-intro");
   intro.append(...withCode(t("web.secrets.intro")));
-  sec.append(intro, el("p", "ac-note", t("web.secrets.boundary")));
+  const cmds = el("span", "sec-cmds");
+  for (const c of ["hub secret list", "add", "fill", "exec"]) cmds.append(el("code", null, c));
+  sec.append(group(t("web.secrets.agents_head"), [
+    spRow({ label: t("web.secrets.commands_row"), hint: t("web.secrets.commands_row_hint"), value: cmds }),
+    foldRow(t("web.secrets.storage_row"), [intro, el("p", "ac-note", t("web.secrets.boundary"))], "secrets:storage"),
+  ], { cls: "sec-agents" }));
   root.replaceChildren(sec);
   filter();
   if (typing) root.querySelector(".sec-find input")?.focus();
@@ -343,10 +364,14 @@ function draw() {
 // the search hides the secrets whose name and note do not hold it
 function filter() {
   const q = query.trim().toLocaleLowerCase();
+  let shown = 0;
   for (const c of root?.querySelectorAll(".sec-card") || []) {
     const m = info.items.find((x) => x.name === c.dataset.name);
     c.hidden = !!q && !`${m?.name || ""} ${m?.note || ""}`.toLocaleLowerCase().includes(q);
+    shown += !c.hidden;
   }
+  const none = root?.querySelector(".sec-none");
+  if (none) none.hidden = shown > 0;
 }
 
 export function secretsWarn() {

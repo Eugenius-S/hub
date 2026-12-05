@@ -64,9 +64,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   Connections, Extensions, Look) with a search through the settings, and a red number beside a section that waits for you
   (a plugin that failed or can be updated, an old Claude Code, a hub to restart); "All sessions" and Esc go back to the
   session you came from. Each section has its own address, `#/settings/<section>`, and a title with a line about it; a
-  phone shows the list of sections first and a section on the next screen. About, Plugins and Secrets are laid out as
-  rows: "Update all" on top of Plugins updates what a catalog or a review found fine (a review to start or a "risky"
-  one stays on its row), a plugin's version, source and rarer actions are behind "…". A plugin's own tab stays, under
+  phone shows the list of sections first and a section on the next screen. Every section is laid out as rows: Accounts
+  as a row per account with its limits and "Switch", General in groups with the hubs of this computer behind "…",
+  Modules with a search and a switch per module, Look with the themes as rows, "Update history" opens in place under
+  its row, and there is no middle dot in the texts of Settings. "Update all" on top of Plugins updates what a catalog or
+  a review found fine (a review to start or a "risky" one stays on its row), a plugin's version, source and rarer
+  actions are behind "…". A plugin's own tab stays, under
   Extensions; a plugin can put it in another group with its icon (`hub.addSettings({ group, icon })`, Plugin API 1.44,
   EXTENDING.md). No restart needed: reload the page — thanks: @kalimullin (PR #58)
 - A session on a long task no longer forgets what it has done and your corrections after its context is compacted.
@@ -94,6 +97,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   than the time that will stand in its place (Russian) and a short message, it broke into two lines in Clean; now it is
   never broken, and the bubble is never narrower than it. Classic looks as before. No restart needed: reload the page
   — thanks: @kalimullin (PR #73)
+- A session whose last result for you came before the core kept the start of results (`out_head`) no longer sits in the
+  list with an empty second line for good: at start hubd takes that line from the result in the journal or an archive,
+  once. Executors, sessions with their own gist and results that went to another session are not touched; the "new"
+  badge is not set. Needs `hub restart` — thanks: @kalimullin (PR #64)
 - The session list by roles: agents and their tasks. Turn on "List by roles" in Settings → General → Advanced (`sidebar.roles` in
   hub.json): shelves Team, Directions and Sessions, each executor is a task under the agent that raised it with the
   outcome of its task (working, waiting for you, done, stopped, error, free), handed-in tasks past the freshest five fold
@@ -104,6 +111,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   the task the executor was raised for (on one line, up to 200 characters) instead of "at the start of the task". A run
   without a task text keeps the old words. Needs a `hub restart`: the card's text is set when the executor is raised
   — thanks: @visualpharm (PR #66)
+- When the model that checks a running turn fails (an expired login, a weekly limit), the hub no longer asks it again
+  every three minutes for each busy session — the log used to fill with "the model did not answer" for days. It now
+  waits with growing pauses, as the "what it works on" line does: a minute, two, up to half an hour, or until the
+  limit's reset when it is known; another account of the pool or a good answer lifts the pause. Nothing to do to update. Needs a `hub restart` (the watcher is a core process)
+  — thanks: @nexusct (PR #75)
 - The middle dot is no longer used as a separator on the page and in Telegram. The parts of a line are joined by a
   comma ("working, Storefront: React app", "You are back, 11:35 to 12:00", "Hub is back online, it was not there from
   11:35 to 12:00"), a label and its count by a space ("All 38", "In background 2"), a label and its value by a colon
@@ -236,10 +248,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   package it came from (name and version), its skills with their descriptions, the package's own principles and its
   eval files with the number of cases, so the page can show the base before the agent's own lines. Files outside the
   package are not read (Plugin API 1.44); needs `hub restart` — thanks: @Eugenius-S (PR #55)
-- A session whose last result for you came before the core kept the start of results (`out_head`) no longer sits in the
-  list with an empty second line for good: at start hubd takes that line from the result in the journal or an archive,
-  once. Executors, sessions with their own gist and results that went to another session are not touched; the "new"
-  badge is not set. Needs `hub restart` — thanks: @kalimullin (PR #64)
 
 ### For sessions
 - A recording on disk into text: `hub voice transcribe <file>`; add `--remove` when the file is not needed after it.

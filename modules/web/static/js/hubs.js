@@ -8,7 +8,8 @@
 // The core decides everything (core/busflow.py in the page server, modules/web/busweb.py); the page only asks. Nothing
 // here depends on a new server: an older one has no /api/bus… and no "bus" in the snapshot's features — then the tab
 // says so and the list has no group.
-import { el, time, chevron } from "./dom.js";
+import { el, time, chevron, icon } from "./dom.js";
+import { group, row, foldRow } from "./setrows.js";
 import { post, banner } from "./api.js";
 import { S, render } from "./state.js";
 import { confirmDlg } from "./dialogs.js";
@@ -26,7 +27,8 @@ const HEARD = "hub.busHeard";   // {contact: the time of the hub's latest word (
 const DAY = 24 * 3600;   // seconds: a word a hub sent on its own is in "Now" this long, as a session's (sidebar.js ownNews)
 const V = { view: null, asked: 0, loading: false, job: null, jobAt: 0, texts: new Map(), open: new Set(), adopted: "", consent: false, paste: "",
   preview: null, previewFor: "", goneJob: "", personFor: null, err: "", fails: new Map(), nameDraft: null, inviteName: null,
-  people: null, dismissed: "", seenIds: new Set(), n0: null, shown: "", nameEdit: false, made: null, invitePerson: { pick: "", fresh: "" }, joinPerson: { pick: "", fresh: "" }, pickPerson: { pick: "", fresh: "" } };
+  people: null, dismissed: "", seenIds: new Set(), n0: null, shown: "", nameEdit: false, made: null, invitePerson: { pick: "", fresh: "" }, joinPerson: { pick: "", fresh: "" }, pickPerson: { pick: "", fresh: "" },
+  inviteOpen: false, openSig: null, hubOpen: new Map() };   // «Invite a hub» folded or not; the sig of what last opened it; a hub row: name -> opened
 const chats = new Map();      // contact -> {rows, more, most, at, loading, draft, confirm, sending, error}
 const CHAT_STEP = 200;        // what «Show earlier» adds to the portion the server is asked for (its first one is as many)
 // 503 — the page server reads the hub's journal anew (a restart, a loaded machine): not a refusal, the same request
@@ -286,53 +288,96 @@ function tabNodes() {
   cardShows = "";
   if (!busOn()) return [el("p", "lead", t("web.bus.lead")), el("p", "hint", t("web.bus.old_server"))];
   const v = V.view;
-  const head = el("div", "bus-head");
-  head.append(el("h3", "day", t("web.bus.title")));
-  if (v?.enabled) {
-    head.append(chip(t("web.bus.on"), "ok"));
-    const off = button(t("web.bus.off"), "quiet", () => confirmDlg(t("web.bus.off_title"), t("web.bus.off_text"),
-      t("web.bus.off"), async () => { const r = await act("off"); if (r.error) banner(r.error); load(true); }));
-    // Clean draws it as a switch, so it is one for a screen reader too: on while the bus runs, named for what it turns off
-    off.setAttribute("role", "switch");
-    off.setAttribute("aria-checked", "true");
-    off.setAttribute("aria-label", t("web.bus.off_label"));
-    head.append(off);
-  }
-  const out = [head];
-  if (!v) { out.push(el("p", "hint", V.err || t("web.bus.loading"))); return out; }
-  out.push(namePanel(v));
-  if (!(v.contacts || []).length) out.push(el("p", "lead", t("web.bus.lead")));
+  if (!v) { const p = el("p", "hint", V.err || t("web.bus.loading")); p.setAttribute("role", "status"); return [p]; }
+  const contacts = v.contacts || [];
+  const out = [];
+  if (!contacts.length) out.push(el("p", "lead", t("web.bus.lead")));
   if (v.enabled && !v.ready) out.push(failure({ text: t("web.bus.broken", { why: v.failed?.reason || v.failed?.code || "" }) }, false));
-  // the linked hubs come first; «Invite a hub» and «Accept an invitation» are two cards under them
-  if ((v.contacts || []).length) out.push(el("h3", "day", t("web.bus.contacts")), ...v.contacts.map((c) => contactCard(c, v)));
-  // this hub's own check code: what the other owner types when the pair code is not there (the old way)
-  if (v.me?.code && (v.contacts || []).length) {
-    const mine = el("p", "hint bus-mecode", t("web.bus.me_code", { code: v.me.code }));
-    mine.append(document.createElement("br"), t("web.bus.me_code_for"));   // what the code is for: the other owner types it to check this hub
-    out.push(mine);
-  }
-  out.push(linkPanel(v), pastePanel(v));
+  // this hub: the switch of the bus, its name, the code the other owner types (the old way of checking)
+  out.push(group(t("web.bus.this_hub"), [linkSwitch(v), namePanel(v), v.me?.code && contacts.length ? meCodeRow(v) : null]));
+  // the linked hubs come first; «Invite a hub» (make and accept) is behind the button in the group's heading
+  const open = inviteIsOpen(v, contacts.length);
+  const invite = button(t("web.bus.invite_card"), "", () => { V.inviteOpen = !open; redraw(); });
+  invite.dataset.focusKey = "invite:toggle";
+  invite.setAttribute("aria-expanded", String(open));
+  const wrap = el("div", "bus-invite-wrap");   // folded, not removed: its fields keep their text and the page's checks find them
+  wrap.hidden = !open;
+  wrap.append(linkPanel(v), pastePanel(v));
+  out.push(group(t("web.bus.contacts"), [wrap, ...contacts.map((c) => contactRow(c, v))], { count: contacts.length || null, action: invite }));
   if (V.waiting) { const wait = el("p", "hint", t("web.bus.loading")); wait.setAttribute("role", "status"); out.push(wait); }
   else if (V.err) out.push(el("p", "bus-err", V.err));
   const joins = (v.joins || []).filter((j) => j.state === "active" || j.state === "cancelling");
-  if (joins.length) out.push(el("h3", "day", t("web.bus.joins")), ...joins.map(joinRow));
-  if ((v.links || []).length) out.push(el("h3", "day", t("web.bus.open_links")), linksList(v));
-  const more = el("details", "set-more");
-  keepOpen(more, "hubs:more");   // the tab is redrawn with every snapshot
-  const sum = el("summary", null, t("web.bus.advanced") + " ");
-  sum.append(el("span", "hint bus-more-what", t("web.bus.advanced_what")));
-  more.append(sum);
-  if (v.enabled && v.mode) more.append(modeRow(v));   // a server of the previous release has no mode: no switch
-  more.append(el("p", "hint", t("web.bus.advanced_text")));
-  if (v.me) more.append(el("p", "hint", t("web.bus.me", { label: v.me.label || "", fp: v.me.fp })));
-  if (v.relay) more.append(el("p", "hint", t("web.bus.relay_is", { url: v.relay.url })));
-  out.push(more);
+  if (joins.length) out.push(group(t("web.bus.joins"), joins.map(joinRow)));
+  if ((v.links || []).length) out.push(group(t("web.bus.open_links"), [linksList(v)], { count: v.links.length }));
+  const body = el("div", "bus-adv");
+  if (v.enabled && v.mode) body.append(modeRow(v));   // a server of the previous release has no mode: no switch
+  body.append(el("p", "hint", t("web.bus.advanced_text")));
+  if (v.me) body.append(el("p", "hint", t("web.bus.me", { label: v.me.label || "", fp: v.me.fp })));
+  if (v.relay) body.append(el("p", "hint", t("web.bus.relay_is", { url: v.relay.url })));
+  out.push(group(null, [foldRow(t("web.bus.advanced"), body, "hubs:more", t("web.bus.advanced_what"))]));   // the tab is redrawn with every snapshot: foldRow keeps its state
   return out;
 }
 
+// «Invite a hub» opens by itself when something arrives in it (a job, a made invitation, a pasted text, a refusal, the consent),
+// and in the first drawing when there is no linked hub yet (it is the one thing to do); the owner folds it with the button, and it stays folded
+// until the next arrival
+function inviteIsOpen(v, linked) {
+  const job = V.job && (V.job.what === "link" || V.job.what === "join") && (!V.job.done || V.job.done.code !== "ok") ? V.job.what + V.job.n + (V.job.done?.code || "") : "";
+  const sig = [V.consent ? "consent" : "", readyId(v), job, V.paste ? "paste" : "", V.fails.has("link") ? "fail-link" : "", V.fails.has("paste") ? "fail-paste" : "",
+    V.waiting ? "wait" : ""].join("|");
+  if (sig !== "||||||" && sig !== V.openSig) V.inviteOpen = true;
+  if (V.openSig === null && !linked) V.inviteOpen = true;   // the first drawing of a hub with no links: the invitation is the thing to do
+  V.openSig = sig;
+  return V.inviteOpen;
+}
+
+// the switch of the bus: on while it runs. Off asks first (the cards close, the incoming is not taken); on is the first
+// invitation (the consent to the keys and the relay comes with it), so it opens «Invite a hub»
+function linkSwitch(v) {
+  const sw = el("input", "switch");
+  sw.type = "checkbox";
+  sw.checked = !!v.enabled;
+  sw.setAttribute("role", "switch");
+  sw.setAttribute("aria-label", t("web.bus.link_switch"));
+  sw.dataset.act = "bus-switch";
+  sw.addEventListener("change", () => {
+    sw.checked = !!v.enabled;   // it moves only when the core says so (a snapshot redraws it)
+    if (v.enabled) {
+      confirmDlg(t("web.bus.off_title"), t("web.bus.off_text"), t("web.bus.off"),
+        async () => { const r = await act("off"); if (r.error) banner(r.error); load(true); });
+    } else {
+      V.inviteOpen = true;
+      if (v.name) { V.consent = true; load(true); }
+      redraw();
+    }
+  });
+  const r = row({ label: t("web.bus.link_switch"), hint: t(v.enabled ? "web.bus.link_switch_hint" : "web.bus.link_switch_off_hint"), actions: [sw] });
+  r.dataset.part = "switch";
+  return r;
+}
+
+// this hub's own check code: what the other owner types when the pair code is not there (the old way)
+function meCodeRow(v) {
+  const acts = [];
+  if (canCopy()) {
+    const copy = el("button", "btn small bus-icon");
+    copy.type = "button";
+    copy.title = t("web.bus.copy_code");
+    copy.setAttribute("aria-label", t("web.bus.copy_code"));
+    copy.append(icon("copy"));
+    copy.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(v.me.code); banner(t("web.bus.code_copied")); } catch { banner(t("web.bus.copy_failed")); }
+    });
+    acts.push(copy);
+  }
+  const r = row({ label: t("web.bus.me_code_title"), hint: t("web.bus.me_code_for"), value: el("span", "bus-mono bus-code-me", v.me.code), actions: acts, cls: "bus-mecode" });
+  r.dataset.part = "code";
+  return r;
+}
+
 // this hub's own name for the other hubs: the one required setting. Until it is given, no invitation is made and none is
-// accepted; the card is above them all and says why. Once it is given the name is one line, «Hub name · Change»; «Change»
-// opens the card again. The text is kept in the field through the page's redraws.
+// accepted; the row says why. Once it is given the name is the value of the row, «Change» opens the field in the same row.
+// The text is kept in the field through the page's redraws.
 // «Run by linked hubs»: the owner turned the mode on on purpose, so it is a plain chip (not a warning), and its tooltip says
 // what the mode does
 function modeChip() {
@@ -342,19 +387,13 @@ function modeChip() {
 }
 function namePanel(v) {
   if (v.name && !V.nameEdit) {
-    const line = el("div", "bus-name-line");
-    line.dataset.part = "name";
-    const change = button(t("web.bus.name_change"), "quiet", () => { V.nameEdit = true; redraw(); root?.querySelector(".bus-hubname-in")?.focus({ preventScroll: true }); });
+    const change = button(t("web.bus.name_change"), "", () => { V.nameEdit = true; redraw(); root?.querySelector(".bus-hubname-in")?.focus({ preventScroll: true }); });
     change.dataset.focusKey = "name:change";
-    line.append(el("span", "hint", t("web.bus.name_label")), el("b", "bus-name-now", v.name), change);
     // «Advanced» is folded and holds the switch: while linked hubs run this hub, it is said here
-    if (v.mode === "remote") line.append(modeChip());
-    return line;
+    const r = row({ label: t("web.bus.name_label"), hint: t("web.bus.name_row_hint"), value: el("span", "sp-v bus-name-now", v.name), actions: [...(v.mode === "remote" ? [modeChip()] : []), change], cls: "bus-name-line" });
+    r.dataset.part = "name";
+    return r;
   }
-  const box = el("section", "bus-panel bus-hubname" + (v.name ? "" : " unset"));
-  box.dataset.part = "name";
-  box.append(el("h4", null, t("web.bus.name_title")), el("p", "hint", v.name ? t("web.bus.name_hint") : t("web.bus.name_unset")));
-  if (v.mode === "remote") box.append(modeChip());
   const f = el("input", "bus-hubname-in");
   f.type = "text";
   f.maxLength = 100;
@@ -381,10 +420,11 @@ function namePanel(v) {
     if (e.key === "Enter") { e.preventDefault(); save(); }
     else if (e.key === "Escape" && v.name) { e.preventDefault(); close(); f.blur(); redraw(); }
   });
-  const row = el("div", "bus-row");
-  row.append(f, button(t("web.bus.name_save"), v.name ? "quiet" : "primary", save));
-  if (v.name) row.append(button(t("web.bus.cancel"), "quiet", () => { close(); V.fails.delete("name"); redraw(); }));
-  box.append(row, ...under("name"));
+  const acts = [...(v.mode === "remote" ? [modeChip()] : []), f, button(t("web.bus.name_save"), v.name ? "" : "primary", save)];
+  if (v.name) acts.push(button(t("web.bus.cancel"), "", () => { close(); V.fails.delete("name"); redraw(); }));
+  const box = row({ label: t("web.bus.name_title"), hint: v.name ? t("web.bus.name_hint") : t("web.bus.name_unset"), actions: acts, cls: "bus-hubname" + (v.name ? "" : " unset") });
+  box.dataset.part = "name";
+  box.firstChild.append(...under("name"));   // a refusal stands under the field's line
   return box;
 }
 
@@ -395,14 +435,13 @@ function modeRow(v) {
   const remote = v.mode === "remote";
   const box = el("div", "bus-mode");
   box.dataset.part = "mode";
-  const l = el("label", "opt");
-  const sw = el("input");
+  const sw = el("input", "switch");
   sw.type = "checkbox";
   sw.checked = remote;
   sw.dataset.act = "bus-mode";
   sw.setAttribute("role", "switch");
-  l.append(sw, " ", el("span", null, t("web.bus.mode_remote")));
-  box.append(l, el("p", "hint", t(remote ? "web.bus.mode_remote_on" : "web.bus.mode_remote_off")), ...under("mode"));
+  sw.setAttribute("aria-label", t("web.bus.mode_remote"));
+  box.append(row({ label: t("web.bus.mode_remote"), hint: t(remote ? "web.bus.mode_remote_on" : "web.bus.mode_remote_off"), actions: [sw] }), ...under("mode"));
   sw.addEventListener("change", async () => {
     const want = sw.checked;
     sw.disabled = true;
@@ -458,7 +497,7 @@ function personField(o, { label, hint }) {   // one question, one label by its p
   sel.setAttribute("aria-label", label);
   sel.append(new Option(t("web.bus.person_nobody"), ""));
   if (V.people === null) { const o = new Option(t("web.bus.loading"), "\u0000loading"); o.disabled = true; sel.append(o); }
-  for (const p of V.people || []) sel.append(new Option(p.name + (p.kinds.length ? " · " + p.kinds.join(", ") : ""), p.name));
+  for (const p of V.people || []) sel.append(new Option(p.name + (p.kinds.length ? ", " + p.kinds.join(", ") : ""), p.name));
   sel.append(new Option(t("web.bus.person_new"), NEW));
   sel.value = [...sel.options].some((x) => x.value === o.pick) ? o.pick : "";
   const fresh = el("input", "bus-person-new");
@@ -479,7 +518,7 @@ function personField(o, { label, hint }) {   // one question, one label by its p
 const personBad = (o) => o.pick === NEW && (!o.fresh.trim() || /hub-link-1:|hub-relay-invite-1:|hub-bus-card-1:/i.test(o.fresh));
 const personSpec = (o) => o.pick === NEW ? (o.fresh.trim() ? { new: o.fresh.trim() } : undefined) : o.pick ? { name: o.pick } : undefined;
 // a hub's name with its person beside it, wherever the page shows the hub
-const hubName = (c) => c.person ? c.label + " · " + c.person : c.label;
+const hubName = (c) => c.person ? c.label + ", " + c.person : c.label;
 
 // the invitation just made and still open: it stays in the card it was made in (the list below is for showing it again
 // and for withdrawing it). One made after this page was opened (a job newer than the one the first view carried) is shown
@@ -748,7 +787,7 @@ function inviteWho(l) {
   const sub = el("span", "hint");
   box.title = l.id;
   box.append(el("span", "bus-inv-name", l.person || l.label || t("web.bus.link_plain")), sub);
-  sub.append(t("web.bus.link_until", { until: when(l.exp) }) + (l.person && l.label ? " · " + t("web.bus.link_as", { label: l.label }) : "") + " · ",
+  sub.append(t("web.bus.link_until", { until: when(l.exp) }) + (l.person && l.label ? ", " + t("web.bus.link_as", { label: l.label }) : "") + ", ",
     el("span", "bus-mono", l.id.slice(0, 4) + "…" + l.id.slice(-4)));
   return box;
 }
@@ -871,34 +910,76 @@ export function hubMenu(anchor, name) {
 
 const renameBtn = (c, node, after, fmt) => button(t("web.bus.rename"), "quiet", () => renameIn(node, c, after, fmt));
 
-function contactCard(c, v) {
-  const box = el("section", "bus-panel bus-contact");
+// a linked hub is a row: the name and the state of its code on the first line, whose hub it is on the second; «Write» and the
+// chevron on the right. Opened, it shows a plate with the hub's code and the rarer actions (rename, the contact, unlink). A hub
+// whose code is not compared is open: the comparison is the thing it asks for
+const hubIsOpen = (c) => V.hubOpen.has(c.name) ? V.hubOpen.get(c.name) : !c.verified || V.personFor === c.name;
+// a text-like action inside the plate
+function plateLink(label, onClick, cls = "") {
+  const b = el("button", "sp-a" + (cls ? " " + cls : ""), label);
+  b.type = "button";
+  b.addEventListener("click", onClick);
+  return b;
+}
+function contactRow(c, v) {
+  const open = hubIsOpen(c);
+  const box = el("div", "bus-contact bus-hub" + (open ? " open" : ""));
   box.dataset.contact = c.name;
-  const top = el("div", "bus-row bus-chead");
+  const top = el("div", "sp-row bus-hrow");
+  const l = el("div", "sp-l");
+  const lb = el("span", "sp-lb");
   const nm = el("span", "bus-name", c.label);
-  top.append(nm, renameBtn(c, nm), statusChip(c));
-  if (c.person) top.append(el("span", "bus-person-name", "· " + c.person));
-  if (c.alias && c.stated) top.append(el("span", "hint bus-stated", t("web.bus.stated", { label: c.stated })));
-  if (v?.enabled && v?.mode === "remote" && c.verified && c.status === "known" && !c.quarantine) top.append(chip(t("web.bus.owner_chip"), "ok"));
-  if (c.status === "muted") top.append(chip(t("web.bus.muted"), "mute"));
-  if (c.quarantine) top.append(chip(t("web.bus.quarantine"), "warn"));
-  if (c.verified && c.code) top.append(el("span", "bus-code-line quiet", c.code));   // compared: small, for the record
-  const acts = el("span", "bus-acts");
-  acts.append(button(t("web.bus.write"), "primary", () => { location.hash = "#/hub/" + encodeURIComponent(c.name); }));
-  top.append(acts);
+  lb.append(nm, statusChip(c));
+  if (v?.enabled && v?.mode === "remote" && c.verified && c.status === "known" && !c.quarantine) lb.append(chip(t("web.bus.owner_chip"), "ok"));
+  if (c.status === "muted") lb.append(chip(t("web.bus.muted"), "mute"));
+  if (c.quarantine) lb.append(chip(t("web.bus.quarantine"), "warn"));
+  l.append(lb, el("span", "sp-h", (c.person ? t("web.bus.person_is", { name: c.person }) : t("web.bus.person_not"))
+    + (c.alias && c.stated ? ", " + t("web.bus.stated", { label: c.stated }) : "")));
+  const right = el("div", "sp-r");
+  const write = button(t("web.bus.write"), "", () => { location.hash = "#/hub/" + encodeURIComponent(c.name); });
+  const more = el("button", "bus-chev");
+  more.type = "button";
+  const cv = el("span", "sp-chev");
+  cv.append(icon("chevron"));
+  more.append(cv);
+  more.setAttribute("aria-expanded", String(open));
+  more.setAttribute("aria-label", t("web.bus.hub_more", { label: c.label }));
+  more.dataset.focusKey = "more:" + c.name;
+  const toggle = () => { V.hubOpen.set(c.name, !hubIsOpen(c)); redraw(); };
+  more.addEventListener("click", toggle);
+  // the row opens on a click anywhere but a field or a button (the chevron is the keyboard's way)
+  top.addEventListener("click", (e) => { if (!e.target.closest("button, a, input, select, textarea") && !getSelection()?.toString()) toggle(); });
+  right.append(write, more);
+  top.append(l, right);
   box.append(top);
+  if (!open) return box;
+  const body = el("div", "bus-hbody");
   if (!c.verified) {
-    box.append(codeRow(c, null, "code:" + c.name), ...under("code:" + c.name));
-    if (!c.code_wait) box.append(el("p", "hint", t(c.code ? "web.bus.code_hint" : "web.bus.code_hint_typed")));
+    body.append(codeRow(c, null, "code:" + c.name), ...under("code:" + c.name));
+    if (!c.code_wait) body.append(el("p", "hint", t(c.code ? "web.bus.code_hint" : "web.bus.code_hint_typed")));
   }
-  box.append(personRow(c, button(t("web.bus.unlink"), "quiet danger bus-unlink", () => askUnlink(c))));   // quiet text in the contact line
+  const plate = el("div", "bus-plate");
+  const acts = el("span", "bus-pacts");
+  acts.append(plateLink(t("web.bus.rename"), () => renameIn(nm, c)),
+    plateLink(t(c.person ? "web.bus.person_change" : "web.bus.person_link"), () => {
+      V.personFor = c.name;
+      V.pickPerson = { pick: c.person && (V.people || []).some((p) => p.name === c.person) ? c.person : "", fresh: "" };
+      V.hubOpen.set(c.name, true);
+      redraw();
+    }),
+    plateLink(t("web.bus.unlink"), () => askUnlink(c), "bus-unlink danger"));
+  const code = el("span", "hint bus-plate-code");
+  if (c.verified && c.code) code.append(t("web.bus.hub_code") + " ", el("span", "bus-mono", c.code));
+  plate.append(code, acts);
+  body.append(plate);
+  if (V.personFor === c.name) body.append(personEditor(c));
   // the person is the owner's deputy (core/deputies.py): their area in his words; set in the terminal or by the hub
   if (c.deputy) {
-    const d = el("div", "hint bus-deputy", t("web.bus.deputy", { zone: c.deputy.zone })
+    body.append(el("div", "hint bus-deputy", t("web.bus.deputy", { zone: c.deputy.zone })
       + (c.deputy.not ? t("web.bus.deputy_not", { nope: c.deputy.not }) : "")
-      + (c.deputy.off ? t("web.bus.deputy_off", { why: c.deputy.off }) : ""));
-    box.append(d);
+      + (c.deputy.off ? t("web.bus.deputy_off", { why: c.deputy.off }) : "")));
   }
+  box.append(body);
   return box;
 }
 
@@ -910,24 +991,11 @@ export function askUnlink(c, after) {
   });
 }
 
-// whose hub this is (a person of the contacts book): the line on the hub's card, «Link to a contact» opens the choice
-function personRow(c, unlink) {
+// whose hub this is (a person of the contacts book): «Link to a contact» in the hub's plate opens the choice under it
+function personEditor(c) {
   const box = el("div", "bus-personrow");
   box.dataset.person = c.name;
-  const line = el("div", "bus-row");
-  line.append(el("span", null, c.person ? t("web.bus.person_is", { name: c.person }) : t("web.bus.person_not")));
-  if (V.personFor !== c.name) {
-    line.append(button(t(c.person ? "web.bus.person_change" : "web.bus.person_link"), "quiet", () => {
-      V.personFor = c.name;
-      V.pickPerson = { pick: c.person && (V.people || []).some((p) => p.name === c.person) ? c.person : "", fresh: "" };
-      redraw();
-    }));
-    if (unlink) line.append(unlink);
-    box.append(line);
-    return box;
-  }
-  if (unlink) line.append(unlink);
-  box.append(line, personField(V.pickPerson, { label: t("web.bus.person_title"), hint: t("web.bus.person_hint") }));
+  box.append(personField(V.pickPerson, { label: t("web.bus.person_title"), hint: t("web.bus.person_hint") }));
   const row = el("div", "bus-row");
   row.append(button(t("web.bus.save"), "primary", async () => {
     if (personBad(V.pickPerson)) return void banner(t("web.bus.person_new_ph"));
@@ -939,7 +1007,7 @@ function personRow(c, unlink) {
     V.people = null;
     banner(t(spec === undefined ? "web.bus.person_cleared" : "web.bus.person_saved", { label: c.label }));
     load(true);
-  }), button(t("web.bus.cancel"), "quiet", () => { V.personFor = null; V.fails.delete("person:" + c.name); redraw(); }));
+  }), button(t("web.bus.cancel"), "", () => { V.personFor = null; V.fails.delete("person:" + c.name); redraw(); }));
   box.append(row, ...under("person:" + c.name));
   return box;
 }
@@ -987,7 +1055,7 @@ export function hubsGroup(open, fold, kept = null) {
     if (c.waiting) sub.push(t("web.bus.n_waiting", { count: c.waiting }));
     const txt = el("span", "txt"), g = el("span", "glyph", "↔");
     g.dataset.s = c.verified ? "idle" : "dialog";
-    txt.append(el("span", "nm", c.label), el("span", "lb", sub.join(" · ")));
+    txt.append(el("span", "nm", c.label), el("span", "lb", sub.join(", ")));
     a.append(g, txt);
     if (fresh(c, marks)) a.append(el("span", "dot"));
     li.append(a);
@@ -1107,7 +1175,7 @@ function buildView(name) {
       chips.replaceChildren(statusChip(c));
       if (c.alias && c.stated) chips.append(chip(t("web.bus.stated", { label: c.stated }), "mute"));
       const person = button(t(c.person ? "web.bus.person_change" : "web.bus.person_link"), "quiet", () => openPerson(name));
-      tools.replaceChildren(renameBtn(c, title, null, (l) => "↔ " + (c.person ? l + " · " + c.person : l)),
+      tools.replaceChildren(renameBtn(c, title, null, (l) => "↔ " + (c.person ? l + ", " + c.person : l)),
         person, button(t("web.bus.unlink"), "quiet danger", () => askUnlink(c)));
       if (!c.verified) {
         head.querySelector(".bus-code")?.remove();
@@ -1117,7 +1185,7 @@ function buildView(name) {
     if (V.renameOn === name) {   // «Rename» from the list's menu: the field opens once the page is on the screen
       V.renameOn = null;
       let tries = 0;
-      const open = () => { if (title.isConnected) renameIn(title, c, null, (l) => "↔ " + (c.person ? l + " · " + c.person : l)); else if (tries++ < 40) requestAnimationFrame(open); };
+      const open = () => { if (title.isConnected) renameIn(title, c, null, (l) => "↔ " + (c.person ? l + ", " + c.person : l)); else if (tries++ < 40) requestAnimationFrame(open); };
       open();
     }
     if (fetch) history(name);   // a new snapshot; a redraw after the history itself asks for nothing
@@ -1226,7 +1294,7 @@ function inFate(r, outcomes) {
 function msgNode(r, c, statuses, outcomes) {
   const m = el("div", "bus-m " + r.way);
   m.dataset.id = r.id;
-  const agent = r.agent ? r.agent + " · " + hubName(c) : hubName(c);
+  const agent = r.agent ? r.agent + ", " + hubName(c) : hubName(c);
   const by = el("div", "bus-by");
   by.append(el("span", "bus-who", r.way === "in" ? t("web.bus.m_in", { from: agent, to: (r.passed_to || []).length ? r.passed_to.join(", ") : t("web.bus.liaison_name") })
       : t("web.bus.m_out", { from: r.source || t("web.bus.liaison_name"), to: agent })),

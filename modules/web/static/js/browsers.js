@@ -14,10 +14,10 @@ function row(b) {
   st.append(el("span", "t", b.up ? "●" : "○"), el("span", "rel", b.up ? t("web.browsers.responding") : b.idle ? t("web.browsers.idle") : t("web.browsers.not_responding")));
   const body = el("div", "what");
   const title = el("p", "bname");
-  title.append(el("b", null, b.name), document.createTextNode(` · ${KIND[b.kind] || b.kind}`));
+  title.append(el("b", null, b.name), document.createTextNode(`, ${KIND[b.kind] || b.kind}`));
   const meta = el("div", "meta");
-  meta.append(el("span", "id", b.url || ""), document.createTextNode(b.up ? ` · ${b.version}` : ""));
-  if (b.since && !b.idle) meta.append(document.createTextNode(" · " + (b.up ? t("web.browsers.responding_since", { time: time(b.since) })
+  meta.append(el("span", "id", b.url || ""), document.createTextNode(b.up ? `, ${b.version}` : ""));
+  if (b.since && !b.idle) meta.append(document.createTextNode(", " + (b.up ? t("web.browsers.responding_since", { time: time(b.since) })
     : t("web.browsers.not_responding_since", { time: time(b.since) }))));
   body.append(title, meta);
   if (b.problem) body.append(el("div", "why", b.problem));   // up with a problem: Chrome answers, its MCP cannot start

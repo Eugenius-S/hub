@@ -27,6 +27,7 @@ import { el, kit } from "./dom.js";
 import { findPlugins } from "./plugins.js";
 import { themeOptions, optionValue, setOption, setChosenTheme } from "./ext.js";
 import { tickRow } from "./settingrow.js";
+import { group as spGroup, row as spRow, linkRow } from "./setrows.js";
 import { t } from "./i18n.js";
 import { STEPS, savedScale, setTextScale } from "./textscale.js";
 import { GLYPHS, kitFaces, probe as probeFaces } from "../clean/faces.js";
@@ -261,8 +262,8 @@ function choose(item) {
   applyBuiltIn(item?.id || DEFAULT);
 }
 
+// "Text size": one group with one row, the three steps on the right
 function textScaleBlock() {
-  const box = el("div", "text-scale");
   const seg = el("div", "seg");
   seg.setAttribute("role", "group");
   seg.setAttribute("aria-label", t("web.themes.text_size"));
@@ -278,21 +279,26 @@ function textScaleBlock() {
     seg.append(b);
   }
   draw();
-  box.append(el("h3", "day", t("web.themes.text_size")), el("p", "hint", t("web.themes.text_size_hint")), seg);
-  return box;
+  return spGroup(t("web.themes.text_size"), [spRow({ label: t("web.themes.text_size"), hint: t("web.themes.text_size_row"), value: seg })], { cls: "text-scale" });
 }
 
-// a theme's own settings (hub.addOptions with themes, API 1.37) — the block under the row of the chosen theme; null — it has none
-function themeOptionsBlock(id) {
+// what a group says about itself: a short phrase stands on the right of its heading, a longer one is a line under it
+export function groupHint(hint) {
+  if (!hint) return { action: null, line: null };
+  return hint.length <= 40 ? { action: el("span", "sp-gnote", hint), line: null } : { action: null, line: el("p", "sp-gsub", hint) };
+}
+
+// a theme's own settings (hub.addOptions with themes, API 1.37) — their own group under the list of themes, named after the
+// chosen theme; null — it has none. Several declared groups of one theme follow each other, the later ones under their own title
+function themeOptionsBlock(id, name) {
   const groups = themeOptions(id);
   if (!groups.length) return null;
   const box = el("div", "theme-opts");
-  box.append(el("p", "hint", t("web.themes.options")));
-  for (const g of groups) {
-    const list = el("div", "feed-opts");
-    list.append(...g.options.map((o) => tickRow(o, (k) => optionValue(g.ext, k), (k, on) => setOption(g.ext, k, on))));
-    box.append(...(g.hint ? [el("p", "hint", g.hint)] : []), list);
-  }
+  groups.forEach((g, i) => {
+    const rows = g.options.map((o) => tickRow(o, (k) => optionValue(g.ext, k), (k, on) => setOption(g.ext, k, on)));
+    const { action, line } = groupHint(g.hint);
+    box.append(spGroup(i ? g.title || g.ext : t("web.themes.options_of", { theme: name }), [line, ...rows], { action }));
+  });
   return box;
 }
 const optionsSig = (id) => JSON.stringify([id, themeOptions(id).map((g) => [g.ext, g.sig])]);
@@ -304,24 +310,35 @@ function scroller(n) {
   return document.scrollingElement;
 }
 
-// "Settings" → "Appearance": the core's themes (Clean, Classic) + plugin themes and your own files; the chosen theme's own
-// settings under its row. sync() — after a snapshot or a plugin's addOptions: redraws if they changed, else re-reads the ticks
+// "Settings" → "Look": text size, the core's themes (Clean, Classic) + plugin themes and your own files as a list of rows with the
+// chosen one marked, then the chosen theme's own settings. sync() — after a snapshot or a plugin's addOptions: redraws if they
+// changed, else re-reads the ticks
 export function themesSection() {
-  const sec = el("section", "settings-sec");
-  const list = el("div", "theme-list");
-  const more = el("button", "btn quiet small", t("web.themes.find_more"));
-  more.type = "button";
-  more.addEventListener("click", () => { findPlugins(t("web.themes.find_query")); location.hash = "#/settings/plugins"; });   // the address follows the section
-  const intro = el("p", "hint");   // names the folder of this hub's own themes: the answer of /api/themes has it
+  const sec = el("div", "theme-sec");
+  const list = el("div", "theme-list"), optsHost = el("div", "theme-opts-host");
+  const find = linkRow(t("web.themes.find_more"), "#/settings/plugins");
+  find.addEventListener("click", (e) => {
+    e.preventDefault();
+    findPlugins(t("web.themes.find_query"));
+    location.hash = "#/settings/plugins";   // the address follows the section
+  });
+  // the folder of this hub's own themes (the answer of /api/themes has it) is behind "Your themes from files"
+  const intro = el("p", "hint sp-gsub");
   intro.hidden = true;
   const showIntro = (folder) => {   // a server that does not name it yet (not restarted after an update): the main hub's
     intro.textContent = t("web.themes.intro", { folder: typeof folder === "string" ? folder : "~/.config/hub-core/themes/" });
-    intro.hidden = false;
   };
-  sec.append(el("h3", "day", t("web.themes.title")), intro, list, more);
-  sec.prepend(textScaleBlock());
-  const row = (item, title, sub, colors) => {
-    const b = el("button", "theme-row");
+  showIntro();
+  const own = el("button", "sp-a", t("web.themes.own_files"));
+  own.type = "button";
+  own.setAttribute("aria-expanded", "false");
+  own.addEventListener("click", () => { intro.hidden = !intro.hidden; own.setAttribute("aria-expanded", String(!intro.hidden)); });
+  // settings-sec: the class the group was known by (the page's checks look for the folder line in it)
+  sec.append(textScaleBlock(), spGroup(t("web.themes.title"), [intro, list, find], { action: own, cls: "settings-sec" }), optsHost);
+  const titles = new Map();   // theme id -> the name its row shows (the heading of its own settings)
+  const row = (item, title, sub, colors, badge = "") => {
+    titles.set(item.id, title);
+    const b = el("button", "sp-row theme-row");
     b.type = "button";
     b.dataset.id = item.id;
     b.setAttribute("aria-pressed", String(item.id === chosenId()));
@@ -330,18 +347,18 @@ export function themesSection() {
     const pv = el("span", "preview" + (builtIn(item.id) ? ` ${item.id.replace("core:", "")}` : ""));
     if (item.theme?.art?.url) pv.style.backgroundImage = `url("${item.theme.art.url}")`;
     else if (item.theme) { pv.style.background = colors[0]; const bar = el("span", "bar"); bar.style.background = colors[2]; pv.append(bar); }
-    else if (item.id !== "core:classic") pv.append(el("span", "bar"));
-    b.append(pv);
-    const sw = el("span", "swatches");
-    for (const c of colors) { const d = el("span", "sw"); d.style.background = c; sw.append(d); }
-    const txt = el("span", "txt");
-    txt.append(el("span", "nm", title), el("span", "lb", sub));
-    b.append(sw, txt);
+    const txt = el("span", "sp-l");
+    const nm = el("span", "sp-lb nm", title);
+    if (badge) nm.append(el("span", "theme-badge", badge));
+    txt.append(nm, el("span", "sp-h lb", sub));
+    const radio = el("span", "theme-radio");
+    radio.setAttribute("aria-hidden", "true");
+    b.append(pv, txt, radio);
     b.addEventListener("click", () => {
       const before = b.getBoundingClientRect().top, focused = document.activeElement === b;
       choose(item);   // hub-theme redraws the list
       if (b.isConnected) draw();
-      // the settings block went from one row to another: the pressed row stays where it was on the screen, with the focus
+      // the list is drawn anew: the pressed row stays where it was on the screen, with the focus
       const now = [...list.children].find((r) => r.dataset.id === item.id);
       if (!now) return;
       scroller(now).scrollTop += now.getBoundingClientRect().top - before;
@@ -351,29 +368,30 @@ export function themesSection() {
   };
   let got = { themes: [], errors: [] }, drawnSig = "";
   const draw = () => {
-    const rows = [row({ id: "core:clean" }, t("web.themes.clean"), t("web.themes.clean_sub"), []),
-      row({ id: "core:classic" }, t("web.themes.classic"), t("web.themes.classic_sub"), []),
-      row({ id: "core:clean-light" }, t("web.themes.clean_light"), t("web.themes.light"), []),
-      row({ id: "core:clean-dark" }, t("web.themes.clean_dark"), t("web.themes.dark"), [])];
+    titles.clear();
+    const rows = [row({ id: "core:clean" }, t("web.themes.clean"), t("web.themes.clean_sub_auto"), [], t("web.themes.default_badge")),
+      row({ id: "core:clean-light" }, t("web.themes.clean_light"), t("web.themes.light_always"), []),
+      row({ id: "core:clean-dark" }, t("web.themes.clean_dark"), t("web.themes.dark_always"), []),
+      row({ id: "core:classic" }, t("web.themes.classic"), t("web.themes.classic_sub"), [])];
     for (const it of got.themes) {
       const bad = validate(it.theme);
       if (bad) { rows.push(el("p", "hint warn", `${it.origin}: ${bad}`)); continue; }
       const c = complete(it.theme);
       const r = row(it, it.theme.name, [it.theme.dark ? t("web.themes.dark") : t("web.themes.light"), it.theme.art?.url && t("web.themes.with_art"), it.origin]
-        .filter(Boolean).join(" · "), [c.background, c.foreground, c.primary, c.success, c.warning, c.destructive]);
-      if (it.theme.art?.credit) r.querySelector(".txt").append(el("span", "lb", String(it.theme.art.credit).slice(0, 160)));
-      if (it.warning) r.querySelector(".txt").append(el("span", "lb warn", it.warning));
+        .filter(Boolean).join(", "), [c.background, c.foreground, c.primary]);
+      if (it.theme.art?.credit) r.querySelector(".sp-l").append(el("span", "sp-h lb", String(it.theme.art.credit).slice(0, 160)));
+      if (it.warning) r.querySelector(".sp-l").append(el("span", "sp-h lb warn", it.warning));
       rows.push(r);
     }
     for (const e of got.errors) rows.push(el("p", "hint warn", `${e.origin} (${e.id}): ${e.error}`));
-    const id = chosenId(), at = rows.findIndex((r) => r.dataset?.id === id), opts = at < 0 ? null : themeOptionsBlock(id);
-    if (opts) rows.splice(at + 1, 0, opts);
+    const id = chosenId(), opts = themeOptionsBlock(id, titles.get(id) || id);
     drawnSig = optionsSig(id);
     list.replaceChildren(...rows);
+    optsHost.replaceChildren(...(opts ? [opts] : []));
   };
   sec.sync = () => {
     if (optionsSig(chosenId()) !== drawnSig) draw();
-    else for (const l of list.querySelectorAll(".theme-opts label.opt")) l.sync?.();
+    else for (const l of optsHost.querySelectorAll("label.opt")) l.sync?.();
   };
   draw();
   window.addEventListener("hub-theme", () => draw());   // the theme was applied by a link — mark it in the list
@@ -382,6 +400,6 @@ export function themesSection() {
     reconcile(j);
     draw();
     showIntro(j.folder);
-  }).catch(() => showIntro());
+  }).catch(() => {});
   return sec;
 }

@@ -9,6 +9,7 @@ import { el, icon } from "./dom.js";
 import { S, render, BRIEF, setBrief, setShortPaths, setFeedAtEnd, foldOn } from "./state.js";
 for (const e of ["hub-modules", "hub-plugins", "hub-about", "hub-secrets"]) window.addEventListener(e, () => { if (S.selected === ":settings") render(); });
 import { settingRow, agentRow, tickRow } from "./settingrow.js";
+import { group as spGroup, foldRow } from "./setrows.js";
 import { browsersDown } from "./browsers.js";
 import { modulesSection } from "./modules.js";
 import { pluginsSection, pluginsWarn } from "./plugins.js";
@@ -17,7 +18,7 @@ import { secretsSection, refreshSecrets, secretsWarn } from "./secrets.js";
 import { appSetupSection, setupOn } from "./setup.js";
 import { codexSection } from "./codex.js";
 import { instancesSection, refreshInstances } from "./instances.js";
-import { themesSection } from "./themes.js";
+import { themesSection, groupHint } from "./themes.js";
 import { hubsSection, refreshHubs } from "./hubs.js";
 import { settingsTabs, hasSettingsTab, hasView, pluginOptions, optionValue, setOption } from "./ext.js";
 import { t } from "./i18n.js";
@@ -84,19 +85,27 @@ addEventListener("hub-open-settings", (e) => {
 // checkboxes of the core (what to show in "Brief") and of plugins (hub.addOptions, API 1.12) — plugins and modules can
 // add their own settings here; they live on the "Look" tab. The choice is per browser; sync() re-reads the values (a
 // checkbox that was never touched follows the "Reactions" module)
+// A group of switch rows (setrows.js): the group's short hint stands on the right of its heading, a longer one under it; the
+// secondary ticks (adv) are behind the "Advanced" line of the group, which stays open once opened
 function optionsGroup(id, title, hint, options, value, set) {
-  const sec = el("section", "settings-sec");
-  sec.append(el("h3", "day", title), ...(hint ? [el("p", "hint", hint)] : []));
-  const list = el("div", "feed-opts"), more = el("details", "set-more"), deep = el("div", "feed-opts");
-  keepOpen(more, "look:" + id);   // the group id, not its title: the title is translated
-  more.append(el("summary", null, t("web.settings.advanced")), deep);
+  const main = [], deepRows = [];
   const rows = options.map((o) => {
     const l = tickRow(o, value, set);
-    (o.adv ? deep : list).append(l);
+    (o.adv ? deepRows : main).push(l);
     return l;
   });
-  sec.append(list);
-  if (deep.children.length) sec.append(more);
+  const { action, line } = groupHint(hint);
+  const deep = el("div", "sp-rows");
+  deep.append(...deepRows);
+  const more = deepRows.length ? foldRow(t("web.settings.advanced"), deep, "look:" + id) : null;   // the group id, not its title: the title is translated
+  // a long list (a plugin with a dozen ticks): the first rows stay, the rest is one row away
+  let rest = null;
+  if (main.length > 8) {
+    const hidden = main.splice(5), box = el("div", "sp-rows");
+    box.append(...hidden);
+    rest = foldRow(t("web.settings.options_more", { n: hidden.length }), box, "look:" + id + ":rest");
+  }
+  const sec = spGroup(title, [line, ...main, rest, more], { action });
   sec.sync = () => { for (const l of rows) l.sync(); };
   return sec;
 }
@@ -119,9 +128,16 @@ let lookBox = null, lookSig = "";
 function buildLookRows() {
   lookSig = JSON.stringify(lookRows().map(({ value, ...row }) => row));
   lookFields.clear();
-  const list = el("div", "feed-opts");
-  for (const r of lookRows()) { const f = settingRow(r); lookFields.set(r.key, f); list.append(f.node); }
-  lookBox.replaceChildren(...(list.children.length ? [el("h3", "day", t("web.settings.card_links_title")), list] : []));
+  const nodes = [];
+  for (const r of lookRows()) {
+    // the card links' lifetime reads as a row of the group named after it: its own label, a short line, the unit after the field
+    const links = r.key === "question_links_days";
+    const f = settingRow(links ? { ...r, hint: t("web.settings.card_links_hint") } : r, links ? t("web.settings.card_links_label") : r.label);
+    lookFields.set(r.key, f);
+    if (links) f.node.querySelector("input")?.after(el("span", "sp-v", t("web.settings.card_links_unit")));
+    nodes.push(f.node);
+  }
+  lookBox.replaceChildren(...(nodes.length ? [spGroup(t("web.settings.card_links_title"), nodes)] : []));
 }
 const sigOf = () => JSON.stringify(generalRows().map(({ value, ...row }) => row));   // options, labels and limits change without a key change
 // a snapshot without place (core older than the page) — main fields by name, the rest under "Advanced"
@@ -131,9 +147,18 @@ function buildGeneral(wrap) {
   const rows = generalRows();
   rowsSig = sigOf();
   fields.clear();
-  const main = el("section", "settings-sec"), list = el("div", "feed-opts");
-  for (const r of rows.filter((r) => where(r) === "main")) { const f = settingRow(r); fields.set(r.key, f); list.append(f.node); }
-  main.append(list);
+  // the main rows in two groups, as in the design: the hub itself (its name, time zone, language) and the sessions (what they may
+  // do, how many run at once); a row of the server's own group stays with the hub's
+  const mainRows = rows.filter((r) => where(r) === "main");
+  const hubGroup = mainRows.find((r) => r.key === "title")?.group;
+  const parts = new Map([[hubGroup || t("web.settings.group_hub"), []], [t("web.settings.group_sessions"), []]]);
+  for (const r of mainRows) {
+    const f = settingRow(r);
+    fields.set(r.key, f);
+    parts.get(!hubGroup || r.group === hubGroup ? [...parts.keys()][0] : t("web.settings.group_sessions")).push(f.node);
+  }
+  const main = el("div", "settings-main");
+  main.append(...[...parts].filter(([, nodes]) => nodes.length).map(([title, nodes]) => spGroup(title, nodes)));
   // one "Advanced" per tab, with group subheadings inside
   const more = el("details", "set-more");
   keepOpen(more, "general:more");   // rebuilt when the rows change
@@ -183,18 +208,16 @@ function refreshGeneral(wrap) {
 function lookSection() {
   const wrap = el("div", "settings-groups");
   themesBox = themesSection();
-  wrap.append(themesBox, optionsGroup("brief", t("web.settings.brief_title"), t("web.settings.brief_hint"),
+  feedBox = optionsGroup("brief", t("web.settings.look_brief"), t("web.settings.look_brief_note"),
     [...BRIEF, { key: "shortPaths", adv: true, label: t("web.brief.short_paths"),
       hint: t("web.brief.short_paths_hint") }, { key: "atEnd", adv: true, label: t("web.brief.at_end"), hint: t("web.brief.at_end_hint") }],
     (k) => (k === "shortPaths" ? S.shortPaths : k === "atEnd" ? S.feedAtEnd : k === "resolved" ? foldOn() : S.brief[k]),
-    (k, on) => { if (k === "shortPaths") setShortPaths(on); else if (k === "atEnd") setFeedAtEnd(on); else setBrief(k, on); render(); }));
-  feedBox = wrap.lastChild;
-  lookBox = el("section", "settings-sec");
+    (k, on) => { if (k === "shortPaths") setShortPaths(on); else if (k === "atEnd") setFeedAtEnd(on); else setBrief(k, on); render(); });
+  lookBox = el("div", "look-rows");
   buildLookRows();
-  wrap.append(lookBox);
   pluginBox = el("div", "settings-groups");
   pluginSig = "";
-  wrap.append(pluginBox);
+  wrap.append(themesBox, feedBox, pluginBox, lookBox);
   return wrap;
 }
 
@@ -330,7 +353,7 @@ function words(tab) {
   const of = (r) => [r.label, r.hint, r.group].filter(Boolean);
   const extra = {
     general: () => generalRows().flatMap(of),
-    theme: () => [...lookRows().flatMap(of), t("web.settings.brief_title"), ...BRIEF.map((b) => b.label)],
+    theme: () => [...lookRows().flatMap(of), t("web.settings.look_brief"), ...BRIEF.map((b) => b.label)],
     modules: () => [...(snap.modules || []).flatMap((m) => [m.name, m.title]), ...rows.filter((r) => r.place?.startsWith("module:")).flatMap(of)],
     plugins: () => (snap.plugins || []).flatMap((p) => [p.name, p.description]),
     accounts: () => (snap.accounts?.list || []).flatMap((a) => [a.name, a.email]),

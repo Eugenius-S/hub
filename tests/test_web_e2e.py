@@ -27,6 +27,17 @@ CHROME = testchrome.find()   # HUB_TEST_CHROME, else headless-shell / Chrome for
 # own profile; never on macOS); none: tests skipped
 CDP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "e2e", "cdp.mjs")
 READY = bool(CHROME) and shutil.which("node")
+# the Plugins page keeps its long lists (the catalog, the Claude and Codex plugins, the marketplaces, the rest of the installed)
+# behind rows that open in place: a page step that reads the text opens them first
+OPEN_JS = "document.querySelectorAll('main details.plugin-fold').forEach((d) => { d.open = true; })"
+OPEN_FOLDS = {"eval": f"({OPEN_JS}, 1)"}
+
+
+def open_until(cond, ms=8000):
+    """A page step that waits for cond and opens the rows on the way (rows built later are opened by the next poll)."""
+    return {"until": f"({OPEN_JS}, !!({cond}))", "ms": ms}
+
+
 # how long to wait for Chrome to open the CDP port; if it does not, the test is skipped, not failed: under load
 # (load 40–65) it did not come up within 15 s, 7 tests failed with ECONNREFUSED, and the auto-update rolled back
 # because of the machine, not because of the code
@@ -4481,12 +4492,12 @@ class PageInChrome(test_web.WebTest):
         self.ev("session.said", "a", text=said)
         self.ev("turn.result", "a", text=said)
         links = "[...document.querySelectorAll('.md a')].map((a) => [a.textContent, a.title])"
-        pick = ("[...document.querySelectorAll('.feed-opts label')].find(l => /^Short file name/.test(l.textContent))"
+        pick = ("[...document.querySelectorAll('.sp-tick')].find(l => /^Short file name/.test(l.textContent))"
                 ".querySelector('input').click(); 1")
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "Result"},
                         {"until": "!document.querySelector('.path-wait')"}, {"eval": links},
                         {"eval": "localStorage.setItem('hub.settingsTab', 'theme'); location.hash = '#/settings'; 1"},
-                        {"until": "document.querySelectorAll('.feed-opts input').length > 5"}, {"eval": pick},
+                        {"until": "document.querySelectorAll('.sp-tick input').length > 5"}, {"eval": pick},
                         {"eval": "location.hash = '#/s/a'; 1"}, {"wait": "Result"},
                         {"until": "!document.querySelector('.path-wait')"}, {"eval": links},
                         {"eval": "localStorage.getItem('hub.short_paths')"})
@@ -4525,12 +4536,12 @@ class PageInChrome(test_web.WebTest):
         self.ev("session.said", "a", text=said)
         self.ev("turn.result", "a", text=said)
         links = "[...document.querySelectorAll('.md a')].map((a) => [a.textContent, a.href])"
-        pick = ("[...document.querySelectorAll('.feed-opts label')].find(l => /^Short file name/.test(l.textContent))"
+        pick = ("[...document.querySelectorAll('.sp-tick')].find(l => /^Short file name/.test(l.textContent))"
                 ".querySelector('input').click(); 1")
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "Look at"},
                         {"until": "!document.querySelector('.path-wait')"},   # first pass: address resolution (ask()); without it the cache is not warm
                         {"eval": "localStorage.setItem('hub.settingsTab', 'theme'); location.hash = '#/settings'; 1"},
-                        {"until": "document.querySelectorAll('.feed-opts input').length > 5"}, {"eval": pick},
+                        {"until": "document.querySelectorAll('.sp-tick input').length > 5"}, {"eval": pick},
                         {"eval": "location.hash = '#/s/a'; 1"}, {"wait": "Look at"},
                         {"until": "!document.querySelector('.path-wait')"}, {"eval": links})
         self.assertEqual(got[-1]["eval"], [["github.com/anthropics/claude-code", "https://github.com/anthropics/claude-code"]])
@@ -4967,8 +4978,8 @@ class PageInChrome(test_web.WebTest):
             p.start()
             self.addCleanup(p.stop)
         shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the three states as pictures (the spec's check)
-        seen = {"eval": "(() => { const c = document.querySelector('.voice-local'); c && c.closest('.module-card')"
-                        ".scrollIntoView({block: 'center'}); return 1; })()"}
+        seen = {"eval": "(() => { const c = document.querySelector('.voice-local')?.closest('.module-card'); "   # a module is a row: open it
+                        "if (c) { c.open = true; c.scrollIntoView({block: 'center'}); } return 1; })()"}
         sec = "((document.querySelector('.voice-local') || {}).innerText || '')"
         press = ("(() => { const b = [...document.querySelectorAll('.voice-local button')].find((x) => "
                  "x.textContent.startsWith(%s)); if (!b) return 0; b.click(); return 1; })()")
@@ -5032,7 +5043,7 @@ class PageInChrome(test_web.WebTest):
                  "x.textContent.startsWith(%s)); if (!b) return 0; b.click(); return 1; })()")
         got = self.page({"local": {"hub.settingsTab": "modules"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
                         {"until": "!!document.querySelector('.voice-local')", "ms": 8000},
-                        {"eval": "document.querySelector('.voice-local').closest('details').open = true, 1"},   # voice on: folded
+                        {"eval": "(() => { for (let d = document.querySelector('.voice-local')?.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true; return 1; })()"},   # voice on: its setup and its row are folded
                         {"until": f"{sec}.includes('in use')", "ms": 8000}, {"eval": row},
                         {"until": f"{sec}.includes('Downloading the model: 112 of 270 MB')", "ms": 8000}, {"eval": sec},
                         *([{"shot": os.path.join(shots, "voice-switch.png")}] if shots else []),
@@ -6983,12 +6994,13 @@ class PageInChrome(test_web.WebTest):
         with mock.patch.object(market.Market, "search", return_value=found), \
                 mock.patch.object(market.Market, "stage", return_value=staged):
             got = self.page({"local": {"hub.settingsTab": "plugins"}},
-                            {"go": f"http://127.0.0.1:{self.port}/#/settings"}, {"wait": "owl-board"},
+                            {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                            {"until": "!!document.querySelector('details.plugin-avail')", "ms": 8000}, OPEN_FOLDS, {"wait": "owl-board"},
                             {"wait": "The author did not provide: an icon, what it does, why"}, {"count": "[object"},
                             {"eval": "document.querySelectorAll('.plugin-entry .plugin-icon img').length"},
                             {"eval": "document.querySelectorAll('.plugin-entry .plugin-icon.letter').length"},
                             {"click": "Check and install"}, {"wait": "with hub-dev for review"})
-        self.assertEqual([x.get("n", x.get("eval")) for x in got[4:7]], [0, 1, 1])
+        self.assertEqual([x.get("n", x.get("eval")) for x in got[6:9]], [0, 1, 1])
 
     def test_a_catalog_row_by_link_shows_its_icon(self):
         # a plugin sent by link carries the manifest's own "icon" (a path in the author's repo) next to its address
@@ -7025,14 +7037,15 @@ class PageInChrome(test_web.WebTest):
         names = "[...document.querySelectorAll('.plugin-entry h4')].map((x) => x.textContent).join()"
         with mock.patch.object(market.Market, "search", return_value=found):
             got = self.page({"local": {"hub.settingsTab": "plugins"}},
-                            {"go": f"http://127.0.0.1:{self.port}/#/settings"}, {"wait": "owl"},
+                            {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                            {"until": "!!document.querySelector('details.plugin-avail')", "ms": 8000}, OPEN_FOLDS, {"wait": "owl"},
                             {"eval": names}, {"count": "Installed on 4 hubs"},
                             {"eval": "(() => { const s = document.querySelector('.plugin-order'); s.value = 'name';"
                                      " s.dispatchEvent(new Event('change')); return 1; })()"}, {"sleep": 300},
                             {"eval": names}, {"eval": "localStorage.getItem('hub.pluginSort')"})
-        self.assertEqual(got[3]["eval"], "owl,fox,alpha")
-        self.assertEqual(got[4]["n"], 1)
-        self.assertEqual((got[7]["eval"], got[8]["eval"]), ("alpha,fox,owl", "name"))
+        self.assertEqual(got[5]["eval"], "owl,fox,alpha")
+        self.assertEqual(got[6]["n"], 1)
+        self.assertEqual((got[9]["eval"], got[10]["eval"]), ("alpha,fox,owl", "name"))
 
     def test_catalog_newest_first_is_one_list_across_categories_by_the_day_added(self):
         # the day comes only from a catalog entry: a row under review by link carries the author's raw manifest
@@ -7151,7 +7164,8 @@ class PageInChrome(test_web.WebTest):
         } catch (e) { return e.stack; } })()"""
         with mock.patch.object(market.Market, "search", return_value=found):
             got = self.page({"local": {"hub.settingsTab": "plugins"}},
-                            {"go": f"http://127.0.0.1:{self.port}/#/settings"}, {"wait": "owl"}, {"eval": probe})
+                            {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                            open_until("document.querySelector('main').innerText.includes('owl')"), {"eval": probe})
         for name, (appearance, pad, gradient, y, x_calc) in json.loads(got[3]["eval"]).items():
             with self.subTest(name):
                 self.assertEqual((appearance, gradient, y, x_calc), ("none", True, "50%, 50%", True))   # two layers: two halves of the checkmark
@@ -7307,10 +7321,10 @@ class PageInChrome(test_web.WebTest):
         slow = ("window.__seen = []; const of = window.fetch; window.fetch = (u, o) => { const p = String(u); "
                 "if (p.startsWith('/api/seen')) window.__seen.push(!!document.querySelector('.feed .row.newdiv')); "
                 "return p.startsWith('/api/timeline') ? new Promise((r) => setTimeout(r, 1500)).then(() => of(u, o)) : of(u, o); }")
-        pick = ("[...document.querySelectorAll('.feed-opts label')].find(l => l.textContent.startsWith(%s))"
+        pick = ("[...document.querySelectorAll('.sp-tick')].find(l => l.textContent.startsWith(%s))"
                 ".querySelector('input').click(); 1") % json.dumps(i18n.t("web.brief.at_end"))
         got = self.page({"eval": "localStorage.setItem('hub.settingsTab', 'theme'); location.hash = '#/settings'; 1"},
-                        {"until": "document.querySelectorAll('.feed-opts input').length > 5"}, {"eval": pick},
+                        {"until": "document.querySelectorAll('.sp-tick input').length > 5"}, {"eval": pick},
                         {"eval": "localStorage.getItem('hub.feed_at_end')"}, {"eval": "sessionStorage.clear(), 1"},
                         {"go": "about:blank"}, {"go": url, "init": slow}, {"wait": self.AT_END_SAID, "ms": 15000},
                         {"until": "!!document.querySelector('.feed .row.newdiv')", "ms": 8000},
@@ -8307,9 +8321,9 @@ class PageInChrome(test_web.WebTest):
         self.addCleanup(env.stop)
         self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
         look = ("(() => { const f = document.querySelector('main .settings-groups'); return [[...f.querySelectorAll("
-                "':scope > .settings-sec [aria-label]:not(.dictate), :scope > .settings-sec input')].length, "
+                "':scope > .settings-main [aria-label]:not(.dictate), :scope > .settings-main input')].length, "
                 "f.querySelectorAll('details.set-more:not(.inst-more)').length, f.innerText.includes('Codex model')]; })()")
-        card = ("(() => { const c = [...document.querySelectorAll('.module-card')].find((x) => x.querySelector('h3')"
+        card = ("(() => { const c = [...document.querySelectorAll('.module-card')].find((x) => x.querySelector('.sp-lb')"
                 ".textContent.startsWith('Critic')); const d = [...c.querySelectorAll('details')].find((x) => "
                 "x.querySelector('summary').textContent === 'Settings'); d.open = true; const s = d.querySelector("
                 "'select[aria-label=\"Effort\"]'); s.value = 'low'; s.dispatchEvent(new Event('change')); return 1; })()")
@@ -10387,7 +10401,7 @@ class PageInChrome(test_web.WebTest):
         from modules.gateway import gateway as gw
         open_tab = ({"local": {"hub.settingsTab": "accounts"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
                     {"wait": "Account gateway"})
-        box = ("(() => { const g = document.querySelector('.ac-gw'); const i = g && g.querySelector('input'); "
+        box = ("(() => { const g = document.querySelector('.acr-gw'); const i = g && g.querySelector('input'); "
                "const st = g && g.querySelector('.ac-gw-state'); return g && [i.checked, st.dataset.level, st.textContent]; })()")
         kind = "((document.querySelector('.ac-gw-note') || {dataset: {}}).dataset.kind || '')"
         note = "((document.querySelector('.ac-gw-note') || {}).textContent || '')"
@@ -10406,10 +10420,10 @@ class PageInChrome(test_web.WebTest):
         with mock.patch.object(web_server.Web, "settings_set", held):
             got = self.page(*open_tab, {"eval": box},
                             {"eval": "import('/static/js/state.js').then((m) => { window.__m = m; }), 1"}, {"until": "!!window.__m"},
-                            {"eval": "document.querySelector('.ac-gw input').click(); 1"},
-                            {"until": f"window.__m.S.snap.sessions.some((s) => s.name === 'maps') && !!document.querySelector('.ac-gw') && {note} === '…'",
+                            {"eval": "document.querySelector('.acr-gw input').click(); 1"},
+                            {"until": f"window.__m.S.snap.sessions.some((s) => s.name === 'maps') && !!document.querySelector('.acr-gw') && {note} === '…'",
                              "ms": 10000},
-                            {"eval": "[document.querySelector('.ac-gw input').checked, document.querySelector('.ac-gw input').disabled]"})
+                            {"eval": "[document.querySelector('.acr-gw input').checked, document.querySelector('.acr-gw input').disabled]"})
             release.set()
             done = self.page({"until": f"{kind} === 'starting'", "ms": 10000}, {"eval": redrawn}, {"until": "!!window.__drawn"},
                              {"eval": kind})
@@ -10431,11 +10445,11 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[5]["eval"][:2], [True, "bad"], got)
         self.assertIn("no search", got[5]["eval"][2])   # the probe's reason, in the module's words
         # turning it off asks for a second click, and a snapshot in between keeps the question (it used to forget it)
-        got = self.page({"eval": "document.querySelector('.ac-gw input').click(); 1"}, {"until": f"{kind} === 'sure'", "ms": 5000},
+        got = self.page({"eval": "document.querySelector('.acr-gw input').click(); 1"}, {"until": f"{kind} === 'sure'", "ms": 5000},
                         {"eval": "window.__drawn = 0; " + redrawn}, {"until": "!!window.__drawn"},
-                        {"eval": f"[{kind}, document.querySelector('.ac-gw input').checked]"},
-                        {"eval": "document.querySelector('.ac-gw input').click(); 1"},
-                        {"until": f"{kind} !== 'sure' && !document.querySelector('.ac-gw input').disabled", "ms": 10000})
+                        {"eval": f"[{kind}, document.querySelector('.acr-gw input').checked]"},
+                        {"eval": "document.querySelector('.acr-gw input').click(); 1"},
+                        {"until": f"{kind} !== 'sure' && !document.querySelector('.acr-gw input').disabled", "ms": 10000})
         self.assertTrue(got[1]["until"], got)
         self.assertEqual(got[4]["eval"], ["sure", True], got)
         self.assertTrue(got[-1]["until"], got)
@@ -13066,7 +13080,7 @@ class PageInChrome(test_web.WebTest):
             got = self.page({"local": {"hub.settingsTab": "about"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
                             {"wait": "version v1.5.0 is available (2 changes)"}, {"eval": facts})
         text = got[-1]["eval"]
-        self.assertIn("v1.4.0 · ", text)                     # release and commit
+        self.assertIn("v1.4.0, ", text)                      # release and commit
         self.assertIn("last release v1.3.0", text)       # shared hub (no origin) — what has been released
 
     def test_about_counts_all_unpublished_changes_not_the_cut_list(self):
@@ -13442,10 +13456,10 @@ class PageInChrome(test_web.WebTest):
         self.assertIn("Hub", run["names"])
         self.assertNotIn("hub-core", run["names"])
         self.assertEqual(buttons, 2)                                 # "Brief" and "Detailed"
-        pick = ("[...document.querySelectorAll('.feed-opts label')].filter(l => /^(Steps of a finished turn|Count of collapsed)/.test(l.textContent))"
+        pick = ("[...document.querySelectorAll('.sp-tick')].filter(l => /^(Steps of a finished turn|Count of collapsed)/.test(l.textContent))"
                 ".forEach(l => l.querySelector('input').click()); 1")
         got = self.page({"eval": "localStorage.setItem('hub.settingsTab', 'theme'); location.hash = '#/settings'; 1"},
-                        {"until": "document.querySelectorAll('.feed-opts input').length > 5"}, {"eval": pick},
+                        {"until": "document.querySelectorAll('.sp-tick input').length > 5"}, {"eval": pick},
                         {"eval": "location.hash = '#/s/a'; 1"}, {"wait": "go ahead"}, {"wait": "waiting for a reply"}, {"eval": self.LOOK},
                         {"eval": "JSON.parse(localStorage.getItem('hub.brief'))"})
         run, saved = got[-2]["eval"], got[-1]["eval"]
@@ -13474,7 +13488,7 @@ class PageInChrome(test_web.WebTest):
                     " { key: 'quiet', label: 'Quiet' }] });\n"
                     "  hub.addSlot('sidebar.footer', { id: 'probe', render(root) { root.textContent = "
                     "'opt:' + hub.option('loud') + ',' + hub.option('quiet'); } });\n}\n")
-        flip = ("[...document.querySelectorAll('.feed-opts label')].filter(l => /^(Loud|Quiet)/.test(l.textContent))"
+        flip = ("[...document.querySelectorAll('.sp-tick')].filter(l => /^(Loud|Quiet)/.test(l.textContent))"
                 ".forEach(l => l.querySelector('input').click()); 1")
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/settings"},
                         {"eval": "localStorage.removeItem('hub.opt.opts'); localStorage.setItem('hub.settingsTab', 'theme'); 1"},
@@ -13520,18 +13534,20 @@ class PageInChrome(test_web.WebTest):
                     "  setTimeout(() => hub.addOptions({ themes: ['b.json'], options: [{ key: 'late', label: 'Late of B' }] }), 1500);\n"
                     "  hub.addSlot('sidebar.footer', { id: 'probe', render(root) { a(); root.textContent = 'glow:' + hub.option('glow'); } });\n}\n")
         row = "[...document.querySelectorAll('.theme-row')].find((r) => r.textContent.includes('Dusk %s'))"
-        under = f"({row})?.nextElementSibling?.matches('.theme-opts') && ({row}).nextElementSibling.innerText"
+        # the theme's own group follows the list of themes (its own group of the page, not the row's neighbour)
+        under = (f"((r, o) => r && o && !!(r.compareDocumentPosition(o) & Node.DOCUMENT_POSITION_FOLLOWING) && o.innerText)"
+                 f"({row}, document.querySelector('.theme-opts'))")
         text = "document.querySelector('main .settings-groups').innerText"
         got = self.page({"local": {"hub.theme": '{"id":"core:classic"}', "hub.settingsTab": "theme"}},
                         {"go": f"http://127.0.0.1:{self.port}/#/settings"}, {"wait": "Dusk B"}, {"sleep": 2000},
                         {"eval": f"[{text}.includes('Glow of A'), {text}.includes('Late of B'), {text}.includes('Foreign tick'),"
                                  f" {text}.includes('Empty tick'), window.__caps]"},
-                        {"click": "Dusk A"}, {"until": f"String({under % ('A', 'A')}).includes('Glow of A')"},
-                        {"eval": f"[({row % 'A'}).nextElementSibling.querySelector('input').checked, {text}.includes('Foreign tick'),"
+                        {"click": "Dusk A"}, {"until": f"String({under % 'A'}).includes('Glow of A')"},
+                        {"eval": f"[document.querySelector('.theme-opts input').checked, {text}.includes('Foreign tick'),"
                                  " document.querySelectorAll('.theme-opts').length]"},
-                        {"eval": f"(({row % 'A'}).nextElementSibling.querySelector('input').click(), 1)"},
+                        {"eval": "(document.querySelector('.theme-opts input').click(), 1)"},
                         {"until": "document.body.innerText.includes('glow:false')", "ms": 5000},
-                        {"click": "Dusk B"}, {"until": f"String({under % ('B', 'B')}).includes('Late of B')"},
+                        {"click": "Dusk B"}, {"until": f"String({under % 'B'}).includes('Late of B')"},
                         {"eval": f"[{text}.includes('Glow of A'), document.querySelectorAll('.theme-opts').length]"},
                         {"click": "Plugins"}, {"wait": "dusk"}, {"eval": "document.body.innerText.includes('addOptions')"})
         self.assertEqual(got[4]["eval"], [False, False, False, False, 1], got[4])   # Classic: none of them anywhere
@@ -16185,14 +16201,14 @@ class PageInChrome(test_web.WebTest):
                                 {"go": f"http://127.0.0.1:{self.port}/#/settings", "init": vault},
                                 {"until": "!!document.querySelector('.sec-card') && document.documentElement.classList.contains('th-clean') == "
                                           + ("true" if clean else "false"), "ms": 8000},
-                                # "Change" and "Remove" are behind the secret's "…" (Settings redesign 20A)
+                                # "Copy login", "Change" and "Remove" are behind the secret's "…" (Settings redesign 20A)
                                 {"eval": "(document.querySelector('.sec-more-btn').click(), 1)"},
                                 {"eval": gaps % "'.sec-card .btn'"},
-                                {"eval": "(window.__edit = document.querySelector('.sec-more-body .btn').textContent, 1)"},
+                                {"eval": "(window.__edit = document.querySelector('.sec-acts .btn:nth-child(2)').textContent, 1)"},
                                 {"eval": edit}, {"until": "!!document.querySelector('.sec-form button[type=submit]')", "ms": 8000},
                                 {"eval": gaps % "'.sec-form button[type=submit]'"})
                 card, form = got[-5]["eval"], got[-1]["eval"]
-                self.assertEqual([r[-1] for r in card], [3, 2])   # copy password, copy login, "…"; change, remove
+                self.assertEqual([r[-1] for r in card], [2, 3])   # copy, "…"; copy login, change, remove
                 for row in (*card, *form):
                     self.assertGreater(len(row), 1, row)
                     self.assertTrue(all(g >= 4 for g in row[:-1]), (theme, row))
@@ -16204,7 +16220,7 @@ class PageInChrome(test_web.WebTest):
         got = self.page({"eval": "[location.hash, document.querySelector('[data-settings-tab][aria-selected=true]').textContent]"})[-1]["eval"]
         self.assertEqual(got, ["#/settings/x%3Asidebar", "Sidebar"])
         got = self.page({"eval": "(() => {const i = document.createElement('input');"
-                                 "document.querySelector('main .feed .settings-sec').append(i); i.focus();"
+                                 "document.querySelector('main .feed .set-page').append(i); i.focus();"
                                  "return window.__viewsHub.openSettings('about');})()"},
                         {"eval": "document.querySelector('[data-settings-tab][aria-selected=true]').textContent"})
         self.assertTrue(got[0]["eval"])
@@ -17095,12 +17111,13 @@ class PageInChrome(test_web.WebTest):
         with mock.patch.object(market.Market, "search", return_value=found), \
                 mock.patch.object(market.Market, "install", return_value="bob:owl installed from bob/hub-plugin-owl (abc1234)"):
             got = self.page({"local": {"hub.settingsTab": "plugins"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                            {"until": "!!document.querySelector('details.plugin-avail')", "ms": 8000}, OPEN_FOLDS,
                             {"wait": "owl"}, {"click": "Install the checked version"}, {"wait": "bob:owl installed"},
                             {"eval": "!!document.querySelector('.plugin-notice') && "
                                      "document.querySelector('.plugin-notice').getBoundingClientRect().top < 300"},
                             {"errors": 2500}, {"wait": "bob:owl installed"})
-        self.assertTrue(got[5]["eval"])                     # at the top of the tab, not under the card at the bottom
-        self.assertEqual(got[6]["errors"], [])
+        self.assertTrue(got[7]["eval"])                     # at the top of the tab, not under the card at the bottom
+        self.assertEqual(got[8]["errors"], [])
         facts = [e["type"] for e in self.spooled() if e["type"] == "plugins.changed"]
         self.assertEqual(facts, ["plugins.changed"])        # the page gets the snapshot immediately (and reloads)
 
@@ -17162,9 +17179,11 @@ class PageInChrome(test_web.WebTest):
         with mock.patch.object(market.Market, "updates", return_value={}), \
                 mock.patch.object(market.Market, "search", return_value=found):
             got = self.page({"local": {"hub.settingsTab": "plugins"}},
-                            {"go": f"http://127.0.0.1:{self.port}/#/settings"}, {"wait": "Fox"},
+                            {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                            {"until": "!!document.querySelector('details.plugin-avail')", "ms": 8000}, OPEN_FOLDS, {"wait": "Fox"},
+                            # an installed row has the link in its "…" menu (an item of the menu), a catalog row in its text
                             {"eval": "[...document.querySelectorAll('.plugin-row')].map(r => "
-                                     "[r.querySelector('h4').textContent, [...r.querySelectorAll('a.plugin-repo')]"
+                                     "[r.querySelector('h4').textContent, [...r.querySelectorAll('a.plugin-repo, .sp-menu-list a')]"
                                      ".map(a => [a.href, a.target])])"})
         links = dict(got[-1]["eval"])
         self.assertEqual(links["owl"], [["https://github.com/bob/hub-plugin-owl", "_blank"]])   # installed
@@ -17218,8 +17237,9 @@ class PageInChrome(test_web.WebTest):
         with mock.patch.object(market.Market, "search", return_value=[]), \
                 mock.patch.object(market.Market, "updates", return_value={}):
             got = self.page({"local": {"hub.settingsTab": "plugins"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
-                            {"until": "!!document.querySelector('.plugin-mp')", "ms": 8000},
-                            {"eval": "[...document.querySelectorAll('.plugin-group-head')].map((h) => h.textContent)"},
+                            open_until("document.querySelector('.plugin-mp')"),
+                            # a heading is the name and its count in a span
+                            {"eval": "[...document.querySelectorAll('.plugin-group-head')].map((h) => h.firstChild.textContent + ' ' + h.querySelector('.sp-cnt').textContent)"},
                             {"until": f"{row.format('owl')}.querySelector('.plugin-icon img')?.naturalWidth > 0", "ms": 5000},
                             {"eval": f"{row.format('owl')}.textContent.includes('Full access to the hub page')"},
                             {"eval": f"{row.format('fox')}.textContent.includes('Full access to the hub page')"},
@@ -17229,13 +17249,13 @@ class PageInChrome(test_web.WebTest):
                             {"eval": f"{pick}('plugin-kind', 'all')"}, {"eval": f"{pick}('plugin-cat', 'shop')"},
                             {"eval": visible}, {"eval": f"{pick}('plugin-cat', 'all')"},
                             {"eval": f"{pick}('plugin-category', 'sessions')"}, {"eval": visible},
-                            {"eval": "[...document.querySelectorAll('.plugin-group:not([hidden]) .plugin-group-head')].map((h) => h.textContent)"},
+                            {"eval": "[...document.querySelectorAll('.plugin-group:not([hidden]) .plugin-group-head')].map((h) => h.firstChild.textContent + ' ' + h.querySelector('.sp-cnt').textContent)"},
                             {"eval": f"{pick}('plugin-category', 'all')"},
                             {"eval": f"{row.format('owl')}.querySelector('.plugin-actions button').click() || 1"},
                             {"wait": "Install with these rights"},   # even when the catalog names the rights — everything is shown first
                             {"click": "Install with these rights"}, {"wait": "shop:owl installed from"}, {"errors": 1500})
         self.assertTrue(got[2]["until"], got[2])
-        self.assertEqual(got[3]["eval"], ["Look and themes · 1", "Session list and fleet · 1", "Agent tools · 1", "Other · 1"])
+        self.assertEqual(got[3]["eval"], ["Look and themes 1", "Session list and fleet 1", "Agent tools 1", "Other 1"])
         self.assertTrue(got[4]["until"], got[4])                      # the entry's icon is /api/marketplaces/icon
         self.assertEqual([got[5]["eval"], got[6]["eval"], got[7]["eval"]], [True, True, True])
         self.assertEqual(got[8]["eval"], "shop,zeta")                  # no row for a list of the hub's own
@@ -17243,7 +17263,7 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[12]["eval"], "all,shop,zeta")
         self.assertEqual(got[13]["eval"], "dusk,notes,owl")
         self.assertEqual(got[16]["eval"], "owl")                         # category — from the catalog entry
-        self.assertEqual(got[17]["eval"], ["Session list and fleet · 1"])   # empty groups have no heading
+        self.assertEqual(got[17]["eval"], ["Session list and fleet 1"])   # empty groups have no heading
         self.assertEqual(got[-1]["errors"], [])
         ext = json.load(open(cfg))["extensions"]["shop:owl"]
         self.assertEqual((ext["market"], ext["entry"]), ("shop", "owl"))
@@ -17278,7 +17298,7 @@ class PageInChrome(test_web.WebTest):
         with mock.patch.object(market.Market, "search", return_value=[]), \
                 mock.patch.object(market.Market, "updates", return_value={}):
             got = self.page({"local": {"hub.settingsTab": "plugins"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
-                            {"until": f"{row}?.querySelector('.plugin-icon img')?.naturalWidth > 0", "ms": 8000},
+                            open_until(f"{row}?.querySelector('.plugin-icon img')?.naturalWidth > 0"),   # an icon loads in an open row
                             {"eval": f"window.__row = {row}; window.__img = {row}.querySelector('.plugin-icon img'); "
                                      "document.querySelectorAll('.plugin-icon img').length"})
             self.assertTrue(got[2]["until"], got[2])
@@ -17387,9 +17407,11 @@ class PageInChrome(test_web.WebTest):
         with mock.patch.object(market.Market, "search", return_value=[]), \
                 mock.patch.object(market.Market, "updates", return_value={}):
             got = self.page({"local": {"hub.settingsTab": "plugins"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
-                            {"until": f"!!{row} && !!document.querySelector('.plugin-mp')", "ms": 8000},
-                            # the count stands beside a heading, not after a dot (Settings redesign 20A)
-                            {"eval": "[...document.querySelectorAll('.plugin-section')].map((h) => [h.firstChild.textContent, h.querySelector('.sp-cnt')?.textContent].filter(Boolean).join(' '))"},
+                            open_until(f"{row} && document.querySelector('.plugin-mp')"),
+                            # the headings of the page and the rows of the catalog that open in place, each with its count
+                            {"eval": "[...document.querySelectorAll('.plugin-section, details.plugin-avail, details.plugin-engines, details.plugin-markets')]"
+                                     ".map((h) => h.matches('details') ? [h.querySelector('summary .sp-lb').textContent, h.querySelector('summary .sp-v')?.textContent]"
+                                     ".filter(Boolean).join(' ') : [h.firstChild.textContent, h.querySelector('.sp-cnt')?.textContent].filter(Boolean).join(' '))"},
                             {"eval": "[...document.querySelectorAll('.plugin-entry h4')].map((h) => h.textContent).sort().join()"},
                             {"eval": "!!document.querySelector('.plugin-cat')"},
                             {"eval": "[...document.querySelectorAll('.plugin-mp h4')].map((h) => h.textContent).join()"},
@@ -17419,12 +17441,12 @@ class PageInChrome(test_web.WebTest):
                                      f"const l = {row}.querySelector('.plugin-part'); [l.getAttribute('aria-expanded'), l.classList.contains('clamp-1')]"},
                             {"errors": 1500})
         self.assertTrue(got[2]["until"], got[2])
-        self.assertEqual(got[3]["eval"], ["Installed 2", "Claude and Codex plugins 1", "Available to install 3", "Marketplaces"])
+        self.assertEqual(got[3]["eval"], ["Installed 2", "Catalog", "Available to install 3", "Claude and Codex plugins 1", "Marketplaces 2"])
         self.assertEqual(got[4]["eval"], "dusk,notes,owl")       # fox of zeta is not in the shared list
         self.assertFalse(got[5]["eval"])                          # one catalog left there: no catalog filter
         self.assertEqual(got[6]["eval"], "shop,zeta")             # the catalogs themselves stay at the bottom
-        for line in ("from catalog zeta", "Tiles and routes", "Skills · 2: routes, tiles", "Commands · 1: plan",
-                     "MCP servers · 1: tiles", "Not given to any session yet",
+        for line in ("from catalog zeta", "Tiles and routes", "Skills 2: routes, tiles", "Commands 1: plan",
+                     "MCP servers 1: tiles", "Not given to any session yet",
                      "MCP server tiles: its settings carry the placeholder <MAPS_CLIENT_ID> instead of sign-in data"):
             self.assertIn(line, got[7]["eval"])
         self.assertEqual(got[8]["eval"], ["Give to a session…", "Remove"])
@@ -17459,7 +17481,7 @@ class PageInChrome(test_web.WebTest):
                 mock.patch.object(market.Market, "updates", return_value={}):
             got = self.page({"local": {"hub.settingsTab": "plugins"}},
                             {"go": f"http://127.0.0.1:{self.port}/#/settings", "init": old},
-                            {"until": f"!!{row} && !!document.querySelector('.plugin-mp')", "ms": 8000},
+                            open_until(f"{row} && document.querySelector('.plugin-mp')"),
                             {"eval": f"{row}.innerText"},
                             {"eval": "[...document.querySelectorAll('.plugin-entry h4')].map((h) => h.textContent).sort().join()"},
                             {"eval": f"[...{row}.querySelectorAll('.plugin-actions button')].map((b) => b.textContent)"},
@@ -17482,7 +17504,8 @@ class PageInChrome(test_web.WebTest):
                "Promise.resolve(new Response('{}', {status: 404})) : f(u, o);")
         with mock.patch.object(market.Market, "search", return_value=found):
             got = self.page({"local": {"hub.settingsTab": "plugins"}},
-                            {"go": f"http://127.0.0.1:{self.port}/#/settings", "init": old}, {"wait": "Owl"},
+                            {"go": f"http://127.0.0.1:{self.port}/#/settings", "init": old},
+                            open_until("document.querySelector('main').innerText.includes('Owl')"),
                             {"eval": "[document.querySelectorAll('.plugin-entry').length, !!document.querySelector('.plugin-mp'), "
                                      "!!document.querySelector('.plugin-cat')]"},
                             {"eval": "[...document.querySelectorAll('.plugin-entry button')].map((b) => b.textContent)"},
@@ -17507,7 +17530,8 @@ class PageInChrome(test_web.WebTest):
         with mock.patch.object(market.Market, "search", return_value=found):
             got = self.page({"local": {"hub.settingsTab": "plugins"}}, {"go": f"http://127.0.0.1:{self.port}/#/", "init": init},
                             {"until": "window.__s.n >= 1", "ms": 8000},      # fetched before the tab was ever opened
-                            {"go": f"http://127.0.0.1:{self.port}/#/settings"}, {"wait": "Owl"}, {"eval": shown},
+                            {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                            open_until("document.querySelector('main').innerText.includes('Owl')"), {"eval": shown},
                             {"eval": f"(__s.mode = '{mode}', __s.off = 45 * 60 * 1000, window.dispatchEvent(new Event('hub-plugins')), 1)"},
                             {"until": "window.__s.n >= 2", "ms": 5000}, {"sleep": 800}, {"eval": shown}, {"errors": 1500})
         self.assertEqual(got[2]["until"], True, got[2])
@@ -17601,8 +17625,9 @@ class PageInChrome(test_web.WebTest):
         with mock.patch.object(market.Market, "search", return_value=link), \
                 mock.patch.object(market.Market, "updates", side_effect=AssertionError("the author head is not needed")):
             got = self.page({"local": {"hub.settingsTab": "plugins"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
-                            {"until": f"!!{mine} && !!{entry} && !!document.querySelector('.plugin-mp')", "ms": 8000},
-                            {"eval": f"{mine}.textContent"},
+                            open_until(f"{mine} && {entry} && document.querySelector('.plugin-mp')"),
+                            # where it came from is the tooltip of its version (Settings redesign 20A)
+                            {"eval": f"{mine}.textContent + ' ' + {mine}.querySelector('.plugin-ver')?.title"},
                             {"eval": f"[...{entry}.querySelectorAll('button')].map((b) => b.textContent)"},
                             {"eval": f"{entry}.textContent.includes('by link')"},
                             {"click": "Update"}, {"wait": "someone:owl updated from owl@shop"}, {"errors": 1500})
@@ -17640,7 +17665,7 @@ class PageInChrome(test_web.WebTest):
         with mock.patch.object(market.Market, "search", return_value=[]), \
                 mock.patch.object(market.Market, "updates", return_value={}):
             got = self.page({"local": {"hub.settingsTab": "plugins"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
-                            {"until": "!!document.querySelector('.plugin-mp')", "ms": 8000},
+                            open_until("document.querySelector('.plugin-mp')"),
                             {"eval": f"[{row.format('notes')}.textContent.includes('Not pinned'), "
                                      f"{row.format('notes')}.textContent.includes('hub marketplace install')]"},
                             {"eval": f"{row.format('owl')}.querySelector('.plugin-actions button').click() || 1"},
@@ -17676,7 +17701,7 @@ class PageInChrome(test_web.WebTest):
         with mock.patch.object(market.Market, "search", return_value=[]), \
                 mock.patch.object(market.Market, "updates", return_value={}):
             got = self.page({"local": {"hub.settingsTab": "plugins"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
-                            {"until": "!!document.querySelector('.plugin-mp')", "ms": 8000},
+                            open_until("document.querySelector('.plugin-mp')"),
                             {"eval": f"{row}.querySelector('.plugin-actions button').click() || 1"},
                             {"until": f"{row}.querySelector('.plugin-review') !== null", "ms": 8000},
                             {"eval": f"{row}.querySelector('.plugin-review').textContent"},
@@ -19357,8 +19382,8 @@ class PageInChrome(test_web.WebTest):
                 branch="backup/local-edits-2026-11-07")
         hint = "((document.querySelector('.app-move .upd-actions .hint') || {}).textContent || '')"
         got = self.page({"local": {"hub.settingsTab": "about"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
-                        {"until": "!!document.querySelector('.app-moved')"},
-                        {"eval": "document.querySelector('.app-moved').textContent"},
+                        {"until": "!!document.querySelector('.app-move')"},
+                        {"eval": "document.querySelector('.app-move').title"},   # the clone's path and the day of the move: the row's tooltip
                         {"eval": "document.querySelector('.app-moved-branch').textContent"},
                         {"eval": "(document.querySelector('[data-act=app-undo]').click(), 1)"},
                         {"until": hint + ".includes('reloads in a minute')"},   # the page redraws after the press
@@ -19471,8 +19496,8 @@ class PageInChrome(test_web.WebTest):
                         {"eval": "[...document.querySelectorAll('button')].map((b) => b.textContent).filter((t) => t.includes('1.2.3'))"},
                         {"eval": "[...document.querySelectorAll('.about-facts dt')].map((d) => d.textContent)"})
         self.assertTrue(got[2]["until"], got)
-        self.assertIn("1.2.3 + your edits (2) · abcdef123", got[3]["eval"])
-        self.assertNotIn("local.abcdef123 ·", got[3]["eval"])
+        self.assertIn("1.2.3 + your edits (2), abcdef123", got[3]["eval"])
+        self.assertNotIn("local.abcdef123,", got[3]["eval"])
         self.assertEqual(got[4]["eval"], ["Return the released 1.2.3"])
         # a hub on a code layer takes updates from the distribution server and has no modules repository: neither
         # "this is the shared hub itself" nor the private modules line is true there
@@ -19502,6 +19527,27 @@ class PageInChrome(test_web.WebTest):
         self.assertTrue(got[6]["until"], got)
         with open(cfg) as f:
             self.assertIs(json.load(f)["update"]["report"], False)
+
+    def test_an_on_switch_of_settings_shows_its_knob_against_the_track_in_every_theme(self):
+        # the track of an "on" switch is the foreground (white in the dark): a white knob was white on white
+        cfg = os.path.join(self.state, "hub.json")
+        with open(cfg, "w") as f:
+            json.dump({"update": {"enabled": True}}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        self.ev("update.checked", None, result="current", app=True, layer=True, report={"on": True})
+        look = ("(() => { const e = document.querySelector('[data-act=update-report]'); "
+                "return JSON.stringify([e.checked, getComputedStyle(e).backgroundColor, getComputedStyle(e, '::after').backgroundColor]); })()")
+        for theme in ("core:classic", "core:clean-light", "core:clean-dark"):
+            got = self.page({"go": "about:blank", "look": None}, {"local": {"hub.theme": json.dumps({"id": theme}), "hub.settingsTab": "about"}},
+                            {"go": f"http://127.0.0.1:{self.port}/#/settings", "look": None},
+                            {"until": "!!document.querySelector('[data-act=update-report]')", "ms": 10000},
+                            {"sleep": 400}, {"eval": look})
+            self.assertTrue(got[3]["until"], (theme, got))
+            checked, track, knob = json.loads(got[-1]["eval"])
+            self.assertTrue(checked, theme)
+            self.assertNotEqual(track, knob, (theme, "the knob is the color of the track"))
 
     def test_an_installed_release_waiting_for_the_restart_has_the_restart_button(self):
         # the owner's decision of 2026-11-09 (m1917410): a hub on a layer installs in the background and asks the person
@@ -19534,22 +19580,23 @@ class PageInChrome(test_web.WebTest):
         self.addCleanup(env.stop)
         self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
         card = "document.querySelector('.module-card.third-party[data-name=hello]')"
-        look = (f"(() => {{ const c = {card}; return [c.querySelector('.third-badge').textContent, "
+        look = (f"(() => {{ const c = {card}; return [!!c.closest('.third-party-list'), "
                 "c.querySelector('.module-state').textContent, c.querySelector('.module-from').textContent, "
-                "c.querySelector('.module-toggle').textContent, c.closest('.third-party-list').querySelector('h3').textContent, "
+                "c.querySelector('.module-toggle').checked, c.closest('.third-party-list').querySelector('h3').textContent, "
                 "!!c.closest('.set-more')]; })()")
         click = lambda what: f"({card}.querySelector('[data-act={what}]').click(), 1)"  # noqa: E731
         got = self.page({"local": {"hub.settingsTab": "modules"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
                         {"until": card, "ms": 8000}, {"eval": look}, {"eval": click("enable")},
-                        {"until": f"{card}.querySelector('.module-toggle').textContent === 'Disable'", "ms": 8000})
-        badge, state, src, button, title, hidden = got[3]["eval"]
-        self.assertEqual((badge, state, button, title, hidden), ("third-party", "off", "Enable", "Third-party modules", False))
+                        {"until": f"{card}.querySelector('.module-toggle').checked === true && !{card}.querySelector('.module-toggle').disabled", "ms": 8000})
+        listed, state, src, on, title, hidden = got[3]["eval"]   # the group's heading says third-party: its title and the count beside it
+        self.assertEqual((listed, state, on, hidden), (True, "off", False, False))
+        self.assertTrue(title.startswith("Third-party modules"), title)
         self.assertIn(f"Installed from the folder {example}", src)
         self.assertIn("Module API ^2.3", src)
         with open(cfg) as f:
             self.assertEqual(json.load(f)["modules"]["enabled"], ["hello"])
         got = self.page({"eval": click("enable")},
-                        {"until": f"{card}.querySelector('.module-toggle').textContent === 'Enable'", "ms": 8000})
+                        {"until": f"{card}.querySelector('.module-toggle').checked === false && !{card}.querySelector('.module-toggle').disabled", "ms": 8000})
         with open(cfg) as f:
             self.assertEqual(json.load(f)["modules"]["enabled"], [])
         # three failures in five minutes pause it; "Lift the pause" is module.reset from the owner, the core lifts it
@@ -19599,17 +19646,17 @@ class PageInChrome(test_web.WebTest):
         clash = "document.querySelector('.module-card.third-party[data-name=core-one]')"
         got = self.page({"local": {"hub.settingsTab": "modules"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
                         {"until": f"!!({card} && {clash})", "ms": 8000},
-                        {"eval": f"[{card}.querySelector('.module-toggle').textContent, {card}.dataset.state, "
+                        {"eval": f"[{card}.querySelector('.module-toggle').checked, {card}.dataset.state, "
                                  f"{card}.querySelector('.module-from').textContent, "
                                  f"{clash}.querySelector('.module-state').textContent, "
                                  f"{clash}.querySelector('.module-why').textContent, "
                                  "document.querySelectorAll('.module-card.third-party').length]"},
                         {"eval": f"({card}.querySelector('[data-act=enable]').click(), 1)"},
-                        {"until": f"{card}.querySelector('.module-toggle').textContent === 'Disable'", "ms": 8000},
+                        {"until": f"{card}.querySelector('.module-toggle').checked === true && !{card}.querySelector('.module-toggle').disabled", "ms": 8000},
                         {"errors": 300})
         self.assertTrue(got[2]["until"] and got[5]["until"], got)
-        button, state, src, clash_state, why, count = got[3]["eval"]
-        self.assertEqual((button, state, count), ("Enable", "off", 2))   # the core's own core-one has no row
+        on, state, src, clash_state, why, count = got[3]["eval"]
+        self.assertEqual((on, state, count), (False, "off", 2))   # the core's own core-one has no row
         self.assertIn("Comes with this build (embed acme), from " + os.path.join(top, "embed", "acme", "modules", "quiet"), src)
         self.assertEqual(clash_state, "error")
         self.assertIn(os.path.join(top, "embed", "acme", "modules", "greeter"), why)
@@ -19635,19 +19682,19 @@ class PageInChrome(test_web.WebTest):
             json.dump({"ok": False, "off": True, "why": i18n.tr("en", "cli.tailnet.off"), "ts": 1.0}, f)
         self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
         card = ("[...document.querySelectorAll('.module-card')]"
-                ".find((c) => c.querySelector('h3').textContent.startsWith('Tailscale'))")
-        look = (f"(() => {{ const c = {card}; return [c.dataset.state, c.querySelector('.module-toggle').textContent, "
-                "c.innerText]; })()")
+                ".find((c) => c.querySelector('.sp-lb').textContent.startsWith('Tailscale'))")
+        look = (f"(() => {{ const c = {card}; return [c.dataset.state, c.querySelector('.module-toggle').checked, "
+                "c.textContent]; })()")
         shot = os.environ.get("HUB_TEST_SHOTS")   # a folder: the card before the press as a picture
         got = self.page({"local": {"hub.settingsTab": "modules"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
                         {"until": f"!!({card})", "ms": 8000},
                         {"eval": f"({card}.scrollIntoView({{block: 'center'}}), 1)"},
                         *([{"shot": os.path.join(shot, "tailnet-off-card.png"), "width": 900, "height": 700}] if shot else []),
                         {"eval": look}, {"eval": f"({card}.querySelector('.module-toggle').click(), 1)"},
-                        {"until": f"{card}.querySelector('.module-toggle').textContent === 'Disable'", "ms": 8000})
+                        {"until": f"{card}.querySelector('.module-toggle').checked === true && !{card}.querySelector('.module-toggle').disabled", "ms": 8000})
         self.assertTrue(got[2]["until"], got)
-        state, button, text = got[-3]["eval"]
-        self.assertEqual((state, button), ("off", "Enable"))
+        state, on, text = got[-3]["eval"]
+        self.assertEqual((state, on), ("off", False))
         self.assertIn("How to enable: install Tailscale, sign in with your account and press “Enable”", text)
         self.assertTrue(got[-1]["until"], got)
         with open(cfg) as f:
@@ -19674,10 +19721,10 @@ class PageInChrome(test_web.WebTest):
         got = self.page({"local": {"hub.settingsTab": "modules"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
                         {"until": card, "ms": 8000},
                         {"eval": f"[{card}.querySelector('.module-state').textContent, "
-                                 f"{card}.querySelector('.module-toggle').textContent, {card}.dataset.state, "
-                                 f"{card}.innerText.includes('nothing — a page plugin only, no process')]"},
+                                 f"{card}.querySelector('.module-toggle').checked, {card}.dataset.state, "
+                                 f"{card}.textContent.includes('nothing — a page plugin only, no process')]"},
                         {"errors": 300})
-        self.assertEqual(got[3]["eval"], ["no process", "Disable", "on", True])
+        self.assertEqual(got[3]["eval"], ["no process", True, "on", True])
         self.assertEqual(got[-1]["errors"], [])
 
     def test_page_strings_wait_for_the_server_and_never_show_keys(self):
@@ -20054,12 +20101,12 @@ class PageInChrome(test_web.WebTest):
         self.ev("session.started", "a", session_id="s-a")
         self.ev("account.switched", None, to="work", restart=False, why="test", channel="core")
         self.ev("account.limits", None, account="work", windows={"five_hour": {"used": 0.4, "resets": time.time() + 3600}})
-        cards = ("[...document.querySelectorAll('.ac-card .ac-title')].map((x) => [x.querySelector('.ac-name').textContent, "
-                 "x.querySelector('.ac-kind')?.textContent || null])")
+        cards = ("[...document.querySelectorAll('.acr')].map((x) => [x.querySelector('.acr-name').textContent, "
+                 "x.querySelector('.acr-email')?.textContent || null])")
         got = self.page({"local": {"hub.settingsTab": "accounts"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
                         {"wait": "spare"},
-                        {"until": "document.querySelector('.ac-sum')?.textContent.includes('work')"},   # the account is from the core snapshot, later than the pool
-                        {"eval": cards}, {"eval": "document.querySelector('.ac-sum').textContent"},
+                        {"until": "document.querySelector('.ac-now')?.textContent.includes('work')"},   # the account is from the core snapshot, later than the pool
+                        {"eval": cards}, {"eval": "document.querySelector('.ac-now').textContent"},
                         {"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/s/a"},
                         {"until": "document.querySelector('.status .limacc')"},
                         {"eval": "document.querySelector('.status .limacc').textContent"},
@@ -20087,18 +20134,16 @@ class PageInChrome(test_web.WebTest):
         # the page asks /api/usage once on load and keeps the answer for a minute: the tail (every 0.3 s) must already have
         # these events, or a request that comes first gets "no limits yet" and the Spending tab waits for it in vain
         self.settle()
-        rows = ("[...document.querySelectorAll('.ac-card .ac-lim')].map((r) => [r.querySelector('.ac-lim-name').textContent, "
-                "r.querySelector('.ac-pct')?.textContent || null, !!r.querySelector('.ac-bar'), "
-                "[...r.querySelectorAll('[aria-label]')].map((x) => x.getAttribute('aria-label')).join('|'), "
-                "r.querySelector('.ac-muted')?.textContent || null])")
+        rows = ("(() => { const c = document.querySelector('.acr'), w = c.querySelector('.acr-wk'); "
+                "return [c.querySelector('.acr-who > .sp-h').textContent, w.querySelector('.acr-pc')?.textContent || null, "
+                "!!w.querySelector('.ac-bar'), w.querySelector('[aria-label]')?.getAttribute('aria-label') || null]; })()")
         got = self.page({"local": {"hub.settingsTab": "accounts"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
-                        {"until": "document.querySelectorAll('.ac-card .ac-lim').length === 2 && "
-                                  "!!document.querySelector('.ac-card .ac-pct')"},
+                        {"until": "!!document.querySelector('.acr .acr-pc')?.textContent"},
                         {"eval": rows})
-        (five, week) = got[-1]["eval"]
-        self.assertEqual(five, ["5 hours", None, False, "", "limit reset, no fresh reading"], got)
-        self.assertEqual(week[:3], ["Week", "43%", True], got)
-        self.assertIn("43%", week[3])
+        five, week_pct, bar, label = got[-1]["eval"]
+        self.assertEqual(five, "5 hours: limit reset", got)   # the window past its reset: words under the name, not "0%" (and no aria-label "0%")
+        self.assertEqual([week_pct, bar], ["43%", True], got)
+        self.assertEqual(label, "Week: 43%", got)
         # "Spending" (a preinstalled plugin): the same window — "—" in the head, the words under it, no empty bar "0% used"
         wins = ("[...document.querySelectorAll('.us-win')].map((c) => [c.querySelector('.us-win-pct').textContent, "
                 "!!c.querySelector('.us-bar'), c.querySelector('.us-win-lines').textContent])")
@@ -20167,9 +20212,9 @@ class PageInChrome(test_web.WebTest):
         self.ev("account.limits", None, account="work", windows={"five_hour": {"used": 0.4, "resets": time.time() + 3600}})
         got = self.page({"local": {"hub.settingsTab": "accounts"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
                         {"wait": "spare"},
-                        {"eval": "[...document.querySelectorAll('.ac-card')].map((c) => [c.scrollWidth <= c.clientWidth, "
-                                 "c.querySelector('.ac-badge, .btn')?.getBoundingClientRect().right <= c.getBoundingClientRect().right, "
-                                 "c.querySelector('.ac-kind')?.title || null])"},
+                        {"eval": "[...document.querySelectorAll('.acr')].map((c) => [c.scrollWidth <= c.clientWidth, "
+                                 "c.querySelector('.acr-act .btn, .ac-badge')?.getBoundingClientRect().right <= c.getBoundingClientRect().right, "
+                                 "c.querySelector('.acr-email')?.textContent || null])"},
                         {"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/s/a"},
                         {"until": "document.querySelector('.status .limmail')"},
                         {"eval": "(() => { const m = document.querySelector('.limmail'); const em = parseFloat(getComputedStyle(m).fontSize); "
@@ -20197,8 +20242,8 @@ class PageInChrome(test_web.WebTest):
         self.settle()
         probe = ("(() => { const out = []; const tab = document.querySelector('.ac'); "
                  "for (let n = tab; n; n = n.parentElement) if (n.scrollWidth > n.clientWidth + 1) out.push('scroll:' + (n.className || n.tagName)); "
-                 "for (const c of document.querySelectorAll('.ac-card')) { const cr = c.getBoundingClientRect(); "
-                 "for (const x of c.querySelectorAll('*')) { if (!x.textContent.trim() || x.children.length && !x.matches('.ac-lim, .ac-head, .ac-title, .ac-note-row')) continue; "
+                 "for (const c of document.querySelectorAll('.acr')) { const cr = c.getBoundingClientRect(); "
+                 "for (const x of c.querySelectorAll('.acr-row *')) { if (!x.textContent.trim() || x.children.length && !x.matches('.acr-lim, .acr-wk, .sp-l, .sp-lb, .sp-r')) continue; "
                  "const r = x.getBoundingClientRect(); "
                  "if (x.scrollWidth > x.clientWidth + 1 || r.right > cr.right + 1 || r.left < cr.left - 1) out.push(x.className + ':' + x.textContent.trim().slice(0, 30)); } } "
                  "return out.slice(0, 8); })()")
@@ -20209,7 +20254,7 @@ class PageInChrome(test_web.WebTest):
                 init = f"localStorage.setItem('hub.textScale', '{scale}')" if scale != 1 else "localStorage.removeItem('hub.textScale')"
                 steps += [{"go": "about:blank", "look": None},
                           {"go": url, "init": init, **({"look": None} if look == "clean" else {})},
-                          {"until": "document.querySelectorAll('.ac-card .ac-pct').length >= 3"},
+                          {"until": "document.querySelectorAll('.acr .acr-pc').length >= 3"},
                           {"shot": os.path.join(self.state, f"cards-{look}-{width}-{scale}.png"), "width": width, "height": 900, "full": True},
                           {"eval": probe}]
                 keys.append((look, width, scale))
@@ -20244,18 +20289,18 @@ class PageInChrome(test_web.WebTest):
             return 200, {"status": "allowed", "type": "five_hour", "overage": False,
                          "windows": {"five_hour": {"used": 0.37, "resets": time.time() + 5 * 3600},
                                      "seven_day": {"used": 0.12, "resets": time.time() + 4 * 86400}}}
-        card = "[...document.querySelectorAll('.ac-card')].find((c) => c.querySelector('.ac-name').textContent === '{}')"
+        card = "[...document.querySelectorAll('.acr')].find((c) => c.querySelector('.acr-name').textContent === '{}')"
         btn = f"({card.format('spare')}.querySelector('.ac-probe') || {{}})"
         with mock.patch.object(gateway, "measure", measure):
             got = self.page({"local": {"hub.settingsTab": "accounts"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
-                            {"until": "document.querySelectorAll('.ac-card').length === 3"},
-                            {"eval": "[...document.querySelectorAll('.ac-card')].map((c) => [c.querySelector('.ac-name').textContent, "
+                            {"until": "document.querySelectorAll('.acr').length === 3"},
+                            {"eval": "[...document.querySelectorAll('.acr')].map((c) => [c.querySelector('.acr-name').textContent, "
                                      "c.querySelector('.ac-probe')?.textContent || null])"},
-                            {"eval": f"[{btn}.title, document.querySelector('.ac-tools .ac-probe')?.textContent || null]"},
+                            {"eval": f"[{btn}.title, document.querySelector('.acr-ga .ac-probe')?.textContent || null]"},
                             {"eval": f"{btn}.click()"},
                             {"until": f"{btn}.textContent === 'Measuring…' && {btn}.disabled === true"})
             release.set()
-            done = self.page({"until": f"(({card.format('spare')}.querySelector('.ac-pct') || {{}}).textContent || '') === '37%'"},
+            done = self.page({"until": f"(({card.format('spare')}.querySelector('.acr-pc') || {{}}).textContent || '') === '12%'"},   # the week; the 5 hours are a line under the name
                              {"until": f"{btn}.textContent === 'Refresh' && {btn}.disabled === false"})
         self.assertEqual(got[3]["eval"], [["work", "Refresh"], ["spare", "Refresh"], ["corp", None]], got)
         self.assertIn("5-hour window", got[4]["eval"][0])
@@ -20270,7 +20315,7 @@ class PageInChrome(test_web.WebTest):
         def broken(token, **kw):
             raise ConnectionRefusedError("x")
         with mock.patch.object(gateway, "measure", broken):
-            got = self.page({"eval": "document.querySelector('.ac-tools .ac-probe').click()"},
+            got = self.page({"eval": "document.querySelector('.acr-ga .ac-probe').click()"},
                             {"until": "document.querySelectorAll('.ac-probe-err').length === 2"},
                             {"eval": "[...document.querySelectorAll('.ac-probe-err')].map((x) => x.textContent)"})
         self.assertTrue(got[1]["until"], got)
@@ -23184,9 +23229,9 @@ class PageInChrome(test_web.WebTest):
                "new Response(JSON.stringify({ok: true}), {status: 200})); } return of(u, o); }; })()")
         got = self.rights_page(init + ";" + spy, extra=(
             {"until": "!!document.querySelector('.bus-mode input')", "ms": 8000},
-            {"eval": "[document.querySelector('.bus-mode input').checked, !!document.querySelector('details.set-more .bus-mode'), "
+            {"eval": "[document.querySelector('.bus-mode input').checked, !!document.querySelector('details.sp-fold .bus-mode'), "
                      "document.querySelector('.bus-mode').closest('details').open]"},
-            {"eval": "[...document.querySelectorAll('.bus-contact .bus-chead')].map((c) => c.textContent).join('|')"},
+            {"eval": "[...document.querySelectorAll('.bus-contact .bus-hrow .sp-lb')].map((c) => c.textContent).join('|')"},
             {"eval": "document.querySelector('.bus-mode').closest('details').open = true, "
                      "document.querySelector('.bus-mode input').scrollIntoView({block: 'center'}), 1"},
             {"until": "!document.documentElement.classList.contains('vt-pane')", "ms": 3000},
@@ -23206,16 +23251,18 @@ class PageInChrome(test_web.WebTest):
         got = self.rights_page(init, (
             {"until": "!!document.querySelector('.bus-contact .bus-personrow')", "ms": 8000},
             {"eval": "[document.querySelectorAll('.bus-rights, .bus-grid, .bus-contact details.set-more').length, "
-                     "(document.querySelector('.bus-personrow') || {}).innerText]"},
-            {"eval": "document.querySelector('.bus-tab').firstElementChild.nextElementSibling.className"},
-            {"eval": "(document.querySelector('.bus-hubname .hint') || {}).textContent"},
+                     "(document.querySelector('.bus-contact .bus-hrow .sp-h') || {}).innerText]"},   # whose hub: the row's second line
+            {"eval": "(() => { const n = document.querySelector('.bus-hubname'); "
+                     "return n.className + ' after ' + n.previousElementSibling.dataset.part; })()"},
+            {"eval": "(document.querySelector('.bus-hubname .sp-h') || {}).textContent"},
             {"eval": "[(document.querySelector('[data-part=link] .btn.primary') || {}).disabled, "
                      "!!document.querySelector('.bus-invite-field'), "
                      "!!document.querySelector('[data-part=link] .hint')]"}))
         self.assertTrue(got[7]["until"], got)
         self.assertEqual(got[8]["eval"][0], 0)
         self.assertIn("Not linked to a contact", got[8]["eval"][1])
-        self.assertIn("unset", got[9]["eval"])                  # the field comes right under the title, marked
+        self.assertIn("unset", got[9]["eval"])                  # the field comes right under the switch row of the group, marked
+        self.assertIn("after switch", got[9]["eval"])
         self.assertIn("Give this hub a name", got[10]["eval"])
         self.assertEqual(got[11]["eval"], [True, False, True])  # no invitation button, no field, a word why
 
@@ -23281,8 +23328,8 @@ class PageInChrome(test_web.WebTest):
         # is the one button now and «Unlink» is quiet text at the end of the contact line, and still asks first
         init = self.feed_stand(rows=[])
         look = ("(() => { const c = document.querySelector('.bus-contact'); const u = c.querySelector('.bus-unlink'); "
-                "return [[...c.querySelectorAll('.bus-acts > *')].map((b) => b.textContent), "
-                "u && u.textContent, u && !!u.closest('.bus-personrow'), u && getComputedStyle(u).backgroundColor, "
+                "return [[...c.querySelectorAll('.bus-hrow .btn')].map((b) => b.textContent), "
+                "u && u.textContent, u && !!u.closest('.bus-plate'), u && getComputedStyle(u).backgroundColor, "
                 "c.querySelectorAll('.btn.danger').length]; })()")
         for theme, name in self.THEMES:
             got = self.rights_page(init, ({"until": "!!document.querySelector('.bus-contact .bus-unlink')", "ms": 8000},
@@ -23291,7 +23338,8 @@ class PageInChrome(test_web.WebTest):
                                           {"until": "document.getElementById('confirm-dlg').open", "ms": 3000},
                                           {"eval": "document.getElementById('confirm-title').textContent"}), theme=theme)
             self.assertTrue(got[8]["until"], (name, got))
-            self.assertEqual(got[9]["eval"], [["Write"], "Unlink", True, "rgba(0, 0, 0, 0)", 1], (name, got[9]))   # no plate
+            # «Write» is the row's one button; «Unlink» is quiet text in the opened row's plate (no button, no fill)
+            self.assertEqual(got[9]["eval"], [["Write"], "Unlink", True, "rgba(0, 0, 0, 0)", 0], (name, got[9]))
             self.assertTrue(got[11]["until"], (name, got))
             self.assertIn("Maps hub", got[12]["eval"], name)
 
@@ -23308,7 +23356,7 @@ class PageInChrome(test_web.WebTest):
                   r"""const a = lum(paint(['#ffffff', ...chain])), b = lum(paint(['#ffffff', ...chain, getComputedStyle(e).color])); """
                   r"""return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); }; """
                   r"""const q = (css) => document.querySelector('.bus-contact ' + css); """
-                  r"""return [ratio(q('.bus-chip.ok')), ratio(q('.btn.danger'))]; })()""")
+                  r"""return [ratio(q('.bus-chip.ok')), ratio(q('.bus-unlink'))]; })()""")
         for theme, name in self.THEMES:
             got = self.rights_page(init, ({"until": "!!document.querySelector('.bus-contact .bus-chip.ok')", "ms": 8000},
                                           {"eval": ratios}), theme=theme)
@@ -23322,9 +23370,14 @@ class PageInChrome(test_web.WebTest):
                    "return Promise.resolve(new Response(JSON.stringify(ok ? {kind: 'invite', relay: 'https://relay.example.test', "
                    "needs: []} : {error: 'core words', code: 'not_a_link'}), {status: ok ? 200 : 409})); } return of(u, o); }; })()")
 
+    # «Invite a hub» (the invitation and the paste field) is folded behind the group's button while a hub is linked: a hand
+    # opens it first
+    OPEN_INVITE = ("const w = document.querySelector('.bus-invite-wrap'); "
+                   "if (w && w.hidden) document.querySelector('[data-focus-key=\"invite:toggle\"]').click(); ")
+
     @staticmethod
     def paste_text(text):
-        return {"eval": "(() => { const a = document.querySelector('.bus-paste'); a.focus(); a.value = %s; "
+        return {"eval": "(() => { " + PageInChrome.OPEN_INVITE + "const a = document.querySelector('.bus-paste'); a.focus(); a.value = %s; "
                         "a.dispatchEvent(new Event('input', {bubbles: true})); return true; })()" % json.dumps(text)}
 
     def test_the_accept_preview_has_room_between_its_blocks_in_classic_and_in_clean(self):
@@ -23512,7 +23565,7 @@ class PageInChrome(test_web.WebTest):
                   "+ x.querySelector('p')?.textContent)")
         refuse = lambda body: {"eval": "window.__start = {status: 409, body: %s}, document.querySelector(%s).click(), 1"   # noqa: E731
                                        % (json.dumps(body), json.dumps(make))}
-        paste = ("(() => { const a = document.querySelector('.bus-paste'); a.focus(); a.value = 'nothing of the kind here'; "
+        paste = ("(() => { " + self.OPEN_INVITE + "const a = document.querySelector('.bus-paste'); a.focus(); a.value = 'nothing of the kind here'; "
                  "a.dispatchEvent(new Event('input', {bubbles: true})); return true; })()")
         join = self.bus_job({"code": "used", "text": "the invitation is already used or revoked"}, what="join", steps=[])
         got = self.rights_page(init, (
@@ -23577,22 +23630,23 @@ class PageInChrome(test_web.WebTest):
         # control says what it turns off), the titles of the cards are headings
         init = self.bus_job_stand()
         titles = "[...document.querySelectorAll('.bus-tab .bus-panel > h4')].map((h) => h.textContent)"
-        got = self.rights_page(init, ({"until": "!!document.querySelector('.bus-hubname')", "ms": 8000}, {"eval": titles}))
+        named = "[...document.querySelectorAll('.bus-tab .bus-hubname .sp-lb, .bus-tab .bus-panel > h4')].map((h) => h.textContent)"
+        got = self.rights_page(init, ({"until": "!!document.querySelector('.bus-hubname')", "ms": 8000}, {"eval": named}))
         self.assertTrue(got[7]["until"], got)
-        self.assertEqual(got[8]["eval"], ["This hub's name", "Invite a hub", "Accept an invitation"])   # the name card too, until it has a name
+        self.assertEqual(got[8]["eval"], ["This hub's name", "Invite a hub", "Accept an invitation"])   # the name row too, until it has a name
         self.ev("bus.name_requested", None, name="Render box", channel="cli", owner=True)
         ready = self.bus_job({"code": "ok", "id": "a" * 32, "exp": time.time() + 3600}, steps=[], value="hub-link-1:" + "x" * 40)
         got = self.rights_page(init, (
             {"until": "!!document.querySelector('.bus-mode input')", "ms": 8000},
-            {"eval": "(() => { const b = document.querySelector('.bus-head > .btn'); return [b.getAttribute('role'), "
-                     "b.getAttribute('aria-checked'), b.getAttribute('aria-label'), b.textContent]; })()"},
+            {"eval": "(() => { const b = document.querySelector('input[data-act=bus-switch]'); return [b.getAttribute('role'), "
+                     "b.checked, b.getAttribute('aria-label'), b.closest('.sp-row').querySelector('.sp-lb').textContent]; })()"},
             {"eval": "document.querySelector('.bus-mode input').getAttribute('role')"},
             {"eval": titles},
             {"eval": "window.__job = %s, document.querySelector('[data-part=link] .btn.primary').click(), 1" % json.dumps(ready)},
             {"until": "!!document.querySelector('.bus-invite .bus-wait')", "ms": 8000},
             {"eval": "[document.querySelector('.bus-invite .bus-wait').getAttribute('role'), "
                      "document.querySelector('.bus-invite > h4').textContent]"}))
-        self.assertEqual(got[8]["eval"], ["switch", "true", "Turn off external hubs", "Turn off"])   # the visible words stay
+        self.assertEqual(got[8]["eval"], ["switch", True, "Connection with other hubs", "Connection with other hubs"])   # the visible label is the name
         self.assertEqual(got[9]["eval"], "switch")
         self.assertEqual(got[10]["eval"], ["Invite a hub", "Accept an invitation"])
         self.assertTrue(got[12]["until"], got)
@@ -23636,7 +23690,7 @@ class PageInChrome(test_web.WebTest):
             {"until": "window.__calls.length === 1", "ms": 5000},
             {"eval": "window.__calls[0]"}))
         self.assertTrue(got[7]["until"], got)
-        self.assertEqual(got[8]["eval"], ["Not sure yet", "Person A · Teams", "Person B", "A new person…"])
+        self.assertEqual(got[8]["eval"], ["Not sure yet", "Person A, Teams", "Person B", "A new person…"])
         self.assertEqual(got[-1]["eval"], {"name": "Person A"})
         # a new person: the field for the name appears, the page sends {new}
         got = self.rights_page(init + ";" + spy, (
@@ -23698,10 +23752,12 @@ class PageInChrome(test_web.WebTest):
                           "&& !document.documentElement.classList.contains('vt-pane')", "ms": 8000},   # the page's own transition is over
                 {"eval": pick},
                 {"drag": save, "to": save, "keep": True}, {"sleep": 300}, {"drop": 1},
-                {"until": "!document.querySelector('.bus-personrow select')", "ms": 4000},
-                {"eval": "document.querySelector('.bus-personrow').innerText"}))
+                {"until": "!document.querySelector('.bus-personrow select') && "
+                          "((document.querySelector('.bus-contact .bus-hrow .sp-h') || {}).textContent || '').includes('Person A')", "ms": 4000},
+                {"eval": "[!!document.querySelector('.bus-personrow'), document.querySelector('.bus-contact .bus-hrow .sp-h').innerText]"}))
         self.assertTrue(got[-2]["until"], got)
-        self.assertIn("Person A", got[-1]["eval"])
+        self.assertFalse(got[-1]["eval"][0])   # the field is closed
+        self.assertIn("Person A", got[-1]["eval"][1])   # the row says whose hub it is
         self.assertTrue([e for e in journal.read(self.j.path) if e["type"] == "core.bus_contact_linked"])
 
     def test_while_the_journal_is_read_the_hubs_tab_says_loading_and_asks_again(self):
@@ -23733,7 +23789,7 @@ class PageInChrome(test_web.WebTest):
                         {"eval": "[...document.querySelectorAll('.bus-preview .bus-person option')].map((o) => o.textContent)"},
                         {"eval": "[window.__n.view > 1, window.__n.preview, window.__n.people, window.__seen]"})
         self.assertTrue(got[2]["until"] and got[5]["until"] and got[7]["until"], got)
-        self.assertEqual(got[8]["eval"], ["Not sure yet", "Person A · Teams", "Person B", "A new person…"])
+        self.assertEqual(got[8]["eval"], ["Not sure yet", "Person A, Teams", "Person B", "A new person…"])
         self.assertEqual(got[9]["eval"], [True, 2, 3, {"red": 0, "loading": 1}])
 
     def test_when_the_page_server_does_not_answer_the_hubs_tab_and_the_preview_ask_again(self):
@@ -24092,7 +24148,7 @@ class PageInChrome(test_web.WebTest):
         got = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
                         {"until": "document.querySelectorAll('.instances .inst-row').length === 2", "ms": 8000},
                         {"eval": "[...document.querySelectorAll('.inst-row')].map((r) => [r.dataset.hub,"
-                                 " !!r.querySelector('a.btn'), !!r.querySelector('.inst-acts .inst-remove')])"},
+                                 " !!r.querySelector('a.sp-menu-item'), !!r.querySelector('.inst-acts .inst-remove')])"},
                         {"eval": "document.querySelector('.inst-more').open"},
                         {"eval": "document.querySelector('.inst-more > summary').click(); 1"},
                         {"until": f"!!{name} && {name}.checkVisibility()", "ms": 3000},
@@ -24163,6 +24219,38 @@ class PageInChrome(test_web.WebTest):
             f.write(text)
         self.settle()
         return f"d{seq}"
+
+    def test_the_menu_of_a_hub_row_stays_open_while_the_list_is_asked_again_and_a_press_elsewhere_closes_it(self):
+        # the "…" menu of a hub on this computer: the list is rebuilt when it is asked again (every 10 s, a snapshot calls it);
+        # an open menu is not rebuilt under the pointer, and a press outside closes it
+        from unittest import mock
+        from core import instancecli
+        from modules.web import instancesweb
+        rows = [{"name": "", "command": "hub", "title": "", "state": self.state, "config_dir": "", "ports": {"web": self.port},
+                 "running": True, "port_busy": False, "engine": "claude"},
+                {"name": "personal", "command": "hub-personal", "title": "personal", "state": "/home/x/.hub-personal",
+                 "config_dir": "", "ports": {"web": 8801}, "running": True, "port_busy": False, "engine": "claude", "gone": False}]
+        for target, name, value in ((instancecli, "rows", lambda: rows), (instancesweb, "refusal", lambda: None),
+                                    (instancesweb, "knows_password", lambda row: True),
+                                    (instancesweb.instance, "entries", lambda *a: [{"name": "personal", "gone": False}])):
+            p = mock.patch.object(target, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        instancesweb._seen.clear()
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        init = "window.__s = {off: 0}; const now = Date.now; Date.now = () => now.call(Date) + __s.off;"
+        menu = "document.querySelector('.inst-row[data-hub=\"personal\"] .sp-menu')"
+        got = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings", "init": init},
+                        {"until": "document.querySelectorAll('.instances .inst-row').length === 2", "ms": 8000},
+                        {"eval": f"{menu}.querySelector('summary').click(); 1"},
+                        {"until": f"{menu}.open", "ms": 3000}, {"eval": "(__s.off = 60000, 1)"})
+        self.assertTrue(got[2]["until"], got)
+        self.ev("session.said", "a", text="one more snapshot")
+        self.settle()
+        got = self.page({"sleep": 1500}, {"eval": f"[!!{menu}.open, document.querySelectorAll('.inst-row .sp-menu[open]').length]"},
+                        {"mclick": ".set-ph h1"}, {"sleep": 300}, {"eval": f"[document.querySelectorAll('.inst-row .sp-menu[open]').length]"})
+        self.assertEqual(got[1]["eval"], [True, 1])   # the snapshot did not rebuild the rows under the open menu
+        self.assertEqual(got[4]["eval"], [0])         # a press elsewhere closed it
 
     def test_spec_on_in_the_composer_is_the_owners_fact_and_the_chip_says_specs(self):
         # /spec on|off (core/specmode.py): a core command like /model — the fact, not text to the session; the status line
@@ -25340,7 +25428,7 @@ class HubBus(PageInChrome):
 
     @staticmethod
     def paste(text):
-        return {"eval": "(() => { const a = document.querySelector('.bus-paste'); a.focus(); a.value = %s; "
+        return {"eval": "(() => { " + PageInChrome.OPEN_INVITE + "const a = document.querySelector('.bus-paste'); a.focus(); a.value = %s; "
                         "a.dispatchEvent(new Event('input', {bubbles: true})); return true; })()" % json.dumps(text)}
 
     @staticmethod
@@ -25415,23 +25503,30 @@ class HubBus(PageInChrome):
                         {"eval": "document.querySelectorAll('.bus-contact .bus-banner, .bus-contact .bus-rule').length"},
                         {"eval": "document.querySelectorAll('.bus-paste').length"},
                         {"eval": "[...document.querySelectorAll('[data-part=link] .btn')].map((b) => b.textContent)"},
-                        {"eval": "[!!document.querySelector('.bus-contact .bus-personrow'), "
+                        {"eval": "[document.querySelector('.bus-contact .bus-hrow .sp-h').textContent, "
                                  "document.querySelectorAll('.bus-contact .bus-rights, .bus-contact details.set-more').length]"})
         self.assertEqual(got[3]["eval"], ["Code not checked"])
         self.assertEqual(got[4]["eval"], 0)
         self.assertEqual(got[5]["eval"], 1)                # the field of the second card is always there
         self.assertEqual(got[6]["eval"], ["Make an invitation"])   # the invitation of before the reload was accepted: no card of it
-        self.assertEqual(got[7]["eval"], [True, 0])        # whose hub, no rights table
+        self.assertEqual(got[7]["eval"], ["Not linked to a contact", 0])   # whose hub (the row's second line), no rights table
         # «Matches» on each side
         for hub in (a, b):
             got = self.page(*self.open_tab(hub), self.press(".bus-contact .bus-code .btn.primary"),
                             {"until": "!document.querySelector('.bus-contact .bus-code .btn.primary')", "ms": 15000})
             self.assertTrue(got[-1]["until"], got)
-        # compared: the code is a small line by the name
-        got = self.page(*self.open_tab(a), {"until": "!!document.querySelector('.bus-contact .bus-code-line.quiet')", "ms": 15000},
-                        {"eval": "[document.querySelectorAll('.bus-contact .bus-code').length, [...document.querySelectorAll('.bus-contact .bus-chip')].map((c) => c.textContent)]"})
+        # compared: the row is folded and the code is a small line in its opened body (the plate)
+        plate = ".bus-contact .bus-plate-code .bus-mono"
+        got = self.page(*self.open_tab(a), {"until": "!!document.querySelector('.bus-contact .bus-chip.ok')", "ms": 15000},
+                        {"eval": "[document.querySelectorAll('.bus-contact .bus-code').length, [...document.querySelectorAll('.bus-contact .bus-chip')].map((c) => c.textContent), "
+                                 "!!document.querySelector('%s')]" % plate},
+                        self.press(".bus-contact .bus-chev"),
+                        {"until": "!!document.querySelector('%s')" % plate, "ms": 5000},
+                        {"eval": "document.querySelector('%s').textContent" % plate})
         self.assertTrue(got[3]["until"], got)
-        self.assertEqual(got[4]["eval"], [0, ["Code checked"]])
+        self.assertEqual(got[4]["eval"], [0, ["Code checked"], False])   # folded: no code before the row is opened
+        self.assertTrue(got[6]["until"], got)
+        self.assertEqual(got[7]["eval"], code)                           # the pair code, the same on both hubs
         # «Tell the hub»: A writes, B's liaison gets it (a thread on B's page), B writes back the same way; no model turn here
         turns = self.turns(a) + self.turns(b)
         say = ("(() => { const a = document.querySelector('.bus-dock textarea'); a.focus(); a.value = %s; "
@@ -25493,7 +25588,7 @@ class HubBus(PageInChrome):
         a, b = self.stand("Hub A"), self.stand("Hub B")
         name_a, name_b = self.link_pair(a, b)
         name = "document.querySelector('.bus-contact .bus-name')"
-        rename = "[...document.querySelectorAll('.bus-contact .bus-row .btn')].find((b) => b.textContent === 'Rename')"
+        rename = "[...document.querySelectorAll('.bus-contact .bus-plate .sp-a')].find((b) => b.textContent === 'Rename')"   # in the opened row's plate
         field = ".bus-contact input.bus-rename"
         listed = "((document.querySelector('#list [data-sec=hubs] li[data-hub] .nm') || {}).textContent)"
         got = self.page(*self.open_tab(a),
@@ -25508,7 +25603,7 @@ class HubBus(PageInChrome):
                         self.type_into(field, "  Colleague hub (laptop)  "), self.key(field, "Enter"),
                         {"until": name + ".textContent === 'Colleague hub (laptop)'", "ms": 15000},
                         {"until": listed + " === 'Colleague hub (laptop)'", "ms": 15000},
-                        {"eval": "(document.querySelector('.bus-contact .bus-stated') || {}).textContent"})
+                        {"eval": "(document.querySelector('.bus-contact .bus-hrow .sp-h') || {}).textContent"})   # what the hub calls itself, in the row's second line
         self.assertEqual(got[4]["eval"], True, got)           # the field has the focus
         self.assertEqual(got[5]["eval"], "Hub B")             # the empty field shows what the hub calls itself
         self.assertEqual(got[8]["eval"], "Hub B", got)        # Esc: nothing changed
@@ -25675,7 +25770,7 @@ class HubBus(PageInChrome):
                         {"eval": line})
         self.assertTrue(got[-2]["until"], got)
         self.assertEqual(got[-1]["eval"][0][0], "New contact")
-        self.assertRegex(got[-1]["eval"][0][1], r"^until .+ · \w{4}…\w{4}$")
+        self.assertRegex(got[-1]["eval"][0][1], r"^until .+, \w{4}…\w{4}$")
         # nobody chosen: «Invitation», the newest on top
         nobody = ("(() => { const s = document.querySelector('[data-part=link] .bus-person'); s.value = ''; "
                   "s.dispatchEvent(new Event('change', {bubbles: true})); return true; })()")
@@ -25692,15 +25787,21 @@ class HubBus(PageInChrome):
         # a hub is linked and while an invitation is ready; the card of the invitation holds only its own buttons
         a, b = self.stand("Hub A"), self.stand("Hub B")
         self.link_pair(a, b)
+        shown = "[document.querySelector('.bus-invite-wrap').hidden, document.querySelector('.bus-accept .bus-paste').offsetParent !== null]"
         got = self.page(*self.open_tab(a), {"until": "!!document.querySelector('.bus-accept .bus-paste')", "ms": 10000},
+                        {"eval": shown},   # a hub is linked: both cards are folded behind the button of the group
+                        self.press("[data-focus-key='invite:toggle']"),
+                        {"eval": shown},   # opened: the field is there at once, nothing more to open
                         {"eval": "[...document.querySelectorAll('[data-part=link] .btn')].map((b) => b.textContent)"},
                         self.press("[data-part=link] .btn.primary"),
                         {"until": "(document.querySelector('.bus-link') || {}).value", "ms": 60000},
                         {"eval": "[...document.querySelectorAll('[data-part=link] .btn')].map((b) => b.textContent)"},
                         {"eval": "[...document.querySelectorAll('.bus-accept .btn')].length + '|' + !!document.querySelector('.bus-accept .bus-paste')"})
-        self.assertEqual(got[4]["eval"], ["Make an invitation"])
-        self.assertEqual(got[7]["eval"], ["Copy", "Make another"])
-        self.assertEqual(got[8]["eval"], "0|true")   # the field, nothing to open; its button comes with the preview
+        self.assertEqual(got[4]["eval"], [True, False])
+        self.assertEqual(got[6]["eval"], [False, True])
+        self.assertEqual(got[7]["eval"], ["Make an invitation"])
+        self.assertEqual(got[10]["eval"], ["Copy", "Make another"])
+        self.assertEqual(got[11]["eval"], "0|true")   # the field, nothing to open; its button comes with the preview
 
     def test_the_ready_invitation_has_copy_in_its_card_and_revoke_in_its_line_and_revoke_takes_this_one(self):
         # «Copy» is in the card of the ready invitation and «Revoke» in its line of the list, both the size of the
@@ -25906,15 +26007,16 @@ class CleanTheme(PageInChrome):
 
     def test_a_fresh_browser_gets_clean_before_the_first_render_and_classic_is_a_click_away(self):
         state = ("[%s, getComputedStyle(document.body).fontFamily.includes('Clean Geist'), localStorage.getItem('hub.theme'),"
-                 " document.querySelector('.theme-row[aria-pressed=true] .nm')?.textContent, window.__same]" % self.CLASSES)
+                 " document.querySelector('.theme-row[aria-pressed=true] .nm')?.firstChild.textContent, window.__same]" % self.CLASSES)
+        # the rows stand in the order Clean, Clean light, Clean dark, Classic; the "default" chip of Clean is in its .nm after the name
         row = "document.querySelectorAll('.theme-row')[%d].click(), 1"
         got = self.page({"local": {"hub.settingsTab": "theme"}}, self.go("#/settings", init=self.FIRST),
                         {"wait": "Classic"}, {"until": "window.__first !== undefined"}, {"eval": "window.__first"},
                         {"eval": "window.__same = 1"}, {"eval": state},
-                        {"eval": row % 1}, {"until": self.CLASSES + " === ''"}, {"eval": state},
+                        {"eval": row % 3}, {"until": self.CLASSES + " === ''"}, {"eval": state},
                         {"sleep": 800}, {"eval": "[[...document.querySelectorAll('[class*=clean-], [class^=ce-], .c-n')].map((n) => n.className),"
                                                  " [...document.querySelectorAll('#list .g-tools .btn')].map((b) => b.textContent)]"},
-                        {"eval": row % 3}, {"until": self.CLASSES + " === 'th-clean th-clean-dark'"}, {"eval": state},
+                        {"eval": row % 2}, {"until": self.CLASSES + " === 'th-clean th-clean-dark'"}, {"eval": state},
                         {"eval": row % 0}, {"until": self.CLASSES + " === 'th-clean'"}, {"eval": state}, {"errors": 300})
         self.assertTrue(got[4]["eval"], got)   # the first rows were drawn in Clean
         self.assertEqual(got[6]["eval"], ["th-clean", True, None, "Clean", 1])   # nothing chosen — Clean, its font
@@ -26356,21 +26458,25 @@ class CleanTheme(PageInChrome):
     def test_the_clean_options_sit_under_the_chosen_clean_row_and_nowhere_else(self):
         # owner (17.11): a theme carries its own settings next to it; with another theme chosen, Clean's are not shown
         # anywhere (they were a section of their own at the bottom of "Look" under any theme). The choice made earlier stays
+        # the rows stand as Clean, Clean light, Clean dark, Classic; the theme's own settings are a group of the page after the
+        # list of themes (not the row's neighbour), named after the chosen row
         row = ".theme-list > button.theme-row:nth-of-type(%d)"
-        block = row + " + .theme-opts"
-        top = f"Math.round(document.querySelector('{row % 4}').getBoundingClientRect().top)"
+        block = ".theme-sec .theme-opts-host > .theme-opts"
+        top = f"Math.round(document.querySelector('{row % 3}').getBoundingClientRect().top)"
         got = self.page({"local": {"hub.theme": '{"id":"core:classic"}', "hub.settingsTab": "theme", "hub.opt.core:clean": '{"detail":true}'}},
                         self.go("#/settings"), {"wait": "Classic"}, {"sleep": 800},
                         {"eval": "[document.body.innerText.includes('Detailed session list'), document.querySelectorAll('.theme-opts').length]"},
-                        {"mclick": row % 1}, {"until": f"!!document.querySelector('{block % 1}')?.innerText.includes('Detailed session list')"},
-                        {"eval": f"[[...document.querySelectorAll('{block % 1} label.opt')].find((l) => l.textContent.startsWith('Detailed'))"
+                        {"mclick": row % 1}, {"until": f"!!document.querySelector('{block}')?.innerText.includes('Detailed session list') && "
+                                  f"document.querySelector('{row % 1}').getAttribute('aria-pressed') === 'true'"},
+                        {"eval": f"[[...document.querySelectorAll('{block} label.opt')].find((l) => l.textContent.startsWith('Detailed'))"
                                  "?.querySelector('input').checked, document.documentElement.classList.contains('th-clean-detail')]"},
                         # another Clean below the open block: the block moves under it, the pressed row stays where it was
-                        {"eval": f"(document.querySelector('{row % 4}').scrollIntoView({{block: 'center'}}), {top})"},
-                        {"mclick": row % 4},
-                        {"until": f"!!document.querySelector('{block % 4}') && document.querySelectorAll('.theme-opts').length === 1"},
+                        {"eval": f"(document.querySelector('{row % 3}').scrollIntoView({{block: 'center'}}), {top})"},
+                        {"mclick": row % 3},
+                        {"until": f"!!document.querySelector('{block}') && document.querySelectorAll('.theme-opts').length === 1 && "
+                                  f"document.querySelector('{row % 3}').getAttribute('aria-pressed') === 'true'"},
                         {"eval": top},
-                        {"mclick": row % 2}, {"until": "!document.querySelector('.theme-opts')"},
+                        {"mclick": row % 4}, {"until": "!document.querySelector('.theme-opts')"},
                         {"eval": "document.body.innerText.includes('Detailed session list')"}, {"errors": 300})
         self.assertEqual(got[4]["eval"], [False, 0], got[4])   # Classic: no Clean ticks on the tab at all
         self.assertTrue(got[6]["until"], got[6])               # Clean: its ticks right under its row

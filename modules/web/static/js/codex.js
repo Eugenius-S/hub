@@ -37,7 +37,7 @@ function windowsLine(windows, now) {
     const gone = w.resets && w.resets < now;
     parts.push(`${WIN[name]()} ${left(gone ? 0 : Math.round(w.used * 100))}`);
   }
-  return parts.join(" · ");
+  return parts.join(", ");
 }
 
 // a sign-in from the page: the answer's link and code into the box above the note (an earlier code goes) — of the tab
@@ -70,7 +70,7 @@ function poolRows(wrap, note, pool, now) {
     row.dataset.account = r.name;
     row.dataset.state = kind;
     const who = el("div", "cx-who");
-    who.append(el("b", null, r.name), el("span", "ac-muted", [r.email, r.plan].filter(Boolean).join(" · ") || (r.hub ? t("web.codex.row_hub") : "")));
+    who.append(el("b", null, r.name), el("span", "ac-muted", [r.email, r.plan].filter(Boolean).join(", ") || (r.hub ? t("web.codex.row_hub") : "")));
     const lim = windowsLine(r.limits, now);
     row.append(who, el("span", "cx-state", label), el("span", "cx-lim", lim));
     if (!r.signed || r.lost) {
@@ -126,7 +126,7 @@ export function codexSection() {
       if (typeof w.used !== "number" || !WIN[name]) continue;
       const gone = w.resets && w.resets < now;
       const pct = gone ? 0 : Math.round(w.used * 100);
-      wrap.append(el("p", "cx-lim", `${WIN[name]()}: ${left(pct)}` + (w.resets && !gone ? ` · ${t("web.codex.resets", { when: when(w.resets) })}` : "")));
+      wrap.append(el("p", "cx-lim", `${WIN[name]()}: ${left(pct)}` + (w.resets && !gone ? `, ${t("web.codex.resets", { when: when(w.resets) })}` : "")));
     }
   }
   const page = cx.page;

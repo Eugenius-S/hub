@@ -136,7 +136,7 @@ def modules(state_dir, cfg, snap, lang=None):
     from modules.jira import links
     j = links.settings(cfg)
     add("jira", "Jira", t("web.modinfo.jira_gives"),
-        ON if j else OFF, f"{j['url']} · {', '.join(j['projects'])}" if j else "", t("web.modinfo.jira_how"))
+        ON if j else OFF, f"{j['url']}, {', '.join(j['projects'])}" if j else "", t("web.modinfo.jira_how"))
 
     from modules.testchrome import chrome
     tc = chrome.configured(cfg)
