@@ -50,7 +50,8 @@ class BusTabLayout(unittest.TestCase):
         self.assertIn('t("web.bus.ttl_label")', function(self.src, "ttlField"))
 
     def test_the_accept_card_is_always_drawn_and_the_old_folding_is_gone(self):
-        self.assertIn("out.push(linkPanel(v), pastePanel(v))", self.src)
+        # both cards are built on every draw; «Invite a hub» in the group's heading only folds them (their fields keep the text)
+        self.assertIn("wrap.append(linkPanel(v), pastePanel(v))", function(self.src, "tabNodes"))
         self.assertNotIn("pasteFolded", self.src)
         self.assertNotIn("pasteOpen", self.src)
         self.assertNotIn("return null", function(self.src, "pastePanel"))
@@ -64,8 +65,9 @@ class BusTabLayout(unittest.TestCase):
     def test_the_mode_switch_is_in_advanced_and_the_name_is_a_line_once_it_is_given(self):
         tab = function(self.src, "tabNodes")
         self.assertNotIn("modePanel", self.src)
-        self.assertIn("more.append(modeRow(v))", tab)
-        self.assertLess(tab.index("more.append(modeRow(v))"), tab.index('"web.bus.advanced_text"'))
+        self.assertIn("body.append(modeRow(v))", tab)
+        self.assertLess(tab.index("body.append(modeRow(v))"), tab.index('"web.bus.advanced_text"'))
+        self.assertIn('foldRow(t("web.bus.advanced"), body', tab)
         self.assertIn("bus-name-line", function(self.src, "namePanel"))
 
     def test_a_field_label_is_not_bigger_than_the_title_of_its_card(self):
