@@ -5,6 +5,28 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-05
+- Settings: every section is now laid out as rows, as in the design: Accounts as a row per account with its limits and
+  "Switch", General in groups with the hubs of this computer behind "…", Modules with a search and a switch per module,
+  Look with the themes as rows, "Update history" opens in place under its row. Every switch has a focus ring and is
+  dimmed when it cannot be changed, and there is no middle dot in the texts of Settings. No restart needed: reload
+  the page — thanks: @kalimullin (PR #58)
+- When the model that checks a running turn fails (an expired login, a weekly limit), the hub no longer asks it again
+  every three minutes for each busy session — the log used to fill with "the model did not answer" for days. It now
+  waits with growing pauses, as the "what it works on" line does: a minute, two, up to half an hour, or until the
+  limit's reset when it is known; another account of the pool or a good answer lifts the pause. Needs a `hub restart`
+  (the watcher is a core process) — thanks: @nexusct (PR #75)
+- The middle dot is no longer used as a separator on the page and in Telegram. The parts of a line are joined by a
+  comma ("working, Storefront: React app", "You are back, 11:35 to 12:00", "Hub is back online, it was not there from
+  11:35 to 12:00"), a label and its count by a space ("All 38", "In background 2"), a label and its value by a colon
+  ("Open tasks: 3"), a qualifier goes into parentheses ("Week (Opus)"). The parts of the line under the field and of the
+  header are parted by a thin line drawn in CSS, and the sign for a sleeping session in the list is gone. The 77 phrases
+  are changed in all 13 languages; the Settings sections have their own change, the texts sessions read keep their
+  form, and of `hub` output only the queue row of a mini-hub in `hub status` changes. A theme or a plugin that looks for
+  the dot in the core's lines (the filter tab "All · 38", the placeholder with "hold Space to record") should look for
+  the space and the parentheses now. The page changes on a reload; Telegram's lines and `hub status` after a
+  `hub restart` — thanks: @kalimullin (PR #76)
+
 ## 2026-12-04
 - The hub's packages are smaller and carry only what their licenses let us hand on, each part with its license texts
   inside (Python's too, for the libraries built into it). A new environment (number 3) has neither ffmpeg nor git in it.
@@ -64,12 +86,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   Connections, Extensions, Look) with a search through the settings, and a red number beside a section that waits for you
   (a plugin that failed or can be updated, an old Claude Code, a hub to restart); "All sessions" and Esc go back to the
   session you came from. Each section has its own address, `#/settings/<section>`, and a title with a line about it; a
-  phone shows the list of sections first and a section on the next screen. Every section is laid out as rows: Accounts
-  as a row per account with its limits and "Switch", General in groups with the hubs of this computer behind "…",
-  Modules with a search and a switch per module, Look with the themes as rows, "Update history" opens in place under
-  its row, and there is no middle dot in the texts of Settings. "Update all" on top of Plugins updates what a catalog or
-  a review found fine (a review to start or a "risky" one stays on its row), a plugin's version, source and rarer
-  actions are behind "…". A plugin's own tab stays, under
+  phone shows the list of sections first and a section on the next screen. About, Plugins and Secrets are laid out as
+  rows: "Update all" on top of Plugins updates what a catalog or a review found fine (a review to start or a "risky"
+  one stays on its row), a plugin's version, source and rarer actions are behind "…". A plugin's own tab stays, under
   Extensions; a plugin can put it in another group with its icon (`hub.addSettings({ group, icon })`, Plugin API 1.44,
   EXTENDING.md). No restart needed: reload the page — thanks: @kalimullin (PR #58)
 - A session on a long task no longer forgets what it has done and your corrections after its context is compacted.
@@ -111,21 +130,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   the task the executor was raised for (on one line, up to 200 characters) instead of "at the start of the task". A run
   without a task text keeps the old words. Needs a `hub restart`: the card's text is set when the executor is raised
   — thanks: @visualpharm (PR #66)
-- When the model that checks a running turn fails (an expired login, a weekly limit), the hub no longer asks it again
-  every three minutes for each busy session — the log used to fill with "the model did not answer" for days. It now
-  waits with growing pauses, as the "what it works on" line does: a minute, two, up to half an hour, or until the
-  limit's reset when it is known; another account of the pool or a good answer lifts the pause. Nothing to do to update. Needs a `hub restart` (the watcher is a core process)
-  — thanks: @nexusct (PR #75)
-- The middle dot is no longer used as a separator on the page and in Telegram. The parts of a line are joined by a
-  comma ("working, Storefront: React app", "You are back, 11:35 to 12:00", "Hub is back online, it was not there from
-  11:35 to 12:00"), a label and its count by a space ("All 38", "In background 2"), a label and its value by a colon
-  ("Open tasks: 3"), a qualifier goes into parentheses ("Week (Opus)"). The parts of the line under the field and of the
-  header are parted by a thin line drawn in CSS, and the sign for a sleeping session in the list is gone. The 77 phrases
-  are changed in all 13 languages; the Settings sections have their own change, the texts sessions read keep their
-  form, and of `hub` output only the queue row of a mini-hub in `hub status` changes. A theme or a plugin that looks for
-  the dot in the core's lines (the filter tab "All · 38", the placeholder with "hold Space to record") should look for
-  the space and the parentheses now. The page changes on a reload; Telegram's lines and `hub status` after a
-  `hub restart` — thanks: @kalimullin (PR #76)
 
 ### For sessions
 - After a context compaction the core puts your open task's record (`hub task show <id> --full`) into the context; keep
