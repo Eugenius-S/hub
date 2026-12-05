@@ -482,7 +482,11 @@ def restart_hub(trial, sleep=time.sleep):
     return "killed"
 
 
-def run(state, resume=False, now=time.time, sleep=time.sleep, about=ask_about):
+def run(state, resume=False, now=None, sleep=time.sleep, about=ask_about):
+    # the clock of the window and the give-ups is the monotonic one: it does not run while the machine sleeps (macOS,
+    # Linux), the wall clock does — a Mac that went to sleep right after a start counted the whole night against the
+    # release and gave it back before the hub had a minute of awake time (Sentry agents-hub-app, 2026-12-04)
+    now = now or time.monotonic
     trial = load(state)
     if not trial or trial.get("status") != "waiting":
         return "done"

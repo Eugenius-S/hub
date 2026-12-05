@@ -722,6 +722,52 @@ class Watchdog(unittest.TestCase):
                             about=lambda port: None)
         return got, roll, restart
 
+    def run_on_clocks(self, answers, window=180, resume=True):
+        """The watchdog on a fake wall clock and a fake monotonic one (what a sleeping Mac does: the wall clock runs on, the
+        monotonic one stands still). answers — the page's answer per pass; a nudge of the wall clock per sleep() is
+        taken from wall_jump (a list: the first sleeps jump, then the clocks go together)."""
+        import types
+        from modules.update import trial
+        d = tempfile.mkdtemp(prefix="trial-")
+        self.addCleanup(platforms.current.rmtree, d)
+        os.makedirs(os.path.join(d, "update"))
+        trial.save(d, {"status": "waiting", "repo": d, "to": "a" * 40, "core_pid": 0, "port": 1, "window": window,
+                       "started": 0})
+        clock = {"wall": 1_000_000.0, "mono": 5000.0}
+        passes = []
+
+        def sleep(s):
+            passes.append(s)
+            if len(passes) > 400:
+                raise AssertionError("the watchdog never decided")
+            clock["wall"] += self.wall_jump.pop(0) if self.wall_jump else s
+            clock["mono"] += s
+
+        def about(port):
+            return answers(len(passes))
+
+        fake = types.SimpleNamespace(time=lambda: clock["wall"], monotonic=lambda: clock["mono"], sleep=sleep)
+        with mock.patch.object(trial, "time", fake), \
+                mock.patch.object(trial, "roll_tree", return_value="rolled-back") as roll, \
+                mock.patch.object(trial, "restart_hub", return_value="taken"):
+            got = trial.run(d, resume=resume, sleep=sleep, about=about)
+        return got, roll
+
+    def test_the_window_counts_the_time_the_machine_was_awake_not_the_wall_clock(self):
+        # a Mac that went to sleep right after the reboot (2 h 13 min of wall time, 3 s awake): the watchdog is no later
+        # than the window of the hub that had not come up yet — it gave the release back as "did not come up in time"
+        up = {"code": {"running": "a" * 40}, "core_started": 1, "web_started": 1}
+        self.wall_jump = [8000]
+        got, roll = self.run_on_clocks(lambda n: up if n >= 3 else None)
+        self.assertEqual(got, "ok")
+        roll.assert_not_called()
+
+    def test_a_hub_that_does_not_answer_is_given_up_after_the_window_of_awake_time(self):
+        self.wall_jump = []
+        got, roll = self.run_on_clocks(lambda n: None, window=30)
+        self.assertEqual(got, "rolled-back")
+        roll.assert_called_once()
+
     def test_a_rollback_that_cannot_be_written_is_tried_again_on_the_next_pass(self):
         got, roll, restart = self.run_to_rollback([PermissionError(5, "Access is denied"), "rolled-back"])
         self.assertEqual((got, roll.call_count, restart.call_count), ("rolled-back", 2, 1))
