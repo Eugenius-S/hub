@@ -69,7 +69,7 @@ class BusTabTexts(unittest.TestCase):
     def test_a_pair_code_has_two_names_and_the_button_names_them(self):
         en = catalog("en")
         self.assertEqual(en["web.bus.code"], "Pair code")
-        self.assertEqual(en["web.bus.me_code"], "This hub's code: {code}")
+        self.assertEqual(en["web.bus.me_code_title"], "This hub's code")
         self.assertEqual(en["web.bus.matches"], "Codes match")
         self.assertEqual([en["web.bus.verified"], en["web.bus.unverified"]], ["Code checked", "Code not checked"])
         old = ("Link code", "Hub check code", "«Matches»", "Hubs page", "code compared")

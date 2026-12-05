@@ -36,9 +36,9 @@ class BusTabErrors(unittest.TestCase):
             cat = catalog(language)
             for key in KEYS:
                 self.assertTrue(cat.get("web.bus.refuse." + key), (language, key))
-            self.assertTrue(cat.get("web.bus.off_label"), language)
+            self.assertTrue(cat.get("web.bus.link_switch"), language)
         en = catalog("en")
-        self.assertEqual(en["web.bus.off_label"], "Turn off external hubs")
+        self.assertEqual(en["web.bus.link_switch"], "Connection with other hubs")
         self.assertEqual(en["web.bus.refuse.not_a_link"], "No invitation in this text. Paste the whole invitation")
         self.assertEqual(en["web.bus.refuse.used"],
                          "This invitation was already used or revoked. If it wasn't you, tell the owner who sent it")

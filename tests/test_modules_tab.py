@@ -61,8 +61,12 @@ class ModulesTab(unittest.TestCase):
                 self.assertFalse(m.get("core"), mid)
         js = h.req("GET", "/static/js/modules.js")[1].decode()
         self.assertIn('t("web.modules.core")', js)
-        for lang in ("en", "ru"):
-            self.assertNotIn("works without them", i18n.tr(lang, "web.modules.intro"))
+        for lang in ("en", "ru"):   # no text of the tab says the hub "works without them"
+            with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "i18n", lang + ".json"),
+                      encoding="utf-8") as f:
+                words = [v for k, v in json.load(f).items() if k.startswith("web.modules.") and isinstance(v, str)]
+            self.assertTrue(words, lang)
+            self.assertFalse([w for w in words if "works without them" in w], lang)
 
     @cut.needs("stats")
     def test_stats_is_seen_in_settings_with_what_goes_and_what_went(self):
