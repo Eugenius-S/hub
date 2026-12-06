@@ -451,9 +451,9 @@ With the pull requests, bug reports and ideas of (most first; the whole list wit
 - [@summers-julia](https://github.com/summers-julia): 3 pull requests, 3 reports and ideas
 - [@Hunter3301](https://github.com/Hunter3301): 5 reports and ideas
 - [@gevvos](https://github.com/gevvos): 3 pull requests, 1 report or idea
+- [@nexusct](https://github.com/nexusct): 2 pull requests
 - [@skalingclouds](https://github.com/skalingclouds): 2 pull requests
 - [@bogfront](https://github.com/bogfront): 1 pull request
-- [@nexusct](https://github.com/nexusct): 1 pull request
 - [@x6y9kax](https://github.com/x6y9kax): 1 pull request
 - [@adinwe](https://github.com/adinwe): 1 report or idea
 - [@aevitas](https://github.com/aevitas): 1 report or idea
