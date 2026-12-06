@@ -18,9 +18,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   "N sessions run on an old Claude Code" and its "Update Claude Code" button used to come back after every press. A
   sleeping session (shown "idle", with no process) starts on the current Claude Code anyway, and a session woken
   with no text had no new version on the page until its first turn: the core now records which Claude Code file it
-  started the process from, and the page shows that version at once. Hubs on an npm or Homebrew Claude Code (the file
-  names no version) show it from the first turn as before. Needs a `hub restart` for the core to record it; the page
-  needs a reload
+  started the process from, and the page shows that version at once. Hubs on an npm Claude Code (the file names no
+  version) show it from the first turn as before. Needs a `hub restart` for the core to record it; the page needs a
+  reload
 
 ## 2026-12-05
 - Settings: every section is now laid out as rows, as in the design: Accounts as a row per account with its limits and
