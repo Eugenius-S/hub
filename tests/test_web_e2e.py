@@ -17140,12 +17140,16 @@ class PageInChrome(test_web.WebTest):
                   "link": True, "review": {"state": "ok", "summary": "", "commit": "abc1234"}}]
         with mock.patch.object(market.Market, "search", return_value=found), \
                 mock.patch.object(market.Market, "install", return_value="bob:owl installed from bob/hub-plugin-owl (abc1234)"):
+            # the catalog, the marketplaces and the updates each re-render the tab: under load one can run before the
+            # fold's toggle event and build it closed again, so the folds are opened on every poll until the row shows
             got = self.page({"local": {"hub.settingsTab": "plugins"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
                             {"until": "!!document.querySelector('details.plugin-avail')", "ms": 8000}, OPEN_FOLDS,
-                            {"wait": "owl"}, {"click": "Install the checked version"}, {"wait": "bob:owl installed"},
+                            open_until("document.querySelector('details.plugin-avail')?.innerText.includes('owl')"),
+                            {"click": "Install the checked version"}, {"wait": "bob:owl installed"},
                             {"eval": "!!document.querySelector('.plugin-notice') && "
                                      "document.querySelector('.plugin-notice').getBoundingClientRect().top < 300"},
                             {"errors": 2500}, {"wait": "bob:owl installed"})
+        self.assertTrue(got[4]["until"], "the catalog row did not show")
         self.assertTrue(got[7]["eval"])                     # at the top of the tab, not under the card at the bottom
         self.assertEqual(got[8]["errors"], [])
         facts = [e["type"] for e in self.spooled() if e["type"] == "plugins.changed"]
