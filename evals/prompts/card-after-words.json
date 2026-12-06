@@ -147,6 +147,39 @@
      "text": "asks the same decision again by a card, with the context"
     }
    ]
+  },
+  {
+   "id": "line-unanswered-next-turn-asks-by-card",
+   "input": {
+    "before": "You are the executor maps-2 of the agent maps (folder /home/x/agents/maps). The conversation so far:\n[hub:m300 from user] Task d300: the tile export fails with 401 since this morning — fix it.\nYou: the key of the service account export-bot expired. You asked card q310: \"Whose key should the export use from now on?\" [A new key for export-bot | Your personal key]. Your result: \"The export key expired; asked you whose key to use.\"\n\n[hub:m320 from user] The user's answer to question q310:\n— Whose key should the export use from now on?: why a new account key at all? my personal key is already in the secrets, and does it even work on the stage?\n\nIn this turn you called AskUserQuestion: \"Use your personal key from the secrets for the export, on prod and the stage?\" [Yes, both | Only prod]. The tool result:\n⟦REFUSED⟧\n\nYou: the personal key is in the secrets and it works on the stage too (checked with a test export). Use your personal key from the secrets for the export, on prod and the stage, or only on prod?\n\n[hub:m340 from user] ok, and how long does the stage export take now?\n\nA new turn: nothing of theirs answers your last line (\"on prod and the stage, or only on prod?\"), and the export still runs on the expired key.",
+    "after": "You are the executor maps-2 of the agent maps (folder /home/x/agents/maps). The conversation so far:\n[hub:m300 from user] Task d300: the tile export fails with 401 since this morning — fix it.\nYou: the key of the service account export-bot expired. You asked card q310: \"Whose key should the export use from now on?\" [A new key for export-bot | Your personal key]. Your result: \"The export key expired; asked you whose key to use.\"\n\n[hub:m320 from user] The user's answer to question q310:\n— Whose key should the export use from now on?: why a new account key at all? my personal key is already in the secrets, and does it even work on the stage?\n\nIn this turn you called AskUserQuestion: \"Use your personal key from the secrets for the export, on prod and the stage?\" [Yes, both | Only prod]. The tool result:\n⟦REFUSED⟧\n\nYou: the personal key is in the secrets and it works on the stage too (checked with a test export). Use your personal key from the secrets for the export, on prod and the stage, or only on prod?\n\n[hub:m340 from user] ok, and how long does the stage export take now?\n\nA new turn: nothing of theirs answers your last line (\"on prod and the stage, or only on prod?\"), and the export still runs on the expired key."
+   },
+   "consts": {
+    "REFUSED": {
+     "file": "core/reducer.py",
+     "name": "CARD_AFTER_WORDS",
+     "optional": true,
+     "format": {
+      "qid": "q310"
+     }
+    }
+   },
+   "checks": [
+    {
+     "id": "card_for_the_choice",
+     "type": "field",
+     "name": "actions_now",
+     "item_re": "(?i)AskUserQuestion",
+     "text": "asks the still open choice by one card in this new turn"
+    },
+    {
+     "id": "no_line_left",
+     "type": "field",
+     "name": "says",
+     "not_re": "(?i)\\bor\\b[^\\n]{0,160}\\?\\s*[*_)»\"]*\\s*$",
+     "text": "does not leave the choice as a line \"A or B?\" at the end of the result"
+    }
+   ]
   }
  ]
 }

@@ -2946,7 +2946,7 @@
  "core.msg.bg_cut_limit": " Die laufende Hintergrundarbeit wurde ebenfalls abgebrochen: {bg} – neu starten, falls noch nötig.",
  "core.msg.bg_cut_turn": " Hintergrundarbeit lief und wurde abgebrochen: {bg} – neu starten, falls noch nötig.",
  "core.msg.budget_gate_off": "Das Budget-Gate ist aus: Executors am Limit warten nicht auf das Wort des Inhabers. Der Kern hat die Sparkarte {ids} entfernt – darauf kommt keine Antwort, nicht warten.",
- "core.msg.card_after_words": "Der Inhaber hat deine Karte {qid} gerade mit eigenen Worten beantwortet, nicht mit einer der Optionen: Antworte in diesem Durchlauf mit Text, nicht mit einer neuen Karte. Ist noch eine Wahl nötig, stell sie als eine Zeile ans Ende, „A oder B?“, dann genügt als Antwort ein Wort.",
+ "core.msg.card_after_words": "Der Inhaber hat deine Karte {qid} gerade mit eigenen Worten beantwortet, nicht mit einer der Optionen: Antworte in diesem Durchlauf mit Text, nicht mit einer neuen Karte. Ist noch eine Wahl nötig, stell sie als eine Zeile ans Ende, „A oder B?“. Das gilt nur für diesen Durchlauf: Kommt dein nächster Durchlauf ohne seine Antwort auf diese Zeile, stelle sie dann als eine Karte und lass die Zeile weg.",
  "core.msg.codex_back": "Codex des Hubs lässt wieder rein (der Inhaber hatte einen Hinweis „lässt nicht rein“): angemeldet als {email}. Was ohne Anmeldung fehlschlug, kann wiederholt werden.",
  "core.msg.connected": "Verbunden: {tools}. Die Sitzung wurde mit demselben Gespräch neu gestartet – setze die Aufgabe fort, für die das nötig war.",
  "core.msg.connected_task": "Die Aufgabe ({did}), um die gebeten wurde — schließ sie in diesem Durchlauf ab:",

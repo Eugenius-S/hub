@@ -5737,7 +5737,8 @@ def _answer_ask(st, ev, data, sess):
 CARD_AFTER_WORDS = T("core.msg.card_after_words",
                      "The owner has just answered your card {qid} in their own words, not with one of its options: in this "
                      "turn answer them in text, not with a new card. If a choice is still needed, put it as one line at the "
-                     "end, \"A or B?\", and they will answer with a word.")
+                     "end, \"A or B?\". This holds for this turn only: if your next turn comes without their answer to that "
+                     "line, ask it then as one card and drop the line.")
 
 
 def _worded(msg, ask, answers):
