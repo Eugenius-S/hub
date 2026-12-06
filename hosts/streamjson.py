@@ -1053,6 +1053,7 @@ class StreamHost(Trees):
             named.append(("progress", PROGRESS))
         own = None   # the text of the agent's profile in the suffix; None means its whole CLAUDE.md
         self.profile_used.pop(name, None)   # from the previous launch, if it did not start
+        self.claude_used.pop(name, None)    # likewise
         if executor_of:   # a specialist's executor: not the specialist itself (owner decision 2026-10-05)
             from core.executors import EXECUTOR_NOTE, EXECUTOR_SHORT
             text = EXECUTOR_NOTE.format(agent=executor_of)

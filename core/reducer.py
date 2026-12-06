@@ -1491,6 +1491,8 @@ def _apply(st, ev, actions):
             refusals.info(sess, data, ev["ts"])   # after a return from Opus's fallback: is it on the asked model
             parking.mcp_up(sess, reading=True)
             sess["info"] = dict(data)   # its own copy: mcpwatch.status edits info, while below we read data as it came
+            if sess.get("claude") and isinstance(data.get("version"), str) and data["version"]:
+                sess["claude"] = data["version"][:40]   # the process's own word beats the file's name (a link moved meanwhile)
             # MCP failed to connect at start (a timeout while the whole fleet is coming up): reconnect in place,
             # without restarting the session; if that fails, retry no more often than mcpwatch.RETRY, tell the hub
             # once (core/mcpwatch)

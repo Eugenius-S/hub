@@ -80,6 +80,24 @@ class Fold(unittest.TestCase):
         self.assertEqual(row["claude"], "2.1.332")
         self.assertEqual(row["info"]["version"], "2.1.309")   # info is what the last init said: not rewritten
 
+    def test_the_init_of_the_process_beats_the_name_of_its_file(self):
+        row = self.row([
+            {"type": "session.requested", "entity": "a", "data": {"session_id": "s", "cwd": "/w"}},
+            {"type": "host.done", "entity": "a", "data": {"do": "spawn", "result": "spawned", "claude": "2.1.332"}},
+            {"type": "session.started", "entity": "a", "data": {"session_id": "s", "source": "startup"}},
+            {"type": "session.info", "entity": "a", "data": {"version": "2.1.320", "model": "m"}},
+        ])
+        self.assertEqual(row["claude"], "2.1.320")
+
+    def test_a_host_that_names_no_file_version_gets_no_claude_from_info(self):
+        # Codex: session.info's version is Codex's own, not a Claude Code
+        row = self.row([
+            {"type": "session.requested", "entity": "a", "data": {"session_id": "s", "cwd": "/w"}},
+            {"type": "session.started", "entity": "a", "data": {"session_id": "s", "source": "startup"}},
+            {"type": "session.info", "entity": "a", "data": {"version": "0.162.1", "model": "m"}},
+        ])
+        self.assertIsNone(row["claude"])
+
     def test_a_spawn_that_names_no_version_forgets_the_old_one(self):
         # a launch from a file whose version is not known must not keep the previous file's
         row = self.row([
