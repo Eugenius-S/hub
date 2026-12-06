@@ -5,6 +5,13 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-06
+- `hub coach` no longer offers a healthy specialist for retraining over its Claude account. Turns that ended on an
+  expired sign-in ("Failed to authenticate…", "Not logged in · Please run /login") or on an account limit ("You've hit
+  your weekly limit"), and the watchdog alerts that quote such an error, are no longer counted towards "this week
+  watchdog alerts N, turns with an error M". Real failed turns and other alerts count as before — thanks: @nexusct
+  (PR #77)
+
 ## 2026-12-05
 - Settings: every section is now laid out as rows, as in the design: Accounts as a row per account with its limits and
   "Switch", General in groups with the hubs of this computer behind "…", Modules with a search and a switch per module,
