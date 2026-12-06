@@ -13045,6 +13045,36 @@ class PageInChrome(test_web.WebTest):
         self.assertNotIn("2.1.100", text)       # a sleeping one does not count
         self.assertNotIn("nap", text)
 
+    def test_about_does_not_call_a_parked_or_just_woken_session_old(self):
+        # owner, 06.12: "Update Claude Code" listed sessions the hub had only woken (no turn): a parked session is "idle"
+        # in the snapshot (with parked) and has no process, and a woken one's info keeps the version of the process
+        # before — the next start runs the current claude, so neither is old. Only a live process on an old file is
+        from unittest import mock
+        from core import version
+        for n in ("live", "napping", "woken"):
+            self.ev("session.requested", n, session_id=f"s-{n}", cwd="/w", channel="cli", owner=True)
+            self.ev("host.done", n, do="spawn", result="spawned", claude="2.1.218")
+            self.ev("session.started", n, session_id=f"s-{n}")
+            self.ev("session.info", n, version="2.1.218", model="m")
+        self.ev("session.parked", "napping", channel="core", why="idle")        # a process-less "idle"
+        self.ev("session.parked", "woken", channel="core", why="idle")
+        self.ev("session.wake_requested", "woken", channel="cli", owner=True)
+        self.ev("host.done", "woken", do="spawn", result="spawned", claude="2.1.291")   # a new process, no turn yet
+        self.ev("session.started", "woken", session_id="s-woken", source="resume")
+        with mock.patch.object(version, "MIN_CLAUDE", "2.1.290"):
+            got = self.page({"local": {"hub.settingsTab": "about"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                            {"until": "!!document.querySelector('.sp-alert .sp-a')", "ms": 8000},
+                            {"eval": "(document.querySelector('.sp-alert .sp-a').click(), 1)"},
+                            {"wait": "Older than needed"},
+                            {"eval": "document.querySelector('.claude-compat').innerText"},
+                            {"eval": "document.querySelector('.sp-alert').innerText"})
+        text, band = [g["eval"] for g in got if "eval" in g][-2:]
+        self.assertIn("live (2.1.218)", text)   # the one with a live process on the old file is old
+        self.assertIn("2.1.291", text)          # the woken one is on the new file: in the versions line...
+        self.assertNotIn("woken", text)         # ...and not among the old
+        self.assertNotIn("napping", text)
+        self.assertIn("1 session runs on an old Claude Code", band)   # one, not three
+
     def test_about_on_a_codex_hub_has_no_claude_versions(self):
         # Codex (experimental): on a hub with "host": "codex" the sessions' versions are Codex's (0.162.1) — not
         # "older than the required Claude Code"

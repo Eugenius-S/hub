@@ -615,6 +615,8 @@ class Hub:
         used = getattr(self.host, "profile_used", None)
         # which agent profile went to the executor (core/execprofile): a digest, with addenda or full, and stale — recompress
         profile = used.pop(name, None) if do == "spawn" and isinstance(used, dict) else None
+        used_claude = getattr(self.host, "claude_used", None)
+        claude = used_claude.pop(name, None) if do == "spawn" and isinstance(used_claude, dict) else None   # the version it runs
         lost = do == "spawn" and self.take_conversation_lost(name)
         # modules with launch.env the launch went without (modlaunch.missing): the session carries it until a relaunch
         without = self.take_env_missing(name) if do == "spawn" else None
@@ -627,6 +629,7 @@ class Hub:
                                            if do == "spawn" and action.get("account_fresh") else {}),
                                         **({"server": action["server"]} if action.get("server") else {}),
                                         **({"profile": profile} if profile else {}),
+                                        **({"claude": claude} if isinstance(claude, str) and claude else {}),
                                         **({"conversation": "lost"} if lost else {}),
                                         **({"without": without} if without else {}),
                                         **({"cut": cut} if cut is not None else {})})

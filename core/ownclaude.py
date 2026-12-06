@@ -103,6 +103,31 @@ def owned(cmd, state):
         return False
 
 
+LAUNCHED = re.compile(r"^(\d+\.\d+\.\d+)(?:\.exe)?$")
+
+
+def launched(exe):
+    """The Claude Code version of the file `exe` (a path or a name on PATH), told by where it lies and not by starting it:
+    the hub's own copy `<state>/claude-code/<version>/claude`, or a native install's `.../versions/<version>` (a link
+    is followed). None for any other file (npm, Homebrew, a wrapper): its version is what the first init says. A process
+    started by a wake brings no init until a turn, and the file it runs is the one thing the core knows at once."""
+    try:
+        if exe and not os.path.dirname(exe):
+            exe = shutil.which(exe)
+        real = os.path.realpath(exe)
+    except (TypeError, ValueError, OSError):
+        return None
+    if not isinstance(real, str) or not os.path.isfile(real):
+        return None
+    folder_, name = os.path.split(real)
+    m = LAUNCHED.match(name)
+    if m:
+        return m.group(1)
+    up, ver = os.path.split(folder_)
+    m = LAUNCHED.match(ver)
+    return m.group(1) if m and os.path.basename(up) == DIR else None
+
+
 def command(state=None, ver=None):
     """The claude the hub runs: HUB_CLAUDE (a path, also with spaces, or a command line), the release's own copy (and
     the switches into this process's environment, for whatever it starts), else PATH or ~/.local/bin as before."""

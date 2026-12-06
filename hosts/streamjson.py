@@ -21,7 +21,7 @@ import time
 
 import platforms
 from core import backbone as _backbone
-from core import execprofile, forms, journal, lessons, profcap
+from core import execprofile, forms, journal, lessons, ownclaude, profcap
 from core import catalog, coretext, kit, perms, redact
 from core.catalog import MCP_TIMEOUT, user_env
 from core.coretext import T
@@ -699,6 +699,7 @@ class StreamHost(Trees):
         self._fresh = None  # whether claude knows --system-prompt-snapshot (fresh_prompt)
         self.prompt_changes = {}   # session -> what modules changed in the suffix of its launch (command -> spawn: note_prompt)
         self.profile_used = {}     # session -> which agent profile went to the executor (core/execprofile; hubd: in host.done)
+        self.claude_used = {}      # session -> the Claude Code version of the file the process was started from (hubd: in host.done)
         self.conversation_lost = set()   # sessions whose --resume found no conversation: started anew (hubd: in host.done)
         self.tool_flags = lambda **_: []  # hubd plugs in the catalog: the session's set -> --plugin-dir / --mcp-config
         self.refusal_cut = {}  # name -> the last raise after Opus's filter cut the conversation (True) or not: host.done
@@ -1460,6 +1461,7 @@ class StreamHost(Trees):
                                  **platforms.current.background())   # below the hub parts (macOS: below_hub, Windows: background)
         err.close()
         platforms.current.oom_first(popen.pid, OOM_SESSION)
+        self.claude_used[name] = ownclaude.launched(cmd[0])   # a wake with no turn gives no init: the file is what is known
         self.procs[name] = StreamProcess(popen)
         self.procs[name].session_id = session_id
         self.procs[name].mcp_launched = self.launched_servers(cmd)   # the core's set, the project's, a module's

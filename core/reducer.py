@@ -2100,6 +2100,13 @@ def _apply(st, ev, actions):
         sess = st["sessions"][ev["entity"]]
         # the one place the relaunch mark ends: this process has what is ready now (a module ready while it waited too)
         sess.pop("env_stale", None)
+        # the Claude Code version of the file this process was started from: a process woken with no turn says nothing
+        # about itself until the first one (its init), and info is still the process before's. Its own field — info
+        # stays what the last init said; no version (another host, a file that names none) clears the old one
+        if isinstance(data.get("claude"), str) and data["claude"]:
+            sess["claude"] = data["claude"][:40]
+        else:
+            sess.pop("claude", None)
         without = data.get("without")
         if isinstance(without, list) and without and sess["state"] in LIVE:
             sess["env_missing"] = [str(m)[:40] for m in without][:16]

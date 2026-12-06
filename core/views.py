@@ -530,7 +530,8 @@ class Reader:
                                                         "context",   # tokens in the conversation (the last model call)
                                                         "model",     # its own model (hub session model), otherwise none
                                                         "effort",    # its own reasoning level (hub session effort)
-                                                        "pid")},
+                                                        "pid",
+                                                        "claude")},   # the Claude Code version of the process's file (host.done spawn)
                              # what the page and the clients read from the session's info; the rest (the built-in command
                              # list, plugins, cwd, MCP — hundreds of KB for the whole fleet) stays in the state
                              "info": {k: v for k, v in (s.get("info") or {}).items() if k in INFO_SHOWN} if s.get("info") else s.get("info"),

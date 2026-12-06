@@ -302,8 +302,13 @@ const older = (a, b) => { const x = semver(a), y = semver(b); for (let i = 0; i 
 function oldClaude() {
   const need = S.snap.min_claude;
   if (S.snap.codex || !need) return [];
-  return (S.snap.sessions || []).filter((s) => ["starting", "idle", "busy", "dialog"].includes(s.state) && s.info?.version && older(s.info.version, need));
+  return withClaude().filter((s) => older(claudeOf(s), need));
 }
+// the Claude Code a session's process runs: the file the core started it from (s.claude) before the init of its first turn
+// (info.version) — a process woken with no turn has no init, and info is the process before's. Only sessions with a process:
+// a parked one is "idle" in the snapshot with `parked` and no process, and a sleeping one starts on the current claude
+const claudeOf = (s) => s.claude || s.info?.version;
+const withClaude = () => (S.snap.sessions || []).filter((s) => ["starting", "idle", "busy", "dialog"].includes(s.state) && !s.parked && claudeOf(s));
 // what "About the hub" asks of the person: the red count beside it in the side column of Settings (settings.js)
 export function aboutWarn() {
   if (!S.snap) return 0;
@@ -314,14 +319,14 @@ export function claudeCompat() {
   if (S.snap.codex) return el("div", "claude-compat");
   const need = S.snap.min_claude;
   // only with a live process: a sleeping session keeps the version of its previous launch, but wakes up on the current claude
-  const live = (S.snap.sessions || []).filter((s) => ["starting", "idle", "busy", "dialog"].includes(s.state) && s.info?.version);
-  const versions = [...new Set(live.map((s) => s.info.version))].sort((a, b) => (older(a, b) ? -1 : 1));
+  const live = withClaude();
+  const versions = [...new Set(live.map(claudeOf))].sort((a, b) => (older(a, b) ? -1 : 1));
   const box = el("div", "claude-compat");
   const head = t("web.updates.compat_head", { versions: versions.join(", ") || t("web.updates.compat_unknown") })
     + (need ? `, ${t("web.updates.compat_need", { need })}` : "");
   box.append(el("p", "hint", head));
-  const bad = need ? live.filter((s) => older(s.info.version, need)) : [];
-  if (bad.length) box.append(el("p", "hint warn", t("web.updates.compat_old", { list: bad.map((s) => `${s.name} (${s.info.version})`).join(", ") })));
+  const bad = need ? live.filter((s) => older(claudeOf(s), need)) : [];
+  if (bad.length) box.append(el("p", "hint warn", t("web.updates.compat_old", { list: bad.map((s) => `${s.name} (${claudeOf(s)})`).join(", ") })));
   return box;
 }
 
@@ -752,7 +757,7 @@ function oldClaudeBand(old, compat) {
     oldSent = Date.now();
     go.disabled = true;
     const r = await post("/api/send", { session: hub.name, action: true,
-      text: t("web.updates.msg_old_claude", { need: S.snap.min_claude, list: old.map((x) => `${x.name} (${x.info.version})`).join(", ") }) });
+      text: t("web.updates.msg_old_claude", { need: S.snap.min_claude, list: old.map((x) => `${x.name} (${claudeOf(x)})`).join(", ") }) });
     note.textContent = r.error ? t("web.updates.failed", { error: r.error }) : t("web.updates.sent_old_claude");
     if (r.error) { oldSent = 0; go.disabled = false; }
   });
