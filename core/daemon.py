@@ -93,6 +93,7 @@ DISK_LOW = coretext.T("core.daemon.disk_low", "Little room on the disk {disk}: {
 DISK_LOW_HINT = coretext.T("core.daemon.disk_low_hint", "Finished copies of handed-in executors can go by themselves: "
                            "executors.drop_copy_after_hours in hub.json")
 DISK_LOW_NONE = coretext.T("core.daemon.disk_low_none", "none of the hub's folders is big: the room went elsewhere")
+DISK_LOW_FOLDER = coretext.T("core.daemon.disk_low_folder", "• {size} GB  {path}")
 COPY_STEP = 1   # s; a spawn whose dropped copy is coming back (wait_copy) looks again in this long
 CODEX_FOLDER_STEP = 0.5   # and whether a Codex pool account's folder is prepared (wait_codex_folder),
 CODEX_FOLDER_WAIT = 120   # at most that long from the first deferral: then the hub folder as its row (CodexHost.folder)
@@ -2453,14 +2454,16 @@ class Hub:
         return out
 
     def tell_disk(self, job):
-        """The notice of watch_disk, once its background measured the folders."""
-        top = "\n".join(f"• {size / worktree.GB:.1f} GB  {path}" + (f" ({name})" if name else "")
-                        for size, path, name in job["top"] if size >= worktree.GB // 10) or DISK_LOW_NONE
-        text = DISK_LOW.format(disk=job["disk"], free=f"{job['free'] / worktree.GB:.1f}",
-                               limit=f"{job['limit']:g}", top=top)
+        """The notice of watch_disk, once its background measured the folders. In the owner's language, as the core's
+        other notices (i18n.t): a notice keeps plain text, the marks of a T would be lost and it would read English."""
+        top = "\n".join(i18n.t(DISK_LOW_FOLDER.key, size=f"{size / worktree.GB:.1f}", path=path)
+                        + (f" ({name})" if name else "")
+                        for size, path, name in job["top"] if size >= worktree.GB // 10) or i18n.t(DISK_LOW_NONE.key)
+        text = i18n.t(DISK_LOW.key, disk=job["disk"], free=f"{job['free'] / worktree.GB:.1f}",
+                      limit=f"{job['limit']:g}", top=top)
         if not (self.config.get("executors") or {}).get("drop_copy_after_hours"):
-            text = coretext.join(text, "\n", DISK_LOW_HINT)
-        self.record("owner.notify", None, {"id": DISK_NOTICE, "title": coretext.T("core.daemon.low_disk_title", "Disk"),
+            text += "\n" + i18n.t(DISK_LOW_HINT.key)
+        self.record("owner.notify", None, {"id": DISK_NOTICE, "title": i18n.t("core.daemon.low_disk_title"),
                                            "source": "core", "channel": "core", "owner": False, "text": text})
 
     def _drop(self, name, since, info, mode, owner, foreign, cwds, held):

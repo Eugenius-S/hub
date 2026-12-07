@@ -1232,6 +1232,7 @@
  "cli.version.own_build": "{release} · {commit} + your edits of the core ({count}), the build {build}",
  "core.chats.in_rule": "Answer yourself, as the owner's secretary: a work answer on his task, a status, an answer to a question, the owner's own words verbatim. First ask the owner by a form and send only after his yes: money (prices, discounts, payments), promises and deadlines in his name, the first answer to a person not in his contacts book, access, files and data, a refusal or a conflict, anything unusual. The owner's own rules for you come first.",
  "core.daemon.disk_low": "Little room on the disk {disk}: {free} GB free (the hub warns below {limit} GB). The biggest folders the hub knows:\n{top}",
+ "core.daemon.disk_low_folder": "• {size} GB  {path}",
  "core.daemon.disk_low_hint": "Finished copies of handed-in executors can go by themselves: executors.drop_copy_after_hours in hub.json",
  "core.daemon.disk_low_none": "none of the hub's folders is big: the room went elsewhere",
  "core.daemon.low_disk_dropped": {

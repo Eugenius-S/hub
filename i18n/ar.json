@@ -2333,6 +2333,7 @@
  "core.daemon.cleanup_failed": "فشل التنظيف: {error}",
  "core.daemon.copy_in_use": "{who} يعمل في النسخة — سأبقيها",
  "core.daemon.disk_low": "مساحة قليلة على القرص {disk}: {free} غيغابايت متاحة (ينبّه المركز تحت {limit} غيغابايت). أكبر المجلدات التي يعرفها المركز:\n{top}",
+ "core.daemon.disk_low_folder": "• {size} غيغابايت  {path}",
  "core.daemon.disk_low_hint": "يمكن أن تُحذف النسخ المكتملة للمنفّذين الذين سلّموا عملهم تلقائيًا: executors.drop_copy_after_hours في hub.json",
  "core.daemon.disk_low_none": "لا يوجد مجلد كبير من مجلدات المركز: ذهبت المساحة إلى شيء آخر",
  "core.daemon.gateway_down": "لا يستجيب منذ {seconds} ث — الجلسات تبدأ مباشرة حتى يعود",

@@ -11,7 +11,7 @@ import unittest
 from unittest import mock
 
 import platforms
-from core import executors, journal
+from core import executors, i18n, journal
 from core.daemon import DISK_AGAIN, DISK_NOTICE, Hub
 from hosts import worktree
 from tests.test_copy_drop import OWNER, git, repo
@@ -246,6 +246,21 @@ class Watch(unittest.TestCase):
         (r,) = self.facts("owner.notify_resolved")
         self.assertEqual(r["data"]["id"], DISK_NOTICE)
         self.assertNotIn("n:core:" + DISK_NOTICE, self.h.state.get("notices") or {})
+
+    def test_the_notice_reads_in_the_owners_language(self):
+        # a notice keeps plain text: made from the phrase in English, it stayed English for every owner
+        i18n.use("ru")
+        self.addCleanup(i18n.use, "en")
+        self.raise_("maps-a")
+        copy = self.h.state["sessions"]["maps-a"]["worktree"]["path"]
+        self.gb = 3
+        self.look()
+        (n,) = self.notices()
+        self.assertEqual(n["title"], i18n.tr("ru", "core.daemon.low_disk_title"))
+        self.assertIn(i18n.tr("ru", "core.daemon.disk_low_folder", size="40.0", path=copy) + " (maps-a)", n["text"])
+        self.assertIn(i18n.tr("ru", "core.daemon.disk_low_hint"), n["text"])
+        self.assertTrue(n["text"].startswith(i18n.tr("ru", "core.daemon.disk_low", disk=worktree.disk_of(self.h.state_dir),
+                                                       free="3.0", limit="5", top="")), n["text"])
 
     def test_a_folder_gone_while_measured_costs_only_its_own_line(self):
         self.raise_("maps-a")

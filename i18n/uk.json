@@ -2295,6 +2295,7 @@
  "core.daemon.cleanup_failed": "прибирання не вдалося: {error}",
  "core.daemon.copy_in_use": "у копії працює {who} — залишаю",
  "core.daemon.disk_low": "Мало місця на диску {disk}: вільно {free} ГБ (хаб попереджає нижче {limit} ГБ). Найбільші папки, які знає хаб:\n{top}",
+ "core.daemon.disk_low_folder": "• {size} ГБ  {path}",
  "core.daemon.disk_low_hint": "Готові копії виконавців, що здали роботу, можуть зникати самі: executors.drop_copy_after_hours у hub.json",
  "core.daemon.disk_low_none": "великих папок у хаба немає: місце пішло на інше",
  "core.daemon.gateway_down": "не відповідав {seconds} с — сесії запускаються напряму, доки він не повернеться",

@@ -2238,6 +2238,7 @@
  "core.daemon.cleanup_failed": "清理失败：{error}",
  "core.daemon.copy_in_use": "{who} 正在副本中工作 — 保留副本",
  "core.daemon.disk_low": "磁盘 {disk} 空间不足：剩余 {free} GB（低于 {limit} GB 时 hub 会提醒）。hub 已知的最大文件夹：\n{top}",
+ "core.daemon.disk_low_folder": "• {size} GB  {path}",
  "core.daemon.disk_low_hint": "已交付执行者的完成副本可以自动删除：hub.json 中的 executors.drop_copy_after_hours",
  "core.daemon.disk_low_none": "hub 的文件夹都不大：空间被其他内容占用了",
  "core.daemon.gateway_down": "{seconds} 秒无响应 — 在其恢复前，会话直接启动",

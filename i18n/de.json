@@ -2257,6 +2257,7 @@
  "core.daemon.cleanup_failed": "Aufräumen fehlgeschlagen: {error}",
  "core.daemon.copy_in_use": "{who} arbeitet in der Kopie – ich behalte sie",
  "core.daemon.disk_low": "Wenig Platz auf der Festplatte {disk}: {free} GB frei (der Hub warnt unter {limit} GB). Die größten Ordner, die der Hub kennt:\n{top}",
+ "core.daemon.disk_low_folder": "• {size} GB  {path}",
  "core.daemon.disk_low_hint": "Fertige Kopien abgegebener Executors können von selbst gehen: executors.drop_copy_after_hours in hub.json",
  "core.daemon.disk_low_none": "keiner der Ordner des Hubs ist groß: der Platz ging anderswohin",
  "core.daemon.gateway_down": "antwortet seit {seconds} s nicht – Sitzungen starten direkt, bis es wieder da ist",

@@ -2257,6 +2257,7 @@
  "core.daemon.cleanup_failed": "सफ़ाई नहीं हो सकी: {error}",
  "core.daemon.copy_in_use": "कॉपी में {who} काम कर रहा है — इसे रख रहा हूँ",
  "core.daemon.disk_low": "डिस्क {disk} पर जगह कम है: {free} GB खाली (हब {limit} GB से नीचे चेतावनी देता है)। हब के जाने हुए सबसे बड़े फ़ोल्डर:\n{top}",
+ "core.daemon.disk_low_folder": "• {size} GB  {path}",
  "core.daemon.disk_low_hint": "काम सौंप चुके executors की पूरी कॉपियाँ अपने आप हट सकती हैं: hub.json में executors.drop_copy_after_hours",
  "core.daemon.disk_low_none": "हब का कोई फ़ोल्डर बड़ा नहीं है: जगह कहीं और गई",
  "core.daemon.gateway_down": "{seconds} s से जवाब नहीं दे रहा — इसके लौटने तक सत्र सीधे शुरू होंगे",

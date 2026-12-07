@@ -2257,6 +2257,7 @@
  "core.daemon.cleanup_failed": "temizlik başarısız oldu: {error}",
  "core.daemon.copy_in_use": "kopyada {who} çalışıyor — kopyayı tutuyorum",
  "core.daemon.disk_low": "{disk} diskinde az yer kaldı: {free} GB boş (hub {limit} GB altında uyarır). Hub'ın bildiği en büyük klasörler:\n{top}",
+ "core.daemon.disk_low_folder": "• {size} GB  {path}",
  "core.daemon.disk_low_hint": "Teslim etmiş yürütücülerin bitmiş kopyaları kendiliğinden silinebilir: hub.json içinde executors.drop_copy_after_hours",
  "core.daemon.disk_low_none": "hub'ın klasörlerinden hiçbiri büyük değil: yer başka yere gitti",
  "core.daemon.gateway_down": "{seconds} sn boyunca yanıt vermedi — geri gelene kadar oturumlar doğrudan başlatılıyor",
