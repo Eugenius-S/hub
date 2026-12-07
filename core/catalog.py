@@ -21,7 +21,7 @@ import time
 import platforms
 from core import engines
 
-REPO =os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CORE_PLUGINS = os.path.join(REPO, "plugins")
 
 DEFAULTS = {
