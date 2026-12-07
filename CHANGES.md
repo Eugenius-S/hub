@@ -11,6 +11,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   did not fit into the wait; it now reads only what was appended after the journal's end it noted before sending, and a fact seen on the last look
   still gets a look for its refusal. A command that really is not recorded says so as before. Applies to every new
   `hub` run at once, no `hub restart` needed.
+- A session on this computer's Claude login (no account pool) no longer stops on "Failed to refresh OAuth token:
+  another Claude Code process is refreshing it… retry in a minute". Sessions raised together after a restart renew the
+  login at once, and the one left waiting for the others gave up its turn and stood until someone wrote to it. The hub
+  now continues that turn after a pause, as after a network cut, at most twice. A login that is really over ("this
+  login reached its time limit and cannot be renewed") ends the turn with the error as before. Needs a `hub restart`
+  — thanks: @ManyLattice (PR #80)
 
 ## 2026-12-06
 - `hub coach` no longer offers a healthy specialist for retraining over its Claude account. Turns that ended on an
