@@ -5,6 +5,13 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-07
+- `hub …` commands in sessions no longer print "the core has not recorded it yet … (is hubd running?)" for a command the
+  core had already recorded. On a loaded machine a command read the whole journal tail on every look and the second look
+  did not fit into the wait; it now reads only what the core appended after its own fact, and a fact seen on the last look
+  still gets a look for its refusal. A command that really is not recorded says so as before. Applies to every new
+  `hub` run at once, no `hub restart` needed.
+
 ## 2026-12-06
 - `hub coach` no longer offers a healthy specialist for retraining over its Claude account. Turns that ended on an
   expired sign-in ("Failed to authenticate…", "Not logged in · Please run /login") or on an account limit ("You've hit

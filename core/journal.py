@@ -1093,7 +1093,9 @@ def decided(path, req, wait, max_bytes=4 << 20, start=None):
     start — a mark() taken before the inbox: read only what is appended after it (on a long wait, do not re-read the
     tail and do not lose the fact behind a batch of events); without it, the last 200 events of the tail."""
     end, seq, seen, at = time.time() + wait, None, False, start
-    while time.time() < end:
+    # a fact found on the last pass before the deadline still gets its pass for a refusal behind it (not "not recorded":
+    # it is in the journal); a fact not found by the deadline ends the wait
+    while seq is not None or time.time() < end:
         got = _appended(path, at) if at is not None else None
         if got is None:
             at, evs = None, read_tail(path, max_bytes)[-200:]
