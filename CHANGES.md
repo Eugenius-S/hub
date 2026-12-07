@@ -11,6 +11,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   did not fit into the wait; it now reads only what was appended after the journal's end it noted before sending, and
   a fact seen on the last look still gets a look for its refusal. A command that really is not recorded says so as
   before. Applies to every new `hub` run at once, no `hub restart` needed.
+- A comment thread in "Files" now gets the session's answer even when the session had to ask another session first.
+  The session's turn on that session's reply (or on the result of a task it started from the thread, or after its
+  background work there finished) used to show only in its chat, and the thread kept its last line "waiting for …". A turn
+  that continues what the comment asked for now replies in the thread, a form it asks with too; a turn on another
+  matter, or on your new message in the chat, stays in the chat as before. Needs `hub restart web`; after it, such an
+  answer from the last hours that the thread missed may show up there, in its place by time.
 
 ## 2026-12-06
 - `hub coach` no longer offers a healthy specialist for retraining over its Claude account. Turns that ended on an
