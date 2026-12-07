@@ -2321,6 +2321,8 @@ def _session_event(st, ev, data, actions):
     name, kind, ts = ev.get("entity"), ev["type"], ev["ts"]
     sess = st["sessions"].get(name)
     current = sess["state"] if sess else SESSION["initial"]
+    if kind == "turn.started" and data.get("marker"):
+        data = _with_riders(st, name, data)
     guarded = kind in ("session.requested", "permission.requested", "permission.answered", "session.remove_requested",
                        "session.interrupt_requested", "session.stop_requested", "session.take_requested",
                        "session.give_requested", "session.wake_requested")
@@ -3023,9 +3025,13 @@ def _session_event(st, ev, data, actions):
         # and the queue does not wait behind them
         for mid in data.get("also") or []:
             m = st["messages"].get(mid)
-            if m and m["session"] == name and m["state"] == "typing":
+            # and one the process read after the core put it back to the queue (a release for a tool set; a rider of a
+            # batch, _batch): a mark at a line start is only the core's (forms.quote_labels), so its line is in this
+            # very prompt, as the head's is (_awaits_turn)
+            if _awaits_turn(m, name):
                 _msg_move(m, "_delivered", ts)
                 m["delivered_at"] = ts
+                m.pop("reason", None)
         # what this turn took (the mark, also; an insertion goes to the turn that read it): the eyes badge; a new turn
         # started by the owner's word means the session's lines before it are answered (folded into "Brief")
         took = [_take(st, sess, m) for m in map(st["messages"].get, (data.get("marker"), *(data.get("also") or [])))
@@ -7837,6 +7843,14 @@ def _pump(st, ev, actions):
     ts = ev["ts"]
     active = {}  # queue and typing per session: one pass over messages per event, not per session (01.10)
     for m in st["messages"].values():
+        if m["state"] == "typing" and m.get("batch_of"):   # it rides in its carrier's input (_batch)
+            carrier = st["messages"].get(m["batch_of"]) or {}
+            if carrier.get("state") == "delivered":   # the input was read by a path other than a marked turn
+                _msg_move(m, "_delivered", ts)
+                m["delivered_at"] = carrier.get("delivered_at") or ts
+                continue
+            if carrier.get("state") != "typing":   # the carrier went back to the queue or failed: so does it
+                _msg_move(m, "_requeue", ts)
         if m["state"] in ("queued", "typing"):
             active.setdefault(m["session"], []).append(m)
         elif m["state"] == "aside":   # an "FYI" is delivered together with its carrier (_ride)
@@ -7976,6 +7990,7 @@ def _pump(st, ev, actions):
             if reacts:
                 msg["reacts"] = reacts
             _ride(st, msg)
+            _batch(st, sess, msg, queued, ts)
             if sess.get("kind") == "hub" and msg.get("from_owner") and not msg.get("command") \
                     and not msg.get("answers_question"):
                 # his words to the hub may answer a session's card: the hub sees the open ones with numbers (--card)
@@ -8386,6 +8401,8 @@ def _ride(st, msg):
     arrives (_pump); if it does not, they ride with the next. A command does not carry them: the end of its input is
     its arguments."""
     msg.pop("fyi_note", None)
+    msg.pop("batch", None)   # the riders of an earlier typing went back to the queue with it (_pump): _batch picks anew
+    msg.pop("batch_note", None)
     for m in st["messages"].values():
         if m.get("with") == msg["id"]:
             m.pop("with")
@@ -8401,6 +8418,104 @@ def _ride(st, msg):
         f"\n— {m['id']}{m.get('origin') or ''}: {m['text']}"
         + (f" (the core's service note: {m['routing_note']})" if m.get("routing_note") else "")
         + attachments_note(m.get("attachments")) for m in riders)
+
+
+# a free session's queue catches up (_batch): at most this many messages go in one input, the head included, and the
+# riders' texts together no longer than this
+BATCH_MAX = 10
+BATCH_CHARS = 20000
+BATCH_HEAD = "More messages waited in your queue behind this one: each is its own, from its own sender — answer each as it asks."
+_ANY = "any"   # a core note about another session's hand-in (lessons): it rides with any head (_batch_key)
+
+
+def _batch_key(st, sess, m):
+    """What the routing of a turn reads from message m when m starts it (delegations.on_turn, chain.of_turn): the
+    parent task its reply continues and the chain it is in. Messages with the same key can share a turn: the turn routes
+    the same for each. None: m decides the turn by itself (the owner's words, a task, a card answer, a command, a job, a
+    bus item, `--about`, a letter of an executor's raiser, the answer an executor waits for, the continuation of a cut
+    turn, attachments, any other core note) and goes alone. A core note about a hand-in waits for no answer and routes
+    nothing: _ANY."""
+    if m.get("urgent") or m.get("held") or m.get("handover") or m.get("builtin") or not injectable(m) \
+            or any(m.get(k) for k in ("delegation", "for_delegation", "answers_question", "worded", "re",
+                                      "from_owner", "hubbus", "about", "attachments", "attach_failed")) \
+            or m["id"] == sess.get("resume"):
+        return None
+    if delegations._service(m):
+        return _ANY
+    if forms.is_core(m):
+        # the core's other notes are about the session's own turns (continue a cut one, a tool connected, a promise):
+        # read alone, as before (a cut background's notice restarted the CI waits in 6 of 8 cases)
+        return None
+    sender = delegations._letter_from(m)
+    if sender and (sender in (sess.get("questions") or {})
+                   or (sess.get("role") == "executor" and sender == sess.get("raised_by"))):
+        return None   # it makes the turn a task's (delegations._asked_neighbour, _followup): only as the head
+    sub = st["delegations"].get(m.get("task") or "") or {}
+    up = st["delegations"].get(sub.get("parent") or "") or {}
+    parent = up["id"] if up.get("session") == sess["name"] and sub.get("for_session") == sess["name"] \
+        and up.get("state") in ("working", "replied", "stopped") else None
+    return parent, chain.root(st, m["id"])
+
+
+def _batch(st, sess, msg, queued, ts):
+    """A free session takes more than the oldest message when more wait (a colleague's hub: letters came at the rate
+    of turns, one per turn kept 226 queued, the oldest 25 h): those whose routing is the head's ride in its input, each
+    with its own mark at a line start. The hook reports them (`also`) and the turn takes them as one it read together
+    with the head (Claude Code glues stdin lines the same way): delivered at its start, each asker that waits gets its
+    result (delegations.on_turn). In the queue's order; a sender whose message cannot ride sends none past it (the
+    order of a conversation holds). The hub and the liaison read one at a time, as before: their turns route by more
+    than the head. Riders are typed with no attempts of their own: they follow the carrier (_pump)."""
+    if msg.get("command") or sess.get("kind") == "hub" or liaison.is_liaison(st, sess["name"]):
+        return
+    want = _batch_key(st, sess, msg)
+    if want is None:
+        return
+    riders, size, stopped = [], 0, set()
+    for m in sorted(queued, key=queue_key):
+        if m is msg or m["state"] != "queued":
+            continue
+        if len(riders) + 1 >= BATCH_MAX:
+            break
+        key = _batch_key(st, sess, m)
+        if key is None:
+            break   # the owner's words, a task…: what comes after it may be about it, so it waits behind it
+        who = (forms.sender(m) or {}).get("name") or m.get("origin")
+        if key != _ANY and (who in stopped or (want != _ANY and key != want)
+                            or (want == _ANY and key[0] is not None)):
+            # another chain or another task: its own turn, and its sender's next letters after it
+            # (a reply continuing a task goes as the head: on_turn reads its parent there, not in also)
+            stopped.add(who)
+            continue
+        # the riders' part of the carrier's input: each as the core types one alone — its mark at a line start, its
+        # words, the core's note on its routing
+        block = "\n\n" + MARKER.format(id=m["id"], origin=m.get("origin", "")) + forms.quote_labels(
+            m["text"] + ("\n\nThe core's service note:\n" + m["routing_note"] if m.get("routing_note") else ""))
+        size += len(block)
+        if size > BATCH_CHARS:
+            break
+        if want == _ANY and key != _ANY:
+            want = key
+        riders.append((m, block))
+    if not riders:
+        return
+    for m, _ in riders:
+        _msg_move(m, "_pump", ts)
+        m["deadline"] = None   # no attempts of its own: the carrier's timer retypes it with the carrier
+        m["batch_of"] = msg["id"]
+    msg["batch"] = [m["id"] for m, _ in riders]
+    msg["batch_note"] = "\n\n" + BATCH_HEAD + "".join(block for _, block in riders)   # _typed, a retry too
+
+
+def _with_riders(st, name, data):
+    """A turn on a batch's carrier took its riders too: they were in the same input line. The hook names them (`also`);
+    one it did not (a prompt it got reshaped) is added here, so the turn takes, badges and answers it as the others."""
+    carrier = st["messages"].get(data["marker"]) or {}
+    if carrier.get("session") != name or not carrier.get("batch"):
+        return data
+    also = list(data.get("also") or [])
+    more = [mid for mid in carrier["batch"] if mid not in also and mid != data["marker"]
+            and (st["messages"].get(mid) or {}).get("batch_of") == carrier["id"]]
+    return {**data, "also": also + more} if more else data
 
 
 INJECT_BY_WATCH = T("core.reducer.inject_by_watch", "an insertion mid-turn is decided by the watchdog, not by a session")
@@ -8882,7 +8997,8 @@ def _typed(msg, ts, actions, note=""):
             + ("\n\n" + (ASK_IN_THREAD if msg.get("comment") else ASK_BY_FORM)
                if msg.get("from_owner") and not msg.get("command") else ""))
     actions.append({"do": "type", "session": msg["session"], "message": msg["id"],
-                    "attempt": msg["attempt"], "attachments": files, "text": text + forms.quote_labels(tail)})
+                    "attempt": msg["attempt"], "attachments": files,
+                    "text": text + forms.quote_labels(tail) + (msg.get("batch_note") or "")})
 
 
 def _messages_of(st, name):
@@ -8898,6 +9014,7 @@ def _msg_move(msg, kind, ts):
     msg["state"] = moved[0]
     if msg["state"] != "typing":
         msg["deadline"] = None
+        msg.pop("batch_of", None)   # out of its carrier's input, by any path (_batch): typed again, it is its own
 
 
 def _awaited(state):

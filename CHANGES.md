@@ -44,6 +44,14 @@ attaches to each session's next message only what it has not seen yet; the page 
   now continues that turn after a pause, as after a network cut, at most twice. A login that is really over ("this
   login reached its time limit and cannot be renewed") ends the turn with the error as before. Needs a `hub restart`
   — thanks: @ManyLattice (PR #80)
+- A session that is written to about as fast as it works now catches up with its queue. Before, it got one queued
+  message per turn, so with letters coming at the pace of its turns the queue never shrank (hundreds waiting, the
+  oldest for a day). Now, when it frees up, the messages waiting behind the oldest one come in the same turn — up to
+  10 — if the turn routes the same for each of them: letters of sessions in the same chain, executors' replies on the
+  same task, the core's "an executor handed in" notes. Each keeps its own mark, and a session that waits for an answer
+  to its letter gets the turn's result. The owner's words, a task, an answer to a card, a command or a schedule job still
+  get a turn of their own, and nothing behind them overtakes them. The hub and the liaison still read one message per
+  turn. Needs `hub restart` — thanks: @GreatMedivack
 
 ## 2026-12-06
 - `hub coach` no longer offers a healthy specialist for retraining over its Claude account. Turns that ended on an
