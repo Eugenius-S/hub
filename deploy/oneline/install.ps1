@@ -593,6 +593,24 @@ if __name__ == "__main__":
 # --- end of unpack.py ---
 '@
 
+  # The Windows installer (deploy/windows/install.ps1) runs in a child process: it writes the folder of the hub command
+  # into the user's PATH in the registry, and the window the person pasted this line into keeps the PATH it started
+  # with. Whatever of the user's PATH holds hub.cmd (the main hub's bin) or hub-<name>.cmd (an instance's cmd) and this
+  # window lacks, goes into this window's $env:Path: the same folders the installer put there, not a computed guess.
+  function Add-HubPath([string]$userPath) {
+    $have = @($env:Path -split ';' | ForEach-Object { $_.TrimEnd('\') })
+    foreach ($raw in ($userPath -split ';')) {
+      $dir = [Environment]::ExpandEnvironmentVariables($raw).Trim()
+      if (-not $dir -or $have -contains $dir.TrimEnd('\')) { continue }
+      if (-not (Test-Path -LiteralPath $dir -PathType Container)) { continue }
+      if ((Test-Path -LiteralPath (Join-Path $dir 'hub.cmd')) -or
+          @(Get-ChildItem -LiteralPath $dir -Filter 'hub-*.cmd' -ErrorAction SilentlyContinue).Count) {
+        $env:Path = (@($env:Path.TrimEnd(';'), $dir) | Where-Object { $_ }) -join ';'
+        $have += $dir.TrimEnd('\')
+      }
+    }
+  }
+
   function Set-Env([string]$name, $value) {   # -> the value it had (this is the person's session: put it back after)
     $was = [Environment]::GetEnvironmentVariable($name, 'Process')
     [Environment]::SetEnvironmentVariable($name, $value, 'Process')
@@ -782,6 +800,11 @@ if __name__ == "__main__":
     $ErrorActionPreference = 'Continue'
     try { & $py @argv; $code = $LASTEXITCODE } finally { $ErrorActionPreference = $old }
     Note "install.py exit $code"
+    if ($code -eq 0) {
+      try { Add-HubPath ((Get-Item 'HKCU:\Environment').GetValue('Path', '', 'DoNotExpandEnvironmentNames')) } catch { Note "the PATH of this window: $_" }
+      $cmdName = if ($Instance) { "hub-$Instance" } else { 'hub' }
+      if (-not (Get-Command $cmdName -ErrorAction SilentlyContinue)) { Say "The $cmdName command works in a new PowerShell window." }
+    }
   } catch {
     $m = "$_"
     if ($m -match '^HUBREFUSE:(\d+):(.*)$') {

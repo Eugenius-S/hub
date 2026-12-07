@@ -52,6 +52,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   to its letter gets the turn's result. The owner's words, a task, an answer to a card, a command or a schedule job still
   get a turn of their own, and nothing behind them overtakes them. The hub and the liaison still read one message per
   turn. Needs `hub restart` — thanks: @GreatMedivack
+- After the one-line install on Windows the `hub` command now works in the same PowerShell window the line was pasted
+  into: the window said "The term 'hub' is not recognized" until it was closed and opened again, because the installer
+  put the command's folder into the user's PATH from a child process. The install line now adds that folder to the
+  window's own PATH when it ends, and if the command still cannot be found there it says the command works in a new
+  PowerShell window. Takes effect with the next install line you run, no `hub restart` needed — thanks:
+  @GreatMedivack
 
 ## 2026-12-06
 - `hub coach` no longer offers a healthy specialist for retraining over its Claude account. Turns that ended on an
