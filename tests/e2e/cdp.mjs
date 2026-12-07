@@ -14,6 +14,9 @@
 //   value, no error: the test checks it); use instead of sleep when waiting for the page to act by itself
 //   {"shot": "<file.png>", "width": 1300, "height": 900, "full": true, "theme": "dark"} — screenshot; "clip": [x, y, w, h],
 //   "scale": 2 — only that rectangle (page coordinates), enlarged
+//   {"size": [w, h], "fold": {"orientation": "vertical"|"horizontal", "offset": px, "maskLength": px}} — the window size of a
+//   foldable (and its hinge: Chrome then reports two viewport segments), "scheme": "dark" — the system theme too; a "shot"
+//   without "width" keeps this window
 //   {"wheel": -120, "times": 1, "every": 30} — a real mouse wheel over the feed (negative — up); "over": "held" — where
 //   the mouse is currently held (after a drag with keep); "on": "<css>" — over this element (the session list, say)
 //   {"key": "ArrowDown"} — a real key press into the focused element (Tab, Enter, Escape, " ", arrows, letters);
@@ -99,7 +102,7 @@ const text = async () => (await js("document.querySelector('main') ? document.qu
 const spot = (sel, f = 0.5, show = false) => js(`(() => { const n = document.querySelector(${JSON.stringify(sel)}); if (!n) return null;
   ${show ? "n.scrollIntoView({ block: 'nearest' });" : ""} const r = n.getBoundingClientRect(); return [r.left + Math.min(40, r.width / 2), r.top + r.height * ${f}]; })()`);
 const fail = (what) => { out.push({ ...what, ok: false }); console.log(JSON.stringify(out)); process.exit(1); };
-let held = null;
+let held = null, window_ = null;   // window_: what a "size" step set
 for (const [n, s] of JSON.parse(stepsJson).entries()) {
   at = `step ${n + 1}: ${JSON.stringify(s).slice(0, 160)}`;
   if (s.sleep) {
@@ -124,8 +127,14 @@ for (const [n, s] of JSON.parse(stepsJson).entries()) {
     await send("Page.addScriptToEvaluateOnNewDocument", { source: Object.entries(s.local).map(([k, v]) =>
       `try { localStorage.setItem(${JSON.stringify(k)}, ${JSON.stringify(v)}) } catch {}`).join(";") });
     out.push({ local: Object.keys(s.local) });
+  } else if (s.size) {   // {"size": [951, 669], "fold": {"orientation": "vertical", "offset": 456, "maskLength": 40}}
+    window_ = { width: s.size[0], height: s.size[1], deviceScaleFactor: 1, mobile: false, ...(s.fold ? { displayFeature: s.fold } : {}) };
+    await send("Emulation.setDeviceMetricsOverride", window_);
+    if (s.scheme) await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: s.scheme }] });   // "dark" | "light"
+    out.push({ size: s.size });
   } else if (s.shot) {
-    await send("Emulation.setDeviceMetricsOverride", { width: s.width || 1300, height: s.height || 900, deviceScaleFactor: 1, mobile: (s.width || 1300) < 600 });
+    if (!s.width && window_) await send("Emulation.setDeviceMetricsOverride", window_);   // the window a "size" step set
+    else await send("Emulation.setDeviceMetricsOverride", { width: s.width || 1300, height: s.height || 900, deviceScaleFactor: 1, mobile: (s.width || 1300) < 600 });
     if (s.theme) await send("Emulation.setEmulatedMedia", {
       features: [{ name: "prefers-color-scheme", value: s.theme }],
     });
@@ -139,6 +148,7 @@ for (const [n, s] of JSON.parse(stepsJson).entries()) {
     const r = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: !!s.full,
       ...(s.clip ? { clip: { x: s.clip[0], y: s.clip[1], width: s.clip[2], height: s.clip[3], scale: s.scale || 1 } } : {}) });
     (await import("node:fs")).writeFileSync(s.shot, Buffer.from(r.result.data, "base64"));
+    if (window_) await send("Emulation.setDeviceMetricsOverride", window_);   // a shot of its own size ends only itself, not the "size" window
     out.push({ shot: s.shot });
   } else if (s.go) {
     await send("Page.enable");

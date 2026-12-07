@@ -58,6 +58,7 @@ class HubWindow(
     private val origins = HubOrigins(hub.web, hub.files)
     private val container = FrameLayout(activity)
     val web: WebView = WebView(activity)
+    private var fold: Fold? = null
     private val back = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
             if (web.canGoBack()) web.goBack() else close("back")
@@ -119,10 +120,14 @@ class HubWindow(
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         ViewCompat.requestApplyInsets(container)
         activity.onBackPressedDispatcher.addCallback(activity, back)
+        fold?.stop()
+        fold = Fold(activity, web, setOf(origin(hub.web)!!.removeSuffix(":80")), origin(hub.web)!!).also { it.start() }
         web.loadUrl(hub.web)
     }
 
     fun close(why: String) {
+        fold?.stop()
+        fold = null
         back.remove()
         (container.parent as? ViewGroup)?.removeView(container)
         web.stopLoading()

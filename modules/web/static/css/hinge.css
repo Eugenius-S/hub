@@ -1,0 +1,51 @@
+/* A foldable screen bent half way (js/hinge.js): html[data-hub-fold] with --hub-fold-start (where the hinge begins) and
+   --hub-fold-size (its width), CSS pixels of the window. Everything here is under that attribute: with none, the page is
+   what it was. Loaded after the themes (Classic and Clean) so that one rule serves both.
+   book    — a vertical fold, two halves side by side: the session list exactly in the left half, the chat after the
+             hinge, nothing on the hinge itself
+   tabletop — a horizontal fold, one half above the other: the feed above the hinge, the input field and the buttons
+             of a card below it */
+
+/* ---- book ---- (only where the page has its two-column layout: a window of 760 px or less shows the list and the chat one at
+   a time, as on a phone, and has no halves to put them in) */
+@media (min-width: 761px) {
+  html[data-hub-fold="book"] .app {
+    grid-template-columns: var(--hub-fold-start) minmax(0, 1fr); column-gap: 0; padding-inline: 0 var(--gap);
+  }
+  /* a hinge may have no width (a fold that hides nothing): the chat still keeps the page's usual gap from the list */
+  html[data-hub-fold="book"] .app > main { margin-inline-start: max(var(--hub-fold-size), var(--gap)); }
+  html[data-hub-fold="book"] .app.with-side { grid-template-columns: var(--hub-fold-start) minmax(0, 1fr); }
+  /* the panel of a session opens over the chat only (the left half stays the list, the hinge stays empty) */
+  html[data-hub-fold="book"] .app.with-side > .side {
+    position: fixed; inset-block: 0; inset-inline: calc(var(--hub-fold-start) + max(var(--hub-fold-size), var(--gap))) 0; margin: 0;
+    z-index: var(--z-panel); border-radius: 0; box-shadow: none;
+  }
+  html[data-hub-fold="book"] .grip { display: none; }
+  /* the list is never folded: the fold buttons of Clean have nothing to do */
+  html[data-hub-fold="book"] :is(.clean-fold, .clean-fold-show) { display: none !important; }
+}
+
+/* ---- tabletop ---- */
+html[data-hub-fold="tabletop"] .app { padding-block: 0; }
+/* the chat: the header and the feed above the hinge, the dock (the input, the queue, the cards) from the hinge down. The
+   fifth row is the dock and the margin under the hinge; the feed takes what is left above. Percent of the window: the
+   chat has the whole window height (no outer gap). The dock is no scroll container (its menus open upward, over the
+   feed): when the keyboard shortens the window so that the dock no longer fits under the hinge, it grows upward past
+   the hinge, so that the input stays on screen */
+html[data-hub-fold="tabletop"] .app > main {
+  grid-template-rows: auto auto auto minmax(0, 1fr) minmax(min-content, calc(100% - var(--hub-fold-start)));
+}
+html[data-hub-fold="tabletop"] .app > main > .dock { margin-block-start: max(var(--hub-fold-size), var(--gap)); }
+/* a view of its own (a plugin's, the schedule, the flow) has no dock: it stays above the hinge */
+html[data-hub-fold="tabletop"] .app > main > .ext-view { grid-row: 3 / 5; }
+/* the session list: the rows above the hinge, the counts under it */
+html[data-hub-fold="tabletop"] .app > aside > .aside-foot {
+  flex: none; box-sizing: border-box; margin-block-start: max(var(--hub-fold-size), var(--gap));
+  height: calc(100% - var(--hub-fold-start) - max(var(--hub-fold-size), var(--gap)));
+  overflow: auto;
+}
+/* Clean's status tab sticks out above the input card (24 high, over the feed's last padding): with no queue or question
+   row above the card it would lie on the hinge, so the card gets that much air above it */
+html.th-clean[data-hub-fold="tabletop"] .dock-inner:has(> form.composer):not(:has(> :is(.strip-host, .todos):not(:empty))) {
+  padding-block-start: calc(24px * var(--c-rel));
+}

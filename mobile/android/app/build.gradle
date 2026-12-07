@@ -37,6 +37,9 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
     implementation "androidx.webkit:webkit:$rootProject.ext.androidxWebkitVersion"
+    // the fold of a foldable screen (hubview/Fold.kt); window-java is the callback form of WindowInfoTracker
+    implementation "androidx.window:window:$rootProject.ext.androidxWindowVersion"
+    implementation "androidx.window:window-java:$rootProject.ext.androidxWindowVersion"
     testImplementation "junit:junit:$junitVersion"
     testImplementation "org.json:json:20250517"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
