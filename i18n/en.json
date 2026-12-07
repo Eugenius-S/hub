@@ -2577,6 +2577,7 @@
  "core.mcpwatch.server_not_waiting": "the server does not wait for a sign-in: {status}",
  "core.mcpwatch.started": "a sign-in to {server} has already started — the link will be there in a few seconds",
  "core.mcpwatch.stuck": "{names}: MCP cannot be reconnected in place (the host or the Claude Code version); a restart with the same conversation — hub session reload <name>",
+ "core.mine.mcp_which_project": "MCP server {name} differs between the projects it was added in: {projects} — name one: --project <folder>",
  "core.mine.no_mcp": "the user has no MCP server {name}",
  "core.mine.no_set": "the user has no plugin set {name}",
  "core.mine.no_skill": "the user has no skill {name}",

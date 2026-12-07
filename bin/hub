@@ -1195,7 +1195,8 @@ def tools_cmd(rest):
             print(f"  {x['name']:<36} {mark(x):<11} {x['description'][:70]}")
         print(i18n.t("cli.tools.discover_mcp"))
         for x in found["mcp"]:
-            print(f"  {x['name']:<36} {mark(x):<11} {x['type']}")
+            where = "  " + ", ".join(x["projects"]) if x.get("projects") else ""   # added inside these projects
+            print(f"  {x['name']:<36} {mark(x):<11} {x['type']}{where}")
         print(i18n.t("cli.tools.discover_projects"))
         for x in found["projects"]:
             print(f"  {x['name']:<36} {(i18n.t('cli.tools.mark_in_hub') if x['in_hub'] else i18n.t('cli.tools.mark_no')):<11} {x['path']}")
@@ -1208,6 +1209,7 @@ def tools_cmd(rest):
         what, name, opts = rest[1], rest[2], rest[3:]
         risk, opts = value_of(opts, "--risk")
         about, opts = value_of(opts, "--about")
+        project, opts = value_of(opts, "--project")
         risk, about = risk.split(",") if risk else [], about or ""
         try:
             if what == "set":
@@ -1215,7 +1217,7 @@ def tools_cmd(rest):
             elif what == "skill":
                 mine.import_skill(STATE, name, risk, session=bool(ME))
             elif what == "mcp" and about:
-                mine.import_mcp(STATE, name, about, risk, session=bool(ME))   # from the hub: never riskless
+                mine.import_mcp(STATE, name, about, risk, session=bool(ME), project=project)   # from the hub: never riskless
             else:
                 sys.exit(i18n.t("cli.tools.import_usage"))
         except ValueError as e:

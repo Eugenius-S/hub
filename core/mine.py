@@ -65,6 +65,23 @@ def _skill_description(path):
     return " ".join(x for x in lines if x)
 
 
+def _own_mcp(env):
+    """The owner's MCP servers in ~/.claude.json: ({name: server} of the user level, {name: [(folder, server)]} of the
+    ones added inside a project — `claude mcp add` without --scope user writes projects.<folder>.mcpServers)."""
+    data = _read(os.path.join(_home(env), ".claude.json"), {})
+    data = data if isinstance(data, dict) else {}
+
+    def servers(d):   # a file edited by hand: anything that is not a dict of servers is no server
+        found = d.get("mcpServers") if isinstance(d, dict) else None
+        return {n: s for n, s in found.items() if isinstance(s, dict) and s} if isinstance(found, dict) else {}
+    local = {}
+    projects = data.get("projects")
+    for folder, p in sorted(projects.items()) if isinstance(projects, dict) else []:
+        for n, s in servers(p).items():
+            local.setdefault(n, []).append((folder, s))
+    return servers(data), local
+
+
 def discover(state_dir, env=None):
     """{sets, skills, mcp}: what the owner has in Claude Code and whether it is already in the hub catalog."""
     cfg = _read(_cfg_path(state_dir, env), {})
@@ -89,8 +106,13 @@ def discover(state_dir, env=None):
             skills.append({"name": name, "description": _skill_description(os.path.join(root, name)),
                            "in_hub": name in in_catalog})
     hub_mcp = cfg.get("mcp") or {}
-    mcp = [{"name": n, "type": s.get("type") or ("stdio" if s.get("command") else "?"), "in_hub": n in hub_mcp}
-           for n, s in sorted((_read(os.path.join(_home(env), ".claude.json"), {}).get("mcpServers") or {}).items())]
+    user_mcp, local_mcp = _own_mcp(env)
+    kind = lambda s: s.get("type") or ("stdio" if s.get("command") else "?")  # noqa: E731
+    # a server added inside a project — once, with its folders; the user's own of the same name is the one listed
+    mcp = sorted([{"name": n, "type": kind(s), "in_hub": n in hub_mcp} for n, s in user_mcp.items()] +
+                 [{"name": n, "type": "/".join(sorted({kind(s) for _, s in where})), "in_hub": n in hub_mcp,
+                   "projects": [folder for folder, _ in where]}
+                  for n, where in local_mcp.items() if n not in user_mcp], key=lambda x: x["name"])
     # projects — folders where the owner worked with Claude Code (~/.claude.json): the hub adds them to start sessions there
     hub_paths = {os.path.realpath(p.get("path", "")) for p in (cfg.get("projects") or {}).values()}
     projects = [{"name": _project_name(p), "path": p, "in_hub": os.path.realpath(p) in hub_paths}
@@ -368,16 +390,34 @@ def _drop(path):
             pass
 
 
-def import_mcp(state_dir, name, about, risk, env=None, session=False):
-    """A user-level MCP of the owner into the catalog's `mcp`. session — a hub session imports it, not the owner in a
+def _the_mcp(name, project, env):
+    """The server `name` of ~/.claude.json to import: the user's own; without one — the one added inside a project, when
+    every project that has it has the same; they differ — ValueError naming the folders (project chooses one of them)."""
+    user, local = _own_mcp(env)
+    where = local.get(name) if isinstance(name, str) else None
+    if project is not None:
+        want = os.path.realpath(project) if isinstance(project, str) and project else None
+        server = next((s for folder, s in where or [] if want and os.path.realpath(folder) == want), None)
+    elif isinstance(name, str) and name in user:
+        server = user[name]
+    elif where and any(s != where[0][1] for _, s in where):
+        raise ValueError(i18n.t("core.mine.mcp_which_project", name=name,
+                                projects=", ".join(folder for folder, _ in where)))
+    else:
+        server = where[0][1] if where else None
+    if not server:
+        raise ValueError(i18n.t("core.mine.no_mcp", name=str(name)[:80]))
+    return server
+
+
+def import_mcp(state_dir, name, about, risk, env=None, session=False, project=None):
+    """An MCP of the owner (user-level, or added inside a project — _the_mcp) into the catalog's `mcp`. session — a hub session imports it, not the owner in a
     terminal: the entry already in hub.json keeps its risk and its other fields (only, exclusive, as, with) — a session
     only adds a risk — and with no risk at all it gets SESSION_RISK (18.11: `import mcp <name>` from the hub wrote a
     server with the owner's data over as riskless, and any session could then grant it to itself). The owner's import
     writes the entry as he gives it."""
     risk = _words(risk)
-    server = (_read(os.path.join(_home(env), ".claude.json"), {}).get("mcpServers") or {}).get(name)
-    if not server:
-        raise ValueError(i18n.t("core.mine.no_mcp", name=name))
+    server = _the_mcp(name, project, env)
 
     def put(c):
         mcp = c.setdefault("mcp", {})
