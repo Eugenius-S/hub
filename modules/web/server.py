@@ -3817,6 +3817,10 @@ class Web:
                 if self.path.startswith("/api/secrets/"):   # Settings -> Secrets: the owner's vault (modules/web/secretsweb.py)
                     from modules.web import secretsweb
                     return self.send(*secretsweb.act(web, self, body))
+                if self.path == "/api/push/register":   # a paired phone's token through the channel (modules/connect)
+                    from modules.connect import web as connectweb
+                    if connectweb.from_phone(self):
+                        return self.send(*connectweb.register_push(web, self, body))
                 code, msg = web.act(self.path, body)
                 out = msg if isinstance(msg, dict) else ({"ok": True} if code < 300 else {"error": msg})
                 self.send(code, json.dumps(out, ensure_ascii=False))

@@ -174,7 +174,9 @@ def wants(meta, alert, reminder=False):
 class Push:
     def __init__(self, state_dir, snapshot, config, sender=send_apns, lang=lambda: None, log=print,
                  summarize=summarize_model, spawn=None):
+        self.state_dir = state_dir
         self.path = os.path.join(state_dir, "push.json")
+        self.connect_sender = None   # (state_dir, meta, hub, kind, alert) -> (code, text); None — modules/connect/push.send
         self.lang = lang           # () -> the hub language (core/i18n.py human): notification captions
         self.snapshot = snapshot   # () -> {alerts: open reasons (core/owner.py alerts), sessions: the snapshot's sessions,
         #                                  account: the pool account (for the summarizer model)}
@@ -233,10 +235,30 @@ class Push:
             return None
         return c if all(c.get(k) for k in ("key_file", "key_id", "team_id", "topic")) else None
 
-    def register(self, token, env="production", mode=None, caps=None):
-        token = str(token or "").strip().lower()
-        if not token or len(token) < 32 or not all(ch in "0123456789abcdef" for ch in token):
+    def connect_on(self):
+        """a phone paired through hub-connect may get pushes: the channel is on (modules/connect); no APNs key of the
+        hub's own is needed — the server sends them, the text sealed for the phone"""
+        try:
+            from modules.connect import keys
+            return bool(keys.read(self.state_dir).get("enabled"))
+        except Exception:  # noqa: BLE001
             return False
+
+    def active(self):
+        return bool(self.settings()) or (self.connect_on() and any(
+            (m or {}).get("via") == "connect" for m in self.data["tokens"].values()))
+
+    def register(self, token, env="production", mode=None, caps=None, via=None, platform=None, device=None):
+        """via "connect": a token a paired phone sent through the channel — APNs or FCM (`platform`), kept byte for byte
+        (an FCM token is not hex), bound to the device: unpairing the device drops it."""
+        if via == "connect":
+            token = str(token or "").strip()
+            if not token or len(token) > 4096 or not token.isprintable() or platform not in ("apns", "fcm") or not device:
+                return False
+        else:
+            token = str(token or "").strip().lower()
+            if not token or len(token) < 32 or not all(ch in "0123456789abcdef" for ch in token):
+                return False
         with self.lock:
             old = self.data["tokens"].get(token) or {}
             # without mode and caps (the client re-registers the token at launch; an old client) keep the previous ones;
@@ -247,11 +269,32 @@ class Push:
             self.data["tokens"][token] = {**{k: old[k] for k in ("closed", "silent_at") if k in old},
                                           "env": "sandbox" if env == "sandbox" else "production", "at": time.time(),
                                           "mode": had if mode is None else mode if mode in MODES else "asks",
-                                          **({"caps": caps} if caps else {})}
+                                          **({"caps": caps} if caps else {}),
+                                          **({"via": "connect", "platform": platform, "device": device}
+                                             if via == "connect" else {})}
             for t in sorted(self.data["tokens"], key=lambda t: self.data["tokens"][t]["at"])[:-MAX_TOKENS]:
                 del self.data["tokens"][t]
             self._save()
         return True
+
+    def _drop_unpaired(self, now):
+        """the tokens of a phone that was unpaired (or of a channel turned off) go at once: nothing more is sent to it"""
+        conn = [t for t, m in self.data["tokens"].items() if (m or {}).get("via") == "connect"]
+        if not conn:
+            return
+        try:
+            from modules.connect import keys
+            s = keys.read(self.state_dir)
+        except Exception:  # noqa: BLE001
+            return
+        listed = set(s["devices"]) if s.get("enabled") else set()
+        gone = [t for t in conn if self.data["tokens"][t].get("device") not in listed]
+        if gone:
+            with self.lock:
+                for t in gone:
+                    self.data["tokens"].pop(t, None)
+                self.queue = [j for j in self.queue if j["token"] not in gone]
+                self._save(now)
 
     def view(self):
         """For the page snapshot: open reasons with keys and rev — after the first pass, the ones that went into pushes
@@ -267,7 +310,8 @@ class Push:
     def tick(self, now=None):
         """One pass: compare the open reasons with what was sent and queue pushes. → how many were queued."""
         now = time.time() if now is None else now
-        if not self.settings():   # off or no key: neither snapshot parsing nor "remember" — the first pass after enabling will remember
+        self._drop_unpaired(now)
+        if not self.active():   # off or no key: neither snapshot parsing nor "remember" — the first pass after enabling will remember
             self.primed = False
             if self.data.get("last") is not None:
                 with self.lock:
@@ -471,10 +515,11 @@ class Push:
             t = time.time() if now is None else now
             with self.lock:
                 cfg = self.settings()
+                on = bool(cfg) or self.active()
                 due = next((j for j in sorted(self.queue, key=lambda j: j["at"]) if j["at"] <= t and (
                     t >= j.get("hold", 0) or (self.summaries.get(j["alert"]["id"]) or {}).get("done", True))), None)
-                if due is None or not cfg:
-                    if not cfg:
+                if due is None or not on:
+                    if not on:
                         self.queue = []
                     return accepted
                 self.queue.remove(due)
@@ -482,6 +527,9 @@ class Push:
                 if (meta is None or due["kind"] == "alert" and (self.open.get(due["alert"]["id"]) or {}).get("v")
                         != due["alert"]["v"]):
                     continue   # the device is gone, the reason is closed or the text is stale (v grew) — do not send
+                via_connect = meta.get("via") == "connect"
+                if not via_connect and not cfg:
+                    continue   # a token of the direct path while the hub has no APNs key of its own
                 if self.paused.get(due["token"], 0) > t:   # 429: the device is paused — requeue for the end of the pause
                     self.queue.append({**due, "at": self.paused[due["token"]]})
                     continue
@@ -490,7 +538,18 @@ class Push:
                 host = SANDBOX if meta.get("env") == "sandbox" else HOST
                 head = headers(due["kind"], due.get("alert", {}).get("key"), t)
             try:
-                code, out = self.sender(cfg, due["token"], body, host, head)
+                if via_connect:
+                    aps = body.get("aps") or {}
+                    alert = {**(aps.get("alert") or {}), **({"session": body["session"]} if body.get("session") else {}),
+                             **({"card": body["hub"]["card"]} if body["hub"].get("card") else {})} \
+                        if due["kind"] == "alert" else None
+                    send = self.connect_sender
+                    if send is None:
+                        from modules.connect.push import send
+                    code, out = send(self.state_dir, {**meta, "token": due["token"]}, body["hub"],
+                                     "alert" if due["kind"] == "alert" else "clear", alert)
+                else:
+                    code, out = self.sender(cfg, due["token"], body, host, head)
             except Exception as e:  # noqa: BLE001 — openssl, the key, etc.: treated like a network failure
                 code, out = 0, str(e)[:200]
             with self.lock:

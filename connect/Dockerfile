@@ -5,7 +5,7 @@ COPY requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir --only-binary=:all: --require-hashes -r /tmp/requirements.txt && rm /tmp/requirements.txt
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 HUB_CONNECT_HTTP=8080 HUB_CONNECT_PHONE=8443 HUB_CONNECT_STREAM=8444
 WORKDIR /app
-COPY server.py splice.py ./
+COPY server.py splice.py fcm.py ./
 RUN groupadd --gid 10002 app && useradd --uid 10002 --gid 10002 --no-create-home app
 # by number: a pod with runAsNonRoot checks the image's user only when it is a number; a UID of its own — the kernel
 # counts pipe pages per user (spec d3121692 §5.6)

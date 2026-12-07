@@ -67,13 +67,16 @@ class Page(unittest.TestCase):
         c.close()
         return r.status, json.loads(data or b"{}")
 
-    def phone(self, path, dev=None, headers=""):
+    def phone(self, path, dev=None, headers="", body=None):
         """a request on a connection the link hands to the page server as a paired device"""
         a, b = socket.socketpair()
         b.settimeout(20)
         self.server.process_request(b, ("connect:" + (dev or self.dev), 0))
-        a.sendall(f"GET {path} HTTP/1.1\r\nHost: {self.route}.s1.connect.example.test\r\n{headers}"
-                  f"Connection: close\r\n\r\n".encode())
+        data = json.dumps(body).encode() if body is not None else b""
+        method = "POST" if body is not None else "GET"
+        extra = f"X-Hub: 1\r\nContent-Type: application/json\r\nContent-Length: {len(data)}\r\n" if body is not None else ""
+        a.sendall(f"{method} {path} HTTP/1.1\r\nHost: {self.route}.s1.connect.example.test\r\n{headers}{extra}"
+                  f"Connection: close\r\n\r\n".encode() + data)
         a.settimeout(20)
         out = b""
         while True:
@@ -133,6 +136,14 @@ class Page(unittest.TestCase):
         self.assertEqual(self.local("POST", "/api/connect/revoke", {"device": self.dev})[0], 404)
         self.assertEqual(self.local("POST", "/api/connect/off", {})[0], 200)
         self.assertFalse(self.keys.read(self.state)["enabled"])
+
+    def test_a_phone_registers_its_push_token_for_itself(self):
+        status, got = self.phone("/api/push/register", body={"token": "fcm:APA91b", "platform": "fcm", "mode": "asks"})
+        self.assertEqual(status, 200, got)
+        meta = self.web.push.data["tokens"]["fcm:APA91b"]
+        self.assertEqual((meta["via"], meta["platform"], meta["device"]), ("connect", "fcm", self.dev))
+        status, _ = self.phone("/api/push/register", body={"token": "fcm:x", "platform": "sms"})
+        self.assertEqual(status, 400)
 
     def test_files_lets_only_the_phone_app_frame_it(self):
         from modules.connect import web as connectweb

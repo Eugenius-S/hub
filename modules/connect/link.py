@@ -159,6 +159,23 @@ class Dial:
         finally:
             c.close()
 
+    def post(self, key, path, body):
+        return _post(http.client.HTTPSConnection(self.host, self.port, timeout=15, context=self.ctx), key, path, body)
+
+
+def _post(c, key, path, body):
+    """a signed POST of the hub to the server: (status, the JSON answer or {})"""
+    try:
+        c.request("POST", path, body, {"Content-Type": "application/json", **sign_headers(key, "POST", path, body)})
+        r = c.getresponse()
+        data = r.read()
+        try:
+            return r.status, json.loads(data or b"{}")
+        except ValueError:
+            return r.status, {}
+    finally:
+        c.close()
+
 
 class DirectDial:
     """The test stand: the server's three ports on this machine, no TLS and no entrance (the HC1 line goes straight)."""
@@ -188,6 +205,9 @@ class DirectDial:
             return r.status, json.loads(r.read() or b"{}")
         finally:
             c.close()
+
+    def post(self, key, path, body):
+        return _post(http.client.HTTPConnection(self.host, self.http_port, timeout=15), key, path, body)
 
 
 # --- the link -------------------------------------------------------------------------------------------------------

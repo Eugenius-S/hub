@@ -18,7 +18,8 @@ terminated by the entrance). Settings: HUB_CONNECT_HOST (0.0.0.0), HUB_CONNECT_D
 operator's DNS points here — `<shard>.<domain>` and `*.<shard>.<domain>`),
 HUB_CONNECT_SHARD (s1 — this server's shard), HUB_CONNECT_NEW_SHARD (the shard /v1/hello gives new hubs; this one by
 default), HUB_CONNECT_SHARDS (JSON {"s2": "http://…:8080"}: the other shards, asked by /v1/route for a route not here),
-HUB_CONNECT_BLOCK (routes refused, comma-separated), HUB_CONNECT_TRUST_PROXY=1 (the entrance appends the client's address
+HUB_CONNECT_BLOCK (routes refused, comma-separated), HUB_CONNECT_FCM or HUB_CONNECT_FCM_FILE (the FCM service account's
+JSON: Android pushes, connect/fcm.py; none — POST /<shard>/v1/push answers 503 fcm_off), HUB_CONNECT_TRUST_PROXY=1 (the entrance appends the client's address
 to X-Forwarded-For — the last one counts), HUB_CONNECT_RATE (the pod's bytes a second, 200 MB).
 
   server.py serve      run the server
@@ -76,7 +77,11 @@ LIMITS = {
     "streams_route_minute": 120,
     "bytes_route_day": 20 * 2 ** 30,
     "loose_addr_minute": 30,  # unsigned or failed requests from one address
+    "pushes_route_hour": 300,
+    "pushes_token_hour": 60,
 }
+SEALED_B64_MAX = 2732        # the sealed block of a push, base64url (2048 bytes)
+TOKEN_MAX = 4096
 RATE = 200 * 10 ** 6
 
 
@@ -179,13 +184,16 @@ class Window:
         self.span, self.cap = span, cap
         self.seen = collections.defaultdict(collections.deque)
 
-    def hit(self, key, t):
+    def can(self, key, t):
         q = self.seen[key]
         while q and q[0] <= t - self.span:
             q.popleft()
-        if len(q) >= self.cap:
+        return len(q) < self.cap
+
+    def hit(self, key, t):
+        if not self.can(key, t):
             return False
-        q.append(t)
+        self.seen[key].append(t)
         return True
 
     def prune(self, t):
@@ -302,6 +310,9 @@ class Server:
         self.addr_routes = collections.defaultdict(set)   # (address, day) → routes first seen from it
         self.addr_controls = collections.Counter()
         self.moved = 0
+        self.senders = {}                         # platform → a sender: (envelope) -> (status, code) in a thread
+        self.push_route = Window(3600, self.limits["pushes_route_hour"])
+        self.push_token = Window(3600, self.limits["pushes_token_hour"])
 
     # --- helpers --------------------------------------------------------------------------------------------------
     def suffix(self):
@@ -373,6 +384,9 @@ class Server:
             return self.reply(writer, 200, await self.route_status(m.group(1), ask_others="local" not in url.query))
         if method == "GET" and path == f"/{self.shard}/v1/hub":
             return await self.control(reader, writer, method, target, headers, body, url, addr)
+        if method == "POST" and path == f"/{self.shard}/v1/push":
+            status, answer = await self.push(target, headers, body, addr)
+            return self.reply(writer, status, answer)
         if not self.loose.hit(addr, self.clock()):
             return self.reply(writer, 429, {"code": "rate"})
         return self.reply(writer, 404, {"code": "not_found"})
@@ -419,6 +433,42 @@ class Server:
         finally:
             w.close()
         return json.loads(data.split(b"\r\n\r\n", 1)[1])
+
+    # --- pushes -----------------------------------------------------------------------------------------------------
+    async def push(self, target, headers, body, addr):
+        """POST /<shard>/v1/push from a hub: one push to one phone, its text sealed for the phone (the server cannot
+        read it). The envelope: {token, platform: fcm|apns, env, kind: alert|clear, collapse, expires, h}. -> (status,
+        answer); {"code": "unregistered"} tells the hub to drop the token."""
+        route, why = self.check_signature("POST", target, headers, body)
+        if route is None:
+            self.loose.hit(addr, self.clock())
+            return 401, {"code": why}
+        if route in self.block:
+            return 403, {"code": "blocked"}
+        try:
+            e = json.loads(body)
+            ok = (isinstance(e, dict) and isinstance(e.get("token"), str) and 0 < len(e["token"]) <= TOKEN_MAX
+                  and e["token"].isprintable() and e.get("platform") in ("fcm", "apns")
+                  and e.get("kind") in ("alert", "clear") and isinstance(e.get("h"), str)
+                  and 0 < len(e["h"]) <= SEALED_B64_MAX and re.fullmatch(r"[A-Za-z0-9_-]+", e["h"])
+                  and (e.get("collapse") is None or isinstance(e["collapse"], str) and len(e["collapse"]) <= 64)
+                  and isinstance(e.get("expires", 0), int))
+        except ValueError:
+            ok = False
+        if not ok:
+            return 400, {"code": "bad_request"}
+        t = self.clock()
+        tok = hashlib.sha256(e["token"].encode()).digest()
+        if not self.push_route.can(route, t) or not self.push_token.can(tok, t):
+            return 429, {"code": "rate"}      # a refused push counts against neither
+        self.push_route.hit(route, t)
+        self.push_token.hit(tok, t)
+        sender = self.senders.get(e["platform"])
+        if sender is None:
+            return 503, {"code": f"{e['platform']}_off"}
+        loop = asyncio.get_running_loop()
+        status, code = await loop.run_in_executor(None, sender, e)
+        return status, ({"code": code} if code else {"ok": True})
 
     # --- a hub's control connection -------------------------------------------------------------------------------
     def check_signature(self, method, target, headers, body):
@@ -746,10 +796,17 @@ def from_env():
     block = [x.strip() for x in (env.get("HUB_CONNECT_BLOCK") or "").split(",") if x.strip()]
     if not env.get("HUB_CONNECT_DOMAIN"):
         raise SystemExit("HUB_CONNECT_DOMAIN is not set: the domain whose names point at this server")
-    return Server(domain=env["HUB_CONNECT_DOMAIN"],
-                  shard=env.get("HUB_CONNECT_SHARD", "s1"), new_shard=env.get("HUB_CONNECT_NEW_SHARD") or None,
-                  shards=shards, block=block, trust_proxy=env.get("HUB_CONNECT_TRUST_PROXY") == "1",
-                  rate=int(env.get("HUB_CONNECT_RATE") or RATE))
+    srv = Server(domain=env["HUB_CONNECT_DOMAIN"],
+                 shard=env.get("HUB_CONNECT_SHARD", "s1"), new_shard=env.get("HUB_CONNECT_NEW_SHARD") or None,
+                 shards=shards, block=block, trust_proxy=env.get("HUB_CONNECT_TRUST_PROXY") == "1",
+                 rate=int(env.get("HUB_CONNECT_RATE") or RATE))
+    spec = importlib.util.spec_from_file_location("connect_fcm", os.path.join(HERE, "fcm.py"))
+    fcm = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fcm)
+    sender = fcm.Fcm.from_env(env)   # HUB_CONNECT_FCM / HUB_CONNECT_FCM_FILE: the service account; none — no Android pushes
+    if sender is not None:
+        srv.senders["fcm"] = sender
+    return srv
 
 
 def check():
