@@ -1232,15 +1232,17 @@ def _apply(st, ev, actions):
             if _moved_during_turn(st, sess, ev["ts"]):
                 # accounts gateway: the account changed already during this turn, the refusal came from the old one; continue at once
                 _continue_cut(st, ev, sess)
-        if sess and not blocked and net_cut(data) and not sess.get("limit_cut") and not sess.get("net_cut"):
+        race = sess and login_race(sess, data)
+        if sess and not blocked and (net_cut(data) or race) and not sess.get("limit_cut") and not sess.get("net_cut"):
             # the network cut the turn (Claude Code retried for minutes and gave up; the owner on the road, sessions stood
             # until the owner wrote again): hubd fires the n: timer when the term is up and the API answers (core/netprobe.py),
-            # the core says continue in the same matter (_net_resume). A second result of the same turn is not a new cut
+            # the core says continue in the same matter (_net_resume). A second result of the same turn is not a new cut.
+            # A login refresh lost to a parallel process (login_race) waits the same way, only RACE_TRIES times
             tries = sess.get("net_tries", 0)
-            if tries < NET_TRIES:
+            if tries < (RACE_TRIES if race else NET_TRIES):
                 sess["net_tries"] = tries + 1
                 sess["net_cut"] = {"ts": ev["ts"], "due": ev["ts"] + NET_WAIT[min(tries, len(NET_WAIT) - 1)],
-                                   **_continues(st, _head(sess), cut_task),
+                                   **_continues(st, _head(sess), cut_task), **({"login": True} if race else {}),
                                    # the API refused the network: hubd asks a request it would refuse (netprobe.allowed)
                                    **({"route": True} if NO_ROUTE_TEXT.search(data.get("text") or "") else {})}
         elif sess and sess.get("net_cut") and net_cut(data) and NO_ROUTE_TEXT.search(data.get("text") or ""):
@@ -6033,7 +6035,7 @@ def _settle(st, sess, data, ev):
     account limit means the turn was cut, and what was taken waits for a continuation turn (_cut)."""
     if data.get("turns") == 0:   # a built-in command (/compact, /cost): a result with no turn
         return
-    if _account_cut(sess, data) or net_cut(data):
+    if _account_cut(sess, data) or net_cut(data) or login_race(sess, data):
         return _cut(st, sess)
     asks = sess.get("turn_asks") or []
     asked = DEFERRED in asks or set(asks) & {a.get("id") for a in sess.get("asks") or []}
@@ -6446,6 +6448,15 @@ NET_CUT = T("core.msg.net_cut",
             "The network to the Claude API dropped in the middle of your turn; the API answers again. Look at where you "
             "stopped and continue the work from there. Nothing to continue — answer with one line «{nothing}».",
             nothing=NOTHING)
+# the computer's Claude login refused a turn while its token was being refreshed: sessions raised together on one login
+# refresh it at once, one process wins and the others are told the login cannot be renewed; a minute later it works.
+# With a pool the account switch handles it (_account_cut); without one the turn continues like a network cut
+RACE_TEXT = re.compile(r"login reached its time limit and cannot be renewed", re.I)
+RACE_TRIES = 2   # a login that is really over refuses again: the core stops after this many continuations
+LOGIN_CUT = T("core.msg.login_cut",
+              "The Claude login refused your turn while it was being renewed; it works again. Look at where you stopped "
+              "and continue the work from there. Nothing to continue: answer with one line «{nothing}».",
+              nothing=NOTHING)
 FAILURES = ((LIMIT_TEXT, "core.failure.limit"),
             (NET_TEXT, "core.failure.network"),
             (NO_ROUTE_TEXT, "core.failure.no_access"),
@@ -7383,6 +7394,11 @@ def net_cut(data):
     return bool(data.get("is_error") and (NET_TEXT.search(text) or NO_ROUTE_TEXT.search(text)))
 
 
+def login_race(sess, data):
+    """The turn result is the computer's login refusing a renewal (RACE_TEXT) in a session on no pool account."""
+    return bool(data.get("is_error") and not (sess or {}).get("account") and RACE_TEXT.search(data.get("text") or ""))
+
+
 def _net_resume(st, ev):
     """The term after a network cut is up and the API answers (hubd fires the n: timer only then): the session continues
     the cut turn, in its chain and the same matter (an assignment or the owner's thread). Once: the mark goes with the
@@ -7396,7 +7412,7 @@ def _net_resume(st, ev):
     if sess["state"] not in NET_CONTINUABLE or sess.get("limit_cut") or sess.get("cut_turn"):
         sess.pop("net_cut")
         return
-    _continue_cut(st, ev, sess, NET_CUT, mark="net_cut")
+    _continue_cut(st, ev, sess, LOGIN_CUT if sess["net_cut"].get("login") else NET_CUT, mark="net_cut")
 
 
 def _limit_reset(st, ev, data, sess, actions):

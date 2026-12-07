@@ -62985,6 +62985,7 @@
   "core.msg.limit_cut_codex_pool": "5a9ac4a91a07",
   "core.msg.limit_cut_seamless": "158b0908d6ae",
   "core.msg.limit_reset": "af619eae69d1",
+  "core.msg.login_cut": "8f138a202c19",
   "core.msg.mcp_held_outside": "36dddf9db48a",
   "core.msg.more_hint": "f48c7a5ec651",
   "core.msg.net_cut": "3f07e70b9451",

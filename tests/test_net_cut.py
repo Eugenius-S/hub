@@ -189,6 +189,56 @@ class Owner(Folding, unittest.TestCase):
                          i18n.t("core.failure.network"))
 
 
+RACE = ("Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login` to "
+        "sign in again, or use `claude setup-token` and set CLAUDE_CODE_OAUTH_TOKEN for unattended jobs")
+RENEWED = "while it was being renewed"
+
+
+class LoginRace(Folding, unittest.TestCase):
+    """Sessions raised together after a restart on the computer's login refresh its token at once: the losers are told
+    the login cannot be renewed, a minute later it works. On a hub with no pool the turn continues like a network cut."""
+
+    cut = Owner.cut
+
+    def setUp(self):
+        super().setUp()
+        self.ev("session.requested", "maps", cwd="/m", session_id="s-m", **OWNER)
+        self.ev("session.started", "maps")
+
+    def renewed(self, name="maps"):
+        return [m for m in self.to(name) if RENEWED in m["text"]]
+
+    def test_the_refused_turn_continues_once_in_the_owners_thread(self):
+        mid = self.cut(RACE)
+        self.fire()
+        (go,) = self.renewed()
+        self.assertEqual(go.get("re"), mid)
+        self.assertEqual(self.continuations("maps"), [])   # not named a network cut
+        self.assertEqual(self.timers(), [])
+
+    def test_a_login_really_over_is_continued_only_a_few_times(self):
+        self.cut(RACE)
+        for _ in range(reducer.RACE_TRIES + 2):
+            if not self.timers():
+                break
+            self.fire()
+            self.ev("turn.started", "maps", marker=self.renewed()[-1]["id"])
+            self.ev("turn.result", "maps", text=RACE, is_error=True)
+        self.assertEqual(len(self.renewed()), reducer.RACE_TRIES)
+
+    def test_a_session_on_a_pool_account_switches_instead(self):
+        self.ev("message.received", None, to="maps", text="do it", channel="telegram", owner=True)
+        self.ev("turn.started", "maps", marker=f"m{self.seq}")
+        self.st["sessions"]["maps"]["account"] = "a"
+        self.ev("turn.result", "maps", text=RACE, is_error=True)
+        self.assertNotIn("net_cut", self.st["sessions"]["maps"])
+        self.assertEqual(self.timers(), [])
+
+    def test_another_login_refusal_is_not_retried(self):
+        self.cut("Failed to authenticate: OAuth token revoked. Please run /login")
+        self.assertEqual(self.timers(), [])
+
+
 class Executor(Folding, unittest.TestCase):
     def test_the_continuation_carries_the_task(self):
         self.ev("session.requested", "hub", cwd="/h", session_id="s-hub", kind="hub", **OWNER)
