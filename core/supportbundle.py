@@ -119,8 +119,8 @@ def versions(state, claude=None):
 
 def _codex(state):
     """Codex (experimental): {"codex": its --version} on a hub entirely on Codex; elsewhere nothing, codex never starts."""
-    from core import catalog
-    if catalog.config_or_last(state).get("host") != "codex":
+    from core import catalog, engines
+    if not engines.only(catalog.config_or_last(state), engines.CODEX):
         return {}
     return {"codex": codex_version(state)}
 

@@ -30,7 +30,7 @@ import time
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO)
 import platforms  # noqa: E402
-from core import catalog, codeedits, codestore, coretext, gitaccess, instance, langdata, spool, testlock  # noqa: E402
+from core import catalog, codeedits, codestore, coretext, engines, gitaccess, instance, langdata, spool, testlock  # noqa: E402
 from core.coretext import T  # noqa: E402
 from core.daemon import default_state_dir  # noqa: E402
 from modules.testchrome import chrome as testchrome  # noqa: E402
@@ -933,7 +933,7 @@ class Updater:
         # folder before the merge (_claude_up), the release waits for it. None named — nothing to download
         from core import ownclaude
         need = ownclaude.named(self.git("show", f"{theirs}:core/version.py", check=False))
-        if self.cfg.get("host") == "codex":   # Codex (experimental): a hub on Codex runs no claude — nothing to bring up
+        if not engines.allows(self.cfg, engines.CLAUDE):   # a hub on Codex (experimental) runs no claude — nothing to bring up
             need = None
         if self._needs_runtime(theirs):
             return "needs-runtime"
@@ -973,7 +973,7 @@ class Updater:
         """The Claude Code the tree at root runs from the hub's folder (core/ownclaude.release) or None: none named (a
         working copy, a release before the folder), unreadable, or a hub on Codex, which runs no claude."""
         from core import ownclaude
-        if self.cfg.get("host") == "codex":   # Codex (experimental)
+        if not engines.allows(self.cfg, engines.CLAUDE):   # a hub on Codex (experimental)
             return None
         return ownclaude.release(root)
 

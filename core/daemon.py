@@ -19,7 +19,7 @@ import time
 import uuid
 
 import platforms
-from core import admit, appwatch, askexpired, board, budget, busd, busstate, catalog, codexslot, configwatch, coretext, corewrite, cutout, delegations, executors, forms, i18n, journal, limitresume, lock, mcplogin, \
+from core import admit, appwatch, askexpired, board, budget, busd, busstate, catalog, codexslot, configwatch, coretext, corewrite, cutout, delegations, engines, executors, forms, i18n, journal, limitresume, lock, mcplogin, \
     mcpwatch, minihub, modrun, modstate, modules, news, oldlayout, owner, parking, profcap, profiles, providers, redact, reducer, restart, specmode, spool, \
     statemark, system, taskrec, workspace, zones
 from core import machines, ownclaude, questions, runjobs
@@ -1278,7 +1278,7 @@ class Hub:
         # modules go before the inbox: facts of a module with core.write left while hubd was down, and the interception (core/corewrite.py)
         # module slices go right after want: hub-up starts modules by it, and their first read is already a slice of this life
         try:
-            for step in (self.modules.sync, self.modules.publish, self.codex_mark, self.ingest, self.ensure_hub, self.ensure_dev,
+            for step in (self.modules.sync, self.modules.publish, self.engines_pin, self.codex_mark, self.ingest, self.ensure_hub, self.ensure_dev,
                          self.reap, self.sweep_orphans, self.reconcile):
                 if self.stopping:
                     return
@@ -2564,7 +2564,7 @@ class Hub:
         then tells whoever raised it). A merged result is remembered by the daemon (after a restart — one check again); a
         git error is a log line and a retry in MERGED_RETRY, without a fact. git runs in the background, as the cleanup of
         copies (git status of a big copy takes seconds, the tick would stand); the next tick writes the result."""
-        if self.config.get("host") != "codex":   # a Claude hub: as in main — no copy has a base, nothing to look at
+        if not engines.only(self.config, engines.CODEX):   # a Claude hub: as in main — no copy has a base, nothing to look at
             return
         alive = self.merged_worker is not None and self.merged_worker.is_alive()   # before taking: it has handed its own in
         with self.merged_lock:
@@ -2799,7 +2799,7 @@ class Hub:
         disk takes minutes, the tick would stand still (10-21: a 30 s timeout in the tick — git killed, the executor did not spawn). The background
         does not touch the state: run_tasks takes the result."""
         job = {"done": threading.Event(), "result": None, "moved": moved, "waited": False, "key": key}
-        codex = self.config.get("host") == "codex"
+        codex = engines.only(self.config, engines.CODEX)
         # several hubs on one machine (machine_hubs): an instance's namespace; with other hubs here — the owner mark,
         # another hub's copy refused, and the repo's file lock across the hubs
         machine = self.machine_hubs()
@@ -3173,6 +3173,15 @@ class Hub:
             self.record("codex.host", None, {"on": on, **({"whole": True} if whole else {}), "channel": "core",
                                              "owner": False})
         return on
+
+    def engines_pin(self):
+        """At the start, before codex_mark (the state still has the earlier life's codex.host — what those sessions ran
+        on): the sessions a core before this one made have no engine of their own — one fact pins each to the engine it
+        was routed to (reducer.unpinned), before the hub's engines can change (spec d3155086 §4.1: a later change of the
+        main engine must not move a session with no model of its own). Nothing to pin — no fact."""
+        data = reducer.pinned_fact(reducer.unpinned(self.state))
+        if data:
+            self.record("engines.pinned", None, {**data, "channel": "core", "owner": False})
 
     def codex_tick(self):
         """Codex (experimental): the Codex limit window has reset — continue the turns it cut
@@ -3565,9 +3574,9 @@ def claude_present(cmd):
 def make_host(state_dir):
     """The session host per the HUB_HOST setting: stream (default, any OS) or tmux (Mac/Linux). Codex (experimental):
     hub.json "host": "codex" — the whole hub on Codex CLI, claude is not needed (above HUB_HOST); HUB_CODEX=1 — sessions
-    on a codex/… model go to Codex, the others to claude."""
+    on a codex/… model go to Codex, the others to claude. Which engines the hub has — core/engines."""
     cfg = catalog.config_or_last(state_dir)
-    if cfg.get("host") == "codex":
+    if engines.only(cfg, engines.CODEX):
         from hosts.codex import CodexHost
         own = cfg.get("codex") if isinstance(cfg.get("codex"), dict) else {}
         return CodexHost(state_dir, all_sessions=True, default_model=own.get("model"),
@@ -3581,7 +3590,7 @@ def make_host(state_dir):
     else:
         from hosts.streamjson import StreamHost
         host = StreamHost(state_dir, claude=claude_command())
-        if os.environ.get("HUB_CODEX") == "1":
+        if engines.allows(cfg, engines.CODEX):
             from hosts.codex import CodexHost, MuxHost
             host.claude_from = claude_command
             return MuxHost(host, CodexHost(state_dir))   # codex_bin at every use: installed later — found

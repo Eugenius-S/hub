@@ -443,9 +443,10 @@ class Setup:
         sessions of the hub answered lately (item_login). An app hub (app spec §4a) always gives the whole list — its
         band is the only view of the setup — with app: true, the layer's download (update) and the steps auto.py waits
         to repeat (waits); auto stays empty there: auto.py starts the steps, not the page."""
+        from core import engines
         cfg = self.cfg()
         full = full or self.app
-        codex = cfg.get("host") == "codex"   # Codex (experimental): claude is not needed — never probed, never installed
+        codex = not engines.allows(cfg, engines.CLAUDE)   # Codex (experimental): claude is not needed — never probed, never installed
         if codex:
             c = self.item_codex()
             items = [c, self.item_codex_login(c["state"] == "ok", working, full)]

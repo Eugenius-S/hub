@@ -4,14 +4,13 @@ A session that brings up an executor names only the kind — `--work normal|risk
 its endpoint (for people with custom models behind their own address the opus alias may not be found). A session without --work is
 refused with the rule (agent-dev run 2026-10-13: without a refusal, whoever did not read the help never learns the rule)."""
 import os
-import re
 import time
 
-from core import catalog
+from core import catalog, engines
 from core.catalog import EFFORTS
 
 MODELS = list(catalog.MODELS)
-MODEL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$")   # a Codex model name (also core/codexcli: model/list)
+MODEL_ID = engines.MODEL_ID   # a Codex model name (also core/codexcli: model/list)
 # kind, how it is labelled, when it applies; risky goes first and with "even a precise edit" (a point edit of a live
 # session's permissions used to be counted as simple work). A reader gets them through the catalog (rule: risky_when)
 LABELS = [
@@ -23,17 +22,17 @@ LABELS = [
 
 def codex_only(cfg):
     """Codex (experimental): the hub is entirely on Codex (hub.json "host": "codex") — executor pairs are
-    Codex ones: a model is codex/<model> or empty (the hub's Codex model, "codex.model"); Claude names do not apply."""
-    return (cfg or {}).get("host") == "codex"
+    Codex ones: a model is codex/<model> or empty (the hub's Codex model, "codex.model"); Claude names do not apply.
+    core/engines.only."""
+    return engines.only(cfg, engines.CODEX)
 
 
 def model_ok(model, cfg):
-    """Whether a pair may name this model on this hub (empty too: no model given)."""
+    """Whether a pair may name this model on this hub (empty too: no model given) — core/engines.model_engine for a
+    pair."""
     if model == "":
         return True
-    if codex_only(cfg):
-        return isinstance(model, str) and model.startswith("codex/") and bool(MODEL_ID.match(model[6:]))
-    return catalog.known_model(model, catalog.codex_host(cfg))
+    return engines.model_engine(model, engines.enabled(cfg)[1], pairs=True) is not None
 
 
 def codex_listed(state_dir=None, fresh=False):
