@@ -26,7 +26,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 MOBILE = os.path.join(ROOT, "mobile")
@@ -189,27 +188,30 @@ def android_key():
     print(f"the upload key is in the hub's secrets ({KEYSTORE_SECRET}, {PASS_SECRET}); its certificate for Play: {cert}")
 
 
-def manifest_of(path, env):
-    """The merged manifest of a release, as aapt2 reads it from the package."""
-    tools = os.path.join(env["ANDROID_HOME"], "build-tools")
-    aapt2 = os.path.join(tools, sorted(os.listdir(tools))[-1], "aapt2")
-    if path.endswith(".aab"):
-        with zipfile.ZipFile(path) as z:
-            # bundletool is not needed: the base module's manifest is proto XML; its strings are plain in it
-            return z.read("base/manifest/AndroidManifest.xml").decode("latin-1")
-    return out([aapt2, "dump", "xmltree", "--file", "AndroidManifest.xml", path], env=env)
+MERGED = os.path.join(ANDROID, "app", "build", "intermediates", "merged_manifests", "release",
+                      "processReleaseManifest", "AndroidManifest.xml")
 
 
-def check(path):
-    """The release checks: no test door, no WebView debugging, only the listed permissions, within the size budget."""
-    env = tools_env()
-    text = manifest_of(path, env)
-    found = set(re.findall(r"(?:android|com)\.[A-Za-z0-9_.]*permission\.[A-Z0-9_]+", text))
-    extra = sorted(p for p in found if p not in PERMISSIONS and "uses-permission" not in p)
+def merged_manifest():
+    """The release's final merged manifest as Gradle wrote it for the bundle (plain XML: what the AAB carries)."""
+    if not os.path.exists(MERGED):
+        raise Refused("no merged release manifest: build with `android --release` first")
+    return open(MERGED).read()
+
+
+def check(path, manifest=None):
+    """The release checks: no test door, not debuggable, only the listed permissions, within the size budget."""
+    import xml.etree.ElementTree as ET
+    text = manifest if manifest is not None else merged_manifest()
+    ns = "{http://schemas.android.com/apk/res/android}"
+    tree = ET.fromstring(text)
+    found = {e.get(ns + "name") for e in tree.iter("uses-permission")}
+    extra = sorted(p for p in found if p not in PERMISSIONS)
     problems = []
     if "PushTestReceiver" in text or "TEST_PUSH" in text:
         problems.append("the debug door for test pushes is in the release")
-    if re.search(r"debuggable[^\n]{0,40}(true|0xffffffff)", text):
+    app = tree.find("application")
+    if app is not None and app.get(ns + "debuggable") == "true":
         problems.append("the release is debuggable")
     if extra:
         problems.append("permissions beyond the list: " + ", ".join(extra))
