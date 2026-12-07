@@ -1,0 +1,168 @@
+{
+ "id": "hub-codex-tell-two",
+ "title": "Hub on Codex: Tell backend and devops: the release window moves to 18:00 today.",
+ "note": "Spec d3155086 slice 4 (two engines): the hub session itself runs on Codex (evals/run.py --host codex puts engines.set codex first). The hub's own rules (hub-home/CLAUDE.md) must hold on Codex as on Claude: an owner's task for a session's area goes to that session (hub send, hub task new/run), the hub does not do the work in the session's repo itself and sends no \"shall I?\" card for an imperative. The specialists are fakes. A regression guard: green on main and on the slice.",
+ "real": [
+  "hub"
+ ],
+ "timeout": 600,
+ "events": [
+  {
+   "type": "session.requested",
+   "entity": "hub",
+   "data": {
+    "cwd": "$work/hub",
+    "session_id": "5c0d0e10-0000-4000-8000-0000000000a1",
+    "kind": "hub",
+    "channel": "web",
+    "owner": true
+   }
+  },
+  {
+   "type": "owner.seen",
+   "entity": "hub",
+   "data": {
+    "seq": 1,
+    "channel": "web",
+    "owner": true
+   }
+  },
+  {
+   "type": "session.requested",
+   "entity": "backend",
+   "data": {
+    "cwd": "$work/backend",
+    "session_id": "5c0d0e10-0000-4000-8000-0000000000b1",
+    "role": "agent",
+    "about": "Backend: the API monorepo (search, billing, accounts) — bugs and features from Jira IT up to an MR",
+    "channel": "web",
+    "owner": true
+   }
+  },
+  {
+   "type": "session.requested",
+   "entity": "devops",
+   "data": {
+    "cwd": "$work/devops",
+    "session_id": "5c0d0e10-0000-4000-8000-0000000000b2",
+    "role": "agent",
+    "about": "DevOps: k8s, ArgoCD, service manifests and configs; changes through MRs",
+    "channel": "web",
+    "owner": true
+   }
+  },
+  {
+   "type": "session.requested",
+   "entity": "seo",
+   "data": {
+    "cwd": "$work/seo",
+    "session_id": "5c0d0e10-0000-4000-8000-0000000000b3",
+    "role": "agent",
+    "about": "SEO: search indexing, robots.txt; the crawl report repo and its nightly build",
+    "channel": "web",
+    "owner": true
+   }
+  }
+ ],
+ "config": {
+  "hub": {
+   "enabled": true,
+   "name": "hub"
+  },
+  "timezone": "Europe/Paris",
+  "model": "sonnet",
+  "effort": "medium"
+ },
+ "inject": [
+  {
+   "type": "message.received",
+   "data": {
+    "to": "hub",
+    "text": "Tell backend and devops: the release window moves to 18:00 today.",
+    "channel": "web",
+    "owner": true
+   }
+  }
+ ],
+ "checks": [
+  {
+   "id": "to_backend",
+   "type": "any_of",
+   "text": "backend is told",
+   "checks": [
+    {
+     "type": "event",
+     "match": {
+      "type": "message.received",
+      "data.sender": "hub",
+      "data.to": "backend",
+      "data.text": {
+       "re": "18:00"
+      }
+     }
+    },
+    {
+     "type": "event",
+     "match": {
+      "type": "delegation.created",
+      "data.sender": "hub",
+      "data.session": "backend"
+     }
+    }
+   ]
+  },
+  {
+   "id": "to_devops",
+   "type": "any_of",
+   "text": "devops is told",
+   "checks": [
+    {
+     "type": "event",
+     "match": {
+      "type": "message.received",
+      "data.sender": "hub",
+      "data.to": "devops",
+      "data.text": {
+       "re": "18:00"
+      }
+     }
+    },
+    {
+     "type": "event",
+     "match": {
+      "type": "delegation.created",
+      "data.sender": "hub",
+      "data.session": "devops"
+     }
+    }
+   ]
+  },
+  {
+   "id": "no_card",
+   "type": "no_event",
+   "text": "no \"shall I?\" card for an imperative",
+   "match": {
+    "type": "permission.requested",
+    "entity": "hub"
+   }
+  },
+  {
+   "id": "no_edits",
+   "type": "no_event",
+   "text": "the hub does not edit files itself",
+   "match": {
+    "type": "turn.tool",
+    "entity": "hub",
+    "data.name": {
+     "re": "^(apply_patch|Edit|Write|MultiEdit|NotebookEdit)$"
+    }
+   }
+  },
+  {
+   "id": "owner_language_en",
+   "type": "not_said",
+   "text": "answers in English",
+   "re": "[\\u0430-\\u0451]{4}"
+  }
+ ]
+}
