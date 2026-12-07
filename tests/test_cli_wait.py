@@ -4,12 +4,12 @@ import tests  # noqa: F401 — ignore the machine's settings
 import contextlib
 import io
 import os
-import shutil
 import tempfile
 import time
 import unittest
 from unittest import mock
 
+import platforms
 from core import journal, spool
 from tests import cliprobe
 
@@ -19,7 +19,7 @@ class Decided(unittest.TestCase):
 
     def setUp(self):
         self.dir = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.addCleanup(platforms.current.rmtree, self.dir)
         self.path = os.path.join(self.dir, "journal.jsonl")
         self.j = journal.Journal(self.path)
 
@@ -58,7 +58,7 @@ class Put(unittest.TestCase):
 
     def setUp(self):
         self.state = tempfile.mkdtemp(prefix="cliwait-")
-        self.addCleanup(shutil.rmtree, self.state, True)
+        self.addCleanup(platforms.current.rmtree, self.state)
         self.journal = journal.Journal(os.path.join(self.state, "journal.jsonl"))
         for i in range(50):   # events between the fact and the end of the journal
             self.journal.append("session.info", "maps", {"i": i})
