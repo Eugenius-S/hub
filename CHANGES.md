@@ -8,9 +8,9 @@ attaches to each session's next message only what it has not seen yet; the page 
 ## 2026-12-07
 - `hub …` commands in sessions no longer print "the core has not recorded it yet … (is hubd running?)" for a command the
   core had already recorded. On a loaded machine a command read the whole journal tail on every look and the second look
-  did not fit into the wait; it now reads only what was appended after the journal's end it noted before sending, and a fact seen on the last look
-  still gets a look for its refusal. A command that really is not recorded says so as before. Applies to every new
-  `hub` run at once, no `hub restart` needed.
+  did not fit into the wait; it now reads only what was appended after the journal's end it noted before sending, and
+  a fact seen on the last look still gets a look for its refusal. A command that really is not recorded says so as
+  before. Applies to every new `hub` run at once, no `hub restart` needed.
 - A full disk is now said in plain words instead of a failed executor. When the disk under a repo has less than
   0.5 GB free, the core does not start `git worktree add` for an executor's copy, and when git itself fails on a full
   disk (its error used to show only "Updating files: 12%…"), whoever raised the executor gets "the disk is full: N GB

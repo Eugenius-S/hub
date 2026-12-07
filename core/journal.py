@@ -1031,14 +1031,15 @@ NOT_DECIDED = "The command is in the hub's spool, but the core has not recorded 
 def mark(path):
     """Where the journal ends now — the end of the last complete line: decided(start=mark(…)) reads only what is
     appended after it. Take it before putting a fact in the inbox. A fragment at the end (a failed write) will be cut
-    by hubd back to its start and the next record goes there — the mark stands at that start."""
+    by hubd back to its start and the next record goes there — the mark stands at that start. A journal it cannot read
+    gives no mark (a wait reads the tail, as without one): the mark is taken before the inbox and must not stop the fact."""
     try:
         with open(path, "rb") as f:
             st = os.fstat(f.fileno())
             base = max(0, st.st_size - 65536)
             f.seek(base)
             chunk = f.read(st.st_size - base)
-    except FileNotFoundError:
+    except OSError:
         return None, 0
     return st.st_ino, base + chunk.rfind(b"\n") + 1
 
