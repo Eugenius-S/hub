@@ -41,7 +41,7 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
             return call.reject("bad hub", "bad_hub")
         }
         show(call, HubWindow.Hub(id: id, name: name, web: web!, files: files, launchSecret: nil, to: call.getString("to")),
-             proxy: nil, updateApp: false)
+             proxy: nil)
     }
 
     static func dialPort(_ v: String?) -> Int?? {
@@ -59,37 +59,97 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
         }
         let ports = call.getObject("ports")
         let client = Self.client(channel)
-        // the hub's hello first, off the main thread: a hub too old, a phone unpaired, a channel down — said before
-        // any window shows; an app below mobile_min opens the window and is told to update
+        // the proxy and the window at once — the person sees the hub's name and "Connecting…" — then the hub's hello:
+        // a hub too old, a phone unpaired, a changed key go back to the list; no network or no hub — the window says
+        // so with "Try again"; an app below mobile_min opens the hub and is told to update
+        let p: LoopbackProxy
+        do {
+            p = try LoopbackProxy(client: client, events: self, wantWeb: ports?["web"] as? Int ?? 0,
+                                  wantFiles: ports?["files"] as? Int ?? 0)
+        } catch {
+            return call.reject("proxy: \(error)", "channel")
+        }
+        p.start()
+        let hub = HubWindow.Hub(id: route, name: name, web: p.rules.localWeb, files: p.rules.localFiles,
+                                launchSecret: p.secret, to: call.getString("to"))
+        show(call, hub, proxy: p) { [weak self] in self?.hello(call, client: client, hub: hub, proxy: p) }
+    }
+
+    /// Asks the hub's hello (again after "Try again"), then loads its page — or says why not. On the main thread.
+    private func hello(_ call: CAPPluginCall, client: HubClient, hub: HubWindow.Hub, proxy p: LoopbackProxy) {
+        retry = nil
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard let self else { return }
-            let hello: Hello.Answer
+            let answer: Hello.Answer
             do {
+                let t0 = Date()
                 let (status, body) = try client.request("GET", "/api/app/hello")
-                hello = try Hello.read(status: status, body: body, appVersion: HubWindow.appVersion)
+                answer = try Hello.read(status: status, body: body, appVersion: HubWindow.appVersion)
+                #if DEBUG
+                NSLog("HubTiming hello %d ms", Int(Date().timeIntervalSince(t0) * 1000))
+                #endif
             } catch {
                 let reason = (error as? ChannelFailure)?.reason ?? "channel"
-                self.failed(reason, route: route)
-                return call.reject(reason, reason)
+                return DispatchQueue.main.async {
+                    guard let self else { return }
+                    if reason == "key_changed" {   // the list says it (the call answered first: its closing says "closed")
+                        self.answer(call) { $0.reject(reason, reason) }
+                        return self.failed(reason, route: hub.id)
+                    }
+                    guard let w = self.window, w.hub.id == hub.id else { return }
+                    w.loading.failed(reason)
+                    self.retry = { [weak self] in
+                        w.loading.connecting()
+                        self?.hello(call, client: client, hub: hub, proxy: p)
+                    }
+                }
             }
-            var updateApp = false
-            switch hello {
-            case .hubTooOld: return call.reject("hub_old", "hub_old")
-            case .revoked:
-                self.revoked(route: route)
-                return call.reject("revoked", "revoked")
-            case .ok(_, _, let u): updateApp = u
-            }
-            do {
-                let p = try LoopbackProxy(client: client, events: self, wantWeb: ports?["web"] as? Int ?? 0,
-                                          wantFiles: ports?["files"] as? Int ?? 0)
-                p.start()
-                self.show(call, HubWindow.Hub(id: route, name: name, web: p.rules.localWeb, files: p.rules.localFiles,
-                                              launchSecret: p.secret, to: call.getString("to")), proxy: p, updateApp: updateApp)
-            } catch {
-                call.reject("proxy: \(error)", "channel")
+            if case .ok = answer { client.warm(files: false, count: 3) }   // the page's first requests find them ready
+            DispatchQueue.main.async {
+                guard let self else { return }
+                switch answer {
+                case .hubTooOld:
+                    self.answer(call) { $0.reject("hub_old", "hub_old") }   // the list says it
+                    if self.window?.hub.id == hub.id { self.quietly { self.window?.close("hub_old") } }
+                case .revoked:
+                    self.answer(call) { $0.reject("revoked", "revoked") }
+                    self.revoked(route: hub.id)
+                case .ok(_, _, let updateApp):
+                    guard let w = self.window, w.hub.id == hub.id else { return }
+                    self.startPage(w)
+                    self.retry = { [weak self] in self?.startPage(w) }
+                    if updateApp { Toast.show(NSLocalizedString("update_app", tableName: "HubStrings", comment: ""), in: w.view) }
+                    self.answer(call) {
+                        $0.resolve(["id": hub.id, "web": hub.web, "updateApp": updateApp,
+                                    "ports": ["web": p.webPort, "files": p.filesPort]])
+                    }
+                }
             }
         }
+    }
+
+    private func startPage(_ w: HubWindow) {
+        brought = 0
+        w.start(expected: UserDefaults.standard.integer(forKey: "hub.pages.\(w.hub.id)"))
+    }
+
+    // ---- the open call: answered once — when the page starts, or with why not (the window closed first: "closed").
+    // All on the main thread.
+
+    private var pending: CAPPluginCall?
+    private var retry: (() -> Void)?
+    private var brought = 0
+    private var quiet = false
+
+    private func answer(_ call: CAPPluginCall, _ how: (CAPPluginCall) -> Void) {
+        guard pending === call else { return }
+        pending = nil
+        how(call)
+    }
+
+    private func quietly(_ close: () -> Void) {
+        quiet = true
+        close()
+        quiet = false
     }
 
     /// One hub's client: its pinned channel, its device identity from the Keychain, its cookie jar there too.
@@ -100,7 +160,9 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
                          saveCookies: { Vault.put(route, "cookies", $0) })
     }
 
-    private func show(_ call: CAPPluginCall, _ hub: HubWindow.Hub, proxy p: LoopbackProxy?, updateApp: Bool) {
+    /// The window on the screen with its loading screen; then — a channel's hub: its hello (`then`), the call answered
+    /// when the page starts; a plain loopback hub (a debug build): its page at once.
+    private func show(_ call: CAPPluginCall, _ hub: HubWindow.Hub, proxy p: LoopbackProxy?, then: (() -> Void)? = nil) {
         DispatchQueue.main.async { [weak self] in
             guard let self, let host = self.bridge?.viewController else {
                 p?.stop()
@@ -112,16 +174,24 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
             Pushes.clearHub(hub.id)   // its banners are no news once it is open
             let w = HubWindow(hub: hub)
             w.onClosed = { [weak self] id, why in self?.closed(id, why) }
+            w.onRetry = { [weak self] _ in self?.retry?() }
+            w.onReady = { [weak self] id in
+                guard let self else { return }
+                UserDefaults.standard.set(self.brought, forKey: "hub.pages.\(id)")
+            }
             self.window = w
             host.addChild(w)
             w.view.frame = host.view.bounds
             w.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             host.view.addSubview(w.view)
             w.didMove(toParent: host)
-            if updateApp { Toast.show(NSLocalizedString("update_app", tableName: "HubStrings", comment: ""), in: w.view) }
-            var ret: [String: Any] = ["id": hub.id, "web": hub.web, "updateApp": updateApp]
-            if let p { ret["ports"] = ["web": p.webPort, "files": p.filesPort] }
-            call.resolve(ret)
+            guard let then else {
+                self.startPage(w)
+                self.retry = { [weak self] in self?.startPage(w) }
+                return call.resolve(["id": hub.id, "web": hub.web, "updateApp": false])
+            }
+            self.pending = call
+            then()
         }
     }
 
@@ -135,16 +205,35 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
     private func closed(_ id: String, _ why: String) {
         if window?.hub.id == id {
             window = nil
+            retry = nil
             proxy?.stop()   // a new launch secret on the next open
             proxy = nil
             openRoute = nil
+            if let c = pending { answer(c) { $0.reject("closed", "closed") } }   // closed before its page came
         }
-        notifyListeners("closed", data: ["id": id, "why": why])
+        if !quiet { notifyListeners("closed", data: ["id": id, "why": why]) }
     }
 
-    // LoopbackProxy.Events — of the open window's hub
-    func failed(_ reason: String) { if let r = openRoute { failed(reason, route: r) } }
+    // LoopbackProxy.Events — of the open window's hub (from the proxy's threads). The page's own document could not
+    // come: a changed key is the list's to say (the window closes); the rest — no network, no hub, a broken channel —
+    // the window's loading screen says, with "Try again"
+    func failed(_ reason: String) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let r = self.openRoute else { return }
+            if reason == "key_changed" { return self.failed(reason, route: r) }
+            self.window?.loading.failed(reason)
+        }
+    }
+
     func revoked() { if let r = openRoute { revoked(route: r) } }
+
+    func answered() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.brought += 1
+            self.window?.loading.progress(self.brought)
+        }
+    }
 
     func failed(_ reason: String, route: String) { notifyListeners("failed", data: ["id": route, "reason": reason]) }
     func revoked(route: String) { notifyListeners("revoked", data: ["id": route]) }

@@ -35,6 +35,8 @@ class LoopbackProxy(
         fun failed(reason: String)
         /** The hub answered 403 device_revoked: this phone is no longer paired with it. */
         fun revoked()
+        /** One answer of the hub carried to the WebView whole (the window's loading bar counts them). */
+        fun answered() {}
     }
 
     val secret: String = ByteArray(32).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
@@ -45,10 +47,16 @@ class LoopbackProxy(
     val rules = Rules(webPort, filesPort, hubWeb, hubFiles, secret)
     private val pool = Executors.newCachedThreadPool { r -> Thread(r, "hub-proxy").apply { isDaemon = true } }
     @Volatile private var open = true
+    // the WebView's connections in this window: closed with it, else the next window on the same port (the cache's
+    // origin) would get the WebView's idle ones still served by this stopped proxy and its old launch secret
+    private val clients: MutableSet<Socket> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
 
     private fun bind(port: Int): ServerSocket {
         val s = ServerSocket()
-        s.reuseAddress = false
+        // the last window's connections linger in TIME_WAIT on this port (the proxy closes them): without it the bind
+        // fails, the port changes and the WebView's cache of the hub (kept by origin) is gone; a socket of another
+        // still listening there keeps the port taken all the same
+        s.reuseAddress = true
         try {
             s.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 64)
         } catch (e: IOException) {
@@ -61,7 +69,13 @@ class LoopbackProxy(
         for (s in listOf(web, files)) pool.execute {
             while (open) {
                 val c = try { s.accept() } catch (e: IOException) { break }
-                pool.execute { serve(c, s.localPort) }
+                clients.add(c)
+                if (!open) {   // stopped meanwhile: stop() may have closed the set before this one came in
+                    clients.remove(c)
+                    try { c.close() } catch (_: IOException) {}
+                    break
+                }
+                pool.execute { try { serve(c, s.localPort) } finally { clients.remove(c) } }
             }
         }
     }
@@ -70,6 +84,8 @@ class LoopbackProxy(
         open = false
         try { web.close() } catch (_: IOException) {}
         try { files.close() } catch (_: IOException) {}
+        for (c in clients.toList()) try { c.close() } catch (_: IOException) {}
+        clients.clear()
         client.dispatcher.cancelAll()
         pool.shutdownNow()
     }
@@ -146,6 +162,7 @@ class LoopbackProxy(
                 Http.writeHead(out, r.code, r.message, h + ("Transfer-Encoding" to "chunked"))
                 Http.copyChunked(r.body.byteStream(), out)
             }
+            if (open) events.answered()
             return keep
         }
     }

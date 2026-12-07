@@ -103,6 +103,16 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(edgeSwipe(_:)))
         edge.edges = .left
         root.addGestureRecognizer(edge)
+        // the window's own screen until the page is there (connecting, loading, why it stopped): over all of it
+        loading = LoadingView(name: hub.name.isEmpty ? hub.id : hub.name, background: background)
+        loading.onRetry = { [weak self] in self.map { $0.onRetry?($0.hub.id) } }
+        loading.onBack = { [weak self] in self?.close("back") }
+        loading.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(loading)
+        NSLayoutConstraint.activate([
+            loading.leadingAnchor.constraint(equalTo: root.leadingAnchor), loading.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            loading.topAnchor.constraint(equalTo: root.topAnchor), loading.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+        ])
         #if DEBUG
         // a debug build tells the UI tests where the window is (a push's tap lands on its question): one point of
         // the corner, its accessibility label the address
@@ -118,7 +128,31 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
 
     #if DEBUG
     private var watch: NSKeyValueObservation?
+    private let born = Date()
     #endif
+    private(set) var loading: LoadingView!
+    var onRetry: ((String) -> Void)?
+    var onReady: ((String) -> Void)?
+
+    /// The page is there when its own document finished with its styles in (not a page the proxy answered with an
+    /// error, not a blank one): the loading screen goes. A debug build also logs how fast it came (the e2e measures the
+    /// channel with it): ms from the window to the page's DOMContentLoaded and load.
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if loading.stage == .loading, LinkPolicy.origin(webView.url?.absoluteString) == LinkPolicy.origin(hub.web) {
+            webView.evaluateJavaScript("document.styleSheets.length") { [weak self] n, _ in
+                guard let self, (n as? Int ?? 0) > 0, self.loading.stage == .loading else { return }
+                self.loading.ready()
+                self.onReady?(self.hub.id)
+            }
+        }
+        #if DEBUG
+        let since = Int(Date().timeIntervalSince(born) * 1000)
+        let js = "(() => { const n = performance.getEntriesByType('navigation')[0] || {}; return JSON.stringify({dcl: "
+            + "Math.round(n.domContentLoadedEventEnd || 0), load: Math.round(n.loadEventEnd || 0), "
+            + "resources: performance.getEntriesByType('resource').length}); })()"
+        webView.evaluateJavaScript(js) { v, _ in NSLog("HubTiming window %d ms page %@", since, (v as? String) ?? "{}") }
+        #endif
+    }
 
     /// The scripts before the page, both only write: where its Files live (window.__hubFilesOrigin, in the page's own
     /// world, read-only), and the fold (§5.3) in a world of its own the page cannot reach.
@@ -139,8 +173,9 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         "\"" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
     }
 
-    override func viewDidLoad() {
-        super.viewDidLoad()
+    /// The page: loaded (again after "Try again"); expected — its files last time, for the loading bar.
+    func start(expected: Int) {
+        loading.loading(expected: expected)
         guard let secret = hub.launchSecret else {
             load(hub.start)
             return
@@ -164,7 +199,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
 
     @objc private func edgeSwipe(_ g: UIScreenEdgePanGestureRecognizer) {
         guard g.state == .ended else { return }
-        if web.canGoBack { web.goBack() } else { close("back") }
+        if loading.stage != .ready || !web.canGoBack { close("back") } else { web.goBack() }
     }
 
     func close(_ why: String) {

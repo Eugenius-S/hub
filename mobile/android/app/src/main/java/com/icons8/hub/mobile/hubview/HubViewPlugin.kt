@@ -68,31 +68,99 @@ class HubViewPlugin : Plugin() {
         val client = HubClient.build(channel, DeviceKeys("device-$route"), cookies)
         val ports = call.getObject("ports")
         val events = object : LoopbackProxy.Events {
-            override fun failed(reason: String) = notifyListeners("failed", JSObject().put("id", route).put("reason", reason))
+            // the page's own document could not come: a changed key is the list's to say (the window closes); the rest
+            // — no network, no hub, a broken channel — the window's loading screen says, with "Try again"
+            override fun failed(reason: String) {
+                if (reason == "key_changed") notifyListeners("failed", JSObject().put("id", route).put("reason", reason))
+                else activity.runOnUiThread { if (window?.hub?.id == route) window?.loading?.failed(reason) }
+            }
             override fun revoked() = notifyListeners("revoked", JSObject().put("id", route))
+            override fun answered() {
+                val n = brought.incrementAndGet()
+                activity.runOnUiThread { if (window?.hub?.id == route) window?.loading?.progress(n) }
+            }
         }
-        // the hub's hello first, off the main thread: a hub too old, a phone unpaired, a channel down — said before any
-        // window shows; an app below mobile_min opens the window and is told to update
+        // the proxy and the window at once — the person sees the hub's name and "Connecting…" — then the hub's hello:
+        // a hub too old, a phone unpaired, a changed key go back to the list; no network or no hub — the window says
+        // so with "Try again"; an app below mobile_min opens the hub and is told to update
+        val p = LoopbackProxy(client, channel.webBase, channel.filesBase, events,
+            ports?.optInt("web", 0) ?: 0, ports?.optInt("files", 0) ?: 0)
+        p.start()
+        val hub = HubWindow.Hub(route, name, p.rules.localWeb, p.rules.localFiles, p.secret, call.getString("to"))
+        show(call, hub, p) { hello(call, client, channel.webBase, hub, p) }
+    }
+
+    /** Asks the hub's hello (again after "Try again"), then loads its page — or says why not. */
+    private fun hello(call: PluginCall, client: okhttp3.OkHttpClient, webBase: String, hub: HubWindow.Hub, p: LoopbackProxy) {
+        retry = null
         kotlin.concurrent.thread(name = "hub-hello") {
             val hello = try {
-                Hello.ask(client, channel.webBase, appVersion())
+                Hello.ask(client, webBase, appVersion())
             } catch (e: Exception) {
                 val reason = LoopbackProxy.reason(e)
-                events.failed(reason)
-                return@thread call.reject(reason, reason)
+                if (reason == "key_changed") {   // (the call answered first: the list's closing would answer "closed")
+                    pendingDone(call) { it.reject(reason, reason) }
+                    return@thread notifyListeners("failed", JSObject().put("id", hub.id).put("reason", reason))
+                }
+                return@thread activity.runOnUiThread {
+                    if (window?.hub?.id != hub.id) return@runOnUiThread
+                    window?.loading?.failed(reason)
+                    retry = { window?.loading?.connecting(); hello(call, client, webBase, hub, p) }
+                }
             }
             when (hello) {
-                Hello.Answer.HubTooOld -> return@thread call.reject("hub_old", "hub_old")
-                Hello.Answer.Revoked -> { events.revoked(); return@thread call.reject("revoked", "revoked") }
+                Hello.Answer.HubTooOld -> return@thread activity.runOnUiThread {
+                    pendingDone(call) { it.reject("hub_old", "hub_old") }   // the list says it
+                    if (window?.hub?.id == hub.id) quietly { window?.close("hub_old") }
+                }
+                Hello.Answer.Revoked -> {
+                    pendingDone(call) { it.reject("revoked", "revoked") }
+                    return@thread notifyListeners("revoked", JSObject().put("id", hub.id))
+                }
                 is Hello.Answer.Ok -> {}
             }
-            val p = LoopbackProxy(client, channel.webBase, channel.filesBase, events,
-                ports?.optInt("web", 0) ?: 0, ports?.optInt("files", 0) ?: 0)
-            p.start()
-            show(call, HubWindow.Hub(route, name, p.rules.localWeb, p.rules.localFiles, p.secret, call.getString("to")), p,
-                (hello as Hello.Answer.Ok).updateApp)
+            activity.runOnUiThread {
+                val w = window?.takeIf { it.hub.id == hub.id } ?: return@runOnUiThread
+                startPage(w)
+                retry = { startPage(w) }
+                if ((hello as Hello.Answer.Ok).updateApp) {
+                    android.widget.Toast.makeText(activity, com.icons8.hub.mobile.R.string.update_app, android.widget.Toast.LENGTH_LONG).show()
+                }
+                pendingDone(call) {
+                    it.resolve(JSObject().put("id", hub.id).put("web", hub.web).put("updateApp", hello.updateApp)
+                        .put("ports", JSObject().put("web", p.webPort).put("files", p.filesPort)))
+                }
+            }
         }
     }
+
+    private fun startPage(w: HubWindow) {
+        brought.set(0)
+        w.start(pages().getInt(w.hub.id, 0))
+    }
+
+    // ---- the open call: answered once — when the page starts, or with why not (the window closed first: "closed")
+
+    private var pending: PluginCall? = null
+    private var retry: (() -> Unit)? = null
+    private val brought = java.util.concurrent.atomic.AtomicInteger()
+    private var quiet = false
+
+    private fun pendingDone(call: PluginCall, answer: (PluginCall) -> Unit) {
+        synchronized(this) {
+            if (pending !== call) return
+            pending = null
+        }
+        answer(call)
+    }
+
+    private fun quietly(close: () -> Unit) {
+        quiet = true
+        try { close() } finally { quiet = false }
+    }
+
+    /** How many files each hub's page took last time (the loading bar's whole). */
+    private fun pages() = context.getSharedPreferences("hub-pages", android.content.Context.MODE_PRIVATE)
 
     private fun appVersion(): String = try {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0"
@@ -100,22 +168,31 @@ class HubViewPlugin : Plugin() {
         "0"
     }
 
-    private fun show(call: PluginCall, hub: HubWindow.Hub, p: LoopbackProxy?, updateApp: Boolean = false) {
+    /**
+     * The window on the screen with its loading screen; then — a channel's hub: its hello (`then`), the call answered
+     * when the page starts; a plain loopback hub (a debug build): its page at once.
+     */
+    private fun show(call: PluginCall, hub: HubWindow.Hub, p: LoopbackProxy?, then: (() -> Unit)? = null) {
         val activity = activity as MainActivity
         activity.runOnUiThread {
             window?.close("replaced")
             proxy = p
             com.icons8.hub.mobile.push.Pushes(activity).clearHub(hub.id)   // its banners are no news once it is open
-            val w = HubWindow(activity, activity.windowHost(::closed), hub)
+            val w = HubWindow(activity, activity.windowHost(::closed, { retry?.invoke() }, ::ready), hub)
             window = w
             w.show()
-            if (updateApp) {
-                android.widget.Toast.makeText(activity, com.icons8.hub.mobile.R.string.update_app, android.widget.Toast.LENGTH_LONG).show()
+            if (then == null) {
+                startPage(w)
+                retry = { startPage(w) }
+                return@runOnUiThread call.resolve(JSObject().put("id", hub.id).put("web", hub.web).put("updateApp", false))
             }
-            val ret = JSObject().put("id", hub.id).put("web", hub.web).put("updateApp", updateApp)
-            if (p != null) ret.put("ports", JSObject().put("web", p.webPort).put("files", p.filesPort))
-            call.resolve(ret)
+            synchronized(this) { pending = call }
+            then()
         }
+    }
+
+    private fun ready(id: String) {
+        if (window?.hub?.id == id) pages().edit().putInt(id, brought.get()).apply()
     }
 
     @PluginMethod
@@ -129,9 +206,11 @@ class HubViewPlugin : Plugin() {
     private fun closed(id: String, why: String) {
         if (window?.hub?.id == id) {
             window = null
+            retry = null
             proxy?.stop()   // a new launch secret on the next open
             proxy = null
+            pending?.let { c -> pendingDone(c) { it.reject("closed", "closed") } }   // closed before its page came
         }
-        notifyListeners("closed", JSObject().put("id", id).put("why", why))
+        if (!quiet) notifyListeners("closed", JSObject().put("id", id).put("why", why))
     }
 }

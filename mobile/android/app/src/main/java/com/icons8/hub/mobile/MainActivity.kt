@@ -47,7 +47,12 @@ class MainActivity : BridgeActivity() {
         enableEdgeToEdge()
     }
 
-    fun windowHost(closed: (String, String) -> Unit) = object : HubWindow.Host {
+    fun windowHost(closed: (String, String) -> Unit, retry: (String) -> Unit = {}, ready: (String) -> Unit = {}) =
+        object : HubWindow.Host {
+        override fun retry(id: String) = retry(id)
+
+        override fun ready(id: String) = ready(id)
+
         override fun chooseFiles(intent: Intent, done: (Array<Uri>?) -> Unit) {
             filesDone?.invoke(null)   // a chooser still open is answered "nothing" first: the page's callback must fire once
             filesDone = done
@@ -65,5 +70,5 @@ class MainActivity : BridgeActivity() {
         }
 
         override fun closed(id: String, why: String) = closed(id, why)
-    }
+        }
 }

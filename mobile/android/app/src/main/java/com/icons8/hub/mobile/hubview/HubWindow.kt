@@ -57,6 +57,10 @@ class HubWindow(
         fun chooseFiles(intent: Intent, done: (Array<Uri>?) -> Unit)
         fun askPermission(permission: String, done: (Boolean) -> Unit)
         fun closed(id: String, why: String)
+        /** "Try again" on the window's loading screen. */
+        fun retry(id: String) {}
+        /** The page is there (the plugin keeps how many files it took: the next open's bar goes by them). */
+        fun ready(id: String) {}
     }
 
     private val origins = HubOrigins(hub.web, hub.files)
@@ -65,19 +69,23 @@ class HubWindow(
     private var fold: Fold? = null
     private val back = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
-            if (web.canGoBack()) web.goBack() else close("back")
+            if (loading.stage != LoadingView.Stage.READY) close("back")
+            else if (web.canGoBack()) web.goBack() else close("back")
         }
     }
+    private val dark = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+        Configuration.UI_MODE_NIGHT_YES
+    /** The window's own screen until the page is there (connecting, loading, why it stopped). */
+    val loading = LoadingView(activity, hub.name.ifEmpty { hub.id }, dark, { host.retry(hub.id) }, { close("back") })
 
     init {
         WebView.setWebContentsDebuggingEnabled(debuggable())
-        val dark = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
         val background = if (dark) Color.rgb(0x12, 0x12, 0x14) else Color.WHITE
         container.setBackgroundColor(background)
         configure()
         web.setBackgroundColor(background)   // no white flash before the page paints
         container.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        container.addView(loading, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         // the safe area, each side on its own (a cutout, the gesture bar, a fold's bar), and the keyboard: the window is
         // edge to edge, the page itself sets no viewport-fit=cover — it lives inside the padding
         ViewCompat.setOnApplyWindowInsetsListener(container) { v, insets ->
@@ -119,6 +127,7 @@ class HubWindow(
         web.setDownloadListener { url, _, disposition, mime, _ -> download(url, disposition, mime) }
     }
 
+    /** The window on the screen with its loading screen; the page comes with start(). */
     fun show() {
         (activity.findViewById<ViewGroup>(android.R.id.content)).addView(container,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -126,6 +135,11 @@ class HubWindow(
         activity.onBackPressedDispatcher.addCallback(activity, back)
         fold?.stop()
         fold = Fold(activity, web, setOf(origin(hub.web)!!.removeSuffix(":80")), origin(hub.web)!!).also { it.start() }
+    }
+
+    /** The page: loaded (again after "Try again"); expected — its files last time, for the bar. */
+    fun start(expected: Int) {
+        loading.loading(expected)
         val secret = hub.launchSecret
         if (secret == null) {
             web.loadUrl(hub.start)
@@ -171,6 +185,18 @@ class HubWindow(
     }
 
     private inner class Client : WebViewClient() {
+        // the page is there when its own document finished with its styles in (not a page the proxy answered with an
+        // error, not a blank one): the loading screen goes
+        override fun onPageFinished(view: WebView, url: String) {
+            if (loading.stage != LoadingView.Stage.LOADING || origin(url) != origin(hub.web)) return
+            view.evaluateJavascript("document.styleSheets.length") { n ->
+                if ((n?.toIntOrNull() ?: 0) > 0 && loading.stage == LoadingView.Stage.LOADING) {
+                    loading.ready()
+                    host.ready(hub.id)
+                }
+            }
+        }
+
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url.toString()
             return when (LinkPolicy.navigation(url, origins, request.isForMainFrame)) {

@@ -51,7 +51,7 @@ class PairPlugin : Plugin() {
     private fun afterPairing() {
         val a = activity as? com.icons8.hub.mobile.MainActivity ?: return
         a.runOnUiThread {
-            a.windowHost { _, _ -> }.askPermission(android.Manifest.permission.POST_NOTIFICATIONS) { }
+            a.windowHost(closed = { _, _ -> }).askPermission(android.Manifest.permission.POST_NOTIFICATIONS) { }
         }
         try {
             com.google.firebase.messaging.FirebaseMessaging.getInstance().token.addOnSuccessListener { t ->

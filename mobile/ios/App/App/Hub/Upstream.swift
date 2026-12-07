@@ -151,7 +151,7 @@ final class Upstream: ByteSource {
     func close() { conn.cancel() }
 }
 
-/// The hub as the channel reaches it: one hub's names, pin and identity, a connection per request stream, the hub's
+/// The hub as the channel reaches it: one hub's names, pin and identity, its idle connections kept for the next request, the hub's
 /// cookie jar on every request (the WebView never sees it), and a plain request for the app's own calls.
 final class HubClient {
     let channel: Channel
@@ -172,6 +172,66 @@ final class HubClient {
         try u.open()
         return u
     }
+
+    // ---- the idle connections: each new one costs the way to the service and a whole handshake with the hub (and
+    // the device key's signature), so one that carried an answer to its end waits here for the next WebView connection
+
+    static let idleFor: TimeInterval = 20   // older than this — closed, not lent: the way in between may have dropped it
+    static let idleMost = 6                 // per name: as many as the WebView opens to one origin
+
+    private let poolLock = NSLock()
+    private var idle: [Bool: [(u: Upstream, at: Date)]] = [:]
+    private var drained = false
+
+    /// A ready connection: the freshest idle one (`reused` — a failure on it may only mean the hub closed it
+    /// meanwhile), else a new one; `fresh` — a new one whatever is idle.
+    func take(files: Bool, fresh: Bool = false) throws -> (upstream: Upstream, reused: Bool) {
+        var got: Upstream?
+        var stale: [Upstream] = []
+        poolLock.lock()
+        while !fresh, let last = idle[files]?.popLast() {
+            if Date().timeIntervalSince(last.at) < Self.idleFor {
+                got = last.u
+                break
+            }
+            stale.append(last.u)
+        }
+        poolLock.unlock()
+        stale.forEach { $0.close() }
+        if let got { return (got, true) }
+        return (try connect(files: files), false)
+    }
+
+    /// A connection whose answer was read to its end, back for the next request; beyond the room it closes.
+    func give(_ u: Upstream, files: Bool) {
+        poolLock.lock()
+        let room = !drained && (idle[files]?.count ?? 0) < Self.idleMost
+        if room { idle[files, default: []].append((u, Date())) }
+        poolLock.unlock()
+        if !room { u.close() }
+    }
+
+    /// Opens `count` connections ahead, in parallel, while the window comes up: the page's first requests find them ready.
+    func warm(files: Bool, count: Int) {
+        for _ in 0..<count {
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let self, let u = try? self.connect(files: files) else { return }
+                self.give(u, files: files)
+            }
+        }
+    }
+
+    /// The window closed: the idle ones close, and so does any given back later.
+    func drain() {
+        poolLock.lock()
+        drained = true
+        let all = idle.values.flatMap { $0.map(\.u) }
+        idle = [:]
+        poolLock.unlock()
+        all.forEach { $0.close() }
+    }
+
+    deinit { idle.values.forEach { $0.forEach { $0.u.close() } } }
 
     var hostHeader: (Bool) -> String {
         { files in (files ? self.channel.filesHost : self.channel.webHost) + (self.channel.dialPort.map { ":\($0)" } ?? "") }
@@ -202,16 +262,24 @@ final class HubClient {
 
     /// One whole request of the app itself (hello, pairing): its status and body.
     func request(_ method: String, _ target: String, json: Data? = nil) throws -> (Int, Data) {
+        // a kept connection: the hello's one carries the window's first requests then
         let u = try connect(files: false)
-        defer { u.close() }
-        var headers: [Header] = [("X-Hub", "1"), ("Connection", "close"), ("User-Agent", HubWindow.userAgentMark)]
+        var kept = false
+        defer { if !kept { u.close() } }
+        var headers: [Header] = [("X-Hub", "1"), ("User-Agent", HubWindow.userAgentMark)]
         if json != nil { headers.append(("Content-Type", "application/json")) }
         try u.write(head(method: method, target: target, files: false, headers: headers, bodyLength: json?.count ?? (method == "POST" ? 0 : nil)) + (json ?? Data()))
         let r = Reader(u)
         do {
             let h = try Http.readResponse(r)
             keep(h, files: false, target: target)
-            return (h.status, try BodyReader(r, head: h, method: method).all())
+            let b = try BodyReader(r, head: h, method: method)
+            let data = try b.all()
+            if b.reusable {
+                kept = true
+                give(u, files: false)
+            }
+            return (h.status, data)
         } catch let e as BadRequest {
             throw ChannelFailure(reason: "channel", detail: e.description)
         }

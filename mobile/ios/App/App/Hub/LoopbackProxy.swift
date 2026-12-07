@@ -40,6 +40,8 @@ final class LoopbackProxy {
     protocol Events: AnyObject {
         func failed(_ reason: String)
         func revoked()
+        /// One answer of the hub carried to the WebView whole (the window's loading bar counts them).
+        func answered()
     }
 
     let client: HubClient
@@ -75,6 +77,9 @@ final class LoopbackProxy {
             if fd < 0 { throw POSIXError(.EIO) }
             var one: Int32 = 1
             setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
+            // the last window's connections linger in TIME_WAIT on this port: without it the wanted port is refused
+            // and the WebView's cache (kept by origin) is gone; another socket listening there still keeps it taken
+            setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, socklen_t(MemoryLayout<Int32>.size))
             var a = sockaddr_in()
             a.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
             a.sin_family = sa_family_t(AF_INET)
@@ -131,6 +136,7 @@ final class LoopbackProxy {
             Darwin.close(l)
         }
         for c in all { shutdown(c, SHUT_RDWR) }   // the threads close them on their way out
+        client.drain()
     }
 
     var isOpen: Bool {
@@ -141,9 +147,9 @@ final class LoopbackProxy {
 
     private func serve(_ s: SocketStream, port: Int) {
         let r = Reader(s)
-        var up: Upstream?
+        var up: Upstream?   // set only between requests, when its last answer was read to the end
         defer {
-            up?.close()
+            if let u = up { client.give(u, files: port == filesPort) }   // the WebView left: the next one takes it
             lock.lock()
             clients.remove(s.fd)
             lock.unlock()
@@ -166,8 +172,9 @@ final class LoopbackProxy {
         }
     }
 
-    /// One request to the hub and its answer back, over this WebView connection's own channel connection (opened on
-    /// the first request, again after the hub closed it). False when the WebView connection must close after it.
+    /// One request to the hub and its answer back, over the channel connection this WebView connection holds (taken
+    /// from the client's idle ones or opened on its first request, again after the hub closed it). False when the WebView
+    /// connection must close after it.
     private func forward(_ req: HttpRequest, port: Int, to s: SocketStream, up: inout Upstream?) throws -> Bool {
         let files = port == filesPort
         let target = req.target
@@ -184,21 +191,32 @@ final class LoopbackProxy {
         let withBody = req.body != nil || ["POST", "PUT", "PATCH"].contains(req.method)
         let head = client.head(method: req.method, target: target, files: files, headers: headers,
                                bodyLength: withBody ? (req.body?.count ?? 0) : nil)
+        // the channel connection is this request's until its answer is read to the end; any other way out closes it
+        var cur = up
+        up = nil
+        var keep = false
+        defer {
+            if keep { up = cur } else { cur?.close() }
+        }
         var answer: HttpResponseHead
         var hubReader: Reader
         var tries = 0
         while true {
             tries += 1
-            let reused = up != nil
+            var reused = cur != nil
             do {
-                if up == nil { up = try client.connect(files: files) }
-                try up!.write(head + (req.body ?? Data()))
-                hubReader = Reader(up!)
+                if cur == nil {
+                    let t = try client.take(files: files, fresh: tries > 1)
+                    cur = t.upstream
+                    reused = t.reused
+                }
+                try cur!.write(head + (req.body ?? Data()))
+                hubReader = Reader(cur!)
                 answer = try Http.readResponse(hubReader)
                 break
             } catch {
-                up?.close()
-                up = nil
+                cur?.close()
+                cur = nil
                 // a kept connection the hub closed meanwhile: once more on a new one
                 if tries < 2, reused { continue }
                 let reason = (error as? ChannelFailure)?.reason ?? "channel"
@@ -218,7 +236,7 @@ final class LoopbackProxy {
             h.append(("Content-Length", String(text.count)))
             h.append(("Connection", req.keepAlive ? "keep-alive" : "close"))
             try s.write(Http.head(answer.status, answer.reason, h) + text)
-            if !body.reusable { up?.close(); up = nil }
+            keep = body.reusable
             return req.keepAlive
         }
         var h = rules.withPolicy(rules.downstreamHeaders(answer.headers), port: port, dest: dest)
@@ -232,10 +250,8 @@ final class LoopbackProxy {
             while let piece = try body.next() { try s.write(Http.chunk(piece)) }
             try s.write(Http.lastChunk)
         }
-        if !body.reusable {
-            up?.close()
-            up = nil
-        }
+        keep = body.reusable
+        if isOpen { events?.answered() }
         return req.keepAlive
     }
 }

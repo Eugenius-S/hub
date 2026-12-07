@@ -73,8 +73,9 @@ async function open(hub, to = "") {
   } catch (e) {
     const code = e?.code || "";
     if (code === "hub_old") return render(t("mobile.shell.err_hub_old"));
-    // the channel's own failures and an unpairing are said by their events ("failed", "revoked")
-    if (["key_changed", "offline", "unreachable", "tls", "channel", "revoked"].includes(code)) return;
+    // the channel's own failures and an unpairing are said by their events ("failed", "revoked") or the window's
+    // loading screen; "closed" — the person left the window before its page came
+    if (["key_changed", "offline", "unreachable", "tls", "channel", "revoked", "closed"].includes(code)) return;
     render(t("mobile.shell.err_open", { why: String(e?.message || e) }));
   }
 }
