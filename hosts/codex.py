@@ -1,7 +1,9 @@
 """Codex host (the hub's second engine): a session host on Codex CLI — `codex app-server`, JSON-RPC 2.0 as lines
-over stdio, without a proxy. A session with the model `codex/<model>` (hub session model) goes here, the others to claude
-(MuxHost). Turned on by the hub environment HUB_CODEX=1; without it the host is not created. A hub entirely on Codex is
-hub.json `"host": "codex"` and `"codex": {"model": …, "effort": …}`: claude is not needed at all, every session is Codex.
+over stdio, without a proxy. A session whose engine is Codex (the core's record: a `codex/<model>` model, the hub's main
+engine — core/engines, spec d3155086) goes here, the others to claude (MuxHost, every hub on the stream host: the Codex
+half is made when the hub has Codex — `hub engines allow codex`, hub.json "engines", HUB_CODEX=1). A hub entirely on
+Codex is hub.json `"host": "codex"` and `"codex": {"model": …, "effort": …}`: claude is not needed at all, every
+session is Codex.
 The hub's Codex sessions have their own folder — CODEX_HOME = <state folder>/codex-home (sign-in, settings,
 conversations), not the owner's personal ~/.codex: its rules, MCP, connectors and memory do not reach a hub session.
 
@@ -870,24 +872,71 @@ class CodexHost(StreamHost):
 
 
 class MuxHost:
-    """Two hosts under one: a session on a codex/… model — CodexHost, the others claude (StreamHost). A model change is a
-    new process on the other host (the conversation does not move: each has its own)."""
+    """Two hosts under one (spec d3155086 §6): the session's engine — the core's record, the spawn's `engine` — picks
+    the half: claude (StreamHost) or Codex (CodexHost). Every hub on the stream host has it; the Codex half is made at
+    its first use (make_codex), not at the start: a hub that never runs a Codex session writes no Codex files, looks for
+    no codex and runs no process. A change of engine is a new process on the other half (each has its own
+    conversation)."""
     codex_models = True
 
-    def __init__(self, stream, codex):
+    def __init__(self, stream, codex=None, make_codex=None):
         object.__setattr__(self, "stream", stream)
-        object.__setattr__(self, "codex", codex)
+        object.__setattr__(self, "_codex", None)
+        object.__setattr__(self, "_make_codex", make_codex)
+        object.__setattr__(self, "_making", threading.Lock())   # one Codex half, whoever asks first
+        object.__setattr__(self, "_made_by", None)   # the background thread making it (codex_start)
+        object.__setattr__(self, "_plugged", {})   # what hubd plugged in (modules, tool_flags…): the Codex half gets it too
         object.__setattr__(self, "where", {})   # session name -> "stream" | "codex"
         object.__setattr__(self, "held", [])    # Codex lines read after the poll moment (stamped): to the next poll
-        if isinstance(getattr(stream, "env_missing", None), dict):   # one record for hubd (host.done without),
-            codex.env_missing = stream.env_missing                    # whichever half launched it
+        if codex is not None:
+            self._join(codex)
+
+    def _join(self, codex):
+        object.__setattr__(self, "_codex", codex)
+        if isinstance(getattr(self.stream, "env_missing", None), dict):   # one record for hubd (host.done without),
+            codex.env_missing = self.stream.env_missing                    # whichever half launched it
+        for attr, value in self._plugged.items():
+            setattr(codex, attr, value)
+
+    @property
+    def codex(self):
+        """The Codex half, made now if it was not. Making it runs `codex app-server` (the hook's trust, Windows' sandbox:
+        up to TRUST_TIMEOUT s): hubd makes it at its start when the hub has Codex, and in the background
+        (codex_start) when Codex is turned on later — its spawns wait for codex_ready (core/daemon.wait_engine)."""
+        with self._making:
+            if self._codex is None and self._make_codex is not None:
+                self._join(self._make_codex())
+        return self._codex
+
+    def codex_ready(self):
+        return self._codex is not None or self._make_codex is None
+
+    def codex_start(self):
+        """Make the Codex half in a background thread (once): the tick does not wait for Codex's app-server."""
+        if self.codex_ready() or self._made_by is not None:
+            return
+        made = threading.Thread(target=self._make_in_background, name="codex-half", daemon=True)
+        object.__setattr__(self, "_made_by", made)
+        made.start()
+
+    def _make_in_background(self):
+        try:
+            self.codex
+        except Exception as e:  # noqa: BLE001 — logged; the next codex_start tries again
+            print(f"codex: the Codex half did not come up — {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+            object.__setattr__(self, "_made_by", None)
+
+    def _halves(self):
+        """The halves there are, without making the Codex one."""
+        return [self.stream] + ([self._codex] if self._codex is not None else [])
 
     def __getattr__(self, attr):
         return getattr(self.stream, attr)
 
     def __setattr__(self, attr, value):   # hubd plugs in modules, tool_flags, session_env — into both
-        setattr(self.stream, attr, value)
-        setattr(self.codex, attr, value)
+        self._plugged[attr] = value
+        for half in self._halves():
+            setattr(half, attr, value)
 
     def host_of(self, name):
         return self.where.get(name)
@@ -896,10 +945,18 @@ class MuxHost:
         return self.codex.prepare_codex(home)
 
     def _h(self, name):
-        return self.codex if self.where.get(name) == "codex" else self.stream
+        return self._codex if self.where.get(name) == "codex" and self._codex is not None else self.stream
+
+    @staticmethod
+    def half(engine, model=None, liaison=False):
+        """"codex" | "stream" for the session's engine; none named (an action of a core before the record) — as that core
+        routed: a codex/… model goes to Codex, the liaison to claude."""
+        if engine in ("claude", "codex"):
+            return "codex" if engine == "codex" else "stream"
+        return "codex" if is_codex(model) and not liaison else "stream"
 
     def spawn(self, name, session_id, **kw):
-        to = "codex" if is_codex(kw.get("model")) and not kw.get("liaison") else "stream"
+        to = self.half(kw.get("engine"), kw.get("model"), kw.get("liaison"))
         was, old = self.where.get(name), self._h(name)
         proc = old.procs.get(name)
         if was and was != to and proc is not None and not proc.leaving:
@@ -920,20 +977,22 @@ class MuxHost:
 
     def leaving(self, name, session_id=None):
         """A released process of this session on either host (daemon.wait_release reads it from the class)."""
-        return self.stream.leaving(name, session_id) or self.codex.leaving(name, session_id)
+        return any(half.leaving(name, session_id) for half in self._halves())
 
     def liaison_settings(self):
-        return self.stream.liaison_settings()   # the liaison always goes to claude (spawn above)
+        return self.stream.liaison_settings()   # the liaison's settings of claude's half (Codex's has its own thread)
 
     def sessions(self):
-        return self.stream.sessions() + self.codex.sessions()
+        return [s for half in self._halves() for s in half.sessions()]
 
     def stamped(self):
         """One poll moment for both: the stream host is polled first, so its moment is the earlier one; Codex lines read
         after it wait for the next poll — daemon.collect takes the mailbox hooks up to the moment, and a hook before a
-        line must not come after it."""
+        line must not come after it. No Codex half yet — the stream host's poll as it is."""
         until, lines = self.stream.stamped()
-        _, more = self.codex.stamped()
+        if self._codex is None and not self.held:
+            return until, lines
+        more = self._codex.stamped()[1] if self._codex is not None else []
         lines = sorted(self.held + lines + more, key=lambda f: f[0])
         object.__setattr__(self, "held", [f for f in lines if f[0] > until])
         return until, [f for f in lines if f[0] <= until]
@@ -943,19 +1002,21 @@ class MuxHost:
 
     def reap(self, pid, session_id):
         # each host knows only its own processes (claude: the session id in the command line, Codex: the tree marker)
-        return self.stream.reap(pid, session_id) or self.codex.reap(pid, session_id)
+        return next((got for got in (half.reap(pid, session_id) for half in self._halves()) if got), False)
 
     def resumable(self, name, sess):
-        # as spawn routes: a codex/… model goes to Codex, the liaison always to claude
-        return self.codex.resumable(name, sess) if is_codex(sess.get("model")) and not sess.get("liaison") else None
+        # as spawn routes: by the session's engine (a session of a core before the record — by its model)
+        if self.half(sess.get("engine"), sess.get("model"), sess.get("liaison")) != "codex":
+            return None
+        return self.codex.resumable(name, sess)
 
     def shutdown(self, wait=8.0, final=False):
-        self.stream.shutdown(wait, final)
-        self.codex.shutdown(wait, final)
+        for half in self._halves():
+            half.shutdown(wait, final)
 
     def kill_server(self):
-        self.stream.kill_server()
-        self.codex.kill_server()
+        for half in self._halves():
+            half.kill_server()
 
 
 for _do in ("type", "respond", "recap", "compact", "interrupt", "release", "kill", "end_tree", "mcp_status",

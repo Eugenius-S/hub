@@ -98,8 +98,16 @@ def codex_host(stream):
     class EvalCodexHost(CodexHost):
         def _thread_of(self, name, session_id):
             # a case cut from a Codex thread: its copy in the run's CODEX_HOME, whatever session id the core resumes —
-            # once: a later resume inside the run goes by the core's own map (a new conversation is not sent back)
-            return cut.pop(name, None) or super()._thread_of(name, session_id)
+            # until its first launch (the core asks resumable before it, as on a hub on Codex): a later resume inside
+            # the run goes by the core's own map (a new conversation is not sent back)
+            return cut.get(name) or super()._thread_of(name, session_id)
+
+        def spawn(self, name, session_id, **kw):
+            try:
+                return super().spawn(name, session_id, **kw)
+            finally:
+                if kw.get("resume"):   # resumed from it: used; a fresh start leaves it unused (cut_unused — n/a)
+                    cut.pop(name, None)
 
         def reap(self, pid, session_id):
             return False

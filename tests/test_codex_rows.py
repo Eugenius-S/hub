@@ -300,7 +300,8 @@ class Mark(unittest.TestCase):
         from hosts.codex import CodexHost, MuxHost
         host = MuxHost(types.SimpleNamespace(), CodexHost(self.state, codex=(os.path.join(self.state, "no-codex"),)))
         h = self.hub(host, "{}")
-        h.codex_mark()
+        with mock.patch.dict(os.environ, {"HUB_CODEX": "1"}):   # every stream hub has the mix: Codex by the setting
+            h.codex_mark()
         self.assertEqual([(m["on"], bool(m.get("whole"))) for m in self.marks(h)], [(True, False)])
         self.assertNotIn("whole", h.state["codex"])
 

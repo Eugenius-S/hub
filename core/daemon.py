@@ -101,6 +101,8 @@ CLAUDE_STEP = 2       # seconds between checks whether Claude Code is installed,
 CLAUDE_TELL = 60      # seconds without Claude Code before a hub that worked tells the owner (claude_tick)
 CLAUDE_NOTICE = "claude-missing"   # the owner's notice of a hub that worked and lost its Claude Code (wait_claude)
 LOGIN_STEP = 5        # seconds between asks whether Claude Code is signed in, while spawns wait for it (wait_login)
+ENGINE_STEP = 30      # seconds between checks whether a turned-off engine of a waiting spawn is on again (wait_engine)
+CODEX_HALF_STEP = 1   # seconds between checks whether the Codex half made in the background is ready (wait_engine)
 # what the waits of a spawn put on its delayed action: not the host's arguments; a spawn held anew decides them anew
 WAIT_MARKS = ("mods_since", "private_since", "gateway_since", "gateway_late", "release_since", "release_late",
               "login_wait", "folder_since", "account_fresh")
@@ -588,7 +590,8 @@ class Hub:
         if do == "spawn":
             action = self.fresh_account(action)   # at every pass of every wait: the pool may have changed since the decision
         if do == "spawn" and (self.wait_copy(action) or self.wait_release(action) or self.wait_modules(action) or self.wait_private(action)
-                              or self.wait_gateway(action) or self.wait_codex_folder(action) or self.wait_codex_login(action)
+                              or self.wait_gateway(action) or self.wait_engine(action) or self.wait_codex_folder(action)
+                              or self.wait_codex_login(action)
                               or self.wait_login(action) or self.wait_forward(action)):
             return   # the spawn waits as a delayed action (one delayed queue): Claude Code itself, the previous process,
             # modules with launch.env, login, the gateway, then the sign-in (Codex's or Claude Code's)
@@ -866,6 +869,24 @@ class Hub:
         self.hold_for_login(action)
         return True
 
+    def wait_engine(self, action):
+        """A spawn on an engine the hub has turned off waits (spec d3155086 §3.2: its sessions sleep, the message waits
+        in the queue; turned on again or the session moved to another engine — it comes up); a spawn on Codex waits
+        while the Codex half is being made in the background (MuxHost.codex_start: Codex's app-server, seconds). As a
+        delayed action, the tick goes on. True — the spawn is deferred."""
+        engine = action.get("engine")
+        if engine not in engines.ENGINES:
+            return False
+        if engine not in reducer.hub_engines(self.state)[1]:
+            self.delayed.append((self.clock() + ENGINE_STEP, action))
+            return True
+        if engine == engines.CODEX and callable(getattr(type(self.host), "codex_ready", None)) \
+                and not self.host.codex_ready():
+            self.host.codex_start()
+            self.delayed.append((self.clock() + CODEX_HALF_STEP, action))
+            return True
+        return False
+
     def wait_codex_folder(self, action):
         """A spawn into a Codex pool account's folder waits while the host prepares it in the background (the hook's
         trust, the Windows sandbox: CodexHost.prepare_codex) — as a delayed action, the tick goes on. At most
@@ -1062,8 +1083,9 @@ class Hub:
             return
         self.record("core.claude_missing", None, {"path": None})
         print("hubd: Claude Code is there — sessions spawn", flush=True)
-        if isinstance(getattr(type(self.host), "fresh_prompt", None), property):
-            self.host.fresh_prompt = None
+        claude_half = getattr(self.host, "stream", self.host)   # MuxHost: claude's is its stream half
+        if isinstance(getattr(type(claude_half), "fresh_prompt", None), property):
+            claude_half.fresh_prompt = None
         if "n:core:" + CLAUDE_NOTICE in (self.state.get("notices") or {}):
             self.record("owner.notify_resolved", data={"id": CLAUDE_NOTICE, "channel": "core", "owner": False})
 
@@ -1278,7 +1300,7 @@ class Hub:
         # modules go before the inbox: facts of a module with core.write left while hubd was down, and the interception (core/corewrite.py)
         # module slices go right after want: hub-up starts modules by it, and their first read is already a slice of this life
         try:
-            for step in (self.modules.sync, self.modules.publish, self.engines_pin, self.codex_mark, self.ingest, self.ensure_hub, self.ensure_dev,
+            for step in (self.modules.sync, self.modules.publish, self.engines_pin, self.engines_mark, self.codex_mark, self.ingest, self.ensure_hub, self.ensure_dev,
                          self.reap, self.sweep_orphans, self.reconcile):
                 if self.stopping:
                     return
@@ -1882,7 +1904,7 @@ class Hub:
                      self.watch_config,   # after the settings re-read: the check sees the fresh hub.json
                      self.watch_app,
                      self.run_delayed, self.rotate_if_big, self.retry_state, self.compact_idle, self.park_idle, self.switch_accounts,
-                     self.gateway_tick, self.claude_tick, self.login_tick, self.codex_tick, self.ensure_jobs, self.invite_owner, self.check_folders,
+                     self.gateway_tick, self.claude_tick, self.login_tick, self.engines_mark, self.codex_tick, self.ensure_jobs, self.invite_owner, self.check_folders,
                      self.count_checked, self.bus_tick,
                      self.profile_pending,   # an eviction that waited for the agent and its executors to be free
                      self.publish_folders,   # several hubs on one machine: the folders of the live sessions
@@ -3158,15 +3180,65 @@ class Hub:
         the start, before the mailbox: a fresh hub must not refuse codex/… left there before its first tick. whole — every
         session is on Codex (the host's all_sessions: no claude limits come): the hub's limits row is Codex's
         (reducer._codex_limits). -> on."""
-        on = getattr(type(self.host), "codex_models", False) is True   # made by make_host: "host": "codex" or HUB_CODEX=1
+        # a host built entirely on Codex is one by itself; a mixed one (MuxHost: every stream hub) has Codex when the
+        # hub's settings say so (core/engines: "engines", "host": "codex", HUB_CODEX=1); a tmux one never
+        codex = getattr(type(self.host), "codex_models", False) is True
+        built_whole = codex and getattr(self.host, "all_sessions", False) is True
+        on = built_whole or codex and engines.allows(self.config, engines.CODEX)
         if not on and not self.state.get("codex"):
             return False   # a Claude hub that never had Codex: as in main
-        whole = on and getattr(self.host, "all_sessions", False) is True
+        whole = built_whole or on and engines.only(self.config, engines.CODEX)
         cx = self.state.get("codex") or {}
         if on != catalog.codex_state(self.state) or (not on and cx.get("lost")) or whole != bool(cx.get("whole")):
             self.record("codex.host", None, {"on": on, **({"whole": True} if whole else {}), "channel": "core",
                                              "owner": False})
         return on
+
+    def engines_mark(self):
+        """The hub's engines into the state (engines.set), from its settings (core/engines.enabled) — at the start, after
+        the pin, and on every tick: «hub engines» and «Settings → Engines» take effect with no restart (spec d3155086 §6).
+        Only a change is written. A hub that never had more than Claude and has no setting writes nothing (as in main).
+        The host of this life bounds them: a tmux host runs no Codex, a hub built entirely on Codex no claude (it takes
+        Claude Code on after a restart — hub engines asks for one)."""
+        main, allowed = self.host_engines(*engines.enabled(self.config))
+        self.codex_half(engines.CODEX in allowed)
+        # a host with no claude half (built entirely on Codex): `hub engines allow claude` asks for a restart by it
+        only = getattr(self.host, "all_sessions", False) is True
+        have = self.state.get("engines") or {}
+        if (have.get("main"), tuple(have.get("allowed") or ()), bool(have.get("codex_only_host"))) == (main, allowed, only):
+            return
+        if not have and not only and (main, allowed) == reducer.hub_engines(self.state):
+            return   # the earlier marks (codex.host) already say the same: nothing new for the journal
+        self.record("engines.set", None, {"main": main, "allowed": list(allowed), **({"codex_only_host": True} if only else {}),
+                                          "channel": "core", "owner": False})
+
+    def codex_half(self, allowed):
+        """The Codex half of a MuxHost, when the hub has Codex or a session of it is on Codex: at the start at once (before
+        reap: the app-servers of the earlier life are the Codex half's to find; as make_host made it before), later in the
+        background (MuxHost.codex_start — the tick does not wait for Codex's app-server)."""
+        if not callable(getattr(type(self.host), "codex_ready", None)) or self.host.codex_ready():
+            return
+        if not allowed and not any(s.get("engine") == engines.CODEX and s.get("state") != "removed"
+                                   for s in self.state["sessions"].values()):
+            return
+        if getattr(self, "codex_half_asked", False):
+            self.host.codex_start()
+            return
+        self.codex_half_asked = True
+        try:
+            self.host.codex
+        except Exception as e:  # noqa: BLE001 — as a failed host at the start: logged, the spawns wait (wait_engine)
+            print(f"hubd: the Codex half did not come up — {type(e).__name__}: {e}", flush=True)
+
+    def host_engines(self, main, allowed):
+        """(main, allowed) the host of this life can run: Codex — a host with the Codex half (codex_models: MuxHost, a
+        CodexHost); claude — any but a hub built entirely on Codex (all_sessions). Nothing left — claude, as in main."""
+        codex = getattr(type(self.host), "codex_models", False) is True
+        claude = getattr(self.host, "all_sessions", False) is not True
+        can = [e for e in allowed if e == engines.CODEX and codex or e == engines.CLAUDE and claude]
+        if not can:
+            return (engines.CODEX, (engines.CODEX,)) if not claude else (engines.CLAUDE, (engines.CLAUDE,))
+        return (main if main in can else can[0]), tuple([main] if main in can else []) + tuple(e for e in can if e != main)
 
     def engines_pin(self):
         """At the start, before codex_mark (the state still has the earlier life's codex.host — what those sessions ran
@@ -3566,9 +3638,10 @@ def claude_present(cmd):
 
 
 def make_host(state_dir):
-    """The session host per the HUB_HOST setting: stream (default, any OS) or tmux (Mac/Linux). Codex (experimental):
-    hub.json "host": "codex" — the whole hub on Codex CLI, claude is not needed (above HUB_HOST); HUB_CODEX=1 — sessions
-    on a codex/… model go to Codex, the others to claude. Which engines the hub has — core/engines."""
+    """The session host per the HUB_HOST setting: stream (default, any OS) or tmux (Mac/Linux, Claude Code only). Which
+    engines the hub has — core/engines (hub.json "engines", "host": "codex", HUB_CODEX=1): a hub entirely on Codex —
+    CodexHost, claude is not needed (above HUB_HOST); any other on the stream host — MuxHost: each session goes to the
+    half of its engine (the core's record), the Codex half is made when the hub has Codex (Hub.codex_half)."""
     cfg = catalog.config_or_last(state_dir)
     if engines.only(cfg, engines.CODEX):
         from hosts.codex import CodexHost
@@ -3582,12 +3655,20 @@ def make_host(state_dir):
         # an instance of several hubs on a machine has its own tmux server: on one, two hubs saw each other's sessions
         host = TmuxHost(state_dir, claude=claude_command(), **instance.tmux(state_dir))
     else:
+        from hosts.codex import CodexHost, MuxHost
         from hosts.streamjson import StreamHost
         host = StreamHost(state_dir, claude=claude_command())
-        if engines.allows(cfg, engines.CODEX):
-            from hosts.codex import CodexHost, MuxHost
-            host.claude_from = claude_command
-            return MuxHost(host, CodexHost(state_dir))   # codex_bin at every use: installed later — found
+        host.claude_from = claude_command
+
+        def codex_half():
+            # the settings when the half is made (Codex turned on later — its model chosen meanwhile)
+            now = catalog.config_or_last(state_dir)
+            own = now.get("codex") if isinstance(now.get("codex"), dict) else {}
+            return CodexHost(state_dir, all_sessions=True, default_model=own.get("model"), default_effort=own.get("effort"))
+        # every stream hub can take Codex on with no restart (hub engines allow codex): its half is made when the hub
+        # has Codex (hubd: codex_half), a session the core routes to it gets the hub's Codex model when its own is none
+        # (all_sessions: CodexHost.pick); codex_bin at every use: installed later — found
+        return MuxHost(host, make_codex=codex_half)
     host.claude_from = claude_command   # the core takes the program anew while it is missing (Hub.claude_program)
     return host
 

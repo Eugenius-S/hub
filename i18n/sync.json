@@ -60721,6 +60721,7 @@
   "cli.engines.off": "9f3becba6e4b",
   "cli.engines.on": "990c23868b96",
   "cli.engines.owner_only": "6102a7dc1941",
+  "cli.engines.restart": "56ac7def0282",
   "cli.engines.sessions": "e12779c797ec",
   "cli.engines.unknown": "2777532d7f26",
   "cli.engines.usage": "ae4b37019653",

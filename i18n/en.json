@@ -665,6 +665,7 @@
  "cli.engines.off": "off",
  "cli.engines.on": "on",
  "cli.engines.owner_only": "the hub's engines are changed by the owner — from his own terminal",
+ "cli.engines.restart": "Claude Code next to Codex: the hub restarts once the sessions finish their turns",
  "cli.engines.sessions": {"one": "{count} session", "other": "{count} sessions"},
  "cli.engines.unknown": "no engine «{engine}» — there are {names}",
  "cli.engines.usage": "hub engines [allow|deny|main <engine>] — engines: {names}",

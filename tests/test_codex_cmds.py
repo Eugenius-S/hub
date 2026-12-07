@@ -46,6 +46,8 @@ class Flow(unittest.TestCase):
     MODEL = "codex/gpt-5.5"
 
     def setUp(self):
+        from unittest import mock
+        self.enterContext(mock.patch.dict(os.environ, {"HUB_CODEX": "1"}))   # Codex next to claude: the hub's setting
         codex_cmds.KNOWN.clear()
         self.state = tempfile.mkdtemp(prefix="hubcxa-")
         self.calls = os.path.join(self.state, "calls.jsonl")

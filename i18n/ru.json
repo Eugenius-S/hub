@@ -675,6 +675,7 @@
  "cli.engines.off": "выключен",
  "cli.engines.on": "включён",
  "cli.engines.owner_only": "движки хаба меняет владелец — из своего терминала",
+ "cli.engines.restart": "Claude Code рядом с Codex: хаб перезапустится, когда сессии закончат ходы",
  "cli.engines.sessions": {"one": "{count} сессия", "few": "{count} сессии", "many": "{count} сессий", "other": "{count} сессии"},
  "cli.engines.unknown": "нет движка «{engine}» — есть {names}",
  "cli.engines.usage": "hub engines [allow|deny|main <движок>] — движки: {names}",

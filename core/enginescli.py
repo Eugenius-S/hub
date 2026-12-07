@@ -49,7 +49,7 @@ def rows(cfg, state, state_dir):
     return [(e, e in allowed, e == main, found(e, state_dir), count.get(e, 0)) for e in engines.ENGINES]
 
 
-def main(rest, state_dir, state, me=None, path=None):
+def main(rest, state_dir, state, me=None, path=None, put=None):
     path = path or catalog.config_path(state_dir)
     names = ", ".join(engines.ENGINES)
     if not rest:
@@ -73,6 +73,8 @@ def main(rest, state_dir, state, me=None, path=None):
         print(i18n.t("cli.engines.owner_only"), file=sys.stderr)
         return 1
     main_now, allowed = engines.enabled(catalog.config_or_last(state_dir))
+    # the running host is built entirely on Codex: it has no claude half (core/daemon.make_host, engines.set says so)
+    whole = bool(((state or {}).get("engines") or {}).get("codex_only_host"))
     allowed = list(allowed)
     if what == "deny":
         if engine == main_now:
@@ -85,4 +87,7 @@ def main(rest, state_dir, state, me=None, path=None):
     allowed = [main_now] + [e for e in allowed if e != main_now]
     write(path, main_now, allowed)
     print(i18n.t("cli.engines.done", allowed=", ".join(engines.label(e) for e in allowed), main=engines.label(main_now)))
+    if whole and engines.CLAUDE in allowed and put:   # the host takes Claude Code on with a new process: after the turns
+        if put("hub.restart_requested", None, {"parts": [], "now": False, "why": i18n.t("cli.engines.restart")}):
+            print(i18n.t("cli.engines.restart"))
     return 0

@@ -131,10 +131,11 @@ class Fold(unittest.TestCase):
 
     def test_codex_and_same_model_are_not_touched(self):
         self.st["codex"] = {"host": True}
-        self.st["sessions"]["maps"]["model"] = "codex/gpt"
+        self.st["sessions"]["maps"].update(model="codex/gpt", engine="codex")   # a Codex session (its record)
         self.refused()
         self.assertNotIn("refused", self.st["sessions"]["maps"])
         self.st["sessions"]["maps"].pop("model")
+        self.st["sessions"]["maps"]["engine"] = "claude"
         self.refused(got="claude-opus-5-5")
         self.refused(asked="rm -rf /")
         self.assertNotIn("refused", self.st["sessions"]["maps"])

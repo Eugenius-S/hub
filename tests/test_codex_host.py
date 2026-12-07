@@ -30,6 +30,7 @@ MODEL = "codex/gpt-test"
 class CodexHostTest(unittest.TestCase):
     MODEL_SEEN = "gpt-test"   # the model Codex was started with
     def setUp(self):
+        self.enterContext(mock.patch.dict(os.environ, {"HUB_CODEX": "1"}))   # Codex next to claude: the hub's setting
         self.state = tempfile.mkdtemp(prefix="hubcx-")
         self.argv = os.path.join(self.state, "argv")
         self.codex_home = os.path.join(self.state, "codex-home")

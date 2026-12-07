@@ -535,6 +535,7 @@ class OnTheHub(unittest.TestCase):
     before the next message's turn/start."""
 
     def setUp(self):
+        self.enterContext(mock.patch.dict(os.environ, {"HUB_CODEX": "1"}))   # Codex next to claude: the hub's setting
         self.state = tempfile.mkdtemp(prefix="hubcxh-")
         self.addCleanup(platforms.current.rmtree, self.state)
         self.calls = os.path.join(self.state, "calls.jsonl")

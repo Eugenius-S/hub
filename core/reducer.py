@@ -1948,6 +1948,10 @@ def _apply(st, ev, actions):
         return _account(st, ev, data, ctx)   # the Claude pool, or the Codex pool (codex.*: the same rules, its record)
     if kind == "executor.unmerged":   # an executor's branch is not merged into its base
         return executors.on_unmerged(st, ev, data, ctx)
+    if kind == "engines.set":   # the daemon: the hub's main engine and the ones it has (core/engines.enabled)
+        if data.get("channel") != "core":
+            raise Rejected("engines.set is written by the core")
+        return _engines_set(st, data)
     if kind == "engines.pinned":   # the daemon at its start: the engine of each session a core before it made (unpinned)
         named, rest = data.get("sessions") or {}, data.get("rest")
         if data.get("channel") != "core":
@@ -2399,8 +2403,9 @@ def _session_event(st, ev, data, actions):
                 raise Rejected(MODEL_BAD_CODEX.format(models=", ".join(MODELS)))
             raise Rejected(T("core.reducer.model_bad", "the model is one of {models}, a full id claude-… or default")
                            .format(models=", ".join(MODELS)))
-        if model == "default":
+        if model == "default":   # the default model of the hub's main engine (a Codex session next to claude: back on it)
             sess.pop("model", None)
+            sess["engine"] = hub_engines(st)[0]
         else:
             sess["model"] = model
         _engine_follows(st, sess)
@@ -4608,6 +4613,7 @@ def spawn_action(sess, delay=False, st=None):
     if ui:                   # the human's language from the state goes into a new agent's CLAUDE.md template (hub.json is the host's)
         action["ui_lang"] = ui
     engine = _engine(st, sess)
+    action["engine"] = engine   # the host's half (hosts/codex.MuxHost): the session's record, not its model
     account = _pool_of(st, engine).get("active")
     if account:              # a pool account's token (modules/accounts), or a Codex account (core/codexslot.py)
         action["account"] = account
@@ -5311,7 +5317,7 @@ def _remember_choice(st, sess, cmd, arg):
         sess[cmd] = value
     elif cmd == "model":   # default clears it; one unknown to the core (opusplan, sonnet[1m]): Claude Code may have switched:
         sess.pop(cmd, None)   # do not restore the earlier choice over it at launch (review 13.10)
-    if cmd == "model":
+    if cmd == "model":   # /model typed in Claude Code is its own: the engine stays (unlike hub session model default)
         _engine_follows(st, sess)
     # all effort values are known: Claude Code would not accept a typo, so the earlier choice stays
 
@@ -6573,30 +6579,94 @@ LIMIT_CUT_CODEX_POOL = T("core.msg.limit_cut_codex_pool",
                          "continue — answer with one line «{nothing}».", nothing=NOTHING)
 
 
-def _engine(st, sess):
-    """Which account pool a session's process is on: codex — on a hub with the Codex host, its model is codex/… or the
-    hub is entirely on Codex (the bus liaison stays on claude, hosts/codex.MuxHost); otherwise claude."""
+def hub_engines(st):
+    """(main, allowed) of the hub by the daemon's facts: engines.set (core/engines.enabled of its settings); a journal
+    before it — by the codex.host mark: entirely on Codex, Codex next to Claude, or Claude only."""
+    own = (st or {}).get("engines") or {}
+    allowed = tuple(e for e in own.get("allowed") or () if e in engines.ENGINES)
+    if own.get("main") in allowed:
+        return own["main"], allowed
     cx = (st or {}).get("codex") or {}
-    if not cx.get("host") or (sess or {}).get("liaison"):
-        return "claude"
-    return "codex" if cx.get("whole") or str((sess or {}).get("model") or "").startswith("codex/") else "claude"
+    if not cx.get("host"):
+        return engines.CLAUDE, (engines.CLAUDE,)
+    return (engines.CODEX, (engines.CODEX,)) if cx.get("whole") else (engines.CLAUDE, (engines.CLAUDE, engines.CODEX))
+
+
+def _engine(st, sess):
+    """The engine a session is on — its account pool and its half of the host (spec d3155086 §4): its record
+    sess["engine"]; a session without one (made by a core before it, until the daemon pins it) — as that core routed
+    it (_engine_routed)."""
+    got = (sess or {}).get("engine")
+    return got if got in engines.ENGINES else _engine_routed(st, sess)
+
+
+def _engine_routed(st, sess):
+    """How a core before the engine record routed a session: codex — on a hub with the Codex host, its model is
+    codex/… or the hub is entirely on Codex; the bus liaison on claude next to Codex; otherwise claude."""
+    cx = (st or {}).get("codex") or {}
+    if not cx.get("host") or (sess or {}).get("liaison") and not cx.get("whole"):
+        return engines.CLAUDE
+    return engines.CODEX if cx.get("whole") or str((sess or {}).get("model") or "").startswith("codex/") \
+        else engines.CLAUDE
+
+
+def _system(st, sess):
+    """The hub itself, the bus liaison and the system agents: they run on the hub's main engine (spec §4.4)."""
+    return bool(sess) and (sess.get("kind") == "hub" or sess.get("liaison")
+                           or sess.get("name") in ((st or {}).get("system") or ()))
 
 
 def _engine_follows(st, sess, keep=False):
-    """sess["engine"] — the engine the session is on (spec d3155086 §4.1), written wherever its model is written: the
-    engine _engine routes it to now (one rule, not a second next to it). Written, it stays when the hub's engines
-    change later. keep: a session brought back with its conversation keeps the engine it had. Recorded only (slice 2):
-    who reads it — slice 4."""
-    if sess and not (keep and sess.get("engine") in engines.ENGINES):
-        sess["engine"] = _engine(st, sess)
+    """sess["engine"] (spec d3155086 §4.1), written wherever the session's model is written: a model that names an
+    engine the hub has — that engine (a Claude name on a hub without Claude runs on Codex's model, CodexHost.pick); the
+    liaison — the main engine, whatever model the core gave it; no model of its own — the engine it has (a model
+    cleared by /model typed in Claude Code does not move a conversation; `hub session model default` names the main
+    engine and sets it itself), a new session — the main engine. keep: a session brought back with its conversation
+    keeps the engine of that conversation."""
+    if not sess:
+        return
+    main, allowed = hub_engines(st)
+    if keep and sess.get("engine") in engines.ENGINES:
+        return
+    if sess.get("liaison"):
+        sess["engine"] = main
+        return
+    named = engines.model_engine(sess.get("model"), allowed)
+    if named:
+        sess["engine"] = named
+    elif sess.get("engine") not in engines.ENGINES:
+        sess["engine"] = main
+
+
+def _engines_set(st, data):
+    """engines.set (the daemon, at its start and when the settings change): the hub's main engine and the ones it has.
+    A new main engine takes the hub and the system sessions that have no model of their own (and the liaison always)
+    with it — after their turn, each on its own conversation of that engine (§4.4); the other sessions stay where they
+    are. An engine turned off keeps its sessions: they sleep (§3.2)."""
+    allowed = [e for e in data.get("allowed") or () if e in engines.ENGINES]
+    if data.get("main") not in allowed:
+        raise Rejected("engines.set — {main, allowed}: the main engine is one of the allowed")
+    was, _ = hub_engines(st)
+    st["engines"] = {"main": data["main"], "allowed": allowed, **({"codex_only_host": True}
+                                                                   if data.get("codex_only_host") is True else {})}
+    if data["main"] == was:
+        return
+    for sess in st["sessions"].values():
+        if sess.get("state") == "removed" or not _system(st, sess) or sess.get("engine") != was:
+            continue
+        if sess.get("liaison") or not engines.model_engine(sess.get("model"), tuple(allowed)):
+            sess["engine"] = data["main"]
+            if not sess.get("liaison") and sess.get("model"):   # the old engine's model: the new one runs its own
+                sess.pop("model")
+            _respawn(sess)
 
 
 def unpinned(st):
     """{name: engine} of the sessions without sess["engine"] (made by a core before it), removed ones too (they come back
-    with their conversation, hub session revive): the engine each is routed to by the state the earlier life left. The
-    daemon pins them at its start (engines.pinned), before this life's codex.host mark: a later change of the hub's
-    engines must not move a session with no model of its own (spec d3155086 §4.1)."""
-    return {name: _engine(st, sess) for name, sess in ((st or {}).get("sessions") or {}).items()
+    with their conversation, hub session revive): the engine the earlier core routed each to (_engine_routed), by the
+    state its life left. The daemon pins them at its start (engines.pinned), before this life's marks: a later change of
+    the hub's engines must not move a session with no model of its own (spec d3155086 §4.1)."""
+    return {name: _engine_routed(st, sess) for name, sess in ((st or {}).get("sessions") or {}).items()
             if not sess.get("engine")}
 
 

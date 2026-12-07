@@ -174,6 +174,12 @@ def prepare(case, wt, run, user_home=None, codex=None):
             cfg.pop(key, None)
         if codex is None:   # --host claude on a hub on Codex: the run's core is a claude hub (a case's own config may say otherwise)
             cfg.pop("host", None)
+    if codex is not None and events:
+        # a run on Codex: its history is a Codex hub's from the start — the sessions of the cut (or invented) journal are
+        # on Codex, as on a hub on Codex (core/engines: a session keeps the engine it was made on, spec d3155086 §4.1)
+        first = events[0]
+        events = [{"seq": first["seq"] - 1, "ts": first["ts"], "src": "core", "type": "engines.set", "entity": None,
+                   "data": {"main": "codex", "allowed": ["codex"], "channel": "core", "owner": False}}, *events]
     with open(os.path.join(run, "state", "journal.jsonl"), "w", encoding="utf-8") as f:
         for e in events:
             f.write(json.dumps(e, ensure_ascii=False, separators=(",", ":")) + "\n")

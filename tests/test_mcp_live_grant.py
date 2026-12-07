@@ -86,6 +86,7 @@ class Fold(unittest.TestCase):
         self.ev("tools.granted", "a", tool="chat", **HUB)    # one for all: its holder may still be connected
         self.assertEqual(self.done("mcp_set"), [])
         self.st["codex"] = {"host": True, "whole": True}
+        self.st["sessions"]["a"]["engine"] = "codex"   # entirely on Codex: the session is a Codex one (its record)
         self.ev("tools.granted", "a", tool="maps", **HUB)
         self.assertEqual(self.done("mcp_set"), [])
         self.assertTrue(self.st["sessions"]["a"].get("dirty"))
