@@ -1,0 +1,103 @@
+import HubKit
+import UIKit
+import UserNotifications
+
+/// The app's side of "waiting for you" on iOS (§6.1): the APNs token to every paired hub, the background "clear"
+/// pushes, the banners of a hub taken away when its window opens, and a tap on a banner opening the hub at the question.
+/// The banner itself is written by the notification extension, which opens the push before it is shown.
+final class Pushes: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = Pushes()
+
+    /// After a pairing (not on the first start): the permission with the reason the shell just showed, then the token.
+    static func afterPairing() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound]) { ok, _ in
+            guard ok else { return }
+            DispatchQueue.main.async { UIApplication.shared.registerForRemoteNotifications() }
+        }
+    }
+
+    /// The token to each paired hub over its channel: the same /api/push/register the page's push module has.
+    static func register(_ token: Data) {
+        let hex = token.map { String(format: "%02x", $0) }.joined()
+        #if DEBUG
+        let env = "sandbox"
+        #else
+        let env = "production"
+        #endif
+        DispatchQueue.global(qos: .utility).async {
+            for route in Vault.routes() {
+                guard let ch = Vault.channel(route) else { continue }
+                let body: [String: Any] = ["token": hex, "platform": "apns", "env": env, "mode": "asks", "caps": ["clear"]]
+                do {
+                    let (status, _) = try HubViewPlugin.client(ch).request(
+                        "POST", "/api/push/register", json: try JSONSerialization.data(withJSONObject: body))
+                    NSLog("HubPush register \(route.prefix(6)): \(status)")
+                } catch {
+                    NSLog("HubPush register \(route.prefix(6)): \(error)")
+                }
+            }
+        }
+    }
+
+    /// A background push ("clear"): banners of questions closed elsewhere, or no longer open, go — only older ones.
+    static func background(_ info: [AnyHashable: Any], done: @escaping () -> Void) {
+        guard let o = PushBox.open(kind: info["kind"] as? String, h: info["h"] as? String) else { return done() }
+        switch o.verdict {
+        case .clear(let c): clear(o.route, c, done: done)
+        case .show(_, _, let key, _, _, _, _, let c):
+            clear(o.route, PushRules.Clear(keys: c.keys, open: c.open.map { $0 + [key] }, before: c.before), done: done)
+        case .drop: done()
+        }
+    }
+
+    static func clear(_ route: String, _ c: PushRules.Clear, done: @escaping () -> Void = {}) {
+        let center = UNUserNotificationCenter.current()
+        center.getDeliveredNotifications { list in
+            let gone = list.filter { n in
+                let u = n.request.content.userInfo
+                guard u["hub_route"] as? String == route, let key = u["hub_key"] as? String else { return false }
+                let out = c.keys.contains(key) || (c.open.map { !$0.contains(key) } ?? false)
+                return out && n.date.timeIntervalSince1970 <= Double(c.before) + 1
+            }
+            center.removeDeliveredNotifications(withIdentifiers: gone.map(\.request.identifier))
+            badge(route, open: c.open?.count)
+            done()
+        }
+    }
+
+    /// The hub's window opened: none of its banners is news any more.
+    static func clearHub(_ route: String) {
+        let center = UNUserNotificationCenter.current()
+        center.getDeliveredNotifications { list in
+            center.removeDeliveredNotifications(withIdentifiers: list.filter {
+                $0.request.content.userInfo["hub_route"] as? String == route || $0.request.content.threadIdentifier == route
+            }.map(\.request.identifier))
+            badge()
+        }
+    }
+
+    /// The number on the icon: the questions open in all paired hubs, as their latest pushes counted them.
+    static func badge(_ route: String = "", open: Int? = nil) {
+        UNUserNotificationCenter.current().setBadgeCount(PushBox.badge(route: route, open: open))
+    }
+
+    // a banner while the app is open: shown as well (the person may be in another hub's window)
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+        done([.banner, .list, .sound])
+    }
+
+    // a tap: the hub at its question, through the same link the shell reads (icons8-hub://open)
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler done: @escaping () -> Void) {
+        let u = response.notification.request.content.userInfo
+        if let route = u["hub_route"] as? String, LinkPolicy.matches(route, "^[a-z2-7]{26}$") {
+            var link = "icons8-hub://open?hub=\(route)"
+            if let to = (u["hub_url"] as? String)?.replacingOccurrences(of: "#/", with: ""), !to.isEmpty { link += "&to=\(to)" }
+            if let url = URL(string: link) {
+                DispatchQueue.main.async { HubLinks.open(url) }
+            }
+        }
+        done()
+    }
+}

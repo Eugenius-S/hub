@@ -1,0 +1,241 @@
+import Darwin
+import Foundation
+import HubKit
+
+/// A client socket of the WebView, read and written blocking on its own thread.
+final class SocketStream: ByteSource {
+    let fd: Int32
+    init(_ fd: Int32) { self.fd = fd }
+
+    func read(into buffer: UnsafeMutableRawBufferPointer) throws -> Int {
+        while true {
+            let n = Darwin.read(fd, buffer.baseAddress, buffer.count)
+            if n >= 0 { return n }
+            if errno == EINTR { continue }
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+    }
+
+    func write(_ d: Data) throws {
+        try d.withUnsafeBytes { (p: UnsafeRawBufferPointer) in
+            var at = 0
+            while at < p.count {
+                let n = Darwin.write(fd, p.baseAddress! + at, p.count - at)
+                if n < 0 {
+                    if errno == EINTR { continue }
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                }
+                at += n
+            }
+        }
+    }
+
+    func close() { Darwin.close(fd) }
+}
+
+/// The hub's two origins on this phone's loopback (§5.1): the window loads http://127.0.0.1:<web> and :<files>, the
+/// proxy carries each request to the hub over its pinned TLS channel. Only this window's WebView gets in: a request
+/// without the launch secret's cookie, or with another Host, is refused with 403 and never reaches the hub.
+final class LoopbackProxy {
+    protocol Events: AnyObject {
+        func failed(_ reason: String)
+        func revoked()
+    }
+
+    let client: HubClient
+    weak var events: Events?
+    let secret: String
+    private var listeners: [Int32] = []
+    private(set) var webPort = 0
+    private(set) var filesPort = 0
+    private(set) var rules: ProxyRules!
+    private let lock = NSLock()
+    private var open = true
+    private var clients = Set<Int32>()
+
+    init(client: HubClient, events: Events, wantWeb: Int = 0, wantFiles: Int = 0) throws {
+        self.client = client
+        self.events = events
+        var b = [UInt8](repeating: 0, count: 32)
+        guard SecRandomCopyBytes(kSecRandomDefault, 32, &b) == errSecSuccess else { throw POSIXError(.EIO) }
+        secret = b.map { String(format: "%02x", $0) }.joined()
+        let (w, wp) = try Self.bind(wantWeb)
+        let (f, fp) = try Self.bind(wantFiles)
+        listeners = [w, f]
+        webPort = wp
+        filesPort = fp
+        rules = ProxyRules(webPort: wp, filesPort: fp, hubWeb: client.channel.webBase, hubFiles: client.channel.filesBase,
+                           secret: secret)
+    }
+
+    /// 127.0.0.1 only, the wanted port when free (the WebView's cache of the hub lives by origin), else a new one.
+    static func bind(_ want: Int) throws -> (Int32, Int) {
+        for port in want > 0 ? [want, 0] : [0] {
+            let fd = socket(AF_INET, SOCK_STREAM, 0)
+            if fd < 0 { throw POSIXError(.EIO) }
+            var one: Int32 = 1
+            setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
+            var a = sockaddr_in()
+            a.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+            a.sin_family = sa_family_t(AF_INET)
+            a.sin_port = in_port_t(UInt16(port).bigEndian)
+            a.sin_addr.s_addr = inet_addr("127.0.0.1")
+            let ok = withUnsafePointer(to: &a) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+            }
+            if ok != 0 || listen(fd, 64) != 0 {
+                Darwin.close(fd)
+                continue
+            }
+            var got = sockaddr_in()
+            var len = socklen_t(MemoryLayout<sockaddr_in>.size)
+            _ = withUnsafeMutablePointer(to: &got) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &len) }
+            }
+            return (fd, Int(UInt16(bigEndian: got.sin_port)))
+        }
+        throw POSIXError(.EADDRINUSE)
+    }
+
+    func start() {
+        for (fd, port) in [(listeners[0], webPort), (listeners[1], filesPort)] {
+            Thread.detachNewThread { [weak self] in
+                while true {
+                    let c = accept(fd, nil, nil)
+                    guard let self, c >= 0 else { return }
+                    var one: Int32 = 1
+                    setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
+                    setsockopt(c, IPPROTO_TCP, TCP_NODELAY, &one, socklen_t(MemoryLayout<Int32>.size))
+                    self.lock.lock()
+                    let open = self.open
+                    if open { self.clients.insert(c) }
+                    self.lock.unlock()
+                    if !open {
+                        Darwin.close(c)
+                        return
+                    }
+                    Thread.detachNewThread { self.serve(SocketStream(c), port: port) }
+                }
+            }
+        }
+    }
+
+    func stop() {
+        lock.lock()
+        open = false
+        let all = clients
+        clients.removeAll()
+        lock.unlock()
+        for l in listeners {
+            shutdown(l, SHUT_RDWR)
+            Darwin.close(l)
+        }
+        for c in all { shutdown(c, SHUT_RDWR) }   // the threads close them on their way out
+    }
+
+    var isOpen: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return open
+    }
+
+    private func serve(_ s: SocketStream, port: Int) {
+        let r = Reader(s)
+        var up: Upstream?
+        defer {
+            up?.close()
+            lock.lock()
+            clients.remove(s.fd)
+            lock.unlock()
+            s.close()
+        }
+        do {
+            while isOpen {
+                guard let req = try Http.read(r) else { return }
+                guard rules.admitted(port: port, host: req.header("Host"), cookie: req.header("Cookie")) else {
+                    try s.write(Http.simple(403, "Forbidden"))
+                    return
+                }
+                guard try forward(req, port: port, to: s, up: &up) else { return }
+            }
+        } catch let e as BadRequest {
+            NSLog("HubProxy bad request: \(e)")
+            try? s.write(Http.simple(400, "Bad Request"))
+        } catch {
+            // the WebView left (a stream gone, a page closed) or the window closed: nothing to answer
+        }
+    }
+
+    /// One request to the hub and its answer back, over this WebView connection's own channel connection (opened on
+    /// the first request, again after the hub closed it). False when the WebView connection must close after it.
+    private func forward(_ req: HttpRequest, port: Int, to s: SocketStream, up: inout Upstream?) throws -> Bool {
+        let files = port == filesPort
+        let target = req.target
+        if !files, target.split(separator: "?", maxSplits: 1).first == Substring(ProxyRules.report) {
+            NSLog("HubProxy csp report: %@", String(decoding: (req.body ?? Data()).prefix(300), as: UTF8.self))
+            try s.write(Http.simple(204, "No Content", keepAlive: req.keepAlive))
+            return req.keepAlive
+        }
+        let dest = req.header("Sec-Fetch-Dest")
+        var headers = rules.upstreamHeaders(req.headers)
+        if !headers.contains(where: { $0.name.lowercased() == "user-agent" }) {
+            headers.append(("User-Agent", HubWindow.userAgentMark))
+        }
+        let withBody = req.body != nil || ["POST", "PUT", "PATCH"].contains(req.method)
+        let head = client.head(method: req.method, target: target, files: files, headers: headers,
+                               bodyLength: withBody ? (req.body?.count ?? 0) : nil)
+        var answer: HttpResponseHead
+        var hubReader: Reader
+        var tries = 0
+        while true {
+            tries += 1
+            let reused = up != nil
+            do {
+                if up == nil { up = try client.connect(files: files) }
+                try up!.write(head + (req.body ?? Data()))
+                hubReader = Reader(up!)
+                answer = try Http.readResponse(hubReader)
+                break
+            } catch {
+                up?.close()
+                up = nil
+                // a kept connection the hub closed meanwhile: once more on a new one
+                if tries < 2, reused { continue }
+                let reason = (error as? ChannelFailure)?.reason ?? "channel"
+                NSLog("HubProxy hub: \(reason) (\(error))")
+                if dest == "document" && isOpen { events?.failed(reason) }
+                try s.write(Http.simple(502, "Bad Gateway", body: Data(reason.utf8), type: "text/plain; charset=utf-8",
+                                        keepAlive: req.keepAlive))
+                return req.keepAlive
+            }
+        }
+        client.keep(answer, files: files, target: target)
+        let body = try BodyReader(hubReader, head: answer, method: req.method)
+        if answer.status == 403, answer.header("Content-Type")?.hasPrefix("application/json") == true {
+            let text = try body.all(limit: 64 * 1024)
+            if String(decoding: text, as: UTF8.self).contains("\"device_revoked\""), isOpen { events?.revoked() }
+            var h = rules.downstreamHeaders(answer.headers)
+            h.append(("Content-Length", String(text.count)))
+            h.append(("Connection", req.keepAlive ? "keep-alive" : "close"))
+            try s.write(Http.head(answer.status, answer.reason, h) + text)
+            if !body.reusable { up?.close(); up = nil }
+            return req.keepAlive
+        }
+        var h = rules.withPolicy(rules.downstreamHeaders(answer.headers), port: port, dest: dest)
+        h.append(("Connection", req.keepAlive ? "keep-alive" : "close"))
+        if !Http.hasBody(answer, method: req.method) {
+            h.append(("Content-Length", "0"))
+            try s.write(Http.head(answer.status, answer.reason, h))
+        } else {
+            h.append(("Transfer-Encoding", "chunked"))
+            try s.write(Http.head(answer.status, answer.reason, h))
+            while let piece = try body.next() { try s.write(Http.chunk(piece)) }
+            try s.write(Http.lastChunk)
+        }
+        if !body.reusable {
+            up?.close()
+            up = nil
+        }
+        return req.keepAlive
+    }
+}
