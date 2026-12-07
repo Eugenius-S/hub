@@ -56,6 +56,8 @@ class ConnectInTelegram(unittest.TestCase):
         self.assertIn("Phone paired: Pixel 8, Android 15", sent["text"])
         b = self.buttons(sent)
         self.assertEqual([x["text"] for x in b], ["Unpair"])
+        menu = self.fake.sent("setMyCommands")[-1]                      # set at the start without it: now with it
+        self.assertIn("devices", [c["command"] for c in menu["commands"]])
         self.press(40, b[0]["callback_data"])
         self.assertNotIn("d" * 26, self.keys.read(self.state)["devices"])
         note = self.fake.sent("answerCallbackQuery")[-1]["text"]

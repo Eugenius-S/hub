@@ -33,6 +33,7 @@ def notice(bot, data):
              head=f"📱 <b>{esc(i18n.t('telegram.connect.paired', device=label(d, dev)))}</b>",
              buttons=[[{"text": i18n.t("telegram.connect.revoke"),
                         "callback_data": bot.key({"do": "connect_revoke", "device": dev})}]])
+    bot.register_commands()    # the menu was set at the bot's start: /devices joins it with the first phone
     return True
 
 
