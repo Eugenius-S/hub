@@ -82,6 +82,28 @@ class Copy(unittest.TestCase):
         self.assertIn("invalid path", err)
         self.assertNotIn("Updating files", err)
 
+    def test_a_full_disk_after_another_failure_keeps_gits_own_reason_beside_it(self):
+        # the checkout ate the room, then a hook failed with its own words: both are said, neither hides the other
+        reads = [10 * GB, 0]
+        with self.failing("Preparing worktree (new branch 'task/maps-5')\rUpdating files:  60% (60/100)\r"
+                          "error: post-checkout hook exited with 1"), \
+                mock.patch.object(worktree, "free_space", side_effect=lambda p: reads.pop(0) if reads else 10 * GB):
+            err = worktree.prepare(self.repo, "maps-5")[2]
+        self.assertTrue(worktree.says_disk_full(err), err)
+        self.assertIn("post-checkout hook exited with 1", err)
+        self.assertNotIn("Preparing worktree", err)
+
+    def test_the_disk_of_a_linked_folder_is_the_disk_it_links_to(self):
+        link = os.path.join(self.tmp, "linked")
+        try:
+            os.symlink(self.repo, link, target_is_directory=True)
+        except OSError:
+            self.skipTest("no right to make a link here")
+        if os.name == "nt":
+            self.skipTest("a drive letter names the disk on Windows, links or not")
+        with mock.patch.object(os.path, "ismount", side_effect=lambda p: p in ("/", self.repo)):
+            self.assertEqual(worktree.disk_of(link), self.repo)
+
 
 class Watch(unittest.TestCase):
     def setUp(self):
@@ -205,6 +227,41 @@ class Watch(unittest.TestCase):
         self.h.disk_told, self.h.disk_next = {}, 0   # what a restart forgets; the open notice is in the state
         self.look(600)
         self.assertEqual(len(self.notices()), 1)
+
+    def test_a_refusal_is_told_even_when_the_half_copy_gave_the_room_back(self):
+        # git failed on a full disk and the dropped half copy freed it again: above the threshold, the owner still hears
+        self.gb = executors.WARN_DISK_GB + 1
+        self.look()
+        self.assertEqual(self.notices(), [])
+        self.h.disk_force = self.repo
+        self.look(60)
+        self.assertEqual(len(self.notices()), 1)
+
+    def test_turning_the_warning_off_withdraws_the_open_notice(self):
+        self.gb = 3
+        self.look()
+        self.assertEqual(len(self.notices()), 1)
+        self.h.config = {"executors": {"warn_disk_below_gb": 0}}
+        self.look(60)
+        (r,) = self.facts("owner.notify_resolved")
+        self.assertEqual(r["data"]["id"], DISK_NOTICE)
+        self.assertNotIn("n:core:" + DISK_NOTICE, self.h.state.get("notices") or {})
+
+    def test_a_folder_gone_while_measured_costs_only_its_own_line(self):
+        self.raise_("maps-a")
+        self.raise_("maps-b")
+        gone = self.h.state["sessions"]["maps-b"]["worktree"]["path"]
+
+        def size(p):
+            if p == gone:
+                raise FileNotFoundError(p)
+            return 40 * GB if "worktrees" in p else GB // 1000
+        self.gb = 3
+        with mock.patch.object(worktree, "size_of", side_effect=size):
+            self.look()
+        (n,) = self.notices()
+        self.assertIn("(maps-a)", n["text"])
+        self.assertNotIn("(maps-b)", n["text"])
 
 
 if __name__ == "__main__":

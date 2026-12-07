@@ -930,6 +930,8 @@ class Hub:
         self.record("session.worktree_restored", name, coretext.put({"ok": bool(ok), "path": wt.get("path")}, "why", why))
         if ok:
             return False
+        if worktree.says_disk_full(why):
+            self.disk_force = wt.get("repo") or wt.get("path")   # the owner hears it too (watch_disk), as for a new copy
         self.record("host.error", name, {"do": "spawn", "message": action.get("message"), "error": str(why)[:300]})
         return True
 
@@ -2371,7 +2373,13 @@ class Hub:
         limit = (self.config.get("executors") or {}).get("warn_disk_below_gb", executors.WARN_DISK_GB)
         limit = limit if isinstance(limit, (int, float)) and not isinstance(limit, bool) and limit > 0 else 0
         now, force = self.clock(), self.disk_force
-        if not limit or now < self.disk_next and not force:
+        notice = (self.state.get("notices") or {}).get("n:core:" + DISK_NOTICE)
+        if not limit:   # turned off: an open notice goes with it, not left to its day
+            self.disk_force = None
+            if notice:
+                self.record("owner.notify_resolved", None, {"id": DISK_NOTICE, "channel": "core", "owner": False})
+            return
+        if now < self.disk_next and not force:
             return
         self.disk_next, self.disk_force = now + DISK_EVERY, None
         frees = {}   # disk -> bytes free
@@ -2379,7 +2387,6 @@ class Hub:
             disk = worktree.disk_of(path) if path else None
             if disk and disk not in frees:
                 frees[disk] = worktree.free_space(path)
-        notice = (self.state.get("notices") or {}).get("n:core:" + DISK_NOTICE)
         low, worst = False, None
         for disk, free in frees.items():
             if free is None:
@@ -2388,12 +2395,14 @@ class Hub:
                 self.disk_told.pop(disk, None)   # the spell is over: the next low one is told at once
                 continue
             low = True   # low, or not clear of the threshold yet: the notice stays
-            if free >= limit * worktree.GB:
+            # an executor refused for a full disk: told even above the threshold — the dropped half copy gave its
+            # room back, and the next copy of that repo will not fit either
+            refused = force and worktree.disk_of(force) == disk
+            if free >= limit * worktree.GB and not refused:
                 continue
             told = self.disk_told.get(disk)
             if told is None and notice and now - notice["at"] < DISK_AGAIN:
                 told = self.disk_told[disk] = {"at": notice["at"], "free": free}   # said before a restart
-            refused = force and worktree.disk_of(force) == disk
             due = told is None or (now - told["at"] >= DISK_REFUSED if refused else
                                    now - told["at"] >= DISK_AGAIN and free < told["free"])
             if due and (worst is None or free < worst[1]):
@@ -2408,15 +2417,16 @@ class Hub:
                 try:
                     seen, sizes = set(), []
                     for path, name in folders:
-                        real = os.path.realpath(path)
-                        if real in seen:
+                        try:   # a file gone meanwhile (a rotated journal, a dropped copy) costs only its own line
+                            real = os.path.realpath(path)
+                            if real in seen:
+                                continue
+                            seen.add(real)
+                            size = os.path.getsize(path) if os.path.isfile(path) else worktree.size_of(path)
+                        except OSError:
                             continue
-                        seen.add(real)
-                        size = os.path.getsize(path) if os.path.isfile(path) else worktree.size_of(path)
                         sizes.append((size, path, name))
                     job["top"] = sorted(sizes, key=lambda x: -x[0])[:DISK_TOP]
-                except OSError:
-                    pass
                 finally:
                     job["done"].set()
             threading.Thread(target=measure, name="disk-sizes", daemon=True).start()

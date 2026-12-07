@@ -808,8 +808,12 @@ def _add(top, path, branch, has_branch, start):
     gone = _drop_half(top, path, None if has_branch else branch, start)
     if code is None:
         return ADD_TIMEOUT.format(minutes=COPY_TIMEOUT // 60, left=HALF_DROPPED if gone else HALF_LEFT.format(path=path))
-    if no_room(err) or free is not None and free < ADD_MIN_FREE:
+    if no_room(err):
         return disk_full(top, free)
+    if free is not None and free < ADD_MIN_FREE:
+        # the disk filled up; git's own other reason (a hook, a filter) is kept beside it, not replaced
+        reason = "\n".join(x for x in _said(err).splitlines() if not PREPARING.match(x))
+        return coretext.join(disk_full(top, free), f" (git worktree add: {reason[:300]})") if reason else disk_full(top, free)
     return f"git worktree add: {_said(err)[:300]}"
 
 
@@ -822,6 +826,7 @@ def _said(err):
 
 PROGRESS = re.compile(r"^(Updating files|Checking out files|Enumerating objects|Counting objects|Receiving objects|"
                       r"Resolving deltas|Filtering content)\b.*\d+%")
+PREPARING = re.compile(r"^(Preparing worktree|HEAD is now at)\b|^(Updating files|Checking out files)\b")
 ADD_MIN_FREE = 1 << 29   # bytes: with less free on the copy's disk `git worktree add` is not started (DISK_FULL)
 # the words of a full disk in git's and the system's errors: POSIX ENOSPC (errno 28) and a quota (EDQUOT), Windows
 # ERROR_DISK_FULL (112) and ERROR_HANDLE_DISK_FULL (39)
@@ -835,8 +840,9 @@ def no_room(text):
 
 
 def disk_of(path):
-    """The disk path lives on, as people name it: the drive (C:\\) on Windows, the mount point elsewhere."""
-    path = os.path.abspath(path)
+    """The disk path lives on, as people name it: the drive (C:\\) on Windows, the mount point elsewhere. Through links,
+    as the free space is read: a state folder linked to another volume is that volume."""
+    path = os.path.realpath(path)
     drive = os.path.splitdrive(path)[0]
     if drive:
         return drive + os.sep
