@@ -20,7 +20,8 @@ HUB_CONNECT_SHARD (s1 — this server's shard), HUB_CONNECT_NEW_SHARD (the shard
 default), HUB_CONNECT_SHARDS (JSON {"s2": "http://…:8080"}: the other shards, asked by /v1/route for a route not here),
 HUB_CONNECT_BLOCK (routes refused, comma-separated), HUB_CONNECT_FCM or HUB_CONNECT_FCM_FILE (the FCM service account's
 JSON: Android pushes, connect/fcm.py; none — POST /<shard>/v1/push answers 503 fcm_off), HUB_CONNECT_TRUST_PROXY=1 (the entrance appends the client's address
-to X-Forwarded-For — the last one counts), HUB_CONNECT_RATE (the pod's bytes a second, 200 MB).
+to X-Forwarded-For — the last one counts), HUB_CONNECT_RATE (the pod's bytes a second, 200 MB), HUB_CONNECT_LIMITS
+(JSON: any of LIMITS by name, e.g. {"routes_addr_day": 2000} for a load stand where every hub has one address).
 
   server.py serve      run the server
   server.py check      the image's health check: the data path moves bytes between two sockets
@@ -799,7 +800,8 @@ def from_env():
     srv = Server(domain=env["HUB_CONNECT_DOMAIN"],
                  shard=env.get("HUB_CONNECT_SHARD", "s1"), new_shard=env.get("HUB_CONNECT_NEW_SHARD") or None,
                  shards=shards, block=block, trust_proxy=env.get("HUB_CONNECT_TRUST_PROXY") == "1",
-                 rate=int(env.get("HUB_CONNECT_RATE") or RATE))
+                 rate=int(env.get("HUB_CONNECT_RATE") or RATE),
+                 limits={k: int(v) for k, v in json.loads(env.get("HUB_CONNECT_LIMITS") or "{}").items() if k in LIMITS})
     spec = importlib.util.spec_from_file_location("connect_fcm", os.path.join(HERE, "fcm.py"))
     fcm = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(fcm)
