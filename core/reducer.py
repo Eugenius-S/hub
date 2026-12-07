@@ -2751,6 +2751,11 @@ def _session_event(st, ev, data, actions):
             if data.get("here"):   # right in a ready copy (--here): the copy is not its own, so no cleanup and no second executor in it
                 sess["here"] = True
             sess.update(delegations.pinned(data, catalog.codex_state(st)))   # hub task run --model/--effort: the first launch uses them too
+            up = _engine(st, raiser) if raiser else None
+            if up in hub_engines(st)[1]:
+                # the raiser's engine (spec d3155086 §5.1, the owner's answer 3): a model of its pair that names another
+                # engine (an agent's own pair codex/…) takes it there below (_engine_follows)
+                sess["engine"] = up
             if raiser:
                 # the agent may have a list it does not pass to its executors (drop_tools); what the task names with
                 # --tools stays whole
@@ -6608,6 +6613,9 @@ def _engine(st, sess):
     it (_engine_routed)."""
     got = (sess or {}).get("engine")
     return got if got in engines.ENGINES else _engine_routed(st, sess)
+
+
+engine_of = _engine   # for readers outside the fold (bin/hub: the pairs of the executors a session raises)
 
 
 def _engine_routed(st, sess):

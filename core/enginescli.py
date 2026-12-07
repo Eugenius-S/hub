@@ -18,8 +18,13 @@ from core import catalog, engines, i18n
 
 
 def write(path, main, allowed):
-    """hub.json: "engines" and "host" in step with it (a core before this one reads "host")."""
+    """hub.json: "engines" and "host" in step with it (a core before this one reads "host"). The first time: the executor
+    pairs without an engine go under the engine they were written for, before "host" changes (modelrule)."""
+    from core import modelrule
     with catalog.edit_settings(path) as cfg:
+        moved = modelrule.moved_under_engine(cfg)
+        if moved is not cfg:
+            cfg["executors"] = moved["executors"]
         cfg["engines"] = {"default": main, "allowed": list(allowed)}
         if main == engines.CODEX:
             cfg["host"] = engines.CODEX
