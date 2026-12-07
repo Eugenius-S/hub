@@ -13165,8 +13165,9 @@ class PageInChrome(test_web.WebTest):
                          {"until": "!!document.querySelector('.sp-alert .btn.primary')", "ms": 8000}, *steps)
 
     # the page's requests, as the page's own fetch answers them: `refuse` sessions get the core's refusal, the others "ok"
-    REFUSING = ("(() => { window.__p = []; window.fetch = (u, o) => { const s = JSON.parse((o && o.body) || '{}').session;"
-                " window.__p.push([String(u), s]); const no = %s.includes(s);"
+    REFUSING = ("(() => { window.__p = []; const real = window.fetch.bind(window); window.fetch = (u, o) => {"
+                " if (String(u) !== '/api/session/reload') return real(u, o);   // the page's other requests go through\n"
+                " const s = JSON.parse((o && o.body) || '{}').session; window.__p.push([String(u), s]); const no = %s.includes(s);"
                 " return Promise.resolve(new Response(JSON.stringify(no ? {error: 'no way'} : {}), {status: no ? 409 : 200,"
                 " headers: {'Content-Type': 'application/json'}})); }; return 1; })()")
     BAND = "document.querySelector('.sp-alert')"
