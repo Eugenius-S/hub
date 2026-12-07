@@ -6449,10 +6449,14 @@ NET_CUT = T("core.msg.net_cut",
             "stopped and continue the work from there. Nothing to continue — answer with one line «{nothing}».",
             nothing=NOTHING)
 # the computer's Claude login refused a turn while its token was being refreshed: sessions raised together on one login
-# refresh it at once, one process wins and the others are told the login cannot be renewed; a minute later it works.
-# With a pool the account switch handles it (_account_cut); without one the turn continues like a network cut
-RACE_TEXT = re.compile(r"login reached its time limit and cannot be renewed", re.I)
-RACE_TRIES = 2   # a login that is really over refuses again: the core stops after this many continuations
+# refresh it at once, one process holds the refresh lock and another one whose token has run out gives up waiting for
+# it ("Failed to refresh OAuth token: another Claude Code process is refreshing it or exited mid-refresh. This is
+# usually transient; retry in a minute"); a minute later the login works. Not "this login reached its time limit and
+# cannot be renewed": Claude Code says that only when the login server refused the very token still on disk — the login
+# is over and a wait does not bring it back. A pool session runs on its account's token and refreshes nothing; without
+# a pool the turn continues like a network cut
+RACE_TEXT = re.compile(r"another Claude Code process is refreshing it", re.I)
+RACE_TRIES = 2   # a refresh that keeps failing (a process stuck holding the lock): the core stops after this many continuations
 LOGIN_CUT = T("core.msg.login_cut",
               "The Claude login refused your turn while it was being renewed; it works again. Look at where you stopped "
               "and continue the work from there. Nothing to continue: answer with one line «{nothing}».",
@@ -7395,7 +7399,8 @@ def net_cut(data):
 
 
 def login_race(sess, data):
-    """The turn result is the computer's login refusing a renewal (RACE_TEXT) in a session on no pool account."""
+    """The turn result is the computer's login whose renewal another process held (RACE_TEXT), in a session on no pool
+    account."""
     return bool(data.get("is_error") and not (sess or {}).get("account") and RACE_TEXT.search(data.get("text") or ""))
 
 

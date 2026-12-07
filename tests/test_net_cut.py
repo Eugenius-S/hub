@@ -189,14 +189,17 @@ class Owner(Folding, unittest.TestCase):
                          i18n.t("core.failure.network"))
 
 
-RACE = ("Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login` to "
+RACE = ("Failed to refresh OAuth token: another Claude Code process is refreshing it or exited mid-refresh. This is "
+        "usually transient; retry in a minute, and if it persists close other Claude Code processes or sign in again")
+OVER = ("Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login` to "
         "sign in again, or use `claude setup-token` and set CLAUDE_CODE_OAUTH_TOKEN for unattended jobs")
 RENEWED = "while it was being renewed"
 
 
 class LoginRace(Folding, unittest.TestCase):
-    """Sessions raised together after a restart on the computer's login refresh its token at once: the losers are told
-    the login cannot be renewed, a minute later it works. On a hub with no pool the turn continues like a network cut."""
+    """Sessions raised together after a restart on the computer's login refresh its token at once: one holds the refresh
+    lock, another gives up waiting for it, a minute later the login works. On a hub with no pool the turn continues like
+    a network cut; a login that is over stays a failure."""
 
     cut = Owner.cut
 
@@ -216,7 +219,7 @@ class LoginRace(Folding, unittest.TestCase):
         self.assertEqual(self.continuations("maps"), [])   # not named a network cut
         self.assertEqual(self.timers(), [])
 
-    def test_a_login_really_over_is_continued_only_a_few_times(self):
+    def test_a_refresh_that_keeps_failing_is_continued_only_a_few_times(self):
         self.cut(RACE)
         for _ in range(reducer.RACE_TRIES + 2):
             if not self.timers():
@@ -226,7 +229,7 @@ class LoginRace(Folding, unittest.TestCase):
             self.ev("turn.result", "maps", text=RACE, is_error=True)
         self.assertEqual(len(self.renewed()), reducer.RACE_TRIES)
 
-    def test_a_session_on_a_pool_account_switches_instead(self):
+    def test_a_session_on_a_pool_account_is_not_continued_here(self):
         self.ev("message.received", None, to="maps", text="do it", channel="telegram", owner=True)
         self.ev("turn.started", "maps", marker=f"m{self.seq}")
         self.st["sessions"]["maps"]["account"] = "a"
@@ -236,6 +239,12 @@ class LoginRace(Folding, unittest.TestCase):
 
     def test_another_login_refusal_is_not_retried(self):
         self.cut("Failed to authenticate: OAuth token revoked. Please run /login")
+        self.assertEqual(self.timers(), [])
+
+    def test_a_login_that_is_over_is_not_retried(self):
+        # Claude Code says this only when the login server refused the token still on disk: a wait does not bring it back
+        self.cut(OVER)
+        self.assertNotIn("net_cut", self.st["sessions"]["maps"])
         self.assertEqual(self.timers(), [])
 
 
