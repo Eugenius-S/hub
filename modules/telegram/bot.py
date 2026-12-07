@@ -1623,8 +1623,14 @@ class Bot:
     def register_commands(self):
         """The command menu in Telegram (setMyCommands) — at startup; if it fails, the commands work anyway."""
         try:
+            from modules.connect import keys as connectkeys   # /devices only where the phone module has anything
+            phones = connectkeys.available(self.state_dir)
+        except Exception:  # noqa: BLE001 — an unreadable connect.json: as if none
+            phones = False
+        try:
             self.api.call("setMyCommands", commands=[
-                {"command": c[1:], "description": d or i18n.t(CATALOG_DESC[c])} for c, d in COMMANDS.items()])
+                {"command": c[1:], "description": d or i18n.t(CATALOG_DESC[c])} for c, d in COMMANDS.items()
+                if c != "/devices" or phones])
         except TgError as e:
             sys.stderr.write(f"telegram: the command menu was not saved: {e}\n")
 

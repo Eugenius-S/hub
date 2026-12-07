@@ -1395,7 +1395,7 @@ class TelegramTest(unittest.TestCase):
         self.bot.register_commands()
         (cmds,) = self.fake.sent("setMyCommands")
         self.assertEqual([c["command"] for c in cmds["commands"]], ["status", "away", "back", "stop", "spec", "page",
-                                                                         "devices", "link"])
+                                                                         "link"])   # /devices: tests.test_connect_quiet
         self.assertTrue(all(c["description"] for c in cmds["commands"]))   # /stop's description is from the catalog
 
     def test_monitor_notify_goes_to_owner(self):

@@ -83,11 +83,13 @@ def status(web):
         lib = False
     server = s.get("server")
     if not server and not s.get("enabled"):
-        server, _ = keys.server_of(web.state_dir)
+        server, _ = keys.known_server(web.state_dir, s)   # no network: the page asks every ten seconds
     devices = [{"id": d, "name": v.get("name") or "", "model": v.get("model") or "", "os": v.get("os") or "",
                 "paired": v.get("paired"), "last": v.get("last")} for d, v in s["devices"].items()]
     devices.sort(key=lambda d: d.get("paired") or 0)
-    return {"enabled": bool(s.get("enabled")), "server": server, "lib": lib, "devices": devices,
+    # available: anything to show — on, a device, a server known; none of them (most hubs) — no "Phone" section
+    return {"available": bool(s.get("enabled") or devices or server),
+            "enabled": bool(s.get("enabled")), "server": server, "lib": lib, "devices": devices,
             "page": _role(web.state_dir, "page"), "files": _role(web.state_dir, "files")}
 
 

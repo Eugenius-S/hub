@@ -250,7 +250,7 @@ def reset(state_dir, shard_host=None):
 
 
 # --- the server's address -------------------------------------------------------------------------------------------
-PAGES_FILE = "/v1/connect.json"   # the open build's pages: {"server": "https://…"} (tools/package/pages.py --connect)
+PAGES_FILE = "/v1/connect.json"   # the open build's pages: {"server": "https://…"} (the pages do not carry it yet)
 
 
 def good_url(url):
@@ -264,12 +264,34 @@ def good_url(url):
         and not u.path.strip("/") and not u.query and not u.username
 
 
-def server_of(state_dir):
-    """(the hub-connect server's address, where it came from) or (None, None). No address is written in the core
-    (spec d3121692 §18, decision 5): the owner's `hub remote connect server <url>`; else the company build's defaults
-    (modules/private.json of its embed, "connect"); else the open build's pages the hub was installed from
-    (v1/connect.json, next to the public relay's line)."""
-    s = read(state_dir)
+_pages = {}   # state dir -> the address the open build's pages named (None — none), read once a process (read_pages)
+
+
+def read_pages(state_dir):
+    """The open build's pages this hub was installed from (v1/connect.json, next to the public relay's line), asked
+    once a process — the page's and Files' start (link.start_in), or `hub remote connect on` — never on a view: a hub
+    with no server asks nothing more than that, and a hub from git or of the team build (no pages) nothing at all."""
+    if state_dir in _pages:
+        return _pages[state_dir]
+    got = None
+    try:
+        from core import busflow, fetch
+        base = busflow._source(state_dir)
+        if base:
+            status, body = fetch.small(base + PAGES_FILE, allow=lambda u: fetch.asset_ok(u, base), timeout=10)
+            got = json.loads(body.decode("utf-8")).get("server") if status == 200 else None
+    except Exception:  # noqa: BLE001 — no pages, no network, a wrong answer: no address
+        got = None
+    _pages[state_dir] = got.rstrip("/") if good_url(got) else None
+    return _pages[state_dir]
+
+
+def known_server(state_dir, s=None):
+    """(the hub-connect server's address, where it came from) or (None, None), with no network. No address is written
+    in the core (spec d3121692 §18, decision 5): the owner's `hub remote connect server <url>`; else the company build's
+    defaults (modules/private.json of its embed, "connect"); else what the pages named, when this process has read
+    them (read_pages)."""
+    s = read(state_dir) if s is None else s
     if good_url(s.get("server")):
         return s["server"].rstrip("/"), "set"
     from core import embed
@@ -278,19 +300,26 @@ def server_of(state_dir):
             got = json.load(f).get("connect")
         if good_url(got):
             return got.rstrip("/"), "build"
-    except (OSError, ValueError, AttributeError):
+    except (OSError, ValueError, AttributeError, TypeError):
         pass
-    try:
-        from core import busflow, fetch
-        base = busflow._source(state_dir)
-        if base:
-            status, body = fetch.small(base + PAGES_FILE, allow=lambda u: fetch.asset_ok(u, base), timeout=10)
-            got = json.loads(body.decode("utf-8")).get("server") if status == 200 else None
-            if good_url(got):
-                return got.rstrip("/"), "pages"
-    except Exception:  # noqa: BLE001 — no pages, no network, a wrong answer: no address
-        pass
+    if _pages.get(state_dir):
+        return _pages[state_dir], "pages"
     return None, None
+
+
+def server_of(state_dir):
+    """known_server, asking the pages when this process has not yet (turning the channel on)"""
+    got = known_server(state_dir)
+    if got[0] is None and read_pages(state_dir):
+        return _pages[state_dir], "pages"
+    return got
+
+
+def available(state_dir):
+    """Whether the module has anything to show on this hub: on, a paired device, or a server it knows (no network).
+    A hub with none of them shows no "Phone" section and no /devices in Telegram."""
+    s = read(state_dir)
+    return bool(s.get("enabled") or s["devices"] or known_server(state_dir, s)[0])
 
 
 # --- pairing --------------------------------------------------------------------------------------------------------

@@ -6,13 +6,6 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-07
-- The phone app reaches your hub without Tailscale or Cloudflare: Settings → General → Phone → "Pair a phone" shows a QR
-  code for the Hub app. The hub keeps an outgoing connection to a hub-connect server, the phone connects through it, and
-  TLS 1.3 runs from the phone to the hub itself — the server in between sees neither your messages nor the page. Every
-  pairing comes to the page and to Telegram with "Unpair"; `/devices` in Telegram lists the phones. Pushes about your
-  questions reach the phone (iPhone and Android) through the same server, their text sealed for the phone. Off until the first pairing;
-  `hub remote connect` shows and changes it from the terminal. Needs a `hub restart` (the page and "Files" carry the
-  channel).
 - `hub …` commands in sessions no longer print "the core has not recorded it yet … (is hubd running?)" for a command the
   core had already recorded. On a loaded machine a command read the whole journal tail on every look and the second look
   did not fit into the wait; it now reads only what was appended after the journal's end it noted before sending, and
@@ -77,6 +70,14 @@ attaches to each session's next message only what it has not seen yet; the page 
   older git refused with "invalid reference: HEAD"). The executor's copy now starts from the origin's main branch, as
   with `--from-main`; when origin has no default branch set, `origin/main` and then `origin/master` are taken. A repo
   with no commit anywhere works as before. Takes effect after `hub restart` — thanks: @masteronecos (issue #83)
+- The phone app reaches your hub without Tailscale or Cloudflare, once your hub knows a hub-connect server
+  (`hub remote connect server <url>`; until then nothing of it shows): Settings → General → Phone → "Pair a phone"
+  shows a QR code for the Hub app. The hub keeps an outgoing connection to a hub-connect server, the phone connects through it, and
+  TLS 1.3 runs from the phone to the hub itself — the server in between sees neither your messages nor the page. Every
+  pairing comes to the page and to Telegram with "Unpair"; `/devices` in Telegram lists the phones. Pushes about your
+  questions reach the phone (iPhone and Android) through the same server, their text sealed for the phone. Off until
+  the first pairing; `hub remote connect` shows and changes it from the terminal. Needs a `hub restart` (the page and
+  "Files" carry the channel).
 
 ## 2026-12-06
 - `hub coach` no longer offers a healthy specialist for retraining over its Claude account. Turns that ended on an

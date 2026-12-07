@@ -27,7 +27,7 @@ def _status_of(state_dir, role):
 
 def status(state_dir):
     s = keys.read(state_dir)
-    server, source = keys.server_of(state_dir) if s.get("enabled") or s.get("server") else (s.get("server"), None)
+    server, source = keys.known_server(state_dir, s)   # no network: `on` asks the pages when it has to
     out = [i18n.t("connect.cli.state_on" if s.get("enabled") else "connect.cli.state_off"),
            i18n.t("connect.cli.server", url=server or i18n.t("connect.cli.server_none"))]
     if s.get("enabled"):

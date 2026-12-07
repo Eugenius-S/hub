@@ -2,7 +2,8 @@
 // through a hub-connect server. "Pair a phone" turns the channel on when it is off and shows a QR code with a one-time
 // code (ten minutes); the paired phones are listed with "Unpair". The QR is drawn here from the vendored library
 // (/vendor/qrcode.js, loaded only when a code is shown) as plain SVG rectangles — no markup string from it reaches the
-// page. A page server without this part (older, before its restart) answers 404 — no block.
+// page. A page server without this part (older, before its restart) answers 404 — no block; a hub with no server
+// known, no phone and the channel off answers `available: false` — no block either.
 import { el } from "./dom.js";
 import { post } from "./api.js";
 import { locale, t } from "./i18n.js";
@@ -105,7 +106,8 @@ function deviceRow(d) {
 
 function draw() {
   if (!root) return;
-  if (!info) return void root.replaceChildren();
+  // nothing to show on a hub that knows no hub-connect server, has no phone and is off (most hubs): no section at all
+  if (!info || !info.available) return void root.replaceChildren();
   if (shown && Date.now() > shown.until) shown = null;   // the code expired: no stale QR on the screen
   const rows = [];
   if (!info.lib) {

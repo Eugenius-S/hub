@@ -8409,6 +8409,25 @@ class PageInChrome(test_web.WebTest):
                           {"shot": os.path.join(shots, f"phone-{look}-{theme}.png"), "theme": theme,
                            "width": 1200, "height": 900})
 
+    def test_settings_phone_is_not_there_without_a_server(self):
+        # a hub that knows no hub-connect server, has no phone and is off (most hubs after the release): no "Phone"
+        # section in Settings -> General, and the page's view of it asks no one outside (tests.test_connect_quiet)
+        cfg = os.path.join(self.state, "hub.json")
+        with open(cfg, "w") as f:
+            json.dump({}, f)
+        from unittest import mock
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        got = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                        {"wait": "Module settings are in their cards"}, {"sleep": 1500},
+                        {"eval": "[!!document.querySelector('.phone-wrap'), document.querySelectorAll('.phone').length,"
+                                 " document.body.innerText.includes('Pair a phone')]"},
+                        {"errors": 500})
+        self.assertEqual(got[4]["eval"], [True, 0, False])
+        self.assertEqual(got[-1]["errors"], [])
+
     def test_settings_executors_each_agent_has_its_own_model_and_effort(self):
         # "Settings -> Executors": a line per agent of the hub, model + effort of its executors (executors.agents.<agent>);
         # empty — the kind of work decides, with the note that the limit saving does not lower what is pinned
