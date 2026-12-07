@@ -102,8 +102,10 @@ def editing(state_dir):
     os.makedirs(settings_dir(state_dir), exist_ok=True)
     with platforms.current.exclusive(settings_path(state_dir) + ".lock", timeout=10):
         s = read(state_dir)
+        before = json.dumps(s, sort_keys=True)
         yield s
-        write(state_dir, s)
+        if json.dumps(s, sort_keys=True) != before:   # unchanged — not written: the processes do not re-read for nothing
+            write(state_dir, s)
 
 
 def stamp(state_dir):

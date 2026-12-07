@@ -89,15 +89,18 @@ def ws_recv(sock, wait=None):
         sock.settimeout(wait)
     first = recv_exact(sock, 1)
     sock.settimeout(FRAME_FOR)
-    h = first + recv_exact(sock, 1)
-    ln = h[1] & 0x7F
-    if ln == 126:
-        ln = int.from_bytes(recv_exact(sock, 2), "big")
-    elif ln == 127:
-        ln = int.from_bytes(recv_exact(sock, 8), "big")
-    if ln > 65536 or h[1] & 0x80:
-        raise ConnectionError("frame")
-    return h[0] & 0x0F, recv_exact(sock, ln)
+    try:
+        h = first + recv_exact(sock, 1)
+        ln = h[1] & 0x7F
+        if ln == 126:
+            ln = int.from_bytes(recv_exact(sock, 2), "big")
+        elif ln == 127:
+            ln = int.from_bytes(recv_exact(sock, 8), "big")
+        if ln > 65536 or h[1] & 0x80:
+            raise ConnectionError("frame")
+        return h[0] & 0x0F, recv_exact(sock, ln)
+    except (socket.timeout, TimeoutError):
+        raise ConnectionError("a frame stopped half-way") from None   # the stream's place is lost: start again
 
 
 def read_head(sock, most=PAIR_HEAD):
@@ -391,18 +394,23 @@ class Link:
         if dev not in self.devices:
             return self.refuse(t, outer, 403, {"code": "device_revoked"})
         with self.lock:
-            self.conns.setdefault(dev, set()).add((outer, t))
-        self.seen(dev)
+            # what a revocation cuts: the pump's end of the pair and the TLS socket's descriptor — never the outer TLS
+            # object, which only the pump thread touches
+            self.conns.setdefault(dev, set()).add((a, t))
+        try:
+            self.seen(dev)
+        except (TimeoutError, OSError):
+            pass   # «last seen» is a nicety: a lock held too long must not keep the phone waiting
         t.settimeout(60)
         try:
             self.dispatch(t, dev)
         except Exception:  # noqa: BLE001 — the server refused it (slots): the phone retries
-            self.forget(dev, outer, t)
+            self.forget(dev, a, t)
             t.close()
 
-    def forget(self, dev, outer, t):
+    def forget(self, dev, a, t):
         with self.lock:
-            self.conns.get(dev, set()).discard((outer, t))
+            self.conns.get(dev, set()).discard((a, t))
 
     def refuse(self, t, outer, status, body):
         data = json.dumps(body).encode()
@@ -439,7 +447,10 @@ class Link:
             body = json.loads(recv_exact(t, n) or b"{}")
         except (ConnectionError, OSError, ValueError, IndexError):
             return self.refuse(t, outer, 400, {"code": "bad_request"})
-        status, answer = keys.pair(self.state_dir, body, now=self.clock())
+        try:
+            status, answer = keys.pair(self.state_dir, body, now=self.clock())
+        except (TimeoutError, OSError):   # connect.json held too long by another process: the phone tries again
+            return self.refuse(t, outer, 503, {"code": "busy"})
         if status == 200:
             answer["hub"] = self.hub_name()
             s = keys.read(self.state_dir)
@@ -487,7 +498,7 @@ class Link:
     def refresh(self, force=False):
         with self.lock:   # connections the HTTP server already closed
             for d in list(self.conns):
-                self.conns[d] = {(o, t) for o, t in self.conns[d] if t.fileno() != -1}
+                self.conns[d] = {(a, t) for a, t in self.conns[d] if t.fileno() != -1}
                 if not self.conns[d]:
                     del self.conns[d]
         st = keys.stamp(self.state_dir)
@@ -498,16 +509,8 @@ class Link:
             with self.lock:
                 gone = [d for d in self.conns if d not in self.devices]
                 for d in gone:
-                    for outer, t in self.conns.pop(d):
-                        for s in (t, outer):
-                            try:
-                                s.shutdown(socket.SHUT_RDWR)
-                            except OSError:
-                                pass
-                            try:
-                                s.close()
-                            except OSError:
-                                pass
+                    for a, t in self.conns.pop(d):
+                        cut(a, t)
 
     def watch(self):
         while not self.stop.wait(WATCH):
@@ -604,13 +607,19 @@ class Link:
                 pass
         with self.lock:
             for pairs in self.conns.values():
-                for outer, t in pairs:
-                    for s in (t, outer):
-                        try:
-                            s.close()
-                        except OSError:
-                            pass
+                for a, t in pairs:
+                    cut(a, t)
             self.conns.clear()
+
+
+def cut(a, t):
+    """End a phone's connection from another thread: shutdown of the pump's pair end and of the TLS socket's descriptor
+    — plain syscalls; the threads that own them (the pump, the HTTP server) see the end and close them themselves"""
+    for s in (a, t):
+        try:
+            socket.socket.shutdown(s, socket.SHUT_RDWR)
+        except (OSError, ValueError, TypeError):
+            pass
 
 
 def hub_name(state_dir):

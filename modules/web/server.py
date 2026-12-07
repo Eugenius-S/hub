@@ -1943,8 +1943,12 @@ class Web:
                 "roles_view": isinstance(cfg.get("sidebar"), dict) and cfg["sidebar"].get("roles") is True,
                 "version": self.version(),
                 # optional for clients outside the page: notifications are sent only when a key is set (modules/web/push.py)
-                # pushes: the hub's own APNs key, or a phone's channel through hub-connect (the server sends them)
-                "features": (["push", "push.alerts"] if self.push.settings() or self.push.connect_on() else []) + (["reactions"] if reactions_on(cfg) else [])
+                # pushes: "push" — the hub's own APNs key (any client registers on /api/push/register); "push.connect"
+                # — a phone paired through hub-connect registers through its channel (the server sends them)
+                "features": (["push", "push.alerts"] if self.push.settings() else
+                             ["push.connect", "push.alerts"] if self.push.connect_on() else [])
+                + (["push.connect"] if self.push.settings() and self.push.connect_on() else [])
+                + (["reactions"] if reactions_on(cfg) else [])
                 + (["modules"] if mods else []) + ["upload.raw"]
                 # a Claude account pool (the built-in one or a login module's): "Accounts", the account in the usage
                 # block, choosing an account; the open flavor without a login module has none, its clients show none

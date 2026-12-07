@@ -83,6 +83,7 @@ LIMITS = {
 }
 SEALED_B64_MAX = 2732        # the sealed block of a push, base64url (2048 bytes)
 TOKEN_MAX = 4096
+FRAGMENTS = 64               # frames of one WebSocket message (the hub sends none in parts)
 RATE = 200 * 10 ** 6
 
 
@@ -208,7 +209,7 @@ WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 async def ws_read(reader):
     """One message: (opcode, payload); masked frames from the client, continuation joined, at most 64 KB."""
-    parts, op = [], None
+    parts, op, total = [], None, 0
     while True:
         h = await reader.readexactly(2)
         fin, opcode, masked, ln = h[0] & 0x80, h[0] & 0x0F, h[1] & 0x80, h[1] & 0x7F
@@ -226,7 +227,8 @@ async def ws_read(reader):
             return opcode, data
         op = opcode if op is None else op
         parts.append(data)
-        if sum(len(p) for p in parts) > BODY_MAX:        # the whole message, not only each frame
+        total += len(data)
+        if total > BODY_MAX or len(parts) > FRAGMENTS:   # the whole message, not only each frame; empty ones too
             raise ValueError("message")
         if fin:
             return op, b"".join(parts)

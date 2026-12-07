@@ -64,6 +64,14 @@ class ServerCases(unittest.TestCase):
                 await self.S.ws_read(reader)
         asyncio.run(run())
 
+    def test_empty_fragments_are_capped_too(self):
+        async def run():
+            reader = asyncio.StreamReader()
+            reader.feed_data(bytes([0x01, 0x80]) + b"\0\0\0\0" + (bytes([0x00, 0x80]) + b"\0\0\0\0") * 1000)
+            with self.assertRaises(ValueError):
+                await self.S.ws_read(reader)
+        asyncio.run(run())
+
     def test_a_content_length_that_is_no_number(self):
         loop = asyncio.new_event_loop()
         ready = threading.Event()
@@ -175,11 +183,14 @@ class PageCases(unittest.TestCase):
         os.makedirs(os.path.join(tmp, "conf"))
         with mock.patch.dict(os.environ, {"HUB_CONFIG": os.path.join(tmp, "conf", "hub.json")}):
             web = Web(state)
-            self.assertNotIn("push", web.with_clock({"sessions": []})["features"])
+            self.assertNotIn("push.connect", web.with_clock({"sessions": []})["features"])
             s = keys.read(state)
             s["enabled"] = True
             keys.write(state, s)
-            self.assertIn("push", web.with_clock({"sessions": []})["features"])
+            got = web.with_clock({"sessions": []})["features"]
+            self.assertIn("push.connect", got)
+            # «push» stays the direct path's: a client on the LAN must not be offered what /api/push/register refuses
+            self.assertNotIn("push", got)
             web.stop.set()
 
 

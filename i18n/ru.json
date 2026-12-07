@@ -1956,6 +1956,7 @@
  "coach.why_tasks": "задач за неделю {count}",
  "coach.why_woken": "будили после сдачи {count} раз",
  "connect.cli.bad_url": "это не адрес сервера: {url} (https://…)",
+ "connect.cli.changed": "сервер тем временем сменили — запустите ещё раз",
  "connect.cli.devices": {"one": "{count} устройство:", "few": "{count} устройства:", "many": "{count} устройств:", "other": "{count} устройства:"},
  "connect.cli.many_devices": "«{what}» называются несколько устройств: укажите id (hub remote connect status)",
  "connect.cli.no_device": "устройства «{what}» нет (список — hub remote connect status)",

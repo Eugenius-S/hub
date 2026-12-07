@@ -1926,6 +1926,7 @@
  "coach.why_tasks": "tasks this week: {count}",
  "coach.why_woken": "woken after handing in: {count} times",
  "connect.cli.bad_url": "not a server address: {url} (https://…)",
+ "connect.cli.changed": "the server was changed meanwhile — run it again",
  "connect.cli.devices": {"one": "{count} device:", "other": "{count} devices:"},
  "connect.cli.many_devices": "several devices are called «{what}»: give the id (hub remote connect status)",
  "connect.cli.no_device": "no device «{what}» (hub remote connect status lists them)",

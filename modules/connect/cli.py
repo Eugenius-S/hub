@@ -59,6 +59,7 @@ def turn_on(state_dir, hello=None):
     if not server:
         return 1, i18n.t("connect.cli.no_server")
     s = keys.read(state_dir)
+    was = s.get("server")
     shard = (s.get("shard"), s.get("shard_host")) if s.get("shard") else None
     if shard is None:   # the network call outside the lock: the other processes do not wait for it
         try:
@@ -71,6 +72,8 @@ def turn_on(state_dir, hello=None):
         shard = (str(h["shard"]), str(h["s"]))
     keys.ensure(state_dir, shard[1])
     with keys.editing(state_dir) as s:
+        if s.get("server") != was:     # `hub remote connect server` changed it meanwhile: its server, its shard
+            return 1, i18n.t("connect.cli.changed")
         s["shard"], s["shard_host"] = shard
         s["server"] = server
         s["enabled"] = True
