@@ -1091,7 +1091,9 @@ def decided(path, req, wait, max_bytes=4 << 20, start=None):
     not recorded within wait seconds (hubd is busy or down). The core writes the rejection in the same record as the
     fact (daemon.record); one more pass after the fact is for journals of earlier versions.
     start — a mark() taken before the inbox: read only what is appended after it (on a long wait, do not re-read the
-    tail and do not lose the fact behind a batch of events); without it, the last 200 events of the tail."""
+    tail and do not lose the fact behind a batch of events); without it, the last 200 events of the tail.
+    wait is the time to find the fact: a fact found at the deadline costs one more short pass (0.1 s and a read) for its
+    refusal."""
     end, seq, seen, at = time.time() + wait, None, False, start
     # a fact found on the last pass before the deadline still gets its pass for a refusal behind it (not "not recorded":
     # it is in the journal); a fact not found by the deadline ends the wait
