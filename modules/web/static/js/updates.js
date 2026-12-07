@@ -741,14 +741,16 @@ function versionValue(code) {
   return String(code.version || code.head || "?").replace(/^v(?=\d)/, "");
 }
 
-let oldOpen = false, oldSent = 0;   // the list of old sessions under the band is open; when its button was pressed
+// the list of old sessions under the band is open; when its button was pressed (it stays locked while it waits for the
+// sessions, and is free again at once if a request was refused); the line it answered and when (kept over a redraw)
+let oldOpen = false, oldSent = 0, oldNote = { text: "", at: 0 };
 function oldClaudeBand(old, compat) {
   const show = el("button", "sp-a", oldOpen ? t("web.updates.hide_sessions") : t("web.updates.show_sessions"));
   show.type = "button";
   show.setAttribute("aria-expanded", String(oldOpen));
   const text = el("p", "sp-h");
   text.append(document.createTextNode(t("web.updates.compat_need_line", { need: S.snap.min_claude }) + " "), show);
-  const go = el("button", "btn small primary", t("web.updates.update_claude"));
+  const go = el("button", "btn small primary", t("web.updates.restart_now"));
   go.type = "button";
   go.disabled = Date.now() - oldSent < 120000;
   const note = el("p", "sp-h");
@@ -757,18 +759,30 @@ function oldClaudeBand(old, compat) {
   // is read again at the press — the snapshot may have moved since the band was drawn: a session that fell asleep or was
   // parked meanwhile starts on the current claude by itself
   go.addEventListener("click", async () => {
+    const names = oldClaude().map((x) => x.name);
+    if (!names.length) {   // all of them restarted or fell asleep meanwhile: nothing is sent, nothing is promised
+      oldSent = 0;
+      oldNote = { text: "", at: 0 };
+      note.textContent = "";
+      go.disabled = false;
+      return;
+    }
     oldSent = Date.now();
     go.disabled = true;
-    const names = oldClaude().map((x) => x.name);
     const got = await Promise.all(names.map((name) => post("/api/session/reload", { session: name })));
     const errors = got.filter((r) => r.error).map((r) => r.error);
-    note.textContent = errors.length ? t("web.updates.failed", { error: errors[0] }) : t("web.updates.reload_old_sent");
-    if (errors.length === names.length && names.length) { oldSent = 0; go.disabled = false; }
+    // some refused: say how many and why (the first reason), and free the button for another try
+    const text = !errors.length ? t("web.updates.reload_old_sent")
+      : errors.length === names.length ? t("web.updates.failed", { error: errors[0] })
+      : t("web.updates.reload_old_partial", { ok: names.length - errors.length, failed: errors.length, error: errors[0] });
+    oldNote = { text, at: Date.now() };
+    note.textContent = text;
+    if (errors.length) { oldSent = 0; go.disabled = false; }
   });
   const b = band(t("web.updates.compat_band", { count: old.length }), text, [go]);
   const body = b.querySelector(".sp-at");
   body.append(note);
-  if (Date.now() - oldSent < 120000) note.textContent = t("web.updates.reload_old_sent");
+  if (Date.now() - oldNote.at < 120000) note.textContent = oldNote.text;
   compat.hidden = !oldOpen;
   body.append(compat);
   show.addEventListener("click", () => {

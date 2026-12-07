@@ -13150,6 +13150,69 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual([e for e in sent if e.get("type") == "message.received"], [])   # nothing is written to the hub
         self.assertTrue(got[-1]["eval"])   # pressed: locked until the snapshot shows the sessions restarted
 
+    def old_claude_band(self, names, *steps):
+        """The About page of a hub whose `names` sessions run on an old Claude Code, then `steps` (the band's button is
+        `.sp-alert .btn.primary`)."""
+        from unittest import mock
+        from core import version
+        for n in names:
+            self.ev("session.requested", n, session_id=f"s-{n}", cwd="/w", channel="cli", owner=True)
+            self.ev("host.done", n, do="spawn", result="spawned", claude="2.1.218")
+            self.ev("session.started", n, session_id=f"s-{n}")
+            self.ev("session.info", n, version="2.1.218", model="m")
+        self.enterContext(mock.patch.object(version, "MIN_CLAUDE", "2.1.290"))   # for the whole test: later snapshots keep it
+        return self.page({"local": {"hub.settingsTab": "about"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                         {"until": "!!document.querySelector('.sp-alert .btn.primary')", "ms": 8000}, *steps)
+
+    # the page's requests, as the page's own fetch answers them: `refuse` sessions get the core's refusal, the others "ok"
+    REFUSING = ("(() => { window.__p = []; window.fetch = (u, o) => { const s = JSON.parse((o && o.body) || '{}').session;"
+                " window.__p.push([String(u), s]); const no = %s.includes(s);"
+                " return Promise.resolve(new Response(JSON.stringify(no ? {error: 'no way'} : {}), {status: no ? 409 : 200,"
+                " headers: {'Content-Type': 'application/json'}})); }; return 1; })()")
+    BAND = "document.querySelector('.sp-alert')"
+
+    def test_the_old_claude_button_says_how_many_were_refused_and_stays_free(self):
+        # three live sessions on the old file, one of them refused by the core: the line says two restart and one was
+        # refused with its reason (not "Failed" as if none did), the button is free for another try, and the line stays
+        # when the page redraws the band
+        got = self.old_claude_band(
+            ("a", "b", "c"),
+            {"eval": self.REFUSING % '["b"]'}, {"eval": f"window.__band = {self.BAND}, 1"},
+            {"eval": "(document.querySelector('.sp-alert .btn.primary').click(), 1)"},
+            {"until": f"{self.BAND}.innerText.includes('refused')", "ms": 5000},
+            {"eval": f"[{self.BAND}.innerText, document.querySelector('.sp-alert .btn.primary').disabled]"},
+            {"eval": f"window.__p.filter((x) => x[0] === '/api/session/reload').map((x) => x[1]).sort()"})
+        self.assertTrue(got[6]["until"], "no answer line")
+        text, locked = got[7]["eval"]
+        self.assertIn("2 will restart, 1 refused: no way", text)
+        self.assertNotIn("Failed", text)
+        self.assertFalse(locked, "a refused request must free the button")
+        self.assertEqual(got[8]["eval"], ["a", "b", "c"])
+        self.ev("session.requested", "d", session_id="s-d", cwd="/w", channel="cli", owner=True)   # a snapshot: the band is redrawn
+        again = self.page({"until": f"{self.BAND} !== window.__band", "ms": 5000}, {"sleep": 500},
+                          {"eval": f"{self.BAND}.innerText"})
+        self.assertTrue(again[0]["until"], "the band was not redrawn: nothing to prove")
+        self.assertIn("2 will restart, 1 refused: no way", again[-1]["eval"])
+
+    def test_the_old_claude_button_with_nothing_left_to_restart_sends_nothing_and_promises_nothing(self):
+        # the sessions fell asleep between the band's draw and the press (the button is still in the owner's hand): no
+        # request goes, the line does not say they restart, the button is not locked
+        got = self.old_claude_band(
+            ("a", "b"),
+            {"eval": self.REFUSING % "[]"},
+            {"eval": f"window.__btn = document.querySelector('.sp-alert .btn.primary'), window.__box = {self.BAND}, 1"})
+        self.assertTrue(got[2]["until"], "no button on the band")
+        for n in ("a", "b"):
+            self.ev("session.parked", n, channel="core", why="idle")
+        got = self.page({"until": f"!{self.BAND}", "ms": 8000},   # the band is gone, its button was kept
+                        {"eval": "(window.__btn.click(), 1)"}, {"sleep": 800},
+                        {"eval": "[window.__box.innerText, window.__btn.disabled, window.__p.length]"})
+        self.assertTrue(got[0]["until"], "the band stayed")
+        text, locked, sent = got[-1]["eval"]
+        self.assertNotIn("restart as soon", text)
+        self.assertFalse(locked)
+        self.assertEqual(sent, 0)
+
     def test_about_on_a_codex_hub_has_no_claude_versions(self):
         # Codex (experimental): on a hub with "host": "codex" the sessions' versions are Codex's (0.162.1) — not
         # "older than the required Claude Code"
