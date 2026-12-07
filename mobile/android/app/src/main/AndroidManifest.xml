@@ -36,6 +36,14 @@
 
         </activity>
 
+        <service
+            android:name=".push.HubMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -53,4 +61,6 @@
     <!-- the voice of the hub's page, asked on the first press of record; nothing else of the phone is declared -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- "waiting for you" on the lock screen, asked after the first pairing -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 </manifest>

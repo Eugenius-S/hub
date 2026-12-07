@@ -7708,5 +7708,6 @@
  "mobile.pair.scan": "Scan the hub's code",
  "mobile.pair.title": "Pair with a hub",
  "mobile.pair.unknown_hub": "This hub is not paired with the phone",
- "mobile.pair.yes": "Pair"
+ "mobile.pair.yes": "Pair",
+ "mobile.native.push_channel": "Waiting for you"
 }

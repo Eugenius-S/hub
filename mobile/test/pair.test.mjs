@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { pairedHub, parseOpen, parsePair } from "../shell/pair.mjs";
+import { firstTime, pairedHub, parseOpen, parsePair } from "../shell/pair.mjs";
 
 const R = "abcdefghijklmnopqrstuvwxyz";
 const K = "qX45uK3k7fz-mWhn-5nxtbCyYso2VhkTrAVrxuPgFxM";
@@ -30,6 +30,18 @@ test("an open link only navigates, to a session or its question", () => {
     `icons8-hub://open?hub=${R}&to=s/maps/q1?x=1`, link()]) {
     assert.equal(parseOpen(bad), null, bad);
   }
+});
+
+test("a link is acted on once: the stale launch intent of a cold start does not come back", () => {
+  const m = new Map();
+  const s = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) };
+  assert.equal(firstTime(s, link()), true);
+  assert.equal(firstTime(s, link()), false);
+  assert.equal(firstTime(s, link("&x=1")), true);
+  for (let i = 0; i < 30; i++) firstTime(s, `icons8-hub://open?hub=${R}&to=s/m${i}`);
+  assert.equal(JSON.parse(m.get("links.v1")).length, 20);
+  m.set("links.v1", "{broken");
+  assert.equal(firstTime(s, link()), true);
 });
 
 test("the paired hub keeps the channel, the hub's name and its status address", () => {

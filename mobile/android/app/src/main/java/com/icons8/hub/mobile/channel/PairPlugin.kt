@@ -37,9 +37,28 @@ class PairPlugin : Plugin() {
             try {
                 val p = Pairing(context).pair(channel, token, phone)
                 call.resolve(JSObject().put("device", p.device).put("hub", p.hub).put("status", p.status))
+                afterPairing()
             } catch (e: Pairing.Failed) {
                 call.reject(e.message, e.code)
             }
+        }
+    }
+
+    /**
+     * After a pairing: the notification permission is asked now, with the reason on the screen just before it (not on
+     * the app's first start), and the push token goes to the new hub — when the build has FCM at all.
+     */
+    private fun afterPairing() {
+        val a = activity as? com.icons8.hub.mobile.MainActivity ?: return
+        a.runOnUiThread {
+            a.windowHost { _, _ -> }.askPermission(android.Manifest.permission.POST_NOTIFICATIONS) { }
+        }
+        try {
+            com.google.firebase.messaging.FirebaseMessaging.getInstance().token.addOnSuccessListener { t ->
+                thread(name = "hub-push-register") { com.icons8.hub.mobile.push.Pushes(context).register(t) }
+            }
+        } catch (e: IllegalStateException) {
+            // no google-services.json in this build: no FCM, the settings say so
         }
     }
 

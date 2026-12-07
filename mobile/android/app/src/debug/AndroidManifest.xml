@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A debug build only: a door for test pushes through adb (push/PushTestReceiver.kt), only from the shell user. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver
+            android:name=".push.PushTestReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="com.icons8.hub.mobile.TEST_PUSH" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

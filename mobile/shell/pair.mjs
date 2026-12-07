@@ -49,6 +49,22 @@ export function parseOpen(link) {
   return { hub, to };
 }
 
+// A link is acted on once: a cold start from the recent apps hands the app the intent it was first opened with, and a
+// pairing link used an hour ago must not come back over the screen. true — new (now recorded), false — seen.
+export const LINKS = "links.v1";
+export function firstTime(storage, url) {
+  let seen;
+  try {
+    seen = JSON.parse(storage.getItem(LINKS) || "[]");
+    if (!Array.isArray(seen)) seen = [];
+  } catch {
+    seen = [];
+  }
+  if (seen.includes(url)) return false;
+  storage.setItem(LINKS, JSON.stringify([...seen, url].slice(-20)));
+  return true;
+}
+
 // the hub as the list keeps it after pairing
 export function pairedHub(link, answer) {
   return {

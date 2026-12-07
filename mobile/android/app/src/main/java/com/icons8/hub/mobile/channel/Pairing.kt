@@ -62,6 +62,10 @@ class Pairing(private val context: Context) {
             if (!Regex("^[a-z2-7]{26}$").matches(device)) throw Failed("bad_answer", "device id")
             store.setKeyEntry(alias, keys.second, null, arrayOf(cert))
             File(dir, "push.key").writeBytes(Seal.seal(push))
+            File(dir, "device").writeText(device)
+            // what the push service needs to reach this hub without the shell (a token change at night)
+            File(dir, "channel.json").writeText(JSONObject().put("s", channel.s).put("k", channel.pin)
+                .apply { channel.dial?.let { put("dial", "127.0.0.1:${it.port}") } }.toString())
             return Paired(device, answer.optString("hub"), answer.optString("status").takeIf { it.startsWith("https://") })
         } catch (e: Exception) {
             store.deleteEntry(alias)

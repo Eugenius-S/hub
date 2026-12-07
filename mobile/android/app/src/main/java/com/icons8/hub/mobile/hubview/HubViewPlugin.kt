@@ -81,6 +81,7 @@ class HubViewPlugin : Plugin() {
         activity.runOnUiThread {
             window?.close("replaced")
             proxy = p
+            com.icons8.hub.mobile.push.Pushes(activity).clearHub(hub.id)   // its banners are no news once it is open
             val w = HubWindow(activity, activity.windowHost(::closed), hub)
             window = w
             w.show()

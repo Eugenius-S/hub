@@ -97,6 +97,11 @@ def pair(conn, rest, length, pairing):
                          capture_output=True).stdout
     device = base64.b32encode(hashlib.sha256(der).digest()).decode().lower()[:26]
     pairing["request"] = {k: v for k, v in req.items() if k != "csr"}
+    with open(os.path.join(d, "paired.json"), "w") as f:   # what a test seals pushes with: the phone's push key
+        json.dump({**pairing["request"], "device": None}, f)
+    paired_device = os.path.join(d, "paired.json")
+    with open(paired_device, "w") as f:
+        json.dump({**pairing["request"], "device": device, "route": pairing["route"]}, f)
     answer(conn, 200, {"device": device, "cert": open(crt).read(), "hub": pairing["name"],
                        "status": "https://hub-connect.example.test/v1/route/" + pairing["route"]})
 

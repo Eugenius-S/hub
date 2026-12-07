@@ -2,7 +2,7 @@
 // The hub's page never runs here — it opens in HubView, a window without a bridge. What decides is in hubs.mjs and
 // texts.mjs (tested with node --test); this file only puts it on the screen.
 import { addLocal, load, remove, save, withPorts } from "./hubs.mjs";
-import { pairedHub, parseOpen, parsePair } from "./pair.mjs";
+import { firstTime, pairedHub, parseOpen, parsePair } from "./pair.mjs";
 import { pickLang, t as tr } from "./texts.mjs";
 
 const Cap = window.Capacitor;
@@ -156,7 +156,10 @@ HubView?.addListener("revoked", async (e) => {
   await HubView.close();
   render(t("mobile.shell.revoked", { name: gone?.name || e.id }));
 });
-App?.addListener("appUrlOpen", (e) => link(e.url));
+// a new intent is always acted on (a second tap on the same push opens it again) and remembered, so that only the
+// launch intent a cold start replays is skipped
+let fresh = false;   // a new intent came while starting: it is the one the person just gave, the launch one is older
+App?.addListener("appUrlOpen", (e) => { fresh = true; firstTime(localStorage, e.url); link(e.url); });
 render();
 const launched = await App?.getLaunchUrl?.().catch(() => null);
-if (launched?.url) link(launched.url);
+if (launched?.url && firstTime(localStorage, launched.url) && !fresh) link(launched.url);

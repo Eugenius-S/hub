@@ -36,6 +36,11 @@ class MainActivity : BridgeActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // opened again from the recent apps, the activity gets the intent it was first opened with — a pairing link of an
+        // hour ago must not come back over the screen: such an intent loses its link
+        if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) {
+            intent = Intent(intent).setData(null)
+        }
         registerPlugin(HubViewPlugin::class.java)
         registerPlugin(PairPlugin::class.java)
         super.onCreate(savedInstanceState)

@@ -7966,5 +7966,6 @@
  "mobile.pair.scan": "Сканировать код хаба",
  "mobile.pair.title": "Привязка к хабу",
  "mobile.pair.unknown_hub": "Этот хаб не привязан к телефону",
- "mobile.pair.yes": "Привязать"
+ "mobile.pair.yes": "Привязать",
+ "mobile.native.push_channel": "Ждут вас"
 }
