@@ -246,7 +246,7 @@ class Push:
 
     def active(self):
         return bool(self.settings()) or (self.connect_on() and any(
-            (m or {}).get("via") == "connect" for m in self.data["tokens"].values()))
+            (m or {}).get("via") == "connect" for m in list(self.data["tokens"].values())))
 
     def register(self, token, env="production", mode=None, caps=None, via=None, platform=None, device=None):
         """via "connect": a token a paired phone sent through the channel — APNs or FCM (`platform`), kept byte for byte
@@ -279,7 +279,8 @@ class Push:
 
     def _drop_unpaired(self, now):
         """the tokens of a phone that was unpaired (or of a channel turned off) go at once: nothing more is sent to it"""
-        conn = [t for t, m in self.data["tokens"].items() if (m or {}).get("via") == "connect"]
+        with self.lock:   # the page's threads register tokens and the sending drops them meanwhile
+            conn = {t: (m or {}).get("device") for t, m in self.data["tokens"].items() if (m or {}).get("via") == "connect"}
         if not conn:
             return
         try:
@@ -288,7 +289,7 @@ class Push:
         except Exception:  # noqa: BLE001
             return
         listed = set(s["devices"]) if s.get("enabled") else set()
-        gone = [t for t in conn if self.data["tokens"][t].get("device") not in listed]
+        gone = [t for t, dev in conn.items() if dev not in listed]
         if gone:
             with self.lock:
                 for t in gone:
@@ -564,18 +565,20 @@ class Push:
                 meta["closed"] = [k for k in meta.get("closed") or [] if k not in took]
                 self._save(now)
             return 1
-        if code == 410 or (code == 400 and "BadDeviceToken" in out):
+        # 400 bad_token: the hub-connect server refuses a token it cannot send (an APNs token not in hex) — every time
+        if code == 410 or (code == 400 and ("BadDeviceToken" in out or out == "bad_token")):
             self.data["tokens"].pop(token, None)
             self.queue = [j for j in self.queue if j["token"] != token]
             self._save(now)
             return 0
         if code == 429:
             self.paused[token] = now + PAUSE_429
-        if code == 403:
+        connect = (meta or {}).get("via") == "connect"   # the hub-connect server answered, not APNs
+        if code == 403 and not connect:
             _jwt.clear()   # the provider token was rejected (the .p8 was fixed, it expired) — the next push signs a new one
         if code == 403 and now - self.told403 >= LOG_403:
             self.told403 = now
-            self.log(f"push: APNs 403 — {str(out)[:200]}", flush=True)
+            self.log(f"push: {'hub-connect' if connect else 'APNs'} 403 — {str(out)[:200]}", flush=True)
         if (code == 0 or code == 429 or code >= 500) and job["kind"] == "alert" and job["attempt"] < len(RETRY):
             wait = PAUSE_429 if code == 429 else RETRY[job["attempt"]]
             self.queue.append({**job, "at": now + wait, "attempt": job["attempt"] + 1})

@@ -152,6 +152,31 @@ class Module(unittest.TestCase):
         self.assertIn("key", hub)
         self.assertEqual(self.apns, [])                  # nothing went the direct way
 
+    def test_a_token_the_server_calls_bad_is_dropped(self):
+        """an APNs token the app sent in another form than hex: the server refuses it (400 bad_token) on every push;
+        kept, it would spend the route's hourly pushes for nothing"""
+        self.p.register("AbC+/=", via="connect", platform="apns", device="d" * 26)
+        self.p.connect_sender = lambda st, meta, hub, kind, alert: self.sent.append(meta) or (400, "bad_token")
+        self.step(T0)
+        self.snap = snap("r1")
+        self.step(T0 + 3)
+        self.assertEqual(len(self.sent), 1)
+        self.assertEqual(self.p.data["tokens"], {})
+
+    def test_a_refusal_of_the_server_is_not_an_apns_one(self):
+        from modules.web import push
+        logged = []
+        self.p.log = lambda *a, **kw: logged.append(" ".join(map(str, a)))
+        self.p.register("fcm-token:x", via="connect", platform="fcm", device="d" * 26)
+        self.p.connect_sender = lambda st, meta, hub, kind, alert: (403, "blocked")
+        push._jwt["kept"] = ("a jwt of the direct path", T0)
+        self.addCleanup(push._jwt.pop, "kept", None)
+        self.step(T0)
+        self.snap = snap("r1")
+        self.step(T0 + 3)
+        self.assertIn("kept", push._jwt)                 # the direct path's provider token is not thrown away
+        self.assertFalse(any("APNs" in line for line in logged), logged)
+
     def test_unpairing_drops_the_token(self):
         self.p.register("fcm-token:x", via="connect", platform="fcm", device="d" * 26)
         self.keys.revoke(self.state, "d" * 26)
