@@ -65,6 +65,15 @@ attaches to each session's next message only what it has not seen yet; the page 
   browser's storage on every scroll event (a slow synchronous write in a phone's web view): it is written at most four
   times a second and at once when the page is left, so a reload right after scrolling still returns you to the same place.
   The look does not change. Takes effect on the next page load, no `hub restart` needed
+- The band "N sessions run on an old Claude Code" in Settings → About has a button that restarts those sessions itself.
+  It used to write a list of sessions to the hub session (and was there only when a hub session existed), which could
+  not restart a sleeping one, so nothing restarted. The button, now named "Restart", asks the core to restart each
+  live session on the old Claude Code, the same request as "Restart" in a session's menu (a session restarts as soon as
+  its turn ends, the new process starts on the hub's current Claude Code), and writes to nobody. The list is read again
+  at the press; a sleeping or parked session is not in it, it starts on the current Claude Code by itself. If the core
+  refuses some of them the line says how many restart and how many were refused, with the first reason, and the button
+  stays free for another try; if all of them restarted or fell asleep meanwhile, nothing is sent and the button stays
+  free. Reload the page, no `hub restart` needed — thanks: @kalimullin (PR #84)
 
 ## 2026-12-06
 - `hub coach` no longer offers a healthy specialist for retraining over its Claude account. Turns that ended on an
