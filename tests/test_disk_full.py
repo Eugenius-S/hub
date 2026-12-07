@@ -237,6 +237,18 @@ class Watch(unittest.TestCase):
         self.look(60)
         self.assertEqual(len(self.notices()), 1)
 
+    def test_a_refusal_is_told_and_kept_when_the_half_copy_gave_back_far_more_than_the_threshold(self):
+        # the usual case: the half copy took the room it found, and dropping it gave all of it back
+        self.gb = 50
+        self.look()
+        self.h.disk_force = self.repo
+        self.look(60)
+        self.assertEqual(len(self.notices()), 1)
+        self.look(600)   # the next look does not withdraw it at once
+        self.assertEqual(self.facts("owner.notify_resolved"), [])
+        self.look(86400)   # a day on, with room: gone
+        self.assertEqual(len(self.facts("owner.notify_resolved")), 1)
+
     def test_turning_the_warning_off_withdraws_the_open_notice(self):
         self.gb = 3
         self.look()

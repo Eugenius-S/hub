@@ -2392,25 +2392,28 @@ class Hub:
         for disk, free in frees.items():
             if free is None:
                 continue
-            if free >= DISK_CLEAR * limit * worktree.GB:
+            # an executor refused for a full disk: told even above the threshold and its clearing — the dropped half
+            # copy gave its room back, and the next copy of that repo will not fit either; that notice stays a day
+            refused = force and worktree.disk_of(force) == disk
+            told = self.disk_told.get(disk)
+            if free >= DISK_CLEAR * limit * worktree.GB and not refused:
+                if told and told.get("refused") and now - told["at"] < DISK_AGAIN:
+                    low = True
+                    continue
                 self.disk_told.pop(disk, None)   # the spell is over: the next low one is told at once
                 continue
             low = True   # low, or not clear of the threshold yet: the notice stays
-            # an executor refused for a full disk: told even above the threshold — the dropped half copy gave its
-            # room back, and the next copy of that repo will not fit either
-            refused = force and worktree.disk_of(force) == disk
             if free >= limit * worktree.GB and not refused:
                 continue
-            told = self.disk_told.get(disk)
             if told is None and notice and now - notice["at"] < DISK_AGAIN:
                 told = self.disk_told[disk] = {"at": notice["at"], "free": free}   # said before a restart
             due = told is None or (now - told["at"] >= DISK_REFUSED if refused else
                                    now - told["at"] >= DISK_AGAIN and free < told["free"])
             if due and (worst is None or free < worst[1]):
-                worst = (disk, free)
+                worst = (disk, free, bool(refused))
         if worst:
-            disk, free = worst
-            self.disk_told[disk] = {"at": now, "free": free}
+            disk, free, refused = worst
+            self.disk_told[disk] = {"at": now, "free": free, "refused": refused}
             folders = [(p, name) for p, name in self.copy_folders() + self.hub_folders() if worktree.disk_of(p) == disk]
             job = self.disk_job = {"done": threading.Event(), "disk": disk, "free": free, "limit": limit, "top": []}
 
