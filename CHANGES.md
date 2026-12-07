@@ -15,6 +15,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   open, the file name first (a narrow tab shows only the start): "spec.md (docs) — Files" for a file, "docs — Files"
   for a folder or a project root; the title follows every move, Back and Forward included. Reload the page, no
   `hub restart` needed.
+- A comment thread in "Files" now gets the session's answer even when the session had to ask another session first.
+  The session's turn on that session's reply (or on the result of a task it started from the thread, or after its
+  background work there finished) used to show only in its chat, and the thread kept its last line "waiting for …". A turn
+  that continues what the comment asked for now replies in the thread, a form it asks with too; a turn on another
+  matter, or on your new message in the chat, stays in the chat as before. Needs `hub restart web`; after it, such an
+  answer from the last hours that the thread missed may show up there, in its place by time.
 
 ## 2026-12-06
 - `hub coach` no longer offers a healthy specialist for retraining over its Claude account. Turns that ended on an
