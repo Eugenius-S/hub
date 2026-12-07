@@ -897,14 +897,28 @@ def _start(top, from_main=False, info=None):
     """The commit to create the executor's new branch from. By default HEAD of the main copy: a session may be on its own
     branch on purpose (an epic, a long migration) and expects executors to start from it. from_main (`hub task run
     --from-main`) is the repo's main branch (main_of), even if the main copy is on a foreign branch: the local one, and if
-    it is strictly behind origin, origin's (our own unpushed commits are not lost); if there is no main, HEAD. A repo
-    without commits: None (git will create it itself)."""
+    it is strictly behind origin, origin's (our own unpushed commits are not lost); if there is no main, HEAD. HEAD with no
+    commit yet (`git init`, then `remote add` and `fetch`): the repo's main branch as with from_main (an unborn HEAD would
+    make an empty orphan branch, an older git refuses); no commit anywhere: None (git will create it itself)."""
     main = main_of(top) if from_main else None
     why = fetch_main(top, main) if main else None
     if why and info is not None:
         info["fetch"] = why   # for the answer: _finish puts it among the checks
     tip = main_tip(top, main)[0] if main else None
-    return tip or _sha(top, "HEAD")
+    return tip or _sha(top, "HEAD") or _start_unborn(top, from_main, info)
+
+
+def _start_unborn(top, fetched, info):
+    """The start for a repo whose HEAD has no commit: the main branch (main_of, as with --from-main), and when there is
+    none — a plain `git remote add` + `git fetch` sets no origin/HEAD — origin/main, then origin/master as git saw them;
+    None if there is no commit anywhere. fetched — _start has already fetched the main branch."""
+    main = main_of(top)
+    if main and not fetched:
+        why = fetch_main(top, main)
+        if why and info is not None:
+            info["fetch"] = why
+    tip = main_tip(top, main)[0] if main else None
+    return tip or next((sha for sha in (_sha(top, f"refs/remotes/origin/{n}") for n in ("main", "master")) if sha), None)
 
 
 def _sha(top, ref):
