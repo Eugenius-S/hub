@@ -58,6 +58,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   window's own PATH when it ends, and if the command still cannot be found there it says the command works in a new
   PowerShell window. Takes effect with the next install line you run, no `hub restart` needed — thanks:
   @GreatMedivack
+- The page answers faster on phones while you type and scroll. The message field used to be measured twice over the whole
+  page for every character (set to automatic height, read, set again); typing at the end of the text now checks the field
+  alone and changes its height only when a new line appears — a deletion, a paste over the text or a clear still measure it
+  whole, so the field grows and shrinks as before. And the place you are reading in a feed is no longer written to the
+  browser's storage on every scroll event (a slow synchronous write in a phone's web view): it is written at most four
+  times a second and at once when the page is left, so a reload right after scrolling still returns you to the same place.
+  The look does not change. Takes effect on the next page load, no `hub restart` needed
 
 ## 2026-12-06
 - `hub coach` no longer offers a healthy specialist for retraining over its Claude account. Turns that ended on an
