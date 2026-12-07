@@ -3899,6 +3899,8 @@ def main():
     print(f"hub page: http://127.0.0.1:{port}/", flush=True)
     # and from a phone, over the tailnet (the first server reads the journal — the second makes do with its tail)
     access.serve_tailnet(lambda ip, p: access.Server((ip, p), web.handler()), port, web.state_dir, web.stop)
+    from modules.connect import link   # and from a paired phone through hub-connect, when it is on (modules/connect)
+    link.start_in(web.state_dir, "page", server)
     try:
         server.serve_forever()
     finally:

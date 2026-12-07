@@ -2669,6 +2669,13 @@ def main(argv):
                 and (current()["sessions"].get(ME or "") or {}).get("kind") != "hub":
             sys.exit(i18n.t("cloudflare.cli.only_owner"))
         sys.exit(cloudflare.main(rest[1:], STATE))
+    elif cmd == "remote" and rest[:1] == ["connect"]:   # a phone through hub-connect (modules/connect): owner or hub
+        from core import i18n
+        from modules.connect import cli as connect
+        if rest[1:2] not in ([], ["status"]) and (ME or OUTSIDER) \
+                and (current()["sessions"].get(ME or "") or {}).get("kind") != "hub":
+            sys.exit(i18n.t("connect.cli.only_owner"))
+        sys.exit(connect.main(rest[1:], STATE))
     elif cmd == "perms" and rest == ["restore"]:   # earlier permissions of hub folders (core/perms.py): owner or hub
         from core import i18n
         if (ME or OUTSIDER) and (current()["sessions"].get(ME or "") or {}).get("kind") != "hub":

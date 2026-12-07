@@ -1390,6 +1390,8 @@ def main():
     server = files.serve(port)
     print(f"hub files: http://127.0.0.1:{port}/", flush=True)
     access.serve_tailnet(lambda ip, p: files.serve(p, ip), port, files.state_dir)  # and from a phone, through the tailnet
+    from modules.connect import link   # and from a paired phone through hub-connect, when it is on (modules/connect)
+    link.start_in(files.state_dir, "files", server)
     server.serve_forever()
 
 
