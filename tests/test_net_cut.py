@@ -189,6 +189,93 @@ class Owner(Folding, unittest.TestCase):
                          i18n.t("core.failure.network"))
 
 
+RACE = ("Failed to refresh OAuth token: another Claude Code process is refreshing it or exited mid-refresh. This is "
+        "usually transient; retry in a minute, and if it persists close other Claude Code processes or sign in again")
+OVER = ("Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login` to "
+        "sign in again, or use `claude setup-token` and set CLAUDE_CODE_OAUTH_TOKEN for unattended jobs")
+RENEWED = "while it was being renewed"
+
+
+class LoginRace(Folding, unittest.TestCase):
+    """Sessions raised together after a restart on the computer's login refresh its token at once: one holds the refresh
+    lock, another gives up waiting for it, a minute later the login works. On a hub with no pool the turn continues like
+    a network cut; a login that is over stays a failure."""
+
+    cut = Owner.cut
+
+    def setUp(self):
+        super().setUp()
+        self.ev("session.requested", "maps", cwd="/m", session_id="s-m", **OWNER)
+        self.ev("session.started", "maps")
+
+    def renewed(self, name="maps"):
+        return [m for m in self.to(name) if RENEWED in m["text"]]
+
+    def test_the_refused_turn_continues_once_in_the_owners_thread(self):
+        mid = self.cut(RACE)
+        self.fire()
+        (go,) = self.renewed()
+        self.assertEqual(go.get("re"), mid)
+        self.assertEqual(self.continuations("maps"), [])   # not named a network cut
+        self.assertEqual(self.timers(), [])
+
+    def test_a_refresh_that_keeps_failing_is_continued_only_a_few_times(self):
+        self.cut(RACE)
+        for _ in range(reducer.RACE_TRIES + 2):
+            if not self.timers():
+                break
+            self.fire()
+            self.ev("turn.started", "maps", marker=self.renewed()[-1]["id"])
+            self.ev("turn.result", "maps", text=RACE, is_error=True)
+        self.assertEqual(len(self.renewed()), reducer.RACE_TRIES)
+
+    def test_a_session_on_a_pool_account_is_not_continued_here(self):
+        self.ev("message.received", None, to="maps", text="do it", channel="telegram", owner=True)
+        self.ev("turn.started", "maps", marker=f"m{self.seq}")
+        self.st["sessions"]["maps"]["account"] = "a"
+        self.ev("turn.result", "maps", text=RACE, is_error=True)
+        self.assertNotIn("net_cut", self.st["sessions"]["maps"])
+        self.assertEqual(self.timers(), [])
+
+    def test_another_login_refusal_is_not_retried(self):
+        self.cut("Failed to authenticate: OAuth token revoked. Please run /login")
+        self.assertEqual(self.timers(), [])
+
+    def test_it_waits_the_minute_claude_code_asks_for(self):
+        self.cut(RACE)
+        cut = self.st["sessions"]["maps"]["net_cut"]
+        self.assertGreaterEqual(cut["due"] - cut["ts"], 60)
+
+    def test_network_cuts_before_it_do_not_use_up_its_tries(self):
+        self.st["sessions"]["maps"]["net_tries"] = reducer.RACE_TRIES   # cuts since the last turn that went through
+        self.cut(RACE)
+        self.fire()
+        self.assertEqual(len(self.renewed()), 1)
+        self.assertEqual(self.st["sessions"]["maps"]["net_tries"], reducer.RACE_TRIES)
+
+    def test_a_good_turn_resets_its_count(self):
+        self.cut(RACE)
+        self.fire()
+        self.ev("turn.started", "maps", marker=self.renewed()[-1]["id"])
+        self.ev("turn.result", "maps", text="done")
+        self.assertNotIn("race_tries", self.st["sessions"]["maps"])
+
+    def test_a_process_raised_off_the_pool_is_continued(self):
+        # the session is marked with a pool account, but its process started without the account's token (the host
+        # writes account: null): it runs on the computer's login and races like any other
+        self.ev("message.received", None, to="maps", text="do it", channel="telegram", owner=True)
+        self.ev("turn.started", "maps", marker=f"m{self.seq}")
+        self.st["sessions"]["maps"]["account"] = "a"
+        self.ev("turn.result", "maps", text=RACE, is_error=True, account=None)
+        self.assertTrue(self.st["sessions"]["maps"]["net_cut"].get("login"))
+
+    def test_a_login_that_is_over_is_not_retried(self):
+        # Claude Code says this only when the login server refused the token still on disk: a wait does not bring it back
+        self.cut(OVER)
+        self.assertNotIn("net_cut", self.st["sessions"]["maps"])
+        self.assertEqual(self.timers(), [])
+
+
 class Executor(Folding, unittest.TestCase):
     def test_the_continuation_carries_the_task(self):
         self.ev("session.requested", "hub", cwd="/h", session_id="s-hub", kind="hub", **OWNER)

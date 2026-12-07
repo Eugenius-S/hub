@@ -194,6 +194,14 @@ class Text(unittest.TestCase):
         self.assertNotIn("$script:", code)           # the person's session scope: nothing of the run is left in it
         self.assertNotIn("$global:", code.replace("$global:LASTEXITCODE", ""))
 
+    def test_the_command_reaches_the_window_the_line_was_pasted_in(self):
+        # the Windows installer runs in a child process: the user's PATH in the registry gets the folder of `hub`, the
+        # window the person pasted the line into keeps the old $env:Path until this script adds it there
+        code = text(PS1).decode()
+        self.assertIn("function Add-HubPath", code)
+        self.assertRegex(code, r"(?s)install\.py exit \$code\"\s+if \(\$code -eq 0\) \{[^}]*Add-HubPath")
+        self.assertIn("HKCU:\\Environment", code)
+
     def test_the_helper_compiles(self):
         compile(HELPER.search(text(SH).decode()).group(0), "unpack.py", "exec")
 
@@ -973,7 +981,7 @@ class OpenPowerShell(unittest.TestCase):
     """install.ps1's own helpers of the open build run by a real PowerShell: the address rule (the table core/fetch and
     install.sh answer), and a download through github's redirect to the files' storage, with no key."""
 
-    def run_ps(self, code):
+    def run_ps(self, code, extra=()):
         d = tempfile.mkdtemp(prefix="oneline-ps-")
         self.addCleanup(platforms.current.rmtree, d)
         path = os.path.join(d, "probe.ps1")
@@ -981,12 +989,26 @@ class OpenPowerShell(unittest.TestCase):
             f.write("$ErrorActionPreference = 'Stop'\n$UA = 'agents-hub-install/1 (test)'\n"
                     + re.search(r"(?m)^  \$AssetHosts = .*$", text(PS1).decode()).group(0).strip() + "\n"
                     + "function Note([string]$text) { }\n"
-                    + "\n".join(ps_function(n) for n in ("Server-Host", "Asset-Ok", "Resolve-Url", "Fetch")) + "\n"
+                    + "\n".join(ps_function(n) for n in ("Server-Host", "Asset-Ok", "Resolve-Url", "Fetch", *extra)) + "\n"
                     + code)
         r = subprocess.run([POWERSHELL, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path],
                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
                            stdin=subprocess.DEVNULL)
         return r
+
+    def test_the_hub_command_folder_goes_into_this_windows_path(self):
+        d = tempfile.mkdtemp(prefix="oneline-ps-path-")
+        self.addCleanup(platforms.current.rmtree, d)
+        main, inst, other = (os.path.join(d, n) for n in ("bin", "cmd", "other"))
+        for folder, name in ((main, "hub.cmd"), (inst, "hub-maps.cmd"), (other, "tool.cmd")):
+            os.makedirs(folder)
+            with open(os.path.join(folder, name), "w") as f:
+                f.write("@echo off\n")
+        r = self.run_ps("$env:Path = 'C:\\Windows;' + '" + main + "'\n"
+                        "Add-HubPath ('" + "%PROBE_NONE%;" + main + ";" + inst + ";" + other + ";" + os.path.join(d, "none") + "')\n"
+                        "Add-HubPath ('" + inst + "')\n"
+                        "Write-Output $env:Path\n", extra=("Add-HubPath",))
+        self.assertEqual(r.stdout.strip().split(";"), ["C:\\Windows", main, inst], r.stdout + r.stderr)
 
     def test_the_team_build_takes_only_a_plain_name_of_its_server(self):
         from tests.fakes import pages

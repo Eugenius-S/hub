@@ -2272,6 +2272,10 @@
  "core.daemon.claude_missing_app": "No se encuentra Claude Code ({path}) y las sesiones lo esperan. El hub lo instala por sí mismo: la franja de la página del hub muestra el progreso (en una terminal: hub setup claude).",
  "core.daemon.cleanup_failed": "la limpieza no funcionó: {error}",
  "core.daemon.copy_in_use": "{who} trabaja en la copia; la conservo",
+ "core.daemon.disk_low": "Poco espacio en el disco {disk}: {free} GB libres (el hub avisa por debajo de {limit} GB). Las carpetas más grandes que conoce el hub:\n{top}",
+ "core.daemon.disk_low_folder": "• {size} GB  {path}",
+ "core.daemon.disk_low_hint": "Las copias terminadas de los ejecutores que entregaron pueden irse solas: executors.drop_copy_after_hours en hub.json",
+ "core.daemon.disk_low_none": "ninguna carpeta del hub es grande: el espacio se fue a otra parte",
  "core.daemon.gateway_down": "sin respuesta durante {seconds} s; las sesiones arrancan directamente hasta que vuelva",
  "core.daemon.gateway_no_search": "sin búsqueda de herramientas",
  "core.daemon.gateway_off": "desactivada en los ajustes",
@@ -3025,6 +3029,7 @@
  "core.msg.limit_cut_codex_pool": "El límite de Codex cortó tu turno; el hub pasó Codex a otra cuenta y te reinició con la misma conversación. Mira dónde te quedaste y continúa desde ahí. Si no hay nada que continuar, responde con una línea: «{nothing}».",
  "core.msg.limit_cut_seamless": "El límite de la cuenta de Claude cortó tu turno; el hub cambió Claude a otra cuenta. Mira dónde te quedaste y continúa desde ahí. Si no hay nada que continuar, responde con una línea: «{nothing}».",
  "core.msg.limit_reset": "El límite de la cuenta de Claude cortó tu turno; su ventana se ha restablecido, la cuenta es la misma. Mira dónde te quedaste y continúa desde ahí. Si no hay nada que continuar, responde con una línea: «{nothing}».",
+ "core.msg.login_cut": "El inicio de sesión de Claude rechazó tu turno mientras se renovaba; ya vuelve a funcionar. Mira dónde te quedaste y continúa el trabajo desde ahí. Si no hay nada que continuar, responde con una línea: «{nothing}».",
  "core.msg.mcp_held_outside": "MCP {tool} no arrancó para {name}: es uno para todos y nadie más en el hub lo tiene, así que lo tiene un proceso fuera del hub (Claude en la terminal del titular, un segundo hub). Para encontrarlo: ps -Ao pid,ppid,command | grep '{cmd}'. Detener un proceso ajeno, solo con permiso del titular; cuando quede libre: hub session reload {name}.",
  "core.msg.more_hint": "El titular pide más contexto. Responde aquí mismo, con detalle, no con otra referencia: qué estamos decidiendo, por qué ahora, qué pasa con cada opción. Muestra, no solo cuentes: capturas de pantalla — `hub send-file <png> \"<qué se ve en ella>\"`, un diagrama — un bloque ```mermaid en la respuesta (en Telegram llega como imagen), una especificación — su ruta completa o `hub send-file`. No entendió la tarjeta; la decisión sigue siendo suya. Primero, en las primeras líneas, un ejemplo de la vida real: quién hace qué y qué ve; no la tarjeta contada con las mismas palabras. Después, con palabras sencillas, como para alguien que no conoce el tema. Luego vuelve a hacer las preguntas que recibieron \"Necesito más contexto\" (no repitas las que ya tienen respuesta): las mismas preguntas y las mismas opciones (se puede añadir una opción, no quitar ninguna), con el contexto en la propia pregunta, sin \"ver abajo\". Hacer la tarjeta más corta o \"más simple\" para el titular — menos preguntas, menos opciones, un sí/no en lugar de una elección, una parte de la decisión con \"lo hago yo\" — cambia la tarea, y eso también le toca decidirlo al titular.",
  "core.msg.net_cut": "La conexión con la API de Claude se cortó en mitad de tu turno; la API vuelve a responder. Mira dónde te quedaste y continúa desde ahí. Si no hay nada que continuar, responde con una línea: «{nothing}».",
@@ -3900,6 +3905,7 @@
  "core.worktree.check_tree": "es una copia de trabajo de git",
  "core.worktree.copy_dropped": "se eliminó la copia",
  "core.worktree.copy_left": "no se pudo eliminar la copia: {path}",
+ "core.worktree.disk_full": "el disco está lleno: {free} GB libres en {disk}; no hay sitio para la copia del ejecutor; libera espacio y vuelve a lanzar la tarea",
  "core.worktree.drop_ahead": {
   "one": "{count} commit no está en ningún remote ni en {base} — conservo la copia",
   "other": "{count} commits no están en ningún remote ni en {base} — conservo la copia"

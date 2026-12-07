@@ -708,9 +708,10 @@ hub tools discover
 @ anyone
 
 hub tools import set|skill <name> [--risk r1,r2]
-hub tools import mcp <name> --about "…" [--risk r1,r2]
+hub tools import mcp <name> --about "…" [--risk r1,r2] [--project <folder>]
 : add to the hub's catalog
 --about "…"  what it can do (MCP)
+--project <folder>  the MCP as that project has it (added inside a project, and its projects have different ones)
 --risk r1,r2  risks (code, prod, money, external, owner-data); a set's go to every plugin of it; from the hub a risk already set stays, and an MCP without one gets owner-data
 @ hub, owner
 

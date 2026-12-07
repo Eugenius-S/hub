@@ -497,6 +497,9 @@ class Files:
         self._state, self._offset, self._read_at = reducer.empty(), 0, 0.0  # core state for comments: whom to send them to
         self._pending = []   # events read (and tracked) but not folded into the state yet: track()
         self._cmid, self._cturn = {}, {}  # thread message -> thread; session -> thread of its current turn
+        self._croot = {}   # thread message -> (thread, its session): a chain it starts (core/chain.py) may come back later
+        self._cnext = set()   # seqs of the results and forms of thread sessions not matched by a thread message (_cchain)
+        self._cwho = set()   # the sessions of those threads
         self._lock = threading.RLock()  # the journal and thread files: one at a time
         self.reveal = lambda path: subprocess.Popen(platforms.current.reveal_command(path), stdin=subprocess.DEVNULL,
                                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -836,7 +839,9 @@ class Files:
         for ev in events:  # session replies to comment threads come from all events, including those before the snapshot
             self._ctrack(ev)
         events, self._pending = self._pending + events, []
-        if not fold and len(events) < PENDING_MAX:
+        # a turn of a thread session not on a thread message: whose chain it continues is in the state as of it (_cchain),
+        # so a poll that read one folds (rare: only sessions with a thread)
+        if not fold and len(events) < PENDING_MAX and not self._cnext:
             self._pending = events
             self._offset += end + 1 if end >= 0 else 0
             return self._state
@@ -848,14 +853,18 @@ class Files:
         # (unless the snapshot is newer): the same state, the commands start from it
         saved = self._saved(path) if cold and events else None
         if saved and saved[0] >= snap_at and self._joins(chunk[:end + 1], saved[0], saved[1]):
-            state, events, own = reducer.loaded({**reducer.empty(), **saved[2], "seq": saved[0]}), \
-                [ev for ev in events if ev.get("seq", 0) > saved[0]], True
+            state, own = reducer.loaded({**reducer.empty(), **saved[2], "seq": saved[0]}), True
+            self._cskipped(state, [ev for ev in events if ev.get("seq", 0) <= saved[0]])
+            events = [ev for ev in events if ev.get("seq", 0) > saved[0]]
         elif snaps:
-            state, events, own = reducer.restore(events[snaps[-1]]), events[snaps[-1] + 1:], True
+            state, own = reducer.restore(events[snaps[-1]]), True
+            self._cskipped(state, events[:snaps[-1]])
+            events = events[snaps[-1] + 1:]
         # the event's outcome is recorded in the journal: one copy per read-on, not per event (18.10: ~25 ms per event on a
         # large hub, the first open waited tens of seconds); a copy because other requests read the previous state
         # without a lock (sessions, session_cwd)
-        self._state = reducer.fold(state if own else reducer.copy_state(state), events) if events else state
+        self._state = self._fold(state if own else reducer.copy_state(state), events) if events else state
+        self._cnext.clear()
         self._offset += end + 1 if end >= 0 else 0
         self._read_at = time.monotonic()
         return self._state
@@ -916,36 +925,95 @@ class Files:
     def _ckey(real):
         return hashlib.sha1(real.encode()).hexdigest()[:12]
 
-    def _creply(self, tid, who, text, seq):
+    def _creply(self, tid, who, text, seq, ts=None):
         key = tid.split(".")[0]
         data = self._cload(key)
         for t in data["threads"]:
             if t["id"] == tid and not any(m.get("seq") == seq for m in t["messages"]):
-                t["messages"].append({"who": who, "text": text, "ts": time.time(), "seq": seq})
+                # a reply found at the fold (_cchain) may be older than one found before it in the same read: by the journal
+                at = next((i for i, m in enumerate(t["messages"]) if (m.get("seq") or 0) > seq), len(t["messages"]))
+                t["messages"].insert(at, {"who": who, "text": text, "ts": ts or time.time(), "seq": seq})
                 self._csave(key, data)
 
     def _ctrack(self, ev):
-        """A thread message (data.comment) -> its turn in the session -> the turn result is a reply in the thread."""
+        """A thread message (data.comment) -> its turn in the session -> the turn result is a reply in the thread. A turn
+        of a thread session on something else (another session's answer to the question it asked in a thread turn, a
+        continuation after background work) waits for the fold: _cchain."""
         t, d, name = ev.get("type"), ev.get("data") or {}, ev.get("entity")
         if t == "message.received" and d.get("comment"):
             self._cmid[f"m{ev['seq']}"] = d["comment"]
+            self._croot[f"m{ev['seq']}"] = (d["comment"], d.get("to"))
+            self._cwho.add(d.get("to"))
+        elif t == "session.renamed" and name in self._cwho and d.get("to"):   # the core moves its messages to the new name
+            self._croot = {m: (tid, d["to"] if to == name else to) for m, (tid, to) in self._croot.items()}
+            self._cwho.add(d["to"])
         elif t == "turn.started":
             tid = self._cmid.pop(d.get("marker") or "", None)
             if tid:
                 self._cturn[name] = tid
             else:
                 self._cturn.pop(name, None)
-        elif t == "permission.requested" and name in self._cturn and d.get("tool") == "AskUserQuestion":
+        elif t in ("permission.requested", "turn.result") and (t == "turn.result" or d.get("tool") == "AskUserQuestion"):
+            if name in self._cturn:
+                self._cpost(self._cturn.pop(name) if t == "turn.result" else self._cturn[name], name, ev)
+            elif name in self._cwho:
+                self._cnext.add(ev.get("seq"))
+
+    def _cpost(self, tid, name, ev):
+        d = ev.get("data") or {}
+        if ev.get("type") == "permission.requested":
             # the session still asked via a form in the middle of a thread turn: the question goes into the thread too, not only as a card in the feed (10.10)
             qs = (d.get("input") or {}).get("questions") or []
             text = "\n\n".join(f"{q.get('question', '')}\n" + " / ".join(o.get("label", "") for o in q.get("options") or [])
                                 for q in qs if isinstance(q, dict))
             if text.strip():
-                self._creply(self._cturn[name], name, say(self.lang(st=self._state), "files.question_card", text=text), ev["seq"])
-        elif t == "turn.result" and name in self._cturn:
-            tid = self._cturn.pop(name)
-            if (d.get("text") or "").strip() and not d.get("is_error"):
-                self._creply(tid, name, d["text"], ev["seq"])
+                self._creply(tid, name, say(self.lang(st=self._state), "files.question_card", text=text), ev["seq"],
+                             ev.get("ts"))
+        elif (d.get("text") or "").strip() and not d.get("is_error"):
+            self._creply(tid, name, d["text"], ev["seq"], ev.get("ts"))   # when it said it: a late read does not move it
+
+    def _cchain(self, st, ev):
+        """A result (or a form) of a turn not on a thread message, with the state folded up to it: the turn is in the chain
+        the owner's thread message started (core/chain.py: the session's question to another session takes its turn's
+        start, the answer takes the start of the turn that wrote it, a task and its result too) — it continues the
+        thread. 07.12: the session's turn on another session's answer to its question from a thread turn went only to
+        its feed, and the owner waited in the thread. A turn on another matter, or on the owner's new message in the
+        chat, has a start of its own."""
+        name = ev.get("entity")
+        root = ((st.get("sessions") or {}).get(name) or {}).get("turn_root") or ""
+        m = (st.get("messages") or {}).get(root) or {}
+        # the core keeps messages for a day; a chain that came back later is known from the journal Files read
+        tid, to = (m["comment"], m.get("session")) if m.get("comment") else self._croot.get(root, (None, None))
+        if tid and to == name:
+            self._cpost(tid, name, ev)
+
+    def _fold(self, state, events):
+        """reducer.fold; with an event _cchain must see in the state as of it, the same fold that stops after it (the
+        verdicts of the whole batch: a split batch folds its last event with a copy and without its core.rejected)."""
+        if not any(ev.get("seq") in self._cnext for ev in events):
+            return reducer.fold(state, events)
+        for ev, known in reducer.verdicts(events):
+            if ev["type"] == "core.snapshot" and (ev.get("data") or {}).get("state"):
+                state = reducer.restore(ev)
+            else:
+                state, _, _ = reducer.reduce(state, ev, known)
+            if ev.get("seq") in self._cnext and known != "rejected":
+                self._cchain(state, ev)
+        return state
+
+    def _cskipped(self, st, events):
+        """The events before the snapshot (or the state file) the fold starts from: a result there is resolved by that
+        state when its session had no turn of its own after it (turn_root changes only on a turn with a marker) — the
+        thread page was closed while the answer came, and a snapshot was written before it opened."""
+        later, mine = set(), []
+        for ev in reversed(events):
+            name = ev.get("entity")
+            if ev.get("seq") in self._cnext and name not in later:
+                mine.append(ev)
+            elif ev.get("type") == "turn.started" and ((ev.get("data") or {}).get("marker") or (ev.get("data") or {}).get("also")):
+                later.add(name)
+        for ev in reversed(mine):
+            self._cchain(st, ev)
 
     def threads(self, root, rel, local=False, lang=None):
         real = self.resolve(root, rel, local)

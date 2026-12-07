@@ -2237,6 +2237,10 @@
  "core.daemon.claude_missing_app": "Claude Code が見つかりません（{path}）— セッションは待機中です。ハブが自動でインストールします。進行状況はハブのページのバナーに表示されます（ターミナルでは hub setup claude）。",
  "core.daemon.cleanup_failed": "クリーンアップに失敗しました: {error}",
  "core.daemon.copy_in_use": "コピーで {who} が作業中です — 残します",
+ "core.daemon.disk_low": "ディスク {disk} の空きが少なくなっています：残り {free} GB（{limit} GB を下回るとハブが警告します）。ハブが把握している最大のフォルダー：\n{top}",
+ "core.daemon.disk_low_folder": "• {size} GB  {path}",
+ "core.daemon.disk_low_hint": "提出済みの実行者の完了したコピーは自動で削除できます：hub.json の executors.drop_copy_after_hours",
+ "core.daemon.disk_low_none": "ハブのフォルダーに大きなものはありません：容量は別のものに使われています",
  "core.daemon.gateway_down": "{seconds} 秒応答なし — 復帰するまでセッションは直接起動します",
  "core.daemon.gateway_no_search": "ツール検索なし",
  "core.daemon.gateway_off": "設定でオフになっています",
@@ -2983,6 +2987,7 @@
  "core.msg.limit_cut_codex_pool": "Codex の上限でターンが中断されました。ハブは Codex を別のアカウントに移し、同じ会話であなたを再起動しました。止まった箇所を確認し、そこから作業を続けてください。続きがなければ「{nothing}」と1行で答えてください。",
  "core.msg.limit_cut_seamless": "Claude アカウントの上限でターンが中断されました。ハブは Claude を別のアカウントに切り替えました。止まった箇所を確認し、そこから作業を続けてください。続きがなければ「{nothing}」と1行で答えてください。",
  "core.msg.limit_reset": "Claude アカウントの上限でターンが中断されました。上限の期間がリセットされました（アカウントは同じです）。止まった箇所を確認し、そこから作業を続けてください。続きがなければ「{nothing}」と1行で答えてください。",
+ "core.msg.login_cut": "更新中の Claude ログインがターンを拒否しました。ログインは再び使えます。止まった箇所を確認し、そこから作業を続けてください。続きがなければ「{nothing}」と1行で答えてください。",
  "core.msg.mcp_held_outside": "{name} で MCP {tool} が起動しませんでした。これは共有のもので、ハブ内の他の誰も保持していないため、ハブ外のプロセス（オーナーのターミナルの Claude、別のハブ）が保持しています。探すには: ps -Ao pid,ppid,command | grep '{cmd}'。他のプロセスの停止はオーナーの指示がある場合のみ。空いたら hub session reload {name}。",
  "core.msg.more_hint": "オーナーがもっと詳しい説明を求めている。別の参照先を示すのではなく、ここで詳しく答えること：何を決めようとしているのか、なぜ今なのか、それぞれの選択肢を選ぶとどうなるのか。言い換えるだけでなく、実際に見せること：スクリーンショットは `hub send-file <png> \"<写っている内容>\"`、図は回答内の ```mermaid ブロック（Telegram では画像として届く）、仕様書はフルパスか `hub send-file` で示す。オーナーはカードを理解できなかったが、決めるのは今もオーナーだ。まず最初の数行で、身近な具体例を挙げること：誰が何をして、何が見えるのか。カードを同じ言葉で言い直すのではない。次に、このテーマを知らない人に話すように、平易な言葉で説明する。そのうえで「もっと詳しく」が選ばれた質問をもう一度尋ねる（すでに回答済みの質問は繰り返さない）。質問も選択肢も同じものにする（選択肢を追加してもよいが、削ってはいけない）。説明は質問文そのものに含め、「下記参照」とはしない。オーナーのためにカードを短く・「簡単に」すること、つまり質問や選択肢を減らす、選択式をはい/いいえにする、決定の一部を「自分でやります」とすることは、タスクそのものを変えてしまう。それを決めるのもオーナーだ。",
  "core.msg.net_cut": "ターンの途中で Claude API との接続が切れました。API は再び応答しています。止まった箇所を確認し、そこから作業を続けてください。続きがなければ「{nothing}」と1行で答えてください。",
@@ -3839,6 +3844,7 @@
  "core.worktree.check_tree": "git の作業コピーである",
  "core.worktree.copy_dropped": "コピーを削除しました",
  "core.worktree.copy_left": "コピーを削除できませんでした: {path}",
+ "core.worktree.disk_full": "ディスクがいっぱいです：{disk} の空きは {free} GB で、実行役のコピーを置く場所がありません。空き容量を作ってからタスクを再実行してください",
  "core.worktree.drop_ahead": {
   "other": "{count} 件のコミットがどのリモートにも {base} にもありません — コピーを残します"
  },

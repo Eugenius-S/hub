@@ -18,6 +18,65 @@ attaches to each session's next message only what it has not seen yet; the page 
   did not fit into the wait; it now reads only what was appended after the journal's end it noted before sending, and
   a fact seen on the last look still gets a look for its refusal. A command that really is not recorded says so as
   before. Applies to every new `hub` run at once, no `hub restart` needed.
+- Every "Files" tab had the same title, so several open ones could not be told apart. The tab is now titled by what is
+  open, the file name first (a narrow tab shows only the start): "spec.md (docs) — Files" for a file, "docs — Files"
+  for a folder or a project root; the title follows every move, Back and Forward included. Reload the page, no
+  `hub restart` needed.
+- A comment thread in "Files" now gets the session's answer even when the session had to ask another session first.
+  The session's turn on that session's reply (or on the result of a task it started from the thread, or after its
+  background work there finished) used to show only in its chat, and the thread kept its last line "waiting for …". A turn
+  that continues what the comment asked for now replies in the thread, a form it asks with too; a turn on another
+  matter, or on your new message in the chat, stays in the chat as before. Needs `hub restart web`; after it, such an
+  answer from the last hours that the thread missed may show up there, in its place by time.
+- `hub tools discover` and `hub tools import mcp` now find the MCP servers you added with a plain `claude mcp add`
+  (Claude Code keeps those under the project folder you ran it in, not at the user level, so they were invisible
+  to the hub). `discover` lists them with their folders; a server defined the same in all of its projects imports as
+  it is, and one that differs between projects asks which: `hub tools import mcp <name> --about "…" --project
+  <folder>`. Folders of the hub and of its executors' working copies are left out, as in the list of projects.
+  Applies to every new `hub` run at once — thanks: @ashishmishra26 (PR #81)
+- A full disk is now said in plain words instead of a failed executor. When the disk under a repo has less than
+  0.5 GB free, the core does not start `git worktree add` for an executor's copy, and when git itself fails on a full
+  disk (its error used to show only "Updating files: 12%…"), whoever raised the executor gets "the disk is full: N GB
+  free on <disk>" and so does the owner. Any other failure of `git worktree add` now shows git's reason, not its
+  progress lines.
+- The hub warns you before the disk is full: when the disk of the hub's state or of the executors' copies has less
+  than 5 GB free, one notice lists the five biggest folders the hub knows (the executors' copies, the sessions' own
+  folders, the state's folders) with their sizes. A repeat comes no sooner than a day later and only if even less is
+  free; the notice goes away once there is room again. Set the threshold with `executors.warn_disk_below_gb` in
+  hub.json (`0` turns the warning off and withdraws an open notice). Needs a `hub restart` — thanks: @Eugenius-S
+  (PR #79)
+- A session on this computer's Claude login (no account pool) no longer stops on "Failed to refresh OAuth token:
+  another Claude Code process is refreshing it… retry in a minute". Sessions raised together after a restart renew the
+  login at once, and the one left waiting for the others gave up its turn and stood until someone wrote to it. The hub
+  now continues that turn after a pause, as after a network cut, at most twice. A login that is really over ("this
+  login reached its time limit and cannot be renewed") ends the turn with the error as before. Needs a `hub restart`
+  — thanks: @ManyLattice (PR #80)
+- A session that is written to about as fast as it works now catches up with its queue. Before, it got one queued
+  message per turn, so with letters coming at the pace of its turns the queue never shrank (hundreds waiting, the
+  oldest for a day). Now, when it frees up, the messages waiting behind the oldest one come in the same turn — up to
+  10 — if the turn routes the same for each of them: letters of sessions in the same chain, executors' replies on the
+  same task, the core's "an executor handed in" notes. Each keeps its own mark, and a session that waits for an answer
+  to its letter gets the turn's result. The owner's words, a task, an answer to a card, a command or a schedule job still
+  get a turn of their own, and nothing behind them overtakes them. The hub and the liaison still read one message per
+  turn. Needs `hub restart` — thanks: @GreatMedivack
+- After the one-line install on Windows the `hub` command now works in the same PowerShell window the line was pasted
+  into: the window said "The term 'hub' is not recognized" until it was closed and opened again, because the installer
+  put the command's folder into the user's PATH from a child process. The install line now adds that folder to the
+  window's own PATH when it ends, and if the command still cannot be found there it says the command works in a new
+  PowerShell window. Takes effect with the next install line you run, no `hub restart` needed — thanks:
+  @GreatMedivack
+- The page answers faster on phones while you type and scroll. The message field used to be measured twice over the whole
+  page for every character (set to automatic height, read, set again); typing at the end of the text now checks the field
+  alone and changes its height only when a new line appears — a deletion, a paste over the text or a clear still measure it
+  whole, so the field grows and shrinks as before. And the place you are reading in a feed is no longer written to the
+  browser's storage on every scroll event (a slow synchronous write in a phone's web view): it is written at most four
+  times a second and at once when the page is left, so a reload right after scrolling still returns you to the same place.
+  The look does not change. Takes effect on the next page load, no `hub restart` needed
+- `hub task run` in a repo made with `git init` that has no commit yet but whose origin has (`git remote add` and
+  `git fetch`, nothing checked out) no longer gives the executor an empty branch with none of the project's files (an
+  older git refused with "invalid reference: HEAD"). The executor's copy now starts from the origin's main branch, as
+  with `--from-main`; when origin has no default branch set, `origin/main` and then `origin/master` are taken. A repo
+  with no commit anywhere works as before. Takes effect after `hub restart` — thanks: @masteronecos (issue #83)
 
 ## 2026-12-06
 - `hub coach` no longer offers a healthy specialist for retraining over its Claude account. Turns that ended on an
