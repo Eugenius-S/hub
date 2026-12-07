@@ -2,10 +2,14 @@
 // The hub's page never runs here — it opens in HubView, a window without a bridge. What decides is in hubs.mjs and
 // texts.mjs (tested with node --test); this file only puts it on the screen.
 import { addLocal, load, remove, save, withPorts } from "./hubs.mjs";
+import { pairedHub, parseOpen, parsePair } from "./pair.mjs";
 import { pickLang, t as tr } from "./texts.mjs";
 
 const Cap = window.Capacitor;
 const HubView = Cap?.Plugins?.HubView;
+const HubPair = Cap?.Plugins?.HubPair;
+const Scanner = Cap?.Plugins?.CapacitorBarcodeScanner;
+const App = Cap?.Plugins?.App;
 let catalog = {};
 let lang = "en";
 const t = (key, vars) => tr(catalog, lang, key, vars);
@@ -40,8 +44,10 @@ function render(note = "") {
     hubs.length ? el("ul", { class: "hubs" }, ...hubs.map((h) => el("li", {},
       el("button", { class: "hub", onclick: () => open(h) }, h.name || h.id),
       el("button", { class: "remove", "aria-label": t("mobile.shell.remove", { name: h.name || h.id }),
-        onclick: () => { save(localStorage, remove(hubs, h.id)); render(); } }, "×"))))
+        onclick: () => forget(h) }, "×"))))
       : el("p", { class: "empty" }, t("mobile.shell.empty")),
+    Scanner ? el("button", { class: "primary", id: "scan", onclick: scan }, t("mobile.pair.scan")) : "",
+    el("p", { class: "hint" }, t("mobile.pair.hint")),
     el("form", { class: "local", id: "local" },
       el("label", { for: "addr" }, t("mobile.shell.local_label")),
       el("input", { id: "addr", inputmode: "url", autocomplete: "off", placeholder: "http://127.0.0.1:8787" }),
@@ -56,15 +62,75 @@ function render(note = "") {
   });
 }
 
-async function open(hub) {
+async function open(hub, to = "") {
   if (!HubView) return render(t("mobile.shell.err_no_window"));
   try {
     const r = hub.channel
-      ? await HubView.open({ id: hub.id, name: hub.name || "", channel: hub.channel, ports: hub.ports || undefined })
+      ? await HubView.open({ id: hub.id, name: hub.name || "", channel: hub.channel, ports: hub.ports || undefined,
+        to: to || undefined })
       : await HubView.open({ id: hub.id, name: hub.name || "", web: hub.web, files: hub.files || undefined });
     if (r?.ports) save(localStorage, withPorts(load(localStorage), hub.id, r.ports));   // the same origins next time: the cache stays
   } catch (e) {
     render(t("mobile.shell.err_open", { why: String(e?.message || e) }));
+  }
+}
+
+// a hub is forgotten here: its keys and cookies go too (the hub's own "Unpair" is on its page)
+async function forget(hub) {
+  if (hub.channel && HubPair) await HubPair.forget({ r: hub.id }).catch(() => {});
+  save(localStorage, remove(load(localStorage), hub.id));
+  render();
+}
+
+async function scan() {
+  try {
+    const r = await Scanner.scanBarcode({ hint: 0, scanInstructions: " ", scanButton: false, scanText: " ",
+      cameraDirection: 1, scanOrientation: 3 });
+    if (r?.ScanResult) link(r.ScanResult);
+  } catch {
+    render();   // closed without a code
+  }
+}
+
+// a link from the scanner, the camera app or another app: pairing asks first, open only navigates
+function link(url) {
+  const open1 = parseOpen(url);
+  if (open1) {
+    const hub = load(localStorage).find((h) => h.id === open1.hub);
+    return hub ? open(hub, open1.to) : render(t("mobile.pair.unknown_hub"));
+  }
+  const p = parsePair(url);
+  if (p.error) return render(p.error === "version" ? t("mobile.pair.err_version") : t("mobile.pair.err_link"));
+  confirmPair(p);
+}
+
+// "Pair with <name>?" on the screen: a link never pairs by itself (spec §7-6)
+function confirmPair(p) {
+  const app = document.getElementById("app");
+  app.replaceChildren(
+    el("h1", {}, t("mobile.pair.title")),
+    el("p", { class: "ask" }, t("mobile.pair.ask", { name: p.n })),
+    el("p", { class: "hint" }, p.s),
+    el("div", { class: "row" },
+      el("button", { class: "primary", id: "pair-yes", onclick: () => doPair(p) }, t("mobile.pair.yes")),
+      el("button", { class: "secondary", onclick: () => render() }, t("mobile.pair.no"))),
+  );
+}
+
+async function doPair(p) {
+  document.getElementById("pair-yes")?.setAttribute("disabled", "");
+  try {
+    const answer = await HubPair.pair(p);
+    const hub = pairedHub(p, answer);
+    save(localStorage, [...remove(load(localStorage), hub.id), hub]);
+    render(t("mobile.pair.done", { name: hub.name }));
+  } catch (e) {
+    const code = e?.code || "";
+    if (code === "pair_token") return render(t("mobile.pair.err_token"));
+    if (code === "pair_rate") return render(t("mobile.pair.err_rate"));
+    if (code === "key_changed") return render(t("mobile.shell.err_key_changed"));
+    if (code === "offline" || code === "unreachable") return render(t("mobile.shell.err_unreachable"));
+    render(t("mobile.pair.err_failed"));
   }
 }
 
@@ -86,7 +152,11 @@ HubView?.addListener("revoked", async (e) => {
   const hubs = load(localStorage);
   const gone = hubs.find((h) => h.id === e.id);
   save(localStorage, remove(hubs, e.id));
+  await HubPair?.forget({ r: e.id }).catch(() => {});
   await HubView.close();
   render(t("mobile.shell.revoked", { name: gone?.name || e.id }));
 });
+App?.addListener("appUrlOpen", (e) => link(e.url));
 render();
+const launched = await App?.getLaunchUrl?.().catch(() => null);
+if (launched?.url) link(launched.url);

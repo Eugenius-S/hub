@@ -8,6 +8,7 @@ import android.os.Bundle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import com.getcapacitor.BridgeActivity
+import com.icons8.hub.mobile.channel.PairPlugin
 import com.icons8.hub.mobile.hubview.HubViewPlugin
 import com.icons8.hub.mobile.hubview.HubWindow
 
@@ -36,6 +37,7 @@ class MainActivity : BridgeActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         registerPlugin(HubViewPlugin::class.java)
+        registerPlugin(PairPlugin::class.java)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
     }

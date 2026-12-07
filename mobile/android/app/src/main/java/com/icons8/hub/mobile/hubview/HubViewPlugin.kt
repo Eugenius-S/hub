@@ -47,7 +47,7 @@ class HubViewPlugin : Plugin() {
             (files != null && origin(files)?.startsWith("http://127.0.0.1:") != true)) {
             return call.reject("bad hub", "bad_hub")
         }
-        show(call, HubWindow.Hub(id, name, web!!, files), null)
+        show(call, HubWindow.Hub(id, name, web!!, files, to = call.getString("to")), null)
     }
 
     private fun openChannel(call: PluginCall, route: String, name: String, ch: JSObject) {
@@ -73,7 +73,7 @@ class HubViewPlugin : Plugin() {
         val p = LoopbackProxy(client, channel.webBase, channel.filesBase, events,
             ports?.optInt("web", 0) ?: 0, ports?.optInt("files", 0) ?: 0)
         p.start()
-        show(call, HubWindow.Hub(route, name, p.rules.localWeb, p.rules.localFiles, p.secret), p)
+        show(call, HubWindow.Hub(route, name, p.rules.localWeb, p.rules.localFiles, p.secret, call.getString("to")), p)
     }
 
     private fun show(call: PluginCall, hub: HubWindow.Hub, p: LoopbackProxy?) {

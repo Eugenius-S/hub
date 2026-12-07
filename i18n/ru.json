@@ -7953,5 +7953,18 @@
  "mobile.shell.local_label": "Хаб на петлевом адресе этого телефона",
  "mobile.shell.remove": "Убрать {name}",
  "mobile.shell.revoked": "Телефон отвязан от хаба {name}",
- "mobile.shell.title": "Хабы"
+ "mobile.shell.title": "Хабы",
+ "mobile.pair.ask": "Привязать этот телефон к хабу «{name}»?",
+ "mobile.pair.done": "Привязано: {name}",
+ "mobile.pair.err_failed": "Не удалось привязать. Попробуйте ещё раз с новым кодом",
+ "mobile.pair.err_link": "Это не код привязки хаба",
+ "mobile.pair.err_rate": "Привязка к этому хабу закрыта на 10 минут",
+ "mobile.pair.err_token": "Код уже использован или истёк — сделайте новый на странице хаба",
+ "mobile.pair.err_version": "Хаб новее этого приложения — обновите приложение",
+ "mobile.pair.hint": "На странице хаба: Настройки → Телефон → Привязать. Отсканируйте код здесь или камерой",
+ "mobile.pair.no": "Отмена",
+ "mobile.pair.scan": "Сканировать код хаба",
+ "mobile.pair.title": "Привязка к хабу",
+ "mobile.pair.unknown_hub": "Этот хаб не привязан к телефону",
+ "mobile.pair.yes": "Привязать"
 }

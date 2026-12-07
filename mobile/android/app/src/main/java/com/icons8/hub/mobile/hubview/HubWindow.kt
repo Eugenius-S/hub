@@ -46,7 +46,11 @@ class HubWindow(
     val hub: Hub,
 ) {
     /** A hub as the shell opens it: an id (the route), a name, and the loopback origins of its page and Files. */
-    data class Hub(val id: String, val name: String, val web: String, val files: String?, val launchSecret: String? = null)
+    data class Hub(val id: String, val name: String, val web: String, val files: String?, val launchSecret: String? = null,
+                   val to: String? = null) {
+        /** The first address: the page, or one of its sessions or questions (an icons8-hub://open link, a push). */
+        val start get() = if (to != null && TO.matches(to)) "$web/#/$to" else web
+    }
 
     /** What the window needs from its activity and tells its plugin. */
     interface Host {
@@ -121,7 +125,7 @@ class HubWindow(
         activity.onBackPressedDispatcher.addCallback(activity, back)
         val secret = hub.launchSecret
         if (secret == null) {
-            web.loadUrl(hub.web)
+            web.loadUrl(hub.start)
             return
         }
         // the proxy's launch secret, in this hub's own cookie store, on both its origins — before the first request
@@ -132,7 +136,7 @@ class HubWindow(
         for (o in origins) {
             cookies.setCookie(o, "hub_launch=$secret; Path=/; HttpOnly; SameSite=Strict") {
                 left -= 1
-                if (left == 0) web.loadUrl(hub.web)
+                if (left == 0) web.loadUrl(hub.start)
             }
         }
     }
@@ -194,13 +198,16 @@ class HubWindow(
             val documents = params.createIntent().addCategory(Intent.CATEGORY_OPENABLE)
             if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) documents.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
             // the camera as one more source of the system chooser: a photo comes back as a file, the page never holds
-            // the camera (the app declares no CAMERA permission: the camera app takes the picture)
-            val chooser = Intent.createChooser(documents, null)
+            // the camera. The app declares CAMERA (its own QR scanner), so the camera app's intent needs it granted:
+            // asked once, on the first attachment; refused — the chooser offers files only
             val accepts = params.acceptTypes.joinToString(",")
-            if (accepts.isEmpty() || accepts.contains("image")) {
-                chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(Intent(MediaStore.ACTION_IMAGE_CAPTURE)))
+            val wantsCamera = accepts.isEmpty() || accepts.contains("image")
+            val show = { camera: Boolean ->
+                val chooser = Intent.createChooser(documents, null)
+                if (camera) chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(Intent(MediaStore.ACTION_IMAGE_CAPTURE)))
+                host.chooseFiles(chooser) { uris -> callback.onReceiveValue(uris) }
             }
-            host.chooseFiles(chooser) { uris -> callback.onReceiveValue(uris) }
+            if (wantsCamera) host.askPermission(Manifest.permission.CAMERA) { ok -> show(ok) } else show(false)
             return true
         }
 
@@ -268,6 +275,7 @@ class HubWindow(
 
     companion object {
         const val TAG = "HubWindow"
+        val TO = Regex("^s/[A-Za-z0-9._-]{1,80}(/q\\d{1,9})?$")
         fun quote(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
     }
 }

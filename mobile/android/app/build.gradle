@@ -38,6 +38,7 @@ dependencies {
     implementation project(':capacitor-android')
     implementation "androidx.webkit:webkit:$rootProject.ext.androidxWebkitVersion"
     implementation "com.squareup.okhttp3:okhttp:5.5.1"
+    implementation "com.google.crypto.tink:tink-android:1.24.0"
     testImplementation "junit:junit:$junitVersion"
     testImplementation "org.json:json:20250517"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"

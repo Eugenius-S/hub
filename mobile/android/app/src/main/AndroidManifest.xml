@@ -26,6 +26,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- icons8-hub://pair (a hub's QR read by the camera) and icons8-hub://open (navigation only) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="icons8-hub" />
+            </intent-filter>
+
         </activity>
 
         <provider

@@ -4,7 +4,7 @@ with a self-signed P-256 certificate for <route>.<s> and <route>-f.<s>, which ha
 this machine by the name the phone asked for (SNI): the page's port or Files'. The phone pins the printed `k`.
 
     fakehub.py --listen 127.0.0.1:18943 --web 18911 --files 18912 --route <26 base32> --s s1.example.test --dir DIR
-               [--require-client CA.pem]
+               [--pair-token TOKEN [--name NAME]]
 
 It prints one JSON line {"route", "s", "k", "listen"} and serves until killed. Each request goes with `Host:
 127.0.0.1:<port>` and `Connection: close`, as a local browser would come. The service in front (splicing by SNI) and
@@ -64,13 +64,58 @@ def pipe(a, b):
             pass
 
 
-def serve(conn, ports, names):
+def answer(conn, status, obj):
+    body = json.dumps(obj).encode()
+    conn.sendall(b"HTTP/1.1 %d X\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n"
+                 % (status, len(body)) + body)
+
+
+def pair(conn, rest, length, pairing):
+    """/connect/v1/pair as the hub answers it (§3.3): the one-time token, then the CSR signed by the stand's CA."""
+    while len(rest) < length:
+        part = conn.recv(65536)
+        if not part:
+            break
+        rest += part
+    try:
+        req = json.loads(rest[:length])
+    except ValueError:
+        return answer(conn, 400, {"code": "bad_request"})
+    if req.get("token") != pairing["token"] or pairing.get("used"):
+        return answer(conn, 403, {"code": "pair_token"})
+    pairing["used"] = True
+    d = pairing["dir"]
+    with open(os.path.join(d, "device.csr"), "w") as f:
+        f.write(req["csr"])
+    crt = os.path.join(d, "device.crt")
+    subprocess.run(["openssl", "x509", "-req", "-in", os.path.join(d, "device.csr"), "-CA", pairing["ca"],
+                    "-CAkey", pairing["ca_key"], "-days", "365", "-out", crt, "-set_serial", "1"],
+                   check=True, capture_output=True)
+    spki = subprocess.run(["openssl", "req", "-in", os.path.join(d, "device.csr"), "-pubkey", "-noout"],
+                          check=True, capture_output=True).stdout
+    der = subprocess.run(["openssl", "pkey", "-pubin", "-outform", "DER"], input=spki, check=True,
+                         capture_output=True).stdout
+    device = base64.b32encode(hashlib.sha256(der).digest()).decode().lower()[:26]
+    pairing["request"] = {k: v for k, v in req.items() if k != "csr"}
+    answer(conn, 200, {"device": device, "cert": open(crt).read(), "hub": pairing["name"],
+                       "status": "https://hub-connect.example.test/v1/route/" + pairing["route"]})
+
+
+def serve(conn, ports, names, pairing):
     try:
         port = ports.get(names.get(id(conn)) or "", ports["web"])
         head, rest = read_head(conn)
         if head is None:
             return
         lines = head.split(b"\r\n")
+        if pairing:
+            length = next((int(l.split(b":", 1)[1]) for l in lines[1:] if l.lower().startswith(b"content-length:")), 0)
+            if lines[0].startswith(b"POST /connect/v1/pair "):
+                return pair(conn, rest, length, pairing)
+            if not conn.getpeercert():   # every other path: the device's certificate (§3.4)
+                return answer(conn, 403, {"code": "device_needed"})
+            if os.path.exists(os.path.join(pairing["dir"], "revoked")):   # the test unpairs by this mark
+                return answer(conn, 403, {"code": "device_revoked"})
         kept = []
         for l in lines[1:]:
             low = l.lower()
@@ -110,16 +155,26 @@ def main():
     ap.add_argument("--route", required=True)
     ap.add_argument("--s", required=True)
     ap.add_argument("--dir", required=True)
-    ap.add_argument("--require-client")
+    ap.add_argument("--pair-token", help="serve /connect/v1/pair with this one-time token, and require the device's "
+                                         "certificate on every other path")
+    ap.add_argument("--name", default="stand")
     a = ap.parse_args()
     os.makedirs(a.dir, exist_ok=True)
     key, crt, k = make_cert(a.dir, a.route, a.s)
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_3
     ctx.load_cert_chain(crt, key)
-    if a.require_client:
-        ctx.verify_mode = ssl.CERT_REQUIRED
-        ctx.load_verify_locations(a.require_client)
+    pairing = None
+    if a.pair_token:
+        ca, ca_key = os.path.join(a.dir, "ca.crt"), os.path.join(a.dir, "ca.key")
+        if not os.path.exists(ca):
+            subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes",
+                            "-keyout", ca_key, "-out", ca, "-days", "3650", "-subj", "/CN=stand devices"],
+                           check=True, capture_output=True)
+        pairing = {"token": a.pair_token, "dir": a.dir, "ca": ca, "ca_key": ca_key, "name": a.name, "route": a.route}
+        ctx.verify_mode = ssl.CERT_OPTIONAL   # pairing comes without a certificate; the rest is checked per path
+        ctx.load_verify_locations(ca)
+        ctx.post_handshake_auth = False
     names = {}
     ports = {f"{a.route}.{a.s}": a.web, f"{a.route}-f.{a.s}": a.files, "web": a.web}
 
@@ -138,7 +193,7 @@ def main():
             print(f"handshake: {e}", flush=True)
             raw.close()
             continue
-        threading.Thread(target=serve, args=(conn, ports, names), daemon=True).start()
+        threading.Thread(target=serve, args=(conn, ports, names, pairing), daemon=True).start()
 
 
 if __name__ == "__main__":
