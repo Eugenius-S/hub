@@ -9,6 +9,11 @@ build sheet with the versions and sha256 of what it made.
     tools/package/mobile.py android-key                       make the upload key once and put it into the hub's
                                                               secrets (mobile-upload-keystore, mobile-upload-pass)
     tools/package/mobile.py check <aab|apk>                   the release checks alone
+    tools/package/mobile.py ios-kit --out KIT                 (a Mac with Xcode) the unsigned debug app for one iPhone,
+                                                              with sign.py beside it: the Mac holding an Apple
+                                                              Development certificate signs it (ios_sign.py)
+    tools/package/mobile.py ios-finish KIT [--signed DIR]     (a Mac) what came back (KIT/signed): the same app but
+                                                              for what a signature adds, the team's group, the profiles
 
 Tools: Node 24 (`npm`), JDK 21 and the Android SDK — HUB_MOBILE_NODE, JAVA_HOME, ANDROID_HOME, or ~/.cache/hub-mobile.
 A release build comes only from a clean tree; nothing of a test build (the debug door for pushes, WebView debugging)
@@ -21,6 +26,7 @@ import base64
 import hashlib
 import json
 import os
+import plistlib
 import re
 import secrets
 import shutil
@@ -234,6 +240,192 @@ def check(path, manifest=None):
     print(f"release checks: OK ({size} bytes, {len(found)} permissions)")
 
 
+IOS = os.path.join(MOBILE, "ios", "App")
+KIT_TEAM = "KIT_TEAM"   # the team's prefix, written in by sign.py from the profiles
+IOS_GROUP = f"{KIT_TEAM}.com.icons8.hub.mobile.shared"
+# what the debug app for one iPhone asks: the keychain the app shares with its push extension, development pushes
+IOS_BUNDLES = {
+    "app": {"id": "com.icons8.hub.mobile", "path": "",
+            "entitlements": {"aps-environment": "development", "keychain-access-groups": [IOS_GROUP]}},
+    "push": {"id": "com.icons8.hub.mobile.push", "path": "PlugIns/HubPush.appex",
+             "entitlements": {"keychain-access-groups": [IOS_GROUP]}},
+}
+# what a signature adds to a bundle: these differ between the kit's app and the signed one, nothing else does
+SIGNATURE_PARTS = ("_CodeSignature/CodeResources", "embedded.mobileprovision")
+
+
+def tree(root):
+    """{relative path: sha256} of every file under root (links by their target's name)."""
+    found = {}
+    for d, _, files in os.walk(root):
+        for n in files:
+            p = os.path.join(d, n)
+            rel = os.path.relpath(p, root)
+            found[rel] = "link:" + os.readlink(p) if os.path.islink(p) else sha256(p)
+    return found
+
+
+def plain(info):
+    """A plist as JSON keeps it (dates and data as text): what the receipt holds and finish compares."""
+    return json.loads(json.dumps(info, default=str))
+
+
+def macho(path):
+    with open(path, "rb") as f:
+        return f.read(4) in (b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe")
+
+
+def code_sha(path):
+    """A thin 64-bit Mach-O's sha256 of what a signature leaves alone: every segment's bytes, but the header with its
+    load commands (a signature changes __LINKEDIT's size and its own command there) and the signature at the end of
+    __LINKEDIT. The same program signed by the linker or by the team — the same digest; another program — another."""
+    import struct
+    data = open(path, "rb").read()
+    if data[:4] != b"\xcf\xfa\xed\xfe":
+        raise Refused(f"{path}: not a thin 64-bit Mach-O")
+    ncmds, sizeofcmds = struct.unpack_from("<II", data, 16)
+    at, segments, sig = 32, [], None
+    for _ in range(ncmds):
+        cmd, size = struct.unpack_from("<II", data, at)
+        if cmd == 0x19:   # LC_SEGMENT_64
+            name = data[at + 8:at + 24].rstrip(b"\0")
+            fileoff, filesize = struct.unpack_from("<QQ", data, at + 40)
+            segments.append((fileoff, filesize, name))
+        elif cmd == 0x1d:   # LC_CODE_SIGNATURE
+            sig = struct.unpack_from("<I", data, at + 8)[0]
+        at += size
+    h = hashlib.sha256()
+    for fileoff, filesize, name in sorted(segments):
+        start, end = max(fileoff, 32 + sizeofcmds), fileoff + filesize
+        if name == b"__LINKEDIT" and sig is not None:
+            end = min(end, sig)
+        h.update(name + b"\0" + data[start:end] if end > start else name)
+    return h.hexdigest()
+
+
+def ios_kit(args):
+    """The unsigned debug app (Xcode's iphoneos build, no signing) zipped by ditto, kit.json naming it and the
+    entitlements of each bundle, sign.py beside them; the receipt (every file of the app) at <kit>.receipt.json."""
+    env = tools_env()
+    run(["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"], MOBILE, env)
+    run(["npm", "run", "-s", "texts"], MOBILE, env)
+    run(["npx", "cap", "sync", "ios"], MOBILE, env)
+    dd = tempfile.mkdtemp(prefix="hub-ios-kit-")
+    run(["xcodebuild", "-project", "App.xcodeproj", "-scheme", "App", "-sdk", "iphoneos", "-configuration", "Debug",
+         "-destination", "generic/platform=iOS", "-derivedDataPath", dd, "CODE_SIGNING_ALLOWED=NO",
+         # one program per bundle: a debug build's stub with App.debug.dylib and __preview.dylib beside it is Xcode's
+         # own signing's to sign — signed outside, a dylib left with the linker's signature is refused by the phone
+         # (another team than the app's) and the app dies at its start
+         "ENABLE_DEBUG_DYLIB=NO", f"HUB_KEYCHAIN_GROUP={IOS_GROUP}", "build"], IOS, env, quiet=True)
+    app = os.path.join(dd, "Build", "Products", "Debug-iphoneos", "App.app")
+    loose = [os.path.relpath(os.path.join(d, n), app) for d, _, fs in os.walk(app) for n in fs
+             if n.endswith(".dylib") and "/Frameworks/" not in "/" + os.path.relpath(d, app) + "/"]
+    if loose:
+        raise Refused(f"dylibs beside the programs: {loose}")
+    for b in IOS_BUNDLES.values():
+        info = plistlib.load(open(os.path.join(app, b["path"], "Info.plist"), "rb"))
+        if info.get("CFBundleIdentifier") != b["id"] or info.get("HubKeychainGroup") != IOS_GROUP:
+            raise Refused(f"{b['path'] or 'App.app'}: {info.get('CFBundleIdentifier')}, {info.get('HubKeychainGroup')}")
+    kit = os.path.abspath(args.out)
+    os.makedirs(kit, exist_ok=True)
+    pkg = json.load(open(os.path.join(MOBILE, "package.json")))
+    z = os.path.join(kit, "Hub.zip")
+    run(["ditto", "-c", "-k", "--keepParent", app, z], kit, env)
+    sheet = {"made": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "core": out(["git", "rev-parse", "HEAD"]),
+             "version": pkg["version"], "build": version_code(), "configuration": "Debug",
+             "app": {"name": "App.app", "zip": "Hub.zip", "size": os.path.getsize(z), "sha256": sha256(z)},
+             "bundles": IOS_BUNDLES}
+    raw = json.dumps(sheet, indent=1).encode() + b"\n"
+    with open(os.path.join(kit, "kit.json"), "wb") as f:
+        f.write(raw)
+    shutil.copyfile(os.path.join(ROOT, "tools", "package", "ios_sign.py"), os.path.join(kit, "sign.py"))
+    files = tree(app)
+    receipt = {"kit_json": hashlib.sha256(raw).hexdigest(), "files": files,
+               "info": {os.path.join(b["path"], "Info.plist"): plain(plistlib.load(
+                   open(os.path.join(app, b["path"], "Info.plist"), "rb"))) for b in IOS_BUNDLES.values()},
+               "unsigned": {rel: code_sha(os.path.join(app, rel)) for rel in files
+                            if not files[rel].startswith("link:") and macho(os.path.join(app, rel))}}
+    with open(kit + ".receipt.json", "w") as f:
+        json.dump(receipt, f, indent=1)
+    for d, dirs, fs in os.walk(kit):   # the Mac's other account reads it (a launchd job's umask is 077)
+        for n in dirs + fs:
+            os.chmod(os.path.join(d, n), 0o755 if n in dirs or n == "sign.py" else 0o644)
+    os.chmod(kit, 0o755)
+    os.chmod(kit + ".receipt.json", 0o644)
+    shutil.rmtree(dd, ignore_errors=True)
+    print(json.dumps(sheet, indent=1))
+
+
+def ios_finish(kit, signed_dir=None):
+    """The signed app against the receipt of the kit that stayed here: every file the same but what a signature adds,
+    Mach-O the same without their signatures, the team's group in both Info.plists, the kit's entitlements of the team.
+    signed_dir — where the signer put signed/ back (it signs a copy of the kit in its own account)."""
+    signed_dir = signed_dir or os.path.join(kit, "signed")
+    kit = os.path.abspath(kit)
+    receipt = json.load(open(kit + ".receipt.json"))
+    raw = open(os.path.join(kit, "kit.json"), "rb").read()
+    if hashlib.sha256(raw).hexdigest() != receipt["kit_json"]:
+        raise Refused("kit.json is not the one this kit was made with")
+    sheet = json.loads(raw)
+    signed = json.load(open(os.path.join(signed_dir, "signed.json")))
+    z = os.path.join(signed_dir, signed["zip"])
+    if sha256(z) != signed["sha256"]:
+        raise Refused(f"{z} is not the zip signed.json names")
+    team = signed["team"]
+    if not re.fullmatch(r"[A-Z0-9]{10}", team):
+        raise Refused(f"team {team!r}")
+    work = tempfile.mkdtemp(prefix="hub-ios-finish-")
+    subprocess.run(["ditto", "-x", "-k", z, work], check=True)
+    app = os.path.join(work, sheet["app"]["name"])
+    kit_zip = os.path.join(kit, sheet["app"]["zip"])   # the unsigned app, as kit.json (held by the receipt) names it
+    if sha256(kit_zip) != sheet["app"]["sha256"]:
+        raise Refused(f"{kit_zip} is not the zip kit.json names")
+    os.makedirs(os.path.join(work, "kit"))
+    subprocess.run(["ditto", "-x", "-k", kit_zip, os.path.join(work, "kit")], check=True)
+    unsigned = os.path.join(work, "kit", sheet["app"]["name"])
+    got = tree(app)
+    problems = []
+    inner = {b["path"] for b in sheet["bundles"].values()}
+    allowed_new = {os.path.join(p, s) if p else s for p in inner for s in SIGNATURE_PARTS}
+    for rel in sorted(set(got) | set(receipt["files"])):
+        if rel in allowed_new or "/_CodeSignature/" in "/" + rel:
+            continue
+        if rel not in got or rel not in receipt["files"]:
+            problems.append(f"{rel}: {'gone' if rel not in got else 'new'}")
+        elif rel in receipt["unsigned"]:   # the program of the kit's own zip (kit.json holds its sha256)
+            if code_sha(os.path.join(app, rel)) != code_sha(os.path.join(unsigned, rel)):
+                problems.append(f"{rel}: another program")
+        elif rel in receipt["info"]:
+            a = plain(plistlib.load(open(os.path.join(app, rel), "rb")))
+            if a != dict(receipt["info"][rel], HubKeychainGroup=IOS_GROUP.replace(KIT_TEAM, team)):
+                problems.append(f"{rel}: more than the team's group changed")
+        elif got[rel] != receipt["files"][rel]:
+            problems.append(f"{rel}: changed")
+    for b in sheet["bundles"].values():
+        path = os.path.join(app, b["path"])
+        r = subprocess.run(["codesign", "-d", "--entitlements", "-", "--xml", path], capture_output=True)
+        ent = plistlib.loads(r.stdout) if r.stdout.strip() else {}
+        want = json.loads(json.dumps(b["entitlements"]).replace(KIT_TEAM, team))
+        want.update({"application-identifier": f"{team}.{b['id']}", "com.apple.developer.team-identifier": team,
+                     "get-task-allow": True})
+        if ent != want:
+            problems.append(f"{b['path'] or 'App.app'}: entitlements {ent}")
+        d = subprocess.run(["codesign", "-dv", path], capture_output=True, text=True).stderr
+        if f"TeamIdentifier={team}" not in d:
+            problems.append(f"{b['path'] or 'App.app'}: signed by another team")
+    for rel in receipt["unsigned"]:   # every program by the team: --verify takes an ad hoc dylib for a good one
+        d = subprocess.run(["codesign", "-dv", os.path.join(app, rel)], capture_output=True, text=True).stderr
+        if f"TeamIdentifier={team}" not in d:
+            problems.append(f"{rel}: not signed by the team")
+    v = subprocess.run(["codesign", "--verify", "--deep", "--strict", app], capture_output=True, text=True)
+    if v.returncode != 0:
+        problems.append("codesign --verify: " + v.stderr.strip()[-300:])
+    shutil.rmtree(work, ignore_errors=True)
+    if problems:
+        raise Refused("; ".join(problems[:20]))
+    print(f"ios-finish: OK ({len(got)} files, team {team}, certificate {signed['identity']})")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -246,10 +438,19 @@ def main(argv=None):
     s.add_argument("path")
     c = sub.add_parser("check")
     c.add_argument("path")
+    k = sub.add_parser("ios-kit")
+    k.add_argument("--out", required=True)
+    f = sub.add_parser("ios-finish")
+    f.add_argument("kit")
+    f.add_argument("--signed")
     args = ap.parse_args(argv)
     try:
         if args.cmd == "android":
             android(args)
+        elif args.cmd == "ios-kit":
+            ios_kit(args)
+        elif args.cmd == "ios-finish":
+            ios_finish(args.kit, args.signed)
         elif args.cmd == "android-key":
             android_key()
         elif args.cmd == "sign":
