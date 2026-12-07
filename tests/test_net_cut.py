@@ -241,6 +241,34 @@ class LoginRace(Folding, unittest.TestCase):
         self.cut("Failed to authenticate: OAuth token revoked. Please run /login")
         self.assertEqual(self.timers(), [])
 
+    def test_it_waits_the_minute_claude_code_asks_for(self):
+        self.cut(RACE)
+        cut = self.st["sessions"]["maps"]["net_cut"]
+        self.assertGreaterEqual(cut["due"] - cut["ts"], 60)
+
+    def test_network_cuts_before_it_do_not_use_up_its_tries(self):
+        self.st["sessions"]["maps"]["net_tries"] = reducer.RACE_TRIES   # cuts since the last turn that went through
+        self.cut(RACE)
+        self.fire()
+        self.assertEqual(len(self.renewed()), 1)
+        self.assertEqual(self.st["sessions"]["maps"]["net_tries"], reducer.RACE_TRIES)
+
+    def test_a_good_turn_resets_its_count(self):
+        self.cut(RACE)
+        self.fire()
+        self.ev("turn.started", "maps", marker=self.renewed()[-1]["id"])
+        self.ev("turn.result", "maps", text="done")
+        self.assertNotIn("race_tries", self.st["sessions"]["maps"])
+
+    def test_a_process_raised_off_the_pool_is_continued(self):
+        # the session is marked with a pool account, but its process started without the account's token (the host
+        # writes account: null): it runs on the computer's login and races like any other
+        self.ev("message.received", None, to="maps", text="do it", channel="telegram", owner=True)
+        self.ev("turn.started", "maps", marker=f"m{self.seq}")
+        self.st["sessions"]["maps"]["account"] = "a"
+        self.ev("turn.result", "maps", text=RACE, is_error=True, account=None)
+        self.assertTrue(self.st["sessions"]["maps"]["net_cut"].get("login"))
+
     def test_a_login_that_is_over_is_not_retried(self):
         # Claude Code says this only when the login server refused the token still on disk: a wait does not bring it back
         self.cut(OVER)

@@ -1237,11 +1237,13 @@ def _apply(st, ev, actions):
             # the network cut the turn (Claude Code retried for minutes and gave up; the owner on the road, sessions stood
             # until the owner wrote again): hubd fires the n: timer when the term is up and the API answers (core/netprobe.py),
             # the core says continue in the same matter (_net_resume). A second result of the same turn is not a new cut.
-            # A login refresh lost to a parallel process (login_race) waits the same way, only RACE_TRIES times
-            tries = sess.get("net_tries", 0)
+            # A login refresh lost to a parallel process (login_race) waits the same way, with its own count and pauses
+            # (network cuts before it do not use up its RACE_TRIES)
+            count, waits = ("race_tries", RACE_WAIT) if race else ("net_tries", NET_WAIT)
+            tries = sess.get(count, 0)
             if tries < (RACE_TRIES if race else NET_TRIES):
-                sess["net_tries"] = tries + 1
-                sess["net_cut"] = {"ts": ev["ts"], "due": ev["ts"] + NET_WAIT[min(tries, len(NET_WAIT) - 1)],
+                sess[count] = tries + 1
+                sess["net_cut"] = {"ts": ev["ts"], "due": ev["ts"] + waits[min(tries, len(waits) - 1)],
                                    **_continues(st, _head(sess), cut_task), **({"login": True} if race else {}),
                                    # the API refused the network: hubd asks a request it would refuse (netprobe.allowed)
                                    **({"route": True} if NO_ROUTE_TEXT.search(data.get("text") or "") else {})}
@@ -1249,6 +1251,7 @@ def _apply(st, ev, actions):
             sess["net_cut"]["route"] = True   # a later result of the same turn names the refused network: its probe, not the generic
         elif sess and not data.get("is_error") and data.get("turns") != 0:   # (a built-in command is not a turn that went through)
             sess.pop("net_tries", None)   # a turn went through: the next network cut starts from the short pause again
+            sess.pop("race_tries", None)
         codex_acct = data.get("account", (sess or {}).get("account")) if data.get("engine") == "codex" else None
         if data.get("auth_lost") and codex_acct and _codex_pool_on(st):
             # the Codex account pool: the sign-in of this process's account is lost, not necessarily the hub's
@@ -6457,6 +6460,8 @@ NET_CUT = T("core.msg.net_cut",
 # a pool the turn continues like a network cut
 RACE_TEXT = re.compile(r"another Claude Code process is refreshing it", re.I)
 RACE_TRIES = 2   # a refresh that keeps failing (a process stuck holding the lock): the core stops after this many continuations
+RACE_WAIT = (60, 120)   # seconds before each of them: Claude Code itself says "retry in a minute"; the n: timer's network
+                        # probe passes at once (the network is fine), so the pause is all the wait there is
 LOGIN_CUT = T("core.msg.login_cut",
               "The Claude login refused your turn while it was being renewed; it works again. Look at where you stopped "
               "and continue the work from there. Nothing to continue: answer with one line «{nothing}».",
@@ -7399,9 +7404,11 @@ def net_cut(data):
 
 
 def login_race(sess, data):
-    """The turn result is the computer's login whose renewal another process held (RACE_TEXT), in a session on no pool
-    account."""
-    return bool(data.get("is_error") and not (sess or {}).get("account") and RACE_TEXT.search(data.get("text") or ""))
+    """The turn result is the computer's login whose renewal another process held (RACE_TEXT), from a process on no pool
+    account (the host's own account of the process when it wrote one: null — started without the account's token, as
+    _off_pool)."""
+    return bool(data.get("is_error") and not data.get("account", (sess or {}).get("account"))
+                and RACE_TEXT.search(data.get("text") or ""))
 
 
 def _net_resume(st, ev):
