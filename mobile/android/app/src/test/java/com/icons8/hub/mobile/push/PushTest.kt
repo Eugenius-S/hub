@@ -55,6 +55,9 @@ class PushTest {
         val badUrl = JSONObject(plain(0).toString()).put("id", "3".repeat(32)).put("url", "javascript:alert(1)")
         assertEquals("", (r.judge(badUrl, "alert") as PushRules.Verdict.Show).url)
         assertTrue(r.judge(JSONObject(plain(0).toString()).put("id", "short"), "alert") is PushRules.Verdict.Drop)
+        assertTrue(r.judge(JSONObject(plain(0).toString()).put("id", "x/y+z" + "a".repeat(12)), "alert") is PushRules.Verdict.Drop)
+        // the hub's connect module writes the id as base64url of 12 random bytes: a banner all the same
+        assertTrue(r.judge(JSONObject(plain(0).toString()).put("id", "Ab3_x-9QzK1mPw2L"), "alert") is PushRules.Verdict.Show)
         assertTrue(r.judge(JSONObject(plain(0).toString()).put("id", "4".repeat(32)).remove("hub").let {
             JSONObject(plain(0).toString()).put("id", "4".repeat(32)).apply { remove("hub") } }, "alert") is PushRules.Verdict.Drop)
         // a banner push the FCM envelope calls "clear" is only a clearing

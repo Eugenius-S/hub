@@ -212,6 +212,9 @@ final class PushTests: XCTestCase {
         }
         XCTAssertEqual(badUrl, "")
         XCTAssertEqual(r.judge(with(0, "short", "x", nil), kind: "alert"), .drop)
+        XCTAssertEqual(r.judge(with(0, "x/y+z" + String(repeating: "a", count: 12), "x", nil), kind: "alert"), .drop)
+        // the hub's connect module writes the id as base64url of 12 random bytes: a banner all the same
+        if case .show = r.judge(with(0, "Ab3_x-9QzK1mPw2L", "x", nil), kind: "alert") {} else { XCTFail("base64url id") }
         XCTAssertEqual(r.judge(with(0, String(repeating: "4", count: 32), "hub", nil), kind: "alert"), .drop)
         if case .clear = r.judge(with(2, String(repeating: "5", count: 32), "x", nil), kind: "clear") {} else {
             XCTFail("a banner push the envelope calls clear is only a clearing")

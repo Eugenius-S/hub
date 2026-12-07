@@ -91,9 +91,17 @@ final class Pushes: NSObject, UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler done: @escaping () -> Void) {
         let u = response.notification.request.content.userInfo
-        if let route = u["hub_route"] as? String, LinkPolicy.matches(route, "^[a-z2-7]{26}$") {
+        // the extension wrote where it leads; a banner it did not open (no time for it) is opened here
+        var route = u["hub_route"] as? String
+        var url = u["hub_url"] as? String ?? ""
+        if route == nil, let t = PushBox.target(h: u["h"] as? String) {
+            route = t.route
+            url = t.url
+        }
+        if let route, LinkPolicy.matches(route, "^[a-z2-7]{26}$") {
             var link = "icons8-hub://open?hub=\(route)"
-            if let to = (u["hub_url"] as? String)?.replacingOccurrences(of: "#/", with: ""), !to.isEmpty { link += "&to=\(to)" }
+            let to = url.replacingOccurrences(of: "#/", with: "")
+            if !to.isEmpty { link += "&to=\(to)" }
             if let url = URL(string: link) {
                 DispatchQueue.main.async { HubLinks.open(url) }
             }

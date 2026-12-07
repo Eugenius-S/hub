@@ -60,7 +60,8 @@ class PushRules(private val seen: MutableSet<String>, private val now: () -> Lon
     fun judge(p: JSONObject, kind: String? = null): Verdict {
         val id = p.optString("id")
         val ts = p.optLong("ts", -1)
-        if (p.optInt("v") != 1 || !Regex("^[0-9a-f]{16,64}$").matches(id) || ts < 0) return Verdict.Drop
+        // the id only tells a replay apart: hex (§3.7) or base64url (the hub's connect module writes 12 random bytes so)
+        if (p.optInt("v") != 1 || !Regex("^[A-Za-z0-9_-]{16,64}$").matches(id) || ts < 0) return Verdict.Drop
         if (ts < now() - DAY || ts > now() + SKEW) return Verdict.Drop
         val hub = p.optJSONObject("hub") ?: return Verdict.Drop
         if (!seen.add(id)) return Verdict.Drop

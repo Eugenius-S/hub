@@ -61,7 +61,8 @@ public final class PushRules {
     /// p — the opened plain JSON ({v, id, ts, name, hub: {…}, title, body, url}); kind — the envelope's "alert"|"clear".
     public func judge(_ p: [String: Any], kind: String? = nil) -> Verdict {
         let id = p["id"] as? String ?? ""
-        guard Self.int(p["v"]) == 1, LinkPolicy.matches(id, "^[0-9a-f]{16,64}$"), let ts = Self.int(p["ts"]), ts >= 0
+        // the id only tells a replay apart: hex (§3.7) or base64url (the hub's connect module writes 12 random bytes so)
+        guard Self.int(p["v"]) == 1, LinkPolicy.matches(id, "^[A-Za-z0-9_-]{16,64}$"), let ts = Self.int(p["ts"]), ts >= 0
         else { return .drop }
         if ts < now() - Self.day || ts > now() + Self.skew { return .drop }
         guard let hub = p["hub"] as? [String: Any] else { return .drop }
