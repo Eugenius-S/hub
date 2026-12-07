@@ -69,14 +69,16 @@ class Put(unittest.TestCase):
             self.journal.append("session.info", "maps", {"i": i})
 
     def put(self, wait):
-        slow = journal.read_tail
+        """The tail read takes 0.6 s on a clock of its own (nothing really sleeps)."""
+        slow, now = journal.read_tail, [time.time()]
+        clock = mock.Mock(time=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))
 
         def read_tail(*a, **k):
-            time.sleep(0.6)
+            now[0] += 0.6
             return slow(*a, **k)
         out = io.StringIO()
         with mock.patch.object(spool, "put", self.hubd), mock.patch.object(journal, "read_tail", read_tail), \
-                contextlib.redirect_stdout(out):
+                mock.patch.object(journal, "time", clock), contextlib.redirect_stdout(out):
             seq = self.hub.put("owner.decided", None, {"text": "x"}, wait=wait)
         return seq, out.getvalue()
 
