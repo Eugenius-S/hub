@@ -612,15 +612,15 @@ def effort_flags(cfg, level=None):
     return []
 
 
-# session models (owner decision 2026-10-05: the ability to change the model for anyone): Claude Code itself
-# understands a short name as the latest model of the family; a full id `claude-…` is used as is
-MODELS = ("opus", "sonnet", "fable", "haiku")
+MODELS = engines.CLAUDE_MODELS   # session models (core/engines.py)
 
 
 def known_model(model, codex=False):
-    # Codex: codex/<model> — a session on Codex CLI, only where the hub has the Codex host
-    # (codex_host below; the fold — by the core's state, codex.host); elsewhere refused as in main
-    return model in MODELS or str(model or "").startswith(("claude-", "codex/") if codex else "claude-")
+    """Whether the hub takes a session's model (core/engines.model_engine) — only that, not which engine runs it:
+    Claude's; codex/<model> — a session on Codex CLI, only where the hub has the Codex host (codex_host below; the fold
+    — by the core's state, codex.host)."""
+    allowed = (engines.CLAUDE, engines.CODEX) if codex else (engines.CLAUDE,)
+    return engines.model_engine(model, allowed) is not None
 
 
 def codex_host(cfg):

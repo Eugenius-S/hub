@@ -2,6 +2,7 @@
 and the earlier checks (catalog.codex_host, modelrule.codex_only, codexmodel.on_codex, instancecli._engine) give the
 same answers they gave before, now through it."""
 import os
+import re
 import unittest
 from unittest import mock
 
@@ -62,6 +63,54 @@ class EarlierChecks(unittest.TestCase):
             self.assertEqual(instancecli._engine("/home/x/hub-b"), "claude")
         with mock.patch.object(instance, "_settings", return_value={"host": "codex"}):
             self.assertEqual(instancecli._engine("/home/x/hub-b"), "codex")
+
+
+MODEL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$")
+CLAUDE = ("opus", "sonnet", "fable", "haiku")
+
+
+def old_known(model, codex=False):   # catalog.known_model before slice 3, word for word
+    return model in CLAUDE or str(model or "").startswith(("claude-", "codex/") if codex else "claude-")
+
+
+def old_model_ok(model, cfg, flag):   # modelrule.model_ok before slice 3
+    if model == "":
+        return True
+    if cfg.get("host") == "codex":
+        return isinstance(model, str) and model.startswith("codex/") and bool(MODEL_ID.match(model[6:]))
+    return old_known(model, cfg.get("host") == "codex" or flag == "1")
+
+
+NAMES = ["", "default", "opus", "sonnet", "fable", "haiku", "Opus", "claude-opus-5-5", "claude-", "codex/gpt-9-astra",
+         "codex/", "codex/a b", "codex/../x", "gpt-9-astra", "opusplan", "sonnet[1m]", None, 5]
+HUBS = [({}, None), ({}, "1"), ({"host": "codex"}, None), ({"host": "codex"}, "1")]   # Claude, mixed, on Codex (twice)
+
+
+class Admission(unittest.TestCase):
+    """Slice 3: one rule (engines.model_engine) behind known_model and model_ok — the same answers on the three kinds of
+    hub for every kind of name."""
+
+    def test_known_model_as_before(self):
+        for codex in (False, True):
+            for name in NAMES:
+                with self.subTest(name=name, codex=codex):
+                    self.assertEqual(catalog.known_model(name, codex), old_known(name, codex))
+
+    def test_model_ok_as_before(self):
+        for cfg, flag in HUBS:
+            for name in NAMES:
+                with self.subTest(name=name, cfg=cfg, flag=flag), mock.patch.dict(os.environ, env(flag), clear=True):
+                    self.assertEqual(modelrule.model_ok(name, cfg), old_model_ok(name, cfg, flag))
+
+    def test_which_engine_runs_the_name(self):
+        both, claude, codex = ("claude", "codex"), ("claude",), ("codex",)
+        for name, allowed, pairs, want in [
+                ("opus", both, False, "claude"), ("codex/gpt-9-astra", both, False, "codex"),
+                ("codex/gpt-9-astra", claude, False, None), ("opus", codex, False, "codex"),   # CodexHost.pick
+                ("opus", codex, True, None), ("codex/a b", codex, True, None), ("codex/a b", both, True, "codex"),
+                ("gpt-9-astra", both, False, None), ("", both, False, None), ("default", codex, False, None)]:
+            with self.subTest(name=name, allowed=allowed, pairs=pairs):
+                self.assertEqual(engines.model_engine(name, allowed, pairs), want)
 
 
 class Labels(unittest.TestCase):

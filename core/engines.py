@@ -10,6 +10,7 @@ on Codex; the environment HUB_CODEX=1 — Codex next to Claude; otherwise Claude
 the mixed host for every hub (slice 4) and reads into the same answer."""
 import collections
 import os
+import re
 
 Engine = collections.namedtuple("Engine", "id label")
 
@@ -18,6 +19,11 @@ ENGINES = {
     CLAUDE: Engine(CLAUDE, "Claude Code"),
     CODEX: Engine(CODEX, "Codex"),
 }
+# session models (owner decision 2026-10-05: the ability to change the model for anyone): Claude Code itself
+# understands a short name as the latest model of the family; a full id `claude-…` is used as is
+CLAUDE_MODELS = ("opus", "sonnet", "fable", "haiku")
+CODEX_PREFIX = "codex/"   # a Codex model is codex/<its id> (core/codexcli: model/list)
+MODEL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$")   # a Codex model's id
 
 
 def enabled(cfg, env=None):
@@ -46,6 +52,26 @@ def only(cfg, engine, env=None):
     """Whether this engine is the hub's one and only (a hub entirely on Codex: no claude is needed, installed or
     probed)."""
     return enabled(cfg, env)[1] == (engine,)
+
+
+def model_engine(model, allowed, pairs=False):
+    """The engine a session named `model` runs on at a hub with the engines `allowed`, or None — the hub does not take
+    the name. codex/<id> — Codex, where the hub has it; a Claude name (a family or claude-…) — Claude where the hub has
+    it, and on a hub without Claude — Codex, which runs its own model for it (hosts/codex.CodexHost.pick). pairs: an
+    executor pair of a hub entirely on Codex (core/modelrule.model_ok) — a Claude name is refused there (the host would
+    run the hub's model silently) and the id must have Codex's form. Empty and "default" name no model: None."""
+    model = str(model or "")
+    if model.startswith(CODEX_PREFIX):
+        if CODEX not in allowed:
+            return None
+        if pairs and CLAUDE not in allowed and not MODEL_ID.match(model[len(CODEX_PREFIX):]):
+            return None
+        return CODEX
+    if model in CLAUDE_MODELS or model.startswith("claude-"):
+        if CLAUDE in allowed:
+            return CLAUDE
+        return None if pairs else CODEX
+    return None
 
 
 def label(engine):
