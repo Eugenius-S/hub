@@ -101,7 +101,6 @@ CLAUDE_STEP = 2       # seconds between checks whether Claude Code is installed,
 CLAUDE_TELL = 60      # seconds without Claude Code before a hub that worked tells the owner (claude_tick)
 CLAUDE_NOTICE = "claude-missing"   # the owner's notice of a hub that worked and lost its Claude Code (wait_claude)
 LOGIN_STEP = 5        # seconds between asks whether Claude Code is signed in, while spawns wait for it (wait_login)
-ENGINE_STEP = 30      # seconds between checks whether a turned-off engine of a waiting spawn is on again (wait_engine)
 CODEX_HALF_STEP = 1   # seconds between checks whether the Codex half made in the background is ready (wait_engine)
 # what the waits of a spawn put on its delayed action: not the host's arguments; a spawn held anew decides them anew
 WAIT_MARKS = ("mods_since", "private_since", "gateway_since", "gateway_late", "release_since", "release_late",
@@ -504,9 +503,15 @@ class Hub:
             return
         do = action["do"]
         if do == "owner_notice":   # a module is paused, stopped or failed to start (core/modrun.py) — to the owner
-            self.record("owner.notify", None, {"title": action["title"], "text": action["text"], "source": "modules",
+            # (or a session sleeps on an engine turned off, reducer._engine_off: whom it is about and the bot's button)
+            self.record("owner.notify", None, {"title": action["title"], "text": action["text"],
+                                               "source": action.get("source") or "modules",
                                                "channel": "core", "owner": False,
-                                               **({"id": action["id"]} if action.get("id") else {})})
+                                               **{k: action[k] for k in ("id", "engine_off") if action.get(k)},
+                                               **({"session": action["about"]} if action.get("about") else {})})
+            return
+        if do == "owner_resolved":   # the core's notice whose cause is gone (reducer._engine_off: the session came up)
+            self.record("owner.notify_resolved", None, {"id": action["id"], "channel": "core", "owner": False})
             return
         if do == "milestone_removed":   # the core removed a progress job (core/schedule._drop): the reason into the journal
             self.record("schedule.milestone_removed", action["job"],
@@ -870,15 +875,16 @@ class Hub:
         return True
 
     def wait_engine(self, action):
-        """A spawn on an engine the hub has turned off waits (spec d3155086 §3.2: its sessions sleep, the message waits
-        in the queue; turned on again or the session moved to another engine — it comes up); a spawn on Codex waits
-        while the Codex half is being made in the background (MuxHost.codex_start: Codex's app-server, seconds). As a
-        delayed action, the tick goes on. True — the spawn is deferred."""
+        """A spawn on Codex waits while the Codex half is being made in the background (MuxHost.codex_start: Codex's
+        app-server, seconds) — as a delayed action, the tick goes on. A held spawn whose engine the hub has turned off
+        since (the fold drops such launches itself, reducer._engine_off; this one was already here) is dropped: the
+        core puts the session to sleep with the mark (session.engine_off, spec d3155086 §3.2). True — not spawned now."""
         engine = action.get("engine")
         if engine not in engines.ENGINES:
             return False
         if engine not in reducer.hub_engines(self.state)[1]:
-            self.delayed.append((self.clock() + ENGINE_STEP, action))
+            self.record("session.engine_off", action.get("session"), {"engine": engine, "channel": "core",
+                                                                      "owner": False})
             return True
         if engine == engines.CODEX and callable(getattr(type(self.host), "codex_ready", None)) \
                 and not self.host.codex_ready():

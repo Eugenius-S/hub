@@ -1710,6 +1710,26 @@ class Bot:
             return i18n.t("telegram.spec_queued", name=name)
         return i18n.t("telegram.spec_on" if on else "telegram.spec_off", name=name)
 
+    def engine_move(self, payload):
+        """"Move to <main engine>" under the notice of a session asleep on an engine turned off (core/reducer._engine_off,
+        spec d3155086 §3.2): the same session.model_set default as the page's model menu — the main engine's own model;
+        the core wakes it with what waits for it. The answer is what the core decided (a refusal in words)."""
+        import uuid
+        from core import engines, journal
+        name, path, req = payload["session"], self.journal, uuid.uuid4().hex[:12]
+        to = engines.label(payload.get("to"))
+        # an old button of a session that came up since (the engine on again, moved) moves nothing: its conversation stays
+        if not ((self.reader.state.get("sessions") or {}).get(name) or {}).get("engine_off"):
+            return i18n.t("telegram.engine_move_stale", name=name)[:190]
+        start = journal.mark(path)
+        self.put("session.model_set", name, {"model": "default", "req": req})
+        seq, why = journal.decided(path, req, self.spec_wait, 1 << 20, start=start)
+        if why:
+            return str(coretext.human(why))[:190]
+        if seq is None:   # not recorded in time (hubd busy or down): sent, not decided
+            return i18n.t("telegram.engine_move_queued", name=name, engine=to)[:190]
+        return i18n.t("telegram.engine_moved", name=name, engine=to)[:190]
+
     def spec_card(self, d):
         """An executor's spec waits for the owner (core/specmode.py): the file as a document and "Accept" / "Drop";
         "Accept" takes the file as it is at the press."""
@@ -2103,6 +2123,8 @@ class Bot:
             note = self.group_press(payload, cq)
         elif payload["do"] == "spec_set":   # /spec: specs on or off for a session
             note = self.spec_set(payload["session"], payload["on"] is True)[:190]
+        elif payload["do"] == "engine_move":   # a session asleep on an engine turned off: to the main engine
+            note = self.engine_move(payload)
         elif payload["do"] == "tool":
             self.put("tools.approved" if payload["yes"] else "tools.denied", payload["session"], {"tool": payload["tool"]})
         elif payload["do"] == "update":   # the app's "Update" (app spec §4.3): the same flag as the page's button
@@ -2168,7 +2190,14 @@ class Bot:
 
     def ready_buttons(self, ev, data):
         """"Restart" under the update's notice of an installed release that waits for the restart (modules/update/layer.py
-        _restart_or_ask), only from the update process itself."""
+        _restart_or_ask), only from the update process itself; "Move to <main engine>" under the core's notice of a
+        session asleep on an engine turned off (reducer._engine_off)."""
+        off = data.get("engine_off")
+        if ev.get("src") == "core" and isinstance(off, dict) and isinstance(off.get("session"), str):
+            from core import engines
+            return [[{"text": i18n.t("telegram.engine_move", engine=engines.label(off.get("to"))),
+                      "callback_data": self.key({"do": "engine_move", "session": off["session"][:80],
+                                                 "to": str(off.get("to") or "")[:20]})}]]
         ready = data.get("ready")
         if ev.get("src") != "update" or not isinstance(ready, dict) or not isinstance(ready.get("version"), str):
             return None

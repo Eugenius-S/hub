@@ -71,6 +71,9 @@ SESSION = {
         "_unpark": {"parked": ("asleep", [])},
         # a message to a sleeping session (reducer.new_message): delivered once it is raised
         "_wake": {s: ("starting", []) for s in SLEEP},
+        # its launch is on an engine the hub has turned off (core/reducer._engine_off): no process, asleep with the mark;
+        # what waits for it stays queued until the engine is on again or the session moves to another one
+        "_engine_off": {"starting": ("asleep", [])},
         # a handed-over one was woken by the owner or the hub with a message, or is no longer an executor (backlog,
         # role): just asleep
         "_unretire": {"retired": ("asleep", [])},

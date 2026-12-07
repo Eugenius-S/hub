@@ -192,6 +192,279 @@ class MainEngine(Folding, unittest.TestCase):
         self.assertEqual(self.engine("maps"), "codex")
 
 
+class EngineOff(Folding, unittest.TestCase):
+    """Spec §3.2 (the owner's answer 6): an engine turned off — its sessions sleep with a mark, what waits for them stays queued, the
+    owner is told once with the way out; moved to the main engine or the engine on again — they come up."""
+
+    def setUp(self):
+        super().setUp()
+        self.ev("session.requested", "hub", cwd="/home/x/hub", session_id="s-h", kind="hub", **OWN)
+        self.ev("engines.set", None, main="claude", allowed=["claude", "codex"], **CORE)
+        self.ev("codex.host", None, on=True, **CORE)
+        self.ev("session.requested", "maps", cwd="/home/x/maps", session_id="s-m", **OWN)
+        self.assertIsNone(self.ev("session.model_set", "maps", model="codex/gpt-9-astra", **OWN))
+        self.ev("session.started", "maps")
+        self.ev("session.started", "maps")   # the relaunch for its new model
+        self.assertEqual((self.engine("maps"), self.sess()["state"]), ("codex", "idle"))
+
+    def sess(self):
+        return self.st["sessions"]["maps"]
+
+    def did(self, do):
+        return [a for a in self.acts if a.get("do") == do]
+
+    def off(self):
+        self.ev("engines.set", None, main="claude", allowed=["claude"], **CORE)
+        acts = self.acts
+        self.ev("codex.host", None, on=False, **CORE)   # the daemon's codex_mark after it
+        self.acts = acts + self.acts
+
+    def write(self, text="next step"):
+        self.assertIsNone(self.ev("message.received", None, to="maps", text=text, channel="web", owner=True))
+
+    def test_a_free_session_sleeps_at_once_and_keeps_its_engine(self):
+        self.off()
+        self.assertEqual([a["session"] for a in self.did("release")], ["maps"])
+        self.assertEqual(self.did("spawn"), [])
+        self.assertEqual((self.sess()["state"], self.sess()["engine_off"], self.engine("maps")),
+                         ("asleep", "codex", "codex"))
+        self.assertEqual(self.did("owner_notice"), [])   # the owner turned it off himself: nothing waits, nothing to say
+
+    def test_a_busy_session_sleeps_after_its_turn(self):
+        self.write()
+        self.ev("turn.started", "maps", marker=next(iter(self.st["messages"])))
+        self.assertEqual(self.sess()["state"], "busy")
+        self.off()
+        self.assertEqual((self.sess()["state"], self.did("release")), ("busy", []))   # its turn goes on
+        self.ev("turn.result", "maps", text="done")
+        self.assertEqual((self.sess()["state"], self.did("spawn")), ("asleep", []))
+        self.assertEqual([a["session"] for a in self.did("release")], ["maps"])
+
+    def test_a_message_waits_and_the_owner_is_told_once(self):
+        self.off()
+        self.write()
+        self.assertEqual((self.sess()["state"], self.did("spawn")), ("asleep", []))
+        [msg] = [m for m in self.st["messages"].values() if m["session"] == "maps"]
+        self.assertEqual(msg["state"], "queued")
+        [told] = self.did("owner_notice")
+        self.assertEqual((told["about"], told["engine_off"]), ("maps", {"session": "maps", "engine": "codex",
+                                                                          "to": "claude"}))
+        self.assertIn("hub session model maps default", told["text"])
+        self.write("and this")
+        self.assertEqual((self.did("owner_notice"), self.did("spawn")), ([], []))   # once per such sleep
+
+    def test_moved_to_the_main_engine_it_comes_up_with_what_waits(self):
+        self.off()
+        self.write()
+        self.assertIsNone(self.ev("session.model_set", "maps", model="default", **OWN))
+        self.assertEqual([a["engine"] for a in self.did("spawn")], ["claude"])
+        self.assertEqual((self.sess()["state"], self.engine("maps")), ("starting", "claude"))
+        self.assertNotIn("engine_off", self.sess())
+        self.assertNotIn("engine_told", self.sess())
+
+    def test_the_engine_on_again_raises_those_with_a_message_only(self):
+        self.ev("session.requested", "docs", cwd="/home/x/docs", session_id="s-d", **OWN)
+        self.ev("session.model_set", "docs", model="codex/gpt-9-astra", **OWN)
+        self.ev("session.started", "docs")
+        self.ev("session.started", "docs")
+        self.off()
+        self.write()
+        self.ev("engines.set", None, main="claude", allowed=["claude", "codex"], **CORE)
+        self.assertEqual([(a["session"], a["engine"]) for a in self.did("spawn")], [("maps", "codex")])
+        self.assertEqual((self.st["sessions"]["docs"]["state"], self.sess()["state"]), ("asleep", "starting"))
+        self.assertNotIn("engine_off", self.st["sessions"]["docs"])   # a message wakes it as any sleeping one
+        self.write("later")
+        self.assertEqual(self.did("owner_notice"), [])
+
+    def test_a_system_session_on_the_engine_turned_off_moves_to_the_main_one(self):
+        self.ev("session.model_set", "hub", model="codex/gpt-9-astra", **OWN)
+        self.ev("session.started", "hub")
+        self.ev("session.started", "hub")   # the relaunch for its new model
+        self.assertEqual((self.engine("hub"), self.st["sessions"]["hub"]["state"]), ("codex", "idle"))
+        self.off()
+        self.assertEqual((self.engine("hub"), self.st["sessions"]["hub"].get("model")), ("claude", None))
+        self.assertEqual([(a["session"], a["engine"]) for a in self.did("spawn")], [("hub", "claude")])
+        self.assertNotIn("engine_off", self.st["sessions"]["hub"])
+
+    def test_asked_up_by_name_it_is_refused_with_the_way_out(self):
+        self.off()
+        self.assertEqual(self.sess()["state"], "asleep")
+        why = self.ev("session.wake_requested", "maps", **OWN)
+        self.assertIn("hub session model maps default", str(why))
+        self.assertEqual(self.sess()["state"], "asleep")
+        why = self.ev("session.requested", "maps", cwd="/home/x/maps", **OWN)   # a revive
+        self.assertIn("hub engines allow codex", str(why))
+
+    def test_the_notice_goes_when_it_comes_up(self):
+        self.off()
+        self.write()
+        self.ev("engines.set", None, main="claude", allowed=["claude", "codex"], **CORE)
+        self.assertEqual([a["id"] for a in self.did("owner_resolved")], ["engine_off:maps"])
+        self.ev("session.started", "maps")
+        [mid] = [m for m, msg in self.st["messages"].items() if msg["session"] == "maps"]
+        self.ev("turn.started", "maps", marker=mid)
+        self.ev("turn.result", "maps", text="done")
+        self.off()
+        self.assertEqual(self.sess()["state"], "asleep")
+        self.write("again")
+        self.assertEqual(len(self.did("owner_notice")), 1)   # a new sleep: told again
+        self.ev("session.model_set", "maps", model="default", **OWN)
+        self.assertEqual([a["id"] for a in self.did("owner_resolved")], ["engine_off:maps"])
+
+    def test_a_new_codex_model_is_refused_while_codex_is_off(self):
+        self.off()
+        self.assertIsNotNone(self.ev("session.model_set", "hub", model="codex/gpt-9-astra", **OWN))
+
+    def test_the_daemon_writes_the_notice_with_whom_and_the_button(self):
+        from core import daemon
+        recorded = []
+
+        class Hub:
+            def record(self, type, entity=None, data=None, **kw):
+                recorded.append((type, data))
+
+        self.off()
+        self.write()
+        [told] = self.did("owner_notice")
+        daemon.Hub.execute(Hub(), told)
+        [(kind, data)] = recorded
+        self.assertEqual((kind, data["session"], data["engine_off"]["to"], data["source"], data["id"]),
+                         ("owner.notify", "maps", "claude", "engines", "engine_off:maps"))
+        self.assertIsNone(told["session"])   # not an action on the session's process
+        st, _, why = reducer.reduce(self.st, {"seq": 999, "ts": 999, "type": kind, "entity": None, "data": data})
+        self.assertIsNone(why)
+        daemon.Hub.execute(Hub(), {"do": "owner_resolved", "session": None, "id": "engine_off:maps"})
+        kind, data = recorded[-1]
+        self.assertEqual((kind, data["id"]), ("owner.notify_resolved", "engine_off:maps"))
+        _, _, why = reducer.reduce(st, {"seq": 1000, "ts": 1000, "type": kind, "entity": None, "data": data})
+        self.assertIsNone(why)
+
+
+class EngineOffButton(unittest.TestCase):
+    """The bot's "Move to Claude Code" under the core's notice: the same session.model_set default as the model menu."""
+
+    def setUp(self):
+        import os
+        import tempfile
+        import platforms
+        from core import journal
+        from modules.telegram import bot as tg
+        from tests.test_telegram import OWNER, FakeBotApi
+        self.dir = tempfile.mkdtemp(prefix="hub-engine-tg-")
+        self.addCleanup(platforms.current.rmtree, self.dir)
+        self.state = os.path.join(self.dir, "state")
+        old = os.environ.get("HUB_TELEGRAM_CONFIG")
+        os.environ["HUB_TELEGRAM_CONFIG"] = os.path.join(self.dir, "telegram.json")
+        self.addCleanup(lambda: os.environ.__setitem__("HUB_TELEGRAM_CONFIG", old) if old is not None
+                        else os.environ.pop("HUB_TELEGRAM_CONFIG", None))
+        tg.save_config({"token": "1:x", "owners": [OWNER]})
+        self.fake = FakeBotApi()
+        self.addCleanup(self.fake.server.server_close)
+        self.addCleanup(self.fake.server.shutdown)
+        self.j = journal.Journal(os.path.join(self.state, "journal.jsonl"))
+        self.j.append("session.requested", "hub", {"cwd": "/w", "session_id": "h", "kind": "hub"})
+        self.bot = tg.Bot(self.state, tg.Api("1:x", base=self.fake.base))
+        self.bot.spec_wait = 0
+        self.bot.catch_up()
+        self.owner = OWNER
+
+    def buttons(self):
+        return [b for b in self.fake.sent() if b.get("reply_markup", {}).get("inline_keyboard")]
+
+    def engines(self, *allowed):
+        self.j.append("engines.set", None, {"main": "claude", "allowed": list(allowed), "channel": "core",
+                                            "owner": False})
+        self.j.append("codex.host", None, {"on": "codex" in allowed, "channel": "core", "owner": False})
+
+    def asleep_on_codex(self):
+        own = {"channel": "cli", "owner": True}
+        self.engines("claude", "codex")
+        self.j.append("session.requested", "maps", {"cwd": "/home/x/maps", "session_id": "s-m", **own})
+        self.j.append("session.model_set", "maps", {"model": "codex/gpt-9-astra", **own})
+        self.j.append("session.started", "maps", {})
+        self.j.append("session.started", "maps", {})
+        self.engines("claude")
+        self.bot.tick()
+        self.assertEqual(self.bot.reader.state["sessions"]["maps"].get("engine_off"), "codex")
+
+    def press(self, data, cid="q1"):
+        import os
+        from core import spool
+        self.bot.on_callback({"id": cid, "data": data, "from": {"id": self.owner},
+                              "message": {"chat": {"id": self.owner, "type": "private"}}})
+        taken = spool.take(os.path.join(self.state, "spool"))
+        for path, _ in taken:
+            os.unlink(path)
+        return [i for _, i in taken if i["type"] == "session.model_set"]
+
+    def test_the_button_moves_the_session_to_the_main_engine(self):
+        self.asleep_on_codex()
+        off = {"session": "maps", "engine": "codex", "to": "claude"}
+        self.j.append("owner.notify", None, {"title": "Codex is off", "id": "engine_off:maps", "session": "maps",
+                                             "text": "maps runs on Codex", "engine_off": off}, src="core")
+        self.bot.tick()
+        [sent] = self.buttons()
+        key = sent["reply_markup"]["inline_keyboard"][0][0]
+        self.assertEqual(key["text"], "Move to Claude Code")
+        [asked] = self.press(key["callback_data"])
+        self.assertEqual((asked["entity"], asked["data"]["model"], asked["data"]["owner"]), ("maps", "default", True))
+        self.engines("claude", "codex")   # Codex on again: maps comes up on its own conversation
+        self.bot.tick()
+        self.assertEqual(self.press(key["callback_data"], "q2"), [])   # the old button moves nothing
+        # a session's own notice with the same fields gets no button: only the core's
+        self.j.append("owner.notify", "maps", {"title": "x", "id": "y", "text": "move?", "engine_off": off},
+                      src="session")
+        self.bot.tick()
+        self.assertEqual(len(self.buttons()), 1)
+
+
+class Doctor(unittest.TestCase):
+    """hub doctor (spec §3.3): a row for each engine the hub has; a tmux hub says its Codex sessions sleep (§6)."""
+
+    def rows(self, engines_cfg, host=None, st=None):
+        import json
+        import os
+        import sys
+        import tempfile
+        import unittest.mock
+        import platforms
+        from core import catalog, journal, modcli
+        root = tempfile.mkdtemp(prefix="doctor-engines-")
+        self.addCleanup(platforms.current.rmtree, root)
+        state = os.path.join(root, "state")
+        os.makedirs(os.path.join(state, "spool"))
+        path = catalog.config_path(state)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            json.dump({"engines": engines_cfg}, f)
+        env = {k: v for k, v in os.environ.items() if k != "HUB_HOST"}
+        if host:
+            env["HUB_HOST"] = host
+        with unittest.mock.patch.object(journal, "load_state", lambda state_dir: st or {}), \
+                unittest.mock.patch.object(modcli, "codex_checks", lambda state_dir: [("ok", "codex", "asked")]), \
+                unittest.mock.patch.dict(os.environ, env, clear=True):
+            return [(level, what, detail) for level, what, detail in modcli.checks(state, [sys.executable])
+                    if what in ("codex", "claude")]
+
+    def test_a_row_for_each_engine(self):
+        both = {"default": "claude", "allowed": ["claude", "codex"]}
+        self.assertEqual([r[1] for r in self.rows(both)], ["codex", "claude"])
+        self.assertEqual(self.rows(both)[0], ("ok", "codex", "asked"))
+        self.assertEqual([r[1] for r in self.rows({"default": "claude", "allowed": ["claude"]})], ["claude"])
+        self.assertEqual([r[1] for r in self.rows({"default": "codex", "allowed": ["codex"]})], ["codex"])
+
+    def test_a_tmux_hub_says_codex_sleeps_there(self):
+        [codex, claude] = self.rows({"default": "claude", "allowed": ["claude", "codex"]}, host="tmux")
+        self.assertEqual((codex[0], codex[1], claude[1]), ("warn", "codex", "claude"))
+        self.assertIn("HUB_HOST=tmux", codex[2])
+        # from a terminal without hubd's HUB_HOST: the engines hubd bounded to its host say it
+        both = {"default": "claude", "allowed": ["claude", "codex"]}
+        bounded = {"engines": {"main": "claude", "allowed": ["claude"]}}
+        self.assertEqual(self.rows(both, st=bounded)[0][0], "warn")
+        self.assertEqual(self.rows(both, st={"engines": {"main": "claude", "allowed": ["claude", "codex"]}})[0],
+                         ("ok", "codex", "asked"))
+
+
 class Daemon(Folding, unittest.TestCase):
     """The daemon's engines.set: from the settings, bounded by this life's host, written only on a change."""
 
@@ -251,18 +524,33 @@ class Waits(Folding, unittest.TestCase):
             def clock(self):
                 return 100.0
 
+            def record(self, type, entity=None, data=None):
+                self.recorded.append((type, entity, dict(data)))
+                test.ev(type, entity, **data)
+
         h = Hub()
         h.host = host
-        h.delayed = []
+        h.delayed, h.recorded = [], []
         return h, (lambda action: daemon.Hub.wait_engine(h, action))
 
-    def test_a_turned_off_engine_holds_the_spawn(self):
+    def test_a_held_spawn_on_an_engine_turned_off_since_sleeps(self):
+        self.ev("session.requested", "hub", cwd="/home/x/hub", session_id="s-h", kind="hub", **OWN)
+        self.ev("engines.set", None, main="claude", allowed=["claude", "codex"], **CORE)
+        self.ev("codex.host", None, on=True, **CORE)
+        self.ev("session.requested", "maps", cwd="/home/x/maps", session_id="s-m", **OWN)
+        self.ev("session.model_set", "maps", model="codex/gpt-9-astra", **OWN)
+        self.ev("session.started", "maps")   # the relaunch for its new model: the spawn the daemon holds
+        held = next(a for a in self.acts if a.get("do") == "spawn")   # delayed (the Codex half in the making)
         self.ev("engines.set", None, main="claude", allowed=["claude"], **CORE)
+        self.assertEqual(self.st["sessions"]["maps"]["state"], "starting")
         h, wait = self.hub(object())
-        self.assertTrue(wait({"do": "spawn", "session": "maps", "engine": "codex"}))
-        self.assertEqual(len(h.delayed), 1)
+        self.assertTrue(wait(held))
+        self.assertEqual((h.delayed, [r[:2] for r in h.recorded]), ([], [("session.engine_off", "maps")]))
+        self.assertEqual((self.st["sessions"]["maps"]["state"], self.st["sessions"]["maps"]["engine_off"]),
+                         ("asleep", "codex"))
         self.assertFalse(wait({"do": "spawn", "session": "docs", "engine": "claude"}))
         self.assertFalse(wait({"do": "spawn", "session": "old"}))   # an action of a core before the record
+        self.assertIsNotNone(self.ev("session.engine_off", "hub", engine="codex", **OWN))   # only the core
 
     def test_the_codex_half_in_the_making_holds_the_spawn(self):
         from hosts.codex import MuxHost

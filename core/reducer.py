@@ -201,6 +201,7 @@ def reduce(state, event, known=None):
         questions.settle(new, event)   # the cards that left their session: answered or closed (core/questions.py)
         _closing_after_turn(new, event, actions)
         _pump(new, event, actions)
+        _engine_off(new, event, actions)   # a launch on an engine the hub has turned off: asleep, not raised
         hubrun.follow(new, event)   # the runs (`hub run`) of a session that went stop with it
         owner.settle(new)   # the "not delivered" notice holds until the message arrives
         modstate.dedup_take(new, event)
@@ -1951,7 +1952,15 @@ def _apply(st, ev, actions):
     if kind == "engines.set":   # the daemon: the hub's main engine and the ones it has (core/engines.enabled)
         if data.get("channel") != "core":
             raise Rejected("engines.set is written by the core")
-        return _engines_set(st, data)
+        return _engines_set(st, ev, data)
+    if kind == "session.engine_off":   # the daemon: a launch it held (delayed) is on an engine turned off since
+        if data.get("channel") != "core":
+            raise Rejected("session.engine_off is written by the core")
+        engine, sess = data.get("engine"), st["sessions"].get(ev.get("entity") or "")
+        if sess and sess.get("state") == "starting" and engine == _engine(st, sess) \
+                and engine not in hub_engines(st)[1]:
+            _engine_sleep(st, ev, sess, engine, actions)   # as a launch the fold holds itself (_engine_off)
+        return
     if kind == "engines.pinned":   # the daemon at its start: the engine of each session a core before it made (unpinned)
         named, rest = data.get("sessions") or {}, data.get("rest")
         if data.get("channel") != "core":
@@ -2410,6 +2419,7 @@ def _session_event(st, ev, data, actions):
             sess["model"] = model
         _engine_follows(st, sess)
         _respawn(sess)
+        _engine_back(st, sess, ev["ts"])   # asleep on an engine turned off, moved to one the hub has: comes up
         return
     if kind == "session.minihub_set":
         return   # a per-session mini-hub flag exists only in old journals: now it is the hub's parallelism (core/minihub.py)
@@ -6638,27 +6648,98 @@ def _engine_follows(st, sess, keep=False):
         sess["engine"] = main
 
 
-def _engines_set(st, data):
+def _engines_set(st, ev, data):
     """engines.set (the daemon, at its start and when the settings change): the hub's main engine and the ones it has.
     A new main engine takes the hub and the system sessions that have no model of their own (and the liaison always)
     with it — after their turn, each on its own conversation of that engine (§4.4); the other sessions stay where they
-    are. An engine turned off keeps its sessions: they sleep (§3.2)."""
+    are. An engine turned off keeps its working sessions: a live one sleeps after its turn (a relaunch whose launch
+    _engine_off holds), its conversation stays (§3.2); turned on again — those its mark holds come up with what waits
+    for them. A system session never sleeps so: one whose engine went off moves to the main engine (§4.4)."""
     allowed = [e for e in data.get("allowed") or () if e in engines.ENGINES]
     if data.get("main") not in allowed:
         raise Rejected("engines.set — {main, allowed}: the main engine is one of the allowed")
-    was, _ = hub_engines(st)
+    was, had = hub_engines(st)
     st["engines"] = {"main": data["main"], "allowed": allowed, **({"codex_only_host": True}
                                                                    if data.get("codex_only_host") is True else {})}
-    if data["main"] == was:
-        return
     for sess in st["sessions"].values():
-        if sess.get("state") == "removed" or not _system(st, sess) or sess.get("engine") != was:
+        if sess.get("state") == "removed":
             continue
-        if sess.get("liaison") or not engines.model_engine(sess.get("model"), tuple(allowed)):
+        gone = sess.get("engine") in had and sess.get("engine") not in allowed
+        if _system(st, sess) and (gone or data["main"] != was and sess.get("engine") == was and (
+                sess.get("liaison") or not engines.model_engine(sess.get("model"), tuple(allowed)))):
             sess["engine"] = data["main"]
             if not sess.get("liaison") and sess.get("model"):   # the old engine's model: the new one runs its own
                 sess.pop("model")
             _respawn(sess)
+        elif gone:
+            _respawn(sess)   # its turn ends, the relaunch is held: asleep (_engine_off)
+        _engine_back(st, sess, ev["ts"])
+
+
+def _engine_back(st, sess, ts):
+    """A session asleep because its engine was off (the engine_off mark): its engine is on again, or it moved to one the
+    hub has — the mark goes (and the owner's notice about it, _engine_off); what waits for it in the queue raises it, as
+    a message to a sleeping session does."""
+    off = sess.get("engine_off")
+    if not off or _engine(st, sess) not in hub_engines(st)[1]:
+        return
+    sess.pop("engine_off")
+    if sess.pop("engine_told", None):
+        st.setdefault("_engine_resolved", []).append(sess["name"])
+    if sess.get("state") in SLEEP and any(m["state"] == "queued" for m in _messages_of(st, sess["name"])):
+        _wake_up(st, sess, ts)
+
+
+# what asks a session up by name: a launch it holds is refused with the way out, not accepted to do nothing
+ENGINE_ASKED = ("session.requested", "session.wake_requested", "session.give_requested")
+
+
+def _engine_off(st, ev, actions):
+    """A launch on an engine the hub has turned off (spec d3155086 §3.2: its sessions sleep; only they wait, §15.1 answer 7):
+    whatever path raised it (a message to a sleeping one, a relaunch after the turn, a crash) — no process; the session
+    is asleep with the engine_off mark, what waits for it stays queued (_engine_sleep). A request to raise it by name
+    (wake, revive) is refused with the way out. A session that comes up after it (moved, the engine on again) has its
+    marks and the owner's notice withdrawn."""
+    allowed = hub_engines(st)[1]
+    resolved = st.pop("_engine_resolved", [])
+    for a in [a for a in actions if a.get("do") == "spawn"]:
+        sess = st["sessions"].get(a["session"])
+        if a.get("engine") not in engines.ENGINES or a["engine"] in allowed:
+            if sess:   # it comes up (moved, revived on another engine): the marks of its sleep go
+                sess.pop("engine_off", None)
+                if sess.pop("engine_told", None):
+                    resolved.append(sess["name"])
+            continue
+        actions.remove(a)
+        if not sess or sess.get("state") != "starting":
+            continue
+        if ev.get("type") in ENGINE_ASKED and _real(ev.get("entity")) == sess["name"]:
+            raise Rejected(T("core.reducer.engine_off", "{name} runs on {engine}, and {engine} is turned off on this "
+                                                        "hub: move it — hub session model {name} default — or turn "
+                                                        "{engine} on — hub engines allow {id}").format(
+                name=sess["name"], engine=engines.label(a["engine"]), id=a["engine"]))
+        _engine_sleep(st, ev, sess, a["engine"], actions)
+    for name in resolved:
+        actions.append({"do": "owner_resolved", "session": None, "id": f"engine_off:{name}"})
+
+
+def _engine_sleep(st, ev, sess, engine, actions):
+    """A starting session whose launch is on an engine turned off: asleep with the engine_off mark. If a message waits
+    for it, the owner is told once per such sleep: the notice names the way out (move it to the main engine — the
+    button in Telegram, the same session.model_set as the model menu; or turn the engine on)."""
+    sess["state"], sess["since"] = step(SESSION, "starting", "_engine_off")[0], ev["ts"]
+    sess["engine_off"] = engine
+    if sess.get("engine_told") or not any(m["state"] == "queued" for m in _messages_of(st, sess["name"])):
+        return
+    sess["engine_told"] = True
+    from core import i18n
+    lang, main = i18n.state_lang(st), hub_engines(st)[0]
+    actions.append({"do": "owner_notice", "session": None, "source": "engines", "about": sess["name"],
+                    "id": f"engine_off:{sess['name']}",
+                    "title": i18n.tr(lang, "core.engines.off_title", engine=engines.label(engine)),
+                    "text": i18n.tr(lang, "core.engines.off_text", name=sess["name"], engine=engines.label(engine),
+                                    main=engines.label(main), id=engine),
+                    "engine_off": {"session": sess["name"], "engine": engine, "to": main}})
 
 
 def unpinned(st):
