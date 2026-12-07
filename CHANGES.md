@@ -79,6 +79,14 @@ attaches to each session's next message only what it has not seen yet; the page 
   refuses some of them the line says how many restart and how many were refused, with the first reason, and the button
   stays free for another try; if all of them restarted or fell asleep meanwhile, nothing is sent and the button stays
   free. Reload the page, no `hub restart` needed — thanks: @kalimullin (PR #84)
+- The phone app reaches your hub without Tailscale or Cloudflare, once your hub knows a hub-connect server
+  (`hub remote connect server <url>`; until then nothing of it shows): Settings → General → Phone → "Pair a phone"
+  shows a QR code for the Hub app. The hub keeps an outgoing connection to a hub-connect server, the phone connects through it, and
+  TLS 1.3 runs from the phone to the hub itself — the server in between sees neither your messages nor the page. Every
+  pairing comes to the page and to Telegram with "Unpair"; `/devices` in Telegram lists the phones. Pushes about your
+  questions reach the phone (iPhone and Android) through the same server, their text sealed for the phone. Off until
+  the first pairing; `hub remote connect` shows and changes it from the terminal. Needs a `hub restart` (the page and
+  "Files" carry the channel).
 
 ## 2026-12-06
 - `hub coach` no longer offers a healthy specialist for retraining over its Claude account. Turns that ended on an

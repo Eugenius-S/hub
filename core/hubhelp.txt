@@ -1126,6 +1126,15 @@ hub remote cloudflare remove | rotate
 --service-token  create a service token (setup)
 @ anyone — set, on, off: owner, hub; setup, remove, rotate: terminal
 
+hub remote connect [status]
+hub remote connect on|off
+hub remote connect revoke <device>
+hub remote connect reset
+hub remote connect server <url>
+: the phone app reaches the page through a hub-connect server, no VPN; pairing — QR on the page
+  revoke — a device by id or name; reset — new keys, every phone pairs again.
+@ anyone — on, off, revoke, reset, server: owner, hub
+
 hub accounts [add|remove|move|use|probe|on|off|token …]
 : Claude accounts for the hub — a pool of long-lived tokens
 > modules.accounts.accounts:USAGE

@@ -92,7 +92,26 @@ class Cloudflare:
         return remote.identify(state_dir, req)
 
 
-PROVIDERS = (Tailnet(), Cloudflare())
+class Connect:
+    """hub-connect (modules/connect): a paired phone, by the `connect:<device>` address its connection gets in this
+    process after its certificate was checked; off by default."""
+    name = "connect"
+    worded = False
+
+    def status(self, state_dir, req=None):
+        from modules.connect import remote
+        return remote.status(state_dir, req)
+
+    def claims(self, state_dir, req):
+        from modules.connect import remote
+        return remote.claims(state_dir, req)
+
+    def identify(self, state_dir, req):
+        from modules.connect import remote
+        return remote.identify(state_dir, req)
+
+
+PROVIDERS = (Connect(), Tailnet(), Cloudflare())
 
 
 def admit(state_dir, host, peer, headers=None, whois=None, providers=PROVIDERS):

@@ -1,0 +1,141 @@
+// "Settings -> General -> Phone" (modules/connect/web.py, spec d3121692 §4.4): the Hub app on a phone reaches this hub
+// through a hub-connect server. "Pair a phone" turns the channel on when it is off and shows a QR code with a one-time
+// code (ten minutes); the paired phones are listed with "Unpair". The QR is drawn here from the vendored library
+// (/vendor/qrcode.js, loaded only when a code is shown) as plain SVG rectangles — no markup string from it reaches the
+// page. A page server without this part (older, before its restart) answers 404 — no block; a hub with no server
+// known, no phone and the channel off answers `available: false` — no block either.
+import { el } from "./dom.js";
+import { post } from "./api.js";
+import { locale, t } from "./i18n.js";
+import { confirmDlg } from "./dialogs.js";
+import { group, row, rowButton, band } from "./setrows.js";
+import { clock } from "./clock.js";
+
+const AGAIN = 10000;   // the tab is drawn on every snapshot: the state is asked again no more often than this
+let root = null, info = null, asked = 0, shown = null, error = "", busy = false;
+
+async function load(force = false) {
+  if (!force && Date.now() - asked < AGAIN) return;
+  asked = Date.now();
+  try {
+    const r = await fetch("/api/connect", { headers: { "X-Hub": "1" } });
+    info = r.ok ? await r.json() : null;
+  } catch {
+    info = null;
+  }
+  draw();
+}
+
+let lib = null;
+function loadLib() {
+  lib ||= new Promise((ok, bad) => {
+    if (window.qrcode) return ok(window.qrcode);
+    const s = document.createElement("script");
+    s.src = "/vendor/qrcode.js";
+    s.onload = () => ok(window.qrcode);
+    s.onerror = () => { lib = null; bad(new Error("qrcode")); };
+    document.head.append(s);
+  });
+  return lib;
+}
+
+// the QR of `text` as an <svg> of dark squares (error correction M, the smallest version that fits)
+function qrSvg(make, text) {
+  const q = make(0, "M");
+  q.addData(text, "Byte");
+  q.make();
+  const n = q.getModuleCount(), pad = 4, size = n + pad * 2;
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
+  svg.setAttribute("class", "phone-qr-svg");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", t("web.connect.scan"));
+  svg.setAttribute("shape-rendering", "crispEdges");
+  const bg = document.createElementNS(NS, "rect");
+  bg.setAttribute("width", size); bg.setAttribute("height", size); bg.setAttribute("fill", "#fff");
+  let d = "";
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x + pad} ${y + pad}h1v1h-1z`;
+  const path = document.createElementNS(NS, "path");
+  path.setAttribute("d", d); path.setAttribute("fill", "#000");
+  svg.append(bg, path);
+  return svg;
+}
+
+async function pair() {
+  if (busy) return;
+  busy = true; error = ""; draw();
+  const r = await post("/api/connect/pair", {});
+  busy = false;
+  if (r.error) { error = r.error; if (r.data?.status) info = r.data.status; return draw(); }
+  info = r.data.status;
+  try {
+    const make = await loadLib();
+    shown = { svg: qrSvg(make, r.data.link), until: r.data.until * 1000 };
+  } catch {
+    error = t("web.markdown.lib_not_loaded");
+  }
+  draw();
+}
+
+async function act(path, body = {}) {
+  const r = await post(path, body);
+  error = r.error || "";
+  if (r.data?.status) info = r.data.status;
+  if (path === "/api/connect/off") shown = null;
+  draw();
+}
+
+const when = (s) => (s ? new Date(s * 1000).toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" }) : "");
+
+function stateText() {
+  if (!info.enabled) return t("web.connect.off");
+  const page = info.page || {};
+  if (page.online) return t("web.connect.online");
+  // no word of the page's link yet (it has just been turned on), or it has nothing to say — still connecting
+  return page.error && page.error !== "off" ? t("web.connect.offline", { why: page.error }) : t("web.connect.connecting");
+}
+
+function deviceRow(d) {
+  const name = d.name || d.model || d.id.slice(0, 8);
+  const hint = [d.model, d.os, d.paired ? t("web.connect.paired_at", { date: when(d.paired) }) : ""].filter(Boolean).join(", ");
+  return row({ label: name, hint, cls: "phone-dev",
+    actions: [rowButton(t("web.connect.revoke"), () => confirmDlg(t("web.connect.revoke"), t("web.connect.revoke_confirm", { name }),
+      t("web.connect.revoke"), () => act("/api/connect/revoke", { device: d.id })), "quiet")] });
+}
+
+function draw() {
+  if (!root) return;
+  // nothing to show on a hub that knows no hub-connect server, has no phone and is off (most hubs): no section at all
+  if (!info || !info.available) return void root.replaceChildren();
+  if (shown && Date.now() > shown.until) shown = null;   // the code expired: no stale QR on the screen
+  const rows = [];
+  if (!info.lib) {
+    rows.push(band(t("web.connect.no_lib"), "", [rowButton(t("web.connect.install"), () => act("/api/connect/install"))]));
+  }
+  const pairBtn = rowButton(t("web.connect.pair"), pair, "primary");
+  pairBtn.disabled = busy || !info.lib;
+  rows.push(row({ label: stateText(), hint: t("web.connect.about"), cls: "phone-state",
+    actions: [pairBtn, ...(info.enabled ? [rowButton(t("web.connect.turn_off"), () => act("/api/connect/off"), "quiet")] : [])] }));
+  if (error) rows.push(el("p", "hint warn", error));
+  if (shown) {
+    const box = el("div", "phone-qr");
+    const until = clock(shown.until / 1000, locale);
+    box.append(shown.svg, el("p", "sp-h", t("web.connect.scan")), el("p", "sp-h", t("web.connect.until", { time: until })));
+    rows.push(box);
+  }
+  const devs = info.devices || [];
+  rows.push(el("h4", "set-sub", t("web.connect.devices")));
+  rows.push(...(devs.length ? devs.map(deviceRow) : [el("p", "sp-h", t("web.connect.no_devices"))]));
+  root.replaceChildren(group(t("web.connect.title"), rows, { cls: "phone" }));
+}
+
+export function phoneSection() {
+  root = el("div", "phone-wrap");
+  load(true);
+  return root;
+}
+
+export function refreshPhone() {
+  if (!(root && root.contains(document.activeElement))) load();
+}

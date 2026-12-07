@@ -52,7 +52,8 @@ KNOWN_EXT = {".py", ".json", ".js", ".md", ".css", ".sh", ".png", ".svg", ".woff
              ".yml", ".yaml", ".mp4", ".woff", ".ttf", ".ico", ".webp", ".conf"}
 KNOWN_NAMES = {"Dockerfile", ".gitignore", ".gitleaks.toml", ".publish-deny", ".publish-deny-case", "LICENSE",
                "NOTICE"}
-TOP_CODE = ("core", "modules", "hosts", "hooks", "platforms", "tests", "tools", "bin", "observers", "evals", "relay")
+TOP_CODE = ("core", "modules", "hosts", "hooks", "platforms", "tests", "tools", "bin", "observers", "evals", "relay",
+            "connect")
 WALKS = {"walk", "listdir", "scandir", "glob", "iglob", "rglob", "iterdir"}
 
 

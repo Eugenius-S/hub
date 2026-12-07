@@ -2,6 +2,7 @@
 import { fileNames, quotedBy } from "./quotefind.js";
 import { $, el, icon, time, kb, elapsed, SPIN, REASONS, CHANNELS, stamp, kit, avatarNode, stepNode, chevron, svcButton, OWN } from "./dom.js";
 import { S, render, renderLive, foldOn, runningStep } from "./state.js";
+import { filesOrigin } from "./origin.js";
 import { banner, post } from "./api.js";
 import { copyText, fileLink, md, linkAbsPaths, linkAll, shownCards } from "./markdown.js";
 import { diffEl, langOf, pre, readEl } from "./code.js";
@@ -392,7 +393,7 @@ function toolArg(name, inp = {}) {
   return Object.values(inp).find((v) => typeof v === "string") || "";
 }
 // the "Files" module is on the same host, port 8788 (on a Mac — localhost, from a phone — the tailnet IP)
-const FILES = () => `${location.protocol}//${location.hostname}:${S.snap?.files_port || 8788}`;
+const FILES = filesOrigin;
 const IMAGE = /\.(png|jpe?g|gif|webp|svg)$/i;
 const toolName = (name) => { const m = String(name).match(/^mcp__(.+?)__(.+)$/); return m ? `${m[2]} (${m[1]})` : name; };
 
