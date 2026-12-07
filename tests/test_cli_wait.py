@@ -4,6 +4,7 @@ import tests  # noqa: F401 — ignore the machine's settings
 import contextlib
 import io
 import os
+import shutil
 import tempfile
 import time
 import unittest
@@ -18,6 +19,7 @@ class Decided(unittest.TestCase):
 
     def setUp(self):
         self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir, True)
         self.path = os.path.join(self.dir, "journal.jsonl")
         self.j = journal.Journal(self.path)
 
@@ -56,9 +58,11 @@ class Put(unittest.TestCase):
 
     def setUp(self):
         self.state = tempfile.mkdtemp(prefix="cliwait-")
+        self.addCleanup(shutil.rmtree, self.state, True)
         self.journal = journal.Journal(os.path.join(self.state, "journal.jsonl"))
         for i in range(50):   # events between the fact and the end of the journal
             self.journal.append("session.info", "maps", {"i": i})
+        self.enterContext(mock.patch.dict(os.environ))   # cliprobe.load sets the folders in the environment
         self.hub = cliprobe.load(self.state)
         self.hub.ME = None
 
@@ -95,6 +99,17 @@ class Put(unittest.TestCase):
                 mock.patch.object(spool, "put", self.hubd), contextlib.redirect_stdout(io.StringIO()):
             self.assertIsNotNone(self.hub.put("owner.decided", None, {"text": "x"}, wait=2))
         self.assertEqual(calls, [])
+
+    def test_an_unreadable_journal_does_not_stop_the_fact(self):
+        """The mark is taken before the inbox: a journal it cannot read (here a folder in its place) must not keep the
+        fact out of the spool — the wait may fail after it, as before the mark."""
+        os.replace(self.journal.path, os.path.join(self.state, "journal.old"))
+        os.mkdir(self.journal.path)
+        spooled = []
+        with mock.patch.object(spool, "put", lambda *a, **k: spooled.append(a[1])), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.suppress(OSError):
+            self.hub.put("owner.decided", None, {"text": "x"}, wait=0.1)
+        self.assertEqual(spooled, ["owner.decided"])
 
 
 if __name__ == "__main__":
