@@ -7,16 +7,19 @@
  "public": "B6N8vBQgk8i3VdwbEOhstCY3StFqqFPtC9_AsrhtHHw",
  "vectors": [
   {
-   "h": "MNetFHjJbLaCY5QdW3aHUwNcR6gW79RNo3ccCC9yIDZFBqMSPloMZLZZ3wpBTxKHlT_kGXwS4m8QCEvmuJqrPpsg8w5uk2kDuI0uewxzlDCgXdGPEZV2gA7027G52NgN7_tldgw79KxA4b-gwlYCyEBWukvGBoQG_SnHs7tLzMxq-s7qrxF_9zJ0B8L4tAVvH8S1O1bjmFBIl8Kf_fQhRyC7SnnlpYJitsGFMGcm6QJ6bL7vC0-9PzfNrpLMulXEljDJeScoEfyF1pMeUBPzUihcOLu9WC7Yi6vlLnito_SccH5JprsoSzxpmC8xymPODGvunmw_mWDA47f8f9zdJ4zLQnOdfoj9rFQ3rfgivJP3eGxJUgc",
-   "plain": "{\"rev\":7,\"key\":\"q12\",\"kind\":\"question\",\"closed\":[],\"open\":[\"q12\"],\"card\":\"q12\",\"id\":\"0123456789abcdef0123456789abcdef\",\"ts\":1796000000,\"name\":\"maps hub\",\"title\":\"maps\",\"body\":\"Ship the tile cache to the CDN?\",\"url\":\"#/s/maps/q12\"}"
+   "kind": "alert",
+   "h": "hIXfjLZftUiLAyvTgMygnMh786ffhr_OOcXZzJJV_0uSYxVzfBnsu-Tz0KrorXe6BDRCa-0mRkHnay4Q5nWwcR41ObVlTArfXk4XPxBa3oQHi1QghNz2alAOty5mWS22QpRciM0Kgg9O-FkYjMFWR1V92EnoKk2o3JynB2CmWb-Ivnz8l_JoYrghFylFbBaeabXzJWpvka_G1qcZWX6Ae1Tv0ygf6mp2HzH3aCiycFLzdgGeGqSqVGyoNiMgSFPNo8xdd1p3KDBcUYEE-8u93KTsKn6Lmo7ajjiSbyrHt-wPdctkqrjHs-xhBvD65Xr6rdOxSo0ByVO3XIAL7hchKbQsOcqaUIQXEfEFQLOqzHNnl0bZRx0DxU6eAcfkAVgKaX8DoLlG5E-CATJFPK7leQ",
+   "plain": "{\"v\":1,\"id\":\"0123456789abcdef0123456789abcdef\",\"ts\":1796000000,\"name\":\"maps hub\",\"hub\":{\"v\":1,\"hub\":\"main\",\"rev\":7,\"key\":\"k12\",\"kind\":\"question\",\"closed\":[],\"open\":[\"k12\"],\"n\":0},\"title\":\"maps\",\"body\":\"Ship the tile cache to the CDN?\",\"url\":\"#/s/maps/q12\"}"
   },
   {
-   "h": "wfD38t6Y2YR4LUhN7DZHq7-jxFjjb9QPZdxvCOzHs00CjMamY4SM-CLTG8Uyd0PA1N6DRtMllSXQ3YrVmw9hag4kZVaDxr4f75bVByS5rKO2tc11Fk_xZpEvayI-_FtgILEn-Fl1BJM7flnWMPBD8361NqbRebVBka-sza8hc15xHFz-BX23mVHgSh3srg_V5-j4t1rDvlTr_m2nSter7NU4vfP7ZgXcNaU8gbTr2xZu72p18i3fSCWO-eKCCtFsDdaMPn751jUMsGKqpoMdQDPawwQlc9QFHUyVdalHTD-wClBu",
-   "plain": "{\"rev\":8,\"key\":\"q12\",\"kind\":\"closed\",\"closed\":[\"q12\"],\"open\":[],\"card\":null,\"id\":\"fedcba9876543210fedcba9876543210\",\"ts\":1796000060,\"name\":\"maps hub\",\"title\":\"\",\"body\":\"\",\"url\":\"\"}"
+   "kind": "clear",
+   "h": "8P0BSKWMrqO37MvrT554De5W58vfj7qreP_Uq3kWUzOKO3zXBwa20pJxhrRg84uqWfpeyjf8jJqj3eon3J1oMOUmKpBHTzxz_rqr4hroU7dus1U5QOCQguVmjRJnVIPCFdGUuy7Ra7UFami3QjFKktfFoduCwIo3OR-uY6o8bkIuyt-kCPIuZ5ZCQuCCbF4bhZ475ZwUKNaA9Sjc4GvNs-kr7xQXNJoSR9kYNOIsLQZHDjvrh-jYHxdaFpT1Vjg",
+   "plain": "{\"v\":1,\"id\":\"fedcba9876543210fedcba9876543210\",\"ts\":1796000060,\"name\":\"maps hub\",\"hub\":{\"v\":1,\"hub\":\"main\",\"rev\":8,\"closed\":[\"k12\"],\"open\":[]}}"
   },
   {
-   "h": "c4dNB1lQa_JW7VYjZmEYoNDhnuchzCzG6jikmHCx_2nqgmPtCSfk3FpATUFihgacgNI1bRFqLgtf_g2970h-ft1g5gmj4gKLB6SmSuXIBk0KSN1W6uda9mLU0vKIdKiuKBOEWmlGSj33kRQrfdgUln209yO8O1XseMRVBh35h_RwcRqqtySbDjwY_wJ7Br_P_ZSWEx-0aLTGH-Sqegke_nx20NR1RBmCf3cFv7FQUtV2RXciWbcvsldT9Bm19MSaCOr3Z0Bi19ypnbWKmTGc9leSNMzactI1yvVzj8VBpshd7S64lxs5tt62PJnoHRdItj1CFoYYgOliQz8NOLmRGL9rYvCv0ei5wUQ1yvcewtkLTMEfP_tP7NlHcpQ",
-   "plain": "{\"rev\":9,\"key\":\"q13\",\"kind\":\"question\",\"closed\":[],\"open\":[\"q13\"],\"card\":\"q13\",\"id\":\"00112233445566778899aabbccddeeff\",\"ts\":1796000120,\"name\":\"Κόμβος\",\"title\":\"χάρτες\",\"body\":\"Ναι ή όχι; 🗺️\",\"url\":\"#/s/maps/q13\"}"
+   "kind": "alert",
+   "h": "WVWwrFyGbM_63wc8cfi6iSpzqzCly_xKqDoh51Ea1We-KSklTKBHWSdKcrY0l1bK_JRCAnjw-MVfvV_TOOSdGdi5tFXQtRJRz-LcDR6W_WQv-lAP1NTLxu9mYf6A7GcAMpP1hdO3lWRHKpk_tdCjrLF37AJEV4RaHxQYYMPuCqZG6CIXXw6O-nfTm9psqtbRtkOh8OmQ3dZDgJ42-tpjVcJODsceQW1gh96c64_dxXkeWp55R_m6xrvLR3hXxn5ELRtEYRR7bJOnoryGc8lMNLmksDSb4lvVNDBXBhp3UJfixSlauTP3gKRz5GvwQjn3-6VZS_iXTKCan3EI2R3K9d7z6an2LXb_kakLr3XhUVk06M0tmzQjyUqdSxg1bVOo51Veej4wJ7v-J6RXCX7imTRZ6sLghyBeu-w7",
+   "plain": "{\"v\":1,\"id\":\"00112233445566778899aabbccddeeff\",\"ts\":1796000120,\"name\":\"Κόμβος\",\"hub\":{\"v\":1,\"hub\":\"main\",\"rev\":9,\"key\":\"k13\",\"kind\":\"question\",\"closed\":[\"k12\"],\"open\":[\"k13\"],\"n\":0},\"title\":\"χάρτες\",\"body\":\"Ναι ή όχι; 🗺️\",\"url\":\"#/s/maps/q13\"}"
   }
  ]
 }

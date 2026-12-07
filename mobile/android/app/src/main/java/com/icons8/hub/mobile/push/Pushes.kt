@@ -53,9 +53,12 @@ class Pushes(private val context: Context) {
         val rules = PushRules(seenStore())
         for (hub in hubs()) {
             val p = PushOpen.open(h, hub.key, hub.route, hub.device) ?: continue
-            when (val v = rules.judge(p)) {
-                is PushRules.Verdict.Show -> show(hub.route, p.optString("key"), v)
-                is PushRules.Verdict.Clear -> clear(hub.route, v.keys, v.before)
+            when (val v = rules.judge(p, kind)) {
+                is PushRules.Verdict.Show -> {
+                    clear(hub.route, v.clear.copy(open = v.clear.open?.plus(v.key)))
+                    show(hub.route, v.key, v)
+                }
+                is PushRules.Verdict.Clear -> clear(hub.route, v)
                 PushRules.Verdict.Drop -> {}
             }
             saveSeen(rules)
@@ -85,7 +88,7 @@ class Pushes(private val context: Context) {
             .setContentText(v.body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(v.body))
             .setWhen(v.ts * 1000).setShowWhen(true)
-            .setNumber(v.open)
+            .setNumber(v.clear.open?.size ?: 0)
             .setAutoCancel(true)
             .setContentIntent(tap)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
@@ -93,12 +96,14 @@ class Pushes(private val context: Context) {
         nm.notify("$route|$key", 1, n)
     }
 
-    /** A question closed elsewhere: its banners older than the closing go. */
-    fun clear(route: String, keys: List<String>, before: Long) {
+    /** Questions closed elsewhere, or no longer open: their banners older than this push go. */
+    fun clear(route: String, c: PushRules.Verdict.Clear) {
         for (s in nm.activeNotifications) {
             val tag = s.tag ?: continue
             if (!tag.startsWith("$route|")) continue
-            if (tag.substringAfter('|') in keys && s.notification.`when` <= before * 1000) nm.cancel(tag, s.id)
+            val key = tag.substringAfter('|')
+            val gone = key in c.keys || (c.open != null && key !in c.open)
+            if (gone && s.notification.`when` <= c.before * 1000) nm.cancel(tag, s.id)
         }
     }
 
@@ -114,7 +119,7 @@ class Pushes(private val context: Context) {
             try {
                 val client = HubClient.build(ch, DeviceKeys("device-${hub.route}"), HubCookies(null))
                 val body = JSONObject().put("token", token).put("env", "production").put("mode", "asks")
-                    .put("caps", org.json.JSONArray().put("clear")).put("via", "connect").put("platform", "fcm")
+                    .put("caps", org.json.JSONArray().put("clear")).put("platform", "fcm")   // §3.7, hub-connect C4
                 client.newCall(Request.Builder().url(ch.webBase + "/api/push/register").header("X-Hub", "1")
                     .post(body.toString().toRequestBody("application/json".toMediaType())).build()).execute().use {
                     Log.i(TAG, "register ${hub.route.take(6)}: ${it.code}")

@@ -48,10 +48,15 @@ class Pairing(private val context: Context) {
             val client = HubClient.build(channel, null, HubCookies(null))
             val req = Request.Builder().url(channel.webBase + "/connect/v1/pair")
                 .post(body.toString().toRequestBody("application/json".toMediaType())).build()
-            val (code, text) = try {
+            fun send() = try {
                 client.newCall(req).execute().use { it.code to it.body.string() }
             } catch (e: IOException) {
                 throw Failed(com.icons8.hub.mobile.proxy.LoopbackProxy.reason(e), e.toString())
+            }
+            var (code, text) = send()
+            if (code == 503 && text.contains("\"busy\"")) {   // the hub's file of devices held by another process: once more
+                Thread.sleep(2000)
+                send().let { code = it.first; text = it.second }
             }
             val answer = try { JSONObject(text) } catch (e: Exception) { JSONObject() }
             if (code != 200) throw Failed(answer.optString("code").ifEmpty { "http_$code" }, "pair: $code")

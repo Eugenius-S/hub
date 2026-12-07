@@ -45,25 +45,32 @@ object PushOpen {
 class PushRules(private val seen: MutableSet<String>, private val now: () -> Long = { System.currentTimeMillis() / 1000 }) {
     fun seenIds(): Set<String> = seen
 
+    /**
+     * Show — a banner for hub.key; Clear — banners of keys in hub.closed, and (when hub.open is there) every banner not
+     * in it, each only if older than this push. A banner push carries closed/open too: they are applied with it.
+     */
     sealed class Verdict {
         object Drop : Verdict()
-        data class Show(val id: String, val ts: Long, val title: String, val body: String, val url: String, val hub: String,
-                        val open: Int) : Verdict()
-        data class Clear(val keys: List<String>, val before: Long) : Verdict()
+        data class Show(val id: String, val ts: Long, val key: String, val title: String, val body: String, val url: String,
+                        val hub: String, val clear: Clear) : Verdict()
+        data class Clear(val keys: List<String>, val open: List<String>?, val before: Long) : Verdict()
     }
 
-    fun judge(p: JSONObject): Verdict {
+    /** p — the opened plain JSON (§3.7: {v, id, ts, name, hub: {…push.py}, title, body, url}); kind — FCM's "alert"|"clear". */
+    fun judge(p: JSONObject, kind: String? = null): Verdict {
         val id = p.optString("id")
         val ts = p.optLong("ts", -1)
-        if (!Regex("^[0-9a-f]{32}$").matches(id) || ts < 0) return Verdict.Drop
+        if (p.optInt("v") != 1 || !Regex("^[0-9a-f]{16,64}$").matches(id) || ts < 0) return Verdict.Drop
         if (ts < now() - DAY || ts > now() + SKEW) return Verdict.Drop
+        val hub = p.optJSONObject("hub") ?: return Verdict.Drop
         if (!seen.add(id)) return Verdict.Drop
-        val closed = p.optJSONArray("closed")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
-        val open = p.optJSONArray("open")?.length() ?: 0
+        fun list(name: String) = hub.optJSONArray(name)?.let { a -> (0 until a.length()).map { a.optString(it) } }
+        val clear = Verdict.Clear(list("closed") ?: emptyList(), list("open"), ts)
+        val key = hub.optString("key")
+        val body = p.optString("body")
+        if (kind == "clear" || key.isEmpty() || body.isEmpty()) return clear
         val url = p.optString("url").takeIf { URL.matches(it) } ?: ""
-        if (p.optString("kind") == "closed" || p.optString("body").isEmpty()) return Verdict.Clear(closed, ts)
-        return Verdict.Show(id, ts, p.optString("title").take(80), p.optString("body").take(160), url,
-            p.optString("name").take(64), open)
+        return Verdict.Show(id, ts, key, p.optString("title").take(80), body.take(160), url, p.optString("name").take(64), clear)
     }
 
     companion object {

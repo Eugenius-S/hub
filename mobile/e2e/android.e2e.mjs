@@ -224,9 +224,17 @@ test("the hub's key changed: the window says so and opens nothing", { skip, time
 
 test("unpaired on the hub: the phone drops the hub with its keys", { skip, timeout: 120000 }, async () => {
   fs.writeFileSync(path.join(tmp, "revoked"), "");
-  await cdp("localhost", "[...document.querySelectorAll('.hub')].find(b => b.textContent === 'Stand hub').click()");
-  await until("unpaired", () => cdp("localhost", "document.querySelector('.note')?.textContent")
-    .then((t) => /unpaired/.test(t || "")), 30000);
+  // the list may still be redrawn after the last test (its "failed" closes a window): a press on a button about to be
+  // replaced is lost — press again every few seconds until the shell says the phone was unpaired
+  let pressed = 0;
+  await until("unpaired", async () => {
+    const t = await cdp("localhost", "document.querySelector('.note')?.textContent");
+    if (/unpaired/.test(t || "")) return true;
+    if (pressed++ % 12 === 0) {
+      await cdp("localhost", "[...document.querySelectorAll('.hub')].find(b => b.textContent === 'Stand hub')?.click()");
+    }
+    return false;
+  }, 30000);
   assert.equal(await cdp("localhost", "localStorage.getItem('hubs.v1').includes('Stand hub')"), false);
   assert.equal(adb("shell", "run-as", PKG, "ls", "files/hubs").trim(), "");
 });
