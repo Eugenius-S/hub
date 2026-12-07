@@ -902,9 +902,20 @@ class EngineChoice(Base):
                  spool.take(os.path.join(self.state, "spool"))]
         self.assertEqual(kinds, [("hub.restart_requested", [], True)])
         self.assertEqual(w.setup_host({"host": "codex"}), (200, {"ok": True, "host": "codex", "same": True}))
+        self.assertEqual(json.load(open(cfg))["engines"], {"default": "codex", "allowed": ["codex"]})
         self.assertEqual(w.setup_host({"host": "claude"})[0], 202)
         self.assertNotIn("host", json.load(open(cfg)))
+        self.assertEqual(json.load(open(cfg))["engines"], {"default": "claude", "allowed": ["claude"]})
         self.assertEqual(w.setup_host({"host": "gpt"})[0], 400)
+
+    def test_the_band_wins_over_engines_set_before(self):
+        # "engines" is read before "host" (core/engines): the band writes both, or its choice would not take
+        w, cfg = self.web(app=True)
+        with open(cfg, "w") as f:
+            json.dump({"engines": {"default": "claude", "allowed": ["claude", "codex"]}}, f)
+        self.assertNotEqual(w.setup_host({"host": "codex"})[0], 400)
+        from core import engines
+        self.assertEqual(engines.enabled(json.load(open(cfg)), env={}), ("codex", ("codex",)))
 
     def test_a_hub_from_git_chooses_in_settings(self):
         w, cfg = self.web(app=False)

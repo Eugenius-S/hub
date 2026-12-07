@@ -694,7 +694,11 @@ def settings(cfg, data, state, main_cfg=None):
     elif code.get("kind") == "layer":   # its own layer of the one-line install: updated by its own update, the main's channel
         cfg["update"] = {k: v for k, v in (main_cfg.get("update") if isinstance(main_cfg.get("update"), dict) else {}).items()
                          if k in ("channel", "enabled")}
-    if data.get("engine") == "codex":
+    # the hub's engines (core/engines): its own engine, main and the only one — not the hub it was made from; "host"
+    # stays in step for a core before "engines" (a rollback), as `hub engines` keeps it
+    engine = data.get("engine") if data.get("engine") in ENGINES else "claude"
+    cfg["engines"] = {"default": engine, "allowed": [engine]}
+    if engine == "codex":
         cfg["host"] = "codex"
     if data.get("claude") == "own":
         cfg["claude_config_dir"] = os.path.join(state, "claude")

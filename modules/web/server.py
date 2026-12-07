@@ -716,9 +716,12 @@ class Web:
         host = body.get("host")
         if not getattr(self.setup(), "app", False) or host not in ("claude", "codex"):
             return 400, self.t("web.srv.setup_bad")
+        from core import engines
         with catalog.edit_settings(catalog.config_path(self.state_dir)) as cfg:
-            if (cfg.get("host") == "codex") == (host == "codex"):
+            # the hub's one engine: "engines" (core/engines reads it first) and "host" in step, as hub engines writes
+            if engines.enabled(cfg, env={}) == (host, (host,)):
                 return 200, {"ok": True, "host": host, "same": True}
+            cfg["engines"] = {"default": host, "allowed": [host]}
             if host == "codex":
                 cfg["host"] = "codex"
             else:
