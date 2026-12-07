@@ -357,8 +357,21 @@ class Link:
             pass
 
     def paired(self, dev):
-        """a new device: the page and Telegram say so (slice C5 adds the message); here — the record is written"""
+        """a new device: a notice to the owner — on the page, and in Telegram with «Unpair» (modules/connect/telegram.py);
+        the only guard against a pairing nobody meant is that the owner hears of every one at once"""
         self.refresh(force=True)
+        d = keys.read(self.state_dir)["devices"].get(dev) or {}
+        name = " · ".join(x for x in (d.get("model") or d.get("name"), d.get("os")) if x) or dev[:8]
+        try:
+            from core import i18n, spool
+            spool.put(os.path.join(self.state_dir, "spool"), "owner.notify", None,
+                      {"id": f"connect-{dev}", "title": i18n.t("connect.paired_title", device=name),
+                       "text": i18n.t("connect.paired_text"), "urgent": False,
+                       "connect": {"kind": "paired", "device": dev, "name": d.get("name") or "",
+                                   "model": d.get("model") or "", "os": d.get("os") or ""}},
+                      src="web" if self.role == "page" else "files")
+        except OSError:
+            pass
 
     def seen(self, dev):
         s = keys.read(self.state_dir)
