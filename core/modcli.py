@@ -13,7 +13,7 @@ import subprocess
 import sys
 import time
 
-from core import catalog, i18n, journal, modrun, modules, version
+from core import catalog, engines, i18n, journal, modrun, modules, version
 
 ALIVE_FRESH = 60   # the hubd pulse (hubd.alive) is older — the core is not running
 MAX_STDIN = 64 * 1024   # stdin of a module command — a token, a key, short text; a request to a module — up to 1 MB
@@ -172,7 +172,7 @@ def checks(state_dir, claude, repo=None, ports=None, login=None):
         cfg = {}
         out.append(("fail", i18n.t("cli.doctor.what_settings"), f"{path}: {e}"))
     found = None
-    if cfg.get("host") == "codex":   # Codex (experimental): the whole hub on Codex — claude is not needed
+    if not engines.allows(cfg, engines.CLAUDE):   # the whole hub on Codex (experimental): claude is not needed
         out += codex_checks(state_dir)
     else:
         found = claude[0] if os.path.isfile(claude[0]) else shutil.which(claude[0])

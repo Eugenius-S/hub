@@ -19,8 +19,9 @@ import threading
 import time
 
 import platforms
+from core import engines
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO =os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CORE_PLUGINS = os.path.join(REPO, "plugins")
 
 DEFAULTS = {
@@ -624,8 +625,8 @@ def known_model(model, codex=False):
 
 def codex_host(cfg):
     """Codex: the hub has the Codex host — hub.json "host": "codex", or HUB_CODEX=1 (sessions on a
-    codex/… model next to claude; core/daemon.make_host)."""
-    return (cfg or {}).get("host") == "codex" or os.environ.get("HUB_CODEX") == "1"
+    codex/… model next to claude; core/daemon.make_host) — core/engines.allows."""
+    return engines.allows(cfg, engines.CODEX)
 
 
 def codex_state(st):

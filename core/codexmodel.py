@@ -24,7 +24,7 @@ import tempfile
 import threading
 import time
 
-from core import catalog
+from core import catalog, engines
 
 WATCH_MODEL = "gpt-6-luna"   # owner decision q621320: the watcher, summaries and the core's model — gpt-6-luna
 WATCH_EFFORT = "low"
@@ -79,8 +79,8 @@ def config(state_dir=None):
 
 
 def on_codex(state_dir=None, cfg=None):
-    """The whole hub on Codex (hub.json "host": "codex")."""
-    return (config(state_dir) if cfg is None else cfg).get("host") == "codex"
+    """The whole hub on Codex (hub.json "host": "codex"): core/engines.only."""
+    return engines.only(config(state_dir) if cfg is None else cfg, engines.CODEX)
 
 
 def side_home(state_dir=None, cfg=None):

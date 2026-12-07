@@ -7,7 +7,7 @@ import os
 import re
 import time
 
-from core import catalog
+from core import catalog, engines
 from core.catalog import EFFORTS
 
 MODELS = list(catalog.MODELS)
@@ -23,8 +23,9 @@ LABELS = [
 
 def codex_only(cfg):
     """Codex (experimental): the hub is entirely on Codex (hub.json "host": "codex") — executor pairs are
-    Codex ones: a model is codex/<model> or empty (the hub's Codex model, "codex.model"); Claude names do not apply."""
-    return (cfg or {}).get("host") == "codex"
+    Codex ones: a model is codex/<model> or empty (the hub's Codex model, "codex.model"); Claude names do not apply.
+    core/engines.only."""
+    return engines.only(cfg, engines.CODEX)
 
 
 def model_ok(model, cfg):

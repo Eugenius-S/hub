@@ -24,6 +24,7 @@ import sys
 import threading
 import time
 
+from core import engines as hub_engines
 from core import i18n, instance, instancecli, instancejob, pagepass, uninstall
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -214,7 +215,7 @@ def status(web):
                 "unprotected": pagepass.unprotected(lambda row: said.get(row.get("name") or "", False), st, machine)}
         _seen[st] = (time.monotonic(), mark, part)
     no = part["add"]
-    return {**part, "add": web.t(no[0], **no[1]) if no else None, "job": now, "engine": "codex" if (web.config() or {}).get("host") == "codex" else "claude"}
+    return {**part, "add": web.t(no[0], **no[1]) if no else None, "job": now, "engine": hub_engines.main(web.config())}
 
 
 def command(state_dir, job_id, env, which=shutil.which, osname=None):
