@@ -204,6 +204,8 @@ class Watch(unittest.TestCase):
         self.raise_("maps-b")   # refused again within the hour: no second notice
         self.look(60)
         self.assertEqual(len(self.notices()), 1)
+        self.look(600)   # nor from the next ordinary look of the same low disk
+        self.assertEqual(len(self.notices()), 1)
 
     def test_the_threshold_has_a_default_and_zero_turns_it_off(self):
         self.gb = executors.WARN_DISK_GB + 1
