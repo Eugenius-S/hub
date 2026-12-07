@@ -13,6 +13,7 @@ last seen, the push key) and the one pairing code waiting (its hash, its term, t
 Nothing here goes to the journal, a snapshot or an export without secrets, or to other modules.
 """
 import base64
+import contextlib
 import datetime
 import hashlib
 import hmac
@@ -91,6 +92,18 @@ def read(state_dir):
 def write(state_dir, s):
     os.makedirs(settings_dir(state_dir), exist_ok=True)
     catalog.write_private(settings_path(state_dir), s)
+
+
+@contextlib.contextmanager
+def editing(state_dir):
+    """connect.json read and written whole under a lock: the page, Files, the bot and the CLI change it, and a stale copy
+    written back must not bring an unpaired device back or make a spent pairing code good again"""
+    import platforms
+    os.makedirs(settings_dir(state_dir), exist_ok=True)
+    with platforms.current.exclusive(settings_path(state_dir) + ".lock", timeout=10):
+        s = read(state_dir)
+        yield s
+        write(state_dir, s)
 
 
 def stamp(state_dir):
@@ -231,10 +244,9 @@ def reset(state_dir, shard_host=None):
             os.remove(path(state_dir, name))
         except OSError:
             pass
-    s = read(state_dir)
-    s["devices"] = {}
-    s.pop("pair", None)
-    write(state_dir, s)
+    with editing(state_dir) as s:
+        s["devices"] = {}
+        s.pop("pair", None)
     return ensure(state_dir, shard_host)
 
 
@@ -287,10 +299,9 @@ def new_code(state_dir, now=None):
     """A one-time pairing code for the QR (128 bits); only its hash is kept. -> (code, until)"""
     now = time.time() if now is None else now
     code = secrets.token_urlsafe(16)
-    s = read(state_dir)
-    fails = [t for t in (s.get("pair") or {}).get("fails", []) if t > now - PAIR_FAILS[1]]
-    s["pair"] = {"hash": hashlib.sha256(code.encode()).hexdigest(), "until": now + PAIR_FOR, "fails": fails}
-    write(state_dir, s)
+    with editing(state_dir) as s:
+        fails = [t for t in (s.get("pair") or {}).get("fails", []) if t > now - PAIR_FAILS[1]]
+        s["pair"] = {"hash": hashlib.sha256(code.encode()).hexdigest(), "until": now + PAIR_FOR, "fails": fails}
     return code, now + PAIR_FOR
 
 
@@ -298,24 +309,7 @@ def pair(state_dir, body, now=None):
     """POST /connect/v1/pair from a phone without a device certificate. -> (status, answer). On success the device is
     written to connect.json and the code is spent."""
     now = time.time() if now is None else now
-    s = read(state_dir)
-    p = s.get("pair") or {}
-    fails = [t for t in p.get("fails", []) if t > now - PAIR_FAILS[1]]
-    if len(fails) >= PAIR_FAILS[0]:
-        return 429, {"code": "pair_rate"}
-    token = body.get("token") if isinstance(body, dict) else None
-    good = (isinstance(token, str) and p.get("hash") and now <= p.get("until", 0)
-            and hmac.compare_digest(hashlib.sha256(token.encode()).hexdigest(), p["hash"]))
-    if not good:
-        p["fails"] = fails + [now]
-        s["pair"] = p
-        write(state_dir, s)
-        return 403, {"code": "pair_token"}
-    try:
-        dev, cert = sign_device(state_dir, body.get("csr") or "")
-    except (ValueError, TypeError):
-        return 400, {"code": "bad_request"}
-    push_key = body.get("push_key")
+    push_key = body.get("push_key") if isinstance(body, dict) else None
     if push_key is not None:
         try:
             raw = base64.urlsafe_b64decode(push_key + "=" * (-len(push_key) % 4))
@@ -323,19 +317,35 @@ def pair(state_dir, body, now=None):
             raw = b""
         if len(raw) != 32:
             return 400, {"code": "bad_request"}
-    s["devices"][dev] = {
-        "name": str(body.get("name") or "")[:NAME_MAX], "model": str(body.get("model") or "")[:NAME_MAX],
-        "os": str(body.get("os") or "")[:NAME_MAX], "paired": int(now), "last": int(now),
-        "push_key": push_key}
-    s.pop("pair", None)                           # spent: one code, one device
-    write(state_dir, s)
+    with editing(state_dir) as s:       # the check and the spending of the code — one step for every process
+        if not s.get("enabled"):
+            return 403, {"code": "pair_token"}    # turned off: no code is good (turn_off drops the one waiting)
+        p = s.get("pair") or {}
+        fails = [t for t in p.get("fails", []) if t > now - PAIR_FAILS[1]]
+        if len(fails) >= PAIR_FAILS[0]:
+            return 429, {"code": "pair_rate"}
+        token = body.get("token") if isinstance(body, dict) else None
+        good = (isinstance(token, str) and p.get("hash") and now <= p.get("until", 0)
+                and hmac.compare_digest(hashlib.sha256(token.encode()).hexdigest(), p["hash"]))
+        if not good:
+            p["fails"] = fails + [now]
+            s["pair"] = p
+            return 403, {"code": "pair_token"}
+        try:
+            dev, cert = sign_device(state_dir, body.get("csr") or "")
+        except (ValueError, TypeError):
+            return 400, {"code": "bad_request"}
+        s["devices"][dev] = {
+            "name": str(body.get("name") or "")[:NAME_MAX], "model": str(body.get("model") or "")[:NAME_MAX],
+            "os": str(body.get("os") or "")[:NAME_MAX], "paired": int(now), "last": int(now),
+            "push_key": push_key}
+        s.pop("pair", None)                           # spent: one code, one device
     return 200, {"device": dev, "cert": cert}
 
 
 def revoke(state_dir, dev):
-    s = read(state_dir)
-    if dev not in s["devices"]:
-        return False
-    del s["devices"][dev]
-    write(state_dir, s)
+    with editing(state_dir) as s:
+        if dev not in s["devices"]:
+            return False
+        del s["devices"][dev]
     return True

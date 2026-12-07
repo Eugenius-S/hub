@@ -59,7 +59,8 @@ def turn_on(state_dir, hello=None):
     if not server:
         return 1, i18n.t("connect.cli.no_server")
     s = keys.read(state_dir)
-    if not s.get("shard"):
+    shard = (s.get("shard"), s.get("shard_host")) if s.get("shard") else None
+    if shard is None:   # the network call outside the lock: the other processes do not wait for it
         try:
             from modules.connect.link import Dial
             code, h = (hello or (lambda u: Dial(u, "").get("/v1/hello")))(server)
@@ -67,20 +68,19 @@ def turn_on(state_dir, hello=None):
             return 1, i18n.t("connect.cli.unreachable", url=server, why=f"{type(e).__name__}: {e}"[:200])
         if code != 200 or not isinstance(h, dict) or h.get("v") != 1 or not h.get("shard") or not h.get("s"):
             return 1, i18n.t("connect.cli.unreachable", url=server, why=f"hello {code}")
-        s["shard"], s["shard_host"] = str(h["shard"]), str(h["s"])
-    s["server"] = server
-    keys.write(state_dir, s)
-    keys.ensure(state_dir, s["shard_host"])
-    s = keys.read(state_dir)
-    s["enabled"] = True
-    keys.write(state_dir, s)
-    return 0, i18n.t("connect.cli.on", url=server, shard=s["shard"])
+        shard = (str(h["shard"]), str(h["s"]))
+    keys.ensure(state_dir, shard[1])
+    with keys.editing(state_dir) as s:
+        s["shard"], s["shard_host"] = shard
+        s["server"] = server
+        s["enabled"] = True
+    return 0, i18n.t("connect.cli.on", url=server, shard=shard[0])
 
 
 def turn_off(state_dir):
-    s = keys.read(state_dir)
-    s["enabled"] = False
-    keys.write(state_dir, s)
+    with keys.editing(state_dir) as s:
+        s["enabled"] = False
+        s.pop("pair", None)      # a QR on a screen pairs nothing any more
     return 0, i18n.t("connect.cli.off")
 
 
@@ -102,13 +102,12 @@ def reset(state_dir):
 def set_server(state_dir, url):
     if not keys.good_url(url):
         return 2, i18n.t("connect.cli.bad_url", url=url)
-    s = keys.read(state_dir)
-    if (s.get("server") or "").rstrip("/") != url.rstrip("/"):
-        s.pop("shard", None)                       # another server gives its own shard at the next `on`
-        s.pop("shard_host", None)
-    s["server"] = url.rstrip("/")
-    keys.write(state_dir, s)
-    return 0, i18n.t("connect.cli.server_set", url=s["server"])
+    with keys.editing(state_dir) as s:
+        if (s.get("server") or "").rstrip("/") != url.rstrip("/"):
+            s.pop("shard", None)                       # another server gives its own shard at the next `on`
+            s.pop("shard_host", None)
+        s["server"] = url.rstrip("/")
+    return 0, i18n.t("connect.cli.server_set", url=url.rstrip("/"))
 
 
 def main(argv, state_dir):

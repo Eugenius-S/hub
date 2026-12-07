@@ -29,7 +29,9 @@ import urllib.parse
 
 from modules.connect import keys
 
-PING = 25
+PING = 25                    # the hub pings this often by its own clock, whatever the server sends (the server drops a
+#                              control it has heard nothing from for 80 s)
+FRAME_FOR = 30               # the rest of a frame once it began
 BACKOFF = (1, 30)
 HANDSHAKE_FOR = 75           # a pooled stream waits for its phone up to the server's 60 s, then the handshake itself
 PAIR_HEAD = 16384
@@ -79,9 +81,15 @@ def recv_exact(sock, n):
     return bytes(out)
 
 
-def ws_recv(sock):
-    """(opcode, payload) of one frame from the server (unmasked, at most 64 KB)"""
-    h = recv_exact(sock, 2)
+def ws_recv(sock, wait=None):
+    """(opcode, payload) of one frame from the server (unmasked, at most 64 KB). `wait` — how long to wait for the frame
+    to begin (socket.timeout if none came); once its first byte is here the rest is read with a long timeout, so a
+    deadline never cuts a frame in half."""
+    if wait is not None:
+        sock.settimeout(wait)
+    first = recv_exact(sock, 1)
+    sock.settimeout(FRAME_FOR)
+    h = first + recv_exact(sock, 1)
     ln = h[1] & 0x7F
     if ln == 126:
         ln = int.from_bytes(recv_exact(sock, 2), "big")
@@ -211,22 +219,117 @@ class DirectDial:
 
 
 # --- the link -------------------------------------------------------------------------------------------------------
-def pump(src, dst):
-    buf = bytearray(65536)
-    view = memoryview(buf)
+PUMP_ROOM = 65536    # bytes waiting each way; while full, that way's source is not read (TCP's window holds the rest)
+
+
+def pump(outer, inner):
+    """Both ways between the stream to the server (`outer`: TLS to the entrance, or plain TCP on a stand) and the hub's
+    end of the socket pair (`inner`), in one thread: one TLS object is never read and written by two threads at once
+    (OpenSSL does not allow it). Non-blocking, a fixed room each way, half-closes passed on; the end — both closed."""
+    import selectors
+    for s in (outer, inner):
+        s.setblocking(False)
+    sel = selectors.DefaultSelector()
+    down, up = bytearray(), bytearray()      # outer → inner, inner → outer
+    out_eof = in_eof = told_inner = False
+    reg = {}
+
+    def want(sock, ev):
+        if reg.get(sock) == ev:
+            return
+        if sock in reg:
+            sel.unregister(sock) if not ev else sel.modify(sock, ev)
+        elif ev:
+            sel.register(sock, ev)
+        if ev:
+            reg[sock] = ev
+        else:
+            reg.pop(sock, None)
+
+    def read(sock, into):
+        try:
+            got = sock.recv(PUMP_ROOM - len(into))
+        except (ssl.SSLWantReadError, ssl.SSLWantWriteError, BlockingIOError, InterruptedError):
+            return False
+        if not got:
+            return True
+        into += got
+        return False
+
+    def write(sock, frm):
+        try:
+            n = sock.send(frm)
+        except (ssl.SSLWantReadError, ssl.SSLWantWriteError, BlockingIOError, InterruptedError):
+            return
+        del frm[:n]
+
     try:
         while True:
-            n = src.recv_into(view)
-            if not n:
+            if out_eof and not down and not told_inner:
+                told_inner = True
+                inner.shutdown(socket.SHUT_WR)        # the hub's TLS server sees the phone's end
+            if in_eof and not up:
+                # the hub's side ended and every byte of it went out: the phone's further bytes have nobody to read
+                # them, and the phone learns of the end by the stream's close (a TLS stream to the entrance has no
+                # half-close of its own)
                 break
-            dst.sendall(view[:n])
+            want(outer, (selectors.EVENT_READ if not out_eof and len(down) < PUMP_ROOM else 0)
+                 | (selectors.EVENT_WRITE if up else 0))
+            want(inner, (selectors.EVENT_READ if not in_eof and len(up) < PUMP_ROOM else 0)
+                 | (selectors.EVENT_WRITE if down else 0))
+            # bytes TLS already decrypted wait in the object, not in the socket: no select for them
+            ready = 0 if (not out_eof and len(down) < PUMP_ROOM and getattr(outer, "pending", lambda: 0)()) else None
+            events = sel.select(ready)
+            if ready == 0 and not out_eof:
+                out_eof = read(outer, down) or out_eof
+            for key, ev in events:
+                if key.fileobj is outer:
+                    if ev & selectors.EVENT_READ and not out_eof and len(down) < PUMP_ROOM:
+                        out_eof = read(outer, down)
+                    if ev & selectors.EVENT_WRITE and up:
+                        write(outer, up)
+                else:
+                    if ev & selectors.EVENT_READ and not in_eof and len(up) < PUMP_ROOM:
+                        in_eof = read(inner, up)
+                    if ev & selectors.EVENT_WRITE and down:
+                        write(inner, down)
     except (OSError, ValueError):
         pass
-    for s, how in ((dst, socket.SHUT_WR),):
+    finally:
+        sel.close()
         try:
-            s.shutdown(how)
+            inner.close()
         except OSError:
             pass
+        _close_gently(outer)
+
+
+DRAIN_FOR = 2.0      # a stream closed with the phone's bytes unread would answer them with a reset — and a reset can
+#                      overtake the hub's last answer still on its way; so: the end first, then read until the other
+#                      side closes too (at most this long), then close
+
+
+def _close_gently(sock):
+    try:
+        socket.socket.shutdown(sock, socket.SHUT_WR)   # a plain FIN under the TLS of the entrance, after every byte sent
+    except (OSError, ValueError, TypeError):
+        pass
+    try:
+        sock.setblocking(True)
+        sock.settimeout(0.2)
+        until = time.monotonic() + DRAIN_FOR
+        while time.monotonic() < until:
+            try:
+                if not socket.socket.recv(sock, 65536):
+                    break
+            except (socket.timeout, TimeoutError, BlockingIOError, InterruptedError):
+                continue
+    except (OSError, ValueError):
+        pass
+    try:
+        sock.close()
+    except OSError:
+        pass
 
 
 class Link:
@@ -270,20 +373,9 @@ class Link:
     def serve_stream(self, outer):
         """the phone's TLS on one stream: pump, handshake, who, then the HTTP server or pairing"""
         a, b = socket.socketpair()
-        inward = threading.Thread(target=pump, args=(outer, a), daemon=True, name="connect-in")
-        inward.start()
-
-        def outward():
-            # the hub's side ended (the HTTP server or the pairing closed its TLS socket): every byte it wrote has gone
-            # out, the phone was told by a half-close; its own end is waited for a moment, then both are closed
-            pump(a, outer)
-            inward.join(5)
-            for s in (outer, a):
-                try:
-                    s.close()
-                except OSError:
-                    pass
-        threading.Thread(target=outward, daemon=True, name="connect-out").start()
+        # one thread both ways (pump): the hub's side ending — the HTTP server or the pairing closed its TLS socket —
+        # sends out every byte it wrote, gives the phone's side a moment, then closes both
+        threading.Thread(target=pump, args=(outer, a), daemon=True, name="connect-pump").start()
         b.settimeout(HANDSHAKE_FOR)
         try:
             t = self.tls_context().wrap_socket(b, server_side=True)
@@ -318,6 +410,15 @@ class Link:
             t.sendall(b"HTTP/1.1 %d Forbidden\r\nContent-Type: application/json\r\nContent-Length: %d\r\n"
                       b"Connection: close\r\n\r\n" % (status, len(data)) + data)
         except OSError:
+            pass
+        # what the phone sent and nobody read is read now: a socket pair closed with bytes unread resets its other end,
+        # and the reset can take the answer with it before the pump sent it out
+        try:
+            t.settimeout(0.5)
+            until = time.monotonic() + 2
+            while time.monotonic() < until and t.recv(65536):
+                pass
+        except (OSError, ValueError):
             pass
         try:
             t.close()     # the pump sends the answer out and then closes the stream (serve_stream)
@@ -374,11 +475,13 @@ class Link:
             pass
 
     def seen(self, dev):
-        s = keys.read(self.state_dir)
-        d = s["devices"].get(dev)
-        if d and self.clock() - d.get("last", 0) > LAST_EVERY:
-            d["last"] = int(self.clock())
-            keys.write(self.state_dir, s)
+        d = keys.read(self.state_dir)["devices"].get(dev)
+        if not d or self.clock() - d.get("last", 0) <= LAST_EVERY:
+            return
+        with keys.editing(self.state_dir) as s:   # re-read under the lock: a device unpaired meanwhile stays unpaired
+            d = s["devices"].get(dev)
+            if d:
+                d["last"] = int(self.clock())
 
     # --- revocation -------------------------------------------------------------------------------------------------
     def refresh(self, force=False):
@@ -434,15 +537,19 @@ class Link:
         s = d.control(key, self.role)
         self.control_sock = s
         self.set_state(True)
-        s.settimeout(PING)
+        pinged = time.monotonic()
         try:
             while not self.stop.is_set():
-                try:
-                    op, data = ws_recv(s)
-                except (socket.timeout, TimeoutError):
+                left = PING - (time.monotonic() - pinged)
+                if left <= 0:   # every PING seconds, busy or not: the ping and the look whether the channel is still on
                     if not keys.read(self.state_dir).get("enabled"):
                         return "off"
                     ws_send(s, 9, b"")
+                    pinged = time.monotonic()
+                    continue
+                try:
+                    op, data = ws_recv(s, wait=left)
+                except (socket.timeout, TimeoutError):
                     continue
                 if op == 1:
                     msg = json.loads(data)

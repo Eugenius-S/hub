@@ -226,6 +226,8 @@ async def ws_read(reader):
             return opcode, data
         op = opcode if op is None else op
         parts.append(data)
+        if sum(len(p) for p in parts) > BODY_MAX:        # the whole message, not only each frame
+            raise ValueError("message")
         if fin:
             return op, b"".join(parts)
 
@@ -275,10 +277,9 @@ class Route:
         self.name = name
         self.controls = {}                       # role → Control
         self.pool = {r: [] for r in ROLES}      # role → [(socket, expiry handle)]
-        self.asked = {r: 0 for r in ROLES}      # pool tickets given and not yet shown
+        self.asked = {r: set() for r in ROLES}  # pool tickets given and not yet shown (their ids)
         self.active_until = 0.0
         self.splices = set()
-        self.day, self.bytes_day = "", 0
 
 
 class Ticket:
@@ -311,6 +312,7 @@ class Server:
         self.addr_routes = collections.defaultdict(set)   # (address, day) → routes first seen from it
         self.addr_controls = collections.Counter()
         self.moved = 0
+        self.day_bytes = {}                       # (route, day) → bytes
         self.senders = {}                         # platform → a sender: (envelope) -> (status, code) in a thread
         self.push_route = Window(3600, self.limits["pushes_route_hour"])
         self.push_token = Window(3600, self.limits["pushes_token_hour"])
@@ -365,7 +367,10 @@ class Server:
         if self.trust_proxy and headers.get("x-forwarded-for"):
             addr = headers["x-forwarded-for"].split(",")[-1].strip()
         body = b""
-        n = int(headers.get("content-length") or 0)
+        length = headers.get("content-length") or "0"
+        if not (length.isascii() and length.isdigit() and len(length) < 10):
+            return self.reply(writer, 400, {"code": "bad_request"})
+        n = int(length)
         if n > BODY_MAX:
             return self.reply(writer, 413, {"code": "body"})
         if n:
@@ -554,7 +559,7 @@ class Server:
             timer.cancel()
             sock.close()
         r.pool[role] = []
-        r.asked[role] = 0
+        r.asked[role] = set()
 
     # --- tickets and the pool -------------------------------------------------------------------------------------
     def give_tickets(self, r, role, purpose, n, waiter=None):
@@ -568,13 +573,17 @@ class Server:
                                                                              else POOL_FOR), waiter)
             out.append(t)
         if purpose == "pool":
-            r.asked[role] += n
+            r.asked[role].update(out)
         ctl.send({"t": "open", "tickets": out})
         return out
 
     def top_up(self, r, role):
         if self.clock() < r.active_until:
-            self.give_tickets(r, role, "pool", POOL - len(r.pool[role]) - r.asked[role])
+            # a ticket the hub never showed (its dial failed) or showed too late is gone from self.tickets: it no
+            # longer counts, so the pool refills instead of waiting for it for ever
+            now = self.clock()
+            r.asked[role] = {t for t in r.asked[role] if t in self.tickets and self.tickets[t].until >= now}
+            self.give_tickets(r, role, "pool", POOL - len(r.pool[role]) - len(r.asked[role]))
 
     def take_pooled(self, r, role):
         while r.pool[role]:
@@ -632,7 +641,7 @@ class Server:
             else:
                 sock.close()
             return
-        r.asked[t.role] = max(0, r.asked[t.role] - 1)
+        r.asked[t.role].discard(m.group(1).decode())
         timer = loop.call_later(POOL_FOR, self.expire_pooled, r, t.role, sock)
         r.pool[t.role].append((sock, timer))
 
@@ -719,11 +728,11 @@ class Server:
         self.join(r, sock, hub)
 
     def over_day(self, r, n):
-        day = time.strftime("%Y%m%d", time.gmtime(self.clock()))
-        if r.day != day:
-            r.day, r.bytes_day = day, 0
-        r.bytes_day += n
-        return r.bytes_day > self.limits["bytes_route_day"]
+        """the route's bytes today, kept apart from its Route: a hub that went away and came back does not start the
+        day again"""
+        key = (r.name, time.strftime("%Y%m%d", time.gmtime(self.clock())))
+        self.day_bytes[key] = self.day_bytes.get(key, 0) + n
+        return self.day_bytes[key] > self.limits["bytes_route_day"]
 
     def join(self, r, phone, hub):
         def count(n):
@@ -782,6 +791,11 @@ class Server:
             t = self.clock()
             self.loose.prune(t)
             self.minute.prune(t)
+            self.push_route.prune(t)
+            self.push_token.prune(t)
+            today = time.strftime("%Y%m%d", time.gmtime(t))
+            for k in [k for k in self.day_bytes if k[1] != today]:
+                del self.day_bytes[k]
             for k in [k for k, tk in self.tickets.items() if tk.until < t]:
                 del self.tickets[k]
             day = time.strftime("%Y%m%d", time.gmtime(t))

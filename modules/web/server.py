@@ -1943,7 +1943,8 @@ class Web:
                 "roles_view": isinstance(cfg.get("sidebar"), dict) and cfg["sidebar"].get("roles") is True,
                 "version": self.version(),
                 # optional for clients outside the page: notifications are sent only when a key is set (modules/web/push.py)
-                "features": (["push", "push.alerts"] if self.push.settings() else []) + (["reactions"] if reactions_on(cfg) else [])
+                # pushes: the hub's own APNs key, or a phone's channel through hub-connect (the server sends them)
+                "features": (["push", "push.alerts"] if self.push.settings() or self.push.connect_on() else []) + (["reactions"] if reactions_on(cfg) else [])
                 + (["modules"] if mods else []) + ["upload.raw"]
                 # a Claude account pool (the built-in one or a login module's): "Accounts", the account in the usage
                 # block, choosing an account; the open flavor without a login module has none, its clients show none
@@ -1965,7 +1966,7 @@ class Web:
                 # commands themselves, for clients outside the page (the "/" menu and the session menu)
                 "commands": {"list": commands_list(lang), **self.model_lists(cfg)},
                 "code": lean_code(self.code()), "bus": self.bus_list(), **mods}
-        if self.push.settings():   # alerts with push keys and their number (modules/web/push.py): the client reconciles banners
+        if self.push.settings() or self.push.connect_on():   # alerts with push keys and their number (modules/web/push.py): the client reconciles banners
             out.update(self.push.view())
         out["features"] += [f for f in claims.get("features") or [] if f not in out["features"]]
         out.update({k: v for k, v in (claims.get("keys") or {}).items() if k not in out})
