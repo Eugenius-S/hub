@@ -7967,5 +7967,7 @@
  "mobile.pair.title": "Привязка к хабу",
  "mobile.pair.unknown_hub": "Этот хаб не привязан к телефону",
  "mobile.pair.yes": "Привязать",
- "mobile.native.push_channel": "Ждут вас"
+ "mobile.native.push_channel": "Ждут вас",
+ "mobile.native.update_app": "Этому хабу нужно приложение новее — обновите его в магазине",
+ "mobile.shell.err_hub_old": "Хаб старше приложения — обновите хаб"
 }

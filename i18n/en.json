@@ -7709,5 +7709,7 @@
  "mobile.pair.title": "Pair with a hub",
  "mobile.pair.unknown_hub": "This hub is not paired with the phone",
  "mobile.pair.yes": "Pair",
- "mobile.native.push_channel": "Waiting for you"
+ "mobile.native.push_channel": "Waiting for you",
+ "mobile.native.update_app": "This hub needs a newer app — update it in the store",
+ "mobile.shell.err_hub_old": "This hub is older than the app — update the hub"
 }

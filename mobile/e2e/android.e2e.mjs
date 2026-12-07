@@ -178,12 +178,19 @@ test("a push is shown in the hub's words, a replay is not, closed takes it away,
   assert.equal(banners("q12"), 0);
   push(seal("question", "q13", "Second question"));
   await until("the second banner", () => banners("q13") === 1);
+  // the shade opens with an animation: open it once (a second "expand" turns it into the quick settings, which hide
+  // the banners), then read the screen until the banner is on it
   adb("shell", "cmd", "statusbar", "expand-notifications");
-  await sleep(1000);
-  const ui = adb("exec-out", "uiautomator", "dump", "/dev/tty");
-  const m = ui.match(/text="Second question"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
-  assert.ok(m, "the banner on the screen");
-  adb("shell", "input", "tap", String((+m[1] + +m[3]) >> 1), String((+m[2] + +m[4]) >> 1));
+  await sleep(1500);
+  // uiautomator needs the screen idle, and an emulator's screen sometimes never is ("could not get idle state"): then
+  // the first card of the shade — a high-importance banner sorts first — at its place on this emulator's 1080×2400
+  let at = [540, 775];
+  try {
+    const m = adb("exec-out", "uiautomator", "dump", "/dev/tty")
+      .match(/text="Second question"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+    if (m) at = [(+m[1] + +m[3]) >> 1, (+m[2] + +m[4]) >> 1];
+  } catch { /* the place above */ }
+  adb("shell", "input", "tap", String(at[0]), String(at[1]));
   await until("the window at the question", async () => {
     const t = await (await fetch(`http://127.0.0.1:${devtools}/json`)).json();
     return t.some((x) => x.url.endsWith("#/s/maps/q13"));
@@ -191,13 +198,28 @@ test("a push is shown in the hub's words, a replay is not, closed takes it away,
   await until("its banners cleared", () => banners("q13") === 0);
 });
 
+test("a hub that wants a newer app still opens, and says so", { skip, timeout: 120000 }, async () => {
+  fs.writeFileSync(path.join(tmp, "mobile_min"), "99.0.0");
+  try {
+    const r = await cdp("localhost", `Capacitor.Plugins.HubView.open({ id: "${ROUTE}", name: "Stand hub",
+      channel: JSON.parse(localStorage.getItem("hubs.v1")).find(h => h.id === "${ROUTE}").channel }).then(r => r.updateApp)`);
+    assert.equal(r, true);
+    adb("shell", "input", "keyevent", "KEYCODE_BACK");
+    await until("back in the list", () => cdp("localhost", "document.querySelector('h1')?.textContent"));
+  } finally {
+    fs.rmSync(path.join(tmp, "mobile_min"));
+  }
+});
+
 test("the hub's key changed: the window says so and opens nothing", { skip, timeout: 120000 }, async () => {
   const got = await cdp("localhost", `(async () => {
     const seen = []; await Capacitor.Plugins.HubView.addListener("failed", e => seen.push(e.reason));
-    await Capacitor.Plugins.HubView.open({ id: "${ROUTE}", name: "x", channel: { s: "${S}", k: "${"A".repeat(43)}", dial: "127.0.0.1:${hubPort}" } });
+    // the hello before the window already meets the other key: the open is refused, the event says why
+    const code = await Capacitor.Plugins.HubView.open({ id: "${ROUTE}", name: "x",
+      channel: { s: "${S}", k: "${"A".repeat(43)}", dial: "127.0.0.1:${hubPort}" } }).then(() => "opened", e => e.code);
     for (let i = 0; i < 40 && !seen.length; i++) await new Promise(r => setTimeout(r, 250));
-    return seen; })()`);
-  assert.deepEqual(got, ["key_changed"]);
+    return { code, seen }; })()`);
+  assert.deepEqual(got, { code: "key_changed", seen: ["key_changed"] });
 });
 
 test("unpaired on the hub: the phone drops the hub with its keys", { skip, timeout: 120000 }, async () => {

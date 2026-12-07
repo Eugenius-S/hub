@@ -121,6 +121,12 @@ def serve(conn, ports, names, pairing):
                 return answer(conn, 403, {"code": "device_needed"})
             if os.path.exists(os.path.join(pairing["dir"], "revoked")):   # the test unpairs by this mark
                 return answer(conn, 403, {"code": "device_revoked"})
+        if lines[0].startswith(b"GET /api/app/hello"):   # as the hub's connect provider answers it (§3.5)
+            mark = os.path.join(pairing["dir"], "mobile_min") if pairing else ""
+            return answer(conn, 200, {"v": 1, "hub": "main", "name": "Stand hub", "version": "0.0.0", "lang": "en",
+                                      "files": "https://" + next(n for n in ports if "-f." in n),
+                                      "local": False,
+                                      "mobile_min": open(mark).read().strip() if mark and os.path.exists(mark) else None})
         kept = []
         for l in lines[1:]:
             low = l.lower()

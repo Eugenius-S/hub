@@ -9,6 +9,7 @@ import com.getcapacitor.annotation.CapacitorPlugin
 import com.icons8.hub.mobile.MainActivity
 import com.icons8.hub.mobile.channel.Channel
 import com.icons8.hub.mobile.channel.DeviceKeys
+import com.icons8.hub.mobile.channel.Hello
 import com.icons8.hub.mobile.channel.HubClient
 import com.icons8.hub.mobile.channel.HubCookies
 import com.icons8.hub.mobile.channel.Seal
@@ -70,13 +71,36 @@ class HubViewPlugin : Plugin() {
             override fun failed(reason: String) = notifyListeners("failed", JSObject().put("id", route).put("reason", reason))
             override fun revoked() = notifyListeners("revoked", JSObject().put("id", route))
         }
-        val p = LoopbackProxy(client, channel.webBase, channel.filesBase, events,
-            ports?.optInt("web", 0) ?: 0, ports?.optInt("files", 0) ?: 0)
-        p.start()
-        show(call, HubWindow.Hub(route, name, p.rules.localWeb, p.rules.localFiles, p.secret, call.getString("to")), p)
+        // the hub's hello first, off the main thread: a hub too old, a phone unpaired, a channel down — said before any
+        // window shows; an app below mobile_min opens the window and is told to update
+        kotlin.concurrent.thread(name = "hub-hello") {
+            val hello = try {
+                Hello.ask(client, channel.webBase, appVersion())
+            } catch (e: Exception) {
+                val reason = LoopbackProxy.reason(e)
+                events.failed(reason)
+                return@thread call.reject(reason, reason)
+            }
+            when (hello) {
+                Hello.Answer.HubTooOld -> return@thread call.reject("hub_old", "hub_old")
+                Hello.Answer.Revoked -> { events.revoked(); return@thread call.reject("revoked", "revoked") }
+                is Hello.Answer.Ok -> {}
+            }
+            val p = LoopbackProxy(client, channel.webBase, channel.filesBase, events,
+                ports?.optInt("web", 0) ?: 0, ports?.optInt("files", 0) ?: 0)
+            p.start()
+            show(call, HubWindow.Hub(route, name, p.rules.localWeb, p.rules.localFiles, p.secret, call.getString("to")), p,
+                (hello as Hello.Answer.Ok).updateApp)
+        }
     }
 
-    private fun show(call: PluginCall, hub: HubWindow.Hub, p: LoopbackProxy?) {
+    private fun appVersion(): String = try {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0"
+    } catch (e: Exception) {
+        "0"
+    }
+
+    private fun show(call: PluginCall, hub: HubWindow.Hub, p: LoopbackProxy?, updateApp: Boolean = false) {
         val activity = activity as MainActivity
         activity.runOnUiThread {
             window?.close("replaced")
@@ -85,7 +109,10 @@ class HubViewPlugin : Plugin() {
             val w = HubWindow(activity, activity.windowHost(::closed), hub)
             window = w
             w.show()
-            val ret = JSObject().put("id", hub.id).put("web", hub.web)
+            if (updateApp) {
+                android.widget.Toast.makeText(activity, com.icons8.hub.mobile.R.string.update_app, android.widget.Toast.LENGTH_LONG).show()
+            }
+            val ret = JSObject().put("id", hub.id).put("web", hub.web).put("updateApp", updateApp)
             if (p != null) ret.put("ports", JSObject().put("web", p.webPort).put("files", p.filesPort))
             call.resolve(ret)
         }
