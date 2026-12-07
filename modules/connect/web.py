@@ -102,12 +102,12 @@ def register_push(web, handler, body):
     """POST /api/push/register from a paired phone: its APNs or FCM token (`platform`) for pushes through the server,
     bound to the device the connection proved — no other device's token can be put here. -> (status, body)"""
     if not web.push.connect_on():
-        return 409, json.dumps({"error": web.t("web.srv.push_off")}, ensure_ascii=False)
+        return 409, json.dumps({"error": web.t("web.srv.push_off"), "code": "push_off"}, ensure_ascii=False)
     dev = str(handler.client_address[0])[len(PEER):]
     ok = web.push.register(body.get("token"), body.get("env") or "production", body.get("mode"), body.get("caps"),
                            via="connect", platform=body.get("platform"), device=dev)
     if not ok:
-        return 400, json.dumps({"error": web.t("web.srv.push_no_token")}, ensure_ascii=False)
+        return 400, json.dumps({"error": web.t("web.srv.push_no_token"), "code": "bad_token"}, ensure_ascii=False)
     return 200, json.dumps({"ok": True})
 
 
