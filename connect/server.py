@@ -91,6 +91,7 @@ TOKEN_MAX = 4096
 FRAGMENTS = 64               # frames of one WebSocket message (the hub sends none in parts)
 PROXY_SIG = b"\r\n\r\n\x00\r\nQUIT\n"   # PROXY protocol v2
 RATE = 200 * 10 ** 6
+REFUSALS_SAID = 30           # lines a minute about refused connections on stdout; the rest go in one line later
 
 
 def now():
@@ -326,8 +327,30 @@ class Server:
         self.senders = {}                         # platform → a sender: (envelope) -> (status, code) in a thread
         self.push_route = Window(3600, self.limits["pushes_route_hour"])
         self.push_token = Window(3600, self.limits["pushes_token_hour"])
+        self.refused = collections.Counter()      # (port, why) → refusals since the start, for /healthz
+        self.unsaid = collections.Counter()       # refusals over the line budget, said by the janitor in one line
+        self.said = Window(60, REFUSALS_SAID)
+        self.out = print
 
     # --- helpers --------------------------------------------------------------------------------------------------
+    def refuse(self, sock, port, why, name=None):
+        """Close a connection the pod does not take, with a line on stdout: the port, the reason and the name the
+        connection asked for (a phone's SNI with only the characters of a host name kept, a route cut to 8 characters)
+        — never an address. At most REFUSALS_SAID lines a minute; the rest are counted and said in one line later."""
+        sock.close()
+        self.refused[f"{port}/{why}"] += 1
+        if not self.said.hit("lines", self.clock()):
+            self.unsaid[f"{port}/{why}"] += 1
+            return
+        shown = re.sub(r"[^a-z0-9.-]", "?", (name or "").lower()[:80])
+        self.out(f"refused {port} {why}" + (f" {shown}" if shown else ""), flush=True)
+
+    def say_unsaid(self):
+        if self.unsaid:
+            self.out("refused, not shown: " + ", ".join(f"{k}={n}" for k, n in sorted(self.unsaid.items())),
+                     flush=True)
+            self.unsaid.clear()
+
     def suffix(self):
         return f".{self.shard}.{self.domain}"
 
@@ -353,7 +376,7 @@ class Server:
         return {"routes": online, "controls": sum(len(r.controls) for r in self.routes.values()),
                 "streams": self.streams, "pending": self.pending, "pooled": sum(len(p) for r in self.routes.values()
                                                                                   for p in r.pool.values()),
-                "bytes": self.moved}
+                "bytes": self.moved, "refused": dict(self.refused)}
 
     # --- HTTP on 8080 ---------------------------------------------------------------------------------------------
     async def http(self, reader, writer):
@@ -621,20 +644,17 @@ class Server:
         self.pending += 1
         try:
             if self.pending > self.limits["pending_pod"]:
-                sock.close()
-                return
+                return self.refuse(sock, "stream", "busy")
             line = await self.peek(sock, lambda d: b"\n" in d or len(d) > 64, 64)
         finally:
             self.pending -= 1
         if not line or b"\n" not in line:
-            sock.close()
-            return
+            return self.refuse(sock, "stream", "no_line")
         line = line[:line.index(b"\n") + 1]
         m = re.fullmatch(rb"HC1 ([A-Za-z0-9_-]{16,64})\r?\n", line)
         t = self.tickets.pop(m.group(1).decode(), None) if m else None
         if t is None or t.until < self.clock():
-            sock.close()
-            return
+            return self.refuse(sock, "stream", "bad_ticket" if m else "bad_line")
         sock.recv(len(line))                              # exactly the line: the phone's TLS follows it
         try:
             sock.send(b"\x01")                            # the entrance answers the hub's CONNECT on this byte
@@ -643,13 +663,12 @@ class Server:
             return
         r = self.routes.get(t.route)
         if r is None or t.role not in r.controls:
-            sock.close()
-            return
+            return self.refuse(sock, "stream", "offline", t.route[:8])
         if t.purpose == "phone":
             if t.waiter is not None and not t.waiter.done():
                 t.waiter.set_result(sock)
             else:
-                sock.close()
+                self.refuse(sock, "stream", "late", t.route[:8])
             return
         r.asked[t.role].discard(m.group(1).decode())
         timer = loop.call_later(POOL_FOR, self.expire_pooled, r, t.role, sock)
@@ -720,16 +739,14 @@ class Server:
         addr = None
         try:
             if self.pending > self.limits["pending_pod"]:
-                sock.close()
-                return
+                return self.refuse(sock, "phone", "busy")
             if self.proxy:
                 addr = await self.proxy_header(sock)
                 if addr is None:
-                    sock.close()
-                    return
+                    return self.refuse(sock, "phone", "no_proxy")
                 if self.pending_addr[addr] >= self.limits["pending_addr"]:
-                    sock.close()
-                    return
+                    addr = None                            # not counted in: nothing to take back in `finally`
+                    return self.refuse(sock, "phone", "addr_pending")
                 self.pending_addr[addr] += 1
 
             def whole(d):
@@ -752,16 +769,18 @@ class Server:
         except (NeedMore, ValueError, IndexError, UnicodeError):
             name = None
         hit = self.host_route(name)
-        r = self.routes.get(hit[0]) if hit else None
-        if r is None or hit[1] not in r.controls or r.name in self.block:
-            sock.close()
-            return
+        if hit is None:
+            return self.refuse(sock, "phone", "no_name" if name is None else "bad_name", name)
+        r = self.routes.get(hit[0])
+        if r is None or hit[1] not in r.controls:
+            return self.refuse(sock, "phone", "offline", hit[0][:8])
+        if r.name in self.block:
+            return self.refuse(sock, "phone", "blocked", hit[0][:8])
         role = hit[1]
         t = self.clock()
         if (self.streams >= self.limits["streams_pod"] or len(r.splices) >= self.limits["streams_route"]
                 or not self.minute.hit(r.name, t) or self.over_day(r, 0)):
-            sock.close()
-            return
+            return self.refuse(sock, "phone", "limits", hit[0][:8])
         r.active_until = t + POOL_ACTIVE
         hub = self.take_pooled(r, role)
         if hub is None:
@@ -771,8 +790,7 @@ class Server:
             try:
                 hub = await asyncio.wait_for(waiter, TICKET_FOR)
             except asyncio.TimeoutError:
-                sock.close()
-                return
+                return self.refuse(sock, "phone", "hub_late", r.name[:8])
         else:
             self.top_up(r, role)
         self.join(r, sock, hub)
@@ -839,6 +857,8 @@ class Server:
         while True:
             await asyncio.sleep(30)
             t = self.clock()
+            self.say_unsaid()
+            self.said.prune(t)
             self.loose.prune(t)
             self.minute.prune(t)
             self.push_route.prune(t)
