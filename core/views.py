@@ -531,7 +531,11 @@ class Reader:
                                                         "model",     # its own model (hub session model), otherwise none
                                                         "effort",    # its own reasoning level (hub session effort)
                                                         "pid",
+                                                        # the engine it is on (two-engines spec §4) and, asleep on one
+                                                        # the hub has turned off, that engine (§3.2)
+                                                        "engine_off",
                                                         "claude")},   # the Claude Code version of the process's file (host.done spawn)
+                             "engine": reducer.engine_of(st, s),
                              # what the page and the clients read from the session's info; the rest (the built-in command
                              # list, plugins, cwd, MCP — hundreds of KB for the whole fleet) stays in the state
                              "info": {k: v for k, v in (s.get("info") or {}).items() if k in INFO_SHOWN} if s.get("info") else s.get("info"),
@@ -1168,6 +1172,13 @@ def _items(st, ev):
     """Timeline records an event produces: [(session, record)]."""
     kind, name, data, ts = ev["type"], ev.get("entity"), ev.get("data") or {}, ev["ts"]
     base = {"seq": ev["seq"], "ts": ts}
+    if kind in ("session.model_set", "engines.set"):
+        # an engine switch (the fold's mark of this very event, reducer._engine_switched): one row in that session's
+        # timeline — the conversation goes on on the other engine, its own conversation there (back too)
+        from core import engines
+        return [(n, {**base, "kind": "sys", "code": "engine", "text": i18n.t(
+            "core.views.engine_switch", engine=engines.label(s["engine_row"]["to"]))})
+            for n, s in st["sessions"].items() if (s.get("engine_row") or {}).get("seq") == ev["seq"]]
     if kind == "message.received":
         msg = st["messages"].get(f"m{ev['seq']}")
         if msg and msg["session"]:

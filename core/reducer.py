@@ -1137,6 +1137,7 @@ def _apply(st, ev, actions):
         seen[ev["entity"]] = max(seen.get(ev["entity"], 0), int(data.get("seq") or 0))
         return
     if kind == "turn.result":
+        _engine_log(st, ev, data)   # a hub with two engines: what the turn did, for the note after an engine switch
         if ev.get("entity") in st["sessions"]:
             # before anything reads the turn's task; a hook's refusal is a failed turn (is_error below)
             delegations.asked_back(st, st["sessions"][ev["entity"]],
@@ -2132,6 +2133,7 @@ def _apply(st, ev, actions):
         sess = st["sessions"][ev["entity"]]
         # the one place the relaunch mark ends: this process has what is ready now (a module ready while it waited too)
         sess.pop("env_stale", None)
+        _engine_note(st, ev, sess, data)   # a process of the engine a switch went to: the core's note first in its queue
         # the Claude Code version of the file this process was started from: a process woken with no turn says nothing
         # about itself until the first one (its init), and info is still the process before's. Its own field — info
         # stays what the last init said; no version (another host, a file that names none) clears the old one
@@ -2413,12 +2415,21 @@ def _session_event(st, ev, data, actions):
                 raise Rejected(MODEL_BAD_CODEX.format(models=", ".join(MODELS)))
             raise Rejected(T("core.reducer.model_bad", "the model is one of {models}, a full id claude-… or default")
                            .format(models=", ".join(MODELS)))
+        was = _engine(st, sess)
+        main, allowed = hub_engines(st)
+        to = main if model == "default" else engines.model_engine(model, allowed) or was
+        if to != was and data.get("sender") == name and sess.get("kind") != "hub" and not tools.from_owner(data):
+            # its conversation goes to another provider: the owner's or the hub's word (spec of two engines, §4.3); a
+            # model of its own engine it sets itself, as before
+            raise Rejected(T("core.reducer.engine_who", "the engine of a session is changed by the owner and the hub; "
+                                                        "a model of your own engine you can set yourself"))
         if model == "default":   # the default model of the hub's main engine (a Codex session next to claude: back on it)
             sess.pop("model", None)
-            sess["engine"] = hub_engines(st)[0]
+            sess["engine"] = main
         else:
             sess["model"] = model
         _engine_follows(st, sess)
+        _engine_switched(st, ev, sess, was)
         _respawn(sess)
         _engine_back(st, sess, ev["ts"])   # asleep on an engine turned off, moved to one the hub has: comes up
         return
@@ -2810,7 +2821,8 @@ def _session_event(st, ev, data, actions):
             # bring back a deleted session with its conversation (02.10): the same set and --resume, not a new session
             for k in ("has_history", "tools", "role", "about", "icon", "own_icon", "profile", "mode", "project",
                       "context", "solo", "parallel", "bus", "here", "owner_talks", "raised_by", "board",
-                      "handed_in", "spec", "refused"):
+                      "handed_in", "spec", "refused",
+                      "engines_seen", "engine_log"):   # its conversations on each engine come back with it
                 if old.get(k) is not None:
                     sess[k] = old[k]
             top = executors.copy_of({**sess, "worktree": data.get("worktree") or old.get("worktree")})
@@ -2842,6 +2854,9 @@ def _session_event(st, ev, data, actions):
     if kind == "session.started":
         # the raise that cut a turn the filter stopped (core/refusals.py): the note before the session_id below changes
         refusals.started(st, sess, data, ts, new_message, f"m{ev['seq']}x4")
+        if data.get("session_id") and data["session_id"] != sess.get("session_id") and (
+                "engines_seen" in sess or len(hub_engines(st)[1]) > 1):
+            sess["engines_seen"] = []   # a new conversation (/clear): no earlier one on any engine yet
         if data.get("session_id") and data["session_id"] != sess.get("session_id"):
             for k in ("cut_eyes", "resume", "resume_due"):   # the conversation changed (/clear): nothing to continue in it
                 sess.pop(k, None)
@@ -5134,7 +5149,7 @@ def _received(st, ev, data, actions=None, queued=None):
         # the hub that greeted them first (_owner_invited) has done it: what is left of it is the address book
         origin += FIRST_AFTER_INVITE if st["owner"].get("invited") else \
             ", the first message: first introduce the owner to the hub following ONBOARDING.md"
-    typed = _command(st, data, name)
+    typed = _command(st, data, name, ev)
     if fyi and typed:
         raise Rejected(FYI_PLAIN)
     # the core's phrases in a text a module or process of the hub sent (the update notes to Hub Developer, a comment of
@@ -5277,7 +5292,7 @@ SLASH_SCAFFOLD = T("core.reducer.slash_scaffold",
 SLASH_SCAFFOLD_ASK = T("core.reducer.slash_scaffold_ask", "; or ask {name} to assign it")
 
 
-def _command(st, data, name):
+def _command(st, data, name, ev=None):
     """A Claude Code command (`/ship ...`) from the owner, the hub or the session itself (`hub slash`) is typed as a
     human would type it: the command first, the mark after ({"command": True}). A turn on its own command is a turn of
     the same task (for_delegation). From another session, or redirected, it is plain text: sessions do not type
@@ -5308,14 +5323,14 @@ def _command(st, data, name):
     if cmd in ((sess.get("info") or {}).get("builtins") or backbone.BUILTINS):
         out["builtin"] = True   # without a mark: it has no hook, and the end of the input is its arguments (07.10: /effort)
     if cmd in ("model", "effort") and tools.from_owner(data) and sess:
-        _remember_choice(st, sess, cmd, str(data.get("text") or "").split()[1:2])
+        _remember_choice(st, sess, cmd, str(data.get("text") or "").split()[1:2], ev)
     d = st["delegations"].get(sess.get("delegation") or sess.get("last_task") or "")
     if sender == name and d and d["session"] == name and d["state"] in ("working", "replied", "stopped"):
         out["for_delegation"] = d["id"]
     return out
 
 
-def _remember_choice(st, sess, cmd, arg):
+def _remember_choice(st, sess, cmd, arg, ev=None):
     """The owner's `/model X`, `/effort X`: his choice stays with the session (owner decision 2026-10-13: if the user
     chose another one, no need to change it): in a session with no screen Claude Code keeps it "for this session only"
     and loses it on a --resume launch, so the core raises the session with it, as after `hub session model|effort`. No
@@ -5334,7 +5349,10 @@ def _remember_choice(st, sess, cmd, arg):
     elif cmd == "model":   # default clears it; one unknown to the core (opusplan, sonnet[1m]): Claude Code may have switched:
         sess.pop(cmd, None)   # do not restore the earlier choice over it at launch (review 13.10)
     if cmd == "model":   # /model typed in Claude Code is its own: the engine stays (unlike hub session model default)
+        was = _engine(st, sess)
         _engine_follows(st, sess)
+        if ev is not None:   # a model of the other engine moves it: the row and the note, as the menu
+            _engine_switched(st, ev, sess, was)
     # all effort values are known: Claude Code would not accept a typo, so the earlier choice stays
 
 
@@ -6657,6 +6675,86 @@ def _engine_follows(st, sess, keep=False):
         sess["engine"] = main
 
 
+ENGINE_LOG = 5        # results of the last turns on an engine the note after a switch carries (_engine_log)
+ENGINE_LOG_TEXT = 300   # characters of each
+
+
+def _engine_log(st, ev, data):
+    """A hub with two engines: the session's last turn results on its engine (the note after an engine switch tells the
+    other engine's conversation what was done here); cleared at a switch. A hub with one engine keeps nothing."""
+    sess = st["sessions"].get(ev.get("entity") or "")
+    if not sess or len(hub_engines(st)[1]) < 2:
+        return
+    # the engine the turn ran on — the one a pending switch leaves (its new process is not up yet): a conversation
+    # exists there now (an engine a process only came up on has none to go back to)
+    ran = (sess.get("engine_switch") or {}).get("from") or _engine(st, sess)
+    if ran not in (sess.get("engines_seen") or []):
+        sess["engines_seen"] = [*(sess.get("engines_seen") or []), ran]
+    text = shown_text(str(data.get("text") or "")).strip()
+    if not text or (sess.get("engine_note") and sess.get("turn_marker") == sess["engine_note"]):
+        return   # the turn on the core's switch note is not a result of the session's work
+    sess["engine_log"] = [*(sess.get("engine_log") or []), {"seq": ev["seq"], "text": text[:ENGINE_LOG_TEXT]}][
+        -ENGINE_LOG:]
+
+
+def _engine_switched(st, ev, sess, was):
+    """The session's engine changed (its model, or a new main engine for a system session; spec of two engines, §4.3):
+    marks only — the timeline's row "goes on on X" (engine_row, core/views) and the switch the core's note will tell
+    (engine_switch); the note itself is made when a process of the new engine comes up (_engine_note), so a sleeping
+    session is not woken by it and a turn still running on the old engine gets into it. Switched back before that: the
+    pending switch goes. The liaison has none: its conversation is new on every message anyway."""
+    to = _engine(st, sess)
+    if to == was or sess.get("liaison"):
+        return
+    sess["engine_row"] = {"seq": ev["seq"], "to": to}
+    if sess.get("has_history") and "engines_seen" not in sess:
+        # its conversation, from before the core kept the list (one engine, an earlier core): on the engine it leaves
+        sess["engines_seen"] = [was]
+    origin = (sess.get("engine_switch") or {}).get("from", was)
+    if origin == to:   # back where it was before a process of the other engine came up: nothing to tell
+        sess.pop("engine_switch", None)
+        return
+    sess["engine_switch"] = {"from": origin, "to": to}
+
+
+def _engine_note(st, ev, sess, data):
+    """host.done spawn of a process on data["engine"] (the daemon names it): it notes the engines this session has a
+    conversation on, and when it is the engine a switch went to, the core's note goes first in the session's queue —
+    the first thing the new process reads: which conversation this is (the engine's own, an earlier one or a new one),
+    what the session is about, its open task, its last results on the other engine and where the whole record is (hub
+    show, both engines)."""
+    engine, sw = data.get("engine"), sess.get("engine_switch")
+    if engine not in engines.ENGINES or not sw or sw.get("to") != engine:
+        return
+    # its earlier conversation there: a turn ran on that engine in this conversation (_engine_log keeps the list)
+    back = engine in (sess.get("engines_seen") or []) and data.get("conversation") != "lost"
+    sess.pop("engine_switch")
+    was, to = sw["from"], engine
+    log = sess.pop("engine_log", None) or []
+    text = T("core.reducer.engine_note_head",
+             "Your engine changed: {old} -> {new}. ").format(old=engines.label(was), new=engines.label(to))
+    text += (T("core.reducer.engine_note_back", "This is your earlier conversation on {new}; it does not have what you did "
+                                                "on {old} since.") if back else
+             T("core.reducer.engine_note_new", "This is a new conversation on {new}: what you did on {old} is not in "
+                                               "it.")).format(old=engines.label(was), new=engines.label(to))
+    if sess.get("about"):
+        text += T("core.reducer.engine_note_about", " You are: {about}.").format(about=sess["about"])
+    did, _ = delegations.open_task(st, sess["name"])
+    if did:
+        text += T("core.reducer.engine_note_task", " Your open task: {id} (hub task show {id}).").format(id=did)
+    if log:
+        text += T("core.reducer.engine_note_log", " Your last results on {old}:").format(old=engines.label(was))
+        for row in log:
+            text += "\n- " + row["text"].replace("\n", " ")
+        text += "\n"
+    text += T("core.reducer.engine_note_record", " The whole record of this session, on both engines: hub show {name}. "
+                                                 "Go on with what you were doing.").format(name=sess["name"])
+    # first in the queue: before what waited for it while the old engine's turn ran (queue_key: older first)
+    first = min((m["created"] for m in _messages_of(st, sess["name"]) if m["state"] == "queued"), default=ev["ts"])
+    msg = new_message(st, f"m{ev['seq']}", sess["name"], text, min(first - 0.001, ev["ts"]), origin=forms.ORIGIN_CORE)
+    sess["engine_note"] = msg["id"]
+
+
 def _engines_set(st, ev, data):
     """engines.set (the daemon, at its start and when the settings change): the hub's main engine and the ones it has.
     A new main engine takes the hub and the system sessions that have no model of their own (and the liaison always)
@@ -6678,9 +6776,11 @@ def _engines_set(st, ev, data):
         gone = sess.get("engine") in had and sess.get("engine") not in allowed
         if _system(st, sess) and (gone or data["main"] != was and sess.get("engine") == was and (
                 sess.get("liaison") or not engines.model_engine(sess.get("model"), tuple(allowed)))):
+            moved_from = _engine(st, sess)
             sess["engine"] = data["main"]
             if not sess.get("liaison") and sess.get("model"):   # the old engine's model: the new one runs its own
                 sess.pop("model")
+            _engine_switched(st, ev, sess, moved_from)
             _respawn(sess)
         elif gone:
             _respawn(sess)   # its turn ends, the relaunch is held: asleep (_engine_off)

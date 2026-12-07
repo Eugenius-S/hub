@@ -1,5 +1,5 @@
 {"seq":1,"ts":1000.25,"src":"core","type":"session.requested","entity":"a","data":{"cwd":"/w","session_id":"s-a","channel":"cli","owner":true}}
-{"seq":2,"ts":1000.5,"src":"core","type":"host.done","entity":"a","data":{"do":"spawn","message":null,"attempt":null,"result":"sent"}}
+{"seq":2,"ts":1000.5,"src":"core","type":"host.done","entity":"a","data":{"do":"spawn","message":null,"attempt":null,"result":"sent","engine":"claude"}}
 {"seq":3,"ts":1000.75,"src":"core","type":"session.started","entity":"a","data":{}}
 {"seq":4,"ts":1001.0,"src":"core","type":"message.received","entity":null,"data":{"to":"a","text":"hello","req":"r1","channel":"cli","owner":true}}
 {"seq":5,"ts":1001.25,"src":"core","type":"host.done","entity":"a","data":{"do":"type","message":"m4","attempt":1,"result":"sent"}}
@@ -11,7 +11,7 @@
 {"seq":11,"ts":1002.75,"src":"core","type":"message.received","entity":null,"data":{"to":"ghost","text":"x","channel":"session","sender":"a","req":"r2"}}
 {"seq":12,"ts":1003.0,"src":"core","type":"core.rejected","entity":null,"data":{"of":11,"type":"message.received","reason":"no session ghost: who is there — hub status; to the hub — hub send hub","l10n":[[0,70,"core.reducer.send_no_session",{"name":"ghost"}]],"req":"r2","sender":"a"}}
 {"seq":13,"ts":1003.25,"src":"core","type":"session.requested","entity":"b","data":{"cwd":"/w","session_id":"s-b","channel":"cli","owner":true}}
-{"seq":14,"ts":1003.5,"src":"core","type":"host.done","entity":"b","data":{"do":"spawn","message":null,"attempt":null,"result":"sent"}}
+{"seq":14,"ts":1003.5,"src":"core","type":"host.done","entity":"b","data":{"do":"spawn","message":null,"attempt":null,"result":"sent","engine":"claude"}}
 {"seq":15,"ts":1003.75,"src":"core","type":"message.received","entity":null,"data":{"to":"b","text":"wake up","channel":"cli","owner":true}}
 {"seq":16,"ts":1004.0,"src":"core","type":"session.started","entity":"b","data":{}}
 {"seq":17,"ts":1004.25,"src":"core","type":"host.done","entity":"b","data":{"do":"type","message":"m15","attempt":1,"result":"sent"}}

@@ -6,6 +6,10 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-07
+- If your hub runs Codex sessions next to Claude Code (`HUB_CODEX=1`): the executors a Codex session raises now run on
+  Codex too, the engine of whoever raised them, with the Codex pairs of "Settings → Executors". To keep a session's
+  executors on Claude Code, give that agent its own pair with a Claude model (`executors.agents.<agent>`). Hubs with
+  one engine see no change.
 - `hub …` commands in sessions no longer print "the core has not recorded it yet … (is hubd running?)" for a command the
   core had already recorded. On a loaded machine a command read the whole journal tail on every look and the second look
   did not fit into the wait; it now reads only what was appended after the journal's end it noted before sending, and
@@ -70,6 +74,16 @@ attaches to each session's next message only what it has not seen yet; the page 
   older git refused with "invalid reference: HEAD"). The executor's copy now starts from the origin's main branch, as
   with `--from-main`; when origin has no default branch set, `origin/main` and then `origin/master` are taken. A repo
   with no commit anywhere works as before. Takes effect after `hub restart` — thanks: @masteronecos (issue #83)
+- On a hub with Codex next to Claude Code, moving a session to the other engine (a model of the other engine in its
+  model menu, or `hub session model <name> codex/<model>`) no longer drops it into an empty conversation. Its timeline
+  gets a row "goes on on Codex — its own conversation there", and the first thing the session reads there is the core's
+  note: whether this is its earlier conversation on that engine or a new one, what it is about, its open task, its last
+  results on the other engine and where the whole record is. A sleeping session is not woken by the move. Takes effect
+  after `hub restart`
+
+### For sessions
+- `hub session model <you> <a model of the other engine>` is refused: your engine is changed by the owner or the hub. A
+  model of your own engine you still set yourself.
 
 ## 2026-12-06
 - `hub coach` no longer offers a healthy specialist for retraining over its Claude account. Turns that ended on an

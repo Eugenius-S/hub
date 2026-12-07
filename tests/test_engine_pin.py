@@ -24,6 +24,14 @@ class Folding:
     def engine(self, name):
         return self.st["sessions"][name].get("engine")
 
+    def note_done(self, name):
+        """The core's note about an engine switch (slice 7) is typed to the new process first: its turn, done."""
+        mid = self.st["sessions"][name].get("engine_note")
+        if mid and self.st["messages"][mid]["state"] == "typing":
+            self.ev("turn.started", name, marker=mid)
+            self.ev("turn.result", name, text="noted")
+            self.ev("turn.stopped", name)
+
     def same_as_routing(self, name):
         sess = self.st["sessions"][name]
         self.assertEqual(sess["engine"], reducer._engine(self.st, sess), name)
@@ -205,6 +213,7 @@ class EngineOff(Folding, unittest.TestCase):
         self.assertIsNone(self.ev("session.model_set", "maps", model="codex/gpt-9-astra", **OWN))
         self.ev("session.started", "maps")
         self.ev("session.started", "maps")   # the relaunch for its new model
+        self.note_done("maps")
         self.assertEqual((self.engine("maps"), self.sess()["state"]), ("codex", "idle"))
 
     def sess(self):
@@ -212,6 +221,10 @@ class EngineOff(Folding, unittest.TestCase):
 
     def did(self, do):
         return [a for a in self.acts if a.get("do") == do]
+
+    def owners(self):
+        """The ids of the owner's messages to maps (not the core's engine switch note)."""
+        return [m for m, msg in self.st["messages"].items() if msg["session"] == "maps" and msg.get("from_owner")]
 
     def off(self):
         self.ev("engines.set", None, main="claude", allowed=["claude"], **CORE)
@@ -232,7 +245,7 @@ class EngineOff(Folding, unittest.TestCase):
 
     def test_a_busy_session_sleeps_after_its_turn(self):
         self.write()
-        self.ev("turn.started", "maps", marker=next(iter(self.st["messages"])))
+        self.ev("turn.started", "maps", marker=self.owners()[0])
         self.assertEqual(self.sess()["state"], "busy")
         self.off()
         self.assertEqual((self.sess()["state"], self.did("release")), ("busy", []))   # its turn goes on
@@ -244,7 +257,7 @@ class EngineOff(Folding, unittest.TestCase):
         self.off()
         self.write()
         self.assertEqual((self.sess()["state"], self.did("spawn")), ("asleep", []))
-        [msg] = [m for m in self.st["messages"].values() if m["session"] == "maps"]
+        [msg] = [self.st["messages"][m] for m in self.owners()]
         self.assertEqual(msg["state"], "queued")
         [told] = self.did("owner_notice")
         self.assertEqual((told["about"], told["engine_off"]), ("maps", {"session": "maps", "engine": "codex",
@@ -267,6 +280,7 @@ class EngineOff(Folding, unittest.TestCase):
         self.ev("session.model_set", "docs", model="codex/gpt-9-astra", **OWN)
         self.ev("session.started", "docs")
         self.ev("session.started", "docs")
+        self.note_done("docs")
         self.off()
         self.write()
         self.ev("engines.set", None, main="claude", allowed=["claude", "codex"], **CORE)
@@ -280,6 +294,7 @@ class EngineOff(Folding, unittest.TestCase):
         self.ev("session.model_set", "hub", model="codex/gpt-9-astra", **OWN)
         self.ev("session.started", "hub")
         self.ev("session.started", "hub")   # the relaunch for its new model
+        self.note_done("hub")
         self.assertEqual((self.engine("hub"), self.st["sessions"]["hub"]["state"]), ("codex", "idle"))
         self.off()
         self.assertEqual((self.engine("hub"), self.st["sessions"]["hub"].get("model")), ("claude", None))
@@ -301,7 +316,7 @@ class EngineOff(Folding, unittest.TestCase):
         self.ev("engines.set", None, main="claude", allowed=["claude", "codex"], **CORE)
         self.assertEqual([a["id"] for a in self.did("owner_resolved")], ["engine_off:maps"])
         self.ev("session.started", "maps")
-        [mid] = [m for m, msg in self.st["messages"].items() if msg["session"] == "maps"]
+        [mid] = self.owners()
         self.ev("turn.started", "maps", marker=mid)
         self.ev("turn.result", "maps", text="done")
         self.off()

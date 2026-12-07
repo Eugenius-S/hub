@@ -655,6 +655,8 @@ class Hub:
                                         **({"server": action["server"]} if action.get("server") else {}),
                                         **({"profile": profile} if profile else {}),
                                         **({"claude": claude} if isinstance(claude, str) and claude else {}),
+                                        # the engine this process runs on (the fold's note after an engine switch)
+                                        **({"engine": action["engine"]} if do == "spawn" and action.get("engine") else {}),
                                         **({"conversation": "lost"} if lost else {}),
                                         **({"without": without} if without else {}),
                                         **({"cut": cut} if cut is not None else {})})
