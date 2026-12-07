@@ -8361,6 +8361,54 @@ class PageInChrome(test_web.WebTest):
             self.assertEqual(json.load(f)["agents"], {"profile_max_kb": 200})
         self.assertEqual(got[-1]["errors"], [])
 
+    def test_settings_phone_pairs_with_a_qr_and_lists_the_phones(self):
+        # hub-connect (spec d3121692 §4.4): Settings -> General -> Phone; "Pair a phone" shows the QR of a one-time code
+        from unittest import mock
+        try:
+            from modules.connect import keys
+            keys.lib(self.state)
+        except Exception:  # noqa: BLE001 — no cryptography library here
+            self.skipTest("no cryptography library")
+        cfg = os.path.join(self.state, "hub.json")
+        with open(cfg, "w") as f:
+            json.dump({}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        s = keys.read(self.state)
+        s.update(enabled=True, server="https://connect.example.test", shard="s1", shard_host="s1.connect.example.test")
+        keys.write(self.state, s)
+        keys.ensure(self.state, "s1.connect.example.test")
+        s = keys.read(self.state)
+        s["devices"]["d" * 26] = {"name": "Pixel", "model": "Pixel 8", "os": "Android 15", "paired": 1764000000}
+        keys.write(self.state, s)
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        got = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                        {"wait": "Paired phones"},
+                        {"eval": "[...document.querySelectorAll('.phone-dev .sp-lb')].map((n) => n.textContent)"},
+                        {"eval": "(() => { [...document.querySelectorAll('.phone button')].find((b) => "
+                                 "b.textContent === 'Pair a phone').click(); return 1; })()"},
+                        {"until": "!!document.querySelector('.phone-qr svg path')", "ms": 8000},
+                        {"eval": "document.querySelector('.phone-qr svg').getAttribute('viewBox')"},
+                        {"errors": 1500})
+        self.assertEqual(got[3]["eval"], ["Pixel"])
+        self.assertTrue(got[5]["until"])
+        self.assertTrue(got[6]["eval"].startswith("0 0 "))
+        self.assertIn("pair", keys.read(self.state))           # the code is waiting for the phone
+        self.assertEqual(got[-1]["errors"], [])
+        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the section with its QR, Classic and Clean, light and dark
+        for look in (("classic", "clean") if shots else ()):
+            for theme in ("light", "dark"):
+                self.page({"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": f"core:{look}"}),
+                                                            "hub.settingsTab": "general"}},
+                          {"go": f"http://127.0.0.1:{self.port}/#/settings"}, {"wait": "Paired phones"},
+                          {"eval": "(() => { [...document.querySelectorAll('.phone button')].find((b) => "
+                                   "b.textContent === 'Pair a phone').click(); return 1; })()"},
+                          {"until": "!!document.querySelector('.phone-qr svg path')", "ms": 8000},
+                          {"eval": "document.querySelector('.phone').scrollIntoView(), 1"}, {"sleep": 300},
+                          {"shot": os.path.join(shots, f"phone-{look}-{theme}.png"), "theme": theme,
+                           "width": 1200, "height": 900})
+
     def test_settings_executors_each_agent_has_its_own_model_and_effort(self):
         # "Settings -> Executors": a line per agent of the hub, model + effort of its executors (executors.agents.<agent>);
         # empty — the kind of work decides, with the note that the limit saving does not lower what is pinned

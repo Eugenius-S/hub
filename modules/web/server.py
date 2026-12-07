@@ -82,7 +82,8 @@ ART_MAX = 8 * 1024 * 1024
 # the page works without the internet. Only these files are served.
 VENDOR = {"marked.min.js": "marked 15.0.7", "purify.min.js": "DOMPurify 3.4.16",
           "highlight.min.js": "highlight.js 11.11.1 (common)",
-          "mermaid.min.js": "mermaid 11.17.2"}   # diagrams in markdown
+          "mermaid.min.js": "mermaid 11.17.2",   # diagrams in markdown
+          "qrcode.js": "qrcode-generator 2.0.4"}   # the pairing QR of Settings -> General -> Phone (modules/connect)
 VENDOR_DIR = os.path.join(HERE, "vendor")
 # attachments and theme files: shown or downloaded, but never a page at the hub's address
 FILE_HEADERS = {"Content-Security-Policy": "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox",
@@ -3222,6 +3223,13 @@ class Web:
                     self.send_header("Location", "/")
                     self.send_header("Content-Length", "0")
                     return self.end_headers()
+                if self.path.split("?")[0] == "/api/app/hello":   # a paired phone's app: which hub this is (modules/connect)
+                    from modules.connect import web as connectweb
+                    if connectweb.from_phone(self):
+                        return self.send(200, json.dumps(connectweb.hello(web), ensure_ascii=False))
+                if self.path == "/api/connect":   # Settings -> General -> Phone (modules/connect/web.py)
+                    from modules.connect import web as connectweb
+                    return self.send(200, json.dumps(connectweb.status(web), ensure_ascii=False))
                 if self.path == "/api/signin":   # how the page is signed in to (core/pagepass.py); a signed-out tab hears 401
                     from core import pagepass
                     return self.send(200, json.dumps({"signin": pagepass.state()}))
@@ -3787,6 +3795,10 @@ class Web:
                     items = body.get("items") if isinstance(body.get("items"), list) else []
                     local = access.local(self.headers.get("Host"), self.client_address[0], headers=self.headers)
                     return self.send(200, json.dumps({"items": web.resolve_paths(items, local)}, ensure_ascii=False))
+                if self.path in ("/api/connect/pair", "/api/connect/revoke", "/api/connect/off", "/api/connect/install"):
+                    from modules.connect import web as connectweb   # Settings -> General -> Phone
+                    code, answer = connectweb.act(web, self.path.rsplit("/", 1)[1], body)
+                    return self.send(code, json.dumps(answer, ensure_ascii=False))
                 if self.path == "/api/signout":   # "Sign out": this browser's sign-in cookie is gone
                     from modules.web import signin
                     return signin.signout(web, self)

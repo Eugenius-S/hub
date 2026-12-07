@@ -1,6 +1,7 @@
 // Cards above the input field: the session asks a question (AskUserQuestion), asks for permission, asks for a risky tool.
 import { el, icon, RISKS } from "./dom.js";
 import { S, render, sessionName } from "./state.js";
+import { filesOrigin } from "./origin.js";
 import { banner, newClientId, post, refusal } from "./api.js";
 import { fileLink, linkAll, md, readable, whereIs } from "./markdown.js";
 import { codeEl } from "./code.js";
@@ -190,7 +191,7 @@ const PICTURE = /^(?:file:\/\/)?(?:~|\/|[A-Za-z]:[\\/])\S[^\n]*\.(?:png|jpe?g|gi
 // one line that starts like an absolute path, with a name character right after the root: "/ \" in a sketch is not one
 const FILE_PATH = /^(?:file:\/\/)?(?:~\/|\/|[A-Za-z]:[\\/])[\w.@~][^\n]*$/;
 const PREVIEW_MAX = 20000;
-const FILES = () => `${location.protocol}//${location.hostname}:${S.snap?.files_port || 8788}`;
+const FILES = filesOrigin;
 function pathAt(text, cwd, re) {
   const one = text.trim();
   if (one.length > 1024 || !re.test(one)) return null;

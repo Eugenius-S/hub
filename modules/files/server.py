@@ -1114,7 +1114,9 @@ class Files:
                 if csp and "frame-ancestors" in csp:
                     return headers
                 port = web_port()
-                rule = " ".join(["frame-ancestors 'self'", *access.page_origins(files.state_dir, port)])
+                from modules.connect import web as connectweb   # a paired phone: its app's page on the app's own proxy
+                rule = " ".join(["frame-ancestors 'self'", *access.page_origins(files.state_dir, port),
+                                 *connectweb.app_origins(self)])
                 return {**headers, "Content-Security-Policy": f"{csp}; {rule}" if csp else rule}
 
             def send(self, code, body, ctype="application/json; charset=utf-8", extra=None):
@@ -1333,7 +1335,8 @@ class Files:
                     kind += "; charset=utf-8" if kind.startswith("text/") or kind.endswith(("javascript", "json")) else ""
                     # the hub page may frame a report too: a question card shows an option's html report as a live
                     # preview (cards.js fileEl); a foreign site still may not
-                    frame = " ".join(access.page_origins(files.state_dir, web_port()))
+                    from modules.connect import web as connectweb
+                    frame = " ".join([*access.page_origins(files.state_dir, web_port()), *connectweb.app_origins(self)])
                     head = {"Content-Security-Policy": RENDER_CSP + (" " + frame if frame else ""),
                             "X-Content-Type-Options": "nosniff",
                             "Referrer-Policy": "no-referrer"}   # sites the report links to do not see its address

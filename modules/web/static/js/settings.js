@@ -18,6 +18,7 @@ import { secretsSection, refreshSecrets, secretsWarn } from "./secrets.js";
 import { appSetupSection, setupOn } from "./setup.js";
 import { codexSection } from "./codex.js";
 import { instancesSection, refreshInstances } from "./instances.js";
+import { phoneSection, refreshPhone } from "./phone.js";
 import { themesSection, groupHint } from "./themes.js";
 import { hubsSection, refreshHubs } from "./hubs.js";
 import { settingsTabs, hasSettingsTab, hasView, pluginOptions, optionValue, setOption } from "./ext.js";
@@ -171,10 +172,11 @@ function buildGeneral(wrap) {
     more.append(el("h4", "set-sub", g), ...(hint ? [el("p", "hint", hint)] : []), box, ...agentsBlock(mine));
   }
   instances ||= instancesSection();   // the hubs of this machine, each with its password: its own state (the forms, a running install)
-  wrap.replaceChildren(main, instances, ...(rest.length ? [more] : []),
+  phone ||= phoneSection();   // the phone through hub-connect: its own state (the QR shown, a pairing under way)
+  wrap.replaceChildren(main, instances, phone, ...(rest.length ? [more] : []),
     el("p", "hint", t("web.settings.where_else")));
 }
-let instances = null;
+let instances = null, phone = null;
 
 // The "Own pair per agent" block of the executors group: a line per agent (the server sends two rows each, model and effort)
 function agentsBlock(rows) {
@@ -201,6 +203,7 @@ function refreshGeneral(wrap) {
   if (sigOf() !== rowsSig && !wrap.contains(document.activeElement)) buildGeneral(wrap);
   for (const r of S.snap.settings || []) fields.get(r.key)?.set(r.value);
   refreshInstances();
+  refreshPhone();
 }
 
 // "Look": theme and text size (themes.js; a theme's own settings under its row), the "Brief" feed, plugin checkboxes
