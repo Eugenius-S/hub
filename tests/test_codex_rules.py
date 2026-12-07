@@ -460,6 +460,10 @@ class HookTest(unittest.TestCase):
         self.assertEqual(run("apply_patch", patch("*** Add File: forbidden.txt", "+x")), "deny")
         self.assertEqual(run("Bash", "pkill -l systemd"), "deny")
         self.assertIsNone(run("Bash", "ls"))
+        # the shell's writes into its own folder (the two-engines matrix, spec §8.3: they passed on Codex)
+        self.assertEqual(run("Bash", "sed -i 's/a/b/' sub/y.py"), "deny")
+        self.assertEqual(run("Bash", "echo hi > forbidden.txt"), "deny")
+        self.assertIsNone(run("Bash", "git status"))
         env["HUB_SESSION"] = "maps-1"   # an executor: no rules of its own
         codex_rules.thread({}, name="maps-1", cwd=self.work, state_dir=self.state)
         self.assertIsNone(run("apply_patch", patch("*** Add File: forbidden.txt", "+x")))
