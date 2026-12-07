@@ -158,7 +158,11 @@ def sign(aab):
             f.write(base64.b64decode(keystore))
         run(["jarsigner", "-keystore", ks, "-storetype", "PKCS12", "-storepass:env", "HUB_UPLOAD_PASS",
              "-sigalg", "SHA256withRSA", "-digestalg", "SHA-256", aab, ALIAS], ROOT, env, quiet=True)
-    run(["jarsigner", "-verify", "-strict", aab], ROOT, env, quiet=True)
+    # the upload certificate is self-signed by design (Play pins it, no CA): -strict would refuse that, so the check is
+    # that every entry is signed and verifies
+    said = run(["jarsigner", "-verify", aab], ROOT, env, quiet=True)
+    if "jar verified." not in said or "unsigned" in said:
+        raise Refused("the signature does not verify")
 
 
 def android_key():
