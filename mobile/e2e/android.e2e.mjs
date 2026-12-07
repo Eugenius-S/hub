@@ -22,13 +22,14 @@ const PKG = "com.icons8.hub.mobile";
 const ROUTE = "abcdefghijklmnopqrstuvwxyz";
 const S = "s1.example.test";
 const skip = !SERIAL || !APK ? "HUB_E2E_SERIAL and HUB_E2E_APK name the emulator and the test build" : false;
+const PERF = !!process.env.HUB_E2E_PERF;
 const ANDROID = process.env.ANDROID_HOME || path.join(os.homedir(), ".cache", "hub-mobile", "android-sdk");
 const PYLIB = path.join(os.homedir(), ".hub-core", "pylib");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const adb = (...a) => execFileSync(path.join(ANDROID, "platform-tools", "adb"), ["-s", SERIAL, ...a], { encoding: "utf8" });
 const procs = [];
-let tmp, web, files, hubPort, devtools, pin, token;
+let tmp, web, files, hubPort, devtools, pin, token, windowPort;
 
 function freePort() {
   return new Promise((res) => {
@@ -106,11 +107,13 @@ before(async () => {
   token = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url");
   for (const d of ["state", "cfg"]) fs.mkdirSync(path.join(tmp, d));
   fs.writeFileSync(path.join(tmp, "cfg", "hub.json"), "{}");
+  // a busy hub for the page's measurements (HUB_E2E_PERF=1): 20 sessions, a feed of 500 turns
+  if (PERF) execFileSync("python3", [path.join(here, "..", "test", "perf_seed.py"), path.join(tmp, "state")], { cwd: core });
   const hubEnv = { HUB_WEB_PORT: String(web), HUB_FILES_PORT: String(files), HUB_STATE_DIR: path.join(tmp, "state"),
     HUB_CONFIG_DIR: path.join(tmp, "cfg"), HUB_CONFIG: path.join(tmp, "cfg", "hub.json"), HUB_NO_STATS: "1", HUB_SESSION: "" };
   start("python3", ["-m", "modules.web.server"], hubEnv, path.join(tmp, "page.log"));
   start("python3", [path.join(here, "..", "test", "fakehub.py"), "--listen", `127.0.0.1:${hubPort}`, "--web", String(web),
-    "--files", String(files), "--route", ROUTE, "--s", S, "--dir", tmp, "--pair-token", token, "--name", "Stand hub"],
+    "--files", String(files), "--route", ROUTE, "--s", S, "--dir", tmp, `--pair-token=${token}`, "--name", "Stand hub"],   // "=": a token may begin with "-"
   {}, path.join(tmp, "fakehub.log"));
   pin = await until("the stand's pin", () => JSON.parse(fs.readFileSync(path.join(tmp, "fakehub.log"), "utf8").split("\n")[0]).k);
   await until("the page", async () => (await fetch(`http://127.0.0.1:${web}/`)).ok);
@@ -161,6 +164,63 @@ test("the hub's window: no bridge, the page whole over mutual TLS, the launch se
   assert.equal(mic, "ok");
   const cam = await cdp(`127.0.0.1:${port}`, `navigator.mediaDevices.getUserMedia({video: true}).then(() => "granted", e => e.name)`);
   assert.equal(cam, "NotAllowedError");
+  windowPort = port;
+  adb("shell", "input", "keyevent", "KEYCODE_BACK");
+  await until("back in the list", () => cdp("localhost", "document.querySelector('h1')?.textContent"));
+});
+
+// the hub opened again comes on the same origin (the port the shell keeps, taken again though the last window's
+// connections linger) — so the page's files come from the WebView's cache, not again over the channel — and none of
+// the WebView's idle connections still reaches the closed window's proxy
+test("opened again: the same origin, the page's files from the cache", { skip, timeout: 120000 }, async () => {
+  assert.ok(windowPort, "the window's test ran first");
+  await cdp("localhost", "[...document.querySelectorAll('.hub')].find(b => b.textContent === 'Stand hub').click()");
+  const port = await until("the window", async () => {
+    const t = await (await fetch(`http://127.0.0.1:${devtools}/json`)).json();
+    return t.map((x) => x.url).find((u) => u.startsWith("http://127.0.0.1:"))?.split(":")[2].replace(/\D.*$/, "");
+  });
+  assert.equal(port, windowPort, "the same port as the first window");
+  const page = await until("the page styled", () => cdp(`127.0.0.1:${port}`, `(() => {
+    const r = performance.getEntriesByType("resource").filter((e) => e.name.includes("/static/v/"));
+    return { sheets: document.styleSheets.length, at: location.protocol, statics: r.length,
+      cached: r.filter((e) => e.transferSize === 0 && e.decodedBodySize > 0).length };
+  })()`).then((v) => (v.sheets > 5 || v.at !== "http:") && v));
+  assert.equal(page.at, "http:", "the page, not an error page");
+  // (most, not all: the first window lived under a second, some of its files were still on their way)
+  assert.ok(page.statics > 5 && page.cached > page.statics / 2, `from the cache: ${JSON.stringify(page)}`);
+  adb("shell", "input", "keyevent", "KEYCODE_BACK");
+  await until("back in the list", () => cdp("localhost", "document.querySelector('h1')?.textContent"));
+});
+
+// the page measured in the window (spec §16-6, the same perf.js as on iOS): frames, long tasks, settle times; the
+// memory of the app and its WebView renderer sampled from outside meanwhile
+test("the page measured in Android WebView", { skip: skip || (!PERF && "HUB_E2E_PERF=1 measures the page"), timeout: 400000 }, async () => {
+  fs.writeFileSync(path.join(tmp, "perf"), "");
+  let peak = 0;
+  const mem = () => {
+    try {
+      // "Total PSS by process" only (the other sections list the same processes again): the app and the WebView's
+      // renderer (a sandboxed process of the WebView package; on the test emulator only this app runs one)
+      const all = adb("shell", "dumpsys", "meminfo");
+      const section = all.slice(all.indexOf("Total PSS by process:"), all.indexOf("Total PSS by OOM"));
+      const m = section.split("\n").filter((l) => /icons8\.hub\.mobile|sandboxed_process/.test(l) && /K: /.test(l))
+        .map((l) => parseInt(l.replace(/,/g, "").trim(), 10)).filter((n) => n > 0);
+      peak = Math.max(peak, Math.round(m.reduce((a, b) => a + b, 0) / 1024));
+    } catch { /* between samples */ }
+  };
+  const timer = setInterval(mem, 2000);
+  try {
+    await cdp("localhost", "[...document.querySelectorAll('.hub')].find(b => b.textContent === 'Stand hub').click()");
+    await until("perf.json", () => fs.existsSync(path.join(tmp, "perf.json")), 300000);
+  } finally {
+    clearInterval(timer);
+    fs.rmSync(path.join(tmp, "perf"));
+  }
+  const perf = JSON.parse(fs.readFileSync(path.join(tmp, "perf.json"), "utf8"));
+  perf.appAndRendererPeakMB = peak;
+  fs.writeFileSync(process.env.HUB_E2E_PERF_OUT || path.join(tmp, "perf-android.json"), JSON.stringify(perf, null, 1));
+  console.log("PERF " + JSON.stringify(perf));
+  assert.ok(perf.steps?.longFeed, JSON.stringify(perf).slice(0, 500));
   adb("shell", "input", "keyevent", "KEYCODE_BACK");
   await until("back in the list", () => cdp("localhost", "document.querySelector('h1')?.textContent"));
 });
@@ -208,6 +268,50 @@ test("a hub that wants a newer app still opens, and says so", { skip, timeout: 1
     await until("back in the list", () => cdp("localhost", "document.querySelector('h1')?.textContent"));
   } finally {
     fs.rmSync(path.join(tmp, "mobile_min"));
+  }
+});
+
+// the window's own screen (native, so read from the screen's tree, not the page's)
+function screen() {
+  adb("shell", "uiautomator", "dump", "/sdcard/hub-ui.xml");
+  return adb("shell", "cat", "/sdcard/hub-ui.xml");
+}
+
+function tapText(xml, text) {
+  const m = new RegExp(`text="${text}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`).exec(xml);
+  assert.ok(m, `"${text}" on the screen`);
+  adb("shell", "input", "tap", String((+m[1] + +m[3]) >> 1), String((+m[2] + +m[4]) >> 1));
+}
+
+// the hub out of reach: the window opens at once with the hub's name and says why, with "Try again" — no trip back to
+// the list; once the hub is there again, "Try again" brings the page and the open call is answered then
+test("the hub out of reach: the window says so, and Try again opens it once it answers", { skip, timeout: 120000 }, async () => {
+  const away = await freePort();   // nothing behind it on the phone: refused until the reverse below
+  await cdp("localhost", `(() => {
+    const ch = JSON.parse(localStorage.getItem("hubs.v1")).find(h => h.id === "${ROUTE}").channel;
+    window.__opened = Capacitor.Plugins.HubView.open({ id: "${ROUTE}", name: "Stand hub",
+      channel: { ...ch, dial: "127.0.0.1:${away}" } }).then(() => "opened", e => e.code);
+    return true; })()`);
+  const said = await until("the reason with Try again", () => {
+    const x = screen();
+    return x.includes('text="Try again"') && x.includes("does not answer") && x.includes('text="Stand hub"') && x;
+  }, 30000);
+  assert.match(said, /text="Back to hubs"/);
+  adb("reverse", `tcp:${away}`, `tcp:${hubPort}`);
+  try {
+    tapText(said, "Try again");
+    const port = await until("the window's page", async () => {
+      const t = await (await fetch(`http://127.0.0.1:${devtools}/json`)).json();
+      const p = t.map((x) => x.url).find((u) => u.startsWith("http://127.0.0.1:"))?.split(":")[2].replace(/\D.*$/, "");
+      return p && (await cdp(`127.0.0.1:${p}`, "document.styleSheets.length")) > 5 && p;
+    }, 30000);
+    assert.ok(port);
+    assert.equal(await cdp("localhost", "window.__opened"), "opened");
+    await until("the loading screen gone", () => !/Try again|Loading the hub|Connecting/.test(screen()), 15000);
+    adb("shell", "input", "keyevent", "KEYCODE_BACK");
+    await until("back in the list", () => cdp("localhost", "document.querySelector('h1')?.textContent"));
+  } finally {
+    adb("reverse", "--remove", `tcp:${away}`);
   }
 });
 

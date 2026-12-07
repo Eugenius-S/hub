@@ -106,7 +106,106 @@ def pair(conn, rest, length, pairing):
                        "status": "https://hub-connect.example.test/v1/route/" + pairing["route"]})
 
 
-def serve(conn, ports, names, pairing):
+# The window's own checks, for a phone with no DevTools to ask (the iOS simulator): while <dir>/probe exists, the page's
+# address answers this page instead of the hub's. It looks at what the window gives a page and posts it back; the
+# stand writes it to <dir>/probe.json and the page then says "probe done" for the UI test to see.
+PROBE_PAGE = b"""<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>probe</title><style>h1 { font: 20px sans-serif }</style><h1 id="s">probe running</h1>
+<script src="/__probe.js"></script>"""   # (a style: the app's window takes a page without one for not there yet)
+PROBE_JS = b"""(async () => {
+  const r = { bridge: [typeof window.Capacitor, typeof window.webkit?.messageHandlers, typeof window.androidBridge],
+    secure: isSecureContext, files: String(window.__hubFilesOrigin), ua: navigator.userAgent,
+    fold: document.documentElement.getAttribute("data-hub-fold") };
+  r.stranger = await fetch(location.origin + "/", { credentials: "omit" }).then((x) => x.status, (e) => String(e));
+  r.mic = await navigator.mediaDevices.getUserMedia({ audio: true })
+    .then((s) => (s.getTracks().forEach((t) => t.stop()), "ok"), (e) => e.name);
+  r.cam = await navigator.mediaDevices.getUserMedia({ video: true }).then(() => "granted", (e) => e.name);
+  await fetch("/__probe/result", { method: "POST", body: JSON.stringify(r) });
+  document.getElementById("s").textContent = "probe done";
+})();"""
+
+
+def probe(conn, lines, rest, d):
+    first = lines[0].split(b" ")
+    path = first[1] if len(first) > 1 else b"/"
+    if path == b"/__probe.js":
+        return conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: text/javascript\r\nContent-Length: %d\r\n"
+                            b"Connection: close\r\n\r\n" % len(PROBE_JS) + PROBE_JS)
+    if path == b"/__probe/result":
+        length = next((int(l.split(b":", 1)[1]) for l in lines[1:] if l.lower().startswith(b"content-length:")), 0)
+        while len(rest) < length:
+            part = conn.recv(65536)
+            if not part:
+                break
+            rest += part
+        with open(os.path.join(d, "probe.json"), "wb") as f:
+            f.write(rest[:length])
+        return answer(conn, 200, {"ok": True})
+    conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: %d\r\n"
+                 b"Cache-Control: no-store\r\nConnection: close\r\n\r\n" % len(PROBE_PAGE) + PROBE_PAGE)
+
+
+PERF_JS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "perf.js")
+
+
+def perf(conn, lines, rest, d, port):
+    """While <dir>/perf exists: the hub's own page with the measuring script (perf.js) at the end of its document,
+    the script itself, and the place its numbers are posted to (<dir>/perf.json). Anything else — None: as usual."""
+    first = lines[0].split(b" ")
+    method, path = first[0], (first[1] if len(first) > 1 else b"/")
+    if path.split(b"?")[0] == b"/__perf.js":
+        js = open(PERF_JS, "rb").read()
+        conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: text/javascript\r\nContent-Length: %d\r\nCache-Control: no-store\r\n"
+                     b"Connection: close\r\n\r\n" % len(js) + js)
+        return True
+    if path == b"/__perf/result":
+        length = next((int(l.split(b":", 1)[1]) for l in lines[1:] if l.lower().startswith(b"content-length:")), 0)
+        while len(rest) < length:
+            part = conn.recv(65536)
+            if not part:
+                break
+            rest += part
+        with open(os.path.join(d, "perf.json"), "wb") as f:
+            f.write(rest[:length])
+        answer(conn, 200, {"ok": True})
+        return True
+    if method != b"GET" or path.split(b"?")[0] != b"/":
+        return None
+    up = socket.create_connection(("127.0.0.1", port))
+    up.sendall(lines[0] + b"\r\nHost: 127.0.0.1:%d\r\nConnection: close\r\nAccept-Encoding: identity\r\n\r\n" % port)
+    raw = b""
+    while True:
+        part = up.recv(65536)
+        if not part:
+            break
+        raw += part
+    up.close()
+    head, body = raw.split(b"\r\n\r\n", 1)
+    hl = head.split(b"\r\n")
+    if any(l.lower().startswith(b"transfer-encoding:") and b"chunked" in l.lower() for l in hl):
+        plain, at = b"", 0
+        while True:
+            nl = body.index(b"\r\n", at)
+            size = int(body[at:nl].split(b";")[0], 16)
+            if size == 0:
+                break
+            plain += body[nl + 2:nl + 2 + size]
+            at = nl + 2 + size + 2
+        body = plain
+    variant = re.sub(rb"[^a-z0-9]", b"", open(os.path.join(d, "perf"), "rb").read().strip())[:16]   # the mark's word
+    body = body.replace(b"</body>", b'<script src="/__perf.js?v=%s"></script></body>' % variant, 1)
+    kept = [l for l in hl[1:] if not l.lower().startswith((b"content-length:", b"transfer-encoding:", b"connection:"))]
+    conn.sendall(b"\r\n".join([hl[0]] + kept + [b"Content-Length: %d" % len(body), b"Cache-Control: no-store",
+                                                  b"Connection: close"]) + b"\r\n\r\n" + body)
+    return True
+
+
+def log_request(d, line, status):
+    with open(os.path.join(d, "requests.log"), "a") as f:
+        f.write(f"{status} {line}\n")
+
+
+def serve(conn, ports, names, pairing, d):
     try:
         port = ports.get(names.get(id(conn)) or "", ports["web"])
         head, rest = read_head(conn)
@@ -127,6 +226,10 @@ def serve(conn, ports, names, pairing):
                                       "files": "https://" + next(n for n in ports if "-f." in n),
                                       "local": False,
                                       "mobile_min": open(mark).read().strip() if mark and os.path.exists(mark) else None})
+        if port == ports["web"] and os.path.exists(os.path.join(d, "probe")):
+            return probe(conn, lines, rest, d)
+        if port == ports["web"] and os.path.exists(os.path.join(d, "perf")) and perf(conn, lines, rest, d, port):
+            return
         kept = []
         for l in lines[1:]:
             low = l.lower()
@@ -150,6 +253,10 @@ def serve(conn, ports, names, pairing):
             rest += part
         up = socket.create_connection(("127.0.0.1", port))
         up.sendall(head + b"\r\n\r\n" + rest)
+        first = up.recv(65536)   # the status of every answer, for a test that wants no failed resource
+        status = first.split(b" ", 2)[1].decode(errors="replace") if first.startswith(b"HTTP/") else "?"
+        log_request(d, lines[0].decode(errors="replace"), status)
+        conn.sendall(first)
         pipe(up, conn)
         up.close()
     except OSError:
@@ -204,7 +311,7 @@ def main():
             print(f"handshake: {e}", flush=True)
             raw.close()
             continue
-        threading.Thread(target=serve, args=(conn, ports, names, pairing), daemon=True).start()
+        threading.Thread(target=serve, args=(conn, ports, names, pairing, a.dir), daemon=True).start()
 
 
 if __name__ == "__main__":

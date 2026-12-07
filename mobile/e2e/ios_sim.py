@@ -1,0 +1,455 @@
+#!/usr/bin/env python3
+"""The phone app end to end on the iOS simulator (spec d3121706 §11), on a Mac with Xcode: the hub's page (the core's
+web server) and the hub's end of the channel (mobile/test/fakehub.py) on this machine, a fresh simulator, the debug
+build with its UI tests (mobile/ios/App/AppUITests), and the steps a person takes — run one UI test at a time, with
+what a test inside the simulator cannot do done here between them: the stand's files read, pushes sealed and sent
+(`simctl push` — the notification extension opens them), the hub's key changed, the phone unpaired.
+
+    python3 mobile/e2e/ios_sim.py [--keep]   # from the core's root; prints PASS/FAIL per step, exit 0 when all pass
+
+Nothing of the Mac changes: the simulator is made for the run and deleted after it, the stand lives in a temporary
+folder, the Python package that seals pushes the hub's way goes into that folder too."""
+import base64
+import json
+import os
+import re
+import secrets
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+MOBILE = os.path.dirname(HERE)
+CORE = os.path.dirname(MOBILE)
+ROUTE = "abcdefghijklmnopqrstuvwxyz"
+S = "s1.example.test"
+BUNDLE = "com.icons8.hub.mobile"
+DEVICE = ("com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro", "com.apple.CoreSimulator.SimRuntime.iOS-27-2")
+PY = shutil.which("python3.13") or shutil.which("python3.12") or sys.executable
+
+
+def free_port():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    p = s.getsockname()[1]
+    s.close()
+    return p
+
+
+class Run:
+    def __init__(self, out, log=print, keep=False, only=None, ui_timeout=300):
+        self.out, self.log, self.keep = out, log, keep
+        self.only, self.ui_timeout = only, ui_timeout   # a run of the first steps only (the rest stop it)
+        self.repeats = 1
+        self.variants = [""]   # the page as it is; "cv" — with content-visibility on the feed's rows (perf.js)
+        self.tmp = tempfile.mkdtemp(prefix="hub-ios-e2e-")
+        self.procs, self.results, self.udid = {}, [], None
+
+    def sh(self, cmd, timeout=600, check=False, env=None, cwd=None):
+        r = subprocess.run(cmd, shell=isinstance(cmd, str), capture_output=True, text=True, timeout=timeout,
+                           env={**os.environ, **(env or {})}, cwd=cwd)
+        if check and r.returncode != 0:
+            raise RuntimeError(f"{cmd}: {r.returncode}\n{(r.stdout + r.stderr)[-3000:]}")
+        return r
+
+    def start(self, name, args, env=None):
+        logf = open(os.path.join(self.tmp, f"{name}.log"), "w")
+        self.procs[name] = subprocess.Popen(args, cwd=CORE, env={**os.environ, **(env or {})}, stdout=logf,
+                                            stderr=subprocess.STDOUT)
+
+    def stop(self, name):
+        p = self.procs.pop(name, None)
+        if p:
+            p.send_signal(signal.SIGTERM)
+            p.wait(timeout=10)
+
+    def until(self, what, fn, secs=30):
+        t0 = time.time()
+        while time.time() - t0 < secs:
+            try:
+                v = fn()
+                if v:
+                    return v
+            except Exception:  # noqa: BLE001 — not yet
+                pass
+            time.sleep(0.25)
+        raise TimeoutError(what)
+
+    def check(self, name, ok, detail=""):
+        self.results.append((name, bool(ok), detail))
+        self.log(("PASS " if ok else "FAIL ") + name + (f" — {detail}" if detail and not ok else ""))
+
+    # ---- the stand
+
+    def fakehub(self, port=None):
+        self.start("fakehub", [PY, os.path.join(MOBILE, "test", "fakehub.py"), "--listen", f"127.0.0.1:{port or self.hub_port}",
+                               "--web", str(self.web), "--files", str(self.files), "--route", ROUTE, "--s", S,
+                               "--dir", self.tmp, f"--pair-token={self.token}", "--name", "Stand hub"])
+        return self.until("the stand's pin", lambda: json.loads(
+            open(os.path.join(self.tmp, "fakehub.log")).readline())["k"])
+
+    def stand(self):
+        self.web, self.files, self.hub_port = free_port(), free_port(), free_port()
+        self.token = base64.urlsafe_b64encode(secrets.token_bytes(16)).decode().rstrip("=")
+        for d in ("state", "cfg"):
+            os.makedirs(os.path.join(self.tmp, d))
+        # a busy hub: 20 sessions, a feed of 500 turns (the page is measured on it, §16-6)
+        self.sh([PY, os.path.join(MOBILE, "test", "perf_seed.py"), os.path.join(self.tmp, "state")], cwd=CORE,
+                timeout=600, check=True)
+        open(os.path.join(self.tmp, "cfg", "hub.json"), "w").write("{}")
+        self.start("page", [PY, "-m", "modules.web.server"], {
+            "HUB_WEB_PORT": str(self.web), "HUB_FILES_PORT": str(self.files),
+            "HUB_STATE_DIR": os.path.join(self.tmp, "state"), "HUB_CONFIG_DIR": os.path.join(self.tmp, "cfg"),
+            "HUB_CONFIG": os.path.join(self.tmp, "cfg", "hub.json"), "HUB_NO_STATS": "1", "HUB_SESSION": ""})
+        self.pin = self.fakehub()
+        import urllib.request
+        self.until("the page", lambda: urllib.request.urlopen(f"http://127.0.0.1:{self.web}/", timeout=3).status == 200)
+        # the hub's way of sealing a push needs the cryptography package: into this run's folder, not the Mac's
+        self.pylib = os.path.join(self.tmp, "pylib")
+        if self.sh([PY, "-c", "import cryptography.hazmat.primitives.hpke"]).returncode != 0:
+            self.sh([PY, "-m", "pip", "install", "--quiet", "--target", self.pylib, "--only-binary", ":all:",
+                     "cryptography>=46"], timeout=600, check=True)
+
+    def link(self):
+        return (f"icons8-hub://pair?v=1&s={S}&r={ROUTE}&k={self.pin}&t={self.token}&n=Stand+hub"
+                f"&dial=127.0.0.1:{self.hub_port}")
+
+    def seal(self, kind, key, body=""):
+        r = self.sh([PY, os.path.join(MOBILE, "test", "seal_push.py"), self.tmp, kind, key, body],
+                    env={"PYTHONPATH": self.pylib}, check=True)
+        return r.stdout.strip()
+
+    def push(self, h, alert=True):
+        aps = {"alert": {"loc-key": "hub.push.new"}, "mutable-content": 1} if alert else {"content-available": 1}
+        f = os.path.join(self.tmp, "push.json")
+        json.dump({"aps": aps, "kind": "alert" if alert else "clear", "h": h}, open(f, "w"))
+        self.sh(["xcrun", "simctl", "push", self.udid, BUNDLE, f], check=True)
+
+    # ---- the simulator and the app
+
+    def build(self):
+        dd = os.path.join(self.tmp, "dd")
+        r = self.sh(f"xcodebuild build-for-testing -project App.xcodeproj -scheme AppUITests "
+                    f"-destination 'generic/platform=iOS Simulator' -derivedDataPath {dd} "
+                    # signed to run locally (ad hoc): an unsigned app gets no Keychain in the simulator (-34018)
+                    f"CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= "
+                    f"2>&1 | grep -E 'error|BUILD|\\*\\*' | tail -40", cwd=os.path.join(MOBILE, "ios", "App"), timeout=2400)
+        self.log(r.stdout[-3000:])
+        runs = [os.path.join(r0, f) for r0, _, fs in os.walk(os.path.join(dd, "Build", "Products")) for f in fs
+                if f.endswith(".xctestrun")]
+        apps = [os.path.join(r0, d) for r0, ds, _ in os.walk(os.path.join(dd, "Build", "Products")) for d in ds
+                if d == "App.app"]
+        if not runs or not apps:
+            raise RuntimeError("no test build")
+        self.xctestrun, self.app = runs[0], apps[0]
+        ext = os.path.join(self.app, "PlugIns", "HubPush.appex")
+        self.log("extension:", os.path.isdir(ext), self.sh(["plutil", "-p", os.path.join(ext, "Info.plist")]).stdout[-800:],
+                 self.sh(["codesign", "-d", "--entitlements", "-", "--xml", ext]).stdout[-400:])
+
+    def simulator(self):
+        r = self.sh(["xcrun", "simctl", "create", f"hub-e2e-{int(time.time())}", *DEVICE], check=True)
+        self.udid = r.stdout.strip().splitlines()[-1]
+        self.sh(["xcrun", "simctl", "boot", self.udid], check=True)
+        self.sh(["xcrun", "simctl", "bootstatus", self.udid, "-b"], timeout=900)
+        self.sh(["xcrun", "simctl", "install", self.udid, self.app], check=True)
+        self.sh(["xcrun", "simctl", "privacy", self.udid, "grant", "microphone", BUNDLE])
+
+    def ui(self, test):
+        if self.only and test not in self.only:
+            raise StopIteration(test)
+        t0 = time.time()
+        try:
+            # one device for all the steps (a parallel run would clone it: the pairing, the pushes elsewhere)
+            r = self.sh(["xcodebuild", "test-without-building", "-xctestrun", self.xctestrun, "-destination",
+                         f"id={self.udid}", "-parallel-testing-enabled", "NO", f"-only-testing:AppUITests/HubE2E/{test}"],
+                        env={"TEST_RUNNER_HUB_E2E_LINK": self.link(), "TEST_RUNNER_HUB_E2E_DIR": self.tmp,
+                             **getattr(self, "env_extra", {})}, timeout=self.ui_timeout)
+        except subprocess.TimeoutExpired:
+            self.check(f"ui {test}", False, f"no answer in {self.ui_timeout} s")
+            raise
+        self.log(f"ui {test}: {round(time.time() - t0)} s")
+        ok = r.returncode == 0 and "** TEST EXECUTE SUCCEEDED **" in r.stdout
+        failures = [l.strip() for l in (r.stdout + r.stderr).splitlines()
+                    if "HubE2E.swift:" in l or "XCTAssert" in l or "error:" in l][:12]
+        self.check(f"ui {test}", ok, " | ".join(failures)[:1500] or (r.stdout + r.stderr)[-1500:])
+        if not ok:   # the app's own words of the step (NSLog: HubPair, HubProxy, HubPush, HubVault, HubWindow)
+            lg = self.sh(["xcrun", "simctl", "spawn", self.udid, "log", "show", "--last", "10m", "--style", "compact",
+                          "--predicate", '((process == "App" OR process == "HubPush") AND eventMessage BEGINSWITH "Hub") OR '
+                          'process == "HubPush" OR eventMessage CONTAINS[c] "hub.mobile.push" OR '
+                          '(eventMessage CONTAINS[c] "com.icons8.hub.mobile" AND eventMessage CONTAINS[c] "extension")'],
+                         timeout=120)
+            open(os.path.join(self.out, f"{test}.log"), "w").write(lg.stdout[-200000:])
+            self.log("\n".join([l for l in lg.stdout.splitlines() if "Hub" in l][-15:]))
+        shot = os.path.join(self.out, f"{test}.png")
+        self.sh(["xcrun", "simctl", "io", self.udid, "screenshot", shot])
+        return ok
+
+    def read(self, name):
+        p = os.path.join(self.tmp, name)
+        return open(p).read() if os.path.exists(p) else ""
+
+    def rekey(self, keep):
+        """A new key for the hub (its certificate made again), or the paired one back."""
+        self.stop("fakehub")
+        aside = os.path.join(self.tmp, "paired-key")
+        if keep:
+            for f in ("hub.key", "hub.crt"):
+                os.replace(os.path.join(aside, f), os.path.join(self.tmp, f))
+        else:
+            os.makedirs(aside, exist_ok=True)
+            for f in ("hub.key", "hub.crt"):
+                os.replace(os.path.join(self.tmp, f), os.path.join(aside, f))
+        self.fakehub()
+
+    def loading_screen(self):
+        """The window's loading screen, each state on the screen (both themes): fakehub moves behind a relay on the
+        hub's port that the test steers by its marks in the stand's folder — none: it holds every connection silent
+        (connecting); "release": it passes them slowly (loading); "down": it closes them at once (the hub out of
+        reach, "Try again"); "up": it passes them as they are."""
+        self.stop("fakehub")
+        inner = free_port()
+        self.fakehub(inner)
+        srv = socket.create_server(("127.0.0.1", self.hub_port))
+        done = threading.Event()
+
+        def mode():
+            for m in ("up", "down", "release"):
+                if os.path.exists(os.path.join(self.tmp, m)):
+                    return m
+            return "hold"
+
+        def pipe(a, b, slow):
+            try:
+                while True:
+                    d = a.recv(65536)
+                    if not d:
+                        break
+                    if slow and mode() == "release":
+                        time.sleep(0.08)
+                    b.sendall(d)
+            except OSError:
+                pass
+            finally:
+                for s in (a, b):
+                    try:
+                        s.shutdown(socket.SHUT_RDWR)
+                    except OSError:
+                        pass
+
+        def serve(c):
+            while mode() == "hold" and not done.is_set():
+                time.sleep(0.2)
+            if mode() == "down" or done.is_set():
+                return c.close()
+            u = socket.create_connection(("127.0.0.1", inner))
+            threading.Thread(target=pipe, args=(c, u, True), daemon=True).start()
+            pipe(u, c, True)
+
+        def accept():
+            srv.settimeout(0.5)
+            while not done.is_set():
+                try:
+                    c, _ = srv.accept()
+                except OSError:
+                    continue
+                threading.Thread(target=serve, args=(c,), daemon=True).start()
+
+        threading.Thread(target=accept, daemon=True).start()
+        try:
+            for theme in ("light", "dark"):
+                for m in ("up", "down", "release"):
+                    if os.path.exists(os.path.join(self.tmp, m)):
+                        os.remove(os.path.join(self.tmp, m))
+                self.sh(["xcrun", "simctl", "ui", self.udid, "appearance", theme])
+                self.env_extra = {"TEST_RUNNER_HUB_E2E_THEME": theme}
+                self.ui("test46LoadingScreen")
+        finally:
+            self.env_extra = {}
+            self.sh(["xcrun", "simctl", "ui", self.udid, "appearance", "light"])
+            done.set()
+            srv.close()
+            self.stop("fakehub")
+            self.fakehub()
+
+    def web_memory(self):
+        """MB of the simulator's WebKit content processes (the page's own process) — this run's simulator is the only
+        one this user runs."""
+        r = self.sh("ps -U $(id -u) -o rss=,command= | grep -E 'CoreSimulator.*com.apple.WebKit.WebContent' | grep -v grep")
+        return sum(int(l.split()[0]) for l in r.stdout.splitlines() if l.strip()) // 1024
+
+    def measure(self):
+        """The page in WKWebView (perf.js): frames, long tasks, settle times; memory sampled from outside meanwhile."""
+        peak, stop = [0], threading.Event()
+
+        def sample():
+            while not stop.is_set():
+                peak[0] = max(peak[0], self.web_memory())
+                stop.wait(1)
+
+        th = threading.Thread(target=sample, daemon=True)
+        th.start()
+        # the protocol of §16-6: repeats, then the median and the worst; each variant of the page in turn
+        for i in range(self.repeats):
+            for variant in self.variants:
+                open(os.path.join(self.tmp, "perf"), "w").write(variant)
+                peak[0] = 0
+                if os.path.exists(os.path.join(self.tmp, "perf.json")):
+                    os.remove(os.path.join(self.tmp, "perf.json"))
+                self.ui("test45Perf")
+                perf = json.loads(self.read("perf.json") or "{}")
+                perf["webContentPeakMB"] = peak[0]
+                json.dump(perf, open(os.path.join(self.out, f"perf-ios-{variant or 'page'}-{i + 1}.json"), "w"), indent=1)
+                self.log("PERF " + json.dumps(perf))
+                self.check(f"perf {variant or 'page'} {i + 1}: measured", bool(perf.get("steps")), str(perf)[:500])
+        stop.set()
+        th.join(5)
+        os.remove(os.path.join(self.tmp, "perf"))
+
+    # ---- the steps
+
+    def live(self, link, name, session):
+        """The live chain: a real hub through the hub-connect server (its pairing link from its page, a fresh code):
+        no stand here — the simulator pairs, opens the hub and sees its sessions."""
+        self.link = lambda: link
+        self.env_extra = {"TEST_RUNNER_HUB_E2E_NAME": name, "TEST_RUNNER_HUB_E2E_SESSION": session}
+        for name_, step in (("build", self.build), ("simulator", self.simulator)):
+            t0 = time.time()
+            step()
+            self.log(f"{name_}: {round(time.time() - t0)} s")
+        t0 = time.time()
+        self.ui("test1PairingAsksFirstThenPairs")
+        self.log(f"live pairing: {round(time.time() - t0)} s")
+        self.ui("test8LivePage")
+        t0 = time.time()
+        self.ui("test9LiveOpenedThrice")
+        self.timings(t0)
+
+    def timings(self, since):
+        """The debug build's own timing lines of the opens since then (HubTiming: the hello, the window to the page's
+        DOMContentLoaded), into the log and timings.json."""
+        lg = self.sh(["xcrun", "simctl", "spawn", self.udid, "log", "show", "--start",
+                      time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(since)), "--style", "compact",
+                      "--predicate", 'process == "App" AND eventMessage BEGINSWITH "HubTiming"'], timeout=120)
+        rows = [l[l.index("HubTiming"):] for l in lg.stdout.splitlines() if "HubTiming" in l]
+        for r in rows:
+            self.log(r)
+        json.dump(rows, open(os.path.join(self.out, "timings.json"), "w"), indent=1)
+
+    def steps(self):
+        self.log("tmp", self.tmp)
+        for name, step in (("stand", self.stand), ("build", self.build), ("simulator", self.simulator)):
+            t0 = time.time()
+            step()
+            self.log(f"{name}: {round(time.time() - t0)} s")
+        mark = lambda n: open(os.path.join(self.tmp, n), "w").close()   # noqa: E731
+        unmark = lambda n: os.path.exists(os.path.join(self.tmp, n)) and os.remove(os.path.join(self.tmp, n))  # noqa: E731
+
+        self.ui("test1PairingAsksFirstThenPairs")
+        paired = json.loads(self.read("paired.json") or "{}")
+        self.check("paired: device id and the phone's OS", re.fullmatch(r"[a-z2-7]{26}", paired.get("device") or "")
+                   and str(paired.get("os", "")).startswith("iOS "), json.dumps(paired)[:300])
+
+        mark("probe")
+        self.ui("test2WindowProbe")
+        probe = json.loads(self.read("probe.json") or "{}")
+        self.log("probe", json.dumps(probe))
+        self.check("window: no bridge", probe.get("bridge") == ["undefined", "undefined", "undefined"], str(probe))
+        self.check("window: a secure context", probe.get("secure") is True, str(probe))
+        self.check("window: Files on the proxy's second port",
+                   re.fullmatch(r"http://127\.0\.0\.1:\d+", probe.get("files", "")), str(probe))
+        self.check("window: 403 without the launch secret", probe.get("stranger") == 403, str(probe))
+        self.check("window: the microphone allowed (sound only)", probe.get("mic") in ("ok", "NotFoundError"), str(probe))
+        self.check("window: no camera for the page", probe.get("cam") == "NotAllowedError", str(probe))
+        self.check("window: the app's User-Agent mark", "AgentsHub/" in probe.get("ua", "") and "(iOS)" in probe.get("ua", ""),
+                   str(probe))
+        unmark("probe")
+
+        open(os.path.join(self.tmp, "requests.log"), "w").close()
+        self.ui("test3WindowPage")
+        lines = [l for l in self.read("requests.log").splitlines() if l]
+        bad = [l for l in lines if not l.split(" ", 1)[0].startswith(("2", "3"))]
+        css = [l for l in lines if ".css" in l]
+        self.check("page: over mutual TLS, every resource answered", lines and not bad, "; ".join(bad[:10]))
+        self.check("page: its style sheets came", len(css) >= 5, f"{len(css)} css of {len(lines)}")
+
+        self.sh(["xcrun", "simctl", "terminate", self.udid, BUNDLE])
+        h = self.seal("question", "q12", "Ship the tile cache to the CDN?")
+        # the push when the test is on the home screen and asks for it (its mark "push-now"): the banner drops from the
+        # top and is tapped there — one in the notification centre, a lock screen's, opens nothing without unlocking
+        # (a replay is the extension's to drop: not reachable with a simulated push, HubKit's tests hold it)
+        def on_mark():
+            mark = os.path.join(self.tmp, "push-now")
+            for _ in range(600):
+                if os.path.exists(mark):
+                    os.remove(mark)
+                    self.push(h)
+                    return
+                time.sleep(0.5)
+        th = threading.Thread(target=on_mark, daemon=True)
+        th.start()
+        self.ui("test4PushShownInTheHubsWords")
+        th.join(1)
+
+        self.loading_screen()
+
+        self.measure()
+
+        open(os.path.join(self.tmp, "mobile_min"), "w").write("99.0.0")
+        self.ui("test5NewerAppWanted")
+        unmark("mobile_min")
+
+        self.rekey(keep=False)
+        self.ui("test6KeyChanged")
+        self.rekey(keep=True)
+
+        mark("revoked")
+        self.ui("test7Unpaired")
+
+    def close(self):
+        for n in list(self.procs):
+            try:
+                self.stop(n)
+            except Exception:  # noqa: BLE001
+                pass
+        if self.udid:
+            self.sh(["xcrun", "simctl", "shutdown", self.udid])
+            self.sh(["xcrun", "simctl", "delete", self.udid])
+        for f in ["fakehub.log", "page.log", "requests.log", "probe.json"] + [
+                n for n in os.listdir(self.tmp) if n.startswith(("tree-", "shot-"))]:
+            if os.path.exists(os.path.join(self.tmp, f)):
+                shutil.copy(os.path.join(self.tmp, f), self.out)
+        if not self.keep:
+            shutil.rmtree(self.tmp, ignore_errors=True)
+
+
+def main(app=None, out=None, log=print, run=None, conf=None):
+    out = out or os.path.join(CORE, ".e2e-out")
+    os.makedirs(out, exist_ok=True)
+    conf = conf or {}
+    r = Run(out, log, keep="--keep" in sys.argv, only=conf.get("only"), ui_timeout=conf.get("ui_timeout", 300))
+    r.repeats = conf.get("perf_repeats", 1)
+    r.variants = conf.get("perf_variants", [""])
+    try:
+        if conf.get("live_link"):
+            r.live(conf["live_link"], conf.get("live_name", "Hub"), conf.get("live_session", "maps-01"))
+        else:
+            r.steps()
+    except StopIteration as e:
+        log(f"stopped before {e} (only {r.only})")
+    except Exception as e:  # noqa: BLE001 — a step that could not run is a failure, said
+        import traceback
+        r.check("run", False, f"{e!r}\n{traceback.format_exc()[-2000:]}")
+    finally:
+        r.close()
+    failed = [n for n, ok, _ in r.results if not ok]
+    log(f"E2E {'ok' if not failed else 'FAILED'}: {len(r.results) - len(failed)}/{len(r.results)}")
+    return not failed
+
+
+if __name__ == "__main__":
+    sys.exit(0 if main() else 1)
