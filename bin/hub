@@ -1211,6 +1211,8 @@ def tools_cmd(rest):
         about, opts = value_of(opts, "--about")
         project, opts = value_of(opts, "--project")
         risk, about = risk.split(",") if risk else [], about or ""
+        if project is not None and what != "mcp":   # only an MCP has a project to come from
+            sys.exit(i18n.t("cli.tools.import_usage"))
         try:
             if what == "set":
                 mine.import_set(STATE, name, risk=risk, session=bool(ME))   # the set's risk: every plugin of it

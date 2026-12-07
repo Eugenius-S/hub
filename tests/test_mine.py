@@ -220,6 +220,9 @@ class Mine(unittest.TestCase):
         r = hub("import", "mcp", "ranks", "--about", "Rankings")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("--project", r.stderr)
+        r = hub("import", "skill", "x", "--project", os.path.join(self.home, "code", "site"))   # a skill has no project
+        self.assertNotEqual(r.returncode, 0)
+        self.assertNotIn("mcp", self.cfg())
         r = hub("import", "mcp", "ranks", "--about", "Rankings", "--project", os.path.join(self.home, "code", "site"))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.cfg()["mcp"]["ranks"]["server"], b)
