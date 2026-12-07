@@ -65,6 +65,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   browser's storage on every scroll event (a slow synchronous write in a phone's web view): it is written at most four
   times a second and at once when the page is left, so a reload right after scrolling still returns you to the same place.
   The look does not change. Takes effect on the next page load, no `hub restart` needed
+- `hub task run` in a repo made with `git init` that has no commit yet but whose origin has (`git remote add` and
+  `git fetch`, nothing checked out) no longer gives the executor an empty branch with none of the project's files (an
+  older git refused with "invalid reference: HEAD"). The executor's copy now starts from the origin's main branch, as
+  with `--from-main`; when origin has no default branch set, `origin/main` and then `origin/master` are taken. A repo
+  with no commit anywhere works as before. Takes effect after `hub restart` — thanks: @masteronecos (issue #83)
 - The band "N sessions run on an old Claude Code" in Settings → About has a button that restarts those sessions itself.
   It used to write a list of sessions to the hub session (and was there only when a hub session existed), which could
   not restart a sleeping one, so nothing restarted. The button, now named "Restart", asks the core to restart each

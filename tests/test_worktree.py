@@ -1087,6 +1087,60 @@ class Prepare(unittest.TestCase):
         self.assertIsNone(err)
         self.assertEqual(git(cwd, "rev-parse", "HEAD"), git(self.repo, "rev-parse", "HEAD"))
 
+    def unborn_with_origin(self, name, head=True, branch="main"):
+        """A repo made by `git init` with no commit whose origin has commits (the origin is fetched by hand, so origin/HEAD
+        exists only with head) -> (the repo, the origin's tip)."""
+        origin, other = os.path.join(self.tmp, f"{name}-origin.git"), os.path.join(self.tmp, f"{name}-other")
+        git(self.tmp, "init", "-q", "--bare", "-b", branch, origin)
+        git(self.tmp, "clone", "-q", origin, other)
+        git(other, "switch", "-q", "-C", branch)
+        self.commit(other, "pushed")
+        git(other, "push", "-q", "origin", branch)
+        repo = os.path.join(self.tmp, name)
+        git(self.tmp, "init", "-q", "-b", "work", repo)
+        git(repo, "remote", "add", "origin", origin)
+        git(repo, "fetch", "-q", "origin")
+        if head:
+            git(repo, "remote", "set-head", "origin", branch)
+        return repo, git(other, "rev-parse", "HEAD").strip()
+
+    def test_a_repo_with_no_commit_yet_starts_the_copy_from_origins_main(self):
+        # icons8/hub#83: `git init` + `remote add` + `fetch`: HEAD is unborn, and a branch made without a start point
+        # was an empty orphan one (an older git refused: invalid reference: HEAD)
+        repo, tip = self.unborn_with_origin("fresh")
+        cwd, info, err = worktree.prepare(repo, "a-83")
+        self.assertIsNone(err)
+        self.assertEqual(git(cwd, "rev-parse", "HEAD").strip(), tip)
+
+    def test_a_repo_with_no_commit_yet_and_no_origin_head_takes_origin_main_then_master(self):
+        # a plain `git remote add` + `git fetch` does not set origin/HEAD
+        repo, tip = self.unborn_with_origin("nohead", head=False)
+        cwd, _, err = worktree.prepare(repo, "a-84")
+        self.assertIsNone(err)
+        self.assertEqual(git(cwd, "rev-parse", "HEAD").strip(), tip)
+        repo, tip = self.unborn_with_origin("old", head=False, branch="master")
+        cwd, _, err = worktree.prepare(repo, "a-85")
+        self.assertIsNone(err)
+        self.assertEqual(git(cwd, "rev-parse", "HEAD").strip(), tip)
+
+    def test_a_repo_with_no_commit_anywhere_has_no_start_as_before(self):
+        repo = os.path.join(self.tmp, "empty")
+        git(self.tmp, "init", "-q", repo)
+        self.assertIsNone(worktree._start(repo))
+        self.assertIsNone(worktree._start(repo, from_main=True))
+        git(repo, "remote", "add", "origin", os.path.join(self.tmp, "nowhere.git"))   # a remote that has nothing
+        self.assertIsNone(worktree._start(repo))
+
+    def test_restore_of_a_copy_in_a_repo_with_no_commit_yet_starts_from_origins_main_too(self):
+        repo, tip = self.unborn_with_origin("again")
+        cwd, info, err = worktree.prepare(repo, "a-86")
+        self.assertIsNone(err)
+        git(repo, "worktree", "remove", "-f", "-f", cwd)
+        git(repo, "branch", "-D", info["branch"])
+        ok, said = worktree.restore(info)
+        self.assertTrue(ok, said)
+        self.assertEqual(git(info["path"], "rev-parse", "HEAD").strip(), tip)
+
     def test_not_a_git_repo_means_same_folder(self):
         plain = os.path.join(self.tmp, "plain")
         os.makedirs(plain)
