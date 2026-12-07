@@ -10,7 +10,7 @@ import os
 import re
 import traceback
 
-from core import (appcode, appwatch, askexpired, backbone, board, budget, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, delegations, deputies, deputyroute, executors, gitaccess, guards, hubrun, identity, journal, layout,
+from core import (appcode, appwatch, askexpired, backbone, board, budget, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, delegations, deputies, deputyroute, engines, executors, gitaccess, guards, hubrun, identity, journal, layout,
                   langdata, i18n, lessons, liaison, forms, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, parking, pathmap, profcap, questions, redact, refusals, restart, schedule, specmode, system,
                   tools)
 from core.coretext import T
@@ -1948,6 +1948,17 @@ def _apply(st, ev, actions):
         return _account(st, ev, data, ctx)   # the Claude pool, or the Codex pool (codex.*: the same rules, its record)
     if kind == "executor.unmerged":   # an executor's branch is not merged into its base
         return executors.on_unmerged(st, ev, data, ctx)
+    if kind == "engines.pinned":   # the daemon at its start: the engine of each session a core before it made (unpinned)
+        named, rest = data.get("sessions") or {}, data.get("rest")
+        if data.get("channel") != "core":
+            raise Rejected("engines.pinned is written by the core")
+        if not isinstance(named, dict) or rest not in engines.ENGINES:
+            raise Rejected("engines.pinned — {rest: engine, sessions: {name: engine}}")
+        for who, sess in st["sessions"].items():
+            if not sess.get("engine"):
+                got = named.get(who, rest)
+                sess["engine"] = got if got in engines.ENGINES else rest
+        return
     if kind in ("codex.host", "codex.login", "codex.logout", "codex.auth_lost", "codex.limit_reset", "codex.spent") \
             + CODEX_ACCOUNT_KINDS:
         return _codex(st, ev, data, ctx)   # the hub's Codex sign-in and limit
@@ -2392,6 +2403,7 @@ def _session_event(st, ev, data, actions):
             sess.pop("model", None)
         else:
             sess["model"] = model
+        _engine_follows(st, sess)
         _respawn(sess)
         return
     if kind == "session.minihub_set":
@@ -2801,6 +2813,10 @@ def _session_event(st, ev, data, actions):
             layout.forget(st, name, ev["seq"])
         if not data.get("revive"):   # a direction with a task in the core's copy right away: a mini-hub from the first launch
             _born(st, sess, ev["seq"])
+        back = data.get("revive") and old.get("session_id") == data.get("session_id") and old.get("engine")
+        if back:   # its conversation is on the engine it had
+            sess["engine"] = old["engine"]
+        _engine_follows(st, sess, keep=bool(back))
         identity.remember(st, name, {"session_id": data.get("session_id")})
     if kind == "session.started":
         # the raise that cut a turn the filter stopped (core/refusals.py): the note before the session_id below changes
@@ -5295,6 +5311,8 @@ def _remember_choice(st, sess, cmd, arg):
         sess[cmd] = value
     elif cmd == "model":   # default clears it; one unknown to the core (opusplan, sonnet[1m]): Claude Code may have switched:
         sess.pop(cmd, None)   # do not restore the earlier choice over it at launch (review 13.10)
+    if cmd == "model":
+        _engine_follows(st, sess)
     # all effort values are known: Claude Code would not accept a typo, so the earlier choice stays
 
 
@@ -5312,6 +5330,8 @@ def _codex_chosen(st, sess, msg, chosen):
     if (cmd == "model" and value.startswith("codex/") and known_model(value, catalog.codex_state(st))) or \
             (cmd == "effort" and value in EFFORTS):
         sess[cmd] = value
+        if cmd == "model":
+            _engine_follows(st, sess)
 
 
 def _delegated_words_answer_form(st, ev, d, actions):
@@ -6560,6 +6580,36 @@ def _engine(st, sess):
     if not cx.get("host") or (sess or {}).get("liaison"):
         return "claude"
     return "codex" if cx.get("whole") or str((sess or {}).get("model") or "").startswith("codex/") else "claude"
+
+
+def _engine_follows(st, sess, keep=False):
+    """sess["engine"] — the engine the session is on (spec d3155086 §4.1), written wherever its model is written: the
+    engine _engine routes it to now (one rule, not a second next to it). Written, it stays when the hub's engines
+    change later. keep: a session brought back with its conversation keeps the engine it had. Recorded only (slice 2):
+    who reads it — slice 4."""
+    if sess and not (keep and sess.get("engine") in engines.ENGINES):
+        sess["engine"] = _engine(st, sess)
+
+
+def unpinned(st):
+    """{name: engine} of the sessions without sess["engine"] (made by a core before it), removed ones too (they come back
+    with their conversation, hub session revive): the engine each is routed to by the state the earlier life left. The
+    daemon pins them at its start (engines.pinned), before this life's codex.host mark: a later change of the hub's
+    engines must not move a session with no model of its own (spec d3155086 §4.1)."""
+    return {name: _engine(st, sess) for name, sess in ((st or {}).get("sessions") or {}).items()
+            if not sess.get("engine")}
+
+
+def pinned_fact(out):
+    """The data of engines.pinned for unpinned's {name: engine}: the engine most of them are on (rest) and only the
+    others by name — a hub of thousands of sessions on one engine writes a short fact."""
+    if not out:
+        return None
+    count = {}
+    for engine in out.values():
+        count[engine] = count.get(engine, 0) + 1
+    rest = max(sorted(count), key=lambda e: count[e])
+    return {"rest": rest, "sessions": {n: e for n, e in sorted(out.items()) if e != rest}}
 
 
 def claude_account(st, sess):

@@ -1278,7 +1278,7 @@ class Hub:
         # modules go before the inbox: facts of a module with core.write left while hubd was down, and the interception (core/corewrite.py)
         # module slices go right after want: hub-up starts modules by it, and their first read is already a slice of this life
         try:
-            for step in (self.modules.sync, self.modules.publish, self.codex_mark, self.ingest, self.ensure_hub, self.ensure_dev,
+            for step in (self.modules.sync, self.modules.publish, self.engines_pin, self.codex_mark, self.ingest, self.ensure_hub, self.ensure_dev,
                          self.reap, self.sweep_orphans, self.reconcile):
                 if self.stopping:
                     return
@@ -3167,6 +3167,15 @@ class Hub:
             self.record("codex.host", None, {"on": on, **({"whole": True} if whole else {}), "channel": "core",
                                              "owner": False})
         return on
+
+    def engines_pin(self):
+        """At the start, before codex_mark (the state still has the earlier life's codex.host — what those sessions ran
+        on): the sessions a core before this one made have no engine of their own — one fact pins each to the engine it
+        was routed to (reducer.unpinned), before the hub's engines can change (spec d3155086 §4.1: a later change of the
+        main engine must not move a session with no model of its own). Nothing to pin — no fact."""
+        data = reducer.pinned_fact(reducer.unpinned(self.state))
+        if data:
+            self.record("engines.pinned", None, {**data, "channel": "core", "owner": False})
 
     def codex_tick(self):
         """Codex (experimental): the Codex limit window has reset — continue the turns it cut
