@@ -118,7 +118,7 @@ def act(web, what, body):
     from modules.connect import cli
     if what == "pair":
         s = keys.read(web.state_dir)
-        if not s.get("enabled"):
+        if not s.get("enabled") or not s.get("shard_host"):   # off, or on with the shard of a server since changed
             code, text = cli.turn_on(web.state_dir)
             if code:
                 return 409, {"error": text, "status": status(web)}

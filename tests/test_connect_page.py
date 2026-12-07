@@ -38,7 +38,8 @@ class Page(unittest.TestCase):
         self.addCleanup(current.rmtree, self.state)
         self.cfg = tempfile.mkdtemp(prefix="connect-cfg-")
         self.addCleanup(current.rmtree, self.cfg)
-        env = mock.patch.dict(os.environ, {"HUB_CONFIG_DIR": self.cfg})
+        # connect.json sits next to hub.json: HUB_CONFIG too, or the tests of one run share the temp folder's
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG_DIR": self.cfg, "HUB_CONFIG": os.path.join(self.cfg, "hub.json")})
         env.start()
         self.addCleanup(env.stop)
         s = keys.read(self.state)
@@ -136,6 +137,15 @@ class Page(unittest.TestCase):
         self.assertEqual(self.local("POST", "/api/connect/revoke", {"device": self.dev})[0], 404)
         self.assertEqual(self.local("POST", "/api/connect/off", {})[0], 200)
         self.assertFalse(self.keys.read(self.state)["enabled"])
+
+    def test_pairing_after_the_server_changed_asks_the_new_one(self):
+        """`hub remote connect server` drops the shard while the channel stays on: "Pair a phone" asks the new server
+        for its shard (here it does not answer) instead of failing on the missing shard"""
+        from modules.connect import cli
+        self.assertEqual(cli.set_server(self.state, "https://127.0.0.1:9")[0], 0)
+        status, got = self.local("POST", "/api/connect/pair", {})
+        self.assertEqual(status, 409, got)
+        self.assertIn("127.0.0.1:9", got["error"])
 
     def test_a_phone_registers_its_push_token_for_itself(self):
         status, got = self.phone("/api/push/register", body={"token": "fcm:APA91b", "platform": "fcm", "mode": "asks"})
