@@ -319,6 +319,15 @@ def launch(app=APP, state=None):
             made = restore_links(app)
             if made:
                 say(log, f"links of the build: {made} restored")
+            # a part Setup could not download (an upgrade wipes runtime\ with its git, then the network failed) comes on
+            # the next start, as Setup's failure promises; a whole part is left at once (its mark), a failure is written
+            # down and the hub starts as it would without it
+            try:
+                got = fetch_parts(app, lambda text: say(log, text))
+                if got:
+                    say(log, f"downloaded at start: {got}")
+            except Exception as e:  # noqa: BLE001 — see above
+                say(log, f"the parts downloaded at install: failed: {e!r}")
             sys.path.insert(0, app)
             import launch as shell
             os.environ.update(git_env(app, state))

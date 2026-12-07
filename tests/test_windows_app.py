@@ -268,6 +268,23 @@ class Commands(unittest.TestCase):
         with mock.patch.dict(os.environ, {"HUB_STATE_DIR": "/elsewhere", "LOCALAPPDATA": self.app_dir}):
             self.assertEqual(self.app.state_dir(), os.path.join(self.app_dir, "hub-core"))
 
+    def test_a_start_brings_the_parts_setup_could_not_download(self):
+        """An upgrade wipes runtime\\ with its git; when Setup's download fails, the next start downloads it (Setup's
+        failure says the Start menu tries again), and a start that cannot still goes on."""
+        tried = []
+        with mock.patch.object(self.app, "restore_links", return_value=0), \
+                mock.patch.object(self.app, "fetch_parts", side_effect=lambda *a, **k: tried.append(1) or 1):
+            self.app.launch(self.app_dir, self.state)
+        self.assertEqual(tried, [1])
+        with mock.patch.object(self.app, "restore_links", return_value=0), \
+                mock.patch.object(self.app, "fetch_parts", side_effect=OSError("offline")):
+            self.assertEqual(self.app.launch(self.app_dir, self.state), 1)   # no seed: as before, past the parts
+        with open(os.path.join(self.state, "logs", "launch.log"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("downloaded at start: 1", text)
+        self.assertIn("the parts downloaded at install: failed: OSError('offline')", text)
+        self.assertIn("start:", text.split("OSError('offline')", 1)[1])
+
     def test_a_cut_off_launch_still_lets_hub_up_start(self):
         self.assertEqual(self.app.launch(self.app_dir, self.state), 1)   # no seed: written down, not raised
         with open(os.path.join(self.state, "logs", "launch.log"), encoding="utf-8") as f:
