@@ -28,6 +28,21 @@ android {
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
+        // the release as R8 shrinks it, with the test doors of a debug build: the e2e suite runs on it, so that what R8
+        // removes or renames breaks a test, not a phone (mobile/e2e, tools/package/mobile.py android --e2e)
+        e2e {
+            initWith release
+            debuggable true
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ['release']
+        }
+    }
+    sourceSets {
+        e2e {
+            java.srcDirs += 'src/debug/java'
+            kotlin.srcDirs += 'src/debug/java'   // the built-in Kotlin of AGP 9 reads its own list
+            manifest.srcFile 'src/debug/AndroidManifest.xml'
+        }
     }
 }
 

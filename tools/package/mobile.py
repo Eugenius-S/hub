@@ -2,8 +2,10 @@
 """The phone app's builds (mobile/, spec d3121706 §9): one script, steps in order, the first failure stops it, and a
 build sheet with the versions and sha256 of what it made.
 
-    tools/package/mobile.py android [--release] [--out DIR]   the APK of a test build, or the release AAB signed with
-                                                              the upload key (through the hub's secrets)
+    tools/package/mobile.py android [--release] [--out DIR] [--google-services FILE]
+                                                              the APK of a test build, or the release AAB signed with
+                                                              the upload key (through the hub's secrets); FILE — the
+                                                              project's Firebase config, put in for the build only
     tools/package/mobile.py android-key                       make the upload key once and put it into the hub's
                                                               secrets (mobile-upload-keystore, mobile-upload-pass)
     tools/package/mobile.py check <aab|apk>                   the release checks alone
@@ -108,6 +110,15 @@ def android(args):
     run(["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"], MOBILE, env)
     run(["npm", "run", "-s", "texts"], MOBILE, env)
     run(["npx", "cap", "sync", "android"], MOBILE, env)
+    # FCM: the project's Firebase config is put in for this build only (not in git); without it the app has no pushes
+    gs = os.path.join(ANDROID, "app", "google-services.json")
+    if args.google_services:
+        shutil.copyfile(args.google_services, gs)
+        os.chmod(gs, 0o600)
+    elif os.path.exists(gs):
+        os.remove(gs)   # a leftover of an earlier build does not slip into this one
+    if args.release and not args.google_services:
+        raise Refused("a release without --google-services would have no pushes")
     with open(os.path.join(ANDROID, "local.properties"), "w") as f:
         f.write(f"sdk.dir={env['ANDROID_HOME']}\n")
     pkg = json.load(open(os.path.join(MOBILE, "package.json")))
@@ -229,6 +240,7 @@ def main(argv=None):
     a = sub.add_parser("android")
     a.add_argument("--release", action="store_true")
     a.add_argument("--out", default=os.path.join(ROOT, "dist", "mobile"))
+    a.add_argument("--google-services", help="the Firebase config of the project (google-services.json): FCM pushes")
     sub.add_parser("android-key")
     s = sub.add_parser("sign")
     s.add_argument("path")

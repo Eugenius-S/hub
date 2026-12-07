@@ -92,8 +92,11 @@ class LoopbackProxy(
                 try { Http.writeSimple(out, 400, "Bad Request") } catch (_: IOException) {}
             } catch (e: SocketException) {
                 // the WebView closed the connection (a stream left, a page gone): nothing to answer
-            } catch (e: IOException) {
-                Log.w(TAG, "connection: $e")
+            } catch (e: InterruptedException) {
+                // the window closed (stop): its requests in flight end here — a thread of the proxy never takes the
+                // app down with it
+            } catch (e: Exception) {
+                if (open) Log.w(TAG, "connection: $e")
             }
         }
     }
@@ -117,17 +120,19 @@ class LoopbackProxy(
         val call = client.newCall(OkRequest.Builder().url(base + req.target).headers(headers.build()).method(req.method, body).build())
         val resp = try {
             call.execute()
+        } catch (e: InterruptedException) {
+            throw e   // the window closed: serve() ends the connection quietly
         } catch (e: IOException) {
             val reason = reason(e)
             Log.w(TAG, "hub: $reason ($e)")
-            if (dest == "document") events.failed(reason)
+            if (dest == "document" && open) events.failed(reason)   // a stopped proxy's cut requests are no news
             Http.writeSimple(out, 502, "Bad Gateway", reason.toByteArray(), "text/plain; charset=utf-8", req.keepAlive)
             return req.keepAlive
         }
         resp.use { r ->
             if (r.code == 403 && r.header("Content-Type")?.startsWith("application/json") == true) {
                 val peek = r.peekBody(4096).string()
-                if (peek.contains("\"device_revoked\"")) events.revoked()
+                if (peek.contains("\"device_revoked\"") && open) events.revoked()
             }
             var h = rules.downstreamHeaders(r.headers.map { it.first to it.second })
             h = rules.withPolicy(h, port, dest)
