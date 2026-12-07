@@ -162,12 +162,13 @@ def sign(aab):
 
 
 def android_key():
-    """The upload key, made once on this machine: RSA 4096, 30 years; straight into the hub's secrets."""
+    """The upload key, made once on this machine: RSA 2048 (Play's floor; a secret of the hub is one line of at most 4096
+    characters, and a 4096-bit keystore in base64 does not fit), 30 years; straight into the hub's secrets."""
     env = tools_env()
     password = secrets.token_urlsafe(32)
     with tempfile.TemporaryDirectory() as d:
         ks = os.path.join(d, "upload.p12")
-        run(["keytool", "-genkeypair", "-alias", ALIAS, "-keyalg", "RSA", "-keysize", "4096", "-validity", "10950",
+        run(["keytool", "-genkeypair", "-alias", ALIAS, "-keyalg", "RSA", "-keysize", "2048", "-validity", "10950",
              "-storetype", "PKCS12", "-keystore", ks, "-storepass:env", "PW", "-dname", "CN=Hub upload key"],
             ROOT, {**env, "PW": password}, quiet=True)
         cert = os.path.join(ROOT, "dist", "mobile", "upload-cert.pem")
