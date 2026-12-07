@@ -1,0 +1,58 @@
+{
+  "_": "What a window of a hub may load and hand to the system browser: one table for every implementation of the policy (the phone's Kotlin and Swift, the Mac's desktop/src/policy.mjs cases). The hub: its page and its Files on two loopback ports.",
+  "hub": {"web": "http://127.0.0.1:8787", "files": "http://127.0.0.1:8788"},
+  "external_ok": [
+    "https://example.test/a?b=c",
+    "http://example.test",
+    "mailto:x@example.test",
+    "https://xn--e1afmkfd.example/"
+  ],
+  "external_bad": [
+    "file:///etc/passwd",
+    "javascript:alert(1)",
+    "data:text/html,x",
+    "hubapp://status",
+    "icons8-hub://open",
+    "intent://scan/#Intent;scheme=zxing;end",
+    "content://com.example/x",
+    "https://user:pw@example.test/",
+    "https://bank.example@evil.example/",
+    "smb://host/share",
+    "ftp://example.test",
+    "http://127.0.0.1:9000/",
+    "http://localhost:8787/",
+    "http://[::1]:1/",
+    "http://x.localhost/",
+    "http://0.0.0.0:8787/",
+    "http://2130706433:9000/",
+    "http://0x7f.1:9000/",
+    "http://[::ffff:127.0.0.1]:9222/json",
+    "not a url",
+    ""
+  ],
+  "external_max": 2048,
+  "navigation": [
+    ["http://127.0.0.1:8787/#/s/maps", true, "allow"],
+    ["http://127.0.0.1:8788/home/x", true, "allow"],
+    ["https://example.test/", true, "external"],
+    ["mailto:x@example.test", true, "external"],
+    ["http://127.0.0.1:9999/", true, "deny"],
+    ["http://localhost:8787/", true, "deny"],
+    ["http://127.0.0.1:8787.evil.example/", true, "deny"],
+    ["file:///etc/passwd", true, "deny"],
+    ["javascript:alert(1)", true, "deny"],
+    ["intent://scan/#Intent;scheme=zxing;end", true, "deny"],
+    ["https://example.test/embed", false, "allow"],
+    ["about:blank", false, "allow"],
+    ["http://example.test/", false, "deny"],
+    ["http://127.0.0.1:9999/", false, "deny"]
+  ],
+  "window_open": [
+    ["http://127.0.0.1:8788/x", "hub"],
+    ["", "trampoline"],
+    ["about:blank", "trampoline"],
+    ["https://claude.example/oauth", "external"],
+    ["javascript:alert(1)", "deny"],
+    ["file:///tmp/x", "deny"]
+  ]
+}

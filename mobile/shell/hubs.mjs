@@ -1,0 +1,46 @@
+// The shell's list of hubs: what it keeps and checks, without the screen (node --test checks it).
+// A hub: {id, name, web, files} — web and files are loopback origins the window loads. Paired hubs (spec §4) add their
+// route and key; until then a hub reachable on this phone's own loopback (a stand forwarded with `adb reverse`) can
+// be added by its address.
+
+export const KEY = "hubs.v1";
+
+export function load(storage) {
+  try {
+    const list = JSON.parse(storage.getItem(KEY) || "[]");
+    return Array.isArray(list) ? list.filter((h) => h && typeof h.id === "string" && typeof h.web === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function save(storage, hubs) {
+  storage.setItem(KEY, JSON.stringify(hubs));
+}
+
+export function remove(hubs, id) {
+  return hubs.filter((h) => h.id !== id);
+}
+
+// "http://127.0.0.1:<port>" and nothing else: no other host, no path, no user — the window loads only this phone's
+// loopback; anything else is the channel's work (spec §5)
+export function loopbackOrigin(text) {
+  let u;
+  try {
+    u = new URL(String(text || "").trim());
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "http:" || u.hostname !== "127.0.0.1" || !u.port || u.username || u.password) return null;
+  if (u.pathname !== "/" || u.search || u.hash) return null;
+  return u.origin;
+}
+
+// add a hub by its loopback address: {hubs} or {error: "address" | "exists"}
+export function addLocal(hubs, text) {
+  const web = loopbackOrigin(text);
+  if (!web) return { error: "address" };
+  if (hubs.some((h) => h.web === web)) return { error: "exists" };
+  const port = Number(new URL(web).port);
+  return { hubs: [...hubs, { id: `local-${port}`, name: `127.0.0.1:${port}`, web, files: null }] };
+}

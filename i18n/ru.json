@@ -7939,5 +7939,14 @@
  "web.accounts.add_label": "Добавить аккаунт",
  "web.accounts.add_value": "по токену",
  "web.accounts.replace_label": "Заменить токен аккаунта",
- "web.accounts.window_gone": "лимит сброшен"
+ "web.accounts.window_gone": "лимит сброшен",
+ "mobile.shell.add": "Добавить",
+ "mobile.shell.empty": "Хабов пока нет",
+ "mobile.shell.err_address": "Введите адрес вида http://127.0.0.1:8787",
+ "mobile.shell.err_exists": "Этот хаб уже в списке",
+ "mobile.shell.err_no_window": "Окно хаба в этой сборке недоступно",
+ "mobile.shell.err_open": "Не удалось открыть хаб: {why}",
+ "mobile.shell.local_label": "Хаб на петлевом адресе этого телефона",
+ "mobile.shell.remove": "Убрать {name}",
+ "mobile.shell.title": "Хабы"
 }

@@ -1,0 +1,21 @@
+{
+  "name": "hub-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The hub's phone app: the hub's own page in a window without a bridge, over the hub-connect channel",
+  "license": "Apache-2.0",
+  "scripts": {
+    "setup": "npm ci --ignore-scripts --no-audit --no-fund",
+    "texts": "node tools/i18n.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.1.0",
+    "@capacitor/core": "9.1.0",
+    "@capacitor/ios": "9.1.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.1.0"
+  }
+}

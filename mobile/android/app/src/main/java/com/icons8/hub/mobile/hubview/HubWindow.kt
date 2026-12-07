@@ -1,0 +1,251 @@
+package com.icons8.hub.mobile.hubview
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.ContentValues
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Color
+import android.net.Uri
+import android.os.Message
+import android.provider.MediaStore
+import android.util.Log
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.GeolocationPermissions
+import android.webkit.PermissionRequest
+import android.webkit.URLUtil
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.concurrent.thread
+
+/**
+ * The hub's window: a plain WebView over the shell with no bridge — no JavaScript interface, no message handler, no
+ * Capacitor. The page can do here what it can in a browser tab, less: of the phone it gets only the microphone (sound
+ * only, only its own origin) and the system file chooser. Its addresses stay on the hub's two loopback origins; the
+ * rest goes to the system browser through LinkPolicy, or nowhere.
+ */
+class HubWindow(
+    private val activity: AppCompatActivity,
+    private val host: Host,
+    val hub: Hub,
+) {
+    /** A hub as the shell opens it: an id (the route), a name, and the loopback origins of its page and Files. */
+    data class Hub(val id: String, val name: String, val web: String, val files: String?)
+
+    /** What the window needs from its activity and tells its plugin. */
+    interface Host {
+        fun chooseFiles(intent: Intent, done: (Array<Uri>?) -> Unit)
+        fun askPermission(permission: String, done: (Boolean) -> Unit)
+        fun closed(id: String, why: String)
+    }
+
+    private val origins = HubOrigins(hub.web, hub.files)
+    private val container = FrameLayout(activity)
+    val web: WebView = WebView(activity)
+    private val back = object : OnBackPressedCallback(true) {
+        override fun handleOnBackPressed() {
+            if (web.canGoBack()) web.goBack() else close("back")
+        }
+    }
+
+    init {
+        WebView.setWebContentsDebuggingEnabled(debuggable())
+        val dark = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        val background = if (dark) Color.rgb(0x12, 0x12, 0x14) else Color.WHITE
+        container.setBackgroundColor(background)
+        configure()
+        web.setBackgroundColor(background)   // no white flash before the page paints
+        container.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        // the safe area, each side on its own (a cutout, the gesture bar, a fold's bar), and the keyboard: the window is
+        // edge to edge, the page itself sets no viewport-fit=cover — it lives inside the padding
+        ViewCompat.setOnApplyWindowInsetsListener(container) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            WindowInsetsCompat.CONSUMED
+        }
+    }
+
+    private fun debuggable() = (activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun configure() {
+        // each hub its own store of cookies, storage and cache: one hub's page never reads another's (before any other
+        // call on this WebView, as the profile API requires)
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+            WebViewCompat.setProfile(web, "hub-" + hub.id.replace(Regex("[^A-Za-z0-9_-]"), "_"))
+        }
+        val s = web.settings
+        s.javaScriptEnabled = true
+        s.domStorageEnabled = true
+        s.mediaPlaybackRequiresUserGesture = true
+        s.allowFileAccess = false
+        s.allowContentAccess = false
+        s.setGeolocationEnabled(false)
+        s.setSupportMultipleWindows(true)   // window.open comes to onCreateWindow, where LinkPolicy decides
+        s.javaScriptCanOpenWindowsAutomatically = false
+        s.userAgentString = s.userAgentString + " AgentsHub/" + appVersion() + " (Android)"
+        // the one script before the page: where its Files live (window.__hubFilesOrigin), written, never read back
+        val filesOrigin = hub.files?.let { origin(it) }
+        if (filesOrigin != null && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(web,
+                "Object.defineProperty(window,'__hubFilesOrigin',{value:${quote(filesOrigin)},writable:false});",
+                setOf(origin(hub.web)!!.removeSuffix(":80")))
+        }
+        web.webViewClient = Client()
+        web.webChromeClient = Chrome()
+        web.setDownloadListener { url, _, disposition, mime, _ -> download(url, disposition, mime) }
+    }
+
+    fun show() {
+        (activity.findViewById<ViewGroup>(android.R.id.content)).addView(container,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        ViewCompat.requestApplyInsets(container)
+        activity.onBackPressedDispatcher.addCallback(activity, back)
+        web.loadUrl(hub.web)
+    }
+
+    fun close(why: String) {
+        back.remove()
+        (container.parent as? ViewGroup)?.removeView(container)
+        web.stopLoading()
+        web.destroy()
+        host.closed(hub.id, why)
+    }
+
+    private fun openExternal(url: String) {
+        if (!LinkPolicy.externalOk(url)) return
+        try {
+            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
+        } catch (e: ActivityNotFoundException) {
+            Log.w(TAG, "no app opens ${Uri.parse(url).scheme}")
+        }
+    }
+
+    private inner class Client : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            val url = request.url.toString()
+            return when (LinkPolicy.navigation(url, origins, request.isForMainFrame)) {
+                "allow" -> false
+                "external" -> { openExternal(url); true }
+                else -> true
+            }
+        }
+    }
+
+    private inner class Chrome : WebChromeClient() {
+        override fun onPermissionRequest(request: PermissionRequest) {
+            val sameOrigin = origin(request.origin.toString()) == origin(hub.web)
+            val audioOnly = request.resources.isNotEmpty() &&
+                request.resources.all { it == PermissionRequest.RESOURCE_AUDIO_CAPTURE }
+            if (!sameOrigin || !audioOnly) {
+                request.deny()
+                return
+            }
+            host.askPermission(Manifest.permission.RECORD_AUDIO) { ok ->
+                if (ok) request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) else request.deny()
+            }
+        }
+
+        override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
+            callback.invoke(origin, false, false)
+        }
+
+        override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+            val documents = params.createIntent().addCategory(Intent.CATEGORY_OPENABLE)
+            if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) documents.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            // the camera as one more source of the system chooser: a photo comes back as a file, the page never holds
+            // the camera (the app declares no CAMERA permission: the camera app takes the picture)
+            val chooser = Intent.createChooser(documents, null)
+            val accepts = params.acceptTypes.joinToString(",")
+            if (accepts.isEmpty() || accepts.contains("image")) {
+                chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(Intent(MediaStore.ACTION_IMAGE_CAPTURE)))
+            }
+            host.chooseFiles(chooser) { uris -> callback.onReceiveValue(uris) }
+            return true
+        }
+
+        // window.open: the hub's own address loads here, the rest — the system browser; an empty window ("Sign in to
+        // Claude" opens one on the press and sets its address later) is a trampoline: its first address leaves
+        override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
+            if (!isUserGesture) return false
+            val trampoline = WebView(activity)
+            trampoline.webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
+                    val url = r.url.toString()
+                    when (LinkPolicy.windowOpen(url, origins)) {
+                        "hub" -> web.loadUrl(url)
+                        "external" -> openExternal(url)
+                    }
+                    v.destroy()
+                    return true
+                }
+            }
+            val transport = resultMsg.obj as WebView.WebViewTransport
+            transport.webView = trampoline
+            resultMsg.sendToTarget()
+            return true
+        }
+    }
+
+    /**
+     * A download from the hub (its Files or a file the page offers): through the loopback proxy, into Downloads. Only
+     * the hub's own origins — a download from elsewhere opens in the system browser instead.
+     */
+    private fun download(url: String, disposition: String?, mime: String?) {
+        if (!LinkPolicy.isHub(url, origins)) {
+            openExternal(url)
+            return
+        }
+        val name = URLUtil.guessFileName(url, disposition, mime)
+        val cookie = CookieManager.getInstance().getCookie(url)
+        val resolver = activity.contentResolver
+        thread(name = "hub-download") {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, name)
+                if (mime != null) put(MediaStore.Downloads.MIME_TYPE, mime)
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val item = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return@thread
+            try {
+                val c = URL(url).openConnection() as HttpURLConnection
+                if (cookie != null) c.setRequestProperty("Cookie", cookie)
+                c.instanceFollowRedirects = false
+                c.inputStream.use { input -> resolver.openOutputStream(item)!!.use { input.copyTo(it) } }
+                resolver.update(item, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+                Log.i(TAG, "downloaded $name")
+            } catch (e: Exception) {
+                resolver.delete(item, null, null)
+                Log.w(TAG, "download failed: $e")
+            }
+        }
+    }
+
+    private fun appVersion(): String = try {
+        activity.packageManager.getPackageInfo(activity.packageName, 0).versionName ?: "0"
+    } catch (e: PackageManager.NameNotFoundException) {
+        "0"
+    }
+
+    companion object {
+        const val TAG = "HubWindow"
+        fun quote(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+    }
+}

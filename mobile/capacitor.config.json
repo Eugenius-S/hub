@@ -1,0 +1,12 @@
+{
+  "appId": "com.icons8.hub.mobile",
+  "appName": "Hub",
+  "webDir": "shell",
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "ios": {
+    "webContentsDebuggingEnabled": false
+  }
+}
