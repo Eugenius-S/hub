@@ -85,7 +85,8 @@ class Speak(unittest.TestCase):
             # «Settings → Modules» only looks: a view of the page starts nothing
             self.assertIn(speak._t("voice.speak.no_ffmpeg"), speak.missing({"voice": {"ffmpeg": "/gone/ffmpeg"}}))
             with mock.patch.object(ffmpeg, "pinned", lambda *a, **k: None):   # nothing to download for this machine
-                self.assertFalse(speak.ffmpeg_ready({}, start=started.append))
+                # the setting names a missing file: with none, a Mac with Homebrew's ffmpeg has one (transcribe.ffmpeg)
+                self.assertFalse(speak.ffmpeg_ready({"voice": {"ffmpeg": "/gone/ffmpeg"}}, start=started.append))
             self.assertEqual(len(started), 1)
         # a step that failed for anything but the network waits for the person (the voice card's «Try again»)
         from modules.setup import job as setup_job, setup as setup_mod
