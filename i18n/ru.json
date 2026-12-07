@@ -3538,6 +3538,8 @@
  "files.spec_writing": "Спека {id}, её пишет {name}",
  "files.theme": "Тема",
  "files.theme_title": "Тема «Файлов» (в этом браузере)",
+ "files.title_dir": "{folder} — {section}",
+ "files.title_file": "{name} ({folder}) — {section}",
  "files.to_whom": "Кому",
  "files.too_big": "файл больше {mb} МБ",
  "files.too_large": "слишком большой",

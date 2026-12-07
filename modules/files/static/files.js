@@ -456,6 +456,18 @@ async function saveFile() {
   banner(t("files.saved"));
 }
 
+// the tab's title says what is open, the file name first (a narrow tab shows only its start): "spec.md (docs) — Files",
+// a folder "docs — Files", nothing open — the page's own title; a project root is named by the project
+function setTitle(file) {
+  const { root, path } = S;
+  const base = file ? parentOf(path) : path;
+  const folder = base ? base.split("/").pop() : root;
+  const name = file ? path.split("/").pop() : "";
+  document.title = !root ? t("files.page_title")
+    : name ? t("files.title_file", { name, folder, section: t("files.home") })
+      : t("files.title_dir", { folder, section: t("files.home") });
+}
+
 async function route() {
   if (S.dirty && !confirm(t("files.leave_unsaved"))) return;
   S.editing = S.dirty = false;
@@ -472,11 +484,12 @@ async function route() {
   crumbs();
   // a folder (path above the file, cross, Esc, a link in the document) in the embedded window leaves embed: "file only"
   // hid the folder list, and the folder opened as an empty panel
-  if (!root) { delete $("app").dataset.embed; $("app").dataset.view = "list"; await showList(null); renderFile(); return; }
+  if (!root) { setTitle(false); delete $("app").dataset.embed; $("app").dataset.view = "list"; await showList(null); renderFile(); return; }
   const dir = await get(`/api/list?root=${encodeURIComponent(root)}&path=${encodeURIComponent(path)}`);
-  if (dir.ok) { delete $("app").dataset.embed; $("app").dataset.view = "list"; await showList(root, path); renderFile(); return; }
+  if (dir.ok) { setTitle(false); delete $("app").dataset.embed; $("app").dataset.view = "list"; await showList(root, path); renderFile(); return; }
   const r = await get(`/api/read?root=${encodeURIComponent(root)}&path=${encodeURIComponent(path)}`);
   const parent = parentOf(path);
+  setTitle(true);   // an unreadable file is named too: the tab says what the address asks for
   await showList(root, parent, path);
   if (!r.ok) { $("view").replaceChildren(el("p", "hint", r.data.error || t("files.file_missing"))); actions(); return; }
   S.file = r.data;

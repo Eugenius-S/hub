@@ -573,6 +573,28 @@ class FilesInChrome(unittest.TestCase):
         self.assertEqual(got[2]["eval"], 0)
         self.assertTrue(got[3]["frames"] and got[3]["frames"][0].startswith(f"http://127.0.0.1:{self.port}/"), got[3])
 
+    def test_the_tab_title_names_what_is_open_the_file_first(self):
+        """Owner 2026-12-07: every "Files" tab was titled the same and could not be told apart. The title says what is
+        open - the file name first (a narrow tab shows only the start), then its folder, then the section - and follows
+        every move: a folder, the project root, the browser's Back."""
+        home = i18n.tr("en", "files.home")
+        file_title = i18n.tr("en", "files.title_file", name="report.md", folder="docs", section=home)
+        dir_title = i18n.tr("en", "files.title_dir", folder="docs", section=home)
+        root_title = i18n.tr("en", "files.title_dir", folder="demo", section=home)
+        self.assertTrue(file_title.startswith("report.md"), file_title)
+        title = {"eval": "document.title"}
+
+        def is_(want):
+            return {"until": f"document.title === {json.dumps(want)}", "ms": 8000}
+        got = self.page({"go": self.url("docs/report.md")}, is_(file_title), title,
+                        {"eval": "[...document.querySelectorAll('#crumbs a')].find((a) => a.textContent === 'docs').click(), 1"},
+                        is_(dir_title),
+                        {"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/demo"}, is_(root_title),
+                        {"go": self.url("docs")}, {"eval": "location.hash = '#/demo/docs/report.md', 1"}, is_(file_title),
+                        {"eval": "history.back(), 1"}, is_(dir_title))
+        self.assertTrue(all(g["until"] for g in got if "until" in g), got)
+        self.assertEqual(got[2]["eval"], file_title)
+
     def test_close_and_neighbours(self):
         """← → — neighbouring files of the folder, Esc and the cross — back to the folder, the browser's Back — the file again."""
         def on(name):  # the file is open: its path is in the line above it (before that the keys would go to the previous file)

@@ -11,6 +11,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   did not fit into the wait; it now reads only what was appended after the journal's end it noted before sending, and
   a fact seen on the last look still gets a look for its refusal. A command that really is not recorded says so as
   before. Applies to every new `hub` run at once, no `hub restart` needed.
+- Every "Files" tab had the same title, so several open ones could not be told apart. The tab is now titled by what is
+  open, the file name first (a narrow tab shows only the start): "spec.md (docs) — Files" for a file, "docs — Files"
+  for a folder or a project root; the title follows every move, Back and Forward included. Reload the page, no
+  `hub restart` needed.
 
 ## 2026-12-06
 - `hub coach` no longer offers a healthy specialist for retraining over its Claude account. Turns that ended on an
