@@ -13,8 +13,9 @@ android {
     defaultConfig {
         applicationId "com.icons8.hub.mobile"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // tools/package/mobile.py passes both: the name from mobile/package.json, the code grows with every build
+        versionCode((project.findProperty("hubVersionCode") ?: "1") as Integer)
+        versionName((project.findProperty("hubVersionName") ?: "0.0.0") as String)
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
