@@ -17,7 +17,7 @@ def esc(text):
 
 
 def label(d, dev):
-    return " · ".join(x for x in (d.get("model") or d.get("name"), d.get("os")) if x) or dev[:8]
+    return ", ".join(x for x in (d.get("model") or d.get("name"), d.get("os")) if x) or dev[:8]
 
 
 def notice(bot, data):

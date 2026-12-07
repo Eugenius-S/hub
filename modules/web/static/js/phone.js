@@ -8,6 +8,7 @@ import { post } from "./api.js";
 import { locale, t } from "./i18n.js";
 import { confirmDlg } from "./dialogs.js";
 import { group, row, rowButton, band } from "./setrows.js";
+import { clock } from "./clock.js";
 
 const AGAIN = 10000;   // the tab is drawn on every snapshot: the state is asked again no more often than this
 let root = null, info = null, asked = 0, shown = null, error = "", busy = false;
@@ -96,7 +97,7 @@ function stateText() {
 
 function deviceRow(d) {
   const name = d.name || d.model || d.id.slice(0, 8);
-  const hint = [d.model, d.os, d.paired ? t("web.connect.paired_at", { date: when(d.paired) }) : ""].filter(Boolean).join(" · ");
+  const hint = [d.model, d.os, d.paired ? t("web.connect.paired_at", { date: when(d.paired) }) : ""].filter(Boolean).join(", ");
   return row({ label: name, hint, cls: "phone-dev",
     actions: [rowButton(t("web.connect.revoke"), () => confirmDlg(t("web.connect.revoke"), t("web.connect.revoke_confirm", { name }),
       t("web.connect.revoke"), () => act("/api/connect/revoke", { device: d.id })), "quiet")] });
@@ -117,8 +118,8 @@ function draw() {
   if (error) rows.push(el("p", "hint warn", error));
   if (shown) {
     const box = el("div", "phone-qr");
-    const until = new Date(shown.until).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
-    box.append(shown.svg, el("p", "sp-h", `${t("web.connect.scan")} · ${until}`));
+    const until = clock(shown.until / 1000, locale);
+    box.append(shown.svg, el("p", "sp-h", t("web.connect.scan")), el("p", "sp-h", t("web.connect.until", { time: until })));
     rows.push(box);
   }
   const devs = info.devices || [];

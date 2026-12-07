@@ -27,6 +27,7 @@ import threading
 import time
 import urllib.parse
 
+import core.net  # noqa: F401 — the hub reaches its own address without the machine's proxy (tests/test_net.py)
 from modules.connect import keys
 
 PING = 25                    # the hub pings this often by its own clock, whatever the server sends (the server drops a
@@ -473,12 +474,12 @@ class Link:
         the only guard against a pairing nobody meant is that the owner hears of every one at once"""
         self.refresh(force=True)
         d = keys.read(self.state_dir)["devices"].get(dev) or {}
-        name = " · ".join(x for x in (d.get("model") or d.get("name"), d.get("os")) if x) or dev[:8]
+        name = ", ".join(x for x in (d.get("model") or d.get("name"), d.get("os")) if x) or dev[:8]
         try:
             from core import i18n, spool
             spool.put(os.path.join(self.state_dir, "spool"), "owner.notify", None,
                       {"id": f"connect-{dev}", "title": i18n.t("connect.paired_title", device=name),
-                       "text": i18n.t("connect.paired_text"), "urgent": False,
+                       "text": i18n.t("connect.paired_text"), "urgent": False, "channel": "core", "owner": False,
                        "connect": {"kind": "paired", "device": dev, "name": d.get("name") or "",
                                    "model": d.get("model") or "", "os": d.get("os") or ""}},
                       src="web" if self.role == "page" else "files")

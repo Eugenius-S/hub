@@ -7,15 +7,18 @@ import os
 import unittest
 from unittest import mock
 
-from tests.test_telegram import OWNER, TelegramTest
+from tests import test_telegram as base   # the module, not its class: its tests do not run a second time here
+
+OWNER = base.OWNER
 
 
 class ConnectInTelegram(unittest.TestCase):
-    # the bot's stand of tests/test_telegram.py, without running its tests a second time here
-    tearDown, spooled, msg, ingest = TelegramTest.tearDown, TelegramTest.spooled, TelegramTest.msg, TelegramTest.ingest
+    # the bot's stand of tests/test_telegram.py
+    tearDown, spooled, msg, ingest = (base.TelegramTest.tearDown, base.TelegramTest.spooled, base.TelegramTest.msg,
+                                      base.TelegramTest.ingest)
 
     def setUp(self):
-        TelegramTest.setUp(self)
+        base.TelegramTest.setUp(self)
         from modules.connect import keys
         self.keys = keys
         conf = os.path.join(self.dir, "conf")
@@ -30,7 +33,7 @@ class ConnectInTelegram(unittest.TestCase):
         keys.write(self.state, s)
 
     def paired(self, src="web", dev="d" * 26):
-        self.j.append("owner.notify", None, {"id": f"connect-{dev}", "title": "Phone paired: Pixel 8 · Android 15",
+        self.j.append("owner.notify", None, {"id": f"connect-{dev}", "title": "Phone paired: Pixel 8, Android 15",
                                              "text": "If it was not you, unpair it now", "urgent": False,
                                              "connect": {"kind": "paired", "device": dev}}, src=src)
         self.bot.tick()
@@ -50,13 +53,13 @@ class ConnectInTelegram(unittest.TestCase):
     def test_a_pairing_comes_with_unpair_and_the_press_unpairs(self):
         self.paired()
         sent = self.fake.sent()[-1]
-        self.assertIn("Phone paired: Pixel 8 · Android 15", sent["text"])
+        self.assertIn("Phone paired: Pixel 8, Android 15", sent["text"])
         b = self.buttons(sent)
         self.assertEqual([x["text"] for x in b], ["Unpair"])
         self.press(40, b[0]["callback_data"])
         self.assertNotIn("d" * 26, self.keys.read(self.state)["devices"])
         note = self.fake.sent("answerCallbackQuery")[-1]["text"]
-        self.assertIn("Unpaired: Pixel 8 · Android 15", note)
+        self.assertIn("Unpaired: Pixel 8, Android 15", note)
         self.press(41, b[0]["callback_data"])                          # pressed again
         self.assertEqual(self.fake.sent("answerCallbackQuery")[-1]["text"], "Already unpaired")
 
@@ -64,8 +67,8 @@ class ConnectInTelegram(unittest.TestCase):
         self.fake.updates = [self.msg("/devices", 50)]
         self.bot.poll(timeout=0)
         sent = self.fake.sent()[-1]
-        self.assertIn("iPhone 16 · iOS 18.2", sent["text"])
-        self.assertIn("Pixel 8 · Android 15", sent["text"])
+        self.assertIn("iPhone 16, iOS 18.2", sent["text"])
+        self.assertIn("Pixel 8, Android 15", sent["text"])
         self.assertEqual(len(self.buttons(sent)), 2)
         s = self.keys.read(self.state)
         s["enabled"] = False

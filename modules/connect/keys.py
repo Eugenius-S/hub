@@ -159,11 +159,8 @@ def ensure(state_dir, shard_host=None):
     changes once the identity key is there. -> the route."""
     c = lib(state_dir)
     d = key_dir(state_dir)
-    os.makedirs(d, mode=0o700, exist_ok=True)
-    try:
-        os.chmod(d, 0o700)
-    except OSError:
-        pass
+    import platforms
+    platforms.current.makedirs_private(d)
     if not os.path.exists(path(state_dir, "id.key")):
         k = c.ed25519.Ed25519PrivateKey.generate()
         _write_key(path(state_dir, "id.key"), _pem_key(c, k))
