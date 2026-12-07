@@ -249,6 +249,18 @@ class Watch(unittest.TestCase):
         self.look(86400)   # a day on, with room: gone
         self.assertEqual(len(self.facts("owner.notify_resolved")), 1)
 
+    def test_a_disk_low_within_the_day_of_a_refusal_is_told_at_once(self):
+        self.gb = 50
+        self.look()
+        self.h.disk_force = self.repo
+        self.look(60)
+        self.gb = 2   # filled up for real two hours on: its own notice, not the refusal's day
+        self.look(7200)
+        self.assertEqual(len(self.notices()), 2)
+        self.assertIn("2.0 GB free", self.notices()[-1]["text"])
+        self.look(600)   # and then the usual rules: no repeat within the day
+        self.assertEqual(len(self.notices()), 2)
+
     def test_turning_the_warning_off_withdraws_the_open_notice(self):
         self.gb = 3
         self.look()

@@ -2407,7 +2407,8 @@ class Hub:
                 continue
             if told is None and notice and now - notice["at"] < DISK_AGAIN:
                 told = self.disk_told[disk] = {"at": notice["at"], "free": free}   # said before a restart
-            due = told is None or (now - told["at"] >= DISK_REFUSED if refused else
+            # a disk low again after a refusal it was told for: a new spell, told at once with its own folders
+            due = told is None or (now - told["at"] >= DISK_REFUSED if refused else told.get("refused") or
                                    now - told["at"] >= DISK_AGAIN and free < told["free"])
             if due and (worst is None or free < worst[1]):
                 worst = (disk, free, bool(refused))
