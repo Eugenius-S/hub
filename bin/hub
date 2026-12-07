@@ -2924,9 +2924,10 @@ def main(argv):
             from core import budget, executors
             st = current()
             mine = st["sessions"].get(ME or "")
-            held = executors.budget_waits(st, run.get("owner_ok"), time.time(), run.get("live"))
+            eng = budget.run_engine(st, ME, run.get("model"), run.get("engine"))   # as the fold decides it
+            held = executors.budget_waits(st, run.get("owner_ok"), time.time(), run.get("live"), engine=eng)
             # nothing is written to the hub about a mini-hub's slot or, for everyone, about limit saving (that goes in the owner's card)
-            untold = minihub.on(st, mine) and not held or held and budget.mode(st)
+            untold = minihub.on(st, mine) and not held or held and budget.mode(st, eng)
             from core import coretext
             why = coretext.human(coretext.got(run, "why"))   # the core's phrases: in the language of whoever reads
             print(i18n.t("cli.task.run_queued", pos=executors.position(st, name), why=why, name=name) if untold else
@@ -2934,10 +2935,14 @@ def main(argv):
     elif cmd == "task" and rest[:1] == ["go"] and "--queue" in rest[1:2]:
         # the limit-saving card button: the owner's word for the whole queue (or only normal), slots follow the ceilings
         src = value_of(rest[2:], "--for")[0]
+        # --engine: the card of one engine's executors (a hub with two engines) raises only that engine's queue
+        engine = value_of(rest[2:], "--engine")[0]
         only = "normal" in rest[2:3]
         st = current()
+        from core import budget
         names = [n for n, r in sorted((st.get("runs") or {}).items(), key=lambda kv: kv[1].get("ts") or 0)
-                 if r.get("state") == "queued" and (not only or r.get("work") == "normal")]
+                 if r.get("state") == "queued" and (not only or r.get("work") == "normal")
+                 and (not engine or budget.run_engine(st, r.get("by"), r.get("model"), r.get("engine")) == engine)]
         # the owner's word for a leading session works only for its own executors: the rest are refused, not "waiting for a slot"
         refused = [n for n in names if put("task.run_go", n, {"queue": True, **({"for": src} if src else {})})
                    in REJECTED]

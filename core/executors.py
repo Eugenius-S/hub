@@ -179,8 +179,8 @@ def places(st):
         if r.get("state") == "ready":
             ready[r.get("by")] = ready.get(r.get("by"), 0) + 1
             ready_all += bool(r.get("by")) and (sessions.get(r["by"]) or {}).get("kind") != "hub"
-    from core import budget
-    return {"live": live, "ready": ready, "running": running, "ready_all": ready_all, "mode": budget.mode(st)}
+    # modes: each engine's budget mode, taken once for the pass when a request of that engine asks (budget_waits)
+    return {"live": live, "ready": ready, "running": running, "ready_all": ready_all, "modes": {}}
 
 
 def dormant(sess):
@@ -346,15 +346,16 @@ def sessions_executor(st, sess):
     return minihub.runner(sess) and bool(up) and up.get("kind") != "hub"
 
 
-def budget_waits(st, owner_ok=False, now=None, live=False, mode=Ellipsis):
-    """Whether the request waits because of the budget. With mini-hubs there is a saving mode (core/budget.py: live — a
-    task from the owner's live word, or an urgent one); without — the old rule: the active account's weekly window
-    near the threshold waits for the owner's word. With the budget gate off (core/budget.gate) the weekly threshold holds nothing."""
+def budget_waits(st, owner_ok=False, now=None, live=False, mode=Ellipsis, engine=None):
+    """Whether the request waits because of the budget of its engine (none: home, core/budget.home). With mini-hubs on
+    that engine there is a saving mode (core/budget.py: live — a task from the owner's live word, or an urgent one);
+    without — the old rule: the active account's weekly window near the threshold waits for the owner's word (Claude's
+    limits, the home engine's only). With the budget gate off (core/budget.gate) the weekly threshold holds nothing."""
     from core import budget
-    m = budget.mode(st) if mode is Ellipsis else mode   # mode — budget.mode(st) already taken for a queue pass
+    m = budget.mode(st, engine) if mode is Ellipsis else mode   # mode — budget.mode already taken for a queue pass
     if m:
-        return budget.waits(st, owner_ok, live, m)
-    if not budget.gate(st):
+        return budget.waits(st, owner_ok, live, m, engine)
+    if not budget.gate(st) or engine not in (None, budget.home(st)):
         return None
     window = ((st.get("limits") or {}).get("windows") or {}).get("seven_day") or {}
     week = 0 if reset_passed(window, now) else window.get("used") or 0
@@ -363,7 +364,8 @@ def budget_waits(st, owner_ok=False, now=None, live=False, mode=Ellipsis):
     return None
 
 
-def waits(st, raiser, owner_ok=False, force=False, extra=0, now=None, extra_all=0, live=False, asked=False, index=None):
+def waits(st, raiser, owner_ok=False, force=False, extra=0, now=None, extra_all=0, live=False, asked=False, index=None,
+          model=None, engine=None):
     """Why the request waits in the queue, or None — it can be raised (owner decision 2026-10-04: the queue lives in the core and the hub sees it):
     the budget waits for the owner's word; places under the raiser wait until someone sleeps (or the hub/owner raises it at once).
     now is the event time (fold) or the daemon clock: a window share whose reset has passed is stale. Ceilings come from settings
@@ -371,8 +373,14 @@ def waits(st, raiser, owner_ok=False, force=False, extra=0, now=None, extra_all=
     is dropped when the mode changes), for an executor and a worker — 6; the shared one (max_live) — for session executors, not the hub or the owner; extra/extra_all — already
     raised in this queue pass; live — a task from the owner's live word or an urgent one (limit saving); asked —
     the request itself (hub task run), not a queue pass: the pause lets through only it, by the owner's word, and hub task go;
-    index — places(st) of this queue pass (the same counts without a walk of the state per request)."""
-    held = budget_waits(st, owner_ok, now, live, index["mode"] if index else Ellipsis)
+    index — places(st) of this queue pass (the same counts without a walk of the state per request); model — the
+    request's pair model: with the raiser it names the executor's engine, whose budget holds it (core/budget.run_engine);
+    engine — the request's own (a wake or a revive: the engine of the executor's conversation)."""
+    from core import budget
+    engine = budget.run_engine(st, raiser, model, engine)
+    if index is not None and engine not in index["modes"]:
+        index["modes"][engine] = budget.mode(st, engine)
+    held = budget_waits(st, owner_ok, now, live, index["modes"][engine] if index else Ellipsis, engine)
     if held:   # before the pause: the budget reason code is counted by the saving card and the mini-hub (budget.view)
         return held
     paused = st.get("queue_paused")
@@ -433,7 +441,7 @@ def yielders(st, now, after=YIELD_AFTER):
         by, index = run.get("by"), index or places(st)
         args = (taken.get(by, 0), now, sum(n for k, n in taken.items()
                                            if k and (st["sessions"].get(k) or {}).get("kind") != "hub"))
-        wait = waits(st, by, run.get("owner_ok"), run.get("force"), *args, run.get("live"), index=index)
+        wait = waits(st, by, run.get("owner_ok"), run.get("force"), *args, run.get("live"), index=index, model=run.get("model"), engine=run.get("engine"))
         if not wait:
             taken[by] = taken.get(by, 0) + 1
             continue
@@ -467,7 +475,7 @@ def promotable(st, now=None):
         by, index = run.get("by"), index or places(st)   # one walk of the state for the whole pass
         if not waits(st, by, run.get("owner_ok"), run.get("force"), taken.get(by, 0), now,
                      sum(n for k, n in taken.items() if k and (st["sessions"].get(k) or {}).get("kind") != "hub"),
-                     run.get("live"), index=index):
+                     run.get("live"), index=index, model=run.get("model"), engine=run.get("engine")):
             out.append(name)
             taken[by] = taken.get(by, 0) + 1   # one place, one executor: count the next with the already raised one
     return out
@@ -484,7 +492,7 @@ def recount(st, now):
         index = index or places(st)   # one walk of the state for the whole pass
         wait = waits(st, by, run.get("owner_ok"), run.get("force"), taken.get(by, 0), now,
                      sum(n for k, n in taken.items() if k and (st["sessions"].get(k) or {}).get("kind") != "hub"),
-                     run.get("live"), index=index)
+                     run.get("live"), index=index, model=run.get("model"), engine=run.get("engine"))
         if not wait:
             taken[by] = taken.get(by, 0) + 1
         run.pop("why_code", None)

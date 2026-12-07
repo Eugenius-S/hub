@@ -56,7 +56,7 @@ def held(st, now):
         return "away"
     if o.get("back_at") and now < o["back_at"] + owner.BACK_GRACE:
         return "back"
-    if budget.mode(st) not in (None, "normal"):
+    if budget.saving(st):
         return "budget"
     return None
 

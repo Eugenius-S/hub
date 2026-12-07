@@ -3613,6 +3613,8 @@
  "core.budget.back_to_weekly": "No mini-hubs left — the limit economy mode is off; from here the earlier rule: from {pct}% of the active account's weekly limit an executor waits for the owner's word (hub task queue — who waits). The economy card, if the owner has not answered yet — withdraw it (hub question withdraw <qN>).",
  "core.budget.by_owner": "the owner",
  "core.budget.card_buttons": "Ask the owner with one card with options: \"Wait for the reset\" — do nothing, the queue will come up by itself; \"Raise the queue now\" — hub task go --queue --for <qN of their answer>; \"Raise only normal on the cheap pair\" — hub task go --queue normal --for <qN>.",
+ "core.budget.card_buttons_of": "Ask the owner with one card with options: \"Wait for the reset\" — do nothing, the queue will come up by itself; \"Raise the queue now\" — hub task go --queue --engine {engine} --for <qN of their answer>; \"Raise only normal on the cheap pair\" — hub task go --queue normal --engine {engine} --for <qN>.",
+ "core.budget.card_of_engine": "{engine} executors — {card}",
  "core.budget.card_economy": "Limit economy: {why}{when}{eta}. Executors now come up only for tasks on the owner's live word and urgent ones, the others wait in the queue; --work normal — on the cheap pair, risky — as is; {queue}. {buttons}",
  "core.budget.card_pool_reset": "Pool limit: {why}{when}{eta}. New executors wait for the window to reset and will come up by themselves; do not ask the owner about it; {queue}.",
  "core.budget.card_pool_word": "Pool limit: {why}{when}. An executor now only on the owner's explicit word (hub task go <name> --for <mN|qN>); mini-hubs answer by themselves, without digging; {queue}. {buttons}",

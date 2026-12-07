@@ -458,10 +458,11 @@ hub task queue
 @ anyone
 
 hub task go <name> [--for mN|qN]
-hub task go --queue [normal] --for qN
+hub task go --queue [normal] [--engine E] --for qN
 : (hub) raise from the queue now
 --for mN|qN  the owner's word (above the budget threshold)
 --queue  the whole queue (normal: only normal, on the cheap pair)
+--engine E  only that engine's executors (its card)
 @ hub, owner
 ! from a working session: refused "only the hub or the owner raises out of queue order"
 

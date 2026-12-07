@@ -3476,25 +3476,41 @@ class Hub:
         return None
 
     def budget_mode(self):
-        """Limit-saving mode (core/budget.py) — only with mini-hubs: the pool reserve against thresholds; if it changed — a fact
-        budget.mode (the fold does not depend on clocks and settings). No mini-hubs left — back to normal."""
-        have = (self.state.get("budget") or {}).get("mode") or "normal"
-        if budget.mode(self.state) is None:
-            if have != "normal" or (self.state.get("budget") or {}).get("released"):   # released: held for the hub
-                self.record("budget.mode", None, coretext.put({"mode": "normal", "channel": "core"}, "why",
+        """Limit-saving mode (core/budget.py) of each engine the hub has — only with mini-hubs on it: its pool's reserve
+        against thresholds; if it changed — a fact budget.mode (the fold does not depend on clocks and settings), with
+        the engine when it is not the home one (budget.home; a fact without it is home's, as before two engines). No
+        mini-hubs left on it — back to normal."""
+        allowed = reducer.hub_engines(self.state)[1]
+        # an engine turned off with its mode still on: back to normal (its open card is withdrawn, budget.apply)
+        held = [e for e, r in budget.records(self.state) if e not in allowed and (r.get("mode") or "normal") != "normal"]
+        for engine in (*allowed, *held):
+            self.budget_mode_of(engine, on=engine in allowed)
+
+    def budget_mode_of(self, engine, on=True):
+        home = engine == budget.home(self.state)
+        tag = {} if home else {"engine": engine}
+        rec = budget.record(self.state, engine)
+        have = rec.get("mode") or "normal"
+        # the home engine's mode with the call it always had (stand-ins of budget.mode take the state only)
+        if not on or (budget.mode(self.state) if home else budget.mode(self.state, engine)) is None:
+            if have != "normal" or rec.get("released"):   # released: held for the hub
+                self.record("budget.mode", None, coretext.put({"mode": "normal", "channel": "core", **tag}, "why",
                                                               budget.WHY_NO_MINIHUBS))
             return
-        (names, switch_at, renewable), now = self.profiles.names(), self.clock()   # the pool is session login (core/profiles)
-        st = self.state
-        if self.codex_whole():
-            # Codex (experimental): a hub entirely on Codex saves by its Codex pool — the same rule on the Codex pool's record; its
-            # module has not given its list yet (a hub restart): not known, the mode stays as it is
+        now = self.clock()
+        st = budget.seen_by(self.state, engine)
+        if engine == engines.CODEX:
+            # Codex saves by its Codex pool — the same rule on the Codex pool's record; its module has not given its
+            # list yet (a hub restart): not known, the mode stays as it is
             if self.codex_pool.silent():
                 return
             (names, switch_at, renewable) = self.codex_pool.names()
             st = {**st, "account": (st.get("codex") or {}).get("account") or {}}
-        elif self.profiles.starting():   # the login module has not started yet: its pool is not known, keep the mode as is
-            return
+        else:
+            # the pool is session login (core/profiles); asked before starting(): the ask starts the module's silence count
+            names, switch_at, renewable = self.profiles.names()
+            if self.profiles.starting():   # the login module has not started yet: its pool is not known, keep the mode as is
+                return
         cfg = (getattr(self, "config", None) or {}).get("budget")   # the saving threshold is budget.economy_at in hub.json
         want = budget.decide(st, names, switch_at, now,
                              cfg.get("economy_at") if isinstance(cfg, dict) else None, renewable,
@@ -3502,16 +3518,16 @@ class Hub:
                              **({"until_limit": True} if budget.until_limit(self.state) else {}))
         # the same mode — a fact only on a new window or reset time (the 5 h one reset, the weekly one holds): the reason and time on the
         # page and in the queue do not go stale, while the share, changing every turn, does not clutter the journal
-        now_b = self.state.get("budget") or {}
+        now_b = rec
         moved = abs((want.get("until") or 0) - (now_b.get("until") or 0)) > 60   # jitter of the reset stamp is not a change
         if want["mode"] == have and (bool(want.get("released")) == bool(now_b.get("released")) if have == "normal" else
                                      not moved and all(want.get(k) == now_b.get(k) for k in ("window", "account"))):
             return   # normal: a fact when a release (budget.decide: released) ends, the hub is told the economy is over
         if want["mode"] != have and want["mode"] != "normal" and want.get("window"):   # the forecast is only for the login card
-            want["eta"] = budget.forecast(self.state_dir, st.get("account"), want.get("account"),
-                                          want["window"], now, (self.state.get("limits") or {}).get("engine"))
+            want["eta"] = budget.forecast(self.state_dir, st.get("account"), want.get("account"), want["window"], now,
+                                          (self.state.get("limits") or {}).get("engine") if home else engine)
         # the reason is the core's phrase: its marks go with it (why_l10n), the owner reads it in his language
-        self.record("budget.mode", None, coretext.put({**want, "channel": "core"}, "why", want.get("why")))
+        self.record("budget.mode", None, coretext.put({**want, "channel": "core", **tag}, "why", want.get("why")))
 
     def revive_asks(self):
         """A card gone stale with no answer: the fact ask.expired, the fold writes the session one message
