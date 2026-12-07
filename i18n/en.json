@@ -3474,6 +3474,8 @@
  "files.spec_writing": "Spec {id}, {name} is writing it",
  "files.theme": "Theme",
  "files.theme_title": "Theme of Files (in this browser)",
+ "files.title_dir": "{folder} — {section}",
+ "files.title_file": "{name} ({folder}) — {section}",
  "files.to_whom": "To",
  "files.too_big": "the file is larger than {mb} MB",
  "files.too_large": "too large",
