@@ -11,7 +11,7 @@ opens it; anything it cannot open shows as "New in the hub". `id` and `ts` insid
 import base64
 import hashlib
 import json
-import os
+import secrets
 import time
 
 from modules.connect import keys
@@ -35,11 +35,12 @@ def plain(hub, alert=None, now=None, name=""):
     body and where a press leads. Fitted into SEALED_MAX: first `open` goes, then the oldest `closed`, then the body is
     cut."""
     now = time.time() if now is None else now
-    p = {"v": 1, "id": b64e(os.urandom(12)), "ts": int(now), "name": name, "hub": dict(hub)}
+    p = {"v": 1, "id": secrets.token_hex(16), "ts": int(now), "name": name, "hub": dict(hub)}
     if alert is not None:
         p.update(title=str(alert.get("title") or ""), body=str(alert.get("body") or ""))
         if alert.get("session"):
-            p["url"] = f"#/s/{alert['session']}" + (f"/q{alert['card']}" if alert.get("card") else "")
+            card = str(alert.get("card") or "").removeprefix("q")   # the core's asks carry "q474", a number may come
+            p["url"] = f"#/s/{alert['session']}" + (f"/q{card}" if card else "")
     room = SEALED_MAX - OVERHEAD
     size = lambda: len(json.dumps(p, ensure_ascii=False, separators=(",", ":")).encode())   # noqa: E731
     if size() > room:

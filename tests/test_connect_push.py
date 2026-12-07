@@ -86,6 +86,29 @@ class Sealed(unittest.TestCase):
         self.assertNotIn("open", got["hub"])
 
 
+class Plain(unittest.TestCase):
+    """§3.7: what goes inside the sealed block, with no cipher needed to check it"""
+    HUB = {"v": 1, "rev": 1, "key": "h1", "kind": "ask", "closed": []}
+
+    def setUp(self):
+        from modules.connect import push
+        self.push = push
+
+    def test_the_id_is_16_random_bytes_in_hex(self):
+        ids = {self.push.plain(self.HUB, None, now=T0)["id"] for _ in range(3)}
+        self.assertEqual(len(ids), 3)
+        for i in ids:
+            self.assertRegex(i, r"^[0-9a-f]{32}$")
+
+    def test_the_address_is_one_q_whatever_the_card(self):
+        """the core's asks carry the card as "q474", a bare number may come too; the phone drops "#/s/maps/qq474\""""
+        for card in ("q474", 474, "474"):
+            data = self.push.plain(self.HUB, {"title": "t", "body": "b", "session": "maps-03", "card": card}, now=T0)
+            self.assertEqual(data["url"], "#/s/maps-03/q474", card)
+        self.assertEqual(self.push.plain(self.HUB, {"title": "t", "body": "b", "session": "maps"}, now=T0)["url"],
+                         "#/s/maps")
+
+
 @unittest.skipIf(x25519 is None, "no cryptography library")
 class Module(unittest.TestCase):
     """the push module of the page with a phone paired through the channel and no APNs key of the hub's own"""
