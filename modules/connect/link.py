@@ -666,6 +666,4 @@ def start_in(state_dir, role, server):
     def dispatch(t, dev):
         t.settimeout(server.conn_timeout)
         server.process_request(t, (PEER + dev, 0))
-    if role == "page":   # the pages' server address, once a process: the "Phone" section shows only where one is known
-        threading.Thread(target=keys.read_pages, args=(state_dir,), daemon=True, name="connect-pages").start()
     return Link(state_dir, role, dispatch, hub_name=lambda: hub_name(state_dir)).start()

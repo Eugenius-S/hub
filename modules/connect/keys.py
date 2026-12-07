@@ -256,6 +256,8 @@ PAGES_FILE = "/v1/connect.json"   # the open build's pages: {"server": "https://
 def good_url(url):
     """https to any host; http only to this machine (a test stand)"""
     from urllib.parse import urlsplit
+    if not isinstance(url, str):     # a list or a number from a file or a page: no address
+        return False
     try:
         u = urlsplit(url or "")
     except ValueError:
@@ -264,14 +266,15 @@ def good_url(url):
         and not u.path.strip("/") and not u.query and not u.username
 
 
-_pages = {}   # state dir -> the address the open build's pages named (None — none), read once a process (read_pages)
+_pages = {}   # state dir -> the address the open build's pages named, once found (read_pages)
 
 
 def read_pages(state_dir):
-    """The open build's pages this hub was installed from (v1/connect.json, next to the public relay's line), asked
-    once a process — the page's and Files' start (link.start_in), or `hub remote connect on` — never on a view: a hub
-    with no server asks nothing more than that, and a hub from git or of the team build (no pages) nothing at all."""
-    if state_dir in _pages:
+    """The open build's pages this hub was installed from (v1/connect.json, next to the public relay's line): asked
+    only when the owner turns the channel on (`hub remote connect on`, "Pair a phone"), never on a view or at a
+    start — a module off by default sends nothing out — and only by a hub installed from them (a hub from git or of
+    the team build has no pages). A found address is kept for the process; a miss is asked again at the next `on`."""
+    if _pages.get(state_dir):
         return _pages[state_dir]
     got = None
     try:
@@ -282,8 +285,9 @@ def read_pages(state_dir):
             got = json.loads(body.decode("utf-8")).get("server") if status == 200 else None
     except Exception:  # noqa: BLE001 — no pages, no network, a wrong answer: no address
         got = None
-    _pages[state_dir] = got.rstrip("/") if good_url(got) else None
-    return _pages[state_dir]
+    if good_url(got):
+        _pages[state_dir] = got.rstrip("/")
+    return _pages.get(state_dir)
 
 
 def known_server(state_dir, s=None):

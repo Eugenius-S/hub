@@ -3,8 +3,9 @@
 
 - the page's state says `available` false: no address set, none in the build, none from the pages, no device, off;
   it says true for any one of them;
-- showing the state never asks the network: the open build's pages are asked once a process (the page's and Files'
-  start), and only on a hub installed from them; a hub from git or of the team build asks nothing at all;
+- neither showing the state nor the page's start asks the network: the open build's pages are asked only when the
+  owner turns the channel on (`hub remote connect on`), only on a hub installed from them; a found address is kept for
+  the process, a miss is asked again at the next `on`;
 - Telegram's command menu names /devices only on a hub where the module is available."""
 import tests  # noqa: F401 — keeps the machine's settings out
 import json
@@ -25,7 +26,8 @@ class Quiet(unittest.TestCase):
         self.addCleanup(current.rmtree, self.state)
         self.cfg = tempfile.mkdtemp(prefix="connect-quiet-cfg-")
         self.addCleanup(current.rmtree, self.cfg)
-        env = mock.patch.dict(os.environ, {"HUB_CONFIG_DIR": self.cfg})
+        # connect.json sits next to hub.json: HUB_CONFIG too, or the tests of one run share the temp folder's
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG_DIR": self.cfg, "HUB_CONFIG": os.path.join(self.cfg, "hub.json")})
         env.start()
         self.addCleanup(env.stop)
         getattr(keys, "_pages", {}).clear()
@@ -53,18 +55,31 @@ class Quiet(unittest.TestCase):
             self.assertFalse(self.keys.available(self.state))
         self.assertEqual(self.asked, [])
 
-    def test_the_pages_are_asked_once_a_process_and_only_when_installed_from_them(self):
-        self.keys.read_pages(self.state)                         # a hub from git: no pages, no request
-        self.assertEqual(self.asked, [])
-        getattr(self.keys, "_pages", {}).clear()
+    def test_the_page_s_start_asks_no_one(self):
+        from modules.connect import link
         self.pages = "https://pages.example.test"
+        server = types.SimpleNamespace(conn_timeout=5, process_request=lambda *a: None)
+        lk = link.start_in(self.state, "page", server)
+        self.addCleanup(lk.close)
+        lk.stop.wait(0.5)
+        self.assertFalse(self.status()["available"])
+        self.assertEqual(self.asked, [])
+
+    def test_the_pages_are_asked_only_when_the_owner_turns_it_on(self):
+        self.assertEqual(self.keys.server_of(self.state), (None, None))   # a hub from git: no pages, no request
+        self.assertEqual(self.asked, [])
+        self.pages = "https://pages.example.test"
+        self.assertEqual(self.keys.server_of(self.state), (None, None))   # no answer: asked again at the next `on`
+        for bad in ([("https://x.example.test")], 5, "http://x.example.test"):
+            self.answer = (200, json.dumps({"server": bad}).encode())
+            self.assertEqual(self.keys.server_of(self.state), (None, None), bad)
         self.answer = (200, json.dumps({"server": "https://connect.example.test/"}).encode())
-        self.keys.read_pages(self.state)
-        self.keys.read_pages(self.state)
-        self.assertEqual(self.asked, ["https://pages.example.test/v1/connect.json"])
+        self.assertEqual(self.keys.server_of(self.state), ("https://connect.example.test", "pages"))
+        self.assertEqual(self.keys.server_of(self.state), ("https://connect.example.test", "pages"))
+        self.assertEqual(len(self.asked), 5)                              # a found address is kept
         st = self.status()
         self.assertEqual((st["available"], st["server"]), (True, "https://connect.example.test"))
-        self.assertEqual(len(self.asked), 1)
+        self.assertEqual(len(self.asked), 5)
 
     def test_any_of_these_makes_it_available(self):
         s = self.keys.read(self.state)
