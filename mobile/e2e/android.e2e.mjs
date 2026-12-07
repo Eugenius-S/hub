@@ -108,7 +108,7 @@ before(async () => {
   fs.writeFileSync(path.join(tmp, "cfg", "hub.json"), "{}");
   const hubEnv = { HUB_WEB_PORT: String(web), HUB_FILES_PORT: String(files), HUB_STATE_DIR: path.join(tmp, "state"),
     HUB_CONFIG_DIR: path.join(tmp, "cfg"), HUB_CONFIG: path.join(tmp, "cfg", "hub.json"), HUB_NO_STATS: "1", HUB_SESSION: "" };
-  start("python3", ["-m", "modules.web.server"], hubEnv, path.join(tmp, "web.log"));
+  start("python3", ["-m", "modules.web.server"], hubEnv, path.join(tmp, "page.log"));
   start("python3", [path.join(here, "..", "test", "fakehub.py"), "--listen", `127.0.0.1:${hubPort}`, "--web", String(web),
     "--files", String(files), "--route", ROUTE, "--s", S, "--dir", tmp, "--pair-token", token, "--name", "Stand hub"],
   {}, path.join(tmp, "fakehub.log"));
