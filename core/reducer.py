@@ -8424,7 +8424,10 @@ def _ride(st, msg):
 # riders' texts together no longer than this
 BATCH_MAX = 10
 BATCH_CHARS = 20000
-BATCH_HEAD = "More messages waited in your queue behind this one: each is its own, from its own sender — answer each as it asks."
+# eval queue-batch: "answer each as it asks" made the session answer a neighbour inside its result text (1/8 by
+# `hub send`, 8/8 with no line at all): the line names the way a session's message is answered
+BATCH_HEAD = ("More messages waited in your queue behind this one. Answer each as if it came alone: a session's message "
+              "— with `hub send <session>`.")
 _ANY = "any"   # a core note about another session's hand-in (lessons): it rides with any head (_batch_key)
 
 
