@@ -10,7 +10,7 @@ attaches to each session's next message only what it has not seen yet; the page 
   clears the choice, and the question is open again. This is for cards that wait for "Answer" — several questions, an
   option with a preview, or a one-question card while the reply field is aimed at it; a one-question card where a tap
   is the answer still answers on the tap. In the big preview, "Choose this" on the chosen option now reads "Chosen ✓
-  (tap to undo)" and clears it. No restart needed: reload the page
+  (tap to undo)" and clears it. No restart needed: reload the page — thanks: @tolaysha (PR #85)
 - `hub …` commands in sessions no longer print "the core has not recorded it yet … (is hubd running?)" for a command the
   core had already recorded. On a loaded machine a command read the whole journal tail on every look and the second look
   did not fit into the wait; it now reads only what was appended after the journal's end it noted before sending, and
