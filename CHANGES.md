@@ -21,6 +21,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   that continues what the comment asked for now replies in the thread, a form it asks with too; a turn on another
   matter, or on your new message in the chat, stays in the chat as before. Needs `hub restart web`; after it, such an
   answer from the last hours that the thread missed may show up there, in its place by time.
+- `hub tools discover` and `hub tools import mcp` now find the MCP servers you added with a plain `claude mcp add`
+  (Claude Code keeps those under the project folder you ran it in, not at the user level, so they were invisible
+  to the hub). `discover` lists them with their folders; a server defined the same in all of its projects imports as
+  it is, and one that differs between projects asks which: `hub tools import mcp <name> --about "…" --project
+  <folder>`. Folders of the hub and of its executors' working copies are left out, as in the list of projects.
+  Applies to every new `hub` run at once — thanks: @ashishmishra26 (PR #81)
 
 ## 2026-12-06
 - `hub coach` no longer offers a healthy specialist for retraining over its Claude account. Turns that ended on an

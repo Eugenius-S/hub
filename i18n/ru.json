@@ -2611,6 +2611,7 @@
  "core.mcpwatch.server_not_waiting": "сервер не ждёт входа: {status}",
  "core.mcpwatch.started": "вход в {server} уже начат — ссылка будет через несколько секунд",
  "core.mcpwatch.stuck": "{names}: MCP на месте не переподключить (хост или версия Claude Code); перезапуск тем же разговором — hub session reload <имя>",
+ "core.mine.mcp_which_project": "MCP {name} в проектах, где он добавлен, разный: {projects} — назовите один: --project <папка>",
  "core.mine.no_mcp": "MCP {name} у вас нет",
  "core.mine.no_set": "набора {name} у вас нет",
  "core.mine.no_skill": "скилла {name} у вас нет",
