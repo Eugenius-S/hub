@@ -189,6 +189,24 @@ class Mine(unittest.TestCase):
         mine.import_mcp(self.state, "ranks", "Rankings", [], self.env, project=os.path.join(self.home, "code", "shop"))
         self.assertEqual(self.cfg()["mcp"]["ranks"]["server"], a)
 
+    def test_an_mcp_of_the_hub_folder_or_an_executors_copy_is_not_a_projects(self):
+        # as in the list of projects: a copy an executor works in (or the hub's own folder) is no place the owner added
+        # a server in — it would list its path and make an identical definition "differ"
+        a, b = {"type": "http", "url": "https://a.example/mcp"}, {"type": "http", "url": "https://b.example/mcp"}
+        shop = os.path.join(self.home, "code", "shop")
+        self._project_mcp({"shop": {"ranks": a}})
+        with open(os.path.join(self.home, ".claude.json")) as f:
+            data = json.load(f)
+        data["projects"][os.path.join(shop, ".claude", "worktrees", "exec-1")] = {"mcpServers": {"ranks": b, "tmp": b}}
+        data["projects"][os.path.join(self.state, "box")] = {"mcpServers": {"hubonly": b}}
+        with open(os.path.join(self.home, ".claude.json"), "w") as f:
+            json.dump(data, f)
+        self.assertEqual([(x["name"], x["projects"]) for x in self.found()["mcp"]], [("ranks", [shop])])
+        mine.import_mcp(self.state, "ranks", "Rankings", [], self.env)   # no "differs" from the copy's definition
+        self.assertEqual(self.cfg()["mcp"]["ranks"]["server"], a)
+        with self.assertRaises(ValueError):
+            mine.import_mcp(self.state, "tmp", "x", [], self.env)
+
     def test_the_cli_imports_a_projects_mcp_and_names_the_folders(self):
         a, b = {"type": "http", "url": "https://a.example/mcp"}, {"type": "http", "url": "https://b.example/mcp"}
         self._project_mcp({"shop": {"ranks": a}, "site": {"ranks": b}})

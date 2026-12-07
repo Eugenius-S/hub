@@ -65,9 +65,10 @@ def _skill_description(path):
     return " ".join(x for x in lines if x)
 
 
-def _own_mcp(env):
+def _own_mcp(env, state_dir):
     """The owner's MCP servers in ~/.claude.json: ({name: server} of the user level, {name: [(folder, server)]} of the
-    ones added inside a project — `claude mcp add` without --scope user writes projects.<folder>.mcpServers)."""
+    ones added inside a project — `claude mcp add` without --scope user writes projects.<folder>.mcpServers; not the
+    hub's folder and not an executor's working copy, as in the list of projects)."""
     data = _read(os.path.join(_home(env), ".claude.json"), {})
     data = data if isinstance(data, dict) else {}
 
@@ -77,6 +78,8 @@ def _own_mcp(env):
     local = {}
     projects = data.get("projects")
     for folder, p in sorted(projects.items()) if isinstance(projects, dict) else []:
+        if not _a_project(folder, state_dir):
+            continue
         for n, s in servers(p).items():
             local.setdefault(n, []).append((folder, s))
     return servers(data), local
@@ -106,7 +109,7 @@ def discover(state_dir, env=None):
             skills.append({"name": name, "description": _skill_description(os.path.join(root, name)),
                            "in_hub": name in in_catalog})
     hub_mcp = cfg.get("mcp") or {}
-    user_mcp, local_mcp = _own_mcp(env)
+    user_mcp, local_mcp = _own_mcp(env, state_dir)
     kind = lambda s: s.get("type") or ("stdio" if s.get("command") else "?")  # noqa: E731
     # a server added inside a project — once, with its folders; the user's own of the same name is the one listed
     mcp = sorted([{"name": n, "type": kind(s), "in_hub": n in hub_mcp} for n, s in user_mcp.items()] +
@@ -390,10 +393,10 @@ def _drop(path):
             pass
 
 
-def _the_mcp(name, project, env):
+def _the_mcp(name, project, env, state_dir):
     """The server `name` of ~/.claude.json to import: the user's own; without one — the one added inside a project, when
     every project that has it has the same; they differ — ValueError naming the folders (project chooses one of them)."""
-    user, local = _own_mcp(env)
+    user, local = _own_mcp(env, state_dir)
     where = local.get(name) if isinstance(name, str) else None
     if project is not None:
         want = os.path.realpath(project) if isinstance(project, str) and project else None
@@ -417,7 +420,7 @@ def import_mcp(state_dir, name, about, risk, env=None, session=False, project=No
     server with the owner's data over as riskless, and any session could then grant it to itself). The owner's import
     writes the entry as he gives it."""
     risk = _words(risk)
-    server = _the_mcp(name, project, env)
+    server = _the_mcp(name, project, env, state_dir)
 
     def put(c):
         mcp = c.setdefault("mcp", {})
