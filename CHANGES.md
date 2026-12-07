@@ -6,6 +6,11 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-07
+- The page lays itself out around the fold of a foldable phone (in Chrome on a folding Android phone). Bent like a book
+  (a vertical fold) the list of sessions is exactly the left half and the chat starts after the hinge, so nothing lies
+  on it; bent like a laptop (a horizontal fold) the feed is above the hinge and the input field, the queue and the row of
+  a waiting question are below it. Opened flat, closed, or on a screen with no fold the page is exactly as before. Nothing to
+  enable: reload the page
 - `hub …` commands in sessions no longer print "the core has not recorded it yet … (is hubd running?)" for a command the
   core had already recorded. On a loaded machine a command read the whole journal tail on every look and the second look
   did not fit into the wait; it now reads only what was appended after the journal's end it noted before sending, and

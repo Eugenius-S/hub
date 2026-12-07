@@ -56,6 +56,9 @@ dependencies {
     implementation "com.squareup.okhttp3:okhttp:5.5.1"
     implementation "com.google.crypto.tink:tink-android:1.24.0"
     implementation "com.google.firebase:firebase-messaging:26.0.2"
+    // the fold of a foldable screen (hubview/Fold.kt); window-java is the callback form of WindowInfoTracker
+    implementation "androidx.window:window:$rootProject.ext.androidxWindowVersion"
+    implementation "androidx.window:window-java:$rootProject.ext.androidxWindowVersion"
     testImplementation "junit:junit:$junitVersion"
     testImplementation "org.json:json:20250517"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
