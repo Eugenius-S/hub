@@ -13237,7 +13237,7 @@ class PageInChrome(test_web.WebTest):
                 " const s = JSON.parse((o && o.body) || '{}').session; window.__p.push([String(u), s]); const no = %s.includes(s);"
                 " return Promise.resolve(new Response(JSON.stringify(no ? {error: 'no way'} : {}), {status: no ? 409 : 200,"
                 " headers: {'Content-Type': 'application/json'}})); }; return 1; })()")
-    BAND = "document.querySelector('.sp-alert')"
+    OLD_BAND = "document.querySelector('.sp-alert')"
 
     def test_the_old_claude_button_says_how_many_were_refused_and_stays_free(self):
         # three live sessions on the old file, one of them refused by the core: the line says two restart and one was
@@ -13245,10 +13245,10 @@ class PageInChrome(test_web.WebTest):
         # when the page redraws the band
         got = self.old_claude_band(
             ("a", "b", "c"),
-            {"eval": self.REFUSING % '["b"]'}, {"eval": f"window.__band = {self.BAND}, 1"},
+            {"eval": self.REFUSING % '["b"]'}, {"eval": f"window.__band = {self.OLD_BAND}, 1"},
             {"eval": "(document.querySelector('.sp-alert .btn.primary').click(), 1)"},
-            {"until": f"{self.BAND}.innerText.includes('refused')", "ms": 5000},
-            {"eval": f"[{self.BAND}.innerText, document.querySelector('.sp-alert .btn.primary').disabled]"},
+            {"until": f"{self.OLD_BAND}.innerText.includes('refused')", "ms": 5000},
+            {"eval": f"[{self.OLD_BAND}.innerText, document.querySelector('.sp-alert .btn.primary').disabled]"},
             {"eval": f"window.__p.filter((x) => x[0] === '/api/session/reload').map((x) => x[1]).sort()"})
         self.assertTrue(got[6]["until"], "no answer line")
         text, locked = got[7]["eval"]
@@ -13257,8 +13257,8 @@ class PageInChrome(test_web.WebTest):
         self.assertFalse(locked, "a refused request must free the button")
         self.assertEqual(got[8]["eval"], ["a", "b", "c"])
         self.ev("session.requested", "d", session_id="s-d", cwd="/w", channel="cli", owner=True)   # a snapshot: the band is redrawn
-        again = self.page({"until": f"{self.BAND} !== window.__band", "ms": 5000}, {"sleep": 500},
-                          {"eval": f"{self.BAND}.innerText"})
+        again = self.page({"until": f"{self.OLD_BAND} !== window.__band", "ms": 5000}, {"sleep": 500},
+                          {"eval": f"{self.OLD_BAND}.innerText"})
         self.assertTrue(again[0]["until"], "the band was not redrawn: nothing to prove")
         self.assertIn("2 will restart, 1 refused: no way", again[-1]["eval"])
 
@@ -13268,11 +13268,11 @@ class PageInChrome(test_web.WebTest):
         got = self.old_claude_band(
             ("a", "b"),
             {"eval": self.REFUSING % "[]"},
-            {"eval": f"window.__btn = document.querySelector('.sp-alert .btn.primary'), window.__box = {self.BAND}, 1"})
+            {"eval": f"window.__btn = document.querySelector('.sp-alert .btn.primary'), window.__box = {self.OLD_BAND}, 1"})
         self.assertTrue(got[2]["until"], "no button on the band")
         for n in ("a", "b"):
             self.ev("session.parked", n, channel="core", why="idle")
-        got = self.page({"until": f"!{self.BAND}", "ms": 8000},   # the band is gone, its button was kept
+        got = self.page({"until": f"!{self.OLD_BAND}", "ms": 8000},   # the band is gone, its button was kept
                         {"eval": "(window.__btn.click(), 1)"}, {"sleep": 800},
                         {"eval": "[window.__box.innerText, window.__btn.disabled, window.__p.length]"})
         self.assertTrue(got[0]["until"], "the band stayed")
