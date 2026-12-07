@@ -28,9 +28,17 @@ MODEL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$")   # a Codex model's
 
 def enabled(cfg, env=None):
     """(main, allowed) of a hub — the engine of the hub itself and of a new session that names none, and the engines it
-    may start (a tuple, the main one first). "host": "codex" wins over HUB_CODEX, as the host is built
+    may start (a tuple, the main one first). hub.json "engines": {"default", "allowed"} (hub engines, «Settings →
+    Engines»); a section that is not whole (an unknown engine only, the main one not allowed) is not taken — the
+    earlier settings decide, as with no section: "host": "codex" wins over HUB_CODEX, as the host is built
     (core/daemon.make_host): a hub entirely on Codex has no claude half."""
     env = os.environ if env is None else env
+    own = (cfg if isinstance(cfg, dict) else {}).get("engines")
+    if isinstance(own, dict) and isinstance(own.get("allowed"), list):
+        allowed = list(dict.fromkeys(e for e in own["allowed"] if isinstance(e, str) and e in ENGINES))
+        main = own.get("default")
+        if main in allowed:
+            return main, (main, *(e for e in allowed if e != main))
     if (cfg if isinstance(cfg, dict) else {}).get("host") == CODEX:
         return CODEX, (CODEX,)
     if env.get("HUB_CODEX") == "1":

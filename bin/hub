@@ -2397,6 +2397,9 @@ def main(argv):
         if ME and (current()["sessions"].get(ME) or {}).get("kind") != "hub":   # to read a card use hub status (13.10)
             sys.exit(i18n.t("cli.question.show_by_hub"))
         put("question.shown", asker_or_exit(rest[1]), {"id": rest[1]})
+    elif cmd == "engines":   # the hub's engines (spec d3155086): the list; allow, deny, main — the owner's terminal
+        from core import enginescli
+        sys.exit(enginescli.main(rest, STATE, current(), me=ME or OUTSIDER))
     elif cmd == "codex":   # EXPERIMENT (exp/codex-main): the hub's Codex sign-in — core/codexcli
         from core import codexcli
         # the fact's seq, None — rejected or not recorded yet (put has printed why): the command does not say "done" then

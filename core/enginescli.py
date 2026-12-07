@@ -1,0 +1,88 @@
+"""`hub engines` — the engines of this hub (spec d3155086 §3.3): which are on, which is the main one (the hub itself,
+the system sessions, the core's own model and a new session with no model of its own run on it), whether its program
+is found and how many sessions are on it.
+
+    hub engines                 the list (anyone)
+    hub engines allow <engine>  turn an engine on (the owner)
+    hub engines deny <engine>   turn it off: new launches on it are closed, its sessions sleep (the owner; not the main one)
+    hub engines main <engine>   the main engine (the owner; turns it on too)
+
+The setting is hub.json "engines": {"default": …, "allowed": […]} (core/engines.enabled); "host" is kept in step with
+it, so that a core before it, after a rollback, comes up on the same main engine: "codex" for a main Codex, none
+otherwise."""
+import os
+import shutil
+import sys
+
+from core import catalog, engines, i18n
+
+
+def write(path, main, allowed):
+    """hub.json: "engines" and "host" in step with it (a core before this one reads "host")."""
+    with catalog.edit_settings(path) as cfg:
+        cfg["engines"] = {"default": main, "allowed": list(allowed)}
+        if main == engines.CODEX:
+            cfg["host"] = engines.CODEX
+        else:
+            cfg.pop("host", None)
+
+
+def found(engine, state_dir):
+    """The program of an engine this hub would run, or None."""
+    if engine == engines.CODEX:
+        from hosts.codex import codex_bin
+        got = codex_bin(state_dir)
+        return got if got and (os.path.isfile(got) or shutil.which(got)) else None
+    from core import ownclaude
+    got = (ownclaude.command() or [""])[0]
+    return got if got and (os.path.isfile(got) or shutil.which(got)) else None
+
+
+def rows(cfg, state, state_dir):
+    """One row per engine: (engine, on, main, program or None, sessions on it)."""
+    main, allowed = engines.enabled(cfg)
+    count = {}
+    for sess in ((state or {}).get("sessions") or {}).values():
+        if sess.get("state") != "removed":
+            e = sess.get("engine") or engines.CLAUDE
+            count[e] = count.get(e, 0) + 1
+    return [(e, e in allowed, e == main, found(e, state_dir), count.get(e, 0)) for e in engines.ENGINES]
+
+
+def main(rest, state_dir, state, me=None, path=None):
+    path = path or catalog.config_path(state_dir)
+    names = ", ".join(engines.ENGINES)
+    if not rest:
+        cfg = catalog.config_or_last(state_dir)
+        for engine, on, is_main, program, n in rows(cfg, state, state_dir):
+            bits = [i18n.t("cli.engines.on" if on else "cli.engines.off")]
+            if is_main:
+                bits.append(i18n.t("cli.engines.main"))
+            bits.append(program or i18n.t("cli.engines.missing"))
+            bits.append(i18n.t("cli.engines.sessions", count=n))
+            print(f"{engines.label(engine)}: " + " · ".join(bits))
+        return 0
+    if len(rest) != 2 or rest[0] not in ("allow", "deny", "main"):
+        print(i18n.t("cli.engines.usage", names=names), file=sys.stderr)
+        return 2
+    what, engine = rest
+    if engine not in engines.ENGINES:
+        print(i18n.t("cli.engines.unknown", engine=engine, names=names), file=sys.stderr)
+        return 2
+    if me:
+        print(i18n.t("cli.engines.owner_only"), file=sys.stderr)
+        return 1
+    main_now, allowed = engines.enabled(catalog.config_or_last(state_dir))
+    allowed = list(allowed)
+    if what == "deny":
+        if engine == main_now:
+            print(i18n.t("cli.engines.main_off", label=engines.label(engine)), file=sys.stderr)
+            return 1
+        allowed = [e for e in allowed if e != engine]
+    else:
+        allowed += [] if engine in allowed else [engine]
+        main_now = engine if what == "main" else main_now
+    allowed = [main_now] + [e for e in allowed if e != main_now]
+    write(path, main_now, allowed)
+    print(i18n.t("cli.engines.done", allowed=", ".join(engines.label(e) for e in allowed), main=engines.label(main_now)))
+    return 0
