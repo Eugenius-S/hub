@@ -7685,10 +7685,15 @@
  "mobile.shell.add": "Add",
  "mobile.shell.empty": "No hubs yet",
  "mobile.shell.err_address": "Enter an address like http://127.0.0.1:8787",
+ "mobile.shell.err_channel": "The connection to the hub broke. Try again",
+ "mobile.shell.err_key_changed": "The hub's key has changed — pair the hub again",
+ "mobile.shell.err_offline": "No network on this phone",
+ "mobile.shell.err_unreachable": "The hub does not answer: it may be off or offline",
  "mobile.shell.err_exists": "This hub is already in the list",
  "mobile.shell.err_no_window": "The hub's window is not available in this build",
  "mobile.shell.err_open": "Could not open the hub: {why}",
  "mobile.shell.local_label": "A hub on this phone's loopback",
  "mobile.shell.remove": "Remove {name}",
+ "mobile.shell.revoked": "This phone was unpaired from the hub {name}",
  "mobile.shell.title": "Hubs"
 }

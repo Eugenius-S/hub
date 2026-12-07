@@ -8,7 +8,8 @@ export const KEY = "hubs.v1";
 export function load(storage) {
   try {
     const list = JSON.parse(storage.getItem(KEY) || "[]");
-    return Array.isArray(list) ? list.filter((h) => h && typeof h.id === "string" && typeof h.web === "string") : [];
+    return Array.isArray(list) ? list.filter((h) => h && typeof h.id === "string" &&
+      (typeof h.web === "string" || (h.channel && typeof h.channel.s === "string" && typeof h.channel.k === "string"))) : [];
   } catch {
     return [];
   }
@@ -20,6 +21,13 @@ export function save(storage, hubs) {
 
 export function remove(hubs, id) {
   return hubs.filter((h) => h.id !== id);
+}
+
+// the proxy's two ports of a hub, kept with it: the WebView's cache is per origin (spec §5.1)
+export function withPorts(hubs, id, ports) {
+  const ok = (p) => Number.isInteger(p) && p > 1023 && p < 65536;
+  if (!ports || !ok(ports.web) || !ok(ports.files)) return hubs;
+  return hubs.map((h) => (h.id === id ? { ...h, ports: { web: ports.web, files: ports.files } } : h));
 }
 
 // "http://127.0.0.1:<port>" and nothing else: no other host, no path, no user — the window loads only this phone's

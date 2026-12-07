@@ -1,40 +1,92 @@
 package com.icons8.hub.mobile.hubview
 
+import android.content.pm.ApplicationInfo
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.icons8.hub.mobile.MainActivity
+import com.icons8.hub.mobile.channel.Channel
+import com.icons8.hub.mobile.channel.DeviceKeys
+import com.icons8.hub.mobile.channel.HubClient
+import com.icons8.hub.mobile.channel.HubCookies
+import com.icons8.hub.mobile.channel.Seal
+import com.icons8.hub.mobile.proxy.LoopbackProxy
+import java.io.File
+import java.net.InetSocketAddress
 
 /**
  * The shell's handle on the hub's window: open(hub) and close(); back come only events — "closed" (the person went
- * back to the list, or the window was replaced) and "failed". The bridge lives only in the shell's own WebView: the
- * hub's window has none.
+ * back to the list, or the window was replaced), "failed" (the channel could not bring the page: its reason) and
+ * "revoked" (the hub no longer knows this phone). The bridge lives only in the shell's own WebView: the hub's window
+ * has none.
+ *
+ * A paired hub comes as {id: route, name, channel: {s, k}, ports: {web, files}}: the window loads the loopback proxy,
+ * the proxy carries the page over the pinned channel. A debug build also takes channel.dial ("127.0.0.1:<port>", a
+ * stand behind `adb reverse`) and a plain loopback hub {id, name, web, files} without a channel.
  */
 @CapacitorPlugin(name = "HubView")
 class HubViewPlugin : Plugin() {
     private var window: HubWindow? = null
+    private var proxy: LoopbackProxy? = null
+
+    private fun debuggable() = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
     @PluginMethod
     fun open(call: PluginCall) {
         val id = call.getString("id")
         val name = call.getString("name") ?: ""
+        if (id.isNullOrEmpty()) return call.reject("bad hub", "bad_hub")
+        val ch = call.getObject("channel")
+        if (ch != null) return openChannel(call, id, name, ch)
         val web = call.getString("web")
         val files = call.getString("files")
-        // only the app's own loopback: the proxy of M2 (and a stand's port in a test build) — never a remote address
-        if (id.isNullOrEmpty() || origin(web)?.startsWith("http://127.0.0.1:") != true ||
+        // without a channel: only a debug build, only this phone's loopback
+        if (!debuggable() || origin(web)?.startsWith("http://127.0.0.1:") != true ||
             (files != null && origin(files)?.startsWith("http://127.0.0.1:") != true)) {
-            call.reject("bad hub", "bad_hub")
-            return
+            return call.reject("bad hub", "bad_hub")
         }
+        show(call, HubWindow.Hub(id, name, web!!, files), null)
+    }
+
+    private fun openChannel(call: PluginCall, route: String, name: String, ch: JSObject) {
+        val dial = ch.getString("dial")?.takeIf { debuggable() }?.let {
+            val host = it.substringBeforeLast(':')
+            val port = it.substringAfterLast(':').toIntOrNull() ?: return call.reject("bad dial", "bad_hub")
+            if (host != "127.0.0.1") return call.reject("bad dial", "bad_hub")
+            InetSocketAddress(host, port)
+        }
+        val channel = try {
+            Channel(route, ch.getString("s") ?: "", ch.getString("k") ?: "", dial)
+        } catch (e: IllegalArgumentException) {
+            return call.reject("bad channel: ${e.message}", "bad_hub")
+        }
+        val dir = File(context.filesDir, "hubs/$route").apply { mkdirs() }
+        val cookies = HubCookies(File(dir, "cookies.bin"), Seal::seal, Seal::open)
+        val client = HubClient.build(channel, DeviceKeys("device-$route"), cookies)
+        val ports = call.getObject("ports")
+        val events = object : LoopbackProxy.Events {
+            override fun failed(reason: String) = notifyListeners("failed", JSObject().put("id", route).put("reason", reason))
+            override fun revoked() = notifyListeners("revoked", JSObject().put("id", route))
+        }
+        val p = LoopbackProxy(client, channel.webBase, channel.filesBase, events,
+            ports?.optInt("web", 0) ?: 0, ports?.optInt("files", 0) ?: 0)
+        p.start()
+        show(call, HubWindow.Hub(route, name, p.rules.localWeb, p.rules.localFiles, p.secret), p)
+    }
+
+    private fun show(call: PluginCall, hub: HubWindow.Hub, p: LoopbackProxy?) {
         val activity = activity as MainActivity
         activity.runOnUiThread {
             window?.close("replaced")
-            val w = HubWindow(activity, activity.windowHost(::closed), HubWindow.Hub(id, name, web!!, files))
+            proxy = p
+            val w = HubWindow(activity, activity.windowHost(::closed), hub)
             window = w
             w.show()
-            call.resolve(JSObject().put("id", id))
+            val ret = JSObject().put("id", hub.id).put("web", hub.web)
+            if (p != null) ret.put("ports", JSObject().put("web", p.webPort).put("files", p.filesPort))
+            call.resolve(ret)
         }
     }
 
@@ -47,7 +99,11 @@ class HubViewPlugin : Plugin() {
     }
 
     private fun closed(id: String, why: String) {
-        if (window?.hub?.id == id) window = null
+        if (window?.hub?.id == id) {
+            window = null
+            proxy?.stop()   // a new launch secret on the next open
+            proxy = null
+        }
         notifyListeners("closed", JSObject().put("id", id).put("why", why))
     }
 }

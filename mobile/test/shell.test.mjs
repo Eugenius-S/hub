@@ -3,7 +3,7 @@ import { test } from "node:test";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { addLocal, load, loopbackOrigin, remove, save } from "../shell/hubs.mjs";
+import { addLocal, load, loopbackOrigin, remove, save, withPorts } from "../shell/hubs.mjs";
 import { pickLang, t } from "../shell/texts.mjs";
 import { collect } from "../tools/i18n.mjs";
 
@@ -39,7 +39,16 @@ test("the list: added once, removed by id, a broken store reads as empty", () =>
   assert.deepEqual(load(s), [{ id: "a", web: "http://127.0.0.1:1" }]);
 });
 
-test("the language: the exact catalog, then its first part, else English; a missing key falls back", () => {
+test("the proxy's ports stay with their hub, nonsense is not kept", () => {
+  const hubs = [{ id: "a", web: "x" }, { id: "b", web: "y" }];
+  assert.deepEqual(withPorts(hubs, "b", { web: 41001, files: 41002 })[1].ports, { web: 41001, files: 41002 });
+  assert.equal(withPorts(hubs, "b", { web: 41001, files: 41002 })[0].ports, undefined);
+  for (const bad of [null, { web: 80, files: 41002 }, { web: "41001", files: 41002 }, { web: 41001 }]) {
+    assert.deepEqual(withPorts(hubs, "b", bad), hubs);
+  }
+});
+
+test("the language:the exact catalog, then its first part, else English; a missing key falls back", () => {
   assert.equal(pickLang(["en", "ru", "pt-BR", "zh-CN"], ["ru-RU"]), "ru");
   assert.equal(pickLang(["en", "ru", "pt-BR"], ["pt-br"]), "pt-BR");
   assert.equal(pickLang(["en", "zh-CN"], ["zh-Hans-CN"]), "zh-CN");

@@ -1,7 +1,7 @@
 // The shell: the app's own screens (the list of hubs, errors, settings) in the WebView that has the Capacitor bridge.
 // The hub's page never runs here — it opens in HubView, a window without a bridge. What decides is in hubs.mjs and
 // texts.mjs (tested with node --test); this file only puts it on the screen.
-import { addLocal, load, remove, save } from "./hubs.mjs";
+import { addLocal, load, remove, save, withPorts } from "./hubs.mjs";
 import { pickLang, t as tr } from "./texts.mjs";
 
 const Cap = window.Capacitor;
@@ -59,12 +59,34 @@ function render(note = "") {
 async function open(hub) {
   if (!HubView) return render(t("mobile.shell.err_no_window"));
   try {
-    await HubView.open({ id: hub.id, name: hub.name || "", web: hub.web, files: hub.files || undefined });
+    const r = hub.channel
+      ? await HubView.open({ id: hub.id, name: hub.name || "", channel: hub.channel, ports: hub.ports || undefined })
+      : await HubView.open({ id: hub.id, name: hub.name || "", web: hub.web, files: hub.files || undefined });
+    if (r?.ports) save(localStorage, withPorts(load(localStorage), hub.id, r.ports));   // the same origins next time: the cache stays
   } catch (e) {
     render(t("mobile.shell.err_open", { why: String(e?.message || e) }));
   }
 }
 
+// why the channel could not bring the page, in words (spec §5.1)
+function failure(reason) {
+  if (reason === "key_changed") return t("mobile.shell.err_key_changed");
+  if (reason === "offline") return t("mobile.shell.err_offline");
+  if (reason === "unreachable") return t("mobile.shell.err_unreachable");
+  return t("mobile.shell.err_channel");
+}
+
 await texts();
 HubView?.addListener("closed", () => render());
+HubView?.addListener("failed", async (e) => {
+  await HubView.close();
+  render(failure(e.reason));
+});
+HubView?.addListener("revoked", async (e) => {
+  const hubs = load(localStorage);
+  const gone = hubs.find((h) => h.id === e.id);
+  save(localStorage, remove(hubs, e.id));
+  await HubView.close();
+  render(t("mobile.shell.revoked", { name: gone?.name || e.id }));
+});
 render();

@@ -46,7 +46,7 @@ class HubWindow(
     val hub: Hub,
 ) {
     /** A hub as the shell opens it: an id (the route), a name, and the loopback origins of its page and Files. */
-    data class Hub(val id: String, val name: String, val web: String, val files: String?)
+    data class Hub(val id: String, val name: String, val web: String, val files: String?, val launchSecret: String? = null)
 
     /** What the window needs from its activity and tells its plugin. */
     interface Host {
@@ -119,7 +119,29 @@ class HubWindow(
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         ViewCompat.requestApplyInsets(container)
         activity.onBackPressedDispatcher.addCallback(activity, back)
-        web.loadUrl(hub.web)
+        val secret = hub.launchSecret
+        if (secret == null) {
+            web.loadUrl(hub.web)
+            return
+        }
+        // the proxy's launch secret, in this hub's own cookie store, on both its origins — before the first request
+        val cookies = if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE))
+            WebViewCompat.getProfile(web).cookieManager else CookieManager.getInstance()
+        val origins = listOfNotNull(hub.web, hub.files)
+        var left = origins.size
+        for (o in origins) {
+            cookies.setCookie(o, "hub_launch=$secret; Path=/; HttpOnly; SameSite=Strict") {
+                left -= 1
+                if (left == 0) web.loadUrl(hub.web)
+            }
+        }
+    }
+
+    /** Downloads read the WebView's cookies of this hub's profile (the launch secret), not the app's default store. */
+    private fun cookieFor(url: String): String? {
+        val cookies = if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE))
+            WebViewCompat.getProfile(web).cookieManager else CookieManager.getInstance()
+        return cookies.getCookie(url)
     }
 
     fun close(why: String) {
@@ -215,7 +237,7 @@ class HubWindow(
             return
         }
         val name = URLUtil.guessFileName(url, disposition, mime)
-        val cookie = CookieManager.getInstance().getCookie(url)
+        val cookie = cookieFor(url)
         val resolver = activity.contentResolver
         thread(name = "hub-download") {
             val values = ContentValues().apply {

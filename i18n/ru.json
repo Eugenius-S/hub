@@ -7943,10 +7943,15 @@
  "mobile.shell.add": "Добавить",
  "mobile.shell.empty": "Хабов пока нет",
  "mobile.shell.err_address": "Введите адрес вида http://127.0.0.1:8787",
+ "mobile.shell.err_channel": "Связь с хабом оборвалась. Попробуйте ещё раз",
+ "mobile.shell.err_key_changed": "Ключ хаба сменился — привяжите хаб заново",
+ "mobile.shell.err_offline": "На телефоне нет сети",
+ "mobile.shell.err_unreachable": "Хаб не отвечает: возможно, он выключен или не в сети",
  "mobile.shell.err_exists": "Этот хаб уже в списке",
  "mobile.shell.err_no_window": "Окно хаба в этой сборке недоступно",
  "mobile.shell.err_open": "Не удалось открыть хаб: {why}",
  "mobile.shell.local_label": "Хаб на петлевом адресе этого телефона",
  "mobile.shell.remove": "Убрать {name}",
+ "mobile.shell.revoked": "Телефон отвязан от хаба {name}",
  "mobile.shell.title": "Хабы"
 }
