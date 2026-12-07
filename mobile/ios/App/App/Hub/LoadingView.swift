@@ -24,6 +24,13 @@ final class LoadingView: UIView {
 
     static func text(_ key: String) -> String { NSLocalizedString(key, tableName: "HubStrings", comment: "") }
 
+    // the same blues as the Android screen: text and the bar in the accent of the theme (4.6:1 on white, 6.8:1 on the
+    // dark ground), the filled button one blue in both themes (white on it 4.6:1; on the system's dark blue 3.7:1)
+    static let accent = UIColor { t in t.userInterfaceStyle == .dark
+        ? UIColor(red: 0x5E / 255, green: 0x9B / 255, blue: 0xFF / 255, alpha: 1)
+        : UIColor(red: 0x1F / 255, green: 0x6F / 255, blue: 0xEB / 255, alpha: 1) }
+    static let fill = UIColor(red: 0x1F / 255, green: 0x6F / 255, blue: 0xEB / 255, alpha: 1)
+
     init(name: String, background: UIColor) {
         super.init(frame: .zero)
         backgroundColor = background
@@ -44,7 +51,8 @@ final class LoadingView: UIView {
         status.textColor = .secondaryLabel
         status.textAlignment = .center
         status.numberOfLines = 0
-        bar.progressTintColor = .systemBlue
+        bar.progressTintColor = Self.accent
+        spinner.color = Self.accent
         bar.trackTintColor = .tertiarySystemFill
         bar.layer.cornerRadius = 2
         bar.clipsToBounds = true
@@ -84,6 +92,17 @@ final class LoadingView: UIView {
         c.title = text
         c.cornerStyle = .large
         c.buttonSize = .large
+        if primary {
+            c.baseBackgroundColor = Self.fill
+            c.baseForegroundColor = .white
+        } else {
+            c.baseForegroundColor = Self.accent
+        }
+        c.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { a in
+            var a = a
+            a.font = .preferredFont(forTextStyle: .headline)   // semibold, and it follows the reader's text size
+            return a
+        }
         let b = UIButton(configuration: c, primaryAction: UIAction { _ in tap() })
         b.heightAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
         return b

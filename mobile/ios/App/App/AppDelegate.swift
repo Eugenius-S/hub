@@ -6,7 +6,10 @@ import UserNotifications
 class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         UNUserNotificationCenter.current().delegate = Pushes.shared
-        if !Vault.routes().isEmpty { application.registerForRemoteNotifications() }   // a token that changed reaches the hubs
+        if !Vault.routes().isEmpty {
+            application.registerForRemoteNotifications()   // a token that changed reaches the hubs
+            Pushes.askIfNeverAnswered()
+        }
         return true
     }
 

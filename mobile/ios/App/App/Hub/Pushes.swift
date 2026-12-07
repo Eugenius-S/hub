@@ -16,6 +16,14 @@ final class Pushes: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    /// A start with paired hubs: a question about notifications the person never answered (the app was closed
+    /// before it showed) is asked again; one answered either way is not.
+    static func askIfNeverAnswered() {
+        UNUserNotificationCenter.current().getNotificationSettings { s in
+            if s.authorizationStatus == .notDetermined { DispatchQueue.main.async { afterPairing() } }
+        }
+    }
+
     /// The token to each paired hub over its channel: the same /api/push/register the page's push module has.
     static func register(_ token: Data) {
         let hex = token.map { String(format: "%02x", $0) }.joined()
