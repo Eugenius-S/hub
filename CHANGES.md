@@ -27,6 +27,17 @@ attaches to each session's next message only what it has not seen yet; the page 
   it is, and one that differs between projects asks which: `hub tools import mcp <name> --about "…" --project
   <folder>`. Folders of the hub and of its executors' working copies are left out, as in the list of projects.
   Applies to every new `hub` run at once — thanks: @ashishmishra26 (PR #81)
+- A full disk is now said in plain words instead of a failed executor. When the disk under a repo has less than
+  0.5 GB free, the core does not start `git worktree add` for an executor's copy, and when git itself fails on a full
+  disk (its error used to show only "Updating files: 12%…"), whoever raised the executor gets "the disk is full: N GB
+  free on <disk>" and so does the owner. Any other failure of `git worktree add` now shows git's reason, not its
+  progress lines.
+- The hub warns you before the disk is full: when the disk of the hub's state or of the executors' copies has less
+  than 5 GB free, one notice lists the five biggest folders the hub knows (the executors' copies, the sessions' own
+  folders, the state's folders) with their sizes. A repeat comes no sooner than a day later and only if even less is
+  free; the notice goes away once there is room again. Set the threshold with `executors.warn_disk_below_gb` in
+  hub.json (`0` turns the warning off and withdraws an open notice). Needs a `hub restart` — thanks: @Eugenius-S
+  (PR #79)
 
 ## 2026-12-06
 - `hub coach` no longer offers a healthy specialist for retraining over its Claude account. Turns that ended on an
