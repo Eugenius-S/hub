@@ -222,6 +222,11 @@ class Server(unittest.TestCase):
         self.answer = (410, "unregistered")
         self.assertEqual(self.post(self.env()), (410, {"code": "unregistered"}))
 
+    def test_apple_s_reason_goes_back_to_the_hub(self):
+        self.srv.senders["apns"] = lambda e: (502, "apns_error", "DeviceTokenNotForTopic")
+        self.assertEqual(self.post(self.env(platform="apns")),
+                         (502, {"code": "apns_error", "reason": "DeviceTokenNotForTopic"}))
+
     def test_refusals(self):
         import http.client
         c = http.client.HTTPConnection("127.0.0.1", self.srv.ports[0], timeout=5)

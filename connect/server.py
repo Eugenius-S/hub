@@ -19,7 +19,9 @@ operator's DNS points here — `<shard>.<domain>` and `*.<shard>.<domain>`),
 HUB_CONNECT_SHARD (s1 — this server's shard), HUB_CONNECT_NEW_SHARD (the shard /v1/hello gives new hubs; this one by
 default), HUB_CONNECT_SHARDS (JSON {"s2": "http://…:8080"}: the other shards, asked by /v1/route for a route not here),
 HUB_CONNECT_BLOCK (routes refused, comma-separated), HUB_CONNECT_FCM or HUB_CONNECT_FCM_FILE (the FCM service account's
-JSON: Android pushes, connect/fcm.py; none — POST /<shard>/v1/push answers 503 fcm_off), HUB_CONNECT_TRUST_PROXY=1 (the entrance appends the client's address
+JSON: Android pushes, connect/fcm.py; none — POST /<shard>/v1/push answers 503 fcm_off), HUB_CONNECT_APNS or
+HUB_CONNECT_APNS_FILE (iPhone pushes, connect/apns.py: the JSON {"key": "<the .p8's PEM>", "key_id", "team_id"[,
+"topic" — com.icons8.hub.mobile by default]}; none — 503 apns_off), HUB_CONNECT_TRUST_PROXY=1 (the entrance appends the client's address
 to X-Forwarded-For — the last one counts), HUB_CONNECT_RATE (the pod's bytes a second, 200 MB), HUB_CONNECT_PROXY=1 (the entrance
 puts a PROXY v2 header before each phone's bytes on 8443: the phone's address for its limits; without it every phone
 connection is the entrance's), HUB_CONNECT_LIMITS
@@ -506,8 +508,9 @@ class Server:
         if sender is None:
             return 503, {"code": f"{e['platform']}_off"}
         loop = asyncio.get_running_loop()
-        status, code = await loop.run_in_executor(None, sender, e)
-        return status, ({"code": code} if code else {"ok": True})
+        status, code, *reason = await loop.run_in_executor(None, sender, e)   # APNs adds Apple's reason
+        return status, ({"code": code, **({"reason": reason[0]} if reason and reason[0] else {})} if code
+                        else {"ok": True})
 
     # --- a hub's control connection -------------------------------------------------------------------------------
     def check_signature(self, method, target, headers, body):
@@ -887,12 +890,15 @@ def from_env():
                  proxy=env.get("HUB_CONNECT_PROXY") == "1",
                  rate=int(env.get("HUB_CONNECT_RATE") or RATE),
                  limits={k: int(v) for k, v in json.loads(env.get("HUB_CONNECT_LIMITS") or "{}").items() if k in LIMITS})
-    spec = importlib.util.spec_from_file_location("connect_fcm", os.path.join(HERE, "fcm.py"))
-    fcm = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(fcm)
-    sender = fcm.Fcm.from_env(env)   # HUB_CONNECT_FCM / HUB_CONNECT_FCM_FILE: the service account; none — no Android pushes
-    if sender is not None:
-        srv.senders["fcm"] = sender
+    # HUB_CONNECT_FCM(_FILE): the service account, Android; HUB_CONNECT_APNS(_FILE): the .p8 key, iPhones; none — no
+    # pushes of that platform (503 <platform>_off)
+    for platform, name, cls in (("fcm", "fcm.py", "Fcm"), ("apns", "apns.py", "Apns")):
+        spec = importlib.util.spec_from_file_location(f"connect_{platform}", os.path.join(HERE, name))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        sender = getattr(mod, cls).from_env(env)
+        if sender is not None:
+            srv.senders[platform] = sender
     return srv
 
 

@@ -10,7 +10,7 @@ attaches to each session's next message only what it has not seen yet; the page 
   code for the Hub app. The hub keeps an outgoing connection to a hub-connect server, the phone connects through it, and
   TLS 1.3 runs from the phone to the hub itself — the server in between sees neither your messages nor the page. Every
   pairing comes to the page and to Telegram with "Unpair"; `/devices` in Telegram lists the phones. Pushes about your
-  questions reach the phone through the same server, their text sealed for the phone. Off until the first pairing;
+  questions reach the phone (iPhone and Android) through the same server, their text sealed for the phone. Off until the first pairing;
   `hub remote connect` shows and changes it from the terminal. Needs a `hub restart` (the page and "Files" carry the
   channel).
 - `hub …` commands in sessions no longer print "the core has not recorded it yet … (is hubd running?)" for a command the

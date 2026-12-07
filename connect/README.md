@@ -3,7 +3,8 @@
 A server through which a phone reaches its owner's hub with no port open on the hub's machine and no VPN. The hub keeps
 an outgoing control connection to it; a phone connects to the hub's name under the server's domain; the server joins
 the phone's connection to a stream the hub opened, byte for byte. Two files: `server.py` (control, limits, names) and
-`splice.py` (the data path). The Python 3.12+ standard library and the cryptography library (the hubs' signatures).
+`splice.py` (the data path); pushes — `fcm.py` (Android) and `apns.py` (iPhone). The Python 3.12+ standard library,
+the cryptography library (the hubs' signatures, the push providers' tokens) and h2 (APNs speaks only HTTP/2).
 
 ## What the operator sees and can do
 
