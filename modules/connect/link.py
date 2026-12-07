@@ -308,20 +308,43 @@ def pump(outer, inner):
         _close_gently(outer)
 
 
-DRAIN_FOR = 2.0      # a stream closed with the phone's bytes unread would answer them with a reset — and a reset can
-#                      overtake the hub's last answer still on its way; so: the end first, then read until the other
-#                      side closes too (at most this long), then close
+LINGER = 30.0        # the hub's side of a stream ended: the stream stays open until the phone closes it, at most this long
+
+
+class _Notifying(ssl.SSLSocket):
+    """The hub's TLS socket of a phone's stream: its end of writing (the HTTP server's, the pairing's) is said inside the
+    TLS too — a close_notify, which the phone reads as the end and answers by closing; that close comes back through the
+    server and ends the stream at once, with no FIN of the hub (see _close_gently). Sent without waiting: with no room
+    for it the stream ends by the phone's own close or LINGER. A revocation shuts the descriptor (cut), not this."""
+
+    def shutdown(self, how):
+        if how != socket.SHUT_RD and self._sslobj is not None:
+            was = self.gettimeout()
+            try:
+                self.settimeout(0)
+                self._sslobj.shutdown()
+            except (ssl.SSLError, OSError, ValueError):
+                pass        # sent, and the phone's close_notify not here yet — or no room: nothing more to do
+            finally:
+                try:
+                    self.settimeout(was)
+                except OSError:
+                    pass
+        super().shutdown(how)
 
 
 def _close_gently(sock):
-    try:
-        socket.socket.shutdown(sock, socket.SHUT_WR)   # a plain FIN under the TLS of the entrance, after every byte sent
-    except (OSError, ValueError, TypeError):
-        pass
+    """The end of a stream once the hub's side ended and all its bytes were handed to the kernel. No FIN of our own:
+    the entrance (Envoy, an HTTP CONNECT tunnel) takes a half-close of the hub as the end of the whole tunnel and resets
+    the server's side — what was still on its way to the phone (megabytes in the buffers on a slow phone) is lost (P1 of
+    07.12: 46 of 50 MB). So: read whatever comes until the phone closes (it does once it read the answer's last byte —
+    the end comes back through the server), at most LINGER, then close. Reading also keeps a reset away: a socket closed
+    with unread bytes answers with one, and it can overtake the hub's last answer. A revocation (cut) shuts the stream's
+    descriptor, which ends the wait at once."""
     try:
         sock.setblocking(True)
-        sock.settimeout(0.2)
-        until = time.monotonic() + DRAIN_FOR
+        sock.settimeout(0.5)
+        until = time.monotonic() + LINGER
         while time.monotonic() < until:
             try:
                 if not socket.socket.recv(sock, 65536):
@@ -372,6 +395,7 @@ class Link:
         ctx.load_cert_chain(keys.path(self.state_dir, "tls.crt"), keys.path(self.state_dir, "tls.key"))
         ctx.verify_mode = ssl.CERT_OPTIONAL
         ctx.load_verify_locations(cafile=keys.path(self.state_dir, "devices.crt"))
+        ctx.sslsocket_class = _Notifying
         return ctx
 
     def serve_stream(self, outer):
@@ -395,9 +419,9 @@ class Link:
         if dev not in self.devices:
             return self.refuse(t, outer, 403, {"code": "device_revoked"})
         with self.lock:
-            # what a revocation cuts: the pump's end of the pair and the TLS socket's descriptor — never the outer TLS
-            # object, which only the pump thread touches
-            self.conns.setdefault(dev, set()).add((a, t))
+            # what a revocation cuts: the pump's end of the pair, the TLS socket's descriptor and the stream's — never
+            # the outer TLS object itself, which only the pump thread touches
+            self.conns.setdefault(dev, set()).add((a, t, outer))
         try:
             self.seen(dev)
         except (TimeoutError, OSError):
@@ -406,18 +430,19 @@ class Link:
         try:
             self.dispatch(t, dev)
         except Exception:  # noqa: BLE001 — the server refused it (slots): the phone retries
-            self.forget(dev, a, t)
+            self.forget(dev, a, t, outer)
             t.close()
 
-    def forget(self, dev, a, t):
+    def forget(self, dev, a, t, outer):
         with self.lock:
-            self.conns.get(dev, set()).discard((a, t))
+            self.conns.get(dev, set()).discard((a, t, outer))
 
     def refuse(self, t, outer, status, body):
         data = json.dumps(body).encode()
         try:
             t.sendall(b"HTTP/1.1 %d Forbidden\r\nContent-Type: application/json\r\nContent-Length: %d\r\n"
                       b"Connection: close\r\n\r\n" % (status, len(data)) + data)
+            t.shutdown(socket.SHUT_WR)    # the end inside TLS: the phone closes, the stream ends (_Notifying)
         except OSError:
             pass
         # what the phone sent and nobody read is read now: a socket pair closed with bytes unread resets its other end,
@@ -462,6 +487,7 @@ class Link:
         try:
             t.sendall(b"HTTP/1.1 %d %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\n"
                       b"Connection: close\r\n\r\n" % (status, b"OK" if status == 200 else b"Refused", len(data)) + data)
+            t.shutdown(socket.SHUT_WR)    # the end inside TLS: the phone closes, the stream ends (_Notifying)
         except OSError:
             pass
         try:
@@ -499,7 +525,7 @@ class Link:
     def refresh(self, force=False):
         with self.lock:   # connections the HTTP server already closed
             for d in list(self.conns):
-                self.conns[d] = {(a, t) for a, t in self.conns[d] if t.fileno() != -1}
+                self.conns[d] = {c for c in self.conns[d] if c[1].fileno() != -1}
                 if not self.conns[d]:
                     del self.conns[d]
         st = keys.stamp(self.state_dir)
@@ -510,8 +536,8 @@ class Link:
             with self.lock:
                 gone = [d for d in self.conns if d not in self.devices]
                 for d in gone:
-                    for a, t in self.conns.pop(d):
-                        cut(a, t)
+                    for c in self.conns.pop(d):
+                        cut(*c)
 
     def watch(self):
         while not self.stop.wait(WATCH):
@@ -608,15 +634,16 @@ class Link:
                 pass
         with self.lock:
             for pairs in self.conns.values():
-                for a, t in pairs:
-                    cut(a, t)
+                for c in pairs:
+                    cut(*c)
             self.conns.clear()
 
 
-def cut(a, t):
-    """End a phone's connection from another thread: shutdown of the pump's pair end and of the TLS socket's descriptor
-    — plain syscalls; the threads that own them (the pump, the HTTP server) see the end and close them themselves"""
-    for s in (a, t):
+def cut(*socks):
+    """End a phone's connection from another thread: shutdown of the pump's pair end, of the TLS socket's descriptor
+    and of the stream's (the pump would otherwise wait out LINGER for the phone) — plain syscalls; the threads that own
+    them (the pump, the HTTP server) see the end and close them themselves"""
+    for s in socks:
         try:
             socket.socket.shutdown(s, socket.SHUT_RDWR)
         except (OSError, ValueError, TypeError):

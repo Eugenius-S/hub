@@ -29,11 +29,91 @@ except ImportError:
     x509 = None
 
 
+BIG = 16 << 20
+
+
+class ResetOnFin:
+    """The entrance as Envoy's HTTP CONNECT tunnel behaves (P1 of 07.12): the hub's streams pass through it to the
+    server, and a half-close of the hub ends the whole tunnel — the server's side gets a reset, whatever it still held
+    for the phone is lost."""
+
+    def __init__(self, to_port):
+        self.to = to_port
+        self.ls = socket.create_server(("127.0.0.1", 0))
+        self.port = self.ls.getsockname()[1]
+        threading.Thread(target=self.accept, daemon=True).start()
+
+    def accept(self):
+        while True:
+            try:
+                hub, _ = self.ls.accept()
+            except OSError:
+                return
+            srv = socket.create_connection(("127.0.0.1", self.to))
+            held, ended = [], threading.Event()            # what the entrance holds for the server, as Envoy does
+            threading.Thread(target=self.from_hub, args=(hub, srv, held, ended), daemon=True).start()
+            threading.Thread(target=self.to_server, args=(srv, held, ended), daemon=True).start()
+            threading.Thread(target=self.back, args=(srv, hub), daemon=True).start()
+
+    def from_hub(self, hub, srv, held, ended):
+        try:
+            while True:
+                data = hub.recv(65536)
+                if not data:
+                    break
+                held.append(data)
+        except OSError:
+            pass
+        ended.set()        # the hub's FIN: the tunnel ends — what is held is dropped, both sides reset
+        held.clear()
+        for s in (hub, srv):
+            try:
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, b"\x01\x00\x00\x00\x00\x00\x00\x00")
+                s.close()
+            except OSError:
+                pass
+
+    def to_server(self, srv, held, ended):
+        while not ended.is_set():
+            if not held:
+                ended.wait(0.005)
+                continue
+            try:
+                srv.sendall(held.pop(0))
+            except (OSError, IndexError):
+                return
+
+    def back(self, srv, hub):
+        try:
+            while True:
+                data = srv.recv(65536)
+                if not data:
+                    break
+                hub.sendall(data)
+        except OSError:
+            return
+        for s in (srv, hub):
+            try:
+                s.close()
+            except OSError:
+                pass
+
+    def close(self):
+        self.ls.close()
+
+
 class Seen(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         from core import remote
         who = remote.identify(self.server.state_dir, self.headers.get("Host"), self.client_address[0], self.headers)
         body = json.dumps({"path": self.path, "peer": self.client_address[0], "who": who}).encode()
+        if self.path == "/big":
+            self.send_response(200)
+            self.send_header("Content-Length", str(BIG))
+            self.end_headers()
+            for i in range(BIG // 65536):
+                self.wfile.write(bytes([i % 251]) * 65536)
+            return
         if self.path == "/slow":
             self.send_response(200)
             self.send_header("Content-Length", str(10 ** 9))
@@ -170,6 +250,36 @@ class TestLink(unittest.TestCase):
         dev = self.keys.read(self.state)["devices"][ans["device"]]
         self.assertEqual((dev["name"], dev["model"], dev["os"]), ("Pixel", "Pixel 8", "Android 15"))
         self.assertNotIn("pair", self.keys.read(self.state))          # the code is spent
+
+    def test_the_tail_of_a_long_answer_survives_an_entrance_that_resets_on_fin(self):
+        ans, cp = self.paired()
+        entrance = ResetOnFin(self.srv.ports[2])
+        self.addCleanup(entrance.close)
+        self.lk.dial_given.stream_port = entrance.port   # new streams of the hub go through the entrance
+        done = threading.Event()                          # the streams opened ahead without it are dropped
+
+        def drop():
+            self.srv.drop_role(self.srv.routes[self.route], "page")
+            done.set()
+        self.loop.call_soon_threadsafe(drop)
+        self.assertTrue(done.wait(5))
+        t = self.tls(cp)
+        t.sendall(f"GET /big HTTP/1.1\r\nHost: {self.route}.s1.{DOMAIN}\r\nConnection: close\r\n\r\n".encode())
+        threading.Event().wait(1.5)     # portable: the phone reads late, the answer waits in the buffers on the way
+        t.settimeout(30)
+        got = b""
+        try:   # as a phone's HTTP client: the answer's length, then it closes — the hub learns of the end from that
+            while b"\r\n\r\n" not in got or len(got.partition(b"\r\n\r\n")[2]) < BIG:
+                c = t.recv(1 << 20)
+                if not c:
+                    break
+                got += c
+        except (ssl.SSLError, OSError):
+            pass
+        t.close()
+        head, _, body = got.partition(b"\r\n\r\n")
+        self.assertTrue(head.startswith(b"HTTP/1.0 200") or head.startswith(b"HTTP/1.1 200"), head[:40])
+        self.assertEqual(len(body), BIG)
 
     def test_without_a_certificate_only_pairing(self):
         self.assertEqual(self.request(self.tls(), "GET", "/"), (403, {"code": "device_needed"}))
