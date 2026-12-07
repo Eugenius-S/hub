@@ -20,7 +20,9 @@ HUB_CONNECT_SHARD (s1 — this server's shard), HUB_CONNECT_NEW_SHARD (the shard
 default), HUB_CONNECT_SHARDS (JSON {"s2": "http://…:8080"}: the other shards, asked by /v1/route for a route not here),
 HUB_CONNECT_BLOCK (routes refused, comma-separated), HUB_CONNECT_FCM or HUB_CONNECT_FCM_FILE (the FCM service account's
 JSON: Android pushes, connect/fcm.py; none — POST /<shard>/v1/push answers 503 fcm_off), HUB_CONNECT_TRUST_PROXY=1 (the entrance appends the client's address
-to X-Forwarded-For — the last one counts), HUB_CONNECT_RATE (the pod's bytes a second, 200 MB), HUB_CONNECT_LIMITS
+to X-Forwarded-For — the last one counts), HUB_CONNECT_RATE (the pod's bytes a second, 200 MB), HUB_CONNECT_PROXY=1 (the entrance
+puts a PROXY v2 header before each phone's bytes on 8443: the phone's address for its limits; without it every phone
+connection is the entrance's), HUB_CONNECT_LIMITS
 (JSON: any of LIMITS by name, e.g. {"routes_addr_day": 2000} for a load stand where every hub has one address).
 
   server.py serve      run the server
@@ -31,6 +33,8 @@ import base64
 import collections
 import hashlib
 import importlib.util
+import ipaddress
+import signal
 import json
 import os
 import re
@@ -74,6 +78,7 @@ LIMITS = {
     "routes_addr_day": 20,   # new routes from one address a day
     "streams_pod": 4000,     # phone streams in this pod at once
     "pending_pod": 500,      # connections that have not yet shown a ClientHello or a HC1 line
+    "pending_addr": 20,      # of them from one phone address (known only with HUB_CONNECT_PROXY=1)
     "streams_route": 32,     # one route's phone streams at once
     "streams_route_minute": 120,
     "bytes_route_day": 20 * 2 ** 30,
@@ -84,6 +89,7 @@ LIMITS = {
 SEALED_B64_MAX = 2732        # the sealed block of a push, base64url (2048 bytes)
 TOKEN_MAX = 4096
 FRAGMENTS = 64               # frames of one WebSocket message (the hub sends none in parts)
+PROXY_SIG = b"\r\n\r\n\x00\r\nQUIT\n"   # PROXY protocol v2
 RATE = 200 * 10 ** 6
 
 
@@ -293,12 +299,14 @@ class Ticket:
 
 class Server:
     def __init__(self, domain, shard="s1", new_shard=None, shards=None, block=(),
-                 trust_proxy=False, rate=RATE, clock=now, limits=None, use_splice=None):
+                 trust_proxy=False, rate=RATE, clock=now, limits=None, use_splice=None, proxy=False):
         self.domain, self.shard = domain.lower(), shard
         self.new_shard = new_shard or shard
         self.shards = dict(shards or {})
         self.block = set(block)
         self.trust_proxy = trust_proxy
+        self.proxy = proxy                        # phones come with a PROXY v2 header from the entrance (8443)
+        self.pending_addr = collections.Counter()
         self.clock = clock
         self.limits = dict(LIMITS, **(limits or {}))
         self.bucket = splice.Bucket(rate, max(rate // 4, 1 << 20))
@@ -680,13 +688,49 @@ class Server:
                 loop.remove_reader(sock.fileno())
 
     # --- a phone on 8443 ------------------------------------------------------------------------------------------
+    async def proxy_header(self, sock):
+        """The PROXY protocol v2 header the entrance puts before a phone's bytes (HUB_CONNECT_PROXY=1): the phone's
+        address, or None — no header, a broken one, or a LOCAL one. The header is taken off the socket; what follows is
+        the phone's ClientHello, untouched."""
+        head = await self.peek(sock, lambda d: len(d) >= 16, 16)
+        if len(head) < 16 or head[:12] != PROXY_SIG or head[12] >> 4 != 2:
+            return None
+        total = 16 + int.from_bytes(head[14:16], "big")
+        if total > 536:
+            return None
+        data = await self.peek(sock, lambda d: len(d) >= total, total)
+        if len(data) < total:
+            return None
+        sock.recv(total)                                   # exactly the header
+        if head[12] & 0x0F != 1:
+            return None                                    # LOCAL: the entrance's own health check
+        fam = head[13] >> 4
+        try:
+            if fam == 1 and total >= 16 + 12:
+                return str(ipaddress.ip_address(data[16:20]))
+            if fam == 2 and total >= 16 + 36:
+                return str(ipaddress.ip_address(data[16:32]))
+        except ValueError:
+            return None
+        return None
+
     async def on_phone(self, sock):
         loop = asyncio.get_running_loop()
         self.pending += 1
+        addr = None
         try:
             if self.pending > self.limits["pending_pod"]:
                 sock.close()
                 return
+            if self.proxy:
+                addr = await self.proxy_header(sock)
+                if addr is None:
+                    sock.close()
+                    return
+                if self.pending_addr[addr] >= self.limits["pending_addr"]:
+                    sock.close()
+                    return
+                self.pending_addr[addr] += 1
 
             def whole(d):
                 try:
@@ -699,6 +743,10 @@ class Server:
             data = await self.peek(sock, whole, HELLO_MAX)
         finally:
             self.pending -= 1
+            if addr is not None:
+                self.pending_addr[addr] -= 1
+                if self.pending_addr[addr] <= 0:
+                    del self.pending_addr[addr]
         try:
             name = client_hello_name(data)
         except (NeedMore, ValueError, IndexError, UnicodeError):
@@ -816,6 +864,7 @@ def from_env():
     srv = Server(domain=env["HUB_CONNECT_DOMAIN"],
                  shard=env.get("HUB_CONNECT_SHARD", "s1"), new_shard=env.get("HUB_CONNECT_NEW_SHARD") or None,
                  shards=shards, block=block, trust_proxy=env.get("HUB_CONNECT_TRUST_PROXY") == "1",
+                 proxy=env.get("HUB_CONNECT_PROXY") == "1",
                  rate=int(env.get("HUB_CONNECT_RATE") or RATE),
                  limits={k: int(v) for k, v in json.loads(env.get("HUB_CONNECT_LIMITS") or "{}").items() if k in LIMITS})
     spec = importlib.util.spec_from_file_location("connect_fcm", os.path.join(HERE, "fcm.py"))
@@ -862,7 +911,11 @@ def main(argv):
             await srv.start(env.get("HUB_CONNECT_HOST", "0.0.0.0"), int(env.get("HUB_CONNECT_HTTP") or 8080),
                             int(env.get("HUB_CONNECT_PHONE") or 8443), int(env.get("HUB_CONNECT_STREAM") or 8444))
             print(f"hub-connect {srv.shard}.{srv.domain}: ports {srv.ports}, splice={splice.HAVE_SPLICE}", flush=True)
-            await asyncio.Event().wait()
+            done = asyncio.Event()
+            # SIGTERM (a pod stopped, PID 1 has no default handler for it): end at once — the hubs come back on their own
+            for sig in (signal.SIGTERM, signal.SIGINT):
+                asyncio.get_running_loop().add_signal_handler(sig, done.set)
+            await done.wait()
         asyncio.run(run())
         return 0
     print(__doc__)

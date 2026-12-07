@@ -72,6 +72,25 @@ class ServerCases(unittest.TestCase):
                 await self.S.ws_read(reader)
         asyncio.run(run())
 
+    def test_a_proxy_header_names_the_phone(self):
+        srv = self.S.Server(domain=DOMAIN, shard="s1", proxy=True)
+
+        async def run(header):
+            a, b = socket.socketpair()
+            b.sendall(header + b"\x16\x03\x01rest")
+            a.setblocking(False)
+            got = await srv.proxy_header(a)
+            left = a.recv(100)
+            a.close()
+            b.close()
+            return got, left
+        v4 = self.S.PROXY_SIG + bytes([0x21, 0x11]) + (12).to_bytes(2, "big") + bytes([203, 0, 113, 9, 10, 0, 0, 1]) \
+            + (51000).to_bytes(2, "big") + (443).to_bytes(2, "big")
+        self.assertEqual(asyncio.run(run(v4)), ("203.0.113.9", b"\x16\x03\x01rest"))   # the ClientHello untouched
+        self.assertEqual(asyncio.run(run(b"\x16\x03\x01" + b"x" * 20))[0], None)       # no header: refused
+        local = self.S.PROXY_SIG + bytes([0x20, 0x00]) + (0).to_bytes(2, "big")
+        self.assertEqual(asyncio.run(run(local))[0], None)
+
     def test_a_content_length_that_is_no_number(self):
         loop = asyncio.new_event_loop()
         ready = threading.Event()
