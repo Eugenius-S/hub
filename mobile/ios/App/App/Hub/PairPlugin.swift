@@ -19,10 +19,16 @@ enum Pairing {
         let status: String?
     }
 
+    /// The new key and all the hub gives for it go into the next slot of the Vault; the pairing in use (pairing again)
+    /// stays until all of it is in, so a refused code or a broken network leaves the hub as it was (the audit, 08.12).
     static func pair(_ channel: Channel, token: String, phone: String) throws -> Paired {
         let route = channel.route
+        let slot = Vault.nextSlot(route)
         let key: SecKey
-        do { key = try Vault.makeDeviceKey(route) } catch { throw Failed(code: "pair_failed", detail: "\(error)") }
+        do { key = try Vault.makeDeviceKey(route, slot: slot) } catch {
+            Vault.forgetSlot(route, slot)
+            throw Failed(code: "pair_failed", detail: "\(error)")
+        }
         do {
             guard let pub = SecKeyCopyPublicKey(key),
                   let point = SecKeyCopyExternalRepresentation(pub, nil) as Data? else {
@@ -65,16 +71,19 @@ enum Pairing {
             guard let device = answer["device"] as? String, LinkPolicy.matches(device, "^[a-z2-7]{26}$") else {
                 throw Failed(code: "bad_answer", detail: "device id")
             }
-            do { try Vault.keepCertificate(route, cert) } catch { throw Failed(code: "pair_failed", detail: "\(error)") }
-            Vault.put(route, "push", push.rawRepresentation)
-            Vault.put(route, "device", Data(device.utf8))
+            do { try Vault.keepCertificate(route, cert, slot: slot) } catch {
+                throw Failed(code: "pair_failed", detail: "\(error)")
+            }
             var ch: [String: Any] = ["s": channel.s, "k": channel.pin]
             if let d = channel.dialPort { ch["dial"] = d }
-            Vault.put(route, "channel", try JSONSerialization.data(withJSONObject: ch))
+            guard Vault.turn(route, to: slot, push: push.rawRepresentation, device: Data(device.utf8),
+                             channel: try JSONSerialization.data(withJSONObject: ch)) else {
+                throw Failed(code: "pair_failed", detail: "the Keychain did not keep the pairing")
+            }
             let status2 = (answer["status"] as? String).flatMap { $0.hasPrefix("https://") ? $0 : nil }
             return Paired(device: device, hub: answer["hub"] as? String ?? "", status: status2)
         } catch {
-            Vault.forget(route)
+            if Vault.slot(route) != slot { Vault.forgetSlot(route, slot) }   // the pairing in use stays
             if let f = error as? Failed { throw f }
             if let c = error as? ChannelFailure { throw Failed(code: c.reason, detail: c.detail) }
             throw Failed(code: "pair_failed", detail: "\(error)")

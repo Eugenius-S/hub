@@ -96,6 +96,7 @@ class Run:
     def stand(self):
         self.web, self.files, self.hub_port = free_port(), free_port(), free_port()
         self.token = base64.urlsafe_b64encode(secrets.token_bytes(16)).decode().rstrip("=")
+        self.token2 = base64.urlsafe_b64encode(secrets.token_bytes(16)).decode().rstrip("=")   # pairing again
         for d in ("state", "cfg"):
             os.makedirs(os.path.join(self.tmp, d))
         # a busy hub: 20 sessions, a feed of 500 turns (the page is measured on it, §16-6)
@@ -125,7 +126,8 @@ class Run:
         return f"icons8-hub://pair?{q}" if old else f"https://pair.hub.test/pair#{q}"
 
     def links(self):
-        return {"TEST_RUNNER_HUB_E2E_LINK": self.link(), "TEST_RUNNER_HUB_E2E_OLD_LINK": self.link(old=True)}
+        return {"TEST_RUNNER_HUB_E2E_LINK": self.link(), "TEST_RUNNER_HUB_E2E_OLD_LINK": self.link(old=True),
+                "TEST_RUNNER_HUB_E2E_LINK2": self.link(token=self.token2)}
 
     def seal(self, kind, key, body=""):
         r = self.sh([PY, os.path.join(MOBILE, "test", "seal_push.py"), self.tmp, kind, key, body],
@@ -365,6 +367,13 @@ class Run:
         paired = json.loads(self.read("paired.json") or "{}")
         self.check("paired: device id and the phone's OS", re.fullmatch(r"[a-z2-7]{26}", paired.get("device") or "")
                    and str(paired.get("os", "")).startswith("iOS "), json.dumps(paired)[:300])
+        # pairing again (the audit, 08.12): a refused code keeps the pairing that works; a good one takes over
+        self.ui("test1bRepairingThatFailsKeepsThePairing")
+        open(os.path.join(self.tmp, "pair-again"), "w").write(self.token2)
+        self.ui("test1cRepairedAnew")
+        again = json.loads(self.read("paired.json") or "{}")
+        self.check("paired again: a new device key", re.fullmatch(r"[a-z2-7]{26}", again.get("device") or "")
+                   and again.get("device") != paired.get("device"), f"{paired.get('device')} -> {again.get('device')}")
 
         # the page to the screen's edges, both themes shot (the design pass's before and after)
         try:

@@ -15,6 +15,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import socket
 import ssl
 import subprocess
@@ -82,7 +83,12 @@ def pair(conn, rest, length, pairing):
         req = json.loads(rest[:length])
     except ValueError:
         return answer(conn, 400, {"code": "bad_request"})
-    if req.get("token") != pairing["token"] or pairing.get("used"):
+    # <dir>/pair-again: a new QR's token (pairing again); the first one is spent once used
+    again = os.path.join(pairing["dir"], "pair-again")
+    fresh = open(again).read().strip() if os.path.exists(again) else ""
+    if fresh and req.get("token") == fresh:
+        os.remove(again)
+    elif req.get("token") != pairing["token"] or pairing.get("used"):
         return answer(conn, 403, {"code": "pair_token"})
     pairing["used"] = True
     d = pairing["dir"]
@@ -90,7 +96,9 @@ def pair(conn, rest, length, pairing):
         f.write(req["csr"])
     crt = os.path.join(d, "device.crt")
     subprocess.run(["openssl", "x509", "-req", "-in", os.path.join(d, "device.csr"), "-CA", pairing["ca"],
-                    "-CAkey", pairing["ca_key"], "-days", "365", "-out", crt, "-set_serial", "1"],
+                    "-CAkey", pairing["ca_key"], "-days", "365", "-out", crt,
+                    # random, as the hub's: the Keychain keeps one certificate per issuer and serial
+                    "-set_serial", str(secrets.randbits(63))],
                    check=True, capture_output=True)
     spki = subprocess.run(["openssl", "req", "-in", os.path.join(d, "device.csr"), "-pubkey", "-noout"],
                           check=True, capture_output=True).stdout

@@ -31,13 +31,21 @@ class Pairing(private val context: Context) {
 
     data class Paired(val device: String, val hub: String, val status: String?)
 
+    /** The new key under the next slot's alias and its files in the next slot's folder; the pairing in use (pairing
+     * again) stays until all of it is in, so a refused code or a broken network leaves the hub as it was (the audit,
+     * 08.12). The turn is one rename of the "slot" file. */
     fun pair(channel: Channel, token: String, phoneName: String): Paired {
-        val alias = "device-${channel.route}"
+        val hubDir = File(context.filesDir, "hubs/${channel.route}").apply { mkdirs() }
+        val was = Slots.of(hubDir)
+        val slot = if (was == "a") "b" else "a"
+        val alias = Slots.alias(channel.route, slot)
         val store = DeviceKeys.androidStore()
-        store.deleteEntry(alias)   // pairing again: a new key, the old one is of no use
+        val dir = Slots.dir(hubDir, slot)
+        store.deleteEntry(alias)   // what a pairing that broke off left in this slot
+        dir.deleteRecursively()
+        dir.mkdirs()
         val keys = makeDeviceKey(alias)
         val push = X25519.generatePrivateKey()
-        val dir = File(context.filesDir, "hubs/${channel.route}").apply { mkdirs() }
         try {
             val csr = Csr.pem(Csr.build(keys.first, keys.second, phoneName.take(64)))
             val body = JSONObject()
@@ -71,9 +79,11 @@ class Pairing(private val context: Context) {
             // what the push service needs to reach this hub without the shell (a token change at night)
             File(dir, "channel.json").writeText(JSONObject().put("s", channel.s).put("k", channel.pin)
                 .apply { channel.dial?.let { put("dial", "127.0.0.1:${it.port}") } }.toString())
+            Slots.turn(hubDir, slot)
+            Slots.drop(store, hubDir, channel.route, was)   // the pairing of before: its key and files
             return Paired(device, answer.optString("hub"), answer.optString("status").takeIf { it.startsWith("https://") })
         } catch (e: Exception) {
-            store.deleteEntry(alias)
+            if (Slots.of(hubDir) != slot) Slots.drop(store, hubDir, channel.route, slot)   // the pairing in use stays
             throw if (e is Failed) e else Failed("pair_failed", e.toString())
         }
     }
@@ -98,11 +108,42 @@ class Pairing(private val context: Context) {
 
     /** Forget a hub here: its device key, push key and cookies. (The hub's own record goes with its "Unpair".) */
     fun forget(route: String) {
-        DeviceKeys.androidStore().deleteEntry("device-$route")
+        val store = DeviceKeys.androidStore()
+        for (s in listOf("", "a", "b")) store.deleteEntry(Slots.alias(route, s))
         File(context.filesDir, "hubs/$route").deleteRecursively()
     }
 
     companion object {
         fun b64url(b: ByteArray): String = Base64.getUrlEncoder().withoutPadding().encodeToString(b)
+    }
+}
+
+/**
+ * Where one pairing of a hub lives (hubs/<route>/): "slot" names it — "a" or "b", a folder of that name with push.key,
+ * device and channel.json, the device key under the alias device-<route>-<slot>; no "slot" — a phone paired by an
+ * earlier build (the files in the hub's folder, the alias device-<route>). The hub's cookies stay in its folder.
+ */
+object Slots {
+    fun of(hubDir: File): String =
+        File(hubDir, "slot").takeIf { it.isFile }?.readText()?.trim()?.takeIf { it == "a" || it == "b" } ?: ""
+
+    fun dir(hubDir: File, slot: String = of(hubDir)): File = if (slot.isEmpty()) hubDir else File(hubDir, slot)
+
+    fun alias(route: String, slot: String) = if (slot.isEmpty()) "device-$route" else "device-$route-$slot"
+
+    fun alias(context: Context, route: String) = alias(route, of(File(context.filesDir, "hubs/$route")))
+
+    /** "slot" turns to `slot` in one step: written beside, then renamed over the old one. */
+    fun turn(hubDir: File, slot: String) {
+        val tmp = File(hubDir, "slot.new")
+        tmp.writeText(slot)
+        if (!tmp.renameTo(File(hubDir, "slot")) || of(hubDir) != slot) throw IOException("slot not turned")
+    }
+
+    /** One pairing's key and files (never the hub's cookies). */
+    fun drop(store: KeyStore, hubDir: File, route: String, slot: String) {
+        store.deleteEntry(alias(route, slot))
+        if (slot.isEmpty()) listOf("push.key", "device", "channel.json").forEach { File(hubDir, it).delete() }
+        else File(hubDir, slot).deleteRecursively()
     }
 }

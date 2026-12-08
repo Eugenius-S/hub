@@ -65,7 +65,7 @@ class HubViewPlugin : Plugin() {
         }
         val dir = File(context.filesDir, "hubs/$route").apply { mkdirs() }
         val cookies = HubCookies(File(dir, "cookies.bin"), Seal::seal, Seal::open)
-        val client = HubClient.build(channel, DeviceKeys("device-$route"), cookies)
+        val client = HubClient.build(channel, DeviceKeys(com.icons8.hub.mobile.channel.Slots.alias(context, route)), cookies)
         val ports = call.getObject("ports")
         val events = object : LoopbackProxy.Events {
             // the page's own document could not come: a changed key is the list's to say (the window closes); the rest

@@ -168,6 +168,42 @@ test("pairing by a link asks first, then pairs over the pinned channel", { skip,
   await until("the window closed", async () => !(await windowPage()));
 });
 
+// the hub's page in its window, styled — what "the hub opens" means for the pairing tests
+async function hubOpens() {
+  await cdp("localhost", "[...document.querySelectorAll('.hub')].find(b => b.textContent === 'Stand hub').click()");
+  const port = await until("the window", async () => (await windowPage()).split(":")[2]?.replace(/\D.*$/, ""));
+  const sheets = await until("the page styled", () => cdp(`127.0.0.1:${port}`, "document.styleSheets.length").then((n) => n > 5 && n));
+  adb("shell", "input", "keyevent", "KEYCODE_BACK");
+  await until("the window closed", async () => !(await windowPage()));
+  return sheets;
+}
+
+// the audit (08.12): pairing again dropped the working key first — a spent or expired QR, a network gone, and the
+// phone that worked had no key left. Now the new key waits beside the old one until the hub's answer is kept
+test("pairing again with a spent code keeps the pairing that works", { skip, timeout: 120000 }, async () => {
+  view(pairLink());   // its code was used by the first pairing: the hub says no
+  await until("the question", asked);
+  await cdp("localhost", "document.getElementById('pair-yes').click()");
+  assert.match(await until("refused", async () => /used or expired/.test(await note() || "") && await note()), /used or expired/);
+  assert.ok(await hubOpens(), "the hub as it was: its page over the old key");
+});
+
+test("paired again with a new code: the new key takes over", { skip, timeout: 120000 }, async () => {
+  const before = JSON.parse(fs.readFileSync(path.join(tmp, "paired.json"), "utf8")).device;
+  const token2 = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url");
+  fs.writeFileSync(path.join(tmp, "pair-again"), token2);   // a new QR on the hub
+  view(pairLink(token2));
+  await until("the question", asked);
+  await cdp("localhost", "document.getElementById('pair-yes').click()");
+  await until("the window opened by itself", windowPage);
+  adb("shell", "input", "keyevent", "KEYCODE_BACK");
+  await until("the window closed", async () => !(await windowPage()));
+  const after = JSON.parse(fs.readFileSync(path.join(tmp, "paired.json"), "utf8")).device;
+  assert.match(after, /^[a-z2-7]{26}$/);
+  assert.notEqual(after, before, "a new device key");
+  assert.ok(await hubOpens(), "the hub's page over the new key");
+});
+
 // the hub's window on the screen: its page's address among the app's WebViews (none — the list alone)
 async function windowPage() {
   const t = await (await fetch(`http://127.0.0.1:${devtools}/json`, { signal: AbortSignal.timeout(5000) })).json();

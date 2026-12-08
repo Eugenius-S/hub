@@ -126,6 +126,34 @@ final class HubE2E: XCTestCase {
         shot("paired")
     }
 
+    /// The audit (08.12): pairing again used to drop the working key first — a QR spent or expired, a network gone,
+    /// and the phone that worked had no key left. Now the new key waits beside the old one until the hub's answer is
+    /// in and kept: a refused pairing leaves the hub as it was.
+    func test1bRepairingThatFailsKeepsThePairing() throws {
+        launch()
+        if !app.staticTexts["Hubs"].exists { back() }   // the only hub opened by itself: the list is a step back
+        try openLink(try XCTUnwrap(env["HUB_E2E_LINK"]))   // its code is spent: the hub says no
+        XCTAssertTrue(text(hubName), "the question names the hub")
+        app.buttons["Pair"].tap()
+        XCTAssertTrue(text("used or expired", 30), "the hub refused the spent code, and the app says so")
+        openHub()
+        XCTAssertTrue(windowURL().hasPrefix("http://127.0.0.1:"), "the window on the proxy")
+        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "the hub as it was: its page drawn")
+        back()
+    }
+
+    /// Paired again with a good code: the new key takes over, and the hub's page comes with it.
+    func test1cRepairedAnew() throws {
+        launch()
+        if !app.staticTexts["Hubs"].exists { back() }
+        try openLink(try XCTUnwrap(env["HUB_E2E_LINK2"]))
+        XCTAssertTrue(text(hubName), "the question names the hub")
+        app.buttons["Pair"].tap()
+        XCTAssertTrue(windowURL(30).hasPrefix("http://127.0.0.1:"), "paired again: the hub's window")
+        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "its page drawn with the new key")
+        back()
+    }
+
     /// The screen now, into the stand's folder (the orchestrator brings it back with the logs).
     func shot(_ name: String) {
         guard let dir = env["HUB_E2E_DIR"] else { return }

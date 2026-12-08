@@ -31,18 +31,19 @@ class Pushes(private val context: Context) {
 
     private val nm = context.getSystemService(NotificationManager::class.java)
 
-    /** The paired hubs as the files of pairing keep them: hubs/<route>/{device, push.key, channel.json}. */
-    fun hubs(): List<Hub> = File(context.filesDir, "hubs").listFiles()?.mapNotNull { d ->
+    /** The paired hubs as the files of pairing keep them: hubs/<route>/<slot in use>/{device, push.key, channel.json}. */
+    fun hubs(): List<Hub> = File(context.filesDir, "hubs").listFiles()?.mapNotNull { hd ->
         try {
+            val d = com.icons8.hub.mobile.channel.Slots.dir(hd)
             val device = File(d, "device").readText().trim()
             val key = Seal.open(File(d, "push.key").readBytes())
             val ch = File(d, "channel.json").takeIf { it.exists() }?.let { JSONObject(it.readText()) }
                 ?.let { j ->
                     val dial = j.optString("dial").takeIf { it.startsWith("127.0.0.1:") }
                         ?.let { java.net.InetSocketAddress("127.0.0.1", it.substringAfter(':').toInt()) }
-                    Channel(d.name, j.getString("s"), j.getString("k"), dial)
+                    Channel(hd.name, j.getString("s"), j.getString("k"), dial)
                 }
-            Hub(d.name, device, key, ch)
+            Hub(hd.name, device, key, ch)
         } catch (e: Exception) {
             null
         }
@@ -117,7 +118,8 @@ class Pushes(private val context: Context) {
         for (hub in hubs()) {
             val ch = hub.channel ?: continue
             try {
-                val client = HubClient.build(ch, DeviceKeys("device-${hub.route}"), HubCookies(null))
+                val client = HubClient.build(ch, DeviceKeys(com.icons8.hub.mobile.channel.Slots.alias(context, hub.route)),
+                    HubCookies(null))
                 val body = JSONObject().put("token", token).put("env", "production").put("mode", "asks")
                     .put("caps", org.json.JSONArray().put("clear")).put("platform", "fcm")   // §3.7, hub-connect C4
                 client.newCall(Request.Builder().url(ch.webBase + "/api/push/register").header("X-Hub", "1")
