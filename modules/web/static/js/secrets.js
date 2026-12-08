@@ -471,7 +471,9 @@ function previous(m) {
 
 function drawWindow() {
   const { dlg, m, isNew } = win;
-  const f = el("form", "sec-dlg-form");
+  // set-page: the window lives in the top layer, outside the Settings page, and takes its look all the same (the
+  // switches, the fields' fonts)
+  const f = el("form", "set-page sec-dlg-form");
   f.method = "dialog";
   f.autocomplete = "off";
   const head = el("div", "sec-dlg-head");

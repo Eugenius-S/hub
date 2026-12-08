@@ -320,7 +320,7 @@ main > .head.set-head { display: none; }
 .sec-dlg { box-sizing: border-box; width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 0;
   border-radius: var(--radius-lg); background: var(--background); color: var(--foreground); box-shadow: var(--shadow-2); }
 .sec-dlg::backdrop { background: rgb(0 0 0 / 0.55); }
-.sec-dlg-form { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; max-height: inherit; }
+.sec-dlg-form.set-page { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; max-height: inherit; max-width: none; margin: 0; }
 .sec-dlg-head { display: flex; align-items: center; gap: 10px; padding: 18px 20px 8px; }
 .sec-dlg-head > .icon { width: 20px; height: 20px; flex: none; }
 .sec-dlg-head h2 { flex: 1; min-width: 0; margin: 0; font-size: var(--text-lg); font-family: var(--font-mono); overflow-wrap: anywhere; }
