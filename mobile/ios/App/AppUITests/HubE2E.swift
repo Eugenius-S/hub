@@ -281,6 +281,38 @@ final class HubE2E: XCTestCase {
         back()
     }
 
+    /// The audit (08.12): back from the background with the page's port held by another listener (HUB_E2E_STEAL_PORTS
+    /// takes it in the app's own process, as another app would). The window kept its old origin and the launch
+    /// secret's cookie, and its page asked that port again. Now the page stops at once and the hub opens anew — a new
+    /// port, a new secret; the stolen port gets nothing (the orchestrator reads the log for it).
+    func test4eAPortTakenMeanwhileOpensTheHubAnew() throws {
+        app.launchEnvironment["HUB_E2E_STEAL_PORTS"] = "1"
+        defer { app.launchEnvironment["HUB_E2E_STEAL_PORTS"] = nil }
+        launch()
+        openHub()
+        let first = windowURL(30)
+        XCTAssertTrue(first.hasPrefix("http://127.0.0.1:"), "the window on the proxy")
+        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "the page drawn")
+        XCUIDevice.shared.press(.home)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCTAssertTrue(springboard.wait(for: .runningForeground, timeout: 10), "the home screen")
+        Thread.sleep(forTimeInterval: 3)
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "the app in front again")
+        let port = { (u: String) in URL(string: u)?.port ?? 0 }
+        let t0 = Date()
+        var now = ""
+        while Date().timeIntervalSince(t0) < 60 {
+            now = windowURL(2)
+            if now.hasPrefix("http://127.0.0.1:"), port(now) != port(first) { break }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        XCTAssertNotEqual(port(now), port(first), "the hub opened anew on another port (\(first) -> \(now))")
+        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "its page drawn again")
+        Thread.sleep(forTimeInterval: 5)   // anything of the old page would have reached the stolen port by now
+        back()
+    }
+
     /// Files over the page (the owner, 08.12: from Files there was no way back): the session folder's link opens a sheet
     /// titled "Files" with a close button; closing it shows the same session, the page not loaded again (no loading
     /// screen comes back). Shot for the design pass (HUB_E2E_THEME).

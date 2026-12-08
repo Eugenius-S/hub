@@ -42,6 +42,8 @@ final class LoopbackProxy {
         func revoked()
         /// One answer of the hub carried to the WebView whole (the window's loading bar counts them).
         func answered()
+        /// A listener gone and its port not had again: the window's origin is no longer this proxy's.
+        func lost()
     }
 
     let client: HubClient
@@ -156,6 +158,40 @@ final class LoopbackProxy {
     }
 
     #if DEBUG
+    /// e2e (HUB_E2E_STEAL_PORTS): another app listens on the window's page port while this one is in the background —
+    /// the port is not had again on the way back. It counts what comes to it: nothing of the window may.
+    static var stolen: Int32 = -1
+    func stealWebPortForTest() {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        var one: Int32 = 1   // the window's connections linger in TIME_WAIT: another app would set it too
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, socklen_t(MemoryLayout<Int32>.size))
+        var a = sockaddr_in()
+        a.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        a.sin_family = sa_family_t(AF_INET)
+        a.sin_port = in_port_t(UInt16(webPort).bigEndian)
+        a.sin_addr.s_addr = inet_addr("127.0.0.1")
+        let ok = withUnsafePointer(to: &a) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+        }
+        guard ok == 0, listen(fd, 16) == 0 else {
+            NSLog("HubE2E steal: port %d not taken (errno %d)", webPort, errno)
+            Darwin.close(fd)
+            return
+        }
+        Self.stolen = fd
+        NSLog("HubE2E steal: port %d taken by another listener", webPort)
+        Thread.detachNewThread {
+            while true {
+                let c = accept(fd, nil, nil)
+                if c < 0 { return }
+                NSLog("HubE2E stolen port got a connection")
+                Darwin.close(c)
+            }
+        }
+    }
+    #endif
+
+    #if DEBUG
     /// e2e (HUB_E2E_TAKE_LISTENERS): what iOS does to a suspended app's listeners — each descriptor is left in place but
     /// no longer listens (a plain socket put over it), and no suspend() ran on the way out
     func takeListenersForTest() {
@@ -195,7 +231,7 @@ final class LoopbackProxy {
             lock.lock()
             listeners.removeAll { $0 == fd }
             lock.unlock()
-            DispatchQueue.main.async { [weak self] in self?.events?.failed("channel") }
+            events?.lost()   // whoever holds the port now gets no page of this window (the plugin closes it)
             return nil
         }
         lock.lock()

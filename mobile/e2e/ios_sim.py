@@ -481,6 +481,18 @@ class Run:
         bad = [l for l in after if not l.split(" ", 1)[0].startswith(("2", "3"))]
         self.check("listeners taken: the page reached the hub again", front and after and not bad,
                    f"{len(after)} after the front; " + "; ".join(bad[:5]))
+        # the page's port held by another listener on the way back (the audit, 08.12): the window stops, the hub opens
+        # anew on new ports with a new secret, and nothing of the window reaches the port it lost
+        t0 = time.time()
+        self.ui("test4eAPortTakenMeanwhileOpensTheHubAnew")
+        lg = self.sh(["xcrun", "simctl", "spawn", self.udid, "log", "show", "--start",
+                      time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t0 - 5)), "--style", "compact",
+                      "--predicate", 'process == "App" AND (eventMessage BEGINSWITH "HubE2E" OR eventMessage BEGINSWITH "HubProxy")'],
+                     timeout=120).stdout
+        stolen = [l for l in lg.splitlines() if "stolen port got a connection" in l]
+        self.check("port taken: the window stopped and nothing reached the taken port",
+                   "HubProxy lost" in lg and "taken by another listener" in lg and not stolen,
+                   f"lost={'HubProxy lost' in lg} taken={'taken by another listener' in lg} to the taken port: {len(stolen)}")
 
         self.loading_screen()
 

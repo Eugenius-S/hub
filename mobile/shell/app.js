@@ -155,6 +155,10 @@ await texts();
 HubView?.addListener("closed", () => render());
 HubView?.addListener("failed", async (e) => {
   await HubView.close();
+  // the window's proxy lost a port in the background (iOS): the window stopped; the hub opens anew — a new proxy and
+  // a new launch secret (the audit, 08.12)
+  const hub = e.reason === "lost" && load(localStorage).find((h) => h.id === e.id);
+  if (hub) return open(hub);
   render(failure(e.reason));
 });
 HubView?.addListener("revoked", async (e) => {

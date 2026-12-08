@@ -348,6 +348,16 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         if presentedViewController != nil { dismiss(animated: true) }
     }
 
+    /// The page and Files end here, the window stays until the shell closes it: no script of theirs runs on, no
+    /// request of theirs goes to the loopback ports (the proxy lost one of them, HubViewPlugin.lost).
+    func halt() {
+        closeFiles()
+        web?.navigationDelegate = nil   // the blank below goes without the page's navigation policy
+        web?.uiDelegate = nil
+        web?.stopLoading()
+        web?.loadHTMLString("", baseURL: nil)
+    }
+
     @objc private func edgeSwipe(_ g: UIScreenEdgePanGestureRecognizer) {
         guard g.state == .ended else { return }
         if loading.stage != .ready || !web.canGoBack { close("back") } else { web.goBack() }

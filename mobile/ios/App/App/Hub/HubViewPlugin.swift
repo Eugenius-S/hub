@@ -31,13 +31,16 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
             }
             #endif
             self?.proxy?.suspend()
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["HUB_E2E_STEAL_PORTS"] == "1" { self?.proxy?.stealWebPortForTest() }
+            #endif
         }
         c.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
-            guard let self, let p = self.proxy, let w = self.window else {
+            guard let self, let p = self.proxy, self.window != nil else {
                 NSLog("HubProxy foreground: no window open")
                 return
             }
-            if !p.resume() { w.loading.failed("channel") }   // its ports taken meanwhile: "Try again" opens it anew
+            if !p.resume() { self.lost() }   // its ports taken meanwhile: the window's origin is someone else's now
         }
     }
 
@@ -264,6 +267,22 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
     }
 
     func revoked() { if let r = openRoute { revoked(route: r) } }
+
+    /// A listener lost and its port not had again (iOS took it in the background, another app holds it now): the
+    /// window's origin and its cookie are no longer this proxy's. The page and Files stop at once (no request of theirs
+    /// goes to whoever listens there), the proxy closes, and the shell opens the hub anew — a new proxy listening on
+    /// both its ports first, then a window with a new launch secret (the audit, 08.12).
+    func lost() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let r = self.openRoute else { return }
+            NSLog("HubProxy lost: the window stops, the hub opens anew")
+            self.window?.halt()
+            self.retry = nil
+            self.proxy?.stop()
+            self.proxy = nil
+            self.failed("lost", route: r)
+        }
+    }
 
     func answered() {
         DispatchQueue.main.async { [weak self] in
