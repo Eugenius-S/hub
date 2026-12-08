@@ -2362,9 +2362,11 @@ class Hub:
             if self.clean_retry.get(path, (0, 0))[1] > now:
                 continue   # an empty shell that did not go: its next try is not yet
             # someone else works in the copy (it was given to an executor with --here) — the copy is his, not for cleanup
-            who = next((n for n, s in self.state["sessions"].items() if n != sess["name"] and s.get("cwd")
-                        and s["state"] not in minihub.GONE and not executors.reader(self.state, s, changing=True)
-                        and in_tree(s["cwd"], path)), None)
+            inside = [s for n, s in self.state["sessions"].items() if n != sess["name"] and s.get("cwd")
+                      and s["state"] not in minihub.GONE and in_tree(s["cwd"], path)]
+            who = next((s["name"] for s in inside if not executors.reader(self.state, s)), None)
+            if not who and any(not executors.reader(self.state, s, changing=True) for s in inside):
+                continue   # a critic still reads the copy: it goes on a pass after the critic falls asleep, no fact
             if who:
                 self.record("session.worktree_removed", sess["name"], coretext.put({"ok": False}, "why", coretext.T(
                     "core.daemon.copy_in_use", "{who} works in the copy — I keep it").format(who=who)))

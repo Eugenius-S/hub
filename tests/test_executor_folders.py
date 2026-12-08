@@ -253,9 +253,10 @@ class Folders(unittest.TestCase):
         self.clean()
         self.assertTrue(os.path.isdir(x["worktree"]["path"]))
 
-    def test_a_removed_executors_copy_goes_though_its_critic_sleeps_in_it(self):
-        """(live hub, 08.12) critic-<x> the core raised in x's copy only read it: asleep, it does not keep the copy of a
-        removed x, nor is it named as sharing the folder or a branch."""
+    def test_a_removed_executors_copy_goes_once_its_critic_is_asleep(self):
+        """(live hub, 08.12; review) critic-<x> the core raised in x's copy only reads it: it is not named as sharing the
+        folder; still reading, the copy of a removed x waits for it with no «kept» fact (that one would keep the copy for
+        good); asleep, it does not keep the copy."""
         x = self.raise_("maps-x")
         path = x["worktree"]["path"]
         rec = self.h.record
@@ -263,13 +264,17 @@ class Folders(unittest.TestCase):
         rec("session.requested", "critic-maps-x", {"cwd": path, "session_id": "s-c", "critic": True,
                                                     "raised_by": "maps-x", "critic_dirs": [path], "channel": "core"})
         self.assertTrue(self.h.state["sessions"]["critic-maps-x"]["critic"])
-        self.h.state["sessions"]["critic-maps-x"]["state"] = "parked"
+        self.h.state["sessions"]["critic-maps-x"]["state"] = "busy"
         with open(os.path.join(path, "b.txt"), "w") as f:
             f.write("b\n")
         self.assertEqual(self.h.uncommitted("maps-x", path)["shared"], [])
         os.remove(os.path.join(path, "b.txt"))
         rec("session.stop_requested", "maps-x", OWNER)
         rec("session.remove_requested", "maps-x", OWNER)
+        self.clean()
+        self.assertTrue(os.path.isdir(path))
+        self.assertFalse(self.h.state["sessions"]["maps-x"]["worktree"].get("cleaned"))
+        self.h.state["sessions"]["critic-maps-x"]["state"] = "parked"
         self.clean()
         self.assertFalse(os.path.exists(path))
 
