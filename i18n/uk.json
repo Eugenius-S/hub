@@ -5582,6 +5582,7 @@
  "web.engines.via_pool": "через акаунти пулу",
  "web.engines.via_working": "сесії відповідають — вхід працює",
  "web.setup.doctor_open": "Відкрити «{section}»",
+ "web.engines.paste_code": "Увійдіть на сторінці Anthropic і вставте нижче код, який вона покаже",
  "web.limits.engines_label": "Ліміти за рушіями",
  "web.settings.err_any_model": "модель зі списку або порожньо",
  "web.settings.err_engine_model": "модель {engine} зі списку або порожньо",

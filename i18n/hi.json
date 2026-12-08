@@ -5478,6 +5478,7 @@
  "web.engines.via_pool": "पूल के खातों से",
  "web.engines.via_working": "सत्र जवाब दे रहे हैं, यानी साइन-इन काम कर रहा है",
  "web.setup.doctor_open": "“{section}” खोलें",
+ "web.engines.paste_code": "Anthropic के पेज पर साइन इन करें और वहाँ दिखा कोड नीचे पेस्ट करें",
  "web.limits.engines_label": "इंजन के अनुसार सीमाएँ",
  "web.settings.err_any_model": "सूची से कोई मॉडल, या खाली",
  "web.settings.err_engine_model": "सूची से {engine} का कोई मॉडल, या खाली",

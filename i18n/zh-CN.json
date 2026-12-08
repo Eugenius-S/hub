@@ -5426,6 +5426,7 @@
  "web.engines.via_pool": "通过账号池中的账号",
  "web.engines.via_working": "会话有响应，登录可用",
  "web.setup.doctor_open": "打开“{section}”",
+ "web.engines.paste_code": "在 Anthropic 页面登录，并把页面显示的代码粘贴到下方",
  "web.limits.engines_label": "各引擎额度",
  "web.settings.err_any_model": "从列表中选择模型，或留空",
  "web.settings.err_engine_model": "从列表中选择 {engine} 模型，或留空",

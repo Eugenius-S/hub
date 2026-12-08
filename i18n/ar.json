@@ -5686,6 +5686,7 @@
  "web.engines.via_pool": "عبر حسابات المجمّع",
  "web.engines.via_working": "الجلسات تستجيب، فتسجيل الدخول يعمل",
  "web.setup.doctor_open": "فتح «{section}»",
+ "web.engines.paste_code": "سجّل الدخول في صفحة Anthropic والصق أدناه الرمز الذي تعرضه",
  "web.limits.engines_label": "الحدود لكل محرك",
  "web.settings.err_any_model": "نموذج من القائمة، أو فارغ",
  "web.settings.err_engine_model": "نموذج من {engine} من القائمة، أو فارغ",

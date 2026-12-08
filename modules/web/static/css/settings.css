@@ -375,6 +375,7 @@ main > .head.set-head { display: none; }
 .engines .eng-code { display: flex; gap: var(--space-2); padding-bottom: var(--space-3); }
 .engines .eng-code input { flex: 1; min-width: 0; }
 .engines .eng-how { margin: 0; }
+.engines a.btn { text-decoration: none; }   /* «Sign in to Claude» is a link to Anthropic's page drawn as a button */
 .engines .eng-block .ac-note:empty { display: none; }
 .engines .cx-lims { display: grid; }
 .engines .cx-lims .cx-lim { font-size: inherit; }

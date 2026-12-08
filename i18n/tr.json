@@ -5478,6 +5478,7 @@
  "web.engines.via_pool": "havuzun hesaplarıyla",
  "web.engines.via_working": "oturumlar yanıt veriyor, giriş çalışıyor",
  "web.setup.doctor_open": "“{section}” bölümünü aç",
+ "web.engines.paste_code": "Anthropic sayfasında giriş yapın ve gösterdiği kodu aşağıya yapıştırın",
  "web.limits.engines_label": "Motor başına limitler",
  "web.settings.err_any_model": "listeden bir model ya da boş",
  "web.settings.err_engine_model": "listeden bir {engine} modeli ya da boş",

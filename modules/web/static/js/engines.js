@@ -171,7 +171,8 @@ function claudeSignIn(d) {
       a.target = "_blank";
       a.rel = "noopener noreferrer";
       acts.push(a);
-      if (j.code_sent) hint = t("web.setup.login_checking");
+      // the browser elsewhere: Anthropic's page shows a code, the field under the row takes it
+      hint = j.code_sent ? t("web.setup.login_checking") : detail?.here ? "" : t("web.engines.paste_code");
     }
   } else {
     value = t("web.engines.signed_out");

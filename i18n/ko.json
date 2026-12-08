@@ -5426,6 +5426,7 @@
  "web.engines.via_pool": "풀 계정으로",
  "web.engines.via_working": "세션이 응답하므로 로그인이 작동합니다",
  "web.setup.doctor_open": "“{section}” 열기",
+ "web.engines.paste_code": "Anthropic 페이지에서 로그인하고 표시된 코드를 아래에 붙여 넣으세요",
  "web.limits.engines_label": "엔진별 한도",
  "web.settings.err_any_model": "목록의 모델 또는 빈 값",
  "web.settings.err_engine_model": "목록의 {engine} 모델 또는 빈 값",

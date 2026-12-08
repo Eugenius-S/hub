@@ -5426,6 +5426,7 @@
  "web.engines.via_pool": "プールのアカウントで",
  "web.engines.via_working": "セッションが応答しているので、サインインは有効です",
  "web.setup.doctor_open": "「{section}」を開く",
+ "web.engines.paste_code": "Anthropic のページでサインインし、表示されたコードを下に貼り付けてください",
  "web.limits.engines_label": "エンジン別の上限",
  "web.settings.err_any_model": "リストのモデル、または空欄",
  "web.settings.err_engine_model": "リストにある {engine} のモデル、または空欄",

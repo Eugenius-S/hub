@@ -25862,14 +25862,19 @@ class TwoEngines(PageInChrome):
                                 {"eval": f"(window.open = () => null, [...document.querySelectorAll('{row} button')]"
                                          f".find((b) => b.textContent === {sign_in}).click(), 1)"},
                                 {"until": "!!document.querySelector('.eng-block[data-engine=claude] .eng-code input')", "ms": 8000},
-                                {"eval": f"document.querySelector('{row} a.btn')?.href || ''"},
+                                {"eval": f"(() => {{ const a = document.querySelector('{row} a.btn');"
+                                         f" return [a?.href || '', document.querySelector('{row}').innerText,"
+                                         f" a && getComputedStyle(a).textDecorationLine]; }})()"},
                                 {"eval": "(() => { const i = document.querySelector('.eng-code input'); i.focus();"
                                          " document.execCommand('insertText', false, 'abc#def'); return 1; })()"},
                                 {"eval": "(document.querySelector('.eng-code button').click(), 1)"}, {"sleep": 500},
                                 shot=f"accounts-claude-signin-{name}")
                 self.assertIn(ru("web.engines.signed_out"), got[1]["eval"])
                 self.assertTrue(got[3]["until"], got)
-                self.assertEqual(got[4]["eval"], "https://example.test/oauth?x=1")
+                href, text, line = got[4]["eval"]
+                self.assertEqual(href, "https://example.test/oauth?x=1")
+                self.assertIn(ru("web.engines.paste_code"), text)   # what to do with the field: the browser is elsewhere
+                self.assertEqual(line, "none")   # a link drawn as a button, not underlined
         self.assertEqual(calls, [("run", "login"), ("give", "login", "abc#def")] * 2)
 
     def test_the_checks_codex_sign_in_row_leads_to_accounts(self):

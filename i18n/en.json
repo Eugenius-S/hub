@@ -5478,6 +5478,7 @@
  "web.engines.via_pool": "through the pool's accounts",
  "web.engines.via_working": "sessions answer, so the sign-in works",
  "web.setup.doctor_open": "Open “{section}”",
+ "web.engines.paste_code": "Sign in on Anthropic's page and paste the code it shows below",
  "web.limits.engines_label": "Limits per engine",
  "web.settings.err_any_model": "a model from the list, or empty",
  "web.settings.err_engine_model": "a model of {engine} from the list, or empty",

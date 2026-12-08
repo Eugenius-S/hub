@@ -5498,6 +5498,7 @@
  "web.engines.via_pool": "par les comptes du pool",
  "web.engines.via_working": "les sessions répondent : la connexion fonctionne",
  "web.setup.doctor_open": "Ouvrir « {section} »",
+ "web.engines.paste_code": "Connectez-vous sur la page d'Anthropic et collez ci-dessous le code qu'elle affiche",
  "web.limits.engines_label": "Limites par moteur",
  "web.settings.err_any_model": "un modèle de la liste, ou vide",
  "web.settings.err_engine_model": "un modèle {engine} de la liste, ou vide",
