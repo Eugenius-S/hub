@@ -615,6 +615,8 @@ class Waits(Folding, unittest.TestCase):
         self.assertFalse(daemon.Hub.wait_codex_folder(h, {"do": "spawn", "session": "maps", "engine": "codex",
                                                           "home": "/home/x/acc"}))
         self.assertEqual(h.delayed, [])
+        # an action of a core before the record (no engine): wait_engine did not hold it — the folder wait does
+        self.assertTrue(daemon.Hub.wait_codex_folder(h, {"do": "spawn", "session": "maps", "home": "/home/x/acc"}))
 
 
 class Mux(unittest.TestCase):

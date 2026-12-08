@@ -25758,7 +25758,7 @@ class TwoEngines(PageInChrome):
                         {"eval": f"document.querySelector('{row}').innerText"})
         self.assertTrue(got[0]["until"], got[1]["eval"])
 
-    def test_a_click_on_an_engines_limits_line_opens_the_accounts_section(self):
+    def test_a_click_on_an_engines_limits_line_opens_its_accounts(self):
         """The click on the limits (the footer of Clean, the status line of Classic) opens the engine's accounts: with two
         engines Claude's line opens «Settings → Accounts», Codex's line Codex's own tab (its sign-in and pool are there,
         not in «Accounts»)."""
@@ -25776,7 +25776,7 @@ class TwoEngines(PageInChrome):
                     self.assertTrue(got[3]["until"], got)
                     self.assertTrue(got[4]["until"], got)
 
-    def test_the_keyboard_opens_the_accounts_section_from_a_limits_line(self):
+    def test_the_keyboard_opens_codex_s_tab_from_its_limits_line(self):
         self.hub()
         for name, look in self.LOOKS:
             with self.subTest(look=name):

@@ -20,6 +20,7 @@ import hmac
 import json
 import os
 import secrets
+import sys
 import time
 
 from core import catalog, cryptolib
@@ -113,9 +114,12 @@ def editing(state_dir):
         try:
             s = read(state_dir, strict=True)   # a read that failed (OSError) raises: nothing is written over the file
         except ValueError:
-            # a broken file stays aside for a look (connect.json.broken) and the channel starts afresh, as before: a
-            # file nobody can read would otherwise refuse every edit, «Reset the keys» too
-            platforms.current.replace(settings_path(state_dir), settings_path(state_dir) + ".broken")
+            # a broken file stays aside for a look (connect.json.broken-<time>) and the channel starts afresh, as
+            # before: a file nobody can read would otherwise refuse every edit, «Reset the keys» too
+            aside = f"{settings_path(state_dir)}.broken-{int(time.time())}"
+            platforms.current.replace(settings_path(state_dir), aside)
+            print(f"connect: {SETTINGS} could not be parsed, kept as {os.path.basename(aside)}; the channel starts "
+                  "afresh (pair the phones again)", file=sys.stderr, flush=True)
             s = read(state_dir, strict=True)
         before = json.dumps(s, sort_keys=True)
         yield s

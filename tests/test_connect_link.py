@@ -408,7 +408,9 @@ class TestKeys(unittest.TestCase):
             f.write("{broken")
         with self.keys.editing(self.state) as s:
             s["pair"] = {"code": "x"}
-        with open(path + ".broken", encoding="utf-8") as f:
+        aside = [n for n in os.listdir(os.path.dirname(path)) if n.startswith(os.path.basename(path) + ".broken-")]
+        self.assertEqual(len(aside), 1, aside)
+        with open(os.path.join(os.path.dirname(path), aside[0]), encoding="utf-8") as f:
             self.assertEqual(f.read(), "{broken")
         self.assertEqual(self.keys.read(self.state)["pair"], {"code": "x"})
         os.remove(path)

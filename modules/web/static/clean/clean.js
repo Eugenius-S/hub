@@ -959,11 +959,12 @@ export default function register(hub, core = {}) {
       const tone = (u) => eco ? "eco" : stopped || u >= 95 ? "high" : u >= 80 ? "warn" : "ok";
       const line = hub.el("span", "clean-lim clean-lim-eng");
       line.dataset.engine = e.id;
-      // a click goes where the one line's click went: the engine's accounts — Claude's section, Codex's own tab
+      // a click goes where the one line's click went: the engine's accounts — Claude's section, Codex's own tab (there
+      // while the hub has Codex: an engine turned off with sessions left has none — the accounts section then)
       line.classList.add("limlink");
       line.tabIndex = 0;
       line.setAttribute("role", "link");
-      const open = () => hub.openSettings?.(e.id === "codex" ? "codex" : "accounts");
+      const open = () => hub.openSettings?.(e.id === "codex" && snap?.codex ? "codex" : "accounts");
       line.addEventListener("click", open);
       line.addEventListener("keydown", (ev) => { if (ev.key === "Enter") open(); });
       line.append(hub.el("span", "limseg limeng", short));
