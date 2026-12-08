@@ -42,8 +42,9 @@ export async function moveToMain(s) {
 // turn an engine on (the owner's word, as hub engines allow): a hub built entirely on Codex takes Claude Code on after a
 // soft restart, which the core asks for itself — said in the banner
 export async function turnOn(engine) {
+  const mine = hold(engine, true);
   const r = await post("/api/engines", { do: "allow", engine });
-  if (r.error) banner(r.error);
+  if (r.error) { if (want[engine] === mine) delete want[engine]; banner(r.error); }
   else if (r.data?.restart) banner(t("web.engines.restart"));
   drop();
 }
@@ -63,7 +64,14 @@ let detail = null, loadedAt = 0, loading = false, reload = false, ask = null;   
 // moment later (seconds on a big journal): until it does, the switch stays where it was put and the engine's row says
 // «Turning on…», instead of the switch jumping back and the sign-in standing empty
 const want = {};
-const WANT_MAX = 20000;
+const WANT_MAX = 45000;
+function hold(id, on) {
+  const mine = { on, ts: Date.now() };
+  want[id] = mine;
+  setTimeout(() => { if (want[id] === mine) { delete want[id]; render(); } }, WANT_MAX);
+  render();
+  return mine;
+}
 const wanted = (e) => (want[e.id] ? want[e.id].on : !!e.allowed);
 let draft = "", giving = false;   // Anthropic's code being typed (a browser on another machine), and while it goes
 const note = el("p", "ac-note eng-note");
@@ -88,14 +96,9 @@ async function load(again) {
 
 async function act(body, done) {
   note.textContent = "…";
-  const mine = body.do === "allow" || body.do === "deny" ? { on: body.do === "allow", ts: Date.now() } : null;
-  if (mine) {
-    want[body.engine] = mine;
-    setTimeout(() => { if (want[body.engine] === mine) { delete want[body.engine]; render(); } }, WANT_MAX);
-    render();
-  }
+  const mine = body.do === "allow" || body.do === "deny" ? hold(body.engine, body.do === "allow") : null;
   const r = await post("/api/engines", body);
-  if (mine && r.error && want[body.engine] === mine) delete want[body.engine];
+  if (mine && r.error && want[body.engine] === mine) { delete want[body.engine]; render(); }
   note.textContent = r.error ? r.error : done || "";
   if (!r.error && r.data?.restart) note.textContent = t("web.engines.restart");
   ask = null;
@@ -295,7 +298,6 @@ function engineBlock(e, d) {
   if (!e.allowed) {   // pressed, not read back yet: its place is held, the sign-in comes with the snapshot
     const w = el("div", "eng-block");
     w.dataset.engine = e.id;
-    w.setAttribute("role", "status");
     w.append(el("p", "sp-h eng-pending", t("web.engines.turning_on")));
     return w;
   }
