@@ -947,7 +947,13 @@ class MuxHost:
     def host_of(self, name):
         return self.where.get(name)
 
-    def prepare_codex(self, home):   # the Codex account pool's folders are the Codex half's (CodexHost.prepare_codex)
+    def prepare_codex(self, home):
+        """The Codex account pool's folders are the Codex half's (CodexHost.prepare_codex). While the half is not made
+        yet it is made in the background and the folder is «being prepared» (False, None): hubd's tick never waits for
+        the half's app-server here either."""
+        if not self.codex_ready():
+            self.codex_start()
+            return False, None
         return self.codex.prepare_codex(home)
 
     def _h(self, name):
