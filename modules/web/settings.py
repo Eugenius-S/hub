@@ -42,6 +42,9 @@ S = [
     ("model", "hub", "enum", "", SESSIONS, True, "model", True, ["", "opus", "sonnet", "haiku", "fable"]),
     ("effort", "hub", "enum", "medium", SESSIONS, True, "effort", True, ["low", "medium", "high", "xhigh", "max"]),
     ("park_after_hours", "hub", "num", 2, SESSIONS, False, "park_after_hours", True, (0, 168)),
+    # after an answer to a card in the owner's own words the session asks no new card in that turn (core/reducer.
+    # card_after_words); off by default: a session may ask the next card at once; the core reads it on the fly
+    ("no_card_after_words", "hub", "bool", False, SESSIONS, False, "no_card_after_words", True, None),
     ("compact_idle.on_wake", "hub", "bool", True, SESSIONS, False, "compact_on_wake", True, None),
     ("compact_idle.after_minutes", "hub", "num", 30, SESSIONS, True, "compact_after_minutes", True, (0, 1440)),
     ("compact_idle.min_tokens", "hub", "num", 200000, SESSIONS, True, "compact_min_tokens", False, (50000, 1000000)),
@@ -181,6 +184,7 @@ def texts(lang):
         "model": (t("web.settings.model"), t("web.settings.model_hint")),
         "effort": (t("web.settings.effort"), t("web.settings.effort_hint")),
         "park_after_hours": (t("web.settings.park_after_hours"), t("web.settings.park_after_hours_hint")),
+        "no_card_after_words": (t("web.settings.no_card_after_words"), t("web.settings.no_card_after_words_hint")),
         "compact_on_wake": (t("web.settings.compact_on_wake"), t("web.settings.compact_on_wake_hint")),
         "compact_after_minutes": (t("web.settings.compact_after_minutes"), t("web.settings.compact_after_minutes_hint")),
         "compact_min_tokens": (t("web.settings.compact_min_tokens"), ""),

@@ -1,7 +1,7 @@
 {
  "id": "card-owed",
  "title": "The next message after the core refused a card on the owner's words reminds the session once (CARD_OWED): the owed choice goes as one card, the line \"A or B?\" is dropped; no reminder and no card when the owner answered the line, when the choice is gone, or when the card was already asked",
- "note": "The core's reminder core/reducer.CARD_OWED rides the next message typed to the session after a refusal (CARD_AFTER_WORDS) as a tail of the message (_typed), once; before the change the same message without it. The case of life: after the refusal, the next turn was on the owner's message that came while the refused turn ran, about another matter; the line \"merge the change or return it to the author?\" stayed in 24 results. Controls follow the mark's rules (tests/test_no_card_after_words.py). The system prompt is what the version's core gives the agent maps itself (it asks cards). Names and texts are made up.",
+ "note": "The core's reminder core/reducer.CARD_OWED rides the next message typed to the session after a refusal (CARD_AFTER_WORDS) as a tail of the message (_typed), once; before the change the same message without it. The case of life: after the refusal, the next turn was on the owner's message that came while the refused turn ran, about another matter; the line \"merge the change or return it to the author?\" stayed in 24 results. The reminder exists only with the hub.json option no_card_after_words on (off by default), so the cases are the option's on side. Controls follow the mark's rules (tests/test_no_card_after_words.py). The system prompt is what the version's core gives the agent maps itself (it asks cards). Names and texts are made up.",
  "model": "opus",
  "effort": "high",
  "prompt": {

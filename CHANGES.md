@@ -133,7 +133,8 @@ attaches to each session's next message only what it has not seen yet; the page 
 - After you answer a session's card in your own words, a choice it leaves you as a line "A or B?" no longer travels from
   result to result. If the session's next turn starts before you answer that line (your message on another matter sent
   while it was still working, a helper's report), the core reminds it once to ask the choice as one card and drop the
-  line. Your own words after that turn, or a card it asks, take the reminder away. Takes effect after `hub restart`
+  line. Your own words after that turn, or a card it asks, take the reminder away. Only with the option
+  `no_card_after_words` on (the last item of this date). Takes effect after `hub restart`
 - An executor woken for a second round with `hub session wake <executor> --about dN` after its task was closed
   (`hub task done`) takes the task back to work, and its result reaches whoever set the task, as for any rework. Before,
   only an executor asleep after its hand-in did; one put to sleep when its task was closed, or still awake (half an
@@ -144,8 +145,18 @@ attaches to each session's next message only what it has not seen yet; the page 
 - The GitHub release page of every release now lists the items of `CHANGES.md` since the previous release, each with its
   thanks line, instead of just the version number. Following the Releases page (Watch, Custom, Releases) or its Atom feed
   is now a way to follow the changelog — thanks: @kalimullin (PR #89)
+- The rule from 2026-12-01 — when you answer a session's card in your own words, the session answers in text and may not
+  ask a new card in that turn, a choice it still needs comes back as one card in the next turn — is now an option and
+  is off by default: many found that a choice or a decision dropped out when the answer came as text instead of a card.
+  After the update a session may put up its next card right after an answer in your own words, as before the rule; the
+  core refuses nothing then and sends no reminder. To keep the rule: "Settings → General → Advanced → Sessions → After
+  a reply in your own words, a session asks no new card in that turn", or `"no_card_after_words": true` in hub.json (the switch itself
+  works at once). Takes effect after `hub restart`
 
 ### For sessions
+- If you were told that after the owner answers your card in their own words the core refuses a new card until the end
+  of that turn, that no longer holds on this hub unless its refusal reaches you: ask the card at once when you need a
+  decision, and do not leave a choice as a line "A or B?" at the end of a text answer.
 - A secret may have fields besides its password: `hub secret list` names them with their kind, `hub secret fill <name>
   <field>` and `--env VAR=<name>:<field>` take one, a code field gives its current one-time code (a site asking for a
   sign-in code gets it from there, not from the owner), `hub secret add … --field F [--kind text|secret|totp]
@@ -684,11 +695,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   use: the app's own or the one on the system); without it the video comes as before. The still picture is never
   wider than the video, and the answer says its real width. For clients: `file.poster` in `features` (Plugin API 1.43)
   says the hub does this, so ask a video without `w` to play it. Needs `hub restart` — thanks: @visualpharm
-
-### For sessions
-- After the owner answers your card in their own words (none of its options, not "Need more context"), the core refuses
-  a new card (AskUserQuestion) until the end of that turn: answer in text; a choice still needed goes as one line at the
-  end, "A or B?"
 
 ## 2026-11-30
 - A client's "Sign in" for an MCP server from the confirm list (`mcp_login_confirm`) can now tell "the owner must
