@@ -25742,6 +25742,34 @@ class TwoEngines(PageInChrome):
                         {"eval": f"document.querySelector('{row}').innerText"})
         self.assertTrue(got[0]["until"], got[1]["eval"])
 
+    def test_a_click_on_an_engines_limits_line_opens_the_accounts_section(self):
+        """The click on the limits (the footer of Clean, the status line of Classic) opens «Settings → Accounts»; with two
+        engines each engine's line does it, Codex's too (the section holds both sign-ins)."""
+        self.hub()
+        for name, look in self.LOOKS:
+            box = ".status .limengines .limeng" if name == "classic" else ".aside-foot .clean-lim-eng"
+            for engine in ("claude", "codex"):
+                with self.subTest(look=name, engine=engine):
+                    line = f"document.querySelector('{box}[data-engine={engine}]')"
+                    got = self.open(look, "#/s/docs", {"until": f"!!{line}", "ms": 8000},
+                                    {"eval": f"[{line}.classList.contains('limlink'), {line}.tabIndex, getComputedStyle({line}).cursor]"},
+                                    {"eval": f"({line}.click(), 1)"}, {"until": "location.hash === '#/settings/accounts'", "ms": 4000},
+                                    {"until": "!!document.querySelector('main .set-page')", "ms": 4000})
+                    self.assertEqual(got[1]["eval"], [True, 0, "pointer"], got)
+                    self.assertTrue(got[3]["until"], got)
+                    self.assertTrue(got[4]["until"], got)
+
+    def test_the_keyboard_opens_the_accounts_section_from_a_limits_line(self):
+        self.hub()
+        for name, look in self.LOOKS:
+            with self.subTest(look=name):
+                box = ".status .limengines .limeng" if name == "classic" else ".aside-foot .clean-lim-eng"
+                line = f"document.querySelector('{box}[data-engine=codex]')"
+                got = self.open(look, "#/s/docs", {"until": f"!!{line}", "ms": 8000},
+                                {"eval": f"({line}.dispatchEvent(new KeyboardEvent('keydown', {{ key: 'Enter', bubbles: true }})), 1)"},
+                                {"until": "location.hash === '#/settings/accounts'", "ms": 4000})
+                self.assertTrue(got[2]["until"], got)
+
     def test_executor_pairs_are_a_group_per_engine(self):
         self.hub()
         for name, look in self.LOOKS:
@@ -25789,6 +25817,26 @@ class OneEngine(PageInChrome):
                         f.write(got[4]["eval"])
                     TwoEngines.open(self, look, "#/settings/general", {"until": "!!document.querySelector('main .set-page')", "ms": 8000},
                                     {"sleep": 300}, shot=f"one-settings-{name}")
+
+    @cut.needs("profile")
+    def test_a_click_on_the_limits_opens_the_accounts_section(self):
+        """One engine, the accounts pool on: the click on the limits line (Classic's status line, Clean's footer) opens
+        «Settings → Accounts» — as before the two-engines page."""
+        from modules.accounts import accounts
+        accounts.save({"accounts": [{"name": "work", "token": "sk-ant-oat01-x"}, {"name": "spare", "token": "sk-ant-oat01-y"}],
+                       "switch_at": 0.95})
+        self.addCleanup(os.remove, accounts.path())
+        self.ev("session.requested", "docs", cwd="/home/x/docs", session_id="s-d", channel="cli", owner=True)
+        self.ev("session.started", "docs", session_id="s-d")
+        self.ev("account.switched", None, to="work", restart=False, why="test", channel="core")
+        self.ev("account.limits", None, account="work", windows={"five_hour": {"used": 0.4, "resets": time.time() + 3600}})
+        self.settle()
+        for name, look in TwoEngines.LOOKS:
+            with self.subTest(look=name):
+                line = "document.querySelector('%s')" % (".status .limline" if name == "classic" else ".aside-foot .clean-lim")
+                got = TwoEngines.open(self, look, "#/s/docs", {"until": f"!!{line}?.classList.contains('limlink')", "ms": 8000},
+                                      {"eval": f"({line}.click(), 1)"}, {"until": "location.hash === '#/settings/accounts'", "ms": 4000})
+                self.assertTrue(got[0]["until"] and got[2]["until"], got)
 
 
 class RightToLeft(PageInChrome):

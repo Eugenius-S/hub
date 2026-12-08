@@ -93,6 +93,13 @@ function enginesLine() {
   for (const e of engineRows().filter((x) => x.allowed || x.sessions)) {
     const line = el("span", "limeng");
     line.dataset.engine = e.id;
+    // a click on a line goes where the one line's click went: the accounts section (it holds both engines' sign-ins)
+    line.classList.add("limlink");
+    line.setAttribute("role", "link");
+    line.tabIndex = 0;
+    const open = () => { location.hash = "#/settings/accounts"; };
+    line.addEventListener("click", open);
+    line.addEventListener("keydown", (ev) => { if (ev.key === "Enter") open(); });
     line.append(el("span", "limseg limengname", shortEngine(e.id)));
     const wins = windowsOf(e.limits);
     for (const [name, w] of wins) line.append(windowSeg(name, w, now, false, ""));

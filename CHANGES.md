@@ -6,6 +6,7 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-08
+- On a hub with Claude Code and Codex, a click on a limits line (the footer of the session list in Clean, the status line in Classic) opens Settings → Accounts again, as the click on the one line did before: each engine's line is a link, and Enter works too. No restart needed
 - Settings → General → Phone reads like the other rows of Settings: the row is named "Hub app on a phone" with the state ("Off", "On, connected") beside the buttons instead of being the name, the pairing button no longer sits on the last words of the explanation (it goes under the words when there is no room, also on a narrow window), the paired phones are a group of their own, and the texts are one short line each. No restart needed
 - `hub engines` shows which engines your hub runs sessions on (Claude Code, Codex), its main one, whether each program
   is found and how many sessions are on it; `hub engines allow|deny|main <engine>` changes them from your terminal
