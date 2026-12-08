@@ -102,11 +102,51 @@ final class LoopbackProxy {
         throw POSIXError(.EADDRINUSE)
     }
 
+    /// The app goes to the background: iOS may take a suspended app's listening sockets (Apple's TN2277), and a
+    /// listener it took accepts nothing again — the window would stay on a dead proxy. They are closed here, with
+    /// the hub's kept connections (dead too after a while in the background), and opened again by resume().
+    func suspend() {
+        lock.lock()
+        let ls = listeners
+        listeners = []
+        lock.unlock()
+        for l in ls {
+            shutdown(l, SHUT_RDWR)
+            Darwin.close(l)
+        }
+        client.drain()
+    }
+
+    /// Back in the foreground: the listeners again on the same two ports (the page's origins, its cookies and cache
+    /// stay). -> false when a port could not be had again (the window has to be opened anew).
+    @discardableResult
+    func resume() -> Bool {
+        lock.lock()
+        let need = open && listeners.isEmpty
+        lock.unlock()
+        guard need else { return true }
+        guard let (w, wp) = try? Self.bind(webPort), wp == webPort else { return false }
+        guard let (f, fp) = try? Self.bind(filesPort), fp == filesPort else {
+            Darwin.close(w)
+            return false
+        }
+        lock.lock()
+        listeners = [w, f]
+        lock.unlock()
+        start()
+        return true
+    }
+
     func start() {
-        for (fd, port) in [(listeners[0], webPort), (listeners[1], filesPort)] {
+        lock.lock()
+        let ls = listeners
+        lock.unlock()
+        guard ls.count == 2 else { return }
+        for (fd, port) in [(ls[0], webPort), (ls[1], filesPort)] {
             Thread.detachNewThread { [weak self] in
                 while true {
                     let c = accept(fd, nil, nil)
+                    if c < 0 && (errno == EINTR || errno == ECONNABORTED) { continue }   // one connection's trouble
                     guard let self, c >= 0 else { return }
                     var one: Int32 = 1
                     setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
@@ -130,8 +170,10 @@ final class LoopbackProxy {
         open = false
         let all = clients
         clients.removeAll()
+        let ls = listeners
+        listeners = []
         lock.unlock()
-        for l in listeners {
+        for l in ls {
             shutdown(l, SHUT_RDWR)
             Darwin.close(l)
         }

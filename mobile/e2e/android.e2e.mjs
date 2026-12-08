@@ -141,6 +141,23 @@ test("pairing by a link asks first, then pairs over the pinned channel", { skip,
   const paired = JSON.parse(fs.readFileSync(path.join(tmp, "paired.json"), "utf8"));
   assert.match(paired.device, /^[a-z2-7]{26}$/);
   assert.match(paired.os, /^Android /);
+  // paired — the hub's window at once, no tap on its name in the list (spec §4); back — the list
+  await until("the window opened by itself", windowPage);
+  adb("shell", "input", "keyevent", "KEYCODE_BACK");
+  await until("the window closed", async () => !(await windowPage()));
+});
+
+// the hub's window on the screen: its page's address among the app's WebViews (none — the list alone)
+async function windowPage() {
+  const t = await (await fetch(`http://127.0.0.1:${devtools}/json`, { signal: AbortSignal.timeout(5000) })).json();
+  return t.map((x) => x.url).find((u) => u.startsWith("http://127.0.0.1:")) || "";
+}
+
+test("started again with one hub paired, the app opens it by itself; back — the list", { skip, timeout: 120000 }, async () => {
+  await relaunch();
+  await until("the only hub's window", windowPage, 30000);
+  adb("shell", "input", "keyevent", "KEYCODE_BACK");
+  await until("the window closed", async () => !(await windowPage()));
 });
 
 test("the hub's window: no bridge, the page whole over mutual TLS, the launch secret guards the loopback", { skip, timeout: 120000 }, async () => {
@@ -184,7 +201,7 @@ test("opened again: the same origin, the page's files from the cache", { skip, t
     const r = performance.getEntriesByType("resource").filter((e) => e.name.includes("/static/v/"));
     return { sheets: document.styleSheets.length, at: location.protocol, statics: r.length,
       cached: r.filter((e) => e.transferSize === 0 && e.decodedBodySize > 0).length };
-  })()`).then((v) => (v.sheets > 5 || v.at !== "http:") && v));
+  })()`).then((v) => (v.sheets > 5 || !["http:", "about:"].includes(v.at)) && v));   // (about:blank — not loaded yet)
   assert.equal(page.at, "http:", "the page, not an error page");
   // (most, not all: the first window lived under a second, some of its files were still on their way)
   assert.ok(page.statics > 5 && page.cached > page.statics / 2, `from the cache: ${JSON.stringify(page)}`);

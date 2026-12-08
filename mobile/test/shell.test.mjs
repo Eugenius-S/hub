@@ -3,7 +3,7 @@ import { test } from "node:test";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { addLocal, load, loopbackOrigin, remove, save, withPorts } from "../shell/hubs.mjs";
+import { addLocal, load, loopbackOrigin, remove, save, startHub, withPorts } from "../shell/hubs.mjs";
 import { pickLang, t } from "../shell/texts.mjs";
 import { collect } from "../tools/i18n.mjs";
 
@@ -13,6 +13,14 @@ function memory() {
   const m = new Map();
   return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) };
 }
+
+test("the app starts in its only hub; with none or several the list stays", () => {
+  const a = { id: "alpha", web: "http://127.0.0.1:8787" };
+  const b = { id: "beta", web: "http://127.0.0.1:8788" };
+  assert.equal(startHub([a]), a);
+  assert.equal(startHub([]), null);
+  assert.equal(startHub([a, b]), null);
+});
 
 test("a hub by address: only this phone's loopback origin, nothing around it", () => {
   assert.equal(loopbackOrigin(" http://127.0.0.1:8787 "), "http://127.0.0.1:8787");

@@ -21,6 +21,17 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
     private var proxy: LoopbackProxy?
     private var openRoute: String?
 
+    override public func load() {
+        let c = NotificationCenter.default
+        c.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.proxy?.suspend()
+        }
+        c.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self, let p = self.proxy, let w = self.window else { return }
+            if !p.resume() { w.loading.failed("channel") }   // its ports taken meanwhile: "Try again" opens it anew
+        }
+    }
+
     static var debug: Bool {
         #if DEBUG
         return true
@@ -52,12 +63,30 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
     }
 
     private func openChannel(_ call: CAPPluginCall, route: String, name: String, ch: JSObject) {
+        // this hub's page already open (a push's tap, a link): it goes to the place, its proxy and page stay
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if let w = self.window, w.hub.id == route, let p = self.proxy, w.loading.stage == .ready {
+                if let to = call.getString("to") { w.go(to) }
+                Pushes.clearHub(route)
+                return call.resolve(["id": route, "web": w.hub.web, "updateApp": false,
+                                     "ports": ["web": p.webPort, "files": p.filesPort]])
+            }
+            self.openChannelAnew(call, route: route, name: name, ch: ch)
+        }
+    }
+
+    private func openChannelAnew(_ call: CAPPluginCall, route: String, name: String, ch: JSObject) {
         guard let dial = Self.dialPort(ch["dial"] as? String) else { return call.reject("bad dial", "bad_hub") }
         guard let channel = try? Channel(route: route, s: ch["s"] as? String ?? "", pin: ch["k"] as? String ?? "",
                                          dialPort: dial) else {
             return call.reject("bad channel", "bad_hub")
         }
         let ports = call.getObject("ports")
+        if window?.hub.id == route, let old = proxy {   // its own ports again: the old proxy lets them go first
+            old.stop()
+            proxy = nil
+        }
         let client = Self.client(channel)
         // the proxy and the window at once — the person sees the hub's name and "Connecting…" — then the hub's hello:
         // a hub too old, a phone unpaired, a changed key go back to the list; no network or no hub — the window says

@@ -23,6 +23,12 @@ export function remove(hubs, id) {
   return hubs.filter((h) => h.id !== id);
 }
 
+// the hub the app opens by itself when it starts with nothing else asked (no link, no push): the only one paired —
+// the list of hubs is one step back from it; with two or more the person picks
+export function startHub(hubs) {
+  return hubs.length === 1 ? hubs[0] : null;
+}
+
 // the proxy's two ports of a hub, kept with it: the WebView's cache is per origin (spec §5.1)
 export function withPorts(hubs, id, ports) {
   const ok = (p) => Number.isInteger(p) && p > 1023 && p < 65536;

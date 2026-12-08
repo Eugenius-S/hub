@@ -86,19 +86,24 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         #endif
         scripts()
 
-        // the safe area, each side on its own (the Dynamic Island, the home bar, a Duo's side bar): the page sets no
-        // viewport-fit=cover and lives inside it; the keyboard moves the page (WKWebView's own behaviour)
+        // the page that keeps the safe area itself (viewport-fit=cover — the hub's page in the app does since it asks
+        // so) gets the whole screen; an earlier hub's page lives inside the safe area, each side on its own (the
+        // Dynamic Island, the home bar, a Duo's side bar). This hub's last answer is used until its page says it again;
+        // the keyboard moves the page (WKWebView's own behaviour)
         area.translatesAutoresizingMaskIntoConstraints = false
         web.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(area)
         area.addSubview(web)
         let g = root.safeAreaLayoutGuide
+        safeEdges = [area.leadingAnchor.constraint(equalTo: g.leadingAnchor), area.trailingAnchor.constraint(equalTo: g.trailingAnchor),
+                     area.topAnchor.constraint(equalTo: g.topAnchor), area.bottomAnchor.constraint(equalTo: g.bottomAnchor)]
+        fullEdges = [area.leadingAnchor.constraint(equalTo: root.leadingAnchor), area.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+                     area.topAnchor.constraint(equalTo: root.topAnchor), area.bottomAnchor.constraint(equalTo: root.bottomAnchor)]
         NSLayoutConstraint.activate([
-            area.leadingAnchor.constraint(equalTo: g.leadingAnchor), area.trailingAnchor.constraint(equalTo: g.trailingAnchor),
-            area.topAnchor.constraint(equalTo: g.topAnchor), area.bottomAnchor.constraint(equalTo: g.bottomAnchor),
             web.leadingAnchor.constraint(equalTo: area.leadingAnchor), web.trailingAnchor.constraint(equalTo: area.trailingAnchor),
             web.topAnchor.constraint(equalTo: area.topAnchor), web.bottomAnchor.constraint(equalTo: area.bottomAnchor),
         ])
+        edges(UserDefaults.standard.bool(forKey: "hub.edges.\(hub.id)"))
         // back to the list: an edge swipe from the left when the page has nowhere to go back to
         let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(edgeSwipe(_:)))
         edge.edges = .left
@@ -139,8 +144,14 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     /// channel with it): ms from the window to the page's DOMContentLoaded and load.
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         if loading.stage == .loading, LinkPolicy.origin(webView.url?.absoluteString) == LinkPolicy.origin(hub.web) {
-            webView.evaluateJavaScript("document.styleSheets.length") { [weak self] n, _ in
-                guard let self, (n as? Int ?? 0) > 0, self.loading.stage == .loading else { return }
+            // the page's own viewport says whether it keeps the safe area itself (viewport-fit=cover): then the window
+            // reaches the screen's edges, else it stays inside the safe area (a hub of an earlier version)
+            let js = "JSON.stringify([document.styleSheets.length, "
+                + "(document.querySelector('meta[name=viewport]') || {}).content || ''])"
+            webView.evaluateJavaScript(js) { [weak self] v, _ in
+                guard let self, let s = v as? String, let a = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [Any],
+                      a.count == 2, (a[0] as? Int ?? 0) > 0, self.loading.stage == .loading else { return }
+                self.edges((a[1] as? String ?? "").contains("viewport-fit=cover"))
                 self.loading.ready()
                 self.onReady?(self.hub.id)
             }
@@ -190,6 +201,24 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
             guard let self else { return }
             self.load(self.hub.start)
         }
+    }
+
+    private var safeEdges: [NSLayoutConstraint] = []
+    private var fullEdges: [NSLayoutConstraint] = []
+
+    /// The window to the screen's edges (the page keeps the safe area itself) or inside the safe area; remembered for
+    /// this hub, so that its next window opens the same way before its page says it.
+    func edges(_ full: Bool) {
+        NSLayoutConstraint.deactivate(full ? safeEdges : fullEdges)
+        NSLayoutConstraint.activate(full ? fullEdges : safeEdges)
+        UserDefaults.standard.set(full, forKey: "hub.edges.\(hub.id)")
+    }
+
+    /// The page already here, to a session or its question (a push's tap while this hub is open): the page's own hash
+    /// change, nothing reloaded.
+    func go(_ to: String) {
+        guard LinkPolicy.matches(to, #"^s/[A-Za-z0-9._-]{1,80}(/q\d{1,9})?$"#) else { return }
+        web.evaluateJavaScript("location.hash = " + Self.quote("#/" + to))
     }
 
     private func load(_ s: String) {

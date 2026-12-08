@@ -1,7 +1,7 @@
 // The shell: the app's own screens (the list of hubs, errors, settings) in the WebView that has the Capacitor bridge.
 // The hub's page never runs here — it opens in HubView, a window without a bridge. What decides is in hubs.mjs and
 // texts.mjs (tested with node --test); this file only puts it on the screen.
-import { addLocal, load, remove, save, withPorts } from "./hubs.mjs";
+import { addLocal, load, remove, save, startHub, withPorts } from "./hubs.mjs";
 import { firstTime, pairedHub, parseOpen, parsePair } from "./pair.mjs";
 import { pickLang, t as tr } from "./texts.mjs";
 
@@ -128,7 +128,8 @@ async function doPair(p) {
     const answer = await HubPair.pair(p);
     const hub = pairedHub(p, answer);
     save(localStorage, [...remove(load(localStorage), hub.id), hub]);
-    render(t("mobile.pair.done", { name: hub.name }));
+    render(t("mobile.pair.done", { name: hub.name }));   // under the window: the list, back from it, says so
+    open(hub);   // paired — its window at once (spec §4: the last step is the hub's window)
   } catch (e) {
     const code = e?.code || "";
     if (code === "pair_token") return render(t("mobile.pair.err_token"));
@@ -168,3 +169,9 @@ App?.addListener("appUrlOpen", (e) => { fresh = true; firstTime(localStorage, e.
 render();
 const launched = await App?.getLaunchUrl?.().catch(() => null);
 if (launched?.url && firstTime(localStorage, launched.url) && !fresh) link(launched.url);
+// nothing asked (no link, no push's tap; a launch link replayed again is not asked): the only hub opens by itself,
+// the list is one step back from it
+else if (!fresh) {
+  const only = startHub(load(localStorage));
+  if (only) open(only);
+}

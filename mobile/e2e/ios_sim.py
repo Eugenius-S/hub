@@ -152,7 +152,8 @@ class Run:
                  self.sh(["codesign", "-d", "--entitlements", "-", "--xml", ext]).stdout[-400:])
 
     def simulator(self):
-        r = self.sh(["xcrun", "simctl", "create", f"hub-e2e-{int(time.time())}", *DEVICE], check=True)
+        device = (f"com.apple.CoreSimulator.SimDeviceType.{self.device}", DEVICE[1]) if self.device else DEVICE
+        r = self.sh(["xcrun", "simctl", "create", f"hub-e2e-{int(time.time())}", *device], check=True)
         self.udid = r.stdout.strip().splitlines()[-1]
         self.sh(["xcrun", "simctl", "boot", self.udid], check=True)
         self.sh(["xcrun", "simctl", "bootstatus", self.udid, "-b"], timeout=900)
@@ -354,6 +355,16 @@ class Run:
         self.check("paired: device id and the phone's OS", re.fullmatch(r"[a-z2-7]{26}", paired.get("device") or "")
                    and str(paired.get("os", "")).startswith("iOS "), json.dumps(paired)[:300])
 
+        # the page to the screen's edges, both themes shot (the design pass's before and after)
+        try:
+            for theme in ("light", "dark"):
+                self.sh(["xcrun", "simctl", "ui", self.udid, "appearance", theme])
+                self.env_extra = {"TEST_RUNNER_HUB_E2E_THEME": theme, "TEST_RUNNER_HUB_E2E_EDGES": self.edges}
+                self.ui("test47EdgesShots")
+        finally:
+            self.env_extra = {}
+            self.sh(["xcrun", "simctl", "ui", self.udid, "appearance", "light"])
+
         mark("probe")
         self.ui("test2WindowProbe")
         probe = json.loads(self.read("probe.json") or "{}")
@@ -375,14 +386,18 @@ class Run:
         bad = [l for l in lines if not l.split(" ", 1)[0].startswith(("2", "3"))]
         css = [l for l in lines if ".css" in l]
         self.check("page: over mutual TLS, every resource answered", lines and not bad, "; ".join(bad[:10]))
-        self.check("page: its style sheets came", len(css) >= 5, f"{len(css)} css of {len(lines)}")
+        # its style sheets over the channel — or, the window opened before on the same origin (the app opens its only
+        # hub by itself at the start), from the WebView's cache: then the drawn page says it (the UI test found its
+        # "All sessions"; the window turns ready only with the page's style sheets)
+        drawn = any(n == "ui test3WindowPage" and ok for n, ok, _ in self.results)
+        self.check("page: its style sheets came", len(css) >= 5 or drawn, f"{len(css)} css of {len(lines)}, drawn {drawn}")
 
         self.sh(["xcrun", "simctl", "terminate", self.udid, BUNDLE])
         h = self.seal("question", "q12", "Ship the tile cache to the CDN?")
         # the push when the test is on the home screen and asks for it (its mark "push-now"): the banner drops from the
         # top and is tapped there — one in the notification centre, a lock screen's, opens nothing without unlocking
         # (a replay is the extension's to drop: not reachable with a simulated push, HubKit's tests hold it)
-        def on_mark():
+        def on_mark(h):
             mark = os.path.join(self.tmp, "push-now")
             for _ in range(600):
                 if os.path.exists(mark):
@@ -390,10 +405,41 @@ class Run:
                     self.push(h)
                     return
                 time.sleep(0.5)
-        th = threading.Thread(target=on_mark, daemon=True)
+
+        def ui_with_push(test, h):
+            th = threading.Thread(target=on_mark, args=(h,), daemon=True)
+            th.start()
+            self.ui(test)
+            th.join(1)
+
+        ui_with_push("test4PushShownInTheHubsWords", h)
+        # the same with the app open (the case a cold start hides: the app's own delegate of notifications must still
+        # be the one iOS asks whether to show a banner, and the one a tap reaches)
+        ui_with_push("test4bPushWhileTheAppIsOpen", self.seal("question", "q13", "Rotate the tile keys?"))
+        # and after the background: iOS may take a suspended app's listening sockets, the proxy opens them again on
+        # the same ports; what the page asks after the tap must still reach the hub
+        log_path = os.path.join(self.tmp, "requests.log")
+        h14 = self.seal("question", "q14", "Move the tiles bucket?")
+        before = []
+
+        def on_mark_counted():
+            mark = os.path.join(self.tmp, "push-now")
+            for _ in range(600):
+                if os.path.exists(mark):
+                    before.append(len(self.read("requests.log").splitlines()))
+                    os.remove(mark)
+                    self.push(h14)
+                    return
+                time.sleep(0.5)
+        open(log_path, "w").close()
+        th = threading.Thread(target=on_mark_counted, daemon=True)
         th.start()
-        self.ui("test4PushShownInTheHubsWords")
+        self.ui("test4cPushAfterTheBackground")
         th.join(1)
+        after = [l for l in self.read("requests.log").splitlines()[before[0] if before else 0:] if l]
+        bad = [l for l in after if not l.split(" ", 1)[0].startswith(("2", "3"))]
+        self.check("background: the page reached the hub again after the tap", after and not bad,
+                   f"{len(after)} after the push; " + "; ".join(bad[:5]))
 
         self.loading_screen()
 
@@ -433,6 +479,8 @@ def main(app=None, out=None, log=print, run=None, conf=None):
     conf = conf or {}
     r = Run(out, log, keep="--keep" in sys.argv, only=conf.get("only"), ui_timeout=conf.get("ui_timeout", 300))
     r.repeats = conf.get("perf_repeats", 1)
+    r.device = conf.get("device")   # another simulator ("iPhone-13-Pro" — the owner's phone), else DEVICE
+    r.edges = conf.get("edges", "1")   # "0" — a page of an earlier hub: its window inside the safe area
     r.variants = conf.get("perf_variants", [""])
     try:
         if conf.get("live_link"):
