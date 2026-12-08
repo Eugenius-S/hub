@@ -80,7 +80,7 @@ const withSetup = (about) => { about.prepend(appSetupSection()); return about; }
 const ALIAS = { engines: "accounts", codex: "accounts" };
 addEventListener("hub-open-settings", (e) => {
   let id = String(e.detail);
-  if (ALIAS[id] && !builtinTabs().some((x) => x.id === id)) id = ALIAS[id];
+  if (ALIAS[id] && S.snap && !builtinTabs().some((x) => x.id === id)) id = ALIAS[id];   // no snapshot yet: refused below
   if (id === "x:usage" && hasView("usage")) {   // "Usage" left the tabs for a ☰ view next to "Flow": the old tab address leads there
     e.preventDefault();
     location.hash = "#/x/usage";

@@ -173,13 +173,16 @@ export function codexSection() {
 // (lim: Codex's own reading, snap.engines — on a hub with two engines snap.limits is Claude's) — a sign-in's link and
 // code, the pool's rows (a long pool opens on a press), «Add a Codex account» (not in a build without the pool), the
 // critic, and how the hub signs in
-export function codexBlock(lim) {
+export function codexBlock(lim, prog) {
   const cx = S.snap?.codex || {}, now = Date.now() / 1000;
   const pool = cx.pool && cx.pool.rows && cx.pool.rows.length ? cx.pool : null;
   const wrap = el("div", "ac cx eng-cx");
   const note = el("p", "ac-note");
   const acts = [];
-  if (!pool) {
+  // its program not there or not working yet (prog: «Setup»'s check; none read yet — as before): the row above says
+  // «Install», and no sign-in is offered that would only fail
+  const ready = !prog || prog.state === "ok";
+  if (!pool && ready) {
     acts.push(rowButton(cx.login && !cx.lost ? t("web.codex.logout") : t("web.codex.login"), async (e) => {
       e.currentTarget.disabled = true;
       if (cx.login && !cx.lost) {
@@ -189,7 +192,7 @@ export function codexBlock(lim) {
       } else await signIn(wrap, note, "/api/codex/login", {});
     }, cx.login && !cx.lost ? "quiet" : "primary"));
   }
-  if (!(cx.pool && cx.pool.cut)) {   // cut: this hub's build has no Codex pool (the open flavor) — one sign-in
+  if (!(cx.pool && cx.pool.cut) && ready) {   // cut: this hub's build has no Codex pool (the open flavor) — one sign-in
     const add = rowButton(t("web.codex.add"), async () => {
       add.disabled = true;
       await signIn(wrap, note, "/api/codex/add", {});

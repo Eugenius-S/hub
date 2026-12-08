@@ -11,7 +11,7 @@ import { banner, post } from "./api.js";
 import { t } from "./i18n.js";
 import { group, row, band, rowButton } from "./setrows.js";
 import { codexBlock } from "./codex.js";
-import { accountsSection } from "./accounts.js";
+import { accountsSection, probeSig } from "./accounts.js";
 import { confirmDlg } from "./dialogs.js";
 
 export const engineRows = () => (Array.isArray(S.snap?.engines) ? S.snap.engines : []);
@@ -102,14 +102,24 @@ const claudeJob = () => (detail?.engines || []).find((d) => d.id === "claude")?.
 // paste here
 const loginUrl = (j) => (detail?.here ? j.local_url || j.url : j.url || j.local_url);
 
+let starting = false;   // «Sign in» was pressed and its step is being asked for: a second press opens no second window
+
 async function claudeLogin() {
+  if (starting) return;
+  starting = true;
+  render();
   // the window opens on the press (a browser lets a window open only then), the link goes into it once the step has it
   const w = window.open("", "_blank");
   if (w) w.opener = null;   // the sign-in's site gets no hold of this page
   const was = claudeJob().started;   // an earlier sign-in's file keeps its expired link: only the new one's
   note.textContent = "…";
-  const r = await post("/api/setup/run", { step: "login" });
-  if (r.error) { note.textContent = r.error; if (w) w.close(); return; }
+  let r;
+  try {
+    r = await post("/api/setup/run", { step: "login" });
+  } finally {
+    starting = false;
+  }
+  if (r.error) { note.textContent = r.error; if (w) w.close(); render(); return; }
   note.textContent = "";
   const end = Date.now() + 60000;
   const look = async () => {
@@ -146,7 +156,13 @@ function codeForm() {
   inp.addEventListener("input", () => { draft = inp.value; });
   const go = el("button", "btn small", t("web.setup.send"));
   go.disabled = giving;
-  f.addEventListener("submit", (ev) => { ev.preventDefault(); if (inp.value.trim()) giveCode(inp.value.trim()); });
+  inp.disabled = giving;
+  f.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    if (giving || !inp.value.trim()) return;   // one sending at a time: a second Enter sends nothing
+    inp.blur();   // the section redraws with the step's answer (checking, a wrong code), not under the person's caret
+    giveCode(inp.value.trim());
+  });
   f.append(inp, go);
   return f;
 }
@@ -176,8 +192,12 @@ function claudeSignIn(d) {
     }
   } else {
     value = t("web.engines.signed_out");
-    acts.push(rowButton(t("web.engines.sign_in"), claudeLogin, "primary"));
-    if (l.state === "failed") hint = j.why === "code" ? t("web.setup.login_bad_code") : j.why === "gone" ? t("web.setup.gone") : j.text || "";
+    const b = rowButton(t("web.engines.sign_in"), claudeLogin, "primary");
+    b.disabled = starting;
+    acts.push(b);
+    // the reason as the setup band says it: a wrong code, nothing for a sign-in that ran out of time, the step's words
+    if (l.state === "failed") hint = j.why === "code" ? t("web.setup.login_bad_code") : j.why === "timeout" ? ""
+      : j.why === "gone" ? t("web.setup.gone") : j.text || j.why || "";
   }
   const r = row({ label: t("web.engines.sign_in_label"), hint, value, actions: acts, cls: "eng-signin" });
   r.dataset.state = l.state;
@@ -260,7 +280,7 @@ function engineBlock(e, d) {
     const sign = claudeSignIn(d);
     if (sign) parts.push(group(null, sign));
     if (S.snap?.accounts) parts.push(accountsSection({ fold: true }));
-  } else if (e.id === "codex" && S.snap?.codex) parts.push(codexBlock(e.limits));
+  } else if (e.id === "codex" && S.snap?.codex) parts.push(codexBlock(e.limits, d?.program));
   if (!parts.length) return null;
   const b = el("div", "eng-block");
   b.dataset.engine = e.id;
@@ -282,6 +302,12 @@ export function refreshEngines(wrap) {
   const by = new Map((detail?.engines || []).map((d) => [d.id, d]));
   const focus = document.activeElement && wrap.contains(document.activeElement) ? document.activeElement : null;
   if (["SELECT", "INPUT"].includes(focus?.tagName) && focus.type !== "checkbox") return;
+  // drawn anew only when what it shows changed (a minute passes for the times in it): a switch or a button keeps the
+  // keyboard's focus, and a press is not lost to a snapshot between its down and up
+  const sig = JSON.stringify([engineRows(), detail, ask, S.snap?.accounts, S.snap?.account, S.snap?.codex, giving, starting,
+    probeSig(), Math.floor(Date.now() / 60000)]);
+  if (wrap.dataset.sig === sig) return;
+  wrap.dataset.sig = sig;
   // an engine: its row (with the band of turning it off), and under it what it signs in with
   const unit = (e) => {
     const u = el("div", "eng-unit");

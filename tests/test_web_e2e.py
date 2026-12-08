@@ -25832,6 +25832,8 @@ class TwoEngines(PageInChrome):
                 if state["login"] == "running":
                     return {"id": "login", "state": "running", "job": {"state": "running", "started": 5,
                                                                          "url": "https://example.test/oauth?x=1"}}
+                if state["login"] == "failed":   # the code did not fit
+                    return {"id": "login", "state": "failed", "job": {"state": "failed", "why": "code", "text": "old"}}
                 return {"id": "login", "state": "todo", "job": None}
 
             def item_codex(self):
@@ -25847,10 +25849,12 @@ class TwoEngines(PageInChrome):
 
             def give(self, step, text):
                 calls.append(("give", step, text))
+                state["login"] = "failed"
                 return 202, {"ok": True}
         self.hub()
         self.web._setup = Stub()
         row = ".eng-block[data-engine=claude] .eng-signin"
+        bad = json.dumps(ru("web.setup.login_bad_code"))
         sign_in = json.dumps(ru("web.engines.sign_in"))
         for name, look in self.LOOKS:
             with self.subTest(look=name):
@@ -25867,15 +25871,55 @@ class TwoEngines(PageInChrome):
                                          f" a && getComputedStyle(a).textDecorationLine]; }})()"},
                                 {"eval": "(() => { const i = document.querySelector('.eng-code input'); i.focus();"
                                          " document.execCommand('insertText', false, 'abc#def'); return 1; })()"},
-                                {"eval": "(document.querySelector('.eng-code button').click(), 1)"}, {"sleep": 500},
-                                shot=f"accounts-claude-signin-{name}")
+                                *([{"shot": os.path.join(os.environ["HUB_TEST_SHOTS"], f"accounts-claude-signin-{name}-{tone}.png"),
+                                    "theme": tone, "width": 1300, "height": 900} for tone in ("light", "dark")]
+                                  if os.environ.get("HUB_TEST_SHOTS") else []),
+                                # Enter twice in the field: one sending; the answer (a wrong code) comes into the row while
+                                # the field had the caret
+                                {"eval": "(() => { const f = document.querySelector('.eng-code'); f.querySelector('input').focus();"
+                                         " f.requestSubmit(); f.requestSubmit(); return 1; })()"},
+                                {"until": f"(document.querySelector('{row}')?.innerText || '').includes({bad})", "ms": 8000})
                 self.assertIn(ru("web.engines.signed_out"), got[1]["eval"])
                 self.assertTrue(got[3]["until"], got)
                 href, text, line = got[4]["eval"]
                 self.assertEqual(href, "https://example.test/oauth?x=1")
                 self.assertIn(ru("web.engines.paste_code"), text)   # what to do with the field: the browser is elsewhere
                 self.assertEqual(line, "none")   # a link drawn as a button, not underlined
+                self.assertTrue(got[-1]["until"], got)
         self.assertEqual(calls, [("run", "login"), ("give", "login", "abc#def")] * 2)
+
+    def test_a_snapshot_keeps_the_keyboard_on_a_switch_and_codex_is_signed_in_once_installed(self):
+        """The section is drawn anew only when what it shows changes: a snapshot of something else leaves the keyboard on
+        the switch it was on. Codex not installed: its row says «Install», and no «Sign in» that would only fail."""
+        from tests import test_web
+
+        class Stub(test_web.ReadySetup):
+            def item_claude(self):
+                return {"id": "claude", "state": "ok", "version": "2.1.309", "need": "2.1.218", "job": None}
+
+            def item_login(self, cfg, claude_ok, working=False, full=True):
+                return {"id": "login", "state": "ok", "via": "own", "account": {"email": "me@example.test"}, "job": None}
+
+            def item_codex(self):
+                return {"id": "codex", "state": "todo", "version": None, "need": "0.100.0", "own": False, "found": False, "job": None}
+
+            def item_codex_login(self, codex_ok, working=False, full=True):
+                return {"id": "codex_login", "state": "wait", "job": None}
+        self.hub()
+        self.web._setup = Stub()
+        sw = "document.querySelector('.eng-row[data-engine=codex] input.switch')"
+        got = self.open("core:classic", "#/settings/accounts",
+                        {"until": f"!!{sw} && [...document.querySelectorAll('.eng-row[data-engine=codex] button')].length > 0", "ms": 8000},
+                        {"eval": "[...document.querySelectorAll('.eng-unit[data-engine=codex] button')].map((b) => b.textContent)"},
+                        {"eval": f"({sw}.focus(), document.activeElement === {sw})"})
+        self.assertIn(ru("web.engines.install"), got[1]["eval"])
+        self.assertFalse({ru("web.codex.login"), ru("web.codex.add")} & set(got[1]["eval"]), got[1]["eval"])
+        self.assertTrue(got[2]["eval"])
+        for i in range(3):   # snapshots of other things: a session's turn
+            self.ev("turn.started", "docs", marker=None, prompt_head=f"x{i}")
+            self.settle()
+        got = self.page({"sleep": 1500}, {"eval": f"document.activeElement === {sw}"})
+        self.assertTrue(got[1]["eval"], "the switch lost the keyboard to a redraw")
 
     def test_the_checks_codex_sign_in_row_leads_to_accounts(self):
         """«About the hub» → the hub's check: «Codex sign-in: not signed in — … or Settings → Accounts» has a button to

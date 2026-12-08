@@ -428,9 +428,9 @@ class Setup:
                 "login": ghauth.login(self.state_dir) if signed else None, "gh": bool(ghauth.gh_program()),
                 "invite": f"https://github.com/{pin['repo']}/invitations", "job": j}
 
-    # the check's rows whose remedy is a section of the page: the row gets its address (the page puts a button to it)
-    LEADS = {"cli.doctor.what_claude_login": "accounts", "cli.doctor.what_codex_login": "accounts",
-             "cli.doctor.what_codex_limits": "accounts"}
+    # the check's failing rows whose remedy is a section of the page — a sign-in, done in «Accounts»: the row gets its
+    # address (the page puts a button to it). Not the limits: no sign-in mends a reading that did not come
+    LEADS = {"cli.doctor.what_claude_login": "accounts", "cli.doctor.what_codex_login": "accounts"}
 
     def item_doctor(self):
         from core import i18n
@@ -439,7 +439,8 @@ class Setup:
         # the rows are words of the language the check ran in (job's lang): the row's name says which it is
         lang = (j or {}).get("lang")
         leads = {i18n.tr(lang, k): v for k, v in self.LEADS.items()} if lang else {}
-        rows = [[*r[:3], leads[r[1]]] if isinstance(r, list) and len(r) >= 3 and r[1] in leads else r for r in rows]
+        rows = [[*r[:3], leads[r[1]]] if isinstance(r, list) and len(r) >= 3 and r[0] == "fail" and r[1] in leads else r
+                for r in rows]
         state = (j or {}).get("state")
         level = "running" if state == "running" else "todo" if not j else \
             "fail" if any(r[0] == "fail" for r in rows) or (state == "failed" and not rows) else \

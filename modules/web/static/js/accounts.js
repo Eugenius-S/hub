@@ -78,6 +78,9 @@ async function runProbe(name) {
   redraw();
 }
 
+// what is being measured and the failures shown: a section kept across snapshots draws anew when it changes
+export const probeSig = () => JSON.stringify([[...probing], [...probeErr]]);
+
 function probeError(key) {
   const e = probeErr.get(key);
   if (e && Date.now() - e.at > PROBE_KEEP) probeErr.delete(key);
