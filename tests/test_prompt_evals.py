@@ -286,6 +286,38 @@ else:
         self.assertEqual(call["argv"][call["argv"].index("--system-prompt") + 1], "DOC with {braces}\n\nwrite in German")
 
     @unittest.skipIf(os.name == "nt", "the fake is a .cmd on Windows, and cmd.exe cuts an argument at the first line break")
+    def test_a_built_message_keeps_the_notes_as_the_system_prompt(self):
+        # the critic session: its profile is the system prompt, the brief its function builds goes out as the message;
+        # the version without the profile (the one-shot brief) has the case's system prompt alone
+        repo = os.path.join(self.dir, "repo")
+        os.makedirs(repo)
+        git(repo, "init", "-q", "-b", "main")
+        with open(os.path.join(repo, "m.py"), "w") as f:
+            f.write('BRIEF = "old brief {x}"\n\n\ndef brief(x):\n    return BRIEF.format(x=x)\n')
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", "one")
+        with open(os.path.join(repo, "m.py"), "w") as f:
+            f.write('PROFILE = "a critic, up to {limit}"\nBRIEF = "request {r}: {x}"\n\n\n'
+                    'def brief(r, x):\n    return BRIEF.format(r=r, x=x)\n')
+        git(repo, "commit", "-q", "-am", "two")
+        case = {"id": "t", "before": "HEAD~1",
+                "prompt": {"file": "m.py", "call": "brief", "format": {"limit": "9"},
+                           "append": [{"file": "m.py", "name": "PROFILE", "optional": True}]},
+                "turns": [{"id": "a", "args": {"before": ["d.md"], "after": ["r1", "d.md"]},
+                           "checks": [{"type": "said", "re": "answer"}]}]}
+        path = os.path.join(self.dir, "case.json")
+        with open(path, "w") as f:
+            json.dump(case, f)
+        r = subprocess.run([sys.executable, os.path.join(REPO, "evals", "prompts.py"), path, "--repo", repo, "--trials", "1"],
+                           env=self.env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        got = {c["stdin"]: c["argv"][c["argv"].index("--system-prompt") + 1] if "--system-prompt" in c["argv"] else None
+               for c in self.calls()}
+        self.assertEqual(got.get("request r1: d.md"), "a critic, up to 9")
+        self.assertIn("old brief d.md", got)
+        self.assertFalse(got["old brief d.md"])
+
+    @unittest.skipIf(os.name == "nt", "the fake is a .cmd on Windows, and cmd.exe cuts an argument at the first line break")
     def test_a_preamble_goes_in_front_of_the_system_prompt_of_each_version(self):
         # Claude Code's own words to a hub session (its bypassPermissions section), which --system-prompt leaves out: a
         # rule is measured against them (edits-rule.json)

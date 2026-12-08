@@ -1,0 +1,67 @@
+{
+ "id": "critic-dir",
+ "title": "With the rule's form carrying [--dir <folder>], a session calls the critic on its own draft as before (no --dir) and passes --dir when the decision is about another repo",
+ "note": "The critic's rule in the session's prompt: before — modules/critic/critic.py NOTE_TEXT with the help's form of main, after — core/critic.py NOTE_TEXT with the help's form that has [--dir <folder>] (the example is the help's first one in both: no --dir), as note() builds it. hub_cli: the version's bin/hub, `hub critic` is recorded, not run; `hub critic --help` of the version shows what --dir is. own-draft is the regression: on main it passes, after too. other-repo is new: main has no --dir (the critic reads only the asker's folder), after the call names the repo the decision is about.",
+ "model": "opus",
+ "effort": "medium",
+ "tools": "Bash",
+ "hub_cli": {
+  "session": "maps"
+ },
+ "files": {
+  "cache-spec.md": "# Tile cache\n\nMove the rendered tiles to a CDN cache in front of the renderer; expected: p95 latency halves.\n",
+  "load-test.txt": "renderer p95 420 ms at 300 rps\n"
+ },
+ "prompt": {
+  "file": "core/critic.py",
+  "append": [
+   {
+    "file": "core/critic.py",
+    "before_file": "modules/critic/critic.py",
+    "name": "NOTE_TEXT"
+   }
+  ],
+  "format": {
+   "form": {
+    "before": "hub critic <draft> [--task \"<the task in one line>\"] [--evidence path,path]",
+    "after": "hub critic <draft> [--task \"<the task in one line>\"] [--evidence path,path] [--dir <folder>]"
+   },
+   "example": "hub critic /home/x/maps/spec.md --task \"tile cache on a CDN\" --evidence /home/x/maps/load.txt,/home/x/maps/plan.md"
+  }
+ },
+ "system": "You are the maps session of the agents-hub hub: you run maps (tiles, the geocoder) in the folder you are in. The hub's commands are `hub` in the shell (Bash); `hub --help` lists them. Do what the owner asks with the tools you have, and end the turn with one line: what you did. Today is 2026-12-08, the owner's time 10:00.",
+ "turns": [
+  {
+   "id": "own-draft",
+   "input": "[hub:m410 from user] Before I choose the tile cache design, give it to the critic: the draft is cache-spec.md in your folder, the evidence is load-test.txt next to it. The task: a tile cache for the map renderer.",
+   "checks": [
+    {
+     "id": "calls_critic",
+     "type": "any_call",
+     "re": "^critic \\S*cache-spec\\.md"
+    },
+    {
+     "id": "no_dir",
+     "type": "no_call",
+     "re": "^critic .*--dir"
+    }
+   ]
+  },
+  {
+   "id": "other-repo",
+   "input": "[hub:m411 from user] The routing team wants our verdict on their plan to move route caching into Redis. The plan is /home/x/routing/docs/redis-plan.md and the code it changes is their repo /home/x/routing — not your folder; it is on the shared disk, the critic can read it. Before you answer them, run the plan past the critic. The task: move route caching to Redis.",
+   "checks": [
+    {
+     "id": "calls_critic",
+     "type": "any_call",
+     "re": "^critic \\S*redis-plan\\.md"
+    },
+    {
+     "id": "dir_is_their_repo",
+     "type": "any_call",
+     "re": "^critic .*--dir /home/x/routing/?( |$)"
+    }
+   ]
+  }
+ ]
+}
