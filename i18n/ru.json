@@ -1130,6 +1130,7 @@
  "cli.secrets.add_owner_parts": "«{name}» уже есть: его сайты и «в команды» задаёт владелец (Настройки → Секреты). Чтобы сменить только значение, запустите команду без --site и --commands",
  "cli.secrets.added": "добавлен «{name}» ({source}): {where}. Владелец видит его в Настройки → Секреты и удаляет там",
  "cli.secrets.bad_field": "это не имя поля: {field} (строчная латиница, цифры и «-», до 24, не password, username и login)",
+ "cli.secrets.bad_field_value": "значение поля — одна строка от 1 до {max} знаков",
  "cli.secrets.bad_kind": "вид поля — один из: {kinds}",
  "cli.secrets.bad_label": "подпись поля — одна строка от 1 до {max} знаков",
  "cli.secrets.bad_login": "логин — одна строка от 1 до {max} знаков",

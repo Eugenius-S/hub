@@ -62324,6 +62324,7 @@
   "cli.secrets.add_owner_parts": "5229cc48b735",
   "cli.secrets.added": "d7e0393ae637",
   "cli.secrets.bad_field": "964a6dce2cb6",
+  "cli.secrets.bad_field_value": "8da2bf93940a",
   "cli.secrets.bad_kind": "5ec07612d09c",
   "cli.secrets.bad_label": "9b60de7e0e8a",
   "cli.secrets.bad_login": "809b1c69fb95",

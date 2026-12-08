@@ -1550,6 +1550,41 @@ class Fields(Folders):
         with self.assertRaises(vault.Error):
             vault.save(self.state, "empty", fields=[{"key": "otp", "kind": "totp"}])   # a new field needs a value
 
+    def test_a_field_added_takes_no_place_of_the_previous_passwords_nor_the_secrets_author(self):
+        self.put("x", password="pass1234")
+        vault.save(self.state, "x", password="pass5678")
+        by = {"who": "maps", "source": "/home/x/maps/.env"}
+        for n in range(3):
+            was = {}
+            self.assertEqual(vault.save(self.state, "x", fields=[{"key": f"c{n}", "kind": "text", "value": "v"}],
+                                        owners_parts=True, by=by, replaced=was), [f"field:c{n}", "fields"])
+            self.assertEqual(was, {})   # nothing was replaced: the session's answer says so
+        m = vault.items(self.state)["x"]
+        self.assertEqual((len(m["prev"]), m["by"]["who"]), (1, ""))   # the owner set the password, still
+        self.assertEqual(m["fields"][-1]["by"]["who"], "maps")
+        oldest = m["prev"][0]["id"]
+        # a field's value replaced: a version, and the answer names whose it was
+        was = {}
+        vault.save(self.state, "x", fields=[{"key": "c0", "value": "w"}], replaced=was)
+        self.assertEqual(was["who"], "maps")
+        self.assertTrue(vault.restore(self.state, "x", oldest))   # the first password is still there to return
+        self.assertEqual(vault.value(self.state, "x", "password"), "pass1234")
+
+    def test_names_of_fields_swap_in_one_save(self):
+        self.aws()
+        self.assertEqual(vault.save(self.state, "aws", renamed={"account": "key2", "key2": "account"}), ["fields"])
+        self.assertEqual((vault.value(self.state, "aws", "key2"), vault.value(self.state, "aws", "account")),
+                         (ACCOUNT, SECOND))
+        with self.assertRaises(vault.Error) as e:
+            vault.save(self.state, "aws", renamed={"account": "otp"})
+        self.assertEqual(e.exception.key, "cli.secrets.field_exists")
+
+    def test_an_open_fields_bad_value_is_said_as_a_fields(self):
+        self.aws()
+        with self.assertRaises(vault.Error) as e:
+            vault.save(self.state, "aws", fields=[{"key": "account", "value": ""}])
+        self.assertEqual(e.exception.key, "cli.secrets.bad_field_value")
+
     def test_a_field_takes_the_name_of_one_removed_in_the_same_save(self):
         self.aws()
         self.assertEqual(vault.save(self.state, "aws", remove=["account"], renamed={"key2": "account"}), ["fields"])

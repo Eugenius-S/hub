@@ -95,8 +95,11 @@ async function copy(name, field, done, kind) {
     done(t("web.secrets.copied"));
   } catch {
     if (kind === "totp") return done(t("web.secrets.copy_failed"), true);
-    held = { name, field, value: r.data.value, timer: setTimeout(() => { held = null; win ? drawHeld() : draw(); }, HOLD) };
-    done(t("web.secrets.press_again"));
+    held = { name, field, value: r.data.value, timer: setTimeout(() => {
+      held = null;
+      if (win) { say(""); drawHeld(); } else draw();
+    }, HOLD) };
+    done(t("web.secrets.press_again"), false, true);
   }
 }
 
@@ -166,8 +169,9 @@ function card(m) {
   if (m.value && info.values) {
     // with a login the word says which one it copies; without, the short one
     const label = again ? t("web.secrets.copy_again") : t(m.login ? "web.secrets.copy" : "web.secrets.copy_short");
-    right.append(iconed(button(label, again ? "primary" : "", () => copy(m.name, "password", (text, bad) => {
-      error = bad ? text : ""; said = bad ? "" : text; draw();
+    // a held value says "press again" under its row (the card's hint), not once more in the tab's line
+    right.append(iconed(button(label, again ? "primary" : "", () => copy(m.name, "password", (text, bad, holding) => {
+      error = bad ? text : ""; said = bad || holding ? "" : text; draw();
     })), "copy"));
   }
   const dots = el("button", "btn quiet small sec-more-btn");
@@ -622,11 +626,21 @@ async function takeIn() {
   if (!m) return;
   info = fresh;
   win.m = m;
+  const now = new Map((m.fields || []).map((f) => [f.key, f]));
+  // a field removed or renamed elsewhere is gone from the window — unless it holds what was typed here, then it is a
+  // new one; the rest take the version just read as what they were, the owner's changes stay on top
+  win.rows = win.rows.filter((r) => r.main || !r.was || now.has(r.was) || r.typed);
+  for (const r of win.rows) {
+    const f = r.was && now.get(r.was);
+    if (!f) { if (!r.main && r.was) r.was = ""; continue; }
+    if (r.label === r.wasLabel) r.label = f.label || "";
+    if (r.kind === r.wasKind) r.kind = f.kind;
+    Object.assign(r, { hasValue: !!f.value, wasLabel: f.label || "", wasKind: f.kind });
+  }
   for (const f of m.fields || []) {
     if (!win.rows.some((r) => r.was === f.key))
       win.rows.push({ key: f.key, was: f.key, label: f.label || "", kind: f.kind, hasValue: !!f.value, main: !!f.main,
                       wasLabel: f.label || "", wasKind: f.kind });
-    else for (const r of win.rows.filter((x) => x.was === f.key)) r.hasValue = !!f.value;
   }
   redrawFields();
 }

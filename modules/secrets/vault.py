@@ -164,7 +164,8 @@ def _fields(it):
             continue
         seen.add(f["key"])
         out.append({"key": f["key"], "label": f["label"] if _label(f.get("label")) else f["key"], "kind": f["kind"],
-                    "box": f["box"] if isinstance(f.get("box"), str) else ""})
+                    "box": f["box"] if isinstance(f.get("box"), str) else "",
+                    **({"by": _by(f["by"])} if isinstance(f.get("by"), dict) else {})})
     return out[:FIELDS_MAX]
 
 
@@ -203,7 +204,8 @@ def _meta(name, it):
               if value and it.get("login") is True else [])
     fields += [{"key": "password", "label": labels.get("password", ""), "kind": "secret", "value": True, "main": True}] \
         if value else []
-    fields += [{"key": f["key"], "label": f["label"], "kind": f["kind"], "value": bool(f["box"])} for f in _fields(it)]
+    fields += [{"key": f["key"], "label": f["label"], "kind": f["kind"], "value": bool(f["box"]),
+                **({"by": f["by"]} if f.get("by") else {})} for f in _fields(it)]   # who set this field's value
     return {"name": name, "sites": sites, "commands": it.get("commands") is True, "note": note[:NOTE_MAX],
             "login": it.get("login") is True, "changed": it.get("changed") if isinstance(it.get("changed"), str) else "",
             "value": value, "fields": fields, "labels": labels,
@@ -358,9 +360,13 @@ def _payload(kind, text):
         from modules.secrets import totp
         try:
             return totp.parse(text)
-        except totp.Bad as e:
+        except totp.Bad:
             raise Error("cli.secrets.bad_totp") from None
-    check_value(text, "password" if kind == "secret" else "login")
+    if kind == "text":   # an open field: one line of 1..VALUE_MAX, said as a field's value, not as a login
+        if not isinstance(text, str) or not 1 <= len(text) <= VALUE_MAX or any(ord(c) < 32 or ord(c) == 127 for c in text):
+            raise Error("cli.secrets.bad_field_value", max=VALUE_MAX)
+        return {"value": text}
+    check_value(text, "password")
     return {"value": text}
 
 
@@ -577,7 +583,9 @@ def save(state_dir, name, password=None, login=None, sites=None, commands=None, 
                 changed.append("login")
             it["box"] = _seal(state_dir, k, name, box)
             it["login"] = bool(box["login"])
-        structure = _change_fields(state_dir, k, name, it, current, fields, remove, renamed, changed)
+        stamp = _stamp(now)
+        structure, overwrote = _change_fields(state_dir, k, name, it, current, fields, remove, renamed, changed,
+                                              {**_by(by), "ts": stamp})
         if labels:
             now_labels = _labels(it)
             new_labels = {**now_labels, **{key_: v for key_, v in labels.items() if v}}
@@ -596,16 +604,17 @@ def save(state_dir, name, password=None, login=None, sites=None, commands=None, 
                 changed.append(part)
         if old is None:
             changed = ["new"] + changed
-        value = any(c in ("value", "login") or c.startswith("field:") for c in changed)
-        # a version is the whole secret: a value changed, or a field added, removed, renamed or given another kind
-        shape = lambda r: [(f["key"], f["kind"], f["box"]) for f in _fields(r)]   # noqa: E731 — a label is no version
-        versioned = value or (structure and shape(old or {}) != shape(it))
+        boxed = "value" in changed or "login" in changed
+        # a version is the whole secret, kept when something is lost by the change: a value replaced, a field removed,
+        # renamed or given another kind. A field added replaces nothing: it takes no place of the three
+        versioned = boxed or bool(overwrote)
         if versioned and old and _sealed(old):
             it["history"] = ([_version(old)] + _history(old))[:HISTORY]
-            if replaced is not None and value:
+            if replaced is not None and boxed:
                 replaced.update(who=it["history"][0]["by"]["who"], changed=it["history"][0]["changed"])
-        stamp = _stamp(now)
-        if value:   # who set the value: a note or a switch changed later does not make it theirs
+            elif replaced is not None and overwrote.get("by"):   # a field's value: whose that one was
+                replaced.update(who=overwrote["by"].get("who", ""), changed=overwrote["by"].get("ts", ""))
+        if boxed:   # who set the login and the password: a field, a note or a switch changed later does not make it theirs
             it["by"] = {**_by(by), "ts": stamp}
         if changed:
             it["changed"] = stamp
@@ -616,30 +625,36 @@ def save(state_dir, name, password=None, login=None, sites=None, commands=None, 
         return changed
 
 
-def _change_fields(state_dir, k, name, it, current, fields, remove, renamed, changed):
-    """Apply the field changes of `save` to the record `it` (under the lock): rename (sealed again under the new key),
-    remove, add or change. Appends "field:<key>" for a changed value to `changed`; True when the set of fields or a
-    kind or label changed."""
+def _change_fields(state_dir, k, name, it, current, fields, remove, renamed, changed, by):
+    """Apply the field changes of `save` to the record `it` (under the lock): remove, rename (sealed again under the new
+    key), add or change; a value set gets `by` (who and when) on its field. Appends "field:<key>" for a changed value to
+    `changed`. -> (structure: the set of fields or a kind or label changed; overwrote: {} when nothing was lost, else
+    {"by": whose field value was replaced, if one was} — a removal, a rename, another kind or a value replaced)."""
     if not (fields or remove or renamed):
-        return False
+        return False, {}
     order = [dict(f) for f in current.values()]
-    structure = False
+    structure, overwrote = False, {}
+    listed = lambda: ", ".join(f["key"] for f in order) or "—"   # noqa: E731
     for key_ in remove:   # removed first: another field may take its name in the same save
         if not any(f["key"] == key_ for f in order):
-            raise Error("cli.secrets.no_field", name=name, field=key_, fields=", ".join(f["key"] for f in order) or "—")
+            raise Error("cli.secrets.no_field", name=name, field=key_, fields=listed())
         order = [f for f in order if f["key"] != key_]
-        structure = True
-    for a, b in renamed.items():
-        if a == b:
-            continue
-        e = next((f for f in order if f["key"] == a), None)
-        if e is None:
-            raise Error("cli.secrets.no_field", name=name, field=a, fields=", ".join(f["key"] for f in order) or "—")
-        if any(f["key"] == b for f in order):
+        structure, overwrote = True, overwrote or {"removed": key_}
+    moves = {a: b for a, b in renamed.items() if a != b}
+    for a in moves:
+        if not any(f["key"] == a for f in order):
+            raise Error("cli.secrets.no_field", name=name, field=a, fields=listed())
+    final = [moves.get(f["key"], f["key"]) for f in order]   # all at once: a swap or a chain of names is one rename
+    for b in moves.values():
+        if final.count(b) > 1:
             raise Error("cli.secrets.field_exists", name=name, field=b)
+    for e in order:
+        b = moves.get(e["key"])
+        if b is None:
+            continue
         if e["box"]:   # the box is bound to the field's key: sealed again under the new one
             e["box"] = _seal_field(state_dir, k, name, b, _open_field(state_dir, k, name, e))
-        e["key"], structure = b, True
+        e["key"], structure, overwrote = b, True, overwrote or {"renamed": b}
     for f in fields:
         e = next((x for x in order if x["key"] == f["key"]), None)
         if e is None:
@@ -649,7 +664,7 @@ def _change_fields(state_dir, k, name, it, current, fields, remove, renamed, cha
                 raise Error("cli.secrets.too_many_fields", max=FIELDS_MAX)
             kind = f.get("kind", "secret")
             e = {"key": f["key"], "label": f.get("label") or f["key"], "kind": kind,
-                 "box": _seal_field(state_dir, k, name, f["key"], _payload(kind, f["value"]))}
+                 "box": _seal_field(state_dir, k, name, f["key"], _payload(kind, f["value"])), "by": by}
             order.append(e)
             changed.append("field:" + f["key"])
             structure = True
@@ -668,12 +683,14 @@ def _change_fields(state_dir, k, name, it, current, fields, remove, renamed, cha
         else:
             continue
         if kind != e["kind"]:
-            e["kind"], structure = kind, True
+            e["kind"], structure, overwrote = kind, True, overwrote or {"kind": e["key"]}
         if was is None or not _same(was, new):
-            e["box"] = _seal_field(state_dir, k, name, e["key"], new)
+            if was is not None:   # a value there before: it goes into the history with whose it was
+                overwrote = {"by": _by(e.get("by"))} if not overwrote.get("by") else overwrote
+            e["box"], e["by"] = _seal_field(state_dir, k, name, e["key"], new), by
             changed.append("field:" + e["key"])
     it["fields"] = order
-    return structure
+    return structure, overwrote
 
 
 def _stamp(now=None):
@@ -728,7 +745,8 @@ def start_over(state_dir, now=None):
         aside = os.path.join(folder(state_dir), f"vault.lost-{stamp}.json")
         platforms.current.replace(path(state_dir), aside)
         kept = {n: {**{k: v for k, v in it.items() if k not in ("box", "login", "history", "by", "fields")},
-                    **({"fields": [{**f, "box": ""} for f in _fields(it)]} if _fields(it) else {})}
+                    **({"fields": [{k: v for k, v in f.items() if k not in ("box", "by")} for f in _fields(it)]}
+                       if _fields(it) else {})}
                 for n, it in data["items"].items() if isinstance(it, dict)}
         _write(state_dir, {"v": V, "items": kept})
         return aside

@@ -1118,6 +1118,7 @@
  "cli.secrets.add_owner_parts": "“{name}” is already there: its sites and “into commands” are the owner's (Settings → Secrets). To change only its value, run the command without --site and --commands",
  "cli.secrets.added": "added “{name}” ({source}): {where}. The owner sees it in Settings → Secrets and removes it there",
  "cli.secrets.bad_field": "not a field's name: {field} (lowercase Latin letters, digits and “-”, up to 24, not password, username or login)",
+ "cli.secrets.bad_field_value": "a field's value must be one line of 1 to {max} characters",
  "cli.secrets.bad_kind": "a field's kind is one of: {kinds}",
  "cli.secrets.bad_label": "a field's label is one line of 1 to {max} characters",
  "cli.secrets.bad_login": "the login must be one line of 1 to {max} characters",

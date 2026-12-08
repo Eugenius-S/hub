@@ -112,7 +112,8 @@ def act(web, handler, body):
                 return 403, json.dumps({"error": web.t("web.secrets.no_values_remote")}, ensure_ascii=False)
             if not (isinstance(name, str) and vault.NAME.match(name)):
                 return 400, json.dumps({"error": web.t("cli.secrets.not_listed")}, ensure_ascii=False)
-            value = vault.value(web.state_dir, name, field)
+            from modules.secrets import engine
+            value = vault.value(web.state_dir, name, field, fresh=engine.FRESH)   # a code: not one about to end
             web.put("secret.copied", None, {"item": name, "field": field, "via": path})
             return 200, json.dumps({"ok": True, "value": value}, ensure_ascii=False)
         if what == "start-over":
