@@ -25491,6 +25491,206 @@ class CodexModels(PageInChrome):
     def test_codex_windows_fit_classic_de(self):
         self.codex_line("de", True)
 
+def ru(key, **params):
+    """A string of the Russian catalog: the page of these tests is in Russian (the hub's "language")."""
+    return i18n.tr("ru", key, **params)
+
+
+class TwoEngines(PageInChrome):
+    """Two engines in one hub (spec d3155086, slice 6): «Settings → Engines», the model menu by engine, the engine of each
+    session, a limits line per engine, a session asleep on an engine turned off with its two ways out, the executor pairs
+    per engine — in Classic and in Clean. A hub with one engine shows none of it (OneEngine below)."""
+
+    OWN = {"channel": "cli", "owner": True}
+    CORE = {"channel": "core", "owner": False}
+    LOOKS = (("classic", "core:classic"), ("clean", "core:clean"))
+
+    def hub(self, allowed=("claude", "codex")):
+        """hub.json with the engines, Codex's model list, the hub, «maps» moved to Codex and «docs» on Claude Code, both
+        engines' limits."""
+        from unittest import mock
+        from core import codexcli
+        self.cfg = os.path.join(self.state, "hub.json")
+        with open(self.cfg, "w") as f:
+            json.dump({"engines": {"default": "claude", "allowed": list(allowed)}, "language": "ru"}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": self.cfg})
+        env.start()
+        self.addCleanup(env.stop)
+
+        class Rpc:
+            def call(self, method, params):
+                return {"data": [{"model": "gpt-a", "displayName": "GPT-A", "isDefault": True,
+                                  "supportedReasoningEfforts": [{"reasoningEffort": e} for e in ("low", "medium", "high")]}]}
+        codexcli.fetch_models(self.state, rpc=Rpc())
+        self.ev("session.requested", "hub", cwd="/home/x/hub", session_id="s-h", kind="hub", **self.OWN)
+        self.ev("session.started", "hub", session_id="s-h")
+        self.ev("engines.set", None, main="claude", allowed=["claude", "codex"], **self.CORE)
+        self.ev("codex.host", None, on=True, **self.CORE)
+        self.ev("session.requested", "maps", cwd="/home/x/maps", session_id="s-m", **self.OWN)
+        self.ev("session.model_set", "maps", model="codex/gpt-a", **self.OWN)
+        self.ev("session.started", "maps", session_id="s-m")
+        self.ev("session.started", "maps", session_id="s-m")   # the relaunch for its new model
+        self.ev("session.requested", "docs", cwd="/home/x/docs", session_id="s-d", **self.OWN)
+        self.ev("session.started", "docs", session_id="s-d")
+        self.ev("session.info", "docs", model="claude-opus-5-5", effort="high", mode="bypassPermissions")
+        soon = time.time() + 3600
+        self.ev("account.limits", None, status="allowed", windows={"five_hour": {"used": 0.4, "resets": soon},
+                                                                    "seven_day": {"used": 0.12, "resets": soon + 86400}})
+        self.ev("account.limits", None, engine="codex", status="allowed", windows={"five_hour": {"used": 0.63, "resets": soon}})
+        if tuple(allowed) == ("claude",):   # Codex turned off: maps sleeps with the mark
+            self.ev("engines.set", None, main="claude", allowed=["claude"], **self.CORE)
+            self.ev("codex.host", None, on=False, **self.CORE)
+        self.settle()
+
+    def open(self, look, where, *steps, shot=None, size=None):
+        """The page at `where` in a look, then the steps: their results only (a picture last, with HUB_TEST_SHOTS)."""
+        head = [{"go": "about:blank", "look": None}, {"local": {"hub.theme": json.dumps({"id": look}, separators=(",", ":"))}},
+                {"go": f"http://127.0.0.1:{self.port}/{where}", "look": None}]
+        shots = os.environ.get("HUB_TEST_SHOTS")
+        tail = [{"shot": os.path.join(shots, f"{shot}-{tone}.png"), "theme": tone, **(size or {"width": 1300, "height": 900})}
+                for tone in ("light", "dark")] if shots and shot else []
+        return self.page(*head, *steps, *tail)[len(head):]
+
+    def test_each_session_shows_its_engine(self):
+        self.hub()
+        badges = ("JSON.stringify([...document.querySelectorAll('#list .srow')].filter((r) => r.querySelector('.eng-badge'))"
+                  ".map((r) => [r.querySelector('.nm').textContent.trim(), r.querySelector('.eng-badge').textContent]))")
+        for name, look in self.LOOKS:
+            with self.subTest(look=name):
+                got = self.open(look, "#/s/docs", {"until": "document.querySelectorAll('#list .eng-badge').length >= 3", "ms": 8000},
+                                {"eval": badges}, shot=f"engines-list-{name}")
+                pairs = dict(json.loads(got[1]["eval"]))
+                self.assertEqual(pairs.get("docs"), "Claude", pairs)
+                self.assertEqual(pairs.get("maps"), "Codex", pairs)
+                self.assertIn("Claude", pairs.values())   # the hub's row too
+
+    def test_the_model_menu_groups_the_models_by_engine_and_one_click_moves(self):
+        self.hub()
+        btn = "document.querySelector('.stat-mod .menu-btn')"
+        menu = ("JSON.stringify([...document.querySelectorAll('.stat-mod .menu > *')].filter((x) => x.getClientRects().length"
+                " && !x.classList.contains('mod-eff')).map((x) => x.textContent))")
+        for name, look in self.LOOKS:
+            with self.subTest(look=name):
+                got = self.open(look, "#/s/docs", {"until": f"!!{btn}", "ms": 8000}, {"eval": f"({btn}.click(), 1)"}, {"sleep": 300},
+                                {"eval": menu}, shot=f"engines-menu-{name}")
+                items = json.loads(got[3]["eval"])
+                self.assertEqual(items[0], ru("web.dock.model_group_main", engine="Claude Code"), items)
+                self.assertIn("Codex", items)
+                note = items[items.index("Codex") + 1]
+                self.assertEqual(ru("web.dock.model_other_engine", engine="Codex"), note)
+                self.assertIn("GPT-A", items)
+                self.assertIn(ru("web.dock.model_default_engine", engine="Claude Code"), items)
+                self.page({"click": "GPT-A"}, {"sleep": 500})
+        moved = [(e["entity"], e["data"]["model"]) for e in self.spooled() if e["type"] == "session.model_set"]
+        self.assertEqual(moved, [("docs", "codex/gpt-a")] * 2)
+
+    def test_a_limits_line_per_engine(self):
+        self.hub()
+        for name, look in self.LOOKS:
+            with self.subTest(look=name):
+                box = ".status .limengines .limeng" if name == "classic" else ".aside-foot .clean-lim-eng"
+                lines = f"JSON.stringify([...document.querySelectorAll('{box}')].map((l) => l.innerText.replace(/\\s+/g, ' ').trim()))"
+                got = self.open(look, "#/s/docs", {"until": f"document.querySelectorAll('{box}').length === 2", "ms": 8000},
+                                {"eval": lines}, shot=f"engines-limits-{name}")
+                self.assertTrue(got[0]["until"], got)
+                claude, codex = json.loads(got[1]["eval"])
+                self.assertTrue(claude.startswith("Claude") and "40%" in claude and "12%" in claude, claude)
+                self.assertTrue(codex.startswith("Codex") and "63%" in codex, codex)   # used, as Claude's: not "37% left"
+
+    def test_a_session_asleep_on_an_engine_turned_off_moves_or_turns_it_on(self):
+        self.hub(allowed=("claude",))
+        mark = "document.querySelector('#list li.has-eng-off .eng-off-btn')"
+        for name, look in self.LOOKS:
+            with self.subTest(look=name):
+                got = self.open(look, "#/s/maps", {"until": f"!!{mark}", "ms": 8000},
+                                {"until": "!!document.querySelector('.strip-row[data-k=engine]')", "ms": 8000},
+                                {"eval": f"[{mark}.textContent, document.querySelector('.strip-row[data-k=engine]').innerText]"},
+                                {"eval": f"({mark}.click(), 1)"}, {"sleep": 300},
+                                {"eval": "[...document.querySelectorAll('#list .eng-off .menu-item')].map((b) => b.textContent)"},
+                                shot=f"engines-off-{name}")
+                self.assertTrue(got[1]["until"], f"{name}: no bar above the input")
+                listed, bar = got[2]["eval"]
+                move, on = ru("web.engines.move_to", engine="Claude Code"), ru("web.engines.turn_on", engine="Codex")
+                self.assertEqual(listed, ru("web.engines.off_mark", engine="Codex"))
+                self.assertIn(move, bar)
+                self.assertIn(on, bar)
+                self.assertEqual(got[5]["eval"], [move, on])
+        self.page({"click": move}, {"sleep": 500})   # the menu in the list
+        self.assertIn(("maps", "default"), [(e["entity"], e["data"]["model"]) for e in self.spooled() if e["type"] == "session.model_set"])
+        self.page({"eval": "(document.querySelector('.strip-row[data-k=engine] .btn.quiet').click(), 1)"}, {"sleep": 800})
+        with open(self.cfg) as f:
+            self.assertEqual(json.load(f)["engines"], {"default": "claude", "allowed": ["claude", "codex"]})
+
+    def test_settings_engines_turns_codex_off_with_its_sessions_moved(self):
+        self.hub()
+        rows = "JSON.stringify([...document.querySelectorAll('.engines .eng-row')].map((r) => [r.dataset.engine, r.querySelector('input.switch').checked, r.querySelector('input.switch').disabled]))"
+        for name, look in self.LOOKS:
+            with self.subTest(look=name):
+                got = self.open(look, "#/settings/engines", {"until": "document.querySelectorAll('.engines .eng-row').length === 2", "ms": 8000},
+                                {"eval": rows}, {"eval": "document.querySelector('.engines').innerText"},
+                                shot=f"engines-settings-{name}")
+                self.assertEqual(json.loads(got[1]["eval"]), [["claude", True, True], ["codex", True, False]])
+                text = got[2]["eval"]
+                self.assertIn(ru("web.engines.main_label"), text)
+                self.assertIn(ru("web.engines.openai_note"), text)
+        got = self.page({"eval": "(document.querySelector('.eng-row[data-engine=codex] input.switch').click(), 1)"},
+                        {"until": "!!document.querySelector('.engines .sp-alert')", "ms": 4000},
+                        {"eval": "document.querySelector('.engines .sp-alert').innerText"})
+        self.assertIn(ru("web.engines.off_text", count=1, engine="Codex"), got[2]["eval"])
+        self.page({"click": ru("web.engines.off_move", engine="Claude Code")}, {"sleep": 800})
+        with open(self.cfg) as f:
+            self.assertEqual(json.load(f)["engines"], {"default": "claude", "allowed": ["claude"]})
+        self.assertIn(("maps", "default"), [(e["entity"], e["data"]["model"]) for e in self.spooled() if e["type"] == "session.model_set"])
+
+    def test_executor_pairs_are_a_group_per_engine(self):
+        self.hub()
+        for name, look in self.LOOKS:
+            with self.subTest(look=name):
+                got = self.open(look, "#/settings/general", {"until": "!!document.querySelector('main .set-more')", "ms": 8000},
+                                {"eval": "([...document.querySelectorAll('main summary')].find((x) => x.textContent.trim() === %s)"
+                                         ".click(), 1)" % json.dumps(ru("web.settings.advanced"))}, {"sleep": 300},
+                                {"eval": "[...document.querySelectorAll('main details h4')].map((h) => h.textContent)"},
+                                {"eval": "[...document.querySelectorAll('main select')].filter((s) => s.closest('.set-row')"
+                                         "?.querySelector('.set-label')?.textContent.includes('normal')).map((s) => [...s.options]"
+                                         ".map((o) => o.value).join(','))"},
+                                {"eval": "([...document.querySelectorAll('main details h4')].find((h) => h.textContent.includes('Codex'))"
+                                         "?.scrollIntoView({ block: 'start' }), 1)"}, {"sleep": 200},
+                                shot=f"engines-executors-{name}")
+                self.assertIn(ru("web.settings.group_executors_on", engine="Claude Code"), got[3]["eval"])
+                self.assertIn(ru("web.settings.group_executors_on", engine="Codex"), got[3]["eval"])
+                self.assertTrue(any("codex/gpt-a" in o for o in got[4]["eval"]), got[4]["eval"])
+
+
+class OneEngine(PageInChrome):
+    """A hub with one engine (no "engines", no HUB_CODEX): none of the two-engines page shows — no badge, the model menu
+    without groups, the limits line as before; «Settings → Engines» is there (a second engine is turned on there)."""
+
+    def test_nothing_of_two_engines_shows(self):
+        self.ev("session.requested", "docs", cwd="/home/x/docs", session_id="s-d", channel="cli", owner=True)
+        self.ev("session.started", "docs", session_id="s-d")
+        self.ev("account.limits", None, status="allowed", windows={"five_hour": {"used": 0.4, "resets": time.time() + 3600}})
+        self.settle()
+        shots = os.environ.get("HUB_TEST_SHOTS")
+        # the markup of the list, the status line and the open model menu: with HUB_TEST_SHOTS it goes to a file there, to
+        # compare a run of this code with one of main (the same test, the same state)
+        marks = ("JSON.stringify(['#list', '.dock .status', '#aside-foot'].map((q) => (document.querySelector(q)?.outerHTML || '')"
+                 ".replace(/data-since=\"[^\"]*\"|data-ts=\"[^\"]*\"/g, '')))")
+        for name, look in TwoEngines.LOOKS:
+            with self.subTest(look=name):
+                got = TwoEngines.open(self, look, "#/s/docs",
+                                      {"until": "!!document.querySelector('.stat-mod .menu-btn')", "ms": 8000},
+                                      {"eval": "(document.querySelector('.stat-mod .menu-btn').click(), 1)"}, {"sleep": 300},
+                                      {"eval": "[document.querySelectorAll('.eng-badge, .limengines, .clean-lim-eng, .mod-group, .eng-off').length,"
+                                               " !!document.querySelector('.status .limline, .clean-lim')]"},
+                                      {"eval": marks}, shot=f"one-session-{name}")
+                self.assertEqual(got[3]["eval"], [0, True])
+                if shots:
+                    with open(os.path.join(shots, f"one-markup-{name}.json"), "w", encoding="utf-8") as f:
+                        f.write(got[4]["eval"])
+                    TwoEngines.open(self, look, "#/settings/general", {"until": "!!document.querySelector('main .set-page')", "ms": 8000},
+                                    {"sleep": 300}, shot=f"one-settings-{name}")
+
+
 class RightToLeft(PageInChrome):
     """An Arabic page (slice L11): the server gives it dir="rtl" and the styles use logical properties, so the layout
     mirrors — the session list on the right, the send button at the line end; code stays left to right; what people write
