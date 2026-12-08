@@ -286,9 +286,10 @@ class LanguageSpared(Repo):
     """tools/language-spared.txt: the files of a commit named by its full sha are not read for Cyrillic; its message and
     every other check stay, and a commit not named is read as before."""
 
-    def range_of(self, files, message=CLEAN, spare=None):
+    def range_of(self, files, message=CLEAN, spare=None, commit=True):
         """A commit with these files, then one that cleans them (the tip's tree is read whole) -> the problems the range
-        names for the first one; spare — how the list names it (a function of its sha)."""
+        names for the first one; spare — how the list names it (a function of its sha), committed or (commit=False)
+        only on disk."""
         base = self.git("rev-parse", "HEAD").stdout.strip()
         for rel, data in files.items():
             self.put(rel, data)
@@ -299,10 +300,17 @@ class LanguageSpared(Repo):
         self.commit(verify=False)
         if spare:
             self.put("tools/language-spared.txt", f"# why\n{spare(sha)} cleaned by the next commit\n")
+            if commit:
+                self.commit(verify=False)
         return [x for x in leak_gate.range_problems(self.repo, [f"{base}..HEAD"]) if x.startswith(sha[:12])]
 
     def test_a_named_commit_passes_with_its_cyrillic(self):
         self.assertEqual(self.range_of({"tests/t.py": f"T = '{WORD}'\n"}, spare=lambda sha: sha), [])
+        self.assertEqual(self.range_of({"tests/v.py": f"V = '{WORD}'\n"}, spare=lambda sha: sha.upper()), [])
+
+    def test_a_list_not_committed_spares_nothing(self):
+        got = self.range_of({"tests/t.py": f"T = '{WORD}'\n"}, spare=lambda sha: sha, commit=False)
+        self.assertTrue(any("Cyrillic" in x for x in got), got)
 
     def test_a_commit_not_named_or_named_short_is_read_as_before(self):
         self.assertTrue(any("Cyrillic" in x for x in self.range_of({"tests/t.py": f"T = '{WORD}'\n"})))
@@ -315,7 +323,7 @@ class LanguageSpared(Repo):
         self.assertTrue(any("acme-internal" in x for x in got), got)
         self.assertFalse(any("Cyrillic" in x for x in got), got)
         got = self.range_of({"core/k.py": f"K = '{KEY}'\n"}, spare=lambda sha: sha)
-        self.assertTrue(got)
+        self.assertTrue(any("core/k.py" in x or "gitleaks" in x or "deny:" in x for x in got), got)
 
     def test_a_named_commits_message_is_read(self):
         got = self.range_of({"tests/t.py": f"T = '{WORD}'\n"}, message=f"Tests: {WORD}\n", spare=lambda sha: sha)

@@ -17,7 +17,7 @@ What a commit must not carry (each line names the commit and the place):
   committer (a personal address is one of the shared forms);
 - key formats (gitleaks with the repository's .gitleaks.toml), on the files and the message;
 - Cyrillic outside the language catalogs (tools/public_language.py), in the files and in the message — the files of a
-  commit named by its full sha in tools/language-spared.txt are not read for it (one already in the history that a
+  commit named by its full sha in tools/language-spared.txt as HEAD has it committed are not read for it (one already in the history that a
   later commit cleaned); its message and every other check stay;
 - a card's or a decision's number (m1234567, q1234567, d1234567) in the message: the owner's words stay home;
 - an unresolved merge conflict;
@@ -82,10 +82,16 @@ def lines_of(path):
 SHA = re.compile(r"[0-9a-f]{40}")
 
 
-def spared_commits(path):
-    """The commits whose files are not read for Cyrillic: the first word of a line, a full sha only (a short one is not
-    taken — it could come to name another commit)."""
-    return {x.split()[0] for x in lines_of(path) or [] if SHA.fullmatch(x.split()[0])}
+SPARED = "tools/language-spared.txt"
+
+
+def spared_commits(repo):
+    """The commits whose files are not read for Cyrillic: the first word of a line of the list as HEAD has it committed
+    (an edit not committed spares nothing, nor another repository's list), a full sha only (a short one could come to
+    name another commit)."""
+    r = git(repo, "show", f"HEAD:{SPARED}", check=False)
+    lines = [x.strip() for x in r.decode("utf-8", "replace").splitlines() if x.strip() and not x.strip().startswith("#")]
+    return {x.split()[0].lower() for x in lines if SHA.fullmatch(x.split()[0].lower())}
 
 
 class Lists:
@@ -116,9 +122,7 @@ class Lists:
         nested = lines_of(os.path.join(self.git_dir, "info", "nested")) or []
         self.nested = [x.split(None, 1)[1].strip("/") for x in nested if x.split(None, 1)[0] == "repo" and " " in x]
         self.private = [x.lower() for x in lines_of(os.path.join(self.git_dir, "info", "private-remotes")) or []]
-        spared = os.path.join(repo, "tools", "language-spared.txt")
-        self.spared = spared_commits(spared if os.path.isfile(spared) else os.path.join(ROOT, "tools",
-                                                                                        "language-spared.txt"))
+        self.spared = spared_commits(repo)
         conf = os.path.join(repo, ".gitleaks.toml")
         self.gitleaks_conf = conf if os.path.isfile(conf) else None
 
@@ -168,7 +172,7 @@ def files_problems(folder, lists, paths, language=True):
              and not os.path.islink(os.path.join(folder, p))]
     read = [p for p in files if p != MESSAGE and p.split("/")[0] != "docs" and not publish_allow.skipped(p)]
     bad += [f"{p}: {n} lines with Cyrillic outside the language catalogs"
-            for p, n in sorted(public_language.count(folder, read).items()) if language]
+            for p, n in sorted((public_language.count(folder, read) if language else {}).items())]
     for p in files:
         with open(os.path.join(folder, p), "rb") as f:
             if CONFLICT.search(f.read()):
