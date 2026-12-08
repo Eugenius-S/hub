@@ -1,0 +1,172 @@
+"""The critic as a session of the hub (spec d3173829, slice 1): its model is the owner's pick or the earlier settings read
+as one (§4.1), a spare model of the other engine (§4), its name; and it only reads (§5) — the Claude critic's command
+line (the core's profile, Read/Grep/Glob, dontAsk, no user or project settings, no MCP, its model and effort explicit,
+the outside folders by --add-dir), its guard, and the Codex critic's rules file, features and thread. No model is called."""
+import tests  # noqa: F401 — ignore this machine's settings
+import json
+import os
+import tempfile
+import unittest
+
+from core import critic
+from hooks import critic_guard
+from hosts import codex_items, codex_rules
+from hosts.common import write_hook_settings
+from hosts.streamjson import StreamHost
+
+BOTH, CLAUDE, CODEX = ("claude", "codex"), ("claude",), ("codex",)
+LISTED = [{"id": "gpt-6-astra", "efforts": ["low", "medium", "high"], "default": True},
+          {"id": "gpt-6", "efforts": ["minimal", "low"], "default": False}]
+
+
+class Model(unittest.TestCase):
+    def test_the_earlier_settings_read_as_one_model(self):
+        """§4.1: an untouched hub.json meant Codex — Codex where the hub has it, opus where it has none."""
+        on = {"critic": {"enabled": True}}
+        self.assertEqual(critic.use(on, BOTH, LISTED), {"model": "codex/gpt-6-astra", "effort": "high", "engine": "codex"})
+        self.assertEqual(critic.use(on, CLAUDE, LISTED), {"model": "opus", "effort": "high", "engine": "claude"})
+        self.assertEqual(critic.use(on, CODEX, LISTED)["model"], "codex/gpt-6-astra")
+        claude = {"critic": {"engine": "claude", "claude_model": "sonnet"}}
+        self.assertEqual(critic.use(claude, BOTH, LISTED), {"model": "sonnet", "effort": "high", "engine": "claude"})
+        self.assertEqual(critic.use({"critic": {"engine": "claude"}}, CODEX, LISTED)["engine"], "codex")   # no Claude there
+        own = {"critic": {"model": "gpt-6", "effort": "medium"}}
+        self.assertEqual(critic.use(own, BOTH, LISTED), {"model": "codex/gpt-6", "effort": "low", "engine": "codex"})
+        self.assertEqual(critic.use(on, BOTH, None)["model"], "codex/gpt-6-astra")   # the list not read yet
+
+    def test_the_owners_pick_wins_and_its_effort_fits_the_model(self):
+        pick = {"critic": {"use": {"model": "opus", "effort": "max"}, "engine": "codex"}}
+        self.assertEqual(critic.use(pick, BOTH, LISTED), {"model": "opus", "effort": "max", "engine": "claude"})
+        pick = {"critic": {"use": {"model": "codex/gpt-6", "effort": "high"}}}
+        self.assertEqual(critic.use(pick, BOTH, LISTED)["effort"], "low")   # the highest it knows below high
+        # a pick on an engine the hub does not allow now stays the pick: the spare model takes the request (§4)
+        self.assertEqual(critic.use({"critic": {"use": {"model": "opus"}}}, CODEX, LISTED)["engine"], "claude")
+        # not a model name: the earlier settings
+        self.assertEqual(critic.use({"critic": {"use": {"model": "gpt"}}}, CLAUDE, LISTED)["model"], "opus")
+
+    def test_the_spare_model_is_the_other_engines_default(self):
+        self.assertEqual(critic.spare("codex", BOTH, LISTED), {"model": "opus", "effort": "high", "engine": "claude"})
+        self.assertEqual(critic.spare("claude", BOTH, LISTED),
+                         {"model": "codex/gpt-6-astra", "effort": "high", "engine": "codex"})
+        self.assertIsNone(critic.spare("claude", CLAUDE, LISTED))
+
+    def test_the_name_is_critic_and_the_asking_session(self):
+        self.assertEqual(critic.session_name("maps"), "critic-maps")
+        long1, long2 = critic.session_name("a" * 50 + "x"), critic.session_name("a" * 50 + "y")
+        self.assertLessEqual(len(long1), 40)
+        self.assertNotEqual(long1, long2)
+        self.assertTrue(critic.is_critic(long1))
+
+    def test_the_folders_outside_its_own(self):
+        root = tempfile.mkdtemp()
+        own, other = os.path.join(root, "maps"), os.path.join(root, "tiles")
+        for d in (own, other):
+            os.makedirs(d)
+        got = critic.folders(own, os.path.join(own, "spec.md"), [os.path.join(other, "load.txt"), other])
+        self.assertEqual(got, [other])
+
+
+class ClaudeCritic(unittest.TestCase):
+    def setUp(self):
+        self.host = StreamHost(tempfile.mkdtemp(prefix="critic-"), claude=("claude",))
+
+    def test_its_command_line_reads_only(self):
+        cmd = self.host.critic_command("critic-maps", "s-1", dirs=["/home/x/tiles"], model="opus", effort="max")
+        line = " ".join(cmd)
+        for part in ("--permission-mode dontAsk", "--tools Read,Grep,Glob", "--allowedTools Read,Grep,Glob",
+                     "--strict-mcp-config", "--model opus", "--effort max", "--session-id s-1"):
+            self.assertIn(part, line)
+        self.assertEqual(cmd[cmd.index("--setting-sources") + 1], "")   # no user or project settings: their hooks are code
+        self.assertEqual(cmd[-2:], ["--add-dir", "/home/x/tiles"])      # last: it takes every word after it
+        self.assertNotIn("--mcp-config", cmd)
+        self.assertNotIn("bypassPermissions", line)
+        settings = cmd[cmd.index("--settings") + 1]
+        self.assertTrue(settings.endswith("hooks-settings-critic.json"))
+        with open(cmd[cmd.index("--append-system-prompt-file") + 1], encoding="utf-8") as f:
+            self.assertIn("You are a critic", f.read())
+        self.assertIn("--resume", self.host.critic_command("critic-maps", "s-1", resume=True))
+
+    def test_its_guard_comes_first_on_every_tool(self):
+        path = write_hook_settings(os.path.join(tempfile.mkdtemp(), "h.json"), critic=True)
+        with open(path, encoding="utf-8") as f:
+            first = json.load(f)["hooks"]["PreToolUse"][0]
+        self.assertEqual(first["matcher"], "*")
+        self.assertIn("critic_guard.py", json.dumps(first))
+
+    def test_the_guard_lets_only_reading_through(self):
+        for tool in ("Read", "Grep", "Glob"):
+            self.assertIsNone(critic_guard.reason(tool, {}))
+        for tool in ("Bash", "Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch", "AskUserQuestion", "Agent",
+                     "mcp__x__y", "Skill"):
+            self.assertEqual(critic_guard.reason(tool, {}), critic_guard.WHY, tool)
+
+
+class CodexCritic(unittest.TestCase):
+    def test_its_hook_refuses_an_edit_a_question_and_hub(self):
+        self.assertIsNone(critic_guard.codex_reason("Bash", {"command": "git log -5 -- core/x.py"}))
+        self.assertIsNone(critic_guard.codex_reason("Bash", {"command": "rg -n hub core | head"}))
+        for tool, inp in (("apply_patch", {}), ("request_user_input", {}), ("Bash", {"command": "hub send owner hi"}),
+                          ("Bash", {"command": "cd /x && /usr/local/bin/hub task run y"}),
+                          ("Bash", {"command": "X=1 hub ask"}), ("Bash", {"command": "echo $(hub show)"})):
+            self.assertEqual(critic_guard.codex_reason(tool, inp), critic_guard.CODEX_WHY, (tool, inp))
+
+    def test_its_rules_file_marks_it_and_carries_no_repo_settings(self):
+        state = tempfile.mkdtemp()
+        repo = tempfile.mkdtemp()
+        params = codex_rules.thread({"cwd": repo}, name="critic-maps", state_dir=state, cwd=repo, mode="dontAsk",
+                                    critic=True)
+        self.assertEqual((params["approvalPolicy"], params["sandbox"]), ("never", "read-only"))
+        with open(os.path.join(state, "sessions", "critic-maps", codex_rules.RULES), encoding="utf-8") as f:
+            rules = json.load(f)
+        self.assertTrue(rules["critic"])
+        self.assertNotIn("settings", rules)
+
+    def test_no_subagents(self):
+        self.assertEqual(codex_items.features(critic=True), ())
+        self.assertNotEqual(codex_items.features(), ())
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class Record(unittest.TestCase):
+    """The core's record of a critic: made by the core only, launched with its mark and folders, shown under the asker."""
+
+    def setUp(self):
+        from core import reducer
+        self.reducer, self.st, self.seq, self.actions = reducer, reducer.empty(), 0, []
+        self.ev("engines.set", None, main="claude", allowed=["claude", "codex"], channel="core", owner=False)
+        self.ev("session.requested", "maps", cwd="/home/x/maps", session_id="s-maps", channel="web", owner=True)
+
+    def ev(self, type, entity=None, **data):
+        self.seq += 1
+        self.st, acts, why = self.reducer.reduce(self.st, {"seq": self.seq, "ts": 100 + self.seq, "type": type,
+                                                           "entity": entity, "data": data})
+        self.actions += acts
+        return why
+
+    CRITIC = dict(cwd="/home/x/maps", session_id="s-c1", critic=True, raised_by="maps", model="codex/gpt-6-astra",
+                  effort="high", engine="codex", critic_dirs=["/home/x/tiles"])
+
+    def test_the_core_makes_it_and_its_launch_reads_only(self):
+        self.ev("session.requested", "critic-maps", channel="core", **self.CRITIC)
+        sess = self.st["sessions"]["critic-maps"]
+        self.assertTrue(sess["critic"])
+        self.assertEqual((sess["raised_by"], sess["model"], sess["tools"]), ("maps", "codex/gpt-6-astra", []))
+        spawn = [a for a in self.actions if a.get("do") == "spawn" and a["session"] == "critic-maps"][-1]
+        self.assertTrue(spawn["critic"])
+        self.assertEqual(spawn["critic_dirs"], ["/home/x/tiles"])
+        self.assertEqual(spawn["model"], "codex/gpt-6-astra")
+        self.assertNotIn("profile", spawn)
+        from core.views import Reader
+        views = Reader()
+        views.state = self.st
+        row = next(s for s in views.snapshot(now=200)["sessions"] if s["name"] == "critic-maps")
+        self.assertTrue(row["critic"])
+        self.assertEqual(row["raised_by"], "maps")
+
+    def test_a_session_cannot_make_itself_a_critic(self):
+        self.ev("session.requested", "critic-maps", channel="web", owner=True, **self.CRITIC)
+        self.assertFalse(self.st["sessions"]["critic-maps"].get("critic"))
+        self.ev("session.requested", "maps-critic", channel="core", **self.CRITIC)   # not a critic's name
+        self.assertFalse(self.st["sessions"]["maps-critic"].get("critic"))

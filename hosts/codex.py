@@ -421,8 +421,10 @@ class CodexHost(StreamHost):
     def spawn(self, name, session_id, resume=False, cwd=None, mode=None, tools=(), project="all", kind="work",
               profile=None, about=None, agents=(), effort=None, model=None, executor_of=None, lang=None,
               minihub=False, uncommitted=None, bus=None, ui_lang=None, liaison=False, account=None, home=None,
-              hub_account=None, spec=None, spec_boss=False, **_):
+              hub_account=None, spec=None, spec_boss=False, critic=False, **_):
         codex_liaison.check(liaison, name=name, kind=kind)
+        if critic:   # a critic (core/critic.py) reads only: Codex's read-only sandbox, never asking, its own profile
+            mode = "dontAsk"
         if self.alive(name):
             return "already running"
         if name in self.procs:
@@ -433,17 +435,23 @@ class CodexHost(StreamHost):
         where, account = self.folder(name, account, home, hub_account)   # the Codex account pool: its CODEX_HOME
         env = self._env(name, agent_file, {"cwd": cwd, "kind": kind, "model": model, "account": None, "agent": profile,
                                             "resume": bool(resume)}, home=where)
-        text = self.instructions(name, session_id, agent_file, executor_of=executor_of, agents=agents, cwd=cwd,
-                                 lang=lang, minihub=minihub, uncommitted=uncommitted, bus=bus, liaison=liaison,
-                                 spec=spec, spec_boss=spec_boss)   # the spec line and the raiser's rule: as with claude
-        roots, mcp = [os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "plugins", "hub-base",
-                                   "skills")], {}
-        flags = self.tool_flags(name=name, tools=tools, kind=kind, cwd=cwd, project=project, effort=effort, model=None)
-        # the liaison reads another hub's words: no repo of its folder — neither its hooks and skills nor its rules
-        extra = codex_set.collect(flags, roots, mcp, env, cwd=None if liaison else cwd,
+        if critic:   # the core's profile alone: none of the sessions' rules, skills, tools or MCP
+            from core import critic as critic_mod
+            text, roots, mcp, flags = critic_mod.profile(), [], {}, []
+        else:
+            text = self.instructions(name, session_id, agent_file, executor_of=executor_of, agents=agents, cwd=cwd,
+                                     lang=lang, minihub=minihub, uncommitted=uncommitted, bus=bus, liaison=liaison,
+                                     spec=spec, spec_boss=spec_boss)   # the spec line and the raiser's rule: as with claude
+            roots, mcp = [os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "plugins",
+                                       "hub-base", "skills")], {}
+            flags = self.tool_flags(name=name, tools=tools, kind=kind, cwd=cwd, project=project, effort=effort,
+                                    model=None)
+        # the liaison reads another hub's words, a critic a repo it must not run: no repo of its folder — neither its
+        # hooks and skills nor its rules
+        extra = codex_set.collect(flags, roots, mcp, env, cwd=None if liaison or critic else cwd,
                                   trust_at=codex_rules.flags_path(self.home))
         session = dict(name=name, kind=kind, mode=mode, minihub=minihub, bus=bus, executor_of=executor_of, cwd=cwd,
-                       state_dir=self.state_dir, agent_file=agent_file, liaison=bool(liaison),
+                       state_dir=self.state_dir, agent_file=agent_file, liaison=bool(liaison), critic=bool(critic),
                        sources=codex_set.setting_sources(flags), home=where)
         enabled = codex_rules.features(FEATURES + tuple(codex_items.features(**session)), **session)
         cmd = self.codex + ["app-server", *codexcli.args(self.state_dir, where), *codex_set.args(enabled),
@@ -480,6 +488,8 @@ class CodexHost(StreamHost):
                   "developerInstructions": text, **({"model": proc.model} if proc.model else {}),
                   **({"config": config} if config else {})}
         params = codex_liaison.thread(codex_rules.thread(params, **session), **session)
+        if critic:   # no web search and no MCP servers of the hub's config: the draft goes nowhere but to the model
+            params["config"] = {**(params.get("config") or {}), "web_search": "disabled", "mcp_servers": {}}
         proc.start_params = params
         if thread:
             # excludeTurns: without it the answer is the whole conversation as thread.turns — one line of the rollout's

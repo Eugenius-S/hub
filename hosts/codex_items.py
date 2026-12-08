@@ -177,7 +177,7 @@ def features(**session):
     """Codex features this slice turns on for a session's process: its subagents (both generations, pinned on). Not
     for the bus's liaison (slice H): it reads another hub's words, and Claude's liaison has Agent and Task denied
     (core/liaison.DENY) — so its subagents stay pinned off (hosts/codex_set.args)."""
-    return () if session.get("liaison") else FEATURES
+    return () if session.get("liaison") or session.get("critic") else FEATURES   # a critic reads alone, too
 
 
 # --- what outlives a turn: the session's commands and subagents --------------------------------------------------

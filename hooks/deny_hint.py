@@ -657,6 +657,9 @@ def main():
         if rules.get("liaison"):   # the bus's liaison on Codex: its guard on every call (with Claude — its own entry)
             from hooks import liaison_guard
             why = liaison_guard.codex_reason(tool, tool_input)
+        if rules.get("critic"):   # a critic on Codex: no edit, question or hub command (core/critic.py)
+            from hooks import critic_guard
+            why = why or critic_guard.codex_reason(tool, tool_input)
         why = why or reason(tool_input, tool, hook.get("cwd"), rules["deny"], shell_writes=True, codex=on_codex())
         if not why:   # an executor in spec mode: apply_patch only to its spec (the same guard as Claude's). Not under
             # on_codex(): Claude never calls apply_patch, so the guard holds the name, not the host

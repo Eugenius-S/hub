@@ -10,7 +10,7 @@ import os
 import re
 import traceback
 
-from core import (appcode, appwatch, askexpired, backbone, board, budget, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, delegations, deputies, deputyroute, engines, executors, gitaccess, guards, hubrun, identity, journal, layout,
+from core import (appcode, appwatch, askexpired, backbone, board, budget, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, delegations, deputies, deputyroute, engines, executors, gitaccess, guards, hubrun, identity, journal, layout,
                   langdata, i18n, lessons, liaison, forms, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, parking, pathmap, profcap, questions, redact, refusals, restart, schedule, specmode, system,
                   tools)
 from core.coretext import T
@@ -2739,6 +2739,11 @@ def _session_event(st, ev, data, actions):
                 and (data.get("channel") == "core" or old.get("liaison")):
             # the bus's liaison (core/liaison.py): made by the core only; its profile is the core's, not its own file
             sess.update(liaison=True, model=liaison.MODEL)
+        if data.get("critic") and critic.is_critic(name) and data.get("channel") == "core":
+            # a critic (core/critic.py): made by the core only — reading only, the core's profile, its model and the
+            # folders it reads; under the session that asked (raised_by) in the list
+            sess.update(critic=True, raised_by=data.get("raised_by"), tools=[], icon=critic.ICON,
+                        **{k: data[k] for k in ("model", "effort", "engine", "critic_dirs") if data.get(k)})
         if name in (st.get("pending_backlogs") or {}):   # the hub already started a backlog for this direction (task.backlog)
             wait = st["pending_backlogs"].pop(name)
             sess["backlog"] = wait["slug"] if isinstance(wait, dict) else name   # old journals: the name is the direction
@@ -4699,6 +4704,9 @@ def spawn_action(sess, delay=False, st=None):
     if sess.get("liaison"):
         action["liaison"], profile = True, None
         action["about"] = sess.get("about")
+    if sess.get("critic"):   # a critic (core/critic.py): reading only, the core's profile, the folders it reads
+        action["critic"], profile = True, None
+        action["critic_dirs"] = list(sess.get("critic_dirs") or [])
     if profile:
         action.update(profile=profile, about=sess.get("about"))
     if st is not None:  # which agents exist goes to every session at start (30.09): by their profile, to them

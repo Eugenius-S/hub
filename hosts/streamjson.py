@@ -1135,6 +1135,27 @@ class StreamHost(Trees):
                               "--permission-prompt-tool", "stdio",
                               "--permission-mode", mode or self.default_mode, *extra]
 
+    def critic_command(self, name, session_id, resume=False, dirs=(), model=None, effort=None):
+        """A critic's command line (core/critic.py, spec d3173829 §5): the core's profile alone as the prompt, reading only
+        (--tools and dontAsk, plus its guard in its settings), no settings of the user or the project (their hooks would
+        run code), no MCP; the folders of the draft and the evidence outside its own (--add-dir); its model and effort
+        always explicit."""
+        from core import catalog, critic
+        tools = ",".join(critic.TOOLS)
+        cmd = self.claude + ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+                             "--include-hook-events", "--replay-user-messages",
+                             "--resume" if resume else "--session-id", session_id, "-n", name,
+                             "--settings", self.critic_settings(), "--setting-sources", "", "--strict-mcp-config",
+                             "--tools", tools, "--allowedTools", tools,
+                             "--permission-prompt-tool", "stdio", "--permission-mode", "dontAsk",
+                             "--append-system-prompt-file", self.write_prompt(name, critic.profile() + "\n")]
+        if self.fresh_prompt:
+            cmd += ["--system-prompt-snapshot", "off"]
+        cmd += catalog.model_flags({}, model) + catalog.effort_flags({}, effort or critic.EFFORT)
+        for d in dirs:   # last: --add-dir takes every argument after it up to the next flag
+            cmd += ["--add-dir", d]
+        return cmd
+
     def liaison_settings(self):
         """The liaison's settings: the core's hooks plus its guard (hooks/liaison_guard.py), written at its launch."""
         return write_hook_settings(os.path.join(self.state_dir, "hooks-settings-liaison.json"), liaison=True)
@@ -1406,7 +1427,8 @@ class StreamHost(Trees):
     def spawn(self, name, session_id, resume=False, cwd=None, mode=None, tools=(), project="all", kind="work",
               profile=None, about=None, agents=(), effort=None, model=None, executor_of=None,
               account=None, lang=None, account_gen=None, minihub=False, uncommitted=None, bus=None, gateway=None,
-              ui_lang=None, liaison=False, spec=None, spec_boss=False, resume_at=None, back_model=None, **_):
+              ui_lang=None, liaison=False, spec=None, spec_boss=False, resume_at=None, back_model=None, critic=False,
+              critic_dirs=(), **_):
         if self.alive(name):
             return "already running"
         if name in self.procs:
@@ -1438,6 +1460,24 @@ class StreamHost(Trees):
                                     "resume": bool(resume)}, gateway=gateway)
         if self.ask_login is not None and self.ask_login() and not self.signed_in(env, cwd):
             raise NoLogin(f"Claude Code has no sign-in — {name} starts after the sign-in")
+        if critic:   # a critic (core/critic.py): its own short line — reading only; no tools, MCP or modules' flags
+            cmd = self.critic_command(name, session_id, resume=resume, dirs=critic_dirs, model=model, effort=effort)
+            cut, flags, deny = None, [], ()
+        else:
+            cmd, flags, deny = self.session_command(name, session_id, resume, mode, agent_file, agents, executor_of,
+                                                    cwd, lang, minihub, uncommitted, bus, liaison, spec, spec_boss, lost,
+                                                    tools, kind, project, effort, model)
+            # claude arguments from modules (launch.env) go last: a dangling module flag will not eat a core flag
+            # (--setting-sources), it will only fail the launch; the module's first word is a flag (it will not stick to
+            # the core's --mcp-config)
+            cmd += (["--resume-session-at", cut] if cut else []) + flags + extra
+        env.update(self.nested(name, flags, env, deny))
+        return self._launch(name, session_id, cmd, cwd, env, kind, project, account, account_gen, gateway, resume,
+                            back_model, cut)
+
+    def session_command(self, name, session_id, resume, mode, agent_file, agents, executor_of, cwd, lang, minihub,
+                        uncommitted, bus, liaison, spec, spec_boss, lost, tools, kind, project, effort, model):
+        """(command, tool flags, deny) of a working session: the core's suffix and the set of tools."""
         cmd = self.command(name, session_id, resume=resume, mode=mode, agent_file=agent_file,
                            agents=agents, executor_of=executor_of, cwd=cwd, lang=lang, minihub=minihub,
                            uncommitted=uncommitted, bus=bus, liaison=liaison, spec=spec, spec_boss=spec_boss,
@@ -1451,10 +1491,11 @@ class StreamHost(Trees):
             deny = DENY
         flags = self.tool_flags(name=name, tools=tools, kind=kind, cwd=cwd, project=project, effort=effort, model=model,
                                 **({"deny": deny} if deny else {}))
-        # claude arguments from modules (launch.env) go last: a dangling module flag will not eat a core flag
-        # (--setting-sources), it will only fail the launch; the module's first word is a flag (it will not stick to the core's --mcp-config)
-        cmd += (["--resume-session-at", cut] if cut else []) + flags + extra
-        env.update(self.nested(name, flags, env, deny))
+        return cmd, flags, deny
+
+    def _launch(self, name, session_id, cmd, cwd, env, kind, project, account, account_gen, gateway, resume, back_model,
+                cut):
+        """The claude process of a session with its command line and environment, its reader thread and records."""
         err = open(os.path.join(self.logs, f"{name}.stderr.log"), "a")
         # session files in projects get the user's umask, not the hub's closed one (core/perms.py)
         popen = subprocess.Popen(platforms.current.below_hub(cmd), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, text=True,
