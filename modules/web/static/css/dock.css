@@ -433,6 +433,7 @@ a.card-ref { text-decoration: underline dotted 1px; text-underline-offset: 3px; 
 /* "Hide" questions (strip.js foldRows): one head row — counter, arrows, then the "Show" button — over one short row of the question being looked at */
 .strip-row.strip-fold { padding-block: var(--space-1); }
 .strip-row.strip-fold[data-k="wait"] .k { display: block; flex: none; min-width: 0; }   /* the counter is the point here: it stays on a phone too */
+.strip-row.strip-fold > .k:nth-child(1):not(:has(+ .strip-nav)) { margin-inline-end: auto; }   /* one pending question: no arrows, the "Show" button still goes to the end */
 .strip-nav { display: inline-flex; align-items: center; gap: var(--space-1); margin-inline-end: auto; }
 .strip-pos { min-width: 3ch; text-align: center; font-size: var(--text-xs); color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .btn.strip-arrow { display: inline-flex; align-items: center; justify-content: center; padding-inline: var(--space-2); min-width: 28px; }

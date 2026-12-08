@@ -226,31 +226,42 @@ async function resend(s, it) {
 
 // ——— "Hide": instead of a row per question one compact panel — a counter with arrows over one short row of the question
 // being looked at; the arrows change which one. Only the strip folds: the question cards stay in the feed ———
-const peeked = new Map();   // session name → request_id of the question shown in the compact panel (rows are rebuilt on every snapshot, the choice is not)
+const peeked = new Map();   // session name → {id, at}: the question shown in the compact panel and where it stood (rows are rebuilt on every snapshot, the choice is not)
 
 function foldRows(s, asks) {
-  const at = Math.max(0, asks.findIndex((q) => q.request_id === peeked.get(s.name))), q = asks[at], n = asks.length;
+  // the one looked at went away (answered in its card): the next one takes the place, not the first
+  const mem = peeked.get(s.name), n = asks.length, found = mem ? asks.findIndex((q) => q.request_id === mem.id) : -1;
+  const at = found >= 0 ? found : Math.min(mem ? mem.at : 0, n - 1), q = asks[at];
   const first = ((q.input || {}).questions || [])[0] || {};
-  const step = (by) => { peeked.set(s.name, asks[(at + by + n) % n].request_id); render(); };
+  const open = openAsks(s);   // the questions shown to the hub have no row here, but they are waiting too
+  // a press redraws the strip and the pressed button with it: the same arrow gets the focus back, so the keys go on stepping
+  const step = (by, side) => {
+    const to = (at + by + n) % n;
+    peeked.set(s.name, { id: asks[to].request_id, at: to });
+    render();
+    document.querySelector(`.strip-host .strip-arrow[data-side="${side}"]`)?.focus();
+  };
   // the core's chevron, turned (css .strip-arrow): a font's ‹ › is not drawn the same everywhere and is too small to hit
   const arrow = (side, by, label) => {
-    const b = btn("", () => step(by), "quiet");
+    const b = btn("", () => step(by, side), "quiet");
     b.classList.add("strip-arrow");
     b.dataset.side = side;
     b.append(icon("chevron"));
     b.title = label;
     b.setAttribute("aria-label", label);
-    b.disabled = n < 2;
     return b;
   };
   return [
-    { sig: `foldhead${n}|${at}`, make: () => {
+    { sig: `foldhead${open}|${n}|${at}`, make: () => {
       const r = el("div", "strip-row strip-fold");
       r.dataset.k = "wait";
       r.dataset.q = "1";   // the carrier of the "Show" toggle (refreshStrip)
-      const nav = el("span", "strip-nav");
-      nav.append(arrow("prev", -1, t("web.strip.prev_question")), el("span", "strip-pos", `${at + 1}/${n}`), arrow("next", 1, t("web.strip.next_question")));
-      r.append(el("span", "k", `${t("web.strip.waiting")}: ${n}`), nav);
+      r.append(el("span", "k", `${t("web.strip.waiting")}: ${open}`));
+      if (n > 1) {
+        const nav = el("span", "strip-nav");
+        nav.append(arrow("prev", -1, t("web.strip.prev_question")), el("span", "strip-pos", `${at + 1}/${n}`), arrow("next", 1, t("web.strip.next_question")));
+        r.append(nav);
+      }
       return r;
     } },
     { sig: `foldask${q.request_id}`, make: () => line("wait", "", t("web.strip.question", { text: clip(first.question, 90) }), first.question,
@@ -271,6 +282,7 @@ function rows(s) {
   // "Hide" (askfold.js) folds the question rows into one compact panel (foldRows); permissions, tool connection, the queue and undelivered messages are not questions and stay
   const asks = (s.pending || []).filter((q) => q.tool === "AskUserQuestion");
   let folded = false;
+  if (!isFolded(s)) peeked.delete(s.name);   // shown again (or fewer than two left): the next "Hide" starts from the first question
   for (const q of s.pending || []) {
     if (q.tool === "AskUserQuestion") {
       if (isFolded(s)) {

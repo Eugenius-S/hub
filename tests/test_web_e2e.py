@@ -9756,6 +9756,46 @@ class PageInChrome(test_web.WebTest):
         e = [g["eval"] for g in got if isinstance(g.get("eval"), dict)]
         self.assertEqual(e, [{"bar": True, "aimed": ["r2"]}] * 3)
 
+    def test_the_arrows_keep_the_focus_and_the_panel_stays_near_an_answered_question(self):
+        # a press redraws the strip: the same arrow gets the focus back (keys go on stepping); the question looked at is
+        # answered in its card — the next one takes its place, not the first
+        self.ask_session(4)
+        look = ("({pos: document.querySelector('.strip-pos')?.textContent, text: document.querySelector('.strip-row:not(.strip-fold) .t')?.textContent, "
+                "focus: document.activeElement?.dataset?.side || null})")
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "document.querySelectorAll('.feed .ask-card').length == 4", "ms": 5000},
+                        {"eval": self.TOGGLE}, {"sleep": 300},
+                        {"eval": "(document.querySelectorAll('.strip-arrow')[1].focus(), 1)"}, {"key": "Enter"}, {"sleep": 200}, {"eval": look},
+                        {"key": "Enter"}, {"sleep": 200}, {"eval": look})
+        e = [g["eval"] for g in got if isinstance(g.get("eval"), dict)]
+        self.assertEqual([(x["pos"], x["focus"]) for x in e], [("2/4", "next"), ("3/4", "next")])
+        self.ev("permission.answered", "a", request_id="r3", channel="web", owner=True)
+        got = self.page({"until": "document.querySelectorAll('.feed .ask-card').length == 3", "ms": 5000}, {"sleep": 300}, {"eval": look})
+        self.assertEqual((got[-1]["eval"]["pos"], got[-1]["eval"]["text"]), ("3/3", "Question: Question r4?"))   # not "1/3"
+
+    def test_the_counter_counts_the_questions_shown_to_the_hub_too_and_a_permission_does_not_take_the_toggle(self):
+        # the hub's session has one question of its own and two shown to it: no arrows over one row, but the count is all
+        # three (the strip said "3 questions waiting" before), and "Show" stays in the panel's head, with a permission above it
+        self.ev("session.requested", "hub", session_id="s-h", cwd="/h", kind="hub", channel="cli", owner=True)
+        self.ev("session.started", "hub", session_id="s-h")
+        self.ev("turn.started", "hub", marker=None, prompt_head="x")
+        self.ev("permission.requested", "hub", request_id="p-h", tool="Bash", input={"command": "ls"})
+        self.ev("permission.requested", "hub", request_id="r-h", tool="AskUserQuestion", interactive=True, input={
+            "questions": [{"question": "Question hub?", "options": [{"label": "A"}, {"label": "B"}]}]})
+        for n in ("a", "b"):
+            self.ev("session.requested", n, session_id=f"s-{n}", cwd="/w", channel="cli", owner=True)
+            self.ev("session.started", n, session_id=f"s-{n}")
+            self.ev("turn.started", n, marker=None, prompt_head="x")
+            self.ev("permission.requested", n, request_id=f"r-{n}", tool="AskUserQuestion", interactive=True, input={
+                "questions": [{"question": f"Question {n}?", "options": [{"label": "A"}, {"label": "B"}]}]})
+        ids = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/hub"}, {"eval": self.PREP},
+                        {"until": "window.__m.S.snap?.sessions?.filter((x) => (x.pending || []).length).length == 3", "ms": 5000},
+                        {"eval": "({ids: window.__m.S.snap.sessions.filter((x) => !['hub'].includes(x.name)).map((x) => x.pending[0].id)})"})
+        for n, qid in zip(("a", "b"), ids[-1]["eval"]["ids"]):
+            self.ev("question.shown", n, id=qid, channel="session", owner=False, sender="hub")
+        look = ("({head: document.querySelector('.strip-fold .k')?.textContent, arrows: document.querySelectorAll('.strip-arrow').length, "
+                "toggle: !!document.querySelector('.strip-fold .fold-toggle-btn'), perm: document.querySelectorAll('.strip-row:not(.strip-fold)').length})")
+        got = self.page({"until": "document.querySelectorAll('.ask-card').length == 3", "ms": 5000}, {"eval": self.TOGGLE}, {"sleep": 300}, {"eval": look})
+        self.assertEqual(got[-1]["eval"], {"head": "Waiting for you: 3", "arrows": 0, "toggle": True, "perm": 2})   # the permission row and the question's
 
     def test_hide_button_exists_when_the_questions_are_only_shown_to_the_hub(self):
         # questions of other sessions shown to the hub (`hub question show`) are s.shown and have no "Waiting for you" rows:
