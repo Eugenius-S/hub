@@ -368,12 +368,15 @@ class Flow(unittest.TestCase):
         self.answer()
         self.ev("message.received", "critic-maps", text="look at the cache too", **OWNER)
         own = next(m for m, msg in self.st["messages"].items() if msg.get("text") == "look at the cache too")
+        self.ev("session.requested", "critic-maps", **OWNER)   # the owner woke it to talk to it
         self.ev("session.started", "critic-maps", session_id=self.st["sessions"]["critic-maps"]["session_id"])
         self.ev("turn.started", "critic-maps", marker=own)
+        self.assertEqual(self.st["sessions"]["critic-maps"]["state"], "busy")
         self.ask("c2")
         brief = self.req("c2")["brief"]
         self.st["messages"][brief]["injected"] = True
         self.ev("turn.started", "critic-maps", marker=brief)
+        self.assertNotIn(brief, reducer._took(self.st["sessions"]["critic-maps"]))   # the case: the head stays the owner's
         self.ev("turn.result", "critic-maps", text="1. objection", is_error=False)
         self.assertEqual(self.req("c2")["state"], "answered")
 
