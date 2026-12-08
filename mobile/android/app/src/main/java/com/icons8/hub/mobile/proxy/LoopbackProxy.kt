@@ -120,7 +120,7 @@ class LoopbackProxy(
     /** Carries one request to the hub and its answer back; false when the connection must close after it. */
     private fun forward(req: Request, port: Int, out: java.io.OutputStream): Boolean {
         if (port == webPort && req.target.substringBefore('?') == Rules.REPORT) {   // the window's CSP reports stay here
-            Log.i(TAG, "csp report: " + String(req.body ?: ByteArray(0)).take(300))
+            Log.i(TAG, "csp report: " + Rules.cspCategory(req.body ?: ByteArray(0)))
             Http.writeSimple(out, 204, "No Content", keepAlive = req.keepAlive)
             return req.keepAlive
         }

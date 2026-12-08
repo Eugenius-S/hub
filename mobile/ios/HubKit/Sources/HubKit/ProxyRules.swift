@@ -69,6 +69,18 @@ public struct ProxyRules {
         }
     }
 
+    /// What the system log gets of the page's CSP report: the directive it broke, never its addresses or samples (a
+    /// document's URL may carry a session, a sample — the page's text; the audit, 08.12).
+    public static func cspCategory(_ body: Data) -> String {
+        let j = try? JSONSerialization.jsonObject(with: body, options: [.fragmentsAllowed])
+        let r = (j as? [String: Any])?["csp-report"] as? [String: Any]
+            ?? ((j as? [Any])?.first as? [String: Any])?["body"] as? [String: Any]
+        let d = [r?["effective-directive"], r?["effectiveDirective"], r?["violated-directive"]]
+            .compactMap { ($0 as? String)?.split(separator: " ").first.map(String.init) }.first { !$0.isEmpty }
+        guard let d, LinkPolicy.matches(d, "^[a-z][a-z-]{0,39}$") else { return "unknown" }
+        return d
+    }
+
     public func toHub(_ v: String) -> String { Self.swap(Self.swap(v, localWeb, hubWeb), localFiles, hubFiles) }
     public func toLocal(_ v: String) -> String { Self.swap(Self.swap(v, hubWeb, localWeb), hubFiles, localFiles) }
 

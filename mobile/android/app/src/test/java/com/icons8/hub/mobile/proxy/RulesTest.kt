@@ -8,6 +8,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RulesTest {
+    @Test
+    fun theLogGetsTheBrokenDirectiveOfACspReportAndNothingElse() {
+        val f = listOf("../../test/csp-reports.json", "../test/csp-reports.json").map { java.io.File(it) }.first { it.exists() }
+        val cases = org.json.JSONObject(f.readText()).getJSONArray("cases")
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            assertEquals(c.getString("body"), c.getString("want"), Rules.cspCategory(c.getString("body").toByteArray()))
+        }
+    }
+
     private val secret = "a".repeat(64)
     private val r = Rules(40001, 40002, "https://abcdefghijklmnopqrstuvwxyz.s1.example.test",
         "https://abcdefghijklmnopqrstuvwxyz-f.s1.example.test", secret)

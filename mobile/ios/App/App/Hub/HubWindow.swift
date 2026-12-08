@@ -518,7 +518,9 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         if let f = downloads.removeValue(forKey: download) { try? FileManager.default.removeItem(at: f) }
-        NSLog("HubWindow download failed: \(error)")
+        // the error's domain and code only: its text names the file and the address (the system log, the audit 08.12)
+        let e = error as NSError
+        NSLog("HubWindow download failed: %@ %d", e.domain, e.code)
     }
 }
 

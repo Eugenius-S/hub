@@ -340,10 +340,10 @@ class HubWindow(
                 c.instanceFollowRedirects = false
                 c.inputStream.use { input -> resolver.openOutputStream(item)!!.use { input.copyTo(it) } }
                 resolver.update(item, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
-                Log.i(TAG, "downloaded $name")
+                Log.i(TAG, "download done")   // no name: the log is the system's, a file's name is the owner's (08.12)
             } catch (e: Exception) {
                 resolver.delete(item, null, null)
-                Log.w(TAG, "download failed: $e")
+                Log.w(TAG, "download failed: ${e.javaClass.simpleName}")
             }
         }
     }

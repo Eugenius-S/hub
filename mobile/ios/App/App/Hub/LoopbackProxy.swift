@@ -334,7 +334,7 @@ final class LoopbackProxy {
         let files = port == filesPort
         let target = req.target
         if !files, target.split(separator: "?", maxSplits: 1).first == Substring(ProxyRules.report) {
-            NSLog("HubProxy csp report: %@", String(decoding: (req.body ?? Data()).prefix(300), as: UTF8.self))
+            NSLog("HubProxy csp report: %@", ProxyRules.cspCategory(req.body ?? Data()))
             try s.write(Http.simple(204, "No Content", keepAlive: req.keepAlive))
             return req.keepAlive
         }

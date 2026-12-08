@@ -36,6 +36,14 @@ final class ProxyRulesTests: XCTestCase {
 
     func pairs(_ h: [Header]) -> [String] { h.map { "\($0.name)=\($0.value)" } }
 
+    // the audit (08.12): the system log got 300 bytes of the page's CSP report — its document's address, samples
+    func testTheLogGetsTheBrokenDirectiveOfACspReportAndNothingElse() throws {
+        let t = try json("csp-reports.json")
+        for c in t["cases"] as! [[String: String]] {
+            XCTAssertEqual(ProxyRules.cspCategory(Data(c["body"]!.utf8)), c["want"], c["body"]!)
+        }
+    }
+
     func testOnlyTheWindowWithTheLaunchSecretAndItsOwnHostGetsIn() {
         XCTAssertTrue(r.admitted(port: 40001, host: "127.0.0.1:40001", cookie: "x=1; hub_launch=\(secret)"))
         XCTAssertTrue(r.admitted(port: 40002, host: "127.0.0.1:40002", cookie: "hub_launch=\(secret)"))

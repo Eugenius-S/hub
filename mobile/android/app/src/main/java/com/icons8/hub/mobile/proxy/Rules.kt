@@ -87,5 +87,20 @@ class Rules(
             "te", "trailer", "transfer-encoding", "upgrade")
         val DROP_UP = HOP + setOf("host", "cookie", "accept-encoding", "content-length")
         val DROP_DOWN = HOP + setOf("set-cookie", "set-cookie2", "content-length", "content-encoding")
+        private val DIRECTIVE = Regex("^[a-z][a-z-]{0,39}$")
+
+        /** What the system log gets of the page's CSP report: the directive it broke, never its addresses or samples
+         * (a document's URL may carry a session, a sample — the page's text; the audit, 08.12). */
+        fun cspCategory(body: ByteArray): String {
+            val j = try { org.json.JSONTokener(String(body, Charsets.UTF_8)).nextValue() } catch (e: Exception) { null }
+            val r = when (j) {
+                is org.json.JSONObject -> j.optJSONObject("csp-report")
+                is org.json.JSONArray -> j.optJSONObject(0)?.optJSONObject("body")
+                else -> null
+            }
+            val d = r?.optString("effective-directive")?.ifEmpty { null } ?: r?.optString("effectiveDirective")?.ifEmpty { null }
+                ?: r?.optString("violated-directive")?.substringBefore(' ')
+            return d?.takeIf { DIRECTIVE.matches(it) } ?: "unknown"
+        }
     }
 }
