@@ -6589,6 +6589,8 @@
  "web.settings.look_brief_note": "“Full” shows everything",
  "web.settings.more_of": "More: {name}",
  "web.settings.needs_you": "Needs your attention",
+ "web.settings.no_card_after_words": "After a reply in your own words, a session asks no new card in that turn",
+ "web.settings.no_card_after_words_hint": "when you answer a card in your own words instead of picking an option, the session answers in text and, if it still needs a choice, asks it as one card in its next turn. Off: the next card may come at once",
  "web.settings.options_more": "{n} more",
  "web.settings.question_links_days": "Card links, days (0 — off)",
  "web.settings.question_links_days_hint": "0 — off: a card's number in a session's text stays text. Otherwise it is the card's title with a link while the card is open and for this many days after it is answered or closed",

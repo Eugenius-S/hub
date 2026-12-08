@@ -44,6 +44,10 @@ DEFAULTS = {
     # a card's number (qN) in a text as the card's title with a link to the card (core/questions.py): 0 is off, 1..365 is
     # how many days it stays a link after the card was answered or closed (an open card's number is a link however old)
     "question_links_days": 0,
+    # after the owner answers a session's card in their own words, the core refuses that session's next card until the
+    # end of the turn, the session answers in text, and a choice it still needs comes back as one card in the next
+    # turn (core/reducer.card_after_words). Off by default (owner decision 2026-12-08): a session may ask at once
+    "no_card_after_words": False,
     # journal.rotate_mb — the rotation threshold; journal.compact_on_rotate — rotation rewrites the archive before the
     # newest without what it repeats (its intermediate state snapshots go too); off: archives stay whole, as they were
     "journal": {"compact_on_rotate": False},
