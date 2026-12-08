@@ -80,6 +80,27 @@ class Folders(unittest.TestCase):
         self.assertEqual(git(self.repo, "branch", "--show-current"), "main")
         self.assertEqual(git(x["cwd"], "branch", "--show-current"), "feat/x")
 
+    def critic_of_maps(self, state):
+        """critic-maps the core raised in the mini-hub's folder (core/criticroute.py: cwd — the asker's folder)."""
+        self.h.record("session.requested", "critic-maps", {"cwd": self.repo, "session_id": "s-c", "critic": True,
+                                                            "raised_by": "maps", "critic_dirs": [self.repo],
+                                                            "channel": "core"})
+        self.assertTrue(self.h.state["sessions"]["critic-maps"]["critic"])
+        self.h.state["sessions"]["critic-maps"]["state"] = state
+
+    def test_branch_open_in_the_minihub_folder_is_switched_past_its_sleeping_critic_not_under_a_reading_one(self):
+        """(live hub, 08.12; review) The critic only read the folder: asleep, it does not hold the branch there; still
+        reading, the folder is not switched under it."""
+        git(self.repo, "switch", "-q", "feat/x")
+        self.critic_of_maps("busy")
+        self.raise_("maps-x", branch="feat/x")
+        self.assertIn("critic-maps share it too", self.failed("maps-x"))
+        self.assertEqual(git(self.repo, "branch", "--show-current"), "feat/x")
+        self.h.state["sessions"]["critic-maps"]["state"] = "parked"
+        x = self.raise_("maps-y", branch="feat/x")
+        self.assertEqual(git(self.repo, "branch", "--show-current"), "main")
+        self.assertEqual(git(x["cwd"], "branch", "--show-current"), "feat/x")
+
     def test_branch_open_in_a_dirty_minihub_folder_is_refused_and_the_folder_stays(self):
         git(self.repo, "switch", "-q", "feat/x")
         with open(os.path.join(self.repo, "a.txt"), "a") as f:
@@ -231,6 +252,31 @@ class Folders(unittest.TestCase):
         rec("session.remove_requested", "maps-x", OWNER)
         self.clean()
         self.assertTrue(os.path.isdir(x["worktree"]["path"]))
+
+    def test_a_removed_executors_copy_goes_once_its_critic_is_asleep(self):
+        """(live hub, 08.12; review) critic-<x> the core raised in x's copy only reads it: it is not named as sharing the
+        folder; still reading, the copy of a removed x waits for it with no «kept» fact (that one would keep the copy for
+        good); asleep, it does not keep the copy."""
+        x = self.raise_("maps-x")
+        path = x["worktree"]["path"]
+        rec = self.h.record
+        rec("session.started", "maps-x", {})
+        rec("session.requested", "critic-maps-x", {"cwd": path, "session_id": "s-c", "critic": True,
+                                                    "raised_by": "maps-x", "critic_dirs": [path], "channel": "core"})
+        self.assertTrue(self.h.state["sessions"]["critic-maps-x"]["critic"])
+        self.h.state["sessions"]["critic-maps-x"]["state"] = "busy"
+        with open(os.path.join(path, "b.txt"), "w") as f:
+            f.write("b\n")
+        self.assertEqual(self.h.uncommitted("maps-x", path)["shared"], [])
+        os.remove(os.path.join(path, "b.txt"))
+        rec("session.stop_requested", "maps-x", OWNER)
+        rec("session.remove_requested", "maps-x", OWNER)
+        self.clean()
+        self.assertTrue(os.path.isdir(path))
+        self.assertFalse(self.h.state["sessions"]["maps-x"]["worktree"].get("cleaned"))
+        self.h.state["sessions"]["critic-maps-x"]["state"] = "parked"
+        self.clean()
+        self.assertFalse(os.path.exists(path))
 
     def test_why_a_copy_is_kept_reads_in_the_owners_language_in_a_fold_of_the_journal(self):
         # the hub is told why the removed session's copy stays; the reason is the core's phrase, its marks ride in

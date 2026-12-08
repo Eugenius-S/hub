@@ -273,15 +273,28 @@ def _inside_text(path, top):
     return p == t or p.startswith(t + "/") and not (p == own or p.startswith(own + "/"))
 
 
+def reader(st, sess, changing=False):
+    """A critic (core/critic.py) only reads the folder of whoever asked it: it holds no copy — a wake, `--here` and the
+    folder's neighbours pass it by. changing — the folder's files are about to go or change at once (the copy's removal, a
+    branch switch): only a critic asleep with no open request is passed by (its next request raises it in the asker's
+    folder, core/criticroute.py); one reading, with a brief on its way, or taken by the owner keeps the folder."""
+    if not sess.get("critic"):
+        return False
+    if not changing:
+        return True
+    from core import criticflow   # it imports the reducer, which imports this module
+    return sess["state"] in ("asleep", "parked") and not criticflow.running_of(st, sess["name"])
+
+
 def holder(st, top, me=None, inside=None):
-    """Who works in the working tree top (the folder itself or under it), other than me: a session that is not removed
-    and not a sleeping executor that reported (it is woken only through _wake_gate) — the name or None. inside is the
-    comparison: the daemon uses the disk (hosts/worktree.in_tree: a link and a different letter case are the same
-    folder), the fold uses path text (it has no disk; matching text means the same folder)."""
+    """Who works in the working tree top (the folder itself or under it), other than me: a session that is not removed,
+    not a sleeping executor that reported (it is woken only through _wake_gate) and not a critic (reader) — the name or
+    None. inside is the comparison: the daemon uses the disk (hosts/worktree.in_tree: a link and a different letter
+    case are the same folder), the fold uses path text (it has no disk; matching text means the same folder)."""
     inside = inside or _inside_text
     for s in st["sessions"].values():
         if s["name"] != me and s.get("cwd") and s["state"] not in minihub.GONE and not dormant(s) \
-                and inside(s["cwd"], top):
+                and not reader(st, s) and inside(s["cwd"], top):
             return s["name"]
     return None
 
