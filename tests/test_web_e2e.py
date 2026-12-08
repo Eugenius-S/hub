@@ -25723,11 +25723,16 @@ class TwoEngines(PageInChrome):
     def test_turning_codex_on_shows_its_sign_in_without_a_reload(self):
         """The switch is clicked while the page's own reading of /api/engines is still under way (it was asked with Codex
         off, so it has no sign-in): the answer to the switch must still come, not the stale one for half a minute."""
+        import threading
         from tests import test_web
+        first = threading.Event()   # the first reading waits here until the test lets it go; the later ones do not
+        held = []
 
         class Stub(test_web.ReadySetup):
             def item_claude(self):
-                time.sleep(1.5)   # the first reading is under way when the switch is clicked
+                if not held:   # the first reading is under way when the switch is clicked
+                    held.append(1)
+                    first.wait(10)
                 return {"id": "claude", "state": "ok", "version": "2.1.309", "need": "2.1.218", "job": None}
 
             def item_login(self, cfg, claude_ok, working=False, full=True):
@@ -25746,6 +25751,7 @@ class TwoEngines(PageInChrome):
                   {"eval": f"(document.querySelector('{row} input.switch').click(), 1)"}, {"sleep": 300})
         self.ev("engines.set", None, main="claude", allowed=["claude", "codex"], **self.CORE)   # the core folds the switch
         self.ev("codex.host", None, on=True, **self.CORE)
+        first.set()   # the stale reading (Codex was off when it began) comes back now, after the switch was folded
         got = self.page({"until": f"document.querySelector('{row} .sp-h').textContent.includes({signed_out})"
                                   f" && [...document.querySelectorAll('{row} button')].some((b) => b.textContent === {sign_in})",
                          "ms": 6000},
