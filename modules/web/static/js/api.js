@@ -113,7 +113,7 @@ export function account() {
 // since — when the attempt under way started
 let es = null;
 const wait = { fails: 0, nextAt: 0, timer: null, since: 0 };
-addEventListener("pagehide", () => { clearTimeout(wait.timer); wait.timer = null; es?.close(); es = null; });
+addEventListener("pagehide", () => { clearTimeout(wait.timer); wait.timer = null; dropNext(); es?.close(); es = null; });
 // (a first load fires pageshow too, persisted=false: nothing to resume, and the timer of a tab opened in the background stays)
 addEventListener("pageshow", (e) => { if (e.persisted) { resume(); if (!es) connect(); } });
 
@@ -132,6 +132,7 @@ function letGo() {
   if (recording() || awaiting) return hide();   // later, when it is done
   clearTimeout(wait.timer);
   wait.timer = null;
+  dropNext();
   es?.close();
   es = null;
   idle = true;
@@ -190,10 +191,39 @@ export function connect() {
   // back in front, the lead, or a press on "Retry"; a tab still in the background that is not the lead lets it go again
   if (idle) { idle = false; setLive(true); if (document.hidden && !leads()) hide(); }
   if (S.connOk === false) setConn(false);
+  dropNext();
   es?.close();
+  es = stream();
+}
+
+// The phone app's way to the hub changed (spec d3212826 §6: at home it went direct, or the network changed): the
+// stream moves with no break — a new one opens beside the one in use, on whatever way the app's proxy takes now, and
+// the old one closes once the new one brought its snapshot; the page shows no "Connecting…" and the feed does not
+// blink. The new one not up within NEXT_MS — it closes and the old one stays. No stream in use (it broke, the tab let
+// it go) — an ordinary connect, now. Only the app calls it (window.__hubReroute below).
+const NEXT_MS = 10000;
+let next = null, nextTimer = null;
+function dropNext() {
+  clearTimeout(nextTimer);
+  nextTimer = null;
+  next?.close();
+  next = null;
+}
+export function reroute() {
+  if (idle) return;   // a background tab without its stream gets one when it is shown, on the new way already
+  if (!es || es.readyState === EventSource.CLOSED || S.connOk === false) return connect();
+  if (next) return;
+  next = stream();
+  nextTimer = setTimeout(dropNext, NEXT_MS);
+}
+if (/\bAgentsHub\/[0-9.]+ \((iOS|Android)\)/.test(navigator.userAgent)) window.__hubReroute = reroute;
+
+// one stream with its handlers: the one in use (`es`) applies what comes; the one opened beside it (`next`) becomes the
+// one in use with its first snapshot; any other — an old one already replaced — is silent
+function stream() {
   // delta=2: a patch carries the changed items of a big section, not the section (stream-delta.js); a server without
   // it ignores the parameter and sends whole sections
-  const me = es = new EventSource("/api/stream?delta=2");
+  const me = new EventSource("/api/stream?delta=2");
   const take = () => {
     behind = false;
     setConn(true);
@@ -204,18 +234,31 @@ export function connect() {
     renderLive();   // do not break the text selection (state.js)
     sync(S.cur?.name || S.selected);   // without #/s/... the hub is shown — load its feed (otherwise "Loading the feed..." hung forever)
   };
-  es.addEventListener("snapshot", (e) => { S.snap = JSON.parse(e.data); take(); });
-  // after that the server sends only the parts of the snapshot that changed (it used to be hundreds of KB a second):
-  // a new object, so "the snapshot changed" comparisons see the change; the unchanged parts are the same objects
-  es.addEventListener("patch", (e) => {
-    if (!S.snap) return;
-    const next = applyPatch(S.snap, JSON.parse(e.data));
-    if (!next) return connect();   // a patch was lost: a new stream starts with a full snapshot
-    S.snap = next;
+  me.addEventListener("snapshot", (e) => {
+    if (me === next) {   // the stream opened beside: from its first snapshot it is the one in use
+      clearTimeout(nextTimer);
+      nextTimer = null;
+      next = null;
+      es?.close();
+      es = me;
+      wait.fails = 0;
+    }
+    if (me !== es) return;
+    S.snap = JSON.parse(e.data);
     take();
   });
-  es.onopen = () => { wait.fails = 0; setConn(true); retryFailed(true); };
-  es.onerror = () => {
+  // after that the server sends only the parts of the snapshot that changed (it used to be hundreds of KB a second):
+  // a new object, so "the snapshot changed" comparisons see the change; the unchanged parts are the same objects
+  me.addEventListener("patch", (e) => {
+    if (me !== es || !S.snap) return;
+    const patched = applyPatch(S.snap, JSON.parse(e.data));
+    if (!patched) return connect();   // a patch was lost: a new stream starts with a full snapshot
+    S.snap = patched;
+    take();
+  });
+  me.onopen = () => { if (me !== es) return; wait.fails = 0; setConn(true); retryFailed(true); };
+  me.onerror = () => {
+    if (me === next) return dropNext();   // the way beside did not work: the stream in use goes on
     if (me !== es) return;
     // the browser reconnects on its own after a drop (CONNECTING), but a non-200 answer (502/503 while the core's page
     // restarts) closes the stream for good — the page stayed red until a manual reload. So we reconnect ourselves on
@@ -227,6 +270,7 @@ export function connect() {
     // a stream refused for the sign-in looks like any drop to EventSource: ask once what it was (core/pagepass.py)
     fetch("/api/signin").then(async (r) => signinGone(r.status, await r.json().catch(() => ({})))).catch(() => {});
   };
+  return me;
 }
 
 // the page's password (core/pagepass.py): 401 {code: "signin"} — this tab's sign-in is gone (the password changed, the
