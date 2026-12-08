@@ -26529,6 +26529,27 @@ class TwoEngines(PageInChrome):
         with open(self.cfg) as f:
             self.assertEqual(json.load(f)["engines"], {"default": "claude", "allowed": ["claude", "codex"]})
 
+    def test_a_menu_in_the_list_opens_and_closes_though_a_press_in_the_chat_redraws_only_the_chat(self):
+        """The menu menu.js draws in a row of the list is not in the chat pane: its open and close redraw the list too (a
+        redraw of the chat alone left it as it was, and the menu never opened)."""
+        self.hub(allowed=("claude",))
+        mark = "document.querySelector('#list li.has-eng-off .eng-off-btn')"
+        count = "document.querySelectorAll('#list .eng-off .menu-item').length"
+        press = lambda key: f"(window.dispatchEvent(new KeyboardEvent('keydown', {{key: '{key}', bubbles: true, cancelable: true}})), 1)"
+        for name, look in self.LOOKS:
+            with self.subTest(look=name):
+                got = self.open(look, "#/s/maps", {"until": f"!!{mark}", "ms": 8000},
+                                {"eval": f"({mark}.click(), 1)"}, {"until": f"{count} === 2", "ms": 4000},
+                                {"eval": press("Escape")}, {"until": f"{count} === 0", "ms": 4000},      # Esc closes it
+                                {"eval": f"({mark}.click(), 1)"}, {"until": f"{count} === 2", "ms": 4000},
+                                {"eval": f"({mark}.click(), 1)"}, {"until": f"{count} === 0", "ms": 4000},   # its button again closes it
+                                {"eval": f"({mark}.click(), 1)"}, {"until": f"{count} === 2", "ms": 4000},
+                                {"eval": "(document.querySelector('#msgs, .feed, main').dispatchEvent(new PointerEvent('pointerdown', "
+                                         "{bubbles: true})), 1)"},
+                                {"until": f"{count} === 0", "ms": 4000})   # a press outside closes it
+                for step in (1, 3, 5, 7, 9, 11):
+                    self.assertTrue(got[step + 1].get("until", True), f"{name}: step {step}: {got}")
+
     def test_settings_engines_turns_codex_off_with_its_sessions_moved(self):
         self.hub()
         rows = "JSON.stringify([...document.querySelectorAll('.engines .eng-row')].map((r) => [r.dataset.engine, r.querySelector('input.switch').checked, r.querySelector('input.switch').disabled]))"
