@@ -93,11 +93,11 @@ function enginesLine() {
   for (const e of engineRows().filter((x) => x.allowed || x.sessions)) {
     const line = el("span", "limeng");
     line.dataset.engine = e.id;
-    // a click on a line goes where the one line's click went: the accounts section (it holds both engines' sign-ins)
+    // a click on a line goes where the one line's click went: the engine's accounts — Claude's section, Codex's own tab
     line.classList.add("limlink");
     line.setAttribute("role", "link");
     line.tabIndex = 0;
-    const open = () => { location.hash = "#/settings/accounts"; };
+    const open = () => { location.hash = e.id === "codex" ? "#/settings/codex" : "#/settings/accounts"; };
     line.addEventListener("click", open);
     line.addEventListener("keydown", (ev) => { if (ev.key === "Enter") open(); });
     line.append(el("span", "limseg limengname", shortEngine(e.id)));

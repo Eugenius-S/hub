@@ -25759,17 +25759,18 @@ class TwoEngines(PageInChrome):
         self.assertTrue(got[0]["until"], got[1]["eval"])
 
     def test_a_click_on_an_engines_limits_line_opens_the_accounts_section(self):
-        """The click on the limits (the footer of Clean, the status line of Classic) opens «Settings → Accounts»; with two
-        engines each engine's line does it, Codex's too (the section holds both sign-ins)."""
+        """The click on the limits (the footer of Clean, the status line of Classic) opens the engine's accounts: with two
+        engines Claude's line opens «Settings → Accounts», Codex's line Codex's own tab (its sign-in and pool are there,
+        not in «Accounts»)."""
         self.hub()
         for name, look in self.LOOKS:
             box = ".status .limengines .limeng" if name == "classic" else ".aside-foot .clean-lim-eng"
-            for engine in ("claude", "codex"):
+            for engine, tab in (("claude", "accounts"), ("codex", "codex")):
                 with self.subTest(look=name, engine=engine):
                     line = f"document.querySelector('{box}[data-engine={engine}]')"
                     got = self.open(look, "#/s/docs", {"until": f"!!{line}", "ms": 8000},
                                     {"eval": f"[{line}.classList.contains('limlink'), {line}.tabIndex, getComputedStyle({line}).cursor]"},
-                                    {"eval": f"({line}.click(), 1)"}, {"until": "location.hash === '#/settings/accounts'", "ms": 4000},
+                                    {"eval": f"({line}.click(), 1)"}, {"until": f"location.hash === '#/settings/{tab}'", "ms": 4000},
                                     {"until": "!!document.querySelector('main .set-page')", "ms": 4000})
                     self.assertEqual(got[1]["eval"], [True, 0, "pointer"], got)
                     self.assertTrue(got[3]["until"], got)
@@ -25783,7 +25784,7 @@ class TwoEngines(PageInChrome):
                 line = f"document.querySelector('{box}[data-engine=codex]')"
                 got = self.open(look, "#/s/docs", {"until": f"!!{line}", "ms": 8000},
                                 {"eval": f"({line}.dispatchEvent(new KeyboardEvent('keydown', {{ key: 'Enter', bubbles: true }})), 1)"},
-                                {"until": "location.hash === '#/settings/accounts'", "ms": 4000})
+                                {"until": "location.hash === '#/settings/codex'", "ms": 4000})
                 self.assertTrue(got[2]["until"], got)
 
     def test_executor_pairs_are_a_group_per_engine(self):
