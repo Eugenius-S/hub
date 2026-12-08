@@ -381,6 +381,15 @@ class Link:
         if online != self.state["online"]:
             self.state["since"] = int(self.clock())
         self.state.update(online=online, error=error)
+        self.write_state()
+
+    def set_direct(self, direct):
+        """the direct port's addresses and port ({"addrs", "port"}) or None — written every look of it, so a reader
+        knows by `ts` whether the process is alive (modules/connect/direct.py, web.hello)"""
+        self.state["direct"] = direct
+        self.write_state()
+
+    def write_state(self):
         path = os.path.join(self.state_dir, f"connect-status-{self.role}.json")
         try:
             from core import catalog
@@ -432,6 +441,50 @@ class Link:
         except Exception:  # noqa: BLE001 — the server refused it (slots): the phone retries
             self.forget(dev, a, t, outer)
             t.close()
+
+    def serve_direct(self, sock, handshake_for, handshaken=lambda: None):
+        """A phone's TCP connection on the direct port (modules/connect/direct.py): the same TLS server and the same
+        check of the device as a stream from the server gets, with no pump (the socket is the transport itself) and no
+        pairing — a connection without a device certificate is closed. `handshaken` is called once the handshake
+        ended, whichever way. -> (socket, tls socket) handed to the HTTP server, or None."""
+        sock.settimeout(handshake_for)
+        try:
+            t = self.tls_context().wrap_socket(sock, server_side=True)
+        except (ssl.SSLError, OSError, ValueError):
+            sock.close()
+            return None
+        finally:
+            handshaken()
+        der = t.getpeercert(binary_form=True)
+        if not der:
+            t.close()
+            return None
+        dev = keys.device_of(self.state_dir, der)
+        self.refresh()
+        if dev not in self.devices:
+            self.refuse(t, sock, 403, {"code": "device_revoked"})
+            return None
+        with self.lock:
+            # a direct connection's entry: the socket stands first and last (no pump, no stream) — paths() tells it so
+            self.conns.setdefault(dev, set()).add((sock, t, sock))
+        try:
+            self.seen(dev)
+        except (TimeoutError, OSError):
+            pass
+        t.settimeout(60)
+        try:
+            self.dispatch(t, dev, direct=True)
+        except Exception:  # noqa: BLE001 — the server refused it (slots): the phone retries
+            self.forget(dev, sock, t, sock)
+            t.close()
+            return None
+        return sock, t
+
+    def paths(self):
+        """the devices with a connection open in this process → "direct" (any of them direct) or "relay" """
+        with self.lock:
+            return {d: ("direct" if any(c[0] is c[2] for c in cs if c[1].fileno() != -1) else "relay")
+                    for d, cs in self.conns.items() if any(c[1].fileno() != -1 for c in cs)}
 
     def forget(self, dev, a, t, outer):
         with self.lock:
@@ -667,8 +720,12 @@ def hub_name(state_dir):
 def start_in(state_dir, role, server):
     """Start the link of a process; the page and Files call this at their start. While the module is off it only looks
     at connect.json every two seconds — no network. The HTTP server `server` (core/httpd.Server) gets each known
-    device's connection as its own request with the address `connect:<device>`."""
-    def dispatch(t, dev):
+    device's connection as its own request with the address `connect:<device>`; the address's second part says the
+    path — 0 through the server, 1 on the direct port at home (spec d3212826 §4.4): the gates read only the first."""
+    def dispatch(t, dev, direct=False):
         t.settimeout(server.conn_timeout)
-        server.process_request(t, (PEER + dev, 0))
-    return Link(state_dir, role, dispatch, hub_name=lambda: hub_name(state_dir)).start()
+        server.process_request(t, (PEER + dev, 1 if direct else 0))
+    from modules.connect import direct as directport
+    link = Link(state_dir, role, dispatch, hub_name=lambda: hub_name(state_dir)).start()
+    directport.Direct(link).start()
+    return link

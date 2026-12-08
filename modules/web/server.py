@@ -3431,7 +3431,7 @@ class Web:
                         return self.send(200, json.dumps(connectweb.hello(web), ensure_ascii=False))
                 if self.path == "/api/connect":   # Settings -> General -> Phone (modules/connect/web.py)
                     from modules.connect import web as connectweb
-                    return self.send(200, json.dumps(connectweb.status(web), ensure_ascii=False))
+                    return self.send(200, json.dumps(connectweb.status(web, self), ensure_ascii=False))
                 if self.path == "/api/signin":   # how the page is signed in to (core/pagepass.py); a signed-out tab hears 401
                     from core import pagepass
                     return self.send(200, json.dumps({"signin": pagepass.state()}))
@@ -4000,7 +4000,8 @@ class Web:
                     items = body.get("items") if isinstance(body.get("items"), list) else []
                     local = access.local(self.headers.get("Host"), self.client_address[0], headers=self.headers)
                     return self.send(200, json.dumps({"items": web.resolve_paths(items, local)}, ensure_ascii=False))
-                if self.path in ("/api/connect/pair", "/api/connect/revoke", "/api/connect/off", "/api/connect/install"):
+                if self.path in ("/api/connect/pair", "/api/connect/revoke", "/api/connect/off", "/api/connect/install",
+                                 "/api/connect/direct"):
                     from modules.connect import web as connectweb   # Settings -> General -> Phone
                     code, answer = connectweb.act(web, self.path.rsplit("/", 1)[1], body)
                     return self.send(code, json.dumps(answer, ensure_ascii=False))
@@ -4121,7 +4122,7 @@ def main():
     # and from a phone, over the tailnet (the first server reads the journal — the second makes do with its tail)
     access.serve_tailnet(lambda ip, p: access.Server((ip, p), web.handler()), port, web.state_dir, web.stop)
     from modules.connect import link   # and from a paired phone through hub-connect, when it is on (modules/connect)
-    link.start_in(web.state_dir, "page", server)
+    web.connect_link = link.start_in(web.state_dir, "page", server)   # Settings -> Phone reads its devices' paths
     try:
         server.serve_forever()
     finally:

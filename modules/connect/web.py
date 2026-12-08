@@ -8,7 +8,10 @@ password; X-Hub on POST): these paths have no gate of their own.
   pinned the hub's key and showed its own certificate, the channel itself is the proof.
 - GET /api/connect: on or off, the server, on line or not (each process), the devices.
 - POST /api/connect/pair: turn on if needed, a one-time code (10 minutes) and the QR link that carries it.
-- POST /api/connect/revoke {device}; POST /api/connect/off; POST /api/connect/install (the cryptography library).
+- POST /api/connect/revoke {device}; POST /api/connect/off; POST /api/connect/install (the cryptography library);
+  POST /api/connect/direct {on} — the direct path at home (modules/connect/direct.py, spec d3212826).
+- hello and the status carry the direct port: hello's `direct` (addresses and ports, to a paired phone only), the
+  status's `direct` (on, addresses, ports) and each device's `path` now ("direct", "relay") and `me`.
 """
 import json
 import os
@@ -59,22 +62,60 @@ def hello(web):
     mine = web.instance_name()
     from core import i18n
     files = f"https://{keys.route(web.state_dir)}-f.{s['shard_host']}" if s.get("shard_host") else None
-    return {"v": 1, "hub": mine or "main",
-            "name": str(cfg.get("title") or "").strip() or mine or i18n.tr(lang, "web.hub.default_title"),
-            "version": release(web.state_dir), "lang": lang, "files": files, "local": False,
-            "mobile_min": MOBILE_MIN}
+    out = {"v": 1, "hub": mine or "main",
+           "name": str(cfg.get("title") or "").strip() or mine or i18n.tr(lang, "web.hub.default_title"),
+           "version": release(web.state_dir), "lang": lang, "files": files, "local": False,
+           "mobile_min": MOBILE_MIN}
+    d = direct(web.state_dir)
+    if d:
+        out["direct"] = d
+    return out
 
 
-def _role(state_dir, role):
+DIRECT_FRESH = 90    # a process rewrites its direct port's status every 30 s (direct.EVERY): older — it is not there
+
+
+def _status_file(state_dir, role):
     try:
         with open(os.path.join(state_dir, f"connect-status-{role}.json"), encoding="utf-8") as f:
             st = json.load(f)
     except (OSError, ValueError):
+        return {}
+    return st if isinstance(st, dict) else {}
+
+
+def _direct_of(st, now):
+    d = st.get("direct")
+    if not isinstance(d, dict) or not isinstance(st.get("ts"), (int, float)) or now - st["ts"] > DIRECT_FRESH:
+        return None
+    addrs = [a for a in d.get("addrs") or [] if isinstance(a, str)]
+    port = d.get("port")
+    return (addrs, port) if addrs and isinstance(port, int) and not isinstance(port, bool) else None
+
+
+def direct(state_dir, now=None):
+    """The direct path at home for hello (spec d3212826 §3.1): {"addrs", "web"[, "files"]} — the page process's
+    addresses and port, Files' port when its process listens on the same addresses — or None (off, no listener, the
+    status not fresh). Only a paired phone ever gets it: hello answers nobody else."""
+    now = time.time() if now is None else now
+    page = _direct_of(_status_file(state_dir, "page"), now)
+    if not page:
+        return None
+    out = {"addrs": page[0], "web": page[1]}
+    files = _direct_of(_status_file(state_dir, "files"), now)
+    if files and set(page[0]) <= set(files[0]):
+        out["files"] = files[1]
+    return out
+
+
+def _role(state_dir, role):
+    st = _status_file(state_dir, role)
+    if not st:
         return {"online": False}
     return {"online": bool(st.get("online")), "since": st.get("since"), "error": st.get("error")}
 
 
-def status(web):
+def status(web, handler=None):
     s = keys.read(web.state_dir)
     lib = True
     try:
@@ -84,13 +125,21 @@ def status(web):
     server = s.get("server")
     if not server and not s.get("enabled"):
         server, _ = keys.known_server(web.state_dir, s)   # no network: the page asks every ten seconds
+    link = getattr(web, "connect_link", None)     # the page process's Link: which device is open on which path now
+    paths = link.paths() if link is not None else {}
+    me = str(handler.client_address[0])[len(PEER):] if handler is not None and from_phone(handler) else None
     devices = [{"id": d, "name": v.get("name") or "", "model": v.get("model") or "", "os": v.get("os") or "",
-                "paired": v.get("paired"), "last": v.get("last")} for d, v in s["devices"].items()]
+                "paired": v.get("paired"), "last": v.get("last"), "path": paths.get(d), "me": d == me}
+               for d, v in s["devices"].items()]
     devices.sort(key=lambda d: d.get("paired") or 0)
+    ports = s.get("direct_ports") if isinstance(s.get("direct_ports"), dict) else {}
+    now_direct = direct(web.state_dir) or {}
     # available: anything to show — on, a device, a server known; none of them (most hubs) — no "Phone" section
     return {"available": bool(s.get("enabled") or devices or server),
             "enabled": bool(s.get("enabled")), "server": server, "lib": lib, "devices": devices,
-            "page": _role(web.state_dir, "page"), "files": _role(web.state_dir, "files")}
+            "page": _role(web.state_dir, "page"), "files": _role(web.state_dir, "files"),
+            "direct": {"on": s.get("direct") is True, "addrs": now_direct.get("addrs") or [],
+                       "ports": [p for p in (ports.get("web"), ports.get("files")) if isinstance(p, int)]}}
 
 
 def qr_link(state_dir, code, name):
@@ -133,6 +182,11 @@ def act(web, what, body):
         return 200, {"status": status(web)}
     if what == "off":
         cli.turn_off(web.state_dir)
+        return 200, {"status": status(web)}
+    if what == "direct":    # "At home, directly" (spec d3212826 §4.6): the processes open or close their port in ≤30 s
+        if not isinstance(body.get("on"), bool):
+            return 400, {"error": web.t("web.connect.unknown")}
+        cli.set_direct(web.state_dir, body["on"])
         return 200, {"status": status(web)}
     if what == "install":
         import platforms
