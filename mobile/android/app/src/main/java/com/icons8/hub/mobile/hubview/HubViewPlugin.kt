@@ -51,7 +51,20 @@ class HubViewPlugin : Plugin() {
         show(call, HubWindow.Hub(id, name, web!!, files, to = call.getString("to")), null)
     }
 
+    /** Each hub's window has its own WebView profile (cookies, storage, cache) only where the system WebView has
+     * profiles (MULTI_PROFILE, WebView 110+). Without them every hub shares one store: with a single hub there is no
+     * other hub's data in it, so it opens; with two or more none opens until the WebView is updated (the audit, 08.12).
+     * A debug build takes <files>/e2e-no-multi-profile for a WebView without profiles. */
+    private fun profilesIsolated() = androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.MULTI_PROFILE) &&
+        !(debuggable() && File(context.filesDir, "e2e-no-multi-profile").exists())
+
+    private fun pairedHubs() = File(context.filesDir, "hubs").listFiles()
+        ?.count { File(com.icons8.hub.mobile.channel.Slots.dir(it), "device").isFile } ?: 0
+
     private fun openChannel(call: PluginCall, route: String, name: String, ch: JSObject) {
+        if (!profilesIsolated() && pairedHubs() > 1) {
+            return call.reject("the system WebView has no profiles: one store for every hub", "webview_old")
+        }
         val dial = ch.getString("dial")?.takeIf { debuggable() }?.let {
             val host = it.substringBeforeLast(':')
             val port = it.substringAfterLast(':').toIntOrNull() ?: return call.reject("bad dial", "bad_hub")

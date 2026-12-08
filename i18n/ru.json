@@ -8181,5 +8181,7 @@
  "mobile.native.loading_err_state": "Сессии хаба не пришли за 45 секунд. Хаб и его сессии работают дальше",
  "mobile.native.loading_retry": "Повторить",
  "mobile.native.loading_back": "К списку хабов",
- "mobile.shell.err_hub_old": "Хаб старше приложения — обновите хаб"
+ "mobile.shell.err_hub_old": "Хаб старше приложения — обновите хаб",
+ "mobile.shell.err_webview_old": "Системный WebView Android на этом телефоне слишком старый, чтобы держать данные каждого хаба отдельно, поэтому при двух и более привязанных хабах ни один не открывается. Обновите его и откройте хаб снова. Привязки хабов сохранены",
+ "mobile.shell.update_webview": "Обновить Android System WebView"
 }

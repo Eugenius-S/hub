@@ -35,12 +35,13 @@ function el(tag, attrs = {}, ...kids) {
   return e;
 }
 
-function render(note = "") {
+function render(note = "", action = "") {
   const app = document.getElementById("app");
   const hubs = load(localStorage);
   app.replaceChildren(
     el("h1", {}, t("mobile.shell.title")),
     note ? el("p", { class: "note", role: "status" }, note) : "",
+    action,
     hubs.length ? el("ul", { class: "hubs" }, ...hubs.map((h) => el("li", {},
       el("button", { class: "hub", onclick: () => open(h) }, h.name || h.id),
       el("button", { class: "remove", "aria-label": t("mobile.shell.remove", { name: h.name || h.id }),
@@ -73,6 +74,11 @@ async function open(hub, to = "") {
   } catch (e) {
     const code = e?.code || "";
     if (code === "hub_old") return render(t("mobile.shell.err_hub_old"));
+    // Android's WebView without profiles, two hubs or more: one store for all of them — not opened (the audit, 08.12)
+    if (code === "webview_old") {
+      return render(t("mobile.shell.err_webview_old"), el("a", { class: "primary button", id: "update-webview",
+        href: "https://play.google.com/store/apps/details?id=com.google.android.webview" }, t("mobile.shell.update_webview")));
+    }
     // the channel's own failures and an unpairing are said by their events ("failed", "revoked") or the window's
     // loading screen; "closed" — the person left the window before its page came
     if (["key_changed", "offline", "unreachable", "tls", "channel", "revoked", "closed"].includes(code)) return;

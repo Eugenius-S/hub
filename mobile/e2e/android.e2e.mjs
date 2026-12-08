@@ -204,6 +204,24 @@ test("paired again with a new code: the new key takes over", { skip, timeout: 12
   assert.ok(await hubOpens(), "the hub's page over the new key");
 });
 
+// the audit (08.12): without the WebView's profiles every hub's window shares one store of cookies and storage —
+// with two hubs paired neither opens and the shell says how to fix it; with one there is nobody to share it with
+test("a WebView without profiles: two hubs — none opens and the shell says to update it; one hub — it opens", { skip, timeout: 120000 }, async () => {
+  const other = "b".repeat(26);
+  const sh = (cmd) => adb("shell", "run-as", PKG, "sh", "-c", `'${cmd}'`);
+  sh(`touch files/e2e-no-multi-profile && mkdir -p files/hubs/${other} && echo ${"d".repeat(26)} > files/hubs/${other}/device`);
+  try {
+    await cdp("localhost", "[...document.querySelectorAll('.hub')].find(b => b.textContent === 'Stand hub').click()");
+    assert.match(await until("said", async () => /too old/.test(await note() || "") && await note()), /too old/);
+    assert.match(await cdp("localhost", "document.getElementById('update-webview')?.href"), /^https:\/\/play\.google\.com\/store\/apps\/details\?id=com\.google\.android\.webview$/);
+    assert.equal(await windowPage(), "", "no hub's window");
+    sh(`rm -r files/hubs/${other}`);
+    assert.ok(await hubOpens(), "one hub: it opens");
+  } finally {
+    sh(`rm -rf files/e2e-no-multi-profile files/hubs/${other}`);
+  }
+});
+
 // the hub's window on the screen: its page's address among the app's WebViews (none — the list alone)
 async function windowPage() {
   const t = await (await fetch(`http://127.0.0.1:${devtools}/json`, { signal: AbortSignal.timeout(5000) })).json();
