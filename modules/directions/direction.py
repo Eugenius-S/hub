@@ -482,8 +482,9 @@ def decide(slug, args):
         text = (f"---\nid: decision-{n}\ntitle: {yaml_str(title)}\ndate: '{time.strftime('%Y-%m-%d %H:%M')}'\n"
                 f"status: accepted\n---\n" + "".join(f"## {k.capitalize()}\n\n{body.get(k, '')}\n\n" for k in SECTIONS))
         target = os.path.join(folder, f"decision-{n} - {name}.md")
-        with open(target, "w", encoding="utf-8") as f:
+        with open(target + ".tmp", "w", encoding="utf-8") as f:   # whole by a rename: decision list reads without the lock
             f.write(text.rstrip() + "\n")
+        os.replace(target + ".tmp", target)
     print(f"decision-{n}: {target}")
     return 0
 

@@ -768,6 +768,21 @@ class Unfinished(unittest.TestCase):
                 f.write(f"/{name}/\n")
         self.assertIsNone(worktree.unfinished(self.info))
 
+    def test_an_untracked_source_in_a_build_folder_next_to_a_nested_repository_keeps_the_copy(self):
+        # git lists the untracked folder whole; walking it for nested repositories must not take a build-named
+        # folder of sources the session wrote for junk
+        os.makedirs(os.path.join(self.cwd, "tools"))
+        # a clone of its own with nothing unpushed: finished by itself
+        git(self.tmp, "clone", "-q", self.repo, os.path.join(self.cwd, "tools", "lib"))
+        self.assertIsNone(worktree.unfinished(self.info))
+        for name in ("target", "build"):
+            self.put(f"tools/{name}/plan.md")
+            self.assertIsNotNone(worktree.unfinished(self.info), name)
+            os.remove(os.path.join(self.cwd, "tools", name, "plan.md"))
+            os.rmdir(os.path.join(self.cwd, "tools", name))
+        self.put("tools/node_modules/pkg/i.js")   # junk whatever ignores it
+        self.assertIsNone(worktree.unfinished(self.info))
+
     def test_an_untracked_source_in_a_build_folder_keeps_the_copy(self):
         # build and dist are junk when ignored; untracked, they may be a file the session wrote and did not commit
         os.makedirs(os.path.join(self.cwd, "src", "build"))

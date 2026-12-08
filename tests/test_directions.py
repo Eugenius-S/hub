@@ -999,6 +999,52 @@ class BuiltinBacklogTwoWriters(unittest.TestCase):
             t.join(5)
             self.assertEqual(codes, [0] * len(reads), "a reading command waited for the backlog's lock")
 
+    def test_a_file_a_writer_moves_away_under_a_reader_is_read_again_under_the_lock(self):
+        # `task archive` moves a task file, a withdrawn decision is removed: a reader without the lock that listed it a
+        # moment before got a traceback instead of the list
+        import contextlib
+        import io
+        from unittest import mock
+        from modules.directions import minibacklog
+        cwd = self.backlog_with_doc()
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(minibacklog.main(["task", "create", "a task"], cwd), 0)
+        real, gone = minibacklog.Backlog.read, []
+
+        def read(self, path):
+            if not gone:
+                gone.append(path)
+                raise FileNotFoundError(2, "No such file or directory", path)
+            return real(self, path)
+        out = io.StringIO()
+        with mock.patch.object(minibacklog.Backlog, "read", read), contextlib.redirect_stdout(out):
+            self.assertEqual(minibacklog.main(["task", "list"], cwd), 0)
+        self.assertTrue(gone)
+        self.assertIn("a task", out.getvalue())
+
+    def test_a_decision_is_written_whole_by_a_rename(self):
+        # decision list and view read without the lock: a decision written in place could be read half written
+        import contextlib
+        import io
+        from unittest import mock
+        from modules.directions import direction
+        import platforms
+        root = tempfile.mkdtemp(prefix="decide-whole-")
+        self.addCleanup(platforms.current.rmtree, root)
+        os.makedirs(os.path.join(root, "dd", "backlog"))
+        real_open, opened = open, []
+
+        def watch(path, mode="r", *a, **kw):
+            if "w" in str(mode):
+                opened.append(os.path.basename(str(path)))
+            return real_open(path, mode, *a, **kw)
+        with mock.patch.dict(os.environ, {"HUB_DIRECTIONS": root}), mock.patch("builtins.open", watch), \
+                contextlib.redirect_stdout(io.StringIO()):
+            direction.decide("dd", ["cache tiles", "--decision", "yes"])
+        self.assertTrue(opened)
+        self.assertFalse([n for n in opened if n.endswith(".md")], opened)
+        self.assertEqual(os.listdir(os.path.join(root, "dd", "backlog", "decisions")), ["decision-1 - cache-tiles.md"])
+
 
 class TestRename(DirectionCase):
     """Renaming a direction (growth-plan to growth-profit): the command did not exist."""

@@ -516,7 +516,11 @@ def main(argv, cwd):
         print(e, file=sys.stderr)
         return e.code
     if not writes(argv):
-        return _main(argv, cwd)
+        try:   # what it prints, it prints after reading everything
+            return _main(argv, cwd)
+        except FileNotFoundError:   # a writer moved a file it had listed (task archive, a withdrawn decision)
+            with writing(cwd):
+                return _main(argv, cwd)
     with writing(cwd):
         return _main(argv, cwd, given)
 
