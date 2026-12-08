@@ -15,6 +15,7 @@ password; X-Hub on POST): these paths have no gate of their own.
 """
 import json
 import os
+import sys
 import time
 import urllib.parse
 
@@ -143,16 +144,19 @@ def direct_status(state_dir, s=None):
     """The direct path for Settings and `hub remote connect`: {on, state, addrs, ports}. state: "off" (the switch),
     "no_phone" (on, nothing paired — it listens once a phone is), "listening", "not_listening" (on, a phone paired, no
     fresh listener: no home network address, or the channel is off). The ports are the listening processes' only — a
-    port nobody listens on is not one to open in a firewall. `os` — the page's advice differs: Windows' firewall
-    blocks a program (its window at the first listen puts a Block rule on the hub's Python for a standard account, and a
-    Block outranks any port Allow — L0 probe, spec §15.1), so there it names the program, elsewhere the ports."""
+    port nobody listens on is not one to open in a firewall. `os` — the page's advice differs: the firewalls of
+    Windows and macOS allow a program, not a port (Windows' window at the first listen puts a Block rule on the hub's
+    Python for a standard account, and a Block outranks any port Allow — L0 probe, spec §15.1), so there it names the
+    program — `program`, the interpreter of this process (the page's, and Files' alike: hub-up starts the parts with
+    the same one, past a venv's launcher) — and on Linux the ports."""
     import platforms
     s = keys.read(state_dir) if s is None else s
     d = direct(state_dir) or {}
     on = s.get("direct") is True
     state = "off" if not on else "listening" if d else "no_phone" if not s["devices"] else "not_listening"
     return {"on": on, "state": state, "addrs": d.get("addrs") or [],
-            "ports": [p for p in (d.get("web"), d.get("files")) if p], "os": platforms.current.APP_OS}
+            "ports": [p for p in (d.get("web"), d.get("files")) if p], "os": platforms.current.APP_OS,
+            "program": sys.executable}
 
 
 def qr_link(state_dir, code, name):

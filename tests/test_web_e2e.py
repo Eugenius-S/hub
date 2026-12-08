@@ -8631,10 +8631,10 @@ class PageInChrome(test_web.WebTest):
         self.assertIs(keys.read(self.state)["direct"], False)
         self.assertEqual(got[-1]["errors"], [])
 
-    def test_settings_phone_at_home_directly_on_windows_names_the_hubs_python(self):
-        # Windows' firewall blocks a program, not a port: its window at the first listen puts a Block rule on the hub's
-        # Python for a standard account, and a Block outranks any port Allow (spec d3212826 §15.1) — so on a Windows hub
-        # the advice names the hub's Python and where to allow it; elsewhere the ports
+    def test_settings_phone_at_home_directly_on_windows_and_macos_names_the_hubs_python(self):
+        # the firewalls of Windows and macOS allow a program, not a port: Windows' window at the first listen puts a
+        # Block rule on the hub's Python for a standard account, and a Block outranks any port Allow (spec d3212826
+        # §15.1) — so there the advice names the hub's Python (its path) and where to allow it; on Linux the ports
         try:
             from modules.connect import keys
             keys.lib(self.state)
@@ -8653,43 +8653,50 @@ class PageInChrome(test_web.WebTest):
         with open(os.path.join(self.state, "connect-status-page.json"), "w") as f:
             json.dump({"role": "page", "ts": int(time.time()) + 3600, "direct": {"addrs": ["203.0.113.5"], "port": 51234}}, f)
         self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
-        # the page server here is not on Windows: its answer says so as a Windows hub's would
-        # (an init script stays with the tab: the second load turns it off by a flag)
+        # the page server here runs on Linux: its answer says what a Windows or a Mac hub's would — the OS from
+        # localStorage `test.os`, none — Windows (an init script stays with the tab: each load reads the flag; empty —
+        # as it is; not a "local" step: that one writes its keys again on every load)
+        program = "C:\\\\Hub\\\\python\\\\python.exe"
         windows = ("const f = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o);"
-                   " if (String(u) !== '/api/connect' || localStorage.getItem('test.notWindows')) return r;"
+                   " const os = localStorage.getItem('test.os') ?? 'windows';"
+                   " if (String(u) !== '/api/connect' || !os) return r;"
                    " const j = await r.json();"
-                   " if (j.direct) j.direct.os = 'windows';"
+                   f" if (j.direct) Object.assign(j.direct, {{os, program: os === 'mac' ? '/opt/hub/bin/python3' : '{program}'}});"
                    " return new Response(JSON.stringify(j), {headers: {'content-type': 'application/json'}}); };")
         where = "document.querySelector('.phone-direct-where')"
         settings = f"http://127.0.0.1:{self.port}/#/settings"
+        text = [{"go": "about:blank"}, {"go": settings}, {"until": f"!!{where}", "ms": 10000},
+                {"eval": f"{where}.textContent"}]
         got = self.page({"local": {"hub.settingsTab": "general"}}, {"go": settings, "init": windows},
                         {"until": f"!!{where}", "ms": 10000},
                         {"eval": f"{where}.textContent"},
-                        {"eval": "localStorage.setItem('test.notWindows', '1'), 1"},
-                        {"go": "about:blank"}, {"go": settings},
-                        {"until": f"!!{where}", "ms": 10000},
-                        {"eval": f"{where}.textContent"},
+                        {"eval": "localStorage.setItem('test.os', 'mac'), 1"}, *text,
+                        {"eval": "localStorage.setItem('test.os', ''), 1"}, *text,
                         {"errors": 500})
         self.assertTrue(got[2]["until"])
-        self.assertIn("203.0.113.5", got[3]["eval"])
-        self.assertIn("Python", got[3]["eval"])
-        self.assertIn("Allow an app through firewall", got[3]["eval"])
-        self.assertNotIn("allow these ports", got[3]["eval"])
-        self.assertIn("allow these ports", got[8]["eval"])       # the same hub as it is (not Windows): the ports
-        self.assertNotIn("Python", got[8]["eval"])
+        win, mac, linux = got[3]["eval"], got[8]["eval"], got[13]["eval"]
+        self.assertIn("203.0.113.5", win)
+        self.assertIn("the hub's Python (C:\\Hub\\python\\python.exe)", win)   # which python.exe: there may be several
+        self.assertIn("Allow an app through firewall", win)
+        self.assertNotIn("allow these ports", win)
+        self.assertIn("incoming connections for the hub's Python (/opt/hub/bin/python3)", mac)
+        self.assertIn("System Settings → Network → Firewall", mac)
+        self.assertNotIn("allow these ports", mac)
+        self.assertIn("allow these ports", linux)       # the same hub as it is (Linux): the ports
+        self.assertNotIn("Python", linux)
         self.assertEqual(got[-1]["errors"], [])
-        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the row on a Windows hub, Classic and Clean, light
-        for look in (("clean", "classic") if shots else ()):
+        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the row on a Windows hub (Clean, Classic) and a Mac one, light
+        for look, system in ((("clean", "windows"), ("classic", "windows"), ("clean", "mac")) if shots else ()):
             size = {"width": 1300, "height": 900, "theme": "light"}
             self.page({"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": f"core:{look}"}),
-                                                        "hub.settingsTab": "general", "test.notWindows": ""}},
+                                                        "hub.settingsTab": "general", "test.os": system}},
                       {"go": settings, "init": windows}, {"until": f"!!{where}", "ms": 10000},
                       {"shot": os.path.join(self.state, "direct-size.png"), **size},
                       {"eval": "document.querySelector('.phone-direct').scrollIntoView({block: 'center'}), 1"},
                       {"sleep": 300})
             box = self.page({"eval": "(() => { const a = document.querySelector('.phone-direct').getBoundingClientRect();"
                                      " return [Math.max(0, a.left - 12), Math.max(0, a.top - 12), a.width + 24, a.height + 24]; })()"})[-1]["eval"]
-            self.page({"shot": os.path.join(shots, f"direct-windows-{look}-light.png"), **size, "clip": box, "scale": 2})
+            self.page({"shot": os.path.join(shots, f"direct-{system}-{look}-light.png"), **size, "clip": box, "scale": 2})
 
     def test_settings_phone_is_not_there_without_a_server(self):
         # a hub that knows no hub-connect server, has no phone and is off (most hubs after the release): no "Phone"

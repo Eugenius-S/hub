@@ -374,8 +374,10 @@ class TestDirect(unittest.TestCase):
         st = web.status(page, phone)
         self.assertEqual([(x["path"], x["me"]) for x in st["devices"]], [("direct", True)])
         import platforms
+        import sys
+        # the page's firewall advice differs by the OS; on Windows and macOS it names the program that listens
         self.assertEqual(st["direct"], {"on": True, "state": "listening", "addrs": [LOOP], "ports": [d.port],
-                                        "os": platforms.current.APP_OS})   # the page's firewall advice differs on Windows
+                                        "os": platforms.current.APP_OS, "program": sys.executable})
         browser = types.SimpleNamespace(client_address=("127.0.0.1", 50000))
         self.assertEqual([x["me"] for x in web.status(page, browser)["devices"]], [False])
         t.close()

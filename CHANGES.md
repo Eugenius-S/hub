@@ -181,8 +181,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   where — nothing is announced on the network. The connection is the same as through the server: TLS 1.3 to the hub,
   the hub's key the phone pinned, the phone's own certificate; pairing stays with the server. Settings → General →
   Phone → "At home, directly" turns it on or off and shows the addresses and ports (allow them in the firewall if the
-  phone at home still goes through the server; on Windows, where the firewall blocks a program rather than a port, it
-  says where to allow the hub's Python); each paired phone shows how it is connected now. Pairing a phone turns
+  phone at home still goes through the server; on Windows and macOS, whose firewalls allow a program rather than a
+  port, it names the hub's Python and where to allow it); each paired phone shows how it is connected now. Pairing a phone turns
   it on; a hub whose phones were paired earlier stays as it was until you switch it on (`hub remote connect direct
   on`). The phone app uses it from its next version. Takes effect after `hub restart`
 - The page no longer jumps while it loads. The list and the right panel have the width you dragged them to from the first
