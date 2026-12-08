@@ -184,6 +184,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   phone at home still goes through the server); each paired phone shows how it is connected now. Pairing a phone turns
   it on; a hub whose phones were paired earlier stays as it was until you switch it on (`hub remote connect direct
   on`). The phone app uses it from its next version. Takes effect after `hub restart`
+- The page no longer jumps while it loads. The list and the right panel have the width you dragged them to from the first
+  frame (a folded list stays folded); in Clean the queue plate and the board's summary line are in place before the
+  frame is drawn, so the input field and the columns stop jumping at every new question or queued message; opening
+  Settings no longer shows a frame with an empty column and the limits line at its top; on a phone the page that
+  replaces the list comes at once instead of dissolving from a blank screen; "Hubs on this computer" in Settings →
+  General has its frame before the list arrives. No restart needed: reload the page — thanks: @kalimullin (PR #90)
 
 ### For sessions
 - When the owner names a model (and level) for an executor — "on astra xhigh", "on opus max" — raise it there at once:
