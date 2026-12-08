@@ -908,6 +908,34 @@ export default function register(hub, core = {}) {
     seven_day_opus: ["web.limits.short_week_opus", "Opus"], seven_day_sonnet: ["web.limits.short_week_sonnet", "Sonnet"] };
   const FULL = { five_hour: ["web.limits.name_five_hour", "5 hours"], seven_day: ["web.limits.name_week", "Week"],
     seven_day_opus: ["web.limits.name_week_opus", "Week (Opus)"], seven_day_sonnet: ["web.limits.name_week_sonnet", "Week (Sonnet)"] };
+  const limitsLine = (root, snap) => {
+    const wins = on() ? Object.entries(snap?.limits?.windows || {}).filter(([name, w]) => name in SHORT && typeof w.used === "number") : [];
+    if (!wins.length) { root.replaceChildren(); return; }
+    const order = Object.keys(SHORT);
+    wins.sort(([a], [b]) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
+    const line = hub.el("span", "clean-lim");
+    const acc = snap?.accounts?.on ? snap?.account?.active : null;
+    if (acc) line.append(hub.el("span", "limseg limacc", acc));
+    const now = Date.now() / 1000;
+    // percentage color — as LimitsBlock.tone in the native UI: economy — yellow (it has no red and orange "running out"),
+    // otherwise 95%+ and "not working" (limits.status = rejected) — red, 80–95% — orange, the rest — gray
+    const stopped = snap?.limits?.status === "rejected", eco = snap?.budget?.mode === "economy";
+    const tone = (u) => eco ? "eco" : stopped || u >= 95 ? "high" : u >= 80 ? "warn" : "ok";
+    // Codex counts down, as its /status: the line says "47%", the tooltip "47% left" (the colour still follows the share used)
+    const down = countsDown(snap?.limits), left = T("web.limits.left", USAGE_WORDS.left);
+    for (const [name, w] of wins) line.append(winSeg(name, w, now, down, left, tone));
+    line.title = [...line.querySelectorAll(".limseg[data-full]")].map((x) => x.dataset.full).join(", ");
+    if (acc) {   // accounts are on: a click shows the limits of all accounts
+      line.classList.add("limlink");
+      line.tabIndex = 0;
+      line.setAttribute("role", "link");
+      const open = () => hub.openSettings?.("accounts");
+      line.addEventListener("click", open);
+      line.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
+    }
+    root.replaceChildren(line);
+  };
+  // one window of the line: the short name and the percent, the full name and the reset in the tooltip
   const winSeg = (name, w, now, down, left, tone) => {
     const used = w.resets && w.resets < now ? 0 : Math.round(w.used * 100);
     const seg = hub.el("span", "limseg");
@@ -943,33 +971,6 @@ export default function register(hub, core = {}) {
     const box = hub.el("span", "clean-lim-engines");   // one under the other
     box.append(...lines);
     root.replaceChildren(box);
-  };
-  const limitsLine = (root, snap) => {
-    const wins = on() ? Object.entries(snap?.limits?.windows || {}).filter(([name, w]) => name in SHORT && typeof w.used === "number") : [];
-    if (!wins.length) { root.replaceChildren(); return; }
-    const order = Object.keys(SHORT);
-    wins.sort(([a], [b]) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
-    const line = hub.el("span", "clean-lim");
-    const acc = snap?.accounts?.on ? snap?.account?.active : null;
-    if (acc) line.append(hub.el("span", "limseg limacc", acc));
-    const now = Date.now() / 1000;
-    // percentage color — as LimitsBlock.tone in the native UI: economy — yellow (it has no red and orange "running out"),
-    // otherwise 95%+ and "not working" (limits.status = rejected) — red, 80–95% — orange, the rest — gray
-    const stopped = snap?.limits?.status === "rejected", eco = snap?.budget?.mode === "economy";
-    const tone = (u) => eco ? "eco" : stopped || u >= 95 ? "high" : u >= 80 ? "warn" : "ok";
-    // Codex counts down, as its /status: the line says "47%", the tooltip "47% left" (the colour still follows the share used)
-    const down = countsDown(snap?.limits), left = T("web.limits.left", USAGE_WORDS.left);
-    for (const [name, w] of wins) line.append(winSeg(name, w, now, down, left, tone));
-    line.title = [...line.querySelectorAll(".limseg[data-full]")].map((x) => x.dataset.full).join(", ");
-    if (acc) {   // accounts are on: a click shows the limits of all accounts
-      line.classList.add("limlink");
-      line.tabIndex = 0;
-      line.setAttribute("role", "link");
-      const open = () => hub.openSettings?.("accounts");
-      line.addEventListener("click", open);
-      line.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
-    }
-    root.replaceChildren(line);
   };
 
   // The usage bars — as LimitsBlock in the native app; data — usage.js.
