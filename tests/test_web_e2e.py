@@ -11989,7 +11989,11 @@ class PageInChrome(test_web.WebTest):
                 "(() => { const n = b.closest('.lb').getBoundingClientRect(); return r.top >= n.top && r.bottom <= n.bottom; })()]; })()")
         got = self.page({"local": {"hub.settingsTab": "theme"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
                         {"wait": "Compass"}, {"click": "Compass"}, {"sleep": 600}, {"hash": "#/"},
-                        {"until": "document.querySelector('#list .dir-badge')"}, {"eval": size})
+                        # laid out, not only in the DOM: back from Settings the list is shown a frame later (0×0 till then);
+                        # a mark that stays a dot runs out the wait and fails below
+                        {"until": "Math.round(document.querySelector('#list li[data-s=\"epic\"] .dir-badge')"
+                                  "?.getBoundingClientRect().width) >= 8"},
+                        {"eval": size})
         self.assertEqual(got[-1]["eval"], [True, True, True, "contain", True])   # and whole on the second row — not clipped
 
     def test_theme_avatars_replace_the_page_emoji_too(self):
@@ -26694,6 +26698,7 @@ class TwoEngines(PageInChrome):
         """«Accounts», «Engines» and «Codex» are one section «Accounts»: the main engine and the switches on top, under
         Claude Code's row its sign-in and its pool, under Codex's row its sign-in, limits and «Add a Codex account». The
         executor pairs stay in «General»."""
+        from core import codexslot
         from tests import test_web
 
         class Stub(test_web.ReadySetup):
@@ -26731,7 +26736,8 @@ class TwoEngines(PageInChrome):
                 order = got[2]["eval"]
                 self.assertEqual([x for x in order if x in ("claude", "codex")], ["claude", "claude", "codex", "codex"], order)
                 self.assertIn(ru("web.codex.login"), got[3]["eval"])
-                self.assertIn(ru("web.codex.add"), got[3]["eval"])
+                # «Add a Codex account» — only in a build with the Codex pool (the open flavor cuts it: one sign-in)
+                (self.assertIn if codexslot.present() else self.assertNotIn)(ru("web.codex.add"), got[3]["eval"])
                 self.assertIn("person", got[4]["eval"])   # the section keeps the icon of «Accounts»
 
     def test_old_addresses_of_engines_and_codex_open_accounts(self):

@@ -20,16 +20,20 @@ class InstructionLabels(PageInChrome):
             for lang, word in (("en", stem("en")), ("ru", stem("ru"))):
                 with open(config, "w", encoding="utf-8") as f:
                     json.dump({"language": lang}, f)
-                got = self.page({"go": f"http://127.0.0.1:{self.port}/"},
+                # the new page's dialog first: «go» may return before the page is parsed (no dialog yet) or while the page
+                # before (the last language's, another test's) is still there — it carries the mark
+                got = self.page({"eval": "window.__before = 1"}, {"go": f"http://127.0.0.1:{self.port}/"},
+                                {"until": "!window.__before && !!document.getElementById('confirm-title')"},
                                 {"eval": "import('/static/js/dialogs.js').then(m => m.askTrain('sample-agent')); 1"},
                                 {"until": "document.getElementById('confirm-dlg').open"},
                                 {"eval": "['confirm-title','confirm-text','confirm-ok'].map(id => document.getElementById(id).textContent)"},
                                 {"eval": "import('/static/js/i18n.js').then(m => window.instructionMenu = [m.t('web.main.train'),m.t('web.main.train_hint')]); 1"},
                                 {"until": "!!window.instructionMenu"},
                                 {"eval": "window.instructionMenu"})
-                for text in got[3]["eval"] + got[6]["eval"]:
+                self.assertTrue(got[2]["until"] and got[4]["until"], got)
+                for text in got[5]["eval"] + got[8]["eval"]:
                     self.assertIn(word, text.lower())
-                self.assertIn("sample-agent", got[3]["eval"][1])
+                self.assertIn("sample-agent", got[5]["eval"][1])
                 self.assertFalse(any(e["type"] == "message.received" for e in self.spooled()))
 
 
