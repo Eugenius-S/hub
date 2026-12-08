@@ -125,6 +125,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   result to result. If the session's next turn starts before you answer that line (your message on another matter sent
   while it was still working, a helper's report), the core reminds it once to ask the choice as one card and drop the
   line. Your own words after that turn, or a card it asks, take the reminder away. Takes effect after `hub restart`
+- An executor woken for a second round with `hub session wake <executor> --about dN` after its task was closed
+  (`hub task done`) takes the task back to work, and its result reaches whoever set the task, as for any rework. Before,
+  only an executor asleep after its hand-in did; one put to sleep when its task was closed, or still awake (half an
+  hour for the hub's executors, two minutes for others), got the wake, the task stayed closed and the second round's
+  result reached nobody. An executor in the middle of a turn refuses such a wake with the reason: wake it again after
+  the turn. The same when the owner or the hub wakes an executor about a task another session set and closed: the
+  result goes to that session. Takes effect after `hub restart`
 
 ### For sessions
 - A secret may have fields besides its password: `hub secret list` names them with their kind, `hub secret fill <name>
@@ -138,6 +145,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   The critic is a session the core raises; it takes up to 15 minutes in all — run it in the background, as before.
 - The hub: on a hub with two engines the limit-saving card names its engine, and `hub task go --queue --engine <engine>`
   raises only that engine's queue.
+- `hub session wake <your executor> --about dN` for a task you closed (`hub task done`) takes dN back to work also when the
+  executor is still awake or was put to sleep at the close, and its result comes to you as a reply to dN. If dN is not a task of yours it
+  can rework, the wake is refused with the ones it can, as for a sleeping executor.
 
 ## 2026-12-07
 - `hub …` commands in sessions no longer print "the core has not recorded it yet … (is hubd running?)" for a command the
