@@ -9627,7 +9627,8 @@ class PageInChrome(test_web.WebTest):
 
     def test_hide_button_folds_cards_and_strip_rows_together(self):
         # owner request: with several open questions the cards and the "Waiting for you" rows get in the way of writing to
-        # the session. One "Hide/Show" button (askfold.js) hides both places at once; with one question there is no button
+        # the session. One "Hide/Show" button (askfold.js) hides the cards and folds the rows into a compact panel (counter,
+        # arrows, one short row); with one question there is no button
         self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
         self.ev("session.started", "a", session_id="s-a")
         self.ev("turn.started", "a", marker=None, prompt_head="x")
@@ -9646,7 +9647,7 @@ class PageInChrome(test_web.WebTest):
         got = self.page({"until": "document.querySelectorAll('.ask-card').length == 2", "ms": 5000}, {"eval": look},
                         {"eval": click}, {"sleep": 300}, {"eval": look}, {"eval": click}, {"sleep": 300}, {"eval": look})
         self.assertEqual(got[1]["eval"], {"btn": ["Hide ▾"], "cards": 2, "rows": 2, "note": "Question: Question r1?"})
-        self.assertEqual(got[4]["eval"], {"btn": ["Show ▸"], "cards": 0, "rows": 1, "note": "2 questions waiting"})
+        self.assertEqual(got[4]["eval"], {"btn": ["Show ▸"], "cards": 0, "rows": 2, "note": "Question: Question r1?"})   # a head row and one short row; the cards are out of the feed
         self.assertEqual(got[7]["eval"], {"btn": ["Hide ▾"], "cards": 2, "rows": 2, "note": "Question: Question r1?"})
         # the button is in the first row, right after "To the question", in the flow; the second row has longer text
         # (a step)
@@ -9672,6 +9673,127 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(col["fold"], col["red"])
         self.assertNotEqual(col["ask"], col["red"])
         self.assertTrue(col["w"])
+
+    def ask_session(self, n, scroll=False):
+        """Session "a" with n open questions r1..rn (and, with scroll, a long feed above them)."""
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("turn.started", "a", marker=None, prompt_head="x")
+        for i in range(40 if scroll else 0):
+            self.ev("session.said", "a", text=f"Paragraph {i}: " + "line of text " * (3 + i % 7))
+        for r in range(1, n + 1):
+            self.ev("permission.requested", "a", request_id=f"r{r}", tool="AskUserQuestion", interactive=True, input={
+                "questions": [{"question": f"Question r{r}?", "options": [{"label": "A", "description": "explanation " * 6}, {"label": "B"}]}]})
+
+    TOGGLE = "([...document.querySelectorAll('.strip-host .btn')].find((b) => /[▾▸]/.test(b.textContent)).click(), 1)"
+
+    def check_hidden_questions_are_a_panel_and_one_card_comes_back(self, go, clean):
+        # owner request: hidden, the "Waiting for you" strip is not a row per question (they ate half the screen) but a counter
+        # with arrows over one short row of the question being looked at, and the question cards leave the feed. "To the
+        # question" of the panel brings back that one card (scrolls to it, focuses it); with it out, an arrow swaps it for the
+        # next question's; "Show" brings everything back
+        self.ask_session(3)
+        look = ("({clean: document.documentElement.classList.contains('th-clean'), cards: [...document.querySelectorAll('.feed .ask-card')].map((c) => c.dataset.ask).join(), "
+                "rows: document.querySelectorAll('.strip-host .strip-row').length, "
+                "head: document.querySelector('.strip-host .strip-fold .k')?.textContent, pos: document.querySelector('.strip-host .strip-pos')?.textContent, "
+                "text: document.querySelector('.strip-host .strip-row:not(.strip-fold) .t')?.textContent, "
+                "btn: [...document.querySelectorAll('.strip-host .btn:not(.strip-arrow)')].map((b) => b.textContent)})")
+        arrow = lambda i: f"(document.querySelectorAll('.strip-arrow')[{i}].click(), 1)"
+        to = "([...document.querySelectorAll('.strip-host .strip-row .btn')].find((b) => b.textContent == 'To the question').click(), 1)"
+        focused = "(() => { const c = document.activeElement.closest('.ask-card'); return c ? c.dataset.ask : null; })()"
+        got = self.page(go, {"until": "document.querySelectorAll('.feed .ask-card').length == 3", "ms": 5000},
+                        {"eval": look}, {"eval": self.TOGGLE}, {"sleep": 300}, {"eval": look},                  # 0, 2
+                        {"eval": arrow(1)}, {"sleep": 200}, {"eval": look}, {"eval": arrow(0)}, {"eval": arrow(0)}, {"sleep": 200}, {"eval": look},   # 4, 7
+                        {"eval": to}, {"sleep": 400}, {"eval": look}, {"eval": focused},                        # 9, 10
+                        {"eval": arrow(0)}, {"sleep": 300}, {"eval": look}, {"eval": self.TOGGLE}, {"sleep": 300}, {"eval": look})   # 12, 14
+        e = [g["eval"] for g in got if "eval" in g]
+        self.assertEqual((e[0]["clean"], e[0]["cards"], e[0]["rows"]), (clean, "r1,r2,r3", 3))     # shown: a card and a row per question
+        self.assertEqual({k: v for k, v in e[2].items() if k != "clean"},
+                         {"cards": "", "rows": 2, "head": "Waiting for you: 3", "pos": "1/3", "text": "Question: Question r1?",
+                          "btn": ["Show ▸", "To the question"]})                                    # hidden: no cards
+        self.assertEqual((e[4]["pos"], e[4]["text"], e[4]["cards"]), ("2/3", "Question: Question r2?", ""))   # an arrow with no card out: the row only
+        self.assertEqual((e[7]["pos"], e[7]["text"]), ("3/3", "Question: Question r3?"))         # back twice from 2: round the end to 3
+        self.assertEqual((e[9]["cards"], e[9]["rows"]), ("r3", 2))                               # "To the question": that card only, the panel stays
+        self.assertEqual(e[10], "r3")                                                            # and focuses it
+        self.assertEqual((e[12]["pos"], e[12]["cards"]), ("2/3", "r2"))                          # an arrow with a card out: the card follows
+        self.assertEqual((e[14]["cards"], e[14]["rows"], e[14]["clean"]), ("r1,r2,r3", 3, clean))   # "Show": everything as before
+
+    def test_hidden_questions_are_a_panel_and_one_card_comes_back(self):
+        self.check_hidden_questions_are_a_panel_and_one_card_comes_back({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, False)
+
+    def check_hide_takes_the_aim_off_but_a_card_brought_back_keeps_it(self, go):
+        # as it was: "Hide" takes the field's aim off (the words go as a plain message); a card the panel's "To the question"
+        # (or an arrow) brought back is on screen, so the aim at it holds with its bar over the field
+        self.ask_session(2)
+        look = ("({bar: /Comment on “Question r2\\?”/.test(document.body.innerText), cards: [...document.querySelectorAll('.feed .ask-card')].map((c) => c.dataset.ask).join(), "
+                "aimed: [...document.querySelectorAll('.ask-card.aimed')].map((c) => c.dataset.ask).join()})")
+        to = "([...document.querySelectorAll('.strip-host .strip-row .btn')].find((b) => b.textContent == 'To the question').click(), 1)"
+        got = self.page(go, {"until": "document.querySelectorAll('.feed .ask-card').length == 2", "ms": 5000},
+                        {"eval": "(document.querySelector('.ask-card[data-ask=r2] .card-aim').click(), 1)"}, {"sleep": 300}, {"eval": look},   # 3
+                        {"eval": self.TOGGLE}, {"sleep": 300}, {"eval": look},                                        # 6: hidden
+                        {"eval": to}, {"sleep": 300}, {"eval": look},                                                  # 9: the card of r1 is out, the aim is at r2
+                        {"eval": "(document.querySelectorAll('.strip-arrow')[1].click(), 1)"}, {"sleep": 300}, {"eval": look},   # 12: r2's card is out
+                        {"eval": self.TOGGLE}, {"sleep": 300}, {"eval": look})                                         # 15: shown, as it was
+        e = [g["eval"] for g in got if isinstance(g.get("eval"), dict)]
+        self.assertEqual(e, [{"bar": True, "cards": "r1,r2", "aimed": "r2"},
+                             {"bar": False, "cards": "", "aimed": ""},
+                             {"bar": False, "cards": "r1", "aimed": ""},
+                             {"bar": True, "cards": "r2", "aimed": "r2"},
+                             {"bar": True, "cards": "r1,r2", "aimed": "r2"}])
+
+    def test_hide_takes_the_aim_off_but_a_card_brought_back_keeps_it(self):
+        self.check_hide_takes_the_aim_off_but_a_card_brought_back_keeps_it({"go": f"http://127.0.0.1:{self.port}/#/s/a"})
+
+    def check_the_panels_arrows_are_the_cores_chevron_and_keep_the_focus(self, go):
+        # a font's ‹ › is not drawn the same everywhere (the test Chrome has no glyph for some); the arrows are the sprite's
+        # chevron turned to the side, and the next one mirrors in rtl. A press redraws the strip: the same arrow gets the
+        # focus back (keys go on stepping); the question looked at is answered — the next one takes its place, not the first
+        self.ask_session(4)
+        look = ("({pos: document.querySelector('.strip-pos')?.textContent, text: document.querySelector('.strip-row:not(.strip-fold) .t')?.textContent, "
+                "focus: document.activeElement?.dataset?.side || null})")
+        icons = ("[...document.querySelectorAll('.strip-arrow')].map((b) => ({text: b.textContent, icon: !!b.querySelector('.icon'), side: b.dataset.side, "
+                 "turn: getComputedStyle(b.querySelector('.icon')).transform, label: b.getAttribute('aria-label')}))")
+        got = self.page(go, {"until": "document.querySelectorAll('.feed .ask-card').length == 4", "ms": 5000},
+                        {"eval": self.TOGGLE}, {"sleep": 300}, {"eval": icons},
+                        {"eval": "(document.querySelectorAll('.strip-arrow')[1].focus(), 1)"}, {"key": "Enter"}, {"sleep": 200}, {"eval": look},
+                        {"key": "Enter"}, {"sleep": 200}, {"eval": look})
+        arrows = got[4]["eval"]
+        self.assertEqual([(a["text"], a["icon"], a["side"]) for a in arrows], [("", True, "prev"), ("", True, "next")])
+        self.assertEqual([a["label"] for a in arrows], ["Previous question", "Next question"])
+        self.assertNotEqual(arrows[0]["turn"], arrows[1]["turn"])
+        e = [g["eval"] for g in got if isinstance(g.get("eval"), dict) and "pos" in g["eval"]]
+        self.assertEqual([(x["pos"], x["focus"]) for x in e], [("2/4", "next"), ("3/4", "next")])
+        self.ev("permission.answered", "a", request_id="r3", channel="web", owner=True)
+        got = self.page({"until": "document.querySelector('.strip-pos')?.textContent == '3/3'", "ms": 5000}, {"eval": look})
+        self.assertEqual(got[-1]["eval"]["text"], "Question: Question r4?")   # not "1/3"
+
+    def test_the_panels_arrows_are_the_cores_chevron_and_keep_the_focus(self):
+        self.check_the_panels_arrows_are_the_cores_chevron_and_keep_the_focus({"go": f"http://127.0.0.1:{self.port}/#/s/a"})
+
+    def test_the_counter_counts_the_questions_shown_to_the_hub_too_and_a_permission_does_not_take_the_toggle(self):
+        # the hub's session has one question of its own and two shown to it: no arrows over one row, but the count is all
+        # three (the strip said "3 questions waiting" before), and "Show" stays in the panel's head, with a permission above it
+        self.ev("session.requested", "hub", session_id="s-h", cwd="/h", kind="hub", channel="cli", owner=True)
+        self.ev("session.started", "hub", session_id="s-h")
+        self.ev("turn.started", "hub", marker=None, prompt_head="x")
+        self.ev("permission.requested", "hub", request_id="p-h", tool="Bash", input={"command": "ls"})
+        self.ev("permission.requested", "hub", request_id="r-h", tool="AskUserQuestion", interactive=True, input={
+            "questions": [{"question": "Question hub?", "options": [{"label": "A"}, {"label": "B"}]}]})
+        for n in ("a", "b"):
+            self.ev("session.requested", n, session_id=f"s-{n}", cwd="/w", channel="cli", owner=True)
+            self.ev("session.started", n, session_id=f"s-{n}")
+            self.ev("turn.started", n, marker=None, prompt_head="x")
+            self.ev("permission.requested", n, request_id=f"r-{n}", tool="AskUserQuestion", interactive=True, input={
+                "questions": [{"question": f"Question {n}?", "options": [{"label": "A"}, {"label": "B"}]}]})
+        ids = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/hub"}, {"eval": self.PREP},
+                        {"until": "window.__m.S.snap?.sessions?.filter((x) => (x.pending || []).length).length == 3", "ms": 5000},
+                        {"eval": "({ids: window.__m.S.snap.sessions.filter((x) => !['hub'].includes(x.name)).map((x) => x.pending[0].id)})"})
+        for n, qid in zip(("a", "b"), ids[-1]["eval"]["ids"]):
+            self.ev("question.shown", n, id=qid, channel="session", owner=False, sender="hub")
+        look = ("({head: document.querySelector('.strip-fold .k')?.textContent, arrows: document.querySelectorAll('.strip-arrow').length, "
+                "toggle: !!document.querySelector('.strip-fold .fold-toggle-btn'), perm: document.querySelectorAll('.strip-row:not(.strip-fold)').length})")
+        got = self.page({"until": "document.querySelectorAll('.ask-card').length == 3", "ms": 5000}, {"eval": self.TOGGLE}, {"sleep": 300}, {"eval": look})
+        self.assertEqual(got[-1]["eval"], {"head": "Waiting for you: 3", "arrows": 0, "toggle": True, "perm": 2})   # the permission row and the question's
 
     def test_hide_button_exists_when_the_questions_are_only_shown_to_the_hub(self):
         # questions of other sessions shown to the hub (`hub question show`) are s.shown and have no "Waiting for you" rows:
@@ -16605,24 +16727,101 @@ class PageInChrome(test_web.WebTest):
               {status: 200})) : f(u, o); })()"""
         gaps = """(() => [...new Set([...document.querySelectorAll(%s)].map((b) => b.parentElement))].map((row) => { const b = [...row.children].map((x) => x.getBoundingClientRect());
           return b.slice(1).map((r, i) => Math.round(r.left - b[i].right)).concat(b.length); }))()"""
-        edit = "[...document.querySelectorAll('.sec-card button')].find((b) => b.textContent === window.__edit).click(), 1"
         for theme, clean in (("core:classic", False), ("core:clean", True)):
             with self.subTest(theme=theme):
                 got = self.page({"local": {"hub.settingsTab": "secrets", "hub.theme": json.dumps({"id": theme})}}, {"go": "about:blank"},
                                 {"go": f"http://127.0.0.1:{self.port}/#/settings", "init": vault},
                                 {"until": "!!document.querySelector('.sec-card') && document.documentElement.classList.contains('th-clean') == "
                                           + ("true" if clean else "false"), "ms": 8000},
-                                # "Copy login", "Change" and "Remove" are behind the secret's "…" (Settings redesign 20A)
-                                {"eval": "(document.querySelector('.sec-more-btn').click(), 1)"},
                                 {"eval": gaps % "'.sec-card .btn'"},
-                                {"eval": "(window.__edit = document.querySelector('.sec-acts .btn:nth-child(2)').textContent, 1)"},
-                                {"eval": edit}, {"until": "!!document.querySelector('.sec-form button[type=submit]')", "ms": 8000},
-                                {"eval": gaps % "'.sec-form button[type=submit]'"})
-                card, form = got[-5]["eval"], got[-1]["eval"]
-                self.assertEqual([r[-1] for r in card], [2, 3])   # copy, "…"; copy login, change, remove
-                for row in (*card, *form):
-                    self.assertGreater(len(row), 1, row)
+                                # the rest is in the secret's window (opened from its "…" or the row)
+                                {"eval": "(document.querySelector('.sec-more-btn').click(), 1)"},
+                                {"until": "!!document.querySelector('.sec-dlg[open] button[type=submit]')", "ms": 8000},
+                                {"eval": "(() => { const [c, s] = [...document.querySelectorAll('.sec-dlg-foot .btn')].slice(-2)"
+                                         ".map((b) => b.getBoundingClientRect()); return Math.round(s.left - c.right); })()"},
+                                {"eval": gaps % "'.sec-f-acts .btn'"})
+                card, foot, fields = got[-5]["eval"], got[-2]["eval"], got[-1]["eval"]
+                self.assertEqual([r[-1] for r in card], [2])   # copy, "…"
+                self.assertGreaterEqual(foot, 4, theme)        # "Cancel | Save"
+                for row in (*card, *fields):   # a field of a server without fields of their own has "Copy" alone
                     self.assertTrue(all(g >= 4 for g in row[:-1]), (theme, row))
+
+    # the window of a secret (spec d3178582): a stand of the vault's answers, the saves recorded instead of made
+    WINDOW = """(() => { const f = window.fetch; window.__saves = []; window.__conflict = %(conflict)s;
+      const item = {name: 'cloud', login: true, sites: ['https://console.example.com'], commands: false, note: 'n', value: true,
+        last: null, prev: [], by: {who: ''}, rev: 'aaaaaaaa', labels: {}, fields: [
+          {key: 'username', label: '', kind: 'text', value: true, main: true}, {key: 'password', label: '', kind: 'secret', value: true, main: true},
+          {key: 'account', label: 'Account', kind: 'text', value: true}]};
+      window.fetch = (u, o) => {
+        if (String(u) === '/api/secrets') {
+          const it = JSON.parse(JSON.stringify(item));
+          if (window.__saves.length) { it.rev = 'bbbbbbbb'; it.fields.push({key: 'client-id', label: 'client-id', kind: 'text', value: true}); }
+          return Promise.resolve(new Response(JSON.stringify({on: true, values: true, state: 'ok', unlocked: [], %(fields)s items: [it]}), {status: 200}));
+        }
+        if (String(u) === '/api/secrets/save') {
+          window.__saves.push(JSON.parse(o.body));
+          if (window.__conflict && window.__saves.length === 1) return Promise.resolve(new Response(JSON.stringify(
+            {error: 'changed meanwhile', key: 'cli.secrets.changed_meanwhile'}), {status: 409}));
+          return Promise.resolve(new Response(JSON.stringify({ok: true, changed: []}), {status: 200}));
+        }
+        return f(u, o); }; })()"""
+
+    def secret_window(self, *steps, conflict=False, fields=True):
+        stub = self.WINDOW % {"conflict": "true" if conflict else "false", "fields": "fields: 1," if fields else ""}
+        return self.page({"local": {"hub.settingsTab": "secrets"}}, {"go": "about:blank"},
+                         {"go": f"http://127.0.0.1:{self.port}/#/settings", "init": stub},
+                         {"until": "!!document.querySelector('.sec-card')", "ms": 8000},
+                         {"eval": "(document.querySelector('.sec-card .sec-line').click(), 1)"},
+                         {"until": "!!document.querySelector('.sec-dlg[open]')", "ms": 8000}, *steps)
+
+    def test_a_secret_opens_in_a_window_with_the_cursor_in_its_password(self):
+        got = self.secret_window({"eval": "[document.activeElement.closest('.sec-f')?.dataset.key, "
+                                          "[...document.querySelectorAll('.sec-f')].map((f) => f.dataset.key), "
+                                          "[...document.querySelectorAll('.sec-f-in')].map((i) => i.value), !!document.querySelector('.sec-dlg-addf')]"})
+        key, keys, values, add = got[-1]["eval"]
+        self.assertEqual((key, keys, add), ("password", ["username", "password", "account"], True))
+        self.assertEqual(values, ["", "", ""])   # no value comes to the page
+
+    def test_the_window_sends_only_what_changed(self):
+        typed = ("(() => { const set = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})); };"
+                 "set(document.querySelector('.sec-f[data-key=account] .sec-f-in'), 'acct-2-probe');"
+                 "document.querySelector('.sec-dlg-addf').click(); document.querySelectorAll('.sec-dlg-kind')[1].click();"
+                 "set(document.querySelector('.sec-f[data-key=field-2] .sec-f-set input'), 'Second key');"
+                 "set(document.querySelector('.sec-f[data-key=second-key] .sec-f-in'), 'k3y-probe-2');"
+                 "document.querySelector('.sec-dlg button[type=submit]').click(); return 1; })()")
+        got = self.secret_window({"eval": typed}, {"until": "window.__saves.length === 1 && !document.querySelector('.sec-dlg')", "ms": 8000},
+                                 {"eval": "window.__saves[0]"})
+        body = got[-1]["eval"]
+        self.assertEqual(body["rev"], "aaaaaaaa")
+        self.assertEqual(body["fields"], [{"key": "account", "value": "acct-2-probe"},
+                                          {"key": "second-key", "label": "Second key", "kind": "secret", "value": "k3y-probe-2"}])
+        self.assertNotIn("password", body)
+        self.assertNotIn("remove", body)
+
+    def test_a_changed_meanwhile_answer_takes_in_the_new_field_and_keeps_what_was_typed(self):
+        typed = ("(() => { const i = document.querySelector('.sec-f[data-key=account] .sec-f-in'); i.value = 'acct-3-probe';"
+                 "i.dispatchEvent(new Event('input', {bubbles: true})); document.querySelector('.sec-dlg button[type=submit]').click(); return 1; })()")
+        got = self.secret_window({"eval": typed}, {"until": "!!document.querySelector('.sec-f[data-key=client-id]')", "ms": 8000},
+                                 {"eval": "[document.querySelector('.sec-f[data-key=account] .sec-f-in').value, !!document.querySelector('.sec-dlg[open]'),"
+                                          " document.querySelector('.sec-dlg-line').textContent]"},
+                                 {"eval": "(document.querySelector('.sec-dlg button[type=submit]').click(), 1)"},
+                                 {"until": "window.__saves.length === 2", "ms": 8000}, {"eval": "window.__saves[1].rev"}, conflict=True)
+        value, still_open, line = got[-4]["eval"]
+        self.assertEqual((value, still_open, line), ("acct-3-probe", True, "changed meanwhile"))
+        self.assertEqual(got[-1]["eval"], "bbbbbbbb")
+
+    def test_esc_closes_the_window_and_asks_first_when_something_was_typed(self):
+        got = self.secret_window({"key": "Escape"}, {"until": "!document.querySelector('.sec-dlg')", "ms": 5000},
+                                 {"eval": "document.activeElement.className"})
+        self.assertIn("sec-more-btn", got[-1]["eval"])   # the focus is back on the secret's row
+        got = self.secret_window({"typed": "n3w-probe"}, {"key": "Escape"}, {"sleep": 300},
+                                 {"eval": "[!!document.querySelector('.sec-dlg[open]'), document.getElementById('confirm-dlg').open]"})
+        self.assertEqual(got[-1]["eval"], [True, True])
+
+    def test_a_server_of_an_earlier_release_gets_the_window_without_fields_of_its_own(self):
+        got = self.secret_window({"eval": "[!!document.querySelector('.sec-dlg-addf'), document.querySelectorAll('.sec-f-more').length]"},
+                                 fields=False)
+        self.assertEqual(got[-1]["eval"], [False, 0])
 
     def test_public_open_settings_selects_a_plugin_tab_even_when_already_open(self):
         self.views_plugin()
@@ -25818,6 +26017,48 @@ class TwoEngines(PageInChrome):
                         {"eval": f"document.querySelector('.engines').innerText"})
         self.assertTrue(got[0]["until"], got[1]["eval"])
 
+    def test_the_codex_switch_stays_on_and_its_sign_in_place_is_held_until_the_core_has_it(self):
+        """The switch is pressed and the core has not folded the setting yet (a big journal: seconds): the switch stays on
+        and Codex's row says «Turning on…» with its place held — not a switch jumping back and an empty place until a
+        reload; then the sign-in comes in it. Turning it off the same way: the switch off at once, the sign-in gone."""
+        from tests import test_web
+
+        class Stub(test_web.ReadySetup):
+            def item_claude(self):
+                return {"id": "claude", "state": "ok", "version": "2.1.309", "need": "2.1.218", "job": None}
+
+            def item_login(self, cfg, claude_ok, working=False, full=True):
+                return {"id": "login", "state": "ok", "job": None}
+
+            def item_codex(self):
+                return {"id": "codex", "state": "ok", "version": "0.167.0", "need": "0.100.0", "own": True, "found": True, "job": None}
+
+            def item_codex_login(self, codex_ok, working=False, full=True):
+                return {"id": "codex_login", "state": "todo", "job": None}
+        self.hub(allowed=("claude",))
+        self.web._setup = Stub()
+        sw, block = ".eng-row[data-engine=codex] input.switch", ".eng-block[data-engine=codex]"
+        pending, sign_in = json.dumps(ru("web.engines.turning_on")), json.dumps(ru("web.codex.login"))
+        for look, theme in self.LOOKS:
+            with self.subTest(look=look):
+                got = self.open(theme, "#/settings/accounts", {"until": f"!!document.querySelector('{sw}')", "ms": 8000},
+                                {"eval": f"(document.querySelector('{sw}').click(), 1)"}, {"sleep": 700},
+                                {"eval": f"JSON.stringify([document.querySelector('{sw}').checked, "
+                                         f"(document.querySelector('{block}')?.innerText || '').includes({pending}), "
+                                         f"(document.querySelector('.eng-row[data-engine=codex]')?.innerText || '').includes({pending})])"})
+                self.assertEqual(json.loads(got[3]["eval"]), [True, True, True], look)
+                self.ev("engines.set", None, main="claude", allowed=["claude", "codex"], **self.CORE)   # the core folds the switch
+                self.ev("codex.host", None, on=True, **self.CORE)
+                got = self.page({"until": f"[...document.querySelectorAll('{block} button')].some((b) => b.textContent === {sign_in})"
+                                          f" && document.querySelector('{sw}').checked && !(document.querySelector('{block}').innerText).includes({pending})",
+                                 "ms": 6000}, {"eval": "document.querySelector('.engines').innerText"})
+                self.assertTrue(got[0]["until"], got[1]["eval"])
+                self.ev("engines.set", None, main="claude", allowed=["claude"], **self.CORE)   # back to Claude Code only, for the next look
+                self.ev("codex.host", None, on=False, **self.CORE)
+                with open(self.cfg, "w") as f:
+                    json.dump({"engines": {"default": "claude", "allowed": ["claude"]}, "language": "ru"}, f)
+                self.page({"until": f"!document.querySelector('{block}')", "ms": 6000})
+
     NAV ="JSON.stringify([...document.querySelectorAll('.setnav [data-settings-tab]')].map((b) => b.dataset.settingsTab))"
 
     def test_accounts_is_one_section_with_each_engines_sign_in_and_pool(self):
@@ -26888,8 +27129,48 @@ class CleanTheme(PageInChrome):
     def go(self, where="#/", **kw):
         return {"go": f"http://127.0.0.1:{self.port}/{where}", "look": None, **kw}
 
+    # "Hide" of the wait strip (askfold.js, strip.js, dock.js): the same checks as in Classic, in the theme's own look
+    def test_hidden_questions_are_a_panel_and_one_card_comes_back(self):
+        self.check_hidden_questions_are_a_panel_and_one_card_comes_back(self.go("#/s/a"), True)
+
+    def test_hide_takes_the_aim_off_but_a_card_brought_back_keeps_it(self):
+        self.check_hide_takes_the_aim_off_but_a_card_brought_back_keeps_it(self.go("#/s/a"))
+
+    def test_the_panels_arrows_are_the_cores_chevron_and_keep_the_focus(self):
+        self.check_the_panels_arrows_are_the_cores_chevron_and_keep_the_focus(self.go("#/s/a"))
+
     def test_the_message_field_follows_its_text_in_clean(self):
         self.check_the_message_field_follows_its_text(self.go("#/s/a"))
+
+    # the hub's phone app: its window adds "AgentsHub/<version> (iOS)" to the User-Agent (the test adds it for one address)
+    AS_APP = ("{ const u = navigator.userAgent + ' AgentsHub/0.1.0 (iOS)';"
+              " Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => u }); }")
+    EDGES = ("JSON.stringify({ app: document.documentElement.classList.contains('in-app'),"
+             " vp: document.querySelector('meta[name=viewport]').content,"
+             " radius: getComputedStyle(document.querySelector('main')).borderTopLeftRadius,"
+             " top: getComputedStyle(document.querySelector('main')).borderTopStyle,"
+             " list: getComputedStyle(document.querySelector('.app > aside')).borderTopStyle })")
+
+    def test_in_the_phone_app_the_page_reaches_the_edges_a_browser_keeps_it_as_it_was(self):
+        # the owner (08.12): the page in the app left the top and the bottom empty — Clean's window card on the page's
+        # ground, under the status bar and over the home bar. In the app (its User-Agent mark) the page asks for
+        # viewport-fit=cover, its windows take the safe area into their own colour and Clean drops the card; the same
+        # page in a browser is untouched — no class, the viewport as it was, Clean's rounded window
+        ready = {"until": "!!document.querySelector('main .head')", "ms": 8000}
+        for theme in ("clean", "classic"):
+            with self.subTest(theme=theme):
+                local = {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}}
+                go = {"go": f"http://127.0.0.1:{self.port}/#/s/maps", "look": None}
+                browser = self.page({"size": [390, 844]}, {"touch": True}, {"go": "about:blank"}, local, go, ready,
+                                    {"eval": self.EDGES})[-1]
+                app = self.page({"size": [390, 844]}, {"touch": True}, {"go": "about:blank"}, local,
+                                {**go, "init": self.AS_APP}, ready, {"eval": self.EDGES},
+                                {"touch": False})[-2]
+                app, browser = json.loads(app["eval"]), json.loads(browser["eval"])
+                self.assertEqual(browser, {"app": False, "vp": "width=device-width, initial-scale=1",
+                                           "radius": "16px" if theme == "clean" else "0px", "top": "none", "list": "none"})
+                self.assertEqual(app, {"app": True, "vp": "width=device-width, initial-scale=1, viewport-fit=cover",
+                                       "radius": "0px", "top": "solid", "list": "solid"})
 
     def test_the_recording_wave_follows_the_microphone_the_core_opened(self):
         # Clean's recording strip drew one fixed picture of bars, the same for silence and speech. Now a canvas stands

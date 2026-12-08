@@ -39,7 +39,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   "GPT-5.5 (Codex)"), the limits show a line per engine (each one opens Settings → Accounts, by a click or Enter), a
   session asleep on an engine turned off has a "Codex is off" mark with "Move to Claude Code" and "Turn Codex on" (in the
   list and above its input), and "Settings → General → Advanced" has the executor pairs per engine. A hub with one engine
-  sees only the engines and Claude Code's sign-in in "Accounts". Takes effect after `hub restart web`
+  sees only the engines and Claude Code's sign-in in "Accounts". An engine's switch stays where you put it while the hub
+  takes the change in: the row says "Turning on…" with its place held, and the sign-in comes in it without a reload.
+  Takes effect after `hub restart web`
 - The phone app reaches your hub without Tailscale or Cloudflare, once your hub knows a hub-connect server
   (`hub remote connect server <url>`; until then nothing of it shows): the row "Hub app on a phone" in Settings →
   General → Phone, with its state beside it, has "Pair a phone", which shows a QR code for the Hub app. The hub keeps
@@ -90,8 +92,32 @@ attaches to each session's next message only what it has not seen yet; the page 
   critic was on already, it becomes a session by itself and keeps its model (Codex where the hub has it); on a hub with Claude Code
   only the critic is now Claude Opus — a session from your Claude limits, where it used to be your own Codex or Sonnet:
   pick another model in "Settings → Accounts → Critic" if you want. Takes effect after `hub restart`
+- "Settings → Secrets": a secret opens in a window — a press on its row or its "…". In it: its fields with "Copy" each,
+  where agents may use it, the note, who put it in and the previous values with "Return"; "Delete", "Cancel" and
+  "Save" at its bottom, Esc closes (asking first if you typed something), on a phone it takes the whole screen. The
+  form above the list and the row that unfolded are gone. Values still never show on the page
+- A secret can have fields of its own besides the login and the password ("Add a field" in its window), each of one
+  kind: open (a login, an e-mail, an account id — agents put it into a site's text fields), hidden (a password, a key, a
+  token — only into password fields, masked in commands' output) or a one-time code (the key from a site's QR code: the
+  hub makes the current sign-in code when an agent fills it or you copy it, so an agent signs in past the code step
+  without asking you). A secret may also have no password at all — only a code, say. Secrets you have keep their login
+  and password as they are. Takes effect after `hub restart`; a page newer than its server shows the window without
+  fields of their own until then
+- The "Waiting for you" strip: with 2+ open questions, "Hide" no longer leaves a single "Waiting for you: N" counter with
+  no way back to a given question short of "Show"-ing every card again. Hidden, the strip folds into one compact panel —
+  a counter with arrows over a short row of the question being looked at, with "To the question". As before, "Hide" takes
+  the question cards out of the feed (and the field's aim at a card off, so the next words go as an ordinary message);
+  "To the question" in the panel brings back the card of the question it shows, scrolls to it and focuses it, and with
+  that card out an arrow swaps it for the next question's card; a card brought back this way can be aimed at as usual.
+  "Show" brings back all the cards and rows. On a phone the panel's question row is one line. Reload the page, no
+  `hub restart` needed — thanks: @x6y9kax (PR #88)
 
 ### For sessions
+- A secret may have fields besides its password: `hub secret list` names them with their kind, `hub secret fill <name>
+  <field>` and `--env VAR=<name>:<field>` take one, a code field gives its current one-time code (a site asking for a
+  sign-in code gets it from there, not from the owner), `hub secret add … --field F [--kind text|secret|totp]
+  [--label "…"]` puts a value into one. The kind, label and name of a field already there, and removing it, are the
+  owner's.
 - `hub session model <you> <a model of the other engine>` is refused: your engine is changed by the owner or the hub. A
   model of your own engine you still set yourself.
 - `hub critic` has `--dir <folder>`: the critic reads that folder instead of yours (a decision about another repo).

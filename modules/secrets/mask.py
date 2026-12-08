@@ -264,7 +264,8 @@ class Client:
         sig = _signature(vault.path(self.state_dir))
         if sig != self.sig:
             try:
-                self.any = any(m["value"] or m["prev"] for m in vault.items(self.state_dir).values()) if sig else False
+                self.any = any(m["value"] or m["prev"] or any(f["value"] and f["kind"] != "text" for f in m["fields"])
+                               for m in vault.items(self.state_dir).values()) if sig else False
             except vault.Error:   # a file that does not read: it may hold one
                 self.any = True
             self.sig = sig

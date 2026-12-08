@@ -18,7 +18,11 @@ from modules.proof import cdp
 from modules.secrets import vault
 
 FIELDS = vault.FIELDS
-FIELD_TYPES = {"password": ("password",), "username": ("text", "email")}
+FIELD_TYPES = {"password": ("password",), "username": ("text", "email")}   # an earlier page server reads it
+# where a field of each kind may go (spec d3178582 §2.2): a hidden value only into a password field (dots on a
+# screenshot); an open one and a code into the text fields a site asks them in
+KIND_TYPES = {"secret": ("password",), "text": ("text", "email", "tel", "number"), "totp": ("text", "tel", "number")}
+FRESH = 5   # s: a code with less left waits for the next one — a site may not take the code of the step that ended
 NAME = vault.NAME
 PROBE = ("JSON.stringify((()=>{const e=document.activeElement;return {o:location.origin,t:e&&e.tagName,"
          "ty:e&&e.type,f:document.hasFocus()}})())")
@@ -73,6 +77,9 @@ def origin_of(url):
     return vault.origin_of(url) if u.scheme in ("http", "https") and u.netloc else ""
 
 
+fields_of = vault.keys_of
+
+
 def settings(cfg):
     s = (cfg or {}).get("secrets")
     return s if isinstance(s, dict) else {}
@@ -113,9 +120,17 @@ class Vault:
     def value(self, name, field):
         from modules.secrets import vault
         try:
-            return vault.value(self.state_dir, name, field)
+            return vault.value(self.state_dir, name, field, fresh=FRESH)
         except vault.Error as e:
             raise Unavailable(e.key, **e.params) from None
+
+    def left(self, name, field):
+        """Seconds a code field's code is still good, None for another field."""
+        from modules.secrets import vault
+        try:
+            return vault.code_left(self.state_dir, name, field)
+        except vault.Error:
+            return None
 
 
 class Session:
@@ -178,8 +193,10 @@ class Engine:
         """The reason in a fact: the owner reads it (the page, Telegram) — in his language."""
         return i18n.tr(i18n.owner(), e.key, **e.params)
 
-    def place(self, cfg, sites, field):
-        """A tab with the cursor in a field of the right type on one of the secret's sites: (tab session, origin)."""
+    def place(self, cfg, sites, types):
+        """A tab with the cursor in a field of one of `types` on one of the secret's sites: (tab session, origin)."""
+        if isinstance(types, str):   # a field's name, as an earlier caller passed it
+            types = FIELD_TYPES[types]
         url = browser_url(cfg)
         if not url:
             raise Refused("cli.secrets.no_browser")
@@ -199,13 +216,13 @@ class Engine:
                     now = {}
                 origin = origin_of(t["url"])
                 if (now.get("o") == origin and now.get("f") and now.get("t") == "INPUT"
-                        and now.get("ty") in FIELD_TYPES[field]):
+                        and now.get("ty") in types):
                     return page, origin
             except Exception:
                 page.close()
                 raise
             page.close()
-        raise Refused("cli.secrets.cursor_password" if field == "password" else "cli.secrets.cursor_text")
+        raise Refused("cli.secrets.cursor_password" if types == KIND_TYPES["secret"] else "cli.secrets.cursor_text")
 
     def fill(self, who, item, field):
         """(code, answer). 200 put in; 403 not allowed; 409 already busy; 502 the vault or Chrome did not answer."""
@@ -217,10 +234,19 @@ class Engine:
         except Unavailable as e:
             return 502, answer(e.key, **e.params)
         refusal = None
-        if not meta or not meta.get("value") or field not in FIELDS:
+        field = "username" if field == "login" else field
+        # a meta of an earlier vault (a test's store) has no fields: its login and password are its fields
+        got = vault.field_of(meta, field) if meta and "fields" in meta else \
+            {"key": field, "kind": "text" if field == "username" else "secret",
+             "value": bool(meta and meta.get("value") and (field == "password" or meta.get("login")))} \
+            if field in FIELDS else None
+        if not meta:
             refusal = Refused("cli.secrets.not_listed")
-        elif field == "username" and not meta.get("login"):
+        elif field == "username" and meta.get("value") and not meta.get("login"):
             refusal = Refused("cli.secrets.no_login", name=item)
+        elif not got or not got["value"]:
+            refusal = Refused("cli.secrets.no_field", name=item, field=field, fields=fields_of(meta)) \
+                if meta.get("fields") else Refused("cli.secrets.not_listed")
         elif not meta.get("sites"):   # a login too goes only onto the secret's sites
             refusal = Refused("cli.secrets.no_sites", name=item)
         if refusal:
@@ -232,8 +258,9 @@ class Engine:
             self.waiting.add(item)
         page = None
         try:
+            types = KIND_TYPES[got["kind"]]
             try:
-                page, origin = self.place(cfg, meta["sites"], field)
+                page, origin = self.place(cfg, meta["sites"], types)
             except Refused as e:
                 self.fact("secret.denied", who, item, field, why=self.why(e))
                 return 403, answer(e.key, **e.params)
@@ -243,24 +270,30 @@ class Engine:
             # before the value leaves: a crash after this leaves a hand-out without an outcome, not none at all
             self.fact("secret.requested", who, item, field, origin)
             try:
-                got = page.insert(self.store.value(item, field), origin, FIELD_TYPES[field])
+                value = self.store.value(item, field)
+                # how long the code just made is good, read now: after a slow insert it would be the next code's
+                left = self.store.left(item, field) if got["kind"] == "totp" and hasattr(self.store, "left") else None
+                done = page.insert(value, origin, types)
+                del value
             except Reason as e:
                 self.fact("secret.failed", who, item, field, origin, why=self.why(e))
                 return 502, answer(e.key, **e.params)
             except (OSError, ValueError, KeyError, TypeError, cdp.Error) as e:
                 self.fact("secret.failed", who, item, field, origin, why=type(e).__name__)
                 return 502, answer("cli.secrets.chrome_no_answer", error=type(e).__name__)
-            if got == "moved":
+            if done == "moved":
                 e = Refused("cli.secrets.moved")
                 self.fact("secret.denied", who, item, field, origin, why=self.why(e))
                 return 403, answer(e.key)
-            if got not in ("ok", "changed"):
+            if done not in ("ok", "changed"):
                 e = Unavailable("cli.secrets.not_typed")
                 self.fact("secret.failed", who, item, field, origin, why=self.why(e))
                 return 502, answer(e.key)
-            self.fact("secret.filled", who, item, field, origin, **({"changed": True} if got == "changed" else {}))
-            key = "cli.secrets.filled" if got == "ok" else "cli.secrets.filled_changed"
+            self.fact("secret.filled", who, item, field, origin, **({"changed": True} if done == "changed" else {}))
+            key = "cli.secrets.filled" if done == "ok" else "cli.secrets.filled_changed"
             params = {"field": field, "item": item, "origin": origin}
+            if left is not None and done == "ok":
+                key, params = "cli.secrets.filled_code", {**params, "seconds": left}
             return 200, {"ok": True, "text": i18n.t(key, **params), "key": key, "params": params}
         finally:
             if page:

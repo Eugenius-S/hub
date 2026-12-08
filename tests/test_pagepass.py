@@ -416,7 +416,7 @@ class PageServer(Folder):
         self.set()
         token = pagepass.local_header(self.state)
         self.assertTrue(token)
-        body = {"item": "a", "field": "nope", "session": "maps"}
+        body = {"item": "a", "field": "No pe", "session": "maps"}   # not even a field's name: the page's own 400
         self.assertEqual(self.req("POST", "/api/secrets/fill", None, body)[0], 401)
         self.assertEqual(self.req("POST", "/api/secrets/fill", token, body)[0], 400)   # let in: its own checks answer
         self.assertEqual(self.req("POST", "/api/send", token, {"session": "a", "text": "hi"})[0], 401)   # that path only

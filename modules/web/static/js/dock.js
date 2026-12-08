@@ -10,7 +10,7 @@ import { effortControl, effortLabel, modelControl, modelLabel } from "./modelpic
 import { fileLink, plainText } from "./markdown.js";
 import { limitsLine } from "./limits.js";
 import { refreshStrip } from "./strip.js";
-import { isFolded } from "./askfold.js";
+import { isFolded, shownAsk } from "./askfold.js";
 import { buildComposer } from "./composer.js";
 import { dropReply, keep, replyIn } from "./drafts.js";
 import { spaceHint } from "./voice.js";
@@ -127,13 +127,17 @@ function aimable(k) {
   const c = cardCache.get(k);   // not built yet (the field is drawn before the feed) — still a target
   return !answered.has(k) && !(c && (c.dataset.sending || c.dataset.frozen));
 }
+// "Hide" (askfold.js) takes the question cards out of the feed, but the one the strip's panel brought back with "To the
+// question" (shownAsk) stays: that card is on screen, so the aim at it holds
+const keptAsk = (s) => { const id = shownAsk(s); return id === null ? null : `${s.name}:req:${id}`; };
+const onScreen = (s, k) => !isFolded(s) || k === keptAsk(s);
 function aimOf(s) {
   const a = S.cardAim;
-  return a && a.view === s.name && !isFolded(s) && askKeys(s).some(([k]) => k === a.key) && aimable(a.key) ? a.key : null;
+  return a && a.view === s.name && onScreen(s, a.key) && askKeys(s).some(([k]) => k === a.key) && aimable(a.key) ? a.key : null;
 }
 // aimed in this feed, but the card went away without the owner's answer from here (answered in Telegram, withdrawn): the
 // words must not go as a plain message — with one other card open the core takes them for that card's answer
-const staleAim = (s) => !!S.cardAim && S.cardAim.view === s.name && !isFolded(s) && !aimOf(s);
+const staleAim = (s) => !!S.cardAim && S.cardAim.view === s.name && onScreen(s, S.cardAim.key) && !aimOf(s);
 // the open question cards of the session's page, in the order they stand: [cache key, request]
 function askKeys(s) {
   return (s.pending || []).filter((r) => r.tool === "AskUserQuestion").map((r) => [`${s.name}:req:${r.request_id}`, r])
@@ -202,8 +206,8 @@ export function ownerCards(s) {
   // the answer went out — the card is collapsed into a row with the answer (cards.js deliver) until the core's
   // snapshot; the core took the question off — the card goes away, the mark is no longer needed
   for (const k of [...answered]) if (k.startsWith(s.name + ":") && !want.some(([w]) => w === k)) answered.delete(k);
-  const hide = isFolded(s);
-  const cards = want.filter(([k]) => !(hide && asks.has(k)))
+  const hide = isFolded(s), kept = keptAsk(s);
+  const cards = want.filter(([k]) => !(hide && asks.has(k) && k !== kept))
     .map(([k, make]) => {
       // key — scroll anchor like a feed row (main.js rowAt): reading the middle of a tall card, the place is kept by the
       // card itself; without it rows changing above moved the card (the page jumped up, then down)

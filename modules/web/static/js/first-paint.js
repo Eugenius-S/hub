@@ -21,6 +21,14 @@
   }
   scale = OLD[scale] || scale;
   if (STEPS.includes(scale)) root.style.setProperty("--ui-scale", scale);
+  // the hub's phone app (its window marks the User-Agent "AgentsHub/<version> (iOS)" or "(Android)"): the page goes to
+  // the screen's edges — viewport-fit=cover, the safe area kept by the page's own padding (html.in-app in the CSS), and
+  // the app stretches its window when it sees the page asked for it; a browser and the desktop app keep the page as is
+  if (/\bAgentsHub\/[0-9.]+ \((iOS|Android)\)/.test(navigator.userAgent)) {
+    root.classList.add("in-app");
+    const vp = document.querySelector('meta[name="viewport"]');
+    if (vp && !/viewport-fit/.test(vp.content)) vp.content += ", viewport-fit=cover";
+  }
   // a plugin's stylesheet (the css field, in <head> above this script) that its code turned off or narrowed in this
   // browser by media — a look the person switched off — keeps that media from the first frame: the code that sets it
   // runs only after the page is drawn. ext.js keeps the record (hub.sheetMedia: href → media) for what the plugin asked
