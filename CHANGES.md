@@ -6,6 +6,14 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-08
+- The model and its reasoning level are one pick now: the model button under the input field says both ("GPT-6.2-Astra
+  high") and opens one menu — the models of each engine with the engine's own words on them, and beside the one under
+  the pointer its levels (on a phone, a tap on a model shows its levels in the list's place). A level picks the model
+  with it and the session restarts once, not twice. The lists are the engines' own: Codex's newest models (GPT-6.2)
+  show up by themselves within 15 minutes, right after a sign-in, and after a Codex update; Claude Code's models come
+  from Claude Code; each model offers the levels it has (Codex's ultra too). "Settings → Accounts → Critic" picks its
+  model and level the same way, and the critic's default Codex model is the deepest your sign-in lists. In the terminal:
+  `hub session model <name> <model> --effort <level>`. The page needs no restart; the core — after `hub restart`
 - `hub show <session>` no longer takes minutes on a hub that has gone through thousands of sessions: the core used to
   look at every session that ever was, removed ones too, on each event it read, and a cold read of the day's journal
   took 2.5 minutes (sessions asking for their own record gave up waiting). Now about three times faster cold and as fast
@@ -139,6 +147,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   owner's.
 - `hub session model <you> <a model of the other engine>` is refused: your engine is changed by the owner or the hub. A
   model of your own engine you still set yourself.
+- `hub session model <name> <model> --effort <level>` sets the model and its level in one restart; the models and levels
+  are the engine's own lists (Codex's ultra too), and a level no listed model has is refused with the ones there are.
 - `hub critic` has `--dir <folder>`: the critic reads that folder instead of yours (a decision about another repo).
   The critic is a session the core raises; it takes up to 15 minutes in all — run it in the background, as before.
 - The hub: on a hub with two engines the limit-saving card names its engine, and `hub task go --queue --engine <engine>`
