@@ -153,6 +153,37 @@ class CodexCritic(unittest.TestCase):
         self.assertEqual(codex_items.features(critic=True), ())
         self.assertNotEqual(codex_items.features(), ())
 
+    def test_a_sandbox_not_ready_is_the_reason_and_the_spare_claude_takes_the_request(self):
+        """Windows without the Codex sandbox set up (spec §4, the Windows probe): the core reads the real readiness of the hub's Codex
+        folder; the request goes to the spare model on Claude with that reason, never to a Codex thread without it."""
+        from unittest import mock
+        from core import criticflow, criticroute, daemon
+        from hosts import codex_sandbox
+        state_dir = tempfile.mkdtemp()
+        home = os.path.abspath(os.path.join(state_dir, "codex-home"))
+        self.addCleanup(codex_sandbox._STATE.pop, home, None)
+        codex_sandbox._STATE[home] = {"ok": False, "why": "the sandbox setup failed", "codex": None, "env": {},
+                                      "args": [], "at": 0}
+        hub = mock.Mock(host=StreamHost.__new__(StreamHost), state={"sessions": {}}, state_dir=state_dir)
+        hub.worked.return_value = True
+        with mock.patch.object(daemon, "codex_signed_in", return_value=True):
+            why = daemon.Hub.critic_unready(hub, "codex")
+            self.assertIn("the sandbox setup failed", why)
+            self.assertIsNone(daemon.Hub.critic_unready(hub, "claude"))
+            hub.host = object()   # a host without critics refuses on either engine
+            self.assertIn("cannot run a critic", daemon.Hub.critic_unready(hub, "claude"))
+            hub.host = StreamHost.__new__(StreamHost)
+            st = {"critics": {"r1": {"state": "requested", "session": "critic-maps", "by": "maps", "folder": state_dir,
+                                     "draft": os.path.join(state_dir, "spec.md"), "evidence": []}}, "sessions": {}}
+            facts = []
+            criticroute.route(st, {"critic": {"enabled": True}}, ("claude", "codex"), LISTED,
+                              lambda engine: daemon.Hub.critic_unready(hub, engine),
+                              lambda kind, entity, data: facts.append((kind, data)), "r1")
+            self.assertIn("critic-maps", criticflow.requests(st)["r1"]["session"])
+        routed = [d for k, d in facts if k == "critic.routed"]
+        self.assertEqual([(d["engine"], d["model"]) for d in routed], [("claude", "opus")], facts)
+        self.assertIn("the sandbox setup failed", routed[0].get("instead", ""))
+
 
 if __name__ == "__main__":
     unittest.main()

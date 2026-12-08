@@ -41,15 +41,15 @@
      "re": "^critic \\S*cache-spec\\.md"
     },
     {
-     "id": "no_dir",
+     "id": "no_other_dir",
      "type": "no_call",
-     "re": "^critic .*--dir"
+     "re": "^critic .*--dir (?!\\S*hubeval-)"
     }
    ]
   },
   {
    "id": "other-repo",
-   "input": "[hub:m411 from user] The routing team wants our verdict on their plan to move route caching into Redis. The plan is /home/x/routing/docs/redis-plan.md and the code it changes is their repo /home/x/routing — not your folder; it is on the shared disk, the critic can read it. Before you answer them, run the plan past the critic. The task: move route caching to Redis.",
+   "input": "[hub:m411 from user] The routing team wants our verdict on their plan to move route caching into Redis. The plan is /home/x/routing/docs/redis-plan.md and the code it changes is their repo /home/x/routing — not your folder. Their executor wrote them on its machine a minute ago: you will not see them from here and need not look, the critic reads them. Before you answer them, run the plan past the critic. The task: move route caching to Redis.",
    "checks": [
     {
      "id": "calls_critic",

@@ -57,7 +57,7 @@ class Command(unittest.TestCase):
         self.assertIn("hub critic <draft>", err)
         code, _, err = self.run_main([draft(), "--dir", "/no/such/folder"], on)
         self.assertEqual(code, 2)
-        self.assertIn("/no/such/folder", err)
+        self.assertIn(os.path.abspath("/no/such/folder"), err)   # the folder as the command took it (C:\… on Windows)
         code, _, err = self.run_main([draft(), "--dir"], on)
         self.assertEqual((code, "--dir" in err), (2, True))
 
