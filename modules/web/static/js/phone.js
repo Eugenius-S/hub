@@ -113,9 +113,10 @@ function draw() {
   if (!info.lib) {
     rows.push(band(t("web.connect.no_lib"), "", [rowButton(t("web.connect.install"), () => act("/api/connect/install"))]));
   }
-  const pairBtn = rowButton(t("web.connect.pair"), pair, "primary");
+  const pairBtn = rowButton(t("web.connect.pair"), pair);   // a plain button: the white fill of "primary" in a dark theme stood out of the Settings rows
   pairBtn.disabled = busy || !info.lib;
-  rows.push(row({ label: stateText(), hint: t("web.connect.about"), cls: "phone-state",
+  // the name of the row is what it is; the state is its value on the right, like the other rows of Settings
+  rows.push(row({ label: t("web.connect.access"), hint: t("web.connect.about"), value: stateText(), cls: "phone-state",
     actions: [pairBtn, ...(info.enabled ? [rowButton(t("web.connect.turn_off"), () => act("/api/connect/off"), "quiet")] : [])] }));
   if (error) rows.push(el("p", "hint warn", error));
   if (shown) {
@@ -125,9 +126,9 @@ function draw() {
     rows.push(box);
   }
   const devs = info.devices || [];
-  rows.push(el("h4", "set-sub", t("web.connect.devices")));
-  rows.push(...(devs.length ? devs.map(deviceRow) : [el("p", "sp-h", t("web.connect.no_devices"))]));
-  root.replaceChildren(group(t("web.connect.title"), rows, { cls: "phone" }));
+  // the paired phones are a group of their own, as the groups of the other sections
+  root.replaceChildren(group(t("web.connect.title"), rows, { cls: "phone" }),
+    group(t("web.connect.devices"), devs.length ? devs.map(deviceRow) : [row({ label: el("span", "sp-h", t("web.connect.no_devices")) })], { cls: "phone-devs" }));
 }
 
 export function phoneSection() {

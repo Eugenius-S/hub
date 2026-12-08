@@ -4234,6 +4234,73 @@ class PageInChrome(test_web.WebTest):
         self.assertTrue(phone[4]["until"])                        # a section is the next screen
         self.assertTrue(phone[6]["until"])                        # its back goes to the sections
 
+    def phone_block_stand(self, enabled):
+        """A hub that knows a hub-connect server and has a phone paired (the Phone block of Settings -> General shows only then),
+        the channel on or off, in Russian (the longest texts), on a temporary settings folder (the test's, never the machine's)."""
+        from modules.connect import keys
+        cfg = tempfile.mkdtemp(prefix="phone-cfg-")
+        self.addCleanup(shutil.rmtree, cfg, True)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG_DIR": cfg, "HUB_CONFIG": os.path.join(cfg, "hub.json")})
+        env.start()
+        self.addCleanup(env.stop)
+        with open(os.path.join(cfg, "hub.json"), "w", encoding="utf-8") as f:
+            json.dump({"language": "ru"}, f)
+        s = keys.read(self.state)
+        s.update(enabled=enabled, server="https://connect.example.test")
+        s["devices"]["d" * 26] = {"name": "Pixel", "model": "Pixel 8", "os": "Android 15", "paired": 1733000000, "last": 1}
+        keys.write(self.state, s)
+
+    def test_phone_block_of_settings_is_rows_like_its_neighbours_and_the_buttons_stay_off_the_text(self):
+        # "Phone" (Settings -> General): the line is a row of the page — the name and its explanation on the left, the state
+        # and the buttons on the right, none over another, on a wide window and on 500 px, in both looks and both colours;
+        # the name of the row is what it is, the state is its value (it was the row's name, and the button, as wide as its
+        # words, sat on the explanation's last words)
+        ru = lambda key: i18n.tr("ru", key)   # noqa: E731 — the page's words, from the catalog
+        shots = os.environ.get("HUB_TEST_PHONE_SHOTS")   # pictures of the block, for a look by eye: the folder is the caller's
+        if shots:
+            os.makedirs(shots, exist_ok=True)
+        probe = ("(() => { const g = document.querySelector('.phone'); if (!g) return null;"
+                 " const r = (n) => { const b = n.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };"
+                 " const hit = (a, b) => a[0] < b[2] - 0.5 && b[0] < a[2] - 0.5 && a[1] < b[3] - 0.5 && b[1] < a[3] - 0.5;"
+                 " return { rows: [...document.querySelectorAll('.phone .sp-row, .phone-devs .sp-row')].map((row) => ({ lb: row.querySelector('.sp-lb')?.textContent,"
+                 " v: row.querySelector('.sp-v')?.textContent, h: row.querySelector('.sp-h')?.textContent,"
+                 " btns: [...row.querySelectorAll('.btn')].map((b) => b.textContent),"
+                 # a button over the words: the box of the label column, or of its explanation, meets a button's
+                 " over: [...row.querySelectorAll('.btn')].some((b) => [row.querySelector('.sp-l'), ...row.querySelectorAll('.sp-h')]"
+                 "  .some((n) => hit(r(n), r(b)))),"
+                 " out: [...row.querySelectorAll('.btn')].some((b) => r(b)[2] > r(row)[2] + 0.5 || r(b)[0] < r(row)[0] - 0.5) })),"
+                 " page: document.documentElement.scrollWidth > innerWidth }; })()")
+        for enabled in (False, True):
+            self.phone_block_stand(enabled)
+            for look in ("clean", "classic"):   # Clean first: a step that sets Classic stays in the tab's scripts for the later loads
+                for width in (1300, 700, 500, 360):
+                    for dark in (False, True) if shots else (False,):   # the colour changes no box: dark is only for the pictures
+                        with self.subTest(enabled=enabled, look=look, width=width, dark=dark):
+                            size = {"width": width, "height": 900, "theme": "dark" if dark else "light"}   # the window of the step: the picture sets it
+                            name = f"{'on' if enabled else 'off'}-{look}-{width}-{'dark' if dark else 'light'}.png"
+                            got = self.page({"go": "about:blank", "look": None},
+                                            {"go": f"http://127.0.0.1:{self.port}/#/settings/general", **({"look": None} if look == "clean" else {})},
+                                            {"until": "!!document.querySelector('.phone .sp-row .btn')", "ms": 10000},
+                                            {"shot": os.path.join(self.state, "phone-size.png"), **size},
+                                            {"eval": "document.querySelector('.phone-devs').scrollIntoView({block: 'end'}), 1"},   # both groups, with their neighbours above
+                                            {"shot": os.path.join(shots or self.state, name), **size},
+                                            {"eval": probe})[-1]["eval"]
+                            if shots and width > 600:   # the block alone, enlarged (a narrow window has the picture of the page)
+                                box = self.page({"eval": "(() => { const a = document.querySelector('.phone').getBoundingClientRect(),"
+                                                         " b = document.querySelector('.phone-devs').getBoundingClientRect();"
+                                                         " return [Math.max(0, a.left - 12), Math.max(0, a.top - 12), a.width + 24, b.bottom - a.top + 24]; })()"})[-1]["eval"]
+                                self.page({"shot": os.path.join(shots, "block-" + name), **size, "clip": box, "scale": 2})
+                            self.assertIsNotNone(got, "no Phone block")
+                            state, device = got["rows"]
+                            self.assertEqual(state["lb"], ru("web.connect.access"))
+                            self.assertEqual(state["v"], ru("web.connect.connecting" if enabled else "web.connect.off"))   # the state is not the name
+                            self.assertEqual(state["btns"], [ru("web.connect.pair"), *([ru("web.connect.turn_off")] if enabled else [])])
+                            self.assertEqual((device["lb"], device["btns"]), ("Pixel", [ru("web.connect.revoke")]))
+                            for row in got["rows"]:
+                                self.assertFalse(row["over"], f"a button over the words: {row}")
+                                self.assertFalse(row["out"], f"a button out of its row: {row}")
+                            self.assertFalse(got["page"], "the page scrolls sideways")
+
     def test_settings_links_open_their_section_and_a_theme_link_leaves_esc_to_the_session(self):
         # a link into Settings (a theme link, the limits line, "Link this hub") names its section in the address: a phone
         # opens that section, not the list of sections. The theme link's own address is not "where Esc goes back to" —
