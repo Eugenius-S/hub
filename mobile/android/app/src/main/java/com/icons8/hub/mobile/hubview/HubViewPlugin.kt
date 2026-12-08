@@ -87,8 +87,8 @@ class HubViewPlugin : Plugin() {
         // the hub's two ways (hub spec d3212826 §5): the direct port at home its last hello named, until hello says again
         val net = localNet()
         val hubPaths = HubPaths(channel, client, keys, cookies, network = { net.factory() }) { files, way -> pathChanged(route, files, way) }
-        hubPaths.learned(savedDirect(route))
         paths = hubPaths
+        hubPaths.learned(savedDirect(route))
         val ports = call.getObject("ports")
         val events = object : LoopbackProxy.Events {
             // the page's own document could not come: a changed key is the list's to say (the window closes); the rest
@@ -148,8 +148,10 @@ class HubViewPlugin : Plugin() {
     /** a destination's way changed: the shell's list says how the hub is reached; direct now — the stream moves too */
     private fun pathChanged(route: String, files: Boolean, way: PathState.Way) {
         val p = paths ?: return
-        notifyListeners("path", JSObject().put("id", route).put("web", p.web.way.name.lowercase())
-            .put("files", p.files.way.name.lowercase()).put("allowed", net?.allowed() != false))
+        // a direct port known, Wi-Fi there, the local network not allowed: through the service, and the list says why
+        val denied = p.direct != null && net?.present() == true && net?.allowed() == false
+        notifyListeners("path", JSObject().put("id", route).put("web", if (denied) "relay" else p.web.way.name.lowercase())
+            .put("files", p.files.way.name.lowercase()).put("allowed", !denied))
         if (way == PathState.Way.DIRECT && !files) reroute()
     }
 

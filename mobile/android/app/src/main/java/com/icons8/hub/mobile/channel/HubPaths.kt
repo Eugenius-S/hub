@@ -88,7 +88,9 @@ class HubPaths(
             .protocols(listOf(Protocol.HTTP_1_1))
             .followRedirects(false)
             .followSslRedirects(false)
-            .retryOnConnectionFailure(false)
+            // a pooled connection the hub closed meanwhile is tried again on a fresh one, as on the service's way
+            // (e2e: without it every second request of the page failed with "unexpected end of stream")
+            .retryOnConnectionFailure(true)
             .cookieJar(ByName(cookies) { u ->
                 val d = direct
                 when (u.port) {
