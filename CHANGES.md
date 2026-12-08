@@ -30,8 +30,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   model menu, or `hub session model <name> codex/<model>`) no longer drops it into an empty conversation. Its timeline
   gets a row "goes on on Codex — its own conversation there", and the first thing the session reads there is the core's
   note: whether this is its earlier conversation on that engine or a new one, what it is about, its open task, its last
-  results on the other engine and where the whole record is. A sleeping session is not woken by the move. Takes effect
-  after `hub restart`
+  results on the other engine and where the whole record is. A sleeping session is not woken by the move, and one moved
+  before its first turn (the hub raised it and gave it a Codex model at once) gets no note: it starts on its task.
+  Takes effect after `hub restart`
 - On Codex, a mini-hub can no longer change files in its own folder through the shell (`sed -i`, `>` and the like):
   the core refuses these writes as it refuses its edits there, and the mini-hub hands such work to an executor, as on
   Claude Code. No restart needed
