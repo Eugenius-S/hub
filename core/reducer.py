@@ -3066,6 +3066,8 @@ def _session_event(st, ev, data, actions):
             msg["delivered_at"] = ts
             if late:
                 msg.pop("reason", None)   # "not confirmed" no longer applies to it
+    if kind == "turn.started" and data.get("marker"):
+        sess.pop("stdin_unread", None)   # Claude Code took what its stdin held (_batch)
     if kind == "turn.started" and sess.get("inserted_unread"):
         read = {data.get("marker"), *(data.get("also") or [])}
         sess["inserted_unread"] = [m for m in sess["inserted_unread"] if m not in read]
@@ -3193,7 +3195,11 @@ def _session_event(st, ev, data, actions):
         # a new process or none: what the old one had in its stdin is gone with it; the turn ended (idle, or the process
         # let go: the owner took it into his terminal, it ended itself): Claude Code read the insertion inside it (an
         # insertion does not always get a turn with its mark), starts the next turn on it, or it went with the process
-        sess.pop("inserted_unread", None)
+        unread = sess.pop("inserted_unread", None)
+        if kind == "session.exited" or kind == "session.started" and data.get("source") not in ("clear", "compact"):
+            sess.pop("stdin_unread", None)   # a new process or none: no line of the old stdin is read any more
+        elif unread:
+            sess["stdin_unread"] = True   # the same process may start the next turn on it: _batch waits for that turn
     if to in LIVE:
         sess.pop("stopped", None)   # woken: the "stopped by you" mark is history now
     if sess["state"] != to:
@@ -8125,11 +8131,13 @@ def _timer(st, ev, data, actions):
     elif msg["attempt"] >= MAX_ATTEMPTS:
         _msg_move(msg, "_fail", ts)
         msg["reason"] = GAVE_UP
+        sess["stdin_unread"] = True   # its line may still be read, with whatever is typed next (_batch)
     elif sess["state"] == "idle" and "dark" not in st:   # in a dark wake it waits in the queue for the full one (_dark)
         _msg_move(msg, "_retry", ts)
         _typed(msg, ts, actions)
     else:
         _msg_move(msg, "_requeue", ts)
+        sess["stdin_unread"] = True
 
 
 # --- queue -----------------------------------------------------------------------------------------------------
@@ -8779,8 +8787,14 @@ def _batch(st, sess, msg, queued, ts):
     with the head (Claude Code glues stdin lines the same way): delivered at its start, each asker that waits gets its
     result (delegations.on_turn). In the queue's order; a sender whose message cannot ride sends none past it (the
     order of a conversation holds). The hub and the liaison read one at a time, as before: their turns route by more
-    than the head. Riders are typed with no attempts of their own: they follow the carrier (_pump)."""
-    if msg.get("command") or sess.get("kind") == "hub" or liaison.is_liaison(st, sess["name"]):
+    than the head. Riders are typed with no attempts of their own: they follow the carrier (_pump).
+    None while the session's stdin may still hold a line it has not read (stdin_unread: an insertion the ended turn did
+    not take, a typed line given up or put back mid-turn): Claude Code would start the next turn on that line and glue
+    the head to it, and a head read along is no turn's head (delegations.on_turn), so its riders' askers would wait for
+    nothing (review 07.12). The head goes alone, as before the batch; the next marked turn ends the wait. The core
+    cannot tell an insertion read inside the turn from one still unread, so a turn with an insertion costs one batch."""
+    if msg.get("command") or sess.get("kind") == "hub" or liaison.is_liaison(st, sess["name"]) \
+            or sess.get("stdin_unread"):
         return
     want = _batch_key(st, sess, msg)
     if want is None:

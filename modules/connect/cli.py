@@ -1,0 +1,133 @@
+"""`hub remote connect …` — the phone's way to the hub through a hub-connect server (modules/connect, spec d3121692 §4.4).
+
+  hub remote connect [status]          on or off, the server, the route, on line or not, the devices
+  hub remote connect on                turn on: the server's address, its shard, the keys; the page and Files connect
+  hub remote connect off               turn off: the connections close, the devices stay
+  hub remote connect revoke <device>   a device by its id or name: its connections close within two seconds
+  hub remote connect reset             new TLS keys: every phone pairs again (the route stays)
+  hub remote connect server <url>      the server's address (https), when the hub's build does not name one
+
+Pairing is only on the page (Settings → General → Phone): the QR code carries a one-time code.
+"""
+import json
+import os
+import time
+
+from core import i18n
+from modules.connect import keys
+
+
+def _status_of(state_dir, role):
+    try:
+        with open(os.path.join(state_dir, f"connect-status-{role}.json"), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def status(state_dir):
+    s = keys.read(state_dir)
+    server, source = keys.known_server(state_dir, s)   # no network: `on` asks the pages when it has to
+    out = [i18n.t("connect.cli.state_on" if s.get("enabled") else "connect.cli.state_off"),
+           i18n.t("connect.cli.server", url=server or i18n.t("connect.cli.server_none"))]
+    if s.get("enabled"):
+        try:
+            out.append(i18n.t("connect.cli.route", route=keys.route(state_dir), shard=s.get("shard") or "?"))
+        except OSError:
+            pass
+        for role in ("page", "files"):
+            st = _status_of(state_dir, role)
+            since = time.strftime("%Y-%m-%d %H:%M", time.localtime(st["since"])) if st.get("since") else "?"
+            out.append(i18n.t("connect.cli.online" if st.get("online") else "connect.cli.offline", role=role,
+                              since=since, why=st.get("error") or ""))
+    devs = s["devices"]
+    out.append(i18n.t("connect.cli.devices", count=len(devs)))
+    for dev, d in sorted(devs.items(), key=lambda kv: kv[1].get("paired", 0)):
+        out.append(f"  {dev}  {d.get('name') or '?'} · {d.get('model') or '?'} · {d.get('os') or '?'}")
+    return 0, "\n".join(out)
+
+
+def turn_on(state_dir, hello=None):
+    """-> (code, text). The server's address (set, the build's, the pages'), its hello (the shard for this hub), keys."""
+    from core import cryptolib
+    try:
+        keys.lib(state_dir)
+    except cryptolib.Unavailable:
+        cmd = " ".join(cryptolib.install_command(state_dir))
+        return 1, i18n.t("connect.cli.no_lib", command=cmd)
+    server, _ = keys.server_of(state_dir)
+    if not server:
+        return 1, i18n.t("connect.cli.no_server")
+    s = keys.read(state_dir)
+    was = s.get("server")
+    shard = (s.get("shard"), s.get("shard_host")) if s.get("shard") else None
+    if shard is None:   # the network call outside the lock: the other processes do not wait for it
+        try:
+            from modules.connect.link import Dial
+            code, h = (hello or (lambda u: Dial(u, "").get("/v1/hello")))(server)
+        except Exception as e:  # noqa: BLE001 — the network, the server
+            return 1, i18n.t("connect.cli.unreachable", url=server, why=f"{type(e).__name__}: {e}"[:200])
+        if code != 200 or not isinstance(h, dict) or h.get("v") != 1 or not h.get("shard") or not h.get("s"):
+            return 1, i18n.t("connect.cli.unreachable", url=server, why=f"hello {code}")
+        shard = (str(h["shard"]), str(h["s"]))
+    keys.ensure(state_dir, shard[1])
+    with keys.editing(state_dir) as s:
+        if s.get("server") != was:     # `hub remote connect server` changed it meanwhile: its server, its shard
+            return 1, i18n.t("connect.cli.changed")
+        s["shard"], s["shard_host"] = shard
+        s["server"] = server
+        s["enabled"] = True
+    return 0, i18n.t("connect.cli.on", url=server, shard=shard[0])
+
+
+def turn_off(state_dir):
+    with keys.editing(state_dir) as s:
+        s["enabled"] = False
+        s.pop("pair", None)      # a QR on a screen pairs nothing any more
+    return 0, i18n.t("connect.cli.off")
+
+
+def revoke(state_dir, what):
+    s = keys.read(state_dir)
+    hit = [d for d, v in s["devices"].items() if what in (d, v.get("name"))]
+    if len(hit) != 1:
+        return 1, i18n.t("connect.cli.no_device" if not hit else "connect.cli.many_devices", what=what)
+    keys.revoke(state_dir, hit[0])
+    return 0, i18n.t("connect.cli.revoked", device=hit[0], name=s["devices"][hit[0]].get("name") or "?")
+
+
+def reset(state_dir):
+    s = keys.read(state_dir)
+    keys.reset(state_dir, s.get("shard_host"))
+    return 0, i18n.t("connect.cli.reset")
+
+
+def set_server(state_dir, url):
+    if not keys.good_url(url):
+        return 2, i18n.t("connect.cli.bad_url", url=url)
+    with keys.editing(state_dir) as s:
+        if (s.get("server") or "").rstrip("/") != url.rstrip("/"):
+            s.pop("shard", None)                       # another server gives its own shard at the next `on`
+            s.pop("shard_host", None)
+        s["server"] = url.rstrip("/")
+    return 0, i18n.t("connect.cli.server_set", url=url.rstrip("/"))
+
+
+def main(argv, state_dir):
+    cmd = argv[0] if argv else "status"
+    if cmd == "status" and len(argv) <= 1:
+        code, text = status(state_dir)
+    elif cmd == "on" and len(argv) == 1:
+        code, text = turn_on(state_dir)
+    elif cmd == "off" and len(argv) == 1:
+        code, text = turn_off(state_dir)
+    elif cmd == "revoke" and len(argv) == 2:
+        code, text = revoke(state_dir, argv[1])
+    elif cmd == "reset" and len(argv) == 1:
+        code, text = reset(state_dir)
+    elif cmd == "server" and len(argv) == 2:
+        code, text = set_server(state_dir, argv[1])
+    else:
+        code, text = 2, __doc__.strip()
+    print(text)
+    return code

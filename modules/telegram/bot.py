@@ -84,6 +84,7 @@ COMMANDS = {"/status": None,   # the descriptions are in the catalog (CATALOG_DE
             "/stop": None,
             "/spec": None,   # specs on|off for a session (core/specmode.py): a person's command, as in the page's input field
             "/page": None,   # the address of the page on the computer
+            "/devices": None,   # the phones paired through hub-connect (modules/connect/telegram.py)
             "/link": None}   # link this hub with another one (modules/telegram/hubs.py)
 
 
@@ -365,7 +366,7 @@ VOICE_WHY = {"format": "web.srv.voice_why_format", "ffmpeg_start": "web.srv.voic
              "cloud_failed": "web.srv.voice_why_cloud_failed"}
 CATALOG_DESC = {"/status": "telegram.cmd_status", "/away": "telegram.cmd_away", "/back": "telegram.cmd_back",
                 "/stop": "telegram.cmd_stop", "/spec": "telegram.cmd_spec", "/page": "telegram.cmd_page",
-                "/link": "telegram.cmd_link_hub"}   # command descriptions that come from the catalog
+                "/link": "telegram.cmd_link_hub", "/devices": "telegram.cmd_devices"}   # command descriptions from the catalog
 MEMBER_COMMANDS = ("/status", "/page")   # what a member of the group (not an admin) may ask the bot: it only reads
 KEEP_VOICED = 200   # keys "a voice message for this reply has already gone": there is no resend further back than a few replies
 KEEP_NOTICES = 40   # `hub notify --id` notices that still know their message (a repeat edits it, the removal appends the result)
@@ -1622,8 +1623,14 @@ class Bot:
     def register_commands(self):
         """The command menu in Telegram (setMyCommands) — at startup; if it fails, the commands work anyway."""
         try:
+            from modules.connect import keys as connectkeys   # /devices only where the phone module has anything
+            phones = connectkeys.available(self.state_dir)
+        except Exception:  # noqa: BLE001 — an unreadable connect.json: as if none
+            phones = False
+        try:
             self.api.call("setMyCommands", commands=[
-                {"command": c[1:], "description": d or i18n.t(CATALOG_DESC[c])} for c, d in COMMANDS.items()])
+                {"command": c[1:], "description": d or i18n.t(CATALOG_DESC[c])} for c, d in COMMANDS.items()
+                if c != "/devices" or phones])
         except TgError as e:
             sys.stderr.write(f"telegram: the command menu was not saved: {e}\n")
 
@@ -1641,6 +1648,9 @@ class Bot:
             return self.hubs.link_cmd(m, arg)
         if cmd == "/page":
             return self.send(self.page_text(), reply_to=m["message_id"])
+        if cmd == "/devices":   # the phones paired through hub-connect, each with «Unpair»
+            from modules.connect import telegram as connecttg
+            return connecttg.devices(self, m)
         if cmd == "/back":
             if (st.get("owner") or {}).get("state") != "away":
                 return self.send(i18n.t("telegram.back_not_away"), reply_to=m["message_id"])
@@ -2133,6 +2143,9 @@ class Bot:
             note = self.restart_press(payload)
         elif str(payload["do"]).startswith("bus_"):   # linking hubs (modules/telegram/hubs.py)
             note = self.hubs.press(payload, cq)
+        elif payload["do"] == "connect_revoke":   # «Unpair» a phone of hub-connect (modules/connect/telegram.py)
+            from modules.connect import telegram as connecttg
+            note = connecttg.press(self, payload)
         try:
             self.api.call("answerCallbackQuery", callback_query_id=cq["id"], text=note)
         except TgError:
@@ -2632,6 +2645,10 @@ class Bot:
             return
         if kind == "owner.notify" and data.get("bus") and ev.get("src") == "core" and self.hubs.notice(data):
             return   # linking hubs: «Linked» with the pair code, the other owner's words with «Reply»
+        if kind == "owner.notify" and data.get("connect") and ev.get("src") in ("web", "files"):
+            from modules.connect import telegram as connecttg   # a phone paired through hub-connect: «Unpair» at once
+            if connecttg.notice(self, data):
+                return
         if kind == "owner.notify":  # `hub notify` (schedule, update, stats, watch): urgent — ⛔, the rest — 🔔
             return self.notice(ev, data)
         if kind == "owner.notify_resolved":   # the cause is gone: the notice's message gets the result

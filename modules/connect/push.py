@@ -1,0 +1,106 @@
+"""Pushes to a paired phone through the hub-connect server (spec d3121692 §3.7, §4.6).
+
+The core's push module (modules/web/push.py) decides what to send and when, as for the direct APNs path; for a token a
+paired phone registered through the channel it hands the push here. The whole push — the reconciliation object the
+app knows (rev, key, kind, closed, open, card) and the text of the banner — is sealed for the phone's own X25519 key
+with HPKE (RFC 9180 base mode, the suite of the hub bus: DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305),
+`info` = "hub-connect-v1 push|<route>|<device>". The server, Apple and Google see only the envelope: the token, the
+platform, alert or clear, the collapse key, the expiry and the sealed block `h`. The phone's notification extension
+opens it; anything it cannot open shows as "New in the hub". `id` and `ts` inside stop a replayed old push.
+"""
+import base64
+import hashlib
+import json
+import secrets
+import time
+
+from modules.connect import keys
+
+INFO = "hub-connect-v1 push|{route}|{device}"
+SEALED_MAX = 2048            # the sealed block in bytes: base64url ≤ 2732, the APNs body ≤ 4096 with the envelope
+OVERHEAD = 32 + 16           # the encapsulated X25519 key and the AEAD tag
+EXPIRE = 24 * 3600
+
+
+def b64e(b):
+    return base64.urlsafe_b64encode(b).decode().rstrip("=")
+
+
+def b64d(s):
+    return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+
+
+def plain(hub, alert=None, now=None, name=""):
+    """What the phone opens: the push module's `hub` object, an id and the time, the hub's name, the banner's title,
+    body and where a press leads. Fitted into SEALED_MAX: first `open` goes, then the oldest `closed`, then the body is
+    cut."""
+    now = time.time() if now is None else now
+    p = {"v": 1, "id": secrets.token_hex(16), "ts": int(now), "name": name, "hub": dict(hub)}
+    if alert is not None:
+        p.update(title=str(alert.get("title") or ""), body=str(alert.get("body") or ""))
+        if alert.get("session"):
+            card = str(alert.get("card") or "").removeprefix("q")   # the core's asks carry "q474", a number may come
+            p["url"] = f"#/s/{alert['session']}" + (f"/q{card}" if card else "")
+    room = SEALED_MAX - OVERHEAD
+    size = lambda: len(json.dumps(p, ensure_ascii=False, separators=(",", ":")).encode())   # noqa: E731
+    if size() > room:
+        p["hub"].pop("open", None)
+    while size() > room and p["hub"].get("closed"):
+        p["hub"]["closed"] = p["hub"]["closed"][1:]
+    while size() > room and p.get("body"):
+        p["body"] = p["body"][:max(0, len(p["body"]) - 64)]
+    return p
+
+
+def seal(state_dir, push_key, data, device):
+    """the sealed block `h` (base64url) of `data` for the device's push key (base64url, 32 bytes of X25519)"""
+    from core import bus
+    lib = bus.crypto(state_dir)
+    pk = lib.x25519.X25519PublicKey.from_public_bytes(b64d(push_key))
+    info = INFO.format(route=keys.route(state_dir), device=device).encode()
+    blob = lib.suite.encrypt(json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode(), pk, info=info)
+    if len(blob) > SEALED_MAX:
+        raise ValueError("sealed push too long")
+    return b64e(blob)
+
+
+def envelope(meta, kind, key, h, now=None):
+    """the body of POST /<shard>/v1/push: nothing in it the server could read the push by"""
+    now = time.time() if now is None else now
+    return {"token": meta["token"], "platform": meta.get("platform") or "fcm",
+            "env": "sandbox" if meta.get("env") == "sandbox" else "production",
+            "kind": "alert" if kind == "alert" else "clear",
+            "collapse": hashlib.sha256(str(key or "").encode()).hexdigest()[:16] if key else None,
+            "expires": int(now + EXPIRE) if kind == "alert" else 0, "h": h}
+
+
+def post(state_dir, body, dial=None):
+    """-> (status, answer) of the server; the request signed by the hub's key as every request of the channel"""
+    from modules.connect import link
+    s = keys.read(state_dir)
+    d = dial or link.Dial(s["server"], s["shard"])
+    key, _ = keys.identity(state_dir)
+    return d.post(key, f"/{d.shard}/v1/push", json.dumps(body, separators=(",", ":")).encode())
+
+
+def device_key(state_dir, device):
+    """the push key the device gave at pairing, or None (revoked, or it gave none)"""
+    s = keys.read(state_dir)
+    d = s["devices"].get(device) if s.get("enabled") else None
+    return (d or {}).get("push_key")
+
+
+def send(state_dir, meta, hub, kind, alert=None, now=None, dial=None):
+    """One push for one token registered through the channel. -> (code, text): 200 — taken; 410 — the token is no
+    longer valid (unregistered) or the device is gone; anything else — the push module's usual handling."""
+    pk = device_key(state_dir, meta.get("device"))
+    if not pk:
+        return 410, "device"
+    from modules.connect.link import hub_name
+    data = plain(hub, alert if kind == "alert" else None, now, hub_name(state_dir))
+    h = seal(state_dir, pk, data, meta["device"])
+    status, answer = post(state_dir, envelope(meta, kind, hub.get("key"), h, now), dial)
+    code = (answer or {}).get("code") if isinstance(answer, dict) else None
+    if code == "unregistered":
+        return 410, code
+    return status, code or ""

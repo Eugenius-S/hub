@@ -1999,7 +1999,8 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[2]["eval"]["pick"], "Choose this", got)
         self.assertEqual(got[-1]["eval"], [False, "opt-thumb", True], got)   # closed, focus back, and Esc did not close the question
         # arrows page, "Choose this" chooses and closes; still nothing answered
-        got = self.page({"eval": f"{lab}[0].querySelector('.opt-thumb').click(), 1"}, {"until": "!!document.querySelector('dialog.askbox[open]')", "ms": 3000},
+        # (the second option was chosen above; its "Choose this" would now take the choice back, so it starts unchosen)
+        got = self.page({"eval": f"{lab}[1].querySelector('input').checked = false, {lab}[0].querySelector('.opt-thumb').click(), 1"}, {"until": "!!document.querySelector('dialog.askbox[open]')", "ms": 3000},
                         {"key": "ArrowRight"}, {"sleep": 150}, {"eval": self.BOX}, {"eval": "document.querySelector('.askbox-pick').click(), 1"}, {"sleep": 200},
                         {"eval": f"[!!document.querySelector('dialog.askbox'), {lab}[0].querySelector('input').checked, {lab}[1].querySelector('input').checked]"})
         self.assertEqual(got[4]["eval"]["count"], "2 / 3", got)
@@ -8361,6 +8362,73 @@ class PageInChrome(test_web.WebTest):
             self.assertEqual(json.load(f)["agents"], {"profile_max_kb": 200})
         self.assertEqual(got[-1]["errors"], [])
 
+    def test_settings_phone_pairs_with_a_qr_and_lists_the_phones(self):
+        # hub-connect (spec d3121692 §4.4): Settings -> General -> Phone; "Pair a phone" shows the QR of a one-time code
+        from unittest import mock
+        try:
+            from modules.connect import keys
+            keys.lib(self.state)
+        except Exception:  # noqa: BLE001 — no cryptography library here
+            self.skipTest("no cryptography library")
+        cfg = os.path.join(self.state, "hub.json")
+        with open(cfg, "w") as f:
+            json.dump({}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        s = keys.read(self.state)
+        s.update(enabled=True, server="https://connect.example.test", shard="s1", shard_host="s1.connect.example.test")
+        keys.write(self.state, s)
+        keys.ensure(self.state, "s1.connect.example.test")
+        s = keys.read(self.state)
+        s["devices"]["d" * 26] = {"name": "Pixel", "model": "Pixel 8", "os": "Android 15", "paired": 1764000000}
+        keys.write(self.state, s)
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        got = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                        {"wait": "Paired phones"},
+                        {"eval": "[...document.querySelectorAll('.phone-dev .sp-lb')].map((n) => n.textContent)"},
+                        {"eval": "(() => { [...document.querySelectorAll('.phone button')].find((b) => "
+                                 "b.textContent === 'Pair a phone').click(); return 1; })()"},
+                        {"until": "!!document.querySelector('.phone-qr svg path')", "ms": 8000},
+                        {"eval": "document.querySelector('.phone-qr svg').getAttribute('viewBox')"},
+                        {"errors": 1500})
+        self.assertEqual(got[3]["eval"], ["Pixel"])
+        self.assertTrue(got[5]["until"])
+        self.assertTrue(got[6]["eval"].startswith("0 0 "))
+        self.assertIn("pair", keys.read(self.state))           # the code is waiting for the phone
+        self.assertEqual(got[-1]["errors"], [])
+        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the section with its QR, Classic and Clean, light and dark
+        for look in (("classic", "clean") if shots else ()):
+            for theme in ("light", "dark"):
+                self.page({"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": f"core:{look}"}),
+                                                            "hub.settingsTab": "general"}},
+                          {"go": f"http://127.0.0.1:{self.port}/#/settings"}, {"wait": "Paired phones"},
+                          {"eval": "(() => { [...document.querySelectorAll('.phone button')].find((b) => "
+                                   "b.textContent === 'Pair a phone').click(); return 1; })()"},
+                          {"until": "!!document.querySelector('.phone-qr svg path')", "ms": 8000},
+                          {"eval": "document.querySelector('.phone').scrollIntoView(), 1"}, {"sleep": 300},
+                          {"shot": os.path.join(shots, f"phone-{look}-{theme}.png"), "theme": theme,
+                           "width": 1200, "height": 900})
+
+    def test_settings_phone_is_not_there_without_a_server(self):
+        # a hub that knows no hub-connect server, has no phone and is off (most hubs after the release): no "Phone"
+        # section in Settings -> General, and the page's view of it asks no one outside (tests.test_connect_quiet)
+        cfg = os.path.join(self.state, "hub.json")
+        with open(cfg, "w") as f:
+            json.dump({}, f)
+        from unittest import mock
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        got = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                        {"wait": "Module settings are in their cards"}, {"sleep": 1500},
+                        {"eval": "[!!document.querySelector('.phone-wrap'), document.querySelectorAll('.phone').length,"
+                                 " document.body.innerText.includes('Pair a phone')]"},
+                        {"errors": 500})
+        self.assertEqual(got[4]["eval"], [True, 0, False])
+        self.assertEqual(got[-1]["errors"], [])
+
     def test_settings_executors_each_agent_has_its_own_model_and_effort(self):
         # "Settings -> Executors": a line per agent of the hub, model + effort of its executors (executors.agents.<agent>);
         # empty — the kind of work decides, with the note that the limit saving does not lower what is pinned
@@ -9790,6 +9858,102 @@ class PageInChrome(test_web.WebTest):
         self.page({"eval": "document.querySelector('.ask-card .btns button[type=submit]').click(), 1"}, {"sleep": 800})
         sent = [e["data"] for e in self.spooled() if e["type"] == "permission.answered"]
         self.assertEqual([d["answers"] for d in sent], [{"Which Chrome?": "Browser 1", "And the tests?": "Yes"}])
+
+    def page_until(self, *steps):
+        """page(), where every "until" must have come true (on its timeout the step only returns false)."""
+        got = self.page(*steps)
+        self.assertEqual([g for g in got if "until" in g and not g["until"]], [], got)
+        return got
+
+    def test_a_chosen_option_pressed_again_is_taken_back(self):
+        # a radio circle cannot be unchecked by itself: on a card that waits for "Answer" a second press on the chosen option
+        # (its text or its circle) takes the choice back — the question is open again, as if nothing was chosen
+        self.ask_two_questions()
+        first = ".ask-card fieldset:first-of-type"
+        second_label = f"{first} label.opt:nth-of-type(2)"
+        state = "[...document.querySelectorAll('.ask-card input:checked')].map((x) => x.value)"
+        changes = "window.__ch = 0; document.querySelector('.ask-card').addEventListener('change', () => { window.__ch++; }); 1"
+        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the card before and after the second press as pictures
+        got = self.page_until({"go": f"http://127.0.0.1:{self.port}/#/s/a", "width": 900, "height": 900},
+                        {"until": "!!document.querySelector('.ask-card')", "ms": 15000}, self.OPT_STEADY, {"eval": changes},
+                        {"mclick": f"{first} label.opt"},
+                        {"until": f"JSON.stringify({state}) === '[\"Browser 1\"]'", "ms": 5000},
+                        *([{"shot": os.path.join(shots, "radio-chosen.png")}] if shots else []),
+                        {"mclick": f"{first} label.opt"},
+                        {"until": f"JSON.stringify({state}) === '[]'", "ms": 5000},
+                        *([{"shot": os.path.join(shots, "radio-taken-back.png")}] if shots else []),
+                        # the circle itself: chosen, taken back, and chosen again with one more press
+                        {"mclick": f"{first} input[value=\"Browser 2\"]"},
+                        {"until": f"JSON.stringify({state}) === '[\"Browser 2\"]'", "ms": 5000},
+                        {"mclick": f"{first} input[value=\"Browser 2\"]"},
+                        {"until": f"JSON.stringify({state}) === '[]'", "ms": 5000},
+                        {"mclick": f"{first} input[value=\"Browser 2\"]"},
+                        {"until": f"JSON.stringify({state}) === '[\"Browser 2\"]'", "ms": 5000},
+                        {"mclick": second_label},
+                        {"until": f"JSON.stringify({state}) === '[]'", "ms": 5000}, {"eval": "window.__ch"})
+        self.assertEqual(got[-1]["eval"], 6)   # one change event for each of the six presses
+        # the taken-back question is open: the second one answered, the first not — "Answer" does not go, then the own words do
+        self.page_until({"mclick": ".ask-card input[value=\"Yes\"]"},
+                  {"until": "!!document.querySelector('.ask-card input[value=\"Yes\"]:checked')", "ms": 5000},
+                  {"mclick": ".ask-card .btns button[type=submit]"},
+                  {"until": "!!document.querySelector('.ask-card .error-text')?.textContent", "ms": 5000})
+        self.assertFalse([e for e in self.spooled() if e["type"] == "permission.answered"])
+        self.page_until({"eval": f"(() => {{ const t = document.querySelector('{first} textarea.other'); t.value = 'neither'; "
+                           "t.dispatchEvent(new Event('input', {bubbles: true})); return 1; })()"},
+                  {"mclick": ".ask-card .btns button[type=submit]"},
+                  {"until": "!document.querySelector('.feed .ask-card:not(.sent)')", "ms": 5000})
+        sent = [e["data"] for e in self.spooled() if e["type"] == "permission.answered"]
+        self.assertEqual([d["answers"] for d in sent], [{"Which Chrome?": "neither", "And the tests?": "Yes"}])
+
+    def test_the_big_preview_takes_a_chosen_option_back_on_the_second_choose(self):
+        self.preview_card(["┌──┐\n└──┘", "SHOT"])
+        lab = "document.querySelectorAll('.ask-card label.opt')"
+        thumb = f"{lab}[0].querySelector('.opt-thumb').click(), 1"
+        on = f"{lab}[0].querySelector('input').checked"
+        open_box = "!!document.querySelector('dialog.askbox[open]')"
+        got = self.page_until({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "Which button is better?"}, self.OPT_STEADY,
+                              {"eval": thumb}, {"until": open_box, "ms": 3000},
+                              {"eval": "document.querySelector('.askbox-pick').click(), 1"},
+                              {"until": f"!document.querySelector('dialog.askbox') && {on}", "ms": 3000},
+                              {"eval": thumb}, {"until": open_box, "ms": 3000}, {"eval": self.BOX},
+                              {"eval": "document.querySelector('.askbox-pick').click(), 1"},
+                              {"until": f"!document.querySelector('dialog.askbox') && !{on}", "ms": 3000})
+        self.assertEqual(got[-3]["eval"]["pick"], "Chosen ✓ (tap to undo)", got)   # the big view says what its button does now
+        self.assertFalse([e for e in self.spooled() if e["type"] == "permission.answered"])
+
+    def test_a_chosen_option_is_taken_back_with_space_and_arrows_still_move_it(self):
+        self.ask_two_questions()
+        state = "JSON.stringify([...document.querySelectorAll('.ask-card input:checked')].map((x) => x.value))"
+        got = self.page_until({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "!!document.querySelector('.ask-card')", "ms": 15000},
+                        self.OPT_STEADY,
+                        {"eval": "document.querySelector('.ask-card input[value=\"Browser 1\"]').focus(), 1"},
+                        {"key": " "}, {"until": f"{state} === '[\"Browser 1\"]'", "ms": 5000},
+                        {"key": "ArrowDown"}, {"until": f"{state} === '[\"Browser 2\"]'", "ms": 5000},
+                        {"key": " "}, {"until": f"{state} === '[]'", "ms": 5000},
+                        {"key": " "}, {"until": f"{state} === '[\"Browser 2\"]'", "ms": 5000},
+                        {"eval": state})
+        self.assertEqual(got[-1]["eval"], '["Browser 2"]')
+
+    def test_a_single_question_card_keeps_its_tap_and_takes_the_choice_back_only_while_the_field_is_aimed_at_it(self):
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("turn.started", "a", marker=None, prompt_head="x")
+        self.ev("permission.requested", "a", request_id="r1", tool="AskUserQuestion", interactive=True, input={
+            "questions": [{"question": "Which option?", "options": [{"label": "A"}, {"label": "B"}]}]})
+        on = "!!document.querySelector('.ask-card input[value=\"A\"]:checked')"
+        # aimed: a press only chooses, the next one on the same option takes it back; nothing goes to the session
+        self.page_until({"go": f"http://127.0.0.1:{self.port}/#/s/a"},
+                  {"until": "typeof document.querySelector('.ask-card')?.__aim === 'function'", "ms": 15000},   # the page has wired the card to the field
+                  self.OPT_STEADY,   # and the feed has stopped redrawing: a repaint between press and release loses the click
+                  {"mclick": ".ask-card .card-aim"}, {"until": "!!document.querySelector('.ask-card.aimed')", "ms": 5000},
+                  {"mclick": ".ask-card label.opt"}, {"until": on, "ms": 5000},
+                  {"mclick": ".ask-card label.opt"}, {"until": f"!{on}", "ms": 5000})
+        self.assertFalse([e for e in self.spooled() if e["type"] == "permission.answered"])
+        # not aimed: the tap is the answer, as before
+        self.page_until({"mclick": ".ask-card .card-aim"}, {"until": "!document.querySelector('.ask-card.aimed')", "ms": 5000},
+                  {"mclick": ".ask-card label.opt"}, {"until": "!document.querySelector('.feed .ask-card:not(.sent)')", "ms": 5000})
+        sent = [e["data"] for e in self.spooled() if e["type"] == "permission.answered"]
+        self.assertEqual([d["answers"] for d in sent], [{"Which option?": "A"}])
 
     def test_arrow_keys_only_move_the_choice_and_enter_answers(self):
         # arrows in an option group change the choice and the browser sends change: the down arrow used to send the answer
@@ -13122,6 +13286,97 @@ class PageInChrome(test_web.WebTest):
         self.assertNotIn("woken", text)         # ...and not among the old
         self.assertNotIn("napping", text)
         self.assertIn("1 session runs on an old Claude Code", band)   # one, not three
+
+    def test_the_old_claude_button_restarts_the_live_old_sessions_itself(self):
+        # owner, 07.12: "Update and restart" pressed twice sent the hub a list of 26 parked sessions and nothing restarted
+        # (`hub session reload` refuses a parked one). The button is the owner's own hand: it asks the core to reload each
+        # live session on an old Claude Code (the page's /api/session/reload), writes nobody, and skips parked/sleeping ones
+        from unittest import mock
+        from core import version
+        for n in ("live", "busy", "napping", "asleep"):
+            self.ev("session.requested", n, session_id=f"s-{n}", cwd="/w", channel="cli", owner=True, executor=n == "asleep")
+            self.ev("host.done", n, do="spawn", result="spawned", claude="2.1.218")
+            self.ev("session.started", n, session_id=f"s-{n}")
+            self.ev("session.info", n, version="2.1.218", model="m")
+        self.ev("turn.started", "busy", marker=None)
+        self.ev("session.parked", "napping", channel="core", why="idle")
+        self.ev("session.stop_requested", "asleep", channel="cli", owner=True)
+        with mock.patch.object(version, "MIN_CLAUDE", "2.1.290"):
+            got = self.page({"local": {"hub.settingsTab": "about"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                            {"until": "!!document.querySelector('.sp-alert .btn.primary')", "ms": 8000},
+                            {"eval": "document.querySelector('.sp-alert').innerText"},
+                            {"eval": "(document.querySelector('.sp-alert .btn.primary').click(), 1)"}, {"sleep": 1500},
+                            {"eval": "document.querySelector('.sp-alert .btn.primary').disabled"})
+        self.assertTrue(got[2]["until"], "no button on the band")
+        self.assertIn("2 sessions run on an old Claude Code", got[3]["eval"])   # live and busy, not the parked or sleeping
+        sent = self.spooled()
+        self.assertEqual(sorted(e.get("entity") for e in sent if e.get("type") == "session.reload_requested"), ["busy", "live"])
+        self.assertEqual([e for e in sent if e.get("type") == "message.received"], [])   # nothing is written to the hub
+        self.assertTrue(got[-1]["eval"])   # pressed: locked until the snapshot shows the sessions restarted
+
+    def old_claude_band(self, names, *steps):
+        """The About page of a hub whose `names` sessions run on an old Claude Code, then `steps` (the band's button is
+        `.sp-alert .btn.primary`)."""
+        from unittest import mock
+        from core import version
+        for n in names:
+            self.ev("session.requested", n, session_id=f"s-{n}", cwd="/w", channel="cli", owner=True)
+            self.ev("host.done", n, do="spawn", result="spawned", claude="2.1.218")
+            self.ev("session.started", n, session_id=f"s-{n}")
+            self.ev("session.info", n, version="2.1.218", model="m")
+        self.enterContext(mock.patch.object(version, "MIN_CLAUDE", "2.1.290"))   # for the whole test: later snapshots keep it
+        return self.page({"local": {"hub.settingsTab": "about"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                         {"until": "!!document.querySelector('.sp-alert .btn.primary')", "ms": 8000}, *steps)
+
+    # the page's requests, as the page's own fetch answers them: `refuse` sessions get the core's refusal, the others "ok"
+    REFUSING = ("(() => { window.__p = []; const real = window.fetch.bind(window); window.fetch = (u, o) => {"
+                " if (String(u) !== '/api/session/reload') return real(u, o);   // the page's other requests go through\n"
+                " const s = JSON.parse((o && o.body) || '{}').session; window.__p.push([String(u), s]); const no = %s.includes(s);"
+                " return Promise.resolve(new Response(JSON.stringify(no ? {error: 'no way'} : {}), {status: no ? 409 : 200,"
+                " headers: {'Content-Type': 'application/json'}})); }; return 1; })()")
+    OLD_BAND = "document.querySelector('.sp-alert')"
+
+    def test_the_old_claude_button_says_how_many_were_refused_and_stays_free(self):
+        # three live sessions on the old file, one of them refused by the core: the line says two restart and one was
+        # refused with its reason (not "Failed" as if none did), the button is free for another try, and the line stays
+        # when the page redraws the band
+        got = self.old_claude_band(
+            ("a", "b", "c"),
+            {"eval": self.REFUSING % '["b"]'}, {"eval": f"window.__band = {self.OLD_BAND}, 1"},
+            {"eval": "(document.querySelector('.sp-alert .btn.primary').click(), 1)"},
+            {"until": f"{self.OLD_BAND}.innerText.includes('refused')", "ms": 5000},
+            {"eval": f"[{self.OLD_BAND}.innerText, document.querySelector('.sp-alert .btn.primary').disabled]"},
+            {"eval": f"window.__p.filter((x) => x[0] === '/api/session/reload').map((x) => x[1]).sort()"})
+        self.assertTrue(got[6]["until"], "no answer line")
+        text, locked = got[7]["eval"]
+        self.assertIn("2 will restart, 1 refused: no way", text)
+        self.assertNotIn("Failed", text)
+        self.assertFalse(locked, "a refused request must free the button")
+        self.assertEqual(got[8]["eval"], ["a", "b", "c"])
+        self.ev("session.requested", "d", session_id="s-d", cwd="/w", channel="cli", owner=True)   # a snapshot: the band is redrawn
+        again = self.page({"until": f"{self.OLD_BAND} !== window.__band", "ms": 5000}, {"sleep": 500},
+                          {"eval": f"{self.OLD_BAND}.innerText"})
+        self.assertTrue(again[0]["until"], "the band was not redrawn: nothing to prove")
+        self.assertIn("2 will restart, 1 refused: no way", again[-1]["eval"])
+
+    def test_the_old_claude_button_with_nothing_left_to_restart_sends_nothing_and_promises_nothing(self):
+        # the sessions fell asleep between the band's draw and the press (the button is still in the owner's hand): no
+        # request goes, the line does not say they restart, the button is not locked
+        got = self.old_claude_band(
+            ("a", "b"),
+            {"eval": self.REFUSING % "[]"},
+            {"eval": f"window.__btn = document.querySelector('.sp-alert .btn.primary'), window.__box = {self.OLD_BAND}, 1"})
+        self.assertTrue(got[2]["until"], "no button on the band")
+        for n in ("a", "b"):
+            self.ev("session.parked", n, channel="core", why="idle")
+        got = self.page({"until": f"!{self.OLD_BAND}", "ms": 8000},   # the band is gone, its button was kept
+                        {"eval": "(window.__btn.click(), 1)"}, {"sleep": 800},
+                        {"eval": "[window.__box.innerText, window.__btn.disabled, window.__p.length]"})
+        self.assertTrue(got[0]["until"], "the band stayed")
+        text, locked, sent = got[-1]["eval"]
+        self.assertNotIn("restart as soon", text)
+        self.assertFalse(locked)
+        self.assertEqual(sent, 0)
 
     def test_about_on_a_codex_hub_has_no_claude_versions(self):
         # Codex (experimental): on a hub with "host": "codex" the sessions' versions are Codex's (0.162.1) — not

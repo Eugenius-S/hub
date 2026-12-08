@@ -204,6 +204,8 @@ class Watch(unittest.TestCase):
         self.raise_("maps-b")   # refused again within the hour: no second notice
         self.look(60)
         self.assertEqual(len(self.notices()), 1)
+        self.look(600)   # nor from the next ordinary look of the same low disk
+        self.assertEqual(len(self.notices()), 1)
 
     def test_the_threshold_has_a_default_and_zero_turns_it_off(self):
         self.gb = executors.WARN_DISK_GB + 1
@@ -236,6 +238,30 @@ class Watch(unittest.TestCase):
         self.h.disk_force = self.repo
         self.look(60)
         self.assertEqual(len(self.notices()), 1)
+
+    def test_a_refusal_is_told_and_kept_when_the_half_copy_gave_back_far_more_than_the_threshold(self):
+        # the usual case: the half copy took the room it found, and dropping it gave all of it back
+        self.gb = 50
+        self.look()
+        self.h.disk_force = self.repo
+        self.look(60)
+        self.assertEqual(len(self.notices()), 1)
+        self.look(600)   # the next look does not withdraw it at once
+        self.assertEqual(self.facts("owner.notify_resolved"), [])
+        self.look(86400)   # a day on, with room: gone
+        self.assertEqual(len(self.facts("owner.notify_resolved")), 1)
+
+    def test_a_disk_low_within_the_day_of_a_refusal_is_told_at_once(self):
+        self.gb = 50
+        self.look()
+        self.h.disk_force = self.repo
+        self.look(60)
+        self.gb = 2   # filled up for real two hours on: its own notice, not the refusal's day
+        self.look(7200)
+        self.assertEqual(len(self.notices()), 2)
+        self.assertIn("2.0 GB free", self.notices()[-1]["text"])
+        self.look(600)   # and then the usual rules: no repeat within the day
+        self.assertEqual(len(self.notices()), 2)
 
     def test_turning_the_warning_off_withdraws_the_open_notice(self):
         self.gb = 3

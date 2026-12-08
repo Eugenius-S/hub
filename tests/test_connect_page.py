@@ -1,0 +1,167 @@
+"""hub-connect on the page (modules/connect/web.py, spec d3121692 §3.5, §4.4, §11): the real page server answers a
+paired phone's connection — handed to it with the address `connect:<device>`, as modules/connect/link.py does — and
+the owner's Settings → General → Phone.
+
+- hello through the channel: the contract v 1, not local, the Files address of the channel, the phone app's floor;
+  a device no longer listed is nobody (refused before any answer); a request from the network cannot name itself a
+  device (the address is set in the process, a header changes nothing);
+- the section's state, pairing (the QR link carries the shard, the route, the key's pin and a one-time code),
+  unpairing, turning off;
+- "Files" lets the phone app's own proxy frame it, and only for a connection that came through the channel."""
+import tests  # noqa: F401 — keeps the machine's settings out
+import http.client
+import json
+import os
+import socket
+import tempfile
+import threading
+import types
+import unittest
+import urllib.parse
+from unittest import mock
+
+from platforms import current
+
+try:
+    import cryptography  # noqa: F401
+except ImportError:
+    cryptography = None
+
+
+@unittest.skipIf(cryptography is None, "no cryptography library")
+class Page(unittest.TestCase):
+    def setUp(self):
+        from modules.connect import keys
+        from modules.web.server import Web
+        self.keys = keys
+        self.state = tempfile.mkdtemp(prefix="connect-page-")
+        self.addCleanup(current.rmtree, self.state)
+        self.cfg = tempfile.mkdtemp(prefix="connect-cfg-")
+        self.addCleanup(current.rmtree, self.cfg)
+        # connect.json sits next to hub.json: HUB_CONFIG too, or the tests of one run share the temp folder's
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG_DIR": self.cfg, "HUB_CONFIG": os.path.join(self.cfg, "hub.json")})
+        env.start()
+        self.addCleanup(env.stop)
+        s = keys.read(self.state)
+        s.update(enabled=True, server="https://connect.example.test", shard="s1", shard_host="s1.connect.example.test")
+        keys.write(self.state, s)
+        self.route = keys.ensure(self.state, "s1.connect.example.test")
+        self.dev = "d" * 26
+        s = keys.read(self.state)
+        s["devices"][self.dev] = {"name": "Pixel", "model": "Pixel 8", "os": "Android 15", "paired": 1, "last": 1}
+        keys.write(self.state, s)
+        self.web = Web(self.state)
+        self.web.decide_wait = 0
+        self.server = self.web.serve(port=0)
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.addCleanup(self.web.stop.set)
+
+    def local(self, method, path, body=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=20)
+        c.request(method, path, json.dumps(body) if body is not None else None,
+                  {"Host": f"127.0.0.1:{self.port}", "X-Hub": "1", "Content-Type": "application/json"})
+        r = c.getresponse()
+        data = r.read()
+        c.close()
+        return r.status, json.loads(data or b"{}")
+
+    def phone(self, path, dev=None, headers="", body=None):
+        """a request on a connection the link hands to the page server as a paired device"""
+        a, b = socket.socketpair()
+        b.settimeout(20)
+        self.server.process_request(b, ("connect:" + (dev or self.dev), 0))
+        data = json.dumps(body).encode() if body is not None else b""
+        method = "POST" if body is not None else "GET"
+        extra = f"X-Hub: 1\r\nContent-Type: application/json\r\nContent-Length: {len(data)}\r\n" if body is not None else ""
+        a.sendall(f"{method} {path} HTTP/1.1\r\nHost: {self.route}.s1.connect.example.test\r\n{headers}{extra}"
+                  f"Connection: close\r\n\r\n".encode() + data)
+        a.settimeout(20)
+        out = b""
+        while True:
+            c = a.recv(65536)
+            if not c:
+                break
+            out += c
+        a.close()
+        head, _, body = out.partition(b"\r\n\r\n")
+        status = int(head.split(b" ")[1])
+        try:
+            return status, json.loads(body)
+        except ValueError:
+            return status, body
+
+    def test_hello_through_the_channel(self):
+        status, h = self.phone("/api/app/hello")
+        self.assertEqual(status, 200, h)
+        self.assertEqual((h["v"], h["local"], h["hub"]), (1, False, "main"))
+        self.assertEqual(h["files"], f"https://{self.route}-f.s1.connect.example.test")
+        self.assertIn("mobile_min", h)
+        self.assertTrue(h["name"])
+
+    def test_a_device_no_longer_listed_is_nobody(self):
+        status, _ = self.phone("/api/app/hello", dev="e" * 26)
+        self.assertEqual(status, 403)
+        s = self.keys.read(self.state)
+        s["enabled"] = False                                    # off: every device is nobody
+        self.keys.write(self.state, s)
+        self.assertEqual(self.phone("/api/app/hello")[0], 403)
+
+    def test_the_network_cannot_name_itself_a_device(self):
+        # from this machine hello is not the channel's: no answer of the phone's contract, whatever the headers say
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=20)
+        c.request("GET", "/api/app/hello", headers={"Host": f"127.0.0.1:{self.port}",
+                                                    "X-Forwarded-For": "connect:" + self.dev})
+        r = c.getresponse()
+        body = r.read()
+        c.close()
+        self.assertFalse(r.status == 200 and b'"mobile_min"' in body)
+
+    def test_section_pair_revoke_off(self):
+        status, st = self.local("GET", "/api/connect")
+        self.assertEqual(status, 200)
+        self.assertTrue(st["enabled"])
+        self.assertEqual([d["name"] for d in st["devices"]], ["Pixel"])
+        status, got = self.local("POST", "/api/connect/pair", {})
+        self.assertEqual(status, 200, got)
+        u = urllib.parse.urlsplit(got["link"])
+        self.assertEqual(f"{u.scheme}://{u.netloc}{u.path}", "icons8-hub://pair")
+        q = dict(urllib.parse.parse_qsl(u.query))
+        self.assertEqual((q["v"], q["s"], q["r"], q["k"]), ("1", "s1.connect.example.test", self.route,
+                                                            self.keys.pin(self.state)))
+        self.assertGreaterEqual(len(q["t"]), 20)
+        self.assertEqual(self.local("POST", "/api/connect/revoke", {"device": self.dev})[0], 200)
+        self.assertEqual(self.keys.read(self.state)["devices"], {})
+        self.assertEqual(self.local("POST", "/api/connect/revoke", {"device": self.dev})[0], 404)
+        self.assertEqual(self.local("POST", "/api/connect/off", {})[0], 200)
+        self.assertFalse(self.keys.read(self.state)["enabled"])
+
+    def test_pairing_after_the_server_changed_asks_the_new_one(self):
+        """`hub remote connect server` drops the shard while the channel stays on: "Pair a phone" asks the new server
+        for its shard (here it does not answer) instead of failing on the missing shard"""
+        from modules.connect import cli
+        self.assertEqual(cli.set_server(self.state, "https://127.0.0.1:9")[0], 0)
+        status, got = self.local("POST", "/api/connect/pair", {})
+        self.assertEqual(status, 409, got)
+        self.assertIn("127.0.0.1:9", got["error"])
+
+    def test_a_phone_registers_its_push_token_for_itself(self):
+        status, got = self.phone("/api/push/register", body={"token": "fcm:APA91b", "platform": "fcm", "mode": "asks"})
+        self.assertEqual(status, 200, got)
+        meta = self.web.push.data["tokens"]["fcm:APA91b"]
+        self.assertEqual((meta["via"], meta["platform"], meta["device"]), ("connect", "fcm", self.dev))
+        status, _ = self.phone("/api/push/register", body={"token": "fcm:x", "platform": "sms"})
+        self.assertEqual(status, 400)
+
+    def test_files_lets_only_the_phone_app_frame_it(self):
+        from modules.connect import web as connectweb
+        self.assertEqual(connectweb.app_origins(types.SimpleNamespace(client_address=("connect:" + self.dev, 0))),
+                         ["http://127.0.0.1:*"])
+        self.assertEqual(connectweb.app_origins(types.SimpleNamespace(client_address=("127.0.0.1", 5))), [])
+        self.assertEqual(connectweb.app_origins(types.SimpleNamespace(client_address=("203.0.113.9", 5))), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -270,7 +270,7 @@ Short version; the full text, with what the hub does **not** protect, is in [SEC
 |---|---|
 | **What runs** | Claude Code (or Codex) sessions as your OS user, in `bypassPermissions` mode (on Codex: never ask, no sandbox): no prompt per action. |
 | **What the hub adds** | Risky tools (money, production, your data, outgoing messages) connect only after your yes; only your words count as the operator's; secrets are masked in the journal; the hub's folders are readable only by you. |
-| **Who reaches the page** | This machine (`127.0.0.1`). The devices of this machine's Tailscale login only once you turn Tailscale access on (Settings → Modules → Tailscale; `"tailnet": {"enabled": false}` in `hub.json` turns it back off). Your Cloudflare Tunnel only when you set it up. |
+| **Who reaches the page** | This machine (`127.0.0.1`). The devices of this machine's Tailscale login only once you turn Tailscale access on (Settings → Modules → Tailscale; `"tailnet": {"enabled": false}` in `hub.json` turns it back off). Your Cloudflare Tunnel only when you set it up. A phone you paired through hub-connect (Settings → General → Phone), end-to-end TLS to the hub. |
 | **What leaves the machine** | What Claude Code sends to Anthropic as usual (on a Codex hub: what Codex sends to OpenAI); the update check (a hub from the line: the project's GitHub Pages and release files; from git: `git fetch` from its source); the plugin catalogs the hub connects by itself, read from GitHub once a day: the project's own catalog, `anthropics/claude-plugins-official` and `openai/plugins`; the downloads of Claude Code and the agents' Chrome when the hub installs them, and of the browser's MCP server from npm when it runs through `npx`; what you turn on yourself (Telegram, the hub bus, Cloudflare remote access, voice). No telemetry unless you switch it on. |
 | **What it does not do** | Isolate sessions from each other or from your files; stop a session that was talked into something by text it read. |
 | **Safer setup** | A virtual machine or container with only the repositories the work needs, a separate OS user, no administrator credentials. |
@@ -436,11 +436,11 @@ With the pull requests, bug reports and ideas of (most first; the whole list wit
 
 - [@visualpharm](https://github.com/visualpharm): 195 pull requests, 2 reports and ideas
 - [@kalimullin](https://github.com/kalimullin): 105 pull requests, 4 reports and ideas
-- [@Eugenius-S](https://github.com/Eugenius-S): 91 pull requests
-- [@ManyLattice](https://github.com/ManyLattice): 62 pull requests, 5 reports and ideas
+- [@Eugenius-S](https://github.com/Eugenius-S): 92 pull requests
+- [@ManyLattice](https://github.com/ManyLattice): 63 pull requests, 5 reports and ideas
 - [@Serjiios](https://github.com/Serjiios): 45 pull requests, 3 reports and ideas
 - [@eniwito](https://github.com/eniwito): 34 pull requests, 1 report or idea
-- [@GreatMedivack](https://github.com/GreatMedivack): 4 pull requests, 21 reports and ideas
+- [@GreatMedivack](https://github.com/GreatMedivack): 4 pull requests, 23 reports and ideas
 - [@tolaysha](https://github.com/tolaysha): 24 pull requests
 - [@Scremliss](https://github.com/Scremliss): 16 pull requests
 - [@Enwimo](https://github.com/Enwimo): 14 pull requests, 1 report or idea
@@ -453,9 +453,11 @@ With the pull requests, bug reports and ideas of (most first; the whole list wit
 - [@gevvos](https://github.com/gevvos): 3 pull requests, 1 report or idea
 - [@nexusct](https://github.com/nexusct): 2 pull requests
 - [@skalingclouds](https://github.com/skalingclouds): 2 pull requests
+- [@ashishmishra26](https://github.com/ashishmishra26): 1 pull request
 - [@bogfront](https://github.com/bogfront): 1 pull request
 - [@x6y9kax](https://github.com/x6y9kax): 1 pull request
 - [@adinwe](https://github.com/adinwe): 1 report or idea
 - [@aevitas](https://github.com/aevitas): 1 report or idea
 - [@ddenny-s](https://github.com/ddenny-s): 1 report or idea
+- [@masteronecos](https://github.com/masteronecos): 1 report or idea
 - [@ujjwalD16](https://github.com/ujjwalD16): 1 report or idea

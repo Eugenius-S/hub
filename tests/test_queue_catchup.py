@@ -207,6 +207,62 @@ class Catchup(unittest.TestCase):
         self.assertEqual(self.typed()[0]["message"], b)
         self.assertEqual(self.state(a), "delivered")
 
+    def test_a_letter_behind_an_unread_insertion_keeps_its_own_turn(self):
+        # review 07.12: the turn ended with an insertion it had not read; Claude Code starts the next turn on it and
+        # glues the line the core typed meanwhile. A carrier read along is no turn's head (as any letter read along),
+        # so its riders' askers waited for nothing: tiles waited, and its letter was read with no answer to it
+        self.ev("turn.started", "maps", marker=None, prompt_head="long work")
+        sent = [self.letter("why is zone 7 empty?"), self.letter("is the zone 7 cache warm?", sender="tiles")]
+        self.ev("session.waiting", "tiles", text="an answer from maps", **by("tiles"))
+        self.assertIsNone(self.ev("message.received", None, to="maps", text="the zone 7 deploy is paused", now=True,
+                                  **by("hub")))
+        ins = f"m{self.seq}"
+        self.assertTrue(self.st["messages"][ins].get("injected"))
+        (inserted,) = self.typed()
+        self.used = len(self.acts)
+        self.ev("turn.result", "maps", text="long work done")
+        self.ev("turn.stopped", "maps")
+        (typed,) = self.typed()
+        self.used = len(self.acts)
+        kind, data = hub_hook.translate({"hook_event_name": "UserPromptSubmit",
+                                         "prompt": inserted["text"] + "\n\n" + typed["text"]})
+        self.assertEqual(data["marker"], ins)
+        self.ev(kind, "maps", **data)
+        self.ev("turn.result", "maps", text="noted: the deploy is paused, zone 7 waits for it")
+        self.ev("turn.stopped", "maps")
+        self.assertEqual(self.queue(), [sent[1]])   # tiles' letter was not in that input: it waits for its own turn
+        self.turn(text="the zone 7 cache is cold: the deploy that warms it is paused, it warms after the deploy")
+        (relay,) = [m for m in self.st["messages"].values() if m["session"] == "tiles" and m.get("relay")]
+        self.assertIn(f"turn result on your {sent[1]}", relay["origin"])
+
+    def test_a_line_put_back_mid_turn_holds_the_batch_until_a_marked_turn(self):
+        # the line typed to a free session was not read before a turn of its own began (a background helper woke it):
+        # the core put it back to the queue and the owner removed it, but it is still in stdin, read with the next input
+        a = self.letter("letter a")
+        self.ev("turn.started", "maps", marker=None, prompt_head="a background helper finished")
+        b, c = self.letter("letter b", sender="tiles"), self.letter("letter c")
+        self.ev("timer.fired", a, attempt=self.st["messages"][a]["attempt"], channel="core")
+        self.assertEqual(self.state(a), "queued")
+        self.assertIsNone(self.ev("message.cancel", a, **OWNER))
+        self.used = len(self.acts)
+        self.ev("turn.result", "maps", text="x")
+        self.ev("turn.stopped", "maps")
+        (typed,) = self.typed()
+        self.assertEqual(typed["message"], b)
+        self.assertNotIn(f"[hub:{c}", typed["text"])   # c is not glued behind a's line: it waits for its own turn
+        self.turn()
+        self.assertEqual(self.typed()[0]["message"], c)
+
+    def test_a_line_given_up_holds_the_batch_until_a_marked_turn(self):
+        a = self.letter("letter a")
+        b, c = self.letter("letter b", sender="tiles"), self.letter("letter c")
+        for _ in range(reducer.MAX_ATTEMPTS):
+            self.ev("timer.fired", a, attempt=self.st["messages"][a]["attempt"], channel="core")
+        self.assertEqual(self.state(a), "failed")
+        (typed,) = self.typed()[-1:]
+        self.assertEqual(typed["message"], b)
+        self.assertNotIn(f"[hub:{c}", typed["text"])
+
     def test_a_long_queue_goes_in_parts(self):
         sent = self.busy_with_backlog(reducer.BATCH_MAX + 5)
         self.turn()

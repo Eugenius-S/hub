@@ -5,11 +5,31 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
-## 2026-12-07
+## 2026-12-08
 - If your hub runs Codex sessions next to Claude Code (`HUB_CODEX=1`): the executors a Codex session raises now run on
   Codex too, the engine of whoever raised them, with the Codex pairs of "Settings → Executors". To keep a session's
   executors on Claude Code, give that agent its own pair with a Claude model (`executors.agents.<agent>`). Hubs with
   one engine see no change.
+- On a hub with Codex next to Claude Code, moving a session to the other engine (a model of the other engine in its
+  model menu, or `hub session model <name> codex/<model>`) no longer drops it into an empty conversation. Its timeline
+  gets a row "goes on on Codex — its own conversation there", and the first thing the session reads there is the core's
+  note: whether this is its earlier conversation on that engine or a new one, what it is about, its open task, its last
+  results on the other engine and where the whole record is. A sleeping session is not woken by the move. Takes effect
+  after `hub restart`
+- On Codex, a mini-hub can no longer change files in its own folder through the shell (`sed -i`, `>` and the like):
+  the core refuses these writes as it refuses its edits there, and the mini-hub hands such work to an executor, as on
+  Claude Code. No restart needed
+
+### For sessions
+- `hub session model <you> <a model of the other engine>` is refused: your engine is changed by the owner or the hub. A
+  model of your own engine you still set yourself.
+
+## 2026-12-07
+- A chosen option on a question card can be taken back: pressing it again (its text or its circle, or Space on it)
+  clears the choice, and the question is open again. This is for cards that wait for "Answer" — several questions, an
+  option with a preview, or a one-question card while the reply field is aimed at it; a one-question card where a tap
+  is the answer still answers on the tap. In the big preview, "Choose this" on the chosen option now reads "Chosen ✓
+  (tap to undo)" and clears it. No restart needed: reload the page — thanks: @tolaysha (PR #85)
 - `hub …` commands in sessions no longer print "the core has not recorded it yet … (is hubd running?)" for a command the
   core had already recorded. On a loaded machine a command read the whole journal tail on every look and the second look
   did not fit into the wait; it now reads only what was appended after the journal's end it noted before sending, and
@@ -74,16 +94,23 @@ attaches to each session's next message only what it has not seen yet; the page 
   older git refused with "invalid reference: HEAD"). The executor's copy now starts from the origin's main branch, as
   with `--from-main`; when origin has no default branch set, `origin/main` and then `origin/master` are taken. A repo
   with no commit anywhere works as before. Takes effect after `hub restart` — thanks: @masteronecos (issue #83)
-- On a hub with Codex next to Claude Code, moving a session to the other engine (a model of the other engine in its
-  model menu, or `hub session model <name> codex/<model>`) no longer drops it into an empty conversation. Its timeline
-  gets a row "goes on on Codex — its own conversation there", and the first thing the session reads there is the core's
-  note: whether this is its earlier conversation on that engine or a new one, what it is about, its open task, its last
-  results on the other engine and where the whole record is. A sleeping session is not woken by the move. Takes effect
-  after `hub restart`
-
-### For sessions
-- `hub session model <you> <a model of the other engine>` is refused: your engine is changed by the owner or the hub. A
-  model of your own engine you still set yourself.
+- The band "N sessions run on an old Claude Code" in Settings → About has a button that restarts those sessions itself.
+  It used to write a list of sessions to the hub session (and was there only when a hub session existed), which could
+  not restart a sleeping one, so nothing restarted. The button, now named "Restart", asks the core to restart each
+  live session on the old Claude Code, the same request as "Restart" in a session's menu (a session restarts as soon as
+  its turn ends, the new process starts on the hub's current Claude Code), and writes to nobody. The list is read again
+  at the press; a sleeping or parked session is not in it, it starts on the current Claude Code by itself. If the core
+  refuses some of them the line says how many restart and how many were refused, with the first reason, and the button
+  stays free for another try; if all of them restarted or fell asleep meanwhile, nothing is sent and the button stays
+  free. Reload the page, no `hub restart` needed — thanks: @kalimullin (PR #84)
+- The phone app reaches your hub without Tailscale or Cloudflare, once your hub knows a hub-connect server
+  (`hub remote connect server <url>`; until then nothing of it shows): Settings → General → Phone → "Pair a phone"
+  shows a QR code for the Hub app. The hub keeps an outgoing connection to a hub-connect server, the phone connects through it, and
+  TLS 1.3 runs from the phone to the hub itself — the server in between sees neither your messages nor the page. Every
+  pairing comes to the page and to Telegram with "Unpair"; `/devices` in Telegram lists the phones. Pushes about your
+  questions reach the phone (iPhone and Android) through the same server, their text sealed for the phone. Off until
+  the first pairing; `hub remote connect` shows and changes it from the terminal. Needs a `hub restart` (the page and
+  "Files" carry the channel).
 
 ## 2026-12-06
 - `hub coach` no longer offers a healthy specialist for retraining over its Claude account. Turns that ended on an

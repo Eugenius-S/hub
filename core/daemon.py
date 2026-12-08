@@ -2394,7 +2394,9 @@ class Hub:
         off): the disk of the state and the disks of the executors' copies, every DISK_EVERY. Below the threshold — one
         notice to the owner with the DISK_TOP biggest folders the hub knows (the copies, the sessions' own folders, the
         state's), measured in the background; again only after DISK_AGAIN and with less free than it said, at once
-        (DISK_REFUSED apart) when an executor was refused for a full disk. Room back — the notice is withdrawn."""
+        (DISK_REFUSED apart) when an executor was refused for a full disk, even above the threshold. Room back — the
+        notice is withdrawn; a refusal told above the threshold (the dropped half copy gave the room back) stays
+        DISK_AGAIN, unless the disk gets low for real meanwhile: that is told at once."""
         job = self.disk_job
         if job is not None:
             if job["done"].is_set():
@@ -2422,25 +2424,29 @@ class Hub:
         for disk, free in frees.items():
             if free is None:
                 continue
-            if free >= DISK_CLEAR * limit * worktree.GB:
+            # an executor refused for a full disk: told even above the threshold and its clearing — the dropped half
+            # copy gave its room back, and the next copy of that repo will not fit either; that notice stays a day
+            refused = force and worktree.disk_of(force) == disk
+            told = self.disk_told.get(disk)
+            if free >= DISK_CLEAR * limit * worktree.GB and not refused:
+                if told and told.get("hold") and now - told["at"] < DISK_AGAIN:
+                    low = True
+                    continue
                 self.disk_told.pop(disk, None)   # the spell is over: the next low one is told at once
                 continue
             low = True   # low, or not clear of the threshold yet: the notice stays
-            # an executor refused for a full disk: told even above the threshold — the dropped half copy gave its
-            # room back, and the next copy of that repo will not fit either
-            refused = force and worktree.disk_of(force) == disk
             if free >= limit * worktree.GB and not refused:
                 continue
-            told = self.disk_told.get(disk)
             if told is None and notice and now - notice["at"] < DISK_AGAIN:
                 told = self.disk_told[disk] = {"at": notice["at"], "free": free}   # said before a restart
-            due = told is None or (now - told["at"] >= DISK_REFUSED if refused else
+            # below the threshold after a refusal told above it: a new spell, told at once with its own folders
+            due = told is None or (now - told["at"] >= DISK_REFUSED if refused else told.get("hold") or
                                    now - told["at"] >= DISK_AGAIN and free < told["free"])
             if due and (worst is None or free < worst[1]):
-                worst = (disk, free)
+                worst = (disk, free, bool(refused) and free >= limit * worktree.GB)
         if worst:
-            disk, free = worst
-            self.disk_told[disk] = {"at": now, "free": free}
+            disk, free, hold = worst
+            self.disk_told[disk] = {"at": now, "free": free, "hold": hold}
             folders = [(p, name) for p, name in self.copy_folders() + self.hub_folders() if worktree.disk_of(p) == disk]
             job = self.disk_job = {"done": threading.Event(), "disk": disk, "free": free, "limit": limit, "top": []}
 
