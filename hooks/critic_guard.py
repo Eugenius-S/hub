@@ -28,9 +28,10 @@ CODEX_WHY = ("You are a critic: you read and change nothing — your shell reads
 
 
 WRAPPERS = ("env", "exec", "command", "nohup", "xargs", "time", "nice", "timeout", "builtin", "stdbuf", "sudo", "doas",
-            "setsid", "ionice", "chrt", "taskset", "unbuffer", "script",
-            # an interpreter given the hub program as its script: python3 …/bin/hub, eval hub …, source …/hub
-            "python", "python3", "py", "perl", "ruby", "node", "eval", "source", ".", "sh", "bash", "zsh", "dash")
+            "setsid", "ionice", "chrt", "taskset", "unbuffer", "script", "cmd", "cmd.exe", "powershell", "pwsh")
+# an interpreter given the hub program as its script (its first word that is not a flag): python3 …/bin/hub, eval hub,
+# source …/hub; `bash -lc 'rg hub core'` and `python3 x.py hub` read — the shells' -c lines are looked into (SHELL_C)
+INTERPRETERS = re.compile(r"(?:py(?:thonw?)?[\d.]*|perl|ruby|node|eval|source|\.|sh|bash|zsh|dash|ksh)(?:\.exe)?$")
 HUB = ("hub", "hub.cmd", "hub.exe")
 SHELL_C = re.compile(r"""(?:^|[\s/])(?:sh|bash|zsh|dash|ksh)\s+(?:-\w+\s+)*-\w*c\w*\s+(['"])(.*?)\1""", re.S)
 
@@ -49,8 +50,10 @@ def runs_hub(command, depth=0):
             words.pop(0)   # an assignment before the program
         if not words:
             continue
-        wrapper = words[0] in WRAPPERS or re.match(r"python[\d.]*(?:\.exe)?$", words[0])   # python3.12 too
-        if words[0] in HUB or wrapper and any(w in HUB for w in words[1:]):
+        if words[0] in HUB or words[0] in WRAPPERS and any(w in HUB for w in words[1:]):
+            return True
+        script = next((w for w in words[1:] if not w.startswith("-")), None)
+        if INTERPRETERS.match(words[0]) and script in HUB:
             return True
     return False
 

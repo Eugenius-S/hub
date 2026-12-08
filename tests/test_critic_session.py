@@ -127,6 +127,12 @@ class CodexCritic(unittest.TestCase):
     def test_its_hook_refuses_an_edit_a_question_and_hub(self):
         self.assertIsNone(critic_guard.codex_reason("Bash", {"command": "git log -5 -- core/x.py"}))
         self.assertIsNone(critic_guard.codex_reason("Bash", {"command": "rg -n hub core | head"}))
+        # (review, round 4) reading through a shell or an interpreter, with the word hub in it, is reading
+        for line in ("bash -lc 'rg -n hub core'", 'bash -lc "grep -rn hub ."', "python3 tools/x.py hub",
+                     "node a.js hub", "sh -c 'ls bin | grep hub'"):
+            self.assertIsNone(critic_guard.codex_reason("Bash", {"command": line}), line)
+        self.assertEqual(critic_guard.codex_reason("Bash", {"command": "cmd /c hub.cmd send owner hi"}),
+                         critic_guard.CODEX_WHY)
         for tool, inp in (("apply_patch", {}), ("request_user_input", {}), ("Bash", {"command": "hub send owner hi"}),
                           ("Bash", {"command": "cd /x && /usr/local/bin/hub task run y"}),
                           ("Bash", {"command": "X=1 hub ask"}), ("Bash", {"command": "echo $(hub show)"}),

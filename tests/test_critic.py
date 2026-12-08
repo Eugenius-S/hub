@@ -361,6 +361,22 @@ class Flow(unittest.TestCase):
         self.ev("turn.result", "critic-maps", text="1. objection", is_error=False)
         self.assertEqual(self.req("c2")["state"], "answered")
 
+    def test_a_brief_put_into_a_running_turn_is_answered_by_it(self):
+        """(review, round 4) The owner's words began the turn, the brief was put into it (injected): the turn's head
+        stays the owner's, its marker is the brief — the result is the answer."""
+        self.ask()
+        self.answer()
+        self.ev("message.received", "critic-maps", text="look at the cache too", **OWNER)
+        own = next(m for m, msg in self.st["messages"].items() if msg.get("text") == "look at the cache too")
+        self.ev("session.started", "critic-maps", session_id=self.st["sessions"]["critic-maps"]["session_id"])
+        self.ev("turn.started", "critic-maps", marker=own)
+        self.ask("c2")
+        brief = self.req("c2")["brief"]
+        self.st["messages"][brief]["injected"] = True
+        self.ev("turn.started", "critic-maps", marker=brief)
+        self.ev("turn.result", "critic-maps", text="1. objection", is_error=False)
+        self.assertEqual(self.req("c2")["state"], "answered")
+
     def test_a_later_round_with_fewer_folders_keeps_the_conversation(self):
         """(review, round 3) Round 2 with evidence in fewer folders does not shrink the critic's folders (that would
         restart it), so round 3 with them all again is still the same conversation."""
@@ -377,6 +393,13 @@ class Flow(unittest.TestCase):
         self.answer()
         self.ask("c3", evidence=[ea, eb])
         self.assertEqual((self.st["sessions"]["critic-maps"]["session_id"], self.req("c3")["round"]), (first, 3))
+        # (review, round 4) a folder removed since leaves the critic's: its next start would name a folder not there
+        self.answer()
+        os.remove(eb)
+        os.rmdir(b)
+        self.ask("c4", evidence=[ea])
+        self.assertNotIn(b, self.st["sessions"]["critic-maps"]["critic_dirs"])
+        self.assertIn(a, self.st["sessions"]["critic-maps"]["critic_dirs"])
 
     def test_a_deadline_past_the_cores_is_the_cores(self):
         """(review, round 3) A fact put past the command with a far deadline does not keep its asker busy for ever."""

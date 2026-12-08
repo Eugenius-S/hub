@@ -199,9 +199,9 @@ def on_result(st, ev, data, actions):
     req = running_of(st, sess["name"])
     if not req or req["state"] != "running" or req.get("closing"):
         return   # an ended request's critic falls asleep when its turn stops (after_turn)
-    if req.get("brief") not in reducer._took(sess):
+    if req.get("brief") not in reducer._took(sess) and sess.get("turn_marker") != req.get("brief"):
         return   # a turn on someone else's words alone (the owner wrote to it, the brief came later): not the answer;
-        # a brief read together with them (turn_also) or under a notice put in mid-turn is the turn's
+        # a brief read together with them (turn_also), or put into the turn (its marker), is the turn's
     text = (data.get("text") or "").strip()
     if reducer._account_cut(sess, data) and not req.get("spare"):
         req["closing"] = True
