@@ -2,7 +2,7 @@
 // aria-haspopup, role=menu / menuitem, arrow keys, Home/End, Esc returns focus to the button, a click outside closes it.
 // The page redraws the header on every snapshot, so the open menu is remembered here, not in the node.
 import { el } from "./dom.js";
-import { render } from "./state.js";
+import { renderPane } from "./state.js";
 import { t } from "./i18n.js";
 
 let openKey = null;       // which menu is open
@@ -27,7 +27,7 @@ function close(refocus) {
   subAt = -1;
   subOpen = false;
   subFocus = -1;
-  render();
+  renderPane();
   if (refocus) document.querySelector(`.menu-btn[data-key="${CSS.escape(key)}"]`)?.focus();
 }
 
@@ -113,7 +113,7 @@ export function moreMenu(key, items, label = t("web.menu.more"), { up = false, f
     justOpened = !open;
     focusIdx = open ? -1 : !focusChecked ? 0   // focusChecked — a pick from a list: focus goes to the chosen one
       : Math.max(0, items.filter((it) => !it.text && !it.sep).findIndex((it) => it.checked));
-    render();
+    renderPane();
   });
   wrap.append(btn);
   if (!open) return wrap;
@@ -131,7 +131,7 @@ export function moreMenu(key, items, label = t("web.menu.more"), { up = false, f
     const back = el("button", "menu-item menu-back", t("web.menu.back"));
     back.type = "button";
     back.tabIndex = -1;
-    back.addEventListener("click", () => { subOpen = false; subFocus = -1; focusIdx = subAt; render(); });
+    back.addEventListener("click", () => { subOpen = false; subFocus = -1; focusIdx = subAt; renderPane(); });
     subs.push(back);
     menu.append(back, el("div", "menu-text menu-head", own.sub.head || own.label));
     if (own.note) menu.append(el("div", "menu-text", own.note));
@@ -155,7 +155,7 @@ export function moreMenu(key, items, label = t("web.menu.more"), { up = false, f
       if (own.sub.foot) pane.append(el("div", "menu-sep"), el("div", "menu-text", own.sub.foot));
     };
     const onItem = (it, at) => {
-      if (it.sub && narrow()) { subAt = at; subOpen = true; subFocus = -1; render(); return; }
+      if (it.sub && narrow()) { subAt = at; subOpen = true; subFocus = -1; renderPane(); return; }
       pick(it);
     };
     addEntries(list, items, acts, onItem, (at, it) => {

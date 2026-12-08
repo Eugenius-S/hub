@@ -3,7 +3,7 @@
 // snapshot's commands), and beside the model under the pointer — its levels (on a phone, in the list's place). A level
 // picks the model and the level at once: one /api/session/model {model, level}, one restart with the same conversation;
 // the model itself — with the level the session has, fitted to what the model takes.
-import { S, isRunner, render } from "./state.js";
+import { S, isRunner, renderPane } from "./state.js";
 import { moreMenu } from "./menu.js";
 import { banner, post } from "./api.js";
 import { t } from "./i18n.js";
@@ -68,13 +68,13 @@ async function choose(s, model, level) {
   if (model === own && (level === undefined || level === mine)) return;
   if (changing.has("model" + s.name)) return;
   changing.add("model" + s.name);
-  render();
+  renderPane();
   const r = model === own ? await post("/api/session/effort", { session: s.name, level })
     : await post("/api/session/model", { session: s.name, model, ...(level !== undefined ? { level } : {}) });
   changing.delete("model" + s.name);
   if (r.error) banner(r.error);
   else if (r.data?.queued) banner(r.data.text);
-  render();
+  renderPane();
 }
 
 // a model's row for any pick of a model and its level (a session's, the critic's): its name, the engine's words on it,
