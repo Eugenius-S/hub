@@ -92,8 +92,9 @@ class Pairs(Temp):
 
 LISTED = [
     {"id": "gpt-a", "model": "gpt-a", "displayName": "GPT-A", "hidden": False, "isDefault": True,
-     "defaultReasoningEffort": "medium",
-     "supportedReasoningEfforts": [{"reasoningEffort": e} for e in ("low", "medium", "high", "xhigh", "max", "ultra")]},
+     "defaultReasoningEffort": "medium", "description": "Fast, go-to model.",
+     "supportedReasoningEfforts": [{"reasoningEffort": e, **({"description": "Lighter reasoning"} if e == "low" else {})}
+                                   for e in ("low", "medium", "high", "xhigh", "max", "ultra")]},
     {"id": "gpt-old", "model": "gpt-old", "displayName": "GPT-Old", "hidden": False, "isDefault": False,
      "supportedReasoningEfforts": [{"reasoningEffort": e} for e in ("low", "medium", "high", "xhigh")]},
     {"id": "gpt-hidden", "model": "gpt-hidden", "hidden": True},
@@ -119,7 +120,9 @@ class Listing(Temp):
         self.assertEqual([m["id"] for m in got], ["gpt-a", "gpt-old"])
         self.assertEqual(rpc.asked, [("model/list", {}), ("model/list", {"cursor": "c2"})])
         self.assertEqual(got[0], {"id": "gpt-a", "title": "GPT-A", "default": True, "effort": "medium",
-                                  "efforts": ["low", "medium", "high", "xhigh", "max", "ultra"]})
+                                  "efforts": ["low", "medium", "high", "xhigh", "max", "ultra"],
+                                  "description": "Fast, go-to model.", "notes": {"low": "Lighter reasoning"},
+                                  "resolved": None})
         listed, ts = codexcli.models(self.state)
         self.assertEqual(listed, got)
         self.assertGreater(ts, 0)
@@ -229,15 +232,15 @@ class Snapshot(Temp):
         waits = []
         with mock.patch.object(codexcli, "fetch_models", side_effect=[AttributeError("x"), [], AttributeError("x")]):
             for _ in range(3):
-                w.read_codex_models_now()
-                waits.append(round(w.codex_models_next - time.time()))
+                w.read_models_now("codex")
+                waits.append(round(w.models_next["codex"] - time.time()))
         self.assertEqual(waits, [300, 600, 1200])   # an empty answer counts as a failure too
         with mock.patch.object(codexcli, "fetch_models", return_value=[{"id": "gpt-a"}]):
-            w.read_codex_models_now()
-        self.assertLessEqual(w.codex_models_next, time.time())   # read: the file's age decides, no wait left over
+            w.read_models_now("codex")
+        self.assertLessEqual(w.models_next["codex"], time.time())   # read: the file's age decides, no wait left over
         with mock.patch.object(codexcli, "fetch_models", side_effect=OSError("x")):
-            w.read_codex_models_now()
-        self.assertEqual(round(w.codex_models_next - time.time()), 300)
+            w.read_models_now("codex")
+        self.assertEqual(round(w.models_next["codex"] - time.time()), 300)
 
     def test_one_reading_at_a_time(self):
         import threading
@@ -246,8 +249,8 @@ class Snapshot(Temp):
         w = self.web()
         go = threading.Event()
         with mock.patch.object(codexcli, "fetch_models", side_effect=lambda *a: go.wait(5) and []) as fetch:
-            w.read_codex_models()
-            w.read_codex_models()
+            w.read_models("codex")
+            w.read_models("codex")
             self.called(fetch)
             go.set()
         self.assertEqual(fetch.call_count, 1)
@@ -259,7 +262,9 @@ class Snapshot(Temp):
         with mock.patch.object(codexcli, "fetch_models") as fetch:
             got = w.model_lists({})
         fetch.assert_not_called()
-        self.assertEqual(got, {"models": [*catalog.MODELS, "default"], "efforts": list(catalog.EFFORTS)})
+        # Claude Code's list not read yet (the tests start no claude): its families, as before
+        self.assertEqual((got["models"], got["efforts"], got["titles"]), ([*catalog.MODELS, "default"],
+                                                                          list(catalog.EFFORTS), {}))
 
 
 class Settings(Temp):

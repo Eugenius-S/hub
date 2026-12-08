@@ -2118,38 +2118,58 @@ class Web:
         return self._ver
 
     def model_lists(self, cfg):
-        """What the core accepts in /model and /effort (commands.models, commands.efforts). Codex (experimental): a hub entirely on Codex lists its Codex models
-        as codex/<id> (core/codexcli.models: model/list, no model call), with their names (titles) and the efforts each one knows (model_efforts; "default" — those of the
-        hub's model); until the list is read — the hub's model from the settings; codex — the page knows the hub is on
-        Codex before any model is listed. A hub with two engines (spec d3155086 §4.3): both lists, and groups — the
-        model ids of each engine in the menu's order — and main, the engine "default" runs on. Any other hub — as on
-        main."""
+        """What the core accepts in /model and /effort (commands.models, commands.efforts) and what the model menu shows:
+        each engine's models as the engine lists them (core/modellist, spec d3193556 — Codex's model/list as
+        codex/<id>, Claude Code's initialize models), their names (titles), the engine's words on each (descriptions)
+        and on each level (effort_notes), the levels each takes (model_efforts; "default" — those of the model a
+        "default" session runs on) and the model's own default level (effort_defaults). Until Claude Code's list is read
+        — its families as before (catalog.MODELS); until Codex's — the hub's model from the settings. codex — a hub
+        entirely on Codex (the page knows it before any model is listed); groups and main — a hub with two engines
+        (spec d3155086 §4.3): the model ids of each engine in the menu's order and the engine "default" runs on."""
         from core import engines, modelrule
         main, allowed = self.hub_engines(cfg)
         two = engines.CODEX in allowed and len(allowed) > 1
-        if not modelrule.codex_only(cfg) and not two:
-            return {"models": [*catalog.MODELS, "default"], "efforts": list(catalog.EFFORTS)}
-        from core import codexcli
-        listed = self.codex_models() or []
-        own = (cfg.get("codex") or {}).get("model") if isinstance(cfg.get("codex"), dict) else None
-        own = own if isinstance(own, str) and codexcli.MODEL_ID.match(own) else None
-        ids = [m["id"] for m in listed] + ([own] if own and own not in {m["id"] for m in listed} else [])
-        efforts = {}
-        for m in listed:
-            known = [e for e in m["efforts"] if e in catalog.EFFORTS]
-            if known:   # none the core knows: every level, as for an unknown model
-                efforts[f"codex/{m['id']}"] = known
-        # sessions on "default" run codex.model: its levels; without one — Codex's default model (isDefault)
-        hub = f"codex/{own}" if own else next((f"codex/{m['id']}" for m in listed if m["default"]), None)
-        if hub in efforts and main == engines.CODEX:
-            efforts["default"] = efforts[hub]
-        titles = {f"codex/{m['id']}": m["title"] for m in listed}
+        whole = modelrule.codex_only(cfg) and not two
+        out = {"efforts": list(catalog.EFFORTS), "titles": {}, "descriptions": {}, "model_efforts": {},
+               "effort_notes": {}, "effort_defaults": {}}
+        groups = {}
+        for engine in allowed if (two or whole) else (engines.CLAUDE,):
+            listed = self.models_of(engine) or []
+            if engine == engines.CODEX:
+                from core import codexcli
+                own = (cfg.get("codex") or {}).get("model") if isinstance(cfg.get("codex"), dict) else None
+                own = own if isinstance(own, str) and codexcli.MODEL_ID.match(own) else None
+                ids = [f"codex/{m['id']}" for m in listed] + \
+                    ([f"codex/{own}"] if own and own not in {m["id"] for m in listed} else [])
+                key = lambda m: f"codex/{m['id']}"   # noqa: E731
+                # sessions on "default" run codex.model: its levels; without one — Codex's default model (isDefault)
+                hub = f"codex/{own}" if own else next((key(m) for m in listed if m["default"]), None)
+            else:   # only what the fold takes now (catalog.known_model); none read — the families as before
+                listed = [m for m in listed if catalog.known_model(m["id"])]
+                ids = [m["id"] for m in listed] or list(catalog.MODELS)
+                key = lambda m: m["id"]   # noqa: E731
+                hub = None
+            for m in listed:
+                k = key(m)
+                out["titles"][k] = m["title"]
+                if m.get("description"):
+                    out["descriptions"][k] = m["description"]
+                known = [e for e in m["efforts"] if e in catalog.EFFORTS]
+                if known:   # none the core knows: every level, as for an unknown model
+                    out["model_efforts"][k] = known
+                    notes = {e: t for e, t in (m.get("notes") or {}).items() if e in known}
+                    if notes:
+                        out["effort_notes"][k] = notes
+                    if m.get("effort") in known:
+                        out["effort_defaults"][k] = m["effort"]
+            if hub in out["model_efforts"] and main == engine:
+                out["model_efforts"]["default"] = out["model_efforts"][hub]
+            groups[engine] = ids
         if two:   # "codex" stays the mark of a hub entirely on Codex (the page's /model check, commands.js)
-            groups = {e: list(catalog.MODELS) if e == engines.CLAUDE else [f"codex/{i}" for i in ids] for e in allowed}
-            return {"models": [m for e in allowed for m in groups[e]] + ["default"], "efforts": list(catalog.EFFORTS),
-                    "titles": titles, "model_efforts": efforts, "groups": groups, "main": main}
-        return {"codex": True, "models": [f"codex/{i}" for i in ids] + ["default"], "efforts": list(catalog.EFFORTS),
-                "titles": titles, "model_efforts": efforts}
+            return {**out, "models": [m for e in allowed for m in groups[e]] + ["default"], "groups": groups,
+                    "main": main}
+        engine = engines.CODEX if whole else engines.CLAUDE
+        return {**out, "models": groups[engine] + ["default"], **({"codex": True} if whole else {})}
 
     def hub_engines(self, cfg):
         """(main, allowed) as the running core has them (core/enginescli.current: when only the service's environment
@@ -2277,48 +2297,63 @@ class Web:
         return 200, {"ok": True, "main": main, "allowed": list(allowed), "restart": restart, "moved": moved}
 
     def codex_models(self):
-        """The models of the hub's Codex (core/codexcli.models) or None: read anew in the background when missing or
-        old. The parsed file is kept by its mtime — a snapshot reads it once, not per section."""
-        from core import codexcli
+        """The models of the hub's Codex (core/modellist, model/list) or None."""
+        return self.models_of("codex")
+
+    MODELS_CHECK = 10   # s; how often a snapshot looks at the files a list depends on (core/modellist.stale)
+
+    def models_of(self, engine):
+        """An engine's models as the engine lists them (core/modellist) or None: read anew in the background when
+        missing, old, or older than its program or its sign-in. The parsed file is kept by its mtime — a snapshot reads
+        it once, not per section."""
+        from core import modellist
         try:
-            st = os.stat(codexcli.models_path(self.state_dir))
+            st = os.stat(modellist.path(self.state_dir, engine))
             mtime = (st.st_mtime_ns, st.st_size, st.st_ino)   # coarse clocks: two writes in one tick
         except OSError:
             mtime = None
-        held = getattr(self, "codex_models_held", None)
-        listed, ts = held[1:] if held and held[0] == mtime else codexcli.models(self.state_dir)
-        self.codex_models_held = (mtime, listed, ts)
-        if listed is None or time.time() - ts > codexcli.MODELS_MAX_AGE:
-            self.read_codex_models()
+        held = getattr(self, "_models_held", {})
+        got = held.get(engine)
+        listed, ts, checked = got[1:] if got and got[0] == mtime else (*modellist.read(self.state_dir, engine), 0)
+        now = time.monotonic()
+        if now - checked >= self.MODELS_CHECK:
+            checked = now
+            if listed is None or modellist.stale(self.state_dir, engine, ts):
+                self.read_models(engine)
+        self._models_held = {**held, engine: (mtime, listed, ts, checked)}
         return listed
 
-    CODEX_MODELS_RETRY = 300   # s; a failed model/list (no codex, a broken install) waits this long, then twice as long…
-    _codex_models = threading.Lock()   # one reading at a time for the process (several Web objects in tests)
+    MODELS_RETRY = 300   # s; a failed reading (no program, a broken install) waits this long, then twice as long…
+    _models_lock = threading.Lock()   # one reading per engine at a time for the process (several Web objects in tests)
 
-    def read_codex_models(self):
-        """model/list of the hub's Codex in a thread of its own: a snapshot never waits for codex; one at a time. A
-        failure (or an empty answer) waits CODEX_MODELS_RETRY, doubling up to MODELS_MAX_AGE — not a codex app-server
+    def read_models(self, engine):
+        """An engine's list read in a thread of its own: a snapshot never waits for the engine; one at a time. A
+        failure (or an empty answer) waits MODELS_RETRY, doubling up to codexcli.MODELS_MAX_AGE — not a program start
         every 5 min for good."""
-        with self._codex_models:
-            if time.time() < getattr(self, "codex_models_next", 0):
+        with self._models_lock:
+            nxt = getattr(self, "models_next", {})
+            if time.time() < nxt.get(engine, 0):
                 return
-            self.codex_models_next = float("inf")   # this reading is under way: no second one
-        threading.Thread(target=self.read_codex_models_now, daemon=True).start()
+            self.models_next = {**nxt, engine: float("inf")}   # this reading is under way: no second one
+        threading.Thread(target=self.read_models_now, args=(engine,), daemon=True).start()
 
-    def read_codex_models_now(self):
-        """One model/list reading; a failure or an empty answer sets when the next one may start."""
-        from core import codexcli
+    def read_models_now(self, engine):
+        """One reading of an engine's list; a failure or an empty answer sets when the next one may start."""
+        from core import codexcli, modellist
         got = None
         try:
-            got = codexcli.fetch_models(self.state_dir)
-        except Exception as e:   # noqa: BLE001 — a thread of its own: whatever codex answers, the page lives on
-            print(f"web: Codex models were not read: {e!r}", file=sys.stderr, flush=True)
-        with self._codex_models:
-            fails = 0 if got else getattr(self, "codex_models_fails", 0) + 1
-            self.codex_models_fails = fails
-            # read: the file's age decides the next reading; failed: 5 min, 10, 20… up to MODELS_MAX_AGE
-            self.codex_models_next = time.time() + (min(self.CODEX_MODELS_RETRY * 2 ** (fails - 1), codexcli.MODELS_MAX_AGE)
-                                                    if fails else 0)
+            account = None
+            if engine == "claude":   # the pool's active account: the list its sessions see
+                account = dict(self.tail.reader.state.get("account") or {}).get("active")
+            got = modellist.fetch(self.state_dir, engine, account=account)
+        except Exception as e:   # noqa: BLE001 — a thread of its own: whatever the engine answers, the page lives on
+            print(f"web: {engine} models were not read: {e!r}", file=sys.stderr, flush=True)
+        with self._models_lock:
+            fails = 0 if got else getattr(self, "models_fails", {}).get(engine, 0) + 1
+            self.models_fails = {**getattr(self, "models_fails", {}), engine: fails}
+            # read: the file's age and its sources decide the next reading; failed: 5 min, 10, 20… up to MODELS_MAX_AGE
+            wait = min(self.MODELS_RETRY * 2 ** (fails - 1), codexcli.MODELS_MAX_AGE) if fails else 0
+            self.models_next = {**getattr(self, "models_next", {}), engine: time.time() + wait}
 
     def codex_sign_in(self, name, home, hub=False, again=False):
         """A sign-in by a code into a row of the Codex account pool: its folder ready (an account folder: the links to
