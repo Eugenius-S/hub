@@ -26,6 +26,7 @@ import ipaddress
 import random
 import socket
 import threading
+import time
 
 from modules.connect import keys
 
@@ -35,7 +36,7 @@ HANDSHAKE_FOR = 10         # seconds a handshake may take
 OPEN_MOST = 64             # direct connections open in one process
 ADDRS_MOST = 4
 ACCEPT_WAIT = 1.0          # the accept thread looks this often whether its listener was closed
-BUSY_LOOKS = 3             # the kept port held by somebody else this many looks in a row — a new one
+BUSY_FOR = 90              # the kept port held by somebody else this long (seconds) — a new one
 BUSY = {errno.EADDRINUSE, errno.EACCES, 10048, 10013}   # «somebody holds it»; Windows (exclusive use): WSAE* codes
 
 
@@ -108,7 +109,8 @@ class Direct:
         self.lock = threading.Lock()
         self.slots = threading.BoundedSemaphore(HANDSHAKES)
         self.port = None
-        self.busy_looks = 0             # looks in a row the kept port was somebody else's
+        self.busy_since = None          # since when (monotonic) the kept port has been somebody else's
+        self.mono = time.monotonic
         self.published = False          # what publish() wrote last (False — nothing yet)
         self.looks = 0                  # looks done by run(): a test waits for the first one
 
@@ -124,7 +126,11 @@ class Direct:
         import platforms
         srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
-            platforms.current.bind_alone(srv)     # not a port another socket listens on; past TIME_WAIT on a restart
+            # Linux and Windows: not a port another socket listens on, and past TIME_WAIT on a restart. macOS: none —
+            # there SO_REUSEADDR lets this address's bind succeed under another program listening on *:port, and that
+            # program's clients on the home network would reach the hub; TIME_WAIT is waited out by BUSY_FOR instead
+            if platforms.current.APP_OS != "mac":
+                platforms.current.bind_alone(srv)
             srv.bind((addr, port))
             srv.listen(32)
         except OSError as e:
@@ -134,7 +140,11 @@ class Direct:
 
     def bind_each(self, addrs, port):
         """listeners on each of `addrs` on `port`, one by one: an address that cannot be bound for its own reason (no
-        longer on this machine — a stale name, a lease gone) is left out, the others listen. -> ({addr: socket}, busy)"""
+        longer on this machine — a stale name, a lease gone) is left out, the others listen. -> ({addr: socket}, busy)
+
+        One port for all addresses — the one hello names: an address where another program holds that very port stays
+        without a listener (tried again every look) while the others listen; a phone on that network goes through the
+        server. Moving every address to a new port for one such network would break the others' remembered address."""
         got, busy = {}, False
         for a in addrs:
             try:
@@ -147,17 +157,19 @@ class Direct:
 
     def bind_new(self, addrs, kept):
         """The first listeners of this process. The kept port first — a phone remembers it, a firewall rule names it;
-        held by somebody else BUSY_LOOKS looks in a row (not one: an old process may still be leaving it) — a new random
-        port, kept. No port kept yet — random ones until one is free. -> {addr: socket}"""
+        held by somebody else for BUSY_FOR seconds (by the clock, not by looks: a look comes on every write of
+        connect.json too; an old process may still be leaving the port, a closed connection may sit in TIME_WAIT) — a
+        new random port, kept. No port kept yet — random ones until one is free. -> {addr: socket}"""
         if kept is not None:
             got, busy = self.bind_each(addrs, kept)
             if got or not busy:
-                self.busy_looks = 0
+                self.busy_since = None
                 if got:
                     self.port = kept
                 return got
-            self.busy_looks += 1
-            if self.busy_looks < BUSY_LOOKS:
+            now = self.mono()
+            self.busy_since = now if self.busy_since is None else self.busy_since
+            if now - self.busy_since < BUSY_FOR:
                 return {}
         for _ in range(20):
             port = random.randint(*PORTS)
@@ -167,9 +179,14 @@ class Direct:
                     srv.close()
                 continue
             if got:
-                self.busy_looks = 0
+                try:
+                    self.keep_port(port)
+                except (OSError, ValueError):   # connect.json not to be written now: no port that would not be kept
+                    for srv in got.values():
+                        srv.close()
+                    return {}
+                self.busy_since = None
                 self.port = port
-                self.keep_port(port)
             return got
         return {}
 
@@ -178,6 +195,7 @@ class Direct:
         try:   # a read that failed (too many open files) is not «switched off»: the next look reads again
             s = keys.read(self.state_dir, strict=True)
         except OSError:
+            self.publish()     # the listeners go on: their status stays fresh for hello
             return
         except ValueError:   # a broken file: off, as every other reader of it takes it
             s = {}

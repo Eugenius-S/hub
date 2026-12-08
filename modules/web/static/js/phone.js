@@ -108,9 +108,13 @@ function directRows() {
   sw.setAttribute("aria-label", t("web.connect.direct"));
   sw.addEventListener("change", async () => {
     sw.disabled = true;
-    directWait = Date.now() + 3000;
+    directWait = Date.now() + 8000;
     await act("/api/connect/direct", { on: sw.checked });
-    setTimeout(() => load(true), 2500);   // the processes open or close their port within a second or two: where it listens
+    // the processes open or close their port within a second or two (a slow lookup of the machine's name — longer):
+    // asked again until the state settles, then the usual pace
+    for (const ms of [1500, 3500, 7000]) {
+      setTimeout(() => { if (info?.direct?.state !== "listening" || Date.now() < directWait) load(true); }, ms);
+    }
   });
   // just switched on, the processes have not opened their port yet: no "not listening" for those seconds
   const where = d.state === "listening"

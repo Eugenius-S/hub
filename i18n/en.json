@@ -5442,7 +5442,7 @@
  "web.connect.devices": "Paired phones",
  "web.connect.direct": "At home, directly",
  "web.connect.direct_about": "A paired phone on this computer's network connects to the hub without the server",
- "web.connect.direct_none": "On, but this computer has no home network address to listen on",
+ "web.connect.direct_none": "On, but not listening: this computer has no home network address, or its port is still busy",
  "web.connect.direct_where": "Listens on {addrs}, ports {ports}; if the phone at home still goes through the server, allow these ports in the firewall",
  "web.connect.install": "Install",
  "web.connect.install_failed": "Could not install: {error}",

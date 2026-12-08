@@ -455,28 +455,33 @@ class Link:
             return None
         finally:
             handshaken()
-        der = t.getpeercert(binary_form=True)
-        if not der:
-            t.close()
-            return None
-        dev = keys.device_of(self.state_dir, der)
-        self.refresh()
-        if dev not in self.devices:
-            self.refuse(t, sock, 403, {"code": "device_revoked"})
-            return None
-        with self.lock:
-            # a direct connection's entry: the socket stands first and last (no pump, no stream) — paths() tells it so
-            self.conns.setdefault(dev, set()).add((sock, t, sock))
+        dev = None
         try:
-            self.seen(dev)
-        except (TimeoutError, OSError):
-            pass
-        t.settimeout(60)
-        try:
+            der = t.getpeercert(binary_form=True)
+            if not der:
+                t.close()
+                return None
+            dev = keys.device_of(self.state_dir, der)
+            self.refresh()
+            if dev not in self.devices:
+                self.refuse(t, sock, 403, {"code": "device_revoked"})
+                return None
+            with self.lock:
+                # a direct connection's entry: the socket stands first and last (no pump, no stream) — paths() tells it
+                self.conns.setdefault(dev, set()).add((sock, t, sock))
+            try:
+                self.seen(dev)
+            except (TimeoutError, OSError):
+                pass
+            t.settimeout(60)
             self.dispatch(t, dev, direct=True)
-        except Exception:  # noqa: BLE001 — the server refused it (slots): the phone retries
-            self.forget(dev, sock, t, sock)
-            t.close()
+        except Exception:  # noqa: BLE001 — the server refused it (slots), a broken file: the phone retries
+            if dev is not None:
+                self.forget(dev, sock, t, sock)
+            try:
+                t.close()
+            except OSError:
+                pass
             return None
         return sock, t
 

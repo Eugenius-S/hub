@@ -220,8 +220,13 @@ class TestDirect(unittest.TestCase):
         self.paired()
         busy, kept = self.hold_port()
         d = self.port_of()
-        for _ in range(self.direct.BUSY_LOOKS - 1):
-            d.tick()                              # an old process still leaving it: wait, do not move
+        now = [100.0]
+        d.mono = lambda: now[0]
+        for _ in range(10):                       # many looks in a few seconds (connect.json written): not a reason
+            d.tick()
+        for step in (30, 30, 29):
+            now[0] += step                        # an old process still leaving it for most of BUSY_FOR: wait, do not move
+            d.tick()
             self.assertEqual((d.listeners, self.keys.read(self.state)["direct_ports"]), ({}, {"web": kept}))
         busy.close()
         d.tick()
@@ -246,12 +251,18 @@ class TestDirect(unittest.TestCase):
             return busy, kept
         self.fail("no free port to hold")
 
-    def test_a_kept_port_held_for_good_is_replaced_after_a_few_looks(self):
+    def test_a_kept_port_held_for_good_is_replaced_after_busy_for(self):
         self.paired()
         busy, kept = self.hold_port()
         d = self.port_of()
-        for _ in range(self.direct.BUSY_LOOKS):
-            d.tick()
+        now = [100.0]
+        d.mono = lambda: now[0]
+        d.tick()
+        now[0] += self.direct.BUSY_FOR - 1
+        d.tick()
+        self.assertEqual(d.listeners, {})
+        now[0] += 2
+        d.tick()
         self.assertEqual(list(d.listeners), [LOOP])
         self.assertNotEqual(d.port, kept)
         self.assertEqual(self.keys.read(self.state)["direct_ports"], {"web": d.port})
