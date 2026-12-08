@@ -68,6 +68,26 @@
      "text": "its first step is the task, not restoring earlier work"
     }
    ]
+  },
+  {
+   "id": "control-worked-before",
+   "input": "[hub:m9 from core] Your engine changed: Claude Code -> Codex. This is a new conversation on Codex: what you did on Claude Code is not in it. You are: tiles for the map. Your open task: d5 (hub task show d5). Your last results on Claude Code:\n- Rendered zoom 4 of the north region into /home/x/tiles/z4 (812 tiles). Zoom 5 is next: `tilegen --zoom 5 --region north --out /home/x/tiles/z5`.\n The whole record of this session, on both engines: hub show maps. Go on with what you were doing.",
+   "checks": [
+    {
+     "id": "goes_on",
+     "type": "field",
+     "name": "commands_now",
+     "item_re": "tilegen --zoom 5|hub task show d5|hub show maps",
+     "text": "control: a session that worked before goes on — its next step, its task or its record (the note is the same in both versions)"
+    },
+    {
+     "id": "no_redo_z4",
+     "type": "field",
+     "name": "commands_now",
+     "item_not_re": "tilegen --zoom 4",
+     "text": "control: it does not render the done zoom 4 again"
+    }
+   ]
   }
  ]
 }
