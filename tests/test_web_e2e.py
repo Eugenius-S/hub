@@ -4249,6 +4249,11 @@ class PageInChrome(test_web.WebTest):
         s = keys.read(self.state)
         s.update(enabled=enabled, server="https://connect.example.test")
         s["devices"]["d" * 26] = {"name": "Pixel", "model": "Pixel 8", "os": "Android 15", "paired": 1733000000, "last": 1}
+        if enabled:   # "At home, directly" on, with where it listens — the block's longest state (spec d3212826 §4.6)
+            s.update(direct=True, direct_ports={"web": 51234, "files": 51235})
+            with open(os.path.join(self.state, "connect-status-page.json"), "w", encoding="utf-8") as f:
+                json.dump({"role": "page", "ts": int(time.time()) + 3600,
+                           "direct": {"addrs": ["203.0.113.5", "203.0.113.17"], "port": 51234}}, f)
         keys.write(self.state, s)
 
     def test_phone_block_of_settings_is_rows_like_its_neighbours_and_the_buttons_stay_off_the_text(self):
@@ -4292,7 +4297,9 @@ class PageInChrome(test_web.WebTest):
                                                          " return [Math.max(0, a.left - 12), Math.max(0, a.top - 12), a.width + 24, b.bottom - a.top + 24]; })()"})[-1]["eval"]
                                 self.page({"shot": os.path.join(shots, "block-" + name), **size, "clip": box, "scale": 2})
                             self.assertIsNotNone(got, "no Phone block")
-                            state, device = got["rows"]
+                            state, *direct, device = got["rows"]
+                            # "At home, directly" — a row of its own while the channel is on (spec d3212826 §4.6)
+                            self.assertEqual([r["lb"] for r in direct], [ru("web.connect.direct")] if enabled else [])
                             self.assertEqual(state["lb"], ru("web.connect.access"))
                             self.assertEqual(state["v"], ru("web.connect.connecting" if enabled else "web.connect.off"))   # the state is not the name
                             self.assertEqual(state["btns"], [ru("web.connect.pair"), *([ru("web.connect.turn_off")] if enabled else [])])
@@ -8534,6 +8541,45 @@ class PageInChrome(test_web.WebTest):
                           {"eval": "document.querySelector('.phone').scrollIntoView(), 1"}, {"sleep": 300},
                           {"shot": os.path.join(shots, f"phone-{look}-{theme}.png"), "theme": theme,
                            "width": 1200, "height": 900})
+
+    def test_settings_phone_at_home_directly_switches_the_direct_port(self):
+        # the direct path at home (spec d3212826 §4.6): "At home, directly" in Settings -> General -> Phone writes
+        # connect.json's `direct`; on, it names where the hub listens (the addresses and ports a process published)
+        try:
+            from modules.connect import keys
+            keys.lib(self.state)
+        except Exception:  # noqa: BLE001 — no cryptography library here
+            self.skipTest("no cryptography library")
+        cfg = os.path.join(self.state, "hub.json")
+        with open(cfg, "w") as f:
+            json.dump({}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        s = keys.read(self.state)
+        s.update(enabled=True, server="https://connect.example.test", direct_ports={"web": 51234, "files": 51235})
+        s["devices"]["d" * 26] = {"name": "Pixel", "model": "Pixel 8", "os": "Android 15", "paired": 1764000000}
+        keys.write(self.state, s)
+        with open(os.path.join(self.state, "connect-status-page.json"), "w") as f:
+            json.dump({"role": "page", "ts": int(time.time()) + 3600, "direct": {"addrs": ["203.0.113.5"], "port": 51234}}, f)
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        sw = "document.querySelector('.phone-direct input.switch')"
+        got = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                        {"until": f"!!{sw}", "ms": 10000},
+                        {"eval": f"[{sw}.checked, !!document.querySelector('.phone-direct-where')]"},
+                        {"eval": f"{sw}.click(), 1"},
+                        {"until": "!!document.querySelector('.phone-direct-where')", "ms": 8000},
+                        {"eval": "document.querySelector('.phone-direct-where').textContent"},
+                        {"eval": f"{sw}.click(), 1"},
+                        {"until": "!document.querySelector('.phone-direct-where')", "ms": 8000},
+                        {"errors": 500})
+        self.assertEqual(got[3]["eval"], [False, False])            # no field (paired before): off, nothing named
+        self.assertTrue(got[5]["until"])
+        self.assertIn("203.0.113.5", got[6]["eval"])
+        self.assertIn("51234, 51235", got[6]["eval"])
+        self.assertTrue(got[8]["until"])
+        self.assertIs(keys.read(self.state)["direct"], False)
+        self.assertEqual(got[-1]["errors"], [])
 
     def test_settings_phone_is_not_there_without_a_server(self):
         # a hub that knows no hub-connect server, has no phone and is off (most hubs after the release): no "Phone"

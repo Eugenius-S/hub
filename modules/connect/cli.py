@@ -113,8 +113,8 @@ def reset(state_dir):
 
 
 def set_direct(state_dir, on):
-    """the direct path at home on or off (spec d3212826 §4.6); each process opens or closes its port at its next look
-    (≤30 s), and closing closes the connections that came through it"""
+    """the direct path at home on or off (spec d3212826 §4.6); each process sees connect.json change within a second
+    and opens or closes its port, and closing closes the connections that came through it"""
     with keys.editing(state_dir) as s:
         s["direct"] = bool(on)
     return 0, i18n.t("connect.cli.direct_set_on" if on else "connect.cli.direct_set_off")

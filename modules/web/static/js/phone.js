@@ -1,6 +1,7 @@
 // "Settings -> General -> Phone" (modules/connect/web.py, spec d3121692 §4.4): the Hub app on a phone reaches this hub
 // through a hub-connect server. "Pair a phone" turns the channel on when it is off and shows a QR code with a one-time
-// code (ten minutes); the paired phones are listed with "Unpair". The QR is drawn here from the vendored library
+// code (ten minutes); the paired phones are listed with "Unpair", each with its path now (directly at home or through
+// the server) and "this device" for the phone the page is open on; "At home, directly" opens or closes the direct port. The QR is drawn here from the vendored library
 // (/vendor/qrcode.js, loaded only when a code is shown) as plain SVG rectangles — no markup string from it reaches the
 // page. A page server without this part (older, before its restart) answers 404 — no block; a hub with no server
 // known, no phone and the channel off answers `available: false` — no block either.
@@ -96,9 +97,34 @@ function stateText() {
   return page.error && page.error !== "off" ? t("web.connect.offline", { why: page.error }) : t("web.connect.connecting");
 }
 
+// the direct path at home (modules/connect/direct.py, spec d3212826 §4.6): the switch, and where the hub listens
+function directRows() {
+  const d = info.direct;
+  if (!d || !info.enabled || !(info.devices || []).length) return [];   // an older page server, or nothing to reach it
+  const sw = el("input", "switch");
+  sw.type = "checkbox";
+  sw.checked = !!d.on;
+  sw.setAttribute("role", "switch");
+  sw.setAttribute("aria-label", t("web.connect.direct"));
+  sw.addEventListener("change", async () => {
+    sw.disabled = true;
+    await act("/api/connect/direct", { on: sw.checked });
+    setTimeout(() => load(true), 2500);   // the processes open or close their port within a second or two: where it listens
+  });
+  const where = !d.on ? "" : d.addrs?.length
+    ? t("web.connect.direct_where", { addrs: d.addrs.join(", "), ports: (d.ports || []).join(", ") })
+    : t("web.connect.direct_none");
+  // where it listens is the row's second line, under its explanation — part of the row, not a row of its own
+  const hint = document.createDocumentFragment();
+  hint.append(el("span", "sp-h", t("web.connect.direct_about")), ...(where ? [el("span", "sp-h phone-direct-where", where)] : []));
+  return [row({ label: t("web.connect.direct"), hint, actions: [sw], cls: "phone-direct" })];
+}
+
 function deviceRow(d) {
   const name = d.name || d.model || d.id.slice(0, 8);
-  const hint = [d.model, d.os, d.paired ? t("web.connect.paired_at", { date: when(d.paired) }) : ""].filter(Boolean).join(", ");
+  const path = d.path === "direct" ? t("web.connect.path_direct") : d.path === "relay" ? t("web.connect.path_relay") : "";
+  const hint = [d.me ? t("web.connect.this_device") : "", path, d.model, d.os,
+    d.paired ? t("web.connect.paired_at", { date: when(d.paired) }) : ""].filter(Boolean).join(", ");
   return row({ label: name, hint, cls: "phone-dev",
     actions: [rowButton(t("web.connect.revoke"), () => confirmDlg(t("web.connect.revoke"), t("web.connect.revoke_confirm", { name }),
       t("web.connect.revoke"), () => act("/api/connect/revoke", { device: d.id })), "quiet")] });
@@ -118,6 +144,7 @@ function draw() {
   // the name of the row is what it is; the state is its value on the right, like the other rows of Settings
   rows.push(row({ label: t("web.connect.access"), hint: t("web.connect.about"), value: stateText(), cls: "phone-state",
     actions: [pairBtn, ...(info.enabled ? [rowButton(t("web.connect.turn_off"), () => act("/api/connect/off"), "quiet")] : [])] }));
+  rows.push(...directRows());
   if (error) rows.push(el("p", "hint warn", error));
   if (shown) {
     const box = el("div", "phone-qr");

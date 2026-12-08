@@ -205,6 +205,26 @@ class TestDirect(unittest.TestCase):
         d.tick()
         self.assertEqual(d.listeners, {})
 
+    def test_the_switch_takes_effect_within_seconds_not_at_the_next_look(self):
+        from modules.connect import cli
+        self.paired()
+        cli.set_direct(self.state, False)
+        d = self.port_of(every=3600).start()       # the periodic look is an hour away: only connect.json's change wakes it
+        until = time.monotonic() + 5
+        while time.monotonic() < until and not d.looks:
+            time.sleep(0.05)
+        self.assertEqual((d.looks, d.listeners), (1, {}))
+        cli.set_direct(self.state, True)
+        until = time.monotonic() + 5
+        while time.monotonic() < until and not d.listeners:
+            time.sleep(0.1)
+        self.assertEqual(list(d.listeners), [LOOP])
+        cli.set_direct(self.state, False)
+        until = time.monotonic() + 5
+        while time.monotonic() < until and d.listeners:
+            time.sleep(0.1)
+        self.assertEqual(d.listeners, {})
+
     def test_a_gone_address_closes_its_listener_and_connections(self):
         other = "127.0.0.2"
         probe = socket.socket()
@@ -268,6 +288,24 @@ class TestDirect(unittest.TestCase):
         self.assertIsNone(web.direct(self.state, now=time.time() + web.DIRECT_FRESH + 60))   # a process gone quiet
         d.close()
         self.assertIsNone(web.direct(self.state))
+
+    def test_the_status_names_each_devices_path_and_this_device(self):
+        import types
+        from modules.connect import web
+        ans, cp = self.paired()
+        d = self.port_of()
+        d.tick()
+        t = self.dtls(cp, d.port)
+        t.sendall(f"GET /slow HTTP/1.1\r\nHost: {self.route}.s1.{T.DOMAIN}\r\n\r\n".encode())
+        self.assertTrue(t.recv(4096))
+        page = types.SimpleNamespace(state_dir=self.state, connect_link=self.lk)
+        phone = types.SimpleNamespace(client_address=(self.link.PEER + ans["device"], 1))
+        st = web.status(page, phone)
+        self.assertEqual([(x["path"], x["me"]) for x in st["devices"]], [("direct", True)])
+        self.assertEqual(st["direct"], {"on": True, "addrs": [LOOP], "ports": [d.port]})
+        browser = types.SimpleNamespace(client_address=("127.0.0.1", 50000))
+        self.assertEqual([x["me"] for x in web.status(page, browser)["devices"]], [False])
+        t.close()
 
 
 class TestRules(unittest.TestCase):

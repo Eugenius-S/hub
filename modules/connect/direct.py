@@ -18,7 +18,8 @@ It listens only while the channel is on, a phone is paired and `direct` is true 
 when it is not there yet; a hub whose phones were paired before this release opens nothing until the owner turns it
 on (Settings → General → Phone, `hub remote connect direct on`). The port of each process is chosen once at random and
 kept (`direct_ports`): a phone's remembered address outlives a restart, and so does a firewall rule. The addresses are
-looked at every EVERY seconds: a new one gets a listener, a listener of a gone one closes with its connections.
+looked at every EVERY seconds, and at once when connect.json changes: a new address gets a listener, a listener of a
+gone one closes with its connections.
 """
 import ipaddress
 import random
@@ -98,6 +99,7 @@ class Direct:
         self.lock = threading.Lock()
         self.slots = threading.BoundedSemaphore(HANDSHAKES)
         self.port = None
+        self.looks = 0                  # looks done by run(): a test waits for the first one
 
     # --- the port ---------------------------------------------------------------------------------------------------
     def kept_port(self):
@@ -233,12 +235,19 @@ class Direct:
 
     # --- the loop ---------------------------------------------------------------------------------------------------
     def run(self):
+        """a look every EVERY seconds, and at once (within a second) when connect.json changed — the switch, a pairing,
+        the channel turned off: the page's "At home, directly" shows its effect while the owner looks at it"""
+        seen, last = None, None
         while not self.link.stop.is_set():
-            try:
-                self.tick()
-            except Exception:  # noqa: BLE001 — a failed look is tried again at the next one
-                pass
-            self.link.stop.wait(self.every)
+            stamp = keys.stamp(self.state_dir)
+            if last is None or stamp != seen or self.link.clock() - last >= self.every:
+                seen, last = stamp, self.link.clock()
+                try:
+                    self.tick()
+                except Exception:  # noqa: BLE001 — a failed look is tried again at the next one
+                    pass
+                self.looks += 1
+            self.link.stop.wait(1)
         self.close()
 
     def start(self):
