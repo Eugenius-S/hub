@@ -314,11 +314,11 @@ final class HubE2E: XCTestCase {
     }
 
     /// The owner (08.12): back on the phone after a while, the page showed an old state as the live one — its stream's
-    /// connection was gone without a word. In front: a stream silent past its limit (HUB_E2E_STREAM_SILENCE 6 s here,
-    /// 45 s in the app) is ended and the page asks a new one. The stand silences the open stream (silent-streams); the
+    /// connection was gone without a word. In front: a stream silent past its limit (HUB_E2E_STREAM_SILENCE 20 s here,
+    /// above the hub's 15 s ping: a live stream is never cut; 45 s in the app) is ended and the page asks a new one. The stand silences the open stream (silent-streams); the
     /// orchestrator counts the page's streams at the marks.
     func test4fASilentStreamIsEndedInFront() throws {
-        app.launchEnvironment["HUB_E2E_STREAM_SILENCE"] = "6"
+        app.launchEnvironment["HUB_E2E_STREAM_SILENCE"] = "20"
         defer { app.launchEnvironment["HUB_E2E_STREAM_SILENCE"] = nil }
         launch()
         openHub()
@@ -327,7 +327,7 @@ final class HubE2E: XCTestCase {
         let dir = try XCTUnwrap(env["HUB_E2E_DIR"])
         try "\(Date().timeIntervalSince1970)".write(toFile: "\(dir)/silent-streams", atomically: false, encoding: .utf8)
         try "".write(toFile: "\(dir)/stale-front", atomically: true, encoding: .utf8)
-        Thread.sleep(forTimeInterval: 25)   // the limit, the page's first pause, a new stream
+        Thread.sleep(forTimeInterval: 32)   // the limit, the page's first pause, a new stream
         try "".write(toFile: "\(dir)/stale-front-end", atomically: true, encoding: .utf8)
         back()
     }
@@ -370,6 +370,9 @@ final class HubE2E: XCTestCase {
         all.tap()
         // the row's label carries its avatar ("🤖 maps-01"); the session's own feed is not a hit (opened first: the hub's)
         let session = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", " maps-01")).firstMatch
+        // the stand's page may draw its setup banner (Claude Code on the Mac) a moment later, moving the button under
+        // the tap: once more if the list did not come
+        if !session.waitForExistence(timeout: 10), all.exists { all.tap() }
         XCTAssertTrue(session.waitForExistence(timeout: 30), "the list")
         session.tap()
         // the session's folder over its message box is a link into Files; the app's debug build puts one more on top

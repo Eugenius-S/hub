@@ -36,6 +36,24 @@ export function withPorts(hubs, id, ports) {
   return hubs.map((h) => (h.id === id ? { ...h, ports: { web: ports.web, files: ports.files } } : h));
 }
 
+// how the hub was reached last (hub spec d3212826 §7): the window's ways of its page and its Files ("unknown",
+// "trying", "direct", "relay") and whether the local network is allowed — kept with the hub, no address of it
+const WAYS = ["unknown", "trying", "direct", "relay"];
+export function withPath(hubs, id, path) {
+  if (!path || !WAYS.includes(path.web) || !WAYS.includes(path.files)) return hubs;
+  const kept = { web: path.web, files: path.files, allowed: path.allowed !== false };
+  return hubs.map((h) => (h.id === id ? { ...h, path: kept } : h));
+}
+
+// the key of the line under a hub's name in the list, or null (not known yet): directly — the page directly (Files
+// too, or not opened yet); Files through the server; through the server — with the hint where to allow the local
+// network when the phone said no
+export function pathKey(path) {
+  if (!path || !WAYS.includes(path.web) || path.web === "unknown" || path.web === "trying") return null;
+  if (path.web === "direct") return path.files === "relay" ? "mobile.shell.path_files_relay" : "mobile.shell.path_direct";
+  return path.allowed === false ? "mobile.shell.path_denied" : "mobile.shell.path_relay";
+}
+
 // "http://127.0.0.1:<port>" and nothing else: no other host, no path, no user — the window loads only this phone's
 // loopback; anything else is the channel's work (spec §5)
 export function loopbackOrigin(text) {

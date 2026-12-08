@@ -59,16 +59,19 @@ class MainActivity : BridgeActivity() {
             files.launch(intent)
         }
 
-        override fun askPermission(permission: String, done: (Boolean) -> Unit) {
-            if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
-                done(true)
-                return
-            }
-            permissionDone?.invoke(false)
-            permissionDone = done
-            this@MainActivity.permission.launch(permission)
-        }
+        override fun askPermission(permission: String, done: (Boolean) -> Unit) = this@MainActivity.askPermission(permission, done)
 
         override fun closed(id: String, why: String) = closed(id, why)
         }
+
+    /** a runtime permission: the system's question once, `done` with the answer (granted already — at once) */
+    fun askPermission(permission: String, done: (Boolean) -> Unit) {
+        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+            done(true)
+            return
+        }
+        permissionDone?.invoke(false)
+        permissionDone = done
+        this.permission.launch(permission)
+    }
 }

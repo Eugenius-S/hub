@@ -43,7 +43,8 @@ export function androidXml(texts) {
 // InfoPlist (why the microphone and the camera, asked by the system) and Localizable (hub.push.new: the banner's text
 // before the extension opens the push, the loc-key of §3.7)
 const iosRes = path.join(here, "..", "ios", "App", "App", "Hub");
-const PLIST = { mic_why: "NSMicrophoneUsageDescription", camera_why: "NSCameraUsageDescription" };
+const PLIST = { mic_why: "NSMicrophoneUsageDescription", camera_why: "NSCameraUsageDescription",
+  local_network_why: "NSLocalNetworkUsageDescription" };
 
 function iosEscape(text) {
   return text.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n");

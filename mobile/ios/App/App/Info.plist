@@ -53,6 +53,8 @@
 	</dict>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>The hub's page records your voice messages when you hold the microphone button</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>At home, Hub opens your hub directly over the Wi-Fi, without the trip through the server</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Scans the hub's pairing code and takes photos you attach in the hub</string>
 	<key>UIBackgroundModes</key>

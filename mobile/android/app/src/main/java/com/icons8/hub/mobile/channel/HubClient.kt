@@ -50,6 +50,7 @@ object HubClient {
             .cookieJar(cookies)
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(0, TimeUnit.SECONDS)
+            .addInterceptor(Silence.interceptor)   // the page's stream: its own limit
             .writeTimeout(60, TimeUnit.SECONDS)
         channel.dial?.let { d -> b.dns(object : Dns {
             override fun lookup(hostname: String): List<InetAddress> =

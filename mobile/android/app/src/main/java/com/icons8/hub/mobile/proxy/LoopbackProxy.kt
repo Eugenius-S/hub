@@ -2,6 +2,7 @@ package com.icons8.hub.mobile.proxy
 
 import android.util.Log
 import com.icons8.hub.mobile.channel.PinMismatch
+import com.icons8.hub.mobile.channel.Silence
 import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -29,11 +30,9 @@ class LoopbackProxy(
     private val events: Events,
     wantWeb: Int = 0,
     wantFiles: Int = 0,
+    /** the hub's two ways (through the service, directly at home — hub spec d3212826 §5); null — the service only */
+    private val paths: com.icons8.hub.mobile.channel.HubPaths? = null,
 ) {
-    private val streamClient by lazy {
-        client.newBuilder().readTimeout(streamSilence, java.util.concurrent.TimeUnit.SECONDS).build()
-    }
-
     interface Events {
         /** The page's own document could not come: the window shows the reason (offline, key_changed…). */
         fun failed(reason: String)
@@ -91,6 +90,7 @@ class LoopbackProxy(
         for (c in clients.toList()) try { c.close() } catch (_: IOException) {}
         clients.clear()
         client.dispatcher.cancelAll()
+        paths?.close()
         pool.shutdownNow()
     }
 
@@ -138,12 +138,14 @@ class LoopbackProxy(
             else -> null
         }
         // the hub's page stream: no byte for streamSilence — a connection the network dropped without a word (a phone
-        // asleep, a NAT gone), ended; the page says it is reconnecting and gets a whole snapshot with its new stream
+        // asleep, a NAT gone, home left), ended on either way (Silence); the page says it is reconnecting and gets a whole
+        // snapshot with its new stream
         val stream = port == webPort && req.target.startsWith("/api/stream")
-        val call = (if (stream) streamClient else client)
-            .newCall(OkRequest.Builder().url(base + req.target).headers(headers.build()).method(req.method, body).build())
+        val request = OkRequest.Builder().url(base + req.target).headers(headers.build()).method(req.method, body)
+            .apply { if (stream) tag(Silence::class.java, Silence(streamSilence)) }
+            .build()
         val resp = try {
-            call.execute()
+            paths?.execute(port == filesPort, request) ?: client.newCall(request).execute()
         } catch (e: InterruptedException) {
             throw e   // the window closed: serve() ends the connection quietly
         } catch (e: IOException) {

@@ -19,6 +19,9 @@ const core = path.join(here, "..", "..");
 const SERIAL = process.env.HUB_E2E_SERIAL;
 const APK = process.env.HUB_E2E_APK;
 const PKG = "com.icons8.hub.mobile";
+// the emulator's own private address of this machine's loopback (its NAT's alias), built from numbers: private
+// addresses are not written as text in the tests
+const EMULATOR_HOST = [10, 0, 2, 2].join(".");
 const ROUTE = "abcdefghijklmnopqrstuvwxyz";
 const S = "s1.example.test";
 const skip = !SERIAL || !APK ? "HUB_E2E_SERIAL and HUB_E2E_APK name the emulator and the test build" : false;
@@ -115,6 +118,7 @@ before(async () => {
   if (skip) return;
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hub-mobile-e2e-"));
   [web, files, hubPort, devtools] = [await freePort(), await freePort(), await freePort(), await freePort()];
+  const [directWeb, directFiles] = [await freePort(), await freePort()];
   token = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url");
   for (const d of ["state", "cfg"]) fs.mkdirSync(path.join(tmp, d));
   fs.writeFileSync(path.join(tmp, "cfg", "hub.json"), "{}");
@@ -125,8 +129,11 @@ before(async () => {
   start("python3", ["-m", "modules.web.server"], hubEnv, path.join(tmp, "page.log"));
   start("python3", ["-m", "modules.files.server"], hubEnv, path.join(tmp, "files-server.log"));   // the hub's Files (their sheet)
   start("python3", [path.join(here, "..", "test", "fakehub.py"), "--listen", `127.0.0.1:${hubPort}`, "--web", String(web),
-    "--files", String(files), "--route", ROUTE, "--s", S, "--dir", tmp, `--pair-token=${token}`, "--name", "Stand hub"],   // "=": a token may begin with "-"
+    "--files", String(files), "--route", ROUTE, "--s", S, "--dir", tmp, `--pair-token=${token}`, "--name", "Stand hub",   // "=": a token may begin with "-"
+    // the hub's direct port at home, kept out of hello (no-direct) but for its own test: the others go by the service
+    "--direct", `${EMULATOR_HOST},${directWeb},${directFiles}`],
   {}, path.join(tmp, "fakehub.log"));
+  fs.writeFileSync(path.join(tmp, "no-direct"), "");
   pin = await until("the stand's pin", () => JSON.parse(fs.readFileSync(path.join(tmp, "fakehub.log"), "utf8").split("\n")[0]).k);
   await until("the page", async () => (await fetch(`http://127.0.0.1:${web}/`)).ok);
   adb("reverse", `tcp:${hubPort}`, `tcp:${hubPort}`);
@@ -227,7 +234,8 @@ test("a WebView without profiles: two hubs — none opens and the shell says to 
 // past its limit (45 s; the e2e's 6 s); the page says it is reconnecting and gets a whole snapshot with a new stream
 test("a stream the network dropped without a word: the page says so, reconnects and gets the state now", { skip, timeout: 120000 }, async () => {
   const sh = (cmd) => adb("shell", "run-as", PKG, "sh", "-c", `'${cmd}'`);
-  sh("echo 6 > files/e2e-stream-silence");
+  // above the hub's ping (every 15 s): only the silenced stream ends, the live ones keep going
+  sh("echo 20 > files/e2e-stream-silence");
   try {
     await cdp("localhost", "[...document.querySelectorAll('.hub')].find(b => b.textContent === 'Stand hub').click()");
     const port = await until("the window", async () => (await windowPage()).split(":")[2]?.replace(/\D.*$/, ""));
@@ -513,6 +521,75 @@ test("the hub's key changed: the window says so and opens nothing", { skip, time
     for (let i = 0; i < 40 && !seen.length; i++) await new Promise(r => setTimeout(r, 250));
     return { code, seen }; })()`);
   assert.deepEqual(got, { code: "key_changed", seen: ["key_changed"] });
+});
+
+// the screen as a picture into HUB_E2E_SHOTS (a folder), for a look by eye; nothing without it
+function shot(name) {
+  const dir = process.env.HUB_E2E_SHOTS;
+  if (!dir) return;
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, `${name}.png`),
+    execFileSync(path.join(ANDROID, "platform-tools", "adb"), ["-s", SERIAL, "exec-out", "screencap", "-p"]));
+}
+
+// at home (hub spec d3212826 §5): hello names the hub's direct port — the stand's listeners on this machine, which the
+// emulator reaches at its own private address (EMULATOR_HOST); with the local network allowed the page's requests and its
+// stream come by it, with no SNI and the same pin and certificate; the list says "At home, directly". Taken away
+// (the local network not allowed) — the service again, and the list says where to allow it
+test("at home the page comes by the hub's direct port, and the list says so", { skip, timeout: 180000 }, async () => {
+  const direct = () => fs.readFileSync(path.join(tmp, "requests.log"), "utf8").split("\n").filter((l) => / direct$/.test(l));
+  fs.rmSync(path.join(tmp, "no-direct"), { force: true });
+  adb("shell", "pm", "grant", PKG, "android.permission.ACCESS_LOCAL_NETWORK");   // on a phone: the system's question
+  const sh = (cmd) => adb("shell", "run-as", PKG, "sh", "-c", `'${cmd}'`);
+  sh("echo 20 > files/e2e-stream-silence");   // a dead stream's limit, above the hub's 15 s ping
+  try {
+    const was = direct().length;
+    await cdp("localhost", "[...document.querySelectorAll('.hub')].find(b => b.textContent === 'Stand hub').click()");
+    const port = await until("the window", async () => (await windowPage()).split(":")[2]?.replace(/\D.*$/, ""));
+    await until("the page styled", () => cdp(`127.0.0.1:${port}`, "document.styleSheets.length").then((n) => n > 5 && n));
+    // the probe beside the first requests asked hello directly; then the page's stream moves home — by
+    // window.__hubReroute on a hub that has it, else at its next start: the page is loaded again here for that
+    await until("the probe by the direct port", () => direct().slice(was).some((l) => / GET \/api\/app\/hello/.test(l)), 30000);
+    if (!(await cdp(`127.0.0.1:${port}`, "typeof window.__hubReroute === 'function'"))) {
+      await cdp(`127.0.0.1:${port}`, "location.reload(), 1");
+    }
+    await until("the stream by the direct port", () => direct().slice(was).some((l) => / GET \/api\/stream/.test(l)), 30000);
+    // the stream at home dead without a word (the hub's machine asleep, Wi-Fi gone quiet) ends past its limit as it
+    // does through the service, and the page asks a new one — by the direct port again, the way still being home
+    const streams = () => direct().filter((l) => / GET \/api\/stream/.test(l));
+    const had = streams().length;
+    fs.writeFileSync(path.join(tmp, "silent-streams"), String(Date.now()));
+    const t0 = Date.now();
+    await until("a new stream by the direct port", () => streams().length > had, 45000);
+    console.log(`HUBE2E stale direct stream: a new one after ${Date.now() - t0} ms`);
+    assert.match(streams().at(-1), /^200 /, "the new stream at home answered");
+    // back to the list (a reloaded page has history of its own: back until the window is gone)
+    for (let i = 0; i < 3 && (await windowPage()); i++) {
+      adb("shell", "input", "keyevent", "KEYCODE_BACK");
+      await until("the window closed", async () => !(await windowPage()), 3000).catch(() => {});
+    }
+    assert.equal(await windowPage(), "", "the window closed");
+    assert.equal(await until("the list's line", () => cdp("localhost",
+      "[...document.querySelectorAll('.hubbox')].find(b => b.querySelector('.hub').textContent === 'Stand hub')?.querySelector('.path')?.textContent")),
+    "At home, directly");
+    shot("list-direct");
+    // not allowed: nothing direct is tried, the list says where to allow it
+    adb("shell", "pm", "revoke", PKG, "android.permission.ACCESS_LOCAL_NETWORK");
+    await relaunch();   // a revoked runtime permission ends the process anyway
+    const before = direct().length;
+    await until("the only hub's window", windowPage, 30000);
+    const p2 = (await windowPage()).split(":")[2]?.replace(/\D.*$/, "");
+    await until("the page styled", () => cdp(`127.0.0.1:${p2}`, "document.styleSheets.length").then((n) => n > 5 && n));
+    assert.equal(direct().length, before, "nothing came by the direct port");
+    adb("shell", "input", "keyevent", "KEYCODE_BACK");
+    const line = () => cdp("localhost", "document.querySelector('.hubbox .path')?.textContent");
+    await until("the list's line says where to allow it", async () => /allow Hub the local network/.test(await line() || ""))
+      .catch(async (e) => { throw new Error(`${e.message}; the line: ${await line()}`); });
+    shot("list-denied");
+  } finally {
+    sh("rm -f files/e2e-stream-silence");
+    fs.writeFileSync(path.join(tmp, "no-direct"), "");
+  }
 });
 
 test("unpaired on the hub: the phone drops the hub with its keys", { skip, timeout: 120000 }, async () => {

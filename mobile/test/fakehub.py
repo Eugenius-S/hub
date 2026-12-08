@@ -224,9 +224,11 @@ def log_request(d, line, status):
         f.write(f"{status} {line}\n")
 
 
-def serve(conn, ports, names, pairing, d):
+def serve(conn, ports, names, pairing, d, fixed=None, direct=None):
+    """`fixed` — the page server's port of a direct listener (no SNI there: the listener says which name it is);
+    `direct` — hello's `direct` (hub spec d3212826 §3.1) when the stand has direct ports"""
     try:
-        port = ports.get(names.get(id(conn)) or "", ports["web"])
+        port = fixed or ports.get(names.get(id(conn)) or "", ports["web"])
         head, rest = read_head(conn)
         if head is None:
             return
@@ -241,10 +243,13 @@ def serve(conn, ports, names, pairing, d):
                 return answer(conn, 403, {"code": "device_revoked"})
         if lines[0].startswith(b"GET /api/app/hello"):   # as the hub's connect provider answers it (§3.5)
             mark = os.path.join(pairing["dir"], "mobile_min") if pairing else ""
-            return answer(conn, 200, {"v": 1, "hub": "main", "name": "Stand hub", "version": "0.0.0", "lang": "en",
-                                      "files": "https://" + next(n for n in ports if "-f." in n),
-                                      "local": False,
-                                      "mobile_min": open(mark).read().strip() if mark and os.path.exists(mark) else None})
+            hello = {"v": 1, "hub": "main", "name": "Stand hub", "version": "0.0.0", "lang": "en",
+                     "files": "https://" + next(n for n in ports if "-f." in n), "local": False,
+                     "mobile_min": open(mark).read().strip() if mark and os.path.exists(mark) else None}
+            if direct and not os.path.exists(os.path.join(d, "no-direct")):
+                hello["direct"] = direct
+            log_request(d, lines[0].decode(errors="replace") + (" direct" if fixed else ""), "200")
+            return answer(conn, 200, hello)
         if port == ports["web"] and os.path.exists(os.path.join(d, "probe")):
             return probe(conn, lines, rest, d)
         if port == ports["web"] and os.path.exists(os.path.join(d, "perf")) and perf(conn, lines, rest, d, port):
@@ -277,7 +282,7 @@ def serve(conn, ports, names, pairing, d):
         up.sendall(head + b"\r\n\r\n" + rest)
         first = up.recv(65536)   # the status of every answer, for a test that wants no failed resource
         status = first.split(b" ", 2)[1].decode(errors="replace") if first.startswith(b"HTTP/") else "?"
-        log_request(d, lines[0].decode(errors="replace"), status)
+        log_request(d, lines[0].decode(errors="replace") + (" direct" if fixed else ""), status)
         conn.sendall(first)
         # <dir>/silent-streams: the page streams open before the mark was last written go silent (new ones flow)
         mark, began = os.path.join(d, "silent-streams"), time.time()
@@ -301,6 +306,9 @@ def main():
     ap.add_argument("--pair-token", help="serve /connect/v1/pair with this one-time token, and require the device's "
                                          "certificate on every other path")
     ap.add_argument("--name", default="stand")
+    ap.add_argument("--direct", help="the hub's direct port at home: ADDR,WEB_PORT,FILES_PORT — listeners on this machine's "
+                                     "loopback, hello names ADDR (an emulator reaches the machine's loopback at its own "
+                                     "private address); a file `no-direct` in DIR keeps it out of hello")
     a = ap.parse_args()
     os.makedirs(a.dir, exist_ok=True)
     key, crt, k = make_cert(a.dir, a.route, a.s)
@@ -327,16 +335,26 @@ def main():
     ctx.sni_callback = sni
     host, port = a.listen.rsplit(":", 1)
     srv = socket.create_server((host, int(port)))
+    direct = None
+
+    def listen(server, fixed=None):
+        while True:
+            raw, _ = server.accept()
+            try:
+                conn = ctx.wrap_socket(raw, server_side=True)
+            except (ssl.SSLError, OSError) as e:
+                print(f"handshake: {e}", flush=True)
+                raw.close()
+                continue
+            threading.Thread(target=serve, args=(conn, ports, names, pairing, a.dir, fixed, direct), daemon=True).start()
+
+    if a.direct:   # the hub's direct ports: the same TLS, the same devices, no SNI — the listener names the page or Files
+        addr, dweb, dfiles = a.direct.split(",")
+        direct = {"addrs": [addr], "web": int(dweb), "files": int(dfiles)}
+        for dport, page in ((int(dweb), a.web), (int(dfiles), a.files)):
+            threading.Thread(target=listen, args=(socket.create_server(("127.0.0.1", dport)), page), daemon=True).start()
     print(json.dumps({"route": a.route, "s": a.s, "k": k, "listen": a.listen}), flush=True)
-    while True:
-        raw, _ = srv.accept()
-        try:
-            conn = ctx.wrap_socket(raw, server_side=True)
-        except (ssl.SSLError, OSError) as e:
-            print(f"handshake: {e}", flush=True)
-            raw.close()
-            continue
-        threading.Thread(target=serve, args=(conn, ports, names, pairing, a.dir), daemon=True).start()
+    listen(srv)
 
 
 if __name__ == "__main__":
