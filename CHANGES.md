@@ -25,15 +25,21 @@ attaches to each session's next message only what it has not seen yet; the page 
 - On Codex, a mini-hub can no longer change files in its own folder through the shell (`sed -i`, `>` and the like):
   the core refuses these writes as it refuses its edits there, and the mini-hub hands such work to an executor, as on
   Claude Code. No restart needed
-- Two engines on the page: "Settings → Engines" turns Codex (or Claude Code) on and off and picks the main engine —
-  the one the hub, the system sessions and new sessions run on — with "Install" and the sign-in by code for Codex.
-  Turning an engine off that has sessions asks "Let them sleep" or "Move all to <main engine>". With two engines the
+- Two engines on the page, and one section "Settings → Accounts" instead of "Accounts", "Engines" and "Codex": on top
+  the main engine — the one the hub, the system sessions and new sessions run on — then a row per engine with its
+  switch, and under each row what it signs in with. Under Claude Code: its sign-in ("Sign in" — the same sign-in as the
+  setup's; from another computer you paste the code from Anthropic's page) and its pool of accounts; under Codex: its
+  sign-in, its limits, its pool and "Add a Codex account", and "Install" when it is missing. A pool of more than three
+  accounts opens on a press. A build without the pools shows the engines and their sign-ins alone. The old addresses of
+  "Engines" and "Codex" open "Accounts", the texts that pointed to "Settings → Codex" point there, and the hub check's
+  sign-in rows in "About" have a button to it. Turning an engine off that has sessions asks "Let them sleep" or "Move
+  all to <main engine>". With two engines the
   model menu under the input groups the models by engine (a model of the other group moves the session there, with its
   own conversation), the model button under the input names the session's engine ("Opus 5.5 (Claude)",
   "GPT-5.5 (Codex)"), the limits show a line per engine (each one opens Settings → Accounts, by a click or Enter), a
   session asleep on an engine turned off has a "Codex is off" mark with "Move to Claude Code" and "Turn Codex on" (in the
   list and above its input), and "Settings → General → Advanced" has the executor pairs per engine. A hub with one engine
-  sees only the new "Engines" section. Takes effect after `hub restart web`
+  sees only the engines and Claude Code's sign-in in "Accounts". Takes effect after `hub restart web`
 - The phone app reaches your hub without Tailscale or Cloudflare, once your hub knows a hub-connect server
   (`hub remote connect server <url>`; until then nothing of it shows): the row "Hub app on a phone" in Settings →
   General → Phone, with its state beside it, has "Pair a phone", which shows a QR code for the Hub app. The hub keeps
