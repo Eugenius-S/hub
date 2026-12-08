@@ -243,13 +243,13 @@ function foldRows(s, asks) {
     peeked.set(s.name, { id: asks[to].request_id, at: to });
     if (had) showAsk(s.name, asks[to].request_id);   // a card is out for the panel's question: the new question's card takes its place
     render();
-    // a theme may move the rows after the redraw (Clean puts them on its plate, which drops the focus): for a moment the
-    // focus is given back whenever the strip changes and it has fallen to the page
+    // a theme may move the rows after the redraw (Clean puts them on its plate, which drops the focus): at the first change
+    // of the strip after it, if the focus has fallen to the page, it is given back
     const again = () => document.querySelector(`.strip-host .strip-arrow[data-side="${side}"]`)?.focus();
     again();
     const host = document.querySelector(".strip-host");
     if (host) {
-      const watch = new MutationObserver(() => { if (document.activeElement === document.body) again(); });
+      const watch = new MutationObserver(() => { watch.disconnect(); if (document.activeElement === document.body) again(); });   // the theme's one move after the redraw
       watch.observe(host, { subtree: true, childList: true });
       setTimeout(() => watch.disconnect(), 500);
     }

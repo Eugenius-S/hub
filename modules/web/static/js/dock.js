@@ -206,8 +206,8 @@ export function ownerCards(s) {
   // the answer went out — the card is collapsed into a row with the answer (cards.js deliver) until the core's
   // snapshot; the core took the question off — the card goes away, the mark is no longer needed
   for (const k of [...answered]) if (k.startsWith(s.name + ":") && !want.some(([w]) => w === k)) answered.delete(k);
-  const hide = isFolded(s), keep = keptAsk(s);
-  const cards = want.filter(([k]) => !(hide && asks.has(k) && k !== keep))
+  const hide = isFolded(s), kept = keptAsk(s);
+  const cards = want.filter(([k]) => !(hide && asks.has(k) && k !== kept))
     .map(([k, make]) => {
       // key — scroll anchor like a feed row (main.js rowAt): reading the middle of a tall card, the place is kept by the
       // card itself; without it rows changing above moved the card (the page jumped up, then down)
