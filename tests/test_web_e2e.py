@@ -8456,6 +8456,7 @@ class PageInChrome(test_web.WebTest):
         self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
         box = ("[...document.querySelectorAll('details.set-more label.opt')].find((l) => "
                "l.textContent.startsWith('After a reply in your own words'))?.querySelector('input')")
+        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the row as pictures, Classic and Clean, light and dark, off and on
         got = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
                         {"wait": "Parallelism"},
                         {"eval": "(() => { document.querySelectorAll('details.set-more').forEach((d) => { d.open = true; }); "
@@ -8468,6 +8469,23 @@ class PageInChrome(test_web.WebTest):
         with open(cfg) as f:
             self.assertEqual(json.load(f), {"no_card_after_words": True})
         self.assertEqual(got[-1]["errors"], [])
+        for state in (("on", "off") if shots else ()):
+            with open(cfg, "w") as f:
+                json.dump({"no_card_after_words": state == "on"}, f)
+            for look in ("classic", "clean"):
+                for theme in ("light", "dark"):
+                    size = {"width": 1100, "height": 900, "theme": theme}
+                    got = self.page({"go": "about:blank", "look": None},
+                                    {"go": f"http://127.0.0.1:{self.port}/#/settings", **({"look": None} if look == "clean" else {})},
+                                    {"wait": "Parallelism"},
+                                    {"shot": os.path.join(self.state, "no-card-after-words-size.png"), **size},   # the window first, then the box
+                                    {"eval": "(() => { document.querySelectorAll('details.set-more').forEach((d) => { d.open = true; }); "
+                                             f"const l = {box}.closest('label'); l.scrollIntoView({{block: 'center'}}); return 1; }})()"},
+                                    {"sleep": 400},
+                                    {"eval": f"(() => {{ const r = {box}.closest('label').getBoundingClientRect(); "
+                                             "return [Math.max(0, r.left - 16), Math.max(0, r.top + scrollY - 16), r.width + 32, r.height + 32]; })()"})
+                    self.page({"shot": os.path.join(shots, f"no-card-after-words-{state}-{look}-{theme}.png"), **size,
+                               "clip": got[-1]["eval"], "scale": 2})
 
     def test_settings_phone_pairs_with_a_qr_and_lists_the_phones(self):
         # hub-connect (spec d3121692 §4.4): Settings -> General -> Phone; "Pair a phone" shows the QR of a one-time code
