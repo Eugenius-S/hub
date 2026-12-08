@@ -6,6 +6,12 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-08
+- `hub engines` shows which engines your hub runs sessions on (Claude Code, Codex), its main one, whether each program
+  is found and how many sessions are on it; `hub engines allow|deny|main <engine>` changes them from your terminal
+  (hub.json `"engines"`). Turning an engine off closes new launches on it: its sessions fall asleep, and you get one
+  notice per session with "Move to <main engine>" (on the page and in Telegram). With two engines, each one's pool has its
+  own limit-saving mode and card, and "hub doctor" shows a row per engine. Hubs that do not use it see no change; takes
+  effect after `hub restart`
 - If your hub runs Codex sessions next to Claude Code (`HUB_CODEX=1`): the executors a Codex session raises now run on
   Codex too, the engine of whoever raised them, with the Codex pairs of "Settings → Executors". To keep a session's
   executors on Claude Code, give that agent its own pair with a Claude model (`executors.agents.<agent>`). Hubs with
@@ -23,6 +29,8 @@ attaches to each session's next message only what it has not seen yet; the page 
 ### For sessions
 - `hub session model <you> <a model of the other engine>` is refused: your engine is changed by the owner or the hub. A
   model of your own engine you still set yourself.
+- The hub: on a hub with two engines the limit-saving card names its engine, and `hub task go --queue --engine <engine>`
+  raises only that engine's queue.
 
 ## 2026-12-07
 - A chosen option on a question card can be taken back: pressing it again (its text or its circle, or Space on it)
