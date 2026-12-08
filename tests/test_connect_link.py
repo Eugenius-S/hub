@@ -364,6 +364,47 @@ class TestKeys(unittest.TestCase):
         self.assertNotEqual(self.keys.pin(self.state), k)
         self.assertEqual(self.keys.read(self.state)["devices"], {})
 
+    def test_a_failed_read_does_not_unpair_the_phones(self):
+        """connect.json that cannot be read now (too many open files, a broken file): an edit raises instead of writing
+        the defaults over it, and the push module keeps the phones' tokens; only a missing file is a fresh one."""
+        s = self.keys.read(self.state)
+        s.update(enabled=True, devices={"d" * 26: {"name": "phone"}})
+        self.keys.write(self.state, s)
+        path = self.keys.settings_path(self.state)
+        with open(path, encoding="utf-8") as f:
+            kept = f.read()
+        real = open
+
+        def emfile(file, *a, **kw):
+            if file == path:
+                raise OSError(24, "Too many open files")
+            return real(file, *a, **kw)
+        with mock.patch("builtins.open", emfile), self.assertRaises(OSError):
+            with self.keys.editing(self.state) as s:
+                s["pair"] = {"code": "x"}
+        self.assertEqual(self.keys.read(self.state)["devices"], {"d" * 26: {"name": "phone"}})
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("{broken")
+        with self.assertRaises(ValueError):
+            with self.keys.editing(self.state) as s:
+                s["pair"] = {"code": "x"}
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "{broken")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(kept)
+
+        from modules.web import push
+        p = push.Push.__new__(push.Push)
+        p.state_dir, p.lock, p.queue = self.state, threading.Lock(), []
+        p.data = {"tokens": {"t": {"via": "connect", "device": "d" * 26}}}
+        p._save = lambda *a: None
+        with mock.patch("builtins.open", emfile):
+            p._drop_unpaired(0)
+        self.assertEqual(list(p.data["tokens"]), ["t"])
+        os.remove(path)
+        with self.keys.editing(self.state) as s:   # a missing file: a fresh one, as before
+            self.assertEqual(s["devices"], {})
+
     def test_keys_are_private(self):
         self.keys.ensure(self.state)
         if os.name == "nt":
