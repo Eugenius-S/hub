@@ -4,11 +4,13 @@ import { S, renderLive } from "./state.js";
 import { filesOrigin } from "./origin.js";
 import { highlightMd } from "./code.js";
 import { t, bare } from "./i18n.js";
+import { onlyDoubleTilde } from "./mdtilde.js";
 
 /* global marked, DOMPurify, hljs */
 const ok = typeof marked !== "undefined" && typeof DOMPurify !== "undefined";
 if (ok) {
   marked.setOptions({ gfm: true, breaks: true });
+  marked.use(onlyDoubleTilde);   // "~6 000 … (~$2)" is not a strikethrough: only ~~text~~ is
   // [plan](file:///abs/plan.md): the sanitizer drops a file: href (an http page cannot follow it anyway), so its address
   // is kept aside here and linkHrefPaths treats it like an absolute path; where nothing does (Files, boards) the link
   // stays without an address, as before

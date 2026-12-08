@@ -8909,6 +8909,19 @@ class PageInChrome(test_web.WebTest):
                                     "see  and more", "", f"{refs}/sheet-10.png"])
         self.assertEqual(evals[1], 9)
 
+    def test_single_tildes_for_about_are_not_struck_through_on_the_page(self):
+        """A lone "~" means "about" (~6 000 photos, ~$2): two of them in a paragraph used to cross out everything between them.
+        Only ~~text~~ is struck through."""
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("session.said", "a", text="wants ~6 000 photos, a trial on 32 (~$2) passed, in ~5 days; keep ~~old~~ out")
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a", "feed": "compact"}, {"wait": "a trial on 32"},
+                        {"eval": "[...document.querySelectorAll('.feed .md del')].map((d) => d.textContent)"},
+                        {"eval": "document.querySelector('.feed .md').textContent"})
+        evals = [g["eval"] for g in got if "eval" in g]
+        self.assertEqual(evals[0], ["old"])
+        self.assertIn("~6 000 photos, a trial on 32 (~$2) passed, in ~5 days", evals[1])
+
     def test_a_bare_name_of_a_missing_picture_leaves_no_broken_thumbnail(self):
         # owner complaint: the reply contained the name screenshot.png from another repo; the feed resolved it against
         # the session folder, the file is not there, and a broken chip hung under the reply. A bare name without a file
