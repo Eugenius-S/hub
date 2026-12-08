@@ -76,4 +76,7 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- "waiting for you" on the lock screen, asked after the first pairing -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- at home, the hub's direct port on the Wi-Fi instead of the service (Android 17+), asked once with the app's own
+         words first; denied — the service as before -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 </manifest>

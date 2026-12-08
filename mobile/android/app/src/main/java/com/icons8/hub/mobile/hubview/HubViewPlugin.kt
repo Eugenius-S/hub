@@ -9,9 +9,13 @@ import com.getcapacitor.annotation.CapacitorPlugin
 import com.icons8.hub.mobile.MainActivity
 import com.icons8.hub.mobile.channel.Channel
 import com.icons8.hub.mobile.channel.DeviceKeys
+import com.icons8.hub.mobile.channel.Direct
 import com.icons8.hub.mobile.channel.Hello
 import com.icons8.hub.mobile.channel.HubClient
 import com.icons8.hub.mobile.channel.HubCookies
+import com.icons8.hub.mobile.channel.HubPaths
+import com.icons8.hub.mobile.channel.LocalNet
+import com.icons8.hub.mobile.channel.PathState
 import com.icons8.hub.mobile.channel.Seal
 import com.icons8.hub.mobile.proxy.LoopbackProxy
 import java.io.File
@@ -78,7 +82,13 @@ class HubViewPlugin : Plugin() {
         }
         val dir = File(context.filesDir, "hubs/$route").apply { mkdirs() }
         val cookies = HubCookies(File(dir, "cookies.bin"), Seal::seal, Seal::open)
-        val client = HubClient.build(channel, DeviceKeys(com.icons8.hub.mobile.channel.Slots.alias(context, route)), cookies)
+        val keys = DeviceKeys(com.icons8.hub.mobile.channel.Slots.alias(context, route))
+        val client = HubClient.build(channel, keys, cookies)
+        // the hub's two ways (hub spec d3212826 §5): the direct port at home its last hello named, until hello says again
+        val net = localNet()
+        val hubPaths = HubPaths(channel, client, keys, cookies, network = { net.factory() }) { files, way -> pathChanged(route, files, way) }
+        hubPaths.learned(savedDirect(route))
+        paths = hubPaths
         val ports = call.getObject("ports")
         val events = object : LoopbackProxy.Events {
             // the page's own document could not come: a changed key is the list's to say (the window closes); the rest
@@ -97,18 +107,86 @@ class HubViewPlugin : Plugin() {
         // a hub too old, a phone unpaired, a changed key go back to the list; no network or no hub — the window says
         // so with "Try again"; an app below mobile_min opens the hub and is told to update
         val p = LoopbackProxy(client, channel.webBase, channel.filesBase, events,
-            ports?.optInt("web", 0) ?: 0, ports?.optInt("files", 0) ?: 0)
+            ports?.optInt("web", 0) ?: 0, ports?.optInt("files", 0) ?: 0, hubPaths)
         p.start()
         val hub = HubWindow.Hub(route, name, p.rules.localWeb, p.rules.localFiles, p.secret, call.getString("to"))
-        show(call, hub, p) { hello(call, client, channel.webBase, hub, p) }
+        show(call, hub, p) { hello(call, hubPaths, channel.webBase, hub, p) }
+    }
+
+    // ---- the direct way at home (hub spec d3212826 §5): the network, the permission, the label, the stream moved
+
+    private var paths: HubPaths? = null
+    private var net: LocalNet? = null
+
+    private fun localNet(): LocalNet = net ?: LocalNet(context) {
+        paths?.reset()          // a new network: both destinations start over; the page's stream follows the new way
+        reroute()
+    }.also { net = it; it.start() }
+
+    /** back from the background: the network may be another one (the phone left home or came back) */
+    override fun handleOnResume() {
+        super.handleOnResume()
+        if (paths != null) {
+            paths?.reset()
+            reroute()
+        }
+    }
+
+    private fun directPrefs() = context.getSharedPreferences("hub-direct", android.content.Context.MODE_PRIVATE)
+
+    /** the direct port the hub's last hello named — at home without the internet hello cannot come, this can */
+    private fun savedDirect(route: String): Direct? = try {
+        directPrefs().getString(route, null)?.let { Direct.parse(org.json.JSONObject(it)) }
+    } catch (e: org.json.JSONException) {
+        null
+    }
+
+    private fun keepDirect(route: String, d: Direct?) {
+        directPrefs().edit().apply { if (d == null) remove(route) else putString(route, d.toJson().toString()) }.apply()
+    }
+
+    /** a destination's way changed: the shell's list says how the hub is reached; direct now — the stream moves too */
+    private fun pathChanged(route: String, files: Boolean, way: PathState.Way) {
+        val p = paths ?: return
+        notifyListeners("path", JSObject().put("id", route).put("web", p.web.way.name.lowercase())
+            .put("files", p.files.way.name.lowercase()).put("allowed", net?.allowed() != false))
+        if (way == PathState.Way.DIRECT && !files) reroute()
+    }
+
+    /** the page's stream to the way the proxy takes now, with no break (the page's window.__hubReroute) */
+    private fun reroute() {
+        activity?.runOnUiThread { window?.web?.evaluateJavascript("window.__hubReroute && window.__hubReroute()", null) }
+    }
+
+    /**
+     * Android 17+: the local network needs the person's yes. Asked once, the first time the hub named a direct port
+     * while the phone is on Wi-Fi — the app's own words first (what it gives), then the system's question; meanwhile
+     * the hub comes through the service. Yes — the ways start over (direct now); no — the service, not asked again
+     * (the system's settings can still allow it).
+     */
+    private fun askLocalNetwork(d: Direct?) {
+        val n = net ?: return
+        if (d == null || n.allowed() || !n.present() || directPrefs().getBoolean(ASKED, false)) return
+        directPrefs().edit().putBoolean(ASKED, true).apply()
+        val a = activity as? MainActivity ?: return
+        a.runOnUiThread {
+            android.app.AlertDialog.Builder(a)
+                .setTitle(com.icons8.hub.mobile.R.string.direct_ask_title)
+                .setMessage(com.icons8.hub.mobile.R.string.direct_ask_text)
+                .setPositiveButton(com.icons8.hub.mobile.R.string.direct_ask_yes) { _, _ ->
+                    a.askPermission(LocalNet.PERMISSION) { ok -> if (ok) { paths?.reset(); reroute() } }
+                }
+                .setNegativeButton(com.icons8.hub.mobile.R.string.direct_ask_no, null)
+                .show()
+        }
     }
 
     /** Asks the hub's hello (again after "Try again"), then loads its page — or says why not. */
-    private fun hello(call: PluginCall, client: okhttp3.OkHttpClient, webBase: String, hub: HubWindow.Hub, p: LoopbackProxy) {
+    private fun hello(call: PluginCall, hubPaths: HubPaths, webBase: String, hub: HubWindow.Hub, p: LoopbackProxy) {
         retry = null
         kotlin.concurrent.thread(name = "hub-hello") {
             val hello = try {
-                Hello.ask(client, webBase, appVersion())
+                Hello.ask({ hubPaths.execute(false, it) }, webBase, appVersion())
             } catch (e: Exception) {
                 val reason = LoopbackProxy.reason(e)
                 if (reason == "key_changed") {   // (the call answered first: the list's closing would answer "closed")
@@ -118,7 +196,7 @@ class HubViewPlugin : Plugin() {
                 return@thread activity.runOnUiThread {
                     if (window?.hub?.id != hub.id) return@runOnUiThread
                     window?.loading?.failed(reason)
-                    retry = { window?.loading?.connecting(); hello(call, client, webBase, hub, p) }
+                    retry = { window?.loading?.connecting(); hello(call, hubPaths, webBase, hub, p) }
                 }
             }
             when (hello) {
@@ -130,7 +208,11 @@ class HubViewPlugin : Plugin() {
                     pendingDone(call) { it.reject("revoked", "revoked") }
                     return@thread notifyListeners("revoked", JSObject().put("id", hub.id))
                 }
-                is Hello.Answer.Ok -> {}
+                is Hello.Answer.Ok -> {
+                    hubPaths.learned(hello.direct)
+                    keepDirect(hub.id, hello.direct)
+                    askLocalNetwork(hello.direct)
+                }
             }
             activity.runOnUiThread {
                 val w = window?.takeIf { it.hub.id == hub.id } ?: return@runOnUiThread
@@ -222,8 +304,13 @@ class HubViewPlugin : Plugin() {
             retry = null
             proxy?.stop()   // a new launch secret on the next open
             proxy = null
+            paths = null
             pending?.let { c -> pendingDone(c) { it.reject("closed", "closed") } }   // closed before its page came
         }
         if (!quiet) notifyListeners("closed", JSObject().put("id", id).put("why", why))
+    }
+
+    companion object {
+        private const val ASKED = "local-net-asked"   // the app asked for the local network once: not again
     }
 }

@@ -12,13 +12,17 @@ import org.json.JSONObject
  */
 object Hello {
     sealed class Answer {
-        data class Ok(val name: String, val version: String, val updateApp: Boolean) : Answer()
+        /** `direct` — the hub's direct port at home (hub spec d3212826 §3.1), null on a hub without it */
+        data class Ok(val name: String, val version: String, val updateApp: Boolean, val direct: Direct? = null) : Answer()
         object HubTooOld : Answer()
         object Revoked : Answer()
     }
 
-    fun ask(client: OkHttpClient, base: String, appVersion: String): Answer {
-        val r = client.newCall(Request.Builder().url("$base/api/app/hello").header("X-Hub", "1").build()).execute()
+    fun ask(client: OkHttpClient, base: String, appVersion: String): Answer = ask({ client.newCall(it).execute() }, base, appVersion)
+
+    /** `call` carries the request — the window's HubPaths: at home without the internet hello comes by the direct way */
+    fun ask(call: (Request) -> okhttp3.Response, base: String, appVersion: String): Answer {
+        val r = call(Request.Builder().url("$base/api/app/hello").header("X-Hub", "1").build())
         r.use {
             val text = it.body.string()
             if (it.code == 403 && text.contains("\"device_revoked\"")) return Answer.Revoked
@@ -27,7 +31,8 @@ object Hello {
             val j = try { JSONObject(text) } catch (e: Exception) { return Answer.HubTooOld }
             if (j.optInt("v") != 1) return Answer.HubTooOld
             val min = j.optString("mobile_min").takeIf { j.has("mobile_min") && !j.isNull("mobile_min") }
-            return Answer.Ok(j.optString("name"), j.optString("version"), min != null && older(appVersion, min))
+            return Answer.Ok(j.optString("name"), j.optString("version"), min != null && older(appVersion, min),
+                Direct.parse(j.optJSONObject("direct")))
         }
     }
 

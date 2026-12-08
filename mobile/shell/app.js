@@ -1,7 +1,7 @@
 // The shell: the app's own screens (the list of hubs, errors, settings) in the WebView that has the Capacitor bridge.
 // The hub's page never runs here — it opens in HubView, a window without a bridge. What decides is in hubs.mjs and
 // texts.mjs (tested with node --test); this file only puts it on the screen.
-import { addLocal, load, remove, save, startHub, withPorts } from "./hubs.mjs";
+import { addLocal, load, pathKey, remove, save, startHub, withPath, withPorts } from "./hubs.mjs";
 import { firstTime, forgetOldLinks, pairedHub, parseOpen, parsePair } from "./pair.mjs";
 import { pickLang, t as tr } from "./texts.mjs";
 
@@ -43,7 +43,8 @@ function render(note = "", action = "") {
     note ? el("p", { class: "note", role: "status" }, note) : "",
     action,
     hubs.length ? el("ul", { class: "hubs" }, ...hubs.map((h) => el("li", {},
-      el("button", { class: "hub", onclick: () => open(h) }, h.name || h.id),
+      el("button", { class: "hub", onclick: () => open(h) }, h.name || h.id,
+        ...(pathKey(h.path) ? [el("span", { class: "path" }, t(pathKey(h.path)))] : [])),
       el("button", { class: "remove", "aria-label": t("mobile.shell.remove", { name: h.name || h.id }),
         onclick: () => forget(h) }, "×"))))
       : el("p", { class: "empty" }, t("mobile.shell.empty")),
@@ -159,6 +160,8 @@ function failure(reason) {
 
 await texts();
 HubView?.addListener("closed", () => render());
+// the window's way to its hub changed (directly at home, through the server): the list says it under the hub's name
+HubView?.addListener("path", (e) => save(localStorage, withPath(load(localStorage), e.id, e)));
 HubView?.addListener("failed", async (e) => {
   await HubView.close();
   // the window's proxy lost a port in the background (iOS): the window stopped; the hub opens anew — a new proxy and

@@ -29,6 +29,8 @@ class LoopbackProxy(
     private val events: Events,
     wantWeb: Int = 0,
     wantFiles: Int = 0,
+    /** the hub's two ways (through the service, directly at home — hub spec d3212826 §5); null — the service only */
+    private val paths: com.icons8.hub.mobile.channel.HubPaths? = null,
 ) {
     interface Events {
         /** The page's own document could not come: the window shows the reason (offline, key_changed…). */
@@ -87,6 +89,7 @@ class LoopbackProxy(
         for (c in clients.toList()) try { c.close() } catch (_: IOException) {}
         clients.clear()
         client.dispatcher.cancelAll()
+        paths?.close()
         pool.shutdownNow()
     }
 
@@ -133,9 +136,9 @@ class LoopbackProxy(
             req.method in WITH_BODY -> ByteArray(0).toRequestBody(null)
             else -> null
         }
-        val call = client.newCall(OkRequest.Builder().url(base + req.target).headers(headers.build()).method(req.method, body).build())
+        val request = OkRequest.Builder().url(base + req.target).headers(headers.build()).method(req.method, body).build()
         val resp = try {
-            call.execute()
+            paths?.execute(port == filesPort, request) ?: client.newCall(request).execute()
         } catch (e: InterruptedException) {
             throw e   // the window closed: serve() ends the connection quietly
         } catch (e: IOException) {

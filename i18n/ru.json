@@ -8183,5 +8183,13 @@
  "mobile.native.loading_back": "К списку хабов",
  "mobile.shell.err_hub_old": "Хаб старше приложения — обновите хаб",
  "mobile.shell.err_webview_old": "Системный WebView Android на этом телефоне слишком старый, чтобы держать данные каждого хаба отдельно, поэтому при двух и более привязанных хабах ни один не открывается. Обновите его и откройте хаб снова. Привязки хабов сохранены",
- "mobile.shell.update_webview": "Обновить Android System WebView"
+ "mobile.shell.update_webview": "Обновить Android System WebView",
+ "mobile.native.direct_ask_title": "Открывать хаб дома напрямую?",
+ "mobile.native.direct_ask_text": "В одной сети Wi-Fi с хабом приложение может открывать его напрямую — быстрее и без петли через сервер. Телефон спросит, разрешить ли Hub локальную сеть",
+ "mobile.native.direct_ask_yes": "Продолжить",
+ "mobile.native.direct_ask_no": "Не сейчас",
+ "mobile.shell.path_direct": "Дома, напрямую",
+ "mobile.shell.path_files_relay": "Напрямую, «Файлы» через сервер",
+ "mobile.shell.path_relay": "Через сервер",
+ "mobile.shell.path_denied": "Через сервер: разрешите Hub локальную сеть в настройках телефона"
 }

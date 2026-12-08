@@ -7925,5 +7925,13 @@
  "mobile.native.loading_back": "Back to hubs",
  "mobile.shell.err_hub_old": "This hub is older than the app — update the hub",
  "mobile.shell.err_webview_old": "This phone's Android System WebView is too old to keep each hub's data apart, so no hub opens while two or more are paired. Update it, then open the hub again. Your hubs stay paired",
- "mobile.shell.update_webview": "Update Android System WebView"
+ "mobile.shell.update_webview": "Update Android System WebView",
+ "mobile.native.direct_ask_title": "Open the hub directly at home?",
+ "mobile.native.direct_ask_text": "On the same Wi-Fi as the hub, the app can open it directly — faster, and without the trip through the server. The phone will ask to let Hub use the local network",
+ "mobile.native.direct_ask_yes": "Continue",
+ "mobile.native.direct_ask_no": "Not now",
+ "mobile.shell.path_direct": "At home, directly",
+ "mobile.shell.path_files_relay": "Directly, Files through the server",
+ "mobile.shell.path_relay": "Through the server",
+ "mobile.shell.path_denied": "Through the server: allow Hub the local network in the phone's settings"
 }

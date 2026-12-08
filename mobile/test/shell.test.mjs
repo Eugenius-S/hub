@@ -3,7 +3,7 @@ import { test } from "node:test";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { addLocal, load, loopbackOrigin, remove, save, startHub, withPorts } from "../shell/hubs.mjs";
+import { addLocal, load, loopbackOrigin, pathKey, remove, save, startHub, withPath, withPorts } from "../shell/hubs.mjs";
 import { pickLang, t } from "../shell/texts.mjs";
 import { collect } from "../tools/i18n.mjs";
 
@@ -53,6 +53,22 @@ test("the proxy's ports stay with their hub, nonsense is not kept", () => {
   assert.equal(withPorts(hubs, "b", { web: 41001, files: 41002 })[0].ports, undefined);
   for (const bad of [null, { web: 80, files: 41002 }, { web: "41001", files: 41002 }, { web: 41001 }]) {
     assert.deepEqual(withPorts(hubs, "b", bad), hubs);
+  }
+});
+
+test("how a hub was reached is kept with it and named under its name; no address of it is kept", () => {
+  const hubs = [{ id: "a", web: "x" }, { id: "b", web: "y" }];
+  const got = withPath(hubs, "b", { id: "b", web: "direct", files: "relay", allowed: true, addrs: ["somewhere"] });
+  assert.deepEqual(got[1].path, { web: "direct", files: "relay", allowed: true });
+  assert.equal(got[0].path, undefined);
+  for (const bad of [null, { web: "sideways", files: "relay" }, { web: "direct" }]) assert.deepEqual(withPath(hubs, "b", bad), hubs);
+  assert.equal(pathKey({ web: "direct", files: "direct" }), "mobile.shell.path_direct");
+  assert.equal(pathKey({ web: "direct", files: "unknown" }), "mobile.shell.path_direct");     // Files not opened yet
+  assert.equal(pathKey({ web: "direct", files: "relay" }), "mobile.shell.path_files_relay");
+  assert.equal(pathKey({ web: "relay", files: "relay", allowed: true }), "mobile.shell.path_relay");
+  assert.equal(pathKey({ web: "relay", files: "unknown", allowed: false }), "mobile.shell.path_denied");
+  for (const unknown of [undefined, { web: "unknown", files: "unknown" }, { web: "trying", files: "unknown" }]) {
+    assert.equal(pathKey(unknown), null);
   }
 });
 
