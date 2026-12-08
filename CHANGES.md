@@ -176,6 +176,10 @@ attaches to each session's next message only what it has not seen yet; the page 
 - A lone "~" meaning "about" is no longer a strikethrough: a session's reply or question with two of them in a paragraph
   ("~6 000 photos … (~$2)") showed everything between them crossed out. Now only `~~text~~` strikes through; "~5 days"
   and "~$2" stay as written. Telegram already worked that way. No restart needed: reload the page
+- A press that only changes the open chat (the "More" and model menus, a folded step or tool row, "Reply", a quote, the
+  send button) redraws the chat and not the session list on the left: with a long list on a busy machine every such
+  press used to rebuild every row of the list too and showed nothing for seconds. A new snapshot still redraws both.
+  Reload the page, no `hub restart` needed — thanks: @kalimullin (PR #91)
 
 ### For sessions
 - When the owner names a model (and level) for an executor — "on astra xhigh", "on opus max" — raise it there at once:
