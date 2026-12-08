@@ -1,5 +1,6 @@
 import Capacitor
 import HubKit
+import Network
 import UIKit
 
 /// The shell's handle on the hub's window: open(hub) and close(); back come only events — "closed", "failed" (the
@@ -40,8 +41,51 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
                 NSLog("HubProxy foreground: no window open")
                 return
             }
-            if !p.resume() { self.lost() }   // its ports taken meanwhile: the window's origin is someone else's now
+            if !p.resume() { return self.lost() }   // its ports taken meanwhile: the window's origin is someone else's now
+            // back from the background: the phone may have left home or come back — both ways start over
+            self.client?.reset()
+            self.reroute()
         }
+        // the phone's network (hub spec d3212826 §5.5): Wi-Fi or cable there or not, another one — the ways start over
+        net.pathUpdateHandler = { [weak self] path in
+            let on = path.status == .satisfied && (path.usesInterfaceType(.wifi) || path.usesInterfaceType(.wiredEthernet))
+            let sig = "\(on) " + path.availableInterfaces.map(\.name).joined(separator: ",")
+            DispatchQueue.main.async {
+                guard let self, sig != self.netSig else { return }
+                let first = self.netSig.isEmpty
+                self.netSig = sig
+                self.localLock.lock(); self.local = on; self.localLock.unlock()
+                if !first {
+                    self.client?.reset()
+                    self.reroute()
+                }
+            }
+        }
+        net.start(queue: DispatchQueue(label: "hub-net"))
+    }
+
+    // ---- the direct way at home (hub spec d3212826 §5): the network, the label, the stream moved
+
+    private let net = NWPathMonitor()
+    private var netSig = ""
+    private var local = false
+    private let localLock = NSLock()
+    private var client: HubClient?
+
+    private var onLocalNetwork: Bool { localLock.lock(); defer { localLock.unlock() }; return local }
+
+    /// the page's stream to the way the proxy takes now, with no break (the page's window.__hubReroute)
+    private func reroute() {
+        DispatchQueue.main.async { [weak self] in
+            self?.window?.web?.evaluateJavaScript("window.__hubReroute && window.__hubReroute()", completionHandler: nil)
+        }
+    }
+
+    /// a destination's way changed: the shell's list says how the hub is reached; the page direct now — the stream moves
+    private func pathChanged(_ route: String, _ c: HubClient, files: Bool) {
+        notifyListeners("path", data: ["id": route, "web": c.web.way.rawValue, "files": c.filesWay.way.rawValue,
+                                       "allowed": !c.localNetworkDenied])
+        if !files && c.web.way == .direct { reroute() }
     }
 
     static var debug: Bool {
@@ -100,6 +144,14 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
             proxy = nil
         }
         let client = Self.client(channel)
+        // the hub's two ways: the direct port at home its last hello named, until hello says again
+        client.learned(Direct.read(Vault.get(route, "direct")))
+        client.localNetwork = { [weak self] in self?.onLocalNetwork ?? false }
+        client.changed = { [weak self, weak client] files in
+            guard let self, let client else { return }
+            self.pathChanged(route, client, files: files)
+        }
+        self.client = client
         // the proxy and the window at once — the person sees the hub's name and "Connecting…" — then the hub's hello:
         // a hub too old, a phone unpaired, a changed key go back to the list; no network or no hub — the window says
         // so with "Try again"; an app below mobile_min opens the hub and is told to update
@@ -125,6 +177,11 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
                 let t0 = Date()
                 let (status, body) = try client.request("GET", "/api/app/hello")
                 answer = try Hello.read(status: status, body: body, appVersion: HubWindow.appVersion)
+                if case .ok = answer {   // where the hub listens at home now — kept for a start without the internet
+                    let d = Direct.of(hello: body)
+                    client.learned(d)
+                    _ = Vault.put(hub.id, "direct", d?.json ?? Data())
+                }
                 #if DEBUG
                 NSLog("HubTiming hello %d ms", Int(Date().timeIntervalSince(t0) * 1000))
                 #endif
@@ -249,6 +306,7 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
             retry = nil
             proxy?.stop()   // a new launch secret on the next open
             proxy = nil
+            client = nil
             openRoute = nil
             if let c = pending { answer(c) { $0.reject("closed", "closed") } }   // closed before its page came
         }

@@ -20,12 +20,20 @@ final class Upstream: ByteSource {
     private var pinMismatch = false
     private let lock = NSLock()
 
-    /// host — the name the service routes by (SNI); dialPort — a debug build's local stand instead of DNS.
-    init(host: String, port: Int, dialPort: Int?, pin: String, identity: SecIdentity?) {
+    /// The direct way at home (hub spec d3212826 §5.3): the hub's private address and its direct port, no name
+    /// (an address: no SNI leaves the phone), only Wi-Fi or cable — never a VPN's routes, never cellular.
+    let isDirect: Bool
+    /// the direct way ended on the local network refused by the person (Settings → Privacy → Local Network)
+    private(set) var localNetworkDenied = false
+
+    /// host — the name the service routes by (SNI); dialPort — a debug build's local stand instead of DNS; direct —
+    /// the hub's address and direct port at home instead of the service.
+    init(host: String, port: Int, dialPort: Int?, pin: String, identity: SecIdentity?, direct: (String, Int)? = nil) {
+        isDirect = direct != nil
         let tls = NWProtocolTLS.Options()
         let o = tls.securityProtocolOptions
         sec_protocol_options_set_min_tls_protocol_version(o, .TLSv13)
-        sec_protocol_options_set_tls_server_name(o, host)
+        if direct == nil { sec_protocol_options_set_tls_server_name(o, host) }
         sec_protocol_options_add_tls_application_protocol(o, "http/1.1")
         if let identity, let id = sec_identity_create(identity) {
             sec_protocol_options_set_local_identity(o, id)
@@ -37,8 +45,11 @@ final class Upstream: ByteSource {
         let tcp = NWProtocolTCP.Options()
         tcp.noDelay = true
         tcp.connectionTimeout = 15
+        if direct != nil { tcp.connectionTimeout = 2 }
         let params = NWParameters(tls: tls, tcp: tcp)
-        let endpoint: NWEndpoint = dialPort.map { .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: UInt16($0))!) }
+        if direct != nil { params.prohibitedInterfaceTypes = [.cellular, .other, .loopback] }   // VPN interfaces are .other
+        let endpoint: NWEndpoint = direct.map { .hostPort(host: NWEndpoint.Host($0.0), port: NWEndpoint.Port(rawValue: UInt16($0.1))!) }
+            ?? dialPort.map { .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: UInt16($0))!) }
             ?? .hostPort(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: UInt16(port))!)
         conn = NWConnection(to: endpoint, using: params)
         pinCheck = check
@@ -77,6 +88,15 @@ final class Upstream: ByteSource {
             case .ready:
                 done = true
                 ready.signal()
+            case .waiting(let e) where self.isDirect:
+                // the direct way: the system's local network question may be on the screen — wait for the person (the
+                // caller's timeout bounds it); a no (or a no given earlier) ends it at once, with no 1.5 s spent
+                if case .localNetworkDenied? = self.conn.currentPath?.unsatisfiedReason {
+                    self.localNetworkDenied = true
+                    failure = self.failure(e)
+                    done = true
+                    ready.signal()
+                }
             case .waiting(let e), .failed(let e):
                 failure = self.failure(e)
                 done = true
@@ -166,11 +186,138 @@ final class HubClient {
         self.saveCookies = saveCookies
     }
 
-    func connect(files: Bool) throws -> Upstream {
+    // ---- the two ways (hub spec d3212826 §5): through the service, as always, and at home straight to the hub's direct
+    // port. Each destination (the page, Files) keeps its own PathState; the TLS, the Host and the cookies are the same
+    // on both, so the page never tells them apart. A direct connection that answers with another key is someone
+    // else's address — that way is not taken, nothing is said (never "the hub's key changed", never a re-pairing).
+
+    private(set) var direct: Direct?
+    let web = PathState()
+    let filesWay = PathState()
+    private var addr: String?                 // the address a probe reached
+    private let addrLock = NSLock()
+    /// a Wi-Fi or cable network is there now (the window's path monitor); false — nothing direct is tried
+    var localNetwork: () -> Bool = { false }
+    /// a destination's way changed: the window tells the list and moves the page's stream
+    var changed: (_ files: Bool) -> Void = { _ in }
+    /// the person refused the local network: the list says where to allow it
+    private(set) var localNetworkDenied = false
+
+    private func state(_ files: Bool) -> PathState { files ? filesWay : web }
+
+    /// hello named the direct port (or none): a different one — both destinations start over
+    func learned(_ d: Direct?) {
+        guard d != direct else { return }
+        direct = d
+        reset()
+    }
+
+    /// a new network, back from the background, a new address: both destinations start over, the idle ones close
+    func reset() {
+        addrLock.lock(); addr = nil; addrLock.unlock()
+        web.reset()
+        filesWay.reset()
+        drain(forever: false)
+        changed(false)
+        changed(true)
+    }
+
+    private func relayConnect(files: Bool) throws -> Upstream {
         let u = Upstream(host: files ? channel.filesHost : channel.webHost, port: 443, dialPort: channel.dialPort,
                          pin: channel.pin, identity: identity())
         try u.open()
         return u
+    }
+
+    private func directConnect(files: Bool, at a: String, port: Int, wait: TimeInterval) throws -> Upstream {
+        let u = Upstream(host: files ? channel.filesHost : channel.webHost, port: port, dialPort: nil,
+                         pin: channel.pin, identity: identity(), direct: (a, port))
+        do {
+            try u.open(timeout: wait)
+        } catch {
+            if u.localNetworkDenied { localNetworkDenied = true }
+            throw error
+        }
+        localNetworkDenied = false
+        return u
+    }
+
+    /// the first local network question waits for the person; after it, 1.5 s
+    private var waitFor: TimeInterval { UserDefaults.standard.bool(forKey: Self.askedKey) ? 1.5 : 60 }
+    static let askedKey = "hub.direct.asked"
+
+    func connect(files: Bool) throws -> Upstream {
+        let st = state(files)
+        let d = direct
+        let port = d?.port(files: files)
+        let can = d != nil && port != nil && localNetwork()
+        let (plan, g) = st.plan(canDirect: can)
+        if plan == .direct, let d, let port {
+            addrLock.lock(); let a = addr; addrLock.unlock()
+            if let a {
+                do {
+                    return try directConnect(files: files, at: a, port: port, wait: 1.5)
+                } catch {
+                    st.directFailed()      // the way is gone (left home, the hub moved): this one through the service
+                    changed(files)
+                }
+            }
+        }
+        if plan == .relayAndProbe, let d, let port { probe(files: files, gen: g, direct: d, port: port) }
+        do {
+            return try relayConnect(files: files)
+        } catch {
+            // the service cannot be reached: at home without the internet the direct port may still be there
+            guard can, let d, let port, st.relayFailed() else { throw error }
+            let (again, g2) = st.plan(canDirect: true)
+            guard again == .relayAndProbe, let got = reach(files: files, direct: d, port: port, wait: 1.5) else {
+                st.probed(g2, ok: false)
+                changed(files)
+                throw error
+            }
+            st.probed(g2, ok: true)
+            changed(files)
+            return got
+        }
+    }
+
+    /// a probe beside the connection through the service: each address at once; the first that opens (TLS with the
+    /// pin, the device's certificate) is the way — its connection waits in the pool for the next request
+    private func probe(files: Bool, gen g: Int, direct d: Direct, port: Int) {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self else { return }
+            let first = !UserDefaults.standard.bool(forKey: Self.askedKey)
+            let got = self.reach(files: files, direct: d, port: port, wait: self.waitFor)
+            if first { UserDefaults.standard.set(true, forKey: Self.askedKey) }
+            if let got { self.give(got, files: files) }
+            self.state(files).probed(g, ok: got != nil)
+            self.changed(files)
+        }
+    }
+
+    /// a direct connection to each address at once: the first that opened (the others closed), or nil
+    private func reach(files: Bool, direct d: Direct, port: Int, wait: TimeInterval) -> Upstream? {
+        let group = DispatchGroup()
+        let lock = NSLock()
+        var won: Upstream?
+        for a in d.addrs {
+            group.enter()
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                defer { group.leave() }
+                guard let self, let u = try? self.directConnect(files: files, at: a, port: port, wait: wait) else { return }
+                lock.lock()
+                if won == nil {
+                    won = u
+                    lock.unlock()
+                    self.addrLock.lock(); self.addr = a; self.addrLock.unlock()
+                } else {
+                    lock.unlock()
+                    u.close()
+                }
+            }
+        }
+        group.wait()
+        return won
     }
 
     // ---- the idle connections: each new one costs the way to the service and a whole handshake with the hub (and
@@ -188,9 +335,13 @@ final class HubClient {
     func take(files: Bool, fresh: Bool = false) throws -> (upstream: Upstream, reused: Bool) {
         var got: Upstream?
         var stale: [Upstream] = []
+        // only a connection of the destination's way now: the page's stream moved home must not ride an idle one of the
+        // service (and one of a way that failed is no use)
+        let way = state(files).way
         poolLock.lock()
         while !fresh, let last = idle[files]?.popLast() {
-            if Date().timeIntervalSince(last.at) < Self.idleFor {
+            let fits = way == .direct ? last.u.isDirect : way == .relay ? !last.u.isDirect : true
+            if fits && Date().timeIntervalSince(last.at) < Self.idleFor {
                 got = last.u
                 break
             }

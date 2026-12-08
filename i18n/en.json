@@ -7930,6 +7930,7 @@
  "mobile.native.direct_ask_text": "On the same Wi-Fi as the hub, the app can open it directly — faster, and without the trip through the server. The phone will ask to let Hub use the local network",
  "mobile.native.direct_ask_yes": "Continue",
  "mobile.native.direct_ask_no": "Not now",
+ "mobile.native.local_network_why": "At home, Hub opens your hub directly over the Wi-Fi, without the trip through the server",
  "mobile.shell.path_direct": "At home, directly",
  "mobile.shell.path_files_relay": "Directly, Files through the server",
  "mobile.shell.path_relay": "Through the server",

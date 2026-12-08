@@ -8188,6 +8188,7 @@
  "mobile.native.direct_ask_text": "В одной сети Wi-Fi с хабом приложение может открывать его напрямую — быстрее и без петли через сервер. Телефон спросит, разрешить ли Hub локальную сеть",
  "mobile.native.direct_ask_yes": "Продолжить",
  "mobile.native.direct_ask_no": "Не сейчас",
+ "mobile.native.local_network_why": "Дома Hub открывает ваш хаб напрямую по Wi-Fi, без петли через сервер",
  "mobile.shell.path_direct": "Дома, напрямую",
  "mobile.shell.path_files_relay": "Напрямую, «Файлы» через сервер",
  "mobile.shell.path_relay": "Через сервер",
