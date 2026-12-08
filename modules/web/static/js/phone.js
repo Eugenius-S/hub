@@ -13,7 +13,7 @@ import { group, row, rowButton, band } from "./setrows.js";
 import { clock } from "./clock.js";
 
 const AGAIN = 10000;   // the tab is drawn on every snapshot: the state is asked again no more often than this
-let root = null, info = null, asked = 0, shown = null, error = "", busy = false;
+let root = null, info = null, asked = 0, shown = null, error = "", busy = false, directWait = 0;
 
 async function load(force = false) {
   if (!force && Date.now() - asked < AGAIN) return;
@@ -108,12 +108,14 @@ function directRows() {
   sw.setAttribute("aria-label", t("web.connect.direct"));
   sw.addEventListener("change", async () => {
     sw.disabled = true;
+    directWait = Date.now() + 3000;
     await act("/api/connect/direct", { on: sw.checked });
     setTimeout(() => load(true), 2500);   // the processes open or close their port within a second or two: where it listens
   });
-  const where = !d.on ? "" : d.addrs?.length
+  // just switched on, the processes have not opened their port yet: no "not listening" for those seconds
+  const where = d.state === "listening"
     ? t("web.connect.direct_where", { addrs: d.addrs.join(", "), ports: (d.ports || []).join(", ") })
-    : t("web.connect.direct_none");
+    : d.state === "not_listening" && Date.now() > directWait ? t("web.connect.direct_none") : "";
   // where it listens is the row's second line, under its explanation — part of the row, not a row of its own
   const hint = document.createDocumentFragment();
   hint.append(el("span", "sp-h", t("web.connect.direct_about")), ...(where ? [el("span", "sp-h phone-direct-where", where)] : []));

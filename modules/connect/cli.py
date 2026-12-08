@@ -42,14 +42,13 @@ def status(state_dir):
             out.append(i18n.t("connect.cli.online" if st.get("online") else "connect.cli.offline", role=role,
                               since=since, why=st.get("error") or ""))
         from modules.connect import web as connectweb
-        d = connectweb.direct(state_dir)
-        if s.get("direct") is not True:
-            out.append(i18n.t("connect.cli.direct_off"))
-        elif d:
-            ports = ", ".join(str(p) for p in (d.get("web"), d.get("files")) if p)
-            out.append(i18n.t("connect.cli.direct_on", addrs=", ".join(d["addrs"]), ports=ports))
+        d = connectweb.direct_status(state_dir, s)
+        if d["state"] == "listening":
+            out.append(i18n.t("connect.cli.direct_on", addrs=", ".join(d["addrs"]),
+                              ports=", ".join(str(p) for p in d["ports"])))
         else:
-            out.append(i18n.t("connect.cli.direct_none"))
+            out.append(i18n.t({"off": "connect.cli.direct_off", "no_phone": "connect.cli.direct_no_phone"}
+                              .get(d["state"], "connect.cli.direct_none")))
     devs = s["devices"]
     out.append(i18n.t("connect.cli.devices", count=len(devs)))
     for dev, d in sorted(devs.items(), key=lambda kv: kv[1].get("paired", 0)):

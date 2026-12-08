@@ -4251,9 +4251,10 @@ class PageInChrome(test_web.WebTest):
         s["devices"]["d" * 26] = {"name": "Pixel", "model": "Pixel 8", "os": "Android 15", "paired": 1733000000, "last": 1}
         if enabled:   # "At home, directly" on, with where it listens — the block's longest state (spec d3212826 §4.6)
             s.update(direct=True, direct_ports={"web": 51234, "files": 51235})
-            with open(os.path.join(self.state, "connect-status-page.json"), "w", encoding="utf-8") as f:
-                json.dump({"role": "page", "ts": int(time.time()) + 3600,
-                           "direct": {"addrs": ["203.0.113.5", "203.0.113.17"], "port": 51234}}, f)
+            for role, port in (("page", 51234), ("files", 51235)):   # both processes listen (their status files)
+                with open(os.path.join(self.state, f"connect-status-{role}.json"), "w", encoding="utf-8") as f:
+                    json.dump({"role": role, "ts": int(time.time()) + 3600,
+                               "direct": {"addrs": ["203.0.113.5", "203.0.113.17"], "port": port}}, f)
         keys.write(self.state, s)
 
     def test_phone_block_of_settings_is_rows_like_its_neighbours_and_the_buttons_stay_off_the_text(self):
@@ -8560,8 +8561,9 @@ class PageInChrome(test_web.WebTest):
         s.update(enabled=True, server="https://connect.example.test", direct_ports={"web": 51234, "files": 51235})
         s["devices"]["d" * 26] = {"name": "Pixel", "model": "Pixel 8", "os": "Android 15", "paired": 1764000000}
         keys.write(self.state, s)
-        with open(os.path.join(self.state, "connect-status-page.json"), "w") as f:
-            json.dump({"role": "page", "ts": int(time.time()) + 3600, "direct": {"addrs": ["203.0.113.5"], "port": 51234}}, f)
+        for role, port in (("page", 51234), ("files", 51235)):   # both processes listen (their status files)
+            with open(os.path.join(self.state, f"connect-status-{role}.json"), "w") as f:
+                json.dump({"role": role, "ts": int(time.time()) + 3600, "direct": {"addrs": ["203.0.113.5"], "port": port}}, f)
         self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
         sw = "document.querySelector('.phone-direct input.switch')"
         got = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},

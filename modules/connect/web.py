@@ -132,14 +132,24 @@ def status(web, handler=None):
                 "paired": v.get("paired"), "last": v.get("last"), "path": paths.get(d), "me": d == me}
                for d, v in s["devices"].items()]
     devices.sort(key=lambda d: d.get("paired") or 0)
-    ports = s.get("direct_ports") if isinstance(s.get("direct_ports"), dict) else {}
-    now_direct = direct(web.state_dir) or {}
     # available: anything to show — on, a device, a server known; none of them (most hubs) — no "Phone" section
     return {"available": bool(s.get("enabled") or devices or server),
             "enabled": bool(s.get("enabled")), "server": server, "lib": lib, "devices": devices,
             "page": _role(web.state_dir, "page"), "files": _role(web.state_dir, "files"),
-            "direct": {"on": s.get("direct") is True, "addrs": now_direct.get("addrs") or [],
-                       "ports": [p for p in (ports.get("web"), ports.get("files")) if isinstance(p, int)]}}
+            "direct": direct_status(web.state_dir, s)}
+
+
+def direct_status(state_dir, s=None):
+    """The direct path for Settings and `hub remote connect`: {on, state, addrs, ports}. state: "off" (the switch),
+    "no_phone" (on, nothing paired — it listens once a phone is), "listening", "not_listening" (on, a phone paired, no
+    fresh listener: no home network address, or the channel is off). The ports are the listening processes' only — a
+    port nobody listens on is not one to open in a firewall."""
+    s = keys.read(state_dir) if s is None else s
+    d = direct(state_dir) or {}
+    on = s.get("direct") is True
+    state = "off" if not on else "listening" if d else "no_phone" if not s["devices"] else "not_listening"
+    return {"on": on, "state": state, "addrs": d.get("addrs") or [],
+            "ports": [p for p in (d.get("web"), d.get("files")) if p]}
 
 
 def qr_link(state_dir, code, name):

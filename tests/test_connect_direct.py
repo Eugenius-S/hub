@@ -205,6 +205,76 @@ class TestDirect(unittest.TestCase):
         d.tick()
         self.assertEqual(d.listeners, {})
 
+    def test_an_address_that_cannot_be_bound_does_not_keep_the_others_from_listening(self):
+        self.paired()
+        gone = "203.0.113.5"            # resolved by the machine's name, not on any of its interfaces
+        d = self.port_of(find=lambda: [gone, LOOP])
+        d.tick()
+        self.assertEqual(list(d.listeners), [LOOP])
+        port = d.port
+        d.tick()
+        self.assertEqual((list(d.listeners), d.port), ([LOOP], port))
+
+    def test_a_kept_port_held_for_a_moment_is_not_given_up(self):
+        from modules.connect import web
+        self.paired()
+        busy, kept = self.hold_port()
+        d = self.port_of()
+        for _ in range(self.direct.BUSY_LOOKS - 1):
+            d.tick()                              # an old process still leaving it: wait, do not move
+            self.assertEqual((d.listeners, self.keys.read(self.state)["direct_ports"]), ({}, {"web": kept}))
+        busy.close()
+        d.tick()
+        self.assertEqual((list(d.listeners), d.port), ([LOOP], kept))
+        self.assertEqual(web.direct(self.state)["web"], kept)
+
+    def hold_port(self):
+        """another program's listener on a port of the direct range, kept as this process's port -> (socket, port)"""
+        import random
+        for _ in range(50):
+            busy = socket.socket()
+            try:
+                busy.bind((LOOP, random.randint(*self.direct.PORTS)))
+            except OSError:
+                busy.close()
+                continue
+            busy.listen(1)
+            self.addCleanup(busy.close)
+            kept = busy.getsockname()[1]
+            with self.keys.editing(self.state) as s:
+                s["direct_ports"] = {"web": kept}
+            return busy, kept
+        self.fail("no free port to hold")
+
+    def test_a_kept_port_held_for_good_is_replaced_after_a_few_looks(self):
+        self.paired()
+        busy, kept = self.hold_port()
+        d = self.port_of()
+        for _ in range(self.direct.BUSY_LOOKS):
+            d.tick()
+        self.assertEqual(list(d.listeners), [LOOP])
+        self.assertNotEqual(d.port, kept)
+        self.assertEqual(self.keys.read(self.state)["direct_ports"], {"web": d.port})
+
+    def test_a_failed_read_of_the_settings_closes_nothing(self):
+        ans, cp = self.paired()
+        d = self.port_of()
+        d.tick()
+        t = self.dtls(cp, d.port)
+        t.sendall(f"GET /slow HTTP/1.1\r\nHost: {self.route}.s1.{T.DOMAIN}\r\n\r\n".encode())
+        self.assertTrue(t.recv(4096))
+        real = open
+
+        def emfile(file, *a, **kw):
+            if str(file).endswith(self.keys.SETTINGS):
+                raise OSError(24, "Too many open files")
+            return real(file, *a, **kw)
+        with mock.patch("builtins.open", emfile):
+            d.tick()
+        self.assertEqual(list(d.listeners), [LOOP])
+        self.assertTrue(t.recv(4096))                 # the open connection goes on
+        t.close()
+
     def test_the_switch_takes_effect_within_seconds_not_at_the_next_look(self):
         from modules.connect import cli
         self.paired()
@@ -252,7 +322,7 @@ class TestDirect(unittest.TestCase):
             raise ConnectionError("eof")
         self.assertEqual(self.request(self.dtls(cp, d.port, host=other), "GET", "/path")[1]["direct"], 1)
 
-    def test_the_port_is_kept_and_a_busy_one_replaced(self):
+    def test_the_port_is_kept_across_a_restart(self):
         self.paired()
         d = self.port_of()
         d.tick()
@@ -263,16 +333,6 @@ class TestDirect(unittest.TestCase):
         again = self.port_of()
         again.tick()
         self.assertEqual(again.port, port)                  # a restart keeps it: the phone's remembered address holds
-        again.close()
-        self.assertTrue(self.refused(port))
-        busy = socket.socket()
-        self.addCleanup(busy.close)
-        busy.bind((LOOP, port))
-        busy.listen(1)
-        third = self.port_of()
-        third.tick()
-        self.assertNotEqual(third.port, port)
-        self.assertEqual(self.keys.read(self.state)["direct_ports"], {"web": third.port})
 
     def test_hello_names_the_direct_port_only_while_it_listens(self):
         from modules.connect import web
@@ -302,7 +362,7 @@ class TestDirect(unittest.TestCase):
         phone = types.SimpleNamespace(client_address=(self.link.PEER + ans["device"], 1))
         st = web.status(page, phone)
         self.assertEqual([(x["path"], x["me"]) for x in st["devices"]], [("direct", True)])
-        self.assertEqual(st["direct"], {"on": True, "addrs": [LOOP], "ports": [d.port]})
+        self.assertEqual(st["direct"], {"on": True, "state": "listening", "addrs": [LOOP], "ports": [d.port]})
         browser = types.SimpleNamespace(client_address=("127.0.0.1", 50000))
         self.assertEqual([x["me"] for x in web.status(page, browser)["devices"]], [False])
         t.close()

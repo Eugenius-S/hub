@@ -21,6 +21,7 @@ kept (`direct_ports`): a phone's remembered address outlives a restart, and so d
 looked at every EVERY seconds, and at once when connect.json changes: a new address gets a listener, a listener of a
 gone one closes with its connections.
 """
+import errno
 import ipaddress
 import random
 import socket
@@ -34,6 +35,12 @@ HANDSHAKE_FOR = 10         # seconds a handshake may take
 OPEN_MOST = 64             # direct connections open in one process
 ADDRS_MOST = 4
 ACCEPT_WAIT = 1.0          # the accept thread looks this often whether its listener was closed
+BUSY_LOOKS = 3             # the kept port held by somebody else this many looks in a row — a new one
+BUSY = {errno.EADDRINUSE, errno.EACCES, 10048, 10013}   # «somebody holds it»; Windows (exclusive use): WSAE* codes
+
+
+class Busy(OSError):
+    """the port is held by another socket on that address"""
 PORTS = (49152, 65535)
 ROLES = {"page": "web", "files": "files"}   # the process's role → its name in `direct_ports` and in hello
 _PRIVATE = (ipaddress.IPv4Network((10 << 24, 8)), ipaddress.IPv4Network(((172 << 24) | (16 << 16), 12)),
@@ -54,9 +61,11 @@ def private(ip):
 
 
 def addresses():
-    """This machine's private IPv4 addresses, at most ADDRS_MOST, with no network traffic: the address of the main route
-    (a UDP socket «connected» to a documentation address — no packet leaves), then what the machine's name resolves to
-    (on macOS and Windows usually the Wi-Fi's or the cable's address, also when a VPN holds the main route)."""
+    """This machine's private IPv4 addresses, at most ADDRS_MOST: the address of the main route (a UDP socket
+    «connected» to a documentation address — no packet leaves), then what the machine's name resolves to (on macOS and
+    Windows usually the Wi-Fi's or the cable's address, also when a VPN holds the main route). The name's lookup may ask
+    the resolver (DNS, mDNS) and take a moment: it runs only while the direct path is wanted, in the port's own thread.
+    A resolved address no longer on this machine is harmless: its bind fails and it is left out (Direct.bind_each)."""
     got = []
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
@@ -99,13 +108,11 @@ class Direct:
         self.lock = threading.Lock()
         self.slots = threading.BoundedSemaphore(HANDSHAKES)
         self.port = None
+        self.busy_looks = 0             # looks in a row the kept port was somebody else's
+        self.published = False          # what publish() wrote last (False — nothing yet)
         self.looks = 0                  # looks done by run(): a test waits for the first one
 
     # --- the port ---------------------------------------------------------------------------------------------------
-    def kept_port(self):
-        p = (keys.read(self.state_dir).get("direct_ports") or {}).get(self.name)
-        return p if _good_port(p) else None
-
     def keep_port(self, p):
         with keys.editing(self.state_dir) as s:
             ports = s.get("direct_ports") if isinstance(s.get("direct_ports"), dict) else {}
@@ -113,58 +120,78 @@ class Direct:
             s["direct_ports"] = ports
 
     def bind(self, addr, port):
+        """a listener on addr:port -> the socket; OSError as bind raised it (Busy — the port is somebody else's)"""
+        import platforms
         srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
-            if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):     # Windows: nobody else may take the same address and port
-                srv.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-            else:                                          # POSIX: a restart is not refused for a closing old socket
-                srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            platforms.current.bind_alone(srv)     # not a port another socket listens on; past TIME_WAIT on a restart
             srv.bind((addr, port))
             srv.listen(32)
-        except OSError:
+        except OSError as e:
             srv.close()
-            raise
+            raise (Busy(e) if e.errno in BUSY else e) from None
         return srv
 
-    def bind_all(self, addrs):
-        """listeners on `addrs` on the kept port; a port another program holds — a new random one, kept"""
-        port = self.port or self.kept_port()
-        for _ in range(20):
-            if port is None:
-                port = random.randint(*PORTS)
-            got = {}
+    def bind_each(self, addrs, port):
+        """listeners on each of `addrs` on `port`, one by one: an address that cannot be bound for its own reason (no
+        longer on this machine — a stale name, a lease gone) is left out, the others listen. -> ({addr: socket}, busy)"""
+        got, busy = {}, False
+        for a in addrs:
             try:
-                for a in addrs:
-                    got[a] = self.bind(a, port)
+                got[a] = self.bind(a, port)
+            except Busy:
+                busy = True
             except OSError:
-                for s in got.values():
-                    s.close()
-                port = None
+                pass
+        return got, busy
+
+    def bind_new(self, addrs, kept):
+        """The first listeners of this process. The kept port first — a phone remembers it, a firewall rule names it;
+        held by somebody else BUSY_LOOKS looks in a row (not one: an old process may still be leaving it) — a new random
+        port, kept. No port kept yet — random ones until one is free. -> {addr: socket}"""
+        if kept is not None:
+            got, busy = self.bind_each(addrs, kept)
+            if got or not busy:
+                self.busy_looks = 0
+                if got:
+                    self.port = kept
+                return got
+            self.busy_looks += 1
+            if self.busy_looks < BUSY_LOOKS:
+                return {}
+        for _ in range(20):
+            port = random.randint(*PORTS)
+            got, busy = self.bind_each(addrs, port)
+            if busy:
+                for srv in got.values():
+                    srv.close()
                 continue
-            if port != self.kept_port():
+            if got:
+                self.busy_looks = 0
+                self.port = port
                 self.keep_port(port)
-            self.port = port
             return got
         return {}
 
     # --- the look every EVERY seconds -------------------------------------------------------------------------------
     def tick(self):
-        s = keys.read(self.state_dir)
+        try:   # a read that failed (too many open files) is not «switched off»: the next look reads again
+            s = keys.read(self.state_dir, strict=True)
+        except OSError:
+            return
+        except ValueError:   # a broken file: off, as every other reader of it takes it
+            s = {}
         want = self.find() if wanted(s) else []
-        gone = [a for a in self.listeners if a not in want]
-        for a in gone:
+        for a in [a for a in self.listeners if a not in want]:
             self.close_one(a)
         new = [a for a in want if a not in self.listeners]
-        if new:
-            if self.listeners:      # the port is already known: only the new addresses
-                for a in new:
-                    try:
-                        self.start_one(a, self.bind(a, self.port))
-                    except OSError:
-                        pass
-            else:
-                for a, srv in self.bind_all(new).items():
-                    self.start_one(a, srv)
+        if new and self.listeners:      # the port is already known: only the new addresses
+            for a, srv in self.bind_each(new, self.port)[0].items():
+                self.start_one(a, srv)
+        elif new:
+            p = (s.get("direct_ports") or {}).get(self.name) if isinstance(s.get("direct_ports"), dict) else None
+            for a, srv in self.bind_new(new, p if _good_port(p) else None).items():
+                self.start_one(a, srv)
         self.publish()
 
     def start_one(self, addr, srv):
@@ -191,10 +218,16 @@ class Direct:
             cut(sock, t)
 
     def publish(self):
-        """the addresses and the port into this process's status file — hello reads them (modules/connect/web.py)"""
+        """the addresses and the port into this process's status file — hello reads them (modules/connect/web.py).
+        Rewritten every look while listening (its `ts` says the process is alive); with nothing to say, only on a change
+        — a hub that never turned the channel on writes nothing every half minute"""
         with self.lock:
             addrs = sorted(self.listeners)
-        self.link.set_direct({"addrs": addrs, "port": self.port} if addrs and self.port else None)
+        now = {"addrs": addrs, "port": self.port} if addrs and self.port else None
+        if now is None and self.published is None:
+            return
+        self.published = now
+        self.link.set_direct(now)
 
     def count(self):
         with self.lock:
@@ -221,10 +254,24 @@ class Direct:
                 except OSError:
                     pass
                 continue
-            threading.Thread(target=self.serve, args=(addr, c), daemon=True, name="connect-direct-conn").start()
+            try:
+                threading.Thread(target=self.serve, args=(addr, c), daemon=True, name="connect-direct-conn").start()
+            except RuntimeError:   # no thread to be had right now: this connection is refused, the port goes on
+                self.slots.release()
+                try:
+                    c.close()
+                except OSError:
+                    pass
 
     def serve(self, addr, c):
-        got = self.link.serve_direct(c, HANDSHAKE_FOR, self.slots.release)
+        try:
+            got = self.link.serve_direct(c, HANDSHAKE_FOR, self.slots.release)
+        except Exception:  # noqa: BLE001 — after its handshake (the slot is back): the connection only is lost
+            try:
+                c.close()
+            except OSError:
+                pass
+            return
         if got is not None:
             with self.lock:
                 if addr in self.open:
