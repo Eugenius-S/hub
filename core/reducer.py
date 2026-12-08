@@ -5446,8 +5446,9 @@ def _remember_choice(st, sess, cmd, arg, ev=None):
         # Codex (experimental): the Codex host decides what it takes — kept by its answer (_codex_chosen); a
         # Codex session before its first session.info by its model, or every one on a hub entirely on Codex
         return
-    if (cmd == "model" and known_model(value, catalog.codex_state(st))) or \
-            (cmd == "effort" and catalog.effort_formed(value)):
+    # a level typed to Claude Code is kept only as one of its levels: another word (auto, a typo) Claude Code took or
+    # refused itself, and kept it would come back as the session's level at its next start
+    if (cmd == "model" and known_model(value, catalog.codex_state(st))) or (cmd == "effort" and value in catalog.EFFORTS):
         sess[cmd] = value
     elif cmd == "model":   # default clears it; one unknown to the core (opusplan, sonnet[1m]): Claude Code may have switched:
         sess.pop(cmd, None)   # do not restore the earlier choice over it at launch (review 13.10)

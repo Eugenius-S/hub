@@ -69,20 +69,33 @@ def entry(m, form):
             "effort": text("effort"), "default": m.get("default") is True, "resolved": text("resolved")}
 
 
-def write(state_dir, engine, models):
-    """The list into its file through a replace (a reader never sees half of it); an empty one writes nothing."""
+def write(state_dir, engine, models, account=None):
+    """The list into its file through a replace (a reader never sees half of it); an empty one writes nothing. account —
+    the pool's account it was read under (Claude Code's list is that account's: another one reads it anew, stale)."""
     if not models:
         return
     p = path(state_dir, engine)
     tmp = f"{p}.{os.getpid()}.{threading.get_ident()}.tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"ts": time.time(), "models": models}, f, ensure_ascii=False)
+        json.dump({"ts": time.time(), "models": models, **({"account": account} if account else {})}, f,
+                  ensure_ascii=False)
     os.replace(tmp, p)
+
+
+def account_of(state_dir, engine):
+    """The pool's account a list was read under (write's account), None — none named or no file."""
+    try:
+        with open(path(state_dir, engine), encoding="utf-8") as f:
+            got = json.load(f).get("account")
+        return got if isinstance(got, str) else None
+    except (OSError, ValueError, AttributeError):
+        return None
 
 
 def sources(state_dir, engine):
     """The files whose change may change the engine's list: its program (an update; the real file behind a link — the
-    standalone Codex moves its `current` link), its sign-in, the pool's active account."""
+    standalone Codex moves its `current` link), its sign-in; for Codex the pool's active account (codex-active.json —
+    Claude Code's is the account the list was read under, compared by the caller: stale's account)."""
     if engine == engines.CODEX:
         from core import codexcli
         from hosts.codex import codex_bin
@@ -96,10 +109,13 @@ def sources(state_dir, engine):
             os.path.join(catalog._claude_dir(), ".credentials.json"), os.path.join(catalog.config_dir(), "accounts.json")]
 
 
-def stale(state_dir, engine, ts, now=None):
-    """Whether a list read at ts is to be read anew: none, older than FRESH, or older than one of its sources."""
+def stale(state_dir, engine, ts, now=None, account=None):
+    """Whether a list read at ts is to be read anew: none, older than FRESH, older than one of its sources, or read under
+    another pool account than `account` (the active one now; None — not compared)."""
     now = time.time() if now is None else now
     if not ts or now - ts > FRESH:
+        return True
+    if account is not None and account != account_of(state_dir, engine):
         return True
     for p in sources(state_dir, engine):
         try:
@@ -116,7 +132,7 @@ def fetch(state_dir, engine, account=None):
         from core import codexcli
         return codexcli.fetch_models(state_dir)
     got = fetch_claude(account=account)
-    write(state_dir, engine, got)
+    write(state_dir, engine, got, account)
     return got
 
 
@@ -126,11 +142,12 @@ ORDER = ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
 
 def fit(levels, effort):
     """The level to run a model with: the wanted one if the model has it (or its levels are unknown), else the strongest
-    it has that is not stronger, else its weakest."""
+    it has that is not stronger, else its weakest; a word that is no level (a hand edit, a typo) — None: the engine's own
+    default, not silently its weakest."""
     if not effort or not levels or effort in levels:
         return effort
     if effort not in ORDER:
-        return levels[0]
+        return None
     weaker = [e for e in levels if e in ORDER and ORDER.index(e) <= ORDER.index(effort)]
     return weaker[-1] if weaker else levels[0]
 

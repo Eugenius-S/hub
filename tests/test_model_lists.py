@@ -138,6 +138,17 @@ class Stale(Temp):
         os.utime(self.codex, None)   # a new codex
         self.assertTrue(modellist.stale(self.state, "codex", now - 60))
 
+    def test_another_pool_account_reads_claude_codes_list_again(self):
+        from core import modellist
+        with mock.patch.object(modellist, "fetch_claude", return_value=modellist.claude_models(INIT)):
+            modellist.fetch(self.state, "claude", account="a1")
+        ts = modellist.read(self.state, "claude")[1]
+        self.assertEqual(modellist.account_of(self.state, "claude"), "a1")
+        with mock.patch.object(modellist, "sources", return_value=[]):
+            self.assertFalse(modellist.stale(self.state, "claude", ts, account="a1"))
+            self.assertTrue(modellist.stale(self.state, "claude", ts, account="a2"))
+            self.assertFalse(modellist.stale(self.state, "claude", ts))   # no pool: not compared
+
     def test_a_sign_in_after_the_reading_reads_the_list_again(self):
         # the list read at 06:33 from a fresh Codex folder lasted six hours past the sign-in at 06:3x: now the snapshot
         # after the sign-in reads it anew
@@ -178,7 +189,8 @@ class Lists(Temp):
         self.assertEqual(got["models"], ["opus", "haiku", "default"])
         self.assertEqual(got["titles"], {"opus": "Opus", "haiku": "Haiku"})
         self.assertEqual(got["descriptions"], {"opus": "Opus 5.5 · deep", "haiku": "Haiku 5.5"})
-        self.assertEqual(got["model_efforts"], {"opus": ["low", "medium", "high", "xhigh", "max"]})
+        self.assertEqual(got["model_efforts"], {"opus": ["low", "medium", "high", "xhigh", "max"],
+                                                "default": ["low", "medium", "high", "xhigh", "max"]})   # opus's
         self.assertNotIn("groups", got)
 
     def test_two_engines_each_its_own_list(self):
@@ -195,7 +207,8 @@ class Lists(Temp):
         self.assertEqual(got["descriptions"]["codex/gpt-a"], "Fast, go-to model.")
         self.assertEqual(got["effort_notes"], {"codex/gpt-a": {"low": "Lighter reasoning"}})
         self.assertEqual(got["effort_defaults"], {"codex/gpt-a": "medium"})
-        self.assertNotIn("default", got["model_efforts"])   # "default" is Claude's here: its levels are not Codex's
+        # "default" is Claude's here (the main engine): the levels of Claude Code's default model, not Codex's ultra
+        self.assertEqual(got["model_efforts"]["default"], ["low", "medium", "high", "xhigh", "max"])
 
 
 if __name__ == "__main__":

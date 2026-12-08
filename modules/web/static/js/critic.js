@@ -35,7 +35,8 @@ function picker(c, note) {
   for (const [label, ids] of models(c.model)) {
     if (label) items.push(...(items.length ? [{ sep: true }] : []), { text: label, cls: "mod-group" });
     items.push(...ids.map((id) => pairItem(id, modelTitle(id), { own: c.model, level: c.effort,
-      pick: (m, l) => save(note, [...(m !== c.model ? [["critic.use.model", m]] : []), ...(l && l !== c.effort ? [["critic.use.effort", l]] : [])]) })));
+      // a level picked is written whatever c.effort says: that is the one in effect, fitted to the model, not the saved one
+      pick: (m, l) => save(note, [...(m !== c.model ? [["critic.use.model", m]] : []), ...(l ? [["critic.use.effort", l]] : [])]) })));
   }
   const m = moreMenu("critic-model", items, `${modelTitle(c.model)} ${c.effort}`, { focusChecked: true });
   m.classList.add("critic-pick");

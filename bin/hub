@@ -219,6 +219,8 @@ def pin_flags(words, need=False, task=None):
         if flag == "--work":
             work = value
         else:
+            if flag == "--effort":   # a level of the engines' lists: a typo ends here, not as the model's weakest
+                known_level(value)
             pin[flag[2:]] = codex_model(value) if flag == "--model" else value
     routed, load = callable(task), task
     task = None if routed else task

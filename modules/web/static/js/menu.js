@@ -105,6 +105,9 @@ export function moreMenu(key, items, label = t("web.menu.more"), { up = false, f
   btn.setAttribute("aria-haspopup", "menu");
   btn.setAttribute("aria-expanded", String(open));
   btn.addEventListener("click", () => {
+    subAt = -1;   // opened or closed by its button: the own list of the chosen item, not one seen before
+    subOpen = false;
+    subFocus = -1;
     openKey = open ? null : key;
     justOpened = !open;
     focusIdx = open ? -1 : !focusChecked ? 0   // focusChecked — a pick from a list: focus goes to the chosen one

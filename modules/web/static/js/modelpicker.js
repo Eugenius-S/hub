@@ -23,7 +23,8 @@ function parse(id) {
 }
 // a hub entirely on Codex: its models are codex/<id> in the snapshot with their names (commands.titles);
 // the session reports the bare id it runs on
-const codexTitle = (id) => S.snap?.commands?.titles?.[id.startsWith("codex/") ? id : "codex/" + id];
+const codexTitle = (id) => S.snap?.commands?.titles?.[id.startsWith("codex/") ? id : "codex/" + id]
+  || S.snap?.commands?.titles?.[id];   // a Claude Code model by the name its list gives it
 export function modelTitle(id) {
   if (id === "default") return t("web.dock.model_default");
   const cx = codexTitle(id);

@@ -143,6 +143,7 @@ class FitToTheModel(unittest.TestCase):
         self.assertEqual(modellist.fit(["low", "high"], "medium"), "low")
         self.assertEqual(modellist.fit(["medium", "high"], "low"), "medium")
         self.assertEqual(modellist.fit([], "ultra"), "ultra")
+        self.assertIsNone(modellist.fit(["low", "high"], "auto"))   # no level: the engine's own default, not its weakest
 
     def test_the_launch_fits_by_claude_codes_list(self):
         from unittest import mock
@@ -154,6 +155,18 @@ class FitToTheModel(unittest.TestCase):
             self.assertEqual(catalog.effort_flags({}, "ultra", "haiku"), ["--effort", "high"])
             self.assertEqual(catalog.effort_flags({}, "ultra"), ["--effort", "max"])   # the list's default model
             self.assertEqual(catalog.effort_flags({}, "xhigh", "claude-x-9"), ["--effort", "xhigh"])   # not listed
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(catalog.effort_flags({}, "hihg", "haiku"), [])   # a typo: no flag, not "low"
+
+    def test_a_typed_level_claude_code_has_not_is_not_kept(self):
+        # /effort auto typed to Claude Code: it took or refused it itself; kept, it would come back at the next start
+        from core import reducer
+        sess = {"name": "b", "info": {}}
+        reducer._remember_choice({}, sess, "effort", ["auto"])
+        self.assertNotIn("effort", sess)
+        reducer._remember_choice({}, sess, "effort", ["max"])
+        self.assertEqual(sess["effort"], "max")
 
 
 class EffortInSnapshot(HubCase):

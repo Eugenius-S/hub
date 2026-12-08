@@ -448,7 +448,8 @@ def listed_of(engine):
     from core import modellist, runtime
     state = runtime.state_dir()
     got = (modellist.read(state, engine)[0] if state else None) or []
-    levels = list(dict.fromkeys(e for m in got for e in m["efforts"])) or list(EFFORTS)
+    order = lambda e: (modellist.ORDER.index(e) if e in modellist.ORDER else len(modellist.ORDER), e)   # noqa: E731
+    levels = sorted({e for m in got for e in m["efforts"]}, key=order) or list(EFFORTS)
     if engine == engines.CODEX:
         return [f"codex/{m['id']}" for m in got], levels
     return [m["id"] for m in got if catalog.known_model(m["id"])] or list(modelrule.MODELS), levels
@@ -496,7 +497,10 @@ def agent_rows(cfg, agents, lang, group, codex_models=None, two=()):
                 choices = [""] + (listed_of(engines.CLAUDE)[0] if engines.CLAUDE in two else []) + \
                     ([f"codex/{m}" for m in codex_models or []] if engines.CODEX in two else [])
             if field == "effort":   # every level of the engines' lists
-                choices = [""] + list(dict.fromkeys(e for g in (two or engines.enabled(cfg)[1]) for e in listed_of(g)[1]))
+                from core import modellist
+                every = {e for g in (two or engines.enabled(cfg)[1]) for e in listed_of(g)[1]}
+                choices = [""] + sorted(every, key=lambda e: (modellist.ORDER.index(e) if e in modellist.ORDER
+                                                               else len(modellist.ORDER), e))
             choices = choices if value in choices else choices + [value]
             out.append({"key": key, "kind": "enum", "value": value, "group": group, "advanced": True, "place": "more",
                         "label": label(row, lang), "hint": "", "agent": name, "field": field, "choices": choices})

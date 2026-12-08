@@ -2153,7 +2153,7 @@ class Web:
                 listed = [m for m in listed if catalog.known_model(m["id"])]
                 ids = [m["id"] for m in listed] or list(catalog.MODELS)
                 key = lambda m: m["id"]   # noqa: E731
-                hub = None
+                hub = next((m["id"] for m in listed if m["default"]), None)   # "default" runs Claude Code's default
             for m in listed:
                 k = key(m)
                 out["titles"][k] = m["title"]
@@ -2327,7 +2327,9 @@ class Web:
         now = time.monotonic()
         if now - checked >= self.MODELS_CHECK:
             checked = now
-            if listed is None or modellist.stale(self.state_dir, engine, ts):
+            # Claude Code's list is the pool's active account's: another one active — read it anew
+            account = dict(self.tail.reader.state.get("account") or {}).get("active") if engine == "claude" else None
+            if listed is None or modellist.stale(self.state_dir, engine, ts, account=account):
                 self.read_models(engine)
         self._models_held = {**held, engine: (mtime, listed, ts, checked)}
         return listed

@@ -621,10 +621,10 @@ def effort_flags(cfg, level=None, model=None):
         levels = modellist.levels_of(state, "claude", model or cfg.get("model")) if state else None
     except Exception:  # noqa: BLE001 — the launch never fails on the list: the level as before
         levels = None
-    if levels:
+    if levels:   # a word that is no level fits to none: no flag (Claude Code's own default), as before the list
         from core import modellist
-        level = modellist.fit(levels, level)
-    if level in EFFORTS or levels and level in levels:
+        level = modellist.fit(levels, level) or level
+    if level in EFFORTS and not levels or levels and level in levels:
         return ["--effort", level]
     print(f"catalog: effort {level!r} is not one of {'|'.join(EFFORTS)} — sessions without --effort", file=sys.stderr, flush=True)
     return []
