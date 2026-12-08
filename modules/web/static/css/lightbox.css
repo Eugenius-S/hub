@@ -40,5 +40,16 @@
 .lb-open { color: inherit; }
 .lb-name { max-width: 50vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html.lb-open { overflow: hidden; }
-@media (max-width: 760px) { .lightbox { padding: 56px 8px 64px; } .lb-prev, .lb-next { display: none; }
-  .lb-img { max-width: calc(100vw - 16px); max-height: calc(100dvh - 120px); } }
+/* a phone: the safe area (the app's window reaches the screen's edges: a notch above, a home bar below) is kept free; the
+   close button is a 44 px target on a plate that shows on any picture (the translucent white of a computer vanished on a
+   light one) — a tap beside the picture, a swipe down and "back" close it too (lightbox.js) */
+@media (max-width: 760px) {
+  .lightbox { padding: calc(56px + env(safe-area-inset-top, 0px)) calc(8px + env(safe-area-inset-right, 0px))
+    calc(64px + env(safe-area-inset-bottom, 0px)) calc(8px + env(safe-area-inset-left, 0px)); }
+  .lb-prev, .lb-next { display: none; }
+  .lb-img { max-width: calc(100vw - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+    max-height: calc(100dvh - 120px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
+  .lb-close { top: calc(8px + env(safe-area-inset-top, 0px)); inset-inline-end: calc(8px + env(safe-area-inset-right, 0px)); }
+  .lb-close, .lb-close:hover, .lb-close:focus-visible { background: rgb(0 0 0 / 0.78); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.4); }
+  .lb-bar { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+}

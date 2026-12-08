@@ -163,6 +163,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   button on top, the 5-hour line under it, and the weekly bar with its reset as its own line below; the weekly column no
   longer runs off the right edge and "Switch" no longer sits on "limit reset". The wide window is unchanged. No restart
   needed: reload the page
+- An opened picture closes in an obvious way on a phone: a close button of 44 px on a plate that shows on any picture
+  (below the notch in the phone app, in Classic and Clean), a tap beside the picture, a swipe down, and the system "back"
+  (a button or an edge swipe) close it; the page stays where it was. On a computer it is as before (Esc, a click beside it)
 - Ask a session to raise an executor "on astra xhigh" or "on opus max", and it starts there at once: the executor's
   first launch is already on the model, engine and level you named — no start on the Settings pair, no switch and no
   restart after. The session cites your message (`hub task run … --model M --effort E --for mN`) and the core checks that
