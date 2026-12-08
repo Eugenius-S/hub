@@ -63,6 +63,10 @@ main > .head.set-head { display: none; }
 .sp-h, .sp-l > .hint { margin: 0; color: var(--muted-foreground); font-size: var(--text-xs); overflow-wrap: anywhere; }
 .sp-r { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2); flex: 0 1 auto; min-width: 0; }
 .sp-v { color: var(--muted-foreground); text-align: end; overflow-wrap: anywhere; }
+/* Phone: the buttons keep their width (the label is what gives way) and go under the words when there is no room, never over them */
+:is(.phone, .phone-devs) .sp-row { flex-wrap: wrap; row-gap: var(--space-2); }
+:is(.phone, .phone-devs) .sp-l { flex: 1 1 16em; }
+:is(.phone, .phone-devs) .sp-r { flex: 0 0 auto; }
 /* About: the update check is a row of its group — the name over the check's line, its buttons on the right, the notes under them */
 .about .upd-check.about-updates { display: grid; grid-template-columns: minmax(min(14em, 50%), 1fr) minmax(0, auto); column-gap: var(--space-4); row-gap: 2px; align-items: center;
   padding: var(--space-3) 0; border-bottom: 1px solid var(--muted-2, var(--border)); }
