@@ -163,6 +163,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   button on top, the 5-hour line under it, and the weekly bar with its reset as its own line below; the weekly column no
   longer runs off the right edge and "Switch" no longer sits on "limit reset". The wide window is unchanged. No restart
   needed: reload the page
+- In the hub's phone app, Clean's list keeps its bottom in one band: the ☰ button now stands level with the limits lines
+  (it had stayed about 30 px lower, at the screen's edge), both above the home bar, with the last row of the list clear
+  of them. A browser and Classic are unchanged. No restart needed: reload the page
 - An opened picture closes in an obvious way on a phone: a close button of 44 px on a plate that shows on any picture
   (below the notch in the phone app, in Classic and Clean), a tap beside the picture, a swipe down, and the system "back"
   (a button or an edge swipe) close it; the page stays where it was. On a computer it is as before (Esc, a click beside it)

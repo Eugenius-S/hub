@@ -26444,6 +26444,37 @@ class TwoEngines(PageInChrome):
         moved = [(e["entity"], e["data"]["model"]) for e in self.spooled() if e["type"] == "session.model_set"]
         self.assertEqual(moved, [("docs", "codex/gpt-a")] * 2)
 
+    def test_in_the_phone_app_clean_foot_keeps_the_menu_button_and_the_limits_in_one_band(self):
+        # the owner (08.12): "the layout at the bottom has moved" — in the phone app the list's foot takes the home bar's height into
+        # its own bottom border, so the two engines' limits rose by it while ☰ (set from the panel's bottom edge) stayed at the screen's
+        # edge, 30 px below them. Now ☰ rises with the foot: one band, both above the home bar, the last row of the list above it
+        as_app = ("{ const u = navigator.userAgent + ' AgentsHub/0.1.0 (iOS)';"
+                  " Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => u }); }")
+        self.hub()
+        for i in range(14):   # a list longer than the screen
+            self.ev("session.requested", f"w{i}", cwd=f"/home/x/w{i}", session_id=f"s-w{i}", **self.OWN)
+            self.ev("session.started", f"w{i}", session_id=f"s-w{i}")
+        self.settle()
+        probe = ("JSON.stringify((() => { const box = (s) => document.querySelector(s).getBoundingClientRect(), l = document.querySelector('.list');"
+                 " l.scrollTop = 1e6; const rows = [...l.querySelectorAll('.srow')].filter((e) => e.getClientRects().length);"
+                 " const m = box('#navmenu'), f = box('#aside-foot'), lim = box('.aside-foot .clean-lim-engines'), last = rows[rows.length - 1].getBoundingClientRect();"
+                 " return { band: Math.abs((m.top + m.bottom) / 2 - (lim.top + lim.bottom) / 2), inside: m.top >= f.top && m.bottom <= f.bottom && lim.top >= f.top && lim.bottom <= f.bottom,"
+                 " home: innerHeight - Math.max(m.bottom, lim.bottom), clear: last.bottom <= f.top }; })())")
+        look = {"local": {"hub.theme": json.dumps({"id": "core:clean"}, separators=(",", ":"))}}
+        for width in (390, 430):
+            for app in (True, False):
+                with self.subTest(width=width, app=app):
+                    go = {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, **({"init": as_app} if app else {})}
+                    got = self.page({"size": [width, 844]}, {"safe": {"top": 47, "bottom": 34} if app else None}, {"touch": True},
+                                    {"go": "about:blank", "look": None}, look, go,
+                                    {"until": "document.querySelectorAll('.aside-foot .clean-lim-eng').length === 2 && document.querySelectorAll('#list .srow').length > 10", "ms": 8000},
+                                    {"sleep": 800}, {"eval": probe})
+                    seen = json.loads(got[-1]["eval"])
+                    self.assertLessEqual(seen["band"], 4, f"☰ and the limits are not in one band: {seen}")
+                    self.assertTrue(seen["inside"], f"☰ or the limits stick out of the foot: {seen}")
+                    self.assertTrue(seen["clear"], f"the last row is under the foot: {seen}")
+                    self.assertGreaterEqual(seen["home"], 34 if app else 0, f"over the home bar: {seen}")
+
     def test_a_limits_line_per_engine(self):
         self.hub()
         for name, look in self.LOOKS:
