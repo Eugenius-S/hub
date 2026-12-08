@@ -110,7 +110,13 @@ def editing(state_dir):
     import platforms
     os.makedirs(settings_dir(state_dir), exist_ok=True)
     with platforms.current.exclusive(settings_path(state_dir) + ".lock", timeout=10):
-        s = read(state_dir, strict=True)
+        try:
+            s = read(state_dir, strict=True)   # a read that failed (OSError) raises: nothing is written over the file
+        except ValueError:
+            # a broken file stays aside for a look (connect.json.broken) and the channel starts afresh, as before: a
+            # file nobody can read would otherwise refuse every edit, «Reset the keys» too
+            platforms.current.replace(settings_path(state_dir), settings_path(state_dir) + ".broken")
+            s = read(state_dir, strict=True)
         before = json.dumps(s, sort_keys=True)
         yield s
         if json.dumps(s, sort_keys=True) != before:   # unchanged — not written: the processes do not re-read for nothing

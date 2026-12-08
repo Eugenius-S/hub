@@ -365,8 +365,9 @@ class TestKeys(unittest.TestCase):
         self.assertEqual(self.keys.read(self.state)["devices"], {})
 
     def test_a_failed_read_does_not_unpair_the_phones(self):
-        """connect.json that cannot be read now (too many open files, a broken file): an edit raises instead of writing
-        the defaults over it, and the push module keeps the phones' tokens; only a missing file is a fresh one."""
+        """connect.json that cannot be read now (too many open files): an edit raises instead of writing the defaults
+        over it, the push module and the channel keep the phones; a broken file is kept aside and the channel starts
+        afresh (no edit is refused for good); a missing file is a fresh one."""
         s = self.keys.read(self.state)
         s.update(enabled=True, devices={"d" * 26: {"name": "phone"}})
         self.keys.write(self.state, s)
@@ -383,16 +384,8 @@ class TestKeys(unittest.TestCase):
             with self.keys.editing(self.state) as s:
                 s["pair"] = {"code": "x"}
         self.assertEqual(self.keys.read(self.state)["devices"], {"d" * 26: {"name": "phone"}})
-        with open(path, "w", encoding="utf-8") as f:
-            f.write("{broken")
-        with self.assertRaises(ValueError):
-            with self.keys.editing(self.state) as s:
-                s["pair"] = {"code": "x"}
-        with open(path, encoding="utf-8") as f:
-            self.assertEqual(f.read(), "{broken")
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(kept)
 
+        from modules.connect import push as cpush
         from modules.web import push
         p = push.Push.__new__(push.Push)
         p.state_dir, p.lock, p.queue = self.state, threading.Lock(), []
@@ -400,7 +393,24 @@ class TestKeys(unittest.TestCase):
         p._save = lambda *a: None
         with mock.patch("builtins.open", emfile):
             p._drop_unpaired(0)
-        self.assertEqual(list(p.data["tokens"]), ["t"])
+            code, _ = cpush.send(self.state, {"device": "d" * 26, "token": "t"}, {}, "alert")
+        self.assertEqual((list(p.data["tokens"]), code), (["t"], 0))   # 0: tried again, not a 410 that drops it
+
+        from modules.connect import link
+        hold = link.Link.__new__(link.Link)
+        hold.state_dir, hold.lock, hold.conns, hold.stamp = self.state, threading.Lock(), {}, None
+        hold.devices = {"d" * 26}
+        with mock.patch("builtins.open", emfile):
+            hold.refresh(force=True)
+        self.assertEqual(hold.devices, {"d" * 26})
+
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("{broken")
+        with self.keys.editing(self.state) as s:
+            s["pair"] = {"code": "x"}
+        with open(path + ".broken", encoding="utf-8") as f:
+            self.assertEqual(f.read(), "{broken")
+        self.assertEqual(self.keys.read(self.state)["pair"], {"code": "x"})
         os.remove(path)
         with self.keys.editing(self.state) as s:   # a missing file: a fresh one, as before
             self.assertEqual(s["devices"], {})

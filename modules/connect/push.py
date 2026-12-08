@@ -84,8 +84,9 @@ def post(state_dir, body, dial=None):
 
 
 def device_key(state_dir, device):
-    """the push key the device gave at pairing, or None (revoked, or it gave none)"""
-    s = keys.read(state_dir)
+    """the push key the device gave at pairing, or None (revoked, or it gave none); a read that failed raises (OSError,
+    ValueError) — it says nothing of the device"""
+    s = keys.read(state_dir, strict=True)
     d = s["devices"].get(device) if s.get("enabled") else None
     return (d or {}).get("push_key")
 
@@ -93,7 +94,10 @@ def device_key(state_dir, device):
 def send(state_dir, meta, hub, kind, alert=None, now=None, dial=None):
     """One push for one token registered through the channel. -> (code, text): 200 — taken; 410 — the token is no
     longer valid (unregistered) or the device is gone; anything else — the push module's usual handling."""
-    pk = device_key(state_dir, meta.get("device"))
+    try:
+        pk = device_key(state_dir, meta.get("device"))
+    except (OSError, ValueError) as e:   # not a 410: the token stays, the push module tries again as on a lost answer
+        return 0, f"connect.json: {type(e).__name__}"
     if not pk:
         return 410, "device"
     from modules.connect.link import hub_name
