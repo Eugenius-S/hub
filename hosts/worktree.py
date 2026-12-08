@@ -1408,20 +1408,27 @@ def size_of(path):
     return total
 
 
+def _key(text):
+    """The catalog key of a text that is one whole phrase of the core (its coretext mark), otherwise None."""
+    spans = getattr(text, "spans", ())
+    return spans[0][2] if len(spans) == 1 and spans[0][0] == 0 and spans[0][1] == len(text) else None
+
+
 def drop(info, owner=None, foreign=None, cwds=frozenset()):
     """A handed-in executor's finished copy goes, its branch stays (`hub session wake` brings the copy back from it:
     restore). The check is made here, under the caller's repo_lock, right before git removes the copy; cwds — the
-    processes' working folders (cwd_folders; None — unknown). -> (whether it is removed — None as in remove, what was
+    processes' working folders (cwd_folders; None — unknown). -> (whether it is removed — None: kept for a passing
+    reason, the caller looks again later (a program works in it or may, git failed, as None in remove), what was
     done, bytes it took on disk: 0 when kept)."""
     path = info.get("path")
     why = unfinished(info)
     if why:
-        return False, why, 0
+        return (None if _key(why) == DROP_GIT.key else False), why, 0
     if cwds is None:
-        return False, DROP_UNKNOWN.format(path=path), 0
+        return None, DROP_UNKNOWN.format(path=path), 0
     top = os.path.realpath(path)
     if any(os.path.realpath(c) == top or os.path.realpath(c).startswith(top + os.sep) for c in cwds):
-        return False, DROP_IN_USE.format(path=path), 0
+        return None, DROP_IN_USE.format(path=path), 0
     repo = info.get("repo")
     reason = _lock_reason(repo, path)
     if reason == "initializing":

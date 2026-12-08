@@ -2310,7 +2310,8 @@ class Hub:
                 if sess and (wt.get("path") if mode == "copy" else sess.get("cwd")) == path:
                     self.record("session.worktree_dropped", name, coretext.put(
                         {"ok": bool(ok), "path": path, "since": since, "bytes": size, "after_hours": hours,
-                         **({"space": True} if mode == "space" else {}), **({"low_disk": True} if low else {})},
+                         **({"space": True} if mode == "space" else {}), **({"low_disk": True} if low else {}),
+                         **({"again": True} if ok is None else {})},   # a passing reason: looked at again later
                         "why", why))
                 if low and ok:
                     freed.append((path, size))
@@ -2519,7 +2520,7 @@ class Hub:
     def _drop(self, name, since, info, mode, owner, foreign, cwds, held):
         """One copy of drop_copies, in the background: checked and removed under the repo's lock (hosts/worktree.drop),
         an own folder holding nothing but empty folders — erased; the result with the size goes to the next tick. A
-        failure keeps the copy (a fact with the reason)."""
+        failure keeps the copy (a fact with the reason); ok None — for a passing reason, looked at again later (again)."""
         path, size = info["path"], 0
         try:
             if mode == "space":
@@ -2531,8 +2532,8 @@ class Hub:
                                                 "folder").format(path=path, names=", ".join(sorted(os.listdir(path))[:3]))
                 elif worktree.erase_empty(path, stuck):
                     ok, why = True, coretext.T("core.daemon.space_dropped", "the session's empty folder was removed")
-                else:
-                    ok, why = False, worktree.NOT_WIPED.format(path=path, error=stuck[0] if stuck else "rmdir")
+                else:   # a program stands in it (Windows)
+                    ok, why = None, worktree.NOT_WIPED.format(path=path, error=stuck[0] if stuck else "rmdir")
             else:
                 target = worktree.lock_target(info.get("repo"), owner)
                 if target in held:
@@ -2544,10 +2545,10 @@ class Hub:
                     held.add(target)
                     return
         except Exception as e:   # noqa: BLE001 — the background does not fail silently: the copy stays, a fact with the reason
-            ok, why = False, coretext.T("core.daemon.cleanup_failed", "the cleanup did not work: {error}").format(
+            ok, why = None, coretext.T("core.daemon.cleanup_failed", "the cleanup did not work: {error}").format(
                 error=f"{type(e).__name__}: {e}")
         with self.cleaned_lock:
-            self.cleaned.append((name, path, since, bool(ok), why, mode, size, info.get("after_hours"),
+            self.cleaned.append((name, path, since, None if ok is None else bool(ok), why, mode, size, info.get("after_hours"),
                                  bool(info.get("low_disk"))))
 
     def busy_copy(self, name, run, base):

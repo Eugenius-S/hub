@@ -245,6 +245,84 @@ class Drop(unittest.TestCase):
             self.clean()
         self.assertTrue(os.path.isdir(y["cwd"]))
 
+    def test_a_copy_kept_for_a_passing_reason_is_looked_at_again_later(self):
+        # a dev server still shutting down in the copy: the drop was never tried again until the executor slept once
+        # more, and a retired one usually never does — the copy stayed for good and the disk filled up
+        x = self.raise_("maps-x")
+        self.retire("maps-x", 3)
+        busy = mock.patch.object(worktree, "cwd_folders", return_value={x["cwd"]})
+        with busy:
+            self.clean()
+            self.clean()   # at once: not yet
+        self.assertEqual(len(self.facts("session.worktree_dropped")), 1)
+        (f,) = self.facts("session.worktree_dropped")
+        self.assertEqual((f["data"]["ok"], f["data"].get("again")), (False, True))
+        first, most = executors.DROP_RETRY
+        self.now += first
+        with busy:   # still there: kept again, and the next look waits twice as long
+            self.clean()
+        self.assertEqual(len(self.facts("session.worktree_dropped")), 2)
+        self.now += first
+        self.clean()
+        self.assertTrue(os.path.isdir(x["cwd"]))
+        self.now += first
+        self.clean()   # the program has gone: the copy goes
+        self.assertFalse(os.path.exists(x["cwd"]))
+        self.assertTrue(self.facts("session.worktree_dropped")[-1]["data"]["ok"])
+        self.assertEqual(self.h.state["sessions"]["maps-x"]["copy_drop"], {"since": self.now - 3 * HOUR - 3 * first,
+                                                                          "ok": True})
+        self.assertEqual(executors.retry_after(1), first)
+        self.assertEqual(executors.retry_after(2), 2 * first)
+        self.assertEqual(executors.retry_after(40), most)
+
+    def test_a_git_failure_or_an_unknown_answer_is_looked_at_again_too(self):
+        x = self.raise_("maps-x")
+        self.retire("maps-x", 3)
+        real = worktree._git
+
+        def locked(cwd, *args, **kw):
+            if args[:1] == ("status",):
+                return 128, "", "fatal: Unable to create '.git/index.lock': File exists"
+            return real(cwd, *args, **kw)
+        with mock.patch.object(worktree, "_git", locked):
+            self.clean()
+        y = self.raise_("maps-y")
+        self.retire("maps-y", 3)
+        with mock.patch.object(worktree, "cwd_folders", return_value=None):
+            self.clean()
+        got = {f["entity"]: f["data"] for f in self.facts("session.worktree_dropped")}
+        self.assertEqual({n: (d["ok"], d.get("again")) for n, d in got.items()},
+                         {"maps-x": (False, True), "maps-y": (False, True)})
+        self.now += executors.DROP_RETRY[0]
+        self.clean()
+        self.assertFalse(os.path.exists(x["cwd"]))
+        self.assertFalse(os.path.exists(y["cwd"]))
+
+    def test_a_copy_kept_for_a_lasting_reason_waits_for_the_next_sleep_as_before(self):
+        # uncommitted work or commits merged nowhere do not go away by themselves: no git every few minutes on them
+        x = self.raise_("maps-x")
+        with open(os.path.join(x["cwd"], "a.txt"), "a") as f:
+            f.write("work\n")
+        self.retire("maps-x", 3)
+        self.clean()
+        (f,) = self.facts("session.worktree_dropped")
+        self.assertNotIn("again", f["data"])
+        self.now += executors.DROP_RETRY[1] * 4
+        self.clean()
+        self.assertEqual(len(self.facts("session.worktree_dropped")), 1)
+        self.assertTrue(os.path.isdir(x["cwd"]))
+
+    def test_a_mark_an_earlier_core_wrote_is_not_looked_at_again(self):
+        # the state as before the retry: {since, ok} — which reason kept the copy is not in it
+        x = self.raise_("maps-x")
+        self.retire("maps-x", 3)
+        sess = self.h.state["sessions"]["maps-x"]
+        sess["copy_drop"] = {"since": sess["since"], "ok": False}
+        self.now += executors.DROP_RETRY[1] * 4
+        self.clean()
+        self.assertEqual(self.facts("session.worktree_dropped"), [])
+        self.assertTrue(os.path.isdir(x["cwd"]))
+
     def test_a_live_session_in_the_copy_holds_it_without_a_fact(self):
         x = self.raise_("maps-x")
         self.retire("maps-x", 3)

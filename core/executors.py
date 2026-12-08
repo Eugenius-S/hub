@@ -777,6 +777,15 @@ DROP_BELOW_GB = 15   # executors.drop_copy_below_gb by default: below it a finis
 # from a spawn failing on a full disk, and a machine that lives with a fuller disk is not told every day
 WARN_DISK_GB = 5
 DROP_BATCH = 5   # copies dropped per background pass: a wake of one of them waits at most this many removals (busy_copy)
+# s: a copy kept for a passing reason (a program works in it, git failed) is looked at again after the first, then twice
+# as long each time, at most the second apart
+DROP_RETRY = (600, 6 * 3600)
+
+
+def retry_after(tries):
+    """How long after its `tries`-th passing refusal a kept copy is looked at again (DROP_RETRY)."""
+    first, most = DROP_RETRY
+    return min(first * 2 ** min(max(tries, 1) - 1, 30), most)
 
 
 def copies_to_drop(st, now, after, early=False):
@@ -784,14 +793,18 @@ def copies_to_drop(st, now, after, early=False):
     go (hub.json executors.drop_copy_after_hours; 0 — never, the default): the session, its conversation and its branch
     stay, `hub session wake` brings the copy back. Whether the copy is
     finished is checked by git right before the drop (hosts/worktree.drop); a copy kept at this sleep is not looked at
-    again until the next one (copy_drop). early: the ones still within the term too (a low disk, the caller checks it).
+    again until the next one (copy_drop) — unless a passing reason kept it (copy_drop.again: a program in it, git
+    failed): then again after retry_after (a retired executor seldom sleeps again, and its finished copy stayed for good).
+    early: the ones still within the term too (a low disk, the caller checks it).
     Oldest sleep first. -> [(name, since, "copy" | "space", info)]"""
     if not after or after <= 0:
         return []
     out = []
     for name, s in st["sessions"].items():
+        mark = s.get("copy_drop") or {}
         if s["state"] != "retired" or not minihub.runner(s) or s.get("here") or not early and now - s["since"] < after \
-                or (s.get("copy_drop") or {}).get("since") == s["since"]:
+                or mark.get("since") == s["since"] and not (
+                    mark.get("again") and now >= (mark.get("at") or 0) + retry_after(mark["again"])):
             continue
         wt = s.get("worktree") or {}
         if wt.get("path"):
