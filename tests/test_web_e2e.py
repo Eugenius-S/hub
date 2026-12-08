@@ -17,7 +17,7 @@ import time
 import unittest
 from unittest import mock
 
-from core import cutout, i18n, journal, reducer, views
+from core import i18n, journal, reducer, views
 from modules.testchrome import chrome as testchrome
 from modules.web import attach
 from tests import test_web, waiting
@@ -26667,6 +26667,7 @@ class TwoEngines(PageInChrome):
         """«Accounts», «Engines» and «Codex» are one section «Accounts»: the main engine and the switches on top, under
         Claude Code's row its sign-in and its pool, under Codex's row its sign-in, limits and «Add a Codex account». The
         executor pairs stay in «General»."""
+        from core import codexslot
         from tests import test_web
 
         class Stub(test_web.ReadySetup):
@@ -26705,7 +26706,7 @@ class TwoEngines(PageInChrome):
                 self.assertEqual([x for x in order if x in ("claude", "codex")], ["claude", "claude", "codex", "codex"], order)
                 self.assertIn(ru("web.codex.login"), got[3]["eval"])
                 # «Add a Codex account» — only in a build with the Codex pool (the open flavor cuts it: one sign-in)
-                (self.assertIn if cutout.present("codex_pool") else self.assertNotIn)(ru("web.codex.add"), got[3]["eval"])
+                (self.assertIn if codexslot.present() else self.assertNotIn)(ru("web.codex.add"), got[3]["eval"])
                 self.assertIn("person", got[4]["eval"])   # the section keeps the icon of «Accounts»
 
     def test_old_addresses_of_engines_and_codex_open_accounts(self):
