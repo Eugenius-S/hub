@@ -16595,24 +16595,101 @@ class PageInChrome(test_web.WebTest):
               {status: 200})) : f(u, o); })()"""
         gaps = """(() => [...new Set([...document.querySelectorAll(%s)].map((b) => b.parentElement))].map((row) => { const b = [...row.children].map((x) => x.getBoundingClientRect());
           return b.slice(1).map((r, i) => Math.round(r.left - b[i].right)).concat(b.length); }))()"""
-        edit = "[...document.querySelectorAll('.sec-card button')].find((b) => b.textContent === window.__edit).click(), 1"
         for theme, clean in (("core:classic", False), ("core:clean", True)):
             with self.subTest(theme=theme):
                 got = self.page({"local": {"hub.settingsTab": "secrets", "hub.theme": json.dumps({"id": theme})}}, {"go": "about:blank"},
                                 {"go": f"http://127.0.0.1:{self.port}/#/settings", "init": vault},
                                 {"until": "!!document.querySelector('.sec-card') && document.documentElement.classList.contains('th-clean') == "
                                           + ("true" if clean else "false"), "ms": 8000},
-                                # "Copy login", "Change" and "Remove" are behind the secret's "…" (Settings redesign 20A)
-                                {"eval": "(document.querySelector('.sec-more-btn').click(), 1)"},
                                 {"eval": gaps % "'.sec-card .btn'"},
-                                {"eval": "(window.__edit = document.querySelector('.sec-acts .btn:nth-child(2)').textContent, 1)"},
-                                {"eval": edit}, {"until": "!!document.querySelector('.sec-form button[type=submit]')", "ms": 8000},
-                                {"eval": gaps % "'.sec-form button[type=submit]'"})
-                card, form = got[-5]["eval"], got[-1]["eval"]
-                self.assertEqual([r[-1] for r in card], [2, 3])   # copy, "…"; copy login, change, remove
-                for row in (*card, *form):
-                    self.assertGreater(len(row), 1, row)
+                                # the rest is in the secret's window (opened from its "…" or the row)
+                                {"eval": "(document.querySelector('.sec-more-btn').click(), 1)"},
+                                {"until": "!!document.querySelector('.sec-dlg[open] button[type=submit]')", "ms": 8000},
+                                {"eval": "(() => { const [c, s] = [...document.querySelectorAll('.sec-dlg-foot .btn')].slice(-2)"
+                                         ".map((b) => b.getBoundingClientRect()); return Math.round(s.left - c.right); })()"},
+                                {"eval": gaps % "'.sec-f-acts .btn'"})
+                card, foot, fields = got[-5]["eval"], got[-2]["eval"], got[-1]["eval"]
+                self.assertEqual([r[-1] for r in card], [2])   # copy, "…"
+                self.assertGreaterEqual(foot, 4, theme)        # "Cancel | Save"
+                for row in (*card, *fields):   # a field of a server without fields of their own has "Copy" alone
                     self.assertTrue(all(g >= 4 for g in row[:-1]), (theme, row))
+
+    # the window of a secret (spec d3178582): a stand of the vault's answers, the saves recorded instead of made
+    WINDOW = """(() => { const f = window.fetch; window.__saves = []; window.__conflict = %(conflict)s;
+      const item = {name: 'cloud', login: true, sites: ['https://console.example.com'], commands: false, note: 'n', value: true,
+        last: null, prev: [], by: {who: ''}, rev: 'aaaaaaaa', labels: {}, fields: [
+          {key: 'username', label: '', kind: 'text', value: true, main: true}, {key: 'password', label: '', kind: 'secret', value: true, main: true},
+          {key: 'account', label: 'Account', kind: 'text', value: true}]};
+      window.fetch = (u, o) => {
+        if (String(u) === '/api/secrets') {
+          const it = JSON.parse(JSON.stringify(item));
+          if (window.__saves.length) { it.rev = 'bbbbbbbb'; it.fields.push({key: 'client-id', label: 'client-id', kind: 'text', value: true}); }
+          return Promise.resolve(new Response(JSON.stringify({on: true, values: true, state: 'ok', unlocked: [], %(fields)s items: [it]}), {status: 200}));
+        }
+        if (String(u) === '/api/secrets/save') {
+          window.__saves.push(JSON.parse(o.body));
+          if (window.__conflict && window.__saves.length === 1) return Promise.resolve(new Response(JSON.stringify(
+            {error: 'changed meanwhile', key: 'cli.secrets.changed_meanwhile'}), {status: 409}));
+          return Promise.resolve(new Response(JSON.stringify({ok: true, changed: []}), {status: 200}));
+        }
+        return f(u, o); }; })()"""
+
+    def secret_window(self, *steps, conflict=False, fields=True):
+        stub = self.WINDOW % {"conflict": "true" if conflict else "false", "fields": "fields: 1," if fields else ""}
+        return self.page({"local": {"hub.settingsTab": "secrets"}}, {"go": "about:blank"},
+                         {"go": f"http://127.0.0.1:{self.port}/#/settings", "init": stub},
+                         {"until": "!!document.querySelector('.sec-card')", "ms": 8000},
+                         {"eval": "(document.querySelector('.sec-card .sec-line').click(), 1)"},
+                         {"until": "!!document.querySelector('.sec-dlg[open]')", "ms": 8000}, *steps)
+
+    def test_a_secret_opens_in_a_window_with_the_cursor_in_its_password(self):
+        got = self.secret_window({"eval": "[document.activeElement.closest('.sec-f')?.dataset.key, "
+                                          "[...document.querySelectorAll('.sec-f')].map((f) => f.dataset.key), "
+                                          "[...document.querySelectorAll('.sec-f-in')].map((i) => i.value), !!document.querySelector('.sec-dlg-addf')]"})
+        key, keys, values, add = got[-1]["eval"]
+        self.assertEqual((key, keys, add), ("password", ["username", "password", "account"], True))
+        self.assertEqual(values, ["", "", ""])   # no value comes to the page
+
+    def test_the_window_sends_only_what_changed(self):
+        typed = ("(() => { const set = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})); };"
+                 "set(document.querySelector('.sec-f[data-key=account] .sec-f-in'), 'acct-2-probe');"
+                 "document.querySelector('.sec-dlg-addf').click(); document.querySelectorAll('.sec-dlg-kind')[1].click();"
+                 "set(document.querySelector('.sec-f[data-key=field-2] .sec-f-set input'), 'Second key');"
+                 "set(document.querySelector('.sec-f[data-key=second-key] .sec-f-in'), 'k3y-probe-2');"
+                 "document.querySelector('.sec-dlg button[type=submit]').click(); return 1; })()")
+        got = self.secret_window({"eval": typed}, {"until": "window.__saves.length === 1 && !document.querySelector('.sec-dlg')", "ms": 8000},
+                                 {"eval": "window.__saves[0]"})
+        body = got[-1]["eval"]
+        self.assertEqual(body["rev"], "aaaaaaaa")
+        self.assertEqual(body["fields"], [{"key": "account", "value": "acct-2-probe"},
+                                          {"key": "second-key", "label": "Second key", "kind": "secret", "value": "k3y-probe-2"}])
+        self.assertNotIn("password", body)
+        self.assertNotIn("remove", body)
+
+    def test_a_changed_meanwhile_answer_takes_in_the_new_field_and_keeps_what_was_typed(self):
+        typed = ("(() => { const i = document.querySelector('.sec-f[data-key=account] .sec-f-in'); i.value = 'acct-3-probe';"
+                 "i.dispatchEvent(new Event('input', {bubbles: true})); document.querySelector('.sec-dlg button[type=submit]').click(); return 1; })()")
+        got = self.secret_window({"eval": typed}, {"until": "!!document.querySelector('.sec-f[data-key=client-id]')", "ms": 8000},
+                                 {"eval": "[document.querySelector('.sec-f[data-key=account] .sec-f-in').value, !!document.querySelector('.sec-dlg[open]'),"
+                                          " document.querySelector('.sec-dlg-line').textContent]"},
+                                 {"eval": "(document.querySelector('.sec-dlg button[type=submit]').click(), 1)"},
+                                 {"until": "window.__saves.length === 2", "ms": 8000}, {"eval": "window.__saves[1].rev"}, conflict=True)
+        value, still_open, line = got[-4]["eval"]
+        self.assertEqual((value, still_open, line), ("acct-3-probe", True, "changed meanwhile"))
+        self.assertEqual(got[-1]["eval"], "bbbbbbbb")
+
+    def test_esc_closes_the_window_and_asks_first_when_something_was_typed(self):
+        got = self.secret_window({"key": "Escape"}, {"until": "!document.querySelector('.sec-dlg')", "ms": 5000},
+                                 {"eval": "document.activeElement.className"})
+        self.assertIn("sec-more-btn", got[-1]["eval"])   # the focus is back on the secret's row
+        got = self.secret_window({"typed": "n3w-probe"}, {"key": "Escape"}, {"sleep": 300},
+                                 {"eval": "[!!document.querySelector('.sec-dlg[open]'), document.getElementById('confirm-dlg').open]"})
+        self.assertEqual(got[-1]["eval"], [True, True])
+
+    def test_a_server_of_an_earlier_release_gets_the_window_without_fields_of_its_own(self):
+        got = self.secret_window({"eval": "[!!document.querySelector('.sec-dlg-addf'), document.querySelectorAll('.sec-f-more').length]"},
+                                 fields=False)
+        self.assertEqual(got[-1]["eval"], [False, 0])
 
     def test_public_open_settings_selects_a_plugin_tab_even_when_already_open(self):
         self.views_plugin()

@@ -6670,7 +6670,6 @@
  "web.secrets.exists": "« {name} » existe déjà : modifiez-le plutôt",
  "web.secrets.fact_added": "Ajouté",
  "web.secrets.fact_used": "Utilisé",
- "web.secrets.fact_where": "Où",
  "web.secrets.find": "Chercher un secret",
  "web.secrets.install": "Installer",
  "web.secrets.install_failed": "Impossible d'installer la bibliothèque : {error}",

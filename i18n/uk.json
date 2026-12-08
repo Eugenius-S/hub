@@ -6833,7 +6833,6 @@
  "web.secrets.exists": "«{name}» уже є: змініть його",
  "web.secrets.fact_added": "Додано",
  "web.secrets.fact_used": "Використано",
- "web.secrets.fact_where": "Куди",
  "web.secrets.find": "Знайти секрет",
  "web.secrets.install": "Встановити",
  "web.secrets.install_failed": "Не вдалося встановити бібліотеку: {error}",

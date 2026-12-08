@@ -6633,7 +6633,6 @@
  "web.secrets.exists": "“{name}” zaten var: onu değiştirin",
  "web.secrets.fact_added": "Eklendi",
  "web.secrets.fact_used": "Kullanıldı",
- "web.secrets.fact_where": "Nereye",
  "web.secrets.find": "Gizli bilgi bul",
  "web.secrets.install": "Yükle",
  "web.secrets.install_failed": "Kütüphane yüklenemedi: {error}",

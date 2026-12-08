@@ -6533,7 +6533,6 @@
  "web.secrets.exists": "「{name}」はすでにあります。そちらを変更してください",
  "web.secrets.fact_added": "追加",
  "web.secrets.fact_used": "使用",
- "web.secrets.fact_where": "送信先",
  "web.secrets.find": "シークレットを検索",
  "web.secrets.install": "インストール",
  "web.secrets.install_failed": "ライブラリをインストールできませんでした: {error}",

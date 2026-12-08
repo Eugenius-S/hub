@@ -7033,7 +7033,6 @@
  "web.secrets.exists": "\"{name}\" موجود بالفعل: عدّله بدلًا من ذلك",
  "web.secrets.fact_added": "أُضيف",
  "web.secrets.fact_used": "استُخدم",
- "web.secrets.fact_where": "أين",
  "web.secrets.find": "ابحث عن سرّ",
  "web.secrets.install": "تثبيت",
  "web.secrets.install_failed": "تعذّر تثبيت المكتبة: {error}",

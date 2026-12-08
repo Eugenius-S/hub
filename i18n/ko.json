@@ -6533,7 +6533,6 @@
  "web.secrets.exists": "\"{name}\"이(가) 이미 있습니다. 대신 변경하세요",
  "web.secrets.fact_added": "추가됨",
  "web.secrets.fact_used": "사용됨",
- "web.secrets.fact_where": "대상",
  "web.secrets.find": "시크릿 찾기",
  "web.secrets.install": "설치",
  "web.secrets.install_failed": "라이브러리를 설치하지 못했습니다: {error}",

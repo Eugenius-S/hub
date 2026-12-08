@@ -6687,7 +6687,6 @@
  "web.secrets.exists": "«{name}» ya existe: cámbielo",
  "web.secrets.fact_added": "Añadido",
  "web.secrets.fact_used": "Usado",
- "web.secrets.fact_where": "Dónde",
  "web.secrets.find": "Buscar un secreto",
  "web.secrets.install": "Instalar",
  "web.secrets.install_failed": "No se pudo instalar la biblioteca: {error}",

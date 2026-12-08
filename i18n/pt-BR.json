@@ -6648,7 +6648,6 @@
  "web.secrets.exists": "“{name}” já existe: altere-o",
  "web.secrets.fact_added": "Adicionado",
  "web.secrets.fact_used": "Usado",
- "web.secrets.fact_where": "Onde",
  "web.secrets.find": "Buscar um segredo",
  "web.secrets.install": "Instalar",
  "web.secrets.install_failed": "Não foi possível instalar a biblioteca: {error}",

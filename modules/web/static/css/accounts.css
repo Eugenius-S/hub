@@ -90,17 +90,14 @@
 .ac-gw-state[data-level="bad"] { padding: var(--space-2) var(--space-3); border-radius: var(--radius); font-weight: 500;
   background: color-mix(in srgb, var(--destructive) 12%, transparent); color: var(--destructive); }
 
-/* "Secrets" (js/secrets.js): the vault's cards reuse the account cards; the add/edit form is one more card */
-.sec-form h4 { margin: 0; font-size: var(--text-sm); }
+/* "Secrets" (js/secrets.js): the vault's cards reuse the account cards; the fields of its window (settings.css .sec-dlg) */
 .sec-field { display: grid; gap: 4px; font-size: var(--text-sm); }
 .sec-field input, .sec-field textarea { width: 100%; max-width: 480px; box-sizing: border-box; font: inherit;
   font-size: var(--text-sm); padding: 5px 9px; border-radius: var(--radius); border: 1px solid var(--border);
   background: var(--background); color: var(--foreground); }   /* as the hubs list's field (.inst-input) */
 .sec-field small { font-size: var(--text-xs); }
-.sec-form .opt small { display: block; color: var(--muted-foreground); }
-.sec-prev { display: grid; gap: 4px; }   /* "Change": the previous values, each with "Return" (spec d2441132) */
-.sec-prev .ac-note { margin: 0; }
-.sec-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }   /* a card's buttons, "Add", the form's "Save | Cancel": the gap between them is this rule's */
+.sec-prev { display: grid; gap: 4px; }   /* the window: the previous values, each with "Return" (spec d2441132) */
+.sec-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }   /* a card's buttons, a previous value's "Return": the gap between them is this rule's */
 .sec-more { display: grid; gap: var(--space-2); justify-items: start; }   /* a warning of the vault with its button ("Install", "Start over") */
 .sec-more .hint { margin: 0; }
 

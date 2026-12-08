@@ -119,8 +119,14 @@ def main(argv, cfg, session, send, state=None, put=None, run=None):
         return run_with(argv[1:], state, session, put or (lambda *a, **k: None), run)
     if cmd == "add":
         return add(argv[1:], session, send)
-    print(i18n.t("cli.secrets.usage"))
+    print(usage())
     return 2
+
+
+def usage():
+    """The forms of `hub secret`, and the fields of a secret's own (spec d3178582) apart: a text of their own, so the
+    earlier one keeps its translations."""
+    return i18n.t("cli.secrets.usage") + "\n\n" + i18n.t("cli.secrets.usage_fields")
 
 
 def parse(argv):
@@ -155,7 +161,7 @@ def run_with(argv, state, session, put, run=None):
     from modules.secrets import vault
     got = parse(argv)
     if not got:
-        print(i18n.t("cli.secrets.usage"))
+        print(usage())
         return 2
     pairs, command = got
     program = os.path.basename(command[0])
@@ -370,7 +376,7 @@ def add(argv, session, send):
     """`hub secret add`: 0 — added, changed or already so; 2 — refused (the line, the file, the page)."""
     got = parse_add(argv)
     if not got:
-        print(i18n.t("cli.secrets.usage"))
+        print(usage())
         return 2
     where = got["file"]
     try:

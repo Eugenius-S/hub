@@ -3152,19 +3152,24 @@ html.th-clean .btn.sec-add { height: calc(36px * var(--c-rel)); min-height: 36px
   font: 500 var(--c-fs)/var(--c-lh) var(--font); }
 html.th-clean .btn.sec-add:hover:not(:disabled) { background: var(--c-ink); opacity: 0.88; }
 html.th-clean .sec-card { padding: 12px 0; border-bottom-color: var(--c-line-soft); }
-html.th-clean .sec-card.open { border-bottom-color: var(--c-line-soft); }
 html.th-clean .sec-top { gap: 16px; }
 html.th-clean .sec-top > .sp-r { margin-top: 2px; }
 html.th-clean .sec-name { font: 500 calc(13px * var(--c-rel))/var(--c-lh) var(--font-mono); color: var(--c-t1); }
 html.th-clean .sec-chip { background: var(--c-badge); color: var(--c-t2); font: 500 calc(12px * var(--c-rel))/16px var(--font); }
 html.th-clean .sec-line { font: 400 calc(13px * var(--c-rel))/calc(18px * var(--c-rel)) var(--font); color: var(--c-t2); }
-html.th-clean .sec-desc { font: 400 var(--c-fs)/calc(20px * var(--c-rel)) var(--font); color: var(--c-t1); }
-html.th-clean .sec-facts { font: 400 calc(13px * var(--c-rel))/calc(18px * var(--c-rel)) var(--font); grid-template-columns: 96px minmax(0, 1fr); gap: 4px 12px; }
-html.th-clean .sec-facts dt { color: var(--c-t2); }
-html.th-clean .sec-facts dd { color: var(--c-t1); }
 html.th-clean .sec-cmds code { background: var(--c-fill); color: var(--c-t1); font: 400 calc(12px * var(--c-rel))/18px var(--font-mono); }
 html.th-clean .sec-more-btn { color: var(--c-t2); }
-html.th-clean .sec-card.open .sec-more-btn { background: var(--c-fill); }
+/* the window of a secret (js/secrets.js): as the confirm dialog — 12 round, the title Lora, the lines and greys of Clean */
+html.th-clean .sec-dlg { border-radius: 12px; }
+html.th-clean .sec-dlg-head h2 { font: 700 var(--c-fs-h)/var(--c-lh-h) "Clean Lora", var(--font); letter-spacing: -0.1px; color: var(--c-t1); }
+html.th-clean :is(.sec-fields, .sec-f, .sec-dlg-foot, .sec-f-set, .sec-dlg-menu) { border-color: var(--c-line); }
+html.th-clean :is(.sec-f-lb, .sec-dlg-sub dt, .sec-prev > summary, .sec-dlg-kind small) { color: var(--c-t2); }
+html.th-clean .sec-dlg-sub dd { color: var(--c-t1); }
+html.th-clean :is(.sec-f-totp, .sec-f-in::placeholder) { color: var(--c-t3); }
+html.th-clean .sec-f-in { font: 400 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
+html.th-clean .sec-dlg-kind:is(:hover, :focus-visible) { background: var(--c-fill); }
+html.th-clean .sec-dlg-sec textarea, html.th-clean .sec-f-set select { border-color: var(--c-line); border-radius: 8px; }
+html.th-clean .sec-dlg-sec h3 { font: 600 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
 html.th-clean .sec-none { color: var(--c-t2); }
 html.th-clean .plugin-ver { font: 400 calc(12px * var(--c-rel))/16px var(--font); color: var(--c-t3); }
 html.th-clean .plugin-chip { background: var(--c-badge); color: var(--c-t1); font: 500 calc(12px * var(--c-rel))/16px var(--font); }
@@ -3173,7 +3178,9 @@ html.th-clean .plugin-menu > summary { color: var(--c-t2); }
 @media (max-width: 760px) {
   html.th-clean .sec-find { height: calc(40px * var(--c-rel)); }
   html.th-clean .btn.sec-add { height: calc(40px * var(--c-rel)); }
-  html.th-clean .sec-facts { grid-template-columns: 84px minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  html.th-clean .sec-dlg { border-radius: 0; }
 }
 html.th-clean .set-page .theme-row, html.th-clean .set-page .theme-row[aria-pressed="true"] { border-radius: 0; }
 

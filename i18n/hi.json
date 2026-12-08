@@ -6633,7 +6633,6 @@
  "web.secrets.exists": "“{name}” पहले से है: उसे बदलें",
  "web.secrets.fact_added": "जोड़ा गया",
  "web.secrets.fact_used": "उपयोग",
- "web.secrets.fact_where": "कहाँ",
  "web.secrets.find": "सीक्रेट खोजें",
  "web.secrets.install": "इंस्टॉल करें",
  "web.secrets.install_failed": "लाइब्रेरी इंस्टॉल नहीं हो सकी: {error}",
