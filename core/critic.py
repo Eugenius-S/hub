@@ -292,13 +292,9 @@ def main(argv, cfg, state_dir, speaker, src="cli", here=None, out=None, err=None
     data["req"] = uuid.uuid4().hex[:12]
     path = os.path.join(state_dir, "journal.jsonl")
     start = journal.mark(path)
-    spool.put(os.path.join(state_dir, "spool"), "critic.requested", rid, data, src=src)
-    seq, why = journal.decided(path, data["req"], ACCEPT + 5, start=start)
-    if why or seq is None:
-        print(f"hub critic: {why or i18n.t('cli.critic.not_taken', s=ACCEPT)}", file=err)
-        return 2
 
-    def cancel(signum, _frame):   # KillShell, Ctrl-C: the core stops the critic's turn (spec §9)
+    def cancel(signum, _frame):   # KillShell, Ctrl-C: the core stops the critic's turn (spec §9); stopped while the
+        # core has not taken the request yet — the cancel comes after it in the spool and ends it once taken
         spool.put(os.path.join(state_dir, "spool"), "critic.cancelled", rid,
                   speaker("critic.cancelled", {}), src=src)
         sys.exit(128 + signum)
@@ -306,6 +302,11 @@ def main(argv, cfg, state_dir, speaker, src="cli", here=None, out=None, err=None
     import platforms
     restore = platforms.current.on_command_stop(cancel)
     try:
+        spool.put(os.path.join(state_dir, "spool"), "critic.requested", rid, data, src=src)
+        seq, why = journal.decided(path, data["req"], ACCEPT + 5, start=start)
+        if why or seq is None:
+            print(f"hub critic: {why or i18n.t('cli.critic.not_taken', s=ACCEPT)}", file=err)
+            return 2
         end = journal.waited(path, start, lambda e: e.get("entity") == rid and e.get("type") in ENDS,
                              max(1.0, now + TIMEOUT + ACCEPT - clock()))
     finally:

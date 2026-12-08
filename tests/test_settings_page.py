@@ -42,6 +42,8 @@ class Rules(unittest.TestCase):
         bad = {"critic.use.model": "--model=x"}
         for key, value in bad.items():
             self.assertIsNotNone(settings.validate(key, value)[1], key)
+        # (review) no pick again: the earlier settings read as one (core/critic.use)
+        self.assertEqual(settings.validate("critic.use.model", ""), ("", None))
 
     def test_model_can_go_back_to_the_claude_default(self):
         self.assertEqual(settings.validate("model", ""), ("", None))

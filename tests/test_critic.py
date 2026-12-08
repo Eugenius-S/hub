@@ -73,6 +73,17 @@ class Command(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("did not take the request", err)
 
+    def test_a_stop_before_the_core_took_the_request_cancels_it(self):
+        """(review, round 3) The stop handler is there before the request goes: a Ctrl-C while the core has not taken it
+        yet puts the cancel after it, not a critic working for nobody and its asker busy for 15 min."""
+        import platforms
+        seen = []
+        with mock.patch.object(platforms.current, "on_command_stop", lambda f: seen.append("handler") or (lambda: None)), \
+                mock.patch("core.spool.put", lambda _d, kind, *a, **k: seen.append(kind)), \
+                mock.patch("core.journal.decided", return_value=(None, None)):
+            self.run_main([draft()], {"critic": {"enabled": True}})
+        self.assertEqual(seen[:2], ["handler", "critic.requested"])
+
     def test_the_answer_in_the_old_form(self):
         """The header, the objections, the instruction — as the sessions know it (spec §8)."""
         end = {"type": "critic.answered", "entity": "c1",
@@ -330,6 +341,54 @@ class Flow(unittest.TestCase):
         self.ask(by=None)
         self.assertEqual(self.req()["state"], "failed")
         self.assertIn("rename it", self.req()["why"])
+        # (review, round 3) the rename the refusal tells to is taken: the owner's session leaves the name, the critic works
+        self.assertIsNone(self.ev("session.renamed", "critic-hub", to="old-hub", **OWNER))
+        self.ask("c2", by=None)
+        self.assertEqual(self.req("c2")["state"], "running")
+        self.assertTrue(self.st["sessions"]["critic-hub"]["critic"])
+
+    def test_a_brief_read_together_with_the_owners_words_is_answered(self):
+        """(review, round 3) The owner wrote to the critic, the brief came before its turn began: the turn took both (the
+        owner's message its head, the brief in turn_also) — its result is the answer, not a 15-minute timeout."""
+        self.ask()
+        self.answer()
+        self.ev("message.received", "critic-maps", text="look at the cache too", **OWNER)
+        own = next(m for m, msg in self.st["messages"].items() if msg.get("text") == "look at the cache too")
+        self.ask("c2")
+        brief = self.req("c2")["brief"]
+        self.ev("session.started", "critic-maps", session_id=self.st["sessions"]["critic-maps"]["session_id"])
+        self.ev("turn.started", "critic-maps", marker=own, also=[brief])
+        self.ev("turn.result", "critic-maps", text="1. objection", is_error=False)
+        self.assertEqual(self.req("c2")["state"], "answered")
+
+    def test_a_later_round_with_fewer_folders_keeps_the_conversation(self):
+        """(review, round 3) Round 2 with evidence in fewer folders does not shrink the critic's folders (that would
+        restart it), so round 3 with them all again is still the same conversation."""
+        a, b = tempfile.mkdtemp(), tempfile.mkdtemp()
+        ea, eb = os.path.join(a, "e.txt"), os.path.join(b, "e.txt")
+        for p in (ea, eb):
+            open(p, "w").close()
+        self.ask(evidence=[ea, eb])
+        first, dirs = self.st["sessions"]["critic-maps"]["session_id"], self.st["sessions"]["critic-maps"]["critic_dirs"]
+        self.assertTrue({a, b} <= set(dirs))
+        self.answer()
+        self.ask("c2", evidence=[ea])
+        self.assertEqual(self.st["sessions"]["critic-maps"]["critic_dirs"], dirs)
+        self.answer()
+        self.ask("c3", evidence=[ea, eb])
+        self.assertEqual((self.st["sessions"]["critic-maps"]["session_id"], self.req("c3")["round"]), (first, 3))
+
+    def test_a_deadline_past_the_cores_is_the_cores(self):
+        """(review, round 3) A fact put past the command with a far deadline does not keep its asker busy for ever."""
+        self.ask(deadline=self.ts + 10 ** 9)
+        self.assertLessEqual(self.req()["deadline"], self.ts + critic.TIMEOUT + critic.ACCEPT)
+
+    def test_an_answer_as_long_as_old_hosts_cut_is_whole(self):
+        """(review, round 3) Only the host's mark says an answer was cut: critics run on hosts that mark it."""
+        from core import journal
+        self.ask()
+        self.answer(text="x" * journal.OLD_CUT)
+        self.assertEqual(self.req()["text"], "x" * journal.OLD_CUT)
 
     def test_a_critics_name_stays_its_own_after_it_ended_and_it_is_not_renamed(self):
         """(review, round 2) A critic gone keeps its record: its name is still not anyone's; a critic is not renamed."""

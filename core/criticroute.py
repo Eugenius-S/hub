@@ -44,6 +44,8 @@ def route(state, cfg, allowed, listed, unready, record, rid, spare=False, why=No
         return record("critic.failed", rid, {"why": f"{name} is a session of yours, not a critic — rename it "
                                                     f"(hub session rename {name} <new name>)", "channel": "core"})
     same = not gone and not spare and sess.get("critic_key") == key and set(dirs) <= set(sess.get("critic_dirs") or [])
+    if same:   # the round keeps the folders it has: fewer this time would restart it and lose the conversation next
+        dirs = sorted(sess.get("critic_dirs") or [])
     new_id = None if same else str(uuid.uuid4())
     if gone:
         record("session.requested", name, {"cwd": req["folder"], "session_id": new_id, "critic": True,

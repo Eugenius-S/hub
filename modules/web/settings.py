@@ -362,8 +362,11 @@ def validate(key, value, lang=None, cfg=None):
         except (ZoneInfoNotFoundError, ValueError):
             return None, t("web.settings.err_timezone")
         return value, None
-    if kind == "critic_model":   # «Settings → Accounts → Critic»: a model of an engine the hub has (core/critic.engine_of)
+    if kind == "critic_model":   # «Settings → Accounts → Critic»: a model of an engine the hub has (core/critic.engine_of);
+        # empty — no pick, the earlier settings read as one again (core/critic.use)
         from core import critic
+        if value == "":
+            return value, None
         engine = critic.engine_of(value)
         return (value, None) if engine and engine in engines.enabled(cfg or {})[1] else \
             (None, t("web.settings.err_any_model"))

@@ -57,9 +57,10 @@ def refusal(st, kind, data, entity=None):
             and not (data.get("critic") and data.get("channel") == "core") \
             and not (rec.get("critic") and rec.get("state") not in ("removed", "closed", "failed")):
         return REFUSED_NAME   # waking a critic that is there is its own record's; a critic gone leaves the name to the core
-    if kind == "session.renamed" and (critic.is_critic(data.get("to")) or critic.is_critic(entity)
+    if kind == "session.renamed" and (critic.is_critic(data.get("to"))
                                       or (st["sessions"].get(entity) or {}).get("critic")):
-        return REFUSED_NAME   # nor out of one: a renamed critic would no longer be known as one by its facts
+        return REFUSED_NAME   # nor a critic out of one: renamed, it would no longer be known as one by its facts; an
+        # owner's session from before that took such a name is renamed away (the core's refusal tells to)
     return None
 
 
@@ -123,7 +124,9 @@ def _requested(st, ev, data, actions):
                          "evidence": list(data.get("evidence") or []), "task": data.get("task"),
                          # --dir, or the asking session's own folder (spec §6)
                          "folder": data.get("folder") or (st["sessions"].get(by) or {}).get("cwd"), "ts": ev["ts"],
-                         "deadline": float(data.get("deadline") or ev["ts"] + critic.TIMEOUT), "state": "requested"}
+                         # the command's own deadline, never past the core's (a fact put past the command)
+                         "deadline": min(float(data.get("deadline") or ev["ts"] + critic.TIMEOUT),
+                                         ev["ts"] + critic.TIMEOUT + critic.ACCEPT), "state": "requested"}
     _prune(st)
     actions.append({"do": "critic_route", "id": rid})
 
@@ -196,8 +199,9 @@ def on_result(st, ev, data, actions):
     req = running_of(st, sess["name"])
     if not req or req["state"] != "running" or req.get("closing"):
         return   # an ended request's critic falls asleep when its turn stops (after_turn)
-    if sess.get("turn_marker") != req.get("brief"):
-        return   # a turn on someone else's words (the owner wrote to it before the brief): not the answer
+    if req.get("brief") not in reducer._took(sess):
+        return   # a turn on someone else's words alone (the owner wrote to it, the brief came later): not the answer;
+        # a brief read together with them (turn_also) or under a notice put in mid-turn is the turn's
     text = (data.get("text") or "").strip()
     if reducer._account_cut(sess, data) and not req.get("spare"):
         req["closing"] = True
@@ -209,11 +213,9 @@ def on_result(st, ev, data, actions):
         return actions.append(_done(req, "failed", why=text.splitlines()[-1][:300] if text else EMPTY))
     if not text:
         return actions.append(_done(req, "failed", why=EMPTY))
-    # an answer longer than the journal keeps (journal.TEXT_MAX) is given as far as it is kept, with the cut said
-    from core import journal
-    cut = data.get("cut") or journal.is_cut(data)   # a host of an earlier release cut without the mark (journal.is_cut)
-    tail = "\n\n" + TOO_LONG.format(n=len(data.get("text") or ""), whole=data["cut"] if data.get("cut") else "?") \
-        if cut else ""
+    # an answer longer than the journal keeps (journal.TEXT_MAX) is given as far as it is kept, with the cut said —
+    # only by the host's mark: the hosts that cut without one (journal.OLD_CUT) are older than critics
+    tail = "\n\n" + TOO_LONG.format(n=len(data.get("text") or ""), whole=data["cut"]) if data.get("cut") else ""
     actions.append(_done(req, "answered", text=(data.get("text") or "") + tail, who=who(req)))
 
 

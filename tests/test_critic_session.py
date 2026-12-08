@@ -135,7 +135,10 @@ class CodexCritic(unittest.TestCase):
                           ("Bash", {"command": "nohup /x/bin/hub task run z &"}),
                           ("Bash", {"command": "/usr/bin/env hub send owner hi"}), ("Bash", {"command": "env -u X hub ask"}),
                           ("Bash", {"command": "timeout -s KILL 5 hub show"}), ("Bash", {"command": "exec -a x hub status"}),
-                          ("Bash", {"command": "bash -lc 'hub status'"}), ("Bash", {"command": "sudo -u me hub ask"})):
+                          ("Bash", {"command": "bash -lc 'hub status'"}), ("Bash", {"command": "sudo -u me hub ask"}),
+                          ("Bash", {"command": "python3 /x/bin/hub gist y"}),
+                          ("Bash", {"command": "python3.12 ~/x/bin/hub send a b"}),
+                          ("Bash", {"command": "eval hub show"}), ("Bash", {"command": ". /x/bin/hub"})):
             self.assertEqual(critic_guard.codex_reason(tool, inp), critic_guard.CODEX_WHY, (tool, inp))
 
     def test_its_rules_file_marks_it_and_carries_no_repo_settings(self):
