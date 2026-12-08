@@ -9,7 +9,7 @@ import sys
 import tempfile
 import unittest
 
-from core import executors, journal, reducer, spool
+from core import engines, executors, journal, modellist, reducer, spool
 
 OWNER = {"channel": "web", "owner": True}
 HUB = {"channel": "session", "owner": False, "sender": "hub"}
@@ -55,7 +55,9 @@ class TaskModel(unittest.TestCase):
 
     def test_unknown_model_or_effort_is_refused(self):
         self.assertIn("sonnet", self.ev("task.run_requested", "a", task="x", model="gpt-9", **HUB) or "")
-        self.assertIn("high", self.ev("task.run_requested", "b", task="x", effort="huge", **HUB) or "")
+        # the fold checks a level's form (spec d3193556: each model's levels come from its engine's list), a word that
+        # is no level of the lists is refused by the command (TaskModelCli.test_a_level_outside_the_lists_is_refused)
+        self.assertIn("high", self.ev("task.run_requested", "b", task="x", effort="Huge level", **HUB) or "")
         self.assertFalse(self.st.get("runs"))
 
     def test_a_task_routed_to_an_executor_keeps_its_model(self):
@@ -111,6 +113,23 @@ class TaskModelCli(unittest.TestCase):
             env["HUB_SESSION"] = me
         r = subprocess.run([sys.executable, BIN, *args], env=env, capture_output=True, text=True)
         return r, [ev for _, ev in spool.take(os.path.join(self.state, "spool"))]
+
+    def test_a_level_outside_the_lists_is_refused(self):
+        r, spooled = self.refused("task", "run", "maps-sweep", "summary", "--work", "normal", "--effort", "huge",
+                                  me="hub")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("high", r.stderr)
+        self.assertEqual(spooled, [])
+        for args in (("session", "effort", "maps", "huge"), ("session", "model", "maps", "opus", "--effort", "huge")):
+            r, spooled = self.refused(*args, owner=True)   # the same refusal, not a traceback
+            self.assertEqual((r.returncode != 0, "high" in r.stderr, "Traceback" in r.stderr, spooled),
+                             (True, True, False, []), args)
+        modellist.write(self.state, engines.CODEX, [{"id": "gpt-x", "title": "X", "default": True,   # a level only
+                                                     "efforts": ["low", "ultra2"], "effort": "low"}])   # Codex's list names
+        r, spooled = self.refused("task", "run", "maps-sweep", "summary", "--work", "normal", "--effort", "ultra2",
+                                  me="hub")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(spooled[-1]["data"]["effort"], "ultra2")
 
     def test_routing_a_task_that_already_names_its_model(self):
         j = journal.Journal(os.path.join(self.state, "journal.jsonl"))

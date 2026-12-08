@@ -257,7 +257,7 @@ def pin_flags(words, need=False, task=None):
 def known_level(level):
     """A level typed for a session: "default" or one a listed model of either engine takes (core/modellist: the fold
     takes any word, so a typo ends here, with the levels there are)."""
-    from core import modellist
+    from core import i18n, modellist
     known = modellist.known_levels(STATE)
     if level != "default" and level not in known:
         sys.exit(i18n.t("core.reducer.effort_bad", levels=", ".join(known)))
