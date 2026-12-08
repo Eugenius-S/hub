@@ -334,7 +334,7 @@ main > .head.set-head { display: none; }
 .sec-f:first-child { border-top: 0; }
 .sec-f[hidden] { display: none; }
 .sec-f-lb { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; min-width: 0; font-size: var(--text-xs); color: var(--muted-foreground); }
-.sec-f-ref { font-family: var(--font-mono); font-size: 11px; opacity: 0.8; overflow-wrap: anywhere; }
+.sec-f-ref { font-family: var(--font-mono); font-size: var(--text-xs); opacity: 0.8; overflow-wrap: anywhere; }
 .sec-f-acts { grid-column: 2; grid-row: 1 / span 2; display: flex; align-items: center; gap: 4px; }
 .sec-f-acts .btn .icon { width: 14px; height: 14px; }
 .sec-f-in, .sec-f-totp { grid-column: 1; }
