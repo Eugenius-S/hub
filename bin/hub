@@ -1971,6 +1971,12 @@ def main(argv):
         # it itself, with its own reason (not_for_liaison)
         from core import i18n
         sys.exit(i18n.t("cli.bus.liaison_closed", cmd=cmd))
+    from core import critic as _critic
+    if _critic.is_critic(ME) and (current().get("sessions", {}).get(ME) or {}).get("critic"):
+        # a critic reads and changes nothing (core/critic.py): no hub command at all — the core refuses its facts too,
+        # this also closes the local ones (a browser, a file copy, a reading of the hub)
+        from core import i18n
+        sys.exit(i18n.t("cli.critic.closed"))
     if cmd == "session" and rest[:1] == ["fork"]:   # old skills and habit (there have been no forks since 04.10)
         sys.exit(i18n.t("cli.session.forks_gone"))
     # help on a subcommand is help, not a fact for the core (30.09: "hub session new --help" asked for a session named
@@ -2799,10 +2805,9 @@ def main(argv):
         from modules.secrets import cli
         sys.exit(cli.main(rest, catalog.load_config(STATE), ME, cli.post(web_port(platforms.current.service_unit(STATE))),
                           state=STATE, put=put))
-    elif cmd == "critic":  # a critic from another model before an important decision: an option (modules/critic)
-        from core import catalog
-        from modules.critic import critic
-        sys.exit(critic.main(rest, catalog.load_config(STATE), account=(current().get("account") or {}).get("active")))
+    elif cmd == "critic":  # a critic session before an important decision: an option (core/critic.py)
+        from core import catalog, critic
+        sys.exit(critic.main(rest, catalog.load_config(STATE), STATE, speaker, src=SRC))
     elif cmd == "voice" and rest[:1] == ["transcribe"] and len([w for w in rest[1:] if w != "--remove"]) == 1:
         # a saved recording -> its text, through the hub's voice (modules/voice/transcribe.py)
         from core import catalog

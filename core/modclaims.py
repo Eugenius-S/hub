@@ -40,7 +40,7 @@ CORE_PREFIXES = ("/api/flow", "/api/plugins/updates", "/api/plugins/search", "/a
 # and `_n` are the stream patch's. A test checks them against the snapshot; a key present only with data reaches it
 # only if the test's state has that data (tests/test_modapi_claims.CoreList): a new one goes there too.
 CORE_KEYS = frozenset((
-    "seq", "sessions", "catalog", "delegations", "owner", "messages", "schedule", "browsers", "queue", "parallel",
+    "seq", "sessions", "catalog", "delegations", "owner", "messages", "schedule", "browsers", "queue", "parallel", "critic",
     "budget", "queue_paused", "mcp_waits", "mcp_logins", "reactions", "layout", "limits", "account", "updates", "update_check", "min_claude",
     "update_testing", "private_modules", "search_fields", "timelines", "epoch", "timeline_rev", "feeds", "mods", "mod_versions", "core_written", "clock", "voice", "jira",
     "files_port", "hub_title", "hub_name", "directions", "direction_tasks", "roles_view", "version", "features", "upload", "context_limit",

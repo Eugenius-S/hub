@@ -1977,6 +1977,7 @@ class Web:
                 "code": lean_code(self.code()), "bus": self.bus_list(), **mods}
         # the engines (spec d3155086 §7): «Settings → Accounts», the badges and a limits line per engine
         out["engines"] = self.engines_view(cfg, snap.get("sessions") or (), bool((out.get("accounts") or {}).get("on")))
+        out["critic"] = self.critic_view(cfg)   # «Settings → Accounts → Critic» (core/critic.py, js/critic.js)
         if self.push.settings() or self.push.connect_on():   # alerts with push keys and their number (modules/web/push.py): the client reconciles banners
             out.update(self.push.view())
         out["features"] += [f for f in claims.get("features") or [] if f not in out["features"]]
@@ -2170,6 +2171,23 @@ class Web:
         self._engine_found = {**held, engine: (found, time.monotonic())}
         return found
 
+    def critic_view(self, cfg):
+        """«Settings → Accounts → Critic»: on or off, the model it runs on and its effort (the owner's pick, or the earlier settings
+        read as one — picked says which), the spare model when that one's engine cannot take a request, and off — the
+        pick's engine is turned off on this hub (the spare takes every request then). The model lists are
+        commands.models / groups / model_efforts, as the model menu of a session."""
+        from core import critic, engines
+        allowed = self.hub_engines(cfg)[1]
+        listed = self.codex_models()
+        u = critic.use(cfg, allowed, listed)
+        spare = critic.spare(u["engine"], allowed, listed)
+        c = cfg.get("critic") if isinstance(cfg.get("critic"), dict) else {}
+        return {"enabled": critic.enabled(cfg), "model": u["model"], "effort": u["effort"], "engine": u["engine"],
+                "picked": isinstance(c.get("use"), dict) and bool(c["use"].get("model")),
+                "spare": {"model": spare["model"], "engine": spare["engine"]} if spare else None,
+                "off": u["engine"] not in allowed, "efforts": list(critic.CLAUDE_EFFORTS),
+                "engine_label": engines.label(u["engine"])}
+
     def engines_view(self, cfg, sessions=(), claude_pool=False):
         """snap.engines (spec d3155086 §7): a row per engine — on (allowed), the main one (default), its program found,
         the sign-in the core knows (Codex), its limits (the share used, both engines alike) and whether a pool of
@@ -2318,13 +2336,11 @@ class Web:
         if not catalog.codex_host(cfg):
             return {}
         from core import codexcli, codexslot
-        from modules.critic import critic
         known = self.tail.reader.state.get("codex") or {}
         page = codexcli.page_status(self.state_dir) or {}
         acc = known.get("account") or {}
         rows = codexcli.pool_view(self.tail.reader.state)
         return {"codex": {"login": known.get("login"), "lost": known.get("lost"), "since": known.get("since"),
-                          "critic": critic.enabled(cfg),   # the row under the sign-in: the critic's switch (the Modules card's)
                           "page": {"url": (page.get("info") or {}).get("url"), "code": (page.get("info") or {}).get("code"),
                                    "account": (page.get("info") or page.get("result") or {}).get("account"),
                                    "result": page.get("result")} if page else None,

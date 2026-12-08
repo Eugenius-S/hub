@@ -33,6 +33,26 @@ class Model(unittest.TestCase):
         self.assertEqual(critic.use(own, BOTH, LISTED), {"model": "codex/gpt-6", "effort": "low", "engine": "codex"})
         self.assertEqual(critic.use(on, BOTH, None)["model"], "codex/gpt-6-astra")   # the list not read yet
 
+    def test_a_codex_model_the_sign_in_has(self):
+        """A plan without the default model: the critic takes the sign-in's own default, not a refusal on every request;
+        its effort is one the model knows (moved from the one-shot critic's tests)."""
+        both = ["low", "medium", "high"]
+
+        def got(listed, own=None):
+            rows = None if listed is None else [{"id": i, "efforts": e, "default": d} for i, d, e in listed]
+            u = critic.use({"critic": {"enabled": True, **(own or {})}}, CODEX, rows)
+            return u["model"][len("codex/"):], u["effort"]
+        self.assertEqual(got([("gpt-5-mini", True, both), ("gpt-5", False, both)])[0], "gpt-5-mini")
+        self.assertEqual(got([("gpt-5-mini", False, both), ("gpt-5", False, both)])[0], "gpt-5-mini")   # none marked: the first
+        self.assertEqual(got([("gpt-5-mini", True, both), ("gpt-6-astra", False, both)])[0], "gpt-6-astra")   # on the plan
+        self.assertEqual(got(None)[0], "gpt-6-astra")   # the list not read yet
+        self.assertEqual(got([("gpt-5-mini", True, both)], {"model": "gpt-7"})[0], "gpt-7")   # the owner's word stays
+        low = ["low", "medium"]
+        self.assertEqual(got([("gpt-5-mini", True, low)]), ("gpt-5-mini", "medium"))   # high asked, medium its top
+        self.assertEqual(got([("gpt-5-mini", True, low)], {"effort": "low"})[1], "low")
+        self.assertEqual(got([("gpt-5-mini", True, ["high"])], {"effort": "low"})[1], "high")   # none that low
+        self.assertEqual(got([("gpt-5-mini", True, [])])[1], "high")   # none listed: as asked
+
     def test_the_owners_pick_wins_and_its_effort_fits_the_model(self):
         pick = {"critic": {"use": {"model": "opus", "effort": "max"}, "engine": "codex"}}
         self.assertEqual(critic.use(pick, BOTH, LISTED), {"model": "opus", "effort": "max", "engine": "claude"})
@@ -42,6 +62,9 @@ class Model(unittest.TestCase):
         self.assertEqual(critic.use({"critic": {"use": {"model": "opus"}}}, CODEX, LISTED)["engine"], "claude")
         # not a model name: the earlier settings
         self.assertEqual(critic.use({"critic": {"use": {"model": "gpt"}}}, CLAUDE, LISTED)["model"], "opus")
+        # an effort picked without a model: for the model the earlier settings give
+        self.assertEqual(critic.use({"critic": {"use": {"effort": "low"}}}, CLAUDE, LISTED)["effort"], "low")
+        self.assertEqual(critic.use({"critic": {"use": {"effort": "max"}}}, BOTH, LISTED)["effort"], "high")
 
     def test_the_spare_model_is_the_other_engines_default(self):
         self.assertEqual(critic.spare("codex", BOTH, LISTED), {"model": "opus", "effort": "high", "engine": "claude"})

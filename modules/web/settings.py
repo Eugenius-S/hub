@@ -61,11 +61,10 @@ S = [
     ("fork_subagents", "hub", "bool", True, SESSIONS, True, "fork_subagents", True, None),
     ("setting_sources", "hub", "enum", "project,local", SESSIONS, True, "setting_sources", True,
      ["project,local", "project", "user,project,local"]),
-    ("critic.engine", "hub", "enum", "codex", CRITIC, False, "critic_engine", True, ["codex", "claude"]),
-    ("critic.effort", "hub", "enum", "high", CRITIC, False, "critic_effort", False, ["low", "medium", "high"]),
-    ("critic.model", "hub", "name", "gpt-6-astra", CRITIC, True, "critic_model", False, None),
-    ("critic.claude_model", "hub", "enum", "sonnet", CRITIC, True, "critic_claude_model", True,
-     ["opus", "sonnet", "haiku", "fable"]),
+    # «Settings → Accounts → Critic» (core/critic.py, js/critic.js): one model of any engine the hub has and its effort; drawn by
+    # its own section, not on «Main» (HIDDEN); none — the earlier settings read as one (critic.use)
+    ("critic.use.model", "hub", "critic_model", "", CRITIC, False, "critic_model", False, None),
+    ("critic.use.effort", "hub", "name", "", CRITIC, False, "critic_effort", False, None),
     # questions and tool requests only on the page (users asked for it); the bot reads it on the fly
     ("telegram.quiet", "hub", "bool", False, TELEGRAM, False, "telegram_quiet", True, None),
     # an answered card is erased from the chat rather than having the outcome appended to it; the bot reads it on the fly
@@ -154,15 +153,16 @@ ENGINE_KEY = re.compile(r"^executors\.(claude|codex)\.(normal|risky|economy)\.(m
 WORKS = ("normal", "risky", "economy")
 LEGACY_PAIR = re.compile(r"^executors\.(normal|risky|economy)\.(model|effort)$")   # a pair row without an engine
 # a module's group is visible only while the module is enabled (settings of disabled modules are hidden)
-GROUP_ON = {CRITIC: "critic.enabled", VOICE: "voice_reply.enabled", UPDATE: "update.enabled", PUSH: "push.enabled"}
+GROUP_ON = {VOICE: "voice_reply.enabled", UPDATE: "update.enabled", PUSH: "push.enabled"}
 # where the row appears on the page (simplified): the first screen of "Main" holds only what people change; a module's
 # settings are in its card on "Modules"; whatever is removed from the screen remains a hub.json key and stays in the
 # allowlist (the hub changes it on request)
 MAIN = {"title", "timezone", "language", "executors.parallel", "permissions.auto_allow"}
 HIDDEN = {"update.every", "update.branch",   # machine operations; they do not change session behavior
-          "update.report"}   # drawn by "About the hub" beside the line of what a report holds (js/updates.js)
+          "update.report",   # drawn by "About the hub" beside the line of what a report holds (js/updates.js)
+          "critic.use.model", "critic.use.effort"}   # drawn by «Settings → Accounts → Critic» (js/critic.js)
 LOOK = {"question_links_days"}   # how the feed shows things: on the "Look" tab beside the feed options (js/settings.js)
-MODULE_OF = {CRITIC: "critic", VOICE: "voice_reply", UPDATE: "update", TELEGRAM: "telegram", PUSH: "push"}
+MODULE_OF = {VOICE: "voice_reply", UPDATE: "update", TELEGRAM: "telegram", PUSH: "push"}
 
 
 def texts(lang):
@@ -196,10 +196,8 @@ def texts(lang):
         "auto_allow": (t("web.settings.auto_allow"), t("web.settings.auto_allow_hint")),
         "fork_subagents": (t("web.settings.fork_subagents"), t("web.settings.fork_subagents_hint")),
         "setting_sources": (t("web.settings.setting_sources"), t("web.settings.setting_sources_hint")),
-        "critic_engine": (t("web.settings.critic_engine"), t("web.settings.critic_engine_hint")),
-        "critic_effort": (t("web.settings.critic_effort"), ""),
-        "critic_model": (t("web.settings.critic_model"), ""),
-        "critic_claude_model": (t("web.settings.critic_claude_model"), t("web.settings.critic_claude_model_hint")),
+        "critic_model": (t("web.settings.critic_use_model"), t("web.settings.critic_model_hint")),
+        "critic_effort": (t("web.settings.critic_effort"), t("web.settings.critic_effort_hint")),
         "telegram_quiet": (t("web.settings.telegram_quiet"), t("web.settings.telegram_quiet_hint")),
         "telegram_drop_answered": (t("web.settings.telegram_drop_answered"),
                                    t("web.settings.telegram_drop_answered_hint")),
@@ -247,7 +245,7 @@ def texts(lang):
                                      t("web.settings.executors_parallel_scope_hint")),
     }
     groups = {HUB: t("web.settings.group_hub"), SESSIONS: t("web.settings.group_sessions"),
-              EXECUTORS: t("web.settings.group_executors"), CRITIC: t("web.settings.group_critic"),
+              EXECUTORS: t("web.settings.group_executors"), CRITIC: t("web.settings.tab.critic"),
               TELEGRAM: t("web.settings.group_telegram"), VOICE: t("web.settings.group_voice_reply"),
               UPDATE: t("web.settings.group_update"), PUSH: t("web.settings.group_push"), "": ""}
     return rows, groups
@@ -364,6 +362,11 @@ def validate(key, value, lang=None, cfg=None):
         except (ZoneInfoNotFoundError, ValueError):
             return None, t("web.settings.err_timezone")
         return value, None
+    if kind == "critic_model":   # «Settings → Accounts → Critic»: a model of an engine the hub has (core/critic.engine_of)
+        from core import critic
+        engine = critic.engine_of(value)
+        return (value, None) if engine and engine in engines.enabled(cfg or {})[1] else \
+            (None, t("web.settings.err_any_model"))
     if kind == "name":
         return (value, None) if NAME.match(value) else (None, t("web.settings.err_name"))
     if kind == "branch":

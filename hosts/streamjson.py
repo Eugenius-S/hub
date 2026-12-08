@@ -1092,7 +1092,7 @@ class StreamHost(Trees):
             named.append(("lost_conversation", LOST_NOTE.format(session_id=session_id)))
         if agents:
             named.append(("roster", ROSTER + "\n".join(f"- {n} — {a or NO_PROFILE}" for n, a in agents)))
-        from modules.critic import critic
+        from core import critic
         cfg = self.hub_config()
         rules = [str(r).strip() for r in cfg.get("rules") or [] if str(r).strip()]
         if rules:   # the owner's rules for all sessions (hub.json: rules): next to the agent list (2026-10-08)

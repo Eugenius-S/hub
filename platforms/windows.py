@@ -232,6 +232,16 @@ def on_hub_up_stop(stop):
         signal.signal(getattr(signal, name), stop)
 
 
+def on_command_stop(stop):
+    """A command that undoes something when it is stopped (hub critic): stop(signum, frame) on SIGTERM, Ctrl+C and
+    Ctrl+Break. -> a function that puts the earlier handlers back; outside the main thread it does nothing."""
+    try:
+        old = {getattr(signal, n): signal.signal(getattr(signal, n), stop) for n in ("SIGTERM", "SIGINT", "SIGBREAK")}
+    except ValueError:
+        return lambda: None
+    return lambda: [signal.signal(s, h) for s, h in old.items()]
+
+
 def run_hub_up(main, script, argv, say, core_of):
     """hub-up under a thin supervisor: it holds the job (KILL_ON_JOB_CLOSE) containing the whole hub, and starts hub-up
     again on code RESTART (exec here is a new process). If the supervisor is killed ("End task", taskkill /F), the job

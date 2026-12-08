@@ -23,7 +23,8 @@ class Rules(unittest.TestCase):
     def test_values_are_checked_by_type_and_range(self):
         ok = {"effort": "high", "model": "sonnet", "park_after_hours": 4, "critic.enabled": True, "timezone": "Europe/Paris",
               "update.branch": "main", "compact_idle.min_tokens": 300000, "watch.off": True,
-              "watch.recap_steps": 20, "watch.recap_task": 1000, "restart_wait_minutes": 0}
+              "watch.recap_steps": 20, "watch.recap_task": 1000, "restart_wait_minutes": 0,
+              "critic.use.model": "opus", "critic.use.effort": "max"}
         for key, value in ok.items():
             if key == "timezone" and not tz.HAVE:
                 continue   # Windows without tzdata knows no named zone: the setting is refused there (core/zones.py)
@@ -31,7 +32,14 @@ class Rules(unittest.TestCase):
         bad = {"effort": "ultra", "model": "gpt", "park_after_hours": -1, "critic.enabled": "yes", "timezone": "Mars/Base",
                "update.branch": "--upload-pack=x", "compact_idle.min_tokens": 10, "park_after_hours ": 2,
                "critic.model": "a b; rm -rf", "update.every": True, "watch.recap_steps": 0, "watch.recap_task": 99999,
-               "restart_wait_minutes": -5}
+               "restart_wait_minutes": -5, "critic.use.effort": "a b",
+               "critic.use.model": "codex/gpt-6"}   # a hub without Codex: not a model it has
+        for key, value in bad.items():
+            self.assertIsNotNone(settings.validate(key, value)[1], key)
+        self.assertEqual(settings.validate("critic.use.model", "codex/gpt-6",
+                                           cfg={"engines": {"default": "claude", "allowed": ["claude", "codex"]}}),
+                         ("codex/gpt-6", None))
+        bad = {"critic.use.model": "--model=x"}
         for key, value in bad.items():
             self.assertIsNotNone(settings.validate(key, value)[1], key)
 
@@ -42,16 +50,16 @@ class Rules(unittest.TestCase):
         self.assertNotIn("model", cfg)
 
     def test_view_has_groups_simple_and_advanced_and_current_values(self):
-        rows = settings.view({"effort": "high", "critic": {"enabled": True}}, {"off": True})   # the critic is on — its group is there
+        rows = settings.view({"effort": "high", "critic": {"enabled": True}}, {"off": True})
         by = {r["key"]: r for r in rows}
         self.assertEqual(by["effort"]["value"], "high")
         self.assertEqual(by["park_after_hours"]["value"], 2)          # not in the file — the default value
         # a module is switched on in the "Modules" tab (owner decision 2026-10-11); here only its settings, under its name
         self.assertNotIn("critic.enabled", by)
         self.assertNotIn("watch.off", by)
-        self.assertEqual(by["critic.engine"]["group"], "Critic before a decision")
-        self.assertFalse(by["critic.engine"]["advanced"])
-        self.assertTrue(by["critic.model"]["advanced"])
+        # the critic's model and effort: its block in «Settings → Accounts» draws them (js/critic.js), not "Main"
+        self.assertEqual(by["critic.use.model"]["place"], "hidden")
+        self.assertNotIn("critic.engine", by)
         self.assertTrue(by["effort"]["advanced"])                    # a fallback — under "Advanced" (owner decision 2026-10-11)
         self.assertFalse(by["park_after_hours"]["advanced"])
         self.assertTrue(by["compact_idle.after_minutes"]["advanced"])
@@ -65,7 +73,7 @@ class Rules(unittest.TestCase):
         by = {r["key"]: r for r in rows}
         main = {k for k, r in by.items() if r["place"] == "main"}
         self.assertEqual(main, {"title", "timezone", "language", "executors.parallel", "permissions.auto_allow"})
-        self.assertEqual(by["critic.model"]["place"], "module:critic")
+        self.assertEqual(by["critic.use.effort"]["place"], "hidden")   # «Settings → Accounts → Critic»
         self.assertEqual(by["update.tests_timeout"]["place"], "module:update")
         self.assertEqual(by["telegram.quiet"]["place"], "module:telegram")
         self.assertEqual(by["voice_reply.voice"]["place"], "module:voice_reply")
@@ -75,7 +83,7 @@ class Rules(unittest.TestCase):
         for key in ("update.every", "update.branch"):
             self.assertEqual(by[key]["place"], "hidden")
             self.assertIsNone(settings.validate(key, by[key]["value"])[1])   # the hub and clients still set it
-        self.assertEqual((by["critic.model"]["group"], by["critic.model"]["advanced"]), ("Critic before a decision", True))
+        self.assertEqual(by["critic.use.model"]["group"], "Critic")
         self.assertEqual((by["journal.rotate_mb"]["group"], by["journal.rotate_mb"]["advanced"]), ("Hub", True))
         self.assertTrue(all({"group", "advanced", "place"} <= r.keys() for r in rows))
         self.assertEqual(by["question_links_days"]["place"], "look")   # on the Look tab, by the feed it shapes
@@ -83,12 +91,11 @@ class Rules(unittest.TestCase):
 
     def test_a_module_that_is_off_has_no_settings_group(self):
         # owner decision 2026-10-11: settings of modules that are off are not shown — a module's group exists only when it is on
-        groups = {r["group"] for r in settings.view({"critic": {"enabled": False}}, {})}
-        self.assertNotIn("Critic before a decision", groups)
+        groups = {r["group"] for r in settings.view({}, {})}
         self.assertNotIn("Voice reply in Telegram", groups)       # off by default
         self.assertIn("Updates", groups)                          # on by default
-        groups = {r["group"] for r in settings.view({"critic": {"enabled": True}, "update": {"enabled": False}}, {})}
-        self.assertIn("Critic before a decision", groups)
+        groups = {r["group"] for r in settings.view({"voice_reply": {"enabled": True}, "update": {"enabled": False}}, {})}
+        self.assertIn("Voice reply in Telegram", groups)
         self.assertNotIn("Updates", groups)
 
     def test_plugin_update_restart_is_an_advanced_session_switch_off_by_default(self):
@@ -377,8 +384,9 @@ class Endpoint(unittest.TestCase):
     def test_module_switches_live_on_the_modules_tab_and_go_through_the_whitelist(self):
         self.h.seed()
         mods = {m["id"]: m for m in json.loads(self.h.req("GET", "/api/modules")[1])["modules"]}
-        for mid in ("critic", "video", "update", "watch", "surrender", "promise", "voice_reply", "stats"):
+        for mid in ("video", "update", "watch", "surrender", "promise", "voice_reply", "stats"):
             self.assertTrue(mods[mid].get("toggle"), mid)
+        self.assertNotIn("critic", mods)   # a block of «Settings → Accounts» now; its switch is the same toggle
         self.assertFalse(mods["promise"]["enabled"])                       # the promise reminder is off
         self.assertEqual(self.h.req("POST", "/api/modules/toggle", {"id": "critic", "enabled": True})[0], 200)
         self.assertEqual(self.saved()["critic"], {"engine": "claude", "enabled": True})
@@ -386,7 +394,7 @@ class Endpoint(unittest.TestCase):
         with open(os.path.join(self.tmp, "watch.json")) as f:
             self.assertEqual(json.load(f), {"off": True})                  # "Session watch" is off — off in its file
         mods = {m["id"]: m for m in json.loads(self.h.req("GET", "/api/modules")[1])["modules"]}
-        self.assertEqual((mods["critic"]["enabled"], mods["watch"]["enabled"]), (True, False))
+        self.assertFalse(mods["watch"]["enabled"])
         self.assertEqual(self.h.req("POST", "/api/modules/toggle", {"id": "files", "enabled": True})[0], 400)
         self.assertEqual(self.h.req("POST", "/api/modules/toggle", {"id": "promise", "enabled": True})[0], 200)
         with open(os.path.join(self.tmp, "watch.json")) as f:

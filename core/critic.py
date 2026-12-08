@@ -1,5 +1,5 @@
 """The critic (spec d3173829): before an important decision a session runs `hub critic <draft>`; the core raises a session
-of its own — `critic-<the asking session>`, read-only — on the model the owner picked in «Settings → Critic», gives it the
+of its own — `critic-<the asking session>`, read-only — on the model the owner picked in «Settings → Accounts → Critic», gives it the
 draft, the evidence and the task, and hands its answer back to the command, in the form the sessions know.
 
 What lives here: the model the critic runs on (the owner's pick, or the earlier settings read as one — §4.1 of the spec),
@@ -8,12 +8,15 @@ command's words (`--dir` too). No I/O at import: hosts/streamjson imports NOTE f
 
 hub.json:
   "critic": {"enabled": true,                                  # on (the rule reaches sessions at their next start)
-             "use": {"model": "codex/<id>" | "opus" | ..., "effort": "high"}}   # «Settings → Critic»
+             "use": {"model": "codex/<id>" | "opus" | ..., "effort": "high"}}   # «Settings → Accounts → Critic»
 The earlier keys ("engine", "model", "effort", "claude_model") are read only while "use" is not there and are never
 written or removed: a core of the previous release reads them after a rollback."""
 import hashlib
 import os
 import re
+import sys
+import time
+import uuid
 
 from core import engines
 
@@ -67,21 +70,23 @@ def fit_effort(engine, effort, known=None):
 
 
 def _codex_pick(wanted, listed):
-    """(id, efforts) of a Codex model: the wanted one as written (the owner named it), else the sign-in list's default
-    (or its first); the list not read yet — the wanted one or the earlier default."""
+    """(id, efforts) of a Codex model: the wanted one as written (the owner named it), else the critic's default model
+    when the sign-in has it, else the sign-in list's default (or its first) — a plan without the default model is not
+    refused on every request; the list not read yet — the wanted one or the earlier default."""
     if not listed:
         return wanted or LEGACY["model"], None
     if wanted:
         own = next((m for m in listed if m.get("id") == wanted), None)
         return wanted, (own or {}).get("efforts") or None
-    pick = next((m for m in listed if m.get("default")), listed[0])
+    pick = next((m for m in listed if m.get("id") == LEGACY["model"]), None) or \
+        next((m for m in listed if m.get("default")), listed[0])
     return pick["id"], pick.get("efforts") or None
 
 
 def use(cfg, allowed, listed=None):
     """{model, effort, engine} the critic runs on. allowed — the engines the hub may start (engines.enabled(cfg)[1]);
     listed — the hub's Codex models ([{id, efforts, default}], core/codexcli.models), None while not read.
-    The owner's pick («Settings → Critic», critic.use) as it is — even on an engine the hub does not allow now (then the
+    The owner's pick («Settings → Accounts → Critic», critic.use) as it is — even on an engine the hub does not allow now (then the
     spare model takes it, §4); without a pick — the earlier settings read as one (§4.1)."""
     c = _section(cfg)
     u = c.get("use") if isinstance(c.get("use"), dict) else {}
@@ -96,9 +101,10 @@ def use(cfg, allowed, listed=None):
     if engines.CODEX in allowed and (wants_codex or engines.CLAUDE not in allowed):
         mid, known = _codex_pick(c.get("model") or None, listed)
         return {"model": engines.CODEX_PREFIX + mid, "engine": engines.CODEX,
-                "effort": fit_effort(engines.CODEX, c.get("effort") or LEGACY["effort"], known)}
+                "effort": fit_effort(engines.CODEX, u.get("effort") or c.get("effort") or LEGACY["effort"], known)}
     model = c.get("claude_model") if engine_of(c.get("claude_model")) == engines.CLAUDE else LEGACY["claude_model"]
-    return {"model": model, "effort": EFFORT, "engine": engines.CLAUDE}
+    # an effort picked in «Settings → Accounts → Critic» without a model: for the model the earlier settings give
+    return {"model": model, "effort": fit_effort(engines.CLAUDE, u.get("effort") or EFFORT), "engine": engines.CLAUDE}
 
 
 def spare(engine, allowed, listed=None):
@@ -111,6 +117,14 @@ def spare(engine, allowed, listed=None):
         return {"model": SPARE[engines.CLAUDE], "effort": EFFORT, "engine": other}
     mid, known = _codex_pick(None, listed)
     return {"model": engines.CODEX_PREFIX + mid, "effort": fit_effort(other, EFFORT, known), "engine": other}
+
+
+def label(model):
+    """A model as the header names it: «Codex gpt-6-astra», «Claude opus»."""
+    model = str(model or "")
+    if model.startswith(engines.CODEX_PREFIX):
+        return "Codex " + model[len(engines.CODEX_PREFIX):]
+    return "Claude " + model
 
 
 def session_name(requester):
@@ -169,3 +183,134 @@ def _inside(path, folder):
         return os.path.commonpath([os.path.realpath(path), os.path.realpath(folder)]) == os.path.realpath(folder)
     except ValueError:   # another drive on Windows
         return False
+
+
+# --- the rule in every session's prompt while the critic is on ------------------------------------------------------
+# the command's form and example are the help's (core/hubhelp.txt): 13.11, the rule's own `[--evidence <paths>]` gave 39
+# runs in a week with paths separated by spaces
+NOTE_TEXT = ("The critic is on. Before a decision on prod, money, architecture or storage, a proposal of a mass launch and "
+             "a result you call final — the draft into a file and `{form}`, e.g. `{example}`: another model "
+             "will try to refute it. Fix what holds, drop what doesn't with a reason; to the owner one line in their "
+             "language \"critic: <what it disputed> → <what changed>\". Not needed: a yes/no answer, a routine status.")
+FORM = 'hub critic <draft> [--task "<the task in one line>"] [--evidence path,path] [--dir <folder>]'
+
+
+def note():
+    """The rule with the help's form and example; a help that cannot be read (a broken line) does not take the sessions'
+    prompts down with it (hosts/streamjson imports this module for every session): the form without an example."""
+    try:
+        from core import clihelp
+        e = clihelp.load().entry("critic")
+        return NOTE_TEXT.format(form=e.forms[0], example=e.examples[0])
+    except Exception:  # noqa: BLE001 — any fault of the help file
+        return NOTE_TEXT.replace(", e.g. `{example}`", "").format(form=FORM)
+
+
+NOTE = note()
+
+
+# --- the command ----------------------------------------------------------------------------------------------------
+class Error(Exception):
+    pass
+
+
+FLAGS = ("--evidence", "--task", "--dir")
+
+
+def parse(argv):
+    """(draft, evidence, task, folder) of the command's words. The draft is the first word; --evidence takes the words up
+    to the next flag — paths with commas, with spaces, the flag repeated: one list (13.11: 39 runs in a week with paths
+    separated by spaces were refused); `~` in a path is the home folder (after a comma the shell leaves it: 16 more);
+    --dir — the folder the critic reads from (default: the asking session's own)."""
+    from core import i18n
+    draft, evidence, task, folder, after = [], [], None, None, False
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a in FLAGS:
+            if i + 1 >= len(argv) or argv[i + 1].startswith("--"):
+                raise Error(i18n.t("cli.hub.needs_value", flag=a))
+            if a == "--task":
+                task = argv[i + 1]
+            elif a == "--dir":
+                folder = argv[i + 1]
+            else:
+                evidence += [p for p in argv[i + 1].split(",") if p.strip()]
+            after, i = a == "--evidence", i + 2
+            continue
+        if after:   # one more path after the evidence
+            evidence += [p for p in a.split(",") if p.strip()]
+        else:
+            draft.append(a)
+        i += 1
+    if len(draft) != 1:
+        raise Error(i18n.t("cli.critic.extra_word", word=draft[1]) if draft else i18n.t("cli.critic.no_draft"))
+    home = os.path.expanduser
+    return home(draft[0]), [home(p.strip()) for p in evidence], task, home(folder) if folder else None
+
+
+ENDS = ("critic.answered", "critic.failed")
+NEXT = ("Next: fix what holds; to the owner one line in their language: \"critic: <what it disputed> → <what "
+        "changed>\".")   # an instruction to the model that called the critic: English, like NOTE
+
+
+def main(argv, cfg, state_dir, speaker, src="cli", here=None, out=None, err=None, clock=time.time):
+    """`hub critic`: the request to the core, the wait for its answer in the journal (spec d3173829 §3, §8). speaker —
+    bin/hub's who-is-speaking for the fact's data; here — the folder for a request from the owner's terminal (a
+    session's folder is its own, the core knows it). 0 — the answer printed; 2 — an error on stderr."""
+    from core import clihelp, i18n, journal, spool
+    out, err = out or sys.stdout, err or sys.stderr
+    if not enabled(cfg):
+        print(i18n.t("cli.critic.disabled"), file=err)
+        return 2
+    try:
+        try:
+            draft, evidence, task, folder = parse(list(argv))
+        except Error as e:   # the form and an example after what is wrong
+            raise Error(f"{e}\n{clihelp.load().advice('critic')}")
+        draft, evidence = os.path.abspath(draft), [os.path.abspath(e) for e in evidence]
+        for p in [draft] + evidence:
+            if not os.path.exists(p):
+                raise Error(i18n.t("cli.critic.no_file", path=p))
+        if folder is not None:
+            folder = os.path.abspath(folder)
+            if not os.path.isdir(folder):
+                raise Error(i18n.t("cli.critic.no_dir", path=folder))
+    except Error as e:
+        print(f"hub critic: {e}", file=err)
+        return 2
+    now, rid = clock(), "c" + uuid.uuid4().hex[:12]
+    data = speaker("critic.requested", {"draft": draft, "evidence": evidence, "task": task,
+                                        "accept_by": now + ACCEPT, "deadline": now + TIMEOUT})
+    if folder or data.get("channel") != "session":
+        data["folder"] = folder or here or os.getcwd()
+    data["req"] = uuid.uuid4().hex[:12]
+    path = os.path.join(state_dir, "journal.jsonl")
+    start = journal.mark(path)
+    spool.put(os.path.join(state_dir, "spool"), "critic.requested", rid, data, src=src)
+    seq, why = journal.decided(path, data["req"], ACCEPT + 5, start=start)
+    if why or seq is None:
+        print(f"hub critic: {why or i18n.t('cli.critic.not_taken', s=ACCEPT)}", file=err)
+        return 2
+
+    def cancel(signum, _frame):   # KillShell, Ctrl-C: the core stops the critic's turn (spec §9)
+        spool.put(os.path.join(state_dir, "spool"), "critic.cancelled", rid,
+                  speaker("critic.cancelled", {}), src=src)
+        sys.exit(128 + signum)
+
+    import platforms
+    restore = platforms.current.on_command_stop(cancel)
+    try:
+        end = journal.waited(path, start, lambda e: e.get("entity") == rid and e.get("type") in ENDS,
+                             max(1.0, now + TIMEOUT + ACCEPT - clock()))
+    finally:
+        restore()
+    if end is None:
+        print(f"hub critic: {i18n.t('cli.critic.timeout', minutes=TIMEOUT // 60)}", file=err)
+        return 2
+    got = end.get("data") or {}
+    if end["type"] == "critic.failed":
+        print(f"hub critic: {got.get('why') or i18n.t('cli.critic.no_reason')}", file=err)
+        return 2
+    print(f"{i18n.t('cli.critic.header', who=got.get('who'))}\n\n{got.get('text', '').strip()}\n\n{NEXT}", file=out)
+    return 0

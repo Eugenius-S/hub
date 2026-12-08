@@ -7,6 +7,7 @@
     tools/i18n.py status <language>  what to translate in a language (missing or stale) — with the English text (JSON)
     tools/i18n.py stamp <language> [key …]  after translating: which English text each key was translated from
     tools/i18n.py drop               remove stale translations of optional languages (they will show English)
+    tools/i18n.py remove <key …>     remove keys the code no longer uses from every catalog and sync.json, line by line
     tools/i18n.py scan [--write]     Russian literals in texts for people, by file; --write — save them as the
                                      new i18n/pending.json
 
@@ -187,6 +188,36 @@ def drop_stale(root=None, langs=None):
             _write(os.path.join(root, f"{lang}.json"), keep)
         sync[lang] = {k: v for k, v in stamps.items() if k in keep}
     _write(path, sync)
+
+
+def remove(keys, root=None):
+    """Remove keys the code no longer asks for from every catalog and their stamps from sync.json, line by line: the rest
+    of each file stays as it is (a rewrite through json.dump would sort it anew — every other key moves). Only string
+    values on one line are taken (a plural form is a dict over several lines: refused, by hand). -> the lines removed."""
+    root = root or CATALOGS
+    keys = set(keys)
+    gone = 0
+    for name in [f"{lang}.json" for lang in _langs(root)] + [SYNC]:
+        path = os.path.join(root, name)
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().split("\n")
+        out = []
+        for line in lines:
+            m = re.match(r'^\s*"([^"]+)": (.*?)(,?)$', line)
+            if m and m.group(1) in keys:
+                if not m.group(2).startswith('"'):
+                    raise SystemExit(f"{name}: {m.group(1)} is not a one-line string — remove it by hand")
+                gone += 1
+                if not m.group(3) and out and out[-1].endswith(","):   # the last key of its object: the one before ends it
+                    out[-1] = out[-1][:-1]
+                continue
+            out.append(line)
+        if len(out) != len(lines):
+            text = "\n".join(out)
+            json.loads(text)   # still JSON, or nothing is written
+            with open(path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(text)
+    return gone
 
 
 # --- Russian string literals (not comments) ------------------------------------------------------------------
@@ -375,7 +406,8 @@ def ratchet(root=None):
 _KEY = r"[a-z0-9_]+(?:\.[a-z0-9_]+)+"
 # areas whose two-part keys are certainly catalog strings (for others "a.b" may also be an event type: core.started)
 OWN = ("web.", "files.", "agent_file.")
-NOT_KEYS = {"files.roots", "web.upload_max_mb"}   # settings paths in hub.json, not catalog strings
+NOT_KEYS = {"files.roots", "web.upload_max_mb",   # settings paths in hub.json, not catalog strings
+            "critic.use.model", "critic.use.effort"}
 # a key is a whole string literal of the form "area.thing" (t("…"), tr(lang, "…"), self.tx("…"), data-i18n="…"):
 # the area comes from the English catalog, so "a.b" in another sense (a file name, a field) is not counted as a key
 USES = re.compile(rf"""["'`]({_KEY})["'`]""")
@@ -415,6 +447,9 @@ def main(argv):
         return 0
     if cmd == "drop":
         drop_stale()
+        return 0
+    if cmd == "remove" and len(argv) >= 2:
+        print(f"removed {remove(argv[1:])} lines")
         return 0
     if cmd == "scan":
         found = scan()

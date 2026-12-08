@@ -192,8 +192,6 @@
 .cx-row[data-state="lost"] .cx-state, .cx-row[data-state="no"] .cx-state { color: var(--attention); }
 .cx-for { font-weight: 600; }
 .cx-acts { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.cx-critic { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); }
-.cx-critic .ac-sum { flex: 1 1 16rem; }
 @media (max-width: 760px) {
   .cx-row { grid-template-columns: minmax(0, 1fr) auto; }
   .cx-row .cx-lim { grid-column: 1; } }

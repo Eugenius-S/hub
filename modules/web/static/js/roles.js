@@ -44,4 +44,4 @@ export const labelOf = (s) => (rolesOn() && s.label_crew ? t("web.roles.waits_ta
 export const stopTaskLabel = () => t(rolesOn() ? "web.roles.stop_task" : "web.main.stop_executor");
 
 // whose task an executor is: the session that raised it (the hub too); none — not a task
-export const taskOf = (s) => (rolesOn() && isRunner(s) && s.raised_by ? s.raised_by : null);
+export const taskOf = (s) => (rolesOn() && (isRunner(s) || s.critic) && s.raised_by ? s.raised_by : null);

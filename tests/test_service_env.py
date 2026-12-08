@@ -60,7 +60,6 @@ class ServiceEnv(unittest.TestCase):
     def service_envs(self):
         """{caller: env} of every core service call, as each builds it."""
         from core import modelcall
-        from modules.critic import critic
         from modules.watch import watch
         got = {}
 
@@ -69,8 +68,8 @@ class ServiceEnv(unittest.TestCase):
             return subprocess.CompletedProcess(cmd, 0, json.dumps({"result": "ok", "total_cost_usd": 0.001}), "")
         with mock.patch.dict(os.environ, {"HUB_NO_MODEL": ""}):
             modelcall.call("p", "t", "haiku", None, 64, 30, run=run)
-        return {"watch": watch.model_env(), "modelcall": got["modelcall"], "critic": critic.model_env(None),
-                "stops-audit": self.stops_audit().model_env()}
+        # the critic is a session of the hub now (core/critic.py): its environment is a session's, not a service call's
+        return {"watch": watch.model_env(), "modelcall": got["modelcall"], "stops-audit": self.stops_audit().model_env()}
 
     def test_sessions_keep_the_remap_service_calls_do_not(self):
         self.assertEqual({k: v for k, v in catalog.user_env().items() if k in REMAP}, REMAP)   # sessions: as before

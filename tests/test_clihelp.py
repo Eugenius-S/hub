@@ -32,7 +32,7 @@ NOT_FLAGS = set(clihelp.HELP_WORDS)
 ELSEWHERE = {
     "shot": [("modules/proof/shot.py", ("parse",))],
     "video": [("modules/proof/video.py", ("main",))],
-    "critic": [("modules/critic/critic.py", ("main", "parse"))],
+    "critic": [("core/critic.py", ("main", "parse"))],
     "contacts": [("modules/contacts/contacts.py", ("main",)), ("core/deputycli.py", ("main",))],
     "chats": [("core/chatscli.py", ("main",))],
     "question": [("core/deputycli.py", ("route",))],

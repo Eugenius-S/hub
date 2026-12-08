@@ -10,7 +10,7 @@ import os
 import re
 import traceback
 
-from core import (appcode, appwatch, askexpired, backbone, board, budget, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, delegations, deputies, deputyroute, engines, executors, gitaccess, guards, hubrun, identity, journal, layout,
+from core import (appcode, appwatch, askexpired, backbone, board, budget, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, delegations, deputies, deputyroute, engines, executors, gitaccess, guards, hubrun, identity, journal, layout,
                   langdata, i18n, lessons, liaison, forms, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, parking, pathmap, profcap, questions, redact, refusals, restart, schedule, specmode, system,
                   tools)
 from core.coretext import T
@@ -500,10 +500,19 @@ def _apply(st, ev, actions):
     why = busstate.liaison_refusal(st, kind, data)   # the liaison: only its bus commands (core/liaison.py)
     if why:
         raise Rejected(why)
+    why = criticflow.refusal(st, kind, data)   # a critic: no hub command at all (core/critic.py)
+    if why:
+        raise Rejected(why)
     if st["owner"].get("deputies"):   # away with the deputies: a card whose ground went is the owner's again
         deputyroute.check(st, ev)
     ctx = {"new_message": new_message, "notify": lambda e, text, **kw: _notify_hub(st, e, text, **kw),
            "sleep": lambda name, e: _auto_sleep(st, name, e, actions)}
+    if kind.startswith("critic."):   # a critic's request: taken, routed, ended (core/criticflow.py)
+        return criticflow.fold(st, ev, data, actions, ctx)
+    if kind == "timer.fired" and str(ev.get("entity", "")).startswith(criticflow.TIMER):   # its deadline
+        return criticflow.on_timer(st, ev, actions)
+    if kind == "session.interrupt_requested":   # the owner's «Stop» on a critic at work ends its request
+        criticflow.on_interrupt(st, ev, data, actions)
     if kind in ("turn.tool", "turn.tool_result", "turn.result", "session.said"):
         mcpwatch.touched(st, ev, data)   # did the session touch a server that failed to come up (after the fix: "retry")
     if kind == "session.said" and shown_text(data.get("text", "")).strip() and not data.get("parent") \
@@ -1210,6 +1219,7 @@ def _apply(st, ev, actions):
         merged = (_merged_into(st, st["sessions"].get(ev.get("entity")), cut_task, data, ev["ts"])
                   if tools.answered(data) else None)
         delegations.on_result(st, ev, data, ctx)
+        criticflow.on_result(st, ev, data, actions)   # a critic's answer goes to the command that asked (core/criticflow.py)
         sess = st["sessions"].get(ev.get("entity"))
         if minihub.runner(sess) and not data.get("is_error") and (data.get("text") or "").strip():
             _keep_lessons(sess, data)
@@ -1220,7 +1230,8 @@ def _apply(st, ev, actions):
             # login (_account_stale); without a cut — with no token yet it would fail again in a loop of restarts
             sess["account"] = None
             sess.pop("account_gen", None)
-        if sess and not blocked and _account_cut(sess, data) and not sess.get("limit_cut"):
+        # a critic's cut turn does not go on later: its request has a deadline and takes the spare model (criticflow)
+        if sess and not blocked and _account_cut(sess, data) and not sess.get("limit_cut") and not sess.get("critic"):
             # a second result of the same turn (hubd writes a result after the next one starts too) comes from the
             # previous process: the account of the cut stays the first, otherwise a session raised on the new one will
             # not continue (cleared on turn.started)
@@ -1236,7 +1247,8 @@ def _apply(st, ev, actions):
                 # accounts gateway: the account changed already during this turn, the refusal came from the old one; continue at once
                 _continue_cut(st, ev, sess)
         race = sess and login_race(sess, data)
-        if sess and not blocked and (net_cut(data) or race) and not sess.get("limit_cut") and not sess.get("net_cut"):
+        if sess and not blocked and (net_cut(data) or race) and not sess.get("limit_cut") and not sess.get("net_cut") \
+                and not sess.get("critic"):
             # the network cut the turn (Claude Code retried for minutes and gave up; the owner on the road, sessions stood
             # until the owner wrote again): hubd fires the n: timer when the term is up and the API answers (core/netprobe.py),
             # the core says continue in the same matter (_net_resume). A second result of the same turn is not a new cut.
@@ -9393,5 +9405,6 @@ def pending_timers(state, now=None):
                   + (schedule.pending(state) if "schedule" in state else [])
                   + [(s["net_cut"]["due"], NET_TIMER + n, 0) for n, s in state.get("sessions", {}).items()
                      if s.get("net_cut") and n not in _awaited(state)]
-                  + (restart.hold_timer(state) if "sessions" in state else []),
+                  + (restart.hold_timer(state) if "sessions" in state else [])
+                  + (criticflow.pending(state) if state.get("critics") else []),
                   key=lambda x: x[0])

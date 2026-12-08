@@ -8,7 +8,6 @@ import os
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 
 import platforms
@@ -320,92 +319,6 @@ class WatchOnCodexTest(unittest.TestCase):
         w.counted["maps"] = 50
         w.recaps(1000.0)
         self.assertEqual(called, [])
-
-
-class CriticOnCodexTest(unittest.TestCase):
-    def test_codex_hub_critic_uses_hub_codex_home_and_no_claude_fallback(self):
-        from modules.critic import critic
-        tmp = tempfile.mkdtemp(prefix="hubcxc-")
-        self.addCleanup(platforms.current.rmtree, tmp)
-        draft = os.path.join(tmp, "d.md")
-        with open(draft, "w") as f:
-            f.write("draft")
-        cfg = {"host": "codex", "critic": {"enabled": True}}
-        runs = []
-
-        def run(cmd, cwd, stdin=None, env=None):
-            runs.append((cmd, env))
-            raise critic.Error("usage limit reached")
-        with mock.patch.dict(os.environ, {"HUB_STATE_DIR": tmp}), mock.patch("shutil.which", return_value="/x/codex"):
-            with self.assertRaises(critic.Error) as e:
-                critic.review(cfg, draft, run=run)
-        self.assertEqual(len(runs), 1)   # no claude fallback
-        self.assertEqual(runs[0][0][0], "/x/codex")
-        self.assertEqual(runs[0][1]["CODEX_HOME"], os.path.join(tmp, "codex-home"))
-        self.assertIn("Codex refused", str(e.exception))
-
-    def critic_model(self, listed, critic_cfg=None):
-        """The `-m` and the effort of the critic's codex command on a Codex hub whose sign-in lists `listed` models
-        ((id, default, efforts) — the file core/codexcli.fetch_models writes); None — the list was not read."""
-        from modules.critic import critic
-        tmp = tempfile.mkdtemp(prefix="hubcxc-")
-        self.addCleanup(platforms.current.rmtree, tmp)
-        draft = os.path.join(tmp, "d.md")
-        with open(draft, "w") as f:
-            f.write("draft")
-        if listed is not None:
-            with open(os.path.join(tmp, "codex-models.json"), "w") as f:
-                json.dump({"ts": time.time(), "models": [{"id": i, "title": i, "efforts": e, "default": d, "effort": None}
-                                                         for i, d, e in listed]}, f)
-        runs = []
-
-        def run(cmd, cwd, stdin=None, env=None):
-            runs.append(cmd)
-            return "ok"
-        cfg = {"host": "codex", "critic": {"enabled": True, **(critic_cfg or {})}}
-        with mock.patch.dict(os.environ, {"HUB_STATE_DIR": tmp}), mock.patch("shutil.which", return_value="/x/codex"):
-            who, _ = critic.review(cfg, draft, run=run)
-        cmd = runs[0]
-        return cmd[cmd.index("-m") + 1], cmd[cmd.index("-c") + 1], who
-
-    def test_codex_hub_critic_asks_a_model_the_sign_in_has(self):
-        # a plan without the default model: the critic must not refuse on every call, it takes the sign-in's own default
-        both = ["low", "medium", "high"]
-        self.assertEqual(self.critic_model([("gpt-5-mini", True, both), ("gpt-5", False, both)])[0], "gpt-5-mini")
-        self.assertEqual(self.critic_model([("gpt-5-mini", False, both), ("gpt-5", False, both)])[0], "gpt-5-mini")   # no default marked: the first
-        # the default critic model is on the plan: it is the one asked
-        self.assertEqual(self.critic_model([("gpt-5-mini", True, both), ("gpt-6-astra", False, both)])[0], "gpt-6-astra")
-        # the list not read yet: as before
-        self.assertEqual(self.critic_model(None)[0], "gpt-6-astra")
-        # the owner's own choice stays, listed or not
-        self.assertEqual(self.critic_model([("gpt-5-mini", True, both)], {"model": "gpt-7"})[0], "gpt-7")
-
-    def test_codex_hub_critic_effort_is_one_the_model_knows(self):
-        low = ["low", "medium"]
-        got = self.critic_model([("gpt-5-mini", True, low)])
-        self.assertEqual((got[0], got[1]), ("gpt-5-mini", "model_reasoning_effort=medium"))   # high asked, medium is its top
-        self.assertIn("gpt-5-mini · medium", got[2])
-        self.assertEqual(self.critic_model([("gpt-5-mini", True, low)], {"effort": "low"})[1], "model_reasoning_effort=low")
-        self.assertEqual(self.critic_model([("gpt-5-mini", True, ["high"])], {"effort": "low"})[1], "model_reasoning_effort=high")   # none that low
-        self.assertEqual(self.critic_model([("gpt-5-mini", True, [])])[1], "model_reasoning_effort=high")   # none listed: as asked
-
-    def test_claude_hub_critic_unchanged(self):
-        from modules.critic import critic
-        tmp = tempfile.mkdtemp(prefix="hubcxc-")
-        self.addCleanup(platforms.current.rmtree, tmp)
-        draft = os.path.join(tmp, "d.md")
-        with open(draft, "w") as f:
-            f.write("draft")
-        runs = []
-
-        def run(cmd, cwd, stdin=None, env=None):
-            runs.append(cmd)
-            if len(runs) == 1:
-                raise critic.Error("usage limit reached")
-            return "ok"
-        with mock.patch("shutil.which", return_value="/x/codex"):
-            who, out = critic.review({"critic": {"enabled": True}}, draft, run=run)
-        self.assertTrue(who.startswith("Claude"))
 
 
 class CodexOnlyRefusalsTest(unittest.TestCase):

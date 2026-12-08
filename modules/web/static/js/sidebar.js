@@ -44,7 +44,8 @@ const isDirection = (s) => !isAgent(s) && (!!s.backlog || (S.snap.directions || 
 // the topmost executor of the chain (otherwise executors of an executor started by the hub were separate rows).
 // The list by roles (roles.js): the hub is an agent like the others — its tasks stand under its row, one level deep
 const parentOf = (s) => {
-  let up = isRunner(s) ? s.raised_by : null, top = null;
+  // a critic (core/critic.py) stands under the session that asked for it, as an executor under its raiser
+  let up = isRunner(s) || s.critic ? s.raised_by : null, top = null;
   for (let i = 0; up && i < 5; i++) {
     const p = S.snap.sessions.find((x) => x.name === up);
     if (p?.kind === "hub" && rolesOn()) return p.name;

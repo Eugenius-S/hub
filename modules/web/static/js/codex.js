@@ -89,25 +89,6 @@ function poolRows(wrap, note, pool, now) {
   return list;
 }
 
-// "Critic" under the sign-in: off — a line and "Turn on" (the same POST as the Modules card's switch; the snapshot after
-// the write redraws the row), on — a short line
-function criticRow(on) {
-  const row = el("div", "cx-critic");
-  row.dataset.on = on ? "1" : "0";
-  row.append(el("p", "ac-sum", t(on ? "web.codex.critic_on" : "web.codex.critic_off")));
-  if (!on) {
-    const btn = el("button", "btn small primary ac-go cx-critic-on", t("web.modules.enable"));
-    btn.type = "button";
-    btn.addEventListener("click", async () => {
-      btn.disabled = true;
-      const r = await post("/api/modules/toggle", { id: "critic", enabled: true });
-      if (r.error) { btn.disabled = false; row.append(el("p", "ac-note", r.error)); }
-    });
-    row.append(btn);
-  }
-  return row;
-}
-
 // a page server before «Settings → Accounts» held the engines (no snap.engines): the section of its own, as it was
 export function codexSection() {
   const cx = S.snap?.codex || {}, lim = S.snap?.limits || {}, now = Date.now() / 1000;
@@ -161,10 +142,6 @@ export function codexSection() {
     acts.append(add);
   }
   wrap.append(acts, note);
-  // the critic (another model checks the important decisions): the Modules card's switch, offered once the hub is in
-  // Codex; a snapshot of an older server has no such field — no row
-  const signed = (cx.login && !cx.lost) || (pool && pool.rows.some((r) => r.signed && !r.lost));
-  if (signed && typeof cx.critic === "boolean") wrap.append(criticRow(cx.critic));
   wrap.append(el("p", "ac-muted", t(pool ? "web.codex.how_pool" : "web.codex.how")));
   return wrap;
 }
@@ -230,8 +207,6 @@ export function codexBlock(lim, prog) {
   if (page && page.code && !page.result) wrap.append(codeBox(page.url, page.code, page.account));
   else if (page && page.result && !page.result.ok) note.textContent = t("web.codex.failed", { why: page.result.why || "" });
   wrap.append(note);
-  const signed = (cx.login && !cx.lost) || (pool && pool.rows.some((r) => r.signed && !r.lost));
-  if (signed && typeof cx.critic === "boolean") wrap.append(criticRow(cx.critic));
   wrap.append(el("p", "sp-h eng-how", t(pool ? "web.codex.how_pool" : "web.codex.how")));
   return wrap;
 }
