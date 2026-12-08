@@ -1550,6 +1550,18 @@ class Fields(Folders):
         with self.assertRaises(vault.Error):
             vault.save(self.state, "empty", fields=[{"key": "otp", "kind": "totp"}])   # a new field needs a value
 
+    def test_a_field_takes_the_name_of_one_removed_in_the_same_save(self):
+        self.aws()
+        self.assertEqual(vault.save(self.state, "aws", remove=["account"], renamed={"key2": "account"}), ["fields"])
+        self.assertEqual(vault.value(self.state, "aws", "account"), SECOND)
+
+    def test_a_login_without_a_password_says_where_to_keep_it(self):
+        vault.save(self.state, "site-2fa", fields=[{"key": "otp", "kind": "totp", "value": KEY32}])
+        for name, extra in (("site-2fa", {}), ("new-one", {"fields": [{"key": "id", "kind": "text", "value": "x"}]})):
+            with self.assertRaises(vault.Error) as e:
+                vault.save(self.state, name, login="me@example.com", **extra)
+            self.assertEqual(e.exception.key, "cli.secrets.login_needs_password", name)
+
     def test_start_over_keeps_the_fields_names_without_values(self):
         self.aws()
         vault.start_over(self.state)
@@ -1639,6 +1651,12 @@ class CliFields(Folders):
         self.assertNotIn(cli.i18n.t("cli.secrets.no_value"), two)
         self.assertNotIn(ACCOUNT, out)
         self.assertNotIn(KEY32, out)
+
+    def test_list_of_a_secret_with_no_value_left_reads_as_before(self):
+        self.put("npm", login="")
+        vault.start_over(self.state)
+        out = self.run_cli(["list"])[1]
+        self.assertTrue(out.startswith("npm: " + cli.i18n.t("cli.secrets.what_value") + " — "), out)
 
     def test_exec_gives_fields_and_masks_only_the_hidden_ones(self):
         self.put("aws", login="", sites=(), commands=True)

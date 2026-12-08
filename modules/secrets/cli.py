@@ -73,8 +73,9 @@ KIND_WORD = {"text": "cli.secrets.kind_text", "secret": "cli.secrets.kind_secret
 
 
 def row(m):
-    what = i18n.t("cli.secrets.what_login" if m["login"] else "cli.secrets.what_value") if m["value"] else ""
     own = [f for f in m.get("fields") or [] if not f.get("main") and f["value"]]
+    # no value and no field of its own (a vault started over): "a value", as before, and "(no value)" at the end
+    what = i18n.t("cli.secrets.what_login" if m["login"] else "cli.secrets.what_value") if m["value"] or not own else ""
     if own:   # the fields of its own by the key agents write, with their kind (spec d3178582 §2.4)
         named = ", ".join(f"{f['key']} ({i18n.t(KIND_WORD[f['kind']])})" for f in own)
         what = i18n.t("cli.secrets.what_fields", what=what, fields=named) if what else \

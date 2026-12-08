@@ -33,7 +33,7 @@ let held = null;   // {name, field, value, timer}: the value of a refused copy, 
 function button(label, cls, onClick) {
   const b = el("button", "btn small " + (cls || ""), label);
   b.type = "button";
-  b.addEventListener("click", async (e) => { e.stopPropagation(); b.disabled = true; try { await onClick(b); } finally { b.disabled = false; } });
+  b.addEventListener("click", async () => { b.disabled = true; try { await onClick(b); } finally { b.disabled = false; } });
   return b;
 }
 
@@ -319,8 +319,9 @@ function fieldRow(r) {
     acts.append(more);
   }
   box.append(head, acts);
-  // a code field with its key set shows no field to type in: the key is replaced from its "…"
-  if (r.kind === "totp" && r.hasValue && !r.replace) box.append(el("p", "sec-f-totp", t("web.secrets.totp_set")));
+  // a code field with its key set shows no field to type in: the key is replaced from its "…" (a field just made a code
+  // field holds no key yet: its field stays)
+  if (r.kind === "totp" && r.wasKind === "totp" && r.hasValue && !r.replace) box.append(el("p", "sec-f-totp", t("web.secrets.totp_set")));
   else box.append(input);
   if (win.open.has(r)) box.append(details(r));
   return box;
@@ -339,8 +340,7 @@ function details(r) {
     if (!r.was && !r.keyTouched) {   // a new field: its name follows its label until the owner sets the name
       r.key = keyFrom(r.label, win.rows.filter((x) => x !== r).map((x) => x.key));
       key.value = r.key;
-      const row = label.closest(".sec-f");
-      if (row) row.dataset.key = r.key;
+      named(label, r);
     }
     touched();
     const name = label.closest(".sec-f")?.querySelector(".sec-f-name");
@@ -352,7 +352,7 @@ function details(r) {
     key.maxLength = 24;
     key.spellcheck = false;
     key.value = r.key;
-    key.addEventListener("input", () => { r.key = key.value.trim(); r.keyTouched = true; touched(); });
+    key.addEventListener("input", () => { r.key = key.value.trim(); r.keyTouched = true; touched(); named(key, r); });
     d.append(field(t("web.secrets.field_key"), key, r.was ? t("web.secrets.field_key_hint") : ""));
     const kind = el("select");
     for (const k of KINDS) {
@@ -364,7 +364,7 @@ function details(r) {
     kind.addEventListener("change", () => { r.kind = kind.value; touched(); redrawFields(); });
     d.append(field(t("web.secrets.field_kind"), kind));
     const acts = el("div", "sec-row");
-    if (r.kind === "totp" && r.hasValue && !r.replace)
+    if (r.kind === "totp" && r.wasKind === "totp" && r.hasValue && !r.replace)
       acts.append(button(t("web.secrets.totp_replace"), "", () => { r.replace = true; redrawFields(); }));
     acts.append(button(t("web.secrets.field_remove"), "", () => {
       r.removed = true;
@@ -377,6 +377,15 @@ function details(r) {
     d.append(acts);
   }
   return d;
+}
+
+// a field's row follows its new name: the key it is found by and the `name:key` agents write
+function named(inside, r) {
+  const row = inside.closest(".sec-f");
+  if (!row) return;
+  row.dataset.key = r.key;
+  const ref = row.querySelector(".sec-f-ref");
+  if (ref) ref.textContent = `${win.m.name}:${r.key}`;
 }
 
 function field(label, input, hint) {
@@ -447,7 +456,7 @@ function previous(m) {
       : t("web.secrets.prev_row", { when, who })));
     r.append(button(t("web.secrets.restore"), "", () => {
       confirmDlg(t("web.secrets.restore_title", { when }), t("web.secrets.restore_text"), t("web.secrets.restore"), async () => {
-        const res = await act("restore", { name: m.name, id: p.id });
+        const res = await post("/api/secrets/restore", { name: m.name, id: p.id });   // its error is the window's
         if (res.error) return say(res.error, true);
         said = t("web.secrets.restored");
         win.dirty = false;
@@ -492,7 +501,7 @@ function drawWindow() {
   }
   if (!info.values) body.append(el("p", "hint warn", t("web.secrets.no_values_remote")));
   body.append(el("div", "sec-fields"));
-  if (info.fields) body.append(addMenu());
+  if (info.fields && info.values) body.append(addMenu());   // a new field needs its value, which a remote way does not carry
   const where = el("div", "sec-dlg-sec");
   const sites = el("textarea");
   sites.rows = 2;
@@ -518,7 +527,7 @@ function drawWindow() {
   const foot = el("div", "sec-dlg-foot");
   if (!isNew) foot.append(button(t("web.secrets.remove"), "danger", () => {
     confirmDlg(t("web.secrets.remove_title", { name: m.name }), t("web.secrets.remove_text"), t("web.secrets.remove"), async () => {
-      const r = await act("remove", { name: m.name });
+      const r = await post("/api/secrets/remove", { name: m.name });   // its error is the window's, not the list's
       if (r.error) return say(r.error, true);
       win.dirty = false;
       win.dlg.close();
@@ -586,6 +595,11 @@ async function submit(form) {
     redrawFields();
     return say(t("web.secrets.bad_key", { name: bad.key || "—" }), true);
   }
+  // a field added here goes in with its value; a login is kept with the password — say so before the server does
+  const empty = (info.fields ? win.rows : []).find((r) => !r.main && !r.removed && !r.was && !r.typed);
+  if (empty) return say(t("web.secrets.field_needs_value", { name: empty.label || empty.key }), true);
+  const has = (key) => win.rows.some((r) => r.key === key && r.main && (r.hasValue || r.typed));
+  if (body.login && !has("password")) return say(t("web.secrets.login_needs_password"), true);
   const r = await post("/api/secrets/save", body);
   if (r.error) {
     if (r.data?.key === "cli.secrets.changed_meanwhile") await takeIn();

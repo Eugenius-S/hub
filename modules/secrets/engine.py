@@ -270,7 +270,11 @@ class Engine:
             # before the value leaves: a crash after this leaves a hand-out without an outcome, not none at all
             self.fact("secret.requested", who, item, field, origin)
             try:
-                done = page.insert(self.store.value(item, field), origin, types)
+                value = self.store.value(item, field)
+                # how long the code just made is good, read now: after a slow insert it would be the next code's
+                left = self.store.left(item, field) if got["kind"] == "totp" and hasattr(self.store, "left") else None
+                done = page.insert(value, origin, types)
+                del value
             except Reason as e:
                 self.fact("secret.failed", who, item, field, origin, why=self.why(e))
                 return 502, answer(e.key, **e.params)
@@ -288,7 +292,6 @@ class Engine:
             self.fact("secret.filled", who, item, field, origin, **({"changed": True} if done == "changed" else {}))
             key = "cli.secrets.filled" if done == "ok" else "cli.secrets.filled_changed"
             params = {"field": field, "item": item, "origin": origin}
-            left = self.store.left(item, field) if got["kind"] == "totp" and hasattr(self.store, "left") else None
             if left is not None and done == "ok":
                 key, params = "cli.secrets.filled_code", {**params, "seconds": left}
             return 200, {"ok": True, "text": i18n.t(key, **params), "key": key, "params": params}

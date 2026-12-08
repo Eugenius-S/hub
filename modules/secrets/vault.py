@@ -564,7 +564,9 @@ def save(state_dir, name, password=None, login=None, sites=None, commands=None, 
             if old and old.get("box"):
                 box = _open(state_dir, k, name, old["box"])
             elif password is None:   # no value yet (a lost key started over): a login alone would seal an empty one
-                raise Error("cli.secrets.bad_value", min=VALUE_MIN, max=VALUE_MAX)
+                # a secret of fields alone has no password to keep a login with: an open field holds it instead
+                raise Error("cli.secrets.login_needs_password" if _fields(it) or fields else "cli.secrets.bad_value",
+                            min=VALUE_MIN, max=VALUE_MAX)
             else:
                 box = {"login": "", "password": ""}
             if password is not None and password != box["password"]:
@@ -622,6 +624,11 @@ def _change_fields(state_dir, k, name, it, current, fields, remove, renamed, cha
         return False
     order = [dict(f) for f in current.values()]
     structure = False
+    for key_ in remove:   # removed first: another field may take its name in the same save
+        if not any(f["key"] == key_ for f in order):
+            raise Error("cli.secrets.no_field", name=name, field=key_, fields=", ".join(f["key"] for f in order) or "—")
+        order = [f for f in order if f["key"] != key_]
+        structure = True
     for a, b in renamed.items():
         if a == b:
             continue
@@ -633,11 +640,6 @@ def _change_fields(state_dir, k, name, it, current, fields, remove, renamed, cha
         if e["box"]:   # the box is bound to the field's key: sealed again under the new one
             e["box"] = _seal_field(state_dir, k, name, b, _open_field(state_dir, k, name, e))
         e["key"], structure = b, True
-    for key_ in remove:
-        if not any(f["key"] == key_ for f in order):
-            raise Error("cli.secrets.no_field", name=name, field=key_, fields=", ".join(f["key"] for f in order) or "—")
-        order = [f for f in order if f["key"] != key_]
-        structure = True
     for f in fields:
         e = next((x for x in order if x["key"] == f["key"]), None)
         if e is None:
