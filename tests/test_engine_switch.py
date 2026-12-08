@@ -149,6 +149,21 @@ class Switch(unittest.TestCase):
         self.up("claude")
         self.assertIn("tiled the north", self.note()["text"])
 
+    def test_a_task_typed_before_the_move_is_not_lost(self):
+        # the other order: the hub raised it with its task (typed to Claude Code), then gave it a Codex model. The
+        # relaunch waits for that turn to start; the turn is a conversation there, so Codex gets the note with it
+        task = self.send("tile the north")
+        self.assertEqual(self.st["messages"][task]["state"], "typing")
+        self.ev("session.model_set", "maps", model="codex/gpt-9-astra", channel="session", owner=False, sender="hub")
+        self.assertNotIn("release", [a.get("do") for a in self.acts])   # the typed line holds the relaunch
+        self.ev("turn.started", "maps", marker=task)
+        self.ev("turn.result", "maps", text="started on the north tiles")
+        self.ev("turn.stopped", "maps")
+        self.up("codex")
+        note = self.note()
+        self.assertIsNotNone(note)
+        self.assertIn("started on the north tiles", note["text"])
+
     def test_a_revived_session_keeps_its_conversations(self):
         self.turn("cached the tiles")
         self.ev("session.ended", "maps", reason="logout")
