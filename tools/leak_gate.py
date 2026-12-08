@@ -16,7 +16,9 @@ What a commit must not carry (each line names the commit and the place):
   the allow lines (tools/publish-allow.txt), on the files, the message and the "Name <address>" of the author and the
   committer (a personal address is one of the shared forms);
 - key formats (gitleaks with the repository's .gitleaks.toml), on the files and the message;
-- Cyrillic outside the language catalogs (tools/public_language.py), in the files and in the message;
+- Cyrillic outside the language catalogs (tools/public_language.py), in the files and in the message — the files of a
+  commit named by its full sha in tools/language-spared.txt are not read for it (one already in the history that a
+  later commit cleaned); its message and every other check stay;
 - a card's or a decision's number (m1234567, q1234567, d1234567) in the message: the owner's words stay home;
 - an unresolved merge conflict;
 - a path inside a repository nested in this one (.git/info/nested: "repo <path>"): that repository is its own.
@@ -77,6 +79,15 @@ def lines_of(path):
         return None
 
 
+SHA = re.compile(r"[0-9a-f]{40}")
+
+
+def spared_commits(path):
+    """The commits whose files are not read for Cyrillic: the first word of a line, a full sha only (a short one is not
+    taken — it could come to name another commit)."""
+    return {x.split()[0] for x in lines_of(path) or [] if SHA.fullmatch(x.split()[0])}
+
+
 class Lists:
     """The lists of a repository: the forbidden strings, the deny patterns and allow lines, the nested repositories."""
 
@@ -105,6 +116,9 @@ class Lists:
         nested = lines_of(os.path.join(self.git_dir, "info", "nested")) or []
         self.nested = [x.split(None, 1)[1].strip("/") for x in nested if x.split(None, 1)[0] == "repo" and " " in x]
         self.private = [x.lower() for x in lines_of(os.path.join(self.git_dir, "info", "private-remotes")) or []]
+        spared = os.path.join(repo, "tools", "language-spared.txt")
+        self.spared = spared_commits(spared if os.path.isfile(spared) else os.path.join(ROOT, "tools",
+                                                                                        "language-spared.txt"))
         conf = os.path.join(repo, ".gitleaks.toml")
         self.gitleaks_conf = conf if os.path.isfile(conf) else None
 
@@ -139,8 +153,9 @@ def leaks(folder, conf):
     return ["gitleaks: " + (r.stdout + r.stderr).strip()[-600:]] if r.returncode else []
 
 
-def files_problems(folder, lists, paths):
-    """The checks of what a commit adds or changes, laid out in folder (its paths, the message as MESSAGE)."""
+def files_problems(folder, lists, paths, language=True):
+    """The checks of what a commit adds or changes, laid out in folder (its paths, the message as MESSAGE); language —
+    whether its files are read for Cyrillic (a spared commit's are not, tools/language-spared.txt)."""
     bad = [x for x in appcode.open_guard(folder, lists.forbid, tests=True, spare=publish_allow.credit_file)]
     for rel in paths:
         if any(fnmatch.fnmatchcase(rel, g) or rel == g[:-2] for g in appcode.UNPUBLISHED):
@@ -153,7 +168,7 @@ def files_problems(folder, lists, paths):
              and not os.path.islink(os.path.join(folder, p))]
     read = [p for p in files if p != MESSAGE and p.split("/")[0] != "docs" and not publish_allow.skipped(p)]
     bad += [f"{p}: {n} lines with Cyrillic outside the language catalogs"
-            for p, n in sorted(public_language.count(folder, read).items())]
+            for p, n in sorted(public_language.count(folder, read).items()) if language]
     for p in files:
         with open(os.path.join(folder, p), "rb") as f:
             if CONFLICT.search(f.read()):
@@ -211,7 +226,9 @@ def commit_problems(repo, commit, lists):
         for n in range(0, len(paths), 500):
             unpack(repo, commit, folder, paths[n:n + 500])
         lay(folder, message, who)
-        return [f"{commit[:12]} {x}" for x in message_problems(message) + files_problems(folder, lists, paths)]
+        spared = commit in lists.spared   # its files only: the message is read as every commit's
+        return [f"{commit[:12]} {x}" for x in message_problems(message) + files_problems(folder, lists, paths,
+                                                                                          language=not spared)]
     finally:
         appcode.remove_tree(folder)
 
