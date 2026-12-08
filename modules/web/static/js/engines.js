@@ -42,15 +42,6 @@ export async function turnOn(engine) {
   drop();
 }
 
-// the engine badge of a session row; null on a hub with one engine
-export function engineBadge(s) {
-  if (!twoEngines() || s.engine_off) return null;
-  const b = el("span", "eng-badge", shortEngine(s.engine));
-  b.dataset.engine = s.engine || "claude";
-  b.title = engineLabel(s.engine);
-  return b;
-}
-
 // the two actions of a session asleep on an engine turned off: as menu items (the list) or buttons (the bar)
 export function offActions(s) {
   const off = s.engine_off, main = mainEngine();

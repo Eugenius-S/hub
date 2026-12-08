@@ -6,7 +6,7 @@ import { moreMenu } from "./menu.js";
 import { banner, post } from "./api.js";
 import { t } from "./i18n.js";
 import { el } from "./dom.js";
-import { engineLabel } from "./engines.js";
+import { engineLabel, shortEngine, twoEngines } from "./engines.js";
 
 const changing = new Set();   // "model|effort" + the session whose change is still waiting for the core's answer: a second choice is not sent
 
@@ -111,6 +111,10 @@ function grouped(s, groups, ids, pick) {
   return out;
 }
 
+// the engine the button's model belongs to: a chosen Codex model (codex/…) or another model at once, before the session
+// has restarted on it; "Default" and nothing chosen — the engine the session runs on
+const engineOf = (s, own) => own.startsWith("codex/") ? "codex" : own !== "default" ? "claude" : s.engine || "claude";
+
 // the levels are also a section in the model menu (class mod-eff): on a narrow screen there is no level button, and the
 // style shows the section only there — so the level can be changed from a phone too
 export function modelControl(s) {
@@ -124,8 +128,11 @@ export function modelControl(s) {
   const items = groups ? grouped(s, groups, ids, pick) : options(s, { ...pick, ids });
   if (isRunner(s)) items.unshift({ text: t("web.dock.model_executor_note") }, { sep: true });
   items.push(...[{ sep: true }, effortHead(s), ...effortOptions(s, t("web.dock.effort_default"))].map((it) => ({ ...it, cls: "mod-eff" })));
-  const m = button(s, { key: "model", cls: "stat-mod", items, label, short: shortTitle(now),
-    change: t("web.dock.model_change"), aria: t("web.dock.model_aria", { model: label }) });
+  // a hub with two engines: the button says which engine the session runs on (the list of sessions does not)
+  const eng = twoEngines() ? shortEngine(engineOf(s, own)) : "";
+  const cap = (x) => (eng ? `${x} (${eng})` : x);
+  const m = button(s, { key: "model", cls: "stat-mod", items, label: cap(label), short: cap(shortTitle(now)),
+    change: t("web.dock.model_change"), aria: t("web.dock.model_aria", { model: cap(label) }) });
   m.querySelector(".menu-btn").classList.add("stat-model");
   return m;
 }

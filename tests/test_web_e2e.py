@@ -25565,7 +25565,7 @@ def ru(key, **params):
 
 
 class TwoEngines(PageInChrome):
-    """Two engines in one hub (spec d3155086, slice 6): «Settings → Engines», the model menu by engine, the engine of each
+    """Two engines in one hub (spec d3155086, slice 6): «Settings → Engines», the model menu by engine, the engine on the model button of each
     session, a limits line per engine, a session asleep on an engine turned off with its two ways out, the executor pairs
     per engine — in Classic and in Clean. A hub with one engine shows none of it (OneEngine below)."""
 
@@ -25619,18 +25619,20 @@ class TwoEngines(PageInChrome):
                 for tone in ("light", "dark")] if shots and shot else []
         return self.page(*head, *steps, *tail)[len(head):]
 
-    def test_each_session_shows_its_engine(self):
+    def test_the_engine_is_on_the_model_button_not_in_the_list(self):
         self.hub()
-        badges = ("JSON.stringify([...document.querySelectorAll('#list .srow')].filter((r) => r.querySelector('.eng-badge'))"
-                  ".map((r) => [r.querySelector('.nm').textContent.trim(), r.querySelector('.eng-badge').textContent]))")
+        cap = "document.querySelector('.stat-mod .menu-btn').innerText.replace(/\\s+/g, ' ').trim()"
         for name, look in self.LOOKS:
             with self.subTest(look=name):
-                got = self.open(look, "#/s/docs", {"until": "document.querySelectorAll('#list .eng-badge').length >= 3", "ms": 8000},
-                                {"eval": badges}, shot=f"engines-list-{name}")
-                pairs = dict(json.loads(got[1]["eval"]))
-                self.assertEqual(pairs.get("docs"), "Claude", pairs)
-                self.assertEqual(pairs.get("maps"), "Codex", pairs)
-                self.assertIn("Claude", pairs.values())   # the hub's row too
+                got = self.open(look, "#/s/docs", {"until": "document.querySelectorAll('#list .srow').length >= 3", "ms": 8000},
+                                {"until": "!!document.querySelector('.stat-mod .menu-btn')", "ms": 8000},
+                                {"eval": "document.querySelectorAll('#list .eng-badge').length"}, {"eval": cap},
+                                shot=f"engines-list-{name}")
+                self.assertEqual(got[2]["eval"], 0, f"{name}: a badge in the list")
+                self.assertIn("(Claude)", got[3]["eval"])
+                got = self.open(look, "#/s/maps", {"until": "!!document.querySelector('.stat-mod .menu-btn')", "ms": 8000},
+                                {"eval": cap})
+                self.assertIn("(Codex)", got[1]["eval"])
 
     def test_the_model_menu_groups_the_models_by_engine_and_one_click_moves(self):
         self.hub()
@@ -25780,10 +25782,11 @@ class OneEngine(PageInChrome):
                 got = TwoEngines.open(self, look, "#/s/docs",
                                       {"until": "!!document.querySelector('.stat-mod .menu-btn')", "ms": 8000},
                                       {"eval": "(document.querySelector('.stat-mod .menu-btn').click(), 1)"}, {"sleep": 300},
-                                      {"eval": "[document.querySelectorAll('.eng-badge, .limengines, .clean-lim-eng, .mod-group, .eng-off').length,"
-                                               " !!document.querySelector('.status .limline, .clean-lim')]"},
+                                      {"eval": "[document.querySelectorAll('.limengines, .clean-lim-eng, .mod-group, .eng-off').length,"
+                                               " !!document.querySelector('.status .limline, .clean-lim'),"
+                                               " /\\((Claude|Codex)\\)/.test(document.querySelector('.stat-mod .menu-btn').innerText)]"},
                                       {"eval": marks}, shot=f"one-session-{name}")
-                self.assertEqual(got[3]["eval"], [0, True])
+                self.assertEqual(got[3]["eval"], [0, True, False])
                 if shots:
                     with open(os.path.join(shots, f"one-markup-{name}.json"), "w", encoding="utf-8") as f:
                         f.write(got[4]["eval"])
