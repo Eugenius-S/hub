@@ -5610,6 +5610,7 @@
  "web.settings.err_any_model": "модель из списка или пусто",
  "web.settings.err_engine_model": "модель {engine} из списка или пусто",
  "web.settings.executors_engine_label": "{engine}: {label}",
+ "web.settings.group_executors_codex_hint": "Поднимая исполнителя на Codex, сессия называет вид работы (--work normal или risky), модель и усилие — отсюда; пусто — модель Codex хаба",
  "web.settings.group_executors_on": "Исполнители на {engine}",
  "web.settings.sub_engines": "На каких движках работают сессии и какой основной",
  "web.settings.tab.engines": "Движки",

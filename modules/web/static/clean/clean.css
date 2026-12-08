@@ -264,7 +264,7 @@ html.th-clean .clean-lim .limseg[data-tone="eco"] .limpct { color: var(--c-eco);
 html.th-clean .clean-lim.limlink { cursor: pointer; }
 /* two engines (spec d3155086 §7): a line per engine, one under the other, its name first in the text colour */
 html.th-clean .clean-lim-engines { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; max-width: 100%; }
-html.th-clean .clean-lim.clean-lim-eng { gap: 20px 8px; }
+html.th-clean .clean-lim.clean-lim-eng { gap: 20px 6px; height: calc(16px * var(--c-rel)); font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); }   /* a line per engine: both windows fit beside the name */
 html.th-clean .clean-lim .limeng { color: var(--c-t1); font-weight: 500; }
 /* the engine of a session in the list: a quiet outlined name on the name's line; asleep on an engine turned off — the
    mark under the row is a menu */

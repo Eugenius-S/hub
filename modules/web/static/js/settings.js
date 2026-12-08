@@ -123,7 +123,8 @@ function optionsGroup(id, title, hint, options, value, set) {
 const fields = new Map();   // key -> { set(value), node }
 
 // hint for a group — by the keys of its rows (the server returns the group title in the page language)
-const hintOf = (rows) => (rows.some((r) => r.key.startsWith("executors.")) ? t("web.settings.group_executors_hint") : null);
+const hintOf = (rows) => (rows.some((r) => r.engine === "codex") ? t("web.settings.group_executors_codex_hint")   // Codex's pairs: no endpoint
+  : rows.some((r) => r.key.startsWith("executors.")) ? t("web.settings.group_executors_hint") : null);
 let pluginBox = null, pluginSig = "", feedBox = null, themesBox = null;
 
 let rowsSig = "";
