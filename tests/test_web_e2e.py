@@ -903,6 +903,42 @@ class PageInChrome(test_web.WebTest):
     HEAR = ("window.__heard = [], window.__ch = new BroadcastChannel('hub.tabs'),"
             " window.__ch.onmessage = (e) => window.__heard.push(e.data), 1")
 
+    APP = ("window.__es = []; const E = window.EventSource; window.EventSource = class extends E {"
+           " constructor(...a) { super(...a); window.__es.push(this); } };"
+           " Object.defineProperty(navigator, 'userAgent', { configurable: true,"
+           " get: () => 'Mozilla/5.0 (iPhone) AgentsHub/1.0.0 (iOS)' });")
+
+    def test_the_phone_app_moves_the_stream_to_a_new_way_with_no_break(self):
+        # the phone app's proxy went direct at home (spec d3212826 §6): window.__hubReroute opens a new stream beside the
+        # one in use; the old one closes once the new one brought its snapshot, the page never says "Connecting…", and
+        # what comes next arrives through the new one
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        no_conn = i18n.tr("en", "web.api.no_conn")
+        sample = ("window.__said = false; setInterval(() => { if (document.body.innerText.includes("
+                  f"{json.dumps(no_conn)})) window.__said = true; }}, 20); 1")
+        # a browser (no app in the User-Agent) has no such hook — first: a script given to a tab stays in it
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "a"}, {"eval": "typeof window.__hubReroute"})
+        self.assertEqual(got[-1]["eval"], "undefined")
+        got = self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/s/a", "init": self.APP},
+                        {"until": f"{self.OPEN} === 1 && window.__es[0].readyState === 1", "ms": 15000},
+                        {"wait": "a"}, {"eval": sample},
+                        {"eval": "typeof window.__hubReroute === 'function' && (window.__hubReroute(), 1)"},
+                        {"until": "window.__es.length === 2 && window.__es[0].readyState === 2"
+                                  " && window.__es[1].readyState === 1", "ms": 15000},
+                        {"eval": "window.__hubReroute(), window.__hubReroute(), window.__es.length"})
+        self.assertEqual(got[5]["eval"], 1)
+        self.assertTrue(got[6]["until"], "the old stream closes once the new one is up")
+        self.assertEqual(got[7]["eval"], 3, "one stream beside at a time")
+        got = self.page({"until": "window.__es.length === 3 && window.__es.filter((e) => e.readyState !== 2).length === 1",
+                         "ms": 15000})
+        self.assertTrue(got[0]["until"])
+        self.ev("session.requested", "after-move", session_id="s-after", cwd="/w")
+        got = self.page({"hash": "#/s/after-move"}, {"wait": "after-move"}, {"eval": "window.__said"},
+                        {"eval": f"{self.OPEN}"})
+        self.assertIs(got[2]["eval"], False, "the page said it was connecting while the stream moved")
+        self.assertEqual(got[3]["eval"], 1)
+
     def test_a_background_tab_lets_its_stream_go_and_keeps_the_waiting_count(self):
         # another tab leads the background (its lock is taken before the page scripts): this one, hidden for a while,
         # closes its stream, asks the streaming tabs for the count and shows the one they tell; in front again — a new
