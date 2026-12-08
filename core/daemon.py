@@ -915,6 +915,8 @@ class Hub:
         # from the host's class: a host that answers every name (a fake with __getattr__) prepares nothing
         if not home or not callable(getattr(type(self.host), "prepare_codex", None)):
             return False
+        if callable(getattr(type(self.host), "codex_ready", None)) and not self.host.codex_ready():
+            return False   # past wait_engine's CODEX_HALF_WAIT: the spawn makes the half itself, not a second wait here
         rows = ((self.state.get("codex") or {}).get("pool") or {}).get("profiles") or []
         if not any(r.get("home") == home and not r.get("hub") for r in rows):
             return False

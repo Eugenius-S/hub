@@ -608,6 +608,13 @@ class Waits(Folding, unittest.TestCase):
         object.__setattr__(mux, "codex_start", lambda: started.append(1))
         self.assertEqual(mux.prepare_codex("/home/x/acc"), (False, None))   # «being prepared»: the spawn waits
         self.assertEqual((made, started), ([], [1]))
+        # a spawn wait_engine let go after CODEX_HALF_WAIT is not held a second time for the folder
+        from core import daemon
+        self.assertIsNone(self.ev("codex.pool", None, profiles=[{"name": "acc", "home": "/home/x/acc"}], **CORE))
+        h, _ = self.hub(mux)
+        self.assertFalse(daemon.Hub.wait_codex_folder(h, {"do": "spawn", "session": "maps", "engine": "codex",
+                                                          "home": "/home/x/acc"}))
+        self.assertEqual(h.delayed, [])
 
 
 class Mux(unittest.TestCase):
