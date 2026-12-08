@@ -119,11 +119,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   while it was still working, a helper's report), the core reminds it once to ask the choice as one card and drop the
   line. Your own words after that turn, or a card it asks, take the reminder away. Takes effect after `hub restart`
 - An executor woken for a second round with `hub session wake <executor> --about dN` after its task was closed
-  (`hub task done`) takes the task back to work in every case, and its result reaches whoever set the task, as for any
-  rework. Before, only an executor asleep after its hand-in did; one put to sleep when its task was closed, or still
-  awake (half an hour for the hub's executors, two minutes for others), got the wake, the task stayed closed and the
-  second round's result reached nobody. The same when the owner or the hub wakes an executor about a task another
-  session set and closed: the result goes to that session. Takes effect after `hub restart`
+  (`hub task done`) takes the task back to work, and its result reaches whoever set the task, as for any rework. Before,
+  only an executor asleep after its hand-in did; one put to sleep when its task was closed, or still awake (half an
+  hour for the hub's executors, two minutes for others), got the wake, the task stayed closed and the second round's
+  result reached nobody. An executor in the middle of a turn refuses such a wake with the reason: wake it again after
+  the turn. The same when the owner or the hub wakes an executor about a task another session set and closed: the
+  result goes to that session. Takes effect after `hub restart`
 
 ### For sessions
 - A secret may have fields besides its password: `hub secret list` names them with their kind, `hub secret fill <name>
