@@ -6859,6 +6859,10 @@ def _engine_note(st, ev, sess, data):
     sess.pop("engine_switch")
     was, to = sw["from"], engine
     log = sess.pop("engine_log", None) or []
+    if not (sess.get("has_history") or log or was in (sess.get("engines_seen") or [])):
+        # no turn ran in its conversation (the hub raised an agent and gave it the other engine's model a moment
+        # later): there is nothing to go on with, and "go on" sent a new session reading an empty record for minutes
+        return
     text = T("core.reducer.engine_note_head",
              "Your engine changed: {old} -> {new}. ").format(old=engines.label(was), new=engines.label(to))
     text += (T("core.reducer.engine_note_back", "This is your earlier conversation on {new}; it does not have what you did "
