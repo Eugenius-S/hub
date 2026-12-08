@@ -222,6 +222,38 @@ test("a WebView without profiles: two hubs — none opens and the shell says to 
   }
 });
 
+// the owner (08.12): back on the phone after a while, the page showed an old state as the live one — its stream's
+// connection was gone without a word (the hub's pings never reach a page's script). The proxy ends a stream silent
+// past its limit (45 s; the e2e's 6 s); the page says it is reconnecting and gets a whole snapshot with a new stream
+test("a stream the network dropped without a word: the page says so, reconnects and gets the state now", { skip, timeout: 120000 }, async () => {
+  const sh = (cmd) => adb("shell", "run-as", PKG, "sh", "-c", `'${cmd}'`);
+  sh("echo 6 > files/e2e-stream-silence");
+  try {
+    await cdp("localhost", "[...document.querySelectorAll('.hub')].find(b => b.textContent === 'Stand hub').click()");
+    const port = await until("the window", async () => (await windowPage()).split(":")[2]?.replace(/\D.*$/, ""));
+    await until("the page live", () => cdp(`127.0.0.1:${port}`, "document.querySelector('#conn .dot')?.dataset.s").then((s) => s === "ok" || s === "warn"));
+    // what the connection light goes through from here
+    await cdp(`127.0.0.1:${port}`, `(() => { const d = document.querySelector('#conn .dot'); window.__dots = [d.dataset.s];
+      new MutationObserver(() => window.__dots.push(d.dataset.s)).observe(d, { attributes: true }); return 1; })()`);
+    const streams = () => fs.readFileSync(path.join(tmp, "requests.log"), "utf8").split("\n").filter((l) => l.includes("GET /api/stream")).length;
+    const before = streams();
+    fs.writeFileSync(path.join(tmp, "silent-streams"), String(Date.now()));   // the open stream goes silent, its connection stays
+    execFileSync("python3", [path.join(here, "..", "test", "perf_seed.py"), path.join(tmp, "state"), "--add", "fresh-01"], { cwd: core });
+    const t0 = Date.now();
+    await until("a new stream", () => streams() > before, 40000);
+    const took = Date.now() - t0;
+    const dots = await until("live again", () => cdp(`127.0.0.1:${port}`, "window.__dots").then((d) => /ok|warn/.test(d.at(-1)) && d));
+    console.log(`HUBE2E stale stream: a new one after ${took} ms, the light ${dots.join(" > ")}`);
+    assert.ok(dots.includes("off"), `the page said it was not connected meanwhile: ${dots}`);
+    const last = fs.readFileSync(path.join(tmp, "requests.log"), "utf8").split("\n").filter((l) => l.includes("GET /api/stream")).at(-1);
+    assert.match(last, /^200 /, "the new stream answered: it starts with a whole snapshot");
+  } finally {
+    sh("rm -f files/e2e-stream-silence");
+    adb("shell", "input", "keyevent", "KEYCODE_BACK");
+    await until("the window closed", async () => !(await windowPage()));
+  }
+});
+
 // the hub's window on the screen: its page's address among the app's WebViews (none — the list alone)
 async function windowPage() {
   const t = await (await fetch(`http://127.0.0.1:${devtools}/json`, { signal: AbortSignal.timeout(5000) })).json();

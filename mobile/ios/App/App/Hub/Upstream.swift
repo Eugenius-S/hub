@@ -127,7 +127,12 @@ final class Upstream: ByteSource {
         if let err { throw failure(err) }
     }
 
-    /// ByteSource: blocks until bytes come; 0 at the end of the stream.
+    /// Set while it carries the hub's page stream: no byte this long and the connection is dead (the stream says
+    /// something every 15 s; a connection the network dropped without a word — after the background, a NAT gone —
+    /// would block a read for hours, and the page would show an old state as the live one).
+    var readFor: TimeInterval?
+
+    /// ByteSource: blocks until bytes come (at most `readFor`); 0 at the end of the stream.
     func read(into buffer: UnsafeMutableRawBufferPointer) throws -> Int {
         let got = DispatchSemaphore(value: 0)
         var data: Data?
@@ -139,7 +144,28 @@ final class Upstream: ByteSource {
             err = e
             got.signal()
         }
-        got.wait()
+        waiting.lock()
+        let cut = closed
+        reading = got
+        waiting.unlock()
+        defer {
+            waiting.lock()
+            reading = nil
+            waiting.unlock()
+        }
+        if cut { throw ChannelFailure(reason: "channel", detail: "closed") }
+        if let t = readFor {
+            if got.wait(timeout: .now() + t) == .timedOut {
+                close()
+                throw ChannelFailure(reason: "channel", detail: "no byte in \(Int(t)) s")
+            }
+        } else {
+            got.wait()
+        }
+        waiting.lock()
+        let wasCut = closed
+        waiting.unlock()
+        if wasCut { throw ChannelFailure(reason: "channel", detail: "closed") }
         if let d = data, !d.isEmpty {
             d.copyBytes(to: buffer.bindMemory(to: UInt8.self), count: d.count)
             return d.count
@@ -148,7 +174,19 @@ final class Upstream: ByteSource {
         return end ? 0 : 0
     }
 
-    func close() { conn.cancel() }
+    private let waiting = NSLock()
+    private var reading: DispatchSemaphore?
+    private var closed = false
+
+    /// The connection ends; a read waiting on it ends now too (a cancel does not always answer a pending receive).
+    func close() {
+        waiting.lock()
+        closed = true
+        let r = reading
+        waiting.unlock()
+        conn.cancel()
+        r?.signal()
+    }
 }
 
 /// The hub as the channel reaches it: one hub's names, pin and identity, its idle connections kept for the next request, the hub's

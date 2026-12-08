@@ -16,6 +16,7 @@ import json
 import os
 import re
 import secrets
+import select
 import socket
 import ssl
 import subprocess
@@ -50,12 +51,21 @@ def read_head(conn):
     return head, rest
 
 
-def pipe(a, b):
+def pipe(a, b, quiet=lambda: False):
+    """a to b until a ends; while quiet() the bytes are dropped and the connection stays open — a stream the network
+    lost without a word (a phone back from the background, a NAT that forgot it)"""
     try:
         while True:
             data = a.recv(65536)
             if not data:
                 break
+            if quiet():
+                # nothing reaches b; once its side has gone (the app ended the stream) this one ends too — b is TLS
+                # (no MSG_PEEK), and a stream's client sends nothing more on it but its end
+                r, _, _ = select.select([b], [], [], 0)
+                if r and not b.recv(1):
+                    break
+                continue
             b.sendall(data)
     except OSError:
         pass
@@ -269,7 +279,10 @@ def serve(conn, ports, names, pairing, d):
         status = first.split(b" ", 2)[1].decode(errors="replace") if first.startswith(b"HTTP/") else "?"
         log_request(d, lines[0].decode(errors="replace"), status)
         conn.sendall(first)
-        pipe(up, conn)
+        # <dir>/silent-streams: the page streams open before the mark was last written go silent (new ones flow)
+        mark, began = os.path.join(d, "silent-streams"), time.time()
+        stream = port == ports["web"] and lines[0].startswith(b"GET /api/stream")
+        pipe(up, conn, quiet=lambda: stream and os.path.exists(mark) and os.path.getmtime(mark) > began)
         up.close()
     except OSError:
         pass

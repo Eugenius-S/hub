@@ -96,6 +96,10 @@ class HubViewPlugin : Plugin() {
         // the proxy and the window at once — the person sees the hub's name and "Connecting…" — then the hub's hello:
         // a hub too old, a phone unpaired, a changed key go back to the list; no network or no hub — the window says
         // so with "Try again"; an app below mobile_min opens the hub and is told to update
+        if (debuggable()) {   // the e2e's short silence for a dead stream (seconds)
+            LoopbackProxy.streamSilence = File(context.filesDir, "e2e-stream-silence").takeIf { it.isFile }
+                ?.readText()?.trim()?.toLongOrNull() ?: 45L
+        }
         val p = LoopbackProxy(client, channel.webBase, channel.filesBase, events,
             ports?.optInt("web", 0) ?: 0, ports?.optInt("files", 0) ?: 0)
         p.start()

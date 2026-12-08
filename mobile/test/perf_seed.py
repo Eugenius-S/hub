@@ -61,10 +61,21 @@ def seed(state, turns=500, sessions=20):
     ev("session.gist", "long", text="A long feed for the measurements")
 
 
+def add(state, name):
+    """one more session in a running stand's journal: what the page must show once its stream is live again. The
+    e2e stands run no hubd (the page's server and Files only read the journal): this is its only writer"""
+    from core import journal
+    j = journal.Journal(os.path.join(state, "journal.jsonl"))
+    j.append("session.requested", name, {"session_id": f"s-{name}", "cwd": f"/home/x/{name}", "role": "agent",
+                                         "about": f"Work on {name}", "channel": "core", "owner": True})
+    j.append("session.started", name, {"session_id": f"s-{name}"})
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("state")
     ap.add_argument("--turns", type=int, default=500)
     ap.add_argument("--sessions", type=int, default=20)
+    ap.add_argument("--add", help="only append this session to the journal")
     a = ap.parse_args()
-    seed(a.state, a.turns, a.sessions)
+    add(a.state, a.add) if a.add else seed(a.state, a.turns, a.sessions)

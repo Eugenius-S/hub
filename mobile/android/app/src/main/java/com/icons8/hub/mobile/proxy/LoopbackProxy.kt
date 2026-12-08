@@ -30,6 +30,10 @@ class LoopbackProxy(
     wantWeb: Int = 0,
     wantFiles: Int = 0,
 ) {
+    private val streamClient by lazy {
+        client.newBuilder().readTimeout(streamSilence, java.util.concurrent.TimeUnit.SECONDS).build()
+    }
+
     interface Events {
         /** The page's own document could not come: the window shows the reason (offline, key_changed…). */
         fun failed(reason: String)
@@ -133,7 +137,11 @@ class LoopbackProxy(
             req.method in WITH_BODY -> ByteArray(0).toRequestBody(null)
             else -> null
         }
-        val call = client.newCall(OkRequest.Builder().url(base + req.target).headers(headers.build()).method(req.method, body).build())
+        // the hub's page stream: no byte for streamSilence — a connection the network dropped without a word (a phone
+        // asleep, a NAT gone), ended; the page says it is reconnecting and gets a whole snapshot with its new stream
+        val stream = port == webPort && req.target.startsWith("/api/stream")
+        val call = (if (stream) streamClient else client)
+            .newCall(OkRequest.Builder().url(base + req.target).headers(headers.build()).method(req.method, body).build())
         val resp = try {
             call.execute()
         } catch (e: InterruptedException) {
@@ -171,6 +179,9 @@ class LoopbackProxy(
 
     companion object {
         const val TAG = "HubProxy"
+        /** The hub's stream says something every 15 s (modules/web/server.py STREAM_WAIT): three times that with no
+         * byte is a dead connection. A debug build's e2e sets it shorter (HubViewPlugin, <files>/e2e-stream-silence). */
+        @Volatile var streamSilence = 45L
         private val WITH_BODY = setOf("POST", "PUT", "PATCH", "PROPPATCH", "REPORT")
 
         /** The words of a failed request: the key changed, no network or no hub, or something else of the channel. */

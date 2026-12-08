@@ -56,6 +56,16 @@ final class LoopbackProxy {
     private let lock = NSLock()
     private var open = true
     private var clients = Set<Int32>()
+    /// The page's open streams: the WebView's socket → the channel connection carrying it.
+    private var streams: [Int32: Upstream] = [:]
+    /// The hub's stream says something every 15 s (modules/web/server.py STREAM_WAIT): three times that with no byte
+    /// is a dead connection. A debug build takes HUB_E2E_STREAM_SILENCE (seconds) for its e2e.
+    static var streamSilence: TimeInterval {
+        #if DEBUG
+        if let v = ProcessInfo.processInfo.environment["HUB_E2E_STREAM_SILENCE"].flatMap(TimeInterval.init) { return v }
+        #endif
+        return 45
+    }
     /// The listeners' generation: suspend(), resume() and stop() start a new one. An accept thread of an older one only
     /// ends — the number of the descriptor it held may be a new listener's by now
     private var gen = 0
@@ -109,19 +119,28 @@ final class LoopbackProxy {
 
     /// The app goes to the background: iOS may take a suspended app's listening sockets (Apple's TN2277), and a
     /// listener it took accepts nothing again — the window would stay on a dead proxy. They are closed here, with
-    /// the hub's kept connections (dead too after a while in the background), and opened again by resume().
+    /// the hub's kept connections (dead too after a while in the background), and opened again by resume(). The page's
+    /// stream ends too: a connection left over the background may be dead without a word (the network moved on, a
+    /// NAT forgot it), and the page would keep the state of before as the live one — ended, the page sees its stream
+    /// drop, says it is reconnecting, and on its way back to the front asks a new one, which starts with a whole snapshot.
     func suspend() {
         lock.lock()
         let ls = listeners
         listeners = []
         gen += 1
+        let open = streams
+        streams = [:]
+        // the WebView's side at once (its thread still holds the socket: it leaves `streams` under this lock before it
+        // closes it), whatever the channel's side does — a read there may not wake on its cancel
+        for fd in open.keys { shutdown(fd, SHUT_RDWR) }
         lock.unlock()
         for l in ls {
             shutdown(l, SHUT_RDWR)
             Darwin.close(l)
         }
+        for u in open.values { u.close() }   // its read fails, its thread closes the WebView's socket on the way out
         client.drain(forever: false)
-        NSLog("HubProxy suspended: %d listeners closed", ls.count)
+        NSLog("HubProxy suspended: %d listeners closed, %d streams ended", ls.count, open.count)
     }
 
     /// Back in the foreground: the listeners again on the same two ports (the page's origins, its cookies and cache
@@ -353,6 +372,21 @@ final class LoopbackProxy {
         defer {
             if keep { up = cur } else { cur?.close() }
         }
+        // the hub's page stream: silent past Self.streamSilence — a dead connection, ended (the page reconnects and gets
+        // a whole snapshot); and it ends when the app goes to the background (suspend). From its request on: a kept
+        // connection may be dead before the head as well
+        let stream = !files && target.hasPrefix("/api/stream")
+        func track(_ u: Upstream?) {
+            lock.lock()
+            streams[s.fd] = u
+            lock.unlock()
+        }
+        defer {
+            if stream {
+                cur?.readFor = nil
+                track(nil)
+            }
+        }
         var answer: HttpResponseHead
         var hubReader: Reader
         var tries = 0
@@ -365,6 +399,10 @@ final class LoopbackProxy {
                     cur = t.upstream
                     reused = t.reused
                 }
+                if stream {
+                    cur!.readFor = Self.streamSilence
+                    track(cur)
+                }
                 try cur!.write(head + (req.body ?? Data()))
                 hubReader = Reader(cur!)
                 answer = try Http.readResponse(hubReader)
@@ -372,6 +410,13 @@ final class LoopbackProxy {
             } catch {
                 cur?.close()
                 cur = nil
+                if stream {
+                    lock.lock()
+                    let ended = streams[s.fd] == nil   // suspend() took it: the WebView's socket is shut, nothing to answer
+                    streams[s.fd] = nil
+                    lock.unlock()
+                    if ended { return false }
+                }
                 // a kept connection the hub closed meanwhile: once more on a new one
                 if tries < 2, reused { continue }
                 let reason = (error as? ChannelFailure)?.reason ?? "channel"
@@ -405,7 +450,6 @@ final class LoopbackProxy {
             try s.write(Http.head(answer.status, answer.reason, h))
             #if DEBUG
             // the hub's stream: how its first megabytes come (a big hub's first snapshot), in the debug build's log
-            let stream = target.hasPrefix("/api/stream")
             let t0 = Date()
             var sent = 0, told = 0
             if stream { NSLog("HubProxy stream %d head", answer.status) }

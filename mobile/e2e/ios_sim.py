@@ -495,6 +495,7 @@ class Run:
         self.check("port taken: the window stopped and nothing reached the taken port",
                    "HubProxy lost" in lg and "taken by another listener" in lg and not stolen,
                    f"lost={'HubProxy lost' in lg} taken={'taken by another listener' in lg} to the taken port: {len(stolen)}")
+        self.stale_streams()
 
         self.loading_screen()
 
@@ -510,6 +511,39 @@ class Run:
 
         mark("revoked")
         self.ui("test7Unpaired")
+
+    def stale_streams(self):
+        """The owner (08.12): the page showed an old state as the live one after the background — its stream's
+        connection gone without a word. The tests silence the open stream (the stand's silent-streams) and leave marks;
+        here the page's streams are counted at each: a new one must come in front (the proxy's limit) and right after the
+        background (the stream ended on the way out)."""
+        counts = {}
+        streams = lambda: sum(1 for l in self.read("requests.log").splitlines() if "GET /api/stream" in l)  # noqa: E731
+
+        def at_marks(names):
+            for _ in range(1200):
+                for n in names:
+                    p = os.path.join(self.tmp, n)
+                    if n not in counts and os.path.exists(p):
+                        counts[n] = streams()
+                        os.remove(p)
+                if all(n in counts for n in names):
+                    return
+                time.sleep(0.25)
+        for test, names in (("test4fASilentStreamIsEndedInFront", ("stale-front", "stale-front-end")),
+                            ("test4gTheStreamIsNewAfterTheBackground", ("stale-back", "stale-back-end"))):
+            th = threading.Thread(target=at_marks, args=(names,), daemon=True)
+            th.start()
+            t0 = time.time()
+            self.ui(test)
+            th.join(1)
+            lg = self.sh(["xcrun", "simctl", "spawn", self.udid, "log", "show", "--start",
+                          time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t0 - 5)), "--style", "compact",
+                          "--predicate", 'process == "App" AND eventMessage BEGINSWITH "HubProxy"'], timeout=120).stdout
+            open(os.path.join(self.out, f"{test}.proxy.log"), "w").write(lg[-100000:])
+            a, b = (counts.get(n) for n in names)
+            self.check(f"stale stream: a new one {'in front' if 'front' in names[0] else 'after the background'}",
+                       a is not None and b is not None and b > a, f"page streams at the marks: {a} -> {b}")
 
     def close(self):
         for n in list(self.procs):

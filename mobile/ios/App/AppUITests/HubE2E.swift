@@ -313,6 +313,49 @@ final class HubE2E: XCTestCase {
         back()
     }
 
+    /// The owner (08.12): back on the phone after a while, the page showed an old state as the live one — its stream's
+    /// connection was gone without a word. In front: a stream silent past its limit (HUB_E2E_STREAM_SILENCE 6 s here,
+    /// 45 s in the app) is ended and the page asks a new one. The stand silences the open stream (silent-streams); the
+    /// orchestrator counts the page's streams at the marks.
+    func test4fASilentStreamIsEndedInFront() throws {
+        app.launchEnvironment["HUB_E2E_STREAM_SILENCE"] = "6"
+        defer { app.launchEnvironment["HUB_E2E_STREAM_SILENCE"] = nil }
+        launch()
+        openHub()
+        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "the page drawn")
+        Thread.sleep(forTimeInterval: 3)
+        let dir = try XCTUnwrap(env["HUB_E2E_DIR"])
+        try "\(Date().timeIntervalSince1970)".write(toFile: "\(dir)/silent-streams", atomically: false, encoding: .utf8)
+        try "".write(toFile: "\(dir)/stale-front", atomically: true, encoding: .utf8)
+        Thread.sleep(forTimeInterval: 25)   // the limit, the page's first pause, a new stream
+        try "".write(toFile: "\(dir)/stale-front-end", atomically: true, encoding: .utf8)
+        back()
+    }
+
+    /// The same after the background, with the app's own limit: the stream ends when the app leaves the front, and the
+    /// page asks a new one as soon as it is back — not 45 s later.
+    func test4gTheStreamIsNewAfterTheBackground() throws {
+        launch()
+        openHub()
+        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "the page drawn")
+        Thread.sleep(forTimeInterval: 3)
+        let dir = try XCTUnwrap(env["HUB_E2E_DIR"])
+        try "\(Date().timeIntervalSince1970)".write(toFile: "\(dir)/silent-streams", atomically: false, encoding: .utf8)
+        // counted before the home screen: the simulator runs the page in the background too, so its new stream may come
+        // before the app is back (a phone asks it on the way back)
+        try "".write(toFile: "\(dir)/stale-back", atomically: true, encoding: .utf8)
+        Thread.sleep(forTimeInterval: 1)
+        XCUIDevice.shared.press(.home)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCTAssertTrue(springboard.wait(for: .runningForeground, timeout: 10), "the home screen")
+        Thread.sleep(forTimeInterval: 5)
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "the app in front again")
+        Thread.sleep(forTimeInterval: 12)   // well under the 45 s limit: only the stream ended on the way out comes back
+        try "".write(toFile: "\(dir)/stale-back-end", atomically: true, encoding: .utf8)
+        back()
+    }
+
     /// Files over the page (the owner, 08.12: from Files there was no way back): the session folder's link opens a sheet
     /// titled "Files" with a close button; closing it shows the same session, the page not loaded again (no loading
     /// screen comes back). Shot for the design pass (HUB_E2E_THEME).
