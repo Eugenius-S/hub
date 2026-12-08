@@ -61,20 +61,24 @@ export function offActions(s) {
 }
 
 // ——— «Settings → Engines» ———
-let detail = null, loadedAt = 0, loading = false, ask = null;   // ask: the engine whose turning off waits for a choice
+let detail = null, loadedAt = 0, loading = false, reload = false, ask = null;   // ask: the engine whose turning off waits for a choice
 const note = el("p", "ac-note eng-note");
 note.setAttribute("role", "status");
-function drop() { loadedAt = 0; load(); }
-async function load() {
-  if (loading) return;
+function drop() { loadedAt = 0; load(true); }
+// again: a change was made (a switch, an install, a sign-in) while a reading was under way: that reading was asked before
+// it and does not say it — one more follows at once, not in half a minute
+async function load(again) {
+  if (loading) { if (again) reload = true; return; }
   loading = true;
+  reload = false;
   try {
     const r = await fetch("/api/engines", { headers: { "X-Hub": "1" } });
     if (r.ok) detail = await r.json();
   } catch { /* the snapshot's rows stay */ } finally {
     loading = false;
-    loadedAt = Date.now();
+    loadedAt = reload ? 0 : Date.now();
   }
+  if (reload) return load();
   render();
 }
 

@@ -25710,6 +25710,38 @@ class TwoEngines(PageInChrome):
             self.assertEqual(json.load(f)["engines"], {"default": "claude", "allowed": ["claude"]})
         self.assertIn(("maps", "default"), [(e["entity"], e["data"]["model"]) for e in self.spooled() if e["type"] == "session.model_set"])
 
+    def test_turning_codex_on_shows_its_sign_in_without_a_reload(self):
+        """The switch is clicked while the page's own reading of /api/engines is still under way (it was asked with Codex
+        off, so it has no sign-in): the answer to the switch must still come, not the stale one for half a minute."""
+        from tests import test_web
+
+        class Stub(test_web.ReadySetup):
+            def item_claude(self):
+                time.sleep(1.5)   # the first reading is under way when the switch is clicked
+                return {"id": "claude", "state": "ok", "version": "2.1.309", "need": "2.1.218", "job": None}
+
+            def item_login(self, cfg, claude_ok, working=False, full=True):
+                return {"id": "login", "state": "ok", "job": None}
+
+            def item_codex(self):
+                return {"id": "codex", "state": "ok", "version": "0.167.0", "need": "0.100.0", "own": True, "found": True, "job": None}
+
+            def item_codex_login(self, codex_ok, working=False, full=True):
+                return {"id": "codex_login", "state": "todo", "job": None}
+        self.hub(allowed=("claude",))
+        self.web._setup = Stub()
+        row = ".eng-row[data-engine=codex]"
+        signed_out, sign_in = json.dumps(ru("web.engines.signed_out")), json.dumps(ru("web.engines.sign_in"))
+        self.open("classic", "#/settings/engines", {"until": f"!!document.querySelector('{row} input.switch')", "ms": 8000},
+                  {"eval": f"(document.querySelector('{row} input.switch').click(), 1)"}, {"sleep": 300})
+        self.ev("engines.set", None, main="claude", allowed=["claude", "codex"], **self.CORE)   # the core folds the switch
+        self.ev("codex.host", None, on=True, **self.CORE)
+        got = self.page({"until": f"document.querySelector('{row} .sp-h').textContent.includes({signed_out})"
+                                  f" && [...document.querySelectorAll('{row} button')].some((b) => b.textContent === {sign_in})",
+                         "ms": 6000},
+                        {"eval": f"document.querySelector('{row}').innerText"})
+        self.assertTrue(got[0]["until"], got[1]["eval"])
+
     def test_executor_pairs_are_a_group_per_engine(self):
         self.hub()
         for name, look in self.LOOKS:
