@@ -2978,6 +2978,7 @@
  "core.msg.bg_cut_turn": " Arka plan işi çalışıyordu ve kesildi: {bg} — hâlâ gerekiyorsa yeniden başlat.",
  "core.msg.budget_gate_off": "Bütçe onay noktası kapalı: limitteki yürütücüler sahibin onayını beklemez. Çekirdek {ids} tasarruf kartını kaldırdı — yanıt gelmeyecek, bekleme.",
  "core.msg.card_after_words": "Sahip, {qid} kartını az önce seçeneklerden biriyle değil, kendi sözleriyle yanıtladı: bu turda yeni bir kartla değil, metinle yanıt ver. Hâlâ bir seçim gerekiyorsa, bunu sona tek satır olarak ekle: \"A mı, B mi?\". Bu yalnızca bu tur için geçerli: sonraki turun bu satıra verilmiş yanıt olmadan gelirse, soruyu o zaman tek bir kart olarak sor ve satırı kaldır.",
+ "core.msg.card_owed": "(Çekirdek: önceki turunda sahip {qid} kartını kendi sözleriyle yanıtladı ve çekirdek o sırada sorduğun yeni kartı reddetti. O zamandan beri kart sormadın, sahip de o turun sonucundan sonra sana kendi sözleriyle bir şey göndermedi. Ona bir seçimi satır olarak bıraktıysan, \"A mı, B mi?\", ve hâlâ gerekiyorsa, şimdi tek bir kart olarak sor ve satırı sonuçlarından kaldır; artık gerekmiyorsa satırı kaldır. Bu hatırlatma yalnızca bir kez gelir.)",
  "core.msg.codex_back": "Hub'ın Codex'i yeniden giriş kabul ediyor (sahibe \"giriş yapılamıyor\" bildirimi gitmişti): {email} olarak giriş yapıldı. Giriş olmadan başarısız olanlar tekrarlanabilir.",
  "core.msg.connected": "Bağlandı: {tools}. Oturum aynı konuşmayla yeniden başlatıldı — bunun gerektiği göreve devam et.",
  "core.msg.connected_task": "Bunun istendiği görev ({did}) — bu turda sonuna kadar götür:",

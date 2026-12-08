@@ -1280,6 +1280,7 @@ def _apply(st, ev, actions):
             _settle(st, sess, data, ev)
         if sess and data.get("turns") != 0:   # a built-in command (/compact) is no end of the turn
             sess.pop("turn_worded", None)
+            _owed_shown(sess, ev["ts"])
         if sess and not blocked and profile_of(sess):
             # the size cap of its own CLAUDE.md: the daemon looks at the file after the agent's turn, not every tick
             actions.append({"do": "profile_check", "session": sess["name"], "profile": profile_of(sess)})
@@ -2129,6 +2130,7 @@ def _apply(st, ev, actions):
             and ev.get("entity") in st["sessions"]:
         refusals.lost(st["sessions"][ev["entity"]])   # a new conversation: nothing to cut, no fallback latched in it
         st["sessions"][ev["entity"]].pop("tail_named", None)   # nor an answer of the lost one to repeat
+        st["sessions"][ev["entity"]].pop("card_owed", None)   # nor a line of the lost one to ask
     if kind == "host.done" and data.get("do") == "spawn" and "cut" in data and ev.get("entity") in st["sessions"]:
         refusals.spawned(st["sessions"][ev["entity"]], data)   # whether the host cut the stopped turn (core/refusals.py)
     if kind == "host.done" and data.get("do") == "spawn" and data.get("result") in ("spawned", GATEWAY_BYPASSED) \
@@ -2690,6 +2692,10 @@ def _session_event(st, ev, data, actions):
         # "Send" card is the gate of the bus, what goes out waits for it
         actions.append({"do": "respond", "session": name, "request_id": data.get("request_id"), "response": {
             "behavior": "deny", "message": CARD_AFTER_WORDS.format(qid=sess["turn_worded"])}})
+        # the refused choice is owed as one card next turn: the refusal lives in this turn's tool result only, and the
+        # next turn knew nothing of it (07.12: a line "A or B?" copied into 24 results in 47 min). The core reminds it
+        # once, with the next message typed to it (_owed_note), unless a card or the owner's words come first
+        sess["card_owed"] = {"q": sess["turn_worded"]}
         return
     if kind == "permission.requested" and data.get("auto") == "allow" and ev.get("src") == "host" and sess:
         # the core allows a confirmation request by itself, as enabled in the settings (permissions.auto_allow; the
@@ -2897,6 +2903,7 @@ def _session_event(st, ev, data, actions):
         if data.get("source") == "clear":   # a new conversation: the old one's length is not this one's (parking, /clear)
             sess.pop("context", None)
             sess.pop("tail_named", None)   # nor its last answer: nothing to repeat from it (a compaction keeps it)
+            sess.pop("card_owed", None)   # nor a line it left
         cut = sess.pop("cut_turn", None)
         resumes = sess.pop("resume_due", None)   # a turn was cut, not just background work
         limit = sess.get("limit_cut")
@@ -3051,10 +3058,13 @@ def _session_event(st, ev, data, actions):
         for tid in _ended_ids(data):
             if job := sess.setdefault("background", {}).pop(tid, None):
                 _bg_gone(sess, [tid], ts, {tid: job})
+    if kind == "turn.stopped" and sess:
+        _owed_shown(sess, ts)   # its Stop comes before its result, and the next message may be typed between them
     if kind == "session.exited":
         sess.pop("compacting", None)
         parking.mcp_up(sess)
         refusals.exited(sess)   # the raise that carried the cut died before its start: no second cut (core/refusals.py)
+        _owed_shown(sess, ts)   # a turn cut with the process has no result: what it said is all the owner sees
         bg = [t.get("title") or t.get("id") for t in (sess.get("background") or {}).values()]
         if current in ("busy", "dialog") or bg:
             # the turn or background work was cut with the process: after the launch, tell it to continue (02.10,
@@ -3107,6 +3117,8 @@ def _session_event(st, ev, data, actions):
         delegations.on_turn(st, name, data.get("marker"), data.get("prompt_head"), fresh, ev["ts"],
                             also=data.get("also"), ended=_ended_ids(data))
 
+    if "detach_question" in todo and sess:
+        sess.pop("card_owed", None)   # it asked a card: what a refusal left owed is asked (_owed_note)
     if "defer_question" in todo:
         # the owner is away: the question is saved for him, the session continues (ask once and move on)
         text = owner.question_text({"tool": data.get("tool"), "input": data.get("input")})
@@ -5839,6 +5851,45 @@ CARD_AFTER_WORDS = T("core.msg.card_after_words",
                      "turn answer them in text, not with a new card. If a choice is still needed, put it as one line at the "
                      "end, \"A or B?\". This holds for this turn only: if your next turn comes without their answer to that "
                      "line, ask it then as one card and drop the line.")
+CARD_OWED = T("core.msg.card_owed",
+              "(The core: in your previous turn the owner answered your card {qid} in their own words, and the core "
+              "refused the new card you asked then. Since then you have asked no card, and the owner has sent you no "
+              "words of their own after that turn's result. If you left them a choice as a line, \"A or B?\", and it "
+              "is still needed, ask it now as one card and drop the line from your results; if it is no longer needed, "
+              "drop the line. This note comes once.)")
+
+
+def _owed_note(sess, msg):
+    """The next message typed to a session whose card was refused after the owner's words (card_owed) carries the
+    reminder CARD_OWED, once; the mark goes when the session asks a card (detach_question) or the owner writes to it
+    after that turn ended (shown): his words answer the line, or he moved on. His message received while the refused
+    turn still ran is no answer to a line he had not seen (07.12: the next turn was on such a message, a card on another
+    matter, the line stayed in 24 results). A pick in another card or a page button is no answer to the line either. A
+    turn on his words to a card refuses cards again, so the note waits for the turn after it; a command takes none."""
+    owed = sess.get("card_owed")
+    if not owed or msg.get("command"):
+        return
+    form = "answers" in msg or msg.get("card_declined") or msg.get("action")   # not his words to the line
+    if msg.get("from_owner") and not form and "shown" in owed and msg["created"] > owed["shown"]:
+        sess.pop("card_owed")
+        return
+    if msg.get("worded"):
+        return
+    sess.pop("card_owed")
+    msg["card_owed"] = {"to": sess["name"], "text": CARD_OWED.format(qid=owed["q"])}
+
+
+def _owed_shown(sess, ts):
+    """The refused turn ended (its Stop, its result, or the process left with it; the tmux host sends no results): from
+    now on the owner may have seen its line, and his words answer it (_owed_note)."""
+    if (owed := sess.get("card_owed")) and "shown" not in owed:
+        owed["shown"] = ts
+
+
+def _owed_text(msg):
+    """The reminder of a message, for the session it was made for (as _stale_text)."""
+    owed = msg.get("card_owed")
+    return "\n\n" + owed["text"] if isinstance(owed, dict) and owed.get("to") == msg["session"] else ""
 
 
 def _worded(msg, ask, answers):
@@ -8327,6 +8378,7 @@ def _pump(st, ev, actions):
             reacts = _reacts_note(sess) if msg.get("from_owner") and not msg.get("command") else None
             if reacts:
                 msg["reacts"] = reacts
+            _owed_note(sess, msg)
             _ride(st, msg)
             _batch(st, sess, msg, queued, ts)
             if sess.get("kind") == "hub" and msg.get("from_owner") and not msg.get("command") \
@@ -9343,7 +9395,7 @@ def _typed(msg, ts, actions, note=""):
         text = mark + note + forms.quote_labels(msg["text"])
     tail = (("\n\nThe core's service note:\n" + msg["routing_note"] if msg.get("routing_note") else "")
             + attachments_note(files) + failed_note(msg.get("attach_failed"))
-            + (msg.get("cards") or "") + (msg.get("news") or "") + _stale_text(msg)
+            + (msg.get("cards") or "") + (msg.get("news") or "") + _stale_text(msg) + _owed_text(msg)
             + (msg.get("reacts") or "") + (msg.get("fyi_note") or "")
             + ("\n\n" + (ASK_IN_THREAD if msg.get("comment") else ASK_BY_FORM)
                if msg.get("from_owner") and not msg.get("command") else ""))
