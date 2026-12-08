@@ -141,6 +141,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   result reached nobody. An executor in the middle of a turn refuses such a wake with the reason: wake it again after
   the turn. The same when the owner or the hub wakes an executor about a task another session set and closed: the
   result goes to that session. Takes effect after `hub restart`
+- The rule from 2026-12-01 — when you answer a session's card in your own words, the session answers in text and may not
+  ask a new card in that turn, a choice it still needs comes back as one card in the next turn — is now an option and
+  is off by default: many found that a choice or a decision dropped out when the answer came as text instead of a card.
+  After the update a session may put up its next card right after an answer in your own words, as before the rule; the
+  core refuses nothing then and sends no reminder. To keep the rule: "Settings → Sessions → After a reply in your own
+  words, a session asks no new card in that turn", or `"no_card_after_words": true` in hub.json (the switch itself
+  works at once). Takes effect after `hub restart`
 
 ### For sessions
 - A secret may have fields besides its password: `hub secret list` names them with their kind, `hub secret fill <name>
@@ -681,11 +688,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   use: the app's own or the one on the system); without it the video comes as before. The still picture is never
   wider than the video, and the answer says its real width. For clients: `file.poster` in `features` (Plugin API 1.43)
   says the hub does this, so ask a video without `w` to play it. Needs `hub restart` — thanks: @visualpharm
-
-### For sessions
-- After the owner answers your card in their own words (none of its options, not "Need more context"), the core refuses
-  a new card (AskUserQuestion) until the end of that turn: answer in text; a choice still needed goes as one line at the
-  end, "A or B?"
 
 ## 2026-11-30
 - A client's "Sign in" for an MCP server from the confirm list (`mcp_login_confirm`) can now tell "the owner must

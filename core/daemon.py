@@ -1495,6 +1495,10 @@ class Hub:
         keep = self.config.get("keep_work") is not False
         if not keep or "keep_work" in own:
             want["keep_work"] = keep
+        # hub.json no_card_after_words (off by default): only if set, or set before: the journal of a hub without it stays as it was
+        words = self.config.get("no_card_after_words") is True
+        if words or own.get("no_card_after_words"):
+            want["no_card_after_words"] = words
         # how long a closed card's number stays a link (core/questions.py): only when changed, the journal stays as it was
         days = questions.days_of(self.config.get("question_links_days"))
         if days or "question_days" in own:
@@ -1502,9 +1506,11 @@ class Hub:
         if (own.get("question_days", 0), own.get("tz"), own.get("compact_wake", True), own.get("compact_min") or parking.COMPACT_MIN_TOKENS,
                 own.get("executors") or {}, own.get("parallel"), budget.gate(self.state), own.get("mcp_confirm") or [],
                 own.get("drop_tools") or {}, owner.review_of(own.get("review")), bool(own.get("mcp_reconnect_hold")),
-                own.get("compact_min_for") or {}, bool(own.get("until_limit")), own.get("keep_work") is not False) != \
+                own.get("compact_min_for") or {}, bool(own.get("until_limit")), own.get("keep_work") is not False,
+                bool(own.get("no_card_after_words"))) != \
                 (days, tz, want["compact_wake"], want["compact_min"], caps, want["parallel"], want["budget_gate"],
-                 want["mcp_confirm"], drops, owner.review_of(want.get("quiet_review")), hold, compact_for, until, keep):
+                 want["mcp_confirm"], drops, owner.review_of(want.get("quiet_review")), hold, compact_for, until, keep,
+                 words):
             self.record("owner.settings", data=want)
         env = getattr(self.host, "env", None)
         if isinstance(env, dict):   # applies from the next session start

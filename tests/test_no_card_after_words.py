@@ -26,8 +26,12 @@ OTHER = {"questions": [{"question": "Close the old ticket too?", "options": [{"l
 class _Turns(unittest.TestCase):
     """A session with one card open (q1) and the turns around it, as the journal has them."""
 
+    ON = True   # hub.json no_card_after_words: the rule is an option, off by default; these tests hold it on
+
     def setUp(self):
         self.st, self.seq, self.actions = reducer.empty(), 0, []
+        if self.ON:
+            self.ev("owner.settings", None, timezone="UTC", no_card_after_words=True)
         for n, kind in (("hub", "hub"), ("maps", "work")):
             self.ev("session.requested", n, cwd="/w", session_id=f"s-{n}", kind=kind, **OWNER)
             self.ev("session.started", n)
@@ -405,3 +409,93 @@ class OwnWords(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OffByDefault(_Turns):
+    """hub.json `no_card_after_words` is off by default: the owner's own words on a card are an answer like any other —
+    the session may put up its next card at once, the core refuses nothing and reminds of nothing (the behaviour
+    before the rule; owner decision 08.12: colleagues lost questions and decisions to an answer in text)."""
+    ON = False
+
+    def test_a_card_after_their_words_is_shown(self):
+        self.words("why that, I have my own password")
+        self.shown(self.card("r2", KEY))
+
+    def test_a_card_on_another_matter_and_after_words_in_the_card_itself(self):
+        self.form({"Whose key does the button use?": "and does my key work on the stage?"})
+        self.shown(self.card("r2", OTHER))
+
+    def test_no_mark_on_the_message_nor_on_the_session(self):
+        mid = self.words("why that?")
+        self.assertNotIn("worded", self.st["messages"][mid])
+        self.assertNotIn("turn_worded", self.st["sessions"]["maps"])
+        self.shown(self.card("r2", KEY))
+        self.assertNotIn("card_owed", self.st["sessions"]["maps"])
+
+    def test_a_reply_to_a_line_with_the_card_open_marks_nothing_either(self):
+        self.ev("message.received", None, to="maps", text="why that?", card=self.q1, **OWNER)
+        self.assertNotIn("worded", self.st["messages"][f"m{self.seq}"])
+
+    def test_no_reminder_in_the_next_message(self):
+        self.words("why that, the sleeping ones are gone already")
+        self.shown(self.card("r2", OTHER))
+        self.ev("turn.stopped", "maps")
+        self.ev("turn.result", "maps", text="Merge it with our fixes or send it back?")
+        self.actions = []
+        self.ev("message.received", None, to="maps", text="the stage is up", channel="session", sender="hub")
+        mid = f"m{self.seq}"
+        self.assertNotIn("card_owed", self.st["messages"][mid])
+        (text,) = [a["text"] for a in self.actions if a.get("do") == "type" and a.get("message") == mid]
+        self.assertNotIn("(The core: in your previous turn", text)
+
+    def test_turned_on_later_it_holds_and_turned_off_in_a_turn_it_lets_the_card_through(self):
+        self.ev("owner.settings", None, timezone="UTC", no_card_after_words=True)
+        mid = self.words("why that?")
+        self.assertEqual(self.st["messages"][mid].get("worded"), self.q1)
+        self.refused(self.card("r2", KEY))
+        self.ev("owner.settings", None, timezone="UTC", no_card_after_words=False)
+        self.assertNotIn("no_card_after_words", self.st["owner"])
+        self.shown(self.card("r3", OTHER))
+
+
+class Switch(unittest.TestCase):
+    """The key reaches the state only as set (a hub that never set it keeps its journal as it was)."""
+
+    def hub(self, cfg):
+        import tempfile
+        from core.daemon import Hub
+        h = Hub(tempfile.mkdtemp(prefix="words-"), type("H", (), {"alive": lambda s, n: True})(),
+                registry_dir=tempfile.mkdtemp())
+        h.read_config = lambda: cfg
+        h.load_catalog()
+        return h
+
+    def test_off_by_default_and_nothing_in_the_journal(self):
+        h = self.hub({})
+        self.assertNotIn("no_card_after_words", h.state["owner"])
+        self.assertFalse(reducer.card_after_words(h.state))
+
+    def test_the_key_turns_it_on_and_off(self):
+        cfg = {"no_card_after_words": True}
+        h = self.hub(cfg)
+        self.assertTrue(reducer.card_after_words(h.state))
+        cfg["no_card_after_words"] = False
+        h.load_catalog()
+        self.assertFalse(reducer.card_after_words(h.state))
+        self.assertNotIn("no_card_after_words", h.state["owner"])
+
+    def test_a_value_that_is_not_true_is_off(self):
+        self.assertFalse(reducer.card_after_words(self.hub({"no_card_after_words": "yes"}).state))
+
+
+class Page(unittest.TestCase):
+    def test_a_session_switch_on_the_settings_page_off_by_default(self):
+        from modules.web import settings
+        self.assertEqual(settings.validate("no_card_after_words", True), (True, None))
+        self.assertIsNotNone(settings.validate("no_card_after_words", "yes")[1])
+        row = {r["key"]: r for r in settings.view({}, {})}["no_card_after_words"]
+        self.assertEqual((row["kind"], row["value"], row["group"]), ("bool", False, "Sessions"))
+        self.assertTrue(row["label"] and row["hint"])
+        cfg = {}
+        settings.put(cfg, "no_card_after_words", True)
+        self.assertEqual(cfg, {"no_card_after_words": True})   # a top-level key: the core reads it (Hub.load_catalog)

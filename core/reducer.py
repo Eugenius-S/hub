@@ -563,6 +563,11 @@ def _apply(st, ev, actions):
                 st["owner"]["mcp_reconnect_hold"] = True
             else:
                 st["owner"].pop("mcp_reconnect_hold", None)
+        if "no_card_after_words" in data:   # hub.json no_card_after_words (off by default): see card_after_words()
+            if data["no_card_after_words"] is True:
+                st["owner"]["no_card_after_words"] = True
+            else:
+                st["owner"].pop("no_card_after_words", None)
         if "keep_work" in data:   # hub.json keep_work (on by default): restart.turns_held_until, the task after a compaction
             if data["keep_work"] is False:
                 st["owner"]["keep_work"] = False
@@ -2704,7 +2709,7 @@ def _session_event(st, ev, data, actions):
             "behavior": "deny", "message": minihub.ASK_REFUSED.format(boss=minihub.boss(st, sess))}})
         return
     if kind == "permission.requested" and sess and data.get("tool") == "AskUserQuestion" and sess.get("turn_worded") \
-            and not liaison.is_liaison(st, name):
+            and card_after_words(st) and not liaison.is_liaison(st, name):
         # the owner answered its card in their own words in this turn: an answer in text, a choice as a line "A or B?"
         # (PR #21); refused with no card, as a mini-hub executor's form above. Not the liaison's: its
         # "Send" card is the gate of the bus, what goes out waits for it
@@ -5354,7 +5359,7 @@ def _received(st, ev, data, actions=None, queued=None):
                 sess["asks"].remove(ask)
                 st["owner"]["reminders"].pop(f"q:{name}:{ask['request_id']}", None)
                 msg["answers_question"] = ask["id"]
-                _worded(msg, ask, {"": msg["text"]})
+                _worded(st, msg, ask, {"": msg["text"]})
                 # the raw answer: the feed shows it on one line, without the "answer to question ..." prefix
                 msg["answer_body"] = msg["text"]
                 if ask.get("delegation"):
@@ -5368,7 +5373,7 @@ def _received(st, ev, data, actions=None, queued=None):
             sess, aimed = st["sessions"][name], (ev.get("data") or {}).get("card")
             held = [a for a in owner.open_asks(sess, ev["ts"]) if owner.before(a, ev["ts"]) and not busstate.is_card(a)
                     and (not aimed or a["id"] == aimed)]
-            if held and all(owner.own_words(a, {"": msg["text"]}) for a in held):
+            if held and card_after_words(st) and all(owner.own_words(a, {"": msg["text"]}) for a in held):
                 msg["worded"] = held[-1]["id"]
         if minihub.runner(st["sessions"][name]) and not (data.get("redirected") or msg.get("action")):
             # the owner's words reached the executor itself (not redirected, not a page button): it is the owner's
@@ -5499,7 +5504,7 @@ def _delegated_words_answer_form(st, ev, d, actions):
         sess["asks"].remove(ask)
         st["owner"]["reminders"].pop(f"q:{sess['name']}:{ask['request_id']}", None)
         msg["answers_question"] = ask["id"]
-        _worded(msg, ask, {"": src["text"]})
+        _worded(st, msg, ask, {"": src["text"]})
         coretext.prepend(msg, coretext.join(YOUR_ANSWER_HEAD.format(id=ask["id"], question=owner.question_head(ask)),
                                             ".\n"))
         return
@@ -5540,7 +5545,7 @@ def _relayed_answer(st, msg, word, ev, card=None):
     sess["asks"].remove(ask)
     st["owner"]["reminders"].pop(f"q:{sess['name']}:{ask['request_id']}", None)
     msg["answers_question"] = ask["id"]
-    _worded(msg, ask, {"": word["text"]})
+    _worded(st, msg, ask, {"": word["text"]})
     if ask.get("delegation"):
         msg["for_delegation"] = ask["delegation"]
     delegations.trail(st, ask.get("delegation"), delegations.BY_OWNER,
@@ -5916,7 +5921,7 @@ def _answer_ask(st, ev, data, sess):
                 **({"card_declined": True} if data.get("behavior") != "allow" else {}),
                 **({"for_delegation": ask["delegation"]} if ask.get("delegation") else {}))
     if data.get("behavior") == "allow":
-        _worded(st["messages"][f"m{ev['seq']}"], ask, answers)
+        _worded(st, st["messages"][f"m{ev['seq']}"], ask, answers)
     return True
 
 
@@ -5933,7 +5938,15 @@ CARD_OWED = T("core.msg.card_owed",
               "drop the line. This note comes once.)")
 
 
-def _owed_note(sess, msg):
+def card_after_words(st):
+    """hub.json `no_card_after_words` (owner.settings; off by default): after the owner answers a card in their own words
+    the session gets no new card in that turn (CARD_AFTER_WORDS) and is reminded of the choice it owes (CARD_OWED). Off:
+    the words are an answer like any other and the next card goes through, as before PR #21. The marks (worded,
+    turn_worded, card_owed) are made only while it is on."""
+    return bool((st.get("owner") or {}).get("no_card_after_words"))
+
+
+def _owed_note(st, sess, msg):
     """The next message typed to a session whose card was refused after the owner's words (card_owed) carries the
     reminder CARD_OWED, once; the mark goes when the session asks a card (detach_question) or the owner writes to it
     after that turn ended (shown): his words answer the line, or he moved on. His message received while the refused
@@ -5941,7 +5954,7 @@ def _owed_note(sess, msg):
     matter, the line stayed in 24 results). A pick in another card or a page button is no answer to the line either. A
     turn on his words to a card refuses cards again, so the note waits for the turn after it; a command takes none."""
     owed = sess.get("card_owed")
-    if not owed or msg.get("command"):
+    if not owed or msg.get("command") or not card_after_words(st):
         return
     form = "answers" in msg or msg.get("card_declined") or msg.get("action")   # not his words to the line
     if msg.get("from_owner") and not form and "shown" in owed and msg["created"] > owed["shown"]:
@@ -5966,11 +5979,11 @@ def _owed_text(msg):
     return "\n\n" + owed["text"] if isinstance(owed, dict) and owed.get("to") == msg["session"] else ""
 
 
-def _worded(msg, ask, answers):
+def _worded(st, msg, ask, answers):
     """The owner's answer to card ask (msg) is in their own words, not a pick of its options or "Need more context":
     the turn that takes it puts up no new card (turn_worded; PR #21, 30.11: a question or a remark of
     theirs got the next card on the same matter, chains of 2–7 cards)."""
-    if owner.own_words(ask, answers):
+    if card_after_words(st) and owner.own_words(ask, answers):
         msg["worded"] = ask["id"]
 
 
@@ -8474,7 +8487,7 @@ def _pump(st, ev, actions, pumped=None):
             reacts = _reacts_note(sess) if msg.get("from_owner") and not msg.get("command") else None
             if reacts:
                 msg["reacts"] = reacts
-            _owed_note(sess, msg)
+            _owed_note(st, sess, msg)
             _ride(st, msg)
             _batch(st, sess, msg, queued, ts)
             if sess.get("kind") == "hub" and msg.get("from_owner") and not msg.get("command") \
