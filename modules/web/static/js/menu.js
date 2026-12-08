@@ -17,6 +17,9 @@ let subFocus = -1;        // the focused item of the own list: after a redraw fo
 // not "hover: none": a browser without a pointer device, headless Chrome, says that too)
 const narrow = () => matchMedia("(max-width: 640px), (pointer: coarse)").matches;
 
+// what a part drawn only when its data changed (the critic's block) adds to its signature: which menu is open and where
+export const menuState = () => `${openKey}|${subAt}|${subOpen}`;
+
 function close(refocus) {
   const key = openKey;
   openKey = null;

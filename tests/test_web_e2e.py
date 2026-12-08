@@ -8394,23 +8394,26 @@ class PageInChrome(test_web.WebTest):
         look = ("(() => { const f = document.querySelector('main .settings-groups'); return [[...f.querySelectorAll("
                 "':scope > .settings-main [aria-label]:not(.dictate), :scope > .settings-main input')].length, "
                 "f.querySelectorAll('details.set-more:not(.inst-more)').length, /critic/i.test(f.innerText)]; })()")
+        # one pick of the model and its level (d3193556): the button names both, a level of the same model writes only it
         section = ("(() => { const f = document.querySelector('.critic-set'); return [!!f.querySelector('.critic-on "
-                   "input.switch:checked'), f.querySelector('.critic-model select').value, "
-                   "f.querySelector('.critic-effort select').value]; })()")
-        pick = ("(() => { const s = document.querySelector('.critic-effort select'); s.value = 'low'; "
-                "s.dispatchEvent(new Event('change')); return 1; })()")
+                   "input.switch:checked'), f.querySelector('.critic-pick .menu-btn').textContent, "
+                   "!!f.querySelector('select')]; })()")
+        pick = ("(() => { document.querySelector('.critic-pick .menu-btn').click(); return 1; })()")
+        low = ("(() => { const b = [...document.querySelectorAll('.critic-pick .menu-sub .menu-item')].find((x) => "
+               "x.querySelector('.menu-label')?.textContent === 'low'); b.click(); return 1; })()")
         cards = ("[...document.querySelectorAll('.module-card .sp-lb, .setnav-item')].some((x) => "
                  "/critic/i.test(x.textContent))")
         got = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
                         {"wait": "Parallelism"}, {"eval": look}, {"click": "Accounts"},
-                        {"until": "document.querySelector('.critic-set .critic-effort select')", "ms": 8000},
+                        {"until": "document.querySelector('.critic-set .critic-pick .menu-btn')", "ms": 8000},
                         {"eval": section}, {"eval": pick},
+                        {"until": "document.querySelector('.critic-pick .menu-sub .menu-item')", "ms": 8000}, {"eval": low},
                         {"until": "document.body.innerText.includes('Saved')", "ms": 8000},
                         {"click": "Modules"}, {"until": "document.querySelector('.module-card')", "ms": 8000},
                         {"eval": cards}, {"errors": 1500})
         # 5 fields at once ("Language" was added later), one "Advanced" (the hubs block has its own "More"), no critic here
         self.assertEqual(got[3]["eval"], [5, 1, False])
-        self.assertEqual(got[6]["eval"], [True, "opus", "high"])   # a hub with Claude only: the earlier settings read as opus
+        self.assertEqual(got[6]["eval"], [True, "Opus high", False])   # a hub with Claude only: the earlier settings read as opus
         self.assertFalse(got[-2]["eval"])
         with open(cfg) as f:
             self.assertEqual(json.load(f)["critic"], {"enabled": True, "use": {"effort": "low"}})

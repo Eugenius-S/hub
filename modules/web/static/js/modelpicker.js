@@ -76,19 +76,26 @@ async function choose(s, model, level) {
   render();
 }
 
-// a model's row: its name, the engine's words on it, the tick on the session's own; its own list — its levels with the
-// engine's words on each, "(default)" on the model's own default level, "Default" (the level from the settings)
-function modelItem(s, id, title) {
-  const c = S.snap?.commands || {}, own = s.model || "default", mine = s.effort || "default", here = id === own;
-  const levels = levelsOf(id), notes = c.effort_notes?.[id] || {}, dflt = c.effort_defaults?.[id];
-  const keep = s.effort ? fit(levels, s.effort) : undefined;
+// a model's row for any pick of a model and its level (a session's, the critic's): its name, the engine's words on it,
+// the tick on the own one; its own list — its levels with the engine's words on each, "(default)" on the model's own
+// default level and, where there is one (dflt — its caption), the level from the settings. own, level — the pick now
+// (level null: none of its own); pick(model, level) — level undefined: the model alone, with the level it has, fitted;
+// foot — the line under the levels
+export function pairItem(id, title, { own, level, pick, dflt, foot }) {
+  const c = S.snap?.commands || {}, here = id === own;
+  const levels = levelsOf(id), notes = c.effort_notes?.[id] || {}, mine = c.effort_defaults?.[id];
+  const keep = level && level !== "default" ? fit(levels, level) : undefined;
   return { label: title, note: id === "default" ? undefined : c.descriptions?.[id], checked: here,
-    onClick: () => choose(s, id, keep === s.effort ? undefined : keep),
-    sub: { head: t("web.dock.effort_for", { model: title }), foot: t("web.dock.pair_note"),
-      items: [...levels.map((e) => ({ label: e, mark: e === dflt ? t("web.dock.effort_default_mark") : "", note: notes[e],
-        checked: here && mine === e, onClick: () => choose(s, id, e) })),
-      { sep: true }, { label: t("web.dock.effort_default"), checked: here && mine === "default", onClick: () => choose(s, id, "default") }] } };
+    onClick: () => pick(id, keep === level ? undefined : keep),
+    sub: { head: t("web.dock.effort_for", { model: title }), foot,
+      items: [...levels.map((e) => ({ label: e, mark: e === mine ? t("web.dock.effort_default_mark") : "", note: notes[e],
+        checked: here && level === e, onClick: () => pick(id, e) })),
+      ...(dflt ? [{ sep: true }, { label: dflt, checked: here && (level || "default") === "default", onClick: () => pick(id, "default") }] : [])] } };
 }
+
+// a session's model row: the pair is its model and level, a pick restarts it once
+const modelItem = (s, id, title) => pairItem(id, title, { own: s.model || "default", level: s.effort || "default",
+  pick: (m, l) => choose(s, m, l), dflt: t("web.dock.effort_default"), foot: t("web.dock.pair_note") });
 
 // a hub with two engines (spec d3155086 §4.3): the models by engine, the main one first; under the other engine's heading
 // one line says the session gets its own conversation there; "Default" — the main engine's default model

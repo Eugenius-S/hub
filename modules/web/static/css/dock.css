@@ -343,7 +343,7 @@ html:not(.th-clean) .composer.rec:has(> .attach):not(:has(> .to-line, > .reply-b
 /* the level beside the model on the one button (d3193556), quieter; the menu of both is wider: the models and the
    levels of the one under the pointer side by side */
 .stat-mod .mod-level { color: var(--muted-foreground); }
-.stat-mod > .menu.has-sub { width: min(680px, calc(100vw - 16px)); max-width: calc(100vw - 16px); }   /* absolute in a small wrap: a width of its own */
+.stat-mod > .menu.has-sub { width: min(680px, calc(100vw - 16px)); max-width: calc(100vw - 16px); }   /* over :is(.stat-mod…) > .menu */
 .stat-mod > .menu.sub-only { width: min(360px, calc(100vw - 16px)); max-width: calc(100vw - 16px); }
 /* narrow, everything on one line: the model shows as its family name with its level, without an arrow; next to the
    executors chip there is no room for the model — it stays, as before, in the folder tooltip */

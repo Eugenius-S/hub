@@ -4,18 +4,19 @@
 // sends snap.critic (modules/web/server.critic_view): the model and the effort in effect (the owner's pick, or the
 // earlier settings read as one), the spare, off — the pick's engine is turned off on this hub. A choice is one setting
 // written as any other (critic.use.model, critic.use.effort through /api/settings/set); the switch is the one that
-// was the Modules card's (/api/modules/toggle, id critic).
+// was the Modules card's (/api/modules/toggle, id critic). The model and its level are one pick, the menu of a session's
+// model (d3193556): the models of each engine as the engine lists them, and the levels of each beside it.
 import { S } from "./state.js";
 import { el } from "./dom.js";
 import { post } from "./api.js";
 import { t } from "./i18n.js";
 import { group, row } from "./setrows.js";
-import { modelTitle } from "./modelpicker.js";
+import { modelTitle, pairItem } from "./modelpicker.js";
 import { engineLabel } from "./engines.js";
+import { menuState, moreMenu } from "./menu.js";
 
-const CODEX_EFFORTS = ["low", "medium", "high"];
 const sig = () => JSON.stringify([S.snap?.critic, S.snap?.commands?.groups, S.snap?.commands?.models,
-  S.snap?.commands?.model_efforts, S.snap?.commands?.titles]);
+  S.snap?.commands?.model_efforts, S.snap?.commands?.titles, S.snap?.commands?.descriptions, menuState()]);
 
 // the models by engine, as the model menu lists them: [[engine label or null, [ids]]]
 function models(own) {
@@ -27,35 +28,33 @@ function models(own) {
   return out;
 }
 
-// the levels a model knows: a Codex model's own (model_efforts), Claude Code's for a Claude model
-function efforts(model, own) {
-  const per = S.snap?.commands?.model_efforts || {};
-  const known = per[model] || (model.startsWith("codex/") ? CODEX_EFFORTS : S.snap.critic.efforts || []);
-  return known.includes(own) ? known : [...known, own];
-}
-
-function select(aria, groups, value, title, onchange) {
-  const s = el("select", "eng-pick");
-  s.setAttribute("aria-label", aria);
-  s.setAttribute("translate", "no");
-  for (const [label, ids] of groups) {
-    const parent = label ? el("optgroup") : s;
-    if (label) { parent.label = label; s.append(parent); }
-    for (const id of ids) {
-      const o = el("option", null, title(id));
-      o.value = id;
-      o.selected = id === value;
-      parent.append(o);
-    }
+// one pick of the critic's model and its level (the levels each model takes are its engine's list): the button says
+// both, the menu is a session's model menu — a level picks the model with it; the model alone keeps the level, fitted
+function picker(c, note) {
+  const items = [];
+  for (const [label, ids] of models(c.model)) {
+    if (label) items.push(...(items.length ? [{ sep: true }] : []), { text: label, cls: "mod-group" });
+    items.push(...ids.map((id) => pairItem(id, modelTitle(id), { own: c.model, level: c.effort,
+      pick: (m, l) => save(note, [...(m !== c.model ? [["critic.use.model", m]] : []), ...(l && l !== c.effort ? [["critic.use.effort", l]] : [])]) })));
   }
-  s.addEventListener("change", () => onchange(s.value));
-  return s;
+  const m = moreMenu("critic-model", items, `${modelTitle(c.model)} ${c.effort}`, { focusChecked: true });
+  m.classList.add("critic-pick");
+  const b = m.querySelector(".menu-btn");
+  b.setAttribute("translate", "no");
+  b.setAttribute("aria-label", `${t("web.settings.critic_use_model")}: ${modelTitle(c.model)} ${c.effort}`);
+  return m;
 }
 
-async function save(note, key, value) {
+// the pick's settings one after the other (the model, then its level): each is one setting, as any other
+async function save(note, pairs) {
+  if (!pairs.length) return;
   note.textContent = "…";
-  const r = await post("/api/settings/set", { key, value });
-  note.textContent = r.error ? t("web.updates.failed", { error: r.error }) : t("web.updates.saved");
+  let error = null;
+  for (const [key, value] of pairs) {
+    const r = await post("/api/settings/set", { key, value });
+    if (r.error) { error = r.error; break; }
+  }
+  note.textContent = error ? t("web.updates.failed", { error }) : t("web.updates.saved");
   setTimeout(() => { if (note.textContent === t("web.updates.saved")) note.textContent = ""; }, 2500);
 }
 
@@ -77,11 +76,7 @@ function draw(box) {
     cls: "critic-on" })];
   if (c.enabled) {
     rows.push(row({ label: t("web.settings.critic_use_model"), hint: t("web.settings.critic_model_hint"), cls: "critic-model",
-      actions: [select(t("web.settings.critic_use_model"), models(c.model), c.model, modelTitle,
-        (v) => save(note, "critic.use.model", v))] }));
-    rows.push(row({ label: t("web.settings.critic_effort"), hint: t("web.settings.critic_effort_hint"), cls: "critic-effort",
-      actions: [select(t("web.settings.critic_effort"), [[null, efforts(c.model, c.effort)]], c.effort, (x) => x,
-        (v) => save(note, "critic.use.effort", v))] }));
+      actions: [picker(c, note)] }));
     if (c.spare) {
       rows.push(row({ label: t("web.settings.critic_spare", { engine: engineLabel(c.engine) }), cls: "critic-spare",
         hint: t("web.settings.critic_spare_hint", { model: modelTitle(c.spare.model) }), value: modelTitle(c.spare.model) }));
@@ -104,8 +99,6 @@ export function criticSection() {
 
 // a snapshot: drawn anew only when what it shows changed (a select keeps the keyboard and an open list)
 export function refreshCritic(box) {
-  const focus = document.activeElement && box.contains(document.activeElement) ? document.activeElement : null;
-  if (focus?.tagName === "SELECT") return;
   const now = sig();
   if (box.dataset.sig === now) return;
   box.dataset.sig = now;

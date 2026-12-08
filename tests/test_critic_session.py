@@ -46,6 +46,10 @@ class Model(unittest.TestCase):
         self.assertEqual(got([("gpt-5-mini", False, both), ("gpt-5", False, both)])[0], "gpt-5-mini")   # none marked: the first
         self.assertEqual(got([("gpt-5-mini", True, both), ("gpt-6-astra", False, both)])[0], "gpt-6-astra")   # on the plan
         self.assertEqual(got(None)[0], "gpt-6-astra")   # the list not read yet
+        # d3193556: no id of the core's own — the deepest the list names, the newest first in Codex's order
+        newer = [("gpt-6.2-sol", True, both), ("gpt-6.2-astra", False, both), ("gpt-6-astra", False, both)]
+        self.assertEqual(got(newer)[0], "gpt-6.2-astra")
+        self.assertEqual(got([("gpt-6.2-astra", True, ["low", "xhigh", "ultra"])], {"effort": "ultra"})[1], "ultra")
         self.assertEqual(got([("gpt-5-mini", True, both)], {"model": "gpt-7"})[0], "gpt-7")   # the owner's word stays
         low = ["low", "medium"]
         self.assertEqual(got([("gpt-5-mini", True, low)]), ("gpt-5-mini", "medium"))   # high asked, medium its top
