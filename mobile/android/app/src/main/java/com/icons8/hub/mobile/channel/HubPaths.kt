@@ -38,6 +38,8 @@ class HubPaths(
     private val cookies: CookieJar,
     /** the socket factory of a Wi-Fi or cable network without VPN, when the local network may be used now; null — not */
     private val network: () -> SocketFactory?,
+    /** tests: the direct way's client without TLS (the unit tests' hub speaks plain HTTP); null — the pinned one */
+    private val plain: OkHttpClient? = null,
     /** a destination's way changed (the proxy tells the window: the label, the page's stream moved) */
     private val changed: (files: Boolean, way: PathState.Way) -> Unit = { _, _ -> },
 ) {
@@ -47,8 +49,15 @@ class HubPaths(
     val files = PathState()
     @Volatile private var client: Pair<SocketFactory, OkHttpClient>? = null
     @Volatile private var addr: String? = null      // the address a probe reached
+    private var epoch = 0                            // moved by reset(): a probe of an earlier network names no address
+    private val lock = Any()
 
     private fun state(files: Boolean) = if (files) this.files else web
+
+    private fun epochNow() = synchronized(lock) { epoch }
+
+    /** a probe begun at `e` reached the hub at `a`: the address of the network it began on, or none */
+    private fun found(e: Int, a: String) = synchronized(lock) { if (e == epoch) addr = a }
 
     /** hello named the direct port (or none): a different one — both destinations start over */
     fun learned(d: Direct?) {
@@ -59,7 +68,7 @@ class HubPaths(
 
     /** a new network, back from the background, the local network just allowed: both destinations start over */
     fun reset() {
-        addr = null
+        synchronized(lock) { addr = null; epoch++ }
         client?.second?.connectionPool?.evictAll()
         client = null
         web.reset()
@@ -76,6 +85,7 @@ class HubPaths(
 
     private fun directClient(): OkHttpClient? {
         val f = network() ?: return null
+        plain?.let { return it }
         client?.let { if (it.first === f) return it.second }
         val trust = PinnedTrust(channel.pin)
         val tls = SSLContext.getInstance("TLSv1.3").apply { init(keys?.let { arrayOf(it) }, arrayOf(trust), null) }
@@ -143,39 +153,54 @@ class HubPaths(
             if (!unsent(e) || dc == null || d == null || port == null || !st.relayFailed()) throw e
             val (again, g2) = st.plan(true)
             if (again != PathState.Plan.RELAY_AND_PROBE) throw e
-            val got = reach(dc, d, port, req) ?: run { st.probed(g2, false); changed(files, st.way); throw e }
-            addr = got.first
+            // hello finds the address (a GET each address may answer); the page's request then goes once, to it —
+            // sent to every address at once, a message reached a hub on two of them twice
+            val ep = epochNow()
+            val a = reach(dc, d, port, hello(req)) ?: run { st.probed(g2, false); changed(files, st.way); throw e }
+            found(ep, a)
             st.probed(g2, true)
             changed(files, st.way)
-            return got.second
+            return dc.newCall(toDirect(req, a, port)).execute()
         }
     }
+
+    /** hello of the hub on the destination of `req` (its page or its Files) */
+    private fun hello(req: Request) = req.newBuilder()
+        .url(req.url.newBuilder().encodedPath("/api/app/hello").query(null).build())
+        .get().header("X-Hub", "1").build()
 
     /** a probe beside the request: hello on each address at once; the first HTTP answer decides */
     private fun probe(files: Boolean, st: PathState, g: Int, dc: OkHttpClient, d: Direct, port: Int, req: Request) {
         Thread({
-            val hello = req.newBuilder().url(req.url.newBuilder().encodedPath("/api/app/hello").query(null).build())
-                .get().header("X-Hub", "1").build()
-            val got = reach(dc, d, port, hello)
-            got?.second?.close()
-            if (got != null) addr = got.first
+            val ep = epochNow()
+            val got = reach(dc, d, port, hello(req))
+            if (got != null) found(ep, got)
             if (st.probed(g, got != null) || got == null) changed(files, st.way)
         }, "hub-direct-probe").apply { isDaemon = true }.start()
     }
 
-    /** `req` on each address at once: (the address, its answer) of the first that answered, the others closed; null — none */
-    private fun reach(dc: OkHttpClient, d: Direct, port: Int, req: Request): Pair<String, Response>? {
+    /** `hello` on each address at once: the first that answered, null — none in time. Every answer is closed, a late one
+     * too (it would hold its pooled connection) */
+    private fun reach(dc: OkHttpClient, d: Direct, port: Int, hello: Request): String? {
         val done = java.util.concurrent.LinkedBlockingQueue<Pair<String, Response?>>()
+        val over = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun drain() { while (true) (done.poll() ?: break).second?.close() }
         for (a in d.addrs) Thread({
-            val r = try { dc.newCall(toDirect(req, a, port)).execute() } catch (e: IOException) { null }
+            val r = try { dc.newCall(toDirect(hello, a, port)).execute() } catch (e: IOException) { null }
             done.put(a to r)
+            if (over.get()) drain()
         }, "hub-direct-try").apply { isDaemon = true }.start()
-        var won: Pair<String, Response>? = null
-        repeat(d.addrs.size) {
-            val (a, r) = done.poll(CONNECT_MS * 4, TimeUnit.MILLISECONDS) ?: return won
-            if (r != null && won == null) won = a to r else r?.close()
+        try {
+            repeat(d.addrs.size) {
+                val (a, r) = done.poll(CONNECT_MS * 4, TimeUnit.MILLISECONDS) ?: return null
+                r?.close()
+                if (r != null) return a
+            }
+            return null
+        } finally {
+            over.set(true)
+            drain()
         }
-        return won
     }
 
     companion object {
