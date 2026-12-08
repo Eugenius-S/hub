@@ -568,6 +568,9 @@ def _apply(st, ev, actions):
                 st["owner"]["no_card_after_words"] = True
             else:
                 st["owner"].pop("no_card_after_words", None)
+                for s in st["sessions"].values():   # no mark of the rule outlives it: turned on again, it reminds of nothing old
+                    s.pop("card_owed", None)
+                    s.pop("turn_worded", None)
         if "keep_work" in data:   # hub.json keep_work (on by default): restart.turns_held_until, the task after a compaction
             if data["keep_work"] is False:
                 st["owner"]["keep_work"] = False

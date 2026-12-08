@@ -407,10 +407,6 @@ class OwnWords(unittest.TestCase):
         self.assertFalse(owner.own_words(ask, {"q": "Yes, now, Later"}))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class OffByDefault(_Turns):
     """hub.json `no_card_after_words` is off by default: the owner's own words on a card are an answer like any other —
     the session may put up its next card at once, the core refuses nothing and reminds of nothing (the behaviour
@@ -448,6 +444,19 @@ class OffByDefault(_Turns):
         (text,) = [a["text"] for a in self.actions if a.get("do") == "type" and a.get("message") == mid]
         self.assertNotIn("(The core: in your previous turn", text)
 
+    def test_turning_it_off_takes_the_marks_away_so_that_turning_it_on_later_reminds_of_nothing_old(self):
+        self.ev("owner.settings", None, timezone="UTC", no_card_after_words=True)
+        self.words("why that?")
+        self.refused(self.card("r2", KEY))
+        self.assertIn("card_owed", self.st["sessions"]["maps"])
+        self.ev("owner.settings", None, timezone="UTC", no_card_after_words=False)
+        self.assertNotIn("card_owed", self.st["sessions"]["maps"])
+        self.assertNotIn("turn_worded", self.st["sessions"]["maps"])
+        self.ev("owner.settings", None, timezone="UTC", no_card_after_words=True)
+        self.ev("turn.result", "maps", text="Because …")
+        self.ev("message.received", None, to="maps", text="the stage is up", channel="session", sender="hub")
+        self.assertNotIn("card_owed", self.st["messages"][f"m{self.seq}"])
+
     def test_turned_on_later_it_holds_and_turned_off_in_a_turn_it_lets_the_card_through(self):
         self.ev("owner.settings", None, timezone="UTC", no_card_after_words=True)
         mid = self.words("why that?")
@@ -462,10 +471,13 @@ class Switch(unittest.TestCase):
     """The key reaches the state only as set (a hub that never set it keeps its journal as it was)."""
 
     def hub(self, cfg):
+        import shutil
         import tempfile
         from core.daemon import Hub
-        h = Hub(tempfile.mkdtemp(prefix="words-"), type("H", (), {"alive": lambda s, n: True})(),
-                registry_dir=tempfile.mkdtemp())
+        state, registry = tempfile.mkdtemp(prefix="words-"), tempfile.mkdtemp()
+        for path in (state, registry):
+            self.addCleanup(shutil.rmtree, path, True)
+        h = Hub(state, type("H", (), {"alive": lambda s, n: True})(), registry_dir=registry)
         h.read_config = lambda: cfg
         h.load_catalog()
         return h
@@ -499,3 +511,7 @@ class Page(unittest.TestCase):
         cfg = {}
         settings.put(cfg, "no_card_after_words", True)
         self.assertEqual(cfg, {"no_card_after_words": True})   # a top-level key: the core reads it (Hub.load_catalog)
+
+
+if __name__ == "__main__":
+    unittest.main()
