@@ -9219,13 +9219,15 @@ def reworkable(st, name, me):
 
 
 def _wake_task(st, data, sess, direct):
-    """The task a wake with `--about dN` by the owner or the hub (direct) or by its raiser takes back to work, or None:
-    dN of this session, handed in or closed (reworkable) - the owner and the hub wake anyone (_wake_who), so any raiser's;
+    """The closed task a wake with `--about dN` by the owner or the hub (direct) or by its raiser takes back to work, or
+    None: dN of this session its raiser closed (_reopens) - the owner and the hub wake anyone (_wake_who), so any raiser's;
     a raiser only its own. Its next turn's result then answers dN, as any rework's: without it the result of a wake
-    reached nobody (the hub is no asker waiting, _expect_answer, and a closed task takes no follow-up, _followup)."""
+    reached nobody (the hub is no asker waiting, _expect_answer, and a closed task takes no follow-up, _followup). A task
+    handed in and not closed is not here: a sleeper's raiser continues it (_raiser_wakes), an awake executor's turn on its
+    raiser's letter answers it already (_followup) - the week's fold: 50 such wakes, their results reached the raiser."""
     d = st["delegations"].get(str(data.get("about") or "")) or {}
-    if d.get("session") != sess["name"] or not (d["state"] in ("replied", "stopped") or _reopens(d)):
-        return None   # a spec in progress is not continued (delegations.continued): its turns are its own already
+    if d.get("session") != sess["name"] or not _reopens(d):
+        return None
     up = st["sessions"].get(d.get("for_session") or "")
     if up and up["state"] in ("removed", "closed", "failed"):
         return None   # its raiser is gone: a reply to it would reach nobody (delegations.open_task, asker_alive)
