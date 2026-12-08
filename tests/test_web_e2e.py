@@ -25633,6 +25633,14 @@ class TwoEngines(PageInChrome):
                 got = self.open(look, "#/s/maps", {"until": "!!document.querySelector('.stat-mod .menu-btn')", "ms": 8000},
                                 {"eval": cap})
                 self.assertIn("(Codex)", got[1]["eval"])
+                # a narrow screen: the short caption names the engine too and the row still fits
+                narrow = os.path.join(os.environ.get('HUB_TEST_SHOTS') or self.state, f"narrow-{name}.png")   # the picture sets the phone-width viewport
+                got = self.open(look, "#/s/docs", {"until": "!!document.querySelector('.stat-mod .menu-btn')", "ms": 8000},
+                                {"shot": narrow, "width": 420, "height": 800}, {"sleep": 300}, {"eval": cap},
+                                {"eval": "(() => { const s = document.querySelector('.dock .status');"
+                                         " return s.scrollWidth <= s.clientWidth + 1; })()"})
+                self.assertIn("(Claude)", got[3]["eval"])
+                self.assertTrue(got[4]["eval"], f"{name}: the status row overflows on a narrow screen")
 
     def test_the_model_menu_groups_the_models_by_engine_and_one_click_moves(self):
         self.hub()

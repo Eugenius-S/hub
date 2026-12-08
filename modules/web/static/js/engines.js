@@ -21,7 +21,7 @@ export function twoEngines() {
 }
 export const engineLabel = (id) => rowOf(id)?.label || (id === "codex" ? "Codex" : "Claude Code");
 export const mainEngine = () => engineRows().find((e) => e.default)?.id || "claude";
-// the badge: the engine's short name, the same in every language (the products' names)
+// the engine's short name, the same in every language (the products' names): on the model button and in the limits line
 export const shortEngine = (id) => (id === "codex" ? "Codex" : "Claude");
 
 // "Move to <main engine>": the existing model change — "default" is the main engine's default model (the core keeps
