@@ -55,6 +55,36 @@ class Profiles(unittest.TestCase):
         self.assertEqual(ios_sign.check_profile(p, APP + ".push", {"keychain-access-groups": [GROUP]}, None, NOW), TEAM)
 
 
+    def test_the_pairing_links_domains_need_the_profiles_capability(self):
+        # the audit (08.12): the hub's QR is an https link the camera hands only to the app its domain names; the app
+        # names the domain back in Associated Domains, which a development profile allows only with the capability on
+        want = dict(WANT_APP, **{ios_sign.DOMAINS: ["applinks:connect.example.test"]})
+        with self.assertRaises(ios_sign.Refused) as e:
+            ios_sign.check_profile(prof(), APP, want, UDID, NOW)
+        self.assertIn("Associated Domains", str(e.exception))
+        wild = prof()
+        wild["Entitlements"][ios_sign.DOMAINS] = "*"                  # what Xcode's development profiles carry
+        self.assertEqual(ios_sign.check_profile(wild, APP, want, UDID, NOW), TEAM)
+        with self.assertRaises(ios_sign.Refused):
+            ios_sign.check_profile(wild, APP, dict(want, **{ios_sign.DOMAINS: ["webcredentials:connect.example.test"]}),
+                                   UDID, NOW)
+        self.assertEqual(ios_sign.entitlements(want, TEAM, APP)[ios_sign.DOMAINS], ["applinks:connect.example.test"])
+
+
+class LinkHosts(unittest.TestCase):
+    def test_the_builds_hosts_go_to_the_apps_entitlements_only(self):
+        import mobile
+        b = mobile.ios_bundles(mobile.link_hosts("connect.example.test, stage.example.test"))
+        self.assertEqual(b["app"]["entitlements"][ios_sign.DOMAINS],
+                         ["applinks:connect.example.test", "applinks:stage.example.test"])
+        self.assertNotIn(ios_sign.DOMAINS, b["push"]["entitlements"])
+        self.assertNotIn(ios_sign.DOMAINS, mobile.IOS_BUNDLES["app"]["entitlements"])   # the table itself untouched
+        self.assertNotIn(ios_sign.DOMAINS, mobile.ios_bundles([])["app"]["entitlements"])
+        for bad in ("https://connect.example.test", "a.test,b.test,c.test", "connect", "x_y.example.test"):
+            with self.assertRaises(mobile.Refused):
+                mobile.link_hosts(bad)
+
+
 class Entitlements(unittest.TestCase):
     def test_the_kits_entitlements_with_the_team_in(self):
         self.assertEqual(ios_sign.entitlements(WANT_APP, TEAM, APP), {

@@ -29,8 +29,9 @@ V = 1
 DIR = "connect"
 SETTINGS = "connect.json"
 STATUS = "connect-status.json"         # in the state folder: on line or not, since when, the last error
-# a pairing code lives two minutes: the camera, the app's "Pair with …?" and its request take well under one (on the
-# stands ~5 s of machine time), the rest is the person's; a code that leaked has that long, and a new QR voids it at once
+# a pairing code lives two minutes: the link to the app's "Pair with …?" and its request take well under a second on the
+# stands (a few seconds with a cold start through the server), the rest is the person's — the camera, reading, the tap;
+# a code that leaked has that long, and a new QR voids it at once
 PAIR_FOR = 120
 PAIR_FAILS = (5, 600)                 # five wrong codes in ten minutes close pairing for ten minutes
 CERT_DAYS = 3650

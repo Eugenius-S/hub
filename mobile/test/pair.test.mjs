@@ -1,15 +1,31 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { firstTime, pairedHub, parseOpen, parsePair } from "../shell/pair.mjs";
+import { LINKS, firstTime, forgetOldLinks, pairedHub, parseOpen, parsePair } from "../shell/pair.mjs";
 
 const R = "abcdefghijklmnopqrstuvwxyz";
 const K = "qX45uK3k7fz-mWhn-5nxtbCyYso2VhkTrAVrxuPgFxM";
 const T = "Zm9vYmFyYmF6cXV4MTIzNA";
 const link = (extra = "") => `icons8-hub://pair?v=1&s=s1.hub-connect.example.test&r=${R}&k=${K}&t=${T}&n=maps%20hub${extra}`;
 
+const https = (extra = "") => `https://hub-connect.example.test/pair#v=1&s=s1.hub-connect.example.test&r=${R}&k=${K}&t=${T}&n=maps%20hub${extra}`;
+
+test("the hub's QR is an https link, the code after #; the app's own scheme is marked as such", () => {
+  // the audit (08.12): icons8-hub:// may be claimed by any app, and the camera hands the code to it. The QR is now
+  // https://<the hub-connect host>/pair#…: the system gives it only to this app, and the shell reads the part after #
+  assert.deepEqual(parsePair(https()), { s: "s1.hub-connect.example.test", r: R, k: K, t: T, n: "maps hub", legacy: false });
+  assert.equal(parsePair(https("&dial=127.0.0.1:18943")).dial, "127.0.0.1:18943");
+  assert.equal(parsePair(`http://127.0.0.1:8080/pair#${https().split("#")[1]}`).legacy, false);   // a test stand's server
+  assert.equal(parsePair(link()).legacy, true);
+  for (const bad of [https().replace("/pair#", "/pair?"), https().replace("/pair", "/other"),
+    https().replace("https://", "http://"), https().replace("https://", "https://x:y@"), https().replace("#", "?a=1#")]) {
+    assert.ok(parsePair(bad).error, bad);
+  }
+  assert.equal(parseOpen(https()), null);
+});
+
 test("a pairing link of the hub's QR is read whole, or not at all", () => {
-  assert.deepEqual(parsePair(link()), { s: "s1.hub-connect.example.test", r: R, k: K, t: T, n: "maps hub" });
+  assert.deepEqual(parsePair(link()), { s: "s1.hub-connect.example.test", r: R, k: K, t: T, n: "maps hub", legacy: true });
   assert.equal(parsePair(link("&dial=127.0.0.1:18943")).dial, "127.0.0.1:18943");
   assert.equal(parsePair(link("&dial=203.0.113.5:443")).dial, undefined);
   assert.equal(parsePair(link().replace("v=1", "v=2")).error, "version");
@@ -32,16 +48,28 @@ test("an open link only navigates, to a session or its question", () => {
   }
 });
 
-test("a link is acted on once: the stale launch intent of a cold start does not come back", () => {
+test("a link is acted on once: the stale launch intent of a cold start does not come back", async () => {
   const m = new Map();
-  const s = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) };
-  assert.equal(firstTime(s, link()), true);
-  assert.equal(firstTime(s, link()), false);
-  assert.equal(firstTime(s, link("&x=1")), true);
-  for (let i = 0; i < 30; i++) firstTime(s, `icons8-hub://open?hub=${R}&to=s/m${i}`);
-  assert.equal(JSON.parse(m.get("links.v1")).length, 20);
-  m.set("links.v1", "{broken");
-  assert.equal(firstTime(s, link()), true);
+  const s = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+  assert.equal(await firstTime(s, link()), true);
+  assert.equal(await firstTime(s, link()), false);
+  assert.equal(await firstTime(s, link("&x=1")), true);
+  for (let i = 0; i < 30; i++) await firstTime(s, `icons8-hub://open?hub=${R}&to=s/m${i}`);
+  assert.equal(JSON.parse(m.get(LINKS)).length, 20);
+  m.set(LINKS, "{broken");
+  assert.equal(await firstTime(s, link()), true);
+});
+
+test("the links seen are kept as hashes, and the whole links of earlier builds go", async () => {
+  // the audit (08.12): a pairing link the person declined lay in storage whole, its code in it
+  const m = new Map([["links.v1", JSON.stringify([https()])]]);
+  const s = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+  forgetOldLinks(s);
+  assert.equal(m.has("links.v1"), false);
+  await firstTime(s, https());
+  const kept = m.get(LINKS);
+  assert.ok(!kept.includes(T) && !kept.includes(K) && !kept.includes("pair"), kept);
+  assert.match(JSON.parse(kept)[0], /^[0-9a-f]{64}$/);
 });
 
 test("the paired hub keeps the channel, the hub's name and its status address", () => {

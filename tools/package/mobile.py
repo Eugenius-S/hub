@@ -51,6 +51,21 @@ PERMISSIONS = {
     "com.icons8.hub.mobile.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
 }
 SIZE_BUDGET = 40 * 1024 * 1024   # bytes of the AAB; more is a question to ask before a store sees it
+# The hosts of the hub-connect servers whose pairing QR (https://<host>/pair#…) the phone's camera hands to this app
+# (iOS Associated Domains, Android App Links): the build's, not the code's — `--link-hosts` or HUB_MOBILE_LINK_HOSTS,
+# comma-separated, at most two (prod and stage). None — the app still pairs from its own scanner.
+LINK_HOST = re.compile(r"(?=.{1,200}$)[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+")
+
+
+def link_hosts(given):
+    hosts = [h.strip().lower() for h in (given or os.environ.get("HUB_MOBILE_LINK_HOSTS") or "").split(",") if h.strip()]
+    bad = [h for h in hosts if not LINK_HOST.fullmatch(h)]
+    if bad or len(hosts) > 2:
+        raise Refused(f"--link-hosts: one or two host names, not {hosts}")
+    if not hosts:
+        print("mobile.py: no --link-hosts — the phone's camera will not open a hub's pairing QR in this build "
+              "(its own scanner does)", file=sys.stderr)
+    return hosts
 
 
 class Refused(Exception):
@@ -129,6 +144,11 @@ def android(args):
         f.write(f"sdk.dir={env['ANDROID_HOME']}\n")
     pkg = json.load(open(os.path.join(MOBILE, "package.json")))
     props = [f"-PhubVersionName={pkg['version']}", f"-PhubVersionCode={version_code()}"]
+    hosts = link_hosts(args.link_hosts)
+    if args.release and not hosts:
+        raise Refused("a release without --link-hosts: the camera would not open a hub's pairing QR in the app")
+    if hosts:
+        props.append(f"-PhubLinkHosts={','.join(hosts)}")
     task = "bundleRelease" if args.release else "assembleDebug"
     run(["./gradlew", "--no-daemon", "-q", task, "testDebugUnitTest", *props], ANDROID, env)
     os.makedirs(args.out, exist_ok=True)
@@ -144,7 +164,8 @@ def android(args):
         shutil.copyfile(built, target)
     sheet = {"made": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "core": out(["git", "rev-parse", "HEAD"]),
              "clean": clean_tree(), "kind": "release" if args.release else "test", "version_code": version_code(),
-             "versions": versions(env), "file": os.path.basename(target), "bytes": os.path.getsize(target),
+             "versions": versions(env), "link_hosts": hosts, "file": os.path.basename(target),
+             "bytes": os.path.getsize(target),
              "sha256": sha256(target)}
     with open(target + ".json", "w") as f:
         json.dump(sheet, f, indent=1)
@@ -250,6 +271,17 @@ IOS_BUNDLES = {
     "push": {"id": "com.icons8.hub.mobile.push", "path": "PlugIns/HubPush.appex",
              "entitlements": {"keychain-access-groups": [IOS_GROUP]}},
 }
+
+
+def ios_bundles(hosts):
+    """IOS_BUNDLES with the app's Associated Domains: iOS gives the app a hub's pairing QR of these hosts (a profile
+    without the capability is refused by sign.py, naming it)"""
+    out = json.loads(json.dumps(IOS_BUNDLES))
+    if hosts:
+        out["app"]["entitlements"]["com.apple.developer.associated-domains"] = [f"applinks:{h}" for h in hosts]
+    return out
+
+
 # what a signature adds to a bundle: these differ between the kit's app and the signed one, nothing else does
 SIGNATURE_PARTS = ("_CodeSignature/CodeResources", "embedded.mobileprovision")
 
@@ -311,6 +343,7 @@ def code_sha(path):
 def ios_kit(args):
     """The unsigned debug app (Xcode's iphoneos build, no signing) zipped by ditto, kit.json naming it and the
     entitlements of each bundle, sign.py beside them; the receipt (every file of the app) at <kit>.receipt.json."""
+    bundles = ios_bundles(link_hosts(args.link_hosts))
     env = tools_env()
     run(["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"], MOBILE, env)
     run(["npm", "run", "-s", "texts"], MOBILE, env)
@@ -327,7 +360,7 @@ def ios_kit(args):
              if n.endswith(".dylib") and "/Frameworks/" not in "/" + os.path.relpath(d, app) + "/"]
     if loose:
         raise Refused(f"dylibs beside the programs: {loose}")
-    for b in IOS_BUNDLES.values():
+    for b in bundles.values():
         info = plistlib.load(open(os.path.join(app, b["path"], "Info.plist"), "rb"))
         if info.get("CFBundleIdentifier") != b["id"] or info.get("HubKeychainGroup") != IOS_GROUP:
             raise Refused(f"{b['path'] or 'App.app'}: {info.get('CFBundleIdentifier')}, {info.get('HubKeychainGroup')}")
@@ -339,7 +372,7 @@ def ios_kit(args):
     sheet = {"made": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "core": out(["git", "rev-parse", "HEAD"]),
              "version": pkg["version"], "build": version_code(), "configuration": "Debug",
              "app": {"name": "App.app", "zip": "Hub.zip", "size": os.path.getsize(z), "sha256": sha256(z)},
-             "bundles": IOS_BUNDLES}
+             "bundles": bundles}
     raw = json.dumps(sheet, indent=1).encode() + b"\n"
     with open(os.path.join(kit, "kit.json"), "wb") as f:
         f.write(raw)
@@ -347,7 +380,7 @@ def ios_kit(args):
     files = tree(app)
     receipt = {"kit_json": hashlib.sha256(raw).hexdigest(), "files": files,
                "info": {os.path.join(b["path"], "Info.plist"): plain(plistlib.load(
-                   open(os.path.join(app, b["path"], "Info.plist"), "rb"))) for b in IOS_BUNDLES.values()},
+                   open(os.path.join(app, b["path"], "Info.plist"), "rb"))) for b in bundles.values()},
                "unsigned": {rel: code_sha(os.path.join(app, rel)) for rel in files
                             if not files[rel].startswith("link:") and macho(os.path.join(app, rel))}}
     with open(kit + ".receipt.json", "w") as f:
@@ -438,6 +471,7 @@ def main(argv=None):
     a.add_argument("--release", action="store_true")
     a.add_argument("--out", default=os.path.join(ROOT, "dist", "mobile"))
     a.add_argument("--google-services", help="the Firebase config of the project (google-services.json): FCM pushes")
+    a.add_argument("--link-hosts", help="the hub-connect servers' hosts whose pairing QR opens this app (h1,h2)")
     sub.add_parser("android-key")
     s = sub.add_parser("sign")
     s.add_argument("path")
@@ -445,6 +479,7 @@ def main(argv=None):
     c.add_argument("path")
     k = sub.add_parser("ios-kit")
     k.add_argument("--out", required=True)
+    k.add_argument("--link-hosts", help="the hub-connect servers' hosts whose pairing QR opens this app (h1,h2)")
     f = sub.add_parser("ios-finish")
     f.add_argument("kit")
     f.add_argument("--signed")

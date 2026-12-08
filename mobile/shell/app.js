@@ -2,7 +2,7 @@
 // The hub's page never runs here — it opens in HubView, a window without a bridge. What decides is in hubs.mjs and
 // texts.mjs (tested with node --test); this file only puts it on the screen.
 import { addLocal, load, remove, save, startHub, withPorts } from "./hubs.mjs";
-import { firstTime, pairedHub, parseOpen, parsePair } from "./pair.mjs";
+import { firstTime, forgetOldLinks, pairedHub, parseOpen, parsePair } from "./pair.mjs";
 import { pickLang, t as tr } from "./texts.mjs";
 
 const Cap = window.Capacitor;
@@ -91,14 +91,14 @@ async function scan() {
   try {
     const r = await Scanner.scanBarcode({ hint: 0, scanInstructions: " ", scanButton: false, scanText: " ",
       cameraDirection: 1, scanOrientation: 3 });
-    if (r?.ScanResult) link(r.ScanResult);
+    if (r?.ScanResult) link(r.ScanResult, "scan");
   } catch {
     render();   // closed without a code
   }
 }
 
-// a link from the scanner, the camera app or another app: pairing asks first, open only navigates
-function link(url) {
+// a link from the scanner ("scan"), the camera app or another app ("os"): pairing asks first, open only navigates
+function link(url, from) {
   const open1 = parseOpen(url);
   if (open1) {
     const hub = load(localStorage).find((h) => h.id === open1.hub);
@@ -106,6 +106,9 @@ function link(url) {
   }
   const p = parsePair(url);
   if (p.error) return render(p.error === "version" ? t("mobile.pair.err_version") : t("mobile.pair.err_link"));
+  // a pairing link of the app's own scheme handed over by the system: any app may claim the scheme, so its code may
+  // have been seen elsewhere — only the https link (Universal Links, App Links) or the app's own scanner pair
+  if (p.legacy && from !== "scan") return render(t("mobile.pair.err_scheme"));
   confirmPair(p);
 }
 
@@ -165,10 +168,11 @@ HubView?.addListener("revoked", async (e) => {
 // a new intent is always acted on (a second tap on the same push opens it again) and remembered, so that only the
 // launch intent a cold start replays is skipped
 let fresh = false;   // a new intent came while starting: it is the one the person just gave, the launch one is older
-App?.addListener("appUrlOpen", (e) => { fresh = true; firstTime(localStorage, e.url); link(e.url); });
+forgetOldLinks(localStorage);
+App?.addListener("appUrlOpen", (e) => { fresh = true; firstTime(localStorage, e.url).catch(() => {}); link(e.url, "os"); });
 render();
 const launched = await App?.getLaunchUrl?.().catch(() => null);
-if (launched?.url && firstTime(localStorage, launched.url) && !fresh) link(launched.url);
+if (launched?.url && await firstTime(localStorage, launched.url) && !fresh) link(launched.url, "os");
 // nothing asked (no link, no push's tap; a launch link replayed again is not asked): the only hub opens by itself,
 // the list is one step back from it
 else if (!fresh) {

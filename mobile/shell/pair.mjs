@@ -1,5 +1,7 @@
-// The links of the app (spec §3.3, §6): icons8-hub://pair?… from a hub's QR, icons8-hub://open?… — navigation only.
-// Read here, without the screen; what the link asks is done only after the person confirms it on the screen.
+// The links of the app (spec §3.3, §6): https://<hub-connect host>/pair#… from a hub's QR, icons8-hub://open?… —
+// navigation only. Read here, without the screen; what the link asks is done only after the person confirms it.
+// icons8-hub://pair?… is a hub's QR from before the https link (08.12): any app on the phone may claim that scheme, so
+// it is read only off the app's own scanner (`legacy`), never when the system hands it over.
 
 const ROUTE = /^[a-z2-7]{26}$/;
 const PIN = /^[A-Za-z0-9_-]{43}$/;
@@ -14,13 +16,19 @@ function params(link) {
   } catch {
     return null;
   }
+  // the QR: https://<any host>/pair#v=1&… — the host is only where a browser would find words (the code after "#",
+  // the hub's key in it is what the pairing checks); http only to this phone's loopback (a test stand)
+  if ((u.protocol === "https:" || u.protocol === "http:" && ["127.0.0.1", "localhost"].includes(u.hostname))
+      && u.pathname === "/pair" && !u.search && !u.username && !u.password) {
+    return { action: "pair", q: new URLSearchParams(u.hash.replace(/^#/, "")), legacy: false };
+  }
   if (u.protocol !== "icons8-hub:") return null;
   // "icons8-hub://pair?…": the action is the host; some readers give "icons8-hub:pair?…"
   const action = (u.hostname || u.pathname.replace(/^\/+/, "")).toLowerCase();
-  return { action, q: u.searchParams };
+  return { action, q: u.searchParams, legacy: true };
 }
 
-// a pairing link: {s, r, k, t, n[, dial]} or {error}
+// a pairing link: {s, r, k, t, n[, dial], legacy} or {error}
 export function parsePair(link) {
   const p = params(link);
   if (!p || p.action !== "pair") return { error: "not_pair" };
@@ -32,7 +40,7 @@ export function parsePair(link) {
   const t = q.get("t") || "";
   const n = (q.get("n") || "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 64);
   if (!HOST.test(s) || !ROUTE.test(r) || !PIN.test(k) || !TOKEN.test(t)) return { error: "bad" };
-  const out = { s, r, k, t, n: n || r.slice(0, 8) };
+  const out = { s, r, k, t, n: n || r.slice(0, 8), legacy: p.legacy };
   const dial = q.get("dial");   // a test build's stand only (the native side refuses it in a release build)
   if (dial && DIAL.test(dial)) out.dial = dial;
   return out;
@@ -50,9 +58,23 @@ export function parseOpen(link) {
 }
 
 // A link is acted on once: a cold start from the recent apps hands the app the intent it was first opened with, and a
-// pairing link used an hour ago must not come back over the screen. true — new (now recorded), false — seen.
-export const LINKS = "links.v1";
-export function firstTime(storage, url) {
+// pairing link used an hour ago must not come back over the screen. Kept as SHA-256 of the link, not the link: a
+// pairing link carries a code, and one the person declined would lie in storage whole (the audit, 08.12).
+// -> true — new (now recorded), false — seen.
+export const LINKS = "links.v2";
+const OLD_LINKS = ["links.v1"];   // whole links of earlier builds: dropped at the app's start (forgetOldLinks)
+
+export function forgetOldLinks(storage) {
+  for (const k of OLD_LINKS) storage.removeItem(k);
+}
+
+async function digest(url) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(url)));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export async function firstTime(storage, url) {
+  const h = await digest(url);
   let seen;
   try {
     seen = JSON.parse(storage.getItem(LINKS) || "[]");
@@ -60,8 +82,8 @@ export function firstTime(storage, url) {
   } catch {
     seen = [];
   }
-  if (seen.includes(url)) return false;
-  storage.setItem(LINKS, JSON.stringify([...seen, url].slice(-20)));
+  if (seen.includes(h)) return false;
+  storage.setItem(LINKS, JSON.stringify([...seen.filter((x) => /^[0-9a-f]{64}$/.test(x)), h].slice(-20)));
   return true;
 }
 

@@ -41,9 +41,11 @@ import tempfile
 
 PLACEHOLDER = "KIT_TEAM"
 # the entitlements this signer ever gives, whatever a kit asks: the keychain shared by the app and its extension, the
-# push of development, the debugger's door of a development build
+# push of development, the debugger's door of a development build, the domains whose pairing QR opens the app
+DOMAINS = "com.apple.developer.associated-domains"
 ALLOWED = {"keychain-access-groups", "aps-environment", "get-task-allow", "application-identifier",
-           "com.apple.developer.team-identifier"}
+           "com.apple.developer.team-identifier", DOMAINS}
+APPLINK = re.compile(r"applinks:[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+")
 
 
 class Refused(Exception):
@@ -92,6 +94,15 @@ def check_profile(p, bundle, want, udid, now=None):
         g = g.replace(PLACEHOLDER, team)
         if not any(x == g or (x.endswith(".*") and g.startswith(x[:-1])) for x in groups):
             raise Refused(f"profile {p.get('Name')}: the keychain group {g} is not allowed")
+    if want.get(DOMAINS):
+        bad = [d for d in want[DOMAINS] if not isinstance(d, str) or not APPLINK.fullmatch(d)]
+        if bad:
+            raise Refused(f"the kit asks for associated domains of another form: {bad}")
+        have = ent.get(DOMAINS) or []
+        have = [have] if isinstance(have, str) else have
+        if not ("*" in have or all(d in have for d in want[DOMAINS])):
+            raise Refused(f"profile {p.get('Name')}: no Associated Domains {want[DOMAINS]} (turn the capability on for "
+                          f"the App ID {team}.{bundle} and download its profile again)")
     exp = p.get("ExpirationDate")
     if exp is not None:
         exp = exp if exp.tzinfo else exp.replace(tzinfo=datetime.timezone.utc)

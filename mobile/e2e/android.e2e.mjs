@@ -83,9 +83,20 @@ async function relaunch() {
   await until("the shell", () => cdp("localhost", "document.querySelector('h1')?.textContent"));
 }
 
-function pairLink() {
-  return `icons8-hub://pair?v=1&s=${S}&r=${ROUTE}&k=${pin}&t=${token}&n=Stand&dial=127.0.0.1:${hubPort}`;
+// the hub's QR (the audit, 08.12): https://<hub-connect host>/pair#… — the stand's host is the build's default
+// (pair.hub.test, app/build.gradle), approved for the app as App Links verify a real one; old — the app's own scheme
+function pairLink(t = token, old = false) {
+  const q = `v=1&s=${S}&r=${ROUTE}&k=${pin}&t=${t}&n=Stand&dial=127.0.0.1:${hubPort}`;
+  return old ? `icons8-hub://pair?${q}` : `https://pair.hub.test/pair#${q}`;
 }
+
+// a link as the system hands it over: no package named — the system picks the app the link belongs to
+function view(link) {
+  adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d", `'${link}'`);
+}
+
+const note = () => cdp("localhost", "document.querySelector('.note')?.textContent");
+const asked = () => cdp("localhost", "document.querySelector('.ask')?.textContent");
 
 function seal(kind, key, body = "") {
   return execFileSync("python3", [path.join(here, "..", "test", "seal_push.py"), tmp, kind, key, body],
@@ -123,6 +134,8 @@ before(async () => {
   adb("install", APK);
   adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS");
   adb("shell", "pm", "grant", PKG, "android.permission.RECORD_AUDIO");
+  // the stand's link host has no assetlinks.json to verify: approved by hand, as verification would
+  adb("shell", "pm", "set-app-links", "--package", PKG, "STATE_APPROVED", "pair.hub.test");
   await relaunch();
 });
 
@@ -132,13 +145,20 @@ after(() => {
 });
 
 test("pairing by a link asks first, then pairs over the pinned channel", { skip, timeout: 120000 }, async () => {
-  adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", `'${pairLink()}'`, PKG);
-  const ask = await until("the question", () => cdp("localhost", "document.querySelector('.ask')?.textContent"));
+  // the audit (08.12): a pairing link of the app's own scheme from outside is not taken — any app may claim a scheme
+  adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", `'${pairLink(token, true)}'`, PKG);
+  assert.match(await until("refused", note), /came from outside the app/);
+  assert.equal(await asked(), undefined, "no question to pair from it");
+  const t0 = Date.now();
+  view(pairLink());   // the hub's https link, the system picks the app
+  const ask = await until("the question", asked);
+  const t1 = Date.now();
   assert.match(ask, /Stand/);
   assert.equal(fs.existsSync(path.join(tmp, "paired.json")), false, "nothing paired before the yes");
   await cdp("localhost", "document.getElementById('pair-yes').click()");
-  const note = await until("paired", () => cdp("localhost", "document.querySelector('.note')?.textContent"));
-  assert.match(note, /Stand hub/);
+  assert.match(await until("paired", async () => /Stand hub/.test(await note() || "") && await note()), /Stand hub/);
+  // the machine's part of the code's life (keys.PAIR_FOR): the link to the question, the yes to paired
+  console.log(`HUBE2E pairing: link to question ${t1 - t0} ms, yes to paired ${Date.now() - t1} ms`);
   const paired = JSON.parse(fs.readFileSync(path.join(tmp, "paired.json"), "utf8"));
   assert.match(paired.device, /^[a-z2-7]{26}$/);
   assert.match(paired.os, /^Android /);

@@ -7897,6 +7897,7 @@
  "mobile.pair.err_failed": "Could not pair. Try again with a new code",
  "mobile.pair.err_link": "This is not a hub's pairing code",
  "mobile.pair.err_rate": "Pairing with this hub is closed for 10 minutes",
+ "mobile.pair.err_scheme": "This pairing link came from outside the app, so it was not used. Tap \"Scan the hub's code\" and scan the code on the hub's page",
  "mobile.pair.err_token": "The code is used or expired — make a new one on the hub's page",
  "mobile.pair.err_version": "The hub is newer than this app — update the app",
  "mobile.pair.hint": "On the hub's page: Settings → Phone → Pair. Scan the code here or with the camera",

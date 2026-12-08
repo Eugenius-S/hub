@@ -85,11 +85,30 @@ final class HubE2E: XCTestCase {
         XCTFail("back in the list")
     }
 
+    /// A link as the system hands it to the app: an https pairing link comes the way iOS gives a Universal Link (a
+    /// debug build's door — the simulator has no hub-connect domain to tie one to), any other as a plain URL.
+    func openLink(_ s: String) throws {
+        if s.hasPrefix("https://") || s.hasPrefix("http://") {
+            var c = URLComponents(string: "icons8-hub://e2e-universal")!
+            c.queryItems = [URLQueryItem(name: "u", value: s)]
+            c.percentEncodedQuery = c.percentEncodedQuery?.replacingOccurrences(of: "#", with: "%23")
+            app.open(try XCTUnwrap(c.url))
+        } else {
+            app.open(try XCTUnwrap(URL(string: s)))
+        }
+    }
+
     func test1PairingAsksFirstThenPairs() throws {
         launch()
         XCTAssertTrue(app.staticTexts["Hubs"].exists, "no hub yet: the list")
-        let link = try XCTUnwrap(env["HUB_E2E_LINK"].flatMap(URL.init(string:)))
-        app.open(link)
+        // the audit (08.12): a pairing link of the app's own scheme, handed over by the system, is not taken — any app
+        // may claim the scheme; the hub's QR is an https link now, which iOS hands to this app only
+        if let old = env["HUB_E2E_OLD_LINK"] {
+            try openLink(old)
+            XCTAssertTrue(text("came from outside the app", 20), "the app's own scheme from the system: refused, said so")
+            XCTAssertFalse(app.buttons["Pair"].exists, "no question to pair from it")
+        }
+        try openLink(try XCTUnwrap(env["HUB_E2E_LINK"]))
         XCTAssertTrue(text(hubName), "the question names the hub")
         app.buttons["Pair"].tap()
         // paired — the hub's window at once, no tap on its name in the list

@@ -117,9 +117,15 @@ class Run:
             self.sh([PY, "-m", "pip", "install", "--quiet", "--target", self.pylib, "--only-binary", ":all:",
                      "cryptography>=46"], timeout=600, check=True)
 
-    def link(self):
-        return (f"icons8-hub://pair?v=1&s={S}&r={ROUTE}&k={self.pin}&t={self.token}&n=Stand+hub"
-                f"&dial=127.0.0.1:{self.hub_port}")
+    def link(self, token=None, old=False):
+        # the hub's QR (08.12): https://<hub-connect host>/pair#…; a reserved host — the simulator ties none, the test
+        # hands it in as iOS gives a Universal Link. old — the app's own scheme of before
+        q = (f"v=1&s={S}&r={ROUTE}&k={self.pin}&t={token or self.token}&n=Stand%20hub"
+             f"&dial=127.0.0.1:{self.hub_port}")
+        return f"icons8-hub://pair?{q}" if old else f"https://pair.hub.test/pair#{q}"
+
+    def links(self):
+        return {"TEST_RUNNER_HUB_E2E_LINK": self.link(), "TEST_RUNNER_HUB_E2E_OLD_LINK": self.link(old=True)}
 
     def seal(self, kind, key, body=""):
         r = self.sh([PY, os.path.join(MOBILE, "test", "seal_push.py"), self.tmp, kind, key, body],
@@ -170,7 +176,7 @@ class Run:
             # one device for all the steps (a parallel run would clone it: the pairing, the pushes elsewhere)
             r = self.sh(["xcodebuild", "test-without-building", "-xctestrun", self.xctestrun, "-destination",
                          f"id={self.udid}", "-parallel-testing-enabled", "NO", f"-only-testing:AppUITests/HubE2E/{test}"],
-                        env={"TEST_RUNNER_HUB_E2E_LINK": self.link(), "TEST_RUNNER_HUB_E2E_DIR": self.tmp,
+                        env={**self.links(), "TEST_RUNNER_HUB_E2E_DIR": self.tmp,
                              **getattr(self, "env_extra", {})}, timeout=self.ui_timeout)
         except subprocess.TimeoutExpired:
             self.check(f"ui {test}", False, f"no answer in {self.ui_timeout} s")
@@ -321,7 +327,7 @@ class Run:
     def live(self, link, name, session):
         """The live chain: a real hub through the hub-connect server (its pairing link from its page, a fresh code):
         no stand here — the simulator pairs, opens the hub and sees its sessions."""
-        self.link = lambda: link
+        self.links = lambda: {"TEST_RUNNER_HUB_E2E_LINK": link}
         self.env_extra = {"TEST_RUNNER_HUB_E2E_NAME": name, "TEST_RUNNER_HUB_E2E_SESSION": session}
         for name_, step in (("build", self.build), ("simulator", self.simulator)):
             t0 = time.time()

@@ -16,6 +16,11 @@ android {
         // tools/package/mobile.py passes both: the name from mobile/package.json, the code grows with every build
         versionCode((project.findProperty("hubVersionCode") ?: "1") as Integer)
         versionName((project.findProperty("hubVersionName") ?: "0.0.0") as String)
+        // the hub-connect hosts whose pairing QR (https://<host>/pair#…) the camera opens here, App Links verified by
+        // the host's assetlinks.json — the build's (mobile.py --link-hosts), not the code's; none — a reserved name
+        // that opens nothing outside the e2e stand (pair.hub.test, the stand's link)
+        def linkHosts = ((project.findProperty("hubLinkHosts") ?: "pair.hub.test") as String).split(",")*.trim()
+        manifestPlaceholders = [hubLinkHost1: linkHosts[0], hubLinkHost2: linkHosts.size() > 1 ? linkHosts[1] : linkHosts[0]]
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
