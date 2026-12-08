@@ -340,16 +340,17 @@ html:not(.th-clean) .composer.rec:has(> .attach):not(:has(> .to-line, > .reply-b
 :is(.stat-mod, .stat-eff) > .menu-btn:disabled { opacity: .6; cursor: progress; }
 :is(.stat-mod, .stat-eff) > .menu { min-width: min(250px, calc(100vw - 16px)); max-width: min(320px, calc(100vw - 16px)); }
 :is(.stat-mod, .stat-eff) .menu-text { white-space: normal; }
-/* narrow, everything on one line: the model shows as its family name, without an arrow; there is no room for the
-   level (the folder would shrink to zero) — it is a section in the model menu; next to the executors chip there is no
-   room for the model either — both stay, as before, in the folder tooltip */
+/* the level beside the model on the one button (d3193556), quieter; the menu of both is wider: the models and the
+   levels of the one under the pointer side by side */
+.stat-mod .mod-level { color: var(--muted-foreground); }
+.stat-mod > .menu.has-sub { width: min(680px, calc(100vw - 16px)); max-width: calc(100vw - 16px); }   /* over :is(.stat-mod…) > .menu */
+.stat-mod > .menu.sub-only, .stat-mod > .menu:has(> .menu-list):not(.has-sub) { width: min(360px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px); }   /* a phone: the models and then the levels in one column, as wide as the screen allows */
+/* narrow, everything on one line: the model shows as its family name with its level, without an arrow; next to the
+   executors chip there is no room for the model — it stays, as before, in the folder tooltip */
 .mod-short { display: none; }
-.stat-mod .mod-eff { display: none; }
 @container status (max-width: 520px) { .mod-long { display: none; } .mod-short { display: inline; }
-  .stat-mod > .menu-btn::after { display: none; } .status > .stat-eff, .status > .stat-par + .stat-mod { display: none; }
-  .stat-mod .mod-eff { display: block; }
-  .status > .stat-mod:has(+ .stat-eff)::after { content: none; }   /* the level is not visible: the line only before a visible part */
-  .status > .stat-mod:has(+ .stat-eff + .stat-left > :is(.stat-dir, .stat-ctx, .stat-main:not(:empty)))::after { content: ""; } }
+  .stat-mod > .menu-btn::after { display: none; } .status > .stat-par + .stat-mod { display: none; } }
 .par-input { display: block; width: 8em; margin-top: var(--space-3); }
 .par-input.role-input { width: 100%; }   /* "Set role": the role in one line */
 @media (pointer: coarse) { :is(.stat-par, .stat-mod, .stat-eff) > .menu-btn { padding: 12px 8px; margin: -12px -8px; } }   /* finger: a target of at least 40 px */

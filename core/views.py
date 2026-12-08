@@ -1013,8 +1013,8 @@ def _owner_command(ev):
         return " ".join(["/compact", str(data.get("text") or "").strip()]).strip()
     if kind == "session.reload_requested":
         return "/reload"
-    if kind == "session.model_set" and data.get("model"):
-        return f"/model {data['model']}"
+    if kind == "session.model_set" and data.get("model"):   # with its level: one pick of the model menu (d3193556)
+        return " ".join(["/model", str(data["model"]), *([str(data["level"])] if data.get("level") else [])])
     if kind == "session.effort_set" and data.get("level"):
         return f"/effort {data['level']}"
     return None

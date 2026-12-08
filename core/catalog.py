@@ -599,14 +599,32 @@ NO_TOOLS = ("SendMessage", "ListAgents")
 # a core plugin that became another: a session whose set still names the old one starts with the new one (the Hub
 # Developer of a packaged hub had its own reduced plugin until the one Hub Developer for every hub, core/dev.py)
 RENAMED = {"core:hub-app-developer": "core:hub-developer"}
-EFFORTS = ("low", "medium", "high", "xhigh", "max")
+EFFORTS = ("low", "medium", "high", "xhigh", "max")   # Claude Code's levels until its list is read (core/modellist)
+# a level an engine may name (spec d3193556: each model's levels come from its engine's list, Codex has ultra): the fold
+# checks only the form, the launch fits it to the model (effort_flags, hosts/codex_cmds.fit)
+EFFORT_FORM = re.compile(r"^[a-z][a-z0-9_-]{0,15}$")
 
 
-def effort_flags(cfg, level=None):
-    """`--effort <level>`: the session's own level, otherwise from the settings; an unknown one means no flag (claude
-    would not start with it), with a log line."""
+def effort_formed(level):
+    return isinstance(level, str) and bool(EFFORT_FORM.match(level))
+
+
+def effort_flags(cfg, level=None, model=None):
+    """`--effort <level>`: the session's own level, otherwise from the settings, fitted to the levels the model takes
+    by Claude Code's list (core/modellist: a level of another engine, ultra, goes as the strongest the model has); an
+    unknown one means no flag (claude would not start with it), with a log line."""
     level = level or cfg.get("effort") or "medium"
-    if level in EFFORTS:
+    levels = None
+    try:
+        from core import modellist, runtime
+        state = runtime.state_dir()
+        levels = modellist.levels_of(state, "claude", model or cfg.get("model")) if state else None
+    except Exception:  # noqa: BLE001 — the launch never fails on the list: the level as before
+        levels = None
+    if levels:   # a word that is no level fits to none: no flag (Claude Code's own default), as before the list
+        from core import modellist
+        level = modellist.fit(levels, level) or level
+    if level in EFFORTS and not levels or levels and level in levels:
         return ["--effort", level]
     print(f"catalog: effort {level!r} is not one of {'|'.join(EFFORTS)} — sessions without --effort", file=sys.stderr, flush=True)
     return []
@@ -932,7 +950,7 @@ def launch_flags(tools, cfg, catalog, kind, cwd, project, state_dir, name, effor
     # sessions write to each other only through the hub, `hub send` (owner decision 2026-10-01): the built-in
     # SendMessage/ListAgents send through Claude Code sockets bypassing the core: not in the journal, no queue and no
     # receipts (32 of them in a day)
-    flags += ["--disallowedTools", *NO_TOOLS, *deny] + effort_flags(cfg, effort) + model_flags(cfg, model)
+    flags += ["--disallowedTools", *NO_TOOLS, *deny] + effort_flags(cfg, effort, model) + model_flags(cfg, model)
     dirs, servers = _set_of(tools, cfg, catalog, kind)
     flags += dirs
     if not cfg.get("connectors"):

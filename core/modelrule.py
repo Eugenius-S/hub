@@ -27,6 +27,20 @@ def codex_only(cfg):
     return engines.only(cfg, engines.CODEX)
 
 
+def level_ok(effort):
+    """A level of an executor pair in hub.json: a word of the levels' scale (core/modellist.ORDER) or one a listed model
+    of either engine takes (modellist.known_levels) — a typo there (a hand edit) leaves the kind's level, not the
+    engine's default (spec d3193556)."""
+    from core import modellist, runtime
+    if effort in modellist.ORDER:
+        return True
+    try:
+        state = runtime.state_dir()
+    except Exception:
+        state = None
+    return bool(state) and effort in modellist.known_levels(state)
+
+
 def model_ok(model, cfg, engine=None):
     """Whether a pair may name this model on this hub (empty too: no model given) — core/engines.model_engine for a
     pair; engine: the pair of that engine's executors (spec d3155086 §5.1) — a model of another engine is not its own."""
@@ -168,7 +182,7 @@ def pair(work, cfg, engine=None):
     model, effort = DEFAULTS(cfg, engine=engine)[work]
     if "model" in own and model_ok(own["model"], cfg, engine):   # and the full claude-… id
         model = own["model"]
-    if "effort" in own and (own["effort"] in EFFORTS or own["effort"] == ""):
+    if "effort" in own and (level_ok(own["effort"]) or own["effort"] == ""):
         effort = own["effort"]
     return model, effort
 
@@ -190,7 +204,7 @@ def own(raiser, cfg):
         return None
     model, effort = mine.get("model") or "", mine.get("effort") or ""
     model = model if model_ok(model, cfg) else ""
-    effort = effort if effort in EFFORTS else ""
+    effort = effort if level_ok(effort) else ""
     return {**({"model": model} if model else {}), **({"effort": effort} if effort else {})} or None
 
 
@@ -236,7 +250,7 @@ def economy(cfg, mine=None, engine=None):
     model, effort = ECONOMY(cfg, engine)
     if "model" in own and model_ok(own["model"], cfg, engine):
         model = own["model"]
-    if "effort" in own and (own["effort"] in EFFORTS or own["effort"] == ""):
+    if "effort" in own and (level_ok(own["effort"]) or own["effort"] == ""):
         effort = own["effort"]
     if not (model or effort) or _rank(model, effort) >= _rank(*pair("normal", cfg, engine)):
         return None

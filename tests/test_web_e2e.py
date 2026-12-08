@@ -4075,9 +4075,9 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[7]["eval"], 0)                                     # separators are not bare text
 
     def test_narrow_bottom_line_keeps_the_model_of_a_plain_session(self):
-        # without the executors chip there is room: when narrow, the model is shown as a button with the family name (PR
-        # #132); folder and size are visible; there is no room for the reasoning-level button, so the levels are a section in
-        # the model menu, the current one marked
+        # without the executors chip there is room: when narrow, the model is shown as a button with the family name and
+        # its level (PR #132, d3193556); folder and size are visible; the levels are beside the models in the one menu, the
+        # current one marked
         self.ev("session.requested", "a", session_id="s-a", cwd="/home/x/work/apps/routes", channel="cli", owner=True)
         self.ev("session.started", "a", session_id="s-a")
         self.ev("session.info", "a", model="claude-sonnet-5-5", effort="high", mode="bypassPermissions")
@@ -4091,17 +4091,17 @@ class PageInChrome(test_web.WebTest):
                         {"eval": widths}, {"eval": "document.querySelector('.stat-mod .menu-btn').innerText"},
                         {"eval": "Math.round(document.querySelector('.status').getBoundingClientRect().height)"},
                         {"eval": "(document.querySelector('.stat-mod .menu-btn').click(), 1)"}, {"sleep": 300},
-                        {"eval": self.MODEL_ITEMS}, {"eval": "document.querySelector('.stat-mod .menu').textContent"},
-                        {"click": "xhigh"}, {"sleep": 500})
+                        {"eval": self.MODEL_ITEMS}, {"eval": self.LEVEL_ITEMS},
+                        self.menu_pick("menu-sub", "xhigh"), {"sleep": 500})
         mod, folder, ctx, effort, lim, eff = json.loads(got[4]["eval"])
-        self.assertEqual(got[5]["eval"], "Sonnet")
+        self.assertEqual(got[5]["eval"], "Sonnet high")
         self.assertGreater(min(mod, folder, ctx, lim), 20)
         self.assertEqual((effort, eff), (0, 0))
         self.assertLess(got[6]["eval"], 30)                                     # on one line
-        rows = json.loads(got[9]["eval"])
-        self.assertEqual([r for r in rows if r[1] == "true"], [["Default", "true"], ["Default effort", "true"]])
-        self.assertEqual([r[0] for r in rows][-6:], ["low", "medium", "high", "xhigh", "max", "Default effort"])
-        self.assertIn("Reasoning effort: high", got[10]["eval"])
+        self.assertEqual([r for r in json.loads(got[9]["eval"]) if r[1] == "true"], [["Default", "true"]])
+        levels = json.loads(got[10]["eval"])
+        self.assertEqual([r for r in levels if r[1] == "true"], [["Default effort", "true"]])
+        self.assertEqual([r[0] for r in levels], ["low", "medium", "high", "xhigh", "max", "Default effort"])
         self.assertEqual([(e["type"], e["data"].get("level")) for e in self.spooled() if e["type"].startswith("session.")],
                          [("session.effort_set", "xhigh")])
 
@@ -8394,23 +8394,26 @@ class PageInChrome(test_web.WebTest):
         look = ("(() => { const f = document.querySelector('main .settings-groups'); return [[...f.querySelectorAll("
                 "':scope > .settings-main [aria-label]:not(.dictate), :scope > .settings-main input')].length, "
                 "f.querySelectorAll('details.set-more:not(.inst-more)').length, /critic/i.test(f.innerText)]; })()")
+        # one pick of the model and its level (d3193556): the button names both, a level of the same model writes only it
         section = ("(() => { const f = document.querySelector('.critic-set'); return [!!f.querySelector('.critic-on "
-                   "input.switch:checked'), f.querySelector('.critic-model select').value, "
-                   "f.querySelector('.critic-effort select').value]; })()")
-        pick = ("(() => { const s = document.querySelector('.critic-effort select'); s.value = 'low'; "
-                "s.dispatchEvent(new Event('change')); return 1; })()")
+                   "input.switch:checked'), f.querySelector('.critic-pick .menu-btn').textContent, "
+                   "!!f.querySelector('select')]; })()")
+        pick = ("(() => { document.querySelector('.critic-pick .menu-btn').click(); return 1; })()")
+        low = ("(() => { const b = [...document.querySelectorAll('.critic-pick .menu-sub .menu-item')].find((x) => "
+               "x.querySelector('.menu-label')?.textContent === 'low'); b.click(); return 1; })()")
         cards = ("[...document.querySelectorAll('.module-card .sp-lb, .setnav-item')].some((x) => "
                  "/critic/i.test(x.textContent))")
         got = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
                         {"wait": "Parallelism"}, {"eval": look}, {"click": "Accounts"},
-                        {"until": "document.querySelector('.critic-set .critic-effort select')", "ms": 8000},
+                        {"until": "document.querySelector('.critic-set .critic-pick .menu-btn')", "ms": 8000},
                         {"eval": section}, {"eval": pick},
+                        {"until": "document.querySelector('.critic-pick .menu-sub .menu-item')", "ms": 8000}, {"eval": low},
                         {"until": "document.body.innerText.includes('Saved')", "ms": 8000},
                         {"click": "Modules"}, {"until": "document.querySelector('.module-card')", "ms": 8000},
                         {"eval": cards}, {"errors": 1500})
         # 5 fields at once ("Language" was added later), one "Advanced" (the hubs block has its own "More"), no critic here
         self.assertEqual(got[3]["eval"], [5, 1, False])
-        self.assertEqual(got[6]["eval"], [True, "opus", "high"])   # a hub with Claude only: the earlier settings read as opus
+        self.assertEqual(got[6]["eval"], [True, "Opus high", False])   # a hub with Claude only: the earlier settings read as opus
         self.assertFalse(got[-2]["eval"])
         with open(cfg) as f:
             self.assertEqual(json.load(f)["critic"], {"enabled": True, "use": {"effort": "low"}})
@@ -12275,13 +12278,18 @@ class PageInChrome(test_web.WebTest):
         self.assertIs(evals[3], False)   # narrow (the magnifier pushed out "More") — it is hidden, search is ⌘F / Ctrl+F
         self.assertEqual(evals[5:], [True, False])   # search opened from the keyboard — buttons on the row, no magnifier
 
-    MODEL_ITEMS = ("JSON.stringify([...document.querySelectorAll('.stat-mod .menu [role=menuitemcheckbox]')]"
-                   ".filter((b) => b.getClientRects().length).map((b) => [b.textContent, b.getAttribute('aria-checked')]))")
+    # the models of the one menu of the model and its level (d3193556): the list's rows, by their name line
+    MODEL_ITEMS = ("JSON.stringify([...document.querySelectorAll('.stat-mod .menu-list > [role=menuitemcheckbox]')]"
+                   ".filter((b) => b.getClientRects().length).map((b) => [b.querySelector('.menu-label').textContent, "
+                   "b.getAttribute('aria-checked')]))")
+    # the levels of the model under the pointer or the focus, beside the list
+    LEVEL_ITEMS = ("JSON.stringify([...document.querySelectorAll('.stat-mod .menu-sub [role=menuitemcheckbox]')]"
+                   ".map((b) => [b.querySelector('.menu-label').textContent, b.getAttribute('aria-checked')]))")
 
     def test_model_in_the_bottom_line_opens_the_models_and_changes_this_session(self):
-        # the model under the input field — by full name; a click opens the model menu above the row with the selected one
-        # marked (PR #132); with no model of its own, "Default" is marked and there is no extra "Opus 5.5" row; selecting
-        # uses the existing /api/session/model
+        # the model under the input field — by full name, its level beside it on the same button (d3193556); a click opens
+        # the menu above the row with the selected one marked (PR #132); with no model of its own, "Default" is marked and
+        # there is no extra "Opus 5.5" row; a model picked alone keeps the session's level: one /api/session/model
         self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
         self.ev("session.started", "a", session_id="s-a")
         self.ev("session.info", "a", model="claude-opus-5-5", effort="high", mode="bypassPermissions")
@@ -12290,14 +12298,15 @@ class PageInChrome(test_web.WebTest):
               "document.querySelector('.stat-mod .menu').getBoundingClientRect(); return m.bottom <= b.top + 1; })()")
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "document.querySelector('.stat-mod .menu-btn')"},
                         {"eval": "!!document.querySelector('.composer select')"},
-                        {"eval": "document.querySelector('.stat-mod .menu-btn').innerText"},
+                        {"eval": "[document.querySelector('.stat-mod .mod-long').innerText, "
+                                 "document.querySelector('.stat-mod .mod-level').innerText, !!document.querySelector('.stat-eff')]"},
                         {"eval": "(document.querySelector('.stat-mod .menu-btn').click(), 1)"}, {"sleep": 300},
                         {"eval": up}, {"eval": self.MODEL_ITEMS},
                         {"eval": "document.activeElement.getAttribute('aria-checked')"},
                         {"eval": "!!document.querySelector('dialog[open]')"},
                         {"click": "Sonnet"}, {"sleep": 500})
         self.assertFalse(got[2]["eval"])                                         # no model picker in the input field
-        self.assertEqual(got[3]["eval"], "Opus 5.5")
+        self.assertEqual(got[3]["eval"], ["Opus 5.5", "high", False])            # one button: no level button beside it
         self.assertTrue(got[6]["eval"])                                          # menu above the row
         self.assertEqual(json.loads(got[7]["eval"]), [["Opus", "false"], ["Sonnet", "false"], ["Fable", "false"],
                                                       ["Haiku", "false"], ["Default", "true"]])
@@ -12357,12 +12366,11 @@ class PageInChrome(test_web.WebTest):
         self.ev("session.info", "a", model="claude-opus-5-5", effort="medium", mode="bypassPermissions")
         no = ("(n) => { const e = document.querySelector(n); return !!e && e.closest('[translate]')?.getAttribute('translate') === 'no'; }")
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "document.querySelector('.stat-mod .menu-btn')"},
-                        {"eval": f"({no})('.stat-mod .menu-btn')"}, {"eval": f"({no})('.stat-eff .menu-btn')"},
+                        {"eval": f"({no})('.stat-mod .menu-btn')"}, {"eval": f"({no})('.stat-mod .mod-level')"},
                         {"eval": "(document.querySelector('.stat-mod .menu-btn').click(), 1)"}, {"sleep": 300},
-                        {"eval": f"({no})('.stat-mod .menu .menu-item')"},
-                        {"eval": "(document.querySelector('.stat-eff .menu-btn').click(), 1)"}, {"sleep": 300},
-                        {"eval": f"({no})('.stat-eff .menu .menu-item')"})
-        self.assertEqual([got[i]["eval"] for i in (2, 3, 6, 9)], [True, True, True, True])
+                        {"eval": f"({no})('.stat-mod .menu .menu-list .menu-item')"},
+                        {"eval": f"({no})('.stat-mod .menu .menu-sub .menu-item')"})
+        self.assertEqual([got[i]["eval"] for i in (2, 3, 6, 7)], [True, True, True, True])
 
     def test_the_executors_model_and_effort_lists_are_not_translated_by_the_browser(self):
         # the same mark as the bottom line: the lists of model names and effort levels in the settings
@@ -12397,67 +12405,106 @@ class PageInChrome(test_web.WebTest):
         self.ev("session.info", "a", model="claude-opus-5-5")
         self.ev("session.model_set", "a", model="sonnet", channel="cli", owner=True)
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "document.querySelector('.stat-mod .menu-btn')"},
-                        {"eval": "document.querySelector('.stat-mod .menu-btn').innerText"},
+                        {"eval": "document.querySelector('.stat-mod .mod-long').innerText"},
                         {"eval": "(document.querySelector('.stat-mod .menu-btn').click(), 1)"}, {"sleep": 300},
                         {"eval": self.MODEL_ITEMS})
         self.assertEqual(got[2]["eval"], "Sonnet")
         self.assertEqual(json.loads(got[5]["eval"]), [["Opus", "false"], ["Sonnet", "true"], ["Fable", "false"],
                                                       ["Haiku", "false"], ["Default", "false"]])
 
-    EFFORT_ITEMS = ("JSON.stringify([...document.querySelectorAll('.stat-eff .menu [role=menuitemcheckbox]')]"
-                    ".map((b) => [b.textContent, b.getAttribute('aria-checked')]))")
+    @staticmethod
+    def menu_pick(pane, label):
+        """A click on the row of the menu's list or its levels pane by its name line."""
+        return {"eval": f"([...document.querySelectorAll('.stat-mod .{pane} .menu-item')].find((b) => "
+                        f"b.querySelector('.menu-label')?.textContent === {json.dumps(label)}).click(), 1)"}
 
-    def test_effort_in_the_bottom_line_opens_the_levels_and_changes_this_session(self):
-        # next to the model — the reasoning level, same mechanism: a click opens the level menu above the row, the current
-        # one is marked (with none of its own — "Default"), selecting uses the existing /api/session/effort; the level is
-        # not repeated in the row
+    def test_the_levels_of_a_model_are_beside_it_and_one_pick_sets_both(self):
+        # d3193556: beside the model under the pointer — its levels, the session's own marked (none — "Default effort");
+        # a level of the session's own model is /api/session/effort, a level of another model sets both in one fact
+        # (one restart); the menu says so
         self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
         self.ev("session.started", "a", session_id="s-a")
         self.ev("session.info", "a", model="claude-opus-5-5", effort="high", mode="bypassPermissions")
-        up = ("(() => { const b = document.querySelector('.stat-eff .menu-btn').getBoundingClientRect(), m = "
-              "document.querySelector('.stat-eff .menu').getBoundingClientRect(); return m.bottom <= b.top + 1; })()")
-        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "document.querySelector('.stat-eff .menu-btn')"},
-                        {"eval": "document.querySelector('.stat-eff .menu-btn').innerText"},
+        sonnet = ("([...document.querySelectorAll('.stat-mod .menu-list .menu-item')].find((b) => "
+                  "b.querySelector('.menu-label')?.textContent === 'Sonnet').dispatchEvent(new PointerEvent('pointerenter')), 1)")
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "document.querySelector('.stat-mod .menu-btn')"},
                         {"eval": "document.querySelector('.status .stat-main').textContent"},
-                        {"eval": "(document.querySelector('.stat-eff .menu-btn').click(), 1)"}, {"sleep": 300},
-                        {"eval": up}, {"eval": self.EFFORT_ITEMS},
-                        {"eval": "document.activeElement.getAttribute('aria-checked')"},
-                        {"eval": "document.querySelector('.stat-eff .menu').textContent"},
-                        {"click": "xhigh"}, {"sleep": 500})
-        self.assertEqual(got[2]["eval"], "high")
-        self.assertEqual(got[3]["eval"], "")                                     # not duplicated as text in the row
-        self.assertTrue(got[6]["eval"])                                          # menu above the row
-        self.assertEqual(json.loads(got[7]["eval"]), [["low", "false"], ["medium", "false"], ["high", "false"],
-                                                      ["xhigh", "false"], ["max", "false"], ["Default", "true"]])
-        self.assertEqual(got[8]["eval"], "true")                                 # focus is on the marked one
-        self.assertIn("restarts with the same conversation", got[9]["eval"])
-        changes = [(e["entity"], e["data"]["level"]) for e in self.spooled() if e["type"] == "session.effort_set"]
-        self.assertEqual(changes, [("a", "xhigh")])                              # exactly one change, for this session
+                        {"eval": "(document.querySelector('.stat-mod .menu-btn').click(), 1)"}, {"sleep": 300},
+                        {"eval": self.LEVEL_ITEMS}, {"eval": "document.querySelector('.stat-mod .menu').textContent"},
+                        self.menu_pick("menu-sub","xhigh"), {"sleep": 500},
+                        {"eval": "(document.querySelector('.stat-mod .menu-btn').click(), 1)"}, {"sleep": 300},
+                        {"eval": sonnet}, {"sleep": 100}, {"eval": "document.querySelector('.stat-mod .menu-sub .menu-head').textContent"},
+                        self.menu_pick("menu-sub", "max"), {"sleep": 500})
+        self.assertEqual(got[2]["eval"], "")                                     # the level is not repeated in the row
+        self.assertEqual(json.loads(got[5]["eval"]), [["low", "false"], ["medium", "false"], ["high", "false"],
+                                                      ["xhigh", "false"], ["max", "false"], ["Default effort", "true"]])
+        self.assertIn("One restart", got[6]["eval"])
+        self.assertEqual(got[-3]["eval"], "Effort for Sonnet")
+        spooled = self.spooled()   # read once: a reading takes the spool's files
+        levels = [(e["entity"], e["data"]["level"]) for e in spooled if e["type"] == "session.effort_set"]
+        models = [(e["entity"], e["data"]["model"], e["data"].get("level")) for e in spooled
+                  if e["type"] == "session.model_set"]
+        self.assertEqual(levels, [("a", "xhigh")])                               # the own model: its level alone
+        self.assertEqual(models, [("a", "sonnet", "max")])                       # another model: both, one fact
 
-    def test_arrows_in_the_wide_model_menu_skip_the_hidden_effort_section(self):
-        # when wide, the level section in the model menu is hidden by style (the level button is beside it): End and Down
-        # arrow cycle through models
+    def test_arrows_go_through_the_models_and_into_their_levels(self):
+        # Up/Down/End go through the models; → goes into the focused model's levels (onto the marked one), ← back
         self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
         self.ev("session.started", "a", session_id="s-a")
         self.ev("session.info", "a", model="claude-opus-5-5", effort="high")
+        label = "document.activeElement.querySelector('.menu-label')?.textContent"
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "document.querySelector('.stat-mod .menu-btn')"},
                         {"eval": "(document.querySelector('.stat-mod .menu-btn').click(), 1)"}, {"sleep": 300},
-                        {"key": "End"}, {"eval": "document.activeElement.textContent"},
-                        {"key": "ArrowDown"}, {"eval": "document.activeElement.textContent"},
-                        {"key": "ArrowUp"}, {"eval": "document.activeElement.textContent"})
-        self.assertEqual([g["eval"] for g in got if "eval" in g][-3:], ["Default", "Opus", "Default"])
+                        {"key": "End"}, {"eval": label},
+                        {"key": "ArrowDown"}, {"eval": label},
+                        {"key": "ArrowUp"}, {"eval": label},
+                        {"key": "ArrowRight"}, {"eval": label},
+                        {"key": "ArrowLeft"}, {"eval": label})
+        self.assertEqual([g["eval"] for g in got if "eval" in g][-5:], ["Default", "Opus", "Default", "Default effort", "Default"])
+
+    def test_on_a_phone_a_models_levels_take_the_lists_place(self):
+        # d3193556: a narrow screen has no room beside the list: a tap on a model shows its levels in the list's place, with
+        # a way back; a tap on a level sets the model and the level in one fact
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("session.info", "a", model="claude-opus-5-5", effort="high")
+        texts = ("JSON.stringify([...document.querySelectorAll('.stat-mod .menu > .menu-item')].map((b) => "
+                 "b.querySelector('.menu-label')?.textContent ?? b.textContent))")
+        fits = ("(() => { const m = document.querySelector('.stat-mod .menu').getBoundingClientRect(); "
+                "return m.left >= 0 && m.right <= innerWidth; })()")
+        got = self.page({"size": [390, 844]}, {"go": f"http://127.0.0.1:{self.port}/#/s/a"},
+                        {"until": "document.querySelector('.stat-mod .menu-btn')"},
+                        {"eval": "(document.querySelector('.stat-mod .menu-btn').click(), 1)"}, {"sleep": 300},
+                        {"eval": "!!document.querySelector('.stat-mod .menu-sub')"},
+                        {"eval": "([...document.querySelectorAll('.stat-mod .menu-list .menu-item')].find((b) => "
+                                 "b.querySelector('.menu-label').textContent === 'Sonnet').click(), 1)"}, {"sleep": 300},
+                        {"eval": texts}, {"eval": fits},
+                        {"eval": "(document.querySelector('.stat-mod .menu-back').click(), 1)"}, {"sleep": 300},
+                        {"eval": "!!document.querySelector('.stat-mod .menu-list')"},
+                        {"eval": "([...document.querySelectorAll('.stat-mod .menu-list .menu-item')].find((b) => "
+                                 "b.querySelector('.menu-label').textContent === 'Sonnet').click(), 1)"}, {"sleep": 300},
+                        {"eval": "([...document.querySelectorAll('.stat-mod .menu > .menu-item')].find((b) => "
+                                 "b.querySelector('.menu-label')?.textContent === 'xhigh').click(), 1)"}, {"sleep": 500})
+        evals = [g["eval"] for g in got if "eval" in g]
+        self.assertFalse(evals[1])                                                # no pane beside the list: no room
+        self.assertEqual(json.loads(evals[3]), ["Back", "low", "medium", "high", "xhigh", "max", "Default effort"])
+        self.assertTrue(evals[4])                                                 # within the screen
+        self.assertTrue(evals[6])                                                 # back: the models again
+        models = [(e["entity"], e["data"]["model"], e["data"].get("level")) for e in self.spooled()
+                  if e["type"] == "session.model_set"]
+        self.assertEqual(models, [("a", "sonnet", "xhigh")])
 
     def test_a_pending_effort_shows_the_chosen_level_and_default_goes_back(self):
-        # max chosen, session still on high (switches after the turn): the button and the marked row show max; "Default"
-        # clears the session's own level
+        # max chosen, session still on high (switches after the turn): the button and the marked level show max;
+        # "Default effort" clears the session's own level
         self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
         self.ev("session.started", "a", session_id="s-a")
         self.ev("session.info", "a", model="claude-opus-5-5", effort="high")
         self.ev("session.effort_set", "a", level="max", channel="cli", owner=True)
-        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "document.querySelector('.stat-eff .menu-btn')"},
-                        {"eval": "document.querySelector('.stat-eff .menu-btn').innerText"},
-                        {"eval": "(document.querySelector('.stat-eff .menu-btn').click(), 1)"}, {"sleep": 300},
-                        {"eval": self.EFFORT_ITEMS}, {"click": "Default"}, {"sleep": 500})
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "document.querySelector('.stat-mod .menu-btn')"},
+                        {"eval": "document.querySelector('.stat-mod .mod-level').innerText"},
+                        {"eval": "(document.querySelector('.stat-mod .menu-btn').click(), 1)"}, {"sleep": 300},
+                        {"eval": self.LEVEL_ITEMS}, self.menu_pick("menu-sub","Default effort"), {"sleep": 500})
         self.assertEqual(got[2]["eval"], "max")
         self.assertEqual([r for r in json.loads(got[5]["eval"]) if r[1] == "true"], [["max", "true"]])
         changes = [(e["entity"], e["data"]["level"]) for e in self.spooled() if e["type"] == "session.effort_set"]
@@ -25525,8 +25572,8 @@ class PageInChrome(test_web.WebTest):
         tab = lambda t: {"local": {"hub.settingsTab": t}}
         views = [("hub feed", "#/", None, None), ("session", "#/s/maps", None, None), ("session list", "#/sessions", None, None),
                  *[(f"settings {t}", "#/settings", t, None) for t in ("about", "general", "modules", "accounts", "hubs", "plugins", "theme")],
-                 ("card with a question", "#/s/notes", None, None), ("model menu", "#/s/maps", None, ".stat-mod .menu-btn"),
-                 ("effort menu", "#/s/maps", None, ".stat-eff .menu-btn"), ("group menu", "#/", None, ".gmore"),
+                 ("card with a question", "#/s/notes", None, None),
+                 ("menu of the model and its level", "#/s/maps", None, ".stat-mod .menu-btn"), ("group menu", "#/", None, ".gmore"),
                  ("schedule", "#/schedule", None, None), ("updates", "#/updates", None, None), ("flow", "#/flow", None, None)]
         scale = "document.documentElement.style.setProperty('--ui-scale', '%s'); 1"
         for look, opts in (("Clean", {"look": None}), ("Classic", {})):
@@ -25659,12 +25706,8 @@ class PageInChrome(test_web.WebTest):
 
 class CodexModels(PageInChrome):
     """Codex (experimental): the model under the input field on a hub entirely on Codex — its Codex
-    models by name (model/list of the hub's Codex, core/codexcli.models), the efforts of the session's model, /model
-    takes codex/<model>."""
-
-    ITEMS = ("JSON.stringify([...document.querySelectorAll('.stat-mod .menu [role=menuitemcheckbox], .stat-eff .menu "
-             "[role=menuitemcheckbox]')].filter((b) => b.getClientRects().length).map((b) => [b.textContent, "
-             "b.getAttribute('aria-checked')]))")
+    models by name (model/list of the hub's Codex, core/codexcli.models), the efforts of the session's model beside them
+    (d3193556), /model takes codex/<model>."""
 
     def codex_hub(self):
         from unittest import mock
@@ -25691,16 +25734,14 @@ class CodexModels(PageInChrome):
     def test_the_model_menu_lists_the_codex_models(self):
         self.codex_hub()
         btn = "document.querySelector('.stat-mod .menu-btn')"
-        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": f"{btn}?.innerText === 'GPT-Old'"},
-                        {"eval": f"({btn}.click(), 1)"}, {"sleep": 300}, {"eval": self.ITEMS},
-                        {"key": "Escape"}, {"sleep": 200},
-                        {"eval": "(document.querySelector('.stat-eff .menu-btn').click(), 1)"}, {"sleep": 300},
-                        {"eval": self.ITEMS}, {"key": "Escape"}, {"sleep": 200},
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": f"{btn}?.innerText === 'GPT-Old low'"},
+                        {"eval": f"({btn}.click(), 1)"}, {"sleep": 300}, {"eval": self.MODEL_ITEMS},
+                        {"eval": self.LEVEL_ITEMS}, {"key": "Escape"}, {"sleep": 200},
                         {"eval": f"({btn}.click(), 1)"}, {"sleep": 300}, {"click": "GPT-A"}, {"sleep": 500})
         self.assertTrue(got[1]["until"])
         self.assertEqual(json.loads(got[4]["eval"]), [["GPT-A", "false"], ["GPT-Old", "false"],
                                                       ["Default", "true"]])
-        efforts = json.loads(got[9]["eval"])   # the hub's model knows no "max"
+        efforts = json.loads(got[5]["eval"])   # the hub's model knows no "max"
         self.assertEqual([e[0] for e in efforts][:4], ["low", "medium", "high", "xhigh"])
         self.assertNotIn("max", [e[0] for e in efforts])
         changes = [(e["entity"], e["data"]["model"]) for e in self.spooled() if e["type"] == "session.model_set"]
@@ -25856,8 +25897,8 @@ class TwoEngines(PageInChrome):
     def test_the_model_menu_groups_the_models_by_engine_and_one_click_moves(self):
         self.hub()
         btn = "document.querySelector('.stat-mod .menu-btn')"
-        menu = ("JSON.stringify([...document.querySelectorAll('.stat-mod .menu > *')].filter((x) => x.getClientRects().length"
-                " && !x.classList.contains('mod-eff')).map((x) => x.textContent))")
+        menu = ("JSON.stringify([...document.querySelectorAll('.stat-mod .menu-list > *')].filter((x) => x.getClientRects().length)"
+                ".map((x) => x.querySelector('.menu-label')?.textContent ?? x.textContent))")
         for name, look in self.LOOKS:
             with self.subTest(look=name):
                 got = self.open(look, "#/s/docs", {"until": f"!!{btn}", "ms": 8000}, {"eval": f"({btn}.click(), 1)"}, {"sleep": 300},

@@ -383,7 +383,8 @@ def _config(state_dir):
 
 
 # --- the models of the hub's Codex: model/list, kept as a file for the page, the settings and the executor pairs ----
-MODELS_MAX_AGE = 6 * 3600   # s; the list changes with a codex update, not by the hour
+MODELS_MAX_AGE = 6 * 3600   # s; a list this old may predate a model (modelrule.codex_name), and the longest wait after
+#                            failed readings; a list is read anew far sooner (core/modellist.stale)
 
 
 def models_path(state_dir):
@@ -391,18 +392,21 @@ def models_path(state_dir):
 
 
 def _model(m):
-    """One entry of model/list -> {id, title, efforts, effort, default} or None (hidden, or not a model name)."""
+    """One entry of model/list -> the list's entry (core/modellist: id, title, description, efforts and their words,
+    the default effort, isDefault) or None (hidden, or not a model name)."""
     if not isinstance(m, dict) or m.get("hidden") is True:
         return None
     mid = m.get("model") or m.get("id")
     if not isinstance(mid, str) or not MODEL_ID.match(mid):
         return None
-    efforts = [e.get("reasoningEffort") for e in m.get("supportedReasoningEfforts") or [] if isinstance(e, dict)]
-    title = m.get("displayName")
-    return {"id": mid, "title": title if isinstance(title, str) and title.strip() else mid,
-            "efforts": [e for e in efforts if isinstance(e, str) and MODEL_ID.match(e)],
-            "effort": m.get("defaultReasoningEffort") if isinstance(m.get("defaultReasoningEffort"), str) else None,
-            "default": m.get("isDefault") is True}
+    from core import modellist
+    levels = [e for e in m.get("supportedReasoningEfforts") or [] if isinstance(e, dict)]
+    return modellist.entry({"id": mid, "title": m.get("displayName"), "description": m.get("description"),
+                            "efforts": [e.get("reasoningEffort") for e in levels],
+                            "notes": {e.get("reasoningEffort"): e.get("description") for e in levels
+                                      if isinstance(e.get("reasoningEffort"), str)},
+                            "effort": m.get("defaultReasoningEffort"), "default": m.get("isDefault") is True},
+                           MODEL_ID)
 
 
 def fetch_models(state_dir, rpc=None):
@@ -424,12 +428,8 @@ def fetch_models(state_dir, rpc=None):
     finally:
         if own:
             rpc.close()
-    if out:   # an empty answer does not wipe a list read before
-        path = models_path(state_dir)
-        tmp = f"{path}.{os.getpid()}.tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"ts": time.time(), "models": out}, f, ensure_ascii=False)
-        os.replace(tmp, path)
+    from core import engines, modellist
+    modellist.write(state_dir, engines.CODEX, out)   # an empty answer does not wipe a list read before
     return out
 
 
@@ -446,12 +446,8 @@ def models(state_dir):
 
 def _back(m):
     """An entry of the file as fetch_models wrote it; anything else (a hand edit) is left out."""
-    if not isinstance(m, dict) or not isinstance(m.get("id"), str) or not MODEL_ID.match(m["id"]):
-        return None
-    efforts = m.get("efforts") if isinstance(m.get("efforts"), list) else []
-    return {"id": m["id"], "title": m.get("title") if isinstance(m.get("title"), str) else m["id"],
-            "efforts": [e for e in efforts if isinstance(e, str)], "default": m.get("default") is True,
-            "effort": m.get("effort") if isinstance(m.get("effort"), str) else None}
+    from core import modellist
+    return modellist.entry(m, MODEL_ID)
 
 
 # --- the sign-in from the page: a background process, the link and the code as a file ----------------------------

@@ -22,8 +22,7 @@ from core import engines
 
 # the earlier settings' defaults (the release before the session): what an untouched hub.json meant
 LEGACY = {"engine": "codex", "model": "gpt-6-astra", "effort": "high", "claude_model": "opus"}
-CLAUDE_EFFORTS = ("low", "medium", "high", "xhigh", "max")   # Claude Code's --effort (core/catalog.EFFORTS)
-CODEX_EFFORTS = ("low", "medium", "high")
+CLAUDE_EFFORTS = ("low", "medium", "high", "xhigh", "max")   # Claude Code's levels before its list (core/catalog.EFFORTS)
 EFFORT = "high"
 SPARE = {engines.CLAUDE: "opus"}   # the spare model of an engine; Codex's — the default of its sign-in's list
 TIMEOUT = 900                      # the whole command: the wait for the core, the critic's turn, the spare model
@@ -58,27 +57,26 @@ def engine_of(model):
 
 def fit_effort(engine, effort, known=None):
     """An effort the model takes: the wanted one if it knows it, else the highest it knows below it, else its lowest.
-    known — the model's own list (Codex: its entry of the sign-in's list); none — the engine's levels."""
-    levels = list(CLAUDE_EFFORTS if engine == engines.CLAUDE else CODEX_EFFORTS)
-    known = [e for e in (known or levels) if isinstance(e, str)]
-    if effort in known:
-        return effort
-    order = levels + [e for e in known if e not in levels]
-    top = order.index(effort) if effort in order else order.index(EFFORT)
-    below = [e for e in order[:top + 1] if e in known]
-    return below[-1] if below else (known[0] if known else EFFORT)
+    known — the model's own levels by its engine's list (core/modellist, d3193556); none — Claude Code's levels for a
+    Claude model, and for a Codex model the wanted one as it is (the host fits it to what Codex lists)."""
+    from core import modellist
+    known = [e for e in (known or (CLAUDE_EFFORTS if engine == engines.CLAUDE else ())) if isinstance(e, str)]
+    return modellist.fit(known, effort if effort in modellist.ORDER or effort in known else EFFORT) or EFFORT
 
 
 def _codex_pick(wanted, listed):
-    """(id, efforts) of a Codex model: the wanted one as written (the owner named it), else the critic's default model
-    when the sign-in has it, else the sign-in list's default (or its first) — a plan without the default model is not
-    refused on every request; the list not read yet — the wanted one or the earlier default."""
+    """(id, efforts) of a Codex model: the wanted one as written (the owner named it), else the deepest model the
+    sign-in lists (core/modelrule.deep — Astra's family, the newest first in Codex's order: d3193556, no id of the
+    core's own), else the list's default (or its first) — a plan without the model is not refused on every request;
+    the list not read yet — the wanted one or the earlier default."""
     if not listed:
         return wanted or LEGACY["model"], None
     if wanted:
         own = next((m for m in listed if m.get("id") == wanted), None)
         return wanted, (own or {}).get("efforts") or None
-    pick = next((m for m in listed if m.get("id") == LEGACY["model"]), None) or \
+    from core import modelrule
+    top = modelrule.deep([m.get("id") or "" for m in listed])
+    pick = next((m for m in listed if m.get("id") == top), None) or \
         next((m for m in listed if m.get("default")), listed[0])
     return pick["id"], pick.get("efforts") or None
 

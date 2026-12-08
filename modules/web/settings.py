@@ -350,6 +350,10 @@ def validate(key, value, lang=None, cfg=None):
         return (value, None) if modelrule.model_ok(value, cfg) else (None, t("web.settings.cx_e_codex_model"))
     if kind == "enum" and key.endswith(".model") and key.startswith("executors.") and catalog.known_model(value):
         return value, None   # and a full claude-… id (core/modelrule.pair accepts it)
+    if kind == "enum" and key.endswith(".effort") and key.startswith("executors.") and catalog.effort_formed(value):
+        # a level of the engines' lists (Codex's ultra too, d3193556)
+        return (value, None) if known_level(value) else \
+            (None, t("web.settings.err_choice", choices=", ".join(v or t("web.settings.default") for v in limits)))
     if kind == "enum":
         return (value, None) if value in limits else \
             (None, t("web.settings.err_choice", choices=", ".join(v or t("web.settings.default") for v in limits)))
@@ -437,6 +441,27 @@ def listed_model(key, cfg):
     return modelrule.codex_only(cfg) and key.startswith("executors.") and key.endswith(".model")
 
 
+def listed_of(engine):
+    """(models, levels) of an engine for the executor rows, as the engine lists them (core/modellist, d3193556): Claude
+    Code's models only those the fold takes (catalog.known_model); before its list — its families (modelrule.MODELS);
+    the levels — every one a listed model takes (the core's before the list)."""
+    from core import modellist, runtime
+    state = runtime.state_dir()
+    got = (modellist.read(state, engine)[0] if state else None) or []
+    order = lambda e: (modellist.ORDER.index(e) if e in modellist.ORDER else len(modellist.ORDER), e)   # noqa: E731
+    levels = sorted({e for m in got for e in m["efforts"]}, key=order) or list(EFFORTS)
+    if engine == engines.CODEX:
+        return [f"codex/{m['id']}" for m in got], levels
+    return [m["id"] for m in got if catalog.known_model(m["id"])] or list(modelrule.MODELS), levels
+
+
+def known_level(value):
+    """An executor's level: empty (none of its own) or one a listed model of either engine takes."""
+    from core import modellist, runtime
+    state = runtime.state_dir()
+    return value == "" or value in (modellist.known_levels(state) if state else EFFORTS)
+
+
 def codex_choices(cfg, row, codex_models):
     """Codex (experimental): the choices of an executor model row on a hub entirely on Codex — its Codex models
     (core/codexcli.models), not Claude's; any other row or hub — its own."""
@@ -465,11 +490,18 @@ def agent_rows(cfg, agents, lang, group, codex_models=None, two=()):
             value = raw if isinstance(raw, str) else ""
             if field == "model" and not modelrule.model_ok(value, cfg):   # a Claude model left on a Codex hub: not in effect
                 value = ""
-            listed = codex_choices(cfg, row, codex_models)
+            choices = codex_choices(cfg, row, codex_models)
+            if field == "model" and not listed_model(key, cfg):   # Claude's models as Claude Code lists them
+                choices = [""] + listed_of(engines.CLAUDE)[0]
             if two and field == "model":
-                listed = [""] + (modelrule.MODELS if engines.CLAUDE in two else []) + \
+                choices = [""] + (listed_of(engines.CLAUDE)[0] if engines.CLAUDE in two else []) + \
                     ([f"codex/{m}" for m in codex_models or []] if engines.CODEX in two else [])
-            choices = listed if value in listed else listed + [value]
+            if field == "effort":   # every level of the engines' lists
+                from core import modellist
+                every = {e for g in (two or engines.enabled(cfg)[1]) for e in listed_of(g)[1]}
+                choices = [""] + sorted(every, key=lambda e: (modellist.ORDER.index(e) if e in modellist.ORDER
+                                                               else len(modellist.ORDER), e))
+            choices = choices if value in choices else choices + [value]
             out.append({"key": key, "kind": "enum", "value": value, "group": group, "advanced": True, "place": "more",
                         "label": label(row, lang), "hint": "", "agent": name, "field": field, "choices": choices})
     return out
@@ -488,11 +520,13 @@ def engine_view(cfg, key, engine, lang, codex_models=None):
     value = own.get(field) if isinstance(own.get(field), str) else default
     if field == "model" and not modelrule.model_ok(value, cfg, engine):   # another engine's model: not in effect here
         value = default
-    listed = row[8] if field == "effort" or engine == engines.CLAUDE else [""] + [f"codex/{m}" for m in codex_models or []]
+    models, levels = listed_of(engine)   # that engine's models and levels, as it lists them (d3193556)
+    choices = [""] + (levels if field == "effort" else
+                      models if engine == engines.CLAUDE else [f"codex/{m}" for m in codex_models or []])
     return {"key": row[0], "kind": "enum", "value": value, "engine": engine,
             "group": i18n.tr(lang, "web.settings.group_executors_on", engine=engines.label(engine)),
             "advanced": row[5], "place": "more", "label": rows[row[6]][0], "hint": rows[row[6]][1],
-            "choices": listed if value in listed else listed + [value]}
+            "choices": choices if value in choices else choices + [value]}
 
 
 def view(cfg, watch, lang=None, admit_now=None, agents=(), codex_models=None, engines_now=None):
@@ -539,6 +573,12 @@ def view(cfg, watch, lang=None, admit_now=None, agents=(), codex_models=None, en
         if kind == "boolnot":   # the watchdog stores "off" — the page shows "on"
             value = not bool(raw)
         listed = codex_choices(cfg, row, codex_models) if kind == "enum" else row[8]
+        if kind == "enum" and key.startswith("executors."):   # the engine's own lists (d3193556)
+            engine = engines.CODEX if modelrule.codex_only(cfg) else engines.CLAUDE
+            if key.endswith(".effort"):
+                listed = [""] + listed_of(engine)[1]
+            elif not listed_model(key, cfg):
+                listed = [""] + listed_of(engine)[0]
         choices = listed if kind != "enum" or value in listed or not isinstance(value, str) else listed + [value]
         out.append({"key": key, "kind": "bool" if kind == "boolnot" else kind, "value": value,
                     "group": groups[row[4]], "advanced": row[5], "place": place(key, row[4]),
