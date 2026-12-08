@@ -592,10 +592,17 @@ function doctorRow(it) {
     body.push(p(bad.length ? t("web.setup.doctor_bad", { n: bad.length, all: rows.length }) : t("web.setup.doctor_ok", { all: rows.length })));
     if (bad.length) {
       const list = el("ul", "su-doc");
-      for (const [level, what, detail] of bad.slice(0, 20)) {
+      for (const [level, what, detail, lead] of bad.slice(0, 20)) {
         const li = el("li");
         li.dataset.level = level;
         li.append(el("b", null, what), document.createTextNode(detail ? `: ${detail}` : ""));
+        // its remedy is a section of Settings (a sign-in: «Accounts»): a button there, the sign-in is done in place
+        if (lead === "accounts") {
+          const go = button(t("web.setup.doctor_open", { section: t("web.settings.tab.accounts") }),
+            () => dispatchEvent(new CustomEvent("hub-open-settings", { detail: lead, cancelable: true })), "btn small quiet su-lead");
+          go.dataset.lead = lead;
+          li.append(el("br"), go);
+        }
         list.append(li);
       }
       body.push(list);

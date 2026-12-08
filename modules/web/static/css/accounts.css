@@ -166,6 +166,7 @@
 .su-doc { margin: 0; padding-inline-start: var(--space-4); font-size: var(--text-xs); display: grid; gap: 2px; }
 .su-doc li[data-level="fail"] b { color: var(--destructive); }
 .su-doc li[data-level="warn"] b { color: var(--warning); }
+.su-doc .su-lead { margin: var(--space-1) 0 var(--space-1); }   /* «Open “Accounts”» under a sign-in row of the check */
 @media (max-width: 760px) {
   .setupbar-row { flex-wrap: wrap; padding: var(--space-2) var(--space-4); }
   .setupbar-row .btn, .su-acts .btn { min-height: 40px; }

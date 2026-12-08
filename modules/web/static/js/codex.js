@@ -1,4 +1,4 @@
-// "Settings" -> "Codex" on a hub with the Codex host — instead of Claude's "Accounts". The
+// «Settings → Accounts», under Codex's row (it was a section of its own, "Codex", before the two engines met there). The
 // hub's Codex sign-in by a device code (into the hub's Codex folder, not the personal ~/.codex): "Sign in" gives a link
 // and a code to enter on a phone or in a browser; email and plan, whether the sign-in was lost, the account limits (the
 // core: account.limits). The Codex account pool (core/codexslot.py): a row per account — its sign-in, limits, busy or
@@ -9,6 +9,8 @@ import { post } from "./api.js";
 import { S } from "./state.js";
 import { locale, t } from "./i18n.js";
 import { pctText } from "./limitpct.js";
+import { foldRow, group, row, rowButton } from "./setrows.js";
+import { FOLD_AT } from "./accounts.js";
 
 const WIN = { five_hour: () => t("web.codex.win_five_hour"), seven_day: () => t("web.codex.win_week") };
 // every reading here is Codex's: the share left, as its /status says ("47% left")
@@ -106,6 +108,7 @@ function criticRow(on) {
   return row;
 }
 
+// a page server before «Settings → Accounts» held the engines (no snap.engines): the section of its own, as it was
 export function codexSection() {
   const cx = S.snap?.codex || {}, lim = S.snap?.limits || {}, now = Date.now() / 1000;
   const pool = cx.pool && cx.pool.rows && cx.pool.rows.length ? cx.pool : null;
@@ -163,5 +166,69 @@ export function codexSection() {
   const signed = (cx.login && !cx.lost) || (pool && pool.rows.some((r) => r.signed && !r.lost));
   if (signed && typeof cx.critic === "boolean") wrap.append(criticRow(cx.critic));
   wrap.append(el("p", "ac-muted", t(pool ? "web.codex.how_pool" : "web.codex.how")));
+  return wrap;
+}
+
+// «Settings → Accounts», under Codex's row: its sign-in as a row of the section — who, or «Sign in», its limits under it
+// (lim: Codex's own reading, snap.engines — on a hub with two engines snap.limits is Claude's) — a sign-in's link and
+// code, the pool's rows (a long pool opens on a press), «Add a Codex account» (not in a build without the pool), the
+// critic, and how the hub signs in
+export function codexBlock(lim) {
+  const cx = S.snap?.codex || {}, now = Date.now() / 1000;
+  const pool = cx.pool && cx.pool.rows && cx.pool.rows.length ? cx.pool : null;
+  const wrap = el("div", "ac cx eng-cx");
+  const note = el("p", "ac-note");
+  const acts = [];
+  if (!pool) {
+    acts.push(rowButton(cx.login && !cx.lost ? t("web.codex.logout") : t("web.codex.login"), async (e) => {
+      e.currentTarget.disabled = true;
+      if (cx.login && !cx.lost) {
+        note.textContent = "…";
+        const r = await post("/api/codex/logout", {});
+        note.textContent = r.error ? t("web.codex.failed", { why: r.error }) : t("web.codex.done");
+      } else await signIn(wrap, note, "/api/codex/login", {});
+    }, cx.login && !cx.lost ? "quiet" : "primary"));
+  }
+  if (!(cx.pool && cx.pool.cut)) {   // cut: this hub's build has no Codex pool (the open flavor) — one sign-in
+    const add = rowButton(t("web.codex.add"), async () => {
+      add.disabled = true;
+      await signIn(wrap, note, "/api/codex/add", {});
+      add.disabled = false;
+    }, pool ? "primary cx-add" : "quiet cx-add");
+    acts.push(add);
+  }
+  const rows = [];
+  if (pool) {
+    rows.push(row({ label: t("web.engines.pool_rows"), hint: t(pool.on ? "web.codex.pool_on" : "web.codex.pool_off", { count: pool.rows.length }),
+      actions: acts, cls: "eng-signin" }));
+  } else {
+    const who = cx.login ? [cx.login.email, cx.login.plan].filter(Boolean).join(", ") : "";
+    // the limits under it, a line per window: "5 hours: 37% left, resets …"
+    const lims = el("span", "sp-h cx-lims");
+    for (const [name, w] of Object.entries(lim?.windows || {})) {
+      if (typeof w?.used !== "number" || !WIN[name]) continue;
+      const gone = w.resets && w.resets < now;
+      lims.append(el("span", "cx-lim", `${WIN[name]()}: ${left(gone ? 0 : Math.round(w.used * 100))}`
+        + (w.resets && !gone ? `, ${t("web.codex.resets", { when: when(w.resets) })}` : "")));
+    }
+    const r = row({ label: t("web.engines.sign_in_label"), hint: lims.childNodes.length ? lims : "",
+      value: cx.lost ? t("web.codex.row_lost") : who || t("web.engines.signed_out"), actions: acts, cls: "eng-signin" });
+    r.dataset.state = cx.lost ? "lost" : cx.login ? "ok" : "todo";
+    rows.push(r);
+  }
+  wrap.append(group(null, rows));
+  if (pool && pool.exhausted && pool.exhausted > now) wrap.append(el("p", "ac-stop", t("web.codex.pool_exhausted", { when: when(pool.exhausted) })));
+  if (cx.lost) wrap.append(el("p", "ac-stop", t("web.codex.lost", { why: cx.lost.why || "" })));
+  if (pool) {
+    const list = poolRows(wrap, note, pool, now);
+    wrap.append(pool.rows.length > FOLD_AT ? foldRow(t("web.engines.pool_rows"), list, "cx:pool", String(pool.rows.length)) : list);
+  }
+  const page = cx.page;
+  if (page && page.code && !page.result) wrap.append(codeBox(page.url, page.code, page.account));
+  else if (page && page.result && !page.result.ok) note.textContent = t("web.codex.failed", { why: page.result.why || "" });
+  wrap.append(note);
+  const signed = (cx.login && !cx.lost) || (pool && pool.rows.some((r) => r.signed && !r.lost));
+  if (signed && typeof cx.critic === "boolean") wrap.append(criticRow(cx.critic));
+  wrap.append(el("p", "sp-h eng-how", t(pool ? "web.codex.how_pool" : "web.codex.how")));
   return wrap;
 }

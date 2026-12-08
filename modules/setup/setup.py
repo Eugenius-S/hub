@@ -428,15 +428,29 @@ class Setup:
                 "login": ghauth.login(self.state_dir) if signed else None, "gh": bool(ghauth.gh_program()),
                 "invite": f"https://github.com/{pin['repo']}/invitations", "job": j}
 
+    # the check's rows whose remedy is a section of the page: the row gets its address (the page puts a button to it)
+    LEADS = {"cli.doctor.what_claude_login": "accounts", "cli.doctor.what_codex_login": "accounts",
+             "cli.doctor.what_codex_limits": "accounts"}
+
     def item_doctor(self):
+        from core import i18n
         j = self.job("doctor")
         rows = (j or {}).get("rows") or []
+        # the rows are words of the language the check ran in (job's lang): the row's name says which it is
+        lang = (j or {}).get("lang")
+        leads = {i18n.tr(lang, k): v for k, v in self.LEADS.items()} if lang else {}
+        rows = [[*r[:3], leads[r[1]]] if isinstance(r, list) and len(r) >= 3 and r[1] in leads else r for r in rows]
         state = (j or {}).get("state")
         level = "running" if state == "running" else "todo" if not j else \
             "fail" if any(r[0] == "fail" for r in rows) or (state == "failed" and not rows) else \
             "warn" if any(r[0] == "warn" for r in rows) else "ok"
         return {"id": "doctor", "state": level, "rows": rows, "ts": (j or {}).get("ts"),
                 "stale": not j or self.clock() - ((j or {}).get("ts") or 0) > DOCTOR_FRESH, "job": j}
+
+    def has_screen(self, local):
+        """Whether the machine of a local request has a screen (None for a request from elsewhere): systemd and loginctl
+        are asked once a minute, not every poll."""
+        return bool(self._cached("screen", 60, self.screen)) if local else None
 
     def status(self, local=False, full=True, working=False):
         """{ready, blocking, local, items, auto}: full=False — only what the band needs (claude and login); working —
@@ -468,7 +482,7 @@ class Setup:
         # local: the request came from this machine; screen: it has a screen. A server opened through an SSH tunnel
         # is local without a screen: the browser is on the person's computer, the sign-in goes by Anthropic's code
         # only a local request needs it, and a service asks systemd and loginctl for it: once a minute, not every poll
-        screen = bool(self._cached("screen", 60, self.screen)) if local else None
+        screen = self.has_screen(local)
         out = {"ready": not blocking, "blocking": blocking, "local": bool(local), "screen": screen, "items": items,
                "auto": auto}
         if self.app:

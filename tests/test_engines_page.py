@@ -84,6 +84,22 @@ class Page(test_web.WebTest):
         self.assertIn("program", got["engines"][0])
         self.assertFalse(got["codex_only_host"])
 
+    def test_get_engines_says_whether_the_browser_is_on_this_machine_with_a_screen(self):
+        # «Settings → Accounts» signs Claude Code in: on the hub's machine with a screen its local link, elsewhere
+        # Anthropic's page and a code to paste (as the setup band)
+        self.hub()
+        screens = []
+
+        class Setup(test_web.ReadySetup):
+            def has_screen(self, local):
+                screens.append(local)
+                return screen
+        self.web._setup = Setup()
+        for screen, here in ((True, True), (False, False)):
+            code, body = self.req("GET", "/api/engines")
+            self.assertEqual((code, json.loads(body)["here"]), (200, here))
+        self.assertEqual(screens, [True, True])   # the test's request is from this machine
+
     def test_post_turns_codex_off_moving_its_sessions_and_keeps_host_in_step(self):
         self.hub({"default": "claude", "allowed": ["claude", "codex"]}, {"executors": {"normal": {"model": "opus"}}})
         code, body = self.req("POST", "/api/engines", {"do": "deny", "engine": "codex", "move": True})

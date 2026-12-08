@@ -1,14 +1,17 @@
 // Two engines in one hub (spec d3155086): sessions run on Claude Code or on Codex. The page reads snap.engines — a row per
 // engine (allowed, the main one, its program found, its sign-in, its limits, how many sessions) — and each session's
 // `engine` and `engine_off` (it sleeps on an engine the hub has turned off). Everything here shows only when the hub has
-// two engines or sessions on two: a hub with one engine looks as before. «Settings → Engines» is always there: it is
-// where a second engine is turned on.
+// two engines or sessions on two: a hub with one engine looks as before. «Settings → Accounts» is always there: the main
+// engine, each engine's switch, and under each engine's row its sign-in and its pool of accounts — Claude Code's from
+// the Accounts pool (snap.accounts: none in a build without it), Codex's from snap.codex (no "Add" in a build without its
+// pool); a second engine is turned on there.
 import { el } from "./dom.js";
 import { S, render } from "./state.js";
 import { banner, post } from "./api.js";
 import { t } from "./i18n.js";
 import { group, row, band, rowButton } from "./setrows.js";
-import { codeBox } from "./codex.js";
+import { codexBlock } from "./codex.js";
+import { accountsSection } from "./accounts.js";
 import { confirmDlg } from "./dialogs.js";
 
 export const engineRows = () => (Array.isArray(S.snap?.engines) ? S.snap.engines : []);
@@ -60,8 +63,9 @@ export function offActions(s) {
   ];
 }
 
-// ——— «Settings → Engines» ———
+// ——— «Settings → Accounts» ———
 let detail = null, loadedAt = 0, loading = false, reload = false, ask = null;   // ask: the engine whose turning off waits for a choice
+let draft = "", giving = false;   // Anthropic's code being typed (a browser on another machine), and while it goes
 const note = el("p", "ac-note eng-note");
 note.setAttribute("role", "status");
 function drop() { loadedAt = 0; load(true); }
@@ -91,20 +95,101 @@ async function act(body, done) {
   drop();
 }
 
-// what the snapshot and /api/engines say of one engine, in one line: found, version, sign-in, sessions
+// what the snapshot and /api/engines say of one engine's program, in one line: found, version, sessions (its sign-in and
+// its accounts are the rows under it)
 function facts(e, d) {
-  const prog = d?.program, login = d?.sign_in, parts = [];
+  const prog = d?.program, parts = [];
   parts.push(e.found || prog?.found ? (prog?.version ? t("web.engines.version", { version: prog.version }) : t("web.engines.found"))
     : t("web.engines.not_found"));
-  if (e.allowed) {
-    const acc = login?.account || e.login;
-    if (e.lost) parts.push(t("web.codex.row_lost"));   // Codex stopped taking it: a new sign-in is needed
-    else if (login ? login.state === "ok" : e.login) parts.push(acc?.email ? t("web.engines.signed_as", { who: acc.email }) : t("web.engines.signed_in"));
-    else if (login && ["todo", "failed"].includes(login.state)) parts.push(t("web.engines.signed_out"));
-    if (e.pool) parts.push(t("web.engines.pool"));
-  }
   parts.push(t("web.engines.sessions", { count: e.sessions || 0 }));
   return parts.join(", ");
+}
+
+// ——— Claude Code's sign-in: the step «Setup» runs (modules/setup: `claude auth login`), as the setup band ———
+const claudeJob = () => (detail?.engines || []).find((d) => d.id === "claude")?.sign_in?.job || {};
+// the browser is on the hub's machine (with a screen): the sign-in's local link; elsewhere Anthropic's page and a code to
+// paste here
+const loginUrl = (j) => (detail?.here ? j.local_url || j.url : j.url || j.local_url);
+
+async function claudeLogin() {
+  // the window opens on the press (a browser lets a window open only then), the link goes into it once the step has it
+  const w = window.open("", "_blank");
+  if (w) w.opener = null;   // the sign-in's site gets no hold of this page
+  const was = claudeJob().started;   // an earlier sign-in's file keeps its expired link: only the new one's
+  note.textContent = "…";
+  const r = await post("/api/setup/run", { step: "login" });
+  if (r.error) { note.textContent = r.error; if (w) w.close(); return; }
+  note.textContent = "";
+  const end = Date.now() + 60000;
+  const look = async () => {
+    await load(true);
+    const j = claudeJob();
+    const url = j.state === "running" && j.started !== was ? loginUrl(j) : "";
+    if (url && /^https?:\/\//.test(url)) { if (w && !w.closed) w.location.href = url; return; }
+    if (Date.now() < end && !(w && w.closed)) setTimeout(look, 700);
+    else if (w && !w.closed) w.close();
+  };
+  look();
+}
+
+async function giveCode(text) {
+  giving = true;
+  render();
+  const r = await post("/api/setup/input", { step: "login", text });
+  giving = false;
+  note.textContent = r.error || "";
+  if (!r.error) draft = "";
+  drop();
+}
+
+function codeForm() {
+  const f = el("form", "su-code eng-code");
+  const inp = el("input");
+  inp.type = "text";
+  inp.name = "eng-code";
+  inp.autocomplete = "off";
+  inp.spellcheck = false;
+  inp.placeholder = t("web.setup.login_code");
+  inp.setAttribute("aria-label", t("web.setup.login_code"));
+  inp.value = draft;
+  inp.addEventListener("input", () => { draft = inp.value; });
+  const go = el("button", "btn small", t("web.setup.send"));
+  go.disabled = giving;
+  f.addEventListener("submit", (ev) => { ev.preventDefault(); if (inp.value.trim()) giveCode(inp.value.trim()); });
+  f.append(inp, go);
+  return f;
+}
+
+// the sign-in row under Claude Code: who is signed in, or "Sign in"; while a sign-in goes on — its link, and the code
+// field when the browser is on another machine. Nothing while «Setup» cannot tell (no program yet, an older Claude Code)
+function claudeSignIn(d) {
+  const l = d?.sign_in;
+  if (!l || ["wait", "unknown"].includes(l.state)) return null;
+  const j = l.job || {};
+  let value = "", hint = "";
+  const acts = [];
+  if (l.state === "ok") {
+    value = l.via === "team" ? t("web.engines.via_pool") : l.account?.email || t("web.engines.signed_in");
+    if (l.via === "working") hint = t("web.engines.via_working");
+  } else if (l.state === "running") {
+    const url = loginUrl(j);
+    if (!url) hint = t("web.setup.login_starting");
+    else {
+      const a = el("a", "btn small primary", t("web.setup.app_login_go"));
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      acts.push(a);
+      if (j.code_sent) hint = t("web.setup.login_checking");
+    }
+  } else {
+    value = t("web.engines.signed_out");
+    acts.push(rowButton(t("web.engines.sign_in"), claudeLogin, "primary"));
+    if (l.state === "failed") hint = j.why === "code" ? t("web.setup.login_bad_code") : j.why === "gone" ? t("web.setup.gone") : j.text || "";
+  }
+  const r = row({ label: t("web.engines.sign_in_label"), hint, value, actions: acts, cls: "eng-signin" });
+  r.dataset.state = l.state;
+  return l.state === "running" && loginUrl(j) && !detail?.here ? [r, codeForm()] : [r];
 }
 
 function onSwitch(e, box) {
@@ -124,21 +209,13 @@ function engineRow(e, d) {
     : t("web.engines.turn_on", { engine: e.label });
   box.addEventListener("change", () => onSwitch(e, box));
   const acts = [];
-  const prog = d?.program, login = d?.sign_in;
+  const prog = d?.program;
   if (e.id === "codex" && prog) {
     if (prog.state === "running") acts.push(el("span", "sp-v", t("web.engines.installing")));
     else if (prog.state !== "ok" && (prog.own || !prog.found)) {
       acts.push(rowButton(t(prog.state === "failed" ? "web.engines.install_again" : "web.engines.install"), async () => {
         note.textContent = "…";
         const r = await post("/api/setup/run", { step: "codex" });
-        note.textContent = r.error ? r.error : "";
-        drop();
-      }, "primary"));
-    }
-    if (e.allowed && prog.state === "ok" && login && ["todo", "failed"].includes(login.state)) {
-      acts.push(rowButton(t("web.engines.sign_in"), async () => {
-        note.textContent = "…";
-        const r = await post("/api/codex/login", {});
         note.textContent = r.error ? r.error : "";
         drop();
       }, "primary"));
@@ -151,8 +228,6 @@ function engineRow(e, d) {
   // where the conversations go: under Codex's facts, in its own row
   if (e.id === "codex") r.querySelector(".sp-l").append(el("span", "sp-h eng-data", t("web.engines.openai_note")));
   const out = [r];
-  const code = login?.job?.state === "running" && login.job.code ? login.job : null;
-  if (e.id === "codex" && code) out.push(codeBox(code.url, code.code));
   if (ask === e.id) {
     const main = engineLabel(mainEngine());
     out.push(band(t("web.engines.off_title", { engine: e.label }), t("web.engines.off_text", { count: e.sessions, engine: e.label }), [
@@ -183,21 +258,44 @@ function mainRow() {
   return row({ label: t("web.engines.main_label"), hint: t("web.engines.main_hint"), value: pick, cls: "eng-main-row" });
 }
 
+// what stands under an engine's row while it is on: its sign-in and its pool of accounts — Claude Code's sign-in row and
+// the Accounts pool (none in a build without it: snap.accounts null), Codex's sign-in, limits and pool (snap.codex; no
+// "Add" in a build without its pool). A long pool opens on a press
+function engineBlock(e, d) {
+  if (!e.allowed) return null;
+  const parts = [];
+  if (e.id === "claude") {
+    const sign = claudeSignIn(d);
+    if (sign) parts.push(group(null, sign));
+    if (S.snap?.accounts) parts.push(accountsSection({ fold: true }));
+  } else if (e.id === "codex" && S.snap?.codex) parts.push(codexBlock(e.limits));
+  if (!parts.length) return null;
+  const b = el("div", "eng-block");
+  b.dataset.engine = e.id;
+  b.append(...parts);
+  return b;
+}
+
 export function enginesSection() {
   const wrap = el("div", "settings-groups engines");
   refreshEngines(wrap);
   return wrap;
 }
 
-// the snapshot redraws the section; the programs and sign-ins are asked again every 30 s, every 3 s while an install or
-// a sign-in goes on
+// the snapshot redraws the section (the pools' rows and limits with it); the programs and sign-ins are asked again every
+// 30 s, every 3 s while an install or a sign-in goes on. A field in it keeps its focus: no redraw under it
 export function refreshEngines(wrap) {
   const busy = (detail?.engines || []).some((d) => d.program?.state === "running" || d.sign_in?.job?.state === "running");
   if (Date.now() - loadedAt > (busy ? 3000 : 30000)) load();
   const by = new Map((detail?.engines || []).map((d) => [d.id, d]));
   const focus = document.activeElement && wrap.contains(document.activeElement) ? document.activeElement : null;
-  const sig = JSON.stringify([engineRows(), detail, ask]);
-  if (wrap.dataset.sig === sig || focus?.tagName === "SELECT") return;
-  wrap.dataset.sig = sig;
-  wrap.replaceChildren(group(null, [mainRow()]), group(t("web.engines.list"), engineRows().flatMap((e) => engineRow(e, by.get(e.id)))), note);
+  if (["SELECT", "INPUT"].includes(focus?.tagName) && focus.type !== "checkbox") return;
+  // an engine: its row (with the band of turning it off), and under it what it signs in with
+  const unit = (e) => {
+    const u = el("div", "eng-unit");
+    u.dataset.engine = e.id;
+    u.append(...[group(null, engineRow(e, by.get(e.id)), { cls: "eng-sec" }), engineBlock(e, by.get(e.id))].filter(Boolean));
+    return u;
+  };
+  wrap.replaceChildren(group(null, [mainRow()]), ...engineRows().map(unit), note);
 }

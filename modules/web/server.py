@@ -868,11 +868,11 @@ class Web:
             return self.voice_local(body)
         if path in ("/api/setup/run", "/api/setup/input", "/api/setup/cancel"):   # Settings -> Setup (modules/setup)
             return self.setup_act(path.rsplit("/", 1)[1], body)
-        if path == "/api/engines":   # «Settings → Engines»: turn an engine on or off, the main one (as hub engines)
+        if path == "/api/engines":   # «Settings → Accounts»: turn an engine on or off, the main one (as hub engines)
             return self.engines_set(body)
         if path == "/api/setup/host":   # the app's band: Claude or Codex, before any sign-in
             return self.setup_host(body)
-        if path == "/api/codex/login":   # experiment: "Settings -> Codex" — a device-code sign-in (the link and code in the answer)
+        if path == "/api/codex/login":   # experiment: «Settings → Accounts» under Codex's row — a device-code sign-in (the link and code in the answer)
             # the cloud row of the voice (modules/voice/chatgpt.py, the team flavor) signs a Claude hub in too: its folder
             if not (catalog.codex_host(self.config()) or body.get("for") == "voice" and body.get("account") is None
                     and cutout.present("voice_cloud")):
@@ -894,7 +894,7 @@ class Web:
             if (got.get("result") or {}).get("ok") is False and not got.get("code"):
                 return 502, str(got["result"].get("why") or "")
             return 202, {"ok": True, "url": got.get("url"), "code": got.get("code"), **({"account": name} if name else {})}
-        if path == "/api/codex/add":   # experiment: "Settings -> Codex" — a new account of the Codex pool, its sign-in
+        if path == "/api/codex/add":   # experiment: «Settings → Accounts» under Codex's row — a new account of the Codex pool, its sign-in
             if not catalog.codex_host(self.config()):
                 return 400, self.t("web.srv.codex_off")
             from core import codexslot
@@ -1975,7 +1975,7 @@ class Web:
                 # commands themselves, for clients outside the page (the "/" menu and the session menu)
                 "commands": {"list": commands_list(lang), **self.model_lists(cfg)},
                 "code": lean_code(self.code()), "bus": self.bus_list(), **mods}
-        # the engines (spec d3155086 §7): «Settings → Engines», the badges and a limits line per engine
+        # the engines (spec d3155086 §7): «Settings → Accounts», the badges and a limits line per engine
         out["engines"] = self.engines_view(cfg, snap.get("sessions") or (), bool((out.get("accounts") or {}).get("on")))
         if self.push.settings() or self.push.connect_on():   # alerts with push keys and their number (modules/web/push.py): the client reconciles banners
             out.update(self.push.view())
@@ -2173,7 +2173,7 @@ class Web:
     def engines_view(self, cfg, sessions=(), claude_pool=False):
         """snap.engines (spec d3155086 §7): a row per engine — on (allowed), the main one (default), its program found,
         the sign-in the core knows (Codex), its limits (the share used, both engines alike) and whether a pool of
-        accounts leads it, how many sessions run on it. The page draws «Settings → Engines», the badges and a limits
+        accounts leads it, how many sessions run on it. The page draws «Settings → Accounts», the badges and a limits
         line per engine from it — only when the hub has two engines or sessions on two (one engine: the page as before).
         snap.codex and snap.limits stay as they are while plugins read them."""
         from core import engines
@@ -2194,10 +2194,12 @@ class Web:
                  "pool": bool((cx.get("pool") or {}).get("on")) if e == engines.CODEX else bool(claude_pool)}
                 for e in engines.ENGINES]
 
-    def engines_detail(self):
-        """GET /api/engines — «Settings → Engines»: the rows of snap.engines with each engine's program and sign-in as
+    def engines_detail(self, local=False):
+        """GET /api/engines — «Settings → Accounts»: the rows of snap.engines with each engine's program and sign-in as
         «Setup» checks them (modules/setup: the version, the hub's own copy, an install or a sign-in under way, the
-        account); its probes are cached there (a minute; a sign-in five). An engine that is off has no sign-in row."""
+        account); its probes are cached there (a minute; a sign-in five). An engine that is off has no sign-in row.
+        here: the request came from this machine and it has a screen — Claude Code's sign-in opens its local link, not
+        Anthropic's code to paste (as the setup band)."""
         from core import reducer
         cfg, st = self.config(), self.tail.reader.state
         s, working = self.setup(), self.working()
@@ -2222,10 +2224,11 @@ class Web:
                 login = s.item_login(cfg, prog["state"] == "ok", working, True) if row["allowed"] else None
             rows.append({**row, "program": prog, "sign_in": login})
         whole = bool(((self.tail.reader.state.get("engines") or {}).get("codex_only_host")))
-        return 200, {"engines": rows, "codex_only_host": whole}
+        here = bool(local and hasattr(s, "has_screen") and s.has_screen(True) is not False)
+        return 200, {"engines": rows, "codex_only_host": whole, "here": here}
 
     def engines_set(self, body):
-        """POST /api/engines {do: allow | deny | main, engine, move?} — «Settings → Engines», the owner's word as
+        """POST /api/engines {do: allow | deny | main, engine, move?} — «Settings → Accounts», the owner's word as
         `hub engines` (core/enginescli.change: the setting and "host" in step; a hub built entirely on Codex that takes
         Claude Code on asks a soft restart itself). Turning one off with move: true first moves its sessions to the main
         engine — the existing session.model_set "default" each, as the model menu does. -> 200 {ok, main, allowed,
@@ -2308,7 +2311,7 @@ class Web:
         return codexcli.start_login(self.state_dir, account=name, home=None if hub else home, hub=hub, again=again)
 
     def codex_view(self, cfg):
-        """Codex (experimental): a hub with the Codex host — "Settings -> Codex": the sign-in (email, plan, lost or
+        """Codex (experimental): a hub with the Codex host — «Settings → Accounts» under Codex's row: the sign-in (email, plan, lost or
         not), a sign-in from the page if one is going on (the link, the code, the account), and the rows of the Codex
         account pool (core/codexslot.py): name, sign-in, whether its folder has one, the limits, busy, lost, active;
         cut: true — the tree has no pool's code (the open flavor): no "Add". A hub without the Codex host — nothing."""
@@ -3628,8 +3631,8 @@ class Web:
                 if urlparse(self.path).path == "/api/voice/local":   # Settings -> Modules -> Voice: the built-in model
                     code, out = web.voice_local()
                     return self.send(code, json.dumps(out, ensure_ascii=False))
-                if urlparse(self.path).path == "/api/engines":   # «Settings → Engines»: each engine's program and sign-in
-                    code, out = web.engines_detail()
+                if urlparse(self.path).path == "/api/engines":   # «Settings → Accounts»: each engine's program and sign-in
+                    code, out = web.engines_detail(access.local(self.headers.get("Host"), self.client_address[0], headers=self.headers))
                     return self.send(code, json.dumps(out, ensure_ascii=False))
                 if urlparse(self.path).path == "/api/setup":   # Settings -> Setup: the checklist of a new hub
                     full = (parse_qs(urlparse(self.path).query).get("full") or ["1"])[0] != "0"

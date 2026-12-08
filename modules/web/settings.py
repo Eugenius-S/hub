@@ -397,7 +397,7 @@ def put(cfg, path, value):
     legacy = LEGACY_PAIR.match(path)
     under = every.get(modelrule.legacy_engine(cfg)) if isinstance(every, dict) else None
     if legacy and ("engines" in cfg or isinstance(under, dict) and isinstance(under.get(legacy.group(1)), dict)):
-        # the pairs live under their engine (hub engines, «Settings → Engines» moved them): a pair row without an engine
+        # the pairs live under their engine (hub engines, «Settings → Accounts» moved them): a pair row without an engine
         # writes there — a pair without an engine next to it would hide the engine's other half (modelrule._setting)
         path = f"executors.{modelrule.legacy_engine(cfg)}.{legacy.group(1)}.{legacy.group(2)}"
     parts = _parts(path)
@@ -525,7 +525,7 @@ def view(cfg, watch, lang=None, admit_now=None, agents=(), codex_models=None, en
             out += [engine_view(cfg, key, engine, lang, codex_models) for engine in two]
             continue
         raw = _get(watch if where == "watch" else cfg, row[0])
-        if pair and raw is None:   # pairs moved under their engine (hub engines, «Settings → Engines»): the one in effect
+        if pair and raw is None:   # pairs moved under their engine (hub engines, «Settings → Accounts»): the one in effect
             raw = modelrule._setting(cfg, work[1]).get(work[2])
         value = default if raw is None else raw
         if listed_model(key, cfg) and not modelrule.model_ok(value, cfg):   # a Claude model left on a Codex hub

@@ -276,6 +276,12 @@ html.th-clean #list .eng-off-btn { font: 400 var(--c-fs-s)/var(--c-lh-s) var(--f
 html.th-clean .stat-mod .menu-text.mod-group { color: var(--c-t1); font-weight: 500; }
 html.th-clean .engines .eng-pick { height: calc(36px * var(--c-rel)); min-height: 0; border: 0; border-radius: 8px; background-color: var(--c-fill);
   font: 400 var(--c-fs)/var(--c-lh) var(--font); }
+/* «Settings → Accounts»: what an engine signs in with sits under its row, set in by the line of the theme */
+html.th-clean .engines .eng-block { border-inline-start-color: var(--c-line); }
+html.th-clean .engines .eng-row .eng-name { font-weight: 500; }
+html.th-clean .engines .eng-code input { height: calc(32px * var(--c-rel)); padding: 0 12px; border: 0; border-radius: 8px; background: var(--c-fill);
+  color: var(--c-t1); font: 400 var(--c-fs)/var(--c-lh) var(--font); }
+html.th-clean .engines .eng-code input::placeholder { color: var(--c-t2); }
 /* ---- the "Usage bars" option (the th-clean-usage class): usage at the bottom of the panel, as in the native app (LimitsBlock): the bottom line 36 sits level with ☰ (36, 16 from
    the bottom); in it the "5 hours" and "week" bars (compact) and the switch at the end; the window rows of the expanded view
    and the account line sit above it, from the start edge of ☰. The percent is a caption over a bar on hover or tap, it moves nothing ---- */

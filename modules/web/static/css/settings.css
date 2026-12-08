@@ -364,3 +364,17 @@ main > .head.set-head { display: none; }
   background-color: var(--card); color: var(--foreground); }
 .engines .eng-row .sp-r { display: flex; align-items: center; gap: var(--space-2); }
 .engines .eng-note:empty { display: none; }
+/* «Settings → Accounts»: an engine's row, and under it — set in, a line on its start side — its sign-in and its pool */
+.engines .eng-unit { display: grid; gap: var(--space-2); }
+.engines .eng-unit > .sp-group { margin: 0; }
+.engines .eng-row .eng-name { font-weight: 600; }
+.engines .eng-block { display: grid; gap: var(--space-4); margin-inline-start: var(--space-1); padding-inline-start: var(--space-4);
+  border-inline-start: 2px solid var(--border); }
+.engines .eng-block .sp-group { margin: 0; }
+.engines .eng-block .ac { max-width: none; }
+.engines .eng-code { display: flex; gap: var(--space-2); padding-bottom: var(--space-3); }
+.engines .eng-code input { flex: 1; min-width: 0; }
+.engines .eng-how { margin: 0; }
+.engines .eng-block .ac-note:empty { display: none; }
+.engines .cx-lims { display: grid; }
+.engines .cx-lims .cx-lim { font-size: inherit; }

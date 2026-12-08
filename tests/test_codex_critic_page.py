@@ -1,4 +1,4 @@
-"""Codex (experimental): «Settings → Codex» after the sign-in offers the critic (another model checks the important
+"""Codex (experimental): «Settings → Accounts» under Codex's row, after the sign-in, offers the critic (another model checks the important
 decisions before the owner does) while it is off: a line and «Enable» — the Modules card's switch (POST /api/modules/toggle,
 critic.enabled); on — a short line, no button. Before the sign-in, or from a server that sends no such field — no row.
 On a hub on Codex the critic's model is one of the sign-in's own list (modules/critic: codex_fit)."""
@@ -38,7 +38,8 @@ class CodexCriticPage(PageInChrome):
     def settings(self, **kw):
         return {"go": f"http://127.0.0.1:{self.port}/#/", **kw}
 
-    TAB = {"eval": "localStorage.setItem('hub.settingsTab', 'codex'), location.hash = '#/settings', 1"}
+    # «Settings → Accounts», under Codex's row (the section «Codex» met there)
+    TAB = {"eval": "localStorage.setItem('hub.settingsTab', 'accounts'), location.hash = '#/settings', 1"}
 
     def shot(self, name):
         folder = os.environ.get("HUB_TEST_SHOTS")   # a folder: the row as a picture, light and dark
@@ -89,7 +90,7 @@ class CodexCriticPage(PageInChrome):
         self.enterContext(mock.patch.object(self.web, "codex_view",
                                             lambda cfg: {"codex": {k: v for k, v in real(cfg)["codex"].items() if k != "critic"}}))
         got = self.page(self.settings(), self.TAB, {"until": "!!document.querySelector('.cx')", "ms": 10000},
-                        {"sleep": 500}, {"eval": f"[document.querySelectorAll('.cx .ac-sum').length, !!{ROW}]"})
+                        {"sleep": 500}, {"eval": f"[document.querySelectorAll('.cx .eng-signin').length, !!{ROW}]"})
         self.assertEqual(got[4]["eval"], [1, False], got)   # the older server: the sign-in line, no critic row
 
 

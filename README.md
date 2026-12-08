@@ -213,7 +213,7 @@ a hub, the coordinator and the executors included, runs on one of them. Choose i
 
 The hub keeps Codex in its own folder: its sign-in (a code you enter from any device, `hub codex login`), settings and
 conversations are not your personal `~/.codex`, and your rules, MCP servers and memory from there do not reach a hub
-session. Settings → Codex holds that sign-in.
+session. Settings → Accounts holds that sign-in, under Codex's row (Claude Code's sign-in is there too, under its own).
 
 It works the same as on Claude Code: the feed, cards with buttons on the page and in Telegram, delivery with a mid-turn
 insert, tasks, executors in their own worktrees, the schedule, the watchdog, restarts that bring sessions back with their

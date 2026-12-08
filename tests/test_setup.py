@@ -654,6 +654,19 @@ class DoctorLanguage(Base):
         s = setup.Setup(self.state, lambda: {}, claude=[self.claude])
         self.assertEqual(s.item_doctor()["job"]["lang"], "ru")
 
+    def test_a_sign_in_row_of_the_check_leads_to_accounts(self):
+        # «Codex sign-in: not signed in — … or Settings → Accounts»: the page puts a button to the section by the row's
+        # address — the row's name in the language the check ran in says which row it is
+        from core import i18n
+        login, limits = (i18n.tr("ru", k) for k in ("cli.doctor.what_codex_login", "cli.doctor.what_codex_limits"))
+        out = f"ok    settings  /x/hub.json\nfail  {login}  no\nwarn  {limits}  unread\nfail  {i18n.tr('ru', 'cli.doctor.what_claude_login')}  no\n"
+        run = lambda argv, **kw: subprocess.CompletedProcess(argv, 1, out, "")   # noqa: E731
+        with mock.patch.object(job.i18n, "current", return_value="ru"):
+            job.step_doctor(job.Job(self.state, "doctor"), run=run)
+        rows = setup.Setup(self.state, lambda: {}, claude=[self.claude]).item_doctor()["rows"]
+        self.assertEqual([r[3] if len(r) > 3 else None for r in rows], [None, "accounts", "accounts", "accounts"])
+        self.assertEqual(rows[1][:3], ["fail", login, "no"])
+
 
 class SupportBundle(Base):
     def test_masked_and_without_the_journal(self):

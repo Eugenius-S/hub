@@ -25565,7 +25565,8 @@ def ru(key, **params):
 
 
 class TwoEngines(PageInChrome):
-    """Two engines in one hub (spec d3155086, slice 6): «Settings → Engines», the model menu by engine, the engine of each
+    """Two engines in one hub (spec d3155086, slice 6): «Settings → Accounts» (the engines, each one's sign-in and pool),
+    the model menu by engine, the engine of each
     session, a limits line per engine, a session asleep on an engine turned off with its two ways out, the executor pairs
     per engine — in Classic and in Clean. A hub with one engine shows none of it (OneEngine below)."""
 
@@ -25694,7 +25695,7 @@ class TwoEngines(PageInChrome):
         rows = "JSON.stringify([...document.querySelectorAll('.engines .eng-row')].map((r) => [r.dataset.engine, r.querySelector('input.switch').checked, r.querySelector('input.switch').disabled]))"
         for name, look in self.LOOKS:
             with self.subTest(look=name):
-                got = self.open(look, "#/settings/engines", {"until": "document.querySelectorAll('.engines .eng-row').length === 2", "ms": 8000},
+                got = self.open(look, "#/settings/accounts", {"until": "document.querySelectorAll('.engines .eng-row').length === 2", "ms": 8000},
                                 {"eval": rows}, {"eval": "document.querySelector('.engines').innerText"},
                                 shot=f"engines-settings-{name}")
                 self.assertEqual(json.loads(got[1]["eval"]), [["claude", True, True], ["codex", True, False]])
@@ -25712,7 +25713,7 @@ class TwoEngines(PageInChrome):
 
     def test_turning_codex_on_shows_its_sign_in_without_a_reload(self):
         """The switch is clicked while the page's own reading of /api/engines is still under way (it was asked with Codex
-        off, so it has no sign-in): the answer to the switch must still come, not the stale one for half a minute."""
+        off): Codex's sign-in comes under its row as soon as the core has the engine on, not with the next reading."""
         from tests import test_web
 
         class Stub(test_web.ReadySetup):
@@ -25730,17 +25731,181 @@ class TwoEngines(PageInChrome):
                 return {"id": "codex_login", "state": "todo", "job": None}
         self.hub(allowed=("claude",))
         self.web._setup = Stub()
-        row = ".eng-row[data-engine=codex]"
-        signed_out, sign_in = json.dumps(ru("web.engines.signed_out")), json.dumps(ru("web.engines.sign_in"))
-        self.open("classic", "#/settings/engines", {"until": f"!!document.querySelector('{row} input.switch')", "ms": 8000},
+        row, block = ".eng-row[data-engine=codex]", ".eng-block[data-engine=codex]"
+        signed_out, sign_in = json.dumps(ru("web.engines.signed_out")), json.dumps(ru("web.codex.login"))
+        self.open("classic", "#/settings/accounts", {"until": f"!!document.querySelector('{row} input.switch')", "ms": 8000},
                   {"eval": f"(document.querySelector('{row} input.switch').click(), 1)"}, {"sleep": 300})
         self.ev("engines.set", None, main="claude", allowed=["claude", "codex"], **self.CORE)   # the core folds the switch
         self.ev("codex.host", None, on=True, **self.CORE)
-        got = self.page({"until": f"document.querySelector('{row} .sp-h').textContent.includes({signed_out})"
-                                  f" && [...document.querySelectorAll('{row} button')].some((b) => b.textContent === {sign_in})",
+        got = self.page({"until": f"(document.querySelector('{block}')?.innerText || '').includes({signed_out})"
+                                  f" && [...document.querySelectorAll('{block} button')].some((b) => b.textContent === {sign_in})",
                          "ms": 6000},
-                        {"eval": f"document.querySelector('{row}').innerText"})
+                        {"eval": f"document.querySelector('.engines').innerText"})
         self.assertTrue(got[0]["until"], got[1]["eval"])
+
+    NAV = "JSON.stringify([...document.querySelectorAll('.setnav [data-settings-tab]')].map((b) => b.dataset.settingsTab))"
+
+    def test_accounts_is_one_section_with_each_engines_sign_in_and_pool(self):
+        """«Accounts», «Engines» and «Codex» are one section «Accounts»: the main engine and the switches on top, under
+        Claude Code's row its sign-in and its pool, under Codex's row its sign-in, limits and «Add a Codex account». The
+        executor pairs stay in «General»."""
+        from tests import test_web
+
+        class Stub(test_web.ReadySetup):
+            def item_claude(self):
+                return {"id": "claude", "state": "ok", "version": "2.1.309", "need": "2.1.218", "job": None}
+
+            def item_login(self, cfg, claude_ok, working=False, full=True):
+                return {"id": "login", "state": "ok", "via": "own", "account": {"email": "me@example.test"}, "job": None}
+
+            def item_codex(self):
+                return {"id": "codex", "state": "ok", "version": "0.167.0", "need": "0.100.0", "own": True, "found": True, "job": None}
+
+            def item_codex_login(self, codex_ok, working=False, full=True):
+                return {"id": "codex_login", "state": "todo", "job": None}
+        self.hub()
+        self.web._setup = Stub()
+        claude, codex = ".eng-block[data-engine=claude]", ".eng-block[data-engine=codex]"
+        for name, look in self.LOOKS:
+            with self.subTest(look=name):
+                got = self.open(look, "#/settings/accounts",
+                                {"until": f"(document.querySelector('{claude} .eng-signin')?.innerText || '').includes('me@example.test')"
+                                          f" && !!document.querySelector('{codex} .cx')", "ms": 8000},
+                                {"eval": self.NAV},
+                                {"eval": "[...document.querySelectorAll('.engines .eng-unit > *')].map((x) => x.dataset.engine"
+                                         " || x.querySelector('.eng-row')?.dataset.engine || x.className)"},
+                                {"eval": f"[...document.querySelectorAll('{codex} button')].map((b) => b.textContent)"},
+                                # the icon: the core's sprite (Classic) or the theme's picture (Clean)
+                                {"eval": "document.querySelector('.setnav [data-settings-tab=accounts] use, .setnav [data-settings-tab=accounts] .kit-img')"
+                                         "?.outerHTML || ''"},
+                                shot=f"accounts-settings-{name}", size={"width": 1300, "height": 1400})
+                self.assertTrue(got[0]["until"], got)
+                nav = json.loads(got[1]["eval"])
+                self.assertIn("accounts", nav)
+                self.assertFalse({"engines", "codex"} & set(nav), nav)
+                order = got[2]["eval"]
+                self.assertEqual([x for x in order if x in ("claude", "codex")], ["claude", "claude", "codex", "codex"], order)
+                self.assertIn(ru("web.codex.login"), got[3]["eval"])
+                self.assertIn(ru("web.codex.add"), got[3]["eval"])
+                self.assertIn("person", got[4]["eval"])   # the section keeps the icon of «Accounts»
+
+    def test_old_addresses_of_engines_and_codex_open_accounts(self):
+        self.hub()
+        for where in ("#/settings/engines", "#/settings/codex"):
+            with self.subTest(where=where):
+                got = self.open("core:classic", where, {"until": "!!document.querySelector('.engines .eng-row')", "ms": 8000},
+                                {"eval": "location.hash"})
+                self.assertEqual(got[1]["eval"], "#/settings/accounts")
+        got = self.page({"eval": "location.hash = '#/s/docs', 1"}, {"sleep": 300},
+                        # a plugin's hub.openSettings("codex") (ext.js) is this event
+                        {"eval": "!dispatchEvent(new CustomEvent('hub-open-settings', { detail: 'codex', cancelable: true }))"},
+                        {"until": "location.hash === '#/settings/accounts' && !!document.querySelector('.engines .eng-row')", "ms": 6000})
+        self.assertTrue(got[-1]["until"], got)
+
+    def test_claude_code_is_signed_in_from_its_row(self):
+        """Claude Code's row signs in with the step «Setup» runs (`claude auth login`): «Sign in», then its link and — the
+        browser on another machine — the code from Anthropic's page, sent to the step."""
+        from tests import test_web
+        calls, state = [], {"login": "todo"}
+
+        class Stub(test_web.ReadySetup):
+            def item_claude(self):
+                return {"id": "claude", "state": "ok", "version": "2.1.309", "need": "2.1.218", "job": None}
+
+            def item_login(self, cfg, claude_ok, working=False, full=True):
+                if state["login"] == "running":
+                    return {"id": "login", "state": "running", "job": {"state": "running", "started": 5,
+                                                                         "url": "https://example.test/oauth?x=1"}}
+                return {"id": "login", "state": "todo", "job": None}
+
+            def item_codex(self):
+                return {"id": "codex", "state": "ok", "version": "0.167.0", "need": "0.100.0", "own": True, "found": True, "job": None}
+
+            def item_codex_login(self, codex_ok, working=False, full=True):
+                return {"id": "codex_login", "state": "todo", "job": None}
+
+            def run(self, step, lang=None, arg=None):
+                calls.append(("run", step))
+                state["login"] = "running"
+                return 202, {"ok": True, "step": step}
+
+            def give(self, step, text):
+                calls.append(("give", step, text))
+                return 202, {"ok": True}
+        self.hub()
+        self.web._setup = Stub()
+        row = ".eng-block[data-engine=claude] .eng-signin"
+        sign_in = json.dumps(ru("web.engines.sign_in"))
+        for name, look in self.LOOKS:
+            with self.subTest(look=name):
+                state["login"] = "todo"
+                got = self.open(look, "#/settings/accounts",
+                                {"until": f"[...document.querySelectorAll('{row} button')].some((b) => b.textContent === {sign_in})", "ms": 8000},
+                                {"eval": f"document.querySelector('{row}').innerText"},
+                                # no window to Anthropic in a test: the page's window.open answers nothing
+                                {"eval": f"(window.open = () => null, [...document.querySelectorAll('{row} button')]"
+                                         f".find((b) => b.textContent === {sign_in}).click(), 1)"},
+                                {"until": "!!document.querySelector('.eng-block[data-engine=claude] .eng-code input')", "ms": 8000},
+                                {"eval": f"document.querySelector('{row} a.btn')?.href || ''"},
+                                {"eval": "(() => { const i = document.querySelector('.eng-code input'); i.focus();"
+                                         " document.execCommand('insertText', false, 'abc#def'); return 1; })()"},
+                                {"eval": "(document.querySelector('.eng-code button').click(), 1)"}, {"sleep": 500},
+                                shot=f"accounts-claude-signin-{name}")
+                self.assertIn(ru("web.engines.signed_out"), got[1]["eval"])
+                self.assertTrue(got[3]["until"], got)
+                self.assertEqual(got[4]["eval"], "https://example.test/oauth?x=1")
+        self.assertEqual(calls, [("run", "login"), ("give", "login", "abc#def")] * 2)
+
+    def test_the_checks_codex_sign_in_row_leads_to_accounts(self):
+        """«About the hub» → the hub's check: «Codex sign-in: not signed in — … or Settings → Accounts» has a button to
+        «Accounts», where the sign-in is (the row's words name the new section in every language)."""
+        import subprocess
+        from modules.setup import job, setup
+        login = i18n.tr("ru", "cli.doctor.what_codex_login")
+        out = f"ok    settings  /x/hub.json\nfail  {login}  {i18n.tr('ru', 'cli.doctor.codex_not_signed', cmd='hub')}\n"
+        with mock.patch.object(job.i18n, "current", return_value="ru"):
+            job.step_doctor(job.Job(self.state, "doctor"), run=lambda argv, **kw: subprocess.CompletedProcess(argv, 1, out, ""))
+
+        class Stub(setup.Setup):
+            def status(self, local=False, full=True, working=False):   # the check alone: no program is asked here
+                return {"ready": True, "blocking": [], "local": local, "items": [self.item_doctor()], "auto": []}
+        self.hub()
+        self.web._setup = Stub(self.state, lambda: {})
+        go = "document.querySelector('.su-doc li .su-lead')"
+        for name, look in self.LOOKS:
+            with self.subTest(look=name):
+                got = self.open(look, "#/settings/about", {"until": "!!document.querySelector('.su-doc li')", "ms": 8000},
+                                {"eval": "document.querySelector('.su-doc li').innerText"},
+                                {"eval": "(document.querySelector('.su-doc li').scrollIntoView({ block: 'center' }), 1)"},
+                                shot=f"accounts-doctor-{name}", size={"width": 1300, "height": 700})
+                self.assertIn(ru("web.settings.tab.accounts"), got[1]["eval"])   # «Settings → Accounts»
+                self.assertNotIn("→ Codex", got[1]["eval"])
+                got = self.page({"eval": f"{go}.textContent"}, {"eval": f"({go}.click(), 1)"},
+                                {"until": "location.hash === '#/settings/accounts' && !!document.querySelector('.engines .eng-row')", "ms": 6000})
+                self.assertEqual(got[0]["eval"], ru("web.setup.doctor_open", section=ru("web.settings.tab.accounts")))
+                self.assertTrue(got[2]["until"], got)
+
+    def test_an_open_build_has_the_engines_rows_without_pools(self):
+        """A build without the pools (the open flavor: no Claude accounts pool, no Codex pool): «Accounts» is there with the
+        engines' rows and sign-ins, without a pool and without «Add a Codex account»."""
+        from core import profiles
+        self.hub()
+        self.web.profiles.builtin = profiles.Absent()
+        cut_env = mock.patch.dict(os.environ, {"HUB_TEST_CUT": "profile,codex_pool"})
+        cut_env.start()
+        self.addCleanup(cut_env.stop)
+        self.settle()
+        for name, look in self.LOOKS:
+            with self.subTest(look=name):
+                got = self.open(look, "#/settings/accounts",
+                                {"until": "!!document.querySelector('.eng-block[data-engine=codex] .cx')", "ms": 8000},
+                                {"eval": self.NAV},
+                                {"eval": "[document.querySelectorAll('.engines .eng-row').length, document.querySelectorAll('.engines .acr-list, .engines .ac-now').length,"
+                                         " document.querySelectorAll('.engines .cx-add').length]"},
+                                shot=f"accounts-open-{name}")
+                self.assertIn("accounts", json.loads(got[1]["eval"]))
+                self.assertEqual(got[2]["eval"], [2, 0, 0])
+
 
     def test_executor_pairs_are_a_group_per_engine(self):
         self.hub()
@@ -25763,7 +25928,8 @@ class TwoEngines(PageInChrome):
 
 class OneEngine(PageInChrome):
     """A hub with one engine (no "engines", no HUB_CODEX): none of the two-engines page shows — no badge, the model menu
-    without groups, the limits line as before; «Settings → Engines» is there (a second engine is turned on there)."""
+    without groups, the limits line as before; «Settings → Accounts» has the engines (a second engine is turned on there)
+    and Claude Code's sign-in."""
 
     def test_nothing_of_two_engines_shows(self):
         self.ev("session.requested", "docs", cwd="/home/x/docs", session_id="s-d", channel="cli", owner=True)
@@ -25789,6 +25955,35 @@ class OneEngine(PageInChrome):
                         f.write(got[4]["eval"])
                     TwoEngines.open(self, look, "#/settings/general", {"until": "!!document.querySelector('main .set-page')", "ms": 8000},
                                     {"sleep": 300}, shot=f"one-settings-{name}")
+
+    def test_accounts_has_claude_codes_sign_in_and_codex_off(self):
+        """One engine: «Accounts» has Claude Code's row with its sign-in under it, and Codex's row turned off — no sign-in
+        and no pool of an engine that is off."""
+        from tests import test_web
+
+        class Stub(test_web.ReadySetup):
+            def item_claude(self):
+                return {"id": "claude", "state": "ok", "version": "2.1.309", "need": "2.1.218", "job": None}
+
+            def item_login(self, cfg, claude_ok, working=False, full=True):
+                return {"id": "login", "state": "ok", "via": "own", "account": {"email": "me@example.test"}, "job": None}
+
+            def item_codex(self):
+                return {"id": "codex", "state": "todo", "version": None, "need": "0.100.0", "own": False, "found": False, "job": None}
+        self.web._setup = Stub()
+        self.settle()
+        for name, look in TwoEngines.LOOKS:
+            with self.subTest(look=name):
+                got = TwoEngines.open(self, look, "#/settings/accounts",
+                                      {"until": "(document.querySelector('.eng-block[data-engine=claude] .eng-signin')?.innerText || '')"
+                                                ".includes('me@example.test')", "ms": 8000},
+                                      {"eval": "JSON.stringify([...document.querySelectorAll('.engines .eng-row')].map((r) => [r.dataset.engine,"
+                                               " r.querySelector('input.switch').checked]))"},
+                                      {"eval": "[...document.querySelectorAll('.engines .eng-block')].map((b) => b.dataset.engine)"},
+                                      shot=f"one-accounts-{name}", size={"width": 1300, "height": 1100})
+                self.assertTrue(got[0]["until"], got)
+                self.assertEqual(json.loads(got[1]["eval"]), [["claude", True], ["codex", False]])
+                self.assertEqual(got[2]["eval"], ["claude"])
 
 
 class RightToLeft(PageInChrome):
