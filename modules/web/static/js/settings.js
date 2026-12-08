@@ -17,6 +17,9 @@ import { accountsSection } from "./accounts.js";
 import { secretsSection, refreshSecrets, secretsWarn } from "./secrets.js";
 import { appSetupSection, setupOn } from "./setup.js";
 import { codexSection } from "./codex.js";
+import { engineRows, enginesSection, refreshEngines } from "./engines.js";
+// Claude Code is on (a hub with Codex too has both sign-ins); a server without snap.engines — as a hub entirely on Codex
+const claudeOn = () => !!engineRows().find((e) => e.id === "claude")?.allowed;
 import { instancesSection, refreshInstances } from "./instances.js";
 import { phoneSection, refreshPhone } from "./phone.js";
 import { themesSection, groupHint } from "./themes.js";
@@ -34,10 +37,13 @@ const builtinTabs = () => [
   // before its restart) has none
   { id: "about", title: t("web.settings.tab.about"), make: () => (setupOn() ? withSetup(aboutSection()) : aboutSection()), warn: aboutWarn },
   { id: "general", title: t("web.settings.tab.main"), make: generalSection, keep: true, refresh: refreshGeneral },   // right after "About"
+  // which engines run the sessions and the main one (spec d3155086 §3.2): always here — a second engine is turned on here;
+  // a page server without snap.engines (an older one, before its restart) has no such tab
+  ...(S.snap?.engines ? [{ id: "engines", title: t("web.settings.tab.engines"), make: enginesSection, keep: true, refresh: refreshEngines }] : []),
   // session login is handled by a module that did not answer (snapshot accounts: null) — no tab
-  // a hub entirely on Codex (hub.json "host": "codex"): the Codex sign-in instead of Claude's accounts
-  ...(S.snap?.codex ? [{ id: "codex", title: "Codex", make: codexSection }]
-    : S.snap?.accounts === null ? [] : [{ id: "accounts", title: t("web.settings.tab.accounts"), make: accountsSection }]),
+  // a hub with Codex: its sign-in; a hub entirely on Codex has no Claude accounts, one with both engines has both tabs
+  ...(S.snap?.accounts === null || S.snap?.codex && !claudeOn() ? [] : [{ id: "accounts", title: t("web.settings.tab.accounts"), make: accountsSection }]),
+  ...(S.snap?.codex ? [{ id: "codex", title: "Codex", make: codexSection }] : []),
   // the hub's vault (spec d2345345): here unless the owner turned it off (secrets.enabled: false in hub.json)
   ...((S.snap.settings || []).find((r) => r.key === "secrets.enabled")?.value === false ? []
     : [{ id: "secrets", title: t("web.settings.tab.secrets"), make: secretsSection, keep: true, refresh: refreshSecrets, warn: secretsWarn }]),
@@ -50,7 +56,7 @@ const builtinTabs = () => [
 // the side column groups the sections (Settings redesign 20A): the hub itself, what it connects to, what extends it, how
 // it looks. A plugin's own tab (hub.addSettings) sits with the extensions
 const PLACE = {
-  about: ["hub", "info"], general: ["hub", "settings"],
+  about: ["hub", "info"], general: ["hub", "settings"], engines: ["hub", "engine"],
   accounts: ["connect", "person"], codex: ["connect", "person"], secrets: ["connect", "key"], hubs: ["connect", "link"],
   modules: ["extend", "modules"], plugins: ["extend", "plugin"],
   theme: ["look", "palette"],
@@ -62,6 +68,7 @@ const placeOf = (tab) => PLACE[tab.id] || [GROUPS.some(([g]) => g === tab.group)
 // a line under the section's title: what it is about (a plugin's own tab — its hint)
 const SUBTITLE = {
   about: () => t("web.settings.sub_about"), general: () => t("web.settings.sub_general"), accounts: () => t("web.settings.sub_accounts"),
+  engines: () => t("web.settings.sub_engines"),
   codex: () => t("web.settings.sub_codex"), secrets: () => t("web.settings.sub_secrets"), hubs: () => t("web.settings.sub_hubs"),
   modules: () => t("web.settings.sub_modules"), plugins: () => t("web.settings.sub_plugins"), theme: () => t("web.settings.sub_look"),
 };

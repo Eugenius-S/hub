@@ -289,6 +289,13 @@ html:not(.th-clean) .composer.rec:has(> .attach):not(:has(> .to-line, > .reply-b
 .status > .stat-left { flex: 1 1 auto; overflow: hidden; }
 .status > .stat-left > * { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status > .limline { flex: none; flex-wrap: nowrap; }
+/* two engines (spec d3155086 §7): a line per engine, one above the other, each starting with the engine's name */
+.limline.limengines { flex-direction: column; align-items: flex-end; gap: 0; }
+.limengines > .limeng { display: inline-flex; gap: var(--space-1) var(--space-3); }
+.limengines .limengname { color: var(--foreground); font-weight: 500; }
+/* the model menu by engine: the group's name, and under another engine's the line about its own conversation */
+.stat-mod .menu-text.mod-group { color: var(--foreground); font-weight: 600; }
+.stat-mod .menu-text.mod-note { padding-top: 0; }
 .stat-main { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status > .stat-left > .stat-ctx { flex: none; }
 /* "Compacting the conversation…": the text color, not the muted one — it explains why a reply is late; the spinner is the working row's */

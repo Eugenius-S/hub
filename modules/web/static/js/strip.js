@@ -12,6 +12,7 @@ import { stopTaskLabel } from "./roles.js";
 import { needsOwner } from "./sidebar.js";
 import { isFolded, foldable, foldToggle, openAsks } from "./askfold.js";
 import { memberOf, whoOf, whoOfMember } from "./who.js";
+import { engineLabel, mainEngine, offActions } from "./engines.js";
 
 const FAILED_FOR = 6 * 3600;   // undelivered older than six hours does not belong in the strip: it is history, not a task
 const UNDO_FOR = 6000;         // "Remove" delays the cancel: this long you can change your mind
@@ -226,6 +227,13 @@ async function resend(s, it) {
 // what is in the strip now: rows in order of importance; the "signature" is there to avoid rebuilding unchanged nodes
 function rows(s) {
   const out = [];
+  // asleep on an engine the hub turned off (spec d3155086 §3.2): the two ways out, first; a message typed meanwhile waits
+  // in the queue below and goes once the session is up
+  if (s.engine_off) {
+    const acts = offActions(s);
+    out.push({ sig: `engoff${s.engine_off}${mainEngine()}`, make: () => line("engine", t("web.engines.off_mark", { engine: engineLabel(s.engine_off) }),
+      t("web.engines.off_bar"), t("web.engines.off_bar"), ...acts.map((a) => btn(a.label, a.onClick, a.primary ? "primary" : "quiet"))) });
+  }
   // "Hide" questions (askfold.js) hides the question rows; permissions, tool connection, the queue and undelivered
   // messages are not questions and stay
   for (const q of s.pending || []) {

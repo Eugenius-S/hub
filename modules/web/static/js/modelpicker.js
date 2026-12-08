@@ -6,6 +6,7 @@ import { moreMenu } from "./menu.js";
 import { banner, post } from "./api.js";
 import { t } from "./i18n.js";
 import { el } from "./dom.js";
+import { engineLabel } from "./engines.js";
 
 const changing = new Set();   // "model|effort" + the session whose change is still waiting for the core's answer: a second choice is not sent
 
@@ -91,6 +92,25 @@ const effortOptions = (s, dflt) => options(s, { key: "effort", own: s.effort || 
   title: (id) => id === "default" ? dflt : id, ids: efforts(s),
   path: "/api/session/effort", body: (id) => ({ level: id }) });
 
+// a hub with two engines (spec d3155086 §4.3): the models by engine, the main one first; under the other engine's heading
+// one line says the session gets its own conversation there; "Default" — the main engine's default model. One click
+// picks, as on a hub with one engine
+function grouped(s, groups, ids, pick) {
+  const main = S.snap?.commands?.main, mine = s.engine || "claude", out = [];
+  const listed = new Set(Object.values(groups).flat());
+  for (const [engine, models] of Object.entries(groups)) {
+    if (!models.length) continue;
+    if (out.length) out.push({ sep: true });
+    out.push({ text: engine === main ? t("web.dock.model_group_main", { engine: engineLabel(engine) }) : engineLabel(engine), cls: "mod-group" });
+    if (engine !== mine) out.push({ text: t("web.dock.model_other_engine", { engine: engineLabel(engine) }), cls: "mod-note" });
+    out.push(...options(s, { ...pick, ids: models }));
+  }
+  // its own id the lists lack (a full claude-… one) and "Default" close the menu
+  const title = (id) => (id === "default" ? t("web.dock.model_default_engine", { engine: engineLabel(main) }) : pick.title(id));
+  out.push({ sep: true }, ...options(s, { ...pick, title, ids: ids.filter((id) => !listed.has(id)) }));
+  return out;
+}
+
 // the levels are also a section in the model menu (class mod-eff): on a narrow screen there is no level button, and the
 // style shows the section only there — so the level can be changed from a phone too
 export function modelControl(s) {
@@ -98,8 +118,10 @@ export function modelControl(s) {
   const own = s.model || "default", now = shown(s), label = modelTitle(now);
   const ids = [...new Set([...(S.snap?.commands?.models || []), "default"])];
   if (!ids.includes(own)) ids.splice(-1, 0, own);   // the full id as its own row — before "Default"
-  const items = options(s, { key: "model", own, ids, title: (id) => id === own && own !== "default" ? label : modelTitle(id),
-    path: "/api/session/model", body: (id) => ({ model: id }) });
+  const pick = { key: "model", own, title: (id) => id === own && own !== "default" ? label : modelTitle(id),
+    path: "/api/session/model", body: (id) => ({ model: id }) };
+  const groups = S.snap?.commands?.groups;
+  const items = groups ? grouped(s, groups, ids, pick) : options(s, { ...pick, ids });
   if (isRunner(s)) items.unshift({ text: t("web.dock.model_executor_note") }, { sep: true });
   items.push(...[{ sep: true }, effortHead(s), ...effortOptions(s, t("web.dock.effort_default"))].map((it) => ({ ...it, cls: "mod-eff" })));
   const m = button(s, { key: "model", cls: "stat-mod", items, label, short: shortTitle(now),
