@@ -80,6 +80,27 @@ class Folders(unittest.TestCase):
         self.assertEqual(git(self.repo, "branch", "--show-current"), "main")
         self.assertEqual(git(x["cwd"], "branch", "--show-current"), "feat/x")
 
+    def critic_of_maps(self, state):
+        """critic-maps the core raised in the mini-hub's folder (core/criticroute.py: cwd — the asker's folder)."""
+        self.h.record("session.requested", "critic-maps", {"cwd": self.repo, "session_id": "s-c", "critic": True,
+                                                            "raised_by": "maps", "critic_dirs": [self.repo],
+                                                            "channel": "core"})
+        self.assertTrue(self.h.state["sessions"]["critic-maps"]["critic"])
+        self.h.state["sessions"]["critic-maps"]["state"] = state
+
+    def test_branch_open_in_the_minihub_folder_is_switched_past_its_sleeping_critic_not_under_a_reading_one(self):
+        """(live hub, 08.12; review) The critic only read the folder: asleep, it does not hold the branch there; still
+        reading, the folder is not switched under it."""
+        git(self.repo, "switch", "-q", "feat/x")
+        self.critic_of_maps("busy")
+        self.raise_("maps-x", branch="feat/x")
+        self.assertIn("critic-maps share it too", self.failed("maps-x"))
+        self.assertEqual(git(self.repo, "branch", "--show-current"), "feat/x")
+        self.h.state["sessions"]["critic-maps"]["state"] = "parked"
+        x = self.raise_("maps-y", branch="feat/x")
+        self.assertEqual(git(self.repo, "branch", "--show-current"), "main")
+        self.assertEqual(git(x["cwd"], "branch", "--show-current"), "feat/x")
+
     def test_branch_open_in_a_dirty_minihub_folder_is_refused_and_the_folder_stays(self):
         git(self.repo, "switch", "-q", "feat/x")
         with open(os.path.join(self.repo, "a.txt"), "a") as f:
@@ -246,8 +267,6 @@ class Folders(unittest.TestCase):
         with open(os.path.join(path, "b.txt"), "w") as f:
             f.write("b\n")
         self.assertEqual(self.h.uncommitted("maps-x", path)["shared"], [])
-        self.assertIsNone(self.raise_("maps-y", branch=x["worktree"]["branch"]))
-        self.assertNotIn("critic-maps-x", self.failed("maps-y"))
         os.remove(os.path.join(path, "b.txt"))
         rec("session.stop_requested", "maps-x", OWNER)
         rec("session.remove_requested", "maps-x", OWNER)

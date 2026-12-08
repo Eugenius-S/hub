@@ -1882,13 +1882,15 @@ class Core(unittest.TestCase):
         self.here_executor("fe-b", cwd=path)
         self.assertIn("taken by fe-b", self.ev("session.wake_requested", "fe-a", **OWNER) or "")
 
-    def critic_of(self, asker):
+    def critic_of(self, asker, rid="c1", answer=True):
         """The asker called `hub critic`: the core raised critic-<asker> in the asker's folder (core/criticroute.py, the
-        daemon played here), the critic answered and fell asleep — the whole way through events, nothing set by hand."""
+        daemon played here), the critic answered and fell asleep — the whole way through events, nothing set by hand.
+        answer=False — the request is routed and its brief waits for the critic's turn."""
         from core import critic, criticflow, criticroute
         both = ("claude", "codex")
         cfg = {"critic": {"enabled": True}, "engines": {"default": "claude", "allowed": list(both)}}
-        self.ev("engines.set", None, main="claude", allowed=list(both), channel="core", owner=False)
+        if rid == "c1":
+            self.ev("engines.set", None, main="claude", allowed=list(both), channel="core", owner=False)
         draft = os.path.join(tempfile.mkdtemp(), "draft.md")
         with open(draft, "w") as f:
             f.write("Move the cache to Redis.")
@@ -1908,12 +1910,15 @@ class Core(unittest.TestCase):
                     criticroute.done(fact, a)
 
         now = 1000 + self.seq
-        fact("critic.requested", "c1", {"draft": draft, "evidence": [], "task": "t", "accept_by": now + 30,
-                                        "deadline": now + critic.TIMEOUT, **by(asker)})
+        fact("critic.requested", rid, {"draft": draft, "evidence": [], "task": "t", "accept_by": now + 30,
+                                       "deadline": now + critic.TIMEOUT, **by(asker)})
         name = critic.NAME_PREFIX + asker
         sess = self.st["sessions"][name]
+        if not answer:
+            self.assertEqual(criticflow.requests(self.st)[rid]["state"], "running")
+            return name
         fact("session.started", name, {"session_id": sess["session_id"]})
-        fact("turn.started", name, {"marker": criticflow.requests(self.st)["c1"]["brief"]})
+        fact("turn.started", name, {"marker": criticflow.requests(self.st)[rid]["brief"]})
         fact("turn.result", name, {"text": "No objections.", "is_error": False})
         fact("turn.stopped", name, {})
         self.assertIn(self.st["sessions"][name]["state"], ("asleep", "parked"))
@@ -1936,6 +1941,22 @@ class Core(unittest.TestCase):
         self.assertIsNone(executors.here_refused(self.st, path, "frontend"))
         self.assertIsNone(self.ev("session.wake_requested", "fe-a", **by("hub")))
         self.assertNotEqual(self.st["sessions"]["fe-a"]["state"], "retired")
+
+    def test_a_critic_keeps_the_folder_from_a_change_only_while_it_reads_or_its_brief_is_on_its_way(self):
+        """(review) The copy's removal and a branch switch change the files at once: a critic asleep with no request does
+        not hold them back; one with a request routed and its brief not yet read does (asleep still), as does one the
+        owner took (held)."""
+        self.ev("session.requested", "maps", cwd="/w/m", session_id="s-m", **OWNER)
+        self.ev("session.started", "maps")
+        name = self.critic_of("maps")
+        sess = self.st["sessions"][name]
+        self.assertTrue(executors.reader(self.st, sess, changing=True))
+        self.critic_of("maps", "c2", answer=False)
+        self.assertIn(sess["state"], ("asleep", "parked"))
+        self.assertFalse(executors.reader(self.st, sess, changing=True))
+        self.assertTrue(executors.reader(self.st, sess))   # a wake or `--here` passes it by all the same
+        self.assertFalse(executors.reader(self.st, dict(sess, state="held", name="critic-x"), changing=True))
+        self.assertFalse(executors.reader(self.st, self.st["sessions"]["maps"]))
 
     def test_a_sleeping_here_executor_is_not_woken_while_another_session_works_in_its_folder(self):
         self.here_executor()

@@ -273,14 +273,17 @@ def _inside_text(path, top):
     return p == t or p.startswith(t + "/") and not (p == own or p.startswith(own + "/"))
 
 
-READING = ("starting", "busy", "dialog")   # a critic at its request (core/criticflow._end puts it to sleep after)
-
-
-def reader(sess, cleaning=False):
-    """A critic (core/critic.py) only reads the folder of whoever asked it: it holds no copy — a wake, `--here`, a
-    branch and the folder's neighbours pass it by. cleaning — the copy's removal: one still reading keeps the copy until
-    its turn ends; an asleep one does not (its next request raises it in the asker's folder, core/criticroute.py)."""
-    return bool(sess.get("critic")) and not (cleaning and sess["state"] in READING)
+def reader(st, sess, changing=False):
+    """A critic (core/critic.py) only reads the folder of whoever asked it: it holds no copy — a wake, `--here` and the
+    folder's neighbours pass it by. changing — the folder's files are about to go or change at once (the copy's removal, a
+    branch switch): only a critic asleep with no open request is passed by (its next request raises it in the asker's
+    folder, core/criticroute.py); one reading, with a brief on its way, or taken by the owner keeps the folder."""
+    if not sess.get("critic"):
+        return False
+    if not changing:
+        return True
+    from core import criticflow   # it imports the reducer, which imports this module
+    return sess["state"] in ("asleep", "parked") and not criticflow.running_of(st, sess["name"])
 
 
 def holder(st, top, me=None, inside=None):
@@ -291,7 +294,7 @@ def holder(st, top, me=None, inside=None):
     inside = inside or _inside_text
     for s in st["sessions"].values():
         if s["name"] != me and s.get("cwd") and s["state"] not in minihub.GONE and not dormant(s) \
-                and not reader(s) and inside(s["cwd"], top):
+                and not reader(st, s) and inside(s["cwd"], top):
             return s["name"]
     return None
 
