@@ -232,6 +232,28 @@ class Folders(unittest.TestCase):
         self.clean()
         self.assertTrue(os.path.isdir(x["worktree"]["path"]))
 
+    def test_a_removed_executors_copy_goes_though_its_critic_sleeps_in_it(self):
+        """(live hub, 08.12) critic-<x> the core raised in x's copy only read it: asleep, it does not keep the copy of a
+        removed x, nor is it named as sharing the folder or a branch."""
+        x = self.raise_("maps-x")
+        path = x["worktree"]["path"]
+        rec = self.h.record
+        rec("session.started", "maps-x", {})
+        rec("session.requested", "critic-maps-x", {"cwd": path, "session_id": "s-c", "critic": True,
+                                                    "raised_by": "maps-x", "critic_dirs": [path], "channel": "core"})
+        self.assertTrue(self.h.state["sessions"]["critic-maps-x"]["critic"])
+        self.h.state["sessions"]["critic-maps-x"]["state"] = "parked"
+        with open(os.path.join(path, "b.txt"), "w") as f:
+            f.write("b\n")
+        self.assertEqual(self.h.uncommitted("maps-x", path)["shared"], [])
+        self.assertIsNone(self.raise_("maps-y", branch=x["worktree"]["branch"]))
+        self.assertNotIn("critic-maps-x", self.failed("maps-y"))
+        os.remove(os.path.join(path, "b.txt"))
+        rec("session.stop_requested", "maps-x", OWNER)
+        rec("session.remove_requested", "maps-x", OWNER)
+        self.clean()
+        self.assertFalse(os.path.exists(path))
+
     def test_why_a_copy_is_kept_reads_in_the_owners_language_in_a_fold_of_the_journal(self):
         # the hub is told why the removed session's copy stays; the reason is the core's phrase, its marks ride in
         # session.worktree_removed (why_l10n): the hub reads the English, the Russian owner the Russian

@@ -1305,7 +1305,7 @@ class Hub:
         if not lines:
             return None
         shared = sorted(n for n, s in self.state["sessions"].items() if n != name and s.get("cwd")
-                        and s["state"] not in minihub.GONE and in_tree(s["cwd"], top))
+                        and s["state"] not in minihub.GONE and not executors.reader(s) and in_tree(s["cwd"], top))
         return {"top": top, "lines": lines, "shared": shared}
 
     def load_news(self):
@@ -2362,7 +2362,8 @@ class Hub:
                 continue   # an empty shell that did not go: its next try is not yet
             # someone else works in the copy (it was given to an executor with --here) — the copy is his, not for cleanup
             who = next((n for n, s in self.state["sessions"].items() if n != sess["name"] and s.get("cwd")
-                        and s["state"] not in minihub.GONE and in_tree(s["cwd"], path)), None)
+                        and s["state"] not in minihub.GONE and not executors.reader(s, cleaning=True)
+                        and in_tree(s["cwd"], path)), None)
             if who:
                 self.record("session.worktree_removed", sess["name"], coretext.put({"ok": False}, "why", coretext.T(
                     "core.daemon.copy_in_use", "{who} works in the copy — I keep it").format(who=who)))
@@ -2402,7 +2403,8 @@ class Hub:
                     mode == "space" and os.path.realpath(path) != os.path.realpath(
                         os.path.join(self.state_dir, "workspaces", name))):
                 continue
-            if any(n != name and s.get("cwd") and s["state"] not in minihub.GONE and in_tree(s["cwd"], path)
+            if any(n != name and s.get("cwd") and s["state"] not in minihub.GONE
+                   and not executors.reader(s, cleaning=True) and in_tree(s["cwd"], path)
                    for n, s in self.state["sessions"].items()):
                 continue
             out.append((name, since, {**info, "after_hours": hours, **({"low_disk": True} if low else {})}, mode))
@@ -2907,7 +2909,8 @@ class Hub:
         where = worktree.opened(base, branch)
         if not where:
             return None, None
-        live = {n: s for n, s in self.state["sessions"].items() if s["state"] not in minihub.GONE and s.get("cwd")}
+        live = {n: s for n, s in self.state["sessions"].items() if s["state"] not in minihub.GONE and s.get("cwd")
+                and not executors.reader(s)}   # a critic only reads the folder: it does not share the branch
         mine = raiser.get("cwd") and in_tree(raiser["cwd"], where)
         if mine and minihub.on(self.state, raiser):
             others = sorted(n for n, s in live.items() if n != raiser["name"] and in_tree(s["cwd"], where))

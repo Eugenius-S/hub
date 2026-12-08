@@ -1882,6 +1882,61 @@ class Core(unittest.TestCase):
         self.here_executor("fe-b", cwd=path)
         self.assertIn("taken by fe-b", self.ev("session.wake_requested", "fe-a", **OWNER) or "")
 
+    def critic_of(self, asker):
+        """The asker called `hub critic`: the core raised critic-<asker> in the asker's folder (core/criticroute.py, the
+        daemon played here), the critic answered and fell asleep — the whole way through events, nothing set by hand."""
+        from core import critic, criticflow, criticroute
+        both = ("claude", "codex")
+        cfg = {"critic": {"enabled": True}, "engines": {"default": "claude", "allowed": list(both)}}
+        self.ev("engines.set", None, main="claude", allowed=list(both), channel="core", owner=False)
+        draft = os.path.join(tempfile.mkdtemp(), "draft.md")
+        with open(draft, "w") as f:
+            f.write("Move the cache to Redis.")
+        seen = len(self.actions)
+
+        def fact(type, entity, data):
+            self.assertIsNone(self.ev(type, entity, **data), (type, data))
+            daemon()
+
+        def daemon():
+            nonlocal seen
+            while seen < len(self.actions):
+                a, seen = self.actions[seen], seen + 1
+                if a.get("do") == "critic_route":
+                    criticroute.route(self.st, cfg, both, None, lambda e: None, fact, a["id"], a.get("spare"), a.get("why"))
+                elif a.get("do") == "critic_done":
+                    criticroute.done(fact, a)
+
+        now = 1000 + self.seq
+        fact("critic.requested", "c1", {"draft": draft, "evidence": [], "task": "t", "accept_by": now + 30,
+                                        "deadline": now + critic.TIMEOUT, **by(asker)})
+        name = critic.NAME_PREFIX + asker
+        sess = self.st["sessions"][name]
+        fact("session.started", name, {"session_id": sess["session_id"]})
+        fact("turn.started", name, {"marker": criticflow.requests(self.st)["c1"]["brief"]})
+        fact("turn.result", name, {"text": "No objections.", "is_error": False})
+        fact("turn.stopped", name, {})
+        self.assertIn(self.st["sessions"][name]["state"], ("asleep", "parked"))
+        self.assertEqual(self.st["sessions"][name]["cwd"], self.st["sessions"][asker]["cwd"])
+        return name
+
+    def test_a_sleeping_critic_does_not_hold_its_askers_copy(self):
+        """(live hub, 08.12) An executor asked the critic, handed in and went to sleep; the critic answered and fell asleep
+        in the executor's copy. The critic only reads the folder: the wake of the executor (by the hub, by whoever
+        raised it), a `--here` executor into the copy — none is refused as «taken by critic-…»."""
+        path = "/fe/.claude/worktrees/fe-a"
+        self.assertIsNone(self.run_task("fe-a"))
+        for type, entity, data in executors.events_for(self.st, "fe-a", self.st["runs"]["fe-a"], cwd=path,
+                                                       worktree={"path": path, "branch": "task/fe-a", "repo": "/fe"}):
+            self.ev(type, entity, **data)
+        self.ev("session.started", "fe-a")
+        self.critic_of("fe-a")
+        self.retire("fe-a")
+        self.assertIsNone(executors.holder(self.st, path, "fe-a"))
+        self.assertIsNone(executors.here_refused(self.st, path, "frontend"))
+        self.assertIsNone(self.ev("session.wake_requested", "fe-a", **by("hub")))
+        self.assertNotEqual(self.st["sessions"]["fe-a"]["state"], "retired")
+
     def test_a_sleeping_here_executor_is_not_woken_while_another_session_works_in_its_folder(self):
         self.here_executor()
         self.retire("fe-here")

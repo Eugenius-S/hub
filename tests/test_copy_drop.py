@@ -331,6 +331,28 @@ class Drop(unittest.TestCase):
         self.assertTrue(os.path.isdir(x["cwd"]))
         self.assertEqual(self.facts("session.worktree_dropped"), [])
 
+    def critic_in(self, x, state):
+        """critic-<x> the core raised in x's copy (core/criticroute.py: cwd — the asker's folder), in a state."""
+        self.h.record("session.requested", "critic-" + x["name"], {
+            "cwd": x["cwd"], "session_id": "s-c", "critic": True, "raised_by": x["name"], "critic_dirs": [x["cwd"]],
+            "channel": "core"})
+        self.assertTrue(self.h.state["sessions"]["critic-" + x["name"]]["critic"])
+        self.h.state["sessions"]["critic-" + x["name"]]["state"] = state
+
+    def test_a_sleeping_critic_does_not_hold_its_askers_copy_one_at_work_does(self):
+        """(live hub, 08.12) The critic only reads the asker's folder: asleep, it does not keep the copy (its next request
+        raises it in the asker's folder, brought back by then); still reading — the copy waits for its turn to end."""
+        x = self.raise_("maps-x")
+        self.retire("maps-x", 3)
+        self.critic_in(x, "busy")
+        self.clean()
+        self.assertTrue(os.path.isdir(x["cwd"]))
+        self.h.state["sessions"]["critic-maps-x"]["state"] = "parked"
+        self.clean()
+        self.assertFalse(os.path.exists(x["cwd"]))
+        (f,) = self.facts("session.worktree_dropped")
+        self.assertTrue(f["data"]["ok"], f)
+
     def test_a_git_failure_keeps_the_copy(self):
         x = self.raise_("maps-x")
         self.retire("maps-x", 3)
