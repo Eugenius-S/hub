@@ -42,8 +42,8 @@ final class LoopbackProxy {
         func revoked()
         /// One answer of the hub carried to the WebView whole (the window's loading bar counts them).
         func answered()
-        /// A listener gone and its port not had again: the window's origin is no longer this proxy's.
-        func lost()
+        /// A listener of `proxy` gone and its port not had again: the window's origin is no longer this proxy's.
+        func lost(_ proxy: LoopbackProxy)
     }
 
     let client: HubClient
@@ -231,7 +231,7 @@ final class LoopbackProxy {
             lock.lock()
             listeners.removeAll { $0 == fd }
             lock.unlock()
-            events?.lost()   // whoever holds the port now gets no page of this window (the plugin closes it)
+            events?.lost(self)   // whoever holds the port now gets no page of this window (the plugin closes it)
             return nil
         }
         lock.lock()

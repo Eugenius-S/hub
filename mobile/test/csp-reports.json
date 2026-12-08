@@ -5,6 +5,7 @@
   {"body": "{\"csp-report\":{\"violated-directive\":\"img-src 'self' data:\",\"blocked-uri\":\"https://example.test/p.png?k=1\"}}", "want": "img-src"},
   {"body": "[{\"type\":\"csp-violation\",\"url\":\"http://127.0.0.1:8787/\",\"body\":{\"effectiveDirective\":\"connect-src\",\"blockedURL\":\"https://example.test/a\"}}]", "want": "connect-src"},
   {"body": "{\"csp-report\":{\"effective-directive\":\"https://example.test/?q=secret\"}}", "want": "unknown"},
+  {"body": "{\"csp-report\":{\"effective-directive\":\"script-src 'self'\"}}", "want": "script-src"},
   {"body": "not json at all, https://example.test/?q=secret", "want": "unknown"},
   {"body": "", "want": "unknown"}
  ]

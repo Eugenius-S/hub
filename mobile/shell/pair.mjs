@@ -64,24 +64,52 @@ export function parseOpen(link) {
 export const LINKS = "links.v2";
 const OLD_LINKS = ["links.v1"];   // whole links of earlier builds: dropped at the app's start (forgetOldLinks)
 
-export function forgetOldLinks(storage) {
-  for (const k of OLD_LINKS) storage.removeItem(k);
+function seenOf(storage, key) {
+  try {
+    const seen = JSON.parse(storage.getItem(key) || "[]");
+    return Array.isArray(seen) ? seen.filter((x) => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
 }
 
+// the whole links of an earlier build go into the hashed list (the launch intent a cold start replays stays seen),
+// then the old list goes
+export async function forgetOldLinks(storage) {
+  for (const k of OLD_LINKS) {
+    const old = seenOf(storage, k);
+    if (old.length) {
+      const now = seenOf(storage, LINKS);
+      for (const u of old) {
+        const h = await digest(u);
+        if (!now.includes(h)) now.push(h);
+      }
+      storage.setItem(LINKS, JSON.stringify(now.slice(-20)));
+    }
+    storage.removeItem(k);
+  }
+}
+
+// SHA-256 where the WebView has it (a secure context); else FNV-1a in 64 bits, twice over (no link either way)
 async function digest(url) {
-  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(url)));
-  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const bytes = new TextEncoder().encode(String(url));
+  if (globalThis.crypto?.subtle) {
+    try {
+      const d = await crypto.subtle.digest("SHA-256", bytes);
+      return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    } catch { /* below */ }
+  }
+  const fnv = (seed) => {
+    let h = 0xcbf29ce484222325n ^ seed;
+    for (const b of bytes) h = BigInt.asUintN(64, (h ^ BigInt(b)) * 0x100000001b3n);
+    return h.toString(16).padStart(16, "0");
+  };
+  return [1n, 2n, 3n, 4n].map(fnv).join("");
 }
 
 export async function firstTime(storage, url) {
   const h = await digest(url);
-  let seen;
-  try {
-    seen = JSON.parse(storage.getItem(LINKS) || "[]");
-    if (!Array.isArray(seen)) seen = [];
-  } catch {
-    seen = [];
-  }
+  const seen = seenOf(storage, LINKS);
   if (seen.includes(h)) return false;
   storage.setItem(LINKS, JSON.stringify([...seen.filter((x) => /^[0-9a-f]{64}$/.test(x)), h].slice(-20)));
   return true;

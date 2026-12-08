@@ -178,11 +178,11 @@ HubView?.addListener("revoked", async (e) => {
 // a new intent is always acted on (a second tap on the same push opens it again) and remembered, so that only the
 // launch intent a cold start replays is skipped
 let fresh = false;   // a new intent came while starting: it is the one the person just gave, the launch one is older
-forgetOldLinks(localStorage);
 App?.addListener("appUrlOpen", (e) => { fresh = true; firstTime(localStorage, e.url).catch(() => {}); link(e.url, "os"); });
+await forgetOldLinks(localStorage).catch(() => {});   // before the launch link is looked at: it may be among them
 render();
 const launched = await App?.getLaunchUrl?.().catch(() => null);
-if (launched?.url && await firstTime(localStorage, launched.url) && !fresh) link(launched.url, "os");
+if (launched?.url && await firstTime(localStorage, launched.url).catch(() => true) && !fresh) link(launched.url, "os");
 // nothing asked (no link, no push's tap; a launch link replayed again is not asked): the only hub opens by itself,
 // the list is one step back from it
 else if (!fresh) {

@@ -64,12 +64,29 @@ test("the links seen are kept as hashes, and the whole links of earlier builds g
   // the audit (08.12): a pairing link the person declined lay in storage whole, its code in it
   const m = new Map([["links.v1", JSON.stringify([https()])]]);
   const s = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
-  forgetOldLinks(s);
+  await forgetOldLinks(s);
   assert.equal(m.has("links.v1"), false);
-  await firstTime(s, https());
   const kept = m.get(LINKS);
   assert.ok(!kept.includes(T) && !kept.includes(K) && !kept.includes("pair"), kept);
   assert.match(JSON.parse(kept)[0], /^[0-9a-f]{64}$/);
+  // the link of before is still seen: a cold start's replayed launch intent is not acted on again
+  assert.equal(await firstTime(s, https()), false);
+  assert.equal(await firstTime(s, https("&x=1")), true);
+});
+
+test("without the WebView's SHA-256 the links are still kept as hashes", async () => {
+  const subtle = Object.getOwnPropertyDescriptor(globalThis.crypto, "subtle");
+  Object.defineProperty(globalThis.crypto, "subtle", { value: undefined, configurable: true });
+  try {
+    const m = new Map();
+    const s = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+    assert.equal(await firstTime(s, https()), true);
+    assert.equal(await firstTime(s, https()), false);
+    assert.match(JSON.parse(m.get(LINKS))[0], /^[0-9a-f]{64}$/);
+  } finally {
+    if (subtle) Object.defineProperty(globalThis.crypto, "subtle", subtle);
+    else delete globalThis.crypto.subtle;
+  }
 });
 
 test("the paired hub keeps the channel, the hub's name and its status address", () => {

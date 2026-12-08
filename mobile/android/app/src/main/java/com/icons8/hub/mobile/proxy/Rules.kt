@@ -98,8 +98,8 @@ class Rules(
                 is org.json.JSONArray -> j.optJSONObject(0)?.optJSONObject("body")
                 else -> null
             }
-            val d = r?.optString("effective-directive")?.ifEmpty { null } ?: r?.optString("effectiveDirective")?.ifEmpty { null }
-                ?: r?.optString("violated-directive")?.substringBefore(' ')
+            val d = listOf("effective-directive", "effectiveDirective", "violated-directive")
+                .map { r?.optString(it)?.substringBefore(' ') ?: "" }.firstOrNull { it.isNotEmpty() }
             return d?.takeIf { DIRECTIVE.matches(it) } ?: "unknown"
         }
     }

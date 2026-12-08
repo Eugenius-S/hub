@@ -328,7 +328,9 @@ class Run:
 
     def live(self, link, name, session):
         """The live chain: a real hub through the hub-connect server (its pairing link from its page, a fresh code):
-        no stand here — the simulator pairs, opens the hub and sees its sessions."""
+        no stand here — the simulator pairs, opens the hub and sees its sessions. A code lives two minutes
+        (modules/connect/keys.py PAIR_FOR) and the build and the simulator come before the pairing: make the code right
+        before the run, on a Mac whose build is warm — a cold one outlasts the code, and test1 meets "used or expired"."""
         self.links = lambda: {"TEST_RUNNER_HUB_E2E_LINK": link}
         self.env_extra = {"TEST_RUNNER_HUB_E2E_NAME": name, "TEST_RUNNER_HUB_E2E_SESSION": session}
         for name_, step in (("build", self.build), ("simulator", self.simulator)):

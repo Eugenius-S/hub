@@ -80,7 +80,8 @@ class Pairing(private val context: Context) {
             File(dir, "channel.json").writeText(JSONObject().put("s", channel.s).put("k", channel.pin)
                 .apply { channel.dial?.let { put("dial", "127.0.0.1:${it.port}") } }.toString())
             Slots.turn(hubDir, slot)
-            Slots.drop(store, hubDir, channel.route, was)   // the pairing of before: its key and files
+            // the pairing of before: its key and files — paired already, a failure here is only a leftover
+            try { Slots.drop(store, hubDir, channel.route, was) } catch (e: Exception) { }
             return Paired(device, answer.optString("hub"), answer.optString("status").takeIf { it.startsWith("https://") })
         } catch (e: Exception) {
             if (Slots.of(hubDir) != slot) Slots.drop(store, hubDir, channel.route, slot)   // the pairing in use stays

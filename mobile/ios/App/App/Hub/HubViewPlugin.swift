@@ -40,7 +40,7 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
                 NSLog("HubProxy foreground: no window open")
                 return
             }
-            if !p.resume() { self.lost() }   // its ports taken meanwhile: the window's origin is someone else's now
+            if !p.resume() { self.lost(p) }   // its ports taken meanwhile: the window's origin is someone else's now
         }
     }
 
@@ -272,9 +272,11 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
     /// window's origin and its cookie are no longer this proxy's. The page and Files stop at once (no request of theirs
     /// goes to whoever listens there), the proxy closes, and the shell opens the hub anew — a new proxy listening on
     /// both its ports first, then a window with a new launch secret (the audit, 08.12).
-    func lost() {
+    func lost(_ p: LoopbackProxy) {
         DispatchQueue.main.async { [weak self] in
-            guard let self, let r = self.openRoute else { return }
+            // once, and only for the open window's own proxy: both listeners may be lost at once, and a proxy closed
+            // for another hub's window may still report from its thread
+            guard let self, p === self.proxy, let r = self.openRoute else { return }
             NSLog("HubProxy lost: the window stops, the hub opens anew")
             self.window?.halt()
             self.retry = nil

@@ -1,6 +1,6 @@
 // "Settings -> General -> Phone" (modules/connect/web.py, spec d3121692 §4.4): the Hub app on a phone reaches this hub
 // through a hub-connect server. "Pair a phone" turns the channel on when it is off and shows a QR code with a one-time
-// code (ten minutes); the paired phones are listed with "Unpair". The QR is drawn here from the vendored library
+// code (two minutes, keys.PAIR_FOR; the QR goes when it expires); the paired phones are listed with "Unpair". The QR is drawn here from the vendored library
 // (/vendor/qrcode.js, loaded only when a code is shown) as plain SVG rectangles — no markup string from it reaches the
 // page. A page server without this part (older, before its restart) answers 404 — no block; a hub with no server
 // known, no phone and the channel off answers `available: false` — no block either.

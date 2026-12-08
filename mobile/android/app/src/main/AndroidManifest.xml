@@ -27,15 +27,19 @@
             </intent-filter>
 
             <!-- a hub's pairing QR read by the camera: https://<a hub-connect host>/pair#…, handed only to this app once
-                 the host's assetlinks.json names it (App Links); the hosts come from the build (app/build.gradle) -->
+                 the host's assetlinks.json names it (App Links); the hosts come from the build (app/build.gradle).
+                 A filter each: Android 11 and older verify a filter's hosts all or none -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" />
-                <data android:host="${hubLinkHost1}" />
-                <data android:host="${hubLinkHost2}" />
-                <data android:path="/pair" />
+                <data android:scheme="https" android:host="${hubLinkHost1}" android:path="/pair" />
+            </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="${hubLinkHost2}" android:path="/pair" />
             </intent-filter>
 
             <!-- icons8-hub://open (a push's tap, navigation only); a pairing link of this scheme is not taken from

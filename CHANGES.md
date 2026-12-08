@@ -170,7 +170,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   the phone's camera opens only in the Hub app, and the code in it works two minutes instead of ten and only until a
   new QR is made; the QR leaves the page when its code expires. Opened in a browser, the link shows a short page saying
   to scan it from the Hub app. The hub-connect server serves that page and the files that tie the link to the app
-  (`HUB_CONNECT_IOS_APPS`, `HUB_CONNECT_ANDROID_APPS`). Takes effect after `hub restart`
+  (`HUB_CONNECT_IOS_APPS`, `HUB_CONNECT_ANDROID_APPS`). A phone pairs only with the Hub app of this release or newer
+  (an earlier app's scanner does not read the new QR); phones already paired keep working. Takes effect after
+  `hub restart`
 
 ### For sessions
 - If you were told that after the owner answers your card in their own words the core refuses a new card until the end
