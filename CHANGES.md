@@ -11,6 +11,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   took 2.5 minutes (sessions asking for their own record gave up waiting). Now about three times faster cold and as fast
   as before once read; `hub status`, `hub show --grep` and the page's first read of the journal speed up the same way.
   `hub show` needs no restart; the core itself — after `hub restart`
+- On Codex, a picture the session draws is no longer lost: while it is drawn the feed has an "ImageGeneration" step (next
+  to "Working, N s, Esc: stop"), and when it is ready the picture comes to the feed — and to Telegram — as a file of the
+  session, even when the model ends its turn without a word about it. Takes effect after `hub restart`
 - `hub engines` shows which engines your hub runs sessions on (Claude Code, Codex), its main one, whether each program
   is found and how many sessions are on it; `hub engines allow|deny|main <engine>` changes them from your terminal
   (hub.json `"engines"`). Turning an engine off closes new launches on it: its sessions fall asleep, and you get one
