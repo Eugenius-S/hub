@@ -27384,6 +27384,8 @@ def load_tests(loader, standard, pattern):
     suite.addTests(Languages(n) for n in Languages.__dict__ if n.startswith("test"))
     suite.addTests(RussianOwner(n) for n in RussianOwner.__dict__ if n.startswith("test"))
     suite.addTests(CodexModels(n) for n in CodexModels.__dict__ if n.startswith("test"))
+    suite.addTests(TwoEngines(n) for n in TwoEngines.__dict__ if n.startswith("test"))
+    suite.addTests(OneEngine(n) for n in OneEngine.__dict__ if n.startswith("test"))
     suite.addTests(HubBus(n) for n in HubBus.__dict__ if n.startswith("test"))
     suite.addTests(CleanTheme(n) for n in CleanTheme.__dict__ if n.startswith("test"))
     suite.addTests(InheritedWebTests(n) for n in InheritedWebTests.__dict__ if n.startswith("test"))

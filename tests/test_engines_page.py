@@ -163,5 +163,12 @@ class Page(test_web.WebTest):
         self.assertEqual(rows["executors.normal.model"]["value"], "opus")
 
 
+def load_tests(loader, standard, pattern):
+    """Only our own: WebTest's run in test_web."""
+    suite = unittest.TestSuite()
+    suite.addTests(Page(n) for n in Page.__dict__ if n.startswith("test"))
+    return suite
+
+
 if __name__ == "__main__":
     unittest.main()
