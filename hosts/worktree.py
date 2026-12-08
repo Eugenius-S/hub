@@ -1236,8 +1236,13 @@ def remove(info, owner=None, foreign=None):
 
 
 # build junk: what a finished copy may hold besides its commits (a dropped copy loses it; an install brings it back)
-JUNK = frozenset({"node_modules", ".next", "__pycache__", ".pytest_cache", ".turbo", "dist", "build", ".DS_Store"})
-SOURCE_TOO = frozenset({"dist", "build"})   # names of junk folders that also hold sources when nothing ignores them
+JUNK = frozenset({"node_modules", ".next", "next-env.d.ts", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache",
+                  ".turbo", ".parcel-cache", ".svelte-kit", ".nuxt", ".gradle", "dist", "build", "coverage", "target",
+                  ".DS_Store",
+                  # what a local database run leaves (CockroachDB's diagnostics)
+                  "goroutine_dump", "executiontrace_dump", "heap_profiler"})
+# names of junk folders that also hold sources when nothing ignores them
+SOURCE_TOO = frozenset({"dist", "build", "coverage", "target"})
 
 
 def _bases(info):

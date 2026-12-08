@@ -744,6 +744,30 @@ class Unfinished(unittest.TestCase):
             f.write(b"x")
         self.assertIsNone(worktree.unfinished(self.info))
 
+    def put(self, rel, text="x"):
+        os.makedirs(os.path.dirname(os.path.join(self.cwd, rel)), exist_ok=True)
+        with open(os.path.join(self.cwd, rel), "w") as f:
+            f.write(text)
+
+    def test_common_tool_output_is_junk(self):
+        # what an Android, Next.js, Svelte, Nuxt, Parcel, mypy/ruff or a local database run leaves in the copy: it
+        # kept finished copies, and the disk filled up
+        outputs = (".gradle/8.7/checksums/c.bin", "next-env.d.ts", "web/.svelte-kit/types/a.d.ts", "site/.nuxt/a.js",
+                   ".parcel-cache/a", ".mypy_cache/3.12/a.json", ".ruff_cache/0.5/a", "goroutine_dump/a.txt",
+                   "executiontrace_dump/a.out", "heap_profiler/a.pprof")
+        for rel in outputs:
+            self.put(rel)
+        self.assertIsNone(worktree.unfinished(self.info))
+
+    def test_coverage_and_target_are_junk_only_when_ignored(self):
+        # like build and dist: an untracked folder of these names may be a source the session wrote
+        for name in ("coverage", "target"):
+            self.put(f"{name}/report.txt")
+            self.assertIsNotNone(worktree.unfinished(self.info), name)
+            with open(os.path.join(self.repo, ".git", "info", "exclude"), "a") as f:   # the copies' common exclude
+                f.write(f"/{name}/\n")
+        self.assertIsNone(worktree.unfinished(self.info))
+
     def test_an_untracked_source_in_a_build_folder_keeps_the_copy(self):
         # build and dist are junk when ignored; untracked, they may be a file the session wrote and did not commit
         os.makedirs(os.path.join(self.cwd, "src", "build"))
