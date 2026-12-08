@@ -26535,6 +26535,7 @@ class TwoEngines(PageInChrome):
         self.hub(allowed=("claude",))
         mark = "document.querySelector('#list li.has-eng-off .eng-off-btn')"
         count = "document.querySelectorAll('#list .eng-off .menu-item').length"
+        head = "document.querySelector('.menu-btn[data-key=\"head:maps\"]')"
         press = lambda key: f"(window.dispatchEvent(new KeyboardEvent('keydown', {{key: '{key}', bubbles: true, cancelable: true}})), 1)"
         for name, look in self.LOOKS:
             with self.subTest(look=name):
@@ -26546,8 +26547,13 @@ class TwoEngines(PageInChrome):
                                 {"eval": f"({mark}.click(), 1)"}, {"until": f"{count} === 2", "ms": 4000},
                                 {"eval": "(document.querySelector('#msgs, .feed, main').dispatchEvent(new PointerEvent('pointerdown', "
                                          "{bubbles: true})), 1)"},
-                                {"until": f"{count} === 0", "ms": 4000})   # a press outside closes it
-                for step in (1, 3, 5, 7, 9, 11):
+                                {"until": f"{count} === 0", "ms": 4000},   # a press outside closes it
+                                {"eval": f"({mark}.click(), 1)"}, {"until": f"{count} === 2", "ms": 4000},
+                                {"eval": f"(({head}).dispatchEvent(new PointerEvent('pointerdown', {{bubbles: true}})), "
+                                         f"({head}).click(), 1)"},
+                                {"until": f"{count} === 0 && ({head}).getAttribute('aria-expanded') === 'true'", "ms": 4000})
+                # the header's menu pressed while the list's is open: its press is inside a .menu-wrap (no close), the list's goes
+                for step in (1, 3, 5, 7, 9, 11, 13, 15):
                     self.assertTrue(got[step + 1].get("until", True), f"{name}: step {step}: {got}")
 
     def test_settings_engines_turns_codex_off_with_its_sessions_moved(self):
