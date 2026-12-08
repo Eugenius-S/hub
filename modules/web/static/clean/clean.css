@@ -3387,5 +3387,5 @@ html.th-clean.hub-roles #list .srow.more-done > .txt { display: block; font: 400
      limits stay in one band above the home bar, and the foot is a flex sibling under the list, not over it */
   html.th-clean.in-app .navmenu { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
   html.th-clean.in-app .aside-foot { min-height: calc(56px + env(safe-area-inset-bottom, 0px)); }
-  html.th-clean.in-app .nav-pop { bottom: calc(60px + env(safe-area-inset-bottom, 0px)); }   /* the menu opens just above ☰ */
+  html.th-clean.in-app .nav-pop { bottom: calc(60px + env(safe-area-inset-bottom, 0px)); max-height: calc(100% - 140px - env(safe-area-inset-bottom, 0px)) !important; }   /* the menu opens just above ☰ */
 }
