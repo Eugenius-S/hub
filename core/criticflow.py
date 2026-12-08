@@ -52,11 +52,14 @@ def refusal(st, kind, data, entity=None):
     critic-… are the critics': no other session is made or renamed into one (it would take the place of a critic)."""
     if from_critic(st, data):
         return REFUSED_CRITIC
-    if kind == "session.requested" and critic.is_critic(entity) and entity not in st["sessions"] \
-            and not (data.get("critic") and data.get("channel") == "core"):
-        return REFUSED_NAME
-    if kind == "session.renamed" and critic.is_critic(data.get("to")):
-        return REFUSED_NAME
+    rec = st["sessions"].get(entity) or {} if kind == "session.requested" else {}
+    if kind == "session.requested" and critic.is_critic(entity) \
+            and not (data.get("critic") and data.get("channel") == "core") \
+            and not (rec.get("critic") and rec.get("state") not in ("removed", "closed", "failed")):
+        return REFUSED_NAME   # waking a critic that is there is its own record's; a critic gone leaves the name to the core
+    if kind == "session.renamed" and (critic.is_critic(data.get("to")) or critic.is_critic(entity)
+                                      or (st["sessions"].get(entity) or {}).get("critic")):
+        return REFUSED_NAME   # nor out of one: a renamed critic would no longer be known as one by its facts
     return None
 
 
@@ -207,7 +210,10 @@ def on_result(st, ev, data, actions):
     if not text:
         return actions.append(_done(req, "failed", why=EMPTY))
     # an answer longer than the journal keeps (journal.TEXT_MAX) is given as far as it is kept, with the cut said
-    tail = "\n\n" + TOO_LONG.format(n=len(data.get("text") or ""), whole=data["cut"]) if data.get("cut") else ""
+    from core import journal
+    cut = data.get("cut") or journal.is_cut(data)   # a host of an earlier release cut without the mark (journal.is_cut)
+    tail = "\n\n" + TOO_LONG.format(n=len(data.get("text") or ""), whole=data["cut"] if data.get("cut") else "?") \
+        if cut else ""
     actions.append(_done(req, "answered", text=(data.get("text") or "") + tail, who=who(req)))
 
 
@@ -233,7 +239,10 @@ def after_turn(st, ev, actions):
     """turn.stopped of a critic (the session is free now): asleep if its request ended while it worked (_end), or if no
     request of it is open — a turn on the owner's words after the answer is not left running for hours."""
     sess = st["sessions"].get(ev.get("entity")) or {}
-    if sess.get("critic") and sess["state"] == "idle" and (sess.get("critic_sleep") or not running_of(st, sess["name"])):
+    if not sess.get("critic") or sess["state"] != "idle":
+        return
+    # on its start only the mark sleeps it: the owner may have woken it to read or to write to it
+    if sess.get("critic_sleep") or ev["type"] == "turn.stopped" and not running_of(st, sess["name"]):
         _sleep(st, ev, sess, actions)
 
 

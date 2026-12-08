@@ -27,26 +27,27 @@ CODEX_WHY = ("You are a critic: you read and change nothing — your shell reads
              "commands and questions are closed. Put what you would check into your answer as «how to check».")
 
 
-WRAPPERS = ("env", "exec", "command", "nohup", "xargs", "time", "nice", "timeout", "builtin", "stdbuf")
-SHELLS = ("sh", "bash", "zsh", "dash")
+WRAPPERS = ("env", "exec", "command", "nohup", "xargs", "time", "nice", "timeout", "builtin", "stdbuf", "sudo", "doas",
+            "setsid", "ionice", "chrt", "taskset", "unbuffer", "script")
+HUB = ("hub", "hub.cmd", "hub.exe")
+SHELL_C = re.compile(r"""(?:^|[\s/])(?:sh|bash|zsh|dash|ksh)\s+(?:-\w+\s+)*-\w*c\w*\s+(['"])(.*?)\1""", re.S)
 
 
 def runs_hub(command, depth=0):
-    """Whether a shell line runs the `hub` program in any of its parts (after ;, &, |, a group or a substitution; an
-    assignment, a wrapper — env, exec, nohup, xargs… — and their flags before the program are skipped; `sh -c '…'` is
-    looked into) — `rg hub core` does not."""
+    """Whether a shell line runs the `hub` program in any of its parts (after ;, &, |, a group or a substitution): its
+    program word, or — after a wrapper (env, exec, nohup, xargs, timeout, sudo…, by any path) — any word, whatever flags
+    and values stand between; `sh -c '…'`, `bash -lc '…'` are looked into. `rg hub core` does not run it."""
     if not isinstance(command, str) or depth > 3:
         return False
-    if re.search(r"""(?:^|\s)(?:sh|bash|zsh|dash)\s+(?:-\w+\s+)*-c\s+(['"])(.*?)\1""", command, re.S):
-        for m in re.finditer(r"""(?:^|\s)(?:sh|bash|zsh|dash)\s+(?:-\w+\s+)*-c\s+(['"])(.*?)\1""", command, re.S):
-            if runs_hub(m.group(2), depth + 1):
-                return True
+    if any(runs_hub(m.group(2), depth + 1) for m in SHELL_C.finditer(command)):
+        return True
     for part in re.split(r"[;&|\n(){}`]|\$\(", command):
-        words = [w.strip("'\"") for w in part.split()]
-        while words and (re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]) or words[0] in WRAPPERS
-                         or words[0].startswith("-") or re.fullmatch(r"\d+[smh]?", words[0])):
-            words.pop(0)   # an assignment, a wrapper, its flags and numbers (timeout 30, nice -n 5)
-        if words and os.path.basename(words[0]) in ("hub", "hub.cmd", "hub.exe"):
+        words = [os.path.basename(w.strip("'\"")) for w in part.split()]
+        while words and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]):
+            words.pop(0)   # an assignment before the program
+        if not words:
+            continue
+        if words[0] in HUB or words[0] in WRAPPERS and any(w in HUB for w in words[1:]):
             return True
     return False
 

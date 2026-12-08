@@ -892,15 +892,16 @@ class Hub:
 
     def critic_unready(self, engine):
         """Why a critic cannot start on this engine now, or None (core/criticroute.py): Claude Code with no sign-in on a
-        hub that waits for it (wait_login); Codex with no sign-in of the hub's, or its read-only sandbox not ready."""
+        hub that waits for it (wait_login); Codex with no sign-in of the hub's, or its read-only sandbox not ready; a session
+        host without critics (the tmux host) on either engine."""
+        if not getattr(self.host, "critics", False):   # the tmux host has no reading-only line for a critic
+            return "this hub's session host cannot run a critic (only the stream-json host)"
         if engine == engines.CODEX:
             home = reducer.codex_active_home(self.state)
             if not codex_signed_in(self.state_dir, home):
                 return "Codex has no sign-in — «Settings → Accounts»"
             from hosts import codex_sandbox
             return codex_sandbox.refusal(self.state_dir, "read-only", "a critic", home=home)
-        if getattr(self.host, "critic_command", None) is None:   # the tmux host has no reading-only line for a critic
-            return "this hub's session host cannot run a critic (only the stream-json host)"
         if self.state.get("login_missing") and not self.worked():
             return "Claude Code has no sign-in — «Settings → Accounts»"
         return None

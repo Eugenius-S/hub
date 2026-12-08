@@ -331,6 +331,29 @@ class Flow(unittest.TestCase):
         self.assertEqual(self.req()["state"], "failed")
         self.assertIn("rename it", self.req()["why"])
 
+    def test_a_critics_name_stays_its_own_after_it_ended_and_it_is_not_renamed(self):
+        """(review, round 2) A critic gone keeps its record: its name is still not anyone's; a critic is not renamed."""
+        self.ask()
+        self.answer()
+        self.st["sessions"]["critic-maps"]["state"] = "removed"
+        self.assertIn("critics'", self.ev("session.requested", "critic-maps", cwd="/w", session_id="s-y", **OWNER))
+        self.st["sessions"]["critic-maps"]["state"] = "asleep"
+        self.assertIn("critics'", self.ev("session.renamed", "critic-maps", to="foo", **OWNER))
+
+    def test_the_owner_waking_a_critic_is_not_put_back_to_sleep(self):
+        self.ask()
+        self.answer()
+        self.assertTrue(self.asleep())
+        self.assertIsNone(self.ev("session.requested", "critic-maps", **OWNER))   # hub session wake critic-maps
+        self.ev("session.started", "critic-maps", session_id=self.st["sessions"]["critic-maps"]["session_id"])
+        self.assertFalse(self.asleep())
+
+    def test_only_hosts_with_a_reading_only_line_run_critics(self):
+        from hosts import codex, streamjson, tmux
+        self.assertTrue(streamjson.StreamHost.critics)
+        self.assertTrue(codex.CodexHost.critics)
+        self.assertFalse(getattr(tmux.TmuxHost, "critics", False))
+
     def test_the_critic_turned_off_meanwhile_takes_no_request(self):
         self.cfg["critic"]["enabled"] = False
         self.ask()
