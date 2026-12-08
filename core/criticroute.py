@@ -18,6 +18,8 @@ def route(state, cfg, allowed, listed, unready, record, rid, spare=False, why=No
     req = criticflow.requests(state).get(rid)
     if not req or req["state"] not in criticflow.OPEN:
         return
+    if not critic.enabled(cfg):   # turned off since the command read the settings, or a fact put past it
+        return record("critic.failed", rid, {"why": "the critic is off on this hub", "channel": "core"})
     if spare:
         pick = critic.spare(req.get("engine") or critic.use(cfg, allowed, listed)["engine"], allowed, listed)
         instead = f"{critic.label(req.get('model'))}: {why or 'refused'}"
@@ -37,7 +39,10 @@ def route(state, cfg, allowed, listed, unready, record, rid, spare=False, why=No
     sess = state["sessions"].get(name) or {}
     dirs = critic.folders(req["folder"], req["draft"], req["evidence"])
     key = [req["draft"], pick["model"], req["folder"]]
-    gone = not sess or sess.get("state") in ("removed", "closed", "failed") or not sess.get("critic")
+    gone = not sess or sess.get("state") in ("removed", "closed", "failed")
+    if not gone and not sess.get("critic"):   # a session of the owner's from before the critics took the name
+        return record("critic.failed", rid, {"why": f"{name} is a session of yours, not a critic — rename it "
+                                                    f"(hub session rename {name} <new name>)", "channel": "core"})
     same = not gone and not spare and sess.get("critic_key") == key and set(dirs) <= set(sess.get("critic_dirs") or [])
     new_id = None if same else str(uuid.uuid4())
     if gone:

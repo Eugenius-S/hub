@@ -19,10 +19,11 @@ REFUSED_LATE = T("core.critic.late", "the hub did not take the request in {s} s 
 REFUSED_BUSY = T("core.critic.busy", "the critic is busy with your {draft} — wait for its answer")
 REFUSED_WHO = T("core.critic.who", "a critic is asked for by a session or from the owner's terminal")
 REFUSED_CRITIC = T("core.critic.own", "a critic runs no hub command: put what you would do into your answer")
-REFUSED_CANCEL = T("core.critic.cancel_who", "a critic request is cancelled by the session that asked for it")
+REFUSED_NAME = T("core.critic.name", "the names critic-… are the critics' (core/critic.py): pick another name")
+REFUSED_CANCEL =T("core.critic.cancel_who", "a critic request is cancelled by the session that asked for it")
 STOPPED = T("core.critic.stopped", "stopped by the owner")
 TIMED_OUT = T("core.critic.timeout", "the critic did not answer in {minutes} min")
-TOO_LONG = T("core.critic.too_long", "the critic's answer is longer than the limit ({n} characters)")
+TOO_LONG = T("core.critic.too_long", "[the critic's answer is cut here: {n} of its {whole} characters]")
 EMPTY = T("core.critic.empty", "the critic's turn ended with no answer")
 
 
@@ -46,9 +47,17 @@ def from_critic(st, data):
         bool((st["sessions"].get(sender) or {}).get("critic"))
 
 
-def refusal(st, kind, data):
-    """A critic runs no hub command (spec §5): every fact a critic session puts is refused, whatever it is."""
-    return REFUSED_CRITIC if from_critic(st, data) else None
+def refusal(st, kind, data, entity=None):
+    """A critic runs no hub command (spec §5): every fact a critic session puts is refused, whatever it is. The names
+    critic-… are the critics': no other session is made or renamed into one (it would take the place of a critic)."""
+    if from_critic(st, data):
+        return REFUSED_CRITIC
+    if kind == "session.requested" and critic.is_critic(entity) and entity not in st["sessions"] \
+            and not (data.get("critic") and data.get("channel") == "core"):
+        return REFUSED_NAME
+    if kind == "session.renamed" and critic.is_critic(data.get("to")):
+        return REFUSED_NAME
+    return None
 
 
 def _asker(st, data):
@@ -157,7 +166,9 @@ def _end(st, ev, req, state, actions, ctx):
         return
     if sess["state"] in ("busy", "dialog"):
         actions.append({"do": "interrupt", "session": sess["name"]})
-        sess["critic_sleep"] = True   # asleep once the interrupted turn ends (on_result)
+        sess["critic_sleep"] = True   # asleep once the interrupted turn stops (after_turn)
+    elif sess["state"] == "starting":
+        sess["critic_sleep"] = True   # asleep once it is up (after_turn on session.started)
     else:
         _sleep(st, ev, sess, actions)
 
@@ -181,9 +192,7 @@ def on_result(st, ev, data, actions):
         return
     req = running_of(st, sess["name"])
     if not req or req["state"] != "running" or req.get("closing"):
-        if sess.get("critic_sleep") and sess["state"] == "idle":
-            _sleep(st, ev, sess, actions)
-        return
+        return   # an ended request's critic falls asleep when its turn stops (after_turn)
     if sess.get("turn_marker") != req.get("brief"):
         return   # a turn on someone else's words (the owner wrote to it before the brief): not the answer
     text = (data.get("text") or "").strip()
@@ -195,11 +204,37 @@ def on_result(st, ev, data, actions):
     req["closing"] = True
     if data.get("is_error"):
         return actions.append(_done(req, "failed", why=text.splitlines()[-1][:300] if text else EMPTY))
-    if data.get("cut"):
-        return actions.append(_done(req, "failed", why=TOO_LONG.format(n=data["cut"])))
     if not text:
         return actions.append(_done(req, "failed", why=EMPTY))
-    actions.append(_done(req, "answered", text=data.get("text"), who=who(req)))
+    # an answer longer than the journal keeps (journal.TEXT_MAX) is given as far as it is kept, with the cut said
+    tail = "\n\n" + TOO_LONG.format(n=len(data.get("text") or ""), whole=data["cut"]) if data.get("cut") else ""
+    actions.append(_done(req, "answered", text=(data.get("text") or "") + tail, who=who(req)))
+
+
+def on_down(st, ev, data, actions):
+    """A critic that cannot work its request: its spawn failed (host.error — a host without critics, no program), or
+    its session ended for good (failed, closed, removed). The request fails at once with the reason, not at its
+    deadline."""
+    sess = st["sessions"].get(ev.get("entity")) or {}
+    req = running_of(st, sess.get("name")) if sess.get("critic") else None
+    if not req or req.get("closing"):
+        return
+    if ev["type"] == "host.error" and data.get("do") not in (None, "spawn"):
+        return
+    if ev["type"] != "host.error" and sess.get("state") not in ("failed", "closed", "removed"):
+        return
+    req["closing"] = True
+    why = str(data.get("error") or data.get("why") or sess.get("state") or "")
+    actions.append(_done(req, "failed", why=T("core.critic.down", "the critic could not work: {why}")
+                         .format(why=why.splitlines()[-1][:300] if why else "?")))
+
+
+def after_turn(st, ev, actions):
+    """turn.stopped of a critic (the session is free now): asleep if its request ended while it worked (_end), or if no
+    request of it is open — a turn on the owner's words after the answer is not left running for hours."""
+    sess = st["sessions"].get(ev.get("entity")) or {}
+    if sess.get("critic") and sess["state"] == "idle" and (sess.get("critic_sleep") or not running_of(st, sess["name"])):
+        _sleep(st, ev, sess, actions)
 
 
 def on_interrupt(st, ev, data, actions):

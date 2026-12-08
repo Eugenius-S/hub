@@ -299,6 +299,55 @@ class Flow(unittest.TestCase):
                                      sender="maps"))
         self.assertEqual(self.req()["state"], "running")
 
+    def asleep(self, name="critic-maps"):
+        return self.st["sessions"][name]["state"] in ("asleep", "parked")
+
+    def test_a_critic_stopped_mid_turn_falls_asleep_once_its_turn_stops(self):
+        """(review) The command killed while the critic works: interrupted, and asleep when the turn stops — not left up."""
+        self.ask()
+        self.ev("session.started", "critic-maps", session_id=self.st["sessions"]["critic-maps"]["session_id"])
+        self.ev("turn.started", "critic-maps", marker=self.req()["brief"])
+        self.actions.clear()
+        self.ev("critic.cancelled", "c1", channel="session", owner=False, sender="maps")
+        self.assertIn({"do": "interrupt", "session": "critic-maps"}, self.actions)
+        self.assertFalse(self.asleep())
+        self.ev("turn.result", "critic-maps", text="", is_error=True)
+        self.ev("turn.stopped", "critic-maps")
+        self.assertTrue(self.asleep())
+
+    def test_a_critic_that_cannot_start_fails_its_request_at_once(self):
+        """(review) A spawn the host refuses (the tmux host, no program): the reason now, not a 15-minute wait."""
+        self.ask()
+        self.ev("host.error", "critic-maps", do="spawn", error="RuntimeError: a critic works only in the stream-json host")
+        self.assertEqual(self.req()["state"], "failed")
+        self.assertIn("stream-json host", self.req()["why"])
+
+    def test_the_critics_names_are_theirs(self):
+        """(review) No session is made or renamed into critic-…; one from before the names were taken fails a request now."""
+        self.assertIn("critics'", self.ev("session.requested", "critic-x", cwd="/w", session_id="s-x", **OWNER))
+        self.assertIn("critics'", self.ev("session.renamed", "maps", to="critic-x", **OWNER))
+        self.st["sessions"]["critic-hub"] = {**self.st["sessions"]["maps"], "name": "critic-hub"}   # from before
+        self.ask(by=None)
+        self.assertEqual(self.req()["state"], "failed")
+        self.assertIn("rename it", self.req()["why"])
+
+    def test_the_critic_turned_off_meanwhile_takes_no_request(self):
+        self.cfg["critic"]["enabled"] = False
+        self.ask()
+        self.assertEqual(self.req()["state"], "failed")
+        self.assertNotIn("critic-maps", self.st["sessions"])
+
+    def test_a_long_answer_is_given_as_far_as_kept(self):
+        self.ask()
+        self.answer(text="x" * 10, cut=150000)
+        self.assertEqual(self.req()["state"], "answered")
+        self.assertIn("10 of its 150000", self.req()["text"])
+
+    def test_the_old_path_gives_the_earlier_settings_to_a_running_page(self):
+        from modules.critic import critic as old
+        self.assertEqual(old.settings({"critic": {"engine": "claude"}})["claude_model"], "sonnet")
+        self.assertEqual(old.settings({})["engine"], "codex")
+
     def test_the_deadline_is_a_timer(self):
         self.ask()
         self.assertIn((self.req()["deadline"], criticflow.TIMER + "c1", 0), reducer.pending_timers(self.st))

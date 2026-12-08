@@ -4,7 +4,7 @@ draft, the evidence and the task, and hands its answer back to the command, in t
 
 What lives here: the model the critic runs on (the owner's pick, or the earlier settings read as one — §4.1 of the spec),
 the spare model when its engine cannot take it (§4), the session's name, its profile and the brief of each request, the
-command's words (`--dir` too). No I/O at import: hosts/streamjson imports NOTE for every session.
+command's words (`--dir` too). No I/O at import: NOTE (the help's form) is read when asked (__getattr__).
 
 hub.json:
   "critic": {"enabled": true,                                  # on (the rule reaches sessions at their next start)
@@ -206,7 +206,12 @@ def note():
         return NOTE_TEXT.replace(", e.g. `{example}`", "").format(form=FORM)
 
 
-NOTE = note()
+def __getattr__(name):
+    """NOTE — the rule with the help's form — is read when asked (hosts/streamjson, at a session's start), not at import:
+    the critic's guard imports this module on every tool call of a critic and needs only TOOLS."""
+    if name == "NOTE":
+        return note()
+    raise AttributeError(name)
 
 
 # --- the command ----------------------------------------------------------------------------------------------------

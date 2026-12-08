@@ -129,7 +129,10 @@ class CodexCritic(unittest.TestCase):
         self.assertIsNone(critic_guard.codex_reason("Bash", {"command": "rg -n hub core | head"}))
         for tool, inp in (("apply_patch", {}), ("request_user_input", {}), ("Bash", {"command": "hub send owner hi"}),
                           ("Bash", {"command": "cd /x && /usr/local/bin/hub task run y"}),
-                          ("Bash", {"command": "X=1 hub ask"}), ("Bash", {"command": "echo $(hub show)"})):
+                          ("Bash", {"command": "X=1 hub ask"}), ("Bash", {"command": "echo $(hub show)"}),
+                          ("Bash", {"command": "env FOO=1 hub show x"}), ("Bash", {"command": "sh -c 'hub status'"}),
+                          ("Bash", {"command": "echo x | xargs hub send y"}), ("Bash", {"command": "timeout 30 hub ask"}),
+                          ("Bash", {"command": "nohup /x/bin/hub task run z &"})):
             self.assertEqual(critic_guard.codex_reason(tool, inp), critic_guard.CODEX_WHY, (tool, inp))
 
     def test_its_rules_file_marks_it_and_carries_no_repo_settings(self):
@@ -189,7 +192,8 @@ class Record(unittest.TestCase):
         self.assertEqual(row["raised_by"], "maps")
 
     def test_a_session_cannot_make_itself_a_critic(self):
-        self.ev("session.requested", "critic-maps", channel="web", owner=True, **self.CRITIC)
-        self.assertFalse(self.st["sessions"]["critic-maps"].get("critic"))
+        why = self.ev("session.requested", "critic-maps", channel="web", owner=True, **self.CRITIC)
+        self.assertIn("critics'", why)   # the names critic-… are the core's critics'
+        self.assertNotIn("critic-maps", self.st["sessions"])
         self.ev("session.requested", "maps-critic", channel="core", **self.CRITIC)   # not a critic's name
         self.assertFalse(self.st["sessions"]["maps-critic"].get("critic"))

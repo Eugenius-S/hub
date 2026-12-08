@@ -27,14 +27,26 @@ CODEX_WHY = ("You are a critic: you read and change nothing — your shell reads
              "commands and questions are closed. Put what you would check into your answer as «how to check».")
 
 
-def runs_hub(command):
+WRAPPERS = ("env", "exec", "command", "nohup", "xargs", "time", "nice", "timeout", "builtin", "stdbuf")
+SHELLS = ("sh", "bash", "zsh", "dash")
+
+
+def runs_hub(command, depth=0):
     """Whether a shell line runs the `hub` program in any of its parts (after ;, &, |, a group or a substitution; an
-    assignment before the program is skipped) — `rg hub core` does not."""
-    if not isinstance(command, str):
+    assignment, a wrapper — env, exec, nohup, xargs… — and their flags before the program are skipped; `sh -c '…'` is
+    looked into) — `rg hub core` does not."""
+    if not isinstance(command, str) or depth > 3:
         return False
+    if re.search(r"""(?:^|\s)(?:sh|bash|zsh|dash)\s+(?:-\w+\s+)*-c\s+(['"])(.*?)\1""", command, re.S):
+        for m in re.finditer(r"""(?:^|\s)(?:sh|bash|zsh|dash)\s+(?:-\w+\s+)*-c\s+(['"])(.*?)\1""", command, re.S):
+            if runs_hub(m.group(2), depth + 1):
+                return True
     for part in re.split(r"[;&|\n(){}`]|\$\(", command):
-        words = [w for w in part.split() if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w)]
-        if words and os.path.basename(words[0].strip("'\"")) in ("hub", "hub.cmd", "hub.exe"):
+        words = [w.strip("'\"") for w in part.split()]
+        while words and (re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]) or words[0] in WRAPPERS
+                         or words[0].startswith("-") or re.fullmatch(r"\d+[smh]?", words[0])):
+            words.pop(0)   # an assignment, a wrapper, its flags and numbers (timeout 30, nice -n 5)
+        if words and os.path.basename(words[0]) in ("hub", "hub.cmd", "hub.exe"):
             return True
     return False
 

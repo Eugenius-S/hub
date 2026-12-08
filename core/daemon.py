@@ -899,6 +899,8 @@ class Hub:
                 return "Codex has no sign-in — «Settings → Accounts»"
             from hosts import codex_sandbox
             return codex_sandbox.refusal(self.state_dir, "read-only", "a critic", home=home)
+        if getattr(self.host, "critic_command", None) is None:   # the tmux host has no reading-only line for a critic
+            return "this hub's session host cannot run a critic (only the stream-json host)"
         if self.state.get("login_missing") and not self.worked():
             return "Claude Code has no sign-in — «Settings → Accounts»"
         return None

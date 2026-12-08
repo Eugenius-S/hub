@@ -500,7 +500,7 @@ def _apply(st, ev, actions):
     why = busstate.liaison_refusal(st, kind, data)   # the liaison: only its bus commands (core/liaison.py)
     if why:
         raise Rejected(why)
-    why = criticflow.refusal(st, kind, data)   # a critic: no hub command at all (core/critic.py)
+    why = criticflow.refusal(st, kind, data, ev.get("entity"))   # a critic: no hub command at all (core/critic.py)
     if why:
         raise Rejected(why)
     if st["owner"].get("deputies"):   # away with the deputies: a card whose ground went is the owner's again
@@ -513,6 +513,8 @@ def _apply(st, ev, actions):
         return criticflow.on_timer(st, ev, actions)
     if kind == "session.interrupt_requested":   # the owner's «Stop» on a critic at work ends its request
         criticflow.on_interrupt(st, ev, data, actions)
+    if kind == "host.error":   # a critic that could not start: its request fails with the reason, not at its deadline
+        criticflow.on_down(st, ev, data, actions)
     if kind in ("turn.tool", "turn.tool_result", "turn.result", "session.said"):
         mcpwatch.touched(st, ev, data)   # did the session touch a server that failed to come up (after the fix: "retry")
     if kind == "session.said" and shown_text(data.get("text", "")).strip() and not data.get("parent") \
@@ -2247,7 +2249,12 @@ def _apply(st, ev, actions):
         raise Rejected(T("core.reducer.answer_module",
                          "the owner answers sessions' questions and permissions, not a module process"))
     if kind.startswith(("session.", "turn.", "dialog.", "permission.")):
-        return _session_event(st, ev, data, actions)
+        out = _session_event(st, ev, data, actions)
+        if kind in ("turn.stopped", "session.started"):   # a critic whose request ended while it worked or came up:
+            criticflow.after_turn(st, ev, actions)        # asleep once it is free
+        elif kind.startswith("session."):   # a critic gone for good (failed, closed, removed): its request fails now
+            criticflow.on_down(st, ev, data, actions)
+        return out
     if kind.startswith("chat."):   # the owner's chats with people: the adapter's facts and the sessions' requests (core/chats.py)
         why = chats.fold(st, ev, data, actions)
         if why:
