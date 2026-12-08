@@ -5150,13 +5150,26 @@ def _received(st, ev, data, actions=None, queued=None):
             routing.append(note.strip())
             data = {**data, "redirected": True}
             name = up
-    elif sleeper and sleeper["state"] not in ("removed", "closed", "failed") and data.get("wake") and data.get("about") \
-            and not queued:
-        # awake still (a hub's executor stays so for half an hour after its report, another's for two minutes): a wake
-        # with --about takes the task back to work all the same — a personal hub closed its executor's task and woke it
-        # in that time, the task stayed closed and the second round's result reached nobody
+    elif sleeper and sleeper["state"] in ("idle", *SLEEP) and data.get("wake") and data.get("about") and not queued:
+        # awake still (a hub's executor stays so for half an hour after its report, another's for two minutes), or asleep
+        # the way any message wakes (parked, put to sleep): a wake with --about takes the task back to work all the same —
+        # a personal hub closed its executor's task and woke it in that time, the task stayed closed and the second
+        # round's result reached nobody. Not mid-turn: that turn's late output would answer the rework before it is read.
+        # Who may is who wakes a sleeper (_wake_who: a direction's raiser is not); anyone else's wake stays a letter
         hub = (st["sessions"].get(data.get("sender") or "") or {}).get("kind") == "hub"
-        reopen = _wake_task(st, data, sleeper, direct=tools.from_owner(data) or hub)
+        direct = tools.from_owner(data) or hub
+        raiser = data.get("channel") == "session" and guards.from_hub_owner_or_raiser(
+            st, {**data, **_target(st, sleeper)}) is None
+        if direct or raiser:
+            reopen = _wake_task(st, data, sleeper, direct=direct)
+        d = st["delegations"].get(str(data["about"])) or {}
+        if raiser and not direct and not reopen and not (
+                d.get("session") == name and d.get("state") in ("working", "waiting-owner", "spec")):
+            # a task it cannot take back (not its, not this executor's, archived): the same hint as for a sleeper
+            # (_raiser_terms), not a letter the raiser takes for a rework under way
+            mine = reworkable(st, name, data["sender"])
+            raise Rejected(WAKE_REWORK.format(name=name, ids="|".join(mine[-3:])) if mine
+                           else WAKE_NO_TASK.format(name=name))
     # a deleted or crashed session gets neither "accepted" nor silence (owner decision 2026-10-03: never lose or
     # freeze; on 30.09 the owner's decisions went to a deleted session and vanished): a session gets a refusal with a
     # reason; the owner's words go to the hub with a note so that it passes them to whoever needs them
@@ -9211,8 +9224,11 @@ def _wake_task(st, data, sess, direct):
     a raiser only its own. Its next turn's result then answers dN, as any rework's: without it the result of a wake
     reached nobody (the hub is no asker waiting, _expect_answer, and a closed task takes no follow-up, _followup)."""
     d = st["delegations"].get(str(data.get("about") or "")) or {}
-    if d.get("session") != sess["name"] or not (d["state"] in ("replied", "stopped", "spec") or _reopens(d)):
-        return None
+    if d.get("session") != sess["name"] or not (d["state"] in ("replied", "stopped") or _reopens(d)):
+        return None   # a spec in progress is not continued (delegations.continued): its turns are its own already
+    up = st["sessions"].get(d.get("for_session") or "")
+    if up and up["state"] in ("removed", "closed", "failed"):
+        return None   # its raiser is gone: a reply to it would reach nobody (delegations.open_task, asker_alive)
     if direct or (data.get("channel") == "session" and data.get("sender") and d.get("for_session") == data["sender"]):
         return d["id"]
     return None

@@ -932,6 +932,50 @@ class Wake(Delegating):
         self.wake(sub["id"], who="api-x")
         self.assertEqual(self.st["delegations"][sub["id"]]["state"], "done")
 
+    def awake_closed(self):
+        """notes-ci handed in, notes closed the task, notes-ci is still awake: the task."""
+        self.minihub()
+        did, mid = self.task()
+        self.turn("notes", mid, "delegated", runs=["notes-ci"])
+        self.start("notes-ci")
+        sub, _ = self.executor_done("notes-ci")
+        self.ev("delegation.done", sub["id"], **by("notes"))
+        return sub
+
+    def test_mid_turn_the_task_is_not_reopened(self):
+        # review: reopened mid-turn, that turn's late output would answer the rework before the executor read it
+        sub = self.awake_closed()
+        self.ev("turn.started", "notes-ci", marker=None)
+        self.assertNotEqual(self.st["sessions"]["notes-ci"]["state"], "idle")
+        self.wake(sub["id"])
+        self.assertEqual(self.st["delegations"][sub["id"]]["state"], "done")
+
+    def test_a_directions_raiser_does_not_reopen_it_awake_either(self):
+        # asleep, a direction (an executor with a backlog) is woken only by the hub or the owner (_wake_who)
+        sub = self.awake_closed()
+        self.st["sessions"]["notes-ci"]["backlog"] = "x"
+        self.wake(sub["id"])
+        self.assertEqual(self.st["delegations"][sub["id"]]["state"], "done")
+        self.assertIsNone(self.ev("message.received", None, to="notes-ci", text="again", wake=True, about=sub["id"],
+                                  **by("hub")))
+        self.assertEqual(self.st["delegations"][sub["id"]]["state"], "working")
+
+    def test_the_raiser_naming_a_task_it_cannot_rework_is_told_which_it_can(self):
+        # as for a sleeper (_raiser_terms): not a letter the raiser takes for a rework under way
+        sub = self.awake_closed()
+        self.st["delegations"][sub["id"]]["trimmed"] = True
+        self.assertIn("no task from you to rework", self.wake(sub["id"]) or "")
+        self.st["delegations"][sub["id"]].pop("trimmed")
+        self.assertIn(f"--about <{sub['id']}>", self.wake("d1") or "")
+        self.assertIsNone(self.wake(sub["id"]))
+        self.assertEqual(self.st["delegations"][sub["id"]]["state"], "working")
+
+    def test_the_hub_does_not_reopen_a_task_whose_raiser_is_gone(self):
+        sub = self.awake_closed()
+        self.st["sessions"]["notes"]["state"] = "removed"
+        self.ev("message.received", None, to="notes-ci", text="again", wake=True, about=sub["id"], **by("hub"))
+        self.assertEqual(self.st["delegations"][sub["id"]]["state"], "done")
+
     def test_no_task_to_rework_names_no_placeholder(self):
         self.minihub()
         did, mid = self.task()
