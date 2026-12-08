@@ -27090,6 +27090,36 @@ class CleanTheme(PageInChrome):
     def test_the_message_field_follows_its_text_in_clean(self):
         self.check_the_message_field_follows_its_text(self.go("#/s/a"))
 
+    # the hub's phone app: its window adds "AgentsHub/<version> (iOS)" to the User-Agent (the test adds it for one address)
+    AS_APP = ("{ const u = navigator.userAgent + ' AgentsHub/0.1.0 (iOS)';"
+              " Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => u }); }")
+    EDGES = ("JSON.stringify({ app: document.documentElement.classList.contains('in-app'),"
+             " vp: document.querySelector('meta[name=viewport]').content,"
+             " radius: getComputedStyle(document.querySelector('main')).borderTopLeftRadius,"
+             " top: getComputedStyle(document.querySelector('main')).borderTopStyle,"
+             " list: getComputedStyle(document.querySelector('.app > aside')).borderTopStyle })")
+
+    def test_in_the_phone_app_the_page_reaches_the_edges_a_browser_keeps_it_as_it_was(self):
+        # the owner (08.12): the page in the app left the top and the bottom empty — Clean's window card on the page's
+        # ground, under the status bar and over the home bar. In the app (its User-Agent mark) the page asks for
+        # viewport-fit=cover, its windows take the safe area into their own colour and Clean drops the card; the same
+        # page in a browser is untouched — no class, the viewport as it was, Clean's rounded window
+        ready = {"until": "!!document.querySelector('main .head')", "ms": 8000}
+        for theme in ("clean", "classic"):
+            with self.subTest(theme=theme):
+                local = {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}}
+                go = {"go": f"http://127.0.0.1:{self.port}/#/s/maps", "look": None}
+                browser = self.page({"size": [390, 844]}, {"touch": True}, {"go": "about:blank"}, local, go, ready,
+                                    {"eval": self.EDGES})[-1]
+                app = self.page({"size": [390, 844]}, {"touch": True}, {"go": "about:blank"}, local,
+                                {**go, "init": self.AS_APP}, ready, {"eval": self.EDGES},
+                                {"touch": False})[-2]
+                app, browser = json.loads(app["eval"]), json.loads(browser["eval"])
+                self.assertEqual(browser, {"app": False, "vp": "width=device-width, initial-scale=1",
+                                           "radius": "16px" if theme == "clean" else "0px", "top": "none", "list": "none"})
+                self.assertEqual(app, {"app": True, "vp": "width=device-width, initial-scale=1, viewport-fit=cover",
+                                       "radius": "0px", "top": "solid", "list": "solid"})
+
     def test_the_recording_wave_follows_the_microphone_the_core_opened(self):
         # Clean's recording strip drew one fixed picture of bars, the same for silence and speech. Now a canvas stands
         # before the clock and listens to the stream the core's recorder opened (no second getUserMedia): a loud tone

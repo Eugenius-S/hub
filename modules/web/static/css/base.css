@@ -251,3 +251,19 @@ html.vt-pane main { view-transition-name: pane; }
   position: absolute; inset: 0 0 auto; text-align: center; -webkit-text-fill-color: currentColor; animation: spin-frames 1s steps(10) infinite; }
 @keyframes spin-frames { to { transform: translateY(-100%); } }
 @media (prefers-reduced-motion: reduce) { .spin::after { animation: none; } }
+
+/* ---- the hub's phone app (html.in-app, set by first-paint.js only for the app's User-Agent mark, with
+   viewport-fit=cover): the page reaches the screen's edges and keeps the safe area itself. A phone: each window takes
+   the status bar and the home bar into its own colour — a transparent border its background shows through, so a
+   theme's own padding stays as it was; wider (a phone on its side, an open foldable): the whole layout inside the safe
+   area, around it the page's ground. A browser never gets the class: the page there is as it was ---- */
+@media (max-width: 760px) {
+  html.in-app :is(main, .app > aside, .side) { border-top: env(safe-area-inset-top, 0px) solid transparent; }
+  html.in-app .side, html.in-app .aside-foot { border-bottom: env(safe-area-inset-bottom, 0px) solid transparent; }
+  /* the input just above the home bar, as a phone's own apps have it (the bar's 34 points less the 8 under its line) */
+  html.in-app:not(.th-clean) .dock { padding-bottom: max(var(--space-2), calc(env(safe-area-inset-bottom, 0px) - 8px)); }
+}
+@media (min-width: 761px) {
+  html.in-app body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
+  html.in-app .app { height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
+}

@@ -3364,3 +3364,9 @@ html.th-clean.hub-roles .srow > .glyph[data-s="failed"]::before { width: 16px; h
 html.th-clean.hub-roles #list .srow.more-done { grid-template-columns: 16px minmax(0, 1fr); gap: 8px; min-height: 32px; width: calc(100% - 44px); margin-inline-start: 44px; }
 html.th-clean.hub-roles #list .srow.more-done > .glyph { display: block; order: -1; }
 html.th-clean.hub-roles #list .srow.more-done > .txt { display: block; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
+
+/* the hub's phone app on a phone (html.in-app, base.css): the window without the card around it, edge to edge */
+@media (max-width: 760px) {
+  html.th-clean.in-app main { border-radius: 0; }
+  html.th-clean.in-app .dock { padding-bottom: max(8px, calc(env(safe-area-inset-bottom, 0px) - 8px)); }   /* just above the home bar */
+}
