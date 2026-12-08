@@ -141,6 +141,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   result reached nobody. An executor in the middle of a turn refuses such a wake with the reason: wake it again after
   the turn. The same when the owner or the hub wakes an executor about a task another session set and closed: the
   result goes to that session. Takes effect after `hub restart`
+- The GitHub release page of every release now lists the items of `CHANGES.md` since the previous release, each with its
+  thanks line, instead of just the version number. Following the Releases page (Watch, Custom, Releases) or its Atom feed
+  is now a way to follow the changelog — thanks: @kalimullin (PR #89)
 
 ### For sessions
 - A secret may have fields besides its password: `hub secret list` names them with their kind, `hub secret fill <name>
