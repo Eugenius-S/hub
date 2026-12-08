@@ -471,12 +471,12 @@ class Switch(unittest.TestCase):
     """The key reaches the state only as set (a hub that never set it keeps its journal as it was)."""
 
     def hub(self, cfg):
-        import shutil
+        import platforms
         import tempfile
         from core.daemon import Hub
         state, registry = tempfile.mkdtemp(prefix="words-"), tempfile.mkdtemp()
         for path in (state, registry):
-            self.addCleanup(shutil.rmtree, path, True)
+            self.addCleanup(platforms.current.rmtree, path)
         h = Hub(state, type("H", (), {"alive": lambda s, n: True})(), registry_dir=registry)
         h.read_config = lambda: cfg
         h.load_catalog()
