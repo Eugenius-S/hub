@@ -8589,6 +8589,19 @@ class PageInChrome(test_web.WebTest):
                              {"until": "!document.querySelector('.phone-qr')", "ms": 6000})
         self.assertTrue(gone[-2]["until"])
         self.assertTrue(gone[-1]["until"], "the QR of a spent code is still on the screen")
+        # the code's life is timed on the browser's own clock: a computer five minutes ahead of the hub still shows the
+        # QR, one five minutes behind still takes it away when the code is spent
+        for skew in (300000, -300000):
+            with mock.patch.object(keys, "PAIR_FOR", 3):
+                off = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                                {"wait": "Paired phones"},
+                                {"eval": f"(() => {{ const n = Date.now; Date.now = () => n() + ({skew}); return 1; }})()"},
+                                {"eval": "(() => { [...document.querySelectorAll('.phone button')].find((b) => "
+                                         "b.textContent === 'Pair a phone').click(); return 1; })()"},
+                                {"until": "!!document.querySelector('.phone-qr svg path')", "ms": 8000},
+                                {"until": "!document.querySelector('.phone-qr')", "ms": 6000})
+            self.assertTrue(off[-2]["until"], f"no QR with the browser's clock {skew // 60000} min off the hub's")
+            self.assertTrue(off[-1]["until"], f"a spent code's QR stays with the browser's clock {skew // 60000} min off")
         shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the section with its QR, Classic and Clean, light and dark
         for look in (("classic", "clean") if shots else ()):
             for theme in ("light", "dark"):
@@ -26245,7 +26258,7 @@ class PageInChrome(test_web.WebTest):
         self.assertLessEqual({"fork", "tag", "dot", "failed", "busy", "asleep"}, kinds, sorted(kinds))
         self.assertTrue(bare_fork)   # the counter of a row of the top group too (its row is lower than the others by 4)
 
-    # ---- a foldable screen bent half way (js/hinge.js, css/hinge.css): the sizes of an iPhone Duo's inner screen ----
+    # ---- a foldable screen bent half way (js/hinge.js, css/hinge.css): the sizes of a dual-screen foldable ----
     # book: the window 951 x 669, the halves 456 | 455 with a 40 px hinge; tabletop: 669 x 951, 456 above 455
     DUO = {"book": ([951, 669], {"orientation": "vertical", "offset": 456, "maskLength": 40}),
            "tabletop": ([669, 951], {"orientation": "horizontal", "offset": 456, "maskLength": 40})}
@@ -26331,7 +26344,7 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(set(g["hits"]) - {"aside.", "main."}, set(), g)
 
     def test_a_book_fold_and_a_tabletop_fold_lay_the_page_out_around_the_hinge_in_classic(self):
-        # an iPhone Duo's inner screen (and a foldable Android's): the window of 951 x 669 bent like a book, 456 | 455 with a
+        # a dual-screen foldable (and a foldable Android's inner screen): the window of 951 x 669 bent like a book, 456 | 455 with a
         # 40 px hinge — the list in the left half, the chat after the hinge, nothing on it; bent like a laptop (669 x 951)
         # the feed is above the hinge and the input field and the buttons of the card under it. Chrome reports the fold as
         # two viewport segments, js/hinge.js turns them into html[data-hub-fold] and the two variables css/hinge.css reads

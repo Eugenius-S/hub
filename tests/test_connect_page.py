@@ -136,6 +136,8 @@ class Page(unittest.TestCase):
         self.assertEqual((q["v"], q["s"], q["r"], q["k"]), ("1", "s1.connect.example.test", self.route,
                                                             self.keys.pin(self.state)))
         self.assertGreaterEqual(len(q["t"]), 20)
+        # the seconds the code lives, beside its end on the hub's clock: the page times its QR on its own clock
+        self.assertIn(got["left"], (self.keys.PAIR_FOR - 1, self.keys.PAIR_FOR))
         self.assertEqual(self.local("POST", "/api/connect/revoke", {"device": self.dev})[0], 200)
         self.assertEqual(self.keys.read(self.state)["devices"], {})
         self.assertEqual(self.local("POST", "/api/connect/revoke", {"device": self.dev})[0], 404)

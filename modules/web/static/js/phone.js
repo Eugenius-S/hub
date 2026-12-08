@@ -73,7 +73,10 @@ async function pair() {
   info = r.data.status;
   try {
     const make = await loadLib();
-    shown = { svg: qrSvg(make, r.data.link), until: r.data.until * 1000 };
+    // the code's end on this browser's clock, which may be minutes off the hub's (`left`; a page server before it has
+    // only the hub's `until`)
+    const left = typeof r.data.left === "number" ? r.data.left * 1000 : r.data.until * 1000 - Date.now();
+    shown = { svg: qrSvg(make, r.data.link), until: Date.now() + left };
     // a code lives two minutes: its QR leaves the screen when it stops pairing, not at the next look at the section
     const gone = shown;
     setTimeout(() => { if (shown === gone) draw(); }, Math.max(0, shown.until - Date.now()) + 200);

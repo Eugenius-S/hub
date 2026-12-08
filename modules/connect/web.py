@@ -188,8 +188,9 @@ def act(web, what, body):
                 return 409, {"error": text, "status": status(web)}
         code, until = keys.new_code(web.state_dir)
         from modules.connect.link import hub_name
+        # "left": the seconds the code lives — the page times its QR on its own clock, which may be off the hub's
         return 200, {"link": qr_link(web.state_dir, code, hub_name(web.state_dir)), "until": int(until),
-                     "status": status(web)}
+                     "left": max(0, round(until - time.time())), "status": status(web)}
     if what == "revoke":
         dev = body.get("device")
         if not isinstance(dev, str) or not keys.revoke(web.state_dir, dev):
