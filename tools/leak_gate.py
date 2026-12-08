@@ -17,8 +17,8 @@ What a commit must not carry (each line names the commit and the place):
   committer (a personal address is one of the shared forms);
 - key formats (gitleaks with the repository's .gitleaks.toml), on the files and the message;
 - Cyrillic outside the language catalogs (tools/public_language.py), in the files and in the message — the files of a
-  commit named by its full sha in tools/language-spared.txt as HEAD has it committed are not read for it (one already in the history that a
-  later commit cleaned); its message and every other check stay;
+  commit named by its full sha in tools/language-spared.txt, as the tip that goes out has it committed, are not read
+  for it (one already in the history that a later commit cleaned); its message and every other check stay;
 - a card's or a decision's number (m1234567, q1234567, d1234567) in the message: the owner's words stay home;
 - an unresolved merge conflict;
 - a path inside a repository nested in this one (.git/info/nested: "repo <path>"): that repository is its own.
@@ -79,18 +79,19 @@ def lines_of(path):
         return None
 
 
-SHA = re.compile(r"[0-9a-f]{40}")
+SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
 
 SPARED = "tools/language-spared.txt"
 
 
-def spared_commits(repo):
-    """The commits whose files are not read for Cyrillic: the first word of a line of the list as HEAD has it committed
-    (an edit not committed spares nothing, nor another repository's list), a full sha only (a short one could come to
-    name another commit)."""
-    r = git(repo, "show", f"HEAD:{SPARED}", check=False)
-    lines = [x.strip() for x in r.decode("utf-8", "replace").splitlines() if x.strip() and not x.strip().startswith("#")]
+def spared_commits(repo, tip):
+    """The commits whose files are not read for Cyrillic: the first word of a line of the list as the tip being checked
+    has it committed (an edit not committed, another branch's list or another repository's spare nothing), a full sha
+    only (a short one could come to name another commit)."""
+    r = git(repo, "show", f"{tip}:{SPARED}", check=False)
+    lines = [x.strip() for x in r.decode("utf-8-sig", "replace").splitlines()
+             if x.strip() and not x.strip().startswith("#")]
     return {x.split()[0].lower() for x in lines if SHA.fullmatch(x.split()[0].lower())}
 
 
@@ -122,7 +123,6 @@ class Lists:
         nested = lines_of(os.path.join(self.git_dir, "info", "nested")) or []
         self.nested = [x.split(None, 1)[1].strip("/") for x in nested if x.split(None, 1)[0] == "repo" and " " in x]
         self.private = [x.lower() for x in lines_of(os.path.join(self.git_dir, "info", "private-remotes")) or []]
-        self.spared = spared_commits(repo)
         conf = os.path.join(repo, ".gitleaks.toml")
         self.gitleaks_conf = conf if os.path.isfile(conf) else None
 
@@ -217,8 +217,9 @@ def unpack(repo, commit, folder, paths=None):
         t.extractall(folder, filter="tar")   # links as they are: the guard reads a link as its target's text
 
 
-def commit_problems(repo, commit, lists):
-    """One commit of a range: against its first parent (a merge: what it brings onto the line it lands on)."""
+def commit_problems(repo, commit, lists, spared=frozenset()):
+    """One commit of a range: against its first parent (a merge: what it brings onto the line it lands on); spared —
+    the commits whose files are not read for Cyrillic (spared_commits of the range's tip)."""
     parents = text(repo, "rev-list", "--parents", "-n", "1", commit).split()[1:]
     paths = [p for p in text(repo, "diff-tree", "-r", "-z", "--no-commit-id", "--name-only", "--no-renames",
                              "--diff-filter=ACMRT", *(parents[:1] or ["--root"]), commit).split("\0") if p]
@@ -230,9 +231,9 @@ def commit_problems(repo, commit, lists):
         for n in range(0, len(paths), 500):
             unpack(repo, commit, folder, paths[n:n + 500])
         lay(folder, message, who)
-        spared = commit in lists.spared   # its files only: the message is read as every commit's
+        language = commit not in spared   # its files only: the message is read as every commit's
         return [f"{commit[:12]} {x}" for x in message_problems(message) + files_problems(folder, lists, paths,
-                                                                                          language=not spared)]
+                                                                                          language=language)]
     finally:
         appcode.remove_tree(folder)
 
@@ -257,10 +258,13 @@ def range_problems(repo, revs, lists=None):
         return [f"no {p}: the gate checks against nothing — put the list there (one a line)" for p in lists.missing]
     commits = text(repo, "rev-list", "--reverse", "--topo-order", *revs).split()
     bad = []
-    for c in commits:
-        bad += commit_problems(repo, c, lists)
     tips = [text(repo, "rev-parse", "-q", "--verify", f"{r}^{{commit}}", check=False).strip()   # a tag's commit; a tag
             for r in revs if not r.startswith(("^", "-"))]                                      # of a tree has none
+    # spared: the list as every tip of the range has it (a commit is spared only where each tip that goes out says so)
+    lists_of = [spared_commits(repo, t) for t in dict.fromkeys(tips) if t]
+    spared = set.intersection(*lists_of) if lists_of else set()
+    for c in commits:
+        bad += commit_problems(repo, c, lists, spared)
     for t in dict.fromkeys(tips):
         if t in commits:
             bad += tip_problems(repo, t, lists)

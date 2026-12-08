@@ -252,7 +252,7 @@ class PrePush(Repo):
         tip = self.git("rev-parse", "HEAD").stdout.strip()
         seen = []
         real = leak_gate.commit_problems
-        with mock.patch.object(leak_gate, "commit_problems", lambda repo, c, lists: seen.append(c) or real(repo, c, lists)):
+        with mock.patch.object(leak_gate, "commit_problems", lambda repo, c, lists, *more: seen.append(c) or real(repo, c, lists, *more)):
             bad = leak_gate.pre_push(self.repo, self.remote, self.remote,
                                      f"refs/heads/x {tip} refs/heads/x {leak_gate.EMPTY}\n")
         self.assertEqual(bad, [])
@@ -302,7 +302,9 @@ class LanguageSpared(Repo):
             self.put("tools/language-spared.txt", f"# why\n{spare(sha)} cleaned by the next commit\n")
             if commit:
                 self.commit(verify=False)
-        return [x for x in leak_gate.range_problems(self.repo, [f"{base}..HEAD"]) if x.startswith(sha[:12])]
+        # the form the push and tools/push_main.py give: the tip and what the remote has
+        tip = self.git("rev-parse", "HEAD").stdout.strip()
+        return [x for x in leak_gate.range_problems(self.repo, [tip, f"^{base}"]) if x.startswith(sha[:12])]
 
     def test_a_named_commit_passes_with_its_cyrillic(self):
         self.assertEqual(self.range_of({"tests/t.py": f"T = '{WORD}'\n"}, spare=lambda sha: sha), [])
@@ -310,6 +312,13 @@ class LanguageSpared(Repo):
 
     def test_a_list_not_committed_spares_nothing(self):
         got = self.range_of({"tests/t.py": f"T = '{WORD}'\n"}, spare=lambda sha: sha, commit=False)
+        self.assertTrue(any("Cyrillic" in x for x in got), got)
+
+    def test_only_the_list_of_the_tip_that_goes_out_counts(self):
+        # HEAD names the commit, the tip pushed (the commit before the list's) does not: read as before
+        base = self.git("rev-parse", "HEAD").stdout.strip()
+        self.range_of({"tests/t.py": f"T = '{WORD}'\n"}, spare=lambda sha: sha)
+        got = leak_gate.range_problems(self.repo, [self.git("rev-parse", "HEAD~1").stdout.strip(), f"^{base}"])
         self.assertTrue(any("Cyrillic" in x for x in got), got)
 
     def test_a_commit_not_named_or_named_short_is_read_as_before(self):
