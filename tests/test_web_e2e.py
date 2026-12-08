@@ -903,6 +903,42 @@ class PageInChrome(test_web.WebTest):
     HEAR = ("window.__heard = [], window.__ch = new BroadcastChannel('hub.tabs'),"
             " window.__ch.onmessage = (e) => window.__heard.push(e.data), 1")
 
+    APP = ("window.__es = []; const E = window.EventSource; window.EventSource = class extends E {"
+           " constructor(...a) { super(...a); window.__es.push(this); } };"
+           " Object.defineProperty(navigator, 'userAgent', { configurable: true,"
+           " get: () => 'Mozilla/5.0 (iPhone) AgentsHub/1.0.0 (iOS)' });")
+
+    def test_the_phone_app_moves_the_stream_to_a_new_way_with_no_break(self):
+        # the phone app's proxy went direct at home (spec d3212826 §6): window.__hubReroute opens a new stream beside the
+        # one in use; the old one closes once the new one brought its snapshot, the page never says "Connecting…", and
+        # what comes next arrives through the new one
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        no_conn = i18n.tr("en", "web.api.no_conn")
+        sample = ("window.__said = false; setInterval(() => { if (document.body.innerText.includes("
+                  f"{json.dumps(no_conn)})) window.__said = true; }}, 20); 1")
+        # a browser (no app in the User-Agent) has no such hook — first: a script given to a tab stays in it
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "a"}, {"eval": "typeof window.__hubReroute"})
+        self.assertEqual(got[-1]["eval"], "undefined")
+        got = self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/s/a", "init": self.APP},
+                        {"until": f"{self.OPEN} === 1 && window.__es[0].readyState === 1", "ms": 15000},
+                        {"wait": "a"}, {"eval": sample},
+                        {"eval": "typeof window.__hubReroute === 'function' && (window.__hubReroute(), 1)"},
+                        {"until": "window.__es.length === 2 && window.__es[0].readyState === 2"
+                                  " && window.__es[1].readyState === 1", "ms": 15000},
+                        {"eval": "window.__hubReroute(), window.__hubReroute(), window.__es.length"})
+        self.assertEqual(got[5]["eval"], 1)
+        self.assertTrue(got[6]["until"], "the old stream closes once the new one is up")
+        self.assertEqual(got[7]["eval"], 3, "one stream beside at a time")
+        got = self.page({"until": "window.__es.length === 3 && window.__es.filter((e) => e.readyState !== 2).length === 1",
+                         "ms": 15000})
+        self.assertTrue(got[0]["until"])
+        self.ev("session.requested", "after-move", session_id="s-after", cwd="/w")
+        got = self.page({"hash": "#/s/after-move"}, {"wait": "after-move"}, {"eval": "window.__said"},
+                        {"eval": f"{self.OPEN}"})
+        self.assertIs(got[2]["eval"], False, "the page said it was connecting while the stream moved")
+        self.assertEqual(got[3]["eval"], 1)
+
     def test_a_background_tab_lets_its_stream_go_and_keeps_the_waiting_count(self):
         # another tab leads the background (its lock is taken before the page scripts): this one, hidden for a while,
         # closes its stream, asks the streaming tabs for the count and shows the one they tell; in front again — a new
@@ -3961,6 +3997,18 @@ class PageInChrome(test_web.WebTest):
         closed = json.loads(got[-1]["eval"])
         self.assertEqual((closed[1], closed[3], closed[5]), ("false", 0, True))   # Esc closed the menu and returned focus to the button
 
+    def test_a_press_that_only_changes_the_chat_does_not_redraw_the_list_on_the_left(self):
+        # a menu, a fold, "Reply" used to rebuild every row of the list too; with a long list on a busy machine the press
+        # showed nothing for seconds. They redraw the chat pane only (state.renderPane); a snapshot still redraws both
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        spy = ("(async () => { const st = await import('/static/js/state.js'); window.__calls = { full: 0, pane: 0 };"
+               " st.onRender(() => { window.__calls.full++; }, () => { window.__calls.pane++; }); return 1; })()")
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "!!document.querySelector('.menu-btn')"},
+                        {"eval": spy}, {"eval": "(() => { const f = window.__calls.full; document.querySelector('.menu-btn').click();"
+                                                " return JSON.stringify({ full: window.__calls.full - f, pane: window.__calls.pane }); })()"})
+        self.assertEqual(json.loads(got[-1]["eval"]), {"full": 0, "pane": 1})   # in the one task of the click: no snapshot between
+
     def test_cleanup_after_executors_does_not_list_directions(self):
         # the hub's "Clean up after the executors" listed directions (role executor, raised_by hub and a backlog), and the
         # owner almost deleted 14 directions; the list now has only executors without a backlog
@@ -4211,7 +4259,7 @@ class PageInChrome(test_web.WebTest):
                         {"eval": find}, {"key": "Escape"}, {"sleep": 300},
                         {"eval": "[document.querySelector('.setnav-find input').value, document.querySelectorAll('.setnav-item').length > 3, location.hash]"},
                         {"eval": "document.querySelector('[data-settings-tab=about]').focus(); 1"}, {"key": "Escape"},
-                        {"until": "location.hash === '#/s/a'", "ms": 5000},
+                        {"until": "location.hash === '#/s/a' && !document.querySelector('#app').hasAttribute('data-settings')", "ms": 5000},   # the frame goes with the pane
                         {"eval": "[getComputedStyle(document.querySelector('#list')).display !== 'none', document.querySelector('#app').hasAttribute('data-settings')]"})
         groups, items, listShown, navShown, current, title = got[4]["eval"]
         self.assertEqual(groups, ["Hub", "Connections", "Extensions", "Look"])
@@ -4249,6 +4297,12 @@ class PageInChrome(test_web.WebTest):
         s = keys.read(self.state)
         s.update(enabled=enabled, server="https://connect.example.test")
         s["devices"]["d" * 26] = {"name": "Pixel", "model": "Pixel 8", "os": "Android 15", "paired": 1733000000, "last": 1}
+        if enabled:   # "At home, directly" on, with where it listens — the block's longest state (spec d3212826 §4.6)
+            s.update(direct=True, direct_ports={"web": 51234, "files": 51235})
+            for role, port in (("page", 51234), ("files", 51235)):   # both processes listen (their status files)
+                with open(os.path.join(self.state, f"connect-status-{role}.json"), "w", encoding="utf-8") as f:
+                    json.dump({"role": role, "ts": int(time.time()) + 3600,
+                               "direct": {"addrs": ["203.0.113.5", "203.0.113.17"], "port": port}}, f)
         keys.write(self.state, s)
 
     def test_phone_block_of_settings_is_rows_like_its_neighbours_and_the_buttons_stay_off_the_text(self):
@@ -4292,7 +4346,9 @@ class PageInChrome(test_web.WebTest):
                                                          " return [Math.max(0, a.left - 12), Math.max(0, a.top - 12), a.width + 24, b.bottom - a.top + 24]; })()"})[-1]["eval"]
                                 self.page({"shot": os.path.join(shots, "block-" + name), **size, "clip": box, "scale": 2})
                             self.assertIsNotNone(got, "no Phone block")
-                            state, device = got["rows"]
+                            state, *direct, device = got["rows"]
+                            # "At home, directly" — a row of its own while the channel is on (spec d3212826 §4.6)
+                            self.assertEqual([r["lb"] for r in direct], [ru("web.connect.direct")] if enabled else [])
                             self.assertEqual(state["lb"], ru("web.connect.access"))
                             self.assertEqual(state["v"], ru("web.connect.connecting" if enabled else "web.connect.off"))   # the state is not the name
                             self.assertEqual(state["btns"], [ru("web.connect.pair"), *([ru("web.connect.turn_off")] if enabled else [])])
@@ -8546,6 +8602,46 @@ class PageInChrome(test_web.WebTest):
                           {"shot": os.path.join(shots, f"phone-{look}-{theme}.png"), "theme": theme,
                            "width": 1200, "height": 900})
 
+    def test_settings_phone_at_home_directly_switches_the_direct_port(self):
+        # the direct path at home (spec d3212826 §4.6): "At home, directly" in Settings -> General -> Phone writes
+        # connect.json's `direct`; on, it names where the hub listens (the addresses and ports a process published)
+        try:
+            from modules.connect import keys
+            keys.lib(self.state)
+        except Exception:  # noqa: BLE001 — no cryptography library here
+            self.skipTest("no cryptography library")
+        cfg = os.path.join(self.state, "hub.json")
+        with open(cfg, "w") as f:
+            json.dump({}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        s = keys.read(self.state)
+        s.update(enabled=True, server="https://connect.example.test", direct_ports={"web": 51234, "files": 51235})
+        s["devices"]["d" * 26] = {"name": "Pixel", "model": "Pixel 8", "os": "Android 15", "paired": 1764000000}
+        keys.write(self.state, s)
+        for role, port in (("page", 51234), ("files", 51235)):   # both processes listen (their status files)
+            with open(os.path.join(self.state, f"connect-status-{role}.json"), "w") as f:
+                json.dump({"role": role, "ts": int(time.time()) + 3600, "direct": {"addrs": ["203.0.113.5"], "port": port}}, f)
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        sw = "document.querySelector('.phone-direct input.switch')"
+        got = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                        {"until": f"!!{sw}", "ms": 10000},
+                        {"eval": f"[{sw}.checked, !!document.querySelector('.phone-direct-where')]"},
+                        {"eval": f"{sw}.click(), 1"},
+                        {"until": "!!document.querySelector('.phone-direct-where')", "ms": 8000},
+                        {"eval": "document.querySelector('.phone-direct-where').textContent"},
+                        {"eval": f"{sw}.click(), 1"},
+                        {"until": "!document.querySelector('.phone-direct-where')", "ms": 8000},
+                        {"errors": 500})
+        self.assertEqual(got[3]["eval"], [False, False])            # no field (paired before): off, nothing named
+        self.assertTrue(got[5]["until"])
+        self.assertIn("203.0.113.5", got[6]["eval"])
+        self.assertIn("51234, 51235", got[6]["eval"])
+        self.assertTrue(got[8]["until"])
+        self.assertIs(keys.read(self.state)["direct"], False)
+        self.assertEqual(got[-1]["errors"], [])
+
     def test_settings_phone_is_not_there_without_a_server(self):
         # a hub that knows no hub-connect server, has no phone and is off (most hubs after the release): no "Phone"
         # section in Settings -> General, and the page's view of it asks no one outside (tests.test_connect_quiet)
@@ -8919,6 +9015,19 @@ class PageInChrome(test_web.WebTest):
                                     f"{refs}/sheet-6.png", f"{refs}/sheet-7.png {refs}/sheet-8.png:",  # portable: the test is skipped on Windows (POSIX paths)
                                     "see  and more", "", f"{refs}/sheet-10.png"])
         self.assertEqual(evals[1], 9)
+
+    def test_single_tildes_for_about_are_not_struck_through_on_the_page(self):
+        """A lone "~" means "about" (~6 000 photos, ~$2): two of them in a paragraph used to cross out everything between them.
+        Only ~~text~~ is struck through."""
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("session.said", "a", text="wants ~6 000 photos, a trial on 32 (~$2) passed, in ~5 days; keep ~~old~~ out")
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a", "feed": "compact"}, {"wait": "a trial on 32"},
+                        {"eval": "[...document.querySelectorAll('.feed .md del')].map((d) => d.textContent)"},
+                        {"eval": "document.querySelector('.feed .md').textContent"})
+        evals = [g["eval"] for g in got if "eval" in g]
+        self.assertEqual(evals[0], ["old"])
+        self.assertIn("~6 000 photos, a trial on 32 (~$2) passed, in ~5 days", evals[1])
 
     def test_a_bare_name_of_a_missing_picture_leaves_no_broken_thumbnail(self):
         # owner complaint: the reply contained the name screenshot.png from another repo; the feed resolved it against
@@ -13136,6 +13245,117 @@ class PageInChrome(test_web.WebTest):
                     self.assertLessEqual(cls, self.CLS_GOOD, what)
                     self.assertGreater(lcp, 0, what)
                     self.assertLessEqual(lcp, self.LCP_GOOD_MS, what)
+
+    # a sampler of the foot of the side column: on every frame its bottom edge against the column's
+    FOOT_TRACE = ("window.__foot = []; const tick = () => { const a = document.querySelector('aside'), f = document.getElementById('aside-foot'); "
+                  "if (a && f && getComputedStyle(a).display !== 'none') { const fa = f.getBoundingClientRect(), aa = a.getBoundingClientRect(); "
+                  "window.__foot.push(Math.round(aa.bottom - fa.bottom)); } if (window.__foot.length < 600) requestAnimationFrame(tick); }; "
+                  "requestAnimationFrame(tick);")
+
+    def test_the_foot_of_the_side_column_stays_at_the_bottom_while_settings_open(self):
+        # the sessions list is hidden the moment Settings open, and their sections are put into the column a few frames later:
+        # in between the foot (the limits) stood at the top of the column and went back down (a shift of 0.12 on a phone)
+        self.vitals_stand()
+        base = f"http://127.0.0.1:{self.port}"
+        for theme in ("core:classic", "core:clean"):
+            for width, height in ((390, 844), (1440, 900)):
+                got = self.page({"go": "about:blank", "look": None}, {"local": {"hub.theme": json.dumps({"id": theme})}},
+                                {"shot": os.path.join(self.state, "foot.png"), "width": width, "height": height},
+                                {"go": f"{base}/#/sessions", "look": None, "init": self.FOOT_TRACE},
+                                {"until": "document.querySelectorAll('#list .srow').length >= 3", "ms": 10000},
+                                {"hash": "#/settings/general"}, {"until": "!!document.querySelector('#setnav .setnav-item, #setnav [data-settings-tab]')", "ms": 10000},
+                                {"sleep": 800}, {"eval": "window.__foot"})
+                what = (theme, width)
+                self.assertTrue(got[4]["until"] and got[6]["until"], what)
+                foot = got[-1]["eval"]
+                self.assertTrue(foot, what)
+                self.assertEqual(max(foot) - min(foot), 0, (what, foot))   # the same distance from the bottom on every frame
+
+    def test_the_settings_frame_and_the_settings_page_come_on_the_same_frame(self):
+        # the frame (the column's sections, the widths) was switched on at once, but the page came with the view transition a few
+        # frames later: on a phone the screen stood empty (only the foot) between the list and the page
+        self.vitals_stand()
+        trace = ("window.__gap = 0; window.__frames = 0; const tick = () => { const a = document.querySelector('.app'); "
+                 "if (a && a.hasAttribute('data-settings')) { window.__frames++; if (!document.querySelector('main .set-page')) window.__gap++; } "
+                 "if (window.__frames < 120) requestAnimationFrame(tick); }; requestAnimationFrame(tick);")
+        for theme in ("core:classic", "core:clean"):
+            for width, height in ((390, 844), (1440, 900)):
+                got = self.page({"go": "about:blank", "look": None}, {"local": {"hub.theme": json.dumps({"id": theme})}},
+                                {"shot": os.path.join(self.state, "gap.png"), "width": width, "height": height},
+                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": trace},
+                                {"until": "document.querySelectorAll('#list .srow').length >= 3", "ms": 10000},
+                                {"hash": "#/settings/general"}, {"until": "window.__frames >= 20", "ms": 10000},
+                                {"eval": "[window.__gap, window.__frames]"})
+                what = (theme, width)
+                self.assertTrue(got[4]["until"] and got[6]["until"], what)
+                gap, frames = got[-1]["eval"]
+                self.assertGreaterEqual(frames, 20, what)
+                self.assertEqual(gap, 0, (what, gap, frames))   # no frame with the frame of Settings and without their page
+
+    def test_a_phone_going_from_the_list_to_a_page_does_not_dissolve_the_page_over_a_blank_screen(self):
+        # main is not on the screen while the phone shows the list, so its 140 ms dissolve starts from nothing: the list was gone
+        # and the screen stood blank for a few frames before the page appeared; the page takes the screen at once instead
+        self.vitals_stand()
+        trace = ("window.__names = new Set(); window.__n = 0; const tick = () => { const m = document.querySelector('main'); "
+                 "if (m && document.querySelector('.app').dataset.view === 'session' && document.querySelector('.app').hasAttribute('data-settings')) "
+                 "{ window.__n++; window.__names.add(getComputedStyle(m).viewTransitionName); } if (window.__n < 60) requestAnimationFrame(tick); }; "
+                 "requestAnimationFrame(tick);")
+        for theme in ("core:classic", "core:clean"):
+            got = self.page({"go": "about:blank", "look": None}, {"local": {"hub.theme": json.dumps({"id": theme})}},
+                            {"shot": os.path.join(self.state, "blank.png"), "width": 390, "height": 844},
+                            {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": trace},
+                            {"until": "document.querySelectorAll('#list .srow').length >= 3", "ms": 10000},
+                            {"hash": "#/settings/general"}, {"until": "window.__n >= 30", "ms": 10000},
+                            {"eval": "[...window.__names]"})
+            self.assertTrue(got[4]["until"] and got[6]["until"], theme)
+            self.assertEqual(got[-1]["eval"], ["none"], theme)
+
+    def test_the_width_the_owner_gave_the_list_is_in_the_css_before_the_first_paint(self):
+        # main.js applies the dragged width after the page is drawn: the list was 272 (or 296) wide for the first frames and
+        # then narrowed, moving the whole page 4 px; first-paint.js puts the stored widths into CSS variables of the root
+        for theme in ("core:classic", "core:clean"):
+            got = self.page({"go": "about:blank", "look": None}, {"local": {"hub.theme": json.dumps({"id": theme}), "hub.leftW": "340", "hub.rightW": "500"}},
+                            {"go": f"http://127.0.0.1:{self.port}/#/", "look": None,
+                             "init": "document.addEventListener('DOMContentLoaded', () => { const r = getComputedStyle(document.documentElement), a = getComputedStyle(document.querySelector('.app')); "
+                                     "window.__early = [r.getPropertyValue('--saved-left-w'), r.getPropertyValue('--saved-right-w'), a.getPropertyValue('--left-w').trim(), "
+                                     "Math.round(document.querySelector('aside').getBoundingClientRect().width)]; }, { once: true });"},
+                            {"until": "document.querySelectorAll('#list .srow').length >= 0 && !!window.__early", "ms": 8000},
+                            {"eval": "window.__early"})
+            self.assertEqual(got[-1]["eval"], ["340px", "500px", "340px", 340], theme)
+
+    def test_a_folded_list_does_not_show_its_saved_width_for_the_first_frames(self):
+        # a list folded after the person gave it a width: the saved width in CSS would show it at that width for a few frames
+        # and then fold it away; first-paint.js leaves the left width out while hub.leftFolded is "1" (the right one stays)
+        for theme in ("core:classic", "core:clean"):
+            got = self.page({"go": "about:blank", "look": None},
+                            {"local": {"hub.theme": json.dumps({"id": theme}), "hub.leftW": "340", "hub.rightW": "500", "hub.leftFolded": "1"}},
+                            {"go": f"http://127.0.0.1:{self.port}/#/", "look": None,
+                             "init": "document.addEventListener('DOMContentLoaded', () => { const r = getComputedStyle(document.documentElement); "
+                                     "window.__early = [r.getPropertyValue('--saved-left-w'), r.getPropertyValue('--saved-right-w'), "
+                                     "Math.round(document.querySelector('aside').getBoundingClientRect().width)]; }, { once: true });"},
+                            {"until": "!!window.__early", "ms": 8000},
+                            {"eval": "window.__early"})
+            left, right, width = got[-1]["eval"]
+            self.assertEqual((left, right), ("", "500px"), theme)
+            self.assertNotEqual(width, 340, theme)
+
+    def test_the_hubs_block_of_the_general_settings_has_its_frame_before_the_list_arrives(self):
+        # "Hubs on this computer" came with its own request and was put into the tab when it answered, pushing down everything
+        # under it (the Advanced block and the line after it, 0.009 on a desktop); the frame (title, hint, room for the
+        # usual one hub, the Advanced line) is there at once and the list only fills it
+        slow = ("const f = window.fetch; window.fetch = (u, o) => String(u).includes('/api/instances') "
+                "? new Promise((go) => setTimeout(() => go(f(u, o)), 1500)) : f(u, o);")
+        probe = ("(() => { const w = document.querySelector('.instances-wrap'); if (!w) return null; const hint = [...document.querySelectorAll('.settings-groups > p.hint')].pop(); "
+                 "return [!!w.querySelector('.inst-wait'), !!w.querySelector('section.instances:not(.inst-wait)'), hint ? Math.round(hint.getBoundingClientRect().top) : null]; })()")
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/settings/general", "look": None, "init": slow},
+                        {"until": "!!document.querySelector('.instances-wrap .inst-wait')", "ms": 6000}, {"eval": probe},
+                        {"until": "!!document.querySelector('.instances-wrap section.instances:not(.inst-wait)')", "ms": 8000}, {"eval": probe})
+        self.assertTrue(got[1]["until"])
+        before, after = got[2]["eval"], got[4]["eval"]
+        self.assertEqual(before[:2], [True, False], before)    # the frame, not the list yet
+        self.assertEqual(after[:2], [False, True], after)      # the list came, the frame is gone
+        # the line under the block is where the frame put it, give or take the one row the frame keeps room for (this test hub lists no hub)
+        self.assertLessEqual(abs(after[2] - before[2]), 70, (before, after))
 
     # the parts that stand in one line or one column are aligned to the pixel: the header's controls on one centre line,
     # the list's rows with their state icons and names in one column, the feed's messages of one kind in one column
@@ -26553,6 +26773,33 @@ class TwoEngines(PageInChrome):
         with open(self.cfg) as f:
             self.assertEqual(json.load(f)["engines"], {"default": "claude", "allowed": ["claude", "codex"]})
 
+    def test_a_menu_in_the_list_opens_and_closes_though_a_press_in_the_chat_redraws_only_the_chat(self):
+        """The menu menu.js draws in a row of the list is not in the chat pane: its open and close redraw the list too (a
+        redraw of the chat alone left it as it was, and the menu never opened)."""
+        self.hub(allowed=("claude",))
+        mark = "document.querySelector('#list li.has-eng-off .eng-off-btn')"
+        count = "document.querySelectorAll('#list .eng-off .menu-item').length"
+        head = "document.querySelector('.menu-btn[data-key=\"head:maps\"]')"
+        press = lambda key: f"(window.dispatchEvent(new KeyboardEvent('keydown', {{key: '{key}', bubbles: true, cancelable: true}})), 1)"
+        for name, look in self.LOOKS:
+            with self.subTest(look=name):
+                got = self.open(look, "#/s/maps", {"until": f"!!{mark}", "ms": 8000},
+                                {"eval": f"({mark}.click(), 1)"}, {"until": f"{count} === 2", "ms": 4000},
+                                {"eval": press("Escape")}, {"until": f"{count} === 0", "ms": 4000},      # Esc closes it
+                                {"eval": f"({mark}.click(), 1)"}, {"until": f"{count} === 2", "ms": 4000},
+                                {"eval": f"({mark}.click(), 1)"}, {"until": f"{count} === 0", "ms": 4000},   # its button again closes it
+                                {"eval": f"({mark}.click(), 1)"}, {"until": f"{count} === 2", "ms": 4000},
+                                {"eval": "(document.querySelector('#msgs, .feed, main').dispatchEvent(new PointerEvent('pointerdown', "
+                                         "{bubbles: true})), 1)"},
+                                {"until": f"{count} === 0", "ms": 4000},   # a press outside closes it
+                                {"eval": f"({mark}.click(), 1)"}, {"until": f"{count} === 2", "ms": 4000},
+                                {"eval": f"(({head}).dispatchEvent(new PointerEvent('pointerdown', {{bubbles: true}})), "
+                                         f"({head}).click(), 1)"},
+                                {"until": f"{count} === 0 && ({head}).getAttribute('aria-expanded') === 'true'", "ms": 4000})
+                # the header's menu pressed while the list's is open: its press is inside a .menu-wrap (no close), the list's goes
+                for step in (1, 3, 5, 7, 9, 11, 13, 15):
+                    self.assertTrue(got[step + 1].get("until", True), f"{name}: step {step}: {got}")
+
     def test_settings_engines_turns_codex_off_with_its_sessions_moved(self):
         self.hub()
         rows = "JSON.stringify([...document.querySelectorAll('.engines .eng-row')].map((r) => [r.dataset.engine, r.querySelector('input.switch').checked, r.querySelector('input.switch').disabled]))"
@@ -28628,6 +28875,26 @@ class CleanTheme(PageInChrome):
         self.assertIn(title, r_title)
         self.assertNotRegex(r_title, r"\d\d?:\d\d")
         self.assertEqual(got[-1]["errors"], [])
+
+    def test_the_strip_the_core_redraws_is_made_into_the_plate_before_the_frame_is_drawn(self):
+        # the theme moved the strip rows into its plate in a frame sweep (requestAnimationFrame): for the frames in between the rows
+        # stood as the core made them, wrapped and 116 px tall instead of 32, and the field jumped up and back at every question
+        # or queue change (0.18 on a phone). A microtask observer made after the theme's own sees the page as the next frame will
+        # (installed after the page's scripts: observers run in the order they were made, the theme's first)
+        trace = ("window.__bare = 0; new MutationObserver(() => { if (document.querySelector('.strip-host > .strip > .strip-row')) window.__bare++; })"
+                 ".observe(document, { childList: true, subtree: true }); 1")
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        self.page(self.go("#/s/a"), {"wait": "a"}, {"sleep": 800}, {"eval": trace})
+        self.ev("permission.requested", "a", request_id="r1", tool="AskUserQuestion",
+                input={"questions": [{"question": "Which detour?", "header": "Detour", "multiSelect": False,
+                                      "options": [{"label": "Northern road", "description": ""}, {"label": "Southern road", "description": ""}]}]})
+        self.ev("permission.requested", "a", request_id="r2", tool="Bash", input={"command": "ls"})
+        got = self.page({"until": "!!document.querySelector('.strip-host > .clean-queue .strip-row')", "ms": 8000}, {"sleep": 500},
+                        {"eval": "[window.__bare, document.querySelectorAll('.strip-host > .clean-queue .strip-row').length]"})
+        self.assertTrue(got[0]["until"])
+        self.assertEqual(got[-1]["eval"][0], 0)   # no moment when a row stood outside the plate
+        self.assertGreaterEqual(got[-1]["eval"][1], 2)
 
 
     def test_a_book_fold_and_a_tabletop_fold_lay_the_page_out_around_the_hinge_in_clean(self):

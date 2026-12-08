@@ -1853,6 +1853,15 @@ class TelegramTest(unittest.TestCase):
         self.assertEqual(self.spooled()[-1]["data"]["text"], VOICE + "slow")
         self.assertEqual(len(replies()), 1)
 
+    def test_single_tildes_are_not_a_strikethrough(self):
+        """A lone "~" is "about" (~6 000 photos, ~$2): only ~~text~~ is struck through, as on the page."""
+        text = "wants ~6 000 photos of kids, a trial on 32 photos (~$2): cost ~$0.08-0.13, about ~5 days"
+        out = fmt.render_text(text)
+        self.assertNotIn("<s>", out)
+        self.assertEqual(out, html.escape(text, quote=False))
+        self.assertEqual(fmt.render_text("keep ~~this~~ out, about ~6"), "keep <s>this</s> out, about ~6")
+        self.assertEqual(fmt.to_messages(text)[0], html.escape(text, quote=False))
+
     def test_text_paths_become_links(self):
         """30.09: a path to a plan in a session's question — "open in the browser"; we do not touch a/code/pre."""
         cwd = tempfile.mkdtemp(prefix="tg-plan-")

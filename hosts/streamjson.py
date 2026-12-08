@@ -1152,7 +1152,7 @@ class StreamHost(Trees):
                              "--append-system-prompt-file", self.write_prompt(name, critic.profile() + "\n")]
         if self.fresh_prompt:
             cmd += ["--system-prompt-snapshot", "off"]
-        cmd += catalog.model_flags({}, model) + catalog.effort_flags({}, effort or critic.EFFORT)
+        cmd += catalog.model_flags({}, model) + catalog.effort_flags({}, effort or critic.EFFORT, model)
         for d in dirs:   # last: --add-dir takes every argument after it up to the next flag
             cmd += ["--add-dir", d]
         return cmd

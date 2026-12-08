@@ -166,6 +166,34 @@ attaches to each session's next message only what it has not seen yet; the page 
 - An opened picture closes in an obvious way on a phone: a close button of 44 px on a plate that shows on any picture
   (below the notch in the phone app, in Classic and Clean), a tap beside the picture, a swipe down, and the system "back"
   (a button or an edge swipe) close it; the page stays where it was. On a computer it is as before (Esc, a click beside it)
+- Ask a session to raise an executor "on astra xhigh" or "on opus max", and it starts there at once: the executor's
+  first launch is already on the model, engine and level you named — no start on the Settings pair, no switch and no
+  restart after. The session cites your message (`hub task run … --model M --effort E --for mN`) and the core checks that
+  your words name that model (and the level, when one is given); without your message a session's explicit model is
+  refused, the hub's and your terminal's are as before. The same message lets the session switch its executor, or
+  itself, to the model you named later (`hub session model <name> M --for mN`), another engine too. Takes effect after
+  `hub restart`
+- A lone "~" meaning "about" is no longer a strikethrough: a session's reply or question with two of them in a paragraph
+  ("~6 000 photos … (~$2)") showed everything between them crossed out. Now only `~~text~~` strikes through; "~5 days"
+  and "~$2" stay as written. Telegram already worked that way. No restart needed: reload the page
+- At home, the phone app can reach your hub directly over Wi-Fi instead of through the hub-connect server: the hub
+  listens on its home network addresses (a port of its own for the page and for Files) and tells only its paired phones
+  where — nothing is announced on the network. The connection is the same as through the server: TLS 1.3 to the hub,
+  the hub's key the phone pinned, the phone's own certificate; pairing stays with the server. Settings → General →
+  Phone → "At home, directly" turns it on or off and shows the addresses and ports (allow them in the firewall if the
+  phone at home still goes through the server); each paired phone shows how it is connected now. Pairing a phone turns
+  it on; a hub whose phones were paired earlier stays as it was until you switch it on (`hub remote connect direct
+  on`). The phone app uses it from its next version. Takes effect after `hub restart`
+- The page no longer jumps while it loads. The list and the right panel have the width you dragged them to from the first
+  frame (a folded list stays folded); in Clean the queue plate and the board's summary line are in place before the
+  frame is drawn, so the input field and the columns stop jumping at every new question or queued message; opening
+  Settings no longer shows a frame with an empty column and the limits line at its top; on a phone the page that
+  replaces the list comes at once instead of dissolving from a blank screen; "Hubs on this computer" in Settings →
+  General has its frame before the list arrives. No restart needed: reload the page — thanks: @kalimullin (PR #90)
+- A press that only changes the open chat (the "More" and model menus, a folded step or tool row, "Reply", a quote, the
+  send button) redraws the chat and not the session list on the left: with a long list on a busy machine every such
+  press used to rebuild every row of the list too and showed nothing for seconds. A new snapshot still redraws both.
+  Reload the page, no `hub restart` needed — thanks: @kalimullin (PR #91)
 - Pairing a phone (Settings → General → Phone): the QR is now an https link on the hub-connect server's domain, which
   the phone's camera opens only in the Hub app, and the code in it works two minutes instead of ten and only until a
   new QR is made; the QR leaves the page when its code expires. Opened in a browser, the link shows a short page saying
@@ -173,8 +201,18 @@ attaches to each session's next message only what it has not seen yet; the page 
   (`HUB_CONNECT_IOS_APPS`, `HUB_CONNECT_ANDROID_APPS`). A phone pairs only with the Hub app of this release or newer
   (an earlier app's scanner does not read the new QR); phones already paired keep working. Takes effect after
   `hub restart`
+- The page lays itself out around the fold of a foldable phone (in Chrome on a folding Android phone). Bent like a book
+  (a vertical fold) the list of sessions is exactly the left half and the chat starts after the hinge, so nothing lies
+  on it; bent like a laptop (a horizontal fold) the feed is above the hinge and the input field, the queue and the row of
+  a waiting question are below it. Opened flat, closed, or on a screen with no fold the page is exactly as before. Nothing to
+  enable: reload the page
 
 ### For sessions
+- When the owner names a model (and level) for an executor — "on astra xhigh", "on opus max" — raise it there at once:
+  `hub task run <name> … --work risky --model <the model's id> --effort <level> --for mN`, mN — the owner's message to you
+  that names them (the ids: `hub session model --help`, the page's model menu). Without --for, or when his words name
+  another model or level, the explicit pair is refused. To switch your executor, or yourself, to a model he named later:
+  `hub session model <name> <model> [--effort <level>] --for mN`, another engine too.
 - If you were told that after the owner answers your card in their own words the core refuses a new card until the end
   of that turn, that no longer holds on this hub unless its refusal reaches you: ask the card at once when you need a
   decision, and do not leave a choice as a line "A or B?" at the end of a text answer.
@@ -196,11 +234,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   can rework, the wake is refused with the ones it can, as for a sleeping executor.
 
 ## 2026-12-07
-- The page lays itself out around the fold of a foldable phone (in Chrome on a folding Android phone). Bent like a book
-  (a vertical fold) the list of sessions is exactly the left half and the chat starts after the hinge, so nothing lies
-  on it; bent like a laptop (a horizontal fold) the feed is above the hinge and the input field, the queue and the row of
-  a waiting question are below it. Opened flat, closed, or on a screen with no fold the page is exactly as before. Nothing to
-  enable: reload the page
 - `hub …` commands in sessions no longer print "the core has not recorded it yet … (is hubd running?)" for a command the
   core had already recorded. On a loaded machine a command read the whole journal tail on every look and the second look
   did not fit into the wait; it now reads only what was appended after the journal's end it noted before sending, and

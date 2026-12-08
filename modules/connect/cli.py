@@ -6,6 +6,7 @@
   hub remote connect revoke <device>   a device by its id or name: its connections close within two seconds
   hub remote connect reset             new TLS keys: every phone pairs again (the route stays)
   hub remote connect server <url>      the server's address (https), when the hub's build does not name one
+  hub remote connect direct on|off     at home, a paired phone reaches the hub directly, not through the server
 
 Pairing is only on the page (Settings → General → Phone): the QR code carries a one-time code.
 """
@@ -40,6 +41,14 @@ def status(state_dir):
             since = time.strftime("%Y-%m-%d %H:%M", time.localtime(st["since"])) if st.get("since") else "?"
             out.append(i18n.t("connect.cli.online" if st.get("online") else "connect.cli.offline", role=role,
                               since=since, why=st.get("error") or ""))
+        from modules.connect import web as connectweb
+        d = connectweb.direct_status(state_dir, s)
+        if d["state"] == "listening":
+            out.append(i18n.t("connect.cli.direct_on", addrs=", ".join(d["addrs"]),
+                              ports=", ".join(str(p) for p in d["ports"])))
+        else:
+            out.append(i18n.t({"off": "connect.cli.direct_off", "no_phone": "connect.cli.direct_no_phone"}
+                              .get(d["state"], "connect.cli.direct_none")))
     devs = s["devices"]
     out.append(i18n.t("connect.cli.devices", count=len(devs)))
     for dev, d in sorted(devs.items(), key=lambda kv: kv[1].get("paired", 0)):
@@ -102,6 +111,14 @@ def reset(state_dir):
     return 0, i18n.t("connect.cli.reset")
 
 
+def set_direct(state_dir, on):
+    """the direct path at home on or off (spec d3212826 §4.6); each process sees connect.json change within a second
+    and opens or closes its port, and closing closes the connections that came through it"""
+    with keys.editing(state_dir) as s:
+        s["direct"] = bool(on)
+    return 0, i18n.t("connect.cli.direct_set_on" if on else "connect.cli.direct_set_off")
+
+
 def set_server(state_dir, url):
     if not keys.good_url(url):
         return 2, i18n.t("connect.cli.bad_url", url=url)
@@ -127,6 +144,8 @@ def main(argv, state_dir):
         code, text = reset(state_dir)
     elif cmd == "server" and len(argv) == 2:
         code, text = set_server(state_dir, argv[1])
+    elif cmd == "direct" and argv[1:] in (["on"], ["off"]):
+        code, text = set_direct(state_dir, argv[1] == "on")
     else:
         code, text = 2, __doc__.strip()
     print(text)

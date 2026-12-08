@@ -1,6 +1,6 @@
 // Entry point: the address, session rendering (header, feed, bottom), keys, the spinner and the turn stopwatch.
 import { $, el, icon, kit, elapsed, SPIN, ago, avatarNode, dayTime, lookSig, placeNodes, stepText, unticked, OWN } from "./dom.js";
-import { S, isRunner, resting, onRender, render, renderLive, setCompact, setScroll, ownerScrolled, crewOf, crewNote, notDelivered, sessionLabel, sessionName } from "./state.js";
+import { S, isRunner, resting, onRender, render, renderPane, renderLive, setCompact, setScroll, ownerScrolled, crewOf, crewNote, notDelivered, sessionLabel, sessionName } from "./state.js";
 import { isFolded, unfold } from "./askfold.js";
 import { banner, caughtUp, connect, post } from "./api.js";
 import { adopt, foldTall, item as feedItem, items as feedItems, jump, keyOf, textBlock, textsIn } from "./feed.js";
@@ -237,7 +237,7 @@ function head(s) {
     b.type = "button";
     b.title = title;
     b.setAttribute("aria-pressed", String(S.compact === on));
-    b.addEventListener("click", () => { setCompact(on); render(); });
+    b.addEventListener("click", () => { setCompact(on); renderPane(); });
     seg.append(b);
   }
   h.append(seg);
@@ -298,7 +298,7 @@ function head(s) {
   // "Brief | Detailed" and "Feed | Board" are in the menu too: on a phone the switches leave the header for it (CSS shows these
   // items there and hides them elsewhere); with nothing else in the menu the button itself is only for the phone
   const views = [[t("web.main.view_brief"), t("web.main.view_brief_tip"), true], [t("web.main.view_full"), t("web.main.view_full_hint"), false]]
-    .map(([label, title, on]) => ({ label, title, checked: S.compact === on, cls: "head-fold head-fold-view", onClick: () => { setCompact(on); render(); } }));
+    .map(([label, title, on]) => ({ label, title, checked: S.compact === on, cls: "head-fold head-fold-view", onClick: () => { setCompact(on); renderPane(); } }));
   const openTasks = (S.snap.direction_tasks || {})[s.name]?.open || 0;
   const boards = (S.snap.directions || []).includes(s.name) ? boardChoices(s.name)
     .map((c) => ({ label: c.board && openTasks ? `${c.label} ${openTasks}` : c.label, title: c.title, checked: c.on, cls: "head-fold head-fold-board", onClick: c.pick })) : [];
@@ -1614,7 +1614,7 @@ function renderMain0() {
   }
 }
 
-onRender(() => { renderMain(); renderList(); busNews(); landCard(); });
+onRender(() => { renderMain(); renderList(); busNews(); landCard(); }, () => renderMain());
 // a card link in the text (markdown.js:linkCards) at the address the page is already at: no hashchange, land on it anew;
 // a plugin that opened the card itself (hub.cardAt) has stopped the press: the page does not go there
 document.addEventListener("click", (e) => {
@@ -1634,7 +1634,13 @@ function swap(fn, changed) {
   if (!changed || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return fn();
   const root = document.documentElement;
   root.classList.add("vt-pane");
-  const t = document.startViewTransition(fn);
+  const screen = $("app").dataset.view;
+  const t = document.startViewTransition(() => {
+    fn();
+    // a phone moving between the list and a page: main was not on the screen (or leaves it), so its dissolve is a blank screen
+    // for its first frames; the new screen simply comes instead
+    if (narrow.matches && $("app").dataset.view !== screen) root.classList.remove("vt-pane");
+  });
   t.finished.finally(() => { if (root.__vt === t) root.classList.remove("vt-pane"); }).catch(() => {});
   t.ready.catch(() => {});             // interrupted by a new transition: "Transition was skipped" is not a page error
   t.updateCallbackDone.catch(() => {});
@@ -1646,9 +1652,13 @@ window.addEventListener("hashchange", () => {
   rememberBeforeSettings(lastHash);
   S.selected = readHash();   // the "Reply" target stays with its own thread (drafts.js)
   lastHash = location.hash;   // after readHash: a #/theme/<id> link has become #/settings/theme there
-  inSettings();
-  if ((prev === ":settings") !== (S.selected === ":settings")) applyWidths();
-  swap(() => { render(); sync(S.cur?.name || S.selected); }, prev !== S.selected);
+  // the Settings frame (the side column, the widths) changes in the same step as the pane: a view transition runs its callback
+  // a few frames later, and with the frame switched first the column stood empty (only the foot) until the page came
+  swap(() => {
+    inSettings();
+    if ((prev === ":settings") !== (S.selected === ":settings")) applyWidths();
+    render(); sync(S.cur?.name || S.selected);
+  }, prev !== S.selected);
 });
 S.selected = readHash();
 lastHash = location.hash;
