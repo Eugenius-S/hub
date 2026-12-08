@@ -181,10 +181,10 @@ class Snapshot(Temp):
         fetch.assert_not_called()   # fresh: not read again
         self.assertEqual(got["models"], ["codex/gpt-a", "codex/gpt-old", "default"])
         self.assertEqual(got["titles"], {"codex/gpt-a": "GPT-A", "codex/gpt-old": "GPT-Old"})
-        self.assertEqual(got["model_efforts"], {"codex/gpt-a": ["low", "medium", "high", "xhigh", "max"],
+        self.assertEqual(got["model_efforts"], {"codex/gpt-a": ["low", "medium", "high", "xhigh", "max", "ultra"],
                                                 "codex/gpt-old": ["low", "medium", "high", "xhigh"],
                                                 "default": ["low", "medium", "high", "xhigh"]})   # the hub's model
-        self.assertEqual(got["efforts"], ["low", "medium", "high", "xhigh", "max"])
+        self.assertEqual(got["efforts"], ["low", "medium", "high", "xhigh", "max", "ultra"])   # Codex's own ultra too
 
     def test_before_the_list_is_read(self):
         import threading
@@ -209,7 +209,7 @@ class Snapshot(Temp):
 
     def test_the_hubs_own_model_and_its_efforts(self):
         # codex.model not in model/list (hidden, gone): it stays listed, and its efforts are unknown — every level, not
-        # those of another (isDefault) model; a model whose levels are all unknown to the core has no entry
+        # those of another (isDefault) model; a model with levels Claude Code has not — its own (d3193556)
         from unittest import mock
         from core import codexcli
         odd = {"model": "gpt-odd", "supportedReasoningEfforts": [{"reasoningEffort": "minimal"}]}
@@ -220,8 +220,8 @@ class Snapshot(Temp):
             fresh = w.model_lists({"host": "codex"})
         self.assertEqual(got["models"], ["codex/gpt-a", "codex/gpt-old", "codex/gpt-odd", "codex/gpt-hidden", "default"])
         self.assertNotIn("default", got["model_efforts"])
-        self.assertNotIn("codex/gpt-odd", got["model_efforts"])
-        self.assertEqual(fresh["model_efforts"]["default"], ["low", "medium", "high", "xhigh", "max"])   # isDefault
+        self.assertEqual(got["model_efforts"]["codex/gpt-odd"], ["minimal"])
+        self.assertEqual(fresh["model_efforts"]["default"], ["low", "medium", "high", "xhigh", "max", "ultra"])   # isDefault
         self.assertTrue(got["codex"])
 
     def test_a_failed_reading_backs_off(self):

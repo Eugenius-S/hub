@@ -1259,10 +1259,10 @@ class Web:
             # the cut turn standing): the core continues the cut turn now, as at the window's reset (core/limitresume.py)
             return self.resume(name)
         if path == "/api/session/effort":  # /effort in the input field: the same as hub session effort
-            from core.catalog import EFFORTS
             level = body.get("level", body.get("effort"))   # effort — like the snapshot field (API 1.22)
-            if level not in (*EFFORTS, "default"):   # default — back to the level from settings
-                return 400, self.t("web.srv.effort_one_of", levels=", ".join((*EFFORTS, "default")))
+            known = self.known_levels()
+            if level != "default" and level not in known:   # default — back to the level from settings
+                return 400, self.t("web.srv.effort_one_of", levels=", ".join((*known, "default")))
             return self.put_decided("session.effort_set", name, {"level": level})
         if path == "/api/session/spec":  # /spec on|off in the input field: specs for this session (core/specmode.py)
             # on: true from the page, "on" | "off" from a client that passes the typed argument (commands.list)
@@ -1275,7 +1275,12 @@ class Web:
                 return 400, self.t("web.srv.parallel_range", max=minihub.OWN_MAX)
             return self.put_decided(ev[0], name, ev[1])
         if path == "/api/session/model":  # model choice under the input field (the model can be changed for any session)
-            return self.put_decided("session.model_set", name, {"model": str(body.get("model") or "")})
+            # level — its level picked in the same menu: one fact, one restart (d3193556)
+            level, known = body.get("level"), self.known_levels()
+            if level is not None and level != "default" and level not in known:
+                return 400, self.t("web.srv.effort_one_of", levels=", ".join((*known, "default")))
+            return self.put_decided("session.model_set", name, {"model": str(body.get("model") or ""),
+                                                                **({"level": level} if level is not None else {})})
         if path == "/api/interrupt":
             return self.act_decided("session.interrupt_requested", name, {}, {"*": "web.srv.session_idle"})
         if path == "/api/session/stop":   # "Stop executor": its process tree is killed now, it sleeps with the conversation
@@ -2130,8 +2135,8 @@ class Web:
         main, allowed = self.hub_engines(cfg)
         two = engines.CODEX in allowed and len(allowed) > 1
         whole = modelrule.codex_only(cfg) and not two
-        out = {"efforts": list(catalog.EFFORTS), "titles": {}, "descriptions": {}, "model_efforts": {},
-               "effort_notes": {}, "effort_defaults": {}}
+        out = {"efforts": [], "titles": {}, "descriptions": {}, "model_efforts": {}, "effort_notes": {},
+               "effort_defaults": {}}
         groups = {}
         for engine in allowed if (two or whole) else (engines.CLAUDE,):
             listed = self.models_of(engine) or []
@@ -2154,8 +2159,8 @@ class Web:
                 out["titles"][k] = m["title"]
                 if m.get("description"):
                     out["descriptions"][k] = m["description"]
-                known = [e for e in m["efforts"] if e in catalog.EFFORTS]
-                if known:   # none the core knows: every level, as for an unknown model
+                known = m["efforts"]   # the engine's own levels (Codex's ultra too); none listed — every level
+                if known:
                     out["model_efforts"][k] = known
                     notes = {e: t for e, t in (m.get("notes") or {}).items() if e in known}
                     if notes:
@@ -2165,6 +2170,10 @@ class Web:
             if hub in out["model_efforts"] and main == engine:
                 out["model_efforts"]["default"] = out["model_efforts"][hub]
             groups[engine] = ids
+        # every level a listed model takes, weaker to stronger: /effort and a model the lists lack (catalog.EFFORTS, as before)
+        from core import modellist
+        seen = {*catalog.EFFORTS, *(e for v in out["model_efforts"].values() for e in v)}
+        out["efforts"] = sorted(seen, key=lambda e: (modellist.ORDER.index(e) if e in modellist.ORDER else len(modellist.ORDER), e))
         if two:   # "codex" stays the mark of a hub entirely on Codex (the page's /model check, commands.js)
             return {**out, "models": [m for e in allowed for m in groups[e]] + ["default"], "groups": groups,
                     "main": main}
@@ -2322,6 +2331,11 @@ class Web:
                 self.read_models(engine)
         self._models_held = {**held, engine: (mtime, listed, ts, checked)}
         return listed
+
+    def known_levels(self):
+        """The levels a session may be set to: those of every listed model of either engine (core/modellist)."""
+        from core import modellist
+        return modellist.known_levels(self.state_dir)
 
     MODELS_RETRY = 300   # s; a failed reading (no program, a broken install) waits this long, then twice as long…
     _models_lock = threading.Lock()   # one reading per engine at a time for the process (several Web objects in tests)

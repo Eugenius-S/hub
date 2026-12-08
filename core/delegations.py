@@ -131,11 +131,11 @@ def pinned(data, codex=False):
     """The executor's model and effort for the task (`--model`, `--effort`; owner decision 2026-10-06: model and effort
     go into the core): what is given is checked; an unknown value is refused at once, not an executor without the
     flag."""
-    from core.catalog import EFFORTS, MODELS, known_model
+    from core.catalog import EFFORTS, MODELS, effort_formed, known_model
     out = {k: str(data[k]) for k in ("model", "effort") if data.get(k)}
     if "model" in out and not known_model(out["model"], codex):
         raise Rejected((BAD_MODEL_CODEX if codex else BAD_MODEL).format(models=", ".join(MODELS)))
-    if "effort" in out and out["effort"] not in EFFORTS:
+    if "effort" in out and not effort_formed(out["effort"]):   # a level of the model's engine (d3193556)
         raise Rejected(BAD_EFFORT.format(efforts=", ".join(EFFORTS)))
     return out
 

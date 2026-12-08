@@ -69,13 +69,9 @@ def _model(proc):
 
 
 def _efforts(model):
-    """The model's efforts the core keeps for a session (reducer._remember_choice: catalog.EFFORTS, as the page's
-    commands.model_efforts) — another would hold until the next start and be gone; a model with none of them — all its."""
-    from core.catalog import EFFORTS
+    """The model's efforts as Codex lists them (d3193556: the core keeps any level an engine names, ultra too)."""
     entry = KNOWN.get(model or "")
-    if not entry:
-        return None
-    return [e for e in entry["efforts"] if e in EFFORTS] or entry["efforts"]
+    return entry["efforts"] if entry else None
 
 
 def fit(model, effort):

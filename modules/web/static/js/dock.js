@@ -6,7 +6,7 @@ import { answered, askCard, permCard, specCard, toolCard } from "./cards.js";
 import { dictationIn } from "./dictate.js";
 import { needsOwner } from "./sidebar.js";
 import { numberDlg, STOPPABLE } from "./dialogs.js";
-import { effortControl, effortLabel, modelControl, modelLabel } from "./modelpicker.js";
+import { effortLabel, modelControl, modelLabel } from "./modelpicker.js";
 import { fileLink, plainText } from "./markdown.js";
 import { limitsLine } from "./limits.js";
 import { refreshStrip } from "./strip.js";
@@ -264,9 +264,9 @@ export function refreshTodosAndStatus(dockEl, s) {
     + (u.tokens_in || u.tokens_out ? t("web.dock.tokens", { input: kTok(u.tokens_in), output: kTok(u.tokens_out) }) : "") : "";
   stat.title = [s.cwd, last].filter(Boolean).join("\n");
   const left = el("span", "stat-left");
-  // the model by its full name, a click opens the model menu; outside stat-left, like the workers chip: that one
-  // clips its edges and the upward menu would not fit; next to it is the reasoning level, built the same way
-  const mod = live ? modelControl(s) : null, eff = live ? effortControl(s) : null;
+  // the model by its full name and its level, a click opens the menu of both (d3193556); outside stat-left, like the
+  // workers chip: that one clips its edges and the upward menu would not fit
+  const mod = live ? modelControl(s) : null;
   left.append(stat);   // empty (no effort) — hidden by the style, the tooltip with the folder and the turn summary stays
   // the conversation is being compacted (the core's /compact or Claude Code's own at its threshold): nothing else shows
   // it, and a message or a wake-up looks like a hang for the minute it takes
@@ -291,7 +291,7 @@ export function refreshTodosAndStatus(dockEl, s) {
   const spec = s.specs_on ? el("span", "stat-spec", t("web.dock.specs_on")) : null;
   if (spec) spec.title = t("web.dock.specs_on_title");
   const lim = limitsLine();   // right: .status pushes the edges apart
-  placeBuilt(status, [...[par, spec, mod, eff].filter(Boolean), left, ...(lim ? [lim] : [])]);
+  placeBuilt(status, [...[par, spec, mod].filter(Boolean), left, ...(lim ? [lim] : [])]);
 }
 
 // tasks and the status line are built anew on every snapshot, mostly the same: the page is changed only when the built

@@ -168,7 +168,7 @@ def pair(work, cfg, engine=None):
     model, effort = DEFAULTS(cfg, engine=engine)[work]
     if "model" in own and model_ok(own["model"], cfg, engine):   # and the full claude-… id
         model = own["model"]
-    if "effort" in own and (own["effort"] in EFFORTS or own["effort"] == ""):
+    if "effort" in own and (catalog.effort_formed(own["effort"]) or own["effort"] == ""):
         effort = own["effort"]
     return model, effort
 
@@ -190,7 +190,7 @@ def own(raiser, cfg):
         return None
     model, effort = mine.get("model") or "", mine.get("effort") or ""
     model = model if model_ok(model, cfg) else ""
-    effort = effort if effort in EFFORTS else ""
+    effort = effort if catalog.effort_formed(effort) else ""
     return {**({"model": model} if model else {}), **({"effort": effort} if effort else {})} or None
 
 
@@ -236,7 +236,7 @@ def economy(cfg, mine=None, engine=None):
     model, effort = ECONOMY(cfg, engine)
     if "model" in own and model_ok(own["model"], cfg, engine):
         model = own["model"]
-    if "effort" in own and (own["effort"] in EFFORTS or own["effort"] == ""):
+    if "effort" in own and (catalog.effort_formed(own["effort"]) or own["effort"] == ""):
         effort = own["effort"]
     if not (model or effort) or _rank(model, effort) >= _rank(*pair("normal", cfg, engine)):
         return None

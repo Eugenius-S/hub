@@ -2388,17 +2388,9 @@ def _session_event(st, ev, data, actions):
         # the session's reasoning level (owner decision 2026-10-05: ask for higher effort when medium does not cope):
         # the owner, the hub or the session itself; a free session restarts with the same conversation and this level;
         # `default` is the level from the settings again (as with the model)
-        from core.catalog import EFFORTS
         _setter(st, sess, data, name, T("core.reducer.effort_who",
                                         "the owner, the hub or the session itself sets the level"), itself=True)
-        level = str(data.get("level") or "")
-        if level not in (*EFFORTS, "default"):
-            raise Rejected(T("core.reducer.effort_bad", "the level is one of {levels} or default").format(
-                levels=", ".join(EFFORTS)))
-        if level == "default":
-            sess.pop("effort", None)
-        else:
-            sess["effort"] = level
+        _effort_to(sess, str(data.get("level") or ""))
         _respawn(sess)
         return
     if kind == "session.cwd_set":
@@ -2432,7 +2424,8 @@ def _session_event(st, ev, data, actions):
     if kind == "session.model_set":
         # the session's model (owner decision 2026-10-05: the ability to change the model for anyone): like the
         # reasoning level, the owner, the hub or the session itself; `default` is the default model again; a free
-        # session restarts at once
+        # session restarts at once. level (d3193556: the model and its level are picked at once) — the level too, in
+        # the same restart; an old core passes over it (the model changes, the level stays)
         from core.catalog import MODELS, known_model
         _setter(st, sess, data, name, T("core.reducer.model_who",
                                         "the owner, the hub or the session itself sets the model"), itself=True)
@@ -2442,6 +2435,9 @@ def _session_event(st, ev, data, actions):
                 raise Rejected(MODEL_BAD_CODEX.format(models=", ".join(MODELS)))
             raise Rejected(T("core.reducer.model_bad", "the model is one of {models}, a full id claude-… or default")
                            .format(models=", ".join(MODELS)))
+        level = data.get("level")
+        if level is not None:
+            _effort_checked(str(level))   # before anything changes: a refused level leaves the model as it was
         was = _engine(st, sess)
         main, allowed = hub_engines(st)
         to = main if model == "default" else engines.model_engine(model, allowed) or was
@@ -2455,6 +2451,8 @@ def _session_event(st, ev, data, actions):
             sess["engine"] = main
         else:
             sess["model"] = model
+        if level is not None:
+            _effort_to(sess, str(level))
         _engine_follows(st, sess)
         _engine_switched(st, ev, sess, was)
         _respawn(sess)
@@ -4110,6 +4108,23 @@ def _spec_flag(st, data, raiser):
     return want
 
 
+def _effort_checked(level):
+    """A level the fold takes: "default" or a word an engine may name (catalog.effort_formed: each model's levels are
+    its engine's list, d3193556; what the model lacks the launch fits); anything else is refused."""
+    if level != "default" and not catalog.effort_formed(level):
+        raise Rejected(T("core.reducer.effort_bad", "the level is one of {levels} or default").format(
+            levels=", ".join(catalog.EFFORTS)))
+    return level
+
+
+def _effort_to(sess, level):
+    """The session's own level; `default` is the level from the settings again (as with the model)."""
+    if _effort_checked(level) == "default":
+        sess.pop("effort", None)
+    else:
+        sess["effort"] = level
+
+
 def _respawn(sess):
     """A new process with the same conversation, as for a new tool set: at once if free, after the turn if busy; asked
     for by name, so a background run does not hold it (_relaunch_waits)."""
@@ -5422,7 +5437,7 @@ def _remember_choice(st, sess, cmd, arg, ev=None):
     chose another one, no need to change it): in a session with no screen Claude Code keeps it "for this session only"
     and loses it on a --resume launch, so the core raises the session with it, as after `hub session model|effort`. No
     need to restart: it has already switched."""
-    from core.catalog import EFFORTS, known_model
+    from core.catalog import known_model
     value = arg[0] if arg else ""
     if not value:
         return
@@ -5431,7 +5446,8 @@ def _remember_choice(st, sess, cmd, arg, ev=None):
         # Codex (experimental): the Codex host decides what it takes — kept by its answer (_codex_chosen); a
         # Codex session before its first session.info by its model, or every one on a hub entirely on Codex
         return
-    if (cmd == "model" and known_model(value, catalog.codex_state(st))) or (cmd == "effort" and value in EFFORTS):
+    if (cmd == "model" and known_model(value, catalog.codex_state(st))) or \
+            (cmd == "effort" and catalog.effort_formed(value)):
         sess[cmd] = value
     elif cmd == "model":   # default clears it; one unknown to the core (opusplan, sonnet[1m]): Claude Code may have switched:
         sess.pop(cmd, None)   # do not restore the earlier choice over it at launch (review 13.10)
@@ -5454,10 +5470,10 @@ def _codex_chosen(st, sess, msg, chosen):
     if not sess or not msg.get("from_owner") or cmd not in ("model", "effort") or len(words) < 2 \
             or not isinstance(chosen, dict) or chosen.get(cmd) != words[1]:
         return
-    from core.catalog import EFFORTS, known_model
+    from core.catalog import known_model
     value = words[1]
     if (cmd == "model" and value.startswith("codex/") and known_model(value, catalog.codex_state(st))) or \
-            (cmd == "effort" and value in EFFORTS):
+            (cmd == "effort" and catalog.effort_formed(value)):
         sess[cmd] = value
         if cmd == "model":
             _engine_follows(st, sess)

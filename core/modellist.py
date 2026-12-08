@@ -120,6 +120,40 @@ def fetch(state_dir, engine, account=None):
     return got
 
 
+# the levels weaker to stronger, as both engines name them (Codex: none…ultra; Claude Code: low…max)
+ORDER = ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
+
+
+def fit(levels, effort):
+    """The level to run a model with: the wanted one if the model has it (or its levels are unknown), else the strongest
+    it has that is not stronger, else its weakest."""
+    if not effort or not levels or effort in levels:
+        return effort
+    if effort not in ORDER:
+        return levels[0]
+    weaker = [e for e in levels if e in ORDER and ORDER.index(e) <= ORDER.index(effort)]
+    return weaker[-1] if weaker else levels[0]
+
+
+def known_levels(state_dir):
+    """Every level a listed model of either engine takes, and Claude Code's levels before its list (catalog.EFFORTS),
+    weaker to stronger: what a person may type (`hub session effort`) — the fold takes any word, a typo is caught here."""
+    from core import catalog
+    seen = set(catalog.EFFORTS)
+    for engine in (engines.CLAUDE, engines.CODEX):
+        seen.update(e for m in read(state_dir, engine)[0] or [] for e in m["efforts"])
+    return sorted(seen, key=lambda e: (ORDER.index(e) if e in ORDER else len(ORDER), e))
+
+
+def levels_of(state_dir, engine, model):
+    """The levels a model takes by its engine's list (None — the list or the model unknown); no model — the engine's
+    default model's."""
+    listed = read(state_dir, engine)[0] or []
+    own = next((m for m in listed if m["id"] == model or model and m.get("resolved") == model), None) if model else \
+        next((m for m in listed if m["default"]), None)
+    return (own or {}).get("efforts") or None
+
+
 # --- Claude Code: the models of its answer to initialize -------------------------------------------------------------
 def claude_command(exe):
     """A Claude Code that only answers the SDK's control requests: no tools, no MCP, no settings files, nothing kept."""
