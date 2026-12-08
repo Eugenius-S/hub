@@ -72,6 +72,9 @@ async function pair() {
   try {
     const make = await loadLib();
     shown = { svg: qrSvg(make, r.data.link), until: r.data.until * 1000 };
+    // a code lives two minutes: its QR leaves the screen when it stops pairing, not at the next look at the section
+    const gone = shown;
+    setTimeout(() => { if (shown === gone) draw(); }, Math.max(0, shown.until - Date.now()) + 200);
   } catch {
     error = t("web.markdown.lib_not_loaded");
   }

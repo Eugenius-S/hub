@@ -25,7 +25,10 @@ HUB_CONNECT_APNS_FILE (iPhone pushes, connect/apns.py: the JSON {"key": "<the .p
 to X-Forwarded-For — the last one counts), HUB_CONNECT_RATE (the pod's bytes a second, 200 MB), HUB_CONNECT_PROXY=1 (the entrance
 puts a PROXY v2 header before each phone's bytes on 8443: the phone's address for its limits; without it every phone
 connection is the entrance's), HUB_CONNECT_LIMITS
-(JSON: any of LIMITS by name, e.g. {"routes_addr_day": 2000} for a load stand where every hub has one address).
+(JSON: any of LIMITS by name, e.g. {"routes_addr_day": 2000} for a load stand where every hub has one address),
+HUB_CONNECT_IOS_APPS ("<team id>.<bundle id>", comma-separated) and HUB_CONNECT_ANDROID_APPS (JSON {"<package>":
+["<its signing certificate's SHA-256, AB:CD:…>"]}): the app the domain hands a hub's pairing QR to (GET /pair — a page
+for a browser; /.well-known/apple-app-site-association, /.well-known/assetlinks.json; none set — those two are 404).
 
   server.py serve      run the server
   server.py check      the image's health check: the data path moves bytes between two sockets
@@ -94,6 +97,59 @@ FRAGMENTS = 64               # frames of one WebSocket message (the hub sends no
 PROXY_SIG = b"\r\n\r\n\x00\r\nQUIT\n"   # PROXY protocol v2
 RATE = 200 * 10 ** 6
 REFUSALS_SAID = 30           # lines a minute about refused connections on stdout; the rest go in one line later
+
+# The hub's pairing QR is https://<this server's host>/pair#<the link> (modules/connect/web.py): the phone's camera
+# hands it only to the app the domain names (iOS Universal Links, Android App Links, from the two files below), and the
+# part after "#" never reaches this server. Opened in a browser instead, it is this page: words, no script, no
+# analytics, no hand-over to another scheme — the code stays in the browser's address bar and goes nowhere.
+PAIR_PATH = "/pair"
+PAIR_PAGE = b"""<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pair a phone with a hub</title>
+<style>
+body { font: 17px/1.5 system-ui, -apple-system, sans-serif; margin: 0 auto; max-width: 34em; padding: 24px; }
+@media (prefers-color-scheme: dark) { body { background: #121214; color: #eeeef0; } }
+</style>
+<h1>Open this code in the Hub app</h1>
+<p>The code pairs a phone with a hub. It opened in the browser, so the Hub app did not get it.</p>
+<ol>
+<li>Open the Hub app on this phone.</li>
+<li>Tap Scan and point it at the code on the hub's page.</li>
+</ol>
+<p>No Hub app on this phone yet: install it, then make a new code on the hub's page. A code works for a few
+minutes and only once.</p>
+"""
+PAIR_HEADERS = (b"Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\n"
+                b"Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; "
+                b"form-action 'none'; frame-ancestors 'none'\r\n")
+IOS_APP = re.compile(r"[A-Z0-9]{10}\.[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")          # <team id>.<bundle id>
+ANDROID_APP = re.compile(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+")     # the package
+CERT_SHA256 = re.compile(r"[0-9A-F]{2}(:[0-9A-F]{2}){31}")                        # its signing certificate's SHA-256
+
+
+def app_files(ios=(), android=None):
+    """The two files that tie the pairing link to the app: {path: bytes}. ios — "<team id>.<bundle id>" each;
+    android — {package: [the SHA-256 of a signing certificate, "AB:CD:…"]}. A name of the wrong form is a refusal to
+    start, not a file that ties the domain to nobody."""
+    ios, android = list(ios or ()), dict(android or {})
+    for a in ios:
+        if not IOS_APP.fullmatch(a):
+            raise ValueError(f"not <team id>.<bundle id>: {a!r}")
+    for pkg, certs in android.items():
+        if not ANDROID_APP.fullmatch(pkg) or not certs or not all(CERT_SHA256.fullmatch(c or "") for c in certs):
+            raise ValueError(f"not a package with its certificates' SHA-256: {pkg!r}")
+    out = {}
+    if ios:
+        out["/.well-known/apple-app-site-association"] = json.dumps({"applinks": {"details": [
+            {"appIDs": ios, "components": [{"/": PAIR_PATH, "comment": "a hub's pairing QR"}]}]}}).encode()
+    if android:
+        out["/.well-known/assetlinks.json"] = json.dumps([
+            {"relation": ["delegate_permission/common.handle_all_urls"],
+             "target": {"namespace": "android_app", "package_name": pkg, "sha256_cert_fingerprints": certs}}
+            for pkg, certs in android.items()]).encode()
+    return out
 
 
 def now():
@@ -302,8 +358,9 @@ class Ticket:
 
 class Server:
     def __init__(self, domain, shard="s1", new_shard=None, shards=None, block=(),
-                 trust_proxy=False, rate=RATE, clock=now, limits=None, use_splice=None, proxy=False):
+                 trust_proxy=False, rate=RATE, clock=now, limits=None, use_splice=None, proxy=False, apps=None):
         self.domain, self.shard = domain.lower(), shard
+        self.apps = dict(apps or {})              # app_files(): the pairing link's ties to the app
         self.new_shard = new_shard or shard
         self.shards = dict(shards or {})
         self.block = set(block)
@@ -418,6 +475,10 @@ class Server:
         path = url.path
         if method == "GET" and path == "/healthz":
             return self.reply(writer, 200, {"ok": True, **self.stats()})
+        if method == "GET" and path == PAIR_PATH:
+            return self.reply_raw(writer, 200, PAIR_PAGE, b"text/html; charset=utf-8", PAIR_HEADERS)
+        if method == "GET" and path in self.apps:   # Apple's and Google's checkers fetch it: JSON, no redirect
+            return self.reply_raw(writer, 200, self.apps[path], b"application/json")
         if method == "GET" and path in ("/v1/hello", f"/{self.shard}/v1/hello"):
             return self.reply(writer, 200, self.hello())
         m = re.fullmatch(r"(?:/" + re.escape(self.shard) + r")?/v1/route/([a-z2-7]{26})", path)
@@ -439,6 +500,14 @@ class Server:
         try:
             writer.write(b"HTTP/1.1 %d %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\n"
                          b"Connection: close\r\n%s\r\n" % (status, reason.encode(), len(data), extra) + data)
+            writer.close()
+        except (ConnectionError, RuntimeError):
+            pass
+
+    def reply_raw(self, writer, status, data, ctype, extra=b""):
+        try:
+            writer.write(b"HTTP/1.1 %d OK\r\nContent-Type: %s\r\nContent-Length: %d\r\nConnection: close\r\n%s\r\n"
+                         % (status, ctype, len(data), extra) + data)
             writer.close()
         except (ConnectionError, RuntimeError):
             pass
@@ -889,7 +958,9 @@ def from_env():
                  shards=shards, block=block, trust_proxy=env.get("HUB_CONNECT_TRUST_PROXY") == "1",
                  proxy=env.get("HUB_CONNECT_PROXY") == "1",
                  rate=int(env.get("HUB_CONNECT_RATE") or RATE),
-                 limits={k: int(v) for k, v in json.loads(env.get("HUB_CONNECT_LIMITS") or "{}").items() if k in LIMITS})
+                 limits={k: int(v) for k, v in json.loads(env.get("HUB_CONNECT_LIMITS") or "{}").items() if k in LIMITS},
+                 apps=app_files([a.strip() for a in (env.get("HUB_CONNECT_IOS_APPS") or "").split(",") if a.strip()],
+                                json.loads(env.get("HUB_CONNECT_ANDROID_APPS") or "{}")))
     # HUB_CONNECT_FCM(_FILE): the service account, Android; HUB_CONNECT_APNS(_FILE): the .p8 key, iPhones; none — no
     # pushes of that platform (503 <platform>_off)
     for platform, name, cls in (("fcm", "fcm.py", "Fcm"), ("apns", "apns.py", "Apns")):

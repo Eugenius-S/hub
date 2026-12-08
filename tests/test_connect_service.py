@@ -348,6 +348,46 @@ class TestService(unittest.TestCase):
         self.assertTrue(h["ok"])
         self.assertEqual(h["streams"], 0)
 
+    def raw(self, path):
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{self.srv.ports[0]}{path}", timeout=5) as r:
+                return r.status, dict(r.headers), r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, dict(e.headers), e.read()
+
+    def test_the_pairing_link_opened_in_a_browser_is_words_only(self):
+        # the audit (08.12): the hub's QR is now https://<this host>/pair#<code>; a phone without the app (or a camera
+        # that would not hand it over) opens this page — no script to read the "#" part, no analytics, no redirect into
+        # a scheme another app could claim, nothing kept in a cache or handed on as a referrer
+        status, h, body = self.raw("/pair")
+        self.assertEqual(status, 200)
+        self.assertTrue(h["Content-Type"].startswith("text/html"))
+        self.assertNotIn(b"<script", body.lower())
+        self.assertNotIn(b"http", body.lower())                       # no link, no image, no redirect anywhere
+        self.assertNotIn(b"icons8-hub:", body)
+        self.assertIn("default-src 'none'", h["Content-Security-Policy"])
+        self.assertNotIn("script-src", h["Content-Security-Policy"])
+        self.assertEqual((h["Referrer-Policy"], h["Cache-Control"]), ("no-referrer", "no-store"))
+
+    def test_the_link_is_tied_to_the_app_the_operator_names(self):
+        # no app named: the domain hands the link to nobody (404), not to any app
+        self.assertEqual(self.raw("/.well-known/apple-app-site-association")[0], 404)
+        self.assertEqual(self.raw("/.well-known/assetlinks.json")[0], 404)
+        cert = ":".join(["AB"] * 32)
+        self.srv.apps = self.S.app_files(["ABCDE12345.com.example.hub"], {"com.example.hub": [cert]})
+        status, h, body = self.raw("/.well-known/apple-app-site-association")
+        self.assertEqual((status, h["Content-Type"]), (200, "application/json"))
+        self.assertEqual(json.loads(body), {"applinks": {"details": [{"appIDs": ["ABCDE12345.com.example.hub"],
+                         "components": [{"/": "/pair", "comment": "a hub's pairing QR"}]}]}})
+        status, _, body = self.raw("/.well-known/assetlinks.json")
+        self.assertEqual(json.loads(body), [{"relation": ["delegate_permission/common.handle_all_urls"],
+                         "target": {"namespace": "android_app", "package_name": "com.example.hub",
+                                    "sha256_cert_fingerprints": [cert]}}])
+        for ios, android in ((["com.example.hub"], {}), ([], {"com.example.hub": ["ab:cd"]}), ([], {"hub": [cert]}),
+                             ([], {"com.example.hub": []})):
+            with self.assertRaises(ValueError):
+                self.S.app_files(ios, android)
+
 
 if __name__ == "__main__":
     unittest.main()

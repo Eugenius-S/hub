@@ -166,6 +166,11 @@ attaches to each session's next message only what it has not seen yet; the page 
 - An opened picture closes in an obvious way on a phone: a close button of 44 px on a plate that shows on any picture
   (below the notch in the phone app, in Classic and Clean), a tap beside the picture, a swipe down, and the system "back"
   (a button or an edge swipe) close it; the page stays where it was. On a computer it is as before (Esc, a click beside it)
+- Pairing a phone (Settings → General → Phone): the QR is now an https link on the hub-connect server's domain, which
+  the phone's camera opens only in the Hub app, and the code in it works two minutes instead of ten and only until a
+  new QR is made; the QR leaves the page when its code expires. Opened in a browser, the link shows a short page saying
+  to scan it from the Hub app. The hub-connect server serves that page and the files that tie the link to the app
+  (`HUB_CONNECT_IOS_APPS`, `HUB_CONNECT_ANDROID_APPS`). Takes effect after `hub restart`
 
 ### For sessions
 - If you were told that after the owner answers your card in their own words the core refuses a new card until the end

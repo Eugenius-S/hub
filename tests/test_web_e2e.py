@@ -8522,6 +8522,17 @@ class PageInChrome(test_web.WebTest):
         self.assertTrue(got[6]["eval"].startswith("0 0 "))
         self.assertIn("pair", keys.read(self.state))           # the code is waiting for the phone
         self.assertEqual(got[-1]["errors"], [])
+        # a code lives two minutes now (the audit, 08.12): its QR leaves the screen when it stops pairing — a person
+        # does not scan a dead code and read "the code did not fit"
+        with mock.patch.object(keys, "PAIR_FOR", 3):
+            gone = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                             {"wait": "Paired phones"},
+                             {"eval": "(() => { [...document.querySelectorAll('.phone button')].find((b) => "
+                                      "b.textContent === 'Pair a phone').click(); return 1; })()"},
+                             {"until": "!!document.querySelector('.phone-qr svg path')", "ms": 8000},
+                             {"until": "!document.querySelector('.phone-qr')", "ms": 6000})
+        self.assertTrue(gone[-2]["until"])
+        self.assertTrue(gone[-1]["until"], "the QR of a spent code is still on the screen")
         shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the section with its QR, Classic and Clean, light and dark
         for look in (("classic", "clean") if shots else ()):
             for theme in ("light", "dark"):

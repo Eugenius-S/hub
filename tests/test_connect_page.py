@@ -127,8 +127,12 @@ class Page(unittest.TestCase):
         status, got = self.local("POST", "/api/connect/pair", {})
         self.assertEqual(status, 200, got)
         u = urllib.parse.urlsplit(got["link"])
-        self.assertEqual(f"{u.scheme}://{u.netloc}{u.path}", "icons8-hub://pair")
-        q = dict(urllib.parse.parse_qsl(u.query))
+        # the audit (08.12): a scheme of the app's own any app on the phone may claim, and the camera hands the code to
+        # whichever does. Now one https address on the server's domain (the app's Universal Links and App Links), and
+        # everything after "#": a browser that opens it sends the server no code
+        self.assertEqual(f"{u.scheme}://{u.netloc}{u.path}", "https://connect.example.test/pair")
+        self.assertEqual(u.query, "")
+        q = dict(urllib.parse.parse_qsl(u.fragment))
         self.assertEqual((q["v"], q["s"], q["r"], q["k"]), ("1", "s1.connect.example.test", self.route,
                                                             self.keys.pin(self.state)))
         self.assertGreaterEqual(len(q["t"]), 20)

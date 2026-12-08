@@ -294,6 +294,20 @@ class TestLink(unittest.TestCase):
                                                                                 "csr": self.csr()}),
                          (429, {"code": "pair_rate"}))
 
+    def test_a_code_lives_two_minutes_and_a_new_one_voids_it(self):
+        # the audit (08.12): the QR's code is a key to the owner's page while it lives — ten minutes were far more than
+        # the camera, the app's question and its request take. Two minutes, and the last QR shown is the only one good
+        t0 = time.time()
+        old, until = self.keys.new_code(self.state, now=t0)
+        self.assertEqual(until, t0 + 120)
+        new, _ = self.keys.new_code(self.state, now=t0 + 1)
+        self.assertEqual(self.keys.pair(self.state, {"token": old, "csr": self.csr()}, now=t0 + 2),
+                         (403, {"code": "pair_token"}))
+        self.assertEqual(self.keys.pair(self.state, {"token": new, "csr": self.csr()}, now=t0 + 122),
+                         (403, {"code": "pair_token"}))
+        late, _ = self.keys.new_code(self.state, now=t0 + 200)
+        self.assertEqual(self.keys.pair(self.state, {"token": late, "csr": self.csr()}, now=t0 + 319)[0], 200)
+
     def test_a_code_once(self):
         code, _ = self.keys.new_code(self.state)
         body = {"v": 1, "token": code, "csr": self.csr()}

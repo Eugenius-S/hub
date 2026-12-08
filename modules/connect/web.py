@@ -7,7 +7,8 @@ password; X-Hub on POST): these paths have no gate of their own.
   version, language, the Files address of the channel, the oldest phone app this code works with. No proof: the phone
   pinned the hub's key and showed its own certificate, the channel itself is the proof.
 - GET /api/connect: on or off, the server, on line or not (each process), the devices.
-- POST /api/connect/pair: turn on if needed, a one-time code (10 minutes) and the QR link that carries it.
+- POST /api/connect/pair: turn on if needed, a one-time code (keys.PAIR_FOR; a new one voids the last) and the QR
+  link that carries it.
 - POST /api/connect/revoke {device}; POST /api/connect/off; POST /api/connect/install (the cryptography library).
 """
 import json
@@ -19,7 +20,7 @@ from modules.connect import keys
 from modules.connect.link import PEER
 
 MOBILE_MIN = None    # the oldest phone app this hub's code works with; None — any app with hello v1
-SCHEME = "icons8-hub://pair"   # the phone app's link (spec §3.3): the app registers it, the camera opens it
+PAIR_PATH = "/pair"            # the pairing QR's path on the hub-connect server (connect/server.py PAIR_PATH)
 _release = {}                  # state dir -> (until, version)
 
 
@@ -94,10 +95,14 @@ def status(web):
 
 
 def qr_link(state_dir, code, name):
+    """https://<the server's host>/pair#v=1&s=…&r=…&k=…&t=…&n=…: the camera hands it only to the app the server's domain
+    names (Universal Links, App Links) — a scheme of its own any app on the phone may claim; the code is after "#", so a
+    browser that opens it sends it nowhere (the server's /pair is a page of words)."""
     s = keys.read(state_dir)
+    u = urllib.parse.urlsplit(s["server"])
     q = urllib.parse.urlencode({"v": 1, "s": s["shard_host"], "r": keys.route(state_dir), "k": keys.pin(state_dir),
-                                "t": code, "n": name})
-    return f"{SCHEME}?{q}"
+                                "t": code, "n": name}, quote_via=urllib.parse.quote)
+    return f"{u.scheme}://{u.netloc}{PAIR_PATH}#{q}"
 
 
 def register_push(web, handler, body):
