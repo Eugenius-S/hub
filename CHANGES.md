@@ -26,6 +26,14 @@ attaches to each session's next message only what it has not seen yet; the page 
 - On Codex, a mini-hub can no longer change files in its own folder through the shell (`sed -i`, `>` and the like):
   the core refuses these writes as it refuses its edits there, and the mini-hub hands such work to an executor, as on
   Claude Code. No restart needed
+- Two engines on the page: "Settings → Engines" turns Codex (or Claude Code) on and off and picks the main engine —
+  the one the hub, the system sessions and new sessions run on — with "Install" and the sign-in by code for Codex.
+  Turning an engine off that has sessions asks "Let them sleep" or "Move all to <main engine>". With two engines the
+  model menu under the input groups the models by engine (a model of the other group moves the session there, with its
+  own conversation), every session row has a small "Claude" or "Codex" badge, the limits show a line per engine, a
+  session asleep on an engine turned off has a "Codex is off" mark with "Move to Claude Code" and "Turn Codex on" (in the
+  list and above its input), and "Settings → General → Advanced" has the executor pairs per engine. A hub with one engine
+  sees only the new "Engines" section. Takes effect after `hub restart web`
 
 ### For sessions
 - `hub session model <you> <a model of the other engine>` is refused: your engine is changed by the owner or the hub. A

@@ -42,7 +42,7 @@ const MOVED = { "kalimullin:clean:clean.json": "core:clean-light", "kalimullin:c
 const MOVED_OPTIONS = ["hub.opt.kalimullin:clean", "hub.opt.core:clean"];   // main.js registers Clean as core:clean
 const CLEAN_ICONS = ["send", "attach", "mic", "search", "settings", "menu", "allow", "deny", "close", "stop", "clock", "info",
   "board", "browser", "flow", "usage", "chevron", "star", "away",
-  "person", "link", "modules", "plugin", "palette", "sound", "back", "warn", "more", "key",   // Settings (settings.js, setrows.js)
+  "person", "link", "modules", "plugin", "palette", "sound", "back", "warn", "more", "key", "engine",   // Settings (settings.js, setrows.js)
   "copy", "reply"];
 const darkSystem = matchMedia("(prefers-color-scheme: dark)");
 const REQUIRED = ["background", "foreground", "primary"];

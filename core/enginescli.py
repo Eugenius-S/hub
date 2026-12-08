@@ -88,22 +88,35 @@ def main(rest, state_dir, state, me=None, path=None, put=None):
     if me:
         print(i18n.t("cli.engines.owner_only"), file=sys.stderr)
         return 1
+    refused, main_now, allowed, restart = change(what, engine, state_dir, state, path, put)
+    if refused:
+        print(i18n.t(refused, label=engines.label(engine)), file=sys.stderr)
+        return 1
+    print(i18n.t("cli.engines.done", allowed=", ".join(engines.label(e) for e in allowed), main=engines.label(main_now)))
+    if restart:
+        print(i18n.t("cli.engines.restart"))
+    return 0
+
+
+def change(what, engine, state_dir, state, path=None, put=None):
+    """allow | deny | main of one engine — `hub engines` and «Settings → Engines» (the owner's; the caller checks):
+    -> (the refusal's catalog key or None, main, allowed, a restart was asked). The main engine is not turned off. A host built
+    entirely on Codex takes Claude Code on with a new process: a soft restart is asked (after the turns)."""
+    path = path or catalog.config_path(state_dir)
     main_now, allowed = current(catalog.config_or_last(state_dir), state)
     # the running host is built entirely on Codex: it has no claude half (core/daemon.make_host, engines.set says so)
     whole = bool(((state or {}).get("engines") or {}).get("codex_only_host"))
     allowed = list(allowed)
     if what == "deny":
         if engine == main_now:
-            print(i18n.t("cli.engines.main_off", label=engines.label(engine)), file=sys.stderr)
-            return 1
+            return "cli.engines.main_off", main_now, tuple(allowed), False
         allowed = [e for e in allowed if e != engine]
     else:
         allowed += [] if engine in allowed else [engine]
         main_now = engine if what == "main" else main_now
     allowed = [main_now] + [e for e in allowed if e != main_now]
     write(path, main_now, allowed)
-    print(i18n.t("cli.engines.done", allowed=", ".join(engines.label(e) for e in allowed), main=engines.label(main_now)))
+    restart = False
     if whole and engines.CLAUDE in allowed and put:   # the host takes Claude Code on with a new process: after the turns
-        if put("hub.restart_requested", None, {"parts": [], "now": False, "why": i18n.t("cli.engines.restart")}):
-            print(i18n.t("cli.engines.restart"))
-    return 0
+        restart = bool(put("hub.restart_requested", None, {"parts": [], "now": False, "why": i18n.t("cli.engines.restart")}))
+    return None, main_now, tuple(allowed), restart

@@ -356,3 +356,11 @@ main > .head.set-head { display: none; }
 .secrets > * { min-width: 0; }   /* the section is a grid: a long note is cut in its row, it does not widen the page */
 .sec-tools > .sec-add:only-child { margin-inline-start: auto; }
 [data-filtering] .plugin-rest > summary { display: none; }   /* a search is on: the matches of the rest follow the others without the "More" row */
+/* «Settings → Engines» (spec d3155086 §3.2): the main engine's mark next to the name, the line about the data under Codex */
+.engines .eng-name { display: inline-flex; align-items: center; gap: var(--space-2); }
+.engines .eng-main { padding: 0 6px; border: 1px solid var(--border); border-radius: 9999px; font-size: var(--text-xs); font-weight: 400; color: var(--muted-foreground); }
+.engines .eng-data { display: block; margin-top: var(--space-1); }
+.engines .eng-pick { min-height: 32px; min-width: 160px; padding: 0 22px 0 var(--space-3); border: 1px solid var(--input); border-radius: var(--radius);
+  background-color: var(--card); color: var(--foreground); }
+.engines .eng-row .sp-r { display: flex; align-items: center; gap: var(--space-2); }
+.engines .eng-note:empty { display: none; }

@@ -262,6 +262,20 @@ html.th-clean .clean-lim .limseg[data-tone="warn"] .limpct { color: var(--warnin
 html.th-clean .clean-lim .limseg[data-tone="high"] .limpct { color: var(--destructive); }
 html.th-clean .clean-lim .limseg[data-tone="eco"] .limpct { color: var(--c-eco); }
 html.th-clean .clean-lim.limlink { cursor: pointer; }
+/* two engines (spec d3155086 §7): a line per engine, one under the other, its name first in the text colour */
+html.th-clean .clean-lim-engines { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; max-width: 100%; }
+html.th-clean .clean-lim.clean-lim-eng { gap: 20px 6px; height: calc(16px * var(--c-rel)); font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); }   /* a line per engine: both windows fit beside the name */
+html.th-clean .clean-lim .limeng { color: var(--c-t1); font-weight: 500; }
+/* the engine of a session in the list: a quiet outlined name on the name's line; asleep on an engine turned off — the
+   mark under the row is a menu */
+html.th-clean #list .srow .eng-badge { margin-top: 0; padding: 0 6px; border: 1px solid var(--c-line); border-radius: 9999px;
+  font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
+html.th-clean #list li.has-eng-off > .menu-wrap.eng-off { padding-inline-start: 44px; }
+html.th-clean #list li.has-eng-off > .menu-wrap.eng-off > .menu { inset-inline-start: 44px; max-width: calc(100% - 52px); }
+html.th-clean #list .eng-off-btn { font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); border-color: color-mix(in srgb, var(--warning) 55%, var(--c-line)); color: var(--c-t1); }
+html.th-clean .stat-mod .menu-text.mod-group { color: var(--c-t1); font-weight: 500; }
+html.th-clean .engines .eng-pick { height: calc(36px * var(--c-rel)); min-height: 0; border: 0; border-radius: 8px; background-color: var(--c-fill);
+  font: 400 var(--c-fs)/var(--c-lh) var(--font); }
 /* ---- the "Usage bars" option (the th-clean-usage class): usage at the bottom of the panel, as in the native app (LimitsBlock): the bottom line 36 sits level with ☰ (36, 16 from
    the bottom); in it the "5 hours" and "week" bars (compact) and the switch at the end; the window rows of the expanded view
    and the account line sit above it, from the start edge of ☰. The percent is a caption over a bar on hover or tap, it moves nothing ---- */

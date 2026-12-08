@@ -868,6 +868,8 @@ class Web:
             return self.voice_local(body)
         if path in ("/api/setup/run", "/api/setup/input", "/api/setup/cancel"):   # Settings -> Setup (modules/setup)
             return self.setup_act(path.rsplit("/", 1)[1], body)
+        if path == "/api/engines":   # «Settings → Engines»: turn an engine on or off, the main one (as hub engines)
+            return self.engines_set(body)
         if path == "/api/setup/host":   # the app's band: Claude or Codex, before any sign-in
             return self.setup_host(body)
         if path == "/api/codex/login":   # experiment: "Settings -> Codex" — a device-code sign-in (the link and code in the answer)
@@ -1973,6 +1975,8 @@ class Web:
                 # commands themselves, for clients outside the page (the "/" menu and the session menu)
                 "commands": {"list": commands_list(lang), **self.model_lists(cfg)},
                 "code": lean_code(self.code()), "bus": self.bus_list(), **mods}
+        # the engines (spec d3155086 §7): «Settings → Engines», the badges and a limits line per engine
+        out["engines"] = self.engines_view(cfg, snap.get("sessions") or (), bool((out.get("accounts") or {}).get("on")))
         if self.push.settings() or self.push.connect_on():   # alerts with push keys and their number (modules/web/push.py): the client reconciles banners
             out.update(self.push.view())
         out["features"] += [f for f in claims.get("features") or [] if f not in out["features"]]
@@ -2008,8 +2012,9 @@ class Web:
             except RuntimeError:
                 continue
         agents = getattr(self, "_agents", [])   # busy three times in a row: the last list, the rows do not vanish
-        listed = self.codex_models() if modelrule.codex_only(cfg) else None   # experiment, slice E
-        rows = settings.view(cfg, watch.config(), lang, admit.mode(state), agents, [m["id"] for m in listed or []])
+        now = Web.hub_engines(self, cfg)   # a hub with two engines: a group of executor pairs per engine
+        listed = self.codex_models() if modelrule.codex_only(cfg) or "codex" in now[1] and len(now[1]) > 1 else None
+        rows = settings.view(cfg, watch.config(), lang, admit.mode(state), agents, [m["id"] for m in listed or []], now)
         data = packaged.info()
         if data is not None:   # a packaged hub: updates come as a new package, the app's — by its own button; not from here
             for r in rows:
@@ -2113,9 +2118,13 @@ class Web:
         """What the core accepts in /model and /effort (commands.models, commands.efforts). Codex (experimental): a hub entirely on Codex lists its Codex models
         as codex/<id> (core/codexcli.models: model/list, no model call), with their names (titles) and the efforts each one knows (model_efforts; "default" — those of the
         hub's model); until the list is read — the hub's model from the settings; codex — the page knows the hub is on
-        Codex before any model is listed. Any other hub — as on main."""
-        from core import modelrule
-        if not modelrule.codex_only(cfg):
+        Codex before any model is listed. A hub with two engines (spec d3155086 §4.3): both lists, and groups — the
+        model ids of each engine in the menu's order — and main, the engine "default" runs on. Any other hub — as on
+        main."""
+        from core import engines, modelrule
+        main, allowed = self.hub_engines(cfg)
+        two = engines.CODEX in allowed and len(allowed) > 1
+        if not modelrule.codex_only(cfg) and not two:
             return {"models": [*catalog.MODELS, "default"], "efforts": list(catalog.EFFORTS)}
         from core import codexcli
         listed = self.codex_models() or []
@@ -2129,10 +2138,120 @@ class Web:
                 efforts[f"codex/{m['id']}"] = known
         # sessions on "default" run codex.model: its levels; without one — Codex's default model (isDefault)
         hub = f"codex/{own}" if own else next((f"codex/{m['id']}" for m in listed if m["default"]), None)
-        if hub in efforts:
+        if hub in efforts and main == engines.CODEX:
             efforts["default"] = efforts[hub]
+        titles = {f"codex/{m['id']}": m["title"] for m in listed}
+        if two:   # "codex" stays the mark of a hub entirely on Codex (the page's /model check, commands.js)
+            groups = {e: list(catalog.MODELS) if e == engines.CLAUDE else [f"codex/{i}" for i in ids] for e in allowed}
+            return {"models": [m for e in allowed for m in groups[e]] + ["default"], "efforts": list(catalog.EFFORTS),
+                    "titles": titles, "model_efforts": efforts, "groups": groups, "main": main}
         return {"codex": True, "models": [f"codex/{i}" for i in ids] + ["default"], "efforts": list(catalog.EFFORTS),
-                "titles": {f"codex/{m['id']}": m["title"] for m in listed}, "model_efforts": efforts}
+                "titles": titles, "model_efforts": efforts}
+
+    def hub_engines(self, cfg):
+        """(main, allowed) as the running core has them (core/enginescli.current: when only the service's environment
+        decides, the core's own record)."""
+        from core import enginescli
+        try:
+            return enginescli.current(cfg, self.tail.reader.state)
+        except RuntimeError:   # a fold in between changed the dicts: the settings alone
+            from core import engines
+            return engines.enabled(cfg)
+
+    ENGINE_FOUND_TTL = 30   # s: whether an engine's program is there — a PATH scan, not on every snapshot
+
+    def engine_found(self, engine):
+        from core import enginescli
+        held = getattr(self, "_engine_found", {})
+        got = held.get(engine)
+        if got and time.monotonic() - got[1] < self.ENGINE_FOUND_TTL:
+            return got[0]
+        found = bool(enginescli.found(engine, self.state_dir))
+        self._engine_found = {**held, engine: (found, time.monotonic())}
+        return found
+
+    def engines_view(self, cfg, sessions=(), claude_pool=False):
+        """snap.engines (spec d3155086 §7): a row per engine — on (allowed), the main one (default), its program found,
+        the sign-in the core knows (Codex), its limits (the share used, both engines alike) and whether a pool of
+        accounts leads it, how many sessions run on it. The page draws «Settings → Engines», the badges and a limits
+        line per engine from it — only when the hub has two engines or sessions on two (one engine: the page as before).
+        snap.codex and snap.limits stay as they are while plugins read them."""
+        from core import engines
+        st = self.tail.reader.state
+        main, allowed = self.hub_engines(cfg)
+        count = {}
+        for s in sessions or ():
+            e = s.get("engine") or engines.CLAUDE
+            count[e] = count.get(e, 0) + 1
+        cx, lim = st.get("codex") or {}, st.get("limits") or {}
+        return [{"id": e, "label": engines.label(e), "allowed": e in allowed, "default": e == main,
+                 "found": self.engine_found(e), "sessions": count.get(e, 0),
+                 "login": (cx.get("login") or None) if e == engines.CODEX else None,
+                 # the sign-in Codex stopped taking (codex_view's lost): not "signed in" whatever login still says
+                 **({"lost": True} if e == engines.CODEX and cx.get("lost") else {}),
+                 # a hub entirely on Codex copies Codex's row into limits (reducer._codex_row): not Claude's
+                 "limits": (cx.get("limits") or {}) if e == engines.CODEX else ({} if lim.get("engine") == engines.CODEX else lim),
+                 "pool": bool((cx.get("pool") or {}).get("on")) if e == engines.CODEX else bool(claude_pool)}
+                for e in engines.ENGINES]
+
+    def engines_detail(self):
+        """GET /api/engines — «Settings → Engines»: the rows of snap.engines with each engine's program and sign-in as
+        «Setup» checks them (modules/setup: the version, the hub's own copy, an install or a sign-in under way, the
+        account); its probes are cached there (a minute; a sign-in five). An engine that is off has no sign-in row."""
+        from core import reducer
+        cfg, st = self.config(), self.tail.reader.state
+        s, working = self.setup(), self.working()
+        sessions = []
+        for _ in range(3):   # read without the reader's lock (as bus_list): a fold in between changes the dicts
+            try:
+                sessions = [{"engine": reducer.engine_of(st, x)} for x in list((st.get("sessions") or {}).values())
+                            if x.get("state") != "removed"]
+                break
+            except RuntimeError:
+                continue
+        rows = []
+        for row in self.engines_view(cfg, sessions):
+            if not hasattr(s, "item_codex"):   # a «Setup» without the engines' checks: the snapshot's facts alone
+                rows.append({**row, "program": None, "sign_in": None})
+                continue
+            if row["id"] == "codex":
+                prog = s.item_codex()
+                login = s.item_codex_login(prog["state"] == "ok", working, True) if row["allowed"] else None
+            else:
+                prog = s.item_claude()
+                login = s.item_login(cfg, prog["state"] == "ok", working, True) if row["allowed"] else None
+            rows.append({**row, "program": prog, "sign_in": login})
+        whole = bool(((self.tail.reader.state.get("engines") or {}).get("codex_only_host")))
+        return 200, {"engines": rows, "codex_only_host": whole}
+
+    def engines_set(self, body):
+        """POST /api/engines {do: allow | deny | main, engine, move?} — «Settings → Engines», the owner's word as
+        `hub engines` (core/enginescli.change: the setting and "host" in step; a hub built entirely on Codex that takes
+        Claude Code on asks a soft restart itself). Turning one off with move: true first moves its sessions to the main
+        engine — the existing session.model_set "default" each, as the model menu does. -> 200 {ok, main, allowed,
+        restart, moved} | 400 | 409 {error} (the main engine is not turned off)."""
+        from core import enginescli, engines, reducer
+        what, engine, move = body.get("do"), body.get("engine"), body.get("move", False)
+        if what not in ("allow", "deny", "main") or engine not in engines.ENGINES or not isinstance(move, bool) \
+                or move and what != "deny":
+            return 400, self.t("web.srv.engines_bad")
+        st = self.tail.reader.state
+        try:
+            refused, main, allowed, restart = enginescli.change(what, engine, self.state_dir, st, put=self.put)
+        except OSError as e:   # hub.json not written: said in words, and nothing below happens
+            return 500, str(e)
+        if refused:
+            return 409, self.t("web.srv.engines_main_off", label=engines.label(engine))
+        # the first write moves the executor pairs under their engine (enginescli.write): the section is the page's edit too
+        for key, new in (("engines", {"default": main, "allowed": list(allowed)}), ("executors", None)):
+            self.put("settings.changed", None, {"what": key, "old": None, "new": new})
+        moved = []   # only once the engine is off: a failed write moves nobody
+        if move:
+            for name, sess in list((st.get("sessions") or {}).items()):
+                if sess.get("state") != "removed" and reducer.engine_of(st, sess) == engine:
+                    self.put("session.model_set", name, {"model": "default"})
+                    moved.append(name)
+        return 200, {"ok": True, "main": main, "allowed": list(allowed), "restart": restart, "moved": moved}
 
     def codex_models(self):
         """The models of the hub's Codex (core/codexcli.models) or None: read anew in the background when missing or
@@ -2676,6 +2795,9 @@ class Web:
             with self.market().editing() as cfg:
                 old = settings.put(cfg, row[0], value)
         self.put("settings.changed", None, {"what": key, "old": old, "new": value})   # the page gets a snapshot right away
+        if settings.LEGACY_PAIR.match(key) or settings.ENGINE_KEY.match(key):
+            # a pair's write may move the pair under its engine (settings.put): the whole section is the page's edit
+            self.put("settings.changed", None, {"what": "executors", "old": None, "new": None})
         return 200, {"ok": True, "text": self.t("web.settings.saved", label=settings.label(row, self.lang_now()))}
 
     def module_toggle(self, mid, enabled):
@@ -3505,6 +3627,9 @@ class Web:
                     return self.send(200, json.dumps(got, ensure_ascii=False))
                 if urlparse(self.path).path == "/api/voice/local":   # Settings -> Modules -> Voice: the built-in model
                     code, out = web.voice_local()
+                    return self.send(code, json.dumps(out, ensure_ascii=False))
+                if urlparse(self.path).path == "/api/engines":   # «Settings → Engines»: each engine's program and sign-in
+                    code, out = web.engines_detail()
                     return self.send(code, json.dumps(out, ensure_ascii=False))
                 if urlparse(self.path).path == "/api/setup":   # Settings -> Setup: the checklist of a new hub
                     full = (parse_qs(urlparse(self.path).query).get("full") or ["1"])[0] != "0"

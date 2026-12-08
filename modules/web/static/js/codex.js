@@ -18,7 +18,7 @@ function when(ts) {
   return clock(ts, locale, { day: "numeric", month: "short" });
 }
 
-function codeBox(url, code, account) {
+export function codeBox(url, code, account) {
   const box = el("div", "cx-code");
   const a = el("a", null, url);
   a.href = url;

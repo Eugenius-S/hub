@@ -62,7 +62,9 @@ const CORE = [
   { name: "model", args: t("web.cmd.model_args"), hint: t("web.cmd.model_hint"), choices: () => lists().models,
     modes: () => (lists().models || []).map((m) => mode(m, "")),
     // a full claude-… id too; a hub on Codex (its models are codex/<id>) — any codex/<id>, as the core accepts
-    need: (a) => (lists().models || []).includes(a) || (codexHub() ? /^codex\/[A-Za-z0-9][\w.:-]{0,79}$/ : /^claude-[\w.[\]-]+$/).test(a),
+    // a hub with two engines (lists().groups) — either
+    need: (a) => (lists().models || []).includes(a) || (codexHub() ? /^codex\/[A-Za-z0-9][\w.:-]{0,79}$/ : /^claude-[\w.[\]-]+$/).test(a)
+      || !!lists().groups?.codex && /^codex\/[A-Za-z0-9][\w.:-]{0,79}$/.test(a),
     run: (a, c) => call("/api/session/model", { session: c.name, model: a }, t("web.cmd.model_ok", { name: c.name, value: a })) },
   { name: "effort", args: t("web.cmd.effort_args"), hint: t("web.cmd.effort_hint"), choices: () => [...(lists().efforts || []), "default"],
     modes: () => [...(lists().efforts || []).map((e) => mode(e, "")), mode("default", t("web.cmd.effort_m_default"))],
