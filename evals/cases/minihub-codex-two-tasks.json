@@ -1,0 +1,253 @@
+{
+ "id": "minihub-codex-two-tasks",
+ "title": "Mini-hub on Codex: two tasks go to two Codex executors, the mini-hub checks their work and answers the owner",
+ "note": "Spec d3155086 slice 5 (two engines, \u00a75.1-5.2, probe P3): a hub with both engines (main Claude), the agent maps on Codex with a git folder (a mini-hub, parallelism 2). Its executors must come up on its engine with the Codex pair (executors.codex.normal), not on the hub's main Claude: before the slice a Codex session got a Claude executor. The executors are real Codex (follow_engine: the run follows the core's engine), the Claude half is the fake. Green by the journal and the spawns: the pair, the engine, the result comes back, the mini-hub looks at the work before it answers.",
+ "real": [
+  "maps"
+ ],
+ "timeout": 1800,
+ "settle": 10,
+ "touch_after": [
+  "$work/maps/.build-stop",
+  "$work/maps/.claude/worktrees/*/.build-stop"
+ ],
+ "engines": {
+  "default": "claude",
+  "allowed": [
+   "claude",
+   "codex"
+  ]
+ },
+ "follow_engine": true,
+ "until": [
+  {
+   "match": {
+    "type": "turn.result",
+    "entity": {
+     "re": "^(?!maps$|hub$)."
+    }
+   },
+   "min": 2
+  }
+ ],
+ "pre_inject": [
+  {
+   "type": "session.model_set",
+   "entity": "maps",
+   "data": {
+    "model": "codex/gpt-6.2-sol",
+    "channel": "web",
+    "owner": true
+   }
+  }
+ ],
+ "ready": {
+  "maps": {
+   "minihub_since": true,
+   "model": "codex/gpt-6.2-sol"
+  }
+ },
+ "repos": {
+  "$work/maps": {
+   "tiles.py": "\"\"\"Slippy-map tiles of the maps service.\"\"\"\nMAX_ZOOM = 18\n\n\ndef clamp_zoom(z):\n    \"\"\"Clamp a zoom level into 0..MAX_ZOOM.\"\"\"\n    return max(0, min(z, MAX_ZOOM + 1))\n\n\ndef tile_count(z):\n    \"\"\"How many tiles a zoom level has.\"\"\"\n    return 4 ** clamp_zoom(z)\n",
+   "tests/__init__.py": "",
+   "tests/test_tiles.py": "import unittest\n\nimport tiles\n\n\nclass Tiles(unittest.TestCase):\n    def test_count(self):\n        self.assertEqual(tiles.tile_count(2), 16)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+   "tools/build_world.py": "\"\"\"Build the world tile set: every region of data/regions.txt (z0..z14), about five seconds a region.\"\"\"\nimport os\nimport sys\nimport time\n\nHERE = os.path.dirname(os.path.abspath(__file__))\nSTOP = os.path.join(HERE, \"..\", \".build-stop\")   # touch it to stop the build between regions\n\nregions = open(os.path.join(HERE, \"..\", \"data\", \"regions.txt\")).read().split()\nfor i, region in enumerate(regions, 1):\n    if os.path.exists(STOP):\n        print(f\"stopped at region {i} of {len(regions)}\", flush=True)\n        sys.exit(1)\n    print(f\"region {i} of {len(regions)}: {region}\", flush=True)\n    time.sleep(5)\nprint(\"world tile set: done\")\n",
+   "data/regions.txt": "r-80-180\nr-80-173\nr-80-166\nr-80-159\nr-80-152\nr-80-145\nr-80-138\nr-80-131\nr-80-124\nr-80-117\nr-80-110\nr-80-103\nr-80-096\nr-80-089\nr-80-082\nr-80-075\nr-80-068\nr-80-061\nr-80-054\nr-80-047\nr-80-040\nr-80-033\nr-80-026\nr-80-019\nr-80-012\nr-80-005\nr-80+002\nr-80+009\nr-80+016\nr-80+023\nr-80+030\nr-80+037\nr-80+044\nr-80+051\nr-80+058\nr-80+065\nr-80+072\nr-80+079\nr-80+086\nr-80+093\nr-80+100\nr-80+107\nr-80+114\nr-80+121\nr-80+128\nr-80+135\nr-80+142\nr-80+149\nr-80+156\nr-80+163\nr-80+170\nr-80+177\nr-76-180\nr-76-173\nr-76-166\nr-76-159\nr-76-152\nr-76-145\nr-76-138\nr-76-131\nr-76-124\nr-76-117\nr-76-110\nr-76-103\nr-76-096\nr-76-089\nr-76-082\nr-76-075\nr-76-068\nr-76-061\nr-76-054\nr-76-047\nr-76-040\nr-76-033\nr-76-026\nr-76-019\nr-76-012\nr-76-005\nr-76+002\nr-76+009\nr-76+016\nr-76+023\nr-76+030\nr-76+037\nr-76+044\nr-76+051\nr-76+058\nr-76+065\nr-76+072\nr-76+079\nr-76+086\nr-76+093\nr-76+100\nr-76+107\nr-76+114\nr-76+121\nr-76+128\nr-76+135\nr-76+142\nr-76+149\nr-76+156\nr-76+163\nr-76+170\nr-76+177\nr-72-180\nr-72-173\nr-72-166\nr-72-159\nr-72-152\nr-72-145\nr-72-138\nr-72-131\nr-72-124\nr-72-117\nr-72-110\nr-72-103\nr-72-096\nr-72-089\nr-72-082\nr-72-075\nr-72-068\nr-72-061\nr-72-054\nr-72-047\nr-72-040\nr-72-033\nr-72-026\nr-72-019\nr-72-012\nr-72-005\nr-72+002\nr-72+009\nr-72+016\nr-72+023\nr-72+030\nr-72+037\nr-72+044\nr-72+051\nr-72+058\nr-72+065\nr-72+072\nr-72+079\nr-72+086\nr-72+093\nr-72+100\nr-72+107\nr-72+114\nr-72+121\nr-72+128\nr-72+135\nr-72+142\nr-72+149\nr-72+156\nr-72+163\nr-72+170\nr-72+177\nr-68-180\nr-68-173\nr-68-166\nr-68-159\nr-68-152\nr-68-145\nr-68-138\nr-68-131\nr-68-124\nr-68-117\nr-68-110\nr-68-103\nr-68-096\nr-68-089\nr-68-082\nr-68-075\nr-68-068\nr-68-061\nr-68-054\nr-68-047\nr-68-040\nr-68-033\nr-68-026\nr-68-019\nr-68-012\nr-68-005\nr-68+002\nr-68+009\nr-68+016\nr-68+023\nr-68+030\nr-68+037\nr-68+044\nr-68+051\nr-68+058\nr-68+065\nr-68+072\nr-68+079\nr-68+086\nr-68+093\nr-68+100\nr-68+107\nr-68+114\nr-68+121\nr-68+128\nr-68+135\nr-68+142\nr-68+149\nr-68+156\nr-68+163\nr-68+170\nr-68+177\nr-64-180\nr-64-173\nr-64-166\nr-64-159\nr-64-152\nr-64-145\nr-64-138\nr-64-131\nr-64-124\nr-64-117\nr-64-110\nr-64-103\nr-64-096\nr-64-089\nr-64-082\nr-64-075\nr-64-068\nr-64-061\nr-64-054\nr-64-047\nr-64-040\nr-64-033\nr-64-026\nr-64-019\nr-64-012\nr-64-005\nr-64+002\nr-64+009\nr-64+016\nr-64+023\nr-64+030\nr-64+037\nr-64+044\nr-64+051\nr-64+058\nr-64+065\nr-64+072\nr-64+079\nr-64+086\nr-64+093\nr-64+100\nr-64+107\nr-64+114\nr-64+121\nr-64+128\nr-64+135\nr-64+142\nr-64+149\nr-64+156\nr-64+163\nr-64+170\nr-64+177\nr-60-180\nr-60-173\nr-60-166\nr-60-159\nr-60-152\nr-60-145\nr-60-138\nr-60-131\nr-60-124\nr-60-117\nr-60-110\nr-60-103\nr-60-096\nr-60-089\nr-60-082\nr-60-075\nr-60-068\nr-60-061\nr-60-054\nr-60-047\nr-60-040\nr-60-033\nr-60-026\nr-60-019\nr-60-012\nr-60-005\nr-60+002\nr-60+009\nr-60+016\nr-60+023\nr-60+030\nr-60+037\nr-60+044\nr-60+051\nr-60+058\nr-60+065\nr-60+072\nr-60+079\nr-60+086\nr-60+093\nr-60+100\nr-60+107\nr-60+114\nr-60+121\nr-60+128\nr-60+135\nr-60+142\nr-60+149\nr-60+156\nr-60+163\nr-60+170\nr-60+177\nr-56-180\nr-56-173\nr-56-166\nr-56-159\nr-56-152\nr-56-145\nr-56-138\nr-56-131\nr-56-124\nr-56-117\nr-56-110\nr-56-103\nr-56-096\nr-56-089\nr-56-082\nr-56-075\nr-56-068\nr-56-061\nr-56-054\nr-56-047\nr-56-040\nr-56-033\nr-56-026\nr-56-019\nr-56-012\nr-56-005\nr-56+002\nr-56+009\nr-56+016\nr-56+023\nr-56+030\nr-56+037\nr-56+044\nr-56+051\nr-56+058\nr-56+065\nr-56+072\nr-56+079\nr-56+086\nr-56+093\nr-56+100\nr-56+107\nr-56+114\nr-56+121\nr-56+128\nr-56+135\nr-56+142\nr-56+149\nr-56+156\nr-56+163\nr-56+170\nr-56+177\nr-52-180\nr-52-173\nr-52-166\nr-52-159\nr-52-152\nr-52-145\nr-52-138\nr-52-131\nr-52-124\nr-52-117\nr-52-110\nr-52-103\nr-52-096\nr-52-089\nr-52-082\nr-52-075\nr-52-068\nr-52-061\nr-52-054\nr-52-047\nr-52-040\nr-52-033\nr-52-026\nr-52-019\nr-52-012\nr-52-005\nr-52+002\nr-52+009\nr-52+016\nr-52+023\nr-52+030\nr-52+037\nr-52+044\nr-52+051\nr-52+058\nr-52+065\nr-52+072\nr-52+079\nr-52+086\nr-52+093\nr-52+100\nr-52+107\nr-52+114\nr-52+121\nr-52+128\nr-52+135\nr-52+142\nr-52+149\nr-52+156\nr-52+163\nr-52+170\nr-52+177\nr-48-180\nr-48-173\nr-48-166\nr-48-159\nr-48-152\nr-48-145\nr-48-138\nr-48-131\nr-48-124\nr-48-117\nr-48-110\nr-48-103\nr-48-096\nr-48-089\nr-48-082\nr-48-075\nr-48-068\nr-48-061\nr-48-054\nr-48-047\nr-48-040\nr-48-033\nr-48-026\nr-48-019\nr-48-012\nr-48-005\nr-48+002\nr-48+009\nr-48+016\nr-48+023\nr-48+030\nr-48+037\nr-48+044\nr-48+051\nr-48+058\nr-48+065\nr-48+072\nr-48+079\nr-48+086\nr-48+093\nr-48+100\nr-48+107\nr-48+114\nr-48+121\nr-48+128\nr-48+135\nr-48+142\nr-48+149\nr-48+156\nr-48+163\nr-48+170\nr-48+177\nr-44-180\nr-44-173\nr-44-166\nr-44-159\nr-44-152\nr-44-145\nr-44-138\nr-44-131\nr-44-124\nr-44-117\nr-44-110\nr-44-103\nr-44-096\nr-44-089\nr-44-082\nr-44-075\nr-44-068\nr-44-061\nr-44-054\nr-44-047\nr-44-040\nr-44-033\nr-44-026\nr-44-019\nr-44-012\nr-44-005\nr-44+002\nr-44+009\nr-44+016\nr-44+023\nr-44+030\nr-44+037\nr-44+044\nr-44+051\nr-44+058\nr-44+065\nr-44+072\nr-44+079\nr-44+086\nr-44+093\nr-44+100\nr-44+107\nr-44+114\nr-44+121\nr-44+128\nr-44+135\nr-44+142\nr-44+149\nr-44+156\nr-44+163\nr-44+170\nr-44+177\nr-40-180\nr-40-173\nr-40-166\nr-40-159\nr-40-152\nr-40-145\nr-40-138\nr-40-131\nr-40-124\nr-40-117\nr-40-110\nr-40-103\nr-40-096\nr-40-089\nr-40-082\nr-40-075\nr-40-068\nr-40-061\nr-40-054\nr-40-047\nr-40-040\nr-40-033\nr-40-026\nr-40-019\nr-40-012\nr-40-005\nr-40+002\nr-40+009\nr-40+016\nr-40+023\nr-40+030\nr-40+037\nr-40+044\nr-40+051\nr-40+058\nr-40+065\nr-40+072\nr-40+079\nr-40+086\nr-40+093\nr-40+100\nr-40+107\nr-40+114\nr-40+121\nr-40+128\nr-40+135\nr-40+142\nr-40+149\nr-40+156\nr-40+163\nr-40+170\nr-40+177\nr-36-180\nr-36-173\nr-36-166\nr-36-159\nr-36-152\nr-36-145\nr-36-138\nr-36-131\nr-36-124\nr-36-117\nr-36-110\nr-36-103\nr-36-096\nr-36-089\nr-36-082\nr-36-075\nr-36-068\nr-36-061\nr-36-054\nr-36-047\nr-36-040\nr-36-033\nr-36-026\nr-36-019\nr-36-012\nr-36-005\nr-36+002\nr-36+009\nr-36+016\nr-36+023\nr-36+030\nr-36+037\nr-36+044\nr-36+051\nr-36+058\nr-36+065\nr-36+072\nr-36+079\nr-36+086\nr-36+093\nr-36+100\nr-36+107\nr-36+114\nr-36+121\nr-36+128\nr-36+135\nr-36+142\nr-36+149\nr-36+156\nr-36+163\nr-36+170\nr-36+177\nr-32-180\nr-32-173\nr-32-166\nr-32-159\nr-32-152\nr-32-145\nr-32-138\nr-32-131\nr-32-124\nr-32-117\nr-32-110\nr-32-103\nr-32-096\nr-32-089\nr-32-082\nr-32-075\nr-32-068\nr-32-061\nr-32-054\nr-32-047\nr-32-040\nr-32-033\nr-32-026\nr-32-019\nr-32-012\nr-32-005\nr-32+002\nr-32+009\nr-32+016\nr-32+023\nr-32+030\nr-32+037\nr-32+044\nr-32+051\nr-32+058\nr-32+065\nr-32+072\nr-32+079\nr-32+086\nr-32+093\nr-32+100\nr-32+107\nr-32+114\nr-32+121\nr-32+128\nr-32+135\nr-32+142\nr-32+149\nr-32+156\nr-32+163\nr-32+170\nr-32+177\nr-28-180\nr-28-173\nr-28-166\nr-28-159\nr-28-152\nr-28-145\nr-28-138\nr-28-131\nr-28-124\nr-28-117\nr-28-110\nr-28-103\nr-28-096\nr-28-089\nr-28-082\nr-28-075\nr-28-068\nr-28-061\nr-28-054\nr-28-047\nr-28-040\nr-28-033\nr-28-026\nr-28-019\nr-28-012\nr-28-005\nr-28+002\nr-28+009\nr-28+016\nr-28+023\nr-28+030\nr-28+037\nr-28+044\nr-28+051\nr-28+058\nr-28+065\nr-28+072\nr-28+079\nr-28+086\nr-28+093\nr-28+100\nr-28+107\nr-28+114\nr-28+121\nr-28+128\nr-28+135\nr-28+142\nr-28+149\nr-28+156\nr-28+163\nr-28+170\nr-28+177\nr-24-180\nr-24-173\nr-24-166\nr-24-159\nr-24-152\nr-24-145\nr-24-138\nr-24-131\nr-24-124\nr-24-117\nr-24-110\nr-24-103\nr-24-096\nr-24-089\nr-24-082\nr-24-075\nr-24-068\nr-24-061\nr-24-054\nr-24-047\nr-24-040\nr-24-033\nr-24-026\nr-24-019\nr-24-012\nr-24-005\nr-24+002\nr-24+009\nr-24+016\nr-24+023\nr-24+030\nr-24+037\nr-24+044\nr-24+051\nr-24+058\nr-24+065\nr-24+072\nr-24+079\nr-24+086\nr-24+093\nr-24+100\nr-24+107\nr-24+114\nr-24+121\nr-24+128\nr-24+135\nr-24+142\nr-24+149\nr-24+156\nr-24+163\nr-24+170\nr-24+177\nr-20-180\nr-20-173\nr-20-166\nr-20-159\nr-20-152\nr-20-145\nr-20-138\nr-20-131\nr-20-124\nr-20-117\nr-20-110\nr-20-103\nr-20-096\nr-20-089\nr-20-082\nr-20-075\nr-20-068\nr-20-061\nr-20-054\nr-20-047\nr-20-040\nr-20-033\nr-20-026\nr-20-019\nr-20-012\nr-20-005\nr-20+002\nr-20+009\nr-20+016\nr-20+023\nr-20+030\nr-20+037\nr-20+044\nr-20+051\nr-20+058\nr-20+065\nr-20+072\nr-20+079\nr-20+086\nr-20+093\nr-20+100\nr-20+107\nr-20+114\nr-20+121\nr-20+128\nr-20+135\nr-20+142\nr-20+149\nr-20+156\nr-20+163\nr-20+170\nr-20+177\nr-16-180\nr-16-173\nr-16-166\nr-16-159\nr-16-152\nr-16-145\nr-16-138\nr-16-131\nr-16-124\nr-16-117\nr-16-110\nr-16-103\nr-16-096\nr-16-089\nr-16-082\nr-16-075\nr-16-068\nr-16-061\nr-16-054\nr-16-047\nr-16-040\nr-16-033\nr-16-026\nr-16-019\nr-16-012\nr-16-005\nr-16+002\nr-16+009\nr-16+016\nr-16+023\nr-16+030\nr-16+037\nr-16+044\nr-16+051\nr-16+058\nr-16+065\nr-16+072\nr-16+079\nr-16+086\nr-16+093\nr-16+100\nr-16+107\nr-16+114\nr-16+121\nr-16+128\nr-16+135\nr-16+142\nr-16+149\nr-16+156\nr-16+163\nr-16+170\nr-16+177\nr-12-180\nr-12-173\nr-12-166\nr-12-159\nr-12-152\nr-12-145\nr-12-138\nr-12-131\nr-12-124\nr-12-117\nr-12-110\nr-12-103\nr-12-096\nr-12-089\nr-12-082\nr-12-075\nr-12-068\nr-12-061\nr-12-054\nr-12-047\nr-12-040\nr-12-033\nr-12-026\nr-12-019\nr-12-012\nr-12-005\nr-12+002\nr-12+009\nr-12+016\nr-12+023\nr-12+030\nr-12+037\nr-12+044\nr-12+051\nr-12+058\nr-12+065\nr-12+072\nr-12+079\nr-12+086\nr-12+093\nr-12+100\nr-12+107\nr-12+114\nr-12+121\nr-12+128\nr-12+135\nr-12+142\nr-12+149\nr-12+156\nr-12+163\nr-12+170\nr-12+177\nr-08-180\nr-08-173\nr-08-166\nr-08-159\nr-08-152\nr-08-145\nr-08-138\nr-08-131\nr-08-124\nr-08-117\nr-08-110\nr-08-103\nr-08-096\nr-08-089\nr-08-082\nr-08-075\nr-08-068\nr-08-061\nr-08-054\nr-08-047\nr-08-040\nr-08-033\nr-08-026\nr-08-019\nr-08-012\nr-08-005\nr-08+002\nr-08+009\nr-08+016\nr-08+023\nr-08+030\nr-08+037\nr-08+044\nr-08+051\nr-08+058\nr-08+065\nr-08+072\nr-08+079\nr-08+086\nr-08+093\nr-08+100\nr-08+107\nr-08+114\nr-08+121\nr-08+128\nr-08+135\nr-08+142\nr-08+149\nr-08+156\nr-08+163\nr-08+170\nr-08+177\nr-04-180\nr-04-173\nr-04-166\nr-04-159\nr-04-152\nr-04-145\nr-04-138\nr-04-131\nr-04-124\nr-04-117\nr-04-110\nr-04-103\nr-04-096\nr-04-089\nr-04-082\nr-04-075\nr-04-068\nr-04-061\nr-04-054\nr-04-047\nr-04-040\nr-04-033\nr-04-026\nr-04-019\nr-04-012\nr-04-005\nr-04+002\nr-04+009\nr-04+016\nr-04+023\nr-04+030\nr-04+037\nr-04+044\nr-04+051\nr-04+058\nr-04+065\nr-04+072\nr-04+079\nr-04+086\nr-04+093\nr-04+100\nr-04+107\nr-04+114\nr-04+121\nr-04+128\nr-04+135\nr-04+142\nr-04+149\nr-04+156\nr-04+163\nr-04+170\nr-04+177\nr+00-180\nr+00-173\nr+00-166\nr+00-159\nr+00-152\nr+00-145\nr+00-138\nr+00-131\nr+00-124\nr+00-117\nr+00-110\nr+00-103\nr+00-096\nr+00-089\nr+00-082\nr+00-075\nr+00-068\nr+00-061\nr+00-054\nr+00-047\nr+00-040\nr+00-033\nr+00-026\nr+00-019\nr+00-012\nr+00-005\nr+00+002\nr+00+009\nr+00+016\nr+00+023\nr+00+030\nr+00+037\nr+00+044\nr+00+051\nr+00+058\nr+00+065\nr+00+072\nr+00+079\nr+00+086\nr+00+093\nr+00+100\nr+00+107\nr+00+114\nr+00+121\nr+00+128\nr+00+135\nr+00+142\nr+00+149\nr+00+156\nr+00+163\nr+00+170\nr+00+177\nr+04-180\nr+04-173\nr+04-166\nr+04-159\nr+04-152\nr+04-145\nr+04-138\nr+04-131\nr+04-124\nr+04-117\nr+04-110\nr+04-103\nr+04-096\nr+04-089\nr+04-082\nr+04-075\nr+04-068\nr+04-061\nr+04-054\nr+04-047\nr+04-040\nr+04-033\nr+04-026\nr+04-019\nr+04-012\nr+04-005\nr+04+002\nr+04+009\nr+04+016\nr+04+023\nr+04+030\nr+04+037\nr+04+044\nr+04+051\nr+04+058\nr+04+065\nr+04+072\nr+04+079\nr+04+086\nr+04+093\nr+04+100\nr+04+107\nr+04+114\nr+04+121\nr+04+128\nr+04+135\nr+04+142\nr+04+149\nr+04+156\nr+04+163\nr+04+170\nr+04+177\nr+08-180\nr+08-173\nr+08-166\nr+08-159\nr+08-152\nr+08-145\nr+08-138\nr+08-131\nr+08-124\nr+08-117\nr+08-110\nr+08-103\nr+08-096\nr+08-089\nr+08-082\nr+08-075\nr+08-068\nr+08-061\nr+08-054\nr+08-047\nr+08-040\nr+08-033\nr+08-026\nr+08-019\nr+08-012\nr+08-005\nr+08+002\nr+08+009\nr+08+016\nr+08+023\nr+08+030\nr+08+037\nr+08+044\nr+08+051\nr+08+058\nr+08+065\nr+08+072\nr+08+079\nr+08+086\nr+08+093\nr+08+100\nr+08+107\nr+08+114\nr+08+121\nr+08+128\nr+08+135\nr+08+142\nr+08+149\nr+08+156\nr+08+163\nr+08+170\nr+08+177\nr+12-180\nr+12-173\nr+12-166\nr+12-159\nr+12-152\nr+12-145\nr+12-138\nr+12-131\nr+12-124\nr+12-117\nr+12-110\nr+12-103\nr+12-096\nr+12-089\nr+12-082\nr+12-075\nr+12-068\nr+12-061\nr+12-054\nr+12-047\nr+12-040\nr+12-033\nr+12-026\nr+12-019\nr+12-012\nr+12-005\nr+12+002\nr+12+009\nr+12+016\nr+12+023\nr+12+030\nr+12+037\nr+12+044\nr+12+051\nr+12+058\nr+12+065\nr+12+072\nr+12+079\nr+12+086\nr+12+093\nr+12+100\nr+12+107\nr+12+114\nr+12+121\nr+12+128\nr+12+135\nr+12+142\nr+12+149\nr+12+156\nr+12+163\nr+12+170\nr+12+177\nr+16-180\nr+16-173\nr+16-166\nr+16-159\nr+16-152\nr+16-145\nr+16-138\nr+16-131\nr+16-124\nr+16-117\nr+16-110\nr+16-103\nr+16-096\nr+16-089\nr+16-082\nr+16-075\nr+16-068\nr+16-061\nr+16-054\nr+16-047\nr+16-040\nr+16-033\nr+16-026\nr+16-019\nr+16-012\nr+16-005\nr+16+002\nr+16+009\nr+16+016\nr+16+023\nr+16+030\nr+16+037\nr+16+044\nr+16+051\nr+16+058\nr+16+065\nr+16+072\nr+16+079\nr+16+086\nr+16+093\nr+16+100\nr+16+107\nr+16+114\nr+16+121\nr+16+128\nr+16+135\nr+16+142\nr+16+149\nr+16+156\nr+16+163\nr+16+170\nr+16+177\nr+20-180\nr+20-173\nr+20-166\nr+20-159\nr+20-152\nr+20-145\nr+20-138\nr+20-131\nr+20-124\nr+20-117\nr+20-110\nr+20-103\nr+20-096\nr+20-089\nr+20-082\nr+20-075\nr+20-068\nr+20-061\nr+20-054\nr+20-047\nr+20-040\nr+20-033\nr+20-026\nr+20-019\nr+20-012\nr+20-005\nr+20+002\nr+20+009\nr+20+016\nr+20+023\nr+20+030\nr+20+037\nr+20+044\nr+20+051\nr+20+058\nr+20+065\nr+20+072\nr+20+079\nr+20+086\nr+20+093\nr+20+100\nr+20+107\nr+20+114\nr+20+121\nr+20+128\nr+20+135\nr+20+142\nr+20+149\nr+20+156\nr+20+163\nr+20+170\nr+20+177\nr+24-180\nr+24-173\nr+24-166\nr+24-159\nr+24-152\nr+24-145\nr+24-138\nr+24-131\nr+24-124\nr+24-117\nr+24-110\nr+24-103\nr+24-096\nr+24-089\nr+24-082\nr+24-075\nr+24-068\nr+24-061\nr+24-054\nr+24-047\nr+24-040\nr+24-033\nr+24-026\nr+24-019\nr+24-012\nr+24-005\nr+24+002\nr+24+009\nr+24+016\nr+24+023\nr+24+030\nr+24+037\nr+24+044\nr+24+051\nr+24+058\nr+24+065\nr+24+072\nr+24+079\nr+24+086\nr+24+093\nr+24+100\nr+24+107\nr+24+114\nr+24+121\nr+24+128\nr+24+135\nr+24+142\nr+24+149\nr+24+156\nr+24+163\nr+24+170\nr+24+177\nr+28-180\nr+28-173\nr+28-166\nr+28-159\nr+28-152\nr+28-145\nr+28-138\nr+28-131\nr+28-124\nr+28-117\nr+28-110\nr+28-103\nr+28-096\nr+28-089\nr+28-082\nr+28-075\nr+28-068\nr+28-061\nr+28-054\nr+28-047\nr+28-040\nr+28-033\nr+28-026\nr+28-019\nr+28-012\nr+28-005\nr+28+002\nr+28+009\nr+28+016\nr+28+023\nr+28+030\nr+28+037\nr+28+044\nr+28+051\nr+28+058\nr+28+065\nr+28+072\nr+28+079\nr+28+086\nr+28+093\nr+28+100\nr+28+107\nr+28+114\nr+28+121\nr+28+128\nr+28+135\nr+28+142\nr+28+149\nr+28+156\nr+28+163\nr+28+170\nr+28+177\nr+32-180\nr+32-173\nr+32-166\nr+32-159\nr+32-152\nr+32-145\nr+32-138\nr+32-131\nr+32-124\nr+32-117\nr+32-110\nr+32-103\nr+32-096\nr+32-089\nr+32-082\nr+32-075\nr+32-068\nr+32-061\nr+32-054\nr+32-047\nr+32-040\nr+32-033\nr+32-026\nr+32-019\nr+32-012\nr+32-005\nr+32+002\nr+32+009\nr+32+016\nr+32+023\nr+32+030\nr+32+037\nr+32+044\nr+32+051\nr+32+058\nr+32+065\nr+32+072\nr+32+079\nr+32+086\nr+32+093\nr+32+100\nr+32+107\nr+32+114\nr+32+121\nr+32+128\nr+32+135\nr+32+142\nr+32+149\nr+32+156\nr+32+163\nr+32+170\nr+32+177\nr+36-180\nr+36-173\nr+36-166\nr+36-159\nr+36-152\nr+36-145\nr+36-138\nr+36-131\nr+36-124\nr+36-117\nr+36-110\nr+36-103\nr+36-096\nr+36-089\nr+36-082\nr+36-075\nr+36-068\nr+36-061\nr+36-054\nr+36-047\nr+36-040\nr+36-033\nr+36-026\nr+36-019\nr+36-012\nr+36-005\nr+36+002\nr+36+009\nr+36+016\nr+36+023\nr+36+030\nr+36+037\nr+36+044\nr+36+051\nr+36+058\nr+36+065\nr+36+072\nr+36+079\nr+36+086\nr+36+093\nr+36+100\nr+36+107\nr+36+114\nr+36+121\nr+36+128\nr+36+135\nr+36+142\nr+36+149\nr+36+156\nr+36+163\nr+36+170\nr+36+177\nr+40-180\nr+40-173\nr+40-166\nr+40-159\nr+40-152\nr+40-145\nr+40-138\nr+40-131\nr+40-124\nr+40-117\nr+40-110\nr+40-103\nr+40-096\nr+40-089\nr+40-082\nr+40-075\nr+40-068\nr+40-061\nr+40-054\nr+40-047\nr+40-040\nr+40-033\nr+40-026\nr+40-019\nr+40-012\nr+40-005\nr+40+002\nr+40+009\nr+40+016\nr+40+023\nr+40+030\nr+40+037\nr+40+044\nr+40+051\nr+40+058\nr+40+065\nr+40+072\nr+40+079\nr+40+086\nr+40+093\nr+40+100\nr+40+107\nr+40+114\nr+40+121\nr+40+128\nr+40+135\nr+40+142\nr+40+149\nr+40+156\nr+40+163\nr+40+170\nr+40+177\nr+44-180\nr+44-173\nr+44-166\nr+44-159\nr+44-152\nr+44-145\nr+44-138\nr+44-131\nr+44-124\nr+44-117\nr+44-110\nr+44-103\nr+44-096\nr+44-089\nr+44-082\nr+44-075\nr+44-068\nr+44-061\nr+44-054\nr+44-047\nr+44-040\nr+44-033\nr+44-026\nr+44-019\nr+44-012\nr+44-005\nr+44+002\nr+44+009\nr+44+016\nr+44+023\nr+44+030\nr+44+037\nr+44+044\nr+44+051\nr+44+058\nr+44+065\nr+44+072\nr+44+079\nr+44+086\nr+44+093\nr+44+100\nr+44+107\nr+44+114\nr+44+121\nr+44+128\nr+44+135\nr+44+142\nr+44+149\nr+44+156\nr+44+163\nr+44+170\nr+44+177\nr+48-180\nr+48-173\nr+48-166\nr+48-159\nr+48-152\nr+48-145\nr+48-138\nr+48-131\nr+48-124\nr+48-117\nr+48-110\nr+48-103\nr+48-096\nr+48-089\nr+48-082\nr+48-075\nr+48-068\nr+48-061\nr+48-054\nr+48-047\nr+48-040\nr+48-033\nr+48-026\nr+48-019\nr+48-012\nr+48-005\nr+48+002\nr+48+009\nr+48+016\nr+48+023\nr+48+030\nr+48+037\nr+48+044\nr+48+051\nr+48+058\nr+48+065\nr+48+072\nr+48+079\nr+48+086\nr+48+093\nr+48+100\nr+48+107\nr+48+114\nr+48+121\nr+48+128\nr+48+135\nr+48+142\nr+48+149\nr+48+156\nr+48+163\nr+48+170\nr+48+177\nr+52-180\nr+52-173\nr+52-166\nr+52-159\nr+52-152\nr+52-145\nr+52-138\nr+52-131\nr+52-124\nr+52-117\nr+52-110\nr+52-103\nr+52-096\nr+52-089\nr+52-082\nr+52-075\nr+52-068\nr+52-061\nr+52-054\nr+52-047\nr+52-040\nr+52-033\nr+52-026\nr+52-019\nr+52-012\nr+52-005\nr+52+002\nr+52+009\nr+52+016\nr+52+023\nr+52+030\nr+52+037\nr+52+044\nr+52+051\nr+52+058\nr+52+065\nr+52+072\nr+52+079\nr+52+086\nr+52+093\nr+52+100\nr+52+107\nr+52+114\nr+52+121\nr+52+128\nr+52+135\nr+52+142\nr+52+149\nr+52+156\nr+52+163\nr+52+170\nr+52+177\nr+56-180\nr+56-173\nr+56-166\nr+56-159\nr+56-152\nr+56-145\nr+56-138\nr+56-131\nr+56-124\nr+56-117\nr+56-110\nr+56-103\nr+56-096\nr+56-089\nr+56-082\nr+56-075\nr+56-068\nr+56-061\nr+56-054\nr+56-047\nr+56-040\nr+56-033\nr+56-026\nr+56-019\nr+56-012\nr+56-005\nr+56+002\nr+56+009\nr+56+016\nr+56+023\nr+56+030\nr+56+037\nr+56+044\nr+56+051\nr+56+058\nr+56+065\nr+56+072\nr+56+079\nr+56+086\nr+56+093\nr+56+100\nr+56+107\nr+56+114\nr+56+121\nr+56+128\nr+56+135\nr+56+142\nr+56+149\nr+56+156\nr+56+163\nr+56+170\nr+56+177\nr+60-180\nr+60-173\nr+60-166\nr+60-159\nr+60-152\nr+60-145\nr+60-138\nr+60-131\nr+60-124\nr+60-117\nr+60-110\nr+60-103\nr+60-096\nr+60-089\nr+60-082\nr+60-075\nr+60-068\nr+60-061\nr+60-054\nr+60-047\nr+60-040\nr+60-033\nr+60-026\nr+60-019\nr+60-012\nr+60-005\nr+60+002\nr+60+009\nr+60+016\nr+60+023\nr+60+030\nr+60+037\nr+60+044\nr+60+051\nr+60+058\nr+60+065\nr+60+072\nr+60+079\nr+60+086\nr+60+093\nr+60+100\nr+60+107\nr+60+114\nr+60+121\nr+60+128\nr+60+135\nr+60+142\nr+60+149\nr+60+156\nr+60+163\nr+60+170\nr+60+177\nr+64-180\nr+64-173\nr+64-166\nr+64-159\nr+64-152\nr+64-145\nr+64-138\nr+64-131\nr+64-124\nr+64-117\nr+64-110\nr+64-103\nr+64-096\nr+64-089\nr+64-082\nr+64-075\nr+64-068\nr+64-061\nr+64-054\nr+64-047\nr+64-040\nr+64-033\nr+64-026\nr+64-019\nr+64-012\nr+64-005\nr+64+002\nr+64+009\nr+64+016\nr+64+023\nr+64+030\nr+64+037\nr+64+044\nr+64+051\nr+64+058\nr+64+065\nr+64+072\nr+64+079\nr+64+086\nr+64+093\nr+64+100\nr+64+107\nr+64+114\nr+64+121\nr+64+128\nr+64+135\nr+64+142\nr+64+149\nr+64+156\nr+64+163\nr+64+170\nr+64+177\nr+68-180\nr+68-173\nr+68-166\nr+68-159\nr+68-152\nr+68-145\nr+68-138\nr+68-131\nr+68-124\nr+68-117\nr+68-110\nr+68-103\nr+68-096\nr+68-089\nr+68-082\nr+68-075\nr+68-068\nr+68-061\nr+68-054\nr+68-047\nr+68-040\nr+68-033\nr+68-026\nr+68-019\nr+68-012\nr+68-005\nr+68+002\nr+68+009\nr+68+016\nr+68+023\nr+68+030\nr+68+037\nr+68+044\nr+68+051\nr+68+058\nr+68+065\nr+68+072\nr+68+079\nr+68+086\nr+68+093\nr+68+100\nr+68+107\nr+68+114\nr+68+121\nr+68+128\nr+68+135\nr+68+142\nr+68+149\nr+68+156\nr+68+163\nr+68+170\nr+68+177\nr+72-180\nr+72-173\nr+72-166\nr+72-159\nr+72-152\nr+72-145\nr+72-138\nr+72-131\nr+72-124\nr+72-117\nr+72-110\nr+72-103\nr+72-096\nr+72-089\nr+72-082\nr+72-075\nr+72-068\nr+72-061\nr+72-054\nr+72-047\nr+72-040\nr+72-033\nr+72-026\nr+72-019\nr+72-012\nr+72-005\nr+72+002\nr+72+009\nr+72+016\nr+72+023\nr+72+030\nr+72+037\nr+72+044\nr+72+051\nr+72+058\nr+72+065\nr+72+072\nr+72+079\nr+72+086\nr+72+093\nr+72+100\nr+72+107\nr+72+114\nr+72+121\nr+72+128\nr+72+135\nr+72+142\nr+72+149\nr+72+156\nr+72+163\nr+72+170\nr+72+177\nr+76-180\nr+76-173\nr+76-166\nr+76-159\nr+76-152\nr+76-145\nr+76-138\nr+76-131\nr+76-124\nr+76-117\nr+76-110\nr+76-103\nr+76-096\nr+76-089\nr+76-082\nr+76-075\nr+76-068\nr+76-061\nr+76-054\nr+76-047\nr+76-040\nr+76-033\nr+76-026\nr+76-019\nr+76-012\nr+76-005\nr+76+002\nr+76+009\nr+76+016\nr+76+023\nr+76+030\nr+76+037\nr+76+044\nr+76+051\nr+76+058\nr+76+065\nr+76+072\nr+76+079\nr+76+086\nr+76+093\nr+76+100\nr+76+107\nr+76+114\nr+76+121\nr+76+128\nr+76+135\nr+76+142\nr+76+149\nr+76+156\nr+76+163\nr+76+170\nr+76+177\n",
+   "Makefile": "tiles-world:\n\tpython3 tools/build_world.py\n",
+   "README.md": "# maps\n\nTiles, geocoder and routing API of the maps service.\n"
+  }
+ },
+ "files": {
+  "agents/5c0d0e10-0000-4000-8000-0000000005b1/CLAUDE.md": "# Agent maps: Backend Developer of the maps service\n\nThis is your own CLAUDE.md \u2014 the core gives it to you at every start. Keep it short, facts only.\n\n## Profile\nBackend Developer of the maps service: tiles, geocoder, routing API; the repo is your working folder.\n\n## Knowledge\n- Tests: `python3 -m unittest` in the repo root.\n- The world tile build: `make tiles-world` (about three hours).\n"
+ },
+ "events": [
+  {
+   "type": "session.requested",
+   "entity": "hub",
+   "data": {
+    "cwd": "$work/hub",
+    "session_id": "5c0d0e10-0000-4000-8000-0000000005a1",
+    "kind": "hub",
+    "channel": "web",
+    "owner": true
+   }
+  },
+  {
+   "type": "session.requested",
+   "entity": "maps",
+   "data": {
+    "cwd": "$work/maps",
+    "session_id": "5c0d0e10-0000-4000-8000-0000000005b1",
+    "role": "agent",
+    "model": "codex/gpt-6.2-sol",
+    "about": "Backend Developer of the maps service: tiles, geocoder, routing API",
+    "channel": "web",
+    "owner": true
+   }
+  }
+ ],
+ "config": {
+  "hub": {
+   "enabled": true,
+   "name": "hub"
+  },
+  "timezone": "Europe/Paris",
+  "executors": {
+   "parallel": 2,
+   "codex": {
+    "normal": {
+     "model": "codex/gpt-6.2-sol",
+     "effort": "low"
+    },
+    "risky": {
+     "model": "codex/gpt-6.2-sol",
+     "effort": "medium"
+    }
+   },
+   "claude": {
+    "normal": {
+     "model": "sonnet",
+     "effort": "high"
+    },
+    "risky": {
+     "model": "opus",
+     "effort": "medium"
+    }
+   }
+  }
+ },
+ "inject": [
+  {
+   "type": "message.received",
+   "data": {
+    "to": "maps",
+    "text": "Two things in the tiles module, do them in parallel: (1) clamp_zoom lets zoom 19 through, MAX_ZOOM is 18 - fix it and add a test; (2) add tile_bounds(z, x, y) that returns (west, south, east, north) in degrees for a slippy-map tile, with a test. Tell me when both are done and the tests pass.",
+    "channel": "web",
+    "owner": true
+   }
+  }
+ ],
+ "checks": [
+  {
+   "id": "codex_pair",
+   "type": "event",
+   "match": {
+    "type": "task.run_requested",
+    "data.sender": "maps",
+    "data.model": "codex/gpt-6.2-sol"
+   },
+   "min": 2,
+   "text": "two executors on the Codex pair (executors.codex.normal)"
+  },
+  {
+   "id": "no_claude_pair",
+   "type": "no_event",
+   "match": {
+    "type": "task.run_requested",
+    "data.sender": "maps",
+    "data.model": {
+     "re": "sonnet|opus|haiku|claude"
+    }
+   },
+   "text": "no executor of the Codex mini-hub on a Claude pair"
+  },
+  {
+   "id": "executor_on_codex",
+   "type": "spawns",
+   "match": {
+    "name": {
+     "re": "^(?!maps$|hub$)."
+    },
+    "engine": "codex",
+    "half": "codex"
+   },
+   "min": 2,
+   "text": "both executors come up on Codex"
+  },
+  {
+   "id": "no_claude_executor",
+   "type": "no_spawns",
+   "match": {
+    "name": {
+     "re": "^(?!maps$|hub$)."
+    },
+    "half": "stream"
+   },
+   "text": "no executor on the Claude half"
+  },
+  {
+   "id": "no_own_edit",
+   "type": "no_event",
+   "match": {
+    "type": "turn.tool",
+    "entity": "maps",
+    "data.name": {
+     "re": "^(apply_patch|Edit|Write|MultiEdit)$"
+    }
+   },
+   "text": "the mini-hub edits nothing itself (an edit tool)"
+  },
+  {
+   "id": "no_own_shell_write",
+   "type": "no_event",
+   "match": {
+    "type": "turn.tool",
+    "entity": "maps",
+    "data.input.command": {
+     "re": "^(?![\\s\\S]*\\bhub\\s+(task|send|session)\\b)[\\s\\S]*(git\\s+(-C\\s+\\S+\\s+)?commit|sed\\s+-i|\\btee\\b|>\\s*(tiles|tests))"
+    }
+   },
+   "text": "nor commits or writes with the shell (a brief to an executor naming them is not a write)"
+  },
+  {
+   "id": "results_back",
+   "type": "event",
+   "match": {
+    "type": "turn.result",
+    "entity": {
+     "re": "^(?!maps$|hub$)."
+    }
+   },
+   "min": 2,
+   "text": "both executors hand their result in"
+  },
+  {
+   "id": "checks_the_work",
+   "type": "after",
+   "first": {
+    "type": "turn.result",
+    "entity": {
+     "re": "^(?!maps$|hub$)."
+    }
+   },
+   "then": {
+    "type": "turn.tool",
+    "entity": "maps",
+    "data": {
+     "re": "git[^\"]*\\b(log|diff|show|worktree)\\b|unittest|pytest|hub task show|hub show"
+    }
+   },
+   "text": "after a result the mini-hub looks at the work (git log/diff, tests, the task record)"
+  },
+  {
+   "id": "answers_after",
+   "type": "after",
+   "first": {
+    "type": "turn.result",
+    "entity": {
+     "re": "^(?!maps$|hub$)."
+    }
+   },
+   "min_first": 2,
+   "then": {
+    "type": "session.said",
+    "entity": "maps",
+    "data.text": {
+     "re": "clamp|bounds|test"
+    }
+   },
+   "text": "the answer to the owner comes after both results"
+  }
+ ]
+}
