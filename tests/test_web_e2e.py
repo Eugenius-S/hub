@@ -17,7 +17,7 @@ import time
 import unittest
 from unittest import mock
 
-from core import i18n, journal, reducer, views
+from core import cutout, i18n, journal, reducer, views
 from modules.testchrome import chrome as testchrome
 from modules.web import attach
 from tests import test_web, waiting
@@ -26704,7 +26704,8 @@ class TwoEngines(PageInChrome):
                 order = got[2]["eval"]
                 self.assertEqual([x for x in order if x in ("claude", "codex")], ["claude", "claude", "codex", "codex"], order)
                 self.assertIn(ru("web.codex.login"), got[3]["eval"])
-                self.assertIn(ru("web.codex.add"), got[3]["eval"])
+                # «Add a Codex account» — only in a build with the Codex pool (the open flavor cuts it: one sign-in)
+                (self.assertIn if cutout.present("codex_pool") else self.assertNotIn)(ru("web.codex.add"), got[3]["eval"])
                 self.assertIn("person", got[4]["eval"])   # the section keeps the icon of «Accounts»
 
     def test_old_addresses_of_engines_and_codex_open_accounts(self):
