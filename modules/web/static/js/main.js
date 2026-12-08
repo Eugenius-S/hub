@@ -1628,7 +1628,13 @@ function swap(fn, changed) {
   if (!changed || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return fn();
   const root = document.documentElement;
   root.classList.add("vt-pane");
-  const t = document.startViewTransition(fn);
+  const screen = $("app").dataset.view;
+  const t = document.startViewTransition(() => {
+    fn();
+    // a phone moving between the list and a page: main was not on the screen (or leaves it), so its dissolve is a blank screen
+    // for its first frames; the new screen simply comes instead
+    if (narrow.matches && $("app").dataset.view !== screen) root.classList.remove("vt-pane");
+  });
   t.finished.finally(() => { if (root.__vt === t) root.classList.remove("vt-pane"); }).catch(() => {});
   t.ready.catch(() => {});             // interrupted by a new transition: "Transition was skipped" is not a page error
   t.updateCallbackDone.catch(() => {});
@@ -1640,9 +1646,13 @@ window.addEventListener("hashchange", () => {
   rememberBeforeSettings(lastHash);
   S.selected = readHash();   // the "Reply" target stays with its own thread (drafts.js)
   lastHash = location.hash;   // after readHash: a #/theme/<id> link has become #/settings/theme there
-  inSettings();
-  if ((prev === ":settings") !== (S.selected === ":settings")) applyWidths();
-  swap(() => { render(); sync(S.cur?.name || S.selected); }, prev !== S.selected);
+  // the Settings frame (the side column, the widths) changes in the same step as the pane: a view transition runs its callback
+  // a few frames later, and with the frame switched first the column stood empty (only the foot) until the page came
+  swap(() => {
+    inSettings();
+    if ((prev === ":settings") !== (S.selected === ":settings")) applyWidths();
+    render(); sync(S.cur?.name || S.selected);
+  }, prev !== S.selected);
 });
 S.selected = readHash();
 lastHash = location.hash;
