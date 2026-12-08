@@ -120,33 +120,82 @@ LATIN = {0x430 + i: v for i, v in enumerate(["a", "b", "v", "g", "d", "e", "zh",
 LATIN[0x451] = "e"
 
 
+# level words: a model id may carry one (codex-max), it names a level, not the model
+LEVELS = {"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"}
+# levels that are also everyday words ("high priority", "max three reviewers"): named only next to the model or to a
+# word about the level; another level (xhigh, ultra) — anywhere in his words
+COMMON = {"none", "minimal", "low", "medium", "high", "max"}
+# case endings of the owner's language in Latin letters (astra — astre, astroi; opus — opuse, opusom)
+ENDINGS = ("", "a", "e", "i", "o", "u", "y", "om", "oi", "ei", "ov", "ami", "ah")
+NEAR = 2   # the level within this many words after the model's name (opus max, opus with max), or right before it
+
+
 def _flat(text):
     """Text for naming: lower case, Latin letters, ks as x."""
     return str(text or "").lower().translate(LATIN).replace("ks", "x")
 
 
-def _model_named(words, flat, model):
-    """The owner's words name the model: each distinct word of its id (3+ letters, not GENERIC) is a word of his, or
-    one with a case ending (astra — astre, opus — opuse); an id of only generic words and numbers (gpt-9) — the id as
-    written."""
+def _words(text):
+    """The words of a text for naming: letters apart from numbers, a number with its dots (opus 4.1, gpt-6.2)."""
+    return re.findall(r"[a-z]+|\d+(?:\.\d+)*", _flat(text))
+
+
+def _is(word, token):
+    """word is token, or token of 4+ letters with a case ending (opus — opuse; a final vowel of 5+ letters gives way:
+    astra — astre); a short one only as it is (sol is not solo)."""
+    if word == token or len(token) < 4:
+        return word == token
+    stem = token[:-1] if len(token) >= 5 and token[-1] in "aeiouy" else token
+    return any(word == stem + e for e in ENDINGS)
+
+
+def _version_ok(words, i, versions):
+    """No other version written with the name: «opus 4.1» does not name claude-opus-5-5. His version is the number
+    right after the name, or right before it after a family word (gpt 6.2 astra) — not a count («2 opus executors»).
+    versions — the id's numbers ([] — an alias, any version); his number fits when it is the start of one of them (5
+    for 5.5)."""
+    near = words[i + 1:i + 2] + (words[i - 1:i] if i >= 2 and words[i - 2] in GENERIC else [])
+    return not versions or all(any(v.split(".")[:len(n.split("."))] == n.split(".") for v in versions)
+                               for n in near if n[0].isdigit())
+
+
+def _model_at(words, model):
+    """Where in his words the model is named: the positions of each distinct word of its id (3+ letters, not GENERIC,
+    not a level), with no other version next to it — [] if one of them is missing; an id of only generic words, levels
+    and numbers (gpt-9, codex-max) — the id as written in his words (the position of its last word)."""
     bare = _flat(str(model).split("/", 1)[-1])
-    tokens = [t for t in re.findall(r"[a-z0-9]+", bare) if len(re.findall(r"[a-z]", t)) >= 3 and t not in GENERIC]
+    tokens = [t for t in re.findall(r"[a-z]+", bare) if len(t) >= 3 and t not in GENERIC and t not in LEVELS]
+    versions = [re.sub(r"-", ".", v) for v in re.findall(r"\d+(?:[.-]\d+)*", bare)]
     if not tokens:
-        return re.search(r"(?<![a-z0-9.])" + re.escape(bare) + r"(?![a-z0-9]|\.\d)", flat) is not None
-    stem = lambda t: t[:-1] if len(t) >= 4 and t[-1] in "aeiouy" else t   # noqa: E731
-    return all(any(w == t or w.startswith(stem(t)) and len(w) <= len(t) + 3 for w in words) for t in tokens)
+        id_words = _words(bare)
+        return [i + len(id_words) - 1 for i in range(len(words)) if id_words and words[i:i + len(id_words)] == id_words]
+    found = {t: [i for i, w in enumerate(words) if _is(w, t) and _version_ok(words, i, versions)] for t in tokens}
+    return [] if not all(found.values()) else sorted(i for at in found.values() for i in at)
+
+
+def _level_named(words, effort, at):
+    """The level is named: its word (max — maximum, maximal too), next to the model's name (at), or after a word about
+    the level, before or after it (effort, level, reasoning; in the owner's language usilie, uroven); a level other than an everyday word —
+    anywhere."""
+    level = _words(effort)
+    if not level:
+        return False
+    hits = [i for i in range(len(words)) if words[i:i + len(level)] == level
+            or level == ["max"] and (words[i] in ("maximum", "maximal") or words[i].startswith("maximal"))]
+    about = lambda w: w in ("effort", "level", "reasoning", "thinking") or w.startswith(("usili", "urov"))  # noqa: E731
+    return any("".join(level) not in COMMON or any(0 < i - j <= NEAR or i == j - 1 for j in at)
+               or any(about(w) for w in words[max(0, i - 2):i] + words[i + len(level):i + len(level) + 2])
+               for i in hits)
 
 
 def unnamed(text, model=None, effort=None):
     """What of an explicit executor pair the owner's words do not name: [] — both named (or not given), else "model",
     "effort". `hub task run … --model M --effort E --for mN` from a session (owner 08.12: raise it at once on the model
     he named): his message must name what the session typed, so the pair is his choice, not the session's."""
-    flat = _flat(text)
-    words = re.findall(r"[a-z0-9]+", flat)
-    out = ["model"] if model and not _model_named(words, flat, model) else []
-    level = _flat(effort)
-    if effort and not re.search(r"(?<![a-z0-9_-])" + re.escape(level) + (r"[a-z]*" if level == "max" else "")
-                                + r"(?![a-z0-9_-])", flat):
+    words = _words(text)
+    at = _model_at(words, model) if model else []
+    out = ["model"] if model and not at else []
+    if effort and not _level_named(words, effort, at):
         out.append("effort")
     return out
 

@@ -120,6 +120,13 @@ class Fold(unittest.TestCase):
         self.assertIsNotNone(self.ev("session.model_set", "maps-audit", model="opus", **by("geo"),
                                      **{"for": self.said("geo", "opus")}))
         self.assertIsNotNone(self.ev("session.model_set", "maps-audit", model="opus", **by("maps"), **{"for": mid}))
+        # back to the settings' model: his message, not the word default
+        self.assertIsNone(self.ev("session.model_set", "maps-audit", model="default", **by("maps"),
+                                  **{"for": self.said("maps", "put it back as it was")}))
+        # a session that is gone: refused as before, --for or not
+        self.st["sessions"]["maps-audit"]["state"] = "removed"
+        self.assertIsNotNone(self.ev("session.model_set", "maps-audit", model="codex/gpt-9-astra", **by("maps"),
+                                     **{"for": mid}))
 
     def test_the_session_itself_changes_its_engine_on_the_owners_named_word(self):
         refused = self.ev("session.model_set", "maps", model="codex/gpt-9-astra", **by("maps"))
@@ -128,6 +135,9 @@ class Fold(unittest.TestCase):
         self.assertIsNone(self.ev("session.model_set", "maps", model="codex/gpt-9-astra", **by("maps"),
                                   **{"for": mid}))
         self.assertEqual(self.st["sessions"]["maps"]["engine"], "codex")
+        # a model of its own engine it sets itself: a --for that names nothing does not turn that into a refusal
+        self.assertIsNone(self.ev("session.model_set", "maps", model="codex/gpt-9-sol", **by("maps"),
+                                  **{"for": self.said("maps", "go ahead")}))
 
 
 class Named(unittest.TestCase):
@@ -144,11 +154,27 @@ class Named(unittest.TestCase):
         self.assertEqual(n("xhigh", None, "high"), ["effort"])
         self.assertEqual(n("on gpt-9 please", "codex/gpt-9"), [])           # only generic words: the id as written
         self.assertEqual(n("on gpt-9.5 please", "codex/gpt-9"), ["model"])
+        # a level word in an id is no name of it; a word that only starts like the name is not it; another version
+        self.assertEqual(n("raise it on opus max", "codex/gpt-9.1-codex-max", "max"), ["model", "effort"])
+        self.assertEqual(n("take a minute and raise it on astra", "codex/gpt-9-mini"), ["model"])
+        self.assertEqual(n("on opus 4.1", "claude-opus-5-5"), ["model"])
+        self.assertEqual(n("on opus 5", "claude-opus-5-5"), [])
+        self.assertEqual(n("on gpt-9 astra", "codex/gpt-9-astra"), [])
+        # an everyday level word counts next to the model or after a word about the level, not anywhere
+        self.assertEqual(n("this is high priority, opus please", "opus", "high"), ["effort"])
+        self.assertEqual(n("raise it on opus, high-effort", "opus", "high"), [])
+        self.assertEqual(n("use the effort high for it", None, "high"), [])
+        self.assertEqual(n("maxwell's notes, on opus", "opus", "max"), ["effort"])
+        self.assertEqual(n("astra, and use xhigh", "codex/gpt-9-astra", "xhigh"), [])
+        self.assertEqual(n("launch 2 opus executors", "claude-opus-5-5"), [])       # a count is no version
+        self.assertEqual(n("raise it on gpt-9 high", "codex/gpt-9", "high"), [])
+        self.assertEqual(n("keep it solo, raise on astra", "codex/gpt-9-sol"), ["model"])
+        self.assertEqual(n("use high effort for it", None, "high"), [])
         # the owner's language: a model's name in its letters, declined (built from code points: no such letters in code)
         cyr = lambda *cp: "".join(map(chr, cp))   # noqa: E731
         self.assertEqual(n(cyr(0x43e, 0x43f, 0x443, 0x441, 0x435), "opus"), [])                      # opuse
         self.assertEqual(n(cyr(0x430, 0x441, 0x442, 0x440, 0x435), "codex/gpt-9-astra"), [])         # astre
-        self.assertEqual(n(cyr(0x43c, 0x430, 0x43a, 0x441), None, "max"), [])                       # maks
+        self.assertEqual(n("opus " + cyr(0x43c, 0x430, 0x43a, 0x441), "opus", "max"), [])          # maks
 
 
 class Cli(unittest.TestCase):

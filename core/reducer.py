@@ -2439,19 +2439,21 @@ def _session_event(st, ev, data, actions):
         from core.catalog import MODELS, known_model
         model, sender = str(data.get("model") or ""), data.get("sender")
         who = st["sessions"].get(sender or "") or {}
-        # --for mN (08.12): the session itself or whoever raised it, on the owner's message to it that names the model
-        # (and the level): another engine too, as the owner and the hub set it
+        model_who = T("core.reducer.model_who", "the owner, the hub or the session itself sets the model")
+        raiser = bool(sess and sender) and sender != name and sender == sess.get("raised_by") \
+            and who.get("kind") != "hub" and not tools.from_owner(data)
+        # --for mN (08.12): whoever raised it, on the owner's message to it that names the model (and the level), another
+        # engine too, as the owner and the hub set it; the session itself — for another engine (below). default (back to
+        # the settings) names no model: the message is checked for being his, not for the word
+        named = lambda: _named_pair(st, data, _owner_word_for(st, data, ev, own=True),   # noqa: E731
+                                    model if model not in ("", "default") else None,
+                                    str(data["level"]) if data.get("level") else None, check=True) or True
         word = None
-        if data.get("for") and sess and not tools.from_owner(data) and who.get("kind") != "hub" \
-                and sender in (name, sess.get("raised_by")):
-            word = _owner_word_for(st, data, ev, own=True)
-            _named_pair(st, data, word, model or None, str(data["level"]) if data.get("level") else None)
+        if raiser and data.get("for"):
+            _setter(st, sess, data, name, model_who, itself=True, raiser=True)   # a live session (removed: refused)
+            word = named()
         else:
-            _setter(st, sess, data, name, coretext.join(T("core.reducer.model_who",
-                                                          "the owner, the hub or the session itself sets the model"),
-                                                        ENGINE_FOR) if sess and sender == sess.get("raised_by")
-                    else T("core.reducer.model_who", "the owner, the hub or the session itself sets the model"),
-                    itself=True)
+            _setter(st, sess, data, name, coretext.join(model_who, ENGINE_FOR) if raiser else model_who, itself=True)
         if model != "default" and not known_model(model, catalog.codex_state(st)):
             if catalog.codex_state(st):   # the Codex host: its form (`hub session model` gives real ids itself)
                 raise Rejected(MODEL_BAD_CODEX.format(models=", ".join(MODELS)))
@@ -2466,10 +2468,13 @@ def _session_event(st, ev, data, actions):
         if to != was and data.get("sender") == name and sess.get("kind") != "hub" and not tools.from_owner(data) \
                 and not word:
             # its conversation goes to another provider: the owner's or the hub's word (spec of two engines, §4.3), or
-            # the owner's message that names the model (--for mN, above); a model of its own engine it sets itself
-            raise Rejected(coretext.join(T("core.reducer.engine_who",
-                                           "the engine of a session is changed by the owner and the hub; a model of "
-                                           "your own engine you can set yourself"), ENGINE_FOR))
+            # the owner's message that names the model (--for mN); a model of its own engine it sets itself, with or
+            # without --for
+            if not data.get("for"):
+                raise Rejected(coretext.join(T("core.reducer.engine_who",
+                                               "the engine of a session is changed by the owner and the hub; a model of "
+                                               "your own engine you can set yourself"), ENGINE_FOR))
+            word = named()
         if model == "default":   # the default model of the hub's main engine (a Codex session next to claude: back on it)
             sess.pop("model", None)
             sess["engine"] = main
@@ -3432,13 +3437,14 @@ ENGINE_FOR = T("core.reducer.engine_for",
                " — or with --for mN: the owner's message to you that names this model")
 
 
-def _named_pair(st, data, word, model=None, effort=None):
+def _named_pair(st, data, word, model=None, effort=None, check=False):
     """A session's explicit executor pair (`hub task run … --model M --effort E`, the flags it typed: data["typed"]) or
     a model it sets on another engine (`hub session model … --for mN`): the owner's own words must name it (owner 08.12:
     «why can't you raise it right away»: the session raises the executor at once on the model he named, without a
     launch on the pair's engine and a switch after). word — tools.owner_word of --for (None: no --for). The pair of the
-    kind (--work, an agent's own pair) is no typed one and passes as before."""
-    if model is None and effort is None:
+    kind (--work, an agent's own pair) is no typed one and passes as before. check — the model and level are given
+    (hub session model; None — not to be named), not read from data["typed"]."""
+    if not check:
         typed = data.get("typed") if isinstance(data.get("typed"), list) else ()
         model, effort = (str(data[k]) if k in typed and data.get(k) else None for k in ("model", "effort"))
     if not (model or effort):
@@ -4076,12 +4082,14 @@ def _rename(st, ev, data, actions):
         actions.append(spawn_action(sess, st=st))
 
 
-def _setter(st, sess, data, name, refusal, itself=False):
-    """A live session's setting (level, model, folder, mini-hub) is set by the owner or the hub; with itself, by the session too."""
+def _setter(st, sess, data, name, refusal, itself=False, raiser=False):
+    """A live session's setting (level, model, folder, mini-hub) is set by the owner or the hub; with itself, by the
+    session too; with raiser, by whoever raised it (its own check of the owner's word is the caller's)."""
     if not sess or sess["state"] in ("removed", "closed", "failed"):
         raise Rejected("unknown session")
     who = st["sessions"].get(data.get("sender") or "") or {}
-    if not (tools.from_owner(data) or who.get("kind") == "hub" or (itself and data.get("sender") == name)):
+    if not (tools.from_owner(data) or who.get("kind") == "hub" or (itself and data.get("sender") == name)
+            or raiser and data.get("sender") and data.get("sender") == sess.get("raised_by")):
         raise Rejected(refusal)
 
 
