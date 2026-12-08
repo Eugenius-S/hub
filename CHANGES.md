@@ -39,7 +39,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   "GPT-5.5 (Codex)"), the limits show a line per engine (each one opens Settings → Accounts, by a click or Enter), a
   session asleep on an engine turned off has a "Codex is off" mark with "Move to Claude Code" and "Turn Codex on" (in the
   list and above its input), and "Settings → General → Advanced" has the executor pairs per engine. A hub with one engine
-  sees only the engines and Claude Code's sign-in in "Accounts". Takes effect after `hub restart web`
+  sees only the engines and Claude Code's sign-in in "Accounts". An engine's switch stays where you put it while the hub
+  takes the change in: the row says "Turning on…" with its place held, and the sign-in comes in it without a reload.
+  Takes effect after `hub restart web`
 - The phone app reaches your hub without Tailscale or Cloudflare, once your hub knows a hub-connect server
   (`hub remote connect server <url>`; until then nothing of it shows): the row "Hub app on a phone" in Settings →
   General → Phone, with its state beside it, has "Pair a phone", which shows a QR code for the Hub app. The hub keeps

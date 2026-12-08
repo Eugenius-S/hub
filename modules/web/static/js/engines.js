@@ -59,6 +59,12 @@ export function offActions(s) {
 
 // ——— «Settings → Accounts» ———
 let detail = null, loadedAt = 0, loading = false, reload = false, ask = null;   // ask: the engine whose turning off waits for a choice
+// a switch pressed and not yet read back: engine id → {on, ts}. The core folds the new setting and the snapshot shows it a
+// moment later (seconds on a big journal): until it does, the switch stays where it was put and the engine's row says
+// «Turning on…», instead of the switch jumping back and the sign-in standing empty
+const want = {};
+const WANT_MAX = 20000;
+const wanted = (e) => (want[e.id] ? want[e.id].on : !!e.allowed);
 let draft = "", giving = false;   // Anthropic's code being typed (a browser on another machine), and while it goes
 const note = el("p", "ac-note eng-note");
 note.setAttribute("role", "status");
@@ -82,7 +88,14 @@ async function load(again) {
 
 async function act(body, done) {
   note.textContent = "…";
+  const mine = body.do === "allow" || body.do === "deny" ? { on: body.do === "allow", ts: Date.now() } : null;
+  if (mine) {
+    want[body.engine] = mine;
+    setTimeout(() => { if (want[body.engine] === mine) { delete want[body.engine]; render(); } }, WANT_MAX);
+    render();
+  }
   const r = await post("/api/engines", body);
+  if (mine && r.error && want[body.engine] === mine) delete want[body.engine];
   note.textContent = r.error ? r.error : done || "";
   if (!r.error && r.data?.restart) note.textContent = t("web.engines.restart");
   ask = null;
@@ -216,11 +229,12 @@ function onSwitch(e, box) {
 function engineRow(e, d) {
   const box = el("input", "switch");
   box.type = "checkbox";
-  box.checked = !!e.allowed;
+  const on = wanted(e), pending = on !== !!e.allowed;
+  box.checked = on;
   box.disabled = !!e.default;   // the main engine is not turned off: another one becomes the main first
   // the switch's name is the engine; its checked state says on or off, the tooltip says it in words
   box.setAttribute("aria-label", e.label);
-  box.title = e.default ? t("web.engines.main_cannot_off") : e.allowed ? t("web.engines.on_aria", { engine: e.label })
+  box.title = e.default ? t("web.engines.main_cannot_off") : on ? t("web.engines.on_aria", { engine: e.label })
     : t("web.engines.turn_on", { engine: e.label });
   box.addEventListener("change", () => onSwitch(e, box));
   const acts = [];
@@ -238,7 +252,7 @@ function engineRow(e, d) {
   }
   const label = el("span", "sp-lb eng-name");
   label.append(e.label, ...(e.default ? [el("span", "eng-main", t("web.engines.is_main"))] : []));
-  const r = row({ label, hint: facts(e, d), actions: [...acts, box], cls: "eng-row" });
+  const r = row({ label, hint: pending ? t(on ? "web.engines.turning_on" : "web.engines.turning_off") : facts(e, d), actions: [...acts, box], cls: "eng-row" });
   r.dataset.engine = e.id;
   // where the conversations go: under Codex's facts, in its own row
   if (e.id === "codex") r.querySelector(".sp-l").append(el("span", "sp-h eng-data", t("web.engines.openai_note")));
@@ -277,7 +291,14 @@ function mainRow() {
 // the Accounts pool (none in a build without it: snap.accounts null), Codex's sign-in, limits and pool (snap.codex; no
 // "Add" in a build without its pool). A long pool opens on a press
 function engineBlock(e, d) {
-  if (!e.allowed) return null;
+  if (!wanted(e)) return null;
+  if (!e.allowed) {   // pressed, not read back yet: its place is held, the sign-in comes with the snapshot
+    const w = el("div", "eng-block");
+    w.dataset.engine = e.id;
+    w.setAttribute("role", "status");
+    w.append(el("p", "sp-h eng-pending", t("web.engines.turning_on")));
+    return w;
+  }
   const parts = [];
   if (e.id === "claude") {
     const sign = claudeSignIn(d);
@@ -300,6 +321,7 @@ export function enginesSection() {
 // the snapshot redraws the section (the pools' rows and limits with it); the programs and sign-ins are asked again every
 // 30 s, every 3 s while an install or a sign-in goes on. A field in it keeps its focus: no redraw under it
 export function refreshEngines(wrap) {
+  for (const [id, w] of Object.entries(want)) if (!!rowOf(id)?.allowed === w.on || Date.now() - w.ts > WANT_MAX) delete want[id];
   const busy = (detail?.engines || []).some((d) => d.program?.state === "running" || d.sign_in?.job?.state === "running");
   if (Date.now() - loadedAt > (busy ? 3000 : 30000)) load();
   const by = new Map((detail?.engines || []).map((d) => [d.id, d]));
@@ -307,7 +329,7 @@ export function refreshEngines(wrap) {
   if (["SELECT", "INPUT"].includes(focus?.tagName) && focus.type !== "checkbox") return;
   // drawn anew only when what it shows changed (a minute passes for the times in it): a switch or a button keeps the
   // keyboard's focus, and a press is not lost to a snapshot between its down and up
-  const sig = JSON.stringify([engineRows(), detail, ask, S.snap?.accounts, S.snap?.account, S.snap?.codex, giving, starting,
+  const sig = JSON.stringify([engineRows(), detail, ask, want, S.snap?.accounts, S.snap?.account, S.snap?.codex, giving, starting,
     probeSig(), Math.floor(Date.now() / 60000)]);
   if (wrap.dataset.sig === sig) return;
   wrap.dataset.sig = sig;

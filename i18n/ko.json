@@ -5422,6 +5422,8 @@
  "web.engines.signed_in": "로그인됨",
  "web.engines.signed_out": "로그인 안 됨",
  "web.engines.turn_on": "{engine} 켜기",
+ "web.engines.turning_off": "끄는 중…",
+ "web.engines.turning_on": "켜는 중…",
  "web.engines.version": "버전 {version}",
  "web.engines.via_pool": "풀 계정으로",
  "web.engines.via_working": "세션이 응답하므로 로그인이 작동합니다",

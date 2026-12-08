@@ -5484,6 +5484,8 @@
  "web.engines.signed_in": "login feito",
  "web.engines.signed_out": "sem login",
  "web.engines.turn_on": "Ligar {engine}",
+ "web.engines.turning_off": "Desligando…",
+ "web.engines.turning_on": "Ligando…",
  "web.engines.version": "versão {version}",
  "web.engines.via_pool": "pelas contas do pool",
  "web.engines.via_working": "as sessões respondem: o login funciona",

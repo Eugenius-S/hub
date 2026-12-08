@@ -5511,6 +5511,8 @@
  "web.engines.signed_in": "sesión iniciada",
  "web.engines.signed_out": "sin iniciar sesión",
  "web.engines.turn_on": "Activar {engine}",
+ "web.engines.turning_off": "Desactivando…",
+ "web.engines.turning_on": "Activando…",
  "web.engines.version": "versión {version}",
  "web.engines.via_pool": "con las cuentas del pool",
  "web.engines.via_working": "las sesiones responden: el inicio de sesión funciona",

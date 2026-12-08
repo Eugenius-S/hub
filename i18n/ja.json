@@ -5422,6 +5422,8 @@
  "web.engines.signed_in": "サインイン済み",
  "web.engines.signed_out": "未サインイン",
  "web.engines.turn_on": "{engine} をオンにする",
+ "web.engines.turning_off": "オフにしています…",
+ "web.engines.turning_on": "オンにしています…",
  "web.engines.version": "バージョン {version}",
  "web.engines.via_pool": "プールのアカウントで",
  "web.engines.via_working": "セッションが応答しているので、サインインは有効です",

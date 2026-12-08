@@ -26007,6 +26007,48 @@ class TwoEngines(PageInChrome):
                         {"eval": f"document.querySelector('.engines').innerText"})
         self.assertTrue(got[0]["until"], got[1]["eval"])
 
+    def test_the_codex_switch_stays_on_and_its_sign_in_place_is_held_until_the_core_has_it(self):
+        """The switch is pressed and the core has not folded the setting yet (a big journal: seconds): the switch stays on
+        and Codex's row says «Turning on…» with its place held — not a switch jumping back and an empty place until a
+        reload; then the sign-in comes in it. Turning it off the same way: the switch off at once, the sign-in gone."""
+        from tests import test_web
+
+        class Stub(test_web.ReadySetup):
+            def item_claude(self):
+                return {"id": "claude", "state": "ok", "version": "2.1.309", "need": "2.1.218", "job": None}
+
+            def item_login(self, cfg, claude_ok, working=False, full=True):
+                return {"id": "login", "state": "ok", "job": None}
+
+            def item_codex(self):
+                return {"id": "codex", "state": "ok", "version": "0.167.0", "need": "0.100.0", "own": True, "found": True, "job": None}
+
+            def item_codex_login(self, codex_ok, working=False, full=True):
+                return {"id": "codex_login", "state": "todo", "job": None}
+        self.hub(allowed=("claude",))
+        self.web._setup = Stub()
+        sw, block = ".eng-row[data-engine=codex] input.switch", ".eng-block[data-engine=codex]"
+        pending, sign_in = json.dumps(ru("web.engines.turning_on")), json.dumps(ru("web.codex.login"))
+        for look, theme in self.LOOKS:
+            with self.subTest(look=look):
+                got = self.open(theme, "#/settings/accounts", {"until": f"!!document.querySelector('{sw}')", "ms": 8000},
+                                {"eval": f"(document.querySelector('{sw}').click(), 1)"}, {"sleep": 700},
+                                {"eval": f"JSON.stringify([document.querySelector('{sw}').checked, "
+                                         f"(document.querySelector('{block}')?.innerText || '').includes({pending}), "
+                                         f"(document.querySelector('.eng-row[data-engine=codex]')?.innerText || '').includes({pending})])"})
+                self.assertEqual(json.loads(got[3]["eval"]), [True, True, True], look)
+                self.ev("engines.set", None, main="claude", allowed=["claude", "codex"], **self.CORE)   # the core folds the switch
+                self.ev("codex.host", None, on=True, **self.CORE)
+                got = self.page({"until": f"[...document.querySelectorAll('{block} button')].some((b) => b.textContent === {sign_in})"
+                                          f" && document.querySelector('{sw}').checked && !(document.querySelector('{block}').innerText).includes({pending})",
+                                 "ms": 6000}, {"eval": "document.querySelector('.engines').innerText"})
+                self.assertTrue(got[0]["until"], got[1]["eval"])
+                self.ev("engines.set", None, main="claude", allowed=["claude"], **self.CORE)   # back to Claude Code only, for the next look
+                self.ev("codex.host", None, on=False, **self.CORE)
+                with open(self.cfg, "w") as f:
+                    json.dump({"engines": {"default": "claude", "allowed": ["claude"]}, "language": "ru"}, f)
+                self.page({"until": f"!document.querySelector('{block}')", "ms": 6000})
+
     NAV ="JSON.stringify([...document.querySelectorAll('.setnav [data-settings-tab]')].map((b) => b.dataset.settingsTab))"
 
     def test_accounts_is_one_section_with_each_engines_sign_in_and_pool(self):

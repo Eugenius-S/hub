@@ -5518,6 +5518,8 @@
  "web.engines.signed_in": "signed in",
  "web.engines.signed_out": "not signed in",
  "web.engines.turn_on": "Turn {engine} on",
+ "web.engines.turning_off": "Turning off…",
+ "web.engines.turning_on": "Turning on…",
  "web.engines.version": "version {version}",
  "web.engines.via_pool": "through the pool's accounts",
  "web.engines.via_working": "sessions answer, so the sign-in works",

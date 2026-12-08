@@ -5422,6 +5422,8 @@
  "web.engines.signed_in": "已登录",
  "web.engines.signed_out": "未登录",
  "web.engines.turn_on": "开启 {engine}",
+ "web.engines.turning_off": "正在关闭…",
+ "web.engines.turning_on": "正在开启…",
  "web.engines.version": "版本 {version}",
  "web.engines.via_pool": "通过账号池中的账号",
  "web.engines.via_working": "会话有响应，登录可用",

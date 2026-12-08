@@ -5578,6 +5578,8 @@
  "web.engines.signed_in": "вхід виконано",
  "web.engines.signed_out": "вхід не виконано",
  "web.engines.turn_on": "Увімкнути {engine}",
+ "web.engines.turning_off": "Вимикаю…",
+ "web.engines.turning_on": "Вмикаю…",
  "web.engines.version": "версія {version}",
  "web.engines.via_pool": "через акаунти пулу",
  "web.engines.via_working": "сесії відповідають — вхід працює",

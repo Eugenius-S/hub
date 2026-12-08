@@ -5682,6 +5682,8 @@
  "web.engines.signed_in": "تم تسجيل الدخول",
  "web.engines.signed_out": "لم يتم تسجيل الدخول",
  "web.engines.turn_on": "تشغيل {engine}",
+ "web.engines.turning_off": "جارٍ الإيقاف…",
+ "web.engines.turning_on": "جارٍ التشغيل…",
  "web.engines.version": "الإصدار {version}",
  "web.engines.via_pool": "عبر حسابات المجمّع",
  "web.engines.via_working": "الجلسات تستجيب، فتسجيل الدخول يعمل",

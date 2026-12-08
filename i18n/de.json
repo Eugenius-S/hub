@@ -5474,6 +5474,8 @@
  "web.engines.signed_in": "angemeldet",
  "web.engines.signed_out": "nicht angemeldet",
  "web.engines.turn_on": "{engine} einschalten",
+ "web.engines.turning_off": "Wird ausgeschaltet…",
+ "web.engines.turning_on": "Wird eingeschaltet…",
  "web.engines.version": "Version {version}",
  "web.engines.via_pool": "über die Konten des Pools",
  "web.engines.via_working": "Sitzungen antworten, die Anmeldung funktioniert",

@@ -5648,6 +5648,8 @@
  "web.engines.signed_in": "вход есть",
  "web.engines.signed_out": "нет входа",
  "web.engines.turn_on": "Включить {engine}",
+ "web.engines.turning_off": "Выключаю…",
+ "web.engines.turning_on": "Включаю…",
  "web.engines.version": "версия {version}",
  "web.engines.via_pool": "через аккаунты пула",
  "web.engines.via_working": "сессии отвечают — вход работает",

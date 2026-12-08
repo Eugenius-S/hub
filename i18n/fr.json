@@ -5494,6 +5494,8 @@
  "web.engines.signed_in": "connecté",
  "web.engines.signed_out": "non connecté",
  "web.engines.turn_on": "Activer {engine}",
+ "web.engines.turning_off": "Désactivation…",
+ "web.engines.turning_on": "Activation…",
  "web.engines.version": "version {version}",
  "web.engines.via_pool": "par les comptes du pool",
  "web.engines.via_working": "les sessions répondent : la connexion fonctionne",

@@ -5474,6 +5474,8 @@
  "web.engines.signed_in": "साइन-इन है",
  "web.engines.signed_out": "साइन-इन नहीं",
  "web.engines.turn_on": "{engine} चालू करें",
+ "web.engines.turning_off": "बंद हो रहा है…",
+ "web.engines.turning_on": "चालू हो रहा है…",
  "web.engines.version": "संस्करण {version}",
  "web.engines.via_pool": "पूल के खातों से",
  "web.engines.via_working": "सत्र जवाब दे रहे हैं, यानी साइन-इन काम कर रहा है",

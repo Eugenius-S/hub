@@ -5474,6 +5474,8 @@
  "web.engines.signed_in": "giriş yapıldı",
  "web.engines.signed_out": "giriş yapılmadı",
  "web.engines.turn_on": "{engine} motorunu aç",
+ "web.engines.turning_off": "Kapatılıyor…",
+ "web.engines.turning_on": "Açılıyor…",
  "web.engines.version": "sürüm {version}",
  "web.engines.via_pool": "havuzun hesaplarıyla",
  "web.engines.via_working": "oturumlar yanıt veriyor, giriş çalışıyor",
