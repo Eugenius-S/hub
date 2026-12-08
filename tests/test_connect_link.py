@@ -364,6 +364,59 @@ class TestKeys(unittest.TestCase):
         self.assertNotEqual(self.keys.pin(self.state), k)
         self.assertEqual(self.keys.read(self.state)["devices"], {})
 
+    def test_a_failed_read_does_not_unpair_the_phones(self):
+        """connect.json that cannot be read now (too many open files): an edit raises instead of writing the defaults
+        over it, the push module and the channel keep the phones; a broken file is kept aside and the channel starts
+        afresh (no edit is refused for good); a missing file is a fresh one."""
+        s = self.keys.read(self.state)
+        s.update(enabled=True, devices={"d" * 26: {"name": "phone"}})
+        self.keys.write(self.state, s)
+        path = self.keys.settings_path(self.state)
+        with open(path, encoding="utf-8") as f:
+            kept = f.read()
+        real = open
+
+        def emfile(file, *a, **kw):
+            if file == path:
+                raise OSError(24, "Too many open files")
+            return real(file, *a, **kw)
+        with mock.patch("builtins.open", emfile), self.assertRaises(OSError):
+            with self.keys.editing(self.state) as s:
+                s["pair"] = {"code": "x"}
+        self.assertEqual(self.keys.read(self.state)["devices"], {"d" * 26: {"name": "phone"}})
+
+        from modules.connect import push as cpush
+        from modules.web import push
+        p = push.Push.__new__(push.Push)
+        p.state_dir, p.lock, p.queue = self.state, threading.Lock(), []
+        p.data = {"tokens": {"t": {"via": "connect", "device": "d" * 26}}}
+        p._save = lambda *a: None
+        with mock.patch("builtins.open", emfile):
+            p._drop_unpaired(0)
+            code, _ = cpush.send(self.state, {"device": "d" * 26, "token": "t"}, {}, "alert")
+        self.assertEqual((list(p.data["tokens"]), code), (["t"], 0))   # 0: tried again, not a 410 that drops it
+
+        from modules.connect import link
+        hold = link.Link.__new__(link.Link)
+        hold.state_dir, hold.lock, hold.conns, hold.stamp = self.state, threading.Lock(), {}, None
+        hold.devices = {"d" * 26}
+        with mock.patch("builtins.open", emfile):
+            hold.refresh(force=True)
+        self.assertEqual(hold.devices, {"d" * 26})
+
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("{broken")
+        with self.keys.editing(self.state) as s:
+            s["pair"] = {"code": "x"}
+        aside = [n for n in os.listdir(os.path.dirname(path)) if n.startswith(os.path.basename(path) + ".broken-")]
+        self.assertEqual(len(aside), 1, aside)
+        with open(os.path.join(os.path.dirname(path), aside[0]), encoding="utf-8") as f:
+            self.assertEqual(f.read(), "{broken")
+        self.assertEqual(self.keys.read(self.state)["pair"], {"code": "x"})
+        os.remove(path)
+        with self.keys.editing(self.state) as s:   # a missing file: a fresh one, as before
+            self.assertEqual(s["devices"], {})
+
     def test_keys_are_private(self):
         self.keys.ensure(self.state)
         if os.name == "nt":

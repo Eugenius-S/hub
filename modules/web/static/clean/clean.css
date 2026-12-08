@@ -266,10 +266,7 @@ html.th-clean .clean-lim.limlink { cursor: pointer; }
 html.th-clean .clean-lim-engines { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; max-width: 100%; }
 html.th-clean .clean-lim.clean-lim-eng { gap: 20px 6px; height: calc(16px * var(--c-rel)); font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); }   /* a line per engine: both windows fit beside the name */
 html.th-clean .clean-lim .limeng { color: var(--c-t1); font-weight: 500; }
-/* the engine of a session in the list: a quiet outlined name on the name's line; asleep on an engine turned off — the
-   mark under the row is a menu */
-html.th-clean #list .srow .eng-badge { margin-top: 0; padding: 0 6px; border: 1px solid var(--c-line); border-radius: 9999px;
-  font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
+/* asleep on an engine turned off in the list: the mark under the row is a menu */
 html.th-clean #list li.has-eng-off > .menu-wrap.eng-off { padding-inline-start: 44px; }
 html.th-clean #list li.has-eng-off > .menu-wrap.eng-off > .menu { inset-inline-start: 44px; max-width: calc(100% - 52px); }
 html.th-clean #list .eng-off-btn { font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); border-color: color-mix(in srgb, var(--warning) 55%, var(--c-line)); color: var(--c-t1); }

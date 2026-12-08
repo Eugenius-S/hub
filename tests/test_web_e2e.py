@@ -25566,7 +25566,7 @@ def ru(key, **params):
 
 class TwoEngines(PageInChrome):
     """Two engines in one hub (spec d3155086, slice 6): «Settings → Accounts» (the engines, each one's sign-in and pool),
-    the model menu by engine, the engine of each
+    the model menu by engine, the engine on the model button of each
     session, a limits line per engine, a session asleep on an engine turned off with its two ways out, the executor pairs
     per engine — in Classic and in Clean. A hub with one engine shows none of it (OneEngine below)."""
 
@@ -25620,18 +25620,28 @@ class TwoEngines(PageInChrome):
                 for tone in ("light", "dark")] if shots and shot else []
         return self.page(*head, *steps, *tail)[len(head):]
 
-    def test_each_session_shows_its_engine(self):
+    def test_the_engine_is_on_the_model_button_not_in_the_list(self):
         self.hub()
-        badges = ("JSON.stringify([...document.querySelectorAll('#list .srow')].filter((r) => r.querySelector('.eng-badge'))"
-                  ".map((r) => [r.querySelector('.nm').textContent.trim(), r.querySelector('.eng-badge').textContent]))")
+        cap = "document.querySelector('.stat-mod .menu-btn').innerText.replace(/\\s+/g, ' ').trim()"
         for name, look in self.LOOKS:
             with self.subTest(look=name):
-                got = self.open(look, "#/s/docs", {"until": "document.querySelectorAll('#list .eng-badge').length >= 3", "ms": 8000},
-                                {"eval": badges}, shot=f"engines-list-{name}")
-                pairs = dict(json.loads(got[1]["eval"]))
-                self.assertEqual(pairs.get("docs"), "Claude", pairs)
-                self.assertEqual(pairs.get("maps"), "Codex", pairs)
-                self.assertIn("Claude", pairs.values())   # the hub's row too
+                got = self.open(look, "#/s/docs", {"until": "document.querySelectorAll('#list .srow').length >= 3", "ms": 8000},
+                                {"until": "!!document.querySelector('.stat-mod .menu-btn')", "ms": 8000},
+                                {"eval": "document.querySelectorAll('#list .eng-badge').length"}, {"eval": cap},
+                                shot=f"engines-list-{name}")
+                self.assertEqual(got[2]["eval"], 0, f"{name}: a badge in the list")
+                self.assertIn("(Claude)", got[3]["eval"])
+                got = self.open(look, "#/s/maps", {"until": "!!document.querySelector('.stat-mod .menu-btn')", "ms": 8000},
+                                {"eval": cap})
+                self.assertIn("(Codex)", got[1]["eval"])
+                # a narrow screen: the short caption names the engine too and the row still fits
+                narrow = os.path.join(os.environ.get('HUB_TEST_SHOTS') or self.state, f"narrow-{name}.png")   # the picture sets the phone-width viewport
+                got = self.open(look, "#/s/docs", {"until": "!!document.querySelector('.stat-mod .menu-btn')", "ms": 8000},
+                                {"shot": narrow, "width": 420, "height": 800}, {"sleep": 300}, {"eval": cap},
+                                {"eval": "(() => { const s = document.querySelector('.dock .status');"
+                                         " return s.scrollWidth <= s.clientWidth + 1; })()"})
+                self.assertIn("(Claude)", got[3]["eval"])
+                self.assertTrue(got[4]["eval"], f"{name}: the status row overflows on a narrow screen")
 
     def test_the_model_menu_groups_the_models_by_engine_and_one_click_moves(self):
         self.hub()
@@ -25713,12 +25723,17 @@ class TwoEngines(PageInChrome):
 
     def test_turning_codex_on_shows_its_sign_in_without_a_reload(self):
         """The switch is clicked while the page's own reading of /api/engines is still under way (it was asked with Codex
-        off): Codex's sign-in comes under its row as soon as the core has the engine on, not with the next reading."""
+        off): Codex's sign-in comes under its row as soon as the core has the engine on, not the stale reading's."""
+        import threading
         from tests import test_web
+        first = threading.Event()   # the first reading waits here until the test lets it go; the later ones do not
+        held = []
 
         class Stub(test_web.ReadySetup):
             def item_claude(self):
-                time.sleep(1.5)   # the first reading is under way when the switch is clicked
+                if not held:   # the first reading is under way when the switch is clicked
+                    held.append(1)
+                    first.wait(10)
                 return {"id": "claude", "state": "ok", "version": "2.1.309", "need": "2.1.218", "job": None}
 
             def item_login(self, cfg, claude_ok, working=False, full=True):
@@ -25737,13 +25752,14 @@ class TwoEngines(PageInChrome):
                   {"eval": f"(document.querySelector('{row} input.switch').click(), 1)"}, {"sleep": 300})
         self.ev("engines.set", None, main="claude", allowed=["claude", "codex"], **self.CORE)   # the core folds the switch
         self.ev("codex.host", None, on=True, **self.CORE)
+        first.set()   # the stale reading (Codex was off when it began) comes back now, after the switch was folded
         got = self.page({"until": f"(document.querySelector('{block}')?.innerText || '').includes({signed_out})"
                                   f" && [...document.querySelectorAll('{block} button')].some((b) => b.textContent === {sign_in})",
                          "ms": 6000},
                         {"eval": f"document.querySelector('.engines').innerText"})
         self.assertTrue(got[0]["until"], got[1]["eval"])
 
-    NAV = "JSON.stringify([...document.querySelectorAll('.setnav [data-settings-tab]')].map((b) => b.dataset.settingsTab))"
+    NAV ="JSON.stringify([...document.querySelectorAll('.setnav [data-settings-tab]')].map((b) => b.dataset.settingsTab))"
 
     def test_accounts_is_one_section_with_each_engines_sign_in_and_pool(self):
         """«Accounts», «Engines» and «Codex» are one section «Accounts»: the main engine and the switches on top, under
@@ -25906,6 +25922,34 @@ class TwoEngines(PageInChrome):
                 self.assertIn("accounts", json.loads(got[1]["eval"]))
                 self.assertEqual(got[2]["eval"], [2, 0, 0])
 
+    def test_a_click_on_an_engines_limits_line_opens_its_accounts(self):
+        """The click on the limits (the footer of Clean, the status line of Classic) opens the engine's accounts: with two
+        engines both lines open «Settings → Accounts», where each engine's sign-in and pool sit under its row (Codex's
+        own tab met there)."""
+        self.hub()
+        for name, look in self.LOOKS:
+            box = ".status .limengines .limeng" if name == "classic" else ".aside-foot .clean-lim-eng"
+            for engine, tab in (("claude", "accounts"), ("codex", "accounts")):
+                with self.subTest(look=name, engine=engine):
+                    line = f"document.querySelector('{box}[data-engine={engine}]')"
+                    got = self.open(look, "#/s/docs", {"until": f"!!{line}", "ms": 8000},
+                                    {"eval": f"[{line}.classList.contains('limlink'), {line}.tabIndex, getComputedStyle({line}).cursor]"},
+                                    {"eval": f"({line}.click(), 1)"}, {"until": f"location.hash === '#/settings/{tab}'", "ms": 4000},
+                                    {"until": "!!document.querySelector('main .set-page')", "ms": 4000})
+                    self.assertEqual(got[1]["eval"], [True, 0, "pointer"], got)
+                    self.assertTrue(got[3]["until"], got)
+                    self.assertTrue(got[4]["until"], got)
+
+    def test_the_keyboard_opens_codex_s_tab_from_its_limits_line(self):
+        self.hub()
+        for name, look in self.LOOKS:
+            with self.subTest(look=name):
+                box = ".status .limengines .limeng" if name == "classic" else ".aside-foot .clean-lim-eng"
+                line = f"document.querySelector('{box}[data-engine=codex]')"
+                got = self.open(look, "#/s/docs", {"until": f"!!{line}", "ms": 8000},
+                                {"eval": f"({line}.dispatchEvent(new KeyboardEvent('keydown', {{ key: 'Enter', bubbles: true }})), 1)"},
+                                {"until": "location.hash === '#/settings/accounts'", "ms": 4000})   # Codex's tab is in «Accounts»
+                self.assertTrue(got[2]["until"], got)
 
     def test_executor_pairs_are_a_group_per_engine(self):
         self.hub()
@@ -25946,10 +25990,11 @@ class OneEngine(PageInChrome):
                 got = TwoEngines.open(self, look, "#/s/docs",
                                       {"until": "!!document.querySelector('.stat-mod .menu-btn')", "ms": 8000},
                                       {"eval": "(document.querySelector('.stat-mod .menu-btn').click(), 1)"}, {"sleep": 300},
-                                      {"eval": "[document.querySelectorAll('.eng-badge, .limengines, .clean-lim-eng, .mod-group, .eng-off').length,"
-                                               " !!document.querySelector('.status .limline, .clean-lim')]"},
+                                      {"eval": "[document.querySelectorAll('.limengines, .clean-lim-eng, .mod-group, .eng-off').length,"
+                                               " !!document.querySelector('.status .limline, .clean-lim'),"
+                                               " /\\((Claude|Codex)\\)/.test(document.querySelector('.stat-mod .menu-btn').innerText)]"},
                                       {"eval": marks}, shot=f"one-session-{name}")
-                self.assertEqual(got[3]["eval"], [0, True])
+                self.assertEqual(got[3]["eval"], [0, True, False])
                 if shots:
                     with open(os.path.join(shots, f"one-markup-{name}.json"), "w", encoding="utf-8") as f:
                         f.write(got[4]["eval"])
@@ -25984,6 +26029,26 @@ class OneEngine(PageInChrome):
                 self.assertTrue(got[0]["until"], got)
                 self.assertEqual(json.loads(got[1]["eval"]), [["claude", True], ["codex", False]])
                 self.assertEqual(got[2]["eval"], ["claude"])
+
+    @cut.needs("profile")
+    def test_a_click_on_the_limits_opens_the_accounts_section(self):
+        """One engine, the accounts pool on: the click on the limits line (Classic's status line, Clean's footer) opens
+        «Settings → Accounts» — as before the two-engines page."""
+        from modules.accounts import accounts
+        accounts.save({"accounts": [{"name": "work", "token": "sk-ant-oat01-x"}, {"name": "spare", "token": "sk-ant-oat01-y"}],
+                       "switch_at": 0.95})
+        self.addCleanup(os.remove, accounts.path())
+        self.ev("session.requested", "docs", cwd="/home/x/docs", session_id="s-d", channel="cli", owner=True)
+        self.ev("session.started", "docs", session_id="s-d")
+        self.ev("account.switched", None, to="work", restart=False, why="test", channel="core")
+        self.ev("account.limits", None, account="work", windows={"five_hour": {"used": 0.4, "resets": time.time() + 3600}})
+        self.settle()
+        for name, look in TwoEngines.LOOKS:
+            with self.subTest(look=name):
+                line = "document.querySelector('%s')" % (".status .limline" if name == "classic" else ".aside-foot .clean-lim")
+                got = TwoEngines.open(self, look, "#/s/docs", {"until": f"!!{line}?.classList.contains('limlink')", "ms": 8000},
+                                      {"eval": f"({line}.click(), 1)"}, {"until": "location.hash === '#/settings/accounts'", "ms": 4000})
+                self.assertTrue(got[0]["until"] and got[2]["until"], got)
 
 
 class RightToLeft(PageInChrome):

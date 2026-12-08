@@ -20,6 +20,7 @@ import hmac
 import json
 import os
 import secrets
+import sys
 import time
 
 from core import catalog, cryptolib
@@ -73,13 +74,22 @@ def b32id(data):
 
 
 # --- settings -------------------------------------------------------------------------------------------------------
-def read(state_dir):
+def read(state_dir, strict=False):
+    """connect.json with its defaults. strict — for whoever writes it back or drops by it (editing, the push tokens):
+    only a missing file is a fresh one; a read that failed (too many open files, a broken file) raises, so that the
+    defaults are not written over the paired phones."""
     try:
         with open(settings_path(state_dir), encoding="utf-8") as f:
             s = json.load(f)
+    except FileNotFoundError:
+        s = {}
     except (OSError, ValueError):
+        if strict:
+            raise
         s = {}
     if not isinstance(s, dict):
+        if strict:
+            raise ValueError(f"{SETTINGS} is not an object")
         s = {}
     s.setdefault("v", V)
     s.setdefault("enabled", False)
@@ -101,7 +111,16 @@ def editing(state_dir):
     import platforms
     os.makedirs(settings_dir(state_dir), exist_ok=True)
     with platforms.current.exclusive(settings_path(state_dir) + ".lock", timeout=10):
-        s = read(state_dir)
+        try:
+            s = read(state_dir, strict=True)   # a read that failed (OSError) raises: nothing is written over the file
+        except ValueError:
+            # a broken file stays aside for a look (connect.json.broken-<time>) and the channel starts afresh, as
+            # before: a file nobody can read would otherwise refuse every edit, «Reset the keys» too
+            aside = f"{settings_path(state_dir)}.broken-{int(time.time())}"
+            platforms.current.replace(settings_path(state_dir), aside)
+            print(f"connect: {SETTINGS} could not be parsed, kept as {os.path.basename(aside)}; the channel starts "
+                  "afresh (pair the phones again)", file=sys.stderr, flush=True)
+            s = read(state_dir, strict=True)
         before = json.dumps(s, sort_keys=True)
         yield s
         if json.dumps(s, sort_keys=True) != before:   # unchanged — not written: the processes do not re-read for nothing

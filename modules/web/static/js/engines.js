@@ -24,7 +24,7 @@ export function twoEngines() {
 }
 export const engineLabel = (id) => rowOf(id)?.label || (id === "codex" ? "Codex" : "Claude Code");
 export const mainEngine = () => engineRows().find((e) => e.default)?.id || "claude";
-// the badge: the engine's short name, the same in every language (the products' names)
+// the engine's short name, the same in every language (the products' names): on the model button and in the limits line
 export const shortEngine = (id) => (id === "codex" ? "Codex" : "Claude");
 
 // "Move to <main engine>": the existing model change — "default" is the main engine's default model (the core keeps
@@ -43,15 +43,6 @@ export async function turnOn(engine) {
   if (r.error) banner(r.error);
   else if (r.data?.restart) banner(t("web.engines.restart"));
   drop();
-}
-
-// the engine badge of a session row; null on a hub with one engine
-export function engineBadge(s) {
-  if (!twoEngines() || s.engine_off) return null;
-  const b = el("span", "eng-badge", shortEngine(s.engine));
-  b.dataset.engine = s.engine || "claude";
-  b.title = engineLabel(s.engine);
-  return b;
 }
 
 // the two actions of a session asleep on an engine turned off: as menu items (the list) or buttons (the bar)

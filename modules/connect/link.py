@@ -530,8 +530,13 @@ class Link:
                     del self.conns[d]
         st = keys.stamp(self.state_dir)
         if force or st != self.stamp:
+            try:   # a read that failed (too many open files) is not «every phone unpaired»: the next look reads again
+                s = keys.read(self.state_dir, strict=True)
+            except OSError:
+                return
+            except ValueError:   # a broken file: off, as every other reader of it takes it
+                s = {}
             self.stamp = st
-            s = keys.read(self.state_dir)
             self.devices = set(s["devices"]) if s.get("enabled") else set()   # off: every connection closes
             with self.lock:
                 gone = [d for d in self.conns if d not in self.devices]

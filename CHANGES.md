@@ -6,7 +6,6 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-08
-- Settings → General → Phone reads like the other rows of Settings: the row is named "Hub app on a phone" with the state ("Off", "On, connected") beside the buttons instead of being the name, the pairing button no longer sits on the last words of the explanation (it goes under the words when there is no room, also on a narrow window), the paired phones are a group of their own, and the texts are one short line each. No restart needed
 - `hub engines` shows which engines your hub runs sessions on (Claude Code, Codex), its main one, whether each program
   is found and how many sessions are on it; `hub engines allow|deny|main <engine>` changes them from your terminal
   (hub.json `"engines"`). Turning an engine off closes new launches on it: its sessions fall asleep, and you get one
@@ -30,10 +29,33 @@ attaches to each session's next message only what it has not seen yet; the page 
   the one the hub, the system sessions and new sessions run on — with "Install" and the sign-in by code for Codex.
   Turning an engine off that has sessions asks "Let them sleep" or "Move all to <main engine>". With two engines the
   model menu under the input groups the models by engine (a model of the other group moves the session there, with its
-  own conversation), every session row has a small "Claude" or "Codex" badge, the limits show a line per engine, a
+  own conversation), the model button under the input names the session's engine ("Opus 5.5 (Claude)",
+  "GPT-5.5 (Codex)"), the limits show a line per engine (each one opens Settings → Accounts, by a click or Enter), a
   session asleep on an engine turned off has a "Codex is off" mark with "Move to Claude Code" and "Turn Codex on" (in the
   list and above its input), and "Settings → General → Advanced" has the executor pairs per engine. A hub with one engine
   sees only the new "Engines" section. Takes effect after `hub restart web`
+- The phone app reaches your hub without Tailscale or Cloudflare, once your hub knows a hub-connect server
+  (`hub remote connect server <url>`; until then nothing of it shows): the row "Hub app on a phone" in Settings →
+  General → Phone, with its state beside it, has "Pair a phone", which shows a QR code for the Hub app. The hub keeps
+  an outgoing connection to a hub-connect server, the phone connects through it, and TLS 1.3 runs from the phone to the
+  hub itself — the server in between sees neither your messages nor the page. Every pairing comes to the page and to
+  Telegram with "Unpair"; `/devices` in Telegram lists the phones. Pushes about your questions reach the phone (iPhone
+  and Android) through the same server, their text sealed for the phone. Off until the first pairing; `hub remote
+  connect` shows and changes it from the terminal. Needs a `hub restart` (the page and "Files" carry the channel).
+- A chosen option on a question card can be taken back: pressing it again (its text or its circle, or Space on it)
+  clears the choice, and the question is open again. This is for cards that wait for "Answer" — several questions, an
+  option with a preview, or a one-question card while the reply field is aimed at it; a one-question card where a tap
+  is the answer still answers on the tap. In the big preview, "Choose this" on the chosen option now reads "Chosen ✓
+  (tap to undo)" and clears it. No restart needed: reload the page — thanks: @tolaysha (PR #85)
+- The band "N sessions run on an old Claude Code" in Settings → About has a button that restarts those sessions itself.
+  It used to write a list of sessions to the hub session (and was there only when a hub session existed), which could
+  not restart a sleeping one, so nothing restarted. The button, now named "Restart", asks the core to restart each
+  live session on the old Claude Code, the same request as "Restart" in a session's menu (a session restarts as soon as
+  its turn ends, the new process starts on the hub's current Claude Code), and writes to nobody. The list is read again
+  at the press; a sleeping or parked session is not in it, it starts on the current Claude Code by itself. If the core
+  refuses some of them the line says how many restart and how many were refused, with the first reason, and the button
+  stays free for another try; if all of them restarted or fell asleep meanwhile, nothing is sent and the button stays
+  free. Reload the page, no `hub restart` needed — thanks: @kalimullin (PR #84)
 
 ### For sessions
 - `hub session model <you> <a model of the other engine>` is refused: your engine is changed by the owner or the hub. A
@@ -42,11 +64,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   raises only that engine's queue.
 
 ## 2026-12-07
-- A chosen option on a question card can be taken back: pressing it again (its text or its circle, or Space on it)
-  clears the choice, and the question is open again. This is for cards that wait for "Answer" — several questions, an
-  option with a preview, or a one-question card while the reply field is aimed at it; a one-question card where a tap
-  is the answer still answers on the tap. In the big preview, "Choose this" on the chosen option now reads "Chosen ✓
-  (tap to undo)" and clears it. No restart needed: reload the page — thanks: @tolaysha (PR #85)
 - `hub …` commands in sessions no longer print "the core has not recorded it yet … (is hubd running?)" for a command the
   core had already recorded. On a loaded machine a command read the whole journal tail on every look and the second look
   did not fit into the wait; it now reads only what was appended after the journal's end it noted before sending, and
@@ -111,23 +128,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   older git refused with "invalid reference: HEAD"). The executor's copy now starts from the origin's main branch, as
   with `--from-main`; when origin has no default branch set, `origin/main` and then `origin/master` are taken. A repo
   with no commit anywhere works as before. Takes effect after `hub restart` — thanks: @masteronecos (issue #83)
-- The band "N sessions run on an old Claude Code" in Settings → About has a button that restarts those sessions itself.
-  It used to write a list of sessions to the hub session (and was there only when a hub session existed), which could
-  not restart a sleeping one, so nothing restarted. The button, now named "Restart", asks the core to restart each
-  live session on the old Claude Code, the same request as "Restart" in a session's menu (a session restarts as soon as
-  its turn ends, the new process starts on the hub's current Claude Code), and writes to nobody. The list is read again
-  at the press; a sleeping or parked session is not in it, it starts on the current Claude Code by itself. If the core
-  refuses some of them the line says how many restart and how many were refused, with the first reason, and the button
-  stays free for another try; if all of them restarted or fell asleep meanwhile, nothing is sent and the button stays
-  free. Reload the page, no `hub restart` needed — thanks: @kalimullin (PR #84)
-- The phone app reaches your hub without Tailscale or Cloudflare, once your hub knows a hub-connect server
-  (`hub remote connect server <url>`; until then nothing of it shows): Settings → General → Phone → "Pair a phone"
-  shows a QR code for the Hub app. The hub keeps an outgoing connection to a hub-connect server, the phone connects through it, and
-  TLS 1.3 runs from the phone to the hub itself — the server in between sees neither your messages nor the page. Every
-  pairing comes to the page and to Telegram with "Unpair"; `/devices` in Telegram lists the phones. Pushes about your
-  questions reach the phone (iPhone and Android) through the same server, their text sealed for the phone. Off until
-  the first pairing; `hub remote connect` shows and changes it from the terminal. Needs a `hub restart` (the page and
-  "Files" carry the channel).
 
 ## 2026-12-06
 - `hub coach` no longer offers a healthy specialist for retraining over its Claude account. Turns that ended on an

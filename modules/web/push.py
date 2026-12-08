@@ -285,7 +285,7 @@ class Push:
             return
         try:
             from modules.connect import keys
-            s = keys.read(self.state_dir)
+            s = keys.read(self.state_dir, strict=True)   # a read that failed is not «no phone paired»
         except Exception:  # noqa: BLE001
             return
         listed = set(s["devices"]) if s.get("enabled") else set()

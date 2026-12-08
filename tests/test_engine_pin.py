@@ -585,6 +585,39 @@ class Waits(Folding, unittest.TestCase):
         mux.codex   # made
         self.assertFalse(wait({"do": "spawn", "session": "maps", "engine": "codex"}))
 
+    def test_codex_turned_on_later_is_made_in_the_background(self):
+        """A hub that started with Claude only: the tick after `hub engines allow codex` does not make the Codex half
+        itself (its app-server, seconds) — it starts it in the background; only the start makes it at once."""
+        from core import daemon
+        from hosts.codex import MuxHost
+        made, started = [], []
+        mux = MuxHost(object(), make_codex=lambda: made.append(1) or object())
+        object.__setattr__(mux, "codex_start", lambda: started.append(1))
+        h, _ = self.hub(mux)
+        daemon.Hub.codex_half(h, False)   # the start: Claude only
+        daemon.Hub.codex_half(h, True)    # a tick after Codex was turned on
+        self.assertEqual((made, started), ([], [1]))
+        h2, _ = self.hub(MuxHost(object(), make_codex=lambda: made.append(1) or object()))
+        daemon.Hub.codex_half(h2, True)   # a hub with Codex: made at its start, as before
+        self.assertEqual(made, [1])
+
+    def test_a_pool_folder_does_not_make_the_half_in_the_tick(self):
+        from hosts.codex import MuxHost
+        made, started = [], []
+        mux = MuxHost(object(), make_codex=lambda: made.append(1) or object())
+        object.__setattr__(mux, "codex_start", lambda: started.append(1))
+        self.assertEqual(mux.prepare_codex("/home/x/acc"), (False, None))   # «being prepared»: the spawn waits
+        self.assertEqual((made, started), ([], [1]))
+        # a spawn wait_engine let go after CODEX_HALF_WAIT is not held a second time for the folder
+        from core import daemon
+        self.assertIsNone(self.ev("codex.pool", None, profiles=[{"name": "acc", "home": "/home/x/acc"}], **CORE))
+        h, _ = self.hub(mux)
+        self.assertFalse(daemon.Hub.wait_codex_folder(h, {"do": "spawn", "session": "maps", "engine": "codex",
+                                                          "home": "/home/x/acc"}))
+        self.assertEqual(h.delayed, [])
+        # an action of a core before the record (no engine): wait_engine did not hold it — the folder wait does
+        self.assertTrue(daemon.Hub.wait_codex_folder(h, {"do": "spawn", "session": "maps", "home": "/home/x/acc"}))
+
 
 class Mux(unittest.TestCase):
     """The host: the session's engine picks the half; the Codex half is made at its first use only."""

@@ -915,6 +915,9 @@ class Hub:
         # from the host's class: a host that answers every name (a fake with __getattr__) prepares nothing
         if not home or not callable(getattr(type(self.host), "prepare_codex", None)):
             return False
+        if action.get("engine") == engines.CODEX and callable(getattr(type(self.host), "codex_ready", None)) \
+                and not self.host.codex_ready():
+            return False   # past wait_engine's CODEX_HALF_WAIT: the spawn makes the half itself, not a second wait here
         rows = ((self.state.get("codex") or {}).get("pool") or {}).get("profiles") or []
         if not any(r.get("home") == home and not r.get("hub") for r in rows):
             return False
@@ -3240,16 +3243,19 @@ class Hub:
     def codex_half(self, allowed):
         """The Codex half of a MuxHost, when the hub has Codex or a session of it is on Codex: at the start at once (before
         reap: the app-servers of the earlier life are the Codex half's to find; as make_host made it before), later in the
-        background (MuxHost.codex_start — the tick does not wait for Codex's app-server)."""
+        background (MuxHost.codex_start — the tick does not wait for Codex's app-server). «At the start» is the first
+        call, whatever it decides: a hub that started with Claude only and has Codex turned on later makes the half in
+        the background too."""
+        startup = not getattr(self, "codex_half_asked", False)
+        self.codex_half_asked = True
         if not callable(getattr(type(self.host), "codex_ready", None)) or self.host.codex_ready():
             return
         if not allowed and not any(s.get("engine") == engines.CODEX and s.get("state") != "removed"
                                    for s in self.state["sessions"].values()):
             return
-        if getattr(self, "codex_half_asked", False):
+        if not startup:
             self.host.codex_start()
             return
-        self.codex_half_asked = True
         try:
             self.host.codex
         except Exception as e:  # noqa: BLE001 — as a failed host at the start: logged, the spawns wait (wait_engine)
@@ -3314,7 +3320,11 @@ class Hub:
         self.codex_active_file()
         new = ((self.state.get("codex") or {}).get("pool") or {}).get("profiles")
         # from the host's class, as wait_codex_folder: a host that answers every name prepares nothing
-        if (new != rows or not getattr(self, "codex_rows_seen", False)) and \
+        # a Codex half still being made (MuxHost.codex_start): the rows wait for it, they are prepared on a later tick
+        half = not callable(getattr(type(self.host), "codex_ready", None)) or self.host.codex_ready()
+        if not half:
+            self.codex_rows_seen = False   # all of them once it is made
+        elif (new != rows or not getattr(self, "codex_rows_seen", False)) and \
                 callable(getattr(type(self.host), "prepare_codex", None)):
             # the rows the core took (and those of the state at hubd's start): their folders prepared in the host's
             # background now, not on the launches after a switch; the tick does not wait for it
