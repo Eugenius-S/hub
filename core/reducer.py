@@ -8250,7 +8250,9 @@ def _pump_quiet(sess):
                 or sess.get("env_stale") or sess.get("dirty") or sess.get("limit_cut"))
 
 
-PUMPED = frozenset(("idle", "busy"))   # the session states _pump acts on (busy: an urgent message; idle: typing)
+# the session states _pump acts on (busy: an urgent message; idle: typing). A tuple, not a set: `in` compares as the
+# loops do, and a state a module's edit made a list (corewrite check) does not raise in the fold before the check
+PUMPED = ("idle", "busy")
 
 
 def queue_key(m):
