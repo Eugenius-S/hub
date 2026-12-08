@@ -170,8 +170,8 @@ class HubCases(unittest.TestCase):
         real = self.keys.read
         calls = []
 
-        def read(state_dir):
-            got = real(state_dir)
+        def read(state_dir, **kw):   # strict=… from editing()
+            got = real(state_dir, **kw)
             if not calls:                                 # between seen()'s look and its write, the bot unpairs
                 calls.append(1)
                 self.keys.revoke(state_dir, "d" * 26)
