@@ -91,6 +91,14 @@ attaches to each session's next message only what it has not seen yet; the page 
   without asking you). A secret may also have no password at all — only a code, say. Secrets you have keep their login
   and password as they are. Takes effect after `hub restart`; a page newer than its server shows the window without
   fields of their own until then
+- The "Waiting for you" strip: with 2+ open questions, "Hide" no longer leaves a single "Waiting for you: N" counter with
+  no way back to a given question short of "Show"-ing every card again. Hidden, the strip folds into one compact panel —
+  a counter with arrows over a short row of the question being looked at, with "To the question". As before, "Hide" takes
+  the question cards out of the feed (and the field's aim at a card off, so the next words go as an ordinary message);
+  "To the question" in the panel brings back the card of the question it shows, scrolls to it and focuses it, and with
+  that card out an arrow swaps it for the next question's card; a card brought back this way can be aimed at as usual.
+  "Show" brings back all the cards and rows. On a phone the panel's question row is one line. Reload the page, no
+  `hub restart` needed — thanks: @x6y9kax (PR #88)
 
 ### For sessions
 - A secret may have fields besides its password: `hub secret list` names them with their kind, `hub secret fill <name>
