@@ -140,8 +140,14 @@ def old_posts(state_dir, plugin, ids, window):
 class Reader:
     """State and session timelines, assembled as the journal is read (for long-lived channels)."""
 
-    def __init__(self, limit=None):
+    def __init__(self, limit=None, lean=False):
         self.limit = limit or TIMELINE_LIMIT  # timeline records per session; the archive (core/history.py) gets all
+        # lean (hub show): the records of the sessions a snapshot holds as removed lie aside (shelf), not in the state
+        # this reader folds. The core keeps every session that ever was (12.26: 6,934, 98% removed), and a fold looks at
+        # each on every event: 1 ms an event against 0.3 without them, a cold hub show minutes against seconds. A record
+        # comes back for an event about its session (a revive copies its fields, a late fact lands on it); whole() — the
+        # state with them, for what looks a removed session up by name
+        self.lean, self.shelf = lean, {}
         self.state = reducer.empty()
         self.timelines = {}
         self.tools = {}   # call id -> timeline record (the result is appended to the same one)
@@ -216,7 +222,7 @@ class Reader:
         is a copy that names that very session (_items: words to an executor in the feed of whoever gave the task — "to",
         the bus's words in the executor's feed — "relayed"; 11.11: after a restart they were gone, from the archives too).
         A rename rewrites the message's session, not the name on the copy: that session's former names count too."""
-        msgs, sessions = self.state["messages"], self.state["sessions"]
+        msgs, sessions = self.state["messages"], self.whole()["sessions"]
 
         def named(it, owner):
             return bool({it.get("to"), it.get("relayed")} & {owner, *((sessions.get(owner) or {}).get("was") or ())})
@@ -261,7 +267,35 @@ class Reader:
         out["error"] = str(coretext.human(coretext.why_of({"reason": got["error"], "l10n": got.get("l10n")}), lang))
         return out
 
+    def whole(self):
+        """The state with the records a lean reader set aside: for what looks a removed session up by name (where its
+        card stands, the former names a live session does not bear)."""
+        if not getattr(self, "shelf", None):
+            return self.state
+        return {**self.state, "sessions": {**self.shelf, **self.state["sessions"]}}
+
+    def _shelve(self):
+        """After a snapshot: the removed sessions' records aside (lean), the earlier shelf goes with the old state."""
+        self.shelf = {}
+        if self.lean:
+            sessions = self.state["sessions"]
+            for name in [n for n, s in sessions.items() if s.get("state") == "removed"]:
+                self.shelf[name] = sessions.pop(name)
+
     def feed(self, event, known=None):
+        name = event.get("entity")
+        back = self.shelf and name in self.shelf and name not in self.state["sessions"] and \
+            event["type"] != "core.snapshot"
+        if back:   # an event about a session set aside: its record is in the fold, as in the core's
+            self.state["sessions"][name] = self.shelf.pop(name)
+        try:
+            self._feed(event, known)
+        finally:
+            sess = self.state["sessions"].get(name) if back else None
+            if sess is not None and sess.get("state") == "removed":
+                self.shelf[name] = self.state["sessions"].pop(name)
+
+    def _feed(self, event, known=None):
         if event["type"] == "session.requested":
             old = self.state["sessions"].get(event.get("entity")) or {}
             req = event.get("data") or {}
@@ -279,6 +313,7 @@ class Reader:
                 self._trim_carried(self.carried)
                 self.carried = None
             self.state = reducer.restore(event)  # timelines stay, the state comes from the snapshot
+            self._shelve()
             self._drop_strays()
             return
         if self.carried:
@@ -1738,6 +1773,13 @@ def _card_line(card, tz):
                                                       reason=said))
 
 
+def _with_removed(reader):
+    """The reader's state with the records a lean one set aside (Reader.whole); a plain holder of a state — its state."""
+    if reader is None:
+        return None
+    return reader.whole() if isinstance(reader, Reader) else reader.state
+
+
 def entry(state_dir, ref, reader=None, tz=None, now=None):
     """One journal record whole, `hub show mN|qN|dN`: who, to whom, when, the whole text; a question card also says where
     it stands (right after the first line and as the last line). The number is the event number in the journal (live or
@@ -1768,11 +1810,11 @@ def entry(state_dir, ref, reader=None, tz=None, now=None):
     when = _clock(ev["ts"], tz, year=True)
     if kind == "q" and ev["type"].startswith("core.bus_") and isinstance((data.get("card") or {}).get("input"), dict):
         # a question card of the bus (busstate._card); a contact's card (core.bus_join, core.bus_link_used) is no question
-        ev = _bus_card(ev, reader.state if reader else None)
+        ev = _bus_card(ev, _with_removed(reader))
         data = ev["data"]
     if kind == "q" and ev["type"] == "permission.requested":
         out = [i18n.t("cli.show.entry_head", ref=ref, when=when, frm=ev.get("entity") or "?", to=i18n.t("cli.show.owner"))]
-        card = card_state(state_dir, ev, reader.state if reader else None, time.time() if now is None else now)
+        card = card_state(state_dir, ev, _with_removed(reader), time.time() if now is None else now)
         out.append(_card_line(card, tz))   # right after the first line: `| head` does not hide it
         inp = data.get("input") or {}
         asked = inp.get("questions") if data.get("tool") == "AskUserQuestion" else None
