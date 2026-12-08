@@ -942,13 +942,27 @@ class Wake(Delegating):
         self.ev("delegation.done", sub["id"], **by("notes"))
         return sub
 
-    def test_mid_turn_the_task_is_not_reopened(self):
-        # review: reopened mid-turn, that turn's late output would answer the rework before the executor read it
+    def test_mid_turn_the_wake_is_refused_with_the_reason(self):
+        # review: reopened mid-turn, that turn's late output would answer the rework before the executor read it; a
+        # letter instead would leave the task closed and its result with nobody
         sub = self.awake_closed()
         self.ev("turn.started", "notes-ci", marker=None)
         self.assertNotEqual(self.st["sessions"]["notes-ci"]["state"], "idle")
-        self.wake(sub["id"])
+        self.assertIn("is not free", self.wake(sub["id"]) or "")
         self.assertEqual(self.st["delegations"][sub["id"]]["state"], "done")
+        self.ev("turn.stopped", "notes-ci")
+        self.assertIsNone(self.wake(sub["id"]))   # after the turn
+        self.assertEqual(self.st["delegations"][sub["id"]]["state"], "working")
+
+    def test_the_raiser_names_an_open_task_by_its_message_too(self):
+        # an addition to an open task: by any of its ids, as the task lookup below the wake takes it
+        sub = self.awake_closed()
+        self.assertIsNone(self.wake(sub["id"]))
+        self.ev("turn.started", "notes-ci", marker=f"m{self.seq}")
+        self.ev("turn.stopped", "notes-ci")
+        d = self.st["delegations"][sub["id"]]
+        self.assertEqual(d["state"], "working")
+        self.assertIsNone(self.wake(f" {d['message']} "))
 
     def test_a_directions_raiser_does_not_reopen_it_awake_either(self):
         # asleep, a direction (an executor with a backlog) is woken only by the hub or the owner (_wake_who)

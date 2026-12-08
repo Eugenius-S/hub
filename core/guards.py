@@ -42,6 +42,10 @@ def on_duty(st, sess):
     return None
 
 
+# not idle: why it is not put to sleep (closable) nor woken for a rework mid-turn (reducer._received)
+NOT_FREE = T("core.guards.not_free", "the session is not free ({state}): a turn is running or it waits for an answer")
+
+
 def closable(st, sess, queued=True, now=None):
     """Whether it can be put to sleep now (None) or why not. queued=False - queued messages do not hold it: whoever
     raised it will pick them up (remove of a free executor - same as stop, core/reducer). now - the event time (a guard
@@ -54,8 +58,7 @@ def closable(st, sess, queued=True, now=None):
         return T("core.guards.already_asleep", "the session is already asleep, there is no process — close is not "
                  "needed; to remove it from the list — hub session remove {name}").format(name=sess["name"])
     if sess["state"] != "idle":
-        return T("core.guards.not_free", "the session is not free ({state}): a turn is running or it waits for an "
-                 "answer").format(state=sess["state"])
+        return NOT_FREE.format(state=sess["state"])
     if sess.get("pending"):
         return T("core.guards.pending", "the session waits for the owner's answer to its question")
     asks = owner.open_asks(sess, sess.get("_now") if now is None else now)
