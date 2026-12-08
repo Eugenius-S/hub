@@ -2187,6 +2187,8 @@ class Web:
         return [{"id": e, "label": engines.label(e), "allowed": e in allowed, "default": e == main,
                  "found": self.engine_found(e), "sessions": count.get(e, 0),
                  "login": (cx.get("login") or None) if e == engines.CODEX else None,
+                 # the sign-in Codex stopped taking (codex_view's lost): not "signed in" whatever login still says
+                 **({"lost": True} if e == engines.CODEX and cx.get("lost") else {}),
                  # a hub entirely on Codex copies Codex's row into limits (reducer._codex_row): not Claude's
                  "limits": (cx.get("limits") or {}) if e == engines.CODEX else ({} if lim.get("engine") == engines.CODEX else lim),
                  "pool": bool((cx.get("pool") or {}).get("on")) if e == engines.CODEX else bool(claude_pool)}
@@ -2234,18 +2236,21 @@ class Web:
                 or move and what != "deny":
             return 400, self.t("web.srv.engines_bad")
         st = self.tail.reader.state
-        main, _ = self.hub_engines(self.config())
-        moved = []
-        if move and engine != main:
+        try:
+            refused, main, allowed, restart = enginescli.change(what, engine, self.state_dir, st, put=self.put)
+        except OSError as e:   # hub.json not written: said in words, and nothing below happens
+            return 500, str(e)
+        if refused:
+            return 409, self.t("web.srv.engines_main_off", label=engines.label(engine))
+        # the first write moves the executor pairs under their engine (enginescli.write): the section is the page's edit too
+        for key, new in (("engines", {"default": main, "allowed": list(allowed)}), ("executors", None)):
+            self.put("settings.changed", None, {"what": key, "old": None, "new": new})
+        moved = []   # only once the engine is off: a failed write moves nobody
+        if move:
             for name, sess in list((st.get("sessions") or {}).items()):
                 if sess.get("state") != "removed" and reducer.engine_of(st, sess) == engine:
                     self.put("session.model_set", name, {"model": "default"})
                     moved.append(name)
-        refused, main, allowed, restart = enginescli.change(what, engine, self.state_dir, st, put=self.put)
-        if refused:
-            return 409, self.t("web.srv.engines_main_off", label=engines.label(engine))
-        self.put("settings.changed", None, {"what": "engines", "old": None,
-                                            "new": {"default": main, "allowed": list(allowed)}})
         return 200, {"ok": True, "main": main, "allowed": list(allowed), "restart": restart, "moved": moved}
 
     def codex_models(self):
@@ -2790,6 +2795,9 @@ class Web:
             with self.market().editing() as cfg:
                 old = settings.put(cfg, row[0], value)
         self.put("settings.changed", None, {"what": key, "old": old, "new": value})   # the page gets a snapshot right away
+        if settings.LEGACY_PAIR.match(key) or settings.ENGINE_KEY.match(key):
+            # a pair's write may move the pair under its engine (settings.put): the whole section is the page's edit
+            self.put("settings.changed", None, {"what": "executors", "old": None, "new": None})
         return 200, {"ok": True, "text": self.t("web.settings.saved", label=settings.label(row, self.lang_now()))}
 
     def module_toggle(self, mid, enabled):

@@ -152,6 +152,7 @@ AGENT_KEY = re.compile(r"^executors\.agents\.([a-z0-9][a-z0-9._-]{0,39})\.(model
 # per engine; a hub with one — the rows without an engine, as before
 ENGINE_KEY = re.compile(r"^executors\.(claude|codex)\.(normal|risky|economy)\.(model|effort)$")
 WORKS = ("normal", "risky", "economy")
+LEGACY_PAIR = re.compile(r"^executors\.(normal|risky|economy)\.(model|effort)$")   # a pair row without an engine
 # a module's group is visible only while the module is enabled (settings of disabled modules are hidden)
 GROUP_ON = {CRITIC: "critic.enabled", VOICE: "voice_reply.enabled", UPDATE: "update.enabled", PUSH: "push.enabled"}
 # where the row appears on the page (simplified): the first screen of "Main" holds only what people change; a module's
@@ -390,11 +391,17 @@ def drop(cfg, parts):
 def put(cfg, path, value):
     """Write into cfg by a dotted path; an empty model removes the key (Claude Code's default), and so does an empty
     half of an agent's pair. Returns the previous value."""
-    parts = _parts(path)
     if value == "" and (path == "model" or AGENT_KEY.match(path)):
-        return drop(cfg, parts)
-    m = ENGINE_KEY.match(path)
+        return drop(cfg, _parts(path))
     every = cfg.get("executors")
+    legacy = LEGACY_PAIR.match(path)
+    under = every.get(modelrule.legacy_engine(cfg)) if isinstance(every, dict) else None
+    if legacy and ("engines" in cfg or isinstance(under, dict) and isinstance(under.get(legacy.group(1)), dict)):
+        # the pairs live under their engine (hub engines, «Settings → Engines» moved them): a pair row without an engine
+        # writes there — a pair without an engine next to it would hide the engine's other half (modelrule._setting)
+        path = f"executors.{modelrule.legacy_engine(cfg)}.{legacy.group(1)}.{legacy.group(2)}"
+    parts = _parts(path)
+    m = ENGINE_KEY.match(path)
     if m and isinstance(every, dict) and m.group(1) == modelrule.legacy_engine(cfg) and isinstance(every.get(m.group(2)), dict):
         # the same work's pair without an engine is this engine's and wins over it (modelrule._setting): it goes under
         # the engine first, both halves, so this write is the one in effect and the other half is kept

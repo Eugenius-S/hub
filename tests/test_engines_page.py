@@ -123,6 +123,39 @@ class Page(test_web.WebTest):
         self.assertEqual(modelrule.pair("normal", cfg, "codex")[0], "codex/gpt-a")
         self.assertEqual(modelrule.pair("normal", cfg, "claude"), ("sonnet", "low"))
 
+    def test_a_pair_row_without_an_engine_writes_under_the_engine_once_pairs_live_there(self):
+        # review: once `hub engines` moved the pairs under their engine, the page's row without an engine wrote the old key
+        # and its one half hid the engine's other half (the owner's effort "low" gone)
+        self.hub({"default": "claude", "allowed": ["claude"]}, {"executors": {"claude": {"normal": {"model": "opus", "effort": "low"}}}})
+        self.assertEqual(self.req("POST", "/api/settings/set", {"key": "executors.normal.model", "value": "sonnet"})[0], 200)
+        from core import modelrule
+        self.assertEqual(self.written()["executors"], {"claude": {"normal": {"model": "sonnet", "effort": "low"}}})
+        self.assertEqual(modelrule.pair("normal", self.written()), ("sonnet", "low"))
+        whats = [e["data"]["what"] for e in self.spooled() if e["type"] == "settings.changed"]
+        self.assertEqual(whats, ["executors.normal.model", "executors"])   # the section is the page's edit (configwatch)
+
+    def test_a_failed_engine_write_moves_no_session(self):
+        self.hub({"default": "claude", "allowed": ["claude", "codex"]})
+        with mock.patch("core.enginescli.write", side_effect=OSError("disk full")):
+            code, _ = self.req("POST", "/api/engines", {"do": "deny", "engine": "codex", "move": True})
+        self.assertNotEqual(code, 200)
+        self.assertEqual([e for e in self.spooled() if e["type"] == "session.model_set"], [])
+        self.assertEqual(self.written()["engines"]["allowed"], ["claude", "codex"])
+
+    def test_an_engine_change_marks_the_executors_section_the_pages_edit(self):
+        self.hub({"default": "claude", "allowed": ["claude"]})
+        self.assertEqual(self.req("POST", "/api/engines", {"do": "allow", "engine": "codex"})[0], 200)
+        whats = [e["data"]["what"] for e in self.spooled() if e["type"] == "settings.changed"]
+        self.assertEqual(whats, ["engines", "executors"])
+
+    def test_a_lost_codex_sign_in_is_said_on_its_row(self):
+        self.hub({"default": "claude", "allowed": ["claude", "codex"]})
+        self.j.append("codex.login", None, {"email": "a@example.test", "plan": "pro", **CORE})
+        self.j.append("codex.auth_lost", None, {"why": "401", **CORE})
+        self.settle()
+        row = next(e for e in self.snap()["engines"] if e["id"] == "codex")
+        self.assertTrue(row.get("lost"), row)
+
     def test_one_engine_shows_the_pair_in_effect_after_hub_engines_moved_it(self):
         # `hub engines` moved the pair under its engine (enginescli.write): the row shows that one, not the default
         self.hub({"default": "claude", "allowed": ["claude"]}, {"executors": {"claude": {"normal": {"model": "opus"}}}})

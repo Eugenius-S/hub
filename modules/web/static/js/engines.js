@@ -94,7 +94,8 @@ function facts(e, d) {
     : t("web.engines.not_found"));
   if (e.allowed) {
     const acc = login?.account || e.login;
-    if (login?.state === "ok" || e.login) parts.push(acc?.email ? t("web.engines.signed_as", { who: acc.email }) : t("web.engines.signed_in"));
+    if (e.lost) parts.push(t("web.codex.row_lost"));   // Codex stopped taking it: a new sign-in is needed
+    else if (login ? login.state === "ok" : e.login) parts.push(acc?.email ? t("web.engines.signed_as", { who: acc.email }) : t("web.engines.signed_in"));
     else if (login && ["todo", "failed"].includes(login.state)) parts.push(t("web.engines.signed_out"));
     if (e.pool) parts.push(t("web.engines.pool"));
   }
@@ -113,8 +114,10 @@ function engineRow(e, d) {
   box.type = "checkbox";
   box.checked = !!e.allowed;
   box.disabled = !!e.default;   // the main engine is not turned off: another one becomes the main first
-  box.setAttribute("aria-label", t("web.engines.on_aria", { engine: e.label }));
-  if (e.default) box.title = t("web.engines.main_cannot_off");
+  // the switch's name is the engine; its checked state says on or off, the tooltip says it in words
+  box.setAttribute("aria-label", e.label);
+  box.title = e.default ? t("web.engines.main_cannot_off") : e.allowed ? t("web.engines.on_aria", { engine: e.label })
+    : t("web.engines.turn_on", { engine: e.label });
   box.addEventListener("change", () => onSwitch(e, box));
   const acts = [];
   const prog = d?.program, login = d?.sign_in;
