@@ -209,6 +209,31 @@ final class HubE2E: XCTestCase {
         back()
     }
 
+    /// Back from the background after iOS took the proxy's listeners and no suspend() ran on the way out (the app's
+    /// HUB_E2E_TAKE_LISTENERS): the window comes up again on its own ports and what the page asks reaches the hub
+    /// (the orchestrator counts the stand's log from the "front-now" mark on).
+    func test4dListenersTakenInTheBackground() throws {
+        app.launchEnvironment["HUB_E2E_TAKE_LISTENERS"] = "1"
+        defer { app.launchEnvironment["HUB_E2E_TAKE_LISTENERS"] = nil }
+        launch()
+        openHub()
+        let first = windowURL(30)
+        XCTAssertTrue(first.hasPrefix("http://127.0.0.1:"), "the window on the proxy")
+        Thread.sleep(forTimeInterval: 5)
+        XCUIDevice.shared.press(.home)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCTAssertTrue(springboard.wait(for: .runningForeground, timeout: 10), "the home screen")
+        Thread.sleep(forTimeInterval: 5)
+        let dir = try XCTUnwrap(env["HUB_E2E_DIR"])
+        try "".write(toFile: "\(dir)/front-now", atomically: true, encoding: .utf8)
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "the app in front again")
+        let origin = { (u: String) in URL(string: u).map { "\($0.host ?? ""):\($0.port ?? 0)" } ?? u }
+        XCTAssertEqual(origin(windowURL(10)), origin(first), "the same origin: the listeners taken again")
+        Thread.sleep(forTimeInterval: 10)   // the page's stream tries again (visibilitychange): the stand logs it
+        back()
+    }
+
     /// The hub's page to the screen's edges (it asks for viewport-fit=cover in the app and keeps the safe area itself):
     /// the window's web view from the top of the screen to its bottom; its session and its list shot in the theme of
     /// the run (HUB_E2E_THEME) for the before/after of the design pass. HUB_E2E_EDGES=0 — an earlier page: inside

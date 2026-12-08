@@ -24,10 +24,19 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
     override public func load() {
         let c = NotificationCenter.default
         c.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["HUB_E2E_TAKE_LISTENERS"] == "1" {
+                self?.proxy?.takeListenersForTest()
+                return
+            }
+            #endif
             self?.proxy?.suspend()
         }
         c.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
-            guard let self, let p = self.proxy, let w = self.window else { return }
+            guard let self, let p = self.proxy, let w = self.window else {
+                NSLog("HubProxy foreground: no window open")
+                return
+            }
             if !p.resume() { w.loading.failed("channel") }   // its ports taken meanwhile: "Try again" opens it anew
         }
     }

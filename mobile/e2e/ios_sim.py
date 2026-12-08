@@ -440,6 +440,26 @@ class Run:
         bad = [l for l in after if not l.split(" ", 1)[0].startswith(("2", "3"))]
         self.check("background: the page reached the hub again after the tap", after and not bad,
                    f"{len(after)} after the push; " + "; ".join(bad[:5]))
+        # and when iOS took the listeners with no suspend() on the way out (a notice missed): back in front, the proxy
+        # listens on its ports again by itself
+        front = []
+
+        def on_front():
+            mark = os.path.join(self.tmp, "front-now")
+            for _ in range(600):
+                if os.path.exists(mark):
+                    front.append(len(self.read("requests.log").splitlines()))
+                    os.remove(mark)
+                    return
+                time.sleep(0.5)
+        th = threading.Thread(target=on_front, daemon=True)
+        th.start()
+        self.ui("test4dListenersTakenInTheBackground")
+        th.join(1)
+        after = [l for l in self.read("requests.log").splitlines()[front[0] if front else 0:] if l]
+        bad = [l for l in after if not l.split(" ", 1)[0].startswith(("2", "3"))]
+        self.check("listeners taken: the page reached the hub again", front and after and not bad,
+                   f"{len(after)} after the front; " + "; ".join(bad[:5]))
 
         self.loading_screen()
 

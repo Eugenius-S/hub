@@ -221,10 +221,11 @@ final class HubClient {
         }
     }
 
-    /// The window closed: the idle ones close, and so does any given back later.
-    func drain() {
+    /// The window closed (`forever`): the idle ones close, and so does any given back later. The app went to the
+    /// background (not `forever`): only the idle ones close — back in front, the window keeps its connections again.
+    func drain(forever: Bool = true) {
         poolLock.lock()
-        drained = true
+        if forever { drained = true }
         let all = idle.values.flatMap { $0.map(\.u) }
         idle = [:]
         poolLock.unlock()

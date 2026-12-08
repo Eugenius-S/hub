@@ -54,6 +54,9 @@ final class LoopbackProxy {
     private let lock = NSLock()
     private var open = true
     private var clients = Set<Int32>()
+    /// The listeners' generation: suspend(), resume() and stop() start a new one. An accept thread of an older one only
+    /// ends — the number of the descriptor it held may be a new listener's by now
+    private var gen = 0
 
     init(client: HubClient, events: Events, wantWeb: Int = 0, wantFiles: Int = 0) throws {
         self.client = client
@@ -109,45 +112,118 @@ final class LoopbackProxy {
         lock.lock()
         let ls = listeners
         listeners = []
+        gen += 1
         lock.unlock()
         for l in ls {
             shutdown(l, SHUT_RDWR)
             Darwin.close(l)
         }
-        client.drain()
+        client.drain(forever: false)
+        NSLog("HubProxy suspended: %d listeners closed", ls.count)
     }
 
     /// Back in the foreground: the listeners again on the same two ports (the page's origins, its cookies and cache
-    /// stay). -> false when a port could not be had again (the window has to be opened anew).
+    /// stay) — anew even when they were not closed on the way out (a background notice missed, a listener iOS took
+    /// meanwhile would accept nothing). -> false when a port could not be had again (the window has to be opened anew).
     @discardableResult
     func resume() -> Bool {
         lock.lock()
-        let need = open && listeners.isEmpty
+        let isOpen = open
+        let old = listeners
+        listeners = []
+        gen += 1
         lock.unlock()
-        guard need else { return true }
-        guard let (w, wp) = try? Self.bind(webPort), wp == webPort else { return false }
-        guard let (f, fp) = try? Self.bind(filesPort), fp == filesPort else {
+        guard isOpen else { return true }
+        for l in old {
+            shutdown(l, SHUT_RDWR)
+            Darwin.close(l)
+        }
+        guard let w = Self.rebind(webPort) else {
+            NSLog("HubProxy resume: port %d not had again", webPort)
+            return false
+        }
+        guard let f = Self.rebind(filesPort) else {
             Darwin.close(w)
+            NSLog("HubProxy resume: port %d not had again", filesPort)
             return false
         }
         lock.lock()
         listeners = [w, f]
         lock.unlock()
         start()
+        NSLog("HubProxy resumed on %d, %d (%d were open)", webPort, filesPort, old.count)
         return true
+    }
+
+    #if DEBUG
+    /// e2e (HUB_E2E_TAKE_LISTENERS): what iOS does to a suspended app's listeners — each descriptor is left in place but
+    /// no longer listens (a plain socket put over it), and no suspend() ran on the way out
+    func takeListenersForTest() {
+        lock.lock()
+        let ls = listeners
+        lock.unlock()
+        for l in ls {
+            let s = socket(AF_INET, SOCK_STREAM, 0)
+            if s >= 0 {
+                dup2(s, l)
+                Darwin.close(s)
+            }
+        }
+        NSLog("HubProxy e2e: %d listeners taken", ls.count)
+    }
+    #endif
+
+    /// A listener on exactly this port, or nil (another port is no use: the page's origin is this one).
+    static func rebind(_ port: Int) -> Int32? {
+        guard let (fd, got) = try? bind(port) else { return nil }
+        if got == port { return fd }
+        Darwin.close(fd)
+        return nil
+    }
+
+    /// The listener `fd` stopped accepting (iOS took it, say) while the window is open and it is still this port's:
+    /// a new one on the same port in its place. -> the new descriptor, or nil (closed on purpose, or not had again).
+    private func replace(_ fd: Int32, port: Int, errno err: Int32, gen g: Int) -> Int32? {
+        lock.lock()
+        let mine = open && gen == g && listeners.contains(fd)
+        lock.unlock()
+        guard mine else { return nil }   // suspend(), resume() or stop() closed it: their thread owns the port now
+        NSLog("HubProxy listener on %d lost (errno %d): taken again", port, err)
+        Darwin.close(fd)
+        guard let n = Self.rebind(port) else {
+            NSLog("HubProxy listener on %d: port not had again", port)
+            lock.lock()
+            listeners.removeAll { $0 == fd }
+            lock.unlock()
+            DispatchQueue.main.async { [weak self] in self?.events?.failed("channel") }
+            return nil
+        }
+        lock.lock()
+        if let i = listeners.firstIndex(of: fd), open, gen == g { listeners[i] = n } else { Darwin.close(n); lock.unlock(); return nil }
+        lock.unlock()
+        return n
     }
 
     func start() {
         lock.lock()
         let ls = listeners
+        let g = gen
         lock.unlock()
         guard ls.count == 2 else { return }
-        for (fd, port) in [(ls[0], webPort), (ls[1], filesPort)] {
+        for (first, port) in [(ls[0], webPort), (ls[1], filesPort)] {
             Thread.detachNewThread { [weak self] in
+                var fd = first
                 while true {
                     let c = accept(fd, nil, nil)
-                    if c < 0 && (errno == EINTR || errno == ECONNABORTED) { continue }   // one connection's trouble
-                    guard let self, c >= 0 else { return }
+                    let err = errno
+                    if c < 0 && (err == EINTR || err == ECONNABORTED) { continue }   // one connection's trouble
+                    guard let self else { return }
+                    if c < 0 {
+                        // the listener itself is gone: closed on purpose — this thread ends; taken by iOS — again
+                        guard let n = self.replace(fd, port: port, errno: err, gen: g) else { return }
+                        fd = n
+                        continue
+                    }
                     var one: Int32 = 1
                     setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
                     setsockopt(c, IPPROTO_TCP, TCP_NODELAY, &one, socklen_t(MemoryLayout<Int32>.size))
@@ -172,6 +248,7 @@ final class LoopbackProxy {
         clients.removeAll()
         let ls = listeners
         listeners = []
+        gen += 1
         lock.unlock()
         for l in ls {
             shutdown(l, SHUT_RDWR)
