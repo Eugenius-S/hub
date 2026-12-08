@@ -54,21 +54,47 @@ html.has-art main, html.has-art .side { background: transparent; }
 /* dividers: drag to resize, drag to the edge to fold, drag from the edge to pull out */
 .grip { position: absolute; top: 0; bottom: 0; z-index: var(--z-grip); width: 9px; cursor: col-resize; touch-action: none; outline: 0; }
 /* in the middle of the gap between windows (the right one used to sit inside the panel window); .app also has a --gap padding on the right */
-.grip.left { inset-inline-start: calc(var(--left-w) + var(--gap) / 2 - 4.5px); }
+/* the list's handle is centred on the cut: the edge of the chat window, where the shell's gray of the list ends (open: the
+   column and its gap; folded: the page's padding and the gap) */
+.grip.left { inset-inline-start: calc(var(--left-w) + var(--gap) - 4.5px); }
 .grip.right { inset-inline-end: calc(var(--right-w) + var(--gap) * 1.5 - 4.5px); }
-.app.left-folded .grip.left { inset-inline-start: 0; }
+.app.left-folded .grip.left { inset-inline-start: calc(var(--gap) * 2 - 4.5px); }
 .app:not(.with-side) .grip.right { inset-inline-end: 0; }
 .grip::after { content: ""; position: absolute; top: 0; bottom: 0; inset-inline-start: 4px; width: 1px; background: transparent;
   transition: background-color var(--dur-fast) var(--ease-out); }
 .grip:hover::after, .grip:focus-visible::after, .grip.dragging::after { inset-inline-start: 3px; width: 3px; background: var(--ring); }
 .grip.folding::after { background: var(--muted-foreground); }
 /* a folded panel is a visible strip at the edge, used to pull it out */
-.app.left-folded .grip.left::after, .app:not(.with-side) .grip.right::after { inset-inline-start: 3px; width: 3px; background: var(--border); }
+.app:not(.with-side) .grip.right::after { inset-inline-start: 3px; width: 3px; background: var(--border); }
 /* a folded panel gets a tab in the middle of the edge: it shows the panel can be pulled out */
-.app.left-folded .grip.left::before, .app:not(.with-side) .grip.right::before { position: absolute; top: 50%; width: 14px;
+.app:not(.with-side) .grip.right::before { position: absolute; top: 50%; width: 14px;
   height: 36px; margin-top: -18px; display: grid; place-items: center; border: 1px solid var(--border); background: var(--card);
   color: var(--muted-foreground); font-size: var(--text-xs); line-height: 1; }
-.app.left-folded .grip.left::before { content: "›"; inset-inline-start: 0; border-inline-start: 0; border-radius: 0; border-start-end-radius: var(--radius); border-end-end-radius: var(--radius); }
+/* the list's handle — a 4×32 pill in the middle of the window's height. Open, it is unseen at rest: it shows at once under a
+   mouse (.hot, set by the page from a mouse pointer: touch leaves no stuck hover, and the rule does not depend on the
+   hover media query), on focus (Tab — with a ring 12×40 r6) or drag (darkest) and fades out softly. Folded, it stays
+   visible at rest (a touch screen has nothing else to tap; a theme with a button of its own sets --grip-rest: 0) and the
+   hover also brings the tip "drag or click to show the list"; dragged past the fold line, the list pales and the tip says
+   it hides on release */
+.grip.left::after { top: 50%; bottom: auto; height: 32px; margin-top: -16px; inset-inline-start: 2.5px; width: 4px;
+  border-radius: 2px; background: var(--grip-hover, var(--muted-foreground)); opacity: 0; outline: 0 solid transparent;
+  outline-offset: 2px; transition: opacity var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out); }
+.app.left-folded .grip.left::after { opacity: var(--grip-rest, 1); }
+.app .grip.left:is(.hot, :focus-visible, .dragging, .folding)::after { opacity: 1;
+  transition: background-color var(--dur-fast) var(--ease-out); }
+.grip.left:focus-visible::after { outline: 2px solid var(--grip-ring, var(--ring)); }
+.grip.left.dragging::after, .grip.left.folding::after { background: var(--grip-drag, var(--foreground)); }
+/* a finger needs more than 9 px: a folded list's handle takes 24 × 72 around the pill */
+@media (pointer: coarse) {
+  .app.left-folded .grip.left::before { content: ""; position: absolute; top: 50%; height: 72px; margin-top: -36px; inset-inline: -8px; }
+}
+.app > aside { transition: opacity var(--dur-fast) var(--ease-out); }
+.app.left-folding > aside { opacity: 0.45; }
+.grip-tip { position: absolute; top: 50%; inset-inline-start: calc(100% + 6px); translate: 0 -50%; padding: 6px 10px;
+  border-radius: var(--radius); background: var(--popover, var(--card)); color: var(--foreground); box-shadow: var(--shadow-lift);
+  font-size: var(--text-xs); line-height: 16px; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden;
+  transition: opacity var(--dur-fast) var(--ease-out), visibility 0s linear var(--dur-fast); }
+.grip.left.folding .grip-tip, .app.left-folded .grip.left:is(.hot, :focus-visible) .grip-tip { opacity: 1; visibility: visible; transition-delay: 0s; }
 .app:not(.with-side) .grip.right::before { content: "‹"; inset-inline-end: 0; border-inline-end: 0; border-radius: 0; border-start-start-radius: var(--radius); border-end-start-radius: var(--radius); }
 /* a right-to-left page (Arabic) mirrors through the logical properties; ‹ and › turn by themselves (bidi-mirrored glyphs) */
 /* code, paths and commands stay left to right inside right-to-left text */
@@ -193,6 +219,26 @@ main > .head h2, .head h2, .day, .sched-title, .tw-top h2 { font-family: var(--f
 .menu-btn.alert::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 6px; border-radius: 50%;
   background: var(--destructive); vertical-align: middle; }
 .menu-sep { height: 1px; margin: var(--space-1) 0; background: var(--border); }
+/* an item with a second line (a model's description) or an own list (its levels): the tick in its own column, the
+   lines beside it; the own list beside the list, or in its place on a narrow screen (menu.js) */
+.menu-item.two { display: grid; grid-template-columns: auto 1fr; column-gap: 0; align-items: baseline; padding-block: 5px; }
+.menu-item.two::before { grid-row: 1 / span 2; }
+.menu-item.two:not(.check) { grid-template-columns: 1fr; }
+.menu-label { min-width: 0; }
+.menu-mark { margin-inline-start: 6px; color: var(--muted-foreground); font-size: var(--text-xs); }
+.menu-note { grid-column: -2; min-width: 0; overflow: hidden; color: var(--muted-foreground); font-size: var(--text-xs); line-height: 1.35;
+  white-space: nowrap; text-overflow: ellipsis; }
+.menu-item[aria-haspopup="menu"] .menu-label::after { content: "›"; float: inline-end; margin-inline-start: var(--space-2); color: var(--muted-foreground); }
+.menu.has-sub { display: flex; align-items: stretch; width: min(680px, calc(100vw - 16px)); max-width: calc(100vw - 16px); padding: 0; }   /* absolute in a small wrap: a width of its own */
+.menu.has-sub > .menu-list { flex: 1 1 360px; min-width: 0; max-height: min(640px, 70vh); overflow: hidden auto; padding: var(--space-1); }
+.menu.has-sub > .menu-sub { flex: 0 1 300px; min-width: 0; max-height: min(640px, 70vh); overflow: hidden auto; padding: var(--space-1);
+  border-inline-start: 1px solid var(--border); }
+.menu-sub .menu-note { white-space: normal; }
+.menu-text.menu-head { color: var(--foreground); font-weight: 600; }
+.menu-back { color: var(--muted-foreground); }
+.menu-back::before { content: "‹ "; }
+.menu.sub-only, .menu:not(.has-sub) > .menu-list { max-height: min(640px, 75vh); overflow: hidden auto; }
+.menu.sub-only .menu-note { white-space: normal; }
 
 /* primary action button: nearly black, not the accent (the accent means "in progress", the action means "do it") */
 .btn.action { background: var(--action); color: var(--background); border-color: transparent; }

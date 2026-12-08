@@ -1101,10 +1101,12 @@ function setSide(name, open) {
   render();
 }
 // dividers beside the list on the left and the panel on the right (both sidebars can be moved, collapsed and pulled
-// out): dragging sets the width; dragging to the edge folds (closes, for the right one); dragging from the edge pulls it
+// out): dragging sets the width; dragging to the edge folds (closes, for the right one; the list stops at its minimum and
+// folds only a little further, see LEFT); dragging from the edge pulls it
 // out; a click folds or unfolds; the keyboard arrows change the width. Widths are remembered in the browser; a narrow
 // screen has no dividers — there the panels open with buttons, as before
-const LEFT = { min: 200, max: 520, def: 272, fold: 140 }, RIGHT = { min: 300, max: 760, fold: 220 };
+// the list: dragged left it stops at min; 48 px further (fold) it pales and, released there, folds like the "Hide" button
+const LEFT = { min: 200, max: 520, def: 272, fold: 152 }, RIGHT = { min: 300, max: 760, fold: 220 };
 let leftW = Number(localStorage.getItem("hub.leftW")) || 0;   // 0 — responsive theme default until the owner resizes
 if (leftW === LEFT.def) leftW = 0;   // earlier versions wrote the default width on every fold or unfold: that is not a chosen width
 let leftFolded = localStorage.getItem("hub.leftFolded") === "1";
@@ -1149,45 +1151,84 @@ function grip(which) {
   g.setAttribute("aria-label", left ? t("web.main.grip_left") : t("web.main.grip_right"));
   g.tabIndex = 0;
   g.title = left ? t("web.main.grip_left_hint") : t("web.main.grip_right_hint");
+  // the list's handle has a tip of its own: "release to hide" while a drag is past the fold line, "drag or click to show"
+  // on a folded list (there the native title would be a second tip)
+  const tip = left ? el("span", "grip-tip") : null;
+  if (tip) { tip.setAttribute("aria-hidden", "true"); g.append(tip); }
+  const tipNow = (folding) => {
+    if (!tip) return;
+    tip.textContent = folding ? t("web.main.grip_left_release") : leftFolded ? t("web.main.grip_left_show") : "";   // open and not dragged: nothing to say
+    g.title = leftFolded || folding ? "" : t("web.main.grip_left_hint");
+  };
+  if (left) {   // .hot — a mouse is over the handle (a finger's tap leaves no stuck hover, and no hover media query is needed)
+    g.addEventListener("pointerenter", (e) => { tipNow(false); g.classList.toggle("hot", e.pointerType === "mouse"); });
+    g.addEventListener("pointerleave", () => g.classList.remove("hot"));
+    g.addEventListener("focus", () => tipNow(false));
+    // the text follows the list however it was folded (the Clean button, a plugin's request, a page opened folded)
+    addEventListener("hub-sidebar-changed", () => tipNow(g.classList.contains("folding")));
+    tipNow(false);
+  }
   const fromLeft = left !== (pageDir === "rtl");   // a right-to-left page has the session list on the right
   const widthAt = (x) => (fromLeft ? x : innerWidth - x);
   const now = () => (left ? (leftFolded ? 0 : $("app").querySelector("aside").getBoundingClientRect().width) : sideNow.open ? $("app").querySelector(".side").getBoundingClientRect().width : 0);
-  const toggle = () => (left ? setLeft(leftW, !leftFolded) : setSide(sideNow.name, !sideNow.open));
+  const toggle = () => { if (left) { setLeft(leftW, !leftFolded); tipNow(false); } else setSide(sideNow.name, !sideNow.open); };
   let drag = null;
   const move = (e) => {
     if (!drag) return;
     drag.moved = drag.moved || Math.abs(e.clientX - drag.x) > 3;
     if (!drag.moved) return;
-    const w = Math.max(0, widthAt(e.clientX));
-    if (left) applyWidths(Math.min(LEFT.max, w), rightW);
-    else if (sideNow.open) applyWidths(leftFolded ? 0 : leftW || null, Math.min(RIGHT.max, Math.max(RIGHT.fold, w)));
-    g.classList.toggle("folding", w < (left ? LEFT.fold : RIGHT.fold));
+    // a list pulled out of the fold is not "about to hide": it stays hidden when let go short of the line, with no warning
+    const w = Math.max(0, widthAt(e.clientX)), folding = w < (left ? LEFT.fold : RIGHT.fold) && !(left && drag.wasFolded);
+    if (left) {   // not narrower than the minimum: past it the list stands still and only pales before it folds
+      applyWidths(clampW(w, LEFT), rightW);
+      $("app").classList.toggle("left-folding", folding);
+      if (folding !== g.classList.contains("folding")) tipNow(folding);
+    } else if (sideNow.open) applyWidths(leftFolded ? 0 : leftW || null, Math.min(RIGHT.max, Math.max(RIGHT.fold, w)));
+    g.classList.toggle("folding", folding);
   };
-  const up = (e) => {
+  const stop = () => {
     document.removeEventListener("pointermove", move);
     document.removeEventListener("pointerup", up);
+    document.removeEventListener("pointercancel", cancel);
     document.body.classList.remove("resizing");
     g.classList.remove("dragging", "folding");
+    if (left) $("app").classList.remove("left-folding");
+  };
+  const cancel = () => {   // the browser took the pointer (a touch or pen gesture, the window lost focus): back to what was set
+    stop();
+    drag = null;
+    applyWidths();
+    tipNow(false);
+  };
+  const up = (e) => {
+    stop();
     const d = drag;
     drag = null;
     if (!d) return;
     if (!d.moved) return toggle();
     const w = widthAt(e.clientX);
-    if (left) setLeft(w, w < LEFT.fold);
-    else setRight(w);
+    if (left) { setLeft(w, w < LEFT.fold); tipNow(false); } else setRight(w);
   };
   g.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
     e.preventDefault();
-    drag = { x: e.clientX, moved: false };
+    drag = { x: e.clientX, moved: false, wasFolded: left && leftFolded };
     g.classList.add("dragging");
     document.body.classList.add("resizing");
     document.addEventListener("pointermove", move);
     document.addEventListener("pointerup", up);
+    document.addEventListener("pointercancel", cancel);
   });
   g.addEventListener("keydown", (e) => {
     const step = e.shiftKey ? 64 : 16, dir = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-    if (dir) { e.preventDefault(); const w = now() + (fromLeft ? dir : -dir) * step; return left ? setLeft(w, w < LEFT.fold) : setRight(w); }
+    if (dir && left) {   // ← at the minimum folds the list like the button, → on a folded list shows it at its width
+      e.preventDefault();
+      const d = fromLeft ? dir : -dir, w = now();
+      if (leftFolded) { if (d > 0) toggle(); return; }
+      if (d < 0 && w <= LEFT.min) return e.repeat ? undefined : toggle();   // a held key shrinks the list to the minimum and stops there
+      return setLeft(w + d * step, false);
+    }
+    if (dir) { e.preventDefault(); return setRight(now() + (fromLeft ? dir : -dir) * step); }
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); }
   });
   return g;
@@ -1331,12 +1372,27 @@ function savedScroll() {
 }
 let restore = savedScroll();   // {name, gap, ts}: waits until the feed gains height (the snapshot arrives in parts)
 if (restore) restore.until = Date.now() + 10000;
-function rememberScroll(f, name) {
+// the place goes to the storage (synchronous, slow in a phone's WebView) not on every scroll event: what each feed said last is
+// kept here and written once in a while, and at once when the page is left (the reload that restores it comes after that)
+const scrollNote = new Map();   // name -> {gap, away}: the last reading of that feed, in the order the feeds spoke
+let scrollTimer = 0;
+function flushScroll() {
+  clearTimeout(scrollTimer); scrollTimer = 0;
+  const notes = [...scrollNote];
+  scrollNote.clear();
   try {
-    const gap = f.scrollHeight - f.scrollTop - f.clientHeight;
-    if (away[name] && gap > 4) sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ name, gap: Math.round(gap), ts: Date.now() }));
-    else if (savedScroll()?.name === name) sessionStorage.removeItem(SCROLL_KEY);
+    for (const [name, n] of notes) {
+      if (n.away && n.gap > 4) sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ name, gap: Math.round(n.gap), ts: Date.now() }));
+      else if (savedScroll()?.name === name) sessionStorage.removeItem(SCROLL_KEY);
+    }
   } catch { /* storage is unavailable — no restoring */ }
+}
+addEventListener("pagehide", flushScroll);
+document.addEventListener("visibilitychange", () => { if (document.hidden) flushScroll(); });
+function rememberScroll(f, name, gap = f.scrollHeight - f.scrollTop - f.clientHeight) {
+  scrollNote.delete(name);   // the latest speaks last
+  scrollNote.set(name, { gap, away: !!away[name] });
+  if (!scrollTimer) scrollTimer = setTimeout(flushScroll, 250);
 }
 // whether the feed is pinned to the bottom — kept on the node itself: it lives across redraws, and there is a single scroll listener on it
 function follow(f, pinned, name) {
@@ -1370,7 +1426,7 @@ function follow(f, pinned, name) {
     // before the next frame — the scroll event comes before ResizeObserver and saw the gap (otherwise the owner would
     // have to scroll down to the last message on coming back to a session)
     f.__pinned = !away[name] && !newMark[name]?.hold && (f.__pinned || gap < NEAR);
-    if (!f.dataset.restoring) rememberScroll(f, name);
+    if (!f.dataset.restoring) rememberScroll(f, name, gap);
     syncNew(f, name);
     // the place the reader is at, once a frame; the page's own scroll that puts the row back keeps it, any other page scroll
     // (a jump to a message, a search hit, a redraw to another place) is a new place: the row is taken again

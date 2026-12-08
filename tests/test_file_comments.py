@@ -14,7 +14,7 @@ import threading
 import unittest
 from urllib.parse import quote
 
-from core import spool
+from core import journal, reducer, spool
 from modules.files.server import Files
 
 OWNER = {"channel": "cli", "owner": True}
@@ -180,6 +180,129 @@ class Comments(unittest.TestCase):
                       ("turn.started", "spec-writer", {"marker": f"m{self.seq + 1}", "prompt_head": "x"}),
                       ("turn.result", "spec-writer", {"text": "a reply to another"})])
         self.assertEqual([m["who"] for m in self.threads()[0]["messages"]], ["owner"])
+
+    def ask_other_in_a_thread(self):
+        """The owner's comment; in its turn the thread session asks another session (`hub send other`) and ends the turn
+        "waiting for other"; other takes the question and answers. Returns the number the answer has as a message."""
+        self.req("POST", "/api/comment", {"session": "spec-writer", "root": "proj", "path": "docs/spec.md",
+                                          "quote": "The button is green.", "text": "ask other how the theme is built"})
+        ((mid, _),) = self.deliver()
+        self.journal([("session.started", "other", {}),
+                      ("turn.started", "spec-writer", {"marker": mid, "prompt_head": "x"}),
+                      ("message.received", None, {"to": "other", "text": "how is the theme built?",
+                                                  "channel": "session", "owner": False, "sender": "spec-writer"}),
+                      ("turn.stopped", "spec-writer", {}),
+                      ("turn.result", "spec-writer", {"text": "Asked other, waiting for its answer."})])
+        ask = f"m{self.seq - 2}"
+        self.journal([("turn.started", "other", {"marker": ask, "prompt_head": "x"}),
+                      ("message.received", None, {"to": "spec-writer", "text": "The theme is one CSS file.",
+                                                  "channel": "session", "owner": False, "sender": "other"}),
+                      ("turn.stopped", "other", {}),
+                      ("turn.result", "other", {"text": "Told spec-writer how the theme is built."})])
+        return f"m{self.seq - 2}"
+
+    def test_a_turn_on_the_answer_to_a_question_asked_in_a_thread_turn_replies_in_the_thread(self):
+        """07.12: in a thread turn the session asked another session and said "waiting"; the answer came as a separate
+        message, and the session's turn on it (what it found, "shall I apply?") went only to its feed: the owner saw
+        nothing in the thread and asked again. The answer is in the chain the owner's comment started (core/chain.py,
+        the session's message takes its turn's start): the turn on it continues the thread."""
+        answer = self.ask_other_in_a_thread()
+        self.journal([("turn.started", "spec-writer", {"marker": answer, "prompt_head": "x"}),
+                      ("turn.stopped", "spec-writer", {}),
+                      ("turn.result", "spec-writer", {"text": "Other answered: one CSS file. Apply it to the spec?"})])
+        (th,) = self.threads()
+        self.assertEqual([(m["who"], m["text"]) for m in th["messages"]],
+                         [("owner", "ask other how the theme is built"),
+                          ("spec-writer", "Asked other, waiting for its answer."),
+                          ("spec-writer", "Other answered: one CSS file. Apply it to the spec?")])   # other's own result is not here
+
+    def test_the_answer_reaches_the_thread_after_a_restart_of_files(self):
+        """Files keeps the thread turns in memory; a restart of the page server between the question and the answer
+        reads the journal anew and still knows whose chain the answer continues."""
+        answer = self.ask_other_in_a_thread()
+        self.threads()
+        self.server.shutdown()
+        self.server.server_close()
+        self.files = Files(config=lambda: {"projects": {"proj": {"path": self.proj}}}, state_dir=self.dir)
+        self.server = self.files.serve(port=0)
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.journal([("turn.started", "spec-writer", {"marker": answer, "prompt_head": "x"}),
+                      ("turn.stopped", "spec-writer", {}),
+                      ("turn.result", "spec-writer", {"text": "Other answered."})])
+        self.assertEqual([m["text"] for m in self.threads()[0]["messages"]][-2:],
+                         ["Asked other, waiting for its answer.", "Other answered."])
+
+    def test_the_answer_reaches_the_thread_across_a_core_snapshot(self):
+        """Files reads the journal when the page asks: the thread page was closed while the answer came, and the core
+        wrote a snapshot after it — the fold starts from the snapshot, the answer's turn is before it."""
+        answer = self.ask_other_in_a_thread()
+        self.threads()
+        self.journal([("turn.started", "spec-writer", {"marker": answer, "prompt_head": "x"}),
+                      ("turn.stopped", "spec-writer", {}),
+                      ("turn.result", "spec-writer", {"text": "Other answered."}),
+                      ("session.said", "other", {"text": "later"})])
+        st = reducer.fold(reducer.empty(), journal.read(os.path.join(self.dir, "journal.jsonl")))
+        self.journal([("core.snapshot", None, {"why": "t", "state": json.loads(json.dumps(st))}),
+                      ("session.said", "other", {"text": "after"})])
+        self.assertEqual([m["text"] for m in self.threads()[0]["messages"]][-1], "Other answered.")
+
+    def test_replies_read_at_once_keep_the_journal_order(self):
+        """The answer's turn (found at the fold) and a later turn on the owner's next thread message (found by its
+        marker before the fold) come in one read: the thread shows them in the order they were said."""
+        answer = self.ask_other_in_a_thread()
+        (th,) = self.threads()
+        self.journal([("turn.started", "spec-writer", {"marker": answer, "prompt_head": "x"}),
+                      ("turn.stopped", "spec-writer", {}),
+                      ("turn.result", "spec-writer", {"text": "Other answered."}),
+                      ("message.received", None, {"to": "spec-writer", "text": "and the font?", "comment": th["id"], **OWNER}),
+                      ("turn.started", "spec-writer", {"marker": f"m{self.seq + 4}", "prompt_head": "x"}),
+                      ("turn.stopped", "spec-writer", {}),
+                      ("turn.result", "spec-writer", {"text": "The font is the system one."})])
+        self.assertEqual([m["text"] for m in self.threads()[0]["messages"]][-2:],
+                         ["Other answered.", "The font is the system one."])
+
+    def test_a_question_by_form_in_the_turn_on_the_answer_shows_in_the_thread(self):
+        answer = self.ask_other_in_a_thread()
+        q = {"questions": [{"question": "Apply the theme to the spec?", "options": [{"label": "Yes"}, {"label": "No"}]}]}
+        self.journal([("turn.started", "spec-writer", {"marker": answer, "prompt_head": "x"}),
+                      ("permission.requested", "spec-writer", {"request_id": "r1", "tool": "AskUserQuestion",
+                                                               "interactive": True, "input": q})])
+        self.assertIn("Apply the theme to the spec?", self.threads()[0]["messages"][-1]["text"])
+
+    def test_a_turn_after_background_work_of_a_thread_turn_replies_in_the_thread(self):
+        """Claude Code woke the session itself (its background command from the thread turn ended): a turn with no
+        marker continues the chain of the previous one (core/chain.py)."""
+        self.req("POST", "/api/comment", {"session": "spec-writer", "root": "proj", "path": "docs/spec.md",
+                                          "quote": "x", "text": "run the check"})
+        ((mid, _),) = self.deliver()
+        self.journal([("turn.started", "spec-writer", {"marker": mid, "prompt_head": "x"}),
+                      ("turn.stopped", "spec-writer", {}),
+                      ("turn.result", "spec-writer", {"text": "Started the check, will write the result."}),
+                      ("turn.started", "spec-writer", {"prompt_head": "<task-notification>"}),
+                      ("turn.stopped", "spec-writer", {}),
+                      ("turn.result", "spec-writer", {"text": "The check is green."})])
+        self.assertEqual([m["text"] for m in self.threads()[0]["messages"]][-1], "The check is green.")
+
+    def test_a_turn_on_a_matter_of_another_chain_is_not_a_reply(self):
+        """A message from another session about its own matter (its turn began elsewhere: the owner's message in its
+        chat), and the owner's new message in the session's chat: their turns are not about the thread."""
+        self.ask_other_in_a_thread()
+        n = len(self.threads()[0]["messages"])
+        self.journal([("message.received", None, {"to": "other", "text": "check the logs", **OWNER}),
+                      ("turn.started", "other", {"marker": f"m{self.seq + 1}", "prompt_head": "x"}),
+                      ("message.received", None, {"to": "spec-writer", "text": "unrelated: the logs are clean",
+                                                  "channel": "session", "owner": False, "sender": "other"}),
+                      ("turn.stopped", "other", {}),
+                      ("turn.result", "other", {"text": "done"})])
+        self.journal([("turn.started", "spec-writer", {"marker": f"m{self.seq - 2}", "prompt_head": "x"}),
+                      ("turn.stopped", "spec-writer", {}),
+                      ("turn.result", "spec-writer", {"text": "Noted the clean logs."}),
+                      ("message.received", None, {"to": "spec-writer", "text": "what else is left?", **OWNER}),
+                      ("turn.started", "spec-writer", {"marker": f"m{self.seq + 4}", "prompt_head": "x"}),
+                      ("turn.stopped", "spec-writer", {}),
+                      ("turn.result", "spec-writer", {"text": "Nothing else."})])
+        self.assertEqual(len(self.threads()[0]["messages"]), n)
 
     def test_validation(self):
         ok = {"session": "spec-writer", "root": "proj", "path": "docs/spec.md", "quote": "x", "text": "y"}

@@ -234,6 +234,17 @@ def on_hub_up_stop(stop):
     signal.signal(signal.SIGINT, stop)
 
 
+def on_command_stop(stop):
+    """A command that undoes something when it is stopped (hub critic: the core stops the critic's turn): stop(signum,
+    frame) on SIGTERM and Ctrl+C. -> a function that puts the earlier handlers back; outside the main thread (signals
+    are the main thread's) nothing is set and it does nothing."""
+    try:
+        old = {s: signal.signal(s, stop) for s in (signal.SIGTERM, signal.SIGINT)}
+    except ValueError:
+        return lambda: None
+    return lambda: [signal.signal(s, h) for s, h in old.items()]
+
+
 def run_hub_up(main, script, argv, say, core_of):
     """hub-up on its own, without a supervisor; in UTF-8 (utf8_mode), as on Windows under the supervisor."""
     utf8_mode([script] + argv)

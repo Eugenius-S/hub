@@ -5,6 +5,189 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-08
+- The divider of the session list is a small pill on the edge of the chat window, seen under the mouse (or on Tab, or
+  while dragged); in Classic a folded list keeps the pill in view at rest, and on a touch screen it has a 24 px target to
+  tap, so there is always a way back (Clean's folded list has its corner button). Dragged to the left, the list now stops
+  at its minimum width; a little further (48 px) it pales with "Release to hide the list" and folds when you let go
+  there. A folded list shows "Drag or click to show the list" under the mouse; from the keyboard, ← at the minimum width
+  folds the list and → on a folded list shows it. The look follows both themes. No restart needed: reload the page —
+  thanks: @kalimullin (PR #57)
+- The model and its reasoning level are one pick now: the model button under the input field says both ("GPT-6.2-Astra
+  high") and opens one menu — the models of each engine with the engine's own words on them, and beside the one under
+  the pointer its levels (on a phone, a tap on a model shows its levels in the list's place). A level picks the model
+  with it and the session restarts once, not twice. The lists are the engines' own: Codex's newest models (GPT-6.2)
+  show up by themselves within 15 minutes, right after a sign-in, and after a Codex update; Claude Code's models come
+  from Claude Code; each model offers the levels it has (Codex's ultra too). "Settings → Accounts → Critic" picks its
+  model and level the same way, and the critic's default Codex model is the deepest your sign-in lists. In the terminal:
+  `hub session model <name> <model> --effort <level>`. The page needs no restart; the core — after `hub restart`
+- `hub show <session>` no longer takes minutes on a hub that has gone through thousands of sessions: the core used to
+  look at every session that ever was, removed ones too, on each event it read, and a cold read of the day's journal
+  took 2.5 minutes (sessions asking for their own record gave up waiting); and each hub update threw its parse away.
+  Now `hub show` keeps its parse through updates and journal rotations (1–3 seconds), and when it does read the journal
+  anew it skips the removed sessions — about 12 seconds instead of minutes on such a hub. `hub status`, `hub show
+  --grep` and the page's first read of the journal are faster too. `hub show` needs no restart; the core itself — after
+  `hub restart`
+- On Codex, a picture the session draws is no longer lost: while it is drawn the feed has an "ImageGeneration" step (next
+  to "Working, N s, Esc: stop"), and when it is ready the picture comes to the feed — and to Telegram — as a file of the
+  session, even when the model ends its turn without a word about it. Takes effect after `hub restart`
+- `hub engines` shows which engines your hub runs sessions on (Claude Code, Codex), its main one, whether each program
+  is found and how many sessions are on it; `hub engines allow|deny|main <engine>` changes them from your terminal
+  (hub.json `"engines"`). Turning an engine off closes new launches on it: its sessions fall asleep, and you get one
+  notice per session with "Move to <main engine>" (on the page and in Telegram). With two engines, each one's pool has its
+  own limit-saving mode and card, and "hub doctor" shows a row per engine. Hubs that do not use it see no change; takes
+  effect after `hub restart`
+- If your hub runs Codex sessions next to Claude Code (`HUB_CODEX=1`): the executors a Codex session raises now run on
+  Codex too, the engine of whoever raised them, with the Codex pairs of "Settings → Executors". To keep a session's
+  executors on Claude Code, give that agent its own pair with a Claude model (`executors.agents.<agent>`). Hubs with
+  one engine see no change.
+- On a hub with Codex next to Claude Code, moving a session to the other engine (a model of the other engine in its
+  model menu, or `hub session model <name> codex/<model>`) no longer drops it into an empty conversation. Its timeline
+  gets a row "goes on on Codex — its own conversation there", and the first thing the session reads there is the core's
+  note: whether this is its earlier conversation on that engine or a new one, what it is about, its open task, its last
+  results on the other engine and where the whole record is. A sleeping session is not woken by the move, and one moved
+  before its first turn (the hub raised it and gave it a Codex model at once) gets no note: it starts afresh on the new engine.
+  Takes effect after `hub restart`
+- On Codex, a mini-hub can no longer change files in its own folder through the shell (`sed -i`, `>` and the like):
+  the core refuses these writes as it refuses its edits there, and the mini-hub hands such work to an executor, as on
+  Claude Code. No restart needed
+- Two engines on the page, and one section "Settings → Accounts" instead of "Accounts", "Engines" and "Codex": on top
+  the main engine — the one the hub, the system sessions and new sessions run on — then a row per engine with its
+  switch, and under each row what it signs in with. Under Claude Code: its sign-in ("Sign in" — the same sign-in as the
+  setup's; from another computer you paste the code from Anthropic's page) and its pool of accounts; under Codex: its
+  sign-in, its limits, its pool and "Add a Codex account", and "Install" when it is missing. A pool of more than three
+  accounts opens on a press. A build without the pools shows the engines and their sign-ins alone. The old addresses of
+  "Engines" and "Codex" open "Accounts", the texts that pointed to "Settings → Codex" point there, and the hub check's
+  sign-in rows in "About" have a button to it. Turning an engine off that has sessions asks "Let them sleep" or "Move
+  all to <main engine>". With two engines the
+  model menu under the input groups the models by engine (a model of the other group moves the session there, with its
+  own conversation), the model button under the input names the session's engine ("Opus 5.5 (Claude)",
+  "GPT-5.5 (Codex)"), the limits show a line per engine (each one opens Settings → Accounts, by a click or Enter), a
+  session asleep on an engine turned off has a "Codex is off" mark with "Move to Claude Code" and "Turn Codex on" (in the
+  list and above its input), and "Settings → General → Advanced" has the executor pairs per engine. A hub with one engine
+  sees only the engines and Claude Code's sign-in in "Accounts". An engine's switch stays where you put it while the hub
+  takes the change in: the row says "Turning on…" with its place held, and the sign-in comes in it without a reload.
+  Takes effect after `hub restart web`
+- The phone app reaches your hub without Tailscale or Cloudflare, once your hub knows a hub-connect server
+  (`hub remote connect server <url>`; until then nothing of it shows): the row "Hub app on a phone" in Settings →
+  General → Phone, with its state beside it, has "Pair a phone", which shows a QR code for the Hub app. The hub keeps
+  an outgoing connection to a hub-connect server, the phone connects through it, and TLS 1.3 runs from the phone to the
+  hub itself — the server in between sees neither your messages nor the page. Every pairing comes to the page and to
+  Telegram with "Unpair"; `/devices` in Telegram lists the phones. Pushes about your questions reach the phone (iPhone
+  and Android) through the same server, their text sealed for the phone. Off until the first pairing; `hub remote
+  connect` shows and changes it from the terminal. Needs a `hub restart` (the page and "Files" carry the channel).
+- A chosen option on a question card can be taken back: pressing it again (its text or its circle, or Space on it)
+  clears the choice, and the question is open again. This is for cards that wait for "Answer" — several questions, an
+  option with a preview, or a one-question card while the reply field is aimed at it; a one-question card where a tap
+  is the answer still answers on the tap. In the big preview, "Choose this" on the chosen option now reads "Chosen ✓
+  (tap to undo)" and clears it. No restart needed: reload the page — thanks: @tolaysha (PR #85)
+- The band "N sessions run on an old Claude Code" in Settings → About has a button that restarts those sessions itself.
+  It used to write a list of sessions to the hub session (and was there only when a hub session existed), which could
+  not restart a sleeping one, so nothing restarted. The button, now named "Restart", asks the core to restart each
+  live session on the old Claude Code, the same request as "Restart" in a session's menu (a session restarts as soon as
+  its turn ends, the new process starts on the hub's current Claude Code), and writes to nobody. The list is read again
+  at the press; a sleeping or parked session is not in it, it starts on the current Claude Code by itself. If the core
+  refuses some of them the line says how many restart and how many were refused, with the first reason, and the button
+  stays free for another try; if all of them restarted or fell asleep meanwhile, nothing is sent and the button stays
+  free. Reload the page, no `hub restart` needed — thanks: @kalimullin (PR #84)
+- The limits at the bottom of the page: with Codex turned off the line is the one it was before the two-engines page, even
+  while sessions still sleep on Codex (it used to add a "Codex" row to the Clean sidebar footer and to the status line).
+  With two engines turned on, Classic puts both engines on the one line of the status row when the window is wide
+  (from 1100 px), so the row keeps its height; Clean's two lines already fit the footer of one. A click still opens
+  "Settings → Accounts". Reload the page, no `hub restart` needed
+- A direction's backlog no longer locks up on `hub direction <slug> doc update <doc> --content -`: the text from stdin
+  (or `--content-file`) is read before the backlog is locked, so `… doc view doc-1 | … doc update doc-1 --content -`
+  works, and the reading commands (`view`, `list`, `--help`) never wait for a writer. No restart needed — thanks:
+  @andreafrigo
+- A session that leads a direction keeps it when it is brought back (`hub session revive`): before, the direction was
+  left with nobody leading it, and the session's `--board` tasks were refused until the hub named it the lead again. If
+  the hub has given the direction to another session meanwhile, it stays with that one. Takes effect after `hub
+  restart` — thanks: @andreafrigo
+- With `executors.drop_copy_after_hours` on, a finished copy that was kept because a program still worked in it (or git
+  could not check it) is looked at again — after 10 minutes, then twice as long each time, at most every 6 hours —
+  instead of staying until the executor sleeps again. Common tool output (`.gradle`, `next-env.d.ts`, `.svelte-kit`,
+  `.nuxt`, `.parcel-cache`, `.mypy_cache`, `.ruff_cache`, CockroachDB's dumps; `coverage` and `target` when ignored)
+  no longer keeps a copy. Takes effect after `hub restart` — thanks: @andreafrigo
+- The critic is a session of the hub now. `hub critic` raises `critic-<session>` under the session that asked: it reads
+  the draft, the evidence and the code of that session's folder itself and changes nothing (no edits, network, hub
+  commands or questions), and its answer comes back to the command in the same form as before. You can open its row,
+  write to it or stop it; it falls asleep after each answer, and the same draft again is a second round in the same
+  conversation. Its settings are a block "Critic" in "Settings → Accounts", after the engines: the switch, one model of
+  any engine your hub has and its effort, and where a request goes when that model's engine has no sign-in or no limit
+  left (the other engine's default model, once). The "Critic" card left "Modules", and its fields left "Main". If the
+  critic was on already, it becomes a session by itself and keeps its model (Codex where the hub has it); on a hub with Claude Code
+  only the critic is now Claude Opus — a session from your Claude limits, where it used to be your own Codex or Sonnet:
+  pick another model in "Settings → Accounts → Critic" if you want. Takes effect after `hub restart`
+- "Settings → Secrets": a secret opens in a window — a press on its row or its "…". In it: its fields with "Copy" each,
+  where agents may use it, the note, who put it in and the previous values with "Return"; "Delete", "Cancel" and
+  "Save" at its bottom, Esc closes (asking first if you typed something), on a phone it takes the whole screen. The
+  form above the list and the row that unfolded are gone. Values still never show on the page
+- A secret can have fields of its own besides the login and the password ("Add a field" in its window), each of one
+  kind: open (a login, an e-mail, an account id — agents put it into a site's text fields), hidden (a password, a key, a
+  token — only into password fields, masked in commands' output) or a one-time code (the key from a site's QR code: the
+  hub makes the current sign-in code when an agent fills it or you copy it, so an agent signs in past the code step
+  without asking you). A secret may also have no password at all — only a code, say. Secrets you have keep their login
+  and password as they are. Takes effect after `hub restart`; a page newer than its server shows the window without
+  fields of their own until then
+- The "Waiting for you" strip: with 2+ open questions, "Hide" no longer leaves a single "Waiting for you: N" counter with
+  no way back to a given question short of "Show"-ing every card again. Hidden, the strip folds into one compact panel —
+  a counter with arrows over a short row of the question being looked at, with "To the question". As before, "Hide" takes
+  the question cards out of the feed (and the field's aim at a card off, so the next words go as an ordinary message);
+  "To the question" in the panel brings back the card of the question it shows, scrolls to it and focuses it, and with
+  that card out an arrow swaps it for the next question's card; a card brought back this way can be aimed at as usual.
+  "Show" brings back all the cards and rows. On a phone the panel's question row is one line. Reload the page, no
+  `hub restart` needed — thanks: @x6y9kax (PR #88)
+- After you answer a session's card in your own words, a choice it leaves you as a line "A or B?" no longer travels from
+  result to result. If the session's next turn starts before you answer that line (your message on another matter sent
+  while it was still working, a helper's report), the core reminds it once to ask the choice as one card and drop the
+  line. Your own words after that turn, or a card it asks, take the reminder away. Only with the option
+  `no_card_after_words` on (the last item of this date). Takes effect after `hub restart`
+- An executor woken for a second round with `hub session wake <executor> --about dN` after its task was closed
+  (`hub task done`) takes the task back to work, and its result reaches whoever set the task, as for any rework. Before,
+  only an executor asleep after its hand-in did; one put to sleep when its task was closed, or still awake (half an
+  hour for the hub's executors, two minutes for others), got the wake, the task stayed closed and the second round's
+  result reached nobody. An executor in the middle of a turn refuses such a wake with the reason: wake it again after
+  the turn. The same when the owner or the hub wakes an executor about a task another session set and closed: the
+  result goes to that session. Takes effect after `hub restart`
+- The GitHub release page of every release now lists the items of `CHANGES.md` since the previous release, each with its
+  thanks line, instead of just the version number. Following the Releases page (Watch, Custom, Releases) or its Atom feed
+  is now a way to follow the changelog — thanks: @kalimullin (PR #89)
+- The rule from 2026-12-01 — when you answer a session's card in your own words, the session answers in text and may not
+  ask a new card in that turn, a choice it still needs comes back as one card in the next turn — is now an option and
+  is off by default: many found that a choice or a decision dropped out when the answer came as text instead of a card.
+  After the update a session may put up its next card right after an answer in your own words, as before the rule; the
+  core refuses nothing then and sends no reminder. To keep the rule: "Settings → General → Advanced → Sessions → After
+  a reply in your own words, a session asks no new card in that turn", or `"no_card_after_words": true` in hub.json (the switch itself
+  works at once). Takes effect after `hub restart`
+- Settings → Accounts on a phone in Clean: an account of the pool is two lines again — the name with its mark and the
+  button on top, the 5-hour line under it, and the weekly bar with its reset as its own line below; the weekly column no
+  longer runs off the right edge and "Switch" no longer sits on "limit reset". The wide window is unchanged. No restart
+  needed: reload the page
+- An opened picture closes in an obvious way on a phone: a close button of 44 px on a plate that shows on any picture
+  (below the notch in the phone app, in Classic and Clean), a tap beside the picture, a swipe down, and the system "back"
+  (a button or an edge swipe) close it; the page stays where it was. On a computer it is as before (Esc, a click beside it)
+
+### For sessions
+- If you were told that after the owner answers your card in their own words the core refuses a new card until the end
+  of that turn, that no longer holds on this hub unless its refusal reaches you: ask the card at once when you need a
+  decision, and do not leave a choice as a line "A or B?" at the end of a text answer.
+- A secret may have fields besides its password: `hub secret list` names them with their kind, `hub secret fill <name>
+  <field>` and `--env VAR=<name>:<field>` take one, a code field gives its current one-time code (a site asking for a
+  sign-in code gets it from there, not from the owner), `hub secret add … --field F [--kind text|secret|totp]
+  [--label "…"]` puts a value into one. The kind, label and name of a field already there, and removing it, are the
+  owner's.
+- `hub session model <you> <a model of the other engine>` is refused: your engine is changed by the owner or the hub. A
+  model of your own engine you still set yourself.
+- `hub session model <name> <model> --effort <level>` sets the model and its level in one restart; the models and levels
+  are the engine's own lists (Codex's ultra too), and a level no listed model has is refused with the ones there are.
+- `hub critic` has `--dir <folder>`: the critic reads that folder instead of yours (a decision about another repo).
+  The critic is a session the core raises; it takes up to 15 minutes in all — run it in the background, as before.
+- The hub: on a hub with two engines the limit-saving card names its engine, and `hub task go --queue --engine <engine>`
+  raises only that engine's queue.
+- `hub session wake <your executor> --about dN` for a task you closed (`hub task done`) takes dN back to work also when the
+  executor is still awake or was put to sleep at the close, and its result comes to you as a reply to dN. If dN is not a task of yours it
+  can rework, the wake is refused with the ones it can, as for a sleeping executor.
+
 ## 2026-12-07
 - The page lays itself out around the fold of a foldable phone (in Chrome on a folding Android phone). Bent like a book
   (a vertical fold) the list of sessions is exactly the left half and the chat starts after the hinge, so nothing lies
@@ -16,6 +199,65 @@ attaches to each session's next message only what it has not seen yet; the page 
   did not fit into the wait; it now reads only what was appended after the journal's end it noted before sending, and
   a fact seen on the last look still gets a look for its refusal. A command that really is not recorded says so as
   before. Applies to every new `hub` run at once, no `hub restart` needed.
+- Every "Files" tab had the same title, so several open ones could not be told apart. The tab is now titled by what is
+  open, the file name first (a narrow tab shows only the start): "spec.md (docs) — Files" for a file, "docs — Files"
+  for a folder or a project root; the title follows every move, Back and Forward included. Reload the page, no
+  `hub restart` needed.
+- A comment thread in "Files" now gets the session's answer even when the session had to ask another session first.
+  The session's turn on that session's reply (or on the result of a task it started from the thread, or after its
+  background work there finished) used to show only in its chat, and the thread kept its last line "waiting for …". A turn
+  that continues what the comment asked for now replies in the thread, a form it asks with too; a turn on another
+  matter, or on your new message in the chat, stays in the chat as before. Needs `hub restart web`; after it, such an
+  answer from the last hours that the thread missed may show up there, in its place by time.
+- `hub tools discover` and `hub tools import mcp` now find the MCP servers you added with a plain `claude mcp add`
+  (Claude Code keeps those under the project folder you ran it in, not at the user level, so they were invisible
+  to the hub). `discover` lists them with their folders; a server defined the same in all of its projects imports as
+  it is, and one that differs between projects asks which: `hub tools import mcp <name> --about "…" --project
+  <folder>`. Folders of the hub and of its executors' working copies are left out, as in the list of projects.
+  Applies to every new `hub` run at once — thanks: @ashishmishra26 (PR #81)
+- A full disk is now said in plain words instead of a failed executor. When the disk under a repo has less than
+  0.5 GB free, the core does not start `git worktree add` for an executor's copy, and when git itself fails on a full
+  disk (its error used to show only "Updating files: 12%…"), whoever raised the executor gets "the disk is full: N GB
+  free on <disk>" and so does the owner. Any other failure of `git worktree add` now shows git's reason, not its
+  progress lines.
+- The hub warns you before the disk is full: when the disk of the hub's state or of the executors' copies has less
+  than 5 GB free, one notice lists the five biggest folders the hub knows (the executors' copies, the sessions' own
+  folders, the state's folders) with their sizes. A repeat comes no sooner than a day later and only if even less is
+  free; the notice goes away once there is room again. Set the threshold with `executors.warn_disk_below_gb` in
+  hub.json (`0` turns the warning off and withdraws an open notice). Needs a `hub restart` — thanks: @Eugenius-S
+  (PR #79)
+- A session on this computer's Claude login (no account pool) no longer stops on "Failed to refresh OAuth token:
+  another Claude Code process is refreshing it… retry in a minute". Sessions raised together after a restart renew the
+  login at once, and the one left waiting for the others gave up its turn and stood until someone wrote to it. The hub
+  now continues that turn after a pause, as after a network cut, at most twice. A login that is really over ("this
+  login reached its time limit and cannot be renewed") ends the turn with the error as before. Needs a `hub restart`
+  — thanks: @ManyLattice (PR #80)
+- A session that is written to about as fast as it works now catches up with its queue. Before, it got one queued
+  message per turn, so with letters coming at the pace of its turns the queue never shrank (hundreds waiting, the
+  oldest for a day). Now, when it frees up, the messages waiting behind the oldest one come in the same turn — up to
+  10 — if the turn routes the same for each of them: letters of sessions in the same chain, executors' replies on the
+  same task, the core's "an executor handed in" notes. Each keeps its own mark, and a session that waits for an answer
+  to its letter gets the turn's result. The owner's words, a task, an answer to a card, a command or a schedule job still
+  get a turn of their own, and nothing behind them overtakes them. The hub and the liaison still read one message per
+  turn. Needs `hub restart` — thanks: @GreatMedivack
+- After the one-line install on Windows the `hub` command now works in the same PowerShell window the line was pasted
+  into: the window said "The term 'hub' is not recognized" until it was closed and opened again, because the installer
+  put the command's folder into the user's PATH from a child process. The install line now adds that folder to the
+  window's own PATH when it ends, and if the command still cannot be found there it says the command works in a new
+  PowerShell window. Takes effect with the next install line you run, no `hub restart` needed — thanks:
+  @GreatMedivack
+- The page answers faster on phones while you type and scroll. The message field used to be measured twice over the whole
+  page for every character (set to automatic height, read, set again); typing at the end of the text now checks the field
+  alone and changes its height only when a new line appears — a deletion, a paste over the text or a clear still measure it
+  whole, so the field grows and shrinks as before. And the place you are reading in a feed is no longer written to the
+  browser's storage on every scroll event (a slow synchronous write in a phone's web view): it is written at most four
+  times a second and at once when the page is left, so a reload right after scrolling still returns you to the same place.
+  The look does not change. Takes effect on the next page load, no `hub restart` needed
+- `hub task run` in a repo made with `git init` that has no commit yet but whose origin has (`git remote add` and
+  `git fetch`, nothing checked out) no longer gives the executor an empty branch with none of the project's files (an
+  older git refused with "invalid reference: HEAD"). The executor's copy now starts from the origin's main branch, as
+  with `--from-main`; when origin has no default branch set, `origin/main` and then `origin/master` are taken. A repo
+  with no commit anywhere works as before. Takes effect after `hub restart` — thanks: @masteronecos (issue #83)
 
 ## 2026-12-06
 - `hub coach` no longer offers a healthy specialist for retraining over its Claude account. Turns that ended on an
@@ -472,11 +714,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   use: the app's own or the one on the system); without it the video comes as before. The still picture is never
   wider than the video, and the answer says its real width. For clients: `file.poster` in `features` (Plugin API 1.43)
   says the hub does this, so ask a video without `w` to play it. Needs `hub restart` — thanks: @visualpharm
-
-### For sessions
-- After the owner answers your card in their own words (none of its options, not "Need more context"), the core refuses
-  a new card (AskUserQuestion) until the end of that turn: answer in text; a choice still needed goes as one line at the
-  end, "A or B?"
 
 ## 2026-11-30
 - A client's "Sign in" for an MCP server from the confirm list (`mcp_login_confirm`) can now tell "the owner must

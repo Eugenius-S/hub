@@ -89,8 +89,13 @@ html.th-clean .app.left-folded main > .head { padding-inline-start: 56px; }
 /* list hidden — the margins around the window are equal: on the left the core's 8 + an empty list column and an 8 gap, on the right 8; the button is an icon on the feed grid (14 + 10 = 24) */
 @media (min-width: 761px) { html.th-clean .app.left-folded { padding-inline-start: 0; } }
 /* the "›" strip of a hidden list would remain as a second button: the theme has one button, the strip only behind the drag handle and on hover */
-html.th-clean .app.left-folded .grip.left::before { display: none; }
-html.th-clean .app.left-folded .grip.left:not(:hover, :focus-visible, .dragging)::after { background: transparent; }
+/* the list's handle (the core's pill): rest --c-t3, hover --c-t2, dragged --c-t1, Tab — --c-t2 with a --c-ring ring; folded, it
+   stays on the edge of the window, which here has no page padding before it */
+html.th-clean .grip.left { --grip-hover: var(--c-t2); --grip-drag: var(--c-t1); --grip-ring: var(--c-ring); }
+@media (min-width: 761px) { html.th-clean .app.left-folded .grip.left { inset-inline-start: calc(var(--gap) - 4.5px); } }
+/* folded, the theme's corner button is the visible way back: the pill stays unseen at rest (the core's handle shows it) */
+html.th-clean .app.left-folded .grip.left { --grip-rest: 0; }
+html.th-clean .grip-tip { background: var(--card); color: var(--c-t1); font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); border-radius: 8px; box-shadow: var(--shadow-lift), 0 0 0 1px var(--border); }
 @media (max-width: 760px) { html.th-clean :is(.clean-fold, .clean-fold-show) { display: none !important; } }
 /* phone: the list column without a scroll bar (in the dark theme the core paints it light over the list's edge); scrolling stays —
    touch, wheel, keyboard */
@@ -262,6 +267,23 @@ html.th-clean .clean-lim .limseg[data-tone="warn"] .limpct { color: var(--warnin
 html.th-clean .clean-lim .limseg[data-tone="high"] .limpct { color: var(--destructive); }
 html.th-clean .clean-lim .limseg[data-tone="eco"] .limpct { color: var(--c-eco); }
 html.th-clean .clean-lim.limlink { cursor: pointer; }
+/* two engines (spec d3155086 §7): a line per engine, one under the other, its name first in the text colour */
+html.th-clean .clean-lim-engines { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; max-width: 100%; }
+html.th-clean .clean-lim.clean-lim-eng { gap: 20px 6px; height: calc(16px * var(--c-rel)); font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); }   /* a line per engine: both windows fit beside the name */
+html.th-clean .clean-lim .limeng { color: var(--c-t1); font-weight: 500; }
+/* asleep on an engine turned off in the list: the mark under the row is a menu */
+html.th-clean #list li.has-eng-off > .menu-wrap.eng-off { padding-inline-start: 44px; }
+html.th-clean #list li.has-eng-off > .menu-wrap.eng-off > .menu { inset-inline-start: 44px; max-width: calc(100% - 52px); }
+html.th-clean #list .eng-off-btn { font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); border-color: color-mix(in srgb, var(--warning) 55%, var(--c-line)); color: var(--c-t1); }
+html.th-clean .stat-mod .menu-text.mod-group { color: var(--c-t1); font-weight: 500; }
+html.th-clean .engines .eng-pick, html.th-clean .critic-set .eng-pick { height: calc(36px * var(--c-rel)); min-height: 0; border: 0;
+  border-radius: 8px; background-color: var(--c-fill); font: 400 var(--c-fs)/var(--c-lh) var(--font); }
+/* «Settings → Accounts»: what an engine signs in with sits under its row, set in by the line of the theme */
+html.th-clean .engines .eng-block { border-inline-start-color: var(--c-line); }
+html.th-clean .engines .eng-row .eng-name { font-weight: 500; }
+html.th-clean .engines .eng-code input { height: calc(32px * var(--c-rel)); padding: 0 12px; border: 0; border-radius: 8px; background: var(--c-fill);
+  color: var(--c-t1); font: 400 var(--c-fs)/var(--c-lh) var(--font); }
+html.th-clean .engines .eng-code input::placeholder { color: var(--c-t2); }
 /* ---- the "Usage bars" option (the th-clean-usage class): usage at the bottom of the panel, as in the native app (LimitsBlock): the bottom line 36 sits level with ☰ (36, 16 from
    the bottom); in it the "5 hours" and "week" bars (compact) and the switch at the end; the window rows of the expanded view
    and the account line sit above it, from the start edge of ☰. The percent is a caption over a bar on hover or tap, it moves nothing ---- */
@@ -2033,6 +2055,14 @@ html.th-clean .lightbox.clean-tall::-webkit-scrollbar { display: none; }
 @media (max-width: 760px) {
   html.th-clean .lb-btn { background: var(--background); color: var(--c-t1); box-shadow: var(--c-field); }
   html.th-clean .lb-btn .icon.kit-img[data-clean-mask] { color: inherit; }
+  /* the close button is a 44 px target below the notch (the page's safe area), the picture and the caption keep out of the
+     notch and the home bar, as in the core's phone block */
+  html.th-clean .lb-close { width: 44px; height: 44px; border-radius: 12px; top: calc(8px + env(safe-area-inset-top, 0px));
+    inset-inline-end: calc(8px + env(safe-area-inset-right, 0px)); }
+  html.th-clean .lb-close .icon { width: 20px; height: 20px; }
+  html.th-clean .lb-btn:focus-visible { background: var(--background); }   /* the plate stays when the button takes the focus */
+  html.th-clean .lightbox.clean-tall { padding-top: calc(56px + env(safe-area-inset-top, 0px)); padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
+  html.th-clean .lightbox:is(.clean-tall, .zoom) .lb-bar { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
 }
 /* keyboard ring one color everywhere: the core colors the outline --ring (light theme — #c9c9d0, 1.6:1: invisible on links and chips) */
 html.th-clean :is(:focus-visible, .opt.pick:has(input:focus-visible), .opt-preview:focus-visible, .limlink:focus-visible, .quote-bar .linkbtn:focus-visible, .ctx-menu button:focus-visible, .menu-item:focus-visible) { outline-color: var(--c-ring); }
@@ -2042,7 +2072,7 @@ html.th-clean .opt.pick:has(input:focus-visible) { outline: 2px solid var(--c-ri
    as a thick border) */
 html.th-clean main > .head :is(.chip, .back, .fs-lupa):focus-visible { outline-offset: 2px; }
 /* the list width strip: from the keyboard — a gray --c-ring line, not the core's color */
-html.th-clean .grip:focus-visible::after { background: var(--c-ring); }
+html.th-clean .grip.right:focus-visible::after { background: var(--c-ring); }
 
 /* ---- the direction "Board" (the core's boards.js): columns by status, task cards, the "No card" column. Feed scale:
    14/20 and 12/16, --c-* colors, r12 cards with a 1 px --c-line border (like the field and menus), hover — a --c-hover backing,
@@ -3135,19 +3165,25 @@ html.th-clean .btn.sec-add { height: calc(36px * var(--c-rel)); min-height: 36px
   font: 500 var(--c-fs)/var(--c-lh) var(--font); }
 html.th-clean .btn.sec-add:hover:not(:disabled) { background: var(--c-ink); opacity: 0.88; }
 html.th-clean .sec-card { padding: 12px 0; border-bottom-color: var(--c-line-soft); }
-html.th-clean .sec-card.open { border-bottom-color: var(--c-line-soft); }
 html.th-clean .sec-top { gap: 16px; }
 html.th-clean .sec-top > .sp-r { margin-top: 2px; }
 html.th-clean .sec-name { font: 500 calc(13px * var(--c-rel))/var(--c-lh) var(--font-mono); color: var(--c-t1); }
 html.th-clean .sec-chip { background: var(--c-badge); color: var(--c-t2); font: 500 calc(12px * var(--c-rel))/16px var(--font); }
 html.th-clean .sec-line { font: 400 calc(13px * var(--c-rel))/calc(18px * var(--c-rel)) var(--font); color: var(--c-t2); }
-html.th-clean .sec-desc { font: 400 var(--c-fs)/calc(20px * var(--c-rel)) var(--font); color: var(--c-t1); }
-html.th-clean .sec-facts { font: 400 calc(13px * var(--c-rel))/calc(18px * var(--c-rel)) var(--font); grid-template-columns: 96px minmax(0, 1fr); gap: 4px 12px; }
-html.th-clean .sec-facts dt { color: var(--c-t2); }
-html.th-clean .sec-facts dd { color: var(--c-t1); }
 html.th-clean .sec-cmds code { background: var(--c-fill); color: var(--c-t1); font: 400 calc(12px * var(--c-rel))/18px var(--font-mono); }
 html.th-clean .sec-more-btn { color: var(--c-t2); }
-html.th-clean .sec-card.open .sec-more-btn { background: var(--c-fill); }
+/* the window of a secret (js/secrets.js): as the confirm dialog — 12 round, the title Lora, the lines and greys of Clean */
+html.th-clean .sec-dlg { border-radius: 12px; }
+html.th-clean .sec-dlg-form.set-page { max-width: none; padding: 0; }   /* the page's look, not its margins */
+html.th-clean .sec-dlg-head h2 { font: 700 var(--c-fs-h)/var(--c-lh-h) "Clean Lora", var(--font); letter-spacing: -0.1px; color: var(--c-t1); }
+html.th-clean :is(.sec-fields, .sec-f, .sec-dlg-foot, .sec-f-set, .sec-dlg-menu) { border-color: var(--c-line); }
+html.th-clean :is(.sec-f-lb, .sec-dlg-sub dt, .sec-prev > summary, .sec-dlg-kind small) { color: var(--c-t2); }
+html.th-clean .sec-dlg-sub dd { color: var(--c-t1); }
+html.th-clean :is(.sec-f-totp, .sec-f-in::placeholder) { color: var(--c-t3); }
+html.th-clean .sec-f-in { font: 400 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
+html.th-clean .sec-dlg-kind:is(:hover, :focus-visible) { background: var(--c-fill); }
+html.th-clean .sec-dlg-sec textarea, html.th-clean .sec-f-set select { border-color: var(--c-line); border-radius: 8px; }
+html.th-clean .sec-dlg-sec h3 { font: 600 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
 html.th-clean .sec-none { color: var(--c-t2); }
 html.th-clean .plugin-ver { font: 400 calc(12px * var(--c-rel))/16px var(--font); color: var(--c-t3); }
 html.th-clean .plugin-chip { background: var(--c-badge); color: var(--c-t1); font: 500 calc(12px * var(--c-rel))/16px var(--font); }
@@ -3156,7 +3192,9 @@ html.th-clean .plugin-menu > summary { color: var(--c-t2); }
 @media (max-width: 760px) {
   html.th-clean .sec-find { height: calc(40px * var(--c-rel)); }
   html.th-clean .btn.sec-add { height: calc(40px * var(--c-rel)); }
-  html.th-clean .sec-facts { grid-template-columns: 84px minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  html.th-clean .sec-dlg { border-radius: 0; }
 }
 html.th-clean .set-page .theme-row, html.th-clean .set-page .theme-row[aria-pressed="true"] { border-radius: 0; }
 

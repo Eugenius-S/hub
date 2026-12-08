@@ -289,6 +289,14 @@ html:not(.th-clean) .composer.rec:has(> .attach):not(:has(> .to-line, > .reply-b
 .status > .stat-left { flex: 1 1 auto; overflow: hidden; }
 .status > .stat-left > * { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status > .limline { flex: none; flex-wrap: nowrap; }
+/* two engines (spec d3155086 §7): a line per engine, one above the other, each starting with the engine's name */
+.limline.limengines { flex-direction: column; align-items: flex-end; gap: 0; }
+@media (min-width: 1100px) { .limline.limengines { flex-direction: row; align-items: center; gap: var(--space-4); } }   /* wide: both engines on the one line, the status row does not grow */
+.limengines > .limeng { display: inline-flex; gap: var(--space-1) var(--space-3); }
+.limengines .limengname { color: var(--foreground); font-weight: 500; }
+/* the model menu by engine: the group's name, and under another engine's the line about its own conversation */
+.stat-mod .menu-text.mod-group { color: var(--foreground); font-weight: 600; }
+.stat-mod .menu-text.mod-note { padding-top: 0; }
 .stat-main { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status > .stat-left > .stat-ctx { flex: none; }
 /* "Compacting the conversation…": the text color, not the muted one — it explains why a reply is late; the spinner is the working row's */
@@ -332,16 +340,17 @@ html:not(.th-clean) .composer.rec:has(> .attach):not(:has(> .to-line, > .reply-b
 :is(.stat-mod, .stat-eff) > .menu-btn:disabled { opacity: .6; cursor: progress; }
 :is(.stat-mod, .stat-eff) > .menu { min-width: min(250px, calc(100vw - 16px)); max-width: min(320px, calc(100vw - 16px)); }
 :is(.stat-mod, .stat-eff) .menu-text { white-space: normal; }
-/* narrow, everything on one line: the model shows as its family name, without an arrow; there is no room for the
-   level (the folder would shrink to zero) — it is a section in the model menu; next to the executors chip there is no
-   room for the model either — both stay, as before, in the folder tooltip */
+/* the level beside the model on the one button (d3193556), quieter; the menu of both is wider: the models and the
+   levels of the one under the pointer side by side */
+.stat-mod .mod-level { color: var(--muted-foreground); }
+.stat-mod > .menu.has-sub { width: min(680px, calc(100vw - 16px)); max-width: calc(100vw - 16px); }   /* over :is(.stat-mod…) > .menu */
+.stat-mod > .menu.sub-only, .stat-mod > .menu:has(> .menu-list):not(.has-sub) { width: min(360px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px); }   /* a phone: the models and then the levels in one column, as wide as the screen allows */
+/* narrow, everything on one line: the model shows as its family name with its level, without an arrow; next to the
+   executors chip there is no room for the model — it stays, as before, in the folder tooltip */
 .mod-short { display: none; }
-.stat-mod .mod-eff { display: none; }
 @container status (max-width: 520px) { .mod-long { display: none; } .mod-short { display: inline; }
-  .stat-mod > .menu-btn::after { display: none; } .status > .stat-eff, .status > .stat-par + .stat-mod { display: none; }
-  .stat-mod .mod-eff { display: block; }
-  .status > .stat-mod:has(+ .stat-eff)::after { content: none; }   /* the level is not visible: the line only before a visible part */
-  .status > .stat-mod:has(+ .stat-eff + .stat-left > :is(.stat-dir, .stat-ctx, .stat-main:not(:empty)))::after { content: ""; } }
+  .stat-mod > .menu-btn::after { display: none; } .status > .stat-par + .stat-mod { display: none; } }
 .par-input { display: block; width: 8em; margin-top: var(--space-3); }
 .par-input.role-input { width: 100%; }   /* "Set role": the role in one line */
 @media (pointer: coarse) { :is(.stat-par, .stat-mod, .stat-eff) > .menu-btn { padding: 12px 8px; margin: -12px -8px; } }   /* finger: a target of at least 40 px */
@@ -422,6 +431,17 @@ a.card-ref { text-decoration: underline dotted 1px; text-underline-offset: 3px; 
 .strip-row .strip-urg[data-level="mid"] { color: var(--warning); }
 .strip-row .strip-urg[data-level="high"] { color: var(--destructive); font-weight: 600; }
 .btn.fold-toggle-btn { border-color: var(--attention-line); border-width: 2px; padding-inline: calc(var(--space-2) - 1px); }   /* border 1px thicker, same size */
+/* "Hide" questions (strip.js foldRows): one head row — counter, arrows, then the "Show" button — over one short row of the question being looked at */
+.strip-row.strip-fold { padding-block: var(--space-1); }
+.strip-row.strip-fold[data-k="wait"] .k { display: block; flex: none; min-width: 0; }   /* the counter is the point here: it stays on a phone too */
+.strip-row.strip-fold > .k:nth-child(1):not(:has(+ .strip-nav)) { margin-inline-end: auto; }   /* one pending question: no arrows, the "Show" button still goes to the end */
+.strip-nav { display: inline-flex; align-items: center; gap: var(--space-1); margin-inline-end: auto; }
+.strip-pos { min-width: 3ch; text-align: center; font-size: var(--text-xs); color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.btn.strip-arrow { display: inline-flex; align-items: center; justify-content: center; padding-inline: var(--space-2); min-width: 28px; }
+.btn.strip-arrow .icon { width: 14px; height: 14px; transform: rotate(90deg); }   /* the chevron points down: turned to the side the question list moves (a physical turn, mirrored in rtl) */
+.btn.strip-arrow[data-side="next"] .icon { transform: rotate(-90deg); }
+.btn.strip-arrow:dir(rtl) .icon { transform: rotate(-90deg); }
+.btn.strip-arrow[data-side="next"]:dir(rtl) .icon { transform: rotate(90deg); }
 .strip-toggle { all: unset; box-sizing: border-box; cursor: pointer; font-size: var(--text-xs); font-weight: 600; color: var(--muted-foreground); }
 .strip-toggle:hover { color: var(--foreground); }
 .strip-toggle:focus-visible { outline: 2px solid var(--ring, currentColor); outline-offset: 2px; border-radius: var(--radius-sm); }
@@ -429,7 +449,11 @@ a.card-ref { text-decoration: underline dotted 1px; text-underline-offset: 3px; 
   .strip-row { flex-wrap: wrap; gap: var(--space-2); } .strip-row .k { flex: 1 1 100%; min-width: 0; }
   .strip-row .t { flex: 1 1 100%; white-space: normal; overflow-wrap: anywhere; } .strip-row .btn { min-height: 40px; }
   .strip-row:not(.open) .t[aria-expanded] { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
-  .strip-toggle { min-height: 40px; display: flex; align-items: center; width: 100%; } }
+  .strip-toggle { min-height: 40px; display: flex; align-items: center; width: 100%; }
+  /* the panel's one short row stays one line on a phone: the question's start with "…", the button beside it (the panel is there to save the screen) */
+  .strip-row.strip-fold { flex-wrap: nowrap; } .strip-row.strip-fold .k { flex: none; }
+  .strip-row.strip-fold + .strip-row { flex-wrap: nowrap; } .strip-row.strip-fold + .strip-row .k { display: none; }
+  .strip-row.strip-fold + .strip-row .t { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
 
 /* the command popup when typing "/" (js/commands.js): above the box, like the "More" menu; up to 6 rows, then scrolling */
 .cmd-menu { position: absolute; inset-inline-start: var(--space-2); bottom: calc(100% + var(--space-1)); width: min(440px, calc(100% - 2 * var(--space-2)));

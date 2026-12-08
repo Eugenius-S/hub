@@ -426,6 +426,92 @@ class ReviewEdges(Lines, unittest.TestCase):
         self.assertEqual((got["error"], got["text"], got["mcp"]), (True, "declined", "files"))
 
 
+class ImageGeneration(Lines, unittest.TestCase):
+    """Codex's imageGeneration step (the app-server's item: a generation takes tens of seconds, and the model may end its
+    turn with an empty answer — Codex's own terminal shows the picture): the feed has the step while it runs and the
+    picture when it is done, as a file of the session."""
+
+    def item(self, method, status, **more):
+        return note(method, item={"type": "imageGeneration", "id": "ig1", "status": status, "revisedPrompt": "a monkey",
+                                  "savedPath": None, **more})
+
+    def test_the_step_is_in_the_feed_while_it_runs(self):
+        self.feed(turn_started("T"), self.item("item/started", "inProgress", revisedPrompt=None))
+        step = self.of("turn.tool")[-1]
+        self.assertEqual((step["id"], step["name"], step["input"]), ("ig1", "ImageGeneration", {"prompt": ""}))
+        self.assertEqual(self.of("owner.file"), [])
+
+    def picture(self, folder, name="ig1.png"):
+        path = os.path.join(folder, name)
+        with open(path, "wb") as f:
+            f.write(b"\x89PNG")
+        return path
+
+    def test_the_picture_goes_to_the_owner_as_the_sessions_file(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as home:
+            path = self.picture(home)
+            self.feed(turn_started("T"), self.item("item/started", "inProgress"),
+                      self.item("item/completed", "completed", savedPath=path))
+        (got,) = self.of("owner.file")
+        self.assertEqual((got["path"], got["sender"], got["channel"], got["owner"], got["caption"]),
+                         (path, "maps", "session", False, "a monkey"))
+        result = self.of("turn.tool_result")[-1]
+        self.assertEqual((result["id"], result["error"], result["text"]), ("ig1", False, "Image generated"))
+
+    def test_a_copy_is_kept_in_the_attachments_like_send_file_does(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as state:
+            path = self.picture(home)
+            self.proc.host = types.SimpleNamespace(state_dir=state)
+            self.feed(turn_started("T"), self.item("item/completed", "completed", savedPath=path))
+            (got,) = self.of("owner.file")
+            self.assertEqual(got["source"], path)
+            self.assertTrue(got["path"].startswith(os.path.join(state, "attachments")), got)
+            self.assertTrue(os.path.isfile(got["path"]))
+
+    def test_the_status_text_does_not_hold_the_picture_back(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as home:
+            path = self.picture(home)
+            self.feed(turn_started("T"), self.item("item/completed", "generating", savedPath=path))
+        self.assertEqual(len(self.of("owner.file")), 1)
+
+    def test_without_savedPath_the_file_where_codex_keeps_it(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as home:
+            os.makedirs(os.path.join(home, "generated_images", "P"))
+            path = self.picture(os.path.join(home, "generated_images", "P"))
+            self.proc.home = home
+            self.feed(turn_started("T"), self.item("item/completed", "completed"))
+            self.assertEqual([f["path"] for f in self.of("owner.file")], [path])
+            self.feed(note("item/completed", item={"type": "imageGeneration", "id": "../P/ig1", "status": "completed"}))
+            self.assertEqual(len(self.of("owner.file")), 1)   # a step id with a separator is not a file name
+
+    def test_a_failed_one_has_no_picture_and_is_an_error(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as home:
+            self.feed(turn_started("T"), self.item("item/completed", "failed", failure={"message": "no"},
+                                                    savedPath=self.picture(home)))
+        self.assertEqual(self.of("owner.file"), [])
+        self.assertTrue(self.of("turn.tool_result")[-1]["error"])
+
+    def test_the_file_reaches_the_sessions_feed_and_is_shown(self):
+        import tempfile
+        from core import reducer, shown, views
+        with tempfile.TemporaryDirectory() as home:
+            path = self.picture(home)
+            self.feed(turn_started("T"), self.item("item/completed", "completed", savedPath=path))
+        (fact,) = [f for f in self.facts if f[0] == "owner.file"]
+        st = reducer.empty()
+        st["sessions"]["maps"] = {"name": "maps", "state": "busy"}
+        ev = {"seq": 1, "ts": 1.0, "type": fact[0], "entity": fact[1], "data": fact[2], "src": "host"}
+        reducer.reduce(st, ev)
+        rows = views._items(st, ev)
+        self.assertEqual([(who, r["kind"], r["path"], r["image"]) for who, r in rows], [("maps", "file", path, True)])
+        self.assertEqual(shown.found("owner.file", fact[2]), [(path, "file")])
+
+
 class McpServer(Lines, unittest.TestCase):
     """An MCP tool's result names its server, as from the claude host: its error makes mcpwatch ask for the status."""
 

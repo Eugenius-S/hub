@@ -46,6 +46,8 @@ class Flow(unittest.TestCase):
     MODEL = "codex/gpt-5.5"
 
     def setUp(self):
+        from unittest import mock
+        self.enterContext(mock.patch.dict(os.environ, {"HUB_CODEX": "1"}))   # Codex next to claude: the hub's setting
         codex_cmds.KNOWN.clear()
         self.state = tempfile.mkdtemp(prefix="hubcxa-")
         self.calls = os.path.join(self.state, "calls.jsonl")
@@ -162,13 +164,15 @@ class Flow(unittest.TestCase):
         self.codex_session()
         self.command("/model codex/gpt-new")
         self.assertEqual(self.sess("a")["info"]["model"], "gpt-new")
-        res = self.command("/effort ultra")   # gpt-new has it, but the core keeps no such level (catalog.EFFORTS)
-        refused = i18n.t("core.codex_cmds.no_effort", model="gpt-new", effort="ultra", efforts="\0").split("\0")[0]
-        self.assertIn(refused, res["text"])   # the owner reads the answer: in the hub's language
-        self.command("/effort max")                                      # gpt-new has it
+        res = self.command("/effort ultra")   # gpt-new has it, and the core keeps any level an engine names (d3193556)
+        self.assertIn(i18n.t("core.codex_cmds.effort_is", effort="ultra"), res["text"])   # in the hub's language
+        self.assertEqual(self.sess("a").get("effort"), "ultra")
         first = self.turn("one")
-        self.assertEqual((first.get("model"), first.get("effort")), ("gpt-new", "max"))
-        res = self.command("/model codex/gpt-5.5")                       # it has no max
+        self.assertEqual((first.get("model"), first.get("effort")), ("gpt-new", "ultra"))
+        res = self.command("/effort minimal")                            # gpt-new has no such level
+        refused = i18n.t("core.codex_cmds.no_effort", model="gpt-new", effort="minimal", efforts="\0").split("\0")[0]
+        self.assertIn(refused, res["text"])
+        res = self.command("/model codex/gpt-5.5")                       # it has no ultra (nor max)
         self.assertIn("xhigh", res["text"])
         self.assertEqual((self.sess("a")["info"]["model"], self.sess("a")["info"]["effort"]), ("gpt-5.5", "xhigh"))
         second = self.turn("two")
@@ -409,15 +413,16 @@ class Host(unittest.TestCase):
         self.host.type("a", "/clear", message="m3")
         self.assertTrue([m for m in self.written("thread/start") if m["params"].get("sessionStartSource") == "clear"])
 
-    def test_efforts_are_the_levels_the_core_keeps(self):
-        # /effort, its listing and the fit on /model use one rule: the model's levels in catalog.EFFORTS (reducer keeps
-        # only those), all its levels when it has none of them
+    def test_efforts_are_the_models_own_levels(self):
+        # /effort, its listing and the fit on /model use one rule: the model's own levels as Codex lists them (the core
+        # keeps any of them, d3193556)
         saved = dict(codex_cmds.KNOWN)
         try:
             codex_cmds.KNOWN.clear()
             codex_cmds.KNOWN.update({"m": {"efforts": ["minimal", "medium"], "default": "minimal", "is_default": False},
                                      "odd": {"efforts": ["none", "minimal"], "default": "none", "is_default": False}})
-            self.assertEqual(codex_cmds.fit("m", "low"), "medium")
+            self.assertEqual(codex_cmds.fit("m", "low"), "minimal")
+            self.assertEqual(codex_cmds.fit("m", "ultra"), "medium")
             self.assertEqual(codex_cmds.fit("odd", "low"), "minimal")
         finally:
             codex_cmds.KNOWN.clear()
@@ -494,8 +499,8 @@ class Chosen(unittest.TestCase):
         self.assertEqual(self.chosen("/model codex/gpt-new", {"model": "codex/gpt-new"}, owner=False),
                          ("codex/gpt-5.5", None))
         self.assertEqual(self.chosen("/effort high", {"model": "high"}), ("codex/gpt-5.5", None))
-        self.assertEqual(self.chosen("/effort ultra", {"effort": "ultra"}), ("codex/gpt-5.5", None))   # not a core level
-        self.assertEqual(self.chosen("/model codex/gpt-new", {"model": "codex/gpt-new"}), ("codex/gpt-new", None))
+        self.assertEqual(self.chosen("/effort ultra", {"effort": "ultra"}), ("codex/gpt-5.5", "ultra"))   # Codex's level
+        self.assertEqual(self.chosen("/model codex/gpt-new", {"model": "codex/gpt-new"}), ("codex/gpt-new", "ultra"))
         self.assertEqual(self.chosen("/effort high", {"effort": "high"}), ("codex/gpt-new", "high"))
 
     def test_a_codex_session_before_its_first_info_waits_for_the_host_too(self):

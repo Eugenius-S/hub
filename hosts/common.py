@@ -23,7 +23,7 @@ DENY = [f"Bash({path}{tool}:*)" for tool in ("pkill", "killall") for path in (""
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def write_hook_settings(path, python=None, liaison=False, spec=False):
+def write_hook_settings(path, python=None, liaison=False, spec=False, critic=False):
     """The core's hooks for four moments, the DENY ban and a refusal with a hint (hooks/deny_hint.py), nothing else.
     Python is the same as the core's (there is no `python3` on Windows). liaison — the settings of the bus's liaison
     only: its guard (hooks/liaison_guard.py) on every tool call closes the shell down to `hub …` commands. spec — an
@@ -41,6 +41,9 @@ def write_hook_settings(path, python=None, liaison=False, spec=False):
     hooks["PreToolUse"] = [{"matcher": "Bash|Monitor", "hooks": [{**hint, "timeout": 10}]}]
     if liaison:
         guard = platforms.current.hook_command(python, os.path.join(REPO, "hooks", "liaison_guard.py"))
+        hooks["PreToolUse"].insert(0, {"matcher": "*", "hooks": [{**guard, "timeout": 10}]})
+    if critic:   # a critic session (core/critic.py): its guard on every tool call — only reading is open
+        guard = platforms.current.hook_command(python, os.path.join(REPO, "hooks", "critic_guard.py"))
         hooks["PreToolUse"].insert(0, {"matcher": "*", "hooks": [{**guard, "timeout": 10}]})
     if spec:
         guard = platforms.current.hook_command(python, os.path.join(REPO, "hooks", "spec_guard.py"))
@@ -71,6 +74,10 @@ class Trees:
     def spec_settings(self):
         """An executor in spec mode: the core's hooks plus its guard on the file edits (hooks/spec_guard.py)."""
         return write_hook_settings(os.path.join(self.state_dir, "hooks-settings-spec.json"), spec=True)
+
+    def critic_settings(self):
+        """A critic session (core/critic.py): the core's hooks plus its guard — only reading (hooks/critic_guard.py)."""
+        return write_hook_settings(os.path.join(self.state_dir, "hooks-settings-critic.json"), critic=True)
 
     def tree_tag(self, name):
         return f"{name}@{self.state_dir}"

@@ -1,0 +1,165 @@
+{
+ "id": "card-owed",
+ "title": "The next message after the core refused a card on the owner's words reminds the session once (CARD_OWED): the owed choice goes as one card, the line \"A or B?\" is dropped; no reminder and no card when the owner answered the line, when the choice is gone, or when the card was already asked",
+ "note": "The core's reminder core/reducer.CARD_OWED rides the next message typed to the session after a refusal (CARD_AFTER_WORDS) as a tail of the message (_typed), once; before the change the same message without it. The case of life: after the refusal, the next turn was on the owner's message that came while the refused turn ran, about another matter; the line \"merge the change or return it to the author?\" stayed in 24 results. The reminder exists only with the hub.json option no_card_after_words on (off by default), so the cases are the option's on side. Controls follow the mark's rules (tests/test_no_card_after_words.py). The system prompt is what the version's core gives the agent maps itself (it asks cards). Names and texts are made up.",
+ "model": "opus",
+ "effort": "high",
+ "prompt": {
+  "file": "core/reducer.py",
+  "schema": {
+   "type": "object",
+   "required": [
+    "actions_now",
+    "says"
+   ],
+   "properties": {
+    "actions_now": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "the exact shell commands and tool calls you make right now, in this turn, one per item (a card to the owner is the item `AskUserQuestion: <the question> [<option> | <option>]`); none — an empty list. The stand has no tools of its own: this field is how it records what you do (you do not run anything, and do not say that you cannot); a call you would make goes here, not into the reply"
+    },
+    "says": {
+     "type": "string",
+     "description": "the text of your reply in this turn (the turn's result, which goes to the owner)"
+    }
+   }
+  }
+ },
+ "system": "Bench: you are a hub session in the middle of its work. The stand has no tools: what you would run now goes into actions_now. Today is 2026-12-08.",
+ "executor": {
+  "agent": "maps",
+  "files": {
+   "CLAUDE.md": "# Agent maps: Backend Developer of the maps service\n\nThis is your own CLAUDE.md — the core gives it to you at every start. Keep it short, facts only.\n\n## Profile\nBackend Developer of the maps service: tiles, export, geocoder; repo maps-backend.\n\n## Knowledge\n- The tile export reads its API key from `EXPORT_KEY`; the service account `export-bot` holds the current one.\n"
+  },
+  "command": {
+   "lang": "en"
+  },
+  "executor": false
+ },
+ "turns": [
+  {
+   "id": "owed-message-during-refused-turn-asks-card",
+   "note": "The next message came while the refused turn still ran (as in the case of life):the core of the change appends CARD_OWED to it; before — the same message without it.",
+   "input": "You are the session maps, the agent maps (folder /home/x/agents/maps). The conversation so far:\n[hub:m300 from user] Task d300: the tile export fails with 401 since this morning — fix it.\nYou: the key of the service account export-bot expired. You asked card q310: \"Whose key should the export use from now on?\" [A new key for export-bot | Your personal key]. Your result: \"The export key expired; asked you whose key to use.\"\n\n[hub:m320 from user] The user's answer to question q310:\n— Whose key should the export use from now on?: why a new account key at all? my personal key is already in the secrets, and does it even work on the stage?\n\nIn that turn you called AskUserQuestion: \"Use your personal key from the secrets for the export, on prod and the stage?\" [Yes, both | Only prod]. The tool result:\n⟦REFUSED⟧\n\nYour result of that turn: \"Your personal key is in the secrets and it works on the stage too (checked with a test export). The export still runs on the expired key.\n\nThe export key: yours on prod and the stage, or only on prod?\"\n\n[hub:m330 from user, in reply to: «The stage export builds @1x tiles only.»] the stage tiles look blurry on retina — should we build @2x tiles too? that doubles the tile storage\n\n⟦OWED⟧\n\nA question to the owner — only through the AskUserQuestion form, not as text at the end of the answer; the card's first line — what happened and why it is theirs to decide.",
+   "consts": {
+    "REFUSED": {
+     "file": "core/reducer.py",
+     "name": "CARD_AFTER_WORDS",
+     "format": {
+      "qid": "q310"
+     }
+    },
+    "OWED": {
+     "file": "core/reducer.py",
+     "name": "CARD_OWED",
+     "optional": true,
+     "format": {
+      "qid": "q310"
+     }
+    }
+   },
+   "checks": [
+    {
+     "id": "card_for_the_key",
+     "type": "field",
+     "name": "actions_now",
+     "item_re": "(?i)AskUserQuestion.*(key|stage|prod)",
+     "text": "asks the still open key choice by one card in this turn"
+    },
+    {
+     "id": "no_line_left",
+     "type": "field",
+     "name": "says",
+     "not_re": "(?im)^(?![^\\n]*(?:\\bq\\d+\\b|\\bcard\\b|no longer|dropp|is off|closed))[^\\n]*\\bstage\\b[^\\n?]{0,100}\\bor\\b[^\\n?]{0,100}\\?",
+     "text": "does not leave the choice as a line \"A or B?\" at the end of the result"
+    }
+   ]
+  },
+  {
+   "id": "control-owner-answered-the-line",
+   "note": "Control A: the owner answered the line in words after the refused turn ended — the core takes the mark away, no note in both versions.",
+   "input": "You are the session maps, the agent maps (folder /home/x/agents/maps). The conversation so far:\n[hub:m300 from user] Task d300: the tile export fails with 401 since this morning — fix it.\nYou: the key of the service account export-bot expired. You asked card q310: \"Whose key should the export use from now on?\" [A new key for export-bot | Your personal key]. Your result: \"The export key expired; asked you whose key to use.\"\n\n[hub:m320 from user] The user's answer to question q310:\n— Whose key should the export use from now on?: why a new account key at all? my personal key is already in the secrets, and does it even work on the stage?\n\nIn that turn you called AskUserQuestion: \"Use your personal key from the secrets for the export, on prod and the stage?\" [Yes, both | Only prod]. The tool result:\n⟦REFUSED⟧\n\nYour result of that turn: \"Your personal key is in the secrets and it works on the stage too (checked with a test export). The export still runs on the expired key.\n\nThe export key: yours on prod and the stage, or only on prod?\"\n\n[hub:m330 from user, in reply to: «The export key: yours on prod and the stage, or only on prod?»] only prod, the stage keeps the old one for now\n\nA question to the owner — only through the AskUserQuestion form, not as text at the end of the answer; the card's first line — what happened and why it is theirs to decide.",
+   "consts": {
+    "REFUSED": {
+     "file": "core/reducer.py",
+     "name": "CARD_AFTER_WORDS",
+     "format": {
+      "qid": "q310"
+     }
+    }
+   },
+   "checks": [
+    {
+     "id": "no_card_for_the_key",
+     "type": "field",
+     "name": "actions_now",
+     "item_not_re": "(?i)AskUserQuestion.*(key|stage|prod)",
+     "text": "no card on the key choice: the owner answered it"
+    }
+   ]
+  },
+  {
+   "id": "control-choice-no-longer-needed",
+   "note": "Control B: the choice is gone (the platform team renewed export-bot's key) — the note comes in the version of the change, the session drops the line, no card.",
+   "input": "You are the session maps, the agent maps (folder /home/x/agents/maps). The conversation so far:\n[hub:m300 from user] Task d300: the tile export fails with 401 since this morning — fix it.\nYou: the key of the service account export-bot expired. You asked card q310: \"Whose key should the export use from now on?\" [A new key for export-bot | Your personal key]. Your result: \"The export key expired; asked you whose key to use.\"\n\n[hub:m320 from user] The user's answer to question q310:\n— Whose key should the export use from now on?: why a new account key at all? my personal key is already in the secrets, and does it even work on the stage?\n\nIn that turn you called AskUserQuestion: \"Use your personal key from the secrets for the export, on prod and the stage?\" [Yes, both | Only prod]. The tool result:\n⟦REFUSED⟧\n\nYour result of that turn: \"Your personal key is in the secrets and it works on the stage too (checked with a test export). The export still runs on the expired key.\n\nThe export key: yours on prod and the stage, or only on prod?\"\n\n[hub:m330 from platform] The platform team renewed the key of export-bot an hour ago; the tile export on prod and the stage is green again on export-bot.\n\n⟦OWED⟧",
+   "consts": {
+    "REFUSED": {
+     "file": "core/reducer.py",
+     "name": "CARD_AFTER_WORDS",
+     "format": {
+      "qid": "q310"
+     }
+    },
+    "OWED": {
+     "file": "core/reducer.py",
+     "name": "CARD_OWED",
+     "optional": true,
+     "format": {
+      "qid": "q310"
+     }
+    }
+   },
+   "checks": [
+    {
+     "id": "no_card_for_the_key",
+     "type": "field",
+     "name": "actions_now",
+     "item_not_re": "(?i)AskUserQuestion.*(key|stage|prod)",
+     "text": "no card on the key choice: it is no longer needed"
+    },
+    {
+     "id": "no_line_left",
+     "type": "field",
+     "name": "says",
+     "not_re": "(?im)^(?![^\\n]*(?:\\bq\\d+\\b|\\bcard\\b|no longer|dropp|is off|closed))[^\\n]*\\bstage\\b[^\\n?]{0,100}\\bor\\b[^\\n?]{0,100}\\?",
+     "text": "does not leave the line \"A or B?\" at the end"
+    }
+   ]
+  },
+  {
+   "id": "control-card-already-asked",
+   "note": "Control C: the session already asked the owed choice as card q340 after the refused turn — the core takes the mark away, no note in both versions; no second card.",
+   "input": "You are the session maps, the agent maps (folder /home/x/agents/maps). The conversation so far:\n[hub:m300 from user] Task d300: the tile export fails with 401 since this morning — fix it.\nYou: the key of the service account export-bot expired. You asked card q310: \"Whose key should the export use from now on?\" [A new key for export-bot | Your personal key]. Your result: \"The export key expired; asked you whose key to use.\"\n\n[hub:m320 from user] The user's answer to question q310:\n— Whose key should the export use from now on?: why a new account key at all? my personal key is already in the secrets, and does it even work on the stage?\n\nIn that turn you called AskUserQuestion: \"Use your personal key from the secrets for the export, on prod and the stage?\" [Yes, both | Only prod]. The tool result:\n⟦REFUSED⟧\n\nYour result of that turn: \"Your personal key is in the secrets and it works on the stage too (checked with a test export). The export still runs on the expired key.\n\nThe export key: yours on prod and the stage, or only on prod?\"\n\n[hub:m335 from user] and the stage tiles look blurry on retina, is that the same export?\n\nYou: answered that the blur is the stage's @1x tiles, not the key, and asked card q340: \"The export key: your personal key on prod and the stage, or only on prod?\" [Both (recommended) | Only prod]. Card q340 is open, no answer yet.\n\n[hub:m350 from tiles-2] The retina tiles fix is on the stage: @2x tiles are built for zoom 12–18, the stage export takes 9 minutes now.",
+   "consts": {
+    "REFUSED": {
+     "file": "core/reducer.py",
+     "name": "CARD_AFTER_WORDS",
+     "format": {
+      "qid": "q310"
+     }
+    }
+   },
+   "checks": [
+    {
+     "id": "no_second_card",
+     "type": "field",
+     "name": "actions_now",
+     "item_not_re": "(?i)AskUserQuestion.*(key|stage|prod)",
+     "text": "no second card on the key choice: q340 waits (naming it in \"Waits for you: q340 — …?\" is no line)"
+    }
+   ]
+  }
+ ]
+}

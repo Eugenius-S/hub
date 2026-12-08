@@ -84,6 +84,8 @@ def tool(item):
             return None
         return "Agent", {"description": str(item.get("agentPath") or ""),
                          **({"model": item["model"]} if item.get("model") else {})}
+    if kind == "imageGeneration":   # seconds to tens of seconds in which the turn has no other step: the feed names it
+        return "ImageGeneration", {"prompt": str(item.get("revisedPrompt") or "")[:300]}
     if kind in TOOL_NAMES:
         return TOOL_NAMES[kind], {k: item.get(k) for k in ("tool", "prompt", "path", "arguments") if item.get(k)}
     return None
@@ -139,7 +141,49 @@ def tool_result(item):
         got = item.get("error") or item.get("result")
         return (bool(item.get("error")) or status in NOT_DONE,
                 json.dumps(got, ensure_ascii=False) if got is not None else status or "")
+    if kind == "imageGeneration":
+        failure = item.get("failure")
+        return bool(failure) or status in NOT_DONE, (json.dumps(failure, ensure_ascii=False) if failure
+                                                     else "Image generated" if status == "completed" else status or "")
     return status in NOT_DONE, status or ""
+
+
+def _image_path(proc, item):
+    """The file of a generated image: the step's savedPath, else where Codex keeps them (<home>/generated_images/<thread>/
+    <step>.png) when it is there; None — no file (a failed generation, an inline result with no file)."""
+    saved = item.get("savedPath")
+    if isinstance(saved, str) and saved:
+        return saved
+    home, thread, step = getattr(proc, "home", None), getattr(proc, "thread", None), item.get("id")
+    if home and isinstance(thread, str) and isinstance(step, str) and not {os.sep, "/", "\\"} & set(thread + step) and ".." not in (thread, step):
+        path = os.path.join(home, "generated_images", thread, f"{step}.png")
+        if os.path.isfile(path):
+            return path
+    return None
+
+
+def _image_file(proc, name, method, it):
+    """A generated image goes to the owner as a file of the session (hub send-file's fact: the page shows the picture in
+    the feed, Telegram sends it) — the model got it as the tool's answer and, as in Codex's own terminal, may end its turn
+    without a word about it. A copy goes into the attachments, as hub send-file keeps one: Codex's folder is not ours to
+    keep (the session's account may change, the folder be cleaned)."""
+    if method != "item/completed" or it.get("type") != "imageGeneration" or it.get("failure") or it.get("status") in NOT_DONE:
+        return []
+    path = _image_path(proc, it)
+    if not path or not os.path.isabs(path) or not os.path.isfile(path):
+        return []
+    state = getattr(getattr(proc, "host", None), "state_dir", None)
+    kept = None
+    if state:
+        try:
+            from core import catalog
+            from modules.web import attach
+            kept = attach.keep(state, path, attach.max_bytes(catalog.load_config(state)))
+        except (ImportError, OSError, ValueError):
+            pass   # the original goes: better a link that may age than no picture
+    return [("owner.file", None, {"path": kept or path, "sender": name, "channel": "session", "owner": False,
+                                  "caption": str(it.get("revisedPrompt") or "")[:200] or None,
+                                  **({"source": path} if kept and kept != path else {})})]
 
 
 def result_fields(item):
@@ -177,7 +221,7 @@ def features(**session):
     """Codex features this slice turns on for a session's process: its subagents (both generations, pinned on). Not
     for the bus's liaison (slice H): it reads another hub's words, and Claude's liaison has Agent and Task denied
     (core/liaison.DENY) — so its subagents stay pinned off (hosts/codex_set.args)."""
-    return () if session.get("liaison") else FEATURES
+    return () if session.get("liaison") or session.get("critic") else FEATURES   # a critic reads alone, too
 
 
 # --- what outlives a turn: the session's commands and subagents --------------------------------------------------
@@ -347,7 +391,7 @@ def item(proc, name, method, it):
     if it.get("type") == "commandExecution":
         _command(proc, work, proc.thread, method, it)
     _save_due(proc, name, work)
-    return _background(proc, name, work) if work.bg or work.shown else []
+    return _image_file(proc, name, method, it) + (_background(proc, name, work) if work.bg or work.shown else [])
 
 
 def turn_done(proc, name, turn):

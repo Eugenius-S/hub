@@ -19,7 +19,7 @@ import time
 import uuid
 
 import platforms
-from core import admit, appwatch, askexpired, board, budget, busd, busstate, catalog, codexslot, configwatch, coretext, corewrite, cutout, delegations, executors, forms, i18n, journal, limitresume, lock, mcplogin, \
+from core import admit, appwatch, askexpired, board, budget, busd, busstate, catalog, codexslot, configwatch, coretext, corewrite, cutout, delegations, engines, executors, forms, i18n, journal, limitresume, lock, mcplogin, \
     mcpwatch, minihub, modrun, modstate, modules, news, oldlayout, owner, parking, profcap, profiles, providers, redact, reducer, restart, specmode, spool, \
     statemark, system, taskrec, workspace, zones
 from core import machines, ownclaude, questions, runjobs
@@ -80,6 +80,20 @@ LOW_DISK_DROPPED = coretext.T("core.daemon.low_disk_dropped", {
            "free now. Branches stay",
     "other": "Little room on the disk: {count} finished copies of handed-in tasks removed early, {size} GB freed, {free} GB "
              "free now. Branches stay"})
+# a low disk ahead of a full one (watch_disk, hub.json executors.warn_disk_below_gb): the disk of the state and of the
+# executors' copies; one notice with the biggest folders the hub knows, not a failed spawn as the first sign
+DISK_NOTICE = "disk-low"
+DISK_EVERY = 600       # s between looks at the disks
+DISK_AGAIN = 86400     # a repeat notice of the same disk no sooner, and only when less is free than the last one said
+DISK_REFUSED = 3600    # an executor refused for a full disk: the notice goes at once, but not more often than this
+DISK_TOP = 5           # folders in the notice
+DISK_CLEAR = 1.5       # the spell of a low disk ends when this many times the threshold is free again
+DISK_LOW = coretext.T("core.daemon.disk_low", "Little room on the disk {disk}: {free} GB free (the hub warns below "
+                      "{limit} GB). The biggest folders the hub knows:\n{top}")
+DISK_LOW_HINT = coretext.T("core.daemon.disk_low_hint", "Finished copies of handed-in executors can go by themselves: "
+                           "executors.drop_copy_after_hours in hub.json")
+DISK_LOW_NONE = coretext.T("core.daemon.disk_low_none", "none of the hub's folders is big: the room went elsewhere")
+DISK_LOW_FOLDER = coretext.T("core.daemon.disk_low_folder", "• {size} GB  {path}")
 COPY_STEP = 1   # s; a spawn whose dropped copy is coming back (wait_copy) looks again in this long
 CODEX_FOLDER_STEP = 0.5   # and whether a Codex pool account's folder is prepared (wait_codex_folder),
 CODEX_FOLDER_WAIT = 120   # at most that long from the first deferral: then the hub folder as its row (CodexHost.folder)
@@ -87,9 +101,12 @@ CLAUDE_STEP = 2       # seconds between checks whether Claude Code is installed,
 CLAUDE_TELL = 60      # seconds without Claude Code before a hub that worked tells the owner (claude_tick)
 CLAUDE_NOTICE = "claude-missing"   # the owner's notice of a hub that worked and lost its Claude Code (wait_claude)
 LOGIN_STEP = 5        # seconds between asks whether Claude Code is signed in, while spawns wait for it (wait_login)
+CODEX_HALF_STEP = 1   # seconds between checks whether the Codex half made in the background is ready (wait_engine)
+CODEX_HALF_WAIT = 120   # at most that long from the first deferral: then the spawn makes the half itself, and a half
+#                         that cannot be made is the spawn's host.error (the session is told, not held in "starting")
 # what the waits of a spawn put on its delayed action: not the host's arguments; a spawn held anew decides them anew
 WAIT_MARKS = ("mods_since", "private_since", "gateway_since", "gateway_late", "release_since", "release_late",
-              "login_wait", "folder_since", "account_fresh")
+              "login_wait", "folder_since", "account_fresh", "half_since")
 PRIVATE_EVERY = 2     # whether a spawn waits for the login module (wait_private) — recomputed no more often, for all waiting spawns
 
 
@@ -197,6 +214,9 @@ class Hub:
         # background cleanup of working copies (clean_worktrees): the thread, its results, what it is cleaning now (name -> copy)
         self.cleaner, self.cleaned, self.cleaned_lock, self.cleaning = None, [], threading.Lock(), {}
         self.low_disk_spell = None   # copies dropped early for a low disk lately (tell_low_disk): in memory only
+        # watch_disk: the next look, a disk to look at now (an executor refused for a full one), the measuring
+        # background, and per disk what the last notice said ({"at", "free"})
+        self.disk_next, self.disk_force, self.disk_job, self.disk_told = 0, None, None, {}
         self.restoring = {}   # name -> a dropped copy coming back before its spawn (wait_copy)
         self.clean_retry = {}   # copy path -> (tries so far, when to try next by self.mono): in memory only, a restart starts over
         # the merge check in the background — the thread, its results;
@@ -485,9 +505,22 @@ class Hub:
             return
         do = action["do"]
         if do == "owner_notice":   # a module is paused, stopped or failed to start (core/modrun.py) — to the owner
-            self.record("owner.notify", None, {"title": action["title"], "text": action["text"], "source": "modules",
+            # (or a session sleeps on an engine turned off, reducer._engine_off: whom it is about and the bot's button)
+            self.record("owner.notify", None, {"title": action["title"], "text": action["text"],
+                                               "source": action.get("source") or "modules",
                                                "channel": "core", "owner": False,
-                                               **({"id": action["id"]} if action.get("id") else {})})
+                                               **{k: action[k] for k in ("id", "engine_off") if action.get(k)},
+                                               **({"session": action["about"]} if action.get("about") else {})})
+            return
+        if do in ("critic_route", "critic_done"):   # a critic request: its model and session, or its end (core/criticroute.py)
+            from core import codexcli, criticroute
+            if do == "critic_done":
+                return criticroute.done(self.record, action)
+            return criticroute.route(self.state, self.config, reducer.hub_engines(self.state)[1],
+                                     codexcli.models(self.state_dir)[0], self.critic_unready, self.record, action["id"],
+                                     spare=bool(action.get("spare")), why=action.get("why"))
+        if do == "owner_resolved":   # the core's notice whose cause is gone (reducer._engine_off: the session came up)
+            self.record("owner.notify_resolved", None, {"id": action["id"], "channel": "core", "owner": False})
             return
         if do == "milestone_removed":   # the core removed a progress job (core/schedule._drop): the reason into the journal
             self.record("schedule.milestone_removed", action["job"],
@@ -571,7 +604,8 @@ class Hub:
         if do == "spawn":
             action = self.fresh_account(action)   # at every pass of every wait: the pool may have changed since the decision
         if do == "spawn" and (self.wait_copy(action) or self.wait_release(action) or self.wait_modules(action) or self.wait_private(action)
-                              or self.wait_gateway(action) or self.wait_codex_folder(action) or self.wait_codex_login(action)
+                              or self.wait_gateway(action) or self.wait_engine(action) or self.wait_codex_folder(action)
+                              or self.wait_codex_login(action)
                               or self.wait_login(action) or self.wait_forward(action)):
             return   # the spawn waits as a delayed action (one delayed queue): Claude Code itself, the previous process,
             # modules with launch.env, login, the gateway, then the sign-in (Codex's or Claude Code's)
@@ -630,6 +664,8 @@ class Hub:
                                         **({"server": action["server"]} if action.get("server") else {}),
                                         **({"profile": profile} if profile else {}),
                                         **({"claude": claude} if isinstance(claude, str) and claude else {}),
+                                        # the engine this process runs on (the fold's note after an engine switch)
+                                        **({"engine": action["engine"]} if do == "spawn" and action.get("engine") else {}),
                                         **({"conversation": "lost"} if lost else {}),
                                         **({"without": without} if without else {}),
                                         **({"cut": cut} if cut is not None else {})})
@@ -796,6 +832,11 @@ class Hub:
         name, token = action["session"], action.pop("claude_token", None)
         if token is not None and self.claude_latest.get(name) != token:
             return None   # superseded while it waited
+        if action.get("engine") == engines.CODEX:
+            # a session on Codex needs no Claude Code (its half waits in wait_engine); a Claude spawn of it still
+            # waiting here is stale now
+            self.claude_latest.pop(name, None)
+            return action
         self.claude_own()
         missing = self.claude_program()
         if not missing:
@@ -844,10 +885,49 @@ class Hub:
         wait without a program start. A hub whose session answered, a pool account, the gateway, a key in the
         environment are never held (worked, signed_in). True — the spawn is deferred."""
         if not self.state.get("login_missing") or self.clock() >= self.login_next or self.worked() \
-                or self.codex_whole():   # a Codex hub asks its own sign-in (wait_codex_login), never Claude Code's
-            return False
+                or self.codex_whole() or action.get("engine") == engines.CODEX:
+            return False   # a Codex hub or session asks its own sign-in (wait_codex_login), never Claude Code's
         self.hold_for_login(action)
         return True
+
+    def critic_unready(self, engine):
+        """Why a critic cannot start on this engine now, or None (core/criticroute.py): Claude Code with no sign-in on a
+        hub that waits for it (wait_login); Codex with no sign-in of the hub's, or its read-only sandbox not ready; a session
+        host without critics (the tmux host) on either engine."""
+        if not getattr(self.host, "critics", False):   # the tmux host has no reading-only line for a critic
+            return "this hub's session host cannot run a critic (only the stream-json host)"
+        if engine == engines.CODEX:
+            home = reducer.codex_active_home(self.state)
+            if not codex_signed_in(self.state_dir, home):
+                return "Codex has no sign-in — «Settings → Accounts»"
+            from hosts import codex_sandbox
+            return codex_sandbox.refusal(self.state_dir, "read-only", "a critic", home=home)
+        if self.state.get("login_missing") and not self.worked():
+            return "Claude Code has no sign-in — «Settings → Accounts»"
+        return None
+
+    def wait_engine(self, action):
+        """A spawn on Codex waits while the Codex half is being made in the background (MuxHost.codex_start: Codex's
+        app-server, seconds) — as a delayed action, the tick goes on. A held spawn whose engine the hub has turned off
+        since (the fold drops such launches itself, reducer._engine_off; this one was already here) is dropped: the
+        core puts the session to sleep with the mark (session.engine_off, spec d3155086 §3.2). True — not spawned now."""
+        engine = action.get("engine")
+        if engine not in engines.ENGINES:
+            return False
+        if engine not in reducer.hub_engines(self.state)[1]:
+            self.record("session.engine_off", action.get("session"), {"engine": engine, "channel": "core",
+                                                                      "owner": False})
+            return True
+        if engine == engines.CODEX and callable(getattr(type(self.host), "codex_ready", None)) \
+                and not self.host.codex_ready():
+            now = self.clock()
+            since = action.get("half_since", now)
+            if now - since >= CODEX_HALF_WAIT:
+                return False   # the spawn makes it itself: one that cannot be made fails as a spawn does (host.error)
+            self.host.codex_start()
+            self.delayed.append((now + CODEX_HALF_STEP, {**action, "half_since": since}))
+            return True
+        return False
 
     def wait_codex_folder(self, action):
         """A spawn into a Codex pool account's folder waits while the host prepares it in the background (the hook's
@@ -858,6 +938,9 @@ class Hub:
         # from the host's class: a host that answers every name (a fake with __getattr__) prepares nothing
         if not home or not callable(getattr(type(self.host), "prepare_codex", None)):
             return False
+        if action.get("engine") == engines.CODEX and callable(getattr(type(self.host), "codex_ready", None)) \
+                and not self.host.codex_ready():
+            return False   # past wait_engine's CODEX_HALF_WAIT: the spawn makes the half itself, not a second wait here
         rows = ((self.state.get("codex") or {}).get("pool") or {}).get("profiles") or []
         if not any(r.get("home") == home and not r.get("hub") for r in rows):
             return False
@@ -914,6 +997,8 @@ class Hub:
         self.record("session.worktree_restored", name, coretext.put({"ok": bool(ok), "path": wt.get("path")}, "why", why))
         if ok:
             return False
+        if worktree.says_disk_full(why):
+            self.disk_force = wt.get("repo") or wt.get("path")   # the owner hears it too (watch_disk), as for a new copy
         self.record("host.error", name, {"do": "spawn", "message": action.get("message"), "error": str(why)[:300]})
         return True
 
@@ -1043,8 +1128,9 @@ class Hub:
             return
         self.record("core.claude_missing", None, {"path": None})
         print("hubd: Claude Code is there — sessions spawn", flush=True)
-        if isinstance(getattr(type(self.host), "fresh_prompt", None), property):
-            self.host.fresh_prompt = None
+        claude_half = getattr(self.host, "stream", self.host)   # MuxHost: claude's is its stream half
+        if isinstance(getattr(type(claude_half), "fresh_prompt", None), property):
+            claude_half.fresh_prompt = None
         if "n:core:" + CLAUDE_NOTICE in (self.state.get("notices") or {}):
             self.record("owner.notify_resolved", data={"id": CLAUDE_NOTICE, "channel": "core", "owner": False})
 
@@ -1219,7 +1305,8 @@ class Hub:
         if not lines:
             return None
         shared = sorted(n for n, s in self.state["sessions"].items() if n != name and s.get("cwd")
-                        and s["state"] not in minihub.GONE and in_tree(s["cwd"], top))
+                        and s["state"] not in minihub.GONE and not executors.reader(self.state, s)
+                        and in_tree(s["cwd"], top))
         return {"top": top, "lines": lines, "shared": shared}
 
     def load_news(self):
@@ -1259,7 +1346,7 @@ class Hub:
         # modules go before the inbox: facts of a module with core.write left while hubd was down, and the interception (core/corewrite.py)
         # module slices go right after want: hub-up starts modules by it, and their first read is already a slice of this life
         try:
-            for step in (self.modules.sync, self.modules.publish, self.codex_mark, self.ingest, self.ensure_hub, self.ensure_dev,
+            for step in (self.modules.sync, self.modules.publish, self.engines_pin, self.engines_mark, self.codex_mark, self.ingest, self.ensure_hub, self.ensure_dev,
                          self.reap, self.sweep_orphans, self.reconcile):
                 if self.stopping:
                     return
@@ -1408,6 +1495,10 @@ class Hub:
         keep = self.config.get("keep_work") is not False
         if not keep or "keep_work" in own:
             want["keep_work"] = keep
+        # hub.json no_card_after_words (off by default): only if set, or set before: the journal of a hub without it stays as it was
+        words = self.config.get("no_card_after_words") is True
+        if words or own.get("no_card_after_words"):
+            want["no_card_after_words"] = words
         # how long a closed card's number stays a link (core/questions.py): only when changed, the journal stays as it was
         days = questions.days_of(self.config.get("question_links_days"))
         if days or "question_days" in own:
@@ -1415,9 +1506,11 @@ class Hub:
         if (own.get("question_days", 0), own.get("tz"), own.get("compact_wake", True), own.get("compact_min") or parking.COMPACT_MIN_TOKENS,
                 own.get("executors") or {}, own.get("parallel"), budget.gate(self.state), own.get("mcp_confirm") or [],
                 own.get("drop_tools") or {}, owner.review_of(own.get("review")), bool(own.get("mcp_reconnect_hold")),
-                own.get("compact_min_for") or {}, bool(own.get("until_limit")), own.get("keep_work") is not False) != \
+                own.get("compact_min_for") or {}, bool(own.get("until_limit")), own.get("keep_work") is not False,
+                bool(own.get("no_card_after_words"))) != \
                 (days, tz, want["compact_wake"], want["compact_min"], caps, want["parallel"], want["budget_gate"],
-                 want["mcp_confirm"], drops, owner.review_of(want.get("quiet_review")), hold, compact_for, until, keep):
+                 want["mcp_confirm"], drops, owner.review_of(want.get("quiet_review")), hold, compact_for, until, keep,
+                 words):
             self.record("owner.settings", data=want)
         env = getattr(self.host, "env", None)
         if isinstance(env, dict):   # applies from the next session start
@@ -1859,11 +1952,11 @@ class Hub:
                      self.run_tasks,   # executors for a task (spec, release 2)
                      self.runs_tick,   # `hub run`: start, pick up, outcome, stop (core/runjobs.py)
                      self.check_merged,   # experiment, slice C: before retirement — a reminder wakes one not asleep yet
-                     self.retire_executors, self.clean_worktrees, self.prune_due, self.reload_catalog_if_due,
+                     self.retire_executors, self.clean_worktrees, self.watch_disk, self.prune_due, self.reload_catalog_if_due,
                      self.watch_config,   # after the settings re-read: the check sees the fresh hub.json
                      self.watch_app,
                      self.run_delayed, self.rotate_if_big, self.retry_state, self.compact_idle, self.park_idle, self.switch_accounts,
-                     self.gateway_tick, self.claude_tick, self.login_tick, self.codex_tick, self.ensure_jobs, self.invite_owner, self.check_folders,
+                     self.gateway_tick, self.claude_tick, self.login_tick, self.engines_mark, self.codex_tick, self.ensure_jobs, self.invite_owner, self.check_folders,
                      self.count_checked, self.bus_tick,
                      self.profile_pending,   # an eviction that waited for the agent and its executors to be free
                      self.publish_folders,   # several hubs on one machine: the folders of the live sessions
@@ -2247,7 +2340,8 @@ class Hub:
                 if sess and (wt.get("path") if mode == "copy" else sess.get("cwd")) == path:
                     self.record("session.worktree_dropped", name, coretext.put(
                         {"ok": bool(ok), "path": path, "since": since, "bytes": size, "after_hours": hours,
-                         **({"space": True} if mode == "space" else {}), **({"low_disk": True} if low else {})},
+                         **({"space": True} if mode == "space" else {}), **({"low_disk": True} if low else {}),
+                         **({"again": True} if ok is None else {})},   # a passing reason: looked at again later
                         "why", why))
                 if low and ok:
                     freed.append((path, size))
@@ -2274,8 +2368,11 @@ class Hub:
             if self.clean_retry.get(path, (0, 0))[1] > now:
                 continue   # an empty shell that did not go: its next try is not yet
             # someone else works in the copy (it was given to an executor with --here) — the copy is his, not for cleanup
-            who = next((n for n, s in self.state["sessions"].items() if n != sess["name"] and s.get("cwd")
-                        and s["state"] not in minihub.GONE and in_tree(s["cwd"], path)), None)
+            inside = [s for n, s in self.state["sessions"].items() if n != sess["name"] and s.get("cwd")
+                      and s["state"] not in minihub.GONE and in_tree(s["cwd"], path)]
+            who = next((s["name"] for s in inside if not executors.reader(self.state, s)), None)
+            if not who and any(not executors.reader(self.state, s, changing=True) for s in inside):
+                continue   # a critic still reads the copy: it goes on a pass after the critic falls asleep, no fact
             if who:
                 self.record("session.worktree_removed", sess["name"], coretext.put({"ok": False}, "why", coretext.T(
                     "core.daemon.copy_in_use", "{who} works in the copy — I keep it").format(who=who)))
@@ -2315,7 +2412,8 @@ class Hub:
                     mode == "space" and os.path.realpath(path) != os.path.realpath(
                         os.path.join(self.state_dir, "workspaces", name))):
                 continue
-            if any(n != name and s.get("cwd") and s["state"] not in minihub.GONE and in_tree(s["cwd"], path)
+            if any(n != name and s.get("cwd") and s["state"] not in minihub.GONE
+                   and not executors.reader(self.state, s, changing=True) and in_tree(s["cwd"], path)
                    for n, s in self.state["sessions"].items()):
                 continue
             out.append((name, since, {**info, "after_hours": hours, **({"low_disk": True} if low else {})}, mode))
@@ -2340,10 +2438,123 @@ class Hub:
             "text": LOW_DISK_DROPPED.format(count=spell["count"], size=f"{spell['bytes'] / worktree.GB:.1f}",
                                             free=f"{(free or 0) / worktree.GB:.0f}")})
 
+    def watch_disk(self):
+        """A low disk before it is full (hub.json executors.warn_disk_below_gb, executors.WARN_DISK_GB by default, 0 —
+        off): the disk of the state and the disks of the executors' copies, every DISK_EVERY. Below the threshold — one
+        notice to the owner with the DISK_TOP biggest folders the hub knows (the copies, the sessions' own folders, the
+        state's), measured in the background; again only after DISK_AGAIN and with less free than it said, at once
+        (DISK_REFUSED apart) when an executor was refused for a full disk, even above the threshold. Room back — the
+        notice is withdrawn; a refusal told above the threshold (the dropped half copy gave the room back) stays
+        DISK_AGAIN, unless the disk gets low for real meanwhile: that is told at once."""
+        job = self.disk_job
+        if job is not None:
+            if job["done"].is_set():
+                self.disk_job = None
+                self.tell_disk(job)
+            return
+        limit = (self.config.get("executors") or {}).get("warn_disk_below_gb", executors.WARN_DISK_GB)
+        limit = limit if isinstance(limit, (int, float)) and not isinstance(limit, bool) and limit > 0 else 0
+        now, force = self.clock(), self.disk_force
+        notice = (self.state.get("notices") or {}).get("n:core:" + DISK_NOTICE)
+        if not limit:   # turned off: an open notice goes with it, not left to its day
+            self.disk_force = None
+            if notice:
+                self.record("owner.notify_resolved", None, {"id": DISK_NOTICE, "channel": "core", "owner": False})
+            return
+        if now < self.disk_next and not force:
+            return
+        self.disk_next, self.disk_force = now + DISK_EVERY, None
+        frees = {}   # disk -> bytes free
+        for path in [self.state_dir, force] + [p for p, _ in self.copy_folders()]:
+            disk = worktree.disk_of(path) if path else None
+            if disk and disk not in frees:
+                frees[disk] = worktree.free_space(path)
+        low, worst = False, None
+        for disk, free in frees.items():
+            if free is None:
+                continue
+            # an executor refused for a full disk: told even above the threshold and its clearing — the dropped half
+            # copy gave its room back, and the next copy of that repo will not fit either; that notice stays a day
+            refused = force and worktree.disk_of(force) == disk
+            told = self.disk_told.get(disk)
+            if free >= DISK_CLEAR * limit * worktree.GB and not refused:
+                if told and told.get("hold") and now - told["at"] < DISK_AGAIN:
+                    low = True
+                    continue
+                self.disk_told.pop(disk, None)   # the spell is over: the next low one is told at once
+                continue
+            low = True   # low, or not clear of the threshold yet: the notice stays
+            if free >= limit * worktree.GB and not refused:
+                continue
+            if told is None and notice and now - notice["at"] < DISK_AGAIN:
+                told = self.disk_told[disk] = {"at": notice["at"], "free": free}   # said before a restart
+            # below the threshold after a refusal told above it: a new spell, told at once with its own folders
+            due = told is None or (now - told["at"] >= DISK_REFUSED if refused else told.get("hold") or
+                                   now - told["at"] >= DISK_AGAIN and free < told["free"])
+            if due and (worst is None or free < worst[1]):
+                worst = (disk, free, bool(refused) and free >= limit * worktree.GB)
+        if worst:
+            disk, free, hold = worst
+            self.disk_told[disk] = {"at": now, "free": free, "hold": hold}
+            folders = [(p, name) for p, name in self.copy_folders() + self.hub_folders() if worktree.disk_of(p) == disk]
+            job = self.disk_job = {"done": threading.Event(), "disk": disk, "free": free, "limit": limit, "top": []}
+
+            def measure():
+                try:
+                    seen, sizes = set(), []
+                    for path, name in folders:
+                        try:   # a file gone meanwhile (a rotated journal, a dropped copy) costs only its own line
+                            real = os.path.realpath(path)
+                            if real in seen:
+                                continue
+                            seen.add(real)
+                            size = os.path.getsize(path) if os.path.isfile(path) else worktree.size_of(path)
+                        except OSError:
+                            continue
+                        sizes.append((size, path, name))
+                    job["top"] = sorted(sizes, key=lambda x: -x[0])[:DISK_TOP]
+                finally:
+                    job["done"].set()
+            threading.Thread(target=measure, name="disk-sizes", daemon=True).start()
+        elif not low and notice:
+            self.record("owner.notify_resolved", None, {"id": DISK_NOTICE, "channel": "core", "owner": False})
+
+    def copy_folders(self):
+        """The executors' copies on disk -> [(path, session)]."""
+        return [(wt["path"], name) for name, s in self.state["sessions"].items()
+                for wt in [s.get("worktree") or {}] if wt.get("path") and os.path.isdir(wt["path"])]
+
+    def hub_folders(self):
+        """The folders of the state the hub knows: the sessions' own folders (workspaces/<name>) and what else lies in the
+        state (journal archives, logs, attachments) -> [(path, session or None)]."""
+        out, spaces = [], os.path.join(self.state_dir, "workspaces")
+        try:
+            out += [(os.path.join(spaces, n), n) for n in sorted(os.listdir(spaces))]
+        except OSError:
+            pass
+        try:
+            out += [(os.path.join(self.state_dir, n), None) for n in sorted(os.listdir(self.state_dir)) if n != "workspaces"]
+        except OSError:
+            pass
+        return out
+
+    def tell_disk(self, job):
+        """The notice of watch_disk, once its background measured the folders. In the owner's language, as the core's
+        other notices (i18n.t): a notice keeps plain text, the marks of a T would be lost and it would read English."""
+        top = "\n".join(i18n.t(DISK_LOW_FOLDER.key, size=f"{size / worktree.GB:.1f}", path=path)
+                        + (f" ({name})" if name else "")
+                        for size, path, name in job["top"] if size >= worktree.GB // 10) or i18n.t(DISK_LOW_NONE.key)
+        text = i18n.t(DISK_LOW.key, disk=job["disk"], free=f"{job['free'] / worktree.GB:.1f}",
+                      limit=f"{job['limit']:g}", top=top)
+        if not (self.config.get("executors") or {}).get("drop_copy_after_hours"):
+            text += "\n" + i18n.t(DISK_LOW_HINT.key)
+        self.record("owner.notify", None, {"id": DISK_NOTICE, "title": i18n.t("core.daemon.low_disk_title"),
+                                           "source": "core", "channel": "core", "owner": False, "text": text})
+
     def _drop(self, name, since, info, mode, owner, foreign, cwds, held):
         """One copy of drop_copies, in the background: checked and removed under the repo's lock (hosts/worktree.drop),
         an own folder holding nothing but empty folders — erased; the result with the size goes to the next tick. A
-        failure keeps the copy (a fact with the reason)."""
+        failure keeps the copy (a fact with the reason); ok None — for a passing reason, looked at again later (again)."""
         path, size = info["path"], 0
         try:
             if mode == "space":
@@ -2355,8 +2566,8 @@ class Hub:
                                                 "folder").format(path=path, names=", ".join(sorted(os.listdir(path))[:3]))
                 elif worktree.erase_empty(path, stuck):
                     ok, why = True, coretext.T("core.daemon.space_dropped", "the session's empty folder was removed")
-                else:
-                    ok, why = False, worktree.NOT_WIPED.format(path=path, error=stuck[0] if stuck else "rmdir")
+                else:   # a program stands in it (Windows)
+                    ok, why = None, worktree.NOT_WIPED.format(path=path, error=stuck[0] if stuck else "rmdir")
             else:
                 target = worktree.lock_target(info.get("repo"), owner)
                 if target in held:
@@ -2368,10 +2579,10 @@ class Hub:
                     held.add(target)
                     return
         except Exception as e:   # noqa: BLE001 — the background does not fail silently: the copy stays, a fact with the reason
-            ok, why = False, coretext.T("core.daemon.cleanup_failed", "the cleanup did not work: {error}").format(
+            ok, why = None, coretext.T("core.daemon.cleanup_failed", "the cleanup did not work: {error}").format(
                 error=f"{type(e).__name__}: {e}")
         with self.cleaned_lock:
-            self.cleaned.append((name, path, since, bool(ok), why, mode, size, info.get("after_hours"),
+            self.cleaned.append((name, path, since, None if ok is None else bool(ok), why, mode, size, info.get("after_hours"),
                                  bool(info.get("low_disk"))))
 
     def busy_copy(self, name, run, base):
@@ -2432,7 +2643,7 @@ class Hub:
         then tells whoever raised it). A merged result is remembered by the daemon (after a restart — one check again); a
         git error is a log line and a retry in MERGED_RETRY, without a fact. git runs in the background, as the cleanup of
         copies (git status of a big copy takes seconds, the tick would stand); the next tick writes the result."""
-        if self.config.get("host") != "codex":   # a Claude hub: as in main — no copy has a base, nothing to look at
+        if not engines.only(self.config, engines.CODEX):   # a Claude hub: as in main — no copy has a base, nothing to look at
             return
         alive = self.merged_worker is not None and self.merged_worker.is_alive()   # before taking: it has handed its own in
         with self.merged_lock:
@@ -2636,7 +2847,9 @@ class Hub:
                     if moved and info:
                         info["checks"].append([moved, True])
             except (OSError, subprocess.SubprocessError) as e:
-                cwd, info, err = None, None, repr(e)[:300]
+                cwd, info, err = None, None, worktree.disk_full(base) if worktree.no_room(repr(e)) else repr(e)[:300]
+            if err and worktree.says_disk_full(err):
+                self.disk_force = base   # the owner hears it too, with what took the room (watch_disk), not only the raiser
             if err:   # the mini-hub's folder was already switched but the copy failed — report that too
                 # the reason with the marks of its phrases (reason_l10n): the message about it reads in the owner's language
                 self.record("task.run_failed", name,
@@ -2665,7 +2878,7 @@ class Hub:
         disk takes minutes, the tick would stand still (10-21: a 30 s timeout in the tick — git killed, the executor did not spawn). The background
         does not touch the state: run_tasks takes the result."""
         job = {"done": threading.Event(), "result": None, "moved": moved, "waited": False, "key": key}
-        codex = self.config.get("host") == "codex"
+        codex = engines.only(self.config, engines.CODEX)
         # several hubs on one machine (machine_hubs): an instance's namespace; with other hubs here — the owner mark,
         # another hub's copy refused, and the repo's file lock across the hubs
         machine = self.machine_hubs()
@@ -2687,7 +2900,7 @@ class Hub:
             except TimeoutError:
                 job["result"] = (None, None, worktree.LOCK_BUSY.format(seconds=worktree.COPY_TIMEOUT))
             except Exception as e:   # noqa: BLE001 — the background is not silent: whoever spawned it gets the reason
-                job["result"] = (None, None, repr(e)[:300])
+                job["result"] = (None, None, worktree.disk_full(base) if worktree.no_room(repr(e)) else repr(e)[:300])
             job["done"].set()
         job["thread"] = threading.Thread(target=work, name=f"worktree-{name}", daemon=True)
         self.preparing[name] = job
@@ -2708,7 +2921,9 @@ class Hub:
         live = {n: s for n, s in self.state["sessions"].items() if s["state"] not in minihub.GONE and s.get("cwd")}
         mine = raiser.get("cwd") and in_tree(raiser["cwd"], where)
         if mine and minihub.on(self.state, raiser):
-            others = sorted(n for n, s in live.items() if n != raiser["name"] and in_tree(s["cwd"], where))
+            # a critic reading the folder keeps it as it is; one asleep with no request does not (executors.reader)
+            others = sorted(n for n, s in live.items() if n != raiser["name"] and in_tree(s["cwd"], where)
+                            and not executors.reader(self.state, s, changing=True))
             other_hub = self.foreign_in(self.machine_hubs(), where)   # several hubs: a session of another hub there
             if other_hub:
                 others.append(other_hub)
@@ -2723,8 +2938,8 @@ class Hub:
         if mine:
             return coretext.T("core.daemon.branch_mine", "branch {branch} is open in your folder {where}: switch the folder "
                              "to another branch, or without --branch").format(branch=branch, where=where), None
-        who = next((n for n, s in live.items() if worktree.same((s.get("worktree") or {}).get("path") or "", where)
-                    or in_tree(s["cwd"], where)), None)
+        who = next((n for n, s in live.items() if not executors.reader(self.state, s) and (
+            worktree.same((s.get("worktree") or {}).get("path") or "", where) or in_tree(s["cwd"], where))), None)
         if not who:
             return coretext.T("core.daemon.branch_open", "branch {branch} is already open in {where} — two on one branch "
                              "would get in each other's way").format(branch=branch, where=where), None
@@ -3030,15 +3245,77 @@ class Hub:
         the start, before the mailbox: a fresh hub must not refuse codex/… left there before its first tick. whole — every
         session is on Codex (the host's all_sessions: no claude limits come): the hub's limits row is Codex's
         (reducer._codex_limits). -> on."""
-        on = getattr(type(self.host), "codex_models", False) is True   # made by make_host: "host": "codex" or HUB_CODEX=1
+        # a host built entirely on Codex is one by itself; a mixed one (MuxHost: every stream hub) has Codex when the
+        # hub's settings say so (core/engines: "engines", "host": "codex", HUB_CODEX=1); a tmux one never
+        codex = getattr(type(self.host), "codex_models", False) is True
+        built_whole = codex and getattr(self.host, "all_sessions", False) is True
+        on = built_whole or codex and engines.allows(self.config, engines.CODEX)
         if not on and not self.state.get("codex"):
             return False   # a Claude hub that never had Codex: as in main
-        whole = on and getattr(self.host, "all_sessions", False) is True
+        whole = built_whole or on and engines.only(self.config, engines.CODEX)
         cx = self.state.get("codex") or {}
         if on != catalog.codex_state(self.state) or (not on and cx.get("lost")) or whole != bool(cx.get("whole")):
             self.record("codex.host", None, {"on": on, **({"whole": True} if whole else {}), "channel": "core",
                                              "owner": False})
         return on
+
+    def engines_mark(self):
+        """The hub's engines into the state (engines.set), from its settings (core/engines.enabled) — at the start, after
+        the pin, and on every tick: «hub engines» and «Settings → Engines» take effect with no restart (spec d3155086 §6).
+        Only a change is written. A hub that never had more than Claude and has no setting writes nothing (as in main).
+        The host of this life bounds them: a tmux host runs no Codex, a hub built entirely on Codex no claude (it takes
+        Claude Code on after a restart — hub engines asks for one)."""
+        main, allowed = self.host_engines(*engines.enabled(self.config))
+        self.codex_half(engines.CODEX in allowed)
+        # a host with no claude half (built entirely on Codex): `hub engines allow claude` asks for a restart by it
+        only = getattr(self.host, "all_sessions", False) is True
+        have = self.state.get("engines") or {}
+        if (have.get("main"), tuple(have.get("allowed") or ()), bool(have.get("codex_only_host"))) == (main, allowed, only):
+            return
+        if not have and not only and (main, allowed) == reducer.hub_engines(self.state):
+            return   # the earlier marks (codex.host) already say the same: nothing new for the journal
+        self.record("engines.set", None, {"main": main, "allowed": list(allowed), **({"codex_only_host": True} if only else {}),
+                                          "channel": "core", "owner": False})
+
+    def codex_half(self, allowed):
+        """The Codex half of a MuxHost, when the hub has Codex or a session of it is on Codex: at the start at once (before
+        reap: the app-servers of the earlier life are the Codex half's to find; as make_host made it before), later in the
+        background (MuxHost.codex_start — the tick does not wait for Codex's app-server). «At the start» is the first
+        call, whatever it decides: a hub that started with Claude only and has Codex turned on later makes the half in
+        the background too."""
+        startup = not getattr(self, "codex_half_asked", False)
+        self.codex_half_asked = True
+        if not callable(getattr(type(self.host), "codex_ready", None)) or self.host.codex_ready():
+            return
+        if not allowed and not any(s.get("engine") == engines.CODEX and s.get("state") != "removed"
+                                   for s in self.state["sessions"].values()):
+            return
+        if not startup:
+            self.host.codex_start()
+            return
+        try:
+            self.host.codex
+        except Exception as e:  # noqa: BLE001 — as a failed host at the start: logged, the spawns wait (wait_engine)
+            print(f"hubd: the Codex half did not come up — {type(e).__name__}: {e}", flush=True)
+
+    def host_engines(self, main, allowed):
+        """(main, allowed) the host of this life can run: Codex — a host with the Codex half (codex_models: MuxHost, a
+        CodexHost); claude — any but a hub built entirely on Codex (all_sessions). Nothing left — claude, as in main."""
+        codex = getattr(type(self.host), "codex_models", False) is True
+        claude = getattr(self.host, "all_sessions", False) is not True
+        can = [e for e in allowed if e == engines.CODEX and codex or e == engines.CLAUDE and claude]
+        if not can:
+            return (engines.CODEX, (engines.CODEX,)) if not claude else (engines.CLAUDE, (engines.CLAUDE,))
+        return (main if main in can else can[0]), tuple([main] if main in can else []) + tuple(e for e in can if e != main)
+
+    def engines_pin(self):
+        """At the start, before codex_mark (the state still has the earlier life's codex.host — what those sessions ran
+        on): the sessions a core before this one made have no engine of their own — one fact pins each to the engine it
+        was routed to (reducer.unpinned), before the hub's engines can change (spec d3155086 §4.1: a later change of the
+        main engine must not move a session with no model of its own). Nothing to pin — no fact."""
+        data = reducer.pinned_fact(reducer.unpinned(self.state))
+        if data:
+            self.record("engines.pinned", None, {**data, "channel": "core", "owner": False})
 
     def codex_tick(self):
         """Codex (experimental): the Codex limit window has reset — continue the turns it cut
@@ -3080,7 +3357,11 @@ class Hub:
         self.codex_active_file()
         new = ((self.state.get("codex") or {}).get("pool") or {}).get("profiles")
         # from the host's class, as wait_codex_folder: a host that answers every name prepares nothing
-        if (new != rows or not getattr(self, "codex_rows_seen", False)) and \
+        # a Codex half still being made (MuxHost.codex_start): the rows wait for it, they are prepared on a later tick
+        half = not callable(getattr(type(self.host), "codex_ready", None)) or self.host.codex_ready()
+        if not half:
+            self.codex_rows_seen = False   # all of them once it is made
+        elif (new != rows or not getattr(self, "codex_rows_seen", False)) and \
                 callable(getattr(type(self.host), "prepare_codex", None)):
             # the rows the core took (and those of the state at hubd's start): their folders prepared in the host's
             # background now, not on the launches after a switch; the tick does not wait for it
@@ -3261,25 +3542,41 @@ class Hub:
         return None
 
     def budget_mode(self):
-        """Limit-saving mode (core/budget.py) — only with mini-hubs: the pool reserve against thresholds; if it changed — a fact
-        budget.mode (the fold does not depend on clocks and settings). No mini-hubs left — back to normal."""
-        have = (self.state.get("budget") or {}).get("mode") or "normal"
-        if budget.mode(self.state) is None:
-            if have != "normal" or (self.state.get("budget") or {}).get("released"):   # released: held for the hub
-                self.record("budget.mode", None, coretext.put({"mode": "normal", "channel": "core"}, "why",
+        """Limit-saving mode (core/budget.py) of each engine the hub has — only with mini-hubs on it: its pool's reserve
+        against thresholds; if it changed — a fact budget.mode (the fold does not depend on clocks and settings), with
+        the engine when it is not the home one (budget.home; a fact without it is home's, as before two engines). No
+        mini-hubs left on it — back to normal."""
+        allowed = reducer.hub_engines(self.state)[1]
+        # an engine turned off with its mode still on: back to normal (its open card is withdrawn, budget.apply)
+        held = [e for e, r in budget.records(self.state) if e not in allowed and (r.get("mode") or "normal") != "normal"]
+        for engine in (*allowed, *held):
+            self.budget_mode_of(engine, on=engine in allowed)
+
+    def budget_mode_of(self, engine, on=True):
+        home = engine == budget.home(self.state)
+        tag = {} if home else {"engine": engine}
+        rec = budget.record(self.state, engine)
+        have = rec.get("mode") or "normal"
+        # the home engine's mode with the call it always had (stand-ins of budget.mode take the state only)
+        if not on or (budget.mode(self.state) if home else budget.mode(self.state, engine)) is None:
+            if have != "normal" or rec.get("released"):   # released: held for the hub
+                self.record("budget.mode", None, coretext.put({"mode": "normal", "channel": "core", **tag}, "why",
                                                               budget.WHY_NO_MINIHUBS))
             return
-        (names, switch_at, renewable), now = self.profiles.names(), self.clock()   # the pool is session login (core/profiles)
-        st = self.state
-        if self.codex_whole():
-            # Codex (experimental): a hub entirely on Codex saves by its Codex pool — the same rule on the Codex pool's record; its
-            # module has not given its list yet (a hub restart): not known, the mode stays as it is
+        now = self.clock()
+        st = budget.seen_by(self.state, engine)
+        if engine == engines.CODEX:
+            # Codex saves by its Codex pool — the same rule on the Codex pool's record; its module has not given its
+            # list yet (a hub restart): not known, the mode stays as it is
             if self.codex_pool.silent():
                 return
             (names, switch_at, renewable) = self.codex_pool.names()
             st = {**st, "account": (st.get("codex") or {}).get("account") or {}}
-        elif self.profiles.starting():   # the login module has not started yet: its pool is not known, keep the mode as is
-            return
+        else:
+            # the pool is session login (core/profiles); asked before starting(): the ask starts the module's silence count
+            names, switch_at, renewable = self.profiles.names()
+            if self.profiles.starting():   # the login module has not started yet: its pool is not known, keep the mode as is
+                return
         cfg = (getattr(self, "config", None) or {}).get("budget")   # the saving threshold is budget.economy_at in hub.json
         want = budget.decide(st, names, switch_at, now,
                              cfg.get("economy_at") if isinstance(cfg, dict) else None, renewable,
@@ -3287,16 +3584,16 @@ class Hub:
                              **({"until_limit": True} if budget.until_limit(self.state) else {}))
         # the same mode — a fact only on a new window or reset time (the 5 h one reset, the weekly one holds): the reason and time on the
         # page and in the queue do not go stale, while the share, changing every turn, does not clutter the journal
-        now_b = self.state.get("budget") or {}
+        now_b = rec
         moved = abs((want.get("until") or 0) - (now_b.get("until") or 0)) > 60   # jitter of the reset stamp is not a change
         if want["mode"] == have and (bool(want.get("released")) == bool(now_b.get("released")) if have == "normal" else
                                      not moved and all(want.get(k) == now_b.get(k) for k in ("window", "account"))):
             return   # normal: a fact when a release (budget.decide: released) ends, the hub is told the economy is over
         if want["mode"] != have and want["mode"] != "normal" and want.get("window"):   # the forecast is only for the login card
-            want["eta"] = budget.forecast(self.state_dir, st.get("account"), want.get("account"),
-                                          want["window"], now, (self.state.get("limits") or {}).get("engine"))
+            want["eta"] = budget.forecast(self.state_dir, st.get("account"), want.get("account"), want["window"], now,
+                                          (self.state.get("limits") or {}).get("engine") if home else engine)
         # the reason is the core's phrase: its marks go with it (why_l10n), the owner reads it in his language
-        self.record("budget.mode", None, coretext.put({**want, "channel": "core"}, "why", want.get("why")))
+        self.record("budget.mode", None, coretext.put({**want, "channel": "core", **tag}, "why", want.get("why")))
 
     def revive_asks(self):
         """A card gone stale with no answer: the fact ask.expired, the fold writes the session one message
@@ -3429,11 +3726,12 @@ def claude_present(cmd):
 
 
 def make_host(state_dir):
-    """The session host per the HUB_HOST setting: stream (default, any OS) or tmux (Mac/Linux). Codex (experimental):
-    hub.json "host": "codex" — the whole hub on Codex CLI, claude is not needed (above HUB_HOST); HUB_CODEX=1 — sessions
-    on a codex/… model go to Codex, the others to claude."""
+    """The session host per the HUB_HOST setting: stream (default, any OS) or tmux (Mac/Linux, Claude Code only). Which
+    engines the hub has — core/engines (hub.json "engines", "host": "codex", HUB_CODEX=1): a hub entirely on Codex —
+    CodexHost, claude is not needed (above HUB_HOST); any other on the stream host — MuxHost: each session goes to the
+    half of its engine (the core's record), the Codex half is made when the hub has Codex (Hub.codex_half)."""
     cfg = catalog.config_or_last(state_dir)
-    if cfg.get("host") == "codex":
+    if engines.only(cfg, engines.CODEX):
         from hosts.codex import CodexHost
         own = cfg.get("codex") if isinstance(cfg.get("codex"), dict) else {}
         return CodexHost(state_dir, all_sessions=True, default_model=own.get("model"),
@@ -3445,12 +3743,20 @@ def make_host(state_dir):
         # an instance of several hubs on a machine has its own tmux server: on one, two hubs saw each other's sessions
         host = TmuxHost(state_dir, claude=claude_command(), **instance.tmux(state_dir))
     else:
+        from hosts.codex import CodexHost, MuxHost
         from hosts.streamjson import StreamHost
         host = StreamHost(state_dir, claude=claude_command())
-        if os.environ.get("HUB_CODEX") == "1":
-            from hosts.codex import CodexHost, MuxHost
-            host.claude_from = claude_command
-            return MuxHost(host, CodexHost(state_dir))   # codex_bin at every use: installed later — found
+        host.claude_from = claude_command
+
+        def codex_half():
+            # the settings when the half is made (Codex turned on later — its model chosen meanwhile)
+            now = catalog.config_or_last(state_dir)
+            own = now.get("codex") if isinstance(now.get("codex"), dict) else {}
+            return CodexHost(state_dir, all_sessions=True, default_model=own.get("model"), default_effort=own.get("effort"))
+        # every stream hub can take Codex on with no restart (hub engines allow codex): its half is made when the hub
+        # has Codex (hubd: codex_half), a session the core routes to it gets the hub's Codex model when its own is none
+        # (all_sessions: CodexHost.pick); codex_bin at every use: installed later — found
+        return MuxHost(host, make_codex=codex_half)
     host.claude_from = claude_command   # the core takes the program anew while it is missing (Hub.claude_program)
     return host
 

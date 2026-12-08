@@ -21,7 +21,7 @@ import time
 import urllib.request
 
 import platforms
-from core import i18n, instance, restart, uninstall
+from core import engines, i18n, instance, restart, uninstall
 from core import net  # noqa: F401 — its page on 127.0.0.1 is asked past the machine's proxy (tests/test_net.py)
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -238,7 +238,7 @@ def new(argv, repo=None, run=subprocess.run, wait=WAIT, say=print, platform=None
     code = os.path.join(state, "code") if kind in ("git", "oneline") else source
     origin = opts.get("--origin") if "--origin" in opts else (origin_of(source) if kind == "git" else "")
     say(i18n.t("cli.instance.plan", name=name, state=state, config=config, code=code,
-               engine="Codex" if engine == "codex" else "Claude Code",
+               engine=engines.label(engine),
                claude=i18n.t("cli.instance.claude_none" if engine == "codex" else
                              "cli.instance.claude_own" if claude == "own" else "cli.instance.claude_shared")))
     if engine == "codex":   # the machine has no codex fit for the hub and none can be put: refused before anything
@@ -405,7 +405,7 @@ def own_hub(state, anchor, args):
 
 def _engine(config_dir):
     cfg = instance._settings(os.path.join(config_dir, "hub.json")) if config_dir else {}
-    return "codex" if cfg.get("host") == "codex" else "claude"
+    return engines.main(cfg, env={})   # another hub's settings: this process's HUB_CODEX is not that hub's
 
 
 def rows():
@@ -450,7 +450,7 @@ def show(argv, say=print):
         return 0
     for row in got:
         bits = [i18n.t("cli.instance.running" if row["running"] else "cli.instance.stopped"),
-                "Codex" if row["engine"] == "codex" else "Claude Code",
+                engines.label(row["engine"]),
                 CODE.get((row.get("code") or {}).get("kind"), CODE["unknown"])()]
         if row.get("gone"):
             bits = [i18n.t("cli.instance.gone", name=row["name"])]

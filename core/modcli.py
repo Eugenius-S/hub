@@ -13,7 +13,7 @@ import subprocess
 import sys
 import time
 
-from core import catalog, i18n, journal, modrun, modules, version
+from core import catalog, engines, i18n, journal, modrun, modules, version
 
 ALIVE_FRESH = 60   # the hubd pulse (hubd.alive) is older — the core is not running
 MAX_STDIN = 64 * 1024   # stdin of a module command — a token, a key, short text; a request to a module — up to 1 MB
@@ -172,9 +172,21 @@ def checks(state_dir, claude, repo=None, ports=None, login=None):
         cfg = {}
         out.append(("fail", i18n.t("cli.doctor.what_settings"), f"{path}: {e}"))
     found = None
-    if cfg.get("host") == "codex":   # Codex (experimental): the whole hub on Codex — claude is not needed
-        out += codex_checks(state_dir)
-    else:
+    try:
+        st = journal.load_state(state_dir)
+    except (OSError, ValueError):
+        st = {}
+    # a row for each engine the hub has (spec d3155086 §3.3): found, the sign-in, the version against MIN_CODEX; a tmux
+    # host runs Claude Code only (§6: its Codex sessions sleep — the line says why). The host is hubd's: HUB_HOST of
+    # this shell, or the engines hubd bounded to its host (engines.set without Codex the settings have)
+    if engines.allows(cfg, engines.CODEX):
+        bounded = (st.get("engines") or {}).get("allowed") if isinstance(st.get("engines"), dict) else None
+        if engines.allows(cfg, engines.CLAUDE) and (os.environ.get("HUB_HOST") == "tmux" or isinstance(
+                bounded, list) and engines.CODEX not in bounded):
+            out.append(("warn", "codex", i18n.t("cli.doctor.codex_tmux")))
+        else:
+            out += codex_checks(state_dir)
+    if engines.allows(cfg, engines.CLAUDE):
         found = claude[0] if os.path.isfile(claude[0]) else shutil.which(claude[0])
         out.append(("ok", "claude", found) if found else
                    ("fail", "claude", i18n.t("cli.doctor.claude_missing", exe=claude[0])))
@@ -185,10 +197,6 @@ def checks(state_dir, claude, repo=None, ports=None, login=None):
         fresh = False
     out.append(("ok", "hubd", i18n.t("cli.doctor.hubd_up")) if fresh else
                ("warn", "hubd", i18n.t("cli.doctor.hubd_down")))
-    try:
-        st = journal.load_state(state_dir)
-    except (OSError, ValueError):
-        st = {}
     if found and login is not None:
         out.append(login_row([found, *claude[1:]], st, cfg, login))
     waits = st.get("update_check") if isinstance(st.get("update_check"), dict) else {}

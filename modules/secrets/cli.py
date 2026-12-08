@@ -69,12 +69,32 @@ def said(out, field):
     return i18n.t(out["key"], **params) if isinstance(out.get("key"), str) else out.get(field)
 
 
+KIND_WORD = {"text": "cli.secrets.kind_text", "secret": "cli.secrets.kind_secret", "totp": "cli.secrets.kind_totp"}
+
+
 def row(m):
-    what = i18n.t("cli.secrets.what_login" if m["login"] else "cli.secrets.what_value")
+    own = [f for f in m.get("fields") or [] if not f.get("main") and f["value"]]
+    # no value and no field of its own (a vault started over): "a value", as before, and "(no value)" at the end
+    what = i18n.t("cli.secrets.what_login" if m["login"] else "cli.secrets.what_value") if m["value"] or not own else ""
+    if own:   # the fields of its own by the key agents write, with their kind (spec d3178582 §2.4)
+        named = ", ".join(f"{f['key']} ({i18n.t(KIND_WORD[f['kind']])})" for f in own)
+        what = i18n.t("cli.secrets.what_fields", what=what, fields=named) if what else \
+            i18n.t("cli.secrets.what_only_fields", fields=named)
     where = [i18n.t("cli.secrets.where_sites", sites=", ".join(m["sites"]))] if m["sites"] else []
     where += [i18n.t("cli.secrets.where_commands")] if m["commands"] else []
     line = f"{m['name']}: {what} — " + ("; ".join(where) or i18n.t("cli.secrets.where_nowhere"))
-    return line + (f" — «{m['note']}»" if m["note"] else "") + ("" if m["value"] else " " + i18n.t("cli.secrets.no_value"))
+    return line + (f" — «{m['note']}»" if m["note"] else "") + \
+        ("" if m["value"] or own else " " + i18n.t("cli.secrets.no_value"))
+
+
+def field_arg(word):
+    """A field as a command names it: password, username (login), or a field's own key."""
+    return word in engine.FIELDS or word == "login" or bool(vault_key(word))
+
+
+def vault_key(word):
+    from modules.secrets import vault
+    return vault.FIELD_KEY.match(word) and word not in vault.RESERVED
 
 
 def main(argv, cfg, session, send, state=None, put=None, run=None):
@@ -91,27 +111,35 @@ def main(argv, cfg, session, send, state=None, put=None, run=None):
             return 2
         print("\n".join(rows) or i18n.t("cli.secrets.no_items"))
         return 0
-    if cmd == "fill" and len(argv) in (2, 3) and (len(argv) == 2 or argv[2] in engine.FIELDS):
-        code, out = send({"session": session or "", "item": argv[1], "field": argv[2] if len(argv) == 3 else "password"})
+    if cmd == "fill" and len(argv) in (2, 3) and (len(argv) == 2 or field_arg(argv[2])):
+        field = {"login": "username"}.get(argv[2], argv[2]) if len(argv) == 3 else "password"
+        code, out = send({"session": session or "", "item": argv[1], "field": field})
         print(said(out, "text") if code == 200 else i18n.t("cli.secrets.not_filled", error=said(out, "error") or code))
         return 0 if code == 200 else 2
     if cmd == "exec":
         return run_with(argv[1:], state, session, put or (lambda *a, **k: None), run)
     if cmd == "add":
         return add(argv[1:], session, send)
-    print(i18n.t("cli.secrets.usage"))
+    print(usage())
     return 2
 
 
+def usage():
+    """The forms of `hub secret`, and the fields of a secret's own (spec d3178582) apart: a text of their own, so the
+    earlier one keeps its translations."""
+    return i18n.t("cli.secrets.usage") + "\n\n" + i18n.t("cli.secrets.usage_fields")
+
+
 def parse(argv):
-    """[(VAR, name, field)], command — or None when the line is not `--env VAR=name[:login] … -- command …`."""
+    """[(VAR, name, field)], command — or None when the line is not `--env VAR=name[:field] … -- command …` (`:login`
+    — the username, any other — a field of the secret's own, spec d3178582 §2.4)."""
     pairs, i = [], 0
     while i < len(argv) and argv[i] == "--env" and i + 1 < len(argv):
         var, sep, ref = argv[i + 1].partition("=")
         name, colon, part = ref.partition(":")
-        if not (sep and ENV_NAME.match(var) and engine.NAME.match(name) and part in ("", "login") and (part or not colon)):
+        if not (sep and ENV_NAME.match(var) and engine.NAME.match(name) and (field_arg(part) if part else not colon)):
             return None
-        pairs.append((var, name, "username" if part else "password"))
+        pairs.append((var, name, {"login": "username", "": "password"}.get(part, part)))
         i += 2
     if not pairs or i >= len(argv) or argv[i] != "--" or i + 1 >= len(argv):
         return None
@@ -134,24 +162,31 @@ def run_with(argv, state, session, put, run=None):
     from modules.secrets import vault
     got = parse(argv)
     if not got:
-        print(i18n.t("cli.secrets.usage"))
+        print(usage())
         return 2
     pairs, command = got
     program = os.path.basename(command[0])
     asked = False   # `secret.requested` is written: a failure from here on is a fact too
     try:
         shown = vault.items(state)
+        kinds = {}
         for var, name, field in pairs:
             m = shown.get(name)
-            if not m or not m["value"]:
+            f = vault.field_of(m, field)
+            if not m or not f or not f["value"]:
+                if m and field == "username" and m["value"] and not m["login"]:
+                    raise vault.Error("cli.secrets.no_login", name=name)
+                if m and m["fields"]:
+                    raise vault.Error("cli.secrets.no_field", name=name, field=field, fields=engine.fields_of(m))
                 raise vault.Error("cli.secrets.not_listed")
+            kinds[(name, field)] = f["kind"]
             if not m["commands"]:
                 raise vault.Error("cli.secrets.not_for_commands", name=name,
                                   sites=", ".join(m["sites"]) or i18n.t("cli.secrets.where_nowhere"))
         for var, name, field in pairs:
             put("secret.requested", session, {"item": name, "field": field, "env": var, "program": program}, quiet=True)
         asked = True
-        values = [(var, name, field, vault.value(state, name, field)) for var, name, field in pairs]
+        values = [(var, name, field, vault.value(state, name, field, fresh=engine.FRESH)) for var, name, field in pairs]
     except vault.Error as e:
         for var, name, field in pairs if asked else ():
             put("secret.failed", session, {"item": name, "field": field, "env": var, "program": program,
@@ -159,8 +194,9 @@ def run_with(argv, state, session, put, run=None):
         print(i18n.t("cli.secrets.not_given", error=i18n.t(e.key, **e.params)), file=sys.stderr)
         return 2
     env = {**os.environ, **{var: v for var, _, _, v in values}}
-    # a login is no secret (the card shows it): masking a short one would cut the command's ordinary output
-    mask = Mask([(name, v) for _, name, field, v in values if field == "password"])
+    # only hidden values are masked: a login or an id is no secret and a code is six digits — masking them would cut the
+    # command's ordinary output (spec d3178582 §4); a code field gives its code, never its key
+    mask = Mask([(name, v) for _, name, field, v in values if kinds[(name, field)] == "secret"])
     del values
     # a bare program name through PATH (and PATHEXT: npm.cmd, az.cmd on Windows) as the session's shell finds it
     found = shutil.which(command[0]) if os.path.basename(command[0]) == command[0] else None
@@ -207,7 +243,8 @@ def parse_add(argv):
     if not argv or not engine.NAME.match(argv[0]):
         return None
     got, i = {"name": argv[0], "sites": [], "commands": False}, 1
-    one = {"--from-file": "file", "--key": "key", "--login-key": "login_key", "--login": "login", "--note": "note"}
+    one = {"--from-file": "file", "--key": "key", "--login-key": "login_key", "--login": "login", "--note": "note",
+           "--field": "field", "--kind": "kind", "--label": "label"}
     while i < len(argv):
         flag = argv[i]
         if flag == "--commands":
@@ -220,6 +257,13 @@ def parse_add(argv):
         else:
             return None
     if "file" not in got or ("login" in got and "login_key" in got):
+        return None
+    # --field puts the value into a field of the secret's own (spec d3178582 §2.4): not with the login, which is the
+    # password's companion; --kind and --label only with it
+    if "field" in got and not (vault_key(got["field"]) and "login" not in got and "login_key" not in got
+                               and got.get("kind", "secret") in ("text", "secret", "totp")):
+        return None
+    if "field" not in got and ("kind" in got or "label" in got):
         return None
     return got
 
@@ -333,7 +377,7 @@ def add(argv, session, send):
     """`hub secret add`: 0 — added, changed or already so; 2 — refused (the line, the file, the page)."""
     got = parse_add(argv)
     if not got:
-        print(i18n.t("cli.secrets.usage"))
+        print(usage())
         return 2
     where = got["file"]
     try:
@@ -355,7 +399,14 @@ def add(argv, session, send):
         body["commands"] = True
     if "note" in got:
         body["note"] = got["note"]
-    code, out = send(body, path="/api/secrets/add", timeout=ADD_TIMEOUT)
+    path = "/api/secrets/add"
+    if "field" in got:
+        # its own path: a page process of an earlier release does not let it in, where /api/secrets/add would take
+        # the value and, not knowing `field`, put it into the password
+        body = {**{k: v for k, v in body.items() if k != "password"}, "value": value, "field": got["field"],
+                **({"kind": got["kind"]} if "kind" in got else {}), **({"label": got["label"]} if "label" in got else {})}
+        path = "/api/secrets/field"
+    code, out = send(body, path=path, timeout=ADD_TIMEOUT)
     del value, body
     if code != 200:
         # a refusal of this page has its key; a page of an earlier release knows neither the path nor the token
@@ -365,7 +416,8 @@ def add(argv, session, send):
         return 2
     shown = got.get("key") and i18n.t("cli.secrets.source_key", entry=got["key"], file=where) or \
         ("stdin" if where == "-" else where)
-    name, changed = got["name"], [c for c in out.get("changed") or [] if isinstance(c, str)]
+    name = got["name"] + (":" + got["field"] if "field" in got else "")   # a field as `exec` names it
+    changed = [c for c in out.get("changed") or [] if isinstance(c, str)]
     if out.get("new"):
         where_to = [i18n.t("cli.secrets.where_sites", sites=", ".join(got["sites"]))] if got["sites"] else []
         where_to += [i18n.t("cli.secrets.where_commands")] if got["commands"] else []

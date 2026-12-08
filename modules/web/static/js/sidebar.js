@@ -18,6 +18,8 @@ import { matcher, setKeyboards } from "./names.js";
 import { layout, explicitGroup, hasGroup, addGroup, resetLayout, renaming, renameField, keepingEditor, startRenaming,
   groupMenu, iconButton, bindDrag, isDragging, markDirty, NONE, groupTitle } from "./groups.js";
 import { rolesOn, taskStatus, taskWord, TASK_LOOK, TASK_GLYPH, agentWord, labelOf } from "./roles.js";
+import { engineLabel, offActions } from "./engines.js";
+import { moreMenu } from "./menu.js";
 
 const GLYPH = { idle: "●", busy: "⠋", starting: "⠋", dialog: "?", held: "⌨", asleep: "", failed: "✕", closed: "", absent: "" };
 // the row icon follows the core status (a terminal window without a form — working, a sleeping session with a question —
@@ -42,7 +44,8 @@ const isDirection = (s) => !isAgent(s) && (!!s.backlog || (S.snap.directions || 
 // the topmost executor of the chain (otherwise executors of an executor started by the hub were separate rows).
 // The list by roles (roles.js): the hub is an agent like the others — its tasks stand under its row, one level deep
 const parentOf = (s) => {
-  let up = isRunner(s) ? s.raised_by : null, top = null;
+  // a critic (core/critic.py) stands under the session that asked for it, as an executor under its raiser
+  let up = isRunner(s) || s.critic ? s.raised_by : null, top = null;
   for (let i = 0; up && i < 5; i++) {
     const p = S.snap.sessions.find((x) => x.name === up);
     if (p?.kind === "hub" && rolesOn()) return p.name;
@@ -681,6 +684,9 @@ function sessionRow(s, forks = [], under = null, queued = []) {
   txt.append(nm, lb);
   b.append(g, txt);
   if (when) b.append(when);   // its own column on the name's line, before the tag and the dot
+  // asleep on an engine the hub turned off: the mark is a menu with "Move" and "Turn on" under the row (in li, not inside
+  // its button)
+  if (s.engine_off) b.title = [b.title, t("web.engines.off_bar")].filter(Boolean).join("\n");
   const dirInfo = isDirection(s) ? (S.snap.direction_tasks || {})[s.name] || {} : {};
   const open = dirInfo.open || 0;
   // open board tasks are written out in the caption; the "N ▸" number on the right counts executors only, for all roles
@@ -724,6 +730,13 @@ function sessionRow(s, forks = [], under = null, queued = []) {
   if (searchMatches?.has(s.name)) b.dataset.searchMatch = "true";   // Enter opens the first of them from the top of the list
   b.addEventListener("click", () => { endSearch(); go(s.name); });
   li.append(b);
+  if (s.engine_off) {
+    const m = moreMenu("engoff:" + s.name, offActions(s), t("web.engines.off_mark", { engine: engineLabel(s.engine_off) }));
+    m.classList.add("eng-off");
+    m.querySelector(".menu-btn").className = "menu-btn eng-off-btn";
+    li.classList.add("has-eng-off");
+    li.append(m);
+  }
   if (forks.length || queued.length) {
     const t = forkToggle(s, forks, queued);
     // room for the counter is reserved by its invisible twin in the row itself (::after): the same width with any theme

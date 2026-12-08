@@ -179,8 +179,8 @@ def places(st):
         if r.get("state") == "ready":
             ready[r.get("by")] = ready.get(r.get("by"), 0) + 1
             ready_all += bool(r.get("by")) and (sessions.get(r["by"]) or {}).get("kind") != "hub"
-    from core import budget
-    return {"live": live, "ready": ready, "running": running, "ready_all": ready_all, "mode": budget.mode(st)}
+    # modes: each engine's budget mode, taken once for the pass when a request of that engine asks (budget_waits)
+    return {"live": live, "ready": ready, "running": running, "ready_all": ready_all, "modes": {}}
 
 
 def dormant(sess):
@@ -273,15 +273,28 @@ def _inside_text(path, top):
     return p == t or p.startswith(t + "/") and not (p == own or p.startswith(own + "/"))
 
 
+def reader(st, sess, changing=False):
+    """A critic (core/critic.py) only reads the folder of whoever asked it: it holds no copy — a wake, `--here` and the
+    folder's neighbours pass it by. changing — the folder's files are about to go or change at once (the copy's removal, a
+    branch switch): only a critic asleep with no open request is passed by (its next request raises it in the asker's
+    folder, core/criticroute.py); one reading, with a brief on its way, or taken by the owner keeps the folder."""
+    if not sess.get("critic"):
+        return False
+    if not changing:
+        return True
+    from core import criticflow   # it imports the reducer, which imports this module
+    return sess["state"] in ("asleep", "parked") and not criticflow.running_of(st, sess["name"])
+
+
 def holder(st, top, me=None, inside=None):
-    """Who works in the working tree top (the folder itself or under it), other than me: a session that is not removed
-    and not a sleeping executor that reported (it is woken only through _wake_gate) — the name or None. inside is the
-    comparison: the daemon uses the disk (hosts/worktree.in_tree: a link and a different letter case are the same
-    folder), the fold uses path text (it has no disk; matching text means the same folder)."""
+    """Who works in the working tree top (the folder itself or under it), other than me: a session that is not removed,
+    not a sleeping executor that reported (it is woken only through _wake_gate) and not a critic (reader) — the name or
+    None. inside is the comparison: the daemon uses the disk (hosts/worktree.in_tree: a link and a different letter
+    case are the same folder), the fold uses path text (it has no disk; matching text means the same folder)."""
     inside = inside or _inside_text
     for s in st["sessions"].values():
         if s["name"] != me and s.get("cwd") and s["state"] not in minihub.GONE and not dormant(s) \
-                and inside(s["cwd"], top):
+                and not reader(st, s) and inside(s["cwd"], top):
             return s["name"]
     return None
 
@@ -346,15 +359,16 @@ def sessions_executor(st, sess):
     return minihub.runner(sess) and bool(up) and up.get("kind") != "hub"
 
 
-def budget_waits(st, owner_ok=False, now=None, live=False, mode=Ellipsis):
-    """Whether the request waits because of the budget. With mini-hubs there is a saving mode (core/budget.py: live — a
-    task from the owner's live word, or an urgent one); without — the old rule: the active account's weekly window
-    near the threshold waits for the owner's word. With the budget gate off (core/budget.gate) the weekly threshold holds nothing."""
+def budget_waits(st, owner_ok=False, now=None, live=False, mode=Ellipsis, engine=None):
+    """Whether the request waits because of the budget of its engine (none: home, core/budget.home). With mini-hubs on
+    that engine there is a saving mode (core/budget.py: live — a task from the owner's live word, or an urgent one);
+    without — the old rule: the active account's weekly window near the threshold waits for the owner's word (Claude's
+    limits, the home engine's only). With the budget gate off (core/budget.gate) the weekly threshold holds nothing."""
     from core import budget
-    m = budget.mode(st) if mode is Ellipsis else mode   # mode — budget.mode(st) already taken for a queue pass
+    m = budget.mode(st, engine) if mode is Ellipsis else mode   # mode — budget.mode already taken for a queue pass
     if m:
-        return budget.waits(st, owner_ok, live, m)
-    if not budget.gate(st):
+        return budget.waits(st, owner_ok, live, m, engine)
+    if not budget.gate(st) or engine not in (None, budget.home(st)):
         return None
     window = ((st.get("limits") or {}).get("windows") or {}).get("seven_day") or {}
     week = 0 if reset_passed(window, now) else window.get("used") or 0
@@ -363,7 +377,8 @@ def budget_waits(st, owner_ok=False, now=None, live=False, mode=Ellipsis):
     return None
 
 
-def waits(st, raiser, owner_ok=False, force=False, extra=0, now=None, extra_all=0, live=False, asked=False, index=None):
+def waits(st, raiser, owner_ok=False, force=False, extra=0, now=None, extra_all=0, live=False, asked=False, index=None,
+          model=None, engine=None):
     """Why the request waits in the queue, or None — it can be raised (owner decision 2026-10-04: the queue lives in the core and the hub sees it):
     the budget waits for the owner's word; places under the raiser wait until someone sleeps (or the hub/owner raises it at once).
     now is the event time (fold) or the daemon clock: a window share whose reset has passed is stale. Ceilings come from settings
@@ -371,8 +386,14 @@ def waits(st, raiser, owner_ok=False, force=False, extra=0, now=None, extra_all=
     is dropped when the mode changes), for an executor and a worker — 6; the shared one (max_live) — for session executors, not the hub or the owner; extra/extra_all — already
     raised in this queue pass; live — a task from the owner's live word or an urgent one (limit saving); asked —
     the request itself (hub task run), not a queue pass: the pause lets through only it, by the owner's word, and hub task go;
-    index — places(st) of this queue pass (the same counts without a walk of the state per request)."""
-    held = budget_waits(st, owner_ok, now, live, index["mode"] if index else Ellipsis)
+    index — places(st) of this queue pass (the same counts without a walk of the state per request); model — the
+    request's pair model: with the raiser it names the executor's engine, whose budget holds it (core/budget.run_engine);
+    engine — the request's own (a wake or a revive: the engine of the executor's conversation)."""
+    from core import budget
+    engine = budget.run_engine(st, raiser, model, engine)
+    if index is not None and engine not in index["modes"]:
+        index["modes"][engine] = budget.mode(st, engine)
+    held = budget_waits(st, owner_ok, now, live, index["modes"][engine] if index else Ellipsis, engine)
     if held:   # before the pause: the budget reason code is counted by the saving card and the mini-hub (budget.view)
         return held
     paused = st.get("queue_paused")
@@ -433,7 +454,7 @@ def yielders(st, now, after=YIELD_AFTER):
         by, index = run.get("by"), index or places(st)
         args = (taken.get(by, 0), now, sum(n for k, n in taken.items()
                                            if k and (st["sessions"].get(k) or {}).get("kind") != "hub"))
-        wait = waits(st, by, run.get("owner_ok"), run.get("force"), *args, run.get("live"), index=index)
+        wait = waits(st, by, run.get("owner_ok"), run.get("force"), *args, run.get("live"), index=index, model=run.get("model"), engine=run.get("engine"))
         if not wait:
             taken[by] = taken.get(by, 0) + 1
             continue
@@ -467,7 +488,7 @@ def promotable(st, now=None):
         by, index = run.get("by"), index or places(st)   # one walk of the state for the whole pass
         if not waits(st, by, run.get("owner_ok"), run.get("force"), taken.get(by, 0), now,
                      sum(n for k, n in taken.items() if k and (st["sessions"].get(k) or {}).get("kind") != "hub"),
-                     run.get("live"), index=index):
+                     run.get("live"), index=index, model=run.get("model"), engine=run.get("engine")):
             out.append(name)
             taken[by] = taken.get(by, 0) + 1   # one place, one executor: count the next with the already raised one
     return out
@@ -484,7 +505,7 @@ def recount(st, now):
         index = index or places(st)   # one walk of the state for the whole pass
         wait = waits(st, by, run.get("owner_ok"), run.get("force"), taken.get(by, 0), now,
                      sum(n for k, n in taken.items() if k and (st["sessions"].get(k) or {}).get("kind") != "hub"),
-                     run.get("live"), index=index)
+                     run.get("live"), index=index, model=run.get("model"), engine=run.get("engine"))
         if not wait:
             taken[by] = taken.get(by, 0) + 1
         run.pop("why_code", None)
@@ -764,7 +785,20 @@ def worktrees_to_clean(st):
 
 
 DROP_BELOW_GB = 15   # executors.drop_copy_below_gb by default: below it a finished copy goes without waiting out the term
+# executors.warn_disk_below_gb by default: below it on the disk of the state or of the copies the owner gets one notice
+# with the biggest folders (hubd watch_disk; 0 — off). Low on purpose: a few GB left is a few executors' copies away
+# from a spawn failing on a full disk, and a machine that lives with a fuller disk is not told every day
+WARN_DISK_GB = 5
 DROP_BATCH = 5   # copies dropped per background pass: a wake of one of them waits at most this many removals (busy_copy)
+# s: a copy kept for a passing reason (a program works in it, git failed) is looked at again after the first, then twice
+# as long each time, at most the second apart
+DROP_RETRY = (600, 6 * 3600)
+
+
+def retry_after(tries):
+    """How long after its `tries`-th passing refusal a kept copy is looked at again (DROP_RETRY)."""
+    first, most = DROP_RETRY
+    return min(first * 2 ** min(max(tries, 1) - 1, 30), most)
 
 
 def copies_to_drop(st, now, after, early=False):
@@ -772,14 +806,18 @@ def copies_to_drop(st, now, after, early=False):
     go (hub.json executors.drop_copy_after_hours; 0 — never, the default): the session, its conversation and its branch
     stay, `hub session wake` brings the copy back. Whether the copy is
     finished is checked by git right before the drop (hosts/worktree.drop); a copy kept at this sleep is not looked at
-    again until the next one (copy_drop). early: the ones still within the term too (a low disk, the caller checks it).
+    again until the next one (copy_drop) — unless a passing reason kept it (copy_drop.again: a program in it, git
+    failed): then again after retry_after (a retired executor seldom sleeps again, and its finished copy stayed for good).
+    early: the ones still within the term too (a low disk, the caller checks it).
     Oldest sleep first. -> [(name, since, "copy" | "space", info)]"""
     if not after or after <= 0:
         return []
     out = []
     for name, s in st["sessions"].items():
+        mark = s.get("copy_drop") or {}
         if s["state"] != "retired" or not minihub.runner(s) or s.get("here") or not early and now - s["since"] < after \
-                or (s.get("copy_drop") or {}).get("since") == s["since"]:
+                or mark.get("since") == s["since"] and not (
+                    mark.get("again") and now >= (mark.get("at") or 0) + retry_after(mark["again"])):
             continue
         wt = s.get("worktree") or {}
         if wt.get("path"):

@@ -125,11 +125,24 @@ class ShellWrites(unittest.TestCase):
         for c in ("git commit -m x", "cd notes && git push origin main"):
             self.assertEqual(self.why(c), deny_hint.MINIHUB_HINT, c)
 
-    def test_not_a_mini_hub_or_codex_is_as_before(self):
+    def test_not_a_mini_hub_is_as_before(self):
         n = fwd(os.path.join(self.work, "notes", "a.md"))
         self.assertIsNone(self.why(f"echo hi > {n}", rules=[]))                 # an executor: no rules
-        self.assertIsNone(self.why(f"echo hi > {n}", shell=False))              # Codex: shell writes are not caught
+        self.assertIsNone(self.why(f"echo hi > {n}", shell=False))              # a caller that does not ask for them
         self.assertEqual(self.why("git commit -m x", shell=False), deny_hint.MINIHUB_HINT)
+
+    def test_on_codex_the_shells_writes_are_refused_too(self):
+        # the two-engines matrix (spec §8.3): Codex has no Edit rule of its own — `sed -i` and `>` into the mini-hub's
+        # folder passed and changed the file; the hook is its only guard
+        n = fwd(os.path.join(self.work, "notes", "a.md"))
+        for c in (f"sed -i 's/a/b/' {n}", f"echo hi > {n}", "touch notes/new.md", f"cd {self.w} && echo q > n.txt"):
+            self.assertEqual(deny_hint.reason({"command": c}, "Bash", self.work, self.rules, shell_writes=True,
+                                              codex=True), deny_hint.MINIHUB_HINT, c)
+        # a `cd` elsewhere: Codex writes where the shell is (Claude Code's own reading of the path is not Codex's)
+        self.assertIsNone(deny_hint.reason({"command": f"cd {self.e} && echo q > n.txt"}, "Bash", self.work, self.rules,
+                                           shell_writes=True, codex=True))
+        self.assertIsNone(deny_hint.reason({"command": f"echo hi > {self.e}/x.md"}, "Bash", self.work, self.rules,
+                                           shell_writes=True, codex=True))
 
     def test_a_folder_that_holds_its_own_files_is_not_closed(self):
         rules = minihub.deny(self.state, keep=(os.path.join(self.state, "agents", "maps", "CLAUDE.md"), self.state))

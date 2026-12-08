@@ -66,15 +66,17 @@
 .acr-gw .ac-gw-note { color: var(--warning); }
 .acr-gw .ac-gw-note:empty { display: none; }
 .acr-gw:has(.ac-gw-state[data-level="warn"]) input.switch { cursor: progress; pointer-events: none; }   /* the hub is checking the gateway */
-/* a row narrower than 560 (a phone, or a window with a wide side column): the number, the name and "Switch" in one line, the weekly bar
-   under them; the row measures itself (container), not the window */
+/* a row narrower than 560 (a phone, or a window with a wide side column): two lines — the number, the name and "Switch", then the
+   weekly bar under them; the row measures itself (container), not the window. The selectors are heavier than the themes' own
+   `details.sp-fold > summary { display: flex }` (Clean's is three classes and three tags), or the row stays a flex line and its
+   weekly column runs off the edge */
 .acr { container-type: inline-size; }
 @container (max-width: 560px) {
-  .acr > .acr-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: var(--space-3); row-gap: 6px; }
-  .acr > .acr-row > .acr-num { grid-column: 1; grid-row: 1; }
-  .acr > .acr-row > .acr-who { grid-column: 2; grid-row: 1; flex: none; }
-  .acr > .acr-row > .acr-act { grid-column: 3; grid-row: 1; min-width: 0; }
-  .acr > .acr-row > .acr-wk { grid-column: 2 / -1; grid-row: 2; }
+  .acr.sp-fold > summary.acr-row.sp-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: var(--space-3); row-gap: 6px; }
+  .acr.sp-fold > summary.acr-row > .acr-num { grid-column: 1; grid-row: 1; }
+  .acr.sp-fold > summary.acr-row > .acr-who { grid-column: 2; grid-row: 1; flex: none; }
+  .acr.sp-fold > summary.acr-row > .acr-act { grid-column: 3; grid-row: 1; min-width: 0; }
+  .acr.sp-fold > summary.acr-row > .acr-wk { grid-column: 2 / -1; grid-row: 2; }
   .acr-more { padding-inline-start: 32px; } }
 @media (max-width: 760px) {
   .acr-meas { flex-wrap: wrap; }
@@ -90,17 +92,14 @@
 .ac-gw-state[data-level="bad"] { padding: var(--space-2) var(--space-3); border-radius: var(--radius); font-weight: 500;
   background: color-mix(in srgb, var(--destructive) 12%, transparent); color: var(--destructive); }
 
-/* "Secrets" (js/secrets.js): the vault's cards reuse the account cards; the add/edit form is one more card */
-.sec-form h4 { margin: 0; font-size: var(--text-sm); }
+/* "Secrets" (js/secrets.js): the vault's cards reuse the account cards; the fields of its window (settings.css .sec-dlg) */
 .sec-field { display: grid; gap: 4px; font-size: var(--text-sm); }
 .sec-field input, .sec-field textarea { width: 100%; max-width: 480px; box-sizing: border-box; font: inherit;
   font-size: var(--text-sm); padding: 5px 9px; border-radius: var(--radius); border: 1px solid var(--border);
   background: var(--background); color: var(--foreground); }   /* as the hubs list's field (.inst-input) */
 .sec-field small { font-size: var(--text-xs); }
-.sec-form .opt small { display: block; color: var(--muted-foreground); }
-.sec-prev { display: grid; gap: 4px; }   /* "Change": the previous values, each with "Return" (spec d2441132) */
-.sec-prev .ac-note { margin: 0; }
-.sec-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }   /* a card's buttons, "Add", the form's "Save | Cancel": the gap between them is this rule's */
+.sec-prev { display: grid; gap: 4px; }   /* the window: the previous values, each with "Return" (spec d2441132) */
+.sec-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }   /* a card's buttons, a previous value's "Return": the gap between them is this rule's */
 .sec-more { display: grid; gap: var(--space-2); justify-items: start; }   /* a warning of the vault with its button ("Install", "Start over") */
 .sec-more .hint { margin: 0; }
 
@@ -166,6 +165,7 @@
 .su-doc { margin: 0; padding-inline-start: var(--space-4); font-size: var(--text-xs); display: grid; gap: 2px; }
 .su-doc li[data-level="fail"] b { color: var(--destructive); }
 .su-doc li[data-level="warn"] b { color: var(--warning); }
+.su-doc .su-lead { margin: var(--space-1) 0 var(--space-1); }   /* «Open “Accounts”» under a sign-in row of the check */
 @media (max-width: 760px) {
   .setupbar-row { flex-wrap: wrap; padding: var(--space-2) var(--space-4); }
   .setupbar-row .btn, .su-acts .btn { min-height: 40px; }
@@ -191,8 +191,6 @@
 .cx-row[data-state="lost"] .cx-state, .cx-row[data-state="no"] .cx-state { color: var(--attention); }
 .cx-for { font-weight: 600; }
 .cx-acts { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.cx-critic { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); }
-.cx-critic .ac-sum { flex: 1 1 16rem; }
 @media (max-width: 760px) {
   .cx-row { grid-template-columns: minmax(0, 1fr) auto; }
   .cx-row .cx-lim { grid-column: 1; } }

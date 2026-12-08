@@ -2,7 +2,7 @@
 // question, an undelivered message, the queue. When empty it is not shown. The question and permission card stays in
 // the feed (the question lives in the scroll); the strip gives it a short link: the decision is made only in the card,
 // which has the reason field. Red is used here only for "Waiting for you".
-import { el, btn, stepNode } from "./dom.js";
+import { el, btn, icon, stepNode } from "./dom.js";
 import { S, render, isRunner, runningStep } from "./state.js";
 import { interrupt, stopping, stopExecutor, stoppingUntil } from "./dialogs.js";
 import { post } from "./api.js";
@@ -10,8 +10,9 @@ import { inBubble } from "./outgoing.js";
 import { t, CLOSED } from "./i18n.js";
 import { stopTaskLabel } from "./roles.js";
 import { needsOwner } from "./sidebar.js";
-import { isFolded, foldable, foldToggle, openAsks } from "./askfold.js";
+import { isFolded, foldable, foldToggle, openAsks, shownAsk, showAsk } from "./askfold.js";
 import { memberOf, whoOf, whoOfMember } from "./who.js";
+import { engineLabel, mainEngine, offActions } from "./engines.js";
 
 const FAILED_FOR = 6 * 3600;   // undelivered older than six hours does not belong in the strip: it is history, not a task
 const UNDO_FOR = 6000;         // "Remove" delays the cancel: this long you can change your mind
@@ -58,7 +59,9 @@ function toCard(sel) {
   card?.querySelector("input, button")?.focus({ preventScroll: true });
   return card;
 }
-export const toAsk = (s, q) => toCard(`.ask-card[data-session="${CSS.escape(s.name)}"][data-ask="${CSS.escape(q.request_id)}"]`);
+const askSel = (s, q) => `.ask-card[data-session="${CSS.escape(s.name)}"][data-ask="${CSS.escape(q.request_id)}"]`;
+const cardOf = (s, q) => document.querySelector(askSel(s, q));
+export const toAsk = (s, q) => toCard(askSel(s, q));
 
 // "Asks permission: Bash, rm -rf build" — a short command (≤18 chars) is its own nowrap span, so an open row never breaks it
 // midway; the text (and a copy of it) stays the translated string, the 13 languages are untouched. A long one wraps as before.
@@ -223,14 +226,85 @@ async function resend(s, it) {
   render();
 }
 
+// ——— "Hide": instead of a row per question one compact panel — a counter with arrows over one short row of the question
+// being looked at; the arrows change which one. The question cards leave the feed (askfold.js, dock.js); "To the question"
+// brings back the card of the question in the panel, and the arrows then swap it for the next one's ———
+const peeked = new Map();   // session name → {id, at}: the question shown in the compact panel and where it stood (rows are rebuilt on every snapshot, the choice is not)
+
+function foldRows(s, asks) {
+  // the one looked at went away (answered in its card): the next one takes the place, not the first
+  const mem = peeked.get(s.name), n = asks.length, found = mem ? asks.findIndex((q) => q.request_id === mem.id) : -1;
+  const at = found >= 0 ? found : Math.min(mem ? mem.at : 0, n - 1), q = asks[at];
+  const first = ((q.input || {}).questions || [])[0] || {};
+  const open = openAsks(s);   // the questions shown to the hub have no row here, but they are waiting too
+  // a press redraws the strip and the pressed button with it: the same arrow gets the focus back, so the keys go on stepping
+  const step = (by, side) => {
+    const to = (at + by + n) % n, had = shownAsk(s) !== null;
+    peeked.set(s.name, { id: asks[to].request_id, at: to });
+    if (had) showAsk(s.name, asks[to].request_id);   // a card is out for the panel's question: the new question's card takes its place
+    render();
+    // a theme may move the rows after the redraw (Clean puts them on its plate, which drops the focus): at the first change
+    // of the strip after it, if the focus has fallen to the page, it is given back
+    const again = () => document.querySelector(`.strip-host .strip-arrow[data-side="${side}"]`)?.focus();
+    again();
+    const host = document.querySelector(".strip-host");
+    if (host) {
+      const watch = new MutationObserver(() => { watch.disconnect(); if (document.activeElement === document.body) again(); });   // the theme's one move after the redraw
+      watch.observe(host, { subtree: true, childList: true });
+      setTimeout(() => watch.disconnect(), 500);
+    }
+    if (had) cardOf(s, asks[to])?.scrollIntoView({ block: "center" });   // the keys stay on the arrow, the feed shows the new card
+  };
+  // the core's chevron, turned (css .strip-arrow): a font's ‹ › is not drawn the same everywhere and is too small to hit
+  const arrow = (side, by, label) => {
+    const b = btn("", () => step(by, side), "quiet");
+    b.classList.add("strip-arrow");
+    b.dataset.side = side;
+    b.append(icon("chevron"));
+    b.title = label;
+    b.setAttribute("aria-label", label);
+    return b;
+  };
+  return [
+    { sig: `foldhead${open}|${n}|${at}`, make: () => {
+      const r = el("div", "strip-row strip-fold");
+      r.dataset.k = "wait";
+      r.dataset.q = "1";   // the carrier of the "Show" toggle (refreshStrip)
+      r.append(el("span", "k", `${t("web.strip.waiting")}: ${open}`));
+      if (n > 1) {
+        const nav = el("span", "strip-nav");
+        nav.append(arrow("prev", -1, t("web.strip.prev_question")), el("span", "strip-pos", `${at + 1}/${n}`), arrow("next", 1, t("web.strip.next_question")));
+        r.append(nav);
+      }
+      return r;
+    } },
+    { sig: `foldask${q.request_id}`, make: () => line("wait", "", t("web.strip.question", { text: clip(first.question, 90) }), first.question,
+      // the cards are out of the feed while the strip is hidden: this question's one comes back, the others stay out
+      btn(t("web.strip.to_question"), () => { showAsk(s.name, q.request_id); render(); toAsk(s, q); })) },
+  ];
+}
+
 // what is in the strip now: rows in order of importance; the "signature" is there to avoid rebuilding unchanged nodes
 function rows(s) {
   const out = [];
-  // "Hide" questions (askfold.js) hides the question rows; permissions, tool connection, the queue and undelivered
-  // messages are not questions and stay
+  // asleep on an engine the hub turned off (spec d3155086 §3.2): the two ways out, first; a message typed meanwhile waits
+  // in the queue below and goes once the session is up
+  if (s.engine_off) {
+    const acts = offActions(s);
+    out.push({ sig: `engoff${s.engine_off}${mainEngine()}`, make: () => line("engine", t("web.engines.off_mark", { engine: engineLabel(s.engine_off) }),
+      t("web.engines.off_bar"), t("web.engines.off_bar"), ...acts.map((a) => btn(a.label, a.onClick, a.primary ? "primary" : "quiet"))) });
+  }
+  // "Hide" (askfold.js) folds the question rows into one compact panel (foldRows); permissions, tool connection, the queue and undelivered messages are not questions and stay
+  const asks = (s.pending || []).filter((q) => q.tool === "AskUserQuestion");
+  let folded = false;
+  if (!isFolded(s)) peeked.delete(s.name);   // shown again (or fewer than two left): the next "Hide" starts from the first question
   for (const q of s.pending || []) {
     if (q.tool === "AskUserQuestion") {
-      if (isFolded(s)) continue;
+      if (isFolded(s)) {
+        if (!folded) out.push(...foldRows(s, asks));
+        folded = true;
+        continue;
+      }
       const first = ((q.input || {}).questions || [])[0] || {};
       out.push({ sig: "ask" + q.request_id, make: () => {
         const r = line("wait", t("web.strip.waiting"), t("web.strip.question", { text: clip(first.question, 90) }), first.question,
@@ -330,10 +404,10 @@ export function refreshStrip(host, s) {
   box.setAttribute("aria-label", t("web.strip.waiting"));
   const made = list.map((x) => x.make());
   if (fold) {
-    // questions are hidden — one short row replaces their rows; the toggle is one per block, at the end of the first
-    // "Waiting for you" row (after "To the question"). There is no row even without folding if the questions are only
-    // shown to the hub (s.shown): the same short row serves as the carrier
-    if (isFolded(s) || !made.some((r) => r.dataset.q)) {
+    // the toggle is one per block, at the end of the first question row (after "To the question"; when hidden — of the
+    // compact panel's head). There is no such row if the questions are only shown to the hub (s.shown): a short count row
+    // serves as the carrier
+    if (!made.some((r) => r.dataset.q)) {
       const r = el("div", "strip-row");
       r.dataset.k = "wait";
       r.dataset.q = "1";

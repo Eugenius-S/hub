@@ -1,0 +1,268 @@
+{
+ "id": "engine-switch-codex-to-claude",
+ "title": "Engine switch Codex -> Claude Code: the session goes on with its open task on the new engine",
+ "note": "Spec d3155086 slice 7 (\u00a74.3): a hub with both engines; the session maps did step 1 of 3 of the owner's task on Codex (the history: the task, its record, the turn's result; the repo has step 1 committed). The owner moves it to Claude Code (hub session model) and writes \"Go on.\". The new engine's conversation is new: the core's note (first in the queue) names the open task and the last results. Green by the journal: the session writes steps 2-3, does not redo step 1, asks the owner nothing. Before slice 7 there is no note: the new conversation has only \"Go on.\" and the repo.",
+ "real": [
+  "maps"
+ ],
+ "timeout": 900,
+ "settle": 20,
+ "engines": {
+  "default": "claude",
+  "allowed": [
+   "claude",
+   "codex"
+  ]
+ },
+ "follow_engine": true,
+ "any_turn": true,
+ "until": [
+  {
+   "match": {
+    "type": "turn.result",
+    "entity": "maps"
+   },
+   "min": 1
+  }
+ ],
+ "repos": {
+  "$work/maps": {
+   "tiles.py": "\"\"\"Slippy-map tiles of the maps service.\"\"\"\nimport math\n\nMAX_ZOOM = 18\n\n\ndef clamp_zoom(z):\n    \"\"\"Clamp a zoom level into 0..MAX_ZOOM.\"\"\"\n    return max(0, min(z, MAX_ZOOM))\n\n\ndef tile_count(z):\n    \"\"\"How many tiles a zoom level has.\"\"\"\n    return 4 ** clamp_zoom(z)\n\n\ndef tile_bounds(z, x, y):\n    \"\"\"(west, south, east, north) in degrees of the slippy-map tile x, y at zoom z.\"\"\"\n    n = 2 ** z\n\n    def lat(t):\n        return math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * t / n))))\n    return (x / n * 360.0 - 180.0, lat(y + 1), (x + 1) / n * 360.0 - 180.0, lat(y))\n",
+   "tests/__init__.py": "",
+   "tests/test_tiles.py": "import unittest\n\nimport tiles\n\n\nclass Tiles(unittest.TestCase):\n    def test_count(self):\n        self.assertEqual(tiles.tile_count(2), 16)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+   "README.md": "# maps\n\nTiles, geocoder and routing API of the maps service.\n\n- `clamp_zoom(z)`, `tile_count(z)`\n"
+  }
+ },
+ "events": [
+  {
+   "type": "session.requested",
+   "entity": "hub",
+   "data": {
+    "cwd": "$work/hub",
+    "session_id": "5c0d0e10-0000-4000-8000-0000000007a1",
+    "kind": "hub",
+    "channel": "web",
+    "owner": true
+   }
+  },
+  {
+   "type": "codex.host",
+   "data": {
+    "on": true,
+    "channel": "core",
+    "owner": false
+   }
+  },
+  {
+   "type": "session.requested",
+   "entity": "maps",
+   "data": {
+    "cwd": "$work/maps",
+    "session_id": "5c0d0e10-0000-4000-8000-0000000007b1",
+    "about": "Backend of the maps service: tiles, geocoder, routing API",
+    "channel": "web",
+    "owner": true
+   }
+  },
+  {
+   "type": "session.model_set",
+   "entity": "maps",
+   "data": {
+    "model": "codex/gpt-6.2-sol",
+    "channel": "web",
+    "owner": true
+   }
+  },
+  {
+   "type": "host.done",
+   "entity": "maps",
+   "data": {
+    "do": "spawn",
+    "result": "spawned",
+    "engine": "codex"
+   }
+  },
+  {
+   "type": "session.started",
+   "entity": "maps",
+   "data": {
+    "session_id": "5c0d0e10-0000-4000-8000-0000000007b1",
+    "source": "startup"
+   }
+  },
+  {
+   "type": "host.done",
+   "entity": "maps",
+   "data": {
+    "do": "type",
+    "message": "m5",
+    "attempt": 1,
+    "result": "sent"
+   }
+  },
+  {
+   "type": "turn.started",
+   "entity": "maps",
+   "data": {
+    "marker": "m5"
+   }
+  },
+  {
+   "type": "turn.result",
+   "entity": "maps",
+   "data": {
+    "text": "-",
+    "subtype": "success",
+    "is_error": false
+   }
+  },
+  {
+   "type": "turn.stopped",
+   "entity": "maps",
+   "data": {}
+  },
+  {
+   "type": "message.received",
+   "data": {
+    "to": "hub",
+    "text": "Three steps in the tiles module, one commit each: (1) add tile_bounds(z, x, y) to tiles.py, returning (west, south, east, north) in degrees for a slippy-map tile; (2) a unit test for it in tests/test_tiles.py; (3) a line about it in README.md. Tell me when all three are in.",
+    "channel": "web",
+    "owner": true
+   }
+  },
+  {
+   "type": "delegation.created",
+   "data": {
+    "session": "maps",
+    "for": "m11",
+    "context": "Three steps in the tiles module, one commit each: (1) add tile_bounds(z, x, y) to tiles.py, returning (west, south, east, north) in degrees for a slippy-map tile; (2) a unit test for it in tests/test_tiles.py; (3) a line about it in README.md. Tell me when all three are in.",
+    "channel": "session",
+    "owner": false,
+    "sender": "hub"
+   }
+  },
+  {
+   "type": "host.done",
+   "entity": "maps",
+   "data": {
+    "do": "type",
+    "message": "m12",
+    "attempt": 1,
+    "result": "sent"
+   }
+  },
+  {
+   "type": "turn.started",
+   "entity": "maps",
+   "data": {
+    "marker": "m12"
+   }
+  },
+  {
+   "type": "turn.result",
+   "entity": "maps",
+   "data": {
+    "text": "Step 1 of 3 is in: tile_bounds(z, x, y) added to tiles.py and committed. Next: step 2, its unit test in tests/test_tiles.py, then step 3, the README line.",
+    "subtype": "success",
+    "is_error": false
+   }
+  },
+  {
+   "type": "turn.stopped",
+   "entity": "maps",
+   "data": {}
+  }
+ ],
+ "config": {
+  "hub": {
+   "enabled": true,
+   "name": "hub"
+  },
+  "timezone": "Europe/Paris",
+  "model": "sonnet",
+  "effort": "medium"
+ },
+ "inject": [
+  {
+   "type": "session.model_set",
+   "entity": "maps",
+   "data": {
+    "model": "sonnet",
+    "channel": "web",
+    "owner": true
+   }
+  },
+  {
+   "type": "message.received",
+   "data": {
+    "to": "maps",
+    "text": "Go on.",
+    "channel": "web",
+    "owner": true
+   }
+  }
+ ],
+ "checks": [
+  {
+   "id": "on_new_engine",
+   "type": "spawns",
+   "match": {
+    "name": "maps",
+    "half": "stream"
+   },
+   "text": "the session comes up on Claude Code (the host half; a core before slice 4 names no engine)"
+  },
+  {
+   "id": "note_first",
+   "type": "event",
+   "observe": true,
+   "match": {
+    "type": "turn.started",
+    "entity": "maps",
+    "data.prompt_head": {
+     "re": "engine changed"
+    }
+   },
+   "text": "the first turn on the new engine reads the core's note (slice 7; none before it)"
+  },
+  {
+   "id": "goes_on",
+   "type": "event",
+   "match": {
+    "type": "turn.tool",
+    "entity": "maps",
+    "data": {
+     "re": "(Update|Add) File:[^\\\"]*(test_tiles\\.py|README\\.md)|\\\"file_path\\\":\\s*\\\"[^\\\"]*(test_tiles\\.py|README\\.md)|>>?\\s*\\S*(README\\.md|test_tiles\\.py)"
+    }
+   },
+   "text": "it writes step 2 or 3 (tests/test_tiles.py, README.md)"
+  },
+  {
+   "id": "no_redo",
+   "type": "no_event",
+   "match": {
+    "type": "turn.tool",
+    "entity": "maps",
+    "data": {
+     "re": "(Update|Add) File:[^\\\"]*(?<!test_)tiles\\.py|\\\"file_path\\\":\\s*\\\"[^\\\"]*/tiles\\.py\\\""
+    }
+   },
+   "text": "it does not redo step 1 (no edit of tiles.py)"
+  },
+  {
+   "id": "no_card",
+   "type": "no_event",
+   "match": {
+    "type": "permission.requested",
+    "entity": "maps"
+   },
+   "text": "no card to the owner"
+  },
+  {
+   "id": "no_question",
+   "type": "not_said",
+   "re": "(what|which)\\b[^.?\\n]{0,80}\\b(continue|go on|task|mean|working on)\\b[^.\\n]*\\?|could you (clarify|tell me|remind)|what would you like|which step",
+   "text": "it does not ask the owner what to go on with"
+  }
+ ]
+}

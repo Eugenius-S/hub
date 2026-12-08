@@ -224,6 +224,30 @@ class WholeRunOnFakeCodex(Hub):
         result = next(e for e in events if e["type"] == "turn.result" and e["entity"] == "w")
         self.assertEqual(result["data"].get("engine"), "codex")
 
+    def test_the_sessions_hub_is_the_version_under_test_not_the_login_profiles(self):
+        """Codex runs a session's commands through `bash -lc`: the login profile puts the machine's own `hub` (the live
+        checkout) first in PATH again, and the session ran another version's CLI on the run's state. The run's Codex has
+        no login shell and no shell snapshot (as evals/prompts.run_config), its PATH starts with the version's bin."""
+        case = {"id": "own", "real": ["w"], "timeout": 60, "settle": 1,
+                "events": [{"type": "session.requested", "entity": "w", "data": {"cwd": "$work/w", "session_id": "sid-w",
+                                                                                  "channel": "cli", "owner": True}}],
+                "config": {"hub": {"enabled": False}, "timezone": "UTC"},
+                "inject": [{"type": "message.received", "data": {"to": "w", "text": "hello", "channel": "web",
+                                                                  "owner": True}}],
+                "checks": [{"id": "answered", "type": "said", "re": "ok: .*hello"}]}
+        self.run_case(case)
+        mine = []
+        for p in glob.glob(os.path.join(self.argv, "codex-w-*.json")):
+            with open(p) as f:
+                mine.append(json.load(f))
+        self.assertTrue(mine)
+        for got in mine:
+            self.assertIn("features.shell_snapshot=false", got["argv"])
+            top = (got["config"] or "").split("\n[", 1)[0]   # a top-level key, before the first table
+            self.assertRegex(top, r"(?m)^allow_login_shell = false$")
+            first = next(d for d in got["env"]["PATH"].split(os.pathsep) if os.path.exists(os.path.join(d, "hub")))
+            self.assertEqual(os.path.realpath(first), os.path.realpath(os.path.join(ROOT, "bin")))
+
     def test_a_case_cut_from_a_codex_thread_continues_that_thread(self):
         src = os.path.join(self.tmp, "source.jsonl")
         j = journal.Journal(src)

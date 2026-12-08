@@ -10,7 +10,7 @@ import os
 import re
 import traceback
 
-from core import (appcode, appwatch, askexpired, backbone, board, budget, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, delegations, deputies, deputyroute, executors, gitaccess, guards, hubrun, identity, journal, layout,
+from core import (appcode, appwatch, askexpired, backbone, board, budget, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, delegations, deputies, deputyroute, engines, executors, gitaccess, guards, hubrun, identity, journal, layout,
                   langdata, i18n, lessons, liaison, forms, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, parking, pathmap, profcap, questions, redact, refusals, restart, schedule, specmode, system,
                   tools)
 from core.coretext import T
@@ -186,7 +186,7 @@ def reduce(state, event, known=None):
                                                                                               reason=f.get("reason")))
         if f is None or f.get("mode") != "replace":
             _apply(new, event, actions)
-            if (new.get("budget") or {}).get("card_due"):   # a request may wait on the mode by any path: run, wake, recount
+            if budget.due(new):   # a request may wait on the mode by any path: run, wake, recount
                 budget.queued_card(new, event, {"notify": lambda e, text, **kw: _notify_hub(new, e, text, **kw)})
             if liaison.from_liaison(new, event.get("data") or {}):
                 busstate.echo_mark(new, event)   # what the liaison's turn did: is its result only an echo (_merged_into)
@@ -199,8 +199,10 @@ def reduce(state, event, known=None):
         for fact in new.pop("_facts", []):   # a fact the daemon writes after this one (schedule._drop: a milestone the core removed)
             actions.append({"session": None, **fact})
         questions.settle(new, event)   # the cards that left their session: answered or closed (core/questions.py)
-        _closing_after_turn(new, event, actions)
-        _pump(new, event, actions)
+        pumped = _pumped(new)   # one pass over the sessions on every event for both
+        _closing_after_turn(new, event, actions, pumped)
+        _pump(new, event, actions, pumped)
+        _engine_off(new, event, actions)   # a launch on an engine the hub has turned off: asleep, not raised
         hubrun.follow(new, event)   # the runs (`hub run`) of a session that went stop with it
         owner.settle(new)   # the "not delivered" notice holds until the message arrives
         modstate.dedup_take(new, event)
@@ -499,10 +501,21 @@ def _apply(st, ev, actions):
     why = busstate.liaison_refusal(st, kind, data)   # the liaison: only its bus commands (core/liaison.py)
     if why:
         raise Rejected(why)
+    why = criticflow.refusal(st, kind, data, ev.get("entity"))   # a critic: no hub command at all (core/critic.py)
+    if why:
+        raise Rejected(why)
     if st["owner"].get("deputies"):   # away with the deputies: a card whose ground went is the owner's again
         deputyroute.check(st, ev)
     ctx = {"new_message": new_message, "notify": lambda e, text, **kw: _notify_hub(st, e, text, **kw),
            "sleep": lambda name, e: _auto_sleep(st, name, e, actions)}
+    if kind.startswith("critic."):   # a critic's request: taken, routed, ended (core/criticflow.py)
+        return criticflow.fold(st, ev, data, actions, ctx)
+    if kind == "timer.fired" and str(ev.get("entity", "")).startswith(criticflow.TIMER):   # its deadline
+        return criticflow.on_timer(st, ev, actions)
+    if kind == "session.interrupt_requested":   # the owner's «Stop» on a critic at work ends its request
+        criticflow.on_interrupt(st, ev, data, actions)
+    if kind == "host.error":   # a critic that could not start: its request fails with the reason, not at its deadline
+        criticflow.on_down(st, ev, data, actions)
     if kind in ("turn.tool", "turn.tool_result", "turn.result", "session.said"):
         mcpwatch.touched(st, ev, data)   # did the session touch a server that failed to come up (after the fix: "retry")
     if kind == "session.said" and shown_text(data.get("text", "")).strip() and not data.get("parent") \
@@ -550,6 +563,14 @@ def _apply(st, ev, actions):
                 st["owner"]["mcp_reconnect_hold"] = True
             else:
                 st["owner"].pop("mcp_reconnect_hold", None)
+        if "no_card_after_words" in data:   # hub.json no_card_after_words (off by default): see card_after_words()
+            if data["no_card_after_words"] is True:
+                st["owner"]["no_card_after_words"] = True
+            else:
+                st["owner"].pop("no_card_after_words", None)
+                for s in st["sessions"].values():   # no mark of the rule outlives it: turned on again, it reminds of nothing old
+                    s.pop("card_owed", None)
+                    s.pop("turn_worded", None)
         if "keep_work" in data:   # hub.json keep_work (on by default): restart.turns_held_until, the task after a compaction
             if data["keep_work"] is False:
                 st["owner"]["keep_work"] = False
@@ -660,9 +681,10 @@ def _apply(st, ev, actions):
         # limit economy (mini-hubs only, core/budget.py): at once for a task on the owner's live word or an urgent one;
         # --work normal is raised on the economy pair, which hub task run computed from the settings
         eco = delegations.pinned(data["economy"], catalog.codex_state(st)) if isinstance(data.get("economy"), dict) else {}
-        mode = budget.mode(st)
+        eng = budget.run_engine(st, raiser, pin.get("model"))   # its executor's engine: that engine's budget holds it
+        mode = budget.mode(st, eng)
         live = bool(mode and (owner_word or _live(st, raiser)))
-        wait = executors.waits(st, raiser, owner_word, now=ev["ts"], live=live, asked=True)
+        wait = executors.waits(st, raiser, owner_word, now=ev["ts"], live=live, asked=True, model=pin.get("model"))
         run = st.setdefault("runs", {})[name] = {"by": raiser, "task": str(data["task"]).strip(), "repo": data.get("repo"),
                                                  "ts": ev["ts"], "owner_ok": owner_word,
                                                  "state": "queued" if wait else "ready", **forms.why_fields(wait),
@@ -692,7 +714,7 @@ def _apply(st, ev, actions):
                                                  **({"board": link} if link else {})}
         if not wait:
             budget.economize(st, run)
-        held = executors.budget_waits(st, owner_word, ev["ts"], live)
+        held = executors.budget_waits(st, owner_word, ev["ts"], live, engine=eng)
         if wait and (minihub.on(st, me) and not held or held and mode):
             pass   # a mini-hub raises many: room frees up by itself, nothing for the hub to decide (the queue number is
             #        in the hub task run output); those waiting on limit economy go in a card to the owner
@@ -817,7 +839,7 @@ def _apply(st, ev, actions):
             else:
                 run["force"] = True
         wait = executors.waits(st, run.get("by"), run.get("owner_ok"), run.get("force"), now=ev["ts"],
-                               live=run.get("live"))
+                               live=run.get("live"), model=run.get("model"), engine=run.get("engine"))
         if wait and data.get("queue"):
             run.pop("why_code", None)
             run.pop("why_l10n", None)
@@ -1135,6 +1157,7 @@ def _apply(st, ev, actions):
         seen[ev["entity"]] = max(seen.get(ev["entity"], 0), int(data.get("seq") or 0))
         return
     if kind == "turn.result":
+        _engine_log(st, ev, data)   # a hub with two engines: what the turn did, for the note after an engine switch
         if ev.get("entity") in st["sessions"]:
             # before anything reads the turn's task; a hook's refusal is a failed turn (is_error below)
             delegations.asked_back(st, st["sessions"][ev["entity"]],
@@ -1207,6 +1230,7 @@ def _apply(st, ev, actions):
         merged = (_merged_into(st, st["sessions"].get(ev.get("entity")), cut_task, data, ev["ts"])
                   if tools.answered(data) else None)
         delegations.on_result(st, ev, data, ctx)
+        criticflow.on_result(st, ev, data, actions)   # a critic's answer goes to the command that asked (core/criticflow.py)
         sess = st["sessions"].get(ev.get("entity"))
         if minihub.runner(sess) and not data.get("is_error") and (data.get("text") or "").strip():
             _keep_lessons(sess, data)
@@ -1217,7 +1241,8 @@ def _apply(st, ev, actions):
             # login (_account_stale); without a cut — with no token yet it would fail again in a loop of restarts
             sess["account"] = None
             sess.pop("account_gen", None)
-        if sess and not blocked and _account_cut(sess, data) and not sess.get("limit_cut"):
+        # a critic's cut turn does not go on later: its request has a deadline and takes the spare model (criticflow)
+        if sess and not blocked and _account_cut(sess, data) and not sess.get("limit_cut") and not sess.get("critic"):
             # a second result of the same turn (hubd writes a result after the next one starts too) comes from the
             # previous process: the account of the cut stays the first, otherwise a session raised on the new one will
             # not continue (cleared on turn.started)
@@ -1232,21 +1257,27 @@ def _apply(st, ev, actions):
             if _moved_during_turn(st, sess, ev["ts"]):
                 # accounts gateway: the account changed already during this turn, the refusal came from the old one; continue at once
                 _continue_cut(st, ev, sess)
-        if sess and not blocked and net_cut(data) and not sess.get("limit_cut") and not sess.get("net_cut"):
+        race = sess and login_race(sess, data)
+        if sess and not blocked and (net_cut(data) or race) and not sess.get("limit_cut") and not sess.get("net_cut") \
+                and not sess.get("critic"):
             # the network cut the turn (Claude Code retried for minutes and gave up; the owner on the road, sessions stood
             # until the owner wrote again): hubd fires the n: timer when the term is up and the API answers (core/netprobe.py),
-            # the core says continue in the same matter (_net_resume). A second result of the same turn is not a new cut
-            tries = sess.get("net_tries", 0)
-            if tries < NET_TRIES:
-                sess["net_tries"] = tries + 1
-                sess["net_cut"] = {"ts": ev["ts"], "due": ev["ts"] + NET_WAIT[min(tries, len(NET_WAIT) - 1)],
-                                   **_continues(st, _head(sess), cut_task),
+            # the core says continue in the same matter (_net_resume). A second result of the same turn is not a new cut.
+            # A login refresh lost to a parallel process (login_race) waits the same way, with its own count and pauses
+            # (network cuts before it do not use up its RACE_TRIES)
+            count, waits = ("race_tries", RACE_WAIT) if race else ("net_tries", NET_WAIT)
+            tries = sess.get(count, 0)
+            if tries < (RACE_TRIES if race else NET_TRIES):
+                sess[count] = tries + 1
+                sess["net_cut"] = {"ts": ev["ts"], "due": ev["ts"] + waits[min(tries, len(waits) - 1)],
+                                   **_continues(st, _head(sess), cut_task), **({"login": True} if race else {}),
                                    # the API refused the network: hubd asks a request it would refuse (netprobe.allowed)
                                    **({"route": True} if NO_ROUTE_TEXT.search(data.get("text") or "") else {})}
         elif sess and sess.get("net_cut") and net_cut(data) and NO_ROUTE_TEXT.search(data.get("text") or ""):
             sess["net_cut"]["route"] = True   # a later result of the same turn names the refused network: its probe, not the generic
         elif sess and not data.get("is_error") and data.get("turns") != 0:   # (a built-in command is not a turn that went through)
             sess.pop("net_tries", None)   # a turn went through: the next network cut starts from the short pause again
+            sess.pop("race_tries", None)
         codex_acct = data.get("account", (sess or {}).get("account")) if data.get("engine") == "codex" else None
         if data.get("auth_lost") and codex_acct and _codex_pool_on(st):
             # the Codex account pool: the sign-in of this process's account is lost, not necessarily the hub's
@@ -1272,6 +1303,7 @@ def _apply(st, ev, actions):
             _settle(st, sess, data, ev)
         if sess and data.get("turns") != 0:   # a built-in command (/compact) is no end of the turn
             sess.pop("turn_worded", None)
+            _owed_shown(sess, ev["ts"])
         if sess and not blocked and profile_of(sess):
             # the size cap of its own CLAUDE.md: the daemon looks at the file after the agent's turn, not every tick
             actions.append({"do": "profile_check", "session": sess["name"], "profile": profile_of(sess)})
@@ -1394,8 +1426,13 @@ def _apply(st, ev, actions):
         sess = st["sessions"].get(ev.get("entity"))
         if not sess:
             raise Rejected(T("core.reducer.no_worktree", "no working copy"))
-        # this sleep is judged: a kept copy is looked at again after the next one (the since of the judged sleep)
+        # this sleep is judged: a kept copy is looked at again after the next one (the since of the judged sleep); one
+        # kept for a passing reason (again: a program in it, git failed) — sooner, the tries count (executors.retry_after)
+        prev = sess.get("copy_drop") or {}
         sess["copy_drop"] = {"since": data.get("since"), "ok": bool(data.get("ok"))}
+        if data.get("again") and not data.get("ok"):
+            tries = (prev.get("again") or 0) + 1 if prev.get("since") == data.get("since") else 1
+            sess["copy_drop"].update(again=tries, at=ev["ts"])
         if data.get("ok") and not data.get("space") and sess.get("worktree"):
             sess["worktree"]["dropped"] = True
         return
@@ -1943,6 +1980,29 @@ def _apply(st, ev, actions):
         return _account(st, ev, data, ctx)   # the Claude pool, or the Codex pool (codex.*: the same rules, its record)
     if kind == "executor.unmerged":   # an executor's branch is not merged into its base
         return executors.on_unmerged(st, ev, data, ctx)
+    if kind == "engines.set":   # the daemon: the hub's main engine and the ones it has (core/engines.enabled)
+        if data.get("channel") != "core":
+            raise Rejected("engines.set is written by the core")
+        return _engines_set(st, ev, data)
+    if kind == "session.engine_off":   # the daemon: a launch it held (delayed) is on an engine turned off since
+        if data.get("channel") != "core":
+            raise Rejected("session.engine_off is written by the core")
+        engine, sess = data.get("engine"), st["sessions"].get(ev.get("entity") or "")
+        if sess and sess.get("state") == "starting" and engine == _engine(st, sess) \
+                and engine not in hub_engines(st)[1]:
+            _engine_sleep(st, ev, sess, engine, actions)   # as a launch the fold holds itself (_engine_off)
+        return
+    if kind == "engines.pinned":   # the daemon at its start: the engine of each session a core before it made (unpinned)
+        named, rest = data.get("sessions") or {}, data.get("rest")
+        if data.get("channel") != "core":
+            raise Rejected("engines.pinned is written by the core")
+        if not isinstance(named, dict) or rest not in engines.ENGINES:
+            raise Rejected("engines.pinned — {rest: engine, sessions: {name: engine}}")
+        for who, sess in st["sessions"].items():
+            if not sess.get("engine"):
+                got = named.get(who, rest)
+                sess["engine"] = got if got in engines.ENGINES else rest
+        return
     if kind in ("codex.host", "codex.login", "codex.logout", "codex.auth_lost", "codex.limit_reset", "codex.spent") \
             + CODEX_ACCOUNT_KINDS:
         return _codex(st, ev, data, ctx)   # the hub's Codex sign-in and limit
@@ -2093,6 +2153,7 @@ def _apply(st, ev, actions):
             and ev.get("entity") in st["sessions"]:
         refusals.lost(st["sessions"][ev["entity"]])   # a new conversation: nothing to cut, no fallback latched in it
         st["sessions"][ev["entity"]].pop("tail_named", None)   # nor an answer of the lost one to repeat
+        st["sessions"][ev["entity"]].pop("card_owed", None)   # nor a line of the lost one to ask
     if kind == "host.done" and data.get("do") == "spawn" and "cut" in data and ev.get("entity") in st["sessions"]:
         refusals.spawned(st["sessions"][ev["entity"]], data)   # whether the host cut the stopped turn (core/refusals.py)
     if kind == "host.done" and data.get("do") == "spawn" and data.get("result") in ("spawned", GATEWAY_BYPASSED) \
@@ -2102,6 +2163,7 @@ def _apply(st, ev, actions):
         sess = st["sessions"][ev["entity"]]
         # the one place the relaunch mark ends: this process has what is ready now (a module ready while it waited too)
         sess.pop("env_stale", None)
+        _engine_note(st, ev, sess, data)   # a process of the engine a switch went to: the core's note first in its queue
         # the Claude Code version of the file this process was started from: a process woken with no turn says nothing
         # about itself until the first one (its init), and info is still the process before's. Its own field — info
         # stays what the last init said; no version (another host, a file that names none) clears the old one
@@ -2198,7 +2260,12 @@ def _apply(st, ev, actions):
         raise Rejected(T("core.reducer.answer_module",
                          "the owner answers sessions' questions and permissions, not a module process"))
     if kind.startswith(("session.", "turn.", "dialog.", "permission.")):
-        return _session_event(st, ev, data, actions)
+        out = _session_event(st, ev, data, actions)
+        if kind in ("turn.stopped", "session.started"):   # a critic whose request ended while it worked or came up:
+            criticflow.after_turn(st, ev, actions)        # asleep once it is free
+        elif kind.startswith("session."):   # a critic gone for good (failed, closed, removed): its request fails now
+            criticflow.on_down(st, ev, data, actions)
+        return out
     if kind.startswith("chat."):   # the owner's chats with people: the adapter's facts and the sessions' requests (core/chats.py)
         why = chats.fold(st, ev, data, actions)
         if why:
@@ -2316,6 +2383,8 @@ def _session_event(st, ev, data, actions):
     name, kind, ts = ev.get("entity"), ev["type"], ev["ts"]
     sess = st["sessions"].get(name)
     current = sess["state"] if sess else SESSION["initial"]
+    if kind == "turn.started" and data.get("marker"):
+        data = _with_riders(st, name, data)
     guarded = kind in ("session.requested", "permission.requested", "permission.answered", "session.remove_requested",
                        "session.interrupt_requested", "session.stop_requested", "session.take_requested",
                        "session.give_requested", "session.wake_requested")
@@ -2327,17 +2396,9 @@ def _session_event(st, ev, data, actions):
         # the session's reasoning level (owner decision 2026-10-05: ask for higher effort when medium does not cope):
         # the owner, the hub or the session itself; a free session restarts with the same conversation and this level;
         # `default` is the level from the settings again (as with the model)
-        from core.catalog import EFFORTS
         _setter(st, sess, data, name, T("core.reducer.effort_who",
                                         "the owner, the hub or the session itself sets the level"), itself=True)
-        level = str(data.get("level") or "")
-        if level not in (*EFFORTS, "default"):
-            raise Rejected(T("core.reducer.effort_bad", "the level is one of {levels} or default").format(
-                levels=", ".join(EFFORTS)))
-        if level == "default":
-            sess.pop("effort", None)
-        else:
-            sess["effort"] = level
+        _effort_to(sess, str(data.get("level") or ""))
         _respawn(sess)
         return
     if kind == "session.cwd_set":
@@ -2371,7 +2432,8 @@ def _session_event(st, ev, data, actions):
     if kind == "session.model_set":
         # the session's model (owner decision 2026-10-05: the ability to change the model for anyone): like the
         # reasoning level, the owner, the hub or the session itself; `default` is the default model again; a free
-        # session restarts at once
+        # session restarts at once. level (d3193556: the model and its level are picked at once) — the level too, in
+        # the same restart; an old core passes over it (the model changes, the level stays)
         from core.catalog import MODELS, known_model
         _setter(st, sess, data, name, T("core.reducer.model_who",
                                         "the owner, the hub or the session itself sets the model"), itself=True)
@@ -2381,11 +2443,28 @@ def _session_event(st, ev, data, actions):
                 raise Rejected(MODEL_BAD_CODEX.format(models=", ".join(MODELS)))
             raise Rejected(T("core.reducer.model_bad", "the model is one of {models}, a full id claude-… or default")
                            .format(models=", ".join(MODELS)))
-        if model == "default":
+        level = data.get("level")
+        if level is not None:
+            _effort_checked(str(level))   # before anything changes: a refused level leaves the model as it was
+        was = _engine(st, sess)
+        main, allowed = hub_engines(st)
+        to = main if model == "default" else engines.model_engine(model, allowed) or was
+        if to != was and data.get("sender") == name and sess.get("kind") != "hub" and not tools.from_owner(data):
+            # its conversation goes to another provider: the owner's or the hub's word (spec of two engines, §4.3); a
+            # model of its own engine it sets itself, as before
+            raise Rejected(T("core.reducer.engine_who", "the engine of a session is changed by the owner and the hub; "
+                                                        "a model of your own engine you can set yourself"))
+        if model == "default":   # the default model of the hub's main engine (a Codex session next to claude: back on it)
             sess.pop("model", None)
+            sess["engine"] = main
         else:
             sess["model"] = model
+        if level is not None:
+            _effort_to(sess, str(level))
+        _engine_follows(st, sess)
+        _engine_switched(st, ev, sess, was)
         _respawn(sess)
+        _engine_back(st, sess, ev["ts"])   # asleep on an engine turned off, moved to one the hub has: comes up
         return
     if kind == "session.minihub_set":
         return   # a per-session mini-hub flag exists only in old journals: now it is the hub's parallelism (core/minihub.py)
@@ -2633,12 +2712,16 @@ def _session_event(st, ev, data, actions):
             "behavior": "deny", "message": minihub.ASK_REFUSED.format(boss=minihub.boss(st, sess))}})
         return
     if kind == "permission.requested" and sess and data.get("tool") == "AskUserQuestion" and sess.get("turn_worded") \
-            and not liaison.is_liaison(st, name):
+            and card_after_words(st) and not liaison.is_liaison(st, name):
         # the owner answered its card in their own words in this turn: an answer in text, a choice as a line "A or B?"
         # (PR #21); refused with no card, as a mini-hub executor's form above. Not the liaison's: its
         # "Send" card is the gate of the bus, what goes out waits for it
         actions.append({"do": "respond", "session": name, "request_id": data.get("request_id"), "response": {
             "behavior": "deny", "message": CARD_AFTER_WORDS.format(qid=sess["turn_worded"])}})
+        # the refused choice is owed as one card next turn: the refusal lives in this turn's tool result only, and the
+        # next turn knew nothing of it (07.12: a line "A or B?" copied into 24 results in 47 min). The core reminds it
+        # once, with the next message typed to it (_owed_note), unless a card or the owner's words come first
+        sess["card_owed"] = {"q": sess["turn_worded"]}
         return
     if kind == "permission.requested" and data.get("auto") == "allow" and ev.get("src") == "host" and sess:
         # the core allows a confirmation request by itself, as enabled in the settings (permissions.auto_allow; the
@@ -2688,6 +2771,11 @@ def _session_event(st, ev, data, actions):
                 and (data.get("channel") == "core" or old.get("liaison")):
             # the bus's liaison (core/liaison.py): made by the core only; its profile is the core's, not its own file
             sess.update(liaison=True, model=liaison.MODEL)
+        if data.get("critic") and critic.is_critic(name) and data.get("channel") == "core":
+            # a critic (core/critic.py): made by the core only — reading only, the core's profile, its model and the
+            # folders it reads; under the session that asked (raised_by) in the list
+            sess.update(critic=True, raised_by=data.get("raised_by"), tools=[], icon=critic.ICON,
+                        **{k: data[k] for k in ("model", "effort", "engine", "critic_dirs") if data.get(k)})
         if name in (st.get("pending_backlogs") or {}):   # the hub already started a backlog for this direction (task.backlog)
             wait = st["pending_backlogs"].pop(name)
             sess["backlog"] = wait["slug"] if isinstance(wait, dict) else name   # old journals: the name is the direction
@@ -2717,6 +2805,11 @@ def _session_event(st, ev, data, actions):
             if data.get("here"):   # right in a ready copy (--here): the copy is not its own, so no cleanup and no second executor in it
                 sess["here"] = True
             sess.update(delegations.pinned(data, catalog.codex_state(st)))   # hub task run --model/--effort: the first launch uses them too
+            up = _engine(st, raiser) if raiser else None
+            if up in hub_engines(st)[1]:
+                # the raiser's engine (spec d3155086 §5.1, the owner's answer 3): a model of its pair that names another
+                # engine (an agent's own pair codex/…) takes it there below (_engine_follows)
+                sess["engine"] = up
             if raiser:
                 # the agent may have a list it does not pass to its executors (drop_tools); what the task names with
                 # --tools stays whole
@@ -2770,9 +2863,17 @@ def _session_event(st, ev, data, actions):
             # bring back a deleted session with its conversation (02.10): the same set and --resume, not a new session
             for k in ("has_history", "tools", "role", "about", "icon", "own_icon", "profile", "mode", "project",
                       "context", "solo", "parallel", "bus", "here", "owner_talks", "raised_by", "board",
-                      "handed_in", "spec", "refused"):
+                      "handed_in", "spec", "refused",
+                      "engines_seen", "engine_log"):   # its conversations on each engine come back with it
                 if old.get(k) is not None:
                     sess[k] = old[k]
+            lead = old.get("backlog")
+            waits = {v.get("slug") if isinstance(v, dict) else k for k, v in (st.get("pending_backlogs") or {}).items()}
+            if lead and not sess.get("backlog") and lead not in waits and not any(
+                    n != name and s.get("backlog") == lead and s["state"] != "removed" for n, s in st["sessions"].items()):
+                # and its direction (task.backlog), unless the hub gave it to another session meanwhile: a lead that lost
+                # it was "nobody leads", its --board tasks refused, and it counted as a plain executor (minihub.runner)
+                sess["backlog"] = lead
             top = executors.copy_of({**sess, "worktree": data.get("worktree") or old.get("worktree")})
             who = executors.holder(st, top, name) if top else None
             if who:   # its copy (its own or a ready one, --here) was given to another, who works in it
@@ -2794,10 +2895,17 @@ def _session_event(st, ev, data, actions):
             layout.forget(st, name, ev["seq"])
         if not data.get("revive"):   # a direction with a task in the core's copy right away: a mini-hub from the first launch
             _born(st, sess, ev["seq"])
+        back = data.get("revive") and old.get("session_id") == data.get("session_id") and old.get("engine")
+        if back:   # its conversation is on the engine it had
+            sess["engine"] = old["engine"]
+        _engine_follows(st, sess, keep=bool(back))
         identity.remember(st, name, {"session_id": data.get("session_id")})
     if kind == "session.started":
         # the raise that cut a turn the filter stopped (core/refusals.py): the note before the session_id below changes
         refusals.started(st, sess, data, ts, new_message, f"m{ev['seq']}x4")
+        if data.get("session_id") and data["session_id"] != sess.get("session_id") and (
+                "engines_seen" in sess or len(hub_engines(st)[1]) > 1):
+            sess["engines_seen"] = []   # a new conversation (/clear): no earlier one on any engine yet
         if data.get("session_id") and data["session_id"] != sess.get("session_id"):
             for k in ("cut_eyes", "resume", "resume_due"):   # the conversation changed (/clear): nothing to continue in it
                 sess.pop(k, None)
@@ -2826,6 +2934,7 @@ def _session_event(st, ev, data, actions):
         if data.get("source") == "clear":   # a new conversation: the old one's length is not this one's (parking, /clear)
             sess.pop("context", None)
             sess.pop("tail_named", None)   # nor its last answer: nothing to repeat from it (a compaction keeps it)
+            sess.pop("card_owed", None)   # nor a line it left
         cut = sess.pop("cut_turn", None)
         resumes = sess.pop("resume_due", None)   # a turn was cut, not just background work
         limit = sess.get("limit_cut")
@@ -2965,7 +3074,7 @@ def _session_event(st, ev, data, actions):
                 sess["turn_root"] = root
                 # and whether the chain passed through a schedule firing (limit economy: not the owner's live word),
                 # only with mini-hubs; without them there is no economy rule (core/budget.py)
-                if budget.mode(st) and chain.of_turn_scheduled(st, data.get("marker"), data.get("also")):
+                if budget.active(st) and chain.of_turn_scheduled(st, data.get("marker"), data.get("also")):
                     sess["turn_sched"] = True
                 else:
                     sess.pop("turn_sched", None)
@@ -2980,10 +3089,13 @@ def _session_event(st, ev, data, actions):
         for tid in _ended_ids(data):
             if job := sess.setdefault("background", {}).pop(tid, None):
                 _bg_gone(sess, [tid], ts, {tid: job})
+    if kind == "turn.stopped" and sess:
+        _owed_shown(sess, ts)   # its Stop comes before its result, and the next message may be typed between them
     if kind == "session.exited":
         sess.pop("compacting", None)
         parking.mcp_up(sess)
         refusals.exited(sess)   # the raise that carried the cut died before its start: no second cut (core/refusals.py)
+        _owed_shown(sess, ts)   # a turn cut with the process has no result: what it said is all the owner sees
         bg = [t.get("title") or t.get("id") for t in (sess.get("background") or {}).values()]
         if current in ("busy", "dialog") or bg:
             # the turn or background work was cut with the process: after the launch, tell it to continue (02.10,
@@ -3007,6 +3119,8 @@ def _session_event(st, ev, data, actions):
             msg["delivered_at"] = ts
             if late:
                 msg.pop("reason", None)   # "not confirmed" no longer applies to it
+    if kind == "turn.started" and data.get("marker"):
+        sess.pop("stdin_unread", None)   # Claude Code took what its stdin held (_batch)
     if kind == "turn.started" and sess.get("inserted_unread"):
         read = {data.get("marker"), *(data.get("also") or [])}
         sess["inserted_unread"] = [m for m in sess["inserted_unread"] if m not in read]
@@ -3018,9 +3132,13 @@ def _session_event(st, ev, data, actions):
         # and the queue does not wait behind them
         for mid in data.get("also") or []:
             m = st["messages"].get(mid)
-            if m and m["session"] == name and m["state"] == "typing":
+            # and one the process read after the core put it back to the queue (a release for a tool set; a rider of a
+            # batch, _batch): a mark at a line start is only the core's (forms.quote_labels), so its line is in this
+            # very prompt, as the head's is (_awaits_turn)
+            if _awaits_turn(m, name):
                 _msg_move(m, "_delivered", ts)
                 m["delivered_at"] = ts
+                m.pop("reason", None)
         # what this turn took (the mark, also; an insertion goes to the turn that read it): the eyes badge; a new turn
         # started by the owner's word means the session's lines before it are answered (folded into "Brief")
         took = [_take(st, sess, m) for m in map(st["messages"].get, (data.get("marker"), *(data.get("also") or [])))
@@ -3030,6 +3148,8 @@ def _session_event(st, ev, data, actions):
         delegations.on_turn(st, name, data.get("marker"), data.get("prompt_head"), fresh, ev["ts"],
                             also=data.get("also"), ended=_ended_ids(data))
 
+    if "detach_question" in todo and sess:
+        sess.pop("card_owed", None)   # it asked a card: what a refusal left owed is asked (_owed_note)
     if "defer_question" in todo:
         # the owner is away: the question is saved for him, the session continues (ask once and move on)
         text = owner.question_text({"tool": data.get("tool"), "input": data.get("input")})
@@ -3130,7 +3250,11 @@ def _session_event(st, ev, data, actions):
         # a new process or none: what the old one had in its stdin is gone with it; the turn ended (idle, or the process
         # let go: the owner took it into his terminal, it ended itself): Claude Code read the insertion inside it (an
         # insertion does not always get a turn with its mark), starts the next turn on it, or it went with the process
-        sess.pop("inserted_unread", None)
+        unread = sess.pop("inserted_unread", None)
+        if kind == "session.exited" or kind == "session.started" and data.get("source") not in ("clear", "compact"):
+            sess.pop("stdin_unread", None)   # a new process or none: no line of the old stdin is read any more
+        elif unread:
+            sess["stdin_unread"] = True   # the same process may start the next turn on it: _batch waits for that turn
     if to in LIVE:
         sess.pop("stopped", None)   # woken: the "stopped by you" mark is history now
     if sess["state"] != to:
@@ -3731,9 +3855,11 @@ def _closing(st, ev, data, actions, ctx):
     _closing_actions(st, sess, todo, ev, actions, retire=retire)
 
 
-def _closing_after_turn(st, ev, actions):
-    """A request to put to sleep made mid-turn: the turn ended and the session is free, so start the handover (or keep waiting)."""
-    for sess in st["sessions"].values():
+def _closing_after_turn(st, ev, actions, pumped=None):
+    """A request to put to sleep made mid-turn: the turn ended and the session is free, so start the handover (or keep
+    waiting). pumped — _pumped(st), taken once per event for this and _pump: only a free session counts here, and no
+    session turns free in the loop."""
+    for _name, sess in _pumped(st) if pumped is None else pumped:
         if sess.get("closing") == "ready" and sess["state"] == "idle":
             to, todo, _why = decide(CLOSING, "ready", "_turn_done", checker(st, {**sess, "_now": ev["ts"]}))
             if to is not None:
@@ -3988,6 +4114,23 @@ def _spec_flag(st, data, raiser):
         raise Rejected(SPEC_FOLDER_TAKEN.format(folder=want, id=other) if other in st["delegations"] else
                        SPEC_FOLDER_QUEUED.format(folder=want, name=other))
     return want
+
+
+def _effort_checked(level):
+    """A level the fold takes: "default" or a word an engine may name (catalog.effort_formed: each model's levels are
+    its engine's list, d3193556; what the model lacks the launch fits); anything else is refused."""
+    if level != "default" and not catalog.effort_formed(level):
+        raise Rejected(T("core.reducer.effort_bad", "the level is one of {levels} or default").format(
+            levels=", ".join(catalog.EFFORTS)))
+    return level
+
+
+def _effort_to(sess, level):
+    """The session's own level; `default` is the level from the settings again (as with the model)."""
+    if _effort_checked(level) == "default":
+        sess.pop("effort", None)
+    else:
+        sess["effort"] = level
 
 
 def _respawn(sess):
@@ -4581,6 +4724,7 @@ def spawn_action(sess, delay=False, st=None):
     if ui:                   # the human's language from the state goes into a new agent's CLAUDE.md template (hub.json is the host's)
         action["ui_lang"] = ui
     engine = _engine(st, sess)
+    action["engine"] = engine   # the host's half (hosts/codex.MuxHost): the session's record, not its model
     account = _pool_of(st, engine).get("active")
     if account:              # a pool account's token (modules/accounts), or a Codex account (core/codexslot.py)
         action["account"] = account
@@ -4617,6 +4761,9 @@ def spawn_action(sess, delay=False, st=None):
     if sess.get("liaison"):
         action["liaison"], profile = True, None
         action["about"] = sess.get("about")
+    if sess.get("critic"):   # a critic (core/critic.py): reading only, the core's profile, the folders it reads
+        action["critic"], profile = True, None
+        action["critic_dirs"] = list(sess.get("critic_dirs") or [])
     if profile:
         action.update(profile=profile, about=sess.get("about"))
     if st is not None:  # which agents exist goes to every session at start (30.09): by their profile, to them
@@ -5016,11 +5163,7 @@ def _received(st, ev, data, actions=None, queued=None):
                     return   # no room: the wake waits in the core's queue (case 3) and is raised by itself
             else:
                 _wake_gate(st, sleeper, direct=True)
-                # the hub that raised it reworks a task it closed itself, as any raiser does (the trail tells it to)
-                d = st["delegations"].get(str(data.get("about") or "")) or {}
-                if data.get("channel") == "session" and data.get("sender") and _reopens(d) \
-                        and d.get("session") == name and d.get("for_session") == data["sender"]:
-                    reopen = d["id"]
+                reopen = _wake_task(st, data, sleeper, direct=True)
             sleeper["state"] = step(SESSION, "retired", "_unretire")[0]   # woken: now as for a sleeping session (new_message)
             delegations.trail(st, _last_task(st, name), delegations.BY_CORE,
                               TRAIL_WOKEN.format(name=name, text=str(data.get("text") or "")[:200]))
@@ -5033,6 +5176,37 @@ def _received(st, ev, data, actions=None, queued=None):
             routing.append(note.strip())
             data = {**data, "redirected": True}
             name = up
+    elif sleeper and sleeper.get("role") == "executor" and sleeper["state"] not in ("removed", "closed", "failed") \
+            and data.get("wake") and data.get("about") and not queued:
+        # awake still (a hub's executor stays so for half an hour after its report, another's for two minutes), or asleep
+        # the way any message wakes (parked, put to sleep when its task was closed): a wake with --about takes the closed
+        # task back to work all the same — a personal hub closed its executor's task and woke it in that time, the task
+        # stayed closed and the second round's result reached nobody (the week's journal: 19 such wakes).
+        # Who may is who wakes a sleeper (_wake_who: a direction's raiser is not); anyone else's wake stays a letter
+        hub = (st["sessions"].get(data.get("sender") or "") or {}).get("kind") == "hub"
+        direct = tools.from_owner(data) or hub
+        raiser = data.get("channel") == "session" and guards.from_hub_owner_or_raiser(
+            st, {**data, **_target(st, sleeper)}) is None
+        if direct or raiser:
+            reopen = _wake_task(st, data, sleeper, direct=direct)
+        if reopen and sleeper["state"] not in ("idle", "starting", *SLEEP):
+            # mid-turn (or at a form): that turn's late output would answer the rework before it is read; refused with
+            # the reason, not a letter whose result reaches nobody — wake it again after the turn. Starting is no turn
+            # yet: brought back (hub session revive) and woken at once, the week's journal has it
+            raise Rejected(WAKE_REFUSED.format(name=name, why=guards.NOT_FREE.format(state=sleeper["state"])))
+        about = str(data["about"]).strip()
+        mine = reworkable(st, name, data["sender"]) if raiser and not direct and not reopen else None
+        if mine is not None and about not in mine and not any(
+                d["session"] == name and d["state"] in ("working", "waiting-owner")
+                and about in (d["id"], d.get("for"), d.get("message")) for d in st["delegations"].values()):
+            # a task it cannot take back (not its, not this executor's, archived): the same hint as for a sleeper
+            # (_raiser_terms), not a letter the raiser takes for a rework under way. One it handed in goes on as before
+            # (_followup); an open one (by any of its ids, as below) takes the words as an addition
+            raise Rejected(WAKE_REWORK.format(name=name, ids="|".join(mine[-3:])) if mine
+                           else WAKE_NO_TASK.format(name=name))
+        if reopen:   # the task's record says why it is in progress again
+            delegations.trail(st, reopen, delegations.BY_CORE,
+                              TRAIL_WOKEN.format(name=name, text=str(data.get("text") or "")[:200]))
     # a deleted or crashed session gets neither "accepted" nor silence (owner decision 2026-10-03: never lose or
     # freeze; on 30.09 the owner's decisions went to a deleted session and vanished): a session gets a refusal with a
     # reason; the owner's words go to the hub with a note so that it passes them to whoever needs them
@@ -5085,7 +5259,7 @@ def _received(st, ev, data, actions=None, queued=None):
         # the hub that greeted them first (_owner_invited) has done it: what is left of it is the address book
         origin += FIRST_AFTER_INVITE if st["owner"].get("invited") else \
             ", the first message: first introduce the owner to the hub following ONBOARDING.md"
-    typed = _command(st, data, name)
+    typed = _command(st, data, name, ev)
     if fyi and typed:
         raise Rejected(FYI_PLAIN)
     # the core's phrases in a text a module or process of the hub sent (the update notes to Hub Developer, a comment of
@@ -5188,7 +5362,7 @@ def _received(st, ev, data, actions=None, queued=None):
                 sess["asks"].remove(ask)
                 st["owner"]["reminders"].pop(f"q:{name}:{ask['request_id']}", None)
                 msg["answers_question"] = ask["id"]
-                _worded(msg, ask, {"": msg["text"]})
+                _worded(st, msg, ask, {"": msg["text"]})
                 # the raw answer: the feed shows it on one line, without the "answer to question ..." prefix
                 msg["answer_body"] = msg["text"]
                 if ask.get("delegation"):
@@ -5202,7 +5376,7 @@ def _received(st, ev, data, actions=None, queued=None):
             sess, aimed = st["sessions"][name], (ev.get("data") or {}).get("card")
             held = [a for a in owner.open_asks(sess, ev["ts"]) if owner.before(a, ev["ts"]) and not busstate.is_card(a)
                     and (not aimed or a["id"] == aimed)]
-            if held and all(owner.own_words(a, {"": msg["text"]}) for a in held):
+            if held and card_after_words(st) and all(owner.own_words(a, {"": msg["text"]}) for a in held):
                 msg["worded"] = held[-1]["id"]
         if minihub.runner(st["sessions"][name]) and not (data.get("redirected") or msg.get("action")):
             # the owner's words reached the executor itself (not redirected, not a page button): it is the owner's
@@ -5228,7 +5402,7 @@ SLASH_SCAFFOLD = T("core.reducer.slash_scaffold",
 SLASH_SCAFFOLD_ASK = T("core.reducer.slash_scaffold_ask", "; or ask {name} to assign it")
 
 
-def _command(st, data, name):
+def _command(st, data, name, ev=None):
     """A Claude Code command (`/ship ...`) from the owner, the hub or the session itself (`hub slash`) is typed as a
     human would type it: the command first, the mark after ({"command": True}). A turn on its own command is a turn of
     the same task (for_delegation). From another session, or redirected, it is plain text: sessions do not type
@@ -5259,19 +5433,19 @@ def _command(st, data, name):
     if cmd in ((sess.get("info") or {}).get("builtins") or backbone.BUILTINS):
         out["builtin"] = True   # without a mark: it has no hook, and the end of the input is its arguments (07.10: /effort)
     if cmd in ("model", "effort") and tools.from_owner(data) and sess:
-        _remember_choice(st, sess, cmd, str(data.get("text") or "").split()[1:2])
+        _remember_choice(st, sess, cmd, str(data.get("text") or "").split()[1:2], ev)
     d = st["delegations"].get(sess.get("delegation") or sess.get("last_task") or "")
     if sender == name and d and d["session"] == name and d["state"] in ("working", "replied", "stopped"):
         out["for_delegation"] = d["id"]
     return out
 
 
-def _remember_choice(st, sess, cmd, arg):
+def _remember_choice(st, sess, cmd, arg, ev=None):
     """The owner's `/model X`, `/effort X`: his choice stays with the session (owner decision 2026-10-13: if the user
     chose another one, no need to change it): in a session with no screen Claude Code keeps it "for this session only"
     and loses it on a --resume launch, so the core raises the session with it, as after `hub session model|effort`. No
     need to restart: it has already switched."""
-    from core.catalog import EFFORTS, known_model
+    from core.catalog import known_model
     value = arg[0] if arg else ""
     if not value:
         return
@@ -5280,10 +5454,19 @@ def _remember_choice(st, sess, cmd, arg):
         # Codex (experimental): the Codex host decides what it takes — kept by its answer (_codex_chosen); a
         # Codex session before its first session.info by its model, or every one on a hub entirely on Codex
         return
-    if (cmd == "model" and known_model(value, catalog.codex_state(st))) or (cmd == "effort" and value in EFFORTS):
+    # a level typed to Claude Code is kept only as one of its levels: another word (auto, a typo) Claude Code took or
+    # refused itself, and kept it would come back as the session's level at its next start
+    if (cmd == "model" and known_model(value, catalog.codex_state(st))) or (cmd == "effort" and value in catalog.EFFORTS):
         sess[cmd] = value
     elif cmd == "model":   # default clears it; one unknown to the core (opusplan, sonnet[1m]): Claude Code may have switched:
         sess.pop(cmd, None)   # do not restore the earlier choice over it at launch (review 13.10)
+    if cmd == "model":   # /model typed in Claude Code is its own: the engine stays (unlike hub session model default)
+        was = _engine(st, sess)
+        _engine_follows(st, sess)
+        if _engine(st, sess) != was:   # a model of the other engine moves it as the menu does: the row, the note and
+            if ev is not None:         # a process there (the running one would stay on the engine it left)
+                _engine_switched(st, ev, sess, was)
+            _respawn(sess)
     # all effort values are known: Claude Code would not accept a typo, so the earlier choice stays
 
 
@@ -5296,11 +5479,13 @@ def _codex_chosen(st, sess, msg, chosen):
     if not sess or not msg.get("from_owner") or cmd not in ("model", "effort") or len(words) < 2 \
             or not isinstance(chosen, dict) or chosen.get(cmd) != words[1]:
         return
-    from core.catalog import EFFORTS, known_model
+    from core.catalog import known_model
     value = words[1]
     if (cmd == "model" and value.startswith("codex/") and known_model(value, catalog.codex_state(st))) or \
-            (cmd == "effort" and value in EFFORTS):
+            (cmd == "effort" and catalog.effort_formed(value)):
         sess[cmd] = value
+        if cmd == "model":
+            _engine_follows(st, sess)
 
 
 def _delegated_words_answer_form(st, ev, d, actions):
@@ -5322,7 +5507,7 @@ def _delegated_words_answer_form(st, ev, d, actions):
         sess["asks"].remove(ask)
         st["owner"]["reminders"].pop(f"q:{sess['name']}:{ask['request_id']}", None)
         msg["answers_question"] = ask["id"]
-        _worded(msg, ask, {"": src["text"]})
+        _worded(st, msg, ask, {"": src["text"]})
         coretext.prepend(msg, coretext.join(YOUR_ANSWER_HEAD.format(id=ask["id"], question=owner.question_head(ask)),
                                             ".\n"))
         return
@@ -5363,7 +5548,7 @@ def _relayed_answer(st, msg, word, ev, card=None):
     sess["asks"].remove(ask)
     st["owner"]["reminders"].pop(f"q:{sess['name']}:{ask['request_id']}", None)
     msg["answers_question"] = ask["id"]
-    _worded(msg, ask, {"": word["text"]})
+    _worded(st, msg, ask, {"": word["text"]})
     if ask.get("delegation"):
         msg["for_delegation"] = ask["delegation"]
     delegations.trail(st, ask.get("delegation"), delegations.BY_OWNER,
@@ -5739,7 +5924,7 @@ def _answer_ask(st, ev, data, sess):
                 **({"card_declined": True} if data.get("behavior") != "allow" else {}),
                 **({"for_delegation": ask["delegation"]} if ask.get("delegation") else {}))
     if data.get("behavior") == "allow":
-        _worded(st["messages"][f"m{ev['seq']}"], ask, answers)
+        _worded(st, st["messages"][f"m{ev['seq']}"], ask, answers)
     return True
 
 
@@ -5748,13 +5933,60 @@ CARD_AFTER_WORDS = T("core.msg.card_after_words",
                      "turn answer them in text, not with a new card. If a choice is still needed, put it as one line at the "
                      "end, \"A or B?\". This holds for this turn only: if your next turn comes without their answer to that "
                      "line, ask it then as one card and drop the line.")
+CARD_OWED = T("core.msg.card_owed",
+              "(The core: in your previous turn the owner answered your card {qid} in their own words, and the core "
+              "refused the new card you asked then. Since then you have asked no card, and the owner has sent you no "
+              "words of their own after that turn's result. If you left them a choice as a line, \"A or B?\", and it "
+              "is still needed, ask it now as one card and drop the line from your results; if it is no longer needed, "
+              "drop the line. This note comes once.)")
 
 
-def _worded(msg, ask, answers):
+def card_after_words(st):
+    """hub.json `no_card_after_words` (owner.settings; off by default): after the owner answers a card in their own words
+    the session gets no new card in that turn (CARD_AFTER_WORDS) and is reminded of the choice it owes (CARD_OWED). Off:
+    the words are an answer like any other and the next card goes through, as before PR #21. The marks (worded,
+    turn_worded, card_owed) are made only while it is on."""
+    return bool((st.get("owner") or {}).get("no_card_after_words"))
+
+
+def _owed_note(st, sess, msg):
+    """The next message typed to a session whose card was refused after the owner's words (card_owed) carries the
+    reminder CARD_OWED, once; the mark goes when the session asks a card (detach_question) or the owner writes to it
+    after that turn ended (shown): his words answer the line, or he moved on. His message received while the refused
+    turn still ran is no answer to a line he had not seen (07.12: the next turn was on such a message, a card on another
+    matter, the line stayed in 24 results). A pick in another card or a page button is no answer to the line either. A
+    turn on his words to a card refuses cards again, so the note waits for the turn after it; a command takes none."""
+    owed = sess.get("card_owed")
+    if not owed or msg.get("command") or not card_after_words(st):
+        return
+    form = "answers" in msg or msg.get("card_declined") or msg.get("action")   # not his words to the line
+    if msg.get("from_owner") and not form and "shown" in owed and msg["created"] > owed["shown"]:
+        sess.pop("card_owed")
+        return
+    if msg.get("worded"):
+        return
+    sess.pop("card_owed")
+    msg["card_owed"] = {"to": sess["name"], "text": CARD_OWED.format(qid=owed["q"])}
+
+
+def _owed_shown(sess, ts):
+    """The refused turn ended (its Stop, its result, or the process left with it; the tmux host sends no results): from
+    now on the owner may have seen its line, and his words answer it (_owed_note)."""
+    if (owed := sess.get("card_owed")) and "shown" not in owed:
+        owed["shown"] = ts
+
+
+def _owed_text(msg):
+    """The reminder of a message, for the session it was made for (as _stale_text)."""
+    owed = msg.get("card_owed")
+    return "\n\n" + owed["text"] if isinstance(owed, dict) and owed.get("to") == msg["session"] else ""
+
+
+def _worded(st, msg, ask, answers):
     """The owner's answer to card ask (msg) is in their own words, not a pick of its options or "Need more context":
     the turn that takes it puts up no new card (turn_worded; PR #21, 30.11: a question or a remark of
     theirs got the next card on the same matter, chains of 2–7 cards)."""
-    if owner.own_words(ask, answers):
+    if card_after_words(st) and owner.own_words(ask, answers):
         msg["worded"] = ask["id"]
 
 
@@ -6033,7 +6265,7 @@ def _settle(st, sess, data, ev):
     account limit means the turn was cut, and what was taken waits for a continuation turn (_cut)."""
     if data.get("turns") == 0:   # a built-in command (/compact, /cost): a result with no turn
         return
-    if _account_cut(sess, data) or net_cut(data):
+    if _account_cut(sess, data) or net_cut(data) or login_race(sess, data):
         return _cut(st, sess)
     asks = sess.get("turn_asks") or []
     asked = DEFERRED in asks or set(asks) & {a.get("id") for a in sess.get("asks") or []}
@@ -6446,6 +6678,21 @@ NET_CUT = T("core.msg.net_cut",
             "The network to the Claude API dropped in the middle of your turn; the API answers again. Look at where you "
             "stopped and continue the work from there. Nothing to continue — answer with one line «{nothing}».",
             nothing=NOTHING)
+# the computer's Claude login refused a turn while its token was being refreshed: sessions raised together on one login
+# refresh it at once, one process holds the refresh lock and another one whose token has run out gives up waiting for
+# it ("Failed to refresh OAuth token: another Claude Code process is refreshing it or exited mid-refresh. This is
+# usually transient; retry in a minute"); a minute later the login works. Not "this login reached its time limit and
+# cannot be renewed": Claude Code says that only when the login server refused the very token still on disk — the login
+# is over and a wait does not bring it back. A pool session runs on its account's token and refreshes nothing; without
+# a pool the turn continues like a network cut
+RACE_TEXT = re.compile(r"another Claude Code process is refreshing it", re.I)
+RACE_TRIES = 2   # a refresh that keeps failing (a process stuck holding the lock): the core stops after this many continuations
+RACE_WAIT = (60, 120)   # seconds before each of them: Claude Code itself says "retry in a minute"; the n: timer's network
+                        # probe passes at once (the network is fine), so the pause is all the wait there is
+LOGIN_CUT = T("core.msg.login_cut",
+              "The Claude login refused your turn while it was being renewed; it works again. Look at where you stopped "
+              "and continue the work from there. Nothing to continue: answer with one line «{nothing}».",
+              nothing=NOTHING)
 FAILURES = ((LIMIT_TEXT, "core.failure.limit"),
             (NET_TEXT, "core.failure.network"),
             (NO_ROUTE_TEXT, "core.failure.no_access"),
@@ -6527,13 +6774,272 @@ LIMIT_CUT_CODEX_POOL = T("core.msg.limit_cut_codex_pool",
                          "continue — answer with one line «{nothing}».", nothing=NOTHING)
 
 
-def _engine(st, sess):
-    """Which account pool a session's process is on: codex — on a hub with the Codex host, its model is codex/… or the
-    hub is entirely on Codex (the bus liaison stays on claude, hosts/codex.MuxHost); otherwise claude."""
+def hub_engines(st):
+    """(main, allowed) of the hub by the daemon's facts: engines.set (core/engines.enabled of its settings); a journal
+    before it — by the codex.host mark: entirely on Codex, Codex next to Claude, or Claude only."""
+    own = (st or {}).get("engines") or {}
+    allowed = tuple(e for e in own.get("allowed") or () if e in engines.ENGINES)
+    if own.get("main") in allowed:
+        return own["main"], allowed
     cx = (st or {}).get("codex") or {}
-    if not cx.get("host") or (sess or {}).get("liaison"):
-        return "claude"
-    return "codex" if cx.get("whole") or str((sess or {}).get("model") or "").startswith("codex/") else "claude"
+    if not cx.get("host"):
+        return engines.CLAUDE, (engines.CLAUDE,)
+    return (engines.CODEX, (engines.CODEX,)) if cx.get("whole") else (engines.CLAUDE, (engines.CLAUDE, engines.CODEX))
+
+
+def _engine(st, sess):
+    """The engine a session is on — its account pool and its half of the host (spec d3155086 §4): its record
+    sess["engine"]; a session without one (made by a core before it, until the daemon pins it) — as that core routed
+    it (_engine_routed)."""
+    got = (sess or {}).get("engine")
+    return got if got in engines.ENGINES else _engine_routed(st, sess)
+
+
+engine_of = _engine   # for readers outside the fold (bin/hub: the pairs of the executors a session raises)
+
+
+def _engine_routed(st, sess):
+    """How a core before the engine record routed a session: codex — on a hub with the Codex host, its model is
+    codex/… or the hub is entirely on Codex; the bus liaison on claude next to Codex; otherwise claude."""
+    cx = (st or {}).get("codex") or {}
+    if not cx.get("host") or (sess or {}).get("liaison") and not cx.get("whole"):
+        return engines.CLAUDE
+    return engines.CODEX if cx.get("whole") or str((sess or {}).get("model") or "").startswith("codex/") \
+        else engines.CLAUDE
+
+
+def _system(st, sess):
+    """The hub itself, the bus liaison and the system agents: they run on the hub's main engine (spec §4.4)."""
+    return bool(sess) and (sess.get("kind") == "hub" or sess.get("liaison")
+                           or sess.get("name") in ((st or {}).get("system") or ()))
+
+
+def _engine_follows(st, sess, keep=False):
+    """sess["engine"] (spec d3155086 §4.1), written wherever the session's model is written: a model that names an
+    engine the hub has — that engine (a Claude name on a hub without Claude runs on Codex's model, CodexHost.pick); the
+    liaison — the main engine, whatever model the core gave it; no model of its own — the engine it has (a model
+    cleared by /model typed in Claude Code does not move a conversation; `hub session model default` names the main
+    engine and sets it itself), a new session — the main engine. keep: a session brought back with its conversation
+    keeps the engine of that conversation."""
+    if not sess:
+        return
+    main, allowed = hub_engines(st)
+    if keep and sess.get("engine") in engines.ENGINES:
+        return
+    if sess.get("liaison"):
+        sess["engine"] = main
+        return
+    named = engines.model_engine(sess.get("model"), allowed)
+    if named:
+        sess["engine"] = named
+    elif sess.get("engine") not in engines.ENGINES:
+        sess["engine"] = main
+
+
+ENGINE_LOG = 5        # results of the last turns on an engine the note after a switch carries (_engine_log)
+ENGINE_LOG_TEXT = 300   # characters of each
+
+
+def _engine_log(st, ev, data):
+    """A hub with two engines: the session's last turn results on its engine (the note after an engine switch tells the
+    other engine's conversation what was done here); cleared at a switch. A hub with one engine keeps nothing."""
+    sess = st["sessions"].get(ev.get("entity") or "")
+    if not sess or len(hub_engines(st)[1]) < 2:
+        return
+    # the engine the turn ran on — the one a pending switch leaves (its new process is not up yet): a conversation
+    # exists there now (an engine a process only came up on has none to go back to)
+    ran = (sess.get("engine_switch") or {}).get("from") or _engine(st, sess)
+    if ran not in (sess.get("engines_seen") or []):
+        sess["engines_seen"] = [*(sess.get("engines_seen") or []), ran]
+    text = shown_text(str(data.get("text") or "")).strip()
+    if not text or (sess.get("engine_note") and sess.get("turn_marker") == sess["engine_note"]):
+        return   # the turn on the core's switch note is not a result of the session's work
+    sess["engine_log"] = [*(sess.get("engine_log") or []), {"seq": ev["seq"], "text": text[:ENGINE_LOG_TEXT]}][
+        -ENGINE_LOG:]
+
+
+def _engine_switched(st, ev, sess, was):
+    """The session's engine changed (its model, or a new main engine for a system session; spec of two engines, §4.3):
+    marks only — the timeline's row "goes on on X" (engine_row, core/views) and the switch the core's note will tell
+    (engine_switch); the note itself is made when a process of the new engine comes up (_engine_note), so a sleeping
+    session is not woken by it and a turn still running on the old engine gets into it. Switched back before that: the
+    pending switch goes. The liaison has none: its conversation is new on every message anyway."""
+    to = _engine(st, sess)
+    if to == was or sess.get("liaison"):
+        return
+    sess["engine_row"] = {"seq": ev["seq"], "to": to}
+    if sess.get("has_history") and "engines_seen" not in sess:
+        # its conversation, from before the core kept the list (one engine, an earlier core): on the engine it leaves
+        sess["engines_seen"] = [was]
+    origin = (sess.get("engine_switch") or {}).get("from", was)
+    if origin == to:   # back where it was before a process of the other engine came up: nothing to tell
+        sess.pop("engine_switch", None)
+        return
+    sess["engine_switch"] = {"from": origin, "to": to}
+
+
+def _engine_note(st, ev, sess, data):
+    """host.done spawn of a process on data["engine"] (the daemon names it): it notes the engines this session has a
+    conversation on, and when it is the engine a switch went to, the core's note goes first in the session's queue —
+    the first thing the new process reads: which conversation this is (the engine's own, an earlier one or a new one),
+    what the session is about, its open task, its last results on the other engine and where the whole record is (hub
+    show, both engines)."""
+    engine, sw = data.get("engine"), sess.get("engine_switch")
+    if engine not in engines.ENGINES or not sw or sw.get("to") != engine:
+        return
+    # its earlier conversation there: a turn ran on that engine in this conversation (_engine_log keeps the list)
+    back = engine in (sess.get("engines_seen") or []) and data.get("conversation") != "lost"
+    sess.pop("engine_switch")
+    was, to = sw["from"], engine
+    log = sess.pop("engine_log", None) or []
+    if not (sess.get("has_history") or log):
+        # no turn ran in its conversation (every turn sets has_history at its start, and a folder change with a line typed
+        # sets it ahead of that line's turn; the hub raised an agent and gave it
+        # the other engine's model a moment later): there is nothing to go on with, and "go on" sent a new session
+        # reading an empty record for minutes. A note of an earlier switch is not this one's
+        sess.pop("engine_note", None)
+        return
+    text = T("core.reducer.engine_note_head",
+             "Your engine changed: {old} -> {new}. ").format(old=engines.label(was), new=engines.label(to))
+    text += (T("core.reducer.engine_note_back", "This is your earlier conversation on {new}; it does not have what you did "
+                                                "on {old} since.") if back else
+             T("core.reducer.engine_note_new", "This is a new conversation on {new}: what you did on {old} is not in "
+                                               "it.")).format(old=engines.label(was), new=engines.label(to))
+    if sess.get("about"):
+        text += T("core.reducer.engine_note_about", " You are: {about}.").format(about=sess["about"])
+    did, _ = delegations.open_task(st, sess["name"])
+    if did:
+        text += T("core.reducer.engine_note_task", " Your open task: {id} (hub task show {id}).").format(id=did)
+    if log:
+        text += T("core.reducer.engine_note_log", " Your last results on {old}:").format(old=engines.label(was))
+        for row in log:
+            text += "\n- " + row["text"].replace("\n", " ")
+        text += "\n"
+    text += T("core.reducer.engine_note_record", " The whole record of this session, on both engines: hub show {name}. "
+                                                 "Go on with what you were doing.").format(name=sess["name"])
+    # first in the queue: before what waited for it while the old engine's turn ran (queue_key: older first)
+    first = min((m["created"] for m in _messages_of(st, sess["name"]) if m["state"] == "queued"), default=ev["ts"])
+    msg = new_message(st, f"m{ev['seq']}", sess["name"], text, min(first - 0.001, ev["ts"]), origin=forms.ORIGIN_CORE)
+    sess["engine_note"] = msg["id"]
+
+
+def _engines_set(st, ev, data):
+    """engines.set (the daemon, at its start and when the settings change): the hub's main engine and the ones it has.
+    A new main engine takes the hub and the system sessions that have no model of their own (and the liaison always)
+    with it — after their turn, each on its own conversation of that engine (§4.4); the other sessions stay where they
+    are. An engine turned off keeps its working sessions: a live one sleeps after its turn (a relaunch whose launch
+    _engine_off holds), its conversation stays (§3.2); turned on again — those its mark holds come up with what waits
+    for them. A system session never sleeps so: one whose engine went off moves to the main engine (§4.4)."""
+    allowed = [e for e in data.get("allowed") or () if e in engines.ENGINES]
+    if data.get("main") not in allowed:
+        raise Rejected("engines.set — {main, allowed}: the main engine is one of the allowed")
+    was, had = hub_engines(st)
+    home = budget.home(st)
+    st["engines"] = {"main": data["main"], "allowed": allowed, **({"codex_only_host": True}
+                                                                   if data.get("codex_only_host") is True else {})}
+    budget.rehome(st, home)   # each engine keeps its own saving mode record
+    for sess in st["sessions"].values():
+        if sess.get("state") == "removed":
+            continue
+        gone = sess.get("engine") in had and sess.get("engine") not in allowed
+        if _system(st, sess) and (gone or data["main"] != was and sess.get("engine") == was and (
+                sess.get("liaison") or not engines.model_engine(sess.get("model"), tuple(allowed)))):
+            moved_from = _engine(st, sess)
+            sess["engine"] = data["main"]
+            if not sess.get("liaison") and sess.get("model"):   # the old engine's model: the new one runs its own
+                sess.pop("model")
+            _engine_switched(st, ev, sess, moved_from)
+            _respawn(sess)
+        elif gone:
+            _respawn(sess)   # its turn ends, the relaunch is held: asleep (_engine_off)
+        _engine_back(st, sess, ev["ts"])
+
+
+def _engine_back(st, sess, ts):
+    """A session asleep because its engine was off (the engine_off mark): its engine is on again, or it moved to one the
+    hub has — the mark goes (and the owner's notice about it, _engine_off); what waits for it in the queue raises it, as
+    a message to a sleeping session does."""
+    off = sess.get("engine_off")
+    if not off or _engine(st, sess) not in hub_engines(st)[1]:
+        return
+    sess.pop("engine_off")
+    if sess.pop("engine_told", None):
+        st.setdefault("_engine_resolved", []).append(sess["name"])
+    if sess.get("state") in SLEEP and any(m["state"] == "queued" for m in _messages_of(st, sess["name"])):
+        _wake_up(st, sess, ts)
+
+
+# what asks a session up by name: a launch it holds is refused with the way out, not accepted to do nothing
+ENGINE_ASKED = ("session.requested", "session.wake_requested", "session.give_requested")
+
+
+def _engine_off(st, ev, actions):
+    """A launch on an engine the hub has turned off (spec d3155086 §3.2: its sessions sleep; only they wait, §15.1 answer 7):
+    whatever path raised it (a message to a sleeping one, a relaunch after the turn, a crash) — no process; the session
+    is asleep with the engine_off mark, what waits for it stays queued (_engine_sleep). A request to raise it by name
+    (wake, revive) is refused with the way out. A session that comes up after it (moved, the engine on again) has its
+    marks and the owner's notice withdrawn."""
+    allowed = hub_engines(st)[1]
+    resolved = st.pop("_engine_resolved", [])
+    for a in [a for a in actions if a.get("do") == "spawn"]:
+        sess = st["sessions"].get(a["session"])
+        if a.get("engine") not in engines.ENGINES or a["engine"] in allowed:
+            if sess:   # it comes up (moved, revived on another engine): the marks of its sleep go
+                sess.pop("engine_off", None)
+                if sess.pop("engine_told", None):
+                    resolved.append(sess["name"])
+            continue
+        actions.remove(a)
+        if not sess or sess.get("state") != "starting":
+            continue
+        if ev.get("type") in ENGINE_ASKED and _real(ev.get("entity")) == sess["name"]:
+            raise Rejected(T("core.reducer.engine_off", "{name} runs on {engine}, and {engine} is turned off on this "
+                                                        "hub: move it — hub session model {name} default — or turn "
+                                                        "{engine} on — hub engines allow {id}").format(
+                name=sess["name"], engine=engines.label(a["engine"]), id=a["engine"]))
+        _engine_sleep(st, ev, sess, a["engine"], actions)
+    for name in resolved:
+        actions.append({"do": "owner_resolved", "session": None, "id": f"engine_off:{name}"})
+
+
+def _engine_sleep(st, ev, sess, engine, actions):
+    """A starting session whose launch is on an engine turned off: asleep with the engine_off mark. If a message waits
+    for it, the owner is told once per such sleep: the notice names the way out (move it to the main engine — the
+    button in Telegram, the same session.model_set as the model menu; or turn the engine on)."""
+    sess["state"], sess["since"] = step(SESSION, "starting", "_engine_off")[0], ev["ts"]
+    sess["engine_off"] = engine
+    if sess.get("engine_told") or not any(m["state"] == "queued" for m in _messages_of(st, sess["name"])):
+        return
+    sess["engine_told"] = True
+    from core import i18n
+    lang, main = i18n.state_lang(st), hub_engines(st)[0]
+    actions.append({"do": "owner_notice", "session": None, "source": "engines", "about": sess["name"],
+                    "id": f"engine_off:{sess['name']}",
+                    "title": i18n.tr(lang, "core.engines.off_title", engine=engines.label(engine)),
+                    "text": i18n.tr(lang, "core.engines.off_text", name=sess["name"], engine=engines.label(engine),
+                                    main=engines.label(main), id=engine),
+                    "engine_off": {"session": sess["name"], "engine": engine, "to": main}})
+
+
+def unpinned(st):
+    """{name: engine} of the sessions without sess["engine"] (made by a core before it), removed ones too (they come back
+    with their conversation, hub session revive): the engine the earlier core routed each to (_engine_routed), by the
+    state its life left. The daemon pins them at its start (engines.pinned), before this life's marks: a later change of
+    the hub's engines must not move a session with no model of its own (spec d3155086 §4.1)."""
+    return {name: _engine_routed(st, sess) for name, sess in ((st or {}).get("sessions") or {}).items()
+            if not sess.get("engine")}
+
+
+def pinned_fact(out):
+    """The data of engines.pinned for unpinned's {name: engine}: the engine most of them are on (rest) and only the
+    others by name — a hub of thousands of sessions on one engine writes a short fact."""
+    if not out:
+        return None
+    count = {}
+    for engine in out.values():
+        count[engine] = count.get(engine, 0) + 1
+    rest = max(sorted(count), key=lambda e: count[e])
+    return {"rest": rest, "sessions": {n: e for n, e in sorted(out.items()) if e != rest}}
 
 
 def claude_account(st, sess):
@@ -7383,6 +7889,14 @@ def net_cut(data):
     return bool(data.get("is_error") and (NET_TEXT.search(text) or NO_ROUTE_TEXT.search(text)))
 
 
+def login_race(sess, data):
+    """The turn result is the computer's login whose renewal another process held (RACE_TEXT), from a process on no pool
+    account (the host's own account of the process when it wrote one: null — started without the account's token, as
+    _off_pool)."""
+    return bool(data.get("is_error") and not data.get("account", (sess or {}).get("account"))
+                and RACE_TEXT.search(data.get("text") or ""))
+
+
 def _net_resume(st, ev):
     """The term after a network cut is up and the API answers (hubd fires the n: timer only then): the session continues
     the cut turn, in its chain and the same matter (an assignment or the owner's thread). Once: the mark goes with the
@@ -7396,7 +7910,7 @@ def _net_resume(st, ev):
     if sess["state"] not in NET_CONTINUABLE or sess.get("limit_cut") or sess.get("cut_turn"):
         sess.pop("net_cut")
         return
-    _continue_cut(st, ev, sess, NET_CUT, mark="net_cut")
+    _continue_cut(st, ev, sess, LOGIN_CUT if sess["net_cut"].get("login") else NET_CUT, mark="net_cut")
 
 
 def _limit_reset(st, ev, data, sess, actions):
@@ -7492,10 +8006,12 @@ def _wake_cut(st, ev, sess, text=LIMIT_RESET):
                         (CUT_STAYS_ASLEEP_POOL if _woken_elsewhere(text) else CUT_STAYS_ASLEEP).format(name=name, did=did, why=why),
                         ev["ts"], origin=forms.ORIGIN_CORE)
         return
-    wait = executors.waits(st, by, now=ev["ts"]) if by else None
+    eng = _engine(st, sess)   # a wake: the budget of its conversation's engine (as _raiser_wakes)
+    wait = executors.waits(st, by, now=ev["ts"], engine=eng) if by else None
     runs = st.setdefault("runs", {})
     if wait and name not in runs:
         runs[name] = {"by": by, "task": str(text), "ts": ev["ts"], "state": "queued", **forms.why_fields(wait),
+                      "engine": eng,
                       "minihub": bool(minihub.on(st, st["sessions"].get(by))),
                       "wake": {"about": did, "text": str(text), "l10n": coretext.marks(text), "attachments": [], "cut": cut}}
         return
@@ -7534,11 +8050,13 @@ def _job_wakes(st, ev, job, text):
     if not by or job.get("by") not in (name, raiser or by) or d.get("for_session") != (raiser or by) \
             or not _handed(st, d.get("id")) or _wake_refusal(st, sess, direct=by != raiser):
         return False
-    wait = executors.waits(st, by, now=ev["ts"])
+    eng = _engine(st, sess)   # a wake: the budget of its conversation's engine (as _raiser_wakes)
+    wait = executors.waits(st, by, now=ev["ts"], engine=eng)
     if wait:   # raised by itself when there is room, as its raiser's wake (_wake_ready)
         mini = minihub.on(st, st["sessions"].get(by))
         st.setdefault("runs", {})[name] = {
             "by": by, "task": str(text), "ts": ev["ts"], "state": "queued", **forms.why_fields(wait), "minihub": bool(mini),
+            "engine": eng,
             **({"parent": d["parent"]} if mini and d.get("parent") else {}),
             "wake": {"about": d["id"], "text": str(text), "l10n": coretext.marks(text), "attachments": [],
                      "schedule": job["id"]}}
@@ -7779,11 +8297,13 @@ def _timer(st, ev, data, actions):
     elif msg["attempt"] >= MAX_ATTEMPTS:
         _msg_move(msg, "_fail", ts)
         msg["reason"] = GAVE_UP
+        sess["stdin_unread"] = True   # its line may still be read, with whatever is typed next (_batch)
     elif sess["state"] == "idle" and "dark" not in st:   # in a dark wake it waits in the queue for the full one (_dark)
         _msg_move(msg, "_retry", ts)
         _typed(msg, ts, actions)
     else:
         _msg_move(msg, "_requeue", ts)
+        sess["stdin_unread"] = True
 
 
 # --- queue -----------------------------------------------------------------------------------------------------
@@ -7797,6 +8317,11 @@ def _pump_quiet(sess):
                 or sess.get("env_stale") or sess.get("dirty") or sess.get("limit_cut"))
 
 
+# the session states _pump acts on (busy: an urgent message; idle: typing). A tuple, not a set: `in` compares as the
+# loops do, and a state a module's edit made a list (corewrite check) does not raise in the fold before the check
+PUMPED = ("idle", "busy")
+
+
 def queue_key(m):
     """The typing order in a session's queue: urgent first, then older, and on equal `created` by number (m9 before m10;
     as strings it would be the other way round). The watchdog uses the same order: its "head of the queue" is what the core types first."""
@@ -7804,11 +8329,29 @@ def queue_key(m):
     return not m.get("urgent"), m["created"], int(tail.group(1)) if tail else -1, m["id"]
 
 
-def _pump(st, ev, actions):
-    """For a free session with no message being typed, type the oldest from the queue."""
+def _pumped(st):
+    """The sessions _pump (and _closing_after_turn) may act on, in the state's order: free or busy, or with an MCP grant
+    mark. The state keeps every session that ever was (12.26: 6,934, 98% removed): a full pass of each loop on every
+    event made hub show fold a day's journal for minutes. The list may be taken before those loops: no branch of theirs
+    turns another session free or busy or gives it the mark (a state moves by the session's own events; the mark — by
+    a grant, tools._grant), and each branch reads the state again."""
+    return [(n, s) for n, s in st["sessions"].items() if s["state"] in PUMPED or "mcp_live" in s]
+
+
+def _pump(st, ev, actions, pumped=None):
+    """For a free session with no message being typed, type the oldest from the queue. pumped — _pumped(st), when the
+    caller took it already."""
     ts = ev["ts"]
     active = {}  # queue and typing per session: one pass over messages per event, not per session (01.10)
     for m in st["messages"].values():
+        if m["state"] == "typing" and m.get("batch_of"):   # it rides in its carrier's input (_batch)
+            carrier = st["messages"].get(m["batch_of"]) or {}
+            if carrier.get("state") == "delivered":   # the input was read by a path other than a marked turn
+                _msg_move(m, "_delivered", ts)
+                m["delivered_at"] = carrier.get("delivered_at") or ts
+                continue
+            if carrier.get("state") != "typing":   # the carrier went back to the queue or failed: so does it
+                _msg_move(m, "_requeue", ts)
         if m["state"] in ("queued", "typing"):
             active.setdefault(m["session"], []).append(m)
         elif m["state"] == "aside":   # an "FYI" is delivered together with its carrier (_ride)
@@ -7832,7 +8375,7 @@ def _pump(st, ev, actions):
                         if m["session"] in m.get("fyi_for", ()):
                             note = None   # a merged FYI already names every address (_merge_fyi)
                         m["routing_note"], m["session"] = _join_note(m.get("routing_note"), note), up
-    for name, sess in list(st["sessions"].items()):
+    for name, sess in _pumped(st) if pumped is None else pumped:   # any other session takes no branch below
         if sess.get("mcp_live") and sess["state"] == "idle" and any(m["state"] == "typing" for m in active.get(name, [])):
             pass   # granted while a line is typed (tools._grant): it joins the turn that line starts
         elif sess.pop("mcp_live", None) and sess["state"] in ("busy", "dialog") and _engine(st, sess) == "claude":
@@ -7947,7 +8490,9 @@ def _pump(st, ev, actions):
             reacts = _reacts_note(sess) if msg.get("from_owner") and not msg.get("command") else None
             if reacts:
                 msg["reacts"] = reacts
+            _owed_note(st, sess, msg)
             _ride(st, msg)
+            _batch(st, sess, msg, queued, ts)
             if sess.get("kind") == "hub" and msg.get("from_owner") and not msg.get("command") \
                     and not msg.get("answers_question"):
                 # his words to the hub may answer a session's card: the hub sees the open ones with numbers (--card)
@@ -8358,6 +8903,8 @@ def _ride(st, msg):
     arrives (_pump); if it does not, they ride with the next. A command does not carry them: the end of its input is
     its arguments."""
     msg.pop("fyi_note", None)
+    msg.pop("batch", None)   # the riders of an earlier typing went back to the queue with it (_pump): _batch picks anew
+    msg.pop("batch_note", None)
     for m in st["messages"].values():
         if m.get("with") == msg["id"]:
             m.pop("with")
@@ -8373,6 +8920,113 @@ def _ride(st, msg):
         f"\n— {m['id']}{m.get('origin') or ''}: {m['text']}"
         + (f" (the core's service note: {m['routing_note']})" if m.get("routing_note") else "")
         + attachments_note(m.get("attachments")) for m in riders)
+
+
+# a free session's queue catches up (_batch): at most this many messages go in one input, the head included, and the
+# riders' texts together no longer than this
+BATCH_MAX = 10
+BATCH_CHARS = 20000
+# eval queue-batch: "answer each as it asks" made the session answer a neighbour inside its result text (1/8 by
+# `hub send`, 8/8 with no line at all): the line names the way a session's message is answered
+BATCH_HEAD = ("More messages waited in your queue behind this one. Answer each as if it came alone: a session's message "
+              "— with `hub send <session>`.")
+_ANY = "any"   # a core note about another session's hand-in (lessons): it rides with any head (_batch_key)
+
+
+def _batch_key(st, sess, m):
+    """What the routing of a turn reads from message m when m starts it (delegations.on_turn, chain.of_turn): the
+    parent task its reply continues and the chain it is in. Messages with the same key can share a turn: the turn routes
+    the same for each. None: m decides the turn by itself (the owner's words, a task, a card answer, a command, a job, a
+    bus item, `--about`, a letter of an executor's raiser, the answer an executor waits for, the continuation of a cut
+    turn, attachments, any other core note) and goes alone. A core note about a hand-in waits for no answer and routes
+    nothing: _ANY."""
+    if m.get("urgent") or m.get("held") or m.get("handover") or m.get("builtin") or not injectable(m) \
+            or any(m.get(k) for k in ("delegation", "for_delegation", "answers_question", "worded", "re",
+                                      "from_owner", "hubbus", "about", "attachments", "attach_failed")) \
+            or m["id"] == sess.get("resume"):
+        return None
+    if delegations._service(m):
+        return _ANY
+    if forms.is_core(m):
+        # the core's other notes are about the session's own turns (continue a cut one, a tool connected, a promise):
+        # read alone, as before (a cut background's notice restarted the CI waits in 6 of 8 cases)
+        return None
+    sender = delegations._letter_from(m)
+    if sender and (sender in (sess.get("questions") or {})
+                   or (sess.get("role") == "executor" and sender == sess.get("raised_by"))):
+        return None   # it makes the turn a task's (delegations._asked_neighbour, _followup): only as the head
+    sub = st["delegations"].get(m.get("task") or "") or {}
+    up = st["delegations"].get(sub.get("parent") or "") or {}
+    parent = up["id"] if up.get("session") == sess["name"] and sub.get("for_session") == sess["name"] \
+        and up.get("state") in ("working", "replied", "stopped") else None
+    return parent, chain.root(st, m["id"])
+
+
+def _batch(st, sess, msg, queued, ts):
+    """A free session takes more than the oldest message when more wait (a colleague's hub: letters came at the rate
+    of turns, one per turn kept 226 queued, the oldest 25 h): those whose routing is the head's ride in its input, each
+    with its own mark at a line start. The hook reports them (`also`) and the turn takes them as one it read together
+    with the head (Claude Code glues stdin lines the same way): delivered at its start, each asker that waits gets its
+    result (delegations.on_turn). In the queue's order; a sender whose message cannot ride sends none past it (the
+    order of a conversation holds). The hub and the liaison read one at a time, as before: their turns route by more
+    than the head. Riders are typed with no attempts of their own: they follow the carrier (_pump).
+    None while the session's stdin may still hold a line it has not read (stdin_unread: an insertion the ended turn did
+    not take, a typed line given up or put back mid-turn): Claude Code would start the next turn on that line and glue
+    the head to it, and a head read along is no turn's head (delegations.on_turn), so its riders' askers would wait for
+    nothing (review 07.12). The head goes alone, as before the batch; the next marked turn ends the wait. The core
+    cannot tell an insertion read inside the turn from one still unread, so a turn with an insertion costs one batch."""
+    if msg.get("command") or sess.get("kind") == "hub" or liaison.is_liaison(st, sess["name"]) \
+            or sess.get("stdin_unread"):
+        return
+    want = _batch_key(st, sess, msg)
+    if want is None:
+        return
+    riders, size, stopped = [], 0, set()
+    for m in sorted(queued, key=queue_key):
+        if m is msg or m["state"] != "queued":
+            continue
+        if len(riders) + 1 >= BATCH_MAX:
+            break
+        key = _batch_key(st, sess, m)
+        if key is None:
+            break   # the owner's words, a task…: what comes after it may be about it, so it waits behind it
+        who = (forms.sender(m) or {}).get("name") or m.get("origin")
+        if key != _ANY and (who in stopped or (want != _ANY and key != want)
+                            or (want == _ANY and key[0] is not None)):
+            # another chain or another task: its own turn, and its sender's next letters after it
+            # (a reply continuing a task goes as the head: on_turn reads its parent there, not in also)
+            stopped.add(who)
+            continue
+        # the riders' part of the carrier's input: each as the core types one alone — its mark at a line start, its
+        # words, the core's note on its routing
+        block = "\n\n" + MARKER.format(id=m["id"], origin=m.get("origin", "")) + forms.quote_labels(
+            m["text"] + ("\n\nThe core's service note:\n" + m["routing_note"] if m.get("routing_note") else ""))
+        size += len(block)
+        if size > BATCH_CHARS:
+            break
+        if want == _ANY and key != _ANY:
+            want = key
+        riders.append((m, block))
+    if not riders:
+        return
+    for m, _ in riders:
+        _msg_move(m, "_pump", ts)
+        m["deadline"] = None   # no attempts of its own: the carrier's timer retypes it with the carrier
+        m["batch_of"] = msg["id"]
+    msg["batch"] = [m["id"] for m, _ in riders]
+    msg["batch_note"] = "\n\n" + BATCH_HEAD + "".join(block for _, block in riders)   # _typed, a retry too
+
+
+def _with_riders(st, name, data):
+    """A turn on a batch's carrier took its riders too: they were in the same input line. The hook names them (`also`);
+    one it did not (a prompt it got reshaped) is added here, so the turn takes, badges and answers it as the others."""
+    carrier = st["messages"].get(data["marker"]) or {}
+    if carrier.get("session") != name or not carrier.get("batch"):
+        return data
+    also = list(data.get("also") or [])
+    more = [mid for mid in carrier["batch"] if mid not in also and mid != data["marker"]
+            and (st["messages"].get(mid) or {}).get("batch_of") == carrier["id"]]
+    return {**data, "also": also + more} if more else data
 
 
 INJECT_BY_WATCH = T("core.reducer.inject_by_watch", "an insertion mid-turn is decided by the watchdog, not by a session")
@@ -8540,6 +9194,7 @@ def _raiser_wakes(st, ev, data, sleeper):
         runs = st.setdefault("runs", {})
         runs[name] = {"by": me, "task": str(data.get("text") or ""), "ts": ev["ts"], "state": "queued",
                       **forms.why_fields(wait),
+                      "engine": _engine(st, sleeper),   # its own engine's budget and card hold it (budget.run_engine)
                       **({"minihub": True} if mini else {}), "root": chain.turn_root(st, me),
                       **({"live": True} if live else {}),
                       # the mini-hub task it reworks for waits for the request too (core/minihub.waiting_on)
@@ -8572,7 +9227,7 @@ def revive_worktree(old):
 def revive_wait(st, old, sender, now):
     """Why the raiser cannot bring its executor back now (the places of a new request: without them a revive would be a way
     round the ceilings, as for a wake with a job), as a phrase, or None. The command asks it before it restores the copy."""
-    wait = executors.waits(st, sender, now=now)
+    wait = executors.waits(st, sender, now=now, engine=_engine(st, old))   # its conversation's engine's budget
     return REVIVE_WAITS.format(name=old["name"], why=wait) if wait else None
 
 
@@ -8609,8 +9264,11 @@ def _raiser_terms(st, ev, data, sleeper):
     d = st["delegations"].get(about) or {}
     # the budget is the limit economy mode (core/budget.py; those waiting on it go in one card to the owner, not as a line
     # to the hub): a rework on the owner's live word, or the raiser's turn on it, goes at once
-    live = bool(budget.mode(st) and (_live(st, me) or chain.task_root(d) and not d.get("via_schedule")))
-    return about, mini, live, executors.waits(st, me, now=ev["ts"], live=live)
+    # the executor's own engine (its conversation's), not its raiser's: that engine's budget holds the wake
+    eng = _engine(st, sleeper)
+    live = bool(budget.mode(st, budget.run_engine(st, me, own=eng)) and (_live(st, me) or chain.task_root(d)
+                                                                          and not d.get("via_schedule")))
+    return about, mini, live, executors.waits(st, me, now=ev["ts"], live=live, engine=eng)
 
 
 def _free(st, name):
@@ -8627,6 +9285,24 @@ def reworkable(st, name, me):
                                      and d.get("for_session") == me and (d["state"] in ("replied", "stopped", "spec")
                                                                          or _reopens(d))),
                                     key=delegations.born)]
+
+
+def _wake_task(st, data, sess, direct):
+    """The closed task a wake with `--about dN` by the owner or the hub (direct) or by its raiser takes back to work, or
+    None: dN of this session its raiser closed (_reopens) - the owner and the hub wake anyone (_wake_who), so any raiser's;
+    a raiser only its own. Its next turn's result then answers dN, as any rework's: without it the result of a wake
+    reached nobody (the hub is no asker waiting, _expect_answer, and a closed task takes no follow-up, _followup). A task
+    handed in and not closed is not here: a sleeper's raiser continues it (_raiser_wakes), an awake executor's turn on its
+    raiser's letter answers it already (_followup) - the week's fold: 50 such wakes, their results reached the raiser."""
+    d = st["delegations"].get(str(data.get("about") or "")) or {}
+    if d.get("session") != sess["name"] or not _reopens(d):
+        return None
+    up = st["sessions"].get(d.get("for_session") or "")
+    if up and up["state"] in ("removed", "closed", "failed"):
+        return None   # its raiser is gone: a reply to it would reach nobody (delegations.open_task, asker_alive)
+    if direct or (data.get("channel") == "session" and data.get("sender") and d.get("for_session") == data["sender"]):
+        return d["id"]
+    return None
 
 
 def _reopens(d):
@@ -8791,9 +9467,9 @@ def _route(st, ev, data, ctx, actions):
             else d.get("economy") or {}
         run = executors.named(st, name, data.get("name")) or executors.auto_name(st, name, d.get("context") or msg["text"])
         # limit economy (core/budget.py): a task on the owner's live word or an urgent one goes at once
-        live = bool(budget.mode(st) and (chain.root(st, msg["id"]) and not chain.scheduled(st, msg["id"])
-                                         or msg.get("urgent")))
-        wait = executors.waits(st, name, now=ev["ts"], live=live)
+        live = bool(budget.mode(st, budget.run_engine(st, name, pin.get("model")))
+                    and (chain.root(st, msg["id"]) and not chain.scheduled(st, msg["id"]) or msg.get("urgent")))
+        wait = executors.waits(st, name, now=ev["ts"], live=live, model=pin.get("model"))
         msg.pop("held", None)
         msg["handover"] = run   # no longer deliver to the specialist: the executor takes it
         st.setdefault("runs", {})[run] = {"by": name, "task": d.get("context") or msg["text"], "message": msg["id"],
@@ -8849,12 +9525,13 @@ def _typed(msg, ts, actions, note=""):
         text = mark + note + forms.quote_labels(msg["text"])
     tail = (("\n\nThe core's service note:\n" + msg["routing_note"] if msg.get("routing_note") else "")
             + attachments_note(files) + failed_note(msg.get("attach_failed"))
-            + (msg.get("cards") or "") + (msg.get("news") or "") + _stale_text(msg)
+            + (msg.get("cards") or "") + (msg.get("news") or "") + _stale_text(msg) + _owed_text(msg)
             + (msg.get("reacts") or "") + (msg.get("fyi_note") or "")
             + ("\n\n" + (ASK_IN_THREAD if msg.get("comment") else ASK_BY_FORM)
                if msg.get("from_owner") and not msg.get("command") else ""))
     actions.append({"do": "type", "session": msg["session"], "message": msg["id"],
-                    "attempt": msg["attempt"], "attachments": files, "text": text + forms.quote_labels(tail)})
+                    "attempt": msg["attempt"], "attachments": files,
+                    "text": text + forms.quote_labels(tail) + (msg.get("batch_note") or "")})
 
 
 def _messages_of(st, name):
@@ -8870,6 +9547,7 @@ def _msg_move(msg, kind, ts):
     msg["state"] = moved[0]
     if msg["state"] != "typing":
         msg["deadline"] = None
+        msg.pop("batch_of", None)   # out of its carrier's input, by any path (_batch): typed again, it is its own
 
 
 def _awaited(state):
@@ -8889,5 +9567,6 @@ def pending_timers(state, now=None):
                   + (schedule.pending(state) if "schedule" in state else [])
                   + [(s["net_cut"]["due"], NET_TIMER + n, 0) for n, s in state.get("sessions", {}).items()
                      if s.get("net_cut") and n not in _awaited(state)]
-                  + (restart.hold_timer(state) if "sessions" in state else []),
+                  + (restart.hold_timer(state) if "sessions" in state else [])
+                  + (criticflow.pending(state) if state.get("critics") else []),
                   key=lambda x: x[0])

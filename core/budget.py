@@ -50,6 +50,13 @@ CARD_BUTTONS = T("core.budget.card_buttons",
                  "Ask the owner with one card with options: \"Wait for the reset\" — do nothing, the queue will come up "
                  "by itself; \"Raise the queue now\" — hub task go --queue --for <qN of their answer>; \"Raise only normal "
                  "on the cheap pair\" — hub task go --queue normal --for <qN>.")
+# a hub with two engines: a card per engine, its buttons raise only that engine's queue (hub task go --engine)
+CARD_BUTTONS_OF = T("core.budget.card_buttons_of",
+                    "Ask the owner with one card with options: \"Wait for the reset\" — do nothing, the queue will come "
+                    "up by itself; \"Raise the queue now\" — hub task go --queue --engine {engine} --for <qN of their "
+                    "answer>; \"Raise only normal on the cheap pair\" — hub task go --queue normal --engine {engine} "
+                    "--for <qN>.")
+CARD_OF_ENGINE = T("core.budget.card_of_engine", "{engine} executors — {card}")
 CARD_POOL_RESET = T("core.budget.card_pool_reset",
                     "Pool limit: {why}{when}{eta}. New executors wait for the window to reset and will come up by "
                     "themselves; do not ask the owner about it; {queue}.")
@@ -91,13 +98,89 @@ def until_limit(st):
     return (st.get("owner") or {}).get("until_limit") is True
 
 
-def mode(st):
-    """The mode in effect - or None: there are no mini-hubs (a journal from before parallelism, N = 0, all on "self",
-    nobody has switched over yet; a departed session is not a mini-hub), the economy rule does not apply."""
-    from core import minihub
-    if not any(s["state"] not in minihub.GONE and minihub.on(st, s) for s in st["sessions"].values()):
+def home(st):
+    """The engine whose mode st["budget"] is (and a budget.mode fact without an engine is about): Codex on a hub entirely
+    on Codex, otherwise Claude; another engine's mode is st["budget"]["engines"][engine] (spec of two engines, §7)."""
+    from core import engines, reducer
+    return engines.CODEX if reducer.hub_engines(st)[1] == (engines.CODEX,) else engines.CLAUDE
+
+
+def record(st, engine=None):
+    """The mode's record of an engine (none: home) — {} when it has none yet."""
+    b = st.get("budget") or {}
+    if engine in (None, home(st)):
+        return b
+    return (b.get("engines") or {}).get(engine) or {}
+
+
+def rehome(st, was):
+    """The home engine changed (engines.set: a hub entirely on Codex got Claude, or lost it): each record goes with its
+    engine — the root becomes the old home's under "engines", the new home's comes up to the root."""
+    now = home(st)
+    b = st.get("budget")
+    if was == now or not isinstance(b, dict):
+        return
+    others = dict(b.get("engines") or {})
+    root = {k: v for k, v in b.items() if k != "engines"}
+    if root:
+        others[was] = root
+    new = others.pop(now, None) or {}
+    st["budget"] = {**new, **({"engines": others} if others else {})}
+
+
+def records(st):
+    """[(engine, record)] of every engine with a record: home first."""
+    b = st.get("budget") or {}
+    return [(home(st), b)] + [(e, r) for e, r in sorted((b.get("engines") or {}).items()) if isinstance(r, dict)]
+
+
+def seen_by(st, engine):
+    """The state as one engine's pool sees it (decide): its mode record, its accounts and limits. Home: the state as is
+    (a hub entirely on Codex gets its Codex pool from the daemon, as before)."""
+    if engine in (None, home(st)):
+        return st
+    cx = st.get("codex") or {}
+    return {**st, "budget": record(st, engine), "account": cx.get("account") or {}, "limits": cx.get("limits") or {}}
+
+
+def run_engine(st, by, model=None, own=None):
+    """The engine of an executor a request raises: own — the request's own (a wake or a revive of an executor: the
+    engine its conversation is on), else the one its pair's model names, else its raiser's (as the fold records it,
+    reducer: the raiser's engine), else the hub's main one."""
+    from core import engines, reducer
+    main, allowed = reducer.hub_engines(st)
+    if own in allowed:
+        return own
+    named = engines.model_engine(model, allowed) if model else None
+    if named:
+        return named
+    sess = (st.get("sessions") or {}).get(by or "")
+    got = reducer.engine_of(st, sess) if sess else main
+    return got if got in allowed else main
+
+
+def mode(st, engine=None):
+    """The mode in effect for one engine's executors (none: home) - or None: it has no mini-hubs (a journal from before
+    parallelism, N = 0, all on "self", nobody has switched over yet; a departed session is not a mini-hub), the economy
+    rule does not apply to them."""
+    from core import minihub, reducer
+    engine = engine or home(st)
+    if not any(s["state"] not in minihub.GONE and minihub.on(st, s) and reducer.engine_of(st, s) == engine
+               for s in st["sessions"].values()):
         return None
-    return (st.get("budget") or {}).get("mode") or "normal"
+    return record(st, engine).get("mode") or "normal"
+
+
+def active(st):
+    """Whether the economy rule applies to any engine's executors (some engine has mini-hubs)."""
+    from core import reducer
+    return any(mode(st, e) for e in reducer.hub_engines(st)[1])
+
+
+def saving(st):
+    """Whether any engine is in economy or at its pool's limit now."""
+    from core import reducer
+    return any(mode(st, e) not in (None, "normal") for e in reducer.hub_engines(st)[1])
 
 
 def label(why, code=None, word=True):
@@ -115,15 +198,18 @@ def label(why, code=None, word=True):
 def view(st):
     """The mode for the page (the limits line): {mode, why, until, queued, gate} - only when it is in effect and not normal;
     why - in the reader's language (the process language); gate - whether they wait for the owner's word (otherwise -
-    for the window reset)."""
-    m = mode(st)
-    if m in (None, "normal"):
-        return None
-    b = st.get("budget") or {}
-    # queued counts only what the mode holds (those waiting for a parallelism slot do not count)
-    queued = sum(1 for r in (st.get("runs") or {}).values()
-                 if r.get("state") == "queued" and label(r.get("why"), r.get("why_code")))
-    return {"mode": m, "why": coretext.human(why_of(b)), "until": b.get("until"), "queued": queued, "gate": gate(st)}
+    for the window reset). A hub with two engines: the first engine in such a mode (home first), named (engine)."""
+    from core import engines, reducer
+    for engine in sorted(reducer.hub_engines(st)[1], key=lambda e: e != home(st)):
+        m = mode(st, engine)
+        if m in (None, "normal"):
+            continue
+        b = record(st, engine)
+        # queued counts only what the mode holds (those waiting for a parallelism slot do not count)
+        queued = len(held_runs(st, engine if two(st) else None))
+        return {"mode": m, "why": coretext.human(why_of(b)), "until": b.get("until"), "queued": queued,
+                "gate": gate(st), **({"engine": engines.label(engine)} if two(st) else {})}
+    return None
 
 
 def thresholds(economy_at, switch_at):
@@ -320,11 +406,11 @@ def forecast(state_dir, account_state, name, window, now, engine=None):
     return None
 
 
-def waits(st, owner_ok, live, m=None):
-    """Why an executor's request waits under the economy mode - or None. m - mode(st) already taken by the caller (a
-    queue pass takes it once, not for every request)."""
-    m = m or mode(st)
-    b = st.get("budget") or {}
+def waits(st, owner_ok, live, m=None, engine=None):
+    """Why an executor's request waits under the economy mode of its engine - or None. m - mode(st, engine) already
+    taken by the caller (a queue pass takes it once, not for every request)."""
+    m = m or mode(st, engine)
+    b = record(st, engine)
     if m == "owner" and not owner_ok:
         why = why_of(b) or SWITCH_THRESHOLD
         return forms.Why((POOL_WORD if gate(st) else POOL_RESET).format(why=why), forms.POOL_LIMIT)
@@ -337,30 +423,49 @@ def card_of(st, sess):
     """The turn of session sess is exactly for the message to the hub with the economy card (apply): its question to the
     owner is this card. A turn with something else glued on (turn_also) is not it: the question there could be about
     something else, we do not withdraw it."""
-    mid = (st.get("budget") or {}).get("card")
-    return bool(mid) and (sess or {}).get("kind") == "hub" and sess.get("turn_marker") == mid and \
+    mids = {r.get("card") for _, r in records(st)} - {None}
+    return bool(mids) and (sess or {}).get("kind") == "hub" and sess.get("turn_marker") in mids and \
         not sess.get("turn_also")
 
 
 def economize(st, run):
-    """A request is raised under economy: `--work normal` - on the economy pair (computed by hub task run from the settings)."""
+    """A request is raised under economy of its engine: `--work normal` - on the economy pair (computed by hub task run
+    from the settings)."""
     pair = run.get("economy")
-    if isinstance(pair, dict) and pair and mode(st) in ("economy", "owner") and not until_limit(st):
+    if isinstance(pair, dict) and pair and not until_limit(st) and \
+            mode(st, run_engine(st, run.get("by"), run.get("model"), run.get("engine"))) in ("economy", "owner"):
         run.update({k: v for k, v in pair.items() if k in ("model", "effort") and v})
 
 
-def held_runs(st):
-    """The requests the mode holds, in request order."""
+def held_runs(st, engine=None):
+    """The requests the mode holds, in request order; engine — only that engine's executors."""
     return sorted(((n, r) for n, r in (st.get("runs") or {}).items()
-                   if r.get("state") == "queued" and label(r.get("why"), r.get("why_code"))),
+                   if r.get("state") == "queued" and label(r.get("why"), r.get("why_code"))
+                   and (engine is None or run_engine(st, r.get("by"), r.get("model"), r.get("engine")) == engine)),
                   key=lambda kv: kv[1].get("ts") or 0)
 
 
-def card(st, data, tz):
-    """The text for the hub: one card to the owner in economy and at the whole pool's switch threshold (apply)."""
+def two(st):
+    """The hub has more than one engine: a card names its engine and its buttons raise only that engine's queue."""
+    from core import reducer
+    return len(reducer.hub_engines(st)[1]) > 1
+
+
+def card(st, data, tz, engine=None):
+    """The text for the hub: one card to the owner in economy and at the whole pool's switch threshold (apply) — on a
+    hub with two engines, one per engine, naming it."""
+    from core import engines
+    engine = engine or home(st)
+    if not two(st):
+        return _card(st, data, tz, None, CARD_BUTTONS)
+    return CARD_OF_ENGINE.format(engine=engines.label(engine),
+                                 card=_card(st, data, tz, engine, CARD_BUTTONS_OF.format(engine=engine)))
+
+
+def _card(st, data, tz, engine, buttons):
     from core import owner
     at = lambda t: owner._local(t, tz).strftime("%d.%m %H:%M")   # noqa: E731
-    queued = held_runs(st)
+    queued = held_runs(st, engine)
     # the card is the core's words to the hub (core/coretext.py): the session reads the English, the owner his language
     items = [T("core.budget.queued_item", "{name} (from {by})").format(name=n, by=r.get("by") or BY_OWNER)
              for n, r in queued[:8]]
@@ -384,26 +489,32 @@ def card(st, data, tz):
     if not gate(st):   # the owner is not asked: the queue will rise by itself after the reset
         return CARD_POOL_RESET.format(why=why_of(data), when=when, eta=eta, queue=ql)
     if data["mode"] == "owner":
-        return CARD_POOL_WORD.format(why=why_of(data), when=when, queue=ql, buttons=CARD_BUTTONS)
-    return CARD_ECONOMY.format(why=why_of(data), when=when, eta=eta, queue=ql, buttons=CARD_BUTTONS)
+        return CARD_POOL_WORD.format(why=why_of(data), when=when, queue=ql, buttons=buttons)
+    return CARD_ECONOMY.format(why=why_of(data), when=when, eta=eta, queue=ql, buttons=buttons)
 
 
 def queued_card(st, ev, ctx):
     """A request now waits on the mode: the card put off on entry (apply, the queue was empty) goes to the hub. With the
-    gate switched off since, the pool's card without the owner's question, as apply sends it."""
+    gate switched off since, the pool's card without the owner's question, as apply sends it. Each engine its own."""
+    for engine, b in records(st):
+        due = b.get("card_due")
+        if not due or until_limit(st) or not held_runs(st, engine if two(st) else None) or \
+                mode(st, engine) not in ("economy", "owner"):
+            continue
+        if (due.get("eta") or ev["ts"]) < ev["ts"]:   # the forecast of the entry is past by now
+            due = {k: v for k, v in due.items() if k != "eta"}
+        msg = ctx["notify"](ev, card(st, due, st["owner"].get("tz") or "UTC", engine))
+        if msg:   # no hub - it goes when there is one
+            del b["card_due"]
+            if gate(st):   # its own id: another message of the same event took m<seq> (new_message)
+                b["card"] = msg["id"]
+
+
+def due(st):
+    """Some engine's card waits for its first held request (queued_card): a cheap check after every event."""
     b = st.get("budget") or {}
-    due = b.get("card_due")
-    runs = (st.get("runs") or {}).values()   # after every event while due: a cheap check first
-    if not due or until_limit(st) or not any(r.get("state") == "queued" and label(r.get("why"), r.get("why_code")) for r in runs) or \
-            mode(st) not in ("economy", "owner"):
-        return
-    if (due.get("eta") or ev["ts"]) < ev["ts"]:   # the forecast of the entry is past by now
-        due = {k: v for k, v in due.items() if k != "eta"}
-    msg = ctx["notify"](ev, card(st, due, st["owner"].get("tz") or "UTC"))
-    if msg:   # no hub - it goes when there is one
-        del b["card_due"]
-        if gate(st):   # its own id: another message of the same event took m<seq> (new_message)
-            b["card"] = msg["id"]
+    return bool(b.get("card_due")) or any(isinstance(r, dict) and r.get("card_due")
+                                          for r in (b.get("engines") or {}).values())
 
 
 def _held_by(st, data):
@@ -454,24 +565,35 @@ def apply(st, ev, data, ctx):
     from core.tools import Rejected
     if data.get("channel") != "core" or data.get("mode") not in MODES:
         raise Rejected(T("core.budget.core_writes", "the budget mode is written by the core: normal | economy | owner"))
-    b = st.get("budget") or {}
+    from core import engines
+    # whose mode: the fact's engine (a hub with two engines, each pool its own); a fact without one — home's, as a
+    # core before engines wrote it (a hub entirely on Codex — Codex's, otherwise Claude's)
+    engine = data.get("engine") if data.get("engine") in engines.ENGINES else home(st)
+    b = record(st, engine)
     # released (decide): normal only for the queue to read a gateway's fresh token - for the hub still the mode it was
     # released from: no "economy is over", and back at the limit in the same episode no new card (2026-11-27: a card and
     # its withdrawal every half hour)
     was = b.get("released") or b.get("mode") or "normal"
     card_msg, due = b.get("card"), b.get("card_due")
     fact = {k: v for k, v in data.items() if k != "channel"}   # what a put-off card says (queued_card)
-    st["budget"] = {k: data.get(k) for k in ("mode", "why", "until", "window", "account", "used")}
+    new = {k: data.get(k) for k in ("mode", "why", "until", "window", "account", "used")}
+    if engine == home(st):
+        others = (st.get("budget") or {}).get("engines")
+        st["budget"] = {**new, **({"engines": others} if others else {})}
+        new = st["budget"]
+    else:
+        st["budget"] = st.get("budget") or {}
+        st["budget"].setdefault("engines", {})[engine] = new
     if isinstance(data.get("why"), str):   # the reason's marks: the owner reads it in his language (why_of)
-        coretext.put(st["budget"], "why", why_of(data))
+        coretext.put(new, "why", why_of(data))
     released = data["mode"] == "normal" and data.get("released") and was != "normal"
     if released:
-        st["budget"]["released"] = was
+        new["released"] = was
     if card_msg and (data["mode"] != "normal" or released):
-        st["budget"]["card"] = card_msg
+        new["card"] = card_msg
     if due and (data["mode"] != "normal" or released):   # the card says what the mode is when it goes: the latest fact
-        st["budget"]["card_due"] = due if released else fact
-    if mode(st) is not None:
+        new["card_due"] = due if released else fact
+    if mode(st, engine) is not None:
         from core import executors
         # those queued before (for room, a pause, under the other mode) wait on this one now: their reason anew, or
         # held_runs misses them and nothing later recounts them - a put-off card would never go (queued_card)
@@ -479,23 +601,26 @@ def apply(st, ev, data, ctx):
     to = data["mode"]
     if to == was or released or until_limit(st):
         return
-    if to != "normal" and mode(st) is None:   # without mini-hubs there is no economy rule - and no card either
+    if to != "normal" and mode(st, engine) is None:   # without mini-hubs there is no economy rule - and no card either
         return
     if to == "owner" or (to == "economy" and was == "normal" and gate(st)):   # without the gate economy holds nothing
-        if gate(st) and not held_runs(st):   # nothing to decide yet: the card goes with the first request it holds (queued_card)
-            st["budget"]["card_due"] = fact
+        # nothing to decide yet: the card goes with the first request it holds (queued_card)
+        if gate(st) and not held_runs(st, engine if two(st) else None):
+            new["card_due"] = fact
             return
-        st["budget"].pop("card_due", None)
-        msg = ctx["notify"](ev, card(st, data, st["owner"].get("tz") or "UTC"))
+        new.pop("card_due", None)
+        msg = ctx["notify"](ev, card(st, data, st["owner"].get("tz") or "UTC", engine))
         if gate(st) and msg:
-            st["budget"]["card"] = msg["id"]
+            new["card"] = msg["id"]
     elif to == "normal" and not gate(st):   # there were no cards (or they were withdrawn when the gate was switched off) - just a line
         if was == "owner":
             ctx["notify"](ev, (T("core.budget.no_minihubs", "No mini-hubs left — the limit economy mode is off")
-                               if mode(st) is None else T("core.budget.pool_reset", "The pool limit has reset ({why})")
+                               if mode(st, engine) is None else T("core.budget.pool_reset", "The pool limit has reset ({why})")
                                .format(why=why_of(data) or WINDOW_RESET))
                           + T("core.budget.queue_rises", ": the executors' queue comes up by itself."))
-    elif to == "normal" and mode(st) is None:   # the last mini-hub was switched off: from here - the earlier weekly rule
+    # the last mini-hub was switched off: from here - the earlier weekly rule (the home engine's: another engine's
+    # executors have none, the line below withdraws its card)
+    elif to == "normal" and mode(st, engine) is None and engine == home(st):
         from core.executors import BUDGET_OWNER_ONLY
         ctx["notify"](ev, T("core.budget.back_to_weekly",
                             "No mini-hubs left — the limit economy mode is off; from here the earlier rule: from {pct}% "

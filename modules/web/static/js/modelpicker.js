@@ -1,11 +1,14 @@
-// A session's model and reasoning level under the input field: the model by its full name ("Opus 5.5"), a click opens
-// a menu above the row with the current choice marked; the choice goes through the existing /api/session/model and
-// /api/session/effort (the session is restarted with the same conversation).
+// A session's model and reasoning level under the input field — one button, "Opus 5.5 high" (spec d3193556): a click
+// opens one menu above the row, the models of each engine as the engine lists them (their names and words, the
+// snapshot's commands), and beside the model under the pointer — its levels (on a phone, in the list's place). A level
+// picks the model and the level at once: one /api/session/model {model, level}, one restart with the same conversation;
+// the model itself — with the level the session has, fitted to what the model takes.
 import { S, isRunner, render } from "./state.js";
 import { moreMenu } from "./menu.js";
 import { banner, post } from "./api.js";
 import { t } from "./i18n.js";
 import { el } from "./dom.js";
+import { engineLabel, shortEngine, twoEngines } from "./engines.js";
 
 const changing = new Set();   // "model|effort" + the session whose change is still waiting for the core's answer: a second choice is not sent
 
@@ -20,7 +23,8 @@ function parse(id) {
 }
 // a hub entirely on Codex: its models are codex/<id> in the snapshot with their names (commands.titles);
 // the session reports the bare id it runs on
-const codexTitle = (id) => S.snap?.commands?.titles?.[id.startsWith("codex/") ? id : "codex/" + id];
+const codexTitle = (id) => S.snap?.commands?.titles?.[id.startsWith("codex/") ? id : "codex/" + id]
+  || S.snap?.commands?.titles?.[id];   // a Claude Code model by the name its list gives it
 export function modelTitle(id) {
   if (id === "default") return t("web.dock.model_default");
   const cx = codexTitle(id);
@@ -45,32 +49,102 @@ function shown(s) {
 }
 export const modelLabel = (s) => modelTitle(shown(s));
 
-// items for choosing one of the values, with the chosen one marked; the choice is post(path, {session, ...}); until the
-// core answers, this choice's button is disabled and a second choice is not sent
-function options(s, { key, own, ids, title, path, body }) {
-  const choose = async (id) => {
-    if (id === own || changing.has(key + s.name)) return;
-    changing.add(key + s.name);
-    render();
-    const r = await post(path, { session: s.name, ...body(id) });
-    changing.delete(key + s.name);
-    if (r.error) banner(r.error);
-    else if (r.data?.queued) banner(r.data.text);
-    render();
-  };
-  return ids.map((id) => ({ label: title(id), checked: id === own, onClick: () => choose(id) }));
+// the levels a model takes by its engine's list (commands.model_efforts; "default" — those of the model a default session
+// runs on); a model the lists lack — every level the core knows
+const levelsOf = (id) => S.snap?.commands?.model_efforts?.[id] || S.snap?.commands?.efforts || [];
+const ORDER = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"];   // core/modellist.ORDER
+// the level a model is run with when only the model is picked: the session's own if the model takes it, else the
+// strongest it takes that is not stronger, else its weakest (core/modellist.fit)
+function fit(levels, level) {
+  if (!level || !levels.length || levels.includes(level)) return level;
+  const weaker = levels.filter((e) => ORDER.includes(e) && ORDER.indexOf(e) <= ORDER.indexOf(level));
+  return weaker.length ? weaker[weaker.length - 1] : levels[0];
 }
 
-// the button under the input field: a caption (shorter when narrow), a menu above the row, focus on the marked item
-function button(s, { key, cls, items, label, short, change, aria }) {
-  const m = moreMenu(key + ":" + s.name, items, label, { up: true, focusChecked: true });
-  m.classList.add(cls);
+// one pick: the model and its level at once — /api/session/model {model, level}, one restart; the level alone (the same
+// model) — /api/session/effort; until the core answers, the button is disabled and a second pick is not sent
+async function choose(s, model, level) {
+  const own = s.model || "default", mine = s.effort || "default";
+  if (model === own && (level === undefined || level === mine)) return;
+  if (changing.has("model" + s.name)) return;
+  changing.add("model" + s.name);
+  render();
+  const r = model === own ? await post("/api/session/effort", { session: s.name, level })
+    : await post("/api/session/model", { session: s.name, model, ...(level !== undefined ? { level } : {}) });
+  changing.delete("model" + s.name);
+  if (r.error) banner(r.error);
+  else if (r.data?.queued) banner(r.data.text);
+  render();
+}
+
+// a model's row for any pick of a model and its level (a session's, the critic's): its name, the engine's words on it,
+// the tick on the own one; its own list — its levels with the engine's words on each, "(default)" on the model's own
+// default level and, where there is one (dflt — its caption), the level from the settings. own, level — the pick now
+// (level null: none of its own); pick(model, level) — level undefined: the model alone, with the level it has, fitted;
+// foot — the line under the levels
+export function pairItem(id, title, { own, level, pick, dflt, foot }) {
+  const c = S.snap?.commands || {}, here = id === own;
+  const levels = levelsOf(id), notes = c.effort_notes?.[id] || {}, mine = c.effort_defaults?.[id];
+  const keep = level && level !== "default" ? fit(levels, level) : undefined;
+  return { label: title, note: id === "default" ? undefined : c.descriptions?.[id], checked: here,
+    onClick: () => pick(id, keep === level ? undefined : keep),
+    sub: { head: t("web.dock.effort_for", { model: title }), foot,
+      items: [...levels.map((e) => ({ label: e, mark: e === mine ? t("web.dock.effort_default_mark") : "", note: notes[e],
+        checked: here && level === e, onClick: () => pick(id, e) })),
+      ...(dflt ? [{ sep: true }, { label: dflt, checked: here && (level || "default") === "default", onClick: () => pick(id, "default") }] : [])] } };
+}
+
+// a session's model row: the pair is its model and level, a pick restarts it once
+const modelItem = (s, id, title) => pairItem(id, title, { own: s.model || "default", level: s.effort || "default",
+  pick: (m, l) => choose(s, m, l), dflt: t("web.dock.effort_default"), foot: t("web.dock.pair_note") });
+
+// a hub with two engines (spec d3155086 §4.3): the models by engine, the main one first; under the other engine's heading
+// one line says the session gets its own conversation there; "Default" — the main engine's default model
+function grouped(s, groups, ids, title) {
+  const main = S.snap?.commands?.main, mine = s.engine || "claude", out = [];
+  const listed = new Set(Object.values(groups).flat());
+  for (const [engine, models] of Object.entries(groups)) {
+    if (!models.length) continue;
+    if (out.length) out.push({ sep: true });
+    out.push({ text: engine === main ? t("web.dock.model_group_main", { engine: engineLabel(engine) }) : engineLabel(engine), cls: "mod-group" });
+    if (engine !== mine) out.push({ text: t("web.dock.model_other_engine", { engine: engineLabel(engine) }), cls: "mod-note" });
+    out.push(...models.map((id) => modelItem(s, id, title(id))));
+  }
+  // its own id the lists lack (a full claude-… one) and "Default" close the menu
+  const last = (id) => (id === "default" ? t("web.dock.model_default_engine", { engine: engineLabel(main) }) : title(id));
+  out.push({ sep: true }, ...ids.filter((id) => !listed.has(id)).map((id) => modelItem(s, id, last(id))));
+  return out;
+}
+
+// the engine the button's model belongs to: a chosen Codex model (codex/…) or another model at once, before the session
+// has restarted on it; "Default" and nothing chosen — the engine the session runs on
+const engineOf = (s, own) => own.startsWith("codex/") ? "codex" : own !== "default" ? "claude" : s.engine || "claude";
+
+// the button under the input field: the model and, quieter, its level ("Opus 5.5 high"); shorter when narrow; the menu
+// above the row, focus on the marked model
+export function modelControl(s) {
+  // the choice is only s.model; info.model merely captions the button and the marked row
+  const own = s.model || "default", now = shown(s), label = modelTitle(now);
+  const ids = [...new Set([...(S.snap?.commands?.models || []), "default"])];
+  if (!ids.includes(own)) ids.splice(-1, 0, own);   // the full id as its own row — before "Default"
+  const title = (id) => id === own && own !== "default" ? label : modelTitle(id);
+  const groups = S.snap?.commands?.groups;
+  const items = groups ? grouped(s, groups, ids, title) : ids.map((id) => modelItem(s, id, title(id)));
+  if (isRunner(s)) items.unshift({ text: t("web.dock.model_executor_note") }, { sep: true });
+  // a hub with two engines: the button says which engine the session runs on (the list of sessions does not)
+  const eng = twoEngines() ? shortEngine(engineOf(s, own)) : "";
+  // the level: the session's own (the chosen one until it has restarted), else the one it was started with; none known
+  // (before the first start) — the model alone
+  const cap = (x) => (eng ? `${x} (${eng})` : x), level = s.effort || s.info?.effort || "";
+  const m = moreMenu("model:" + s.name, items, cap(label), { up: true, focusChecked: true });
+  m.classList.add("stat-mod");
   const b = m.querySelector(".menu-btn");
-  b.className = "linkbtn menu-btn";
-  b.replaceChildren(el("span", "mod-long", label), el("span", "mod-short", short));
-  b.disabled = changing.has(key + s.name);
-  b.title = change;
-  b.setAttribute("aria-label", aria);
+  b.className = "linkbtn menu-btn stat-model";
+  b.replaceChildren(el("span", "mod-long", cap(label)), el("span", "mod-short", cap(shortTitle(now))),
+    ...(level ? [" ", el("span", "mod-level", level)] : []));
+  b.disabled = changing.has("model" + s.name);
+  b.title = t("web.dock.model_change");
+  b.setAttribute("aria-label", t("web.dock.model_aria", { model: [cap(label), level].filter(Boolean).join(" ") }));
   return m;
 }
 
@@ -78,38 +152,3 @@ function button(s, { key, cls, items, label, short, change, aria }) {
 // its own — the one the core started the session with (info.effort), marked "Default"; before the first start —
 // just "effort"
 export const effortLabel = (s) => s.effort || s.info?.effort || t("web.dock.effort_unset");
-const effortHead = (s) => ({ text: t("web.dock.effort_now", { effort: effortLabel(s) }) });
-// the levels the session's model knows (a hub on Codex: commands.model_efforts; elsewhere every level); its own level
-// stays listed even when the model does not know it — the menu shows what is set
-function efforts(s) {
-  const all = S.snap?.commands?.efforts || [], per = S.snap?.commands?.model_efforts;
-  const known = per && (per[s.model || "default"] || (s.info?.model && per["codex/" + s.info.model]));
-  return [...new Set([...(known ? all.filter((e) => known.includes(e)) : all), ...(s.effort ? [s.effort] : []), "default"])];
-}
-// dflt — the "default" caption: the model menu has its own "Default" next to it, the level has its own
-const effortOptions = (s, dflt) => options(s, { key: "effort", own: s.effort || "default",
-  title: (id) => id === "default" ? dflt : id, ids: efforts(s),
-  path: "/api/session/effort", body: (id) => ({ level: id }) });
-
-// the levels are also a section in the model menu (class mod-eff): on a narrow screen there is no level button, and the
-// style shows the section only there — so the level can be changed from a phone too
-export function modelControl(s) {
-  // the choice is only s.model; info.model merely captions the button and the marked row
-  const own = s.model || "default", now = shown(s), label = modelTitle(now);
-  const ids = [...new Set([...(S.snap?.commands?.models || []), "default"])];
-  if (!ids.includes(own)) ids.splice(-1, 0, own);   // the full id as its own row — before "Default"
-  const items = options(s, { key: "model", own, ids, title: (id) => id === own && own !== "default" ? label : modelTitle(id),
-    path: "/api/session/model", body: (id) => ({ model: id }) });
-  if (isRunner(s)) items.unshift({ text: t("web.dock.model_executor_note") }, { sep: true });
-  items.push(...[{ sep: true }, effortHead(s), ...effortOptions(s, t("web.dock.effort_default"))].map((it) => ({ ...it, cls: "mod-eff" })));
-  const m = button(s, { key: "model", cls: "stat-mod", items, label, short: shortTitle(now),
-    change: t("web.dock.model_change"), aria: t("web.dock.model_aria", { model: label }) });
-  m.querySelector(".menu-btn").classList.add("stat-model");
-  return m;
-}
-
-export function effortControl(s) {
-  const label = effortLabel(s);
-  return button(s, { key: "effort", cls: "stat-eff", items: [effortHead(s), { sep: true }, ...effortOptions(s, t("web.dock.model_default"))],
-    label, short: label, change: t("web.dock.effort_change"), aria: t("web.dock.effort_aria", { effort: label }) });
-}

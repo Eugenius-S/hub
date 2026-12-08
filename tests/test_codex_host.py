@@ -30,6 +30,7 @@ MODEL = "codex/gpt-test"
 class CodexHostTest(unittest.TestCase):
     MODEL_SEEN = "gpt-test"   # the model Codex was started with
     def setUp(self):
+        self.enterContext(mock.patch.dict(os.environ, {"HUB_CODEX": "1"}))   # Codex next to claude: the hub's setting
         self.state = tempfile.mkdtemp(prefix="hubcx-")
         self.argv = os.path.join(self.state, "argv")
         self.codex_home = os.path.join(self.state, "codex-home")
@@ -68,6 +69,7 @@ class CodexHostTest(unittest.TestCase):
 
     def events(self, type, entity=None, **match):
         return [e for e in journal.read(self.hub.journal.path) if e["type"] == type
+                and e["seq"] > getattr(self, "since", 0)   # after the engine switch note's turn (codex_session)
                 and (entity is None or e.get("entity") == entity)
                 and all(e["data"].get(k) == v for k, v in match.items())]
 
@@ -91,6 +93,13 @@ class CodexHostTest(unittest.TestCase):
         self.cli("session.model_set", name, model=MODEL, channel="web", owner=True)
         self.until(lambda: self.hub.host.host_of(name) == "codex" and self.sess(name).get("state") == "idle"
                    and self.sess(name).get("model") == MODEL)
+        # the core's note about the engine switch (two-engines spec §4.3) is its first turn on Codex: done before the test
+        note = self.sess(name).get("engine_note")
+        if note:
+            self.until(lambda: self.delivered(note) and self.sess(name)["state"] == "idle"
+                       and any(e["type"] == "turn.result" and e.get("entity") == name
+                               for e in journal.read(self.hub.journal.path)))
+            self.since = self.hub.state["seq"]   # the test sees what comes after it
 
     def test_message_reaches_codex_and_turn_is_seen(self):
         self.codex_session("a")
@@ -206,7 +215,8 @@ class CodexHostTest(unittest.TestCase):
         with open(os.path.join(self.state, "sessions", "a", "codex-threads.json")) as f:
             threads = json.load(f)
         self.assertEqual(len(set(threads.values())), 1)   # the same thread, no second one
-        fresh = [e for e in self.events("session.started", "a", source="startup") if e["src"] == "host"]
+        fresh = [e for e in journal.read(self.hub.journal.path) if e["type"] == "session.started"
+                 and e.get("entity") == "a" and e["data"].get("source") == "startup" and e["src"] == "host"]
         self.assertEqual(len(fresh), 1)   # Codex started a thread once — when the session was moved
         del self.cx().env["FAKE_RESUME_ERROR"]
         self.until(lambda: self.events("session.started", "a", source="resume"), timeout=30)
@@ -283,7 +293,7 @@ class CodexHostTest(unittest.TestCase):
         final_answer message of the turn, without commentary."""
         self.codex_session("a")
         self.send("a", "/many")
-        self.until(lambda: self.events("turn.result", "a"))
+        self.until(lambda: self.events("turn.result", "a"))   # after the engine switch note's turn (self.since)
         text = self.events("turn.result", "a")[-1]["data"]["text"]
         self.assertIn("Done: a fix in the file.", text)
         self.assertIn("roll out to prod", text)

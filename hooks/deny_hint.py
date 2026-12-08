@@ -573,11 +573,13 @@ def _inside(path, folders, real=False):
     return any(p == f or p.startswith(f + "/") for f in folders)
 
 
-def minihub_reason(tool, tool_input, cwd, rules, shell_writes=False):
+def minihub_reason(tool, tool_input, cwd, rules, shell_writes=False, codex=False):
     """A refusal to a mini-hub by its rules (Edit(//folder/**), Bash(git commit:*)): Codex calls, and Claude's with
-    their reason. shell_writes — a Claude call: Claude Code applies the Edit rule to the shell's writes too (sed -i, `>`,
-    tee, mv: probe of 2.1.309) and refuses with a bare "denied"; the hook finds them the way a repo's rule is applied
-    (hooks/repo_rules.py) and gives the way that works. On Codex the shell's writes are not caught, as before."""
+    their reason. shell_writes — the shell's writes into the folder too (sed -i, `>`, tee, mv), found the way a repo's
+    rule is applied (hooks/repo_rules.py). With Claude, Claude Code applies the Edit rule to them as well (probe of
+    2.1.309) and refuses with a bare "denied" — the hook gives the way that works; with Codex (codex) the hook is the
+    only guard: Codex has no Edit rule of its own (the matrix of the two-engines spec §8.3 caught `sed -i` and `>`
+    passing), and Claude Code's own reading of a relative path after a `cd` is not Codex's."""
     command = tool_input.get("command")
     rules = [r for r in rules or () if isinstance(r, str)]
     if not rules or not isinstance(command, str):
@@ -602,6 +604,8 @@ def minihub_reason(tool, tool_input, cwd, rules, shell_writes=False):
             try:
                 if repo_rules.bash(command, edits, root, here, follow=True):
                     return MINIHUB_HINT
+                if codex:   # the scan above follows the `cd`s the way the shell does: that is where Codex writes
+                    return None
                 # Claude Code tries a relative path from the session's folder whatever `cd` led to: after a `cd` to a literal
                 # path outside the folder the scan above finds it clean and Claude Code refuses with a bare "denied"
                 cds = [(re.match(r"\S+", command[m.end():]) or re.match(r"", ""))[0]
@@ -614,9 +618,9 @@ def minihub_reason(tool, tool_input, cwd, rules, shell_writes=False):
     return None
 
 
-def reason(tool_input, tool="Bash", cwd=None, rules=(), shell_writes=False):
+def reason(tool_input, tool="Bash", cwd=None, rules=(), shell_writes=False, codex=False):
     monitor = tool == "Monitor"   # a shell script like Bash's: the same rules, but no sleep rule (waiting is its job)
-    why = minihub_reason("Bash" if monitor else tool, tool_input, cwd, rules, shell_writes)
+    why = minihub_reason("Bash" if monitor else tool, tool_input, cwd, rules, shell_writes, codex)
     if why:
         return why
     command = tool_input.get("command")
@@ -653,7 +657,10 @@ def main():
         if rules.get("liaison"):   # the bus's liaison on Codex: its guard on every call (with Claude — its own entry)
             from hooks import liaison_guard
             why = liaison_guard.codex_reason(tool, tool_input)
-        why = why or reason(tool_input, tool, hook.get("cwd"), rules["deny"], shell_writes=not on_codex())
+        if rules.get("critic"):   # a critic on Codex: no edit, question or hub command (core/critic.py)
+            from hooks import critic_guard
+            why = why or critic_guard.codex_reason(tool, tool_input)
+        why = why or reason(tool_input, tool, hook.get("cwd"), rules["deny"], shell_writes=True, codex=on_codex())
         if not why:   # an executor in spec mode: apply_patch only to its spec (the same guard as Claude's). Not under
             # on_codex(): Claude never calls apply_patch, so the guard holds the name, not the host
             from hooks import spec_guard

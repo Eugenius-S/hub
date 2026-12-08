@@ -285,7 +285,7 @@ class Mixed(Fleet, unittest.TestCase):
         self.fleet(whole=False)
         self.ev("session.requested", "seo", cwd="/s", session_id="s-s", **OWNER)
         self.ev("session.started", "seo")
-        self.st["sessions"]["maps"]["model"] = "codex/gpt-5.5"   # a Codex session next to claude ones
+        self.st["sessions"]["maps"].update(model="codex/gpt-5.5", engine="codex")   # a Codex session next to claude ones
         self.pool()
         self.ev("account.switched", None, to="work", restart=True, channel="core")
         self.ev("message.received", None, to="seo", text="more", **OWNER)

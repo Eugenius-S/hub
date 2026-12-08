@@ -78,6 +78,9 @@ async function runProbe(name) {
   redraw();
 }
 
+// what is being measured and the failures shown: a section kept across snapshots draws anew when it changes
+export const probeSig = () => JSON.stringify([[...probing], [...probeErr]]);
+
 function probeError(key) {
   const e = probeErr.get(key);
   if (e && Date.now() - e.at > PROBE_KEEP) probeErr.delete(key);
@@ -234,8 +237,13 @@ function gatewayRow(g) {
   return box;
 }
 
-// the Accounts tab in Settings (redesign 20A): how it switches, the accounts as rows, how to add one; redrawn with the core snapshot
-export function accountsSection() {
+// a pool longer than this, under its engine in «Settings → Accounts», is one row away (its count on it): the engines'
+// rows stay in sight
+export const FOLD_AT = 3;
+
+// Claude Code's account pool (redesign 20A): how it switches, the accounts as rows, how to add one; redrawn with the
+// core snapshot. fold — under its engine's row in «Settings → Accounts»: a long list of accounts opens on a press
+export function accountsSection({ fold = false } = {}) {
   const conf = S.snap?.accounts || { pool: [] }, acc = S.snap?.account || {}, now = Date.now() / 1000;
   const wrap = el("div", "ac");
   const pool = conf.pool || [];
@@ -265,7 +273,11 @@ export function accountsSection() {
     const rows = order.map(([a, i]) => accountRow(a, conf.on ? acc : { ...acc, active: null }, now, i, conf.on));
     const err = pool.some((a) => a.probe) ? probeError("*") : "";
     if (err) rows.unshift(el("p", "sp-h ac-probe-err acr-err", err));
-    wrap.append(group(t("web.settings.tab.accounts"), rows, { count: pool.length, action, cls: "acr-list" }));
+    if (fold && pool.length > FOLD_AT) {
+      const box = el("div", "sp-rows");
+      box.append(...rows);
+      wrap.append(group(null, [foldRow(t("web.engines.pool_rows"), [action, box], "acc:pool", String(pool.length))], { cls: "acr-list" }));
+    } else wrap.append(group(t(fold ? "web.engines.pool_rows" : "web.settings.tab.accounts"), rows, { count: pool.length, action, cls: "acr-list" }));
   }
   // adding and replacing a token happen with `hub accounts …` (or by telling the hub): the rows open the words
   const addText = el("p", "sp-h acr-how");

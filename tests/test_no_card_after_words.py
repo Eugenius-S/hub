@@ -23,9 +23,15 @@ WHERE = {"questions": [{"question": "Where to put the key?", "multiSelect": True
 OTHER = {"questions": [{"question": "Close the old ticket too?", "options": [{"label": "Close"}, {"label": "Keep"}]}]}
 
 
-class NoCardAfterWords(unittest.TestCase):
+class _Turns(unittest.TestCase):
+    """A session with one card open (q1) and the turns around it, as the journal has them."""
+
+    ON = True   # hub.json no_card_after_words: the rule is an option, off by default; these tests hold it on
+
     def setUp(self):
         self.st, self.seq, self.actions = reducer.empty(), 0, []
+        if self.ON:
+            self.ev("owner.settings", None, timezone="UTC", no_card_after_words=True)
         for n, kind in (("hub", "hub"), ("maps", "work")):
             self.ev("session.requested", n, cwd="/w", session_id=f"s-{n}", kind=kind, **OWNER)
             self.ev("session.started", n)
@@ -76,6 +82,8 @@ class NoCardAfterWords(unittest.TestCase):
         self.assertIn("is shown to the owner as a card", said)
         self.assertEqual(len(self.asks()), n)
 
+
+class NoCardAfterWords(_Turns):
     # --- the owner's own words ------------------------------------------------------------------------------------
     def test_a_question_of_theirs_in_words_gets_text_not_the_next_card(self):
         # from the journal: a card -> "why that, I have my own password" -> the next card in the same turn
@@ -242,6 +250,127 @@ class NoCardAfterWords(unittest.TestCase):
         self.shown(self.card("r2", OTHER), n=2)
 
 
+class CardOwedNextTurn(_Turns):
+    """The refusal lives in one turn's tool result: the next turn knew nothing of it, and the line "A or B?" was copied
+    from result to result (the journal of 07.12: the refused turn's next one was on the owner's message sent while it
+    ran, about another matter; it asked a card on that one, and the line stayed in 24 results for 47 min). The core
+    reminds once, with the next message typed to the session, unless the session asked a card or the owner wrote to it
+    after the refused turn's result."""
+
+    def refused_turn(self, line="Merge it with our fixes or send it back?"):
+        self.words("why that, the sleeping ones are gone already")
+        self.refused(self.card("r2", OTHER))
+        self.end(line)
+
+    def end(self, text):
+        self.ev("turn.stopped", "maps")
+        self.ev("turn.result", "maps", text=text)
+
+    def typed(self, mid):
+        (text,) = [a["text"] for a in self.actions if a.get("do") == "type" and a.get("message") == mid]
+        return text
+
+    def note(self):
+        return reducer.CARD_OWED.format(qid=self.q1)
+
+    def letter(self, text="the stage is up"):
+        self.actions = []
+        self.ev("message.received", None, to="maps", text=text, channel="session", sender="hub")
+        return f"m{self.seq}"
+
+    def test_the_owners_message_sent_while_the_refused_turn_ran_carries_the_reminder(self):
+        # the journal's case: his message on another matter came mid-turn, before he saw the line
+        self.words("why that, the sleeping ones are gone already")
+        self.refused(self.card("r2", OTHER))
+        self.actions = []
+        self.ev("message.received", None, to="maps", text="should the loading show separately?", **OWNER)
+        mid = f"m{self.seq}"
+        self.end("Merge it with our fixes or send it back?")
+        self.assertIn(self.note(), self.typed(mid))
+        self.ev("turn.started", "maps", marker=mid, prompt_head="should the loading")
+        self.shown(self.card("r4", OTHER))   # a card is a card again in that turn
+        self.ev("turn.result", "maps", text="asked")
+        self.assertNotIn("card_owed", self.st["sessions"]["maps"])
+
+    def test_a_letter_after_the_result_carries_it(self):
+        self.refused_turn()
+        mid = self.letter()
+        self.assertIn(self.note(), self.typed(mid))
+
+    def test_once(self):
+        self.refused_turn()
+        mid = self.letter()
+        self.assertIn(self.note(), self.typed(mid))
+        self.ev("turn.started", "maps", marker=mid, prompt_head="the stage is up")
+        self.end("Done. Merge it with our fixes or send it back?")
+        mid = self.letter("the build is green")
+        self.assertNotIn(self.note(), self.typed(mid))
+
+    def test_the_owners_words_after_the_result_take_it_away(self):
+        self.refused_turn()
+        self.actions = []
+        self.ev("message.received", None, to="maps", text="merge it", **OWNER)
+        mid = f"m{self.seq}"
+        self.assertNotIn(self.note(), self.typed(mid))
+        self.assertNotIn("card_owed", self.st["sessions"]["maps"])
+
+    def test_a_card_asked_first_takes_it_away(self):
+        self.refused_turn()
+        self.ev("turn.started", "maps", marker=None, prompt_head="x")   # Claude Code woke it: a background job ended
+        self.shown(self.card("r4", OTHER))
+        self.ev("turn.result", "maps", text="asked")
+        mid = self.letter()
+        self.assertNotIn(self.note(), self.typed(mid))
+
+    def test_no_refusal_no_reminder(self):
+        self.words("why that?")
+        self.end("Because the key is shared. Mine or a service one?")
+        mid = self.letter()
+        self.assertNotIn("The core: in your previous turn", self.typed(mid))
+
+    def test_the_stop_alone_ends_the_refused_turn(self):
+        # a host that sends no turn results (tmux): the owner reads the line and answers it in words
+        self.words("why that?")
+        self.refused(self.card("r2", OTHER))
+        self.ev("turn.stopped", "maps")
+        self.actions = []
+        self.ev("message.received", None, to="maps", text="merge it", **OWNER)
+        self.assertNotIn(self.note(), self.typed(f"m{self.seq}"))
+        self.assertNotIn("card_owed", self.st["sessions"]["maps"])
+
+    def test_a_new_conversation_owes_nothing(self):
+        self.refused_turn()
+        self.ev("session.started", "maps", session_id="s-maps-2", source="clear")
+        mid = self.letter()
+        self.assertNotIn(self.note(), self.typed(mid))
+
+    def test_words_to_another_card_wait_a_turn(self):
+        # a second card was open; his words to it came while the refused turn ran: that turn refuses cards again, so
+        # the note goes with the next message
+        self.card("r5", KEY, turn=True)
+        self.ev("turn.result", "maps", text="asked")
+        q2 = self.asks()[-1]
+        self.ev("message.received", None, to="maps", text="why that?", card=self.q1, **OWNER)
+        self.ev("turn.started", "maps", marker=f"m{self.seq}", prompt_head="why")
+        self.assertIn(reducer.CARD_AFTER_WORDS.format(qid=self.q1), self.card("r2", OTHER))
+        self.actions = []
+        self.ev("message.received", None, to="maps", text="and the other one, why?", card=q2, **OWNER)
+        mid = f"m{self.seq}"
+        self.assertEqual(self.st["messages"][mid].get("worded"), q2)
+        self.end("Merge it or send it back?")
+        self.assertNotIn("The core: in your previous turn", self.typed(mid))
+        self.ev("turn.started", "maps", marker=mid, prompt_head="and the other")
+        self.assertIn(reducer.CARD_AFTER_WORDS.format(qid=q2), self.card("r6", OTHER))
+        self.end("Because. Merge it or send it back?")
+        mid = self.letter()
+        self.assertIn(reducer.CARD_OWED.format(qid=q2), self.typed(mid))
+
+    def test_a_command_takes_none(self):
+        self.refused_turn()
+        self.ev("message.received", None, to="maps", text="/compact", channel="session", sender="hub", command=True)
+        self.assertIn("card_owed", self.st["sessions"]["maps"])
+
+
 class OwnWords(unittest.TestCase):
     """owner.own_words: is an answer to a card the owner's own words, not a pick of its options."""
 
@@ -276,6 +405,112 @@ class OwnWords(unittest.TestCase):
         ask = {"input": {"questions": [{"question": "q", "options": [{"label": "Yes, now"}, {"label": "Later"}]}]}}
         self.assertFalse(owner.own_words(ask, {"q": "Yes, now"}))
         self.assertFalse(owner.own_words(ask, {"q": "Yes, now, Later"}))
+
+
+class OffByDefault(_Turns):
+    """hub.json `no_card_after_words` is off by default: the owner's own words on a card are an answer like any other —
+    the session may put up its next card at once, the core refuses nothing and reminds of nothing (the behaviour
+    before the rule; owner decision 08.12: colleagues lost questions and decisions to an answer in text)."""
+    ON = False
+
+    def test_a_card_after_their_words_is_shown(self):
+        self.words("why that, I have my own password")
+        self.shown(self.card("r2", KEY))
+
+    def test_a_card_on_another_matter_and_after_words_in_the_card_itself(self):
+        self.form({"Whose key does the button use?": "and does my key work on the stage?"})
+        self.shown(self.card("r2", OTHER))
+
+    def test_no_mark_on_the_message_nor_on_the_session(self):
+        mid = self.words("why that?")
+        self.assertNotIn("worded", self.st["messages"][mid])
+        self.assertNotIn("turn_worded", self.st["sessions"]["maps"])
+        self.shown(self.card("r2", KEY))
+        self.assertNotIn("card_owed", self.st["sessions"]["maps"])
+
+    def test_a_reply_to_a_line_with_the_card_open_marks_nothing_either(self):
+        self.ev("message.received", None, to="maps", text="why that?", card=self.q1, **OWNER)
+        self.assertNotIn("worded", self.st["messages"][f"m{self.seq}"])
+
+    def test_no_reminder_in_the_next_message(self):
+        self.words("why that, the sleeping ones are gone already")
+        self.shown(self.card("r2", OTHER))
+        self.ev("turn.stopped", "maps")
+        self.ev("turn.result", "maps", text="Merge it with our fixes or send it back?")
+        self.actions = []
+        self.ev("message.received", None, to="maps", text="the stage is up", channel="session", sender="hub")
+        mid = f"m{self.seq}"
+        self.assertNotIn("card_owed", self.st["messages"][mid])
+        (text,) = [a["text"] for a in self.actions if a.get("do") == "type" and a.get("message") == mid]
+        self.assertNotIn("(The core: in your previous turn", text)
+
+    def test_turning_it_off_takes_the_marks_away_so_that_turning_it_on_later_reminds_of_nothing_old(self):
+        self.ev("owner.settings", None, timezone="UTC", no_card_after_words=True)
+        self.words("why that?")
+        self.refused(self.card("r2", KEY))
+        self.assertIn("card_owed", self.st["sessions"]["maps"])
+        self.ev("owner.settings", None, timezone="UTC", no_card_after_words=False)
+        self.assertNotIn("card_owed", self.st["sessions"]["maps"])
+        self.assertNotIn("turn_worded", self.st["sessions"]["maps"])
+        self.ev("owner.settings", None, timezone="UTC", no_card_after_words=True)
+        self.ev("turn.result", "maps", text="Because …")
+        self.ev("message.received", None, to="maps", text="the stage is up", channel="session", sender="hub")
+        self.assertNotIn("card_owed", self.st["messages"][f"m{self.seq}"])
+
+    def test_turned_on_later_it_holds_and_turned_off_in_a_turn_it_lets_the_card_through(self):
+        self.ev("owner.settings", None, timezone="UTC", no_card_after_words=True)
+        mid = self.words("why that?")
+        self.assertEqual(self.st["messages"][mid].get("worded"), self.q1)
+        self.refused(self.card("r2", KEY))
+        self.ev("owner.settings", None, timezone="UTC", no_card_after_words=False)
+        self.assertNotIn("no_card_after_words", self.st["owner"])
+        self.shown(self.card("r3", OTHER))
+
+
+class Switch(unittest.TestCase):
+    """The key reaches the state only as set (a hub that never set it keeps its journal as it was)."""
+
+    def hub(self, cfg):
+        import shutil
+        import tempfile
+        from core.daemon import Hub
+        state, registry = tempfile.mkdtemp(prefix="words-"), tempfile.mkdtemp()
+        for path in (state, registry):
+            self.addCleanup(shutil.rmtree, path, True)
+        h = Hub(state, type("H", (), {"alive": lambda s, n: True})(), registry_dir=registry)
+        h.read_config = lambda: cfg
+        h.load_catalog()
+        return h
+
+    def test_off_by_default_and_nothing_in_the_journal(self):
+        h = self.hub({})
+        self.assertNotIn("no_card_after_words", h.state["owner"])
+        self.assertFalse(reducer.card_after_words(h.state))
+
+    def test_the_key_turns_it_on_and_off(self):
+        cfg = {"no_card_after_words": True}
+        h = self.hub(cfg)
+        self.assertTrue(reducer.card_after_words(h.state))
+        cfg["no_card_after_words"] = False
+        h.load_catalog()
+        self.assertFalse(reducer.card_after_words(h.state))
+        self.assertNotIn("no_card_after_words", h.state["owner"])
+
+    def test_a_value_that_is_not_true_is_off(self):
+        self.assertFalse(reducer.card_after_words(self.hub({"no_card_after_words": "yes"}).state))
+
+
+class Page(unittest.TestCase):
+    def test_a_session_switch_on_the_settings_page_off_by_default(self):
+        from modules.web import settings
+        self.assertEqual(settings.validate("no_card_after_words", True), (True, None))
+        self.assertIsNotNone(settings.validate("no_card_after_words", "yes")[1])
+        row = {r["key"]: r for r in settings.view({}, {})}["no_card_after_words"]
+        self.assertEqual((row["kind"], row["value"], row["group"]), ("bool", False, "Sessions"))
+        self.assertTrue(row["label"] and row["hint"])
+        cfg = {}
+        settings.put(cfg, "no_card_after_words", True)
+        self.assertEqual(cfg, {"no_card_after_words": True})   # a top-level key: the core reads it (Hub.load_catalog)
 
 
 if __name__ == "__main__":

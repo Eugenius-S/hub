@@ -174,6 +174,16 @@ def prepare(case, wt, run, user_home=None, codex=None):
             cfg.pop(key, None)
         if codex is None:   # --host claude on a hub on Codex: the run's core is a claude hub (a case's own config may say otherwise)
             cfg.pop("host", None)
+    mixed = case.get("engines") if codex is not None else None   # {"default", "allowed"}: a hub with both engines
+    if codex is not None and events:
+        # a run on Codex: its history is a Codex hub's from the start — the sessions of the cut (or invented) journal are
+        # on Codex, as on a hub on Codex (core/engines: a session keeps the engine it was made on, spec d3155086 §4.1);
+        # a case with "engines" — a hub with both engines (its main one and the allowed ones), the sessions it names
+        # with a codex/… model on Codex (a core before "engines": HUB_CODEX=1, the driver sets it)
+        first = events[0]
+        main, allowed = (mixed["default"], mixed["allowed"]) if mixed else ("codex", ["codex"])
+        events = [{"seq": first["seq"] - 1, "ts": first["ts"], "src": "core", "type": "engines.set", "entity": None,
+                   "data": {"main": main, "allowed": allowed, "channel": "core", "owner": False}}, *events]
     with open(os.path.join(run, "state", "journal.jsonl"), "w", encoding="utf-8") as f:
         for e in events:
             f.write(json.dumps(e, ensure_ascii=False, separators=(",", ":")) + "\n")
@@ -187,13 +197,19 @@ def prepare(case, wt, run, user_home=None, codex=None):
     cfg["hub"] = {**cfg.get("hub", {}), "cwd": home}
     if codex is not None:   # a hub on Codex: every session of the run on <run>/state/codex-home
         own = cfg.get("codex") if isinstance(cfg.get("codex"), dict) else {}
-        cfg.update(host="codex", codex={**own, **{k: v for k, v in codex.items() if v}})
+        cfg.update(codex={**own, **{k: v for k, v in codex.items() if v}})
+        if mixed:   # both engines: the main one is the case's, Codex sessions on the same codex-home
+            cfg.pop("host", None)
+            cfg["engines"] = mixed
+        else:
+            cfg["host"] = "codex"
     catalog.write_private(os.path.join(run, "hub.json"), cfg)
     ccfg = os.path.join(run, "claude-config")
     os.makedirs(ccfg, exist_ok=True)
     for src_file, name in ((os.path.join(user_home, ".claude", ".credentials.json"), ".credentials.json"),
                            (os.path.join(user_home, ".claude.json"), ".claude.json")):
-        if os.path.exists(src_file) and codex is None:
+        # a hub with both engines (a case's "engines"): a Claude session of the run is real claude too
+        if os.path.exists(src_file) and (codex is None or case.get("engines")):
             copy_private(src_file, os.path.join(ccfg, name))
     cwds, threads = {"hub": home, "hub-core": home}, {}
     for name, t in (case.get("transcripts") or {}).items():
@@ -304,6 +320,28 @@ def check(c, events, ctx):
             if key in c:
                 ok = ok and bool(re.search(c[key], body, re.I | re.S)) == want
         return ok, f"{len(lines)} lines: " + " | ".join(lines)[:140]
+    if c["type"] in ("spawns", "no_spawns"):
+        # what the core asked the host to bring up and on which half it went (driver: spawns.jsonl, a case with
+        # follow_engine): the engine an executor got, whatever the session's text says
+        try:
+            with open(os.path.join(ctx["$run"], "spawns.jsonl"), encoding="utf-8") as f:
+                spawns = [json.loads(x) for x in f if x.strip()]
+        except OSError:
+            spawns = []
+        hit = [s for s in spawns if _match(s, c["match"], ctx)]
+        names = sorted({s["name"] for s in hit})
+        ok = len(names) >= c.get("min", 1) if c["type"] == "spawns" else not hit
+        return ok, f"{len(names)} sessions: {', '.join(names)[:120]} (of {len(spawns)} spawns)"
+    if c["type"] == "after":
+        # an event matching "then" after the min_first-th event matching "first" (an order: the check comes after the
+        # result)
+        firsts = [e["seq"] for e in after if _match(e, c["first"], ctx)]
+        n = c.get("min_first", 1)
+        if len(firsts) < n:
+            return False, f"only {len(firsts)} of {n} first events"
+        then = [e for e in after if e["seq"] > firsts[n - 1] and _match(e, c["then"], ctx)]
+        return bool(then), (f"{len(then)} after seq {firsts[n - 1]}: "
+                            + json.dumps(then[0].get("data"), ensure_ascii=False)[:120]) if then else "none after"
     if c["type"] == "any_of":
         got = [check(x, events, ctx) for x in c["checks"]]
         return any(ok for ok, _ in got), " | ".join(note for _, note in got)

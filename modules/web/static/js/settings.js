@@ -17,7 +17,11 @@ import { accountsSection } from "./accounts.js";
 import { secretsSection, refreshSecrets, secretsWarn } from "./secrets.js";
 import { appSetupSection, setupOn } from "./setup.js";
 import { codexSection } from "./codex.js";
+import { engineRows, enginesSection, refreshEngines } from "./engines.js";
+// Claude Code is on (a hub with Codex too has both sign-ins); a server without snap.engines — as a hub entirely on Codex
+const claudeOn = () => !!engineRows().find((e) => e.id === "claude")?.allowed;
 import { instancesSection, refreshInstances } from "./instances.js";
+import { phoneSection, refreshPhone } from "./phone.js";
 import { themesSection, groupHint } from "./themes.js";
 import { hubsSection, refreshHubs } from "./hubs.js";
 import { settingsTabs, hasSettingsTab, hasView, pluginOptions, optionValue, setOption } from "./ext.js";
@@ -33,10 +37,12 @@ const builtinTabs = () => [
   // before its restart) has none
   { id: "about", title: t("web.settings.tab.about"), make: () => (setupOn() ? withSetup(aboutSection()) : aboutSection()), warn: aboutWarn },
   { id: "general", title: t("web.settings.tab.main"), make: generalSection, keep: true, refresh: refreshGeneral },   // right after "About"
-  // session login is handled by a module that did not answer (snapshot accounts: null) — no tab
-  // a hub entirely on Codex (hub.json "host": "codex"): the Codex sign-in instead of Claude's accounts
-  ...(S.snap?.codex ? [{ id: "codex", title: "Codex", make: codexSection }]
-    : S.snap?.accounts === null ? [] : [{ id: "accounts", title: t("web.settings.tab.accounts"), make: accountsSection }]),
+  // «Accounts»: which engines run the sessions and the main one (spec d3155086 §3.2), each engine's sign-in and its pool of
+  // accounts under its row — always here, in every build (a build without the pools has the engines' rows alone)
+  ...(S.snap?.engines ? [{ id: "accounts", title: t("web.settings.tab.accounts"), make: enginesSection, keep: true, refresh: refreshEngines }]
+    // a page server without snap.engines (an older one, before its restart): its Claude accounts and Codex as they were
+    : [...(S.snap?.accounts === null || S.snap?.codex && !claudeOn() ? [] : [{ id: "accounts", title: t("web.settings.tab.accounts"), make: accountsSection }]),
+      ...(S.snap?.codex ? [{ id: "codex", title: "Codex", make: codexSection }] : [])]),
   // the hub's vault (spec d2345345): here unless the owner turned it off (secrets.enabled: false in hub.json)
   ...((S.snap.settings || []).find((r) => r.key === "secrets.enabled")?.value === false ? []
     : [{ id: "secrets", title: t("web.settings.tab.secrets"), make: secretsSection, keep: true, refresh: refreshSecrets, warn: secretsWarn }]),
@@ -60,7 +66,8 @@ const GROUPS = [["hub", "web.settings.group_hub"], ["connect", "web.settings.gro
 const placeOf = (tab) => PLACE[tab.id] || [GROUPS.some(([g]) => g === tab.group) ? tab.group : "extend", tab.icon || "plugin"];
 // a line under the section's title: what it is about (a plugin's own tab — its hint)
 const SUBTITLE = {
-  about: () => t("web.settings.sub_about"), general: () => t("web.settings.sub_general"), accounts: () => t("web.settings.sub_accounts"),
+  about: () => t("web.settings.sub_about"), general: () => t("web.settings.sub_general"),
+  accounts: () => t(S.snap?.engines ? "web.settings.sub_connect" : "web.settings.sub_accounts"),
   codex: () => t("web.settings.sub_codex"), secrets: () => t("web.settings.sub_secrets"), hubs: () => t("web.settings.sub_hubs"),
   modules: () => t("web.settings.sub_modules"), plugins: () => t("web.settings.sub_plugins"), theme: () => t("web.settings.sub_look"),
 };
@@ -69,8 +76,11 @@ const tabs = () => [...builtinTabs(), ...settingsTabs()];
 const withSetup = (about) => { about.prepend(appSetupSection()); return about; };
 
 // a plugin's hub.openSettings(tab) (1.28): the tab choice and memory live here, as with a click
+// the sections that met in another one: their address (a link, a plugin's hub.openSettings) opens that one
+const ALIAS = { engines: "accounts", codex: "accounts", critic: "accounts" };   // the critic's block is in «Accounts»
 addEventListener("hub-open-settings", (e) => {
-  const id = String(e.detail);
+  let id = String(e.detail);
+  if (ALIAS[id] && S.snap && !builtinTabs().some((x) => x.id === id)) id = ALIAS[id];   // no snapshot yet: refused below
   if (id === "x:usage" && hasView("usage")) {   // "Usage" left the tabs for a ☰ view next to "Flow": the old tab address leads there
     e.preventDefault();
     location.hash = "#/x/usage";
@@ -115,7 +125,8 @@ function optionsGroup(id, title, hint, options, value, set) {
 const fields = new Map();   // key -> { set(value), node }
 
 // hint for a group — by the keys of its rows (the server returns the group title in the page language)
-const hintOf = (rows) => (rows.some((r) => r.key.startsWith("executors.")) ? t("web.settings.group_executors_hint") : null);
+const hintOf = (rows) => (rows.some((r) => r.engine === "codex") ? t("web.settings.group_executors_codex_hint")   // Codex's pairs: no endpoint
+  : rows.some((r) => r.key.startsWith("executors.")) ? t("web.settings.group_executors_hint") : null);
 let pluginBox = null, pluginSig = "", feedBox = null, themesBox = null;
 
 let rowsSig = "";
@@ -171,10 +182,11 @@ function buildGeneral(wrap) {
     more.append(el("h4", "set-sub", g), ...(hint ? [el("p", "hint", hint)] : []), box, ...agentsBlock(mine));
   }
   instances ||= instancesSection();   // the hubs of this machine, each with its password: its own state (the forms, a running install)
-  wrap.replaceChildren(main, instances, ...(rest.length ? [more] : []),
+  phone ||= phoneSection();   // the phone through hub-connect: its own state (the QR shown, a pairing under way)
+  wrap.replaceChildren(main, instances, phone, ...(rest.length ? [more] : []),
     el("p", "hint", t("web.settings.where_else")));
 }
-let instances = null;
+let instances = null, phone = null;
 
 // The "Own pair per agent" block of the executors group: a line per agent (the server sends two rows each, model and effort)
 function agentsBlock(rows) {
@@ -201,6 +213,7 @@ function refreshGeneral(wrap) {
   if (sigOf() !== rowsSig && !wrap.contains(document.activeElement)) buildGeneral(wrap);
   for (const r of S.snap.settings || []) fields.get(r.key)?.set(r.value);
   refreshInstances();
+  refreshPhone();
 }
 
 // "Look": theme and text size (themes.js; a theme's own settings under its row), the "Brief" feed, plugin checkboxes
@@ -243,6 +256,11 @@ function current(list) {
   if (location.hash === "#/browsers") localStorage.setItem(TAB, "modules");   // old address — browsers are now under "Modules"
   if (["jev", "browsers"].includes(localStorage.getItem(TAB))) localStorage.setItem(TAB, "modules");
   if (localStorage.getItem(TAB) === "updates") localStorage.setItem(TAB, "about");
+  const was = ALIAS[localStorage.getItem(TAB)];   // «Engines» and «Codex» met in «Accounts»: their old addresses lead there
+  if (was && !list.some((x) => x.id === localStorage.getItem(TAB))) {
+    if (/^#\/settings\/(engines|codex)$/.test(location.hash)) history.replaceState(null, "", `#/settings/${was}`);
+    localStorage.setItem(TAB, was);
+  }
   return list.find((x) => x.id === localStorage.getItem(TAB)) || list[0];
 }
 

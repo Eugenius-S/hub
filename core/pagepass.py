@@ -318,8 +318,9 @@ def mark_secret(folder=None):
 
 # --- the local token of the hub's own commands --------------------------------------------------------------------
 
-# `hub secret fill` and `hub secret add` (spec d2441132); `hub-browser mcp` masks a browser tool's answer (modules/secrets/mask.py)
-LOCAL_PATHS = ("/api/secrets/fill", "/api/secrets/add", "/api/secrets/mask")
+# `hub secret fill` and `hub secret add` (spec d2441132), `add --field` (spec d3178582); `hub-browser mcp` masks a
+# browser tool's answer (modules/secrets/mask.py)
+LOCAL_PATHS = ("/api/secrets/fill", "/api/secrets/add", "/api/secrets/field", "/api/secrets/mask")
 
 
 def new_local(state_dir):

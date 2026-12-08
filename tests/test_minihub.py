@@ -866,6 +866,150 @@ class Wake(Delegating):
                                   **by("hub")))
         self.assertEqual(self.st["delegations"][sub["id"]]["state"], "working")
 
+    def second_round(self, name, woke, raiser):
+        """The woken executor does the rework: its result as the raiser gets it (a "reply to task"), or None."""
+        mark = self.seq
+        self.ev("turn.started", name, marker=woke)
+        self.ev("turn.result", name, text="second round done")
+        self.ev("turn.stopped", name)
+        return next((m for m in self.to(raiser, mark) if "second round done" in (m.get("text") or "")), None)
+
+    def test_the_hub_reworks_a_task_it_closed_before_its_executor_fell_asleep(self):
+        # a hub's executor stays awake for half an hour after its report (RETIRE_AFTER_HUB): the hub closed its task and
+        # woke it with --about in that time — "accepted", the task stayed closed, the result of the second round reached
+        # nobody and left with the executor (a personal hub on 1.13.0)
+        self.assertIsNone(self.run_task("hub-fix", who="hub"))
+        self.start("hub-fix")
+        sub, _ = self.executor_done("hub-fix")
+        self.assertEqual(self.st["sessions"]["hub-fix"]["state"], "idle")
+        self.ev("delegation.done", sub["id"], **by("hub"))
+        self.assertIsNone(self.ev("message.received", None, to="hub-fix", text="again", wake=True, about=sub["id"],
+                                  **by("hub")))
+        self.assertEqual(self.st["delegations"][sub["id"]]["state"], "working")
+        report = self.second_round("hub-fix", f"m{self.seq}", "hub")
+        self.assertIsNotNone(report)
+        self.assertIn(f"reply to task {sub['id']}", report["origin"])
+
+    def test_a_minihub_reworks_a_task_it_closed_before_its_executor_fell_asleep(self):
+        self.minihub()
+        did, mid = self.task()
+        self.turn("notes", mid, "delegated", runs=["notes-ci"])
+        self.start("notes-ci")
+        sub, report = self.executor_done("notes-ci")
+        self.ev("delegation.done", sub["id"], **by("notes"))   # closed within the two minutes before it falls asleep
+        self.assertNotEqual(self.st["sessions"]["notes-ci"]["state"], "retired")
+        self.assertIsNone(self.wake(sub["id"]))
+        self.assertEqual(self.st["delegations"][sub["id"]]["state"], "working")
+        report = self.second_round("notes-ci", f"m{self.seq}", "notes")
+        self.assertIsNotNone(report)
+        self.assertIn(f"reply to task {sub['id']}", report["origin"])
+
+    def test_the_hub_and_the_owner_rework_a_closed_task_of_another_raiser(self):
+        # they wake anyone (_wake_who): --about of a task its raiser closed takes it back to work, the result goes to
+        # that raiser as for any rework — before, the wake went through and the result reached nobody
+        for who in (by("hub"), OWNER):
+            with self.subTest(who=who["channel"]):
+                self.setUp()
+                self.minihub()
+                did, mid = self.task()
+                sub = self.done_and_asleep(did, mid)
+                self.ev("delegation.done", sub["id"], **by("notes"))
+                self.assertIsNone(self.ev("message.received", None, to="notes-ci", text="again", wake=True,
+                                          about=sub["id"], **who))
+                self.assertEqual(self.st["delegations"][sub["id"]]["state"], "working")
+                self.ev("session.started", "notes-ci")
+                report = self.second_round("notes-ci", f"m{self.seq - 1}", "notes")
+                self.assertIsNotNone(report)
+                self.assertIn(f"reply to task {sub['id']}", report["origin"])
+
+    def test_someone_else_does_not_reopen_a_closed_task_of_an_awake_executor(self):
+        self.minihub()
+        did, mid = self.task()
+        self.turn("notes", mid, "delegated", runs=["notes-ci"])
+        self.start("notes-ci")
+        sub, _ = self.executor_done("notes-ci")
+        self.ev("delegation.done", sub["id"], **by("notes"))
+        self.wake(sub["id"], who="api-x")
+        self.assertEqual(self.st["delegations"][sub["id"]]["state"], "done")
+
+    def awake_closed(self):
+        """notes-ci handed in, notes closed the task, notes-ci is still awake: the task."""
+        self.minihub()
+        did, mid = self.task()
+        self.turn("notes", mid, "delegated", runs=["notes-ci"])
+        self.start("notes-ci")
+        sub, _ = self.executor_done("notes-ci")
+        self.ev("delegation.done", sub["id"], **by("notes"))
+        return sub
+
+    def test_mid_turn_the_wake_is_refused_with_the_reason(self):
+        # review: reopened mid-turn, that turn's late output would answer the rework before the executor read it; a
+        # letter instead would leave the task closed and its result with nobody
+        sub = self.awake_closed()
+        self.ev("turn.started", "notes-ci", marker=None)
+        self.assertNotEqual(self.st["sessions"]["notes-ci"]["state"], "idle")
+        self.assertIn("is not free", self.wake(sub["id"]) or "")
+        self.assertEqual(self.st["delegations"][sub["id"]]["state"], "done")
+        self.ev("turn.stopped", "notes-ci")
+        self.assertIsNone(self.wake(sub["id"]))   # after the turn
+        self.assertEqual(self.st["delegations"][sub["id"]]["state"], "working")
+
+    def test_brought_back_and_woken_at_once_it_takes_the_task(self):
+        # the week's journal: a raiser revived its removed executor and woke it about the closed task while it started
+        sub = self.awake_closed()
+        self.st["sessions"]["notes-ci"]["state"] = "starting"
+        self.assertIsNone(self.wake(sub["id"]))
+        self.assertEqual(self.st["delegations"][sub["id"]]["state"], "working")
+
+    def test_the_raiser_names_an_open_task_by_its_message_too(self):
+        # an addition to an open task: by any of its ids, as the task lookup below the wake takes it
+        sub = self.awake_closed()
+        self.assertIsNone(self.wake(sub["id"]))
+        self.ev("turn.started", "notes-ci", marker=f"m{self.seq}")
+        self.ev("turn.stopped", "notes-ci")
+        d = self.st["delegations"][sub["id"]]
+        self.assertEqual(d["state"], "working")
+        self.assertIsNone(self.wake(f" {d['message']} "))
+
+    def test_a_directions_raiser_does_not_reopen_it_awake_either(self):
+        # asleep, a direction (an executor with a backlog) is woken only by the hub or the owner (_wake_who)
+        sub = self.awake_closed()
+        self.st["sessions"]["notes-ci"]["backlog"] = "x"
+        self.wake(sub["id"])
+        self.assertEqual(self.st["delegations"][sub["id"]]["state"], "done")
+        self.assertIsNone(self.ev("message.received", None, to="notes-ci", text="again", wake=True, about=sub["id"],
+                                  **by("hub")))
+        self.assertEqual(self.st["delegations"][sub["id"]]["state"], "working")
+
+    def test_the_raiser_naming_a_task_it_cannot_rework_is_told_which_it_can(self):
+        # as for a sleeper (_raiser_terms): not a letter the raiser takes for a rework under way
+        sub = self.awake_closed()
+        self.st["delegations"][sub["id"]]["trimmed"] = True
+        self.assertIn("no task from you to rework", self.wake(sub["id"]) or "")
+        self.st["delegations"][sub["id"]].pop("trimmed")
+        self.assertIn(f"--about <{sub['id']}>", self.wake("d1") or "")
+        self.assertIsNone(self.wake(sub["id"]))
+        self.assertEqual(self.st["delegations"][sub["id"]]["state"], "working")
+
+    def test_a_handed_in_task_of_an_awake_executor_goes_on_as_before(self):
+        # the week's fold: 50 such wakes; the raiser gets the result by the follow-up, the task stays handed in
+        self.minihub()
+        did, mid = self.task()
+        self.turn("notes", mid, "delegated", runs=["notes-ci"])
+        self.start("notes-ci")
+        sub, _ = self.executor_done("notes-ci")
+        self.assertIsNone(self.wake(sub["id"]))
+        self.assertEqual(self.st["delegations"][sub["id"]]["state"], "replied")
+        report = self.second_round("notes-ci", f"m{self.seq}", "notes")
+        self.assertIsNotNone(report)
+        self.assertIn(f"reply to task {sub['id']}", report["origin"])
+
+    def test_the_hub_does_not_reopen_a_task_whose_raiser_is_gone(self):
+        sub = self.awake_closed()
+        self.st["sessions"]["notes"]["state"] = "removed"
+        self.ev("message.received", None, to="notes-ci", text="again", wake=True, about=sub["id"], **by("hub"))
+        self.assertEqual(self.st["delegations"][sub["id"]]["state"], "done")
+
     def test_no_task_to_rework_names_no_placeholder(self):
         self.minihub()
         did, mid = self.task()

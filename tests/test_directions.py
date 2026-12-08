@@ -896,6 +896,155 @@ class BuiltinBacklogTwoWriters(unittest.TestCase):
         self.assertEqual(minibacklog.lock_path(cwd), minibacklog.lock_path(link))
         self.assertNotEqual(minibacklog.lock_path(cwd), minibacklog.lock_path(tempfile.gettempdir()))
 
+    def backlog_with_doc(self):
+        import contextlib
+        import io
+        from modules.directions import minibacklog
+        import platforms
+        cwd = tempfile.mkdtemp(prefix="backlog-stdin-")
+        self.addCleanup(platforms.current.rmtree, cwd)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(minibacklog.main(["init", "maps"], cwd), 0)
+            self.assertEqual(minibacklog.main(["doc", "create", "notes", "--content", "first"], cwd), 0)
+        return cwd
+
+    def test_a_text_from_stdin_is_read_before_the_lock(self):
+        # `hub direction maps doc view doc-1 | hub direction maps doc update doc-1 --content -`: the update took the lock
+        # and waited for stdin, the view waited for the lock — neither finished, and every later backlog command of the
+        # direction queued behind them
+        import contextlib
+        import io
+        import threading
+        from unittest import mock
+        import platforms
+        from modules.directions import minibacklog
+        cwd = self.backlog_with_doc()
+        reading, given, codes = threading.Event(), threading.Event(), {}
+
+        def stdin():
+            reading.set()
+            given.wait(20)
+            return "second\n"
+
+        def update():
+            codes["update"] = minibacklog.main(["doc", "update", "doc-1", "--content", "-"], cwd)
+
+        def create():
+            codes["create"] = minibacklog.main(["task", "create", "a task"], cwd)
+        with mock.patch.object(platforms.current, "read_stdin", stdin), contextlib.redirect_stdout(io.StringIO()):
+            a = threading.Thread(target=update)
+            a.start()
+            try:
+                self.assertTrue(reading.wait(10))
+                b = threading.Thread(target=create)
+                b.start()
+                b.join(5)
+                self.assertEqual(codes.get("create"), 0, "a writer waited for the lock held over stdin")
+            finally:
+                given.set()
+                a.join(20)
+        self.assertEqual(codes["update"], 0)
+        doc = glob.glob(os.path.join(cwd, "backlog", "docs", "doc-1 - *.md"))[0]
+        with open(doc, encoding="utf-8") as f:
+            self.assertTrue(f.read().endswith("---\nsecond\n"))
+
+    def test_a_content_file_is_read_before_the_lock_and_its_failure_said_as_before(self):
+        import contextlib
+        import io
+        from unittest import mock
+        from modules.directions import minibacklog
+        cwd = self.backlog_with_doc()
+        src = os.path.join(cwd, "text.md")
+        with open(src, "w", encoding="utf-8") as f:
+            f.write("from a file\n")
+        real, order = minibacklog.writing, []
+
+        def writing(folder):
+            order.append("lock")
+            return real(folder)
+        real_open = open
+
+        def opened(path, *a, **kw):
+            if path == src:
+                order.append("read")
+            return real_open(path, *a, **kw)
+        err = io.StringIO()
+        with mock.patch.object(minibacklog, "writing", writing), mock.patch("builtins.open", opened), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            self.assertEqual(minibacklog.main(["doc", "update", "doc-1", "--content-file", src], cwd), 0)
+            self.assertEqual(minibacklog.main(["doc", "update", "doc-1", "--content-file", src + ".x"], cwd), 2)
+        self.assertEqual(order[:2], ["read", "lock"])
+        self.assertIn(f"--content-file {src}.x: ", err.getvalue())
+        doc = glob.glob(os.path.join(cwd, "backlog", "docs", "doc-1 - *.md"))[0]
+        with real_open(doc, encoding="utf-8") as f:
+            self.assertTrue(f.read().endswith("---\nfrom a file\n"))
+
+    def test_reading_commands_do_not_wait_for_a_writer(self):
+        # view, list and --help only read: a writer that holds the lock (or a stuck one) does not stop them
+        import contextlib
+        import io
+        import threading
+        from modules.directions import minibacklog
+        cwd = self.backlog_with_doc()
+        reads = [["doc", "view", "doc-1"], ["doc", "show", "doc-1"], ["doc", "list"], ["task", "list"],
+                 ["decision", "list"], ["--help"], ["doc", "update", "--help"], ["--version"]]
+        codes = []
+
+        def run():
+            for argv in reads:
+                codes.append(minibacklog.main(argv, cwd))
+        with minibacklog.writing(cwd), contextlib.redirect_stdout(io.StringIO()):
+            t = threading.Thread(target=run, daemon=True)
+            t.start()
+            t.join(5)
+            self.assertEqual(codes, [0] * len(reads), "a reading command waited for the backlog's lock")
+
+    def test_a_file_a_writer_moves_away_under_a_reader_is_read_again_under_the_lock(self):
+        # `task archive` moves a task file, a withdrawn decision is removed: a reader without the lock that listed it a
+        # moment before got a traceback instead of the list
+        import contextlib
+        import io
+        from unittest import mock
+        from modules.directions import minibacklog
+        cwd = self.backlog_with_doc()
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(minibacklog.main(["task", "create", "a task"], cwd), 0)
+        real, gone = minibacklog.Backlog.read, []
+
+        def read(self, path):
+            if not gone:
+                gone.append(path)
+                raise FileNotFoundError(2, "No such file or directory", path)
+            return real(self, path)
+        out = io.StringIO()
+        with mock.patch.object(minibacklog.Backlog, "read", read), contextlib.redirect_stdout(out):
+            self.assertEqual(minibacklog.main(["task", "list"], cwd), 0)
+        self.assertTrue(gone)
+        self.assertIn("a task", out.getvalue())
+
+    def test_a_decision_is_written_whole_by_a_rename(self):
+        # decision list and view read without the lock: a decision written in place could be read half written
+        import contextlib
+        import io
+        from unittest import mock
+        from modules.directions import direction
+        import platforms
+        root = tempfile.mkdtemp(prefix="decide-whole-")
+        self.addCleanup(platforms.current.rmtree, root)
+        os.makedirs(os.path.join(root, "dd", "backlog"))
+        real_open, opened = open, []
+
+        def watch(path, mode="r", *a, **kw):
+            if "w" in str(mode):
+                opened.append(os.path.basename(str(path)))
+            return real_open(path, mode, *a, **kw)
+        with mock.patch.dict(os.environ, {"HUB_DIRECTIONS": root}), mock.patch("builtins.open", watch), \
+                contextlib.redirect_stdout(io.StringIO()):
+            direction.decide("dd", ["cache tiles", "--decision", "yes"])
+        self.assertTrue(opened)
+        self.assertFalse([n for n in opened if n.endswith(".md")], opened)
+        self.assertEqual(os.listdir(os.path.join(root, "dd", "backlog", "decisions")), ["decision-1 - cache-tiles.md"])
+
 
 class TestRename(DirectionCase):
     """Renaming a direction (growth-plan to growth-profit): the command did not exist."""

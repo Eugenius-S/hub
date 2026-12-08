@@ -417,23 +417,15 @@ class Backlog:
             raise Fail(i18n.t("directions.cli.backlog_doc_not_found", ref=ref), 1)
         return found[0]
 
-    def doc(self, argv):
+    def doc(self, argv, given=None):
+        """given: the text of `--content -` or `--content-file`, read before the lock (given_text)."""
         sub, rest = (argv[0], argv[1:]) if argv else ("", [])
         sub = "view" if sub == "show" else sub
         if f"doc {sub}" not in TAKES:
             raise Fail(i18n.t("directions.cli.backlog_doc_cannot", sub=sub, can=CAN))
         pos, o = parse(rest, f"doc {sub}")
-        # a long text as an argument goes over the command line's limit (Windows: about 32K, "Argument list too long"):
-        # `--content -` takes it from stdin, `--content-file <path>` from a file
-        if one(o, "--content-file") is not None:
-            src = one(o, "--content-file")
-            try:
-                with open(os.path.expanduser(src), encoding="utf-8-sig") as f:
-                    o["--content"] = [f.read()]
-            except (OSError, ValueError) as e:   # ValueError: not UTF-8
-                raise Fail(f"--content-file {src}: {e.strerror if isinstance(e, OSError) else e}")
-        elif one(o, "--content") == "-":
-            o["--content"] = [platforms.current.read_stdin()]
+        if given is not None:
+            o["--content"] = [given]
         # a blank --content is a failed `$(cat …)`, not a text: update would wipe the document (17.11), create would leave
         # an empty one; refused before anything is read or written (no --content at all is still fine)
         if one(o, "--content") is not None and not one(o, "--content").strip():
@@ -511,24 +503,76 @@ def writing(folder):
 
 
 def main(argv, cwd):
-    """The return code as the utility's: 0 is done, 1 no such task, 2 wrong command. One command at a time per
-    direction: direction sessions call it simultaneously, and two creates read the same highest number."""
+    """The return code as the utility's: 0 is done, 1 no such task, 2 wrong command. One writing command at a time per
+    direction: direction sessions call it simultaneously, and two creates read the same highest number. A command that
+    only reads takes no lock, and the text of a writing one (stdin, a file) is read before it: a writer waiting for its
+    stdin under the lock stopped every command of the direction, the one feeding it too
+    (`doc view doc-1 | doc update doc-1 --content -`)."""
+    global last
+    last = None
+    try:
+        given = given_text(argv)
+    except Fail as e:
+        print(e, file=sys.stderr)
+        return e.code
+    if not writes(argv):
+        try:   # what it prints, it prints after reading everything
+            return _main(argv, cwd)
+        except FileNotFoundError:   # a writer moved a file it had listed (task archive, a withdrawn decision)
+            with writing(cwd):
+                return _main(argv, cwd)
     with writing(cwd):
-        return _main(argv, cwd)
+        return _main(argv, cwd, given)
 
 
-def _main(argv, cwd):
+def asks_help(argv):
+    # --help after any words (13.11: `task edit TASK-7 --help` was an unknown option, its hint said --help
+    # again), but not as an option's value (`--append-notes -h` is a note)
+    return not argv or argv[0] in ("help", "--help", "-h") or any(
+        a in ("--help", "-h") and not (i and valued(argv[i - 1])) for i, a in enumerate(argv)) \
+        or argv in (["task"], ["doc"], ["decision"])
+
+
+def writes(argv):
+    """Whether the command changes the backlog (init, task create|edit|archive, doc create|update): only these take
+    the lock. A file is written whole by a rename (Backlog.write), so a reader sees it before or after, never half."""
+    if argv[:1] == ["--version"] or asks_help(argv):
+        return False
+    return argv[:1] == ["init"] or argv[:1] == ["task"] and argv[1:2] in (["create"], ["edit"], ["archive"]) \
+        or argv[:1] == ["doc"] and argv[1:2] in (["create"], ["update"])
+
+
+def given_text(argv):
+    """The text of `doc create|update` that is not in the arguments: a long text goes over the command line's limit
+    (Windows: about 32K, "Argument list too long"), so `--content -` takes it from stdin and `--content-file <path>`
+    from a file. Read before the lock (main). None: the command takes no such text, or its words are wrong (_main
+    says how)."""
+    if argv[:1] != ["doc"] or argv[1:2] not in (["create"], ["update"]) or asks_help(argv):
+        return None
+    try:
+        _, o = parse(argv[2:], f"doc {argv[1]}")
+    except Fail:
+        return None
+    src = one(o, "--content-file")
+    if src is not None:
+        try:
+            with open(os.path.expanduser(src), encoding="utf-8-sig") as f:
+                return f.read()
+        except (OSError, ValueError) as e:   # ValueError: not UTF-8
+            raise Fail(f"--content-file {src}: {e.strerror if isinstance(e, OSError) else e}")
+    if one(o, "--content") == "-":
+        return platforms.current.read_stdin()
+    return None
+
+
+def _main(argv, cwd, given=None):
     global last
     last = None
     try:
         if argv[:1] == ["--version"]:
             print(i18n.t("directions.cli.backlog_version"))
             return 0
-        # --help after any words (13.11: `task edit TASK-7 --help` was an unknown option, its hint said --help
-        # again), but not as an option's value (`--append-notes -h` is a note)
-        if not argv or argv[0] in ("help", "--help", "-h") or any(
-                a in ("--help", "-h") and not (i and valued(argv[i - 1])) for i, a in enumerate(argv)) \
-                or argv in (["task"], ["doc"], ["decision"]):
+        if asks_help(argv):
             print(i18n.t(HELP, can=CAN))
             return 0
         if argv[:1] == ["init"]:
@@ -548,7 +592,7 @@ def _main(argv, cwd):
             b.decision(argv[1:])
             return 0
         if argv[:1] == ["doc"]:
-            b.doc(argv[1:])
+            b.doc(argv[1:], given)
             return 0
         raise Fail(i18n.t("directions.cli.backlog_unknown_command", cmd=" ".join(argv[:2]), can=CAN))
     except Fail as e:

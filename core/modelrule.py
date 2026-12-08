@@ -4,14 +4,13 @@ A session that brings up an executor names only the kind — `--work normal|risk
 its endpoint (for people with custom models behind their own address the opus alias may not be found). A session without --work is
 refused with the rule (agent-dev run 2026-10-13: without a refusal, whoever did not read the help never learns the rule)."""
 import os
-import re
 import time
 
-from core import catalog
+from core import catalog, engines
 from core.catalog import EFFORTS
 
 MODELS = list(catalog.MODELS)
-MODEL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$")   # a Codex model name (also core/codexcli: model/list)
+MODEL_ID = engines.MODEL_ID   # a Codex model name (also core/codexcli: model/list)
 # kind, how it is labelled, when it applies; risky goes first and with "even a precise edit" (a point edit of a live
 # session's permissions used to be counted as simple work). A reader gets them through the catalog (rule: risky_when)
 LABELS = [
@@ -23,17 +22,69 @@ LABELS = [
 
 def codex_only(cfg):
     """Codex (experimental): the hub is entirely on Codex (hub.json "host": "codex") — executor pairs are
-    Codex ones: a model is codex/<model> or empty (the hub's Codex model, "codex.model"); Claude names do not apply."""
-    return (cfg or {}).get("host") == "codex"
+    Codex ones: a model is codex/<model> or empty (the hub's Codex model, "codex.model"); Claude names do not apply.
+    core/engines.only."""
+    return engines.only(cfg, engines.CODEX)
 
 
-def model_ok(model, cfg):
-    """Whether a pair may name this model on this hub (empty too: no model given)."""
+def level_ok(effort):
+    """A level of an executor pair in hub.json: a word of the levels' scale (core/modellist.ORDER) or one a listed model
+    of either engine takes (modellist.known_levels) — a typo there (a hand edit) leaves the kind's level, not the
+    engine's default (spec d3193556)."""
+    from core import modellist, runtime
+    if effort in modellist.ORDER:
+        return True
+    try:
+        state = runtime.state_dir()
+    except Exception:
+        state = None
+    return bool(state) and effort in modellist.known_levels(state)
+
+
+def model_ok(model, cfg, engine=None):
+    """Whether a pair may name this model on this hub (empty too: no model given) — core/engines.model_engine for a
+    pair; engine: the pair of that engine's executors (spec d3155086 §5.1) — a model of another engine is not its own."""
     if model == "":
         return True
-    if codex_only(cfg):
-        return isinstance(model, str) and model.startswith("codex/") and bool(MODEL_ID.match(model[6:]))
-    return catalog.known_model(model, catalog.codex_host(cfg))
+    named = engines.model_engine(model, engines.enabled(cfg)[1], pairs=True)
+    return named is not None and (engine is None or named == engine)
+
+
+def legacy_engine(cfg):
+    """The engine the pairs without an engine (`executors.<kind>`, written before a hub had two engines) are for: a hub
+    entirely on Codex — Codex, otherwise Claude (spec d3155086 §5.1)."""
+    return engines.CODEX if codex_only(cfg) else engines.CLAUDE
+
+
+def _setting(cfg, key, engine=None):
+    """The owner's {model, effort} for a kind of work (normal, risky, economy) of one engine's executors: the pair
+    without an engine when it is that engine's (legacy_engine: the page writes it there until it knows engines — its
+    latest word), else `executors.<engine>.<key>`; {} — none."""
+    every = (cfg or {}).get("executors")
+    if not isinstance(every, dict):
+        return {}
+    engine = engine or legacy_engine(cfg)
+    got = every.get(key) if engine == legacy_engine(cfg) else None
+    if not isinstance(got, dict):
+        mine = every.get(engine)
+        got = mine.get(key) if isinstance(mine, dict) else None
+    return got if isinstance(got, dict) else {}
+
+
+def moved_under_engine(cfg):
+    """hub.json the first time it gets "engines" (hub engines, the page): the pairs without an engine go under the engine
+    they were written for (`executors.normal` -> `executors.claude.normal` on a Claude hub), so a later change of the
+    main engine does not hand them to another one (spec d3155086 §5.1). A hub that has "engines" already — as it is."""
+    every = (cfg or {}).get("executors")
+    if "engines" in (cfg or {}) or not isinstance(every, dict):
+        return cfg
+    kinds = {k: every[k] for k in ("normal", "risky", "economy") if isinstance(every.get(k), dict)}
+    if not kinds:
+        return cfg
+    engine = legacy_engine(cfg)
+    own = every.get(engine) if isinstance(every.get(engine), dict) else {}
+    rest = {k: v for k, v in every.items() if k not in kinds}
+    return {**cfg, "executors": {**rest, engine: {**kinds, **own}}}
 
 
 def codex_listed(state_dir=None, fresh=False):
@@ -89,14 +140,15 @@ def codex_name(model, cfg, state_dir=None, host=None):
     return None, i18n.t("cli.model.codex_unknown", model=model, examples=examples)
 
 
-def DEFAULTS(cfg=None, ids=None):   # noqa: N802 — read on every access: the hub environment may change
+def DEFAULTS(cfg=None, ids=None, engine=None):   # noqa: N802 — read on every access: the hub environment may change
     """Default pairs: own endpoint (ANTHROPIC_BASE_URL, except the account gateway into the API) or model (ANTHROPIC_MODEL) — empty, otherwise normal sonnet/high, risky opus/medium
     (owner decision 2026-10-13). The environment is the same as that of the sessions' claude: its own plus the Claude Code settings env (catalog.user_env) —
     otherwise the page and the owner's terminal would compute by one, and the sessions by another (review 2026-10-13).
     A hub entirely on Codex: normal — the hub's Codex model with medium; risky — high on the deep family of its
     model/list (ids, read when not given), as opus on Claude: the hub's model is Codex's workhorse by default, and
-    risky work got it too (18.11); none listed — the hub's model."""
-    if codex_only(cfg):
+    risky work got it too (18.11); none listed — the hub's model. engine: the pairs of that engine's executors (a hub
+    with two engines, spec d3155086 §5.1); none — the engine of the pairs without one (legacy_engine)."""
+    if (engine or legacy_engine(cfg)) == engines.CODEX:
         top = deep(codex_listed() if ids is None else ids)
         return {"normal": ("", "medium"), "risky": (f"codex/{top}" if top else "", "high")}
     env = {**os.environ, **catalog.user_env()}
@@ -123,15 +175,14 @@ def _gateway_to_api(env):
     return on and os.environ.get(profiles.UPSTREAM_ENV, "").rstrip("/") == profiles.UPSTREAM
 
 
-def pair(work, cfg):
-    """(model, effort) for a kind of work: as set in settings (empty is also an answer: do not pass), otherwise the default."""
-    every = (cfg or {}).get("executors")
-    own = every.get(work) if isinstance(every, dict) else None
-    own = own if isinstance(own, dict) else {}
-    model, effort = DEFAULTS(cfg)[work]
-    if "model" in own and model_ok(own["model"], cfg):   # and the full claude-… id
+def pair(work, cfg, engine=None):
+    """(model, effort) for a kind of work: as set in settings (empty is also an answer: do not pass), otherwise the
+    default; engine — of that engine's executors (none: legacy_engine)."""
+    own = _setting(cfg, work, engine)
+    model, effort = DEFAULTS(cfg, engine=engine)[work]
+    if "model" in own and model_ok(own["model"], cfg, engine):   # and the full claude-… id
         model = own["model"]
-    if "effort" in own and (own["effort"] in EFFORTS or own["effort"] == ""):
+    if "effort" in own and (level_ok(own["effort"]) or own["effort"] == ""):
         effort = own["effort"]
     return model, effort
 
@@ -153,7 +204,7 @@ def own(raiser, cfg):
         return None
     model, effort = mine.get("model") or "", mine.get("effort") or ""
     model = model if model_ok(model, cfg) else ""
-    effort = effort if effort in EFFORTS else ""
+    effort = effort if level_ok(effort) else ""
     return {**({"model": model} if model else {}), **({"effort": effort} if effort else {})} or None
 
 
@@ -189,33 +240,33 @@ def _rank(model, effort):
     return family, EFFORTS.index(effort) if effort in EFFORTS else len(EFFORTS)
 
 
-def economy(cfg, mine=None):
+def economy(cfg, mine=None, engine=None):
     """Limit-saving pair for `--work normal` (spec "mini-hub", §4; owner decision 2026-10-15) — {model, effort} or
     None: no downgrade. From "Settings → Main → Advanced → Executors" (executors.economy), sonnet/medium by default; own endpoint
     or model — empty (the sonnet alias may not exist there), only the queue. If the normal pair is already no more expensive, it stays.
-    mine is the agent's own pair (own()): what it sets is the agent's choice and is not lowered, the rest is."""
-    every = (cfg or {}).get("executors")
-    own = every.get("economy") if isinstance(every, dict) else None
-    own = own if isinstance(own, dict) else {}
-    model, effort = ECONOMY(cfg)
-    if "model" in own and model_ok(own["model"], cfg):
+    mine is the agent's own pair (own()): what it sets is the agent's choice and is not lowered, the rest is. engine —
+    of that engine's executors (none: legacy_engine)."""
+    own = _setting(cfg, "economy", engine)
+    model, effort = ECONOMY(cfg, engine)
+    if "model" in own and model_ok(own["model"], cfg, engine):
         model = own["model"]
-    if "effort" in own and (own["effort"] in EFFORTS or own["effort"] == ""):
+    if "effort" in own and (level_ok(own["effort"]) or own["effort"] == ""):
         effort = own["effort"]
-    if not (model or effort) or _rank(model, effort) >= _rank(*pair("normal", cfg)):
+    if not (model or effort) or _rank(model, effort) >= _rank(*pair("normal", cfg, engine)):
         return None
     mine = mine or {}
     return {**({"model": model} if model and "model" not in mine else {}),
             **({"effort": effort} if effort and "effort" not in mine else {})} or None
 
 
-def ECONOMY(cfg=None):   # noqa: N802 — like DEFAULTS: the hub environment may change
-    """Default saving pair: own endpoint or model — empty (no downgrade), otherwise sonnet/medium. A hub entirely on
-    Codex — empty: only what "Settings" name (the Claude pair does not apply there)."""
-    return ("", "") if codex_only(cfg) or DEFAULTS()["normal"] == ("", "") else ("sonnet", "medium")
+def ECONOMY(cfg=None, engine=None):   # noqa: N802 — like DEFAULTS: the hub environment may change
+    """Default saving pair: own endpoint or model — empty (no downgrade), otherwise sonnet/medium. Codex's executors
+    (a hub entirely on Codex, or engine codex) — empty: only what "Settings" name (the Claude pair does not apply)."""
+    codex = (engine or legacy_engine(cfg)) == engines.CODEX
+    return ("", "") if codex or DEFAULTS(engine=engines.CLAUDE)["normal"] == ("", "") else ("sonnet", "medium")
 
 
-def pin(work, cfg, mine=None, task=None):
+def pin(work, cfg, mine=None, task=None, engine=None):
     """`--work` → the executor's model and effort (empty is not passed); an unknown kind — None. mine is the raiser's
     own pair (own()): what it sets replaces the kind's, and what it lacks (or has wrong) stays from the kind. Without
     --work the base is the pair the task already has (task: a risky task keeps its opus), else the kind the task has
@@ -227,18 +278,20 @@ def pin(work, cfg, mine=None, task=None):
     had = had if had in ("normal", "risky") else None   # the kind a task was raised with, when --work is not given
     if work is None and not mine and (named or not had):
         return {} if named else None   # the task already names its pair: nothing to add; no pair and no kind: refused
-    model, effort = ((task or {}).get("model") or "", (task or {}).get("effort") or "") if named else pair(work or had or "normal", cfg)
+    model, effort = ((task or {}).get("model") or "", (task or {}).get("effort") or "") if named else \
+        pair(work or had or "normal", cfg, engine)
     model, effort = (mine or {}).get("model", model), (mine or {}).get("effort", effort)
     return {**({"model": model} if model else {}), **({"effort": effort} if effort else {})}
 
 
-def rule(cfg, width=118):
+def rule(cfg, width=118, engine=None):
     """The rule as one paragraph wrapped by words; risky goes first. In the reader's language (`hub task run` help and
-    refusal: a session's process reads English, the owner's terminal his language)."""
+    refusal: a session's process reads English, the owner's terminal his language). engine — the pairs of the
+    executors this reader raises (its own engine)."""
     from core import i18n
 
     def show(work):
-        return ", ".join(x for x in pair(work, cfg) if x) or i18n.t("core.modelrule.same")
+        return ", ".join(x for x in pair(work, cfg, engine) if x) or i18n.t("core.modelrule.same")
     text = i18n.t("core.modelrule.rule", risky=i18n.t("core.modelrule.risky_when"), risky_pair=show("risky"),
                   normal_pair=show("normal"))
     lines, line = [], ""

@@ -144,6 +144,89 @@ class Mine(unittest.TestCase):
         with self.assertRaises(ValueError):
             mine.import_mcp(self.state, "nope", "x", [], self.env)
 
+    def _project_mcp(self, per_project, user=None):
+        """~/.claude.json with servers added inside project folders (`claude mcp add` without --scope user)."""
+        with open(os.path.join(self.home, ".claude.json"), "w") as f:
+            json.dump({"projects": {os.path.join(self.home, "code", p): {"mcpServers": s}
+                                    for p, s in per_project.items()}, "mcpServers": user or {}}, f)
+
+    def test_an_mcp_added_inside_a_project_is_found_and_imported(self):
+        # `claude mcp add` without --scope user writes the server under projects.<folder>.mcpServers of ~/.claude.json:
+        # discover did not list it and import answered "the user has no MCP server"
+        ranks = {"type": "http", "url": "https://r.example/mcp", "headers": {"Authorization": "Bearer fake-secret-456"}}
+        self._project_mcp({"shop": {"ranks": ranks}, "site": {"ranks": dict(ranks)}, "old": "abc", "none": {"x": 5}},
+                          user={"tracker": {"type": "http", "url": "https://t.example/mcp"}})
+        got = self.found()["mcp"]
+        self.assertEqual([(x["name"], x["type"], x["in_hub"]) for x in got],
+                         [("ranks", "http", False), ("tracker", "http", False)])
+        self.assertEqual([x.get("projects") for x in got],
+                         [[os.path.join(self.home, "code", "shop"), os.path.join(self.home, "code", "site")], None])
+        self.assertNotIn("fake-secret", json.dumps(got))
+        mine.import_mcp(self.state, "ranks", "Rankings", ["external"], self.env)   # the same in both folders: no question
+        self.assertEqual(self.cfg()["mcp"]["ranks"], {"server": ranks, "description": "Rankings", "risk": ["external"]})
+        self.assertEqual(self.found()["mcp"][0]["in_hub"], True)
+        if os.name != "nt":
+            self.assertEqual(os.stat(self.cfg_path).st_mode & 0o777, 0o600)       # its headers are in hub.json now
+
+    def test_an_mcp_that_differs_between_projects_asks_which_and_the_users_own_wins(self):
+        a, b = {"type": "http", "url": "https://a.example/mcp"}, {"command": "npx", "args": ["ranks"]}
+        self._project_mcp({"shop": {"ranks": a}, "site": {"ranks": b}})
+        with self.assertRaises(ValueError) as e:
+            mine.import_mcp(self.state, "ranks", "Rankings", [], self.env)
+        self.assertIn(os.path.join(self.home, "code", "site"), str(e.exception))
+        self.assertNotIn("mcp", self.cfg())
+        mine.import_mcp(self.state, "ranks", "Rankings", [], self.env, project=os.path.join(self.home, "code", "site"))
+        self.assertEqual(self.cfg()["mcp"]["ranks"]["server"], b)
+        for wrong in (os.path.join(self.home, "code", "nope"), "", 5):
+            with self.assertRaises(ValueError):
+                mine.import_mcp(self.state, "ranks", "Rankings", [], self.env, project=wrong or "nope")
+        # the user's own server of the same name is the one Claude Code gives everywhere: it wins without a question
+        own = {"type": "http", "url": "https://own.example/mcp"}
+        self._project_mcp({"shop": {"ranks": a}, "site": {"ranks": b}}, user={"ranks": own})
+        self.assertEqual([x.get("projects") for x in self.found()["mcp"]], [None])
+        mine.import_mcp(self.state, "ranks", "Rankings", [], self.env)
+        self.assertEqual(self.cfg()["mcp"]["ranks"]["server"], own)
+        mine.import_mcp(self.state, "ranks", "Rankings", [], self.env, project=os.path.join(self.home, "code", "shop"))
+        self.assertEqual(self.cfg()["mcp"]["ranks"]["server"], a)
+
+    def test_an_mcp_of_the_hub_folder_or_an_executors_copy_is_not_a_projects(self):
+        # as in the list of projects: a copy an executor works in (or the hub's own folder) is no place the owner added
+        # a server in — it would list its path and make an identical definition "differ"
+        a, b = {"type": "http", "url": "https://a.example/mcp"}, {"type": "http", "url": "https://b.example/mcp"}
+        shop = os.path.join(self.home, "code", "shop")
+        self._project_mcp({"shop": {"ranks": a}})
+        with open(os.path.join(self.home, ".claude.json")) as f:
+            data = json.load(f)
+        data["projects"][os.path.join(shop, ".claude", "worktrees", "exec-1")] = {"mcpServers": {"ranks": b, "tmp": b}}
+        data["projects"][os.path.join(self.state, "box")] = {"mcpServers": {"hubonly": b}}
+        with open(os.path.join(self.home, ".claude.json"), "w") as f:
+            json.dump(data, f)
+        self.assertEqual([(x["name"], x["projects"]) for x in self.found()["mcp"]], [("ranks", [shop])])
+        mine.import_mcp(self.state, "ranks", "Rankings", [], self.env)   # no "differs" from the copy's definition
+        self.assertEqual(self.cfg()["mcp"]["ranks"]["server"], a)
+        with self.assertRaises(ValueError):
+            mine.import_mcp(self.state, "tmp", "x", [], self.env)
+
+    def test_the_cli_imports_a_projects_mcp_and_names_the_folders(self):
+        a, b = {"type": "http", "url": "https://a.example/mcp"}, {"type": "http", "url": "https://b.example/mcp"}
+        self._project_mcp({"shop": {"ranks": a}, "site": {"ranks": b}})
+        env = {**os.environ, **self.env, "HUB_STATE_DIR": self.state, "HUB_CLI_WAIT": "0"}
+        for k in ("CLAUDE_CONFIG_DIR", "HUB_SESSION"):
+            env.pop(k, None)
+        hub = lambda *a: subprocess.run([sys.executable, os.path.join(REPO, "bin", "hub"), "tools", *a], env=env,  # noqa: E731
+                                        capture_output=True, text=True, encoding="utf-8")
+        r = hub("discover")
+        self.assertIn(os.path.join(self.home, "code", "shop"), r.stdout, r.stderr)
+        r = hub("import", "mcp", "ranks", "--about", "Rankings")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("--project", r.stderr)
+        r = hub("import", "skill", "x", "--project", os.path.join(self.home, "code", "site"))   # a skill has no project
+        self.assertNotEqual(r.returncode, 0)
+        self.assertNotIn("mcp", self.cfg())
+        r = hub("import", "mcp", "ranks", "--about", "Rankings", "--project", os.path.join(self.home, "code", "site"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.cfg()["mcp"]["ranks"]["server"], b)
+
     def test_a_sets_risk_goes_to_every_plugin_and_a_typo_does_not_crash(self):
         # a set whose manifest is not the owner's (a vendor's marketplace clone) had no place for a risk of its own:
         # `import set --risk code,prod` dropped the words, and the catalog showed only what the files run

@@ -12,6 +12,7 @@ files are named in the "Where" column.
 | highlight.js | 11.11.1 | BSD-3-Clause | `modules/web/vendor/highlight.min.js` |
 | DOMPurify | 3.4.16 | Apache-2.0 (dual-licensed: Apache-2.0 or MPL-2.0; the hub uses it under Apache-2.0) | `modules/web/vendor/purify.min.js` |
 | Mermaid | 11.17.2 | MIT, with the bundled packages listed below | `modules/web/vendor/mermaid.min.js` |
+| qrcode-generator | 2.0.4 | MIT | `modules/web/vendor/qrcode.js` |
 | Onest | n/a (copyright 2021) | SIL OFL 1.1 | `modules/web/static/fonts/onest-*.woff2` |
 | Geist Mono | n/a (copyright 2024) | SIL OFL 1.1 | `modules/web/static/fonts/geist-mono-*.woff2` |
 | Material Icons: `dashboard`, `mic` | n/a | Apache-2.0 | symbols `i-board` and `i-mic` in `modules/web/static/icons.svg` |
@@ -88,6 +89,9 @@ code. It was drawn for Hub in Figma by Icons8, and Icons8 gives it under the rep
 - **Mermaid** 11.17.2: Copyright (c) 2014-2022 Knut Sveidqvist. MIT, text below.
   `mermaid.min.js` is the unmodified `dist/mermaid.min.js` of the `mermaid@11.17.2` npm package; it is a single bundle
   (esbuild) with its dependencies inside and no license header of its own.
+- **qrcode-generator** 2.0.4: Copyright (c) 2009 Kazuhiko Arase. MIT, text below. `qrcode.js` is the unmodified
+  `dist/qrcode.js` of the `qrcode-generator@2.0.4` npm package (sha512 of the package as the registry publishes it);
+  the word "QR Code" is a registered trademark of DENSO WAVE INCORPORATED.
 
 ### Packages bundled inside `mermaid.min.js`
 

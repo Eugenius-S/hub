@@ -12,7 +12,7 @@ enough) names the prompt: a repo file and, for a constant in a Python file, its 
 `before_name`, if in the "before" version it lived elsewhere), `format` — for its {substitutions}, `schema` (right in the
 case) or `schema_name` (a constant of the same file) — for a model that must answer JSON; `effort` — the reasoning
 level, as for hub sessions (without it a JSON answer uses low, like the watcher); `call` — a function of the same
-file that builds the text from the turn's `args` (it goes out as the message, the system prompt is the case's `system`). `append` —
+file that builds the text from the turn's `args` (it goes out as the message, the system prompt is the case's `system` and the `append` constants after it). `append` —
 constants ({file, name}; `optional` — skipped in a version that lacks it) after the prompt, as the core appends its addendum to a session's system prompt; with `append`
 `format` fills only them, and the prompt stays as is. `tail` — a constant ({file, name}, with before_* as for the prompt) that the core
 appends to the owner's word: it goes after each turn's input. `turns` — inputs with checks; an input may differ per
@@ -47,7 +47,7 @@ A claude login is required (CLAUDE_CODE_OAUTH_TOKEN or ~/.claude); EVAL_CLAUDE �
 Codex (experimental), `--host codex` — the default on a hub on Codex (hub.json "host": "codex"): the turn goes
 to `codex app-server` (core/codexmodel.run: an ephemeral read-only thread). A case with `effort` is a session's rules:
 the prompt plus the Codex addendum of the same revision (hosts/codex.py NOTE) are the thread's developerInstructions,
-as a hub session on Codex gets them, on the sessions' model and effort (hub.json codex.model/effort or --codex-model,
+as a hub session on Codex gets them (`"codex_note": false` — without the addendum: the critic gets its profile alone), on the sessions' model and effort (hub.json codex.model/effort or --codex-model,
 --codex-effort; no effort set — the case's); a case without it
 is a core-model prompt (the watcher): baseInstructions on codex.watch_model, low effort. The Codex folder is the run's
 own: a copy of the evals' sign-in (<state>/codex-evals-home, `evals/run.py --codex-login`; under its lock, as evals/run.py
@@ -741,7 +741,9 @@ def run_cases(a, cases, codex):
             notes = [n for n in (optional(a.repo, rev, part, was) for part in spec.get("append") or []) if n is not None]
             tail = prompt_at(a.repo, rev, spec["tail"], was) if spec.get("tail") else ""
             # a session on Codex gets the Codex addendum after the core's rules (hosts/codex.CodexHost.instructions)
-            codex_note = optional(a.repo, rev, CODEX_NOTE) if codex and case.get("effort") else None
+            # — not a session the core gives none to (the critic: its profile alone; "codex_note": false)
+            codex_note = optional(a.repo, rev, CODEX_NOTE) if codex and case.get("effort") \
+                and case.get("codex_note", True) else None
             words = lang_words(a.repo, rev)
             for turn in case["turns"]:
                 ex = turn.get("executor") or case.get("executor")
@@ -750,15 +752,18 @@ def run_cases(a, cases, codex):
                 fmt = {k: by_version(v, was) for k, v in fmt.items()}
                 if "lang" in fmt:   # the owner's language: the word the core of that version puts into the rule
                     fmt["lang"] = words.get(fmt["lang"], fmt["lang"])
-                if ex:   # what the version's core gives the agent's executor, as is (the profile's own braces stay), and the notes
+                if task:   # the built task goes out as the message, the system prompt is the case's own (and its notes:
+                    # the critic session's profile after the brief became a message to it)
+                    system = "\n\n".join(p for p in [by_version(case.get("system", ""), was),
+                                                      *(n.format(**fmt) for n in notes)] if p)
+                    turn = {**turn, "input": task(*by_version(turn["args"], was))}
+                elif ex:   # what the version's core gives the agent's executor, as is (the profile's own braces stay), and the notes
                     system = "\n\n".join([executor_prompt(cli_tree(a.repo, rev, os.path.join(trees, sha(rev))), ex),
                                             *(n.format(**fmt) for n in notes)])
                 elif notes:
                     system = "\n\n".join([text, *(n.format(**fmt) for n in notes)])
                 else:
                     system = text.format(**fmt) if fmt else text
-                if task:   # the built task goes out as the message, the system prompt is the case's own
-                    system, turn = by_version(case.get("system", ""), was), {**turn, "input": task(*by_version(turn["args"], was))}
                 if case.get("preamble") and not codex:   # Claude Code's own words in front of the core's addendum
                     system = by_version(case["preamble"], was) + "\n\n" + system
                 if codex_note:

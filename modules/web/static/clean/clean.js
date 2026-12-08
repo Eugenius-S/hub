@@ -155,8 +155,8 @@ export default function register(hub, core = {}) {
     box.append(x);
   };
   // hide/show the list with an icon button (as in ChatGPT and Claude): next to search, and for a hidden list — in the page
-  // corner. The hiding itself is native: the core hides the list with the .grip.left divider strip (click or Enter), remembers the choice
-  // in localStorage hub.leftFolded and keeps a "›" strip by the hidden list; the button presses that strip
+  // corner. The hiding itself is native: the core hides the list with the .grip.left divider handle (click or Enter), remembers the choice
+  // in localStorage hub.leftFolded and keeps the handle on the edge of the hidden list; the button presses it
   const FOLD = { hide: T("web.clean.hide_list", "Hide the session list"), show: T("web.clean.show_list", "Show the session list") };
   const toggleList = (e) => {
     const g = document.querySelector(".grip.left");
@@ -923,17 +923,7 @@ export default function register(hub, core = {}) {
     const tone = (u) => eco ? "eco" : stopped || u >= 95 ? "high" : u >= 80 ? "warn" : "ok";
     // Codex counts down, as its /status: the line says "47%", the tooltip "47% left" (the colour still follows the share used)
     const down = countsDown(snap?.limits), left = T("web.limits.left", USAGE_WORDS.left);
-    for (const [name, w] of wins) {
-      const used = w.resets && w.resets < now ? 0 : Math.round(w.used * 100);
-      const seg = hub.el("span", "limseg");
-      seg.dataset.tone = tone(used);
-      const reset = w.resets && w.resets > now ? clock(w.resets, hub.locale, { day: "numeric", month: "short" }) : "";
-      seg.dataset.full = `${T(...FULL[name])} ${pctText(used, down, left)}`;
-      seg.title = seg.dataset.full + (reset ? `, ${reset}` : "");   // short names in the line; the full name and reset — in the tooltip
-      const [k, fb] = SHORT[name];
-      seg.append(hub.el("span", "limname", T(k, fb)), hub.el("span", "limpct", pctNum(used, down)));
-      line.append(seg);
-    }
+    for (const [name, w] of wins) line.append(winSeg(name, w, now, down, left, tone));
     line.title = [...line.querySelectorAll(".limseg[data-full]")].map((x) => x.dataset.full).join(", ");
     if (acc) {   // accounts are on: a click shows the limits of all accounts
       line.classList.add("limlink");
@@ -944,6 +934,52 @@ export default function register(hub, core = {}) {
       line.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
     }
     root.replaceChildren(line);
+  };
+  // one window of the line: the short name and the percent, the full name and the reset in the tooltip
+  const winSeg = (name, w, now, down, left, tone) => {
+    const used = w.resets && w.resets < now ? 0 : Math.round(w.used * 100);
+    const seg = hub.el("span", "limseg");
+    seg.dataset.tone = tone(used);
+    const reset = w.resets && w.resets > now ? clock(w.resets, hub.locale, { day: "numeric", month: "short" }) : "";
+    seg.dataset.full = `${T(...FULL[name])} ${pctText(used, down, left)}`;
+    seg.title = seg.dataset.full + (reset ? `, ${reset}` : "");   // short names in the line; the full name and reset — in the tooltip
+    const [k, fb] = SHORT[name];
+    seg.append(hub.el("span", "limname", T(k, fb)), hub.el("span", "limpct", pctNum(used, down)));
+    return seg;
+  };
+  // a hub with two engines (spec d3155086 §7; snap.engines): a text line per engine, its name first and the share used on
+  // both ("Claude 5 h 40% week 12%", "Codex 5 h 63%"), in place of the one line or the usage bars; one engine — as before
+  const engineRows = (snap) => (Array.isArray(snap?.engines) ? snap.engines : []);
+  // the engines that get a line: the ones turned on (js/engines.js limitEngines is the same rule); fewer than two — the one line as before
+  const lineEngines = (snap) => engineRows(snap).filter((e) => e.allowed);
+  const hasEngineLines = (snap) => lineEngines(snap).length > 1;   // not the page's "two engines" (js/engines.js twoEngines: the badges, the model menu)
+  const engineLines = (root, snap) => {
+    const now = Date.now() / 1000, lines = [];
+    for (const e of lineEngines(snap)) {
+      const short = e.id === "codex" ? "Codex" : "Claude";   // the products' names, alike in every language
+      const stopped = e.limits?.status === "rejected", eco = snap?.budget?.mode === "economy" && snap.budget.engine === e.label;
+      const tone = (u) => eco ? "eco" : stopped || u >= 95 ? "high" : u >= 80 ? "warn" : "ok";
+      const line = hub.el("span", "clean-lim clean-lim-eng");
+      line.dataset.engine = e.id;
+      // a click goes where the one line's click went: «Settings → Accounts», each engine's sign-in and pool under its row
+      line.classList.add("limlink");
+      line.tabIndex = 0;
+      line.setAttribute("role", "link");
+      const open = () => hub.openSettings?.("accounts");
+      line.addEventListener("click", open);
+      line.addEventListener("keydown", (ev) => { if (ev.key === "Enter") open(); });
+      line.append(hub.el("span", "limseg limeng", short));
+      const wins = Object.entries(e.limits?.windows || {}).filter(([name, w]) => name in SHORT && typeof w.used === "number");
+      const order = Object.keys(SHORT);
+      wins.sort(([a], [b]) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
+      for (const [name, w] of wins) line.append(winSeg(name, w, now, false, "", tone));
+      if (!wins.length) line.append(hub.el("span", "limseg", "—"));
+      line.title = [e.label, ...[...line.querySelectorAll(".limseg[data-full]")].map((x) => x.dataset.full)].join(", ");
+      lines.push(line);
+    }
+    const box = hub.el("span", "clean-lim-engines");   // one under the other
+    box.append(...lines);
+    root.replaceChildren(box);
   };
 
   // The usage bars — as LimitsBlock in the native app; data — usage.js.
@@ -1240,6 +1276,7 @@ export default function register(hub, core = {}) {
   hub.addSlot("sidebar.footer", {
     id: "clean-limits",
     render(root, snap) {
+      if (on() && hasEngineLines(snap)) { usage.ro?.disconnect(); usage.root = null; usage.box = null; usage.key = ""; engineLines(root, snap); return; }
       if (!usageBars()) { usage.ro?.disconnect(); usage.root = null; usage.box = null; usage.key = ""; limitsLine(root, snap); return; }
       if (snap !== usage.snap) { usage.snap = snap; usage.at = snap ? Date.now() : 0; }
       usage.root = root;

@@ -33,12 +33,12 @@ def sources():
         path = os.path.relpath(os.path.join(REPO, path), REPO)
         with open(os.path.join(REPO, path), encoding="utf-8") as f:
             out.append((path, f.read()))
-    for path in sorted(glob.glob(os.path.join(REPO, "hosts/*.py"))) + [os.path.join(REPO, "modules/critic/critic.py")]:
+    for path in sorted(glob.glob(os.path.join(REPO, "hosts/*.py"))) + [os.path.join(REPO, "core/critic.py")]:
         with open(path, encoding="utf-8") as f:
             tree = ast.parse(f.read())
         texts = [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
         out.append((os.path.relpath(path, REPO), "\n".join(texts)))
-    from modules.critic import critic
+    from core import critic
     out.append(("critic.NOTE", critic.NOTE))
     with open(os.path.join(REPO, "i18n", "en.json"), encoding="utf-8") as f:
         out += [(f"i18n:{k}", v) for k, v in json.load(f).items() if isinstance(v, str)]

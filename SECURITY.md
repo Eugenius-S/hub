@@ -210,8 +210,20 @@ Be clear-eyed about these. If your threat needs one of them to hold, the hub is 
   can read. On a hub nobody sits at, `hub bus mode remote` (yours alone to set) makes the linked hubs whose pair code
   was checked give the hub session tasks as you would; the gates that need your own word (risky tools, installs, the bus
   settings) stay closed to them.
-- **Off by default.** Telegram, voice, the hub bus, Tailscale access, Cloudflare remote access and usage statistics are
-  off until you turn them on. On from the start: the update check and the daily refresh of the plugin catalogs from
+- **The phone through hub-connect** (Settings → General → Phone; off until the first "Pair a phone"). The hub keeps an
+  outgoing connection to a hub-connect server; your phone's app reaches the hub through it with TLS 1.3 that ends on the
+  hub itself, never on the server. What the server sees: that your hub is online (its route — a fingerprint of its key,
+  no name), the addresses of the hub and the phone, when connections open and how many bytes they carry, the push
+  token. What it does not see: the page, your messages and answers, cookies, the page's password, the text of pushes (it
+  is sealed for the phone's own key). A server that wanted to be your hub fails the app's check of the hub's key from the
+  QR code; it cannot be your phone either — the hub lets in only a certificate it signed at pairing, for a key that never
+  leaves the phone. A paired phone has your rights on the hub (the page's password, if set, still applies). Pairing
+  needs a one-time code from the QR (ten minutes, five wrong tries close it for ten minutes), and every pairing is
+  announced on the page and in Telegram with "Unpair". A lost phone: "Unpair" on the page, `/devices` in Telegram or
+  `hub remote connect revoke <device>` — its open connections close within two seconds. Secret values are not given out
+  this way (Settings → Secrets copies them only on this machine or through the tailnet).
+- **Off by default.** Telegram, voice, the hub bus, Tailscale access, Cloudflare remote access, the phone through
+  hub-connect and usage statistics are off until you turn them on. On from the start: the update check and the daily refresh of the plugin catalogs from
   GitHub (see "A catalog pins code" below; `hub marketplace remove <name>` takes one off for good).
 - **No telemetry unless you switch it on.** The hub does not report usage or anything about you anywhere by default.
 

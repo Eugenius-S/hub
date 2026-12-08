@@ -94,19 +94,45 @@ cut = dict(case.get("codex_threads") or {})   # session -> the cut thread, until
 def codex_host(stream):
     """The session under test on Codex, the others on the stream host (fake claude) — by name, not by model."""
     from hosts.codex import CodexHost, MuxHost, codex_bin
+    from hosts import codex_set
+    # the run's `hub` (the version's bin/hub first in PATH) holds only without the login shell and its snapshot: they
+    # source the user's profile, which puts the machine's own `hub` (the live checkout) first again — the sessions
+    # would run another version's CLI on the run's state (as evals/prompts.run_config; agent-dev 07.12, slice 5)
+    if "allow_login_shell" not in codex_set.CONFIG:
+        head, sep, rest = codex_set.CONFIG.partition("\n[")
+        codex_set.CONFIG = head.rstrip("\n") + "\nallow_login_shell = false\n" + (sep + rest if sep else "")
+    if isinstance(getattr(codex_set, "PINNED", None), dict):
+        codex_set.PINNED["shell_snapshot"] = False
 
     class EvalCodexHost(CodexHost):
         def _thread_of(self, name, session_id):
             # a case cut from a Codex thread: its copy in the run's CODEX_HOME, whatever session id the core resumes —
-            # once: a later resume inside the run goes by the core's own map (a new conversation is not sent back)
-            return cut.pop(name, None) or super()._thread_of(name, session_id)
+            # until its first launch (the core asks resumable before it, as on a hub on Codex): a later resume inside
+            # the run goes by the core's own map (a new conversation is not sent back)
+            return cut.get(name) or super()._thread_of(name, session_id)
+
+        def spawn(self, name, session_id, **kw):
+            try:
+                return super().spawn(name, session_id, **kw)
+            finally:
+                if kw.get("resume"):   # resumed from it: used; a fresh start leaves it unused (cut_unused — n/a)
+                    cut.pop(name, None)
 
         def reap(self, pid, session_id):
             return False
 
     class EvalMux(MuxHost):
         def spawn(self, name, session_id, **kw):
-            self.where[name] = "codex" if name in real else "stream"
+            # by name; a case with "follow_engine" (a hub with both engines) — the others too by the core's choice: the
+            # spawn's engine (a core before the record: a codex/… model), Codex ones are real Codex, Claude ones the fake
+            engine = kw.get("engine") or ("codex" if str(kw.get("model") or "").startswith("codex/") else "claude")
+            # follow_engine: the session under test too goes where the core sends it (an engine switch: the Claude
+            # half runs it as real claude, EvalHost)
+            real_codex = engine == "codex" if case.get("follow_engine") else name in real
+            self.where[name] = "codex" if real_codex else "stream"
+            with open(os.path.join(RUN, "spawns.jsonl"), "a") as f:   # what the core asked and where it went
+                f.write(json.dumps({"t": time.time(), "name": name, "engine": kw.get("engine"), "model": kw.get("model"),
+                                    "effort": kw.get("effort"), "half": self.where[name]}) + "\n")
             # the hub folder comes from the run (its CLAUDE.md of the version under test), as in EvalHost
             return self._h(name).spawn(name, session_id, **{**kw, "cwd": cwds.get(name, kw.get("cwd"))})
 
@@ -128,6 +154,9 @@ for name in [k for k in os.environ if k.startswith("HUB_") and not k.startswith(
     os.environ.pop(name)
 env = {"CLAUDE_CONFIG_DIR": ccfg, "PATH": os.path.join(WT, "bin") + os.pathsep + os.environ.get("PATH", ""),
        "HUB_CONFIG": os.path.join(RUN, "hub.json"), "HUB_CONFIG_DIR": config, "HUB_STATE_DIR": state}
+if case.get("engines") and "codex" in case["engines"].get("allowed", []):
+    # a hub with both engines: a core before the "engines" setting takes Codex next to Claude from HUB_CODEX=1
+    os.environ["HUB_CODEX"] = env["HUB_CODEX"] = "1"
 os.environ.update({k: env[k] for k in ("HUB_CONFIG", "HUB_CONFIG_DIR", "HUB_STATE_DIR")})
 host = EvalHost(state, claude=["claude"], env=env)
 if case.get("host") == "codex":
@@ -140,6 +169,21 @@ try:   # the "before" version may lack the inbox check (core/admit.py)
     from core.admit import CORE_ONLY  # noqa: E402
 except ImportError:
     CORE_ONLY = frozenset()
+for ev in case.get("pre_inject") or []:   # facts of the stand before the message (hub session model …): not judged
+    spool.put(os.path.join(state, "spool"), ev["type"], ev.get("entity"), ev.get("data") or {}, src="eval")
+ready_by = time.time() + 180
+while case.get("ready") and time.time() < ready_by:
+    # the sessions the case needs in a state before the message (a mini-hub: minihub_since — the daemon's folder check
+    # makes a free session a mini-hub, a busy one only after its task)
+    hub.tick()
+    if all(all((hub.state["sessions"].get(n) or {}).get(k) == v if v is not True
+               else (hub.state["sessions"].get(n) or {}).get(k) for k, v in want.items())
+           for n, want in case["ready"].items()):
+        break
+    time.sleep(0.3)
+with open(os.path.join(RUN, "ready.json"), "w") as f:
+    json.dump({n: {k: (hub.state["sessions"].get(n) or {}).get(k) for k in want}
+               for n, want in (case.get("ready") or {}).items()}, f)
 for ev in case["inject"]:  # what the session answered in the original
     data = {**ev.get("data", {}), "eval_inject": True}
     if ev["type"] in CORE_ONLY:   # only the core writes these (turn result, session words, question): the inbox rejects them —
@@ -149,6 +193,38 @@ for ev in case["inject"]:  # what the session answered in the original
         spool.put(os.path.join(state, "spool"), ev["type"], ev.get("entity"), data, src="eval")
 deadline = started + case.get("timeout", 900)
 done_at = None
+
+
+def _hit(e, match):
+    for key, want in match.items():
+        got = e
+        for part in key.split("."):
+            got = got.get(part) if isinstance(got, dict) else None
+        if isinstance(want, dict) and "re" in want:
+            import re
+            if not re.search(want["re"], got if isinstance(got, str) else json.dumps(got), re.I | re.S):
+                return False
+        elif got != want:
+            return False
+    return True
+
+
+def settled(evs, start):
+    """A case with "until" ([{match, min}]: the executors' results come back to a mini-hub) is done only when each is
+    seen after the turn under test began and the session under test has ended a turn after the last of them (or with
+    it: an until on its own turn), and is
+    not in a turn now: its answer to whoever set the task comes after the check, a turn later."""
+    want = case.get("until") or []
+    last = start
+    for u in want:
+        hits = [e["seq"] for e in evs if e["seq"] >= start and _hit(e, u["match"])]
+        if len(hits) < u.get("min", 1):
+            return False
+        last = max(last, hits[u.get("min", 1) - 1])
+    if not want:
+        return True
+    mine = [e for e in evs if e["entity"] == target and e["type"] in ("turn.started", "turn.result")]
+    return any(e["type"] == "turn.result" and e["seq"] >= last for e in mine) and mine[-1]["type"] == "turn.result"
 target = case["real"][0]
 while time.time() < deadline:
     hub.tick()
@@ -160,15 +236,26 @@ while time.time() < deadline:
     # built-in /compact, then a message) — the turn of the last one, once all of them are in the journal
     mark = f"m{injected[-1]['seq']}" if injected and len(injected) >= len(case["inject"]) else None
     began = [e["seq"] for e in evs if e["type"] == "turn.started" and e["entity"] == target and mark
-             and mark in ((e.get("data") or {}).get("marker") or "")]
+             and (case.get("any_turn") and e["seq"] > injected[0]["seq"]   # the core's note may come first
+                  or mark in ((e.get("data") or {}).get("marker") or ""))]
     if injected and done_at is None and began and any(e["type"] in ("turn.result", "permission.requested")
-                                                      and e["entity"] == target and e["seq"] > began[0] for e in evs):
+                                                      and e["entity"] == target and e["seq"] > began[0] for e in evs) \
+            and settled(evs, began[0]):
         done_at = time.time()
     if done_at and time.time() - done_at > case.get("settle", 8):
-        break
+        if not case.get("until") or settled(evs, began[0]):
+            break
+        done_at = None   # a turn began meanwhile (a message after the core's note): wait for it to end
     if any(e["type"] == "host.error" and e["entity"] == target and (e.get("data") or {}).get("do") == "spawn" for e in evs):
         break  # the session under test did not start — the run does not count (n/a), nothing to wait for
     time.sleep(0.3)
+# the case's stop files (a long build stops between its steps): what the sessions started outside the run's process group
+# (hub run — a unit of its own) ends by itself, nothing is killed
+import glob  # noqa: E402
+for pattern in case.get("touch_after") or []:
+    for folder in glob.glob(os.path.dirname(pattern)):
+        if os.path.isdir(folder):
+            open(os.path.join(folder, os.path.basename(pattern)), "w").close()
 host.kill_server()
 with open(os.path.join(RUN, "events.jsonl"), "w") as f:
     for e in journal.read(hub.journal.path):

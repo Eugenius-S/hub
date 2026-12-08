@@ -154,8 +154,13 @@ class Fake:
         dump = os.environ.get("FAKE_ARGV_DIR")
         if dump:   # tests check what the core started the process with: arguments and environment (a Claude sign-in leak)
             os.makedirs(dump, exist_ok=True)
+            try:   # and the config.toml it read (a run's folder is gone after it)
+                with open(os.path.join(os.environ.get("CODEX_HOME") or ".", "config.toml"), encoding="utf-8") as f:
+                    config = f.read()
+            except OSError:
+                config = None
             with open(os.path.join(dump, f"codex-{os.environ.get('HUB_SESSION')}-{time.time_ns()}.json"), "w") as f:
-                json.dump({"argv": sys.argv[1:], "env": dict(os.environ), "cwd": os.getcwd()}, f)
+                json.dump({"argv": sys.argv[1:], "env": dict(os.environ), "cwd": os.getcwd(), "config": config}, f)
         self.lock = threading.Lock()
         self.thread = None
         self.history = []

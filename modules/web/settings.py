@@ -8,7 +8,7 @@ sessions take effect from their next launch."""
 import re
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from core import admit, catalog, i18n, minihub, modelrule
+from core import admit, catalog, engines, i18n, minihub, modelrule
 from core.catalog import EFFORTS
 
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,59}$")    # a model or voice name: not a command-line option, no spaces
@@ -42,6 +42,9 @@ S = [
     ("model", "hub", "enum", "", SESSIONS, True, "model", True, ["", "opus", "sonnet", "haiku", "fable"]),
     ("effort", "hub", "enum", "medium", SESSIONS, True, "effort", True, ["low", "medium", "high", "xhigh", "max"]),
     ("park_after_hours", "hub", "num", 2, SESSIONS, False, "park_after_hours", True, (0, 168)),
+    # after an answer to a card in the owner's own words the session asks no new card in that turn (core/reducer.
+    # card_after_words); off by default: a session may ask the next card at once; the core reads it on the fly
+    ("no_card_after_words", "hub", "bool", False, SESSIONS, False, "no_card_after_words", True, None),
     ("compact_idle.on_wake", "hub", "bool", True, SESSIONS, False, "compact_on_wake", True, None),
     ("compact_idle.after_minutes", "hub", "num", 30, SESSIONS, True, "compact_after_minutes", True, (0, 1440)),
     ("compact_idle.min_tokens", "hub", "num", 200000, SESSIONS, True, "compact_min_tokens", False, (50000, 1000000)),
@@ -61,11 +64,10 @@ S = [
     ("fork_subagents", "hub", "bool", True, SESSIONS, True, "fork_subagents", True, None),
     ("setting_sources", "hub", "enum", "project,local", SESSIONS, True, "setting_sources", True,
      ["project,local", "project", "user,project,local"]),
-    ("critic.engine", "hub", "enum", "codex", CRITIC, False, "critic_engine", True, ["codex", "claude"]),
-    ("critic.effort", "hub", "enum", "high", CRITIC, False, "critic_effort", False, ["low", "medium", "high"]),
-    ("critic.model", "hub", "name", "gpt-6-astra", CRITIC, True, "critic_model", False, None),
-    ("critic.claude_model", "hub", "enum", "sonnet", CRITIC, True, "critic_claude_model", True,
-     ["opus", "sonnet", "haiku", "fable"]),
+    # «Settings → Accounts → Critic» (core/critic.py, js/critic.js): one model of any engine the hub has and its effort; drawn by
+    # its own section, not on «Main» (HIDDEN); none — the earlier settings read as one (critic.use)
+    ("critic.use.model", "hub", "critic_model", "", CRITIC, False, "critic_model", False, None),
+    ("critic.use.effort", "hub", "name", "", CRITIC, False, "critic_effort", False, None),
     # questions and tool requests only on the page (users asked for it); the bot reads it on the fly
     ("telegram.quiet", "hub", "bool", False, TELEGRAM, False, "telegram_quiet", True, None),
     # an answered card is erased from the chat rather than having the outcome appended to it; the bot reads it on the fly
@@ -148,16 +150,22 @@ KEYS = {row[0] if row[1] == "hub" else f"watch.{row[0]}": row for row in S}
 # the pair of one agent's executors (core/modelrule.own): the agents are not known in advance, so these keys are taken by
 # shape; the name is a session name (core/reducer.NAME)
 AGENT_KEY = re.compile(r"^executors\.agents\.([a-z0-9][a-z0-9._-]{0,39})\.(model|effort)$")
+# the pair of one engine's executors (core/modelrule._setting, spec d3155086 §5.1): a hub with two engines shows a group
+# per engine; a hub with one — the rows without an engine, as before
+ENGINE_KEY = re.compile(r"^executors\.(claude|codex)\.(normal|risky|economy)\.(model|effort)$")
+WORKS = ("normal", "risky", "economy")
+LEGACY_PAIR = re.compile(r"^executors\.(normal|risky|economy)\.(model|effort)$")   # a pair row without an engine
 # a module's group is visible only while the module is enabled (settings of disabled modules are hidden)
-GROUP_ON = {CRITIC: "critic.enabled", VOICE: "voice_reply.enabled", UPDATE: "update.enabled", PUSH: "push.enabled"}
+GROUP_ON = {VOICE: "voice_reply.enabled", UPDATE: "update.enabled", PUSH: "push.enabled"}
 # where the row appears on the page (simplified): the first screen of "Main" holds only what people change; a module's
 # settings are in its card on "Modules"; whatever is removed from the screen remains a hub.json key and stays in the
 # allowlist (the hub changes it on request)
 MAIN = {"title", "timezone", "language", "executors.parallel", "permissions.auto_allow"}
 HIDDEN = {"update.every", "update.branch",   # machine operations; they do not change session behavior
-          "update.report"}   # drawn by "About the hub" beside the line of what a report holds (js/updates.js)
+          "update.report",   # drawn by "About the hub" beside the line of what a report holds (js/updates.js)
+          "critic.use.model", "critic.use.effort"}   # drawn by «Settings → Accounts → Critic» (js/critic.js)
 LOOK = {"question_links_days"}   # how the feed shows things: on the "Look" tab beside the feed options (js/settings.js)
-MODULE_OF = {CRITIC: "critic", VOICE: "voice_reply", UPDATE: "update", TELEGRAM: "telegram", PUSH: "push"}
+MODULE_OF = {VOICE: "voice_reply", UPDATE: "update", TELEGRAM: "telegram", PUSH: "push"}
 
 
 def texts(lang):
@@ -176,6 +184,7 @@ def texts(lang):
         "model": (t("web.settings.model"), t("web.settings.model_hint")),
         "effort": (t("web.settings.effort"), t("web.settings.effort_hint")),
         "park_after_hours": (t("web.settings.park_after_hours"), t("web.settings.park_after_hours_hint")),
+        "no_card_after_words": (t("web.settings.no_card_after_words"), t("web.settings.no_card_after_words_hint")),
         "compact_on_wake": (t("web.settings.compact_on_wake"), t("web.settings.compact_on_wake_hint")),
         "compact_after_minutes": (t("web.settings.compact_after_minutes"), t("web.settings.compact_after_minutes_hint")),
         "compact_min_tokens": (t("web.settings.compact_min_tokens"), ""),
@@ -191,10 +200,8 @@ def texts(lang):
         "auto_allow": (t("web.settings.auto_allow"), t("web.settings.auto_allow_hint")),
         "fork_subagents": (t("web.settings.fork_subagents"), t("web.settings.fork_subagents_hint")),
         "setting_sources": (t("web.settings.setting_sources"), t("web.settings.setting_sources_hint")),
-        "critic_engine": (t("web.settings.critic_engine"), t("web.settings.critic_engine_hint")),
-        "critic_effort": (t("web.settings.critic_effort"), ""),
-        "critic_model": (t("web.settings.critic_model"), ""),
-        "critic_claude_model": (t("web.settings.critic_claude_model"), t("web.settings.critic_claude_model_hint")),
+        "critic_model": (t("web.settings.critic_use_model"), t("web.settings.critic_model_hint")),
+        "critic_effort": (t("web.settings.critic_effort"), t("web.settings.critic_effort_hint")),
         "telegram_quiet": (t("web.settings.telegram_quiet"), t("web.settings.telegram_quiet_hint")),
         "telegram_drop_answered": (t("web.settings.telegram_drop_answered"),
                                    t("web.settings.telegram_drop_answered_hint")),
@@ -242,7 +249,7 @@ def texts(lang):
                                      t("web.settings.executors_parallel_scope_hint")),
     }
     groups = {HUB: t("web.settings.group_hub"), SESSIONS: t("web.settings.group_sessions"),
-              EXECUTORS: t("web.settings.group_executors"), CRITIC: t("web.settings.group_critic"),
+              EXECUTORS: t("web.settings.group_executors"), CRITIC: t("web.settings.tab.critic"),
               TELEGRAM: t("web.settings.group_telegram"), VOICE: t("web.settings.group_voice_reply"),
               UPDATE: t("web.settings.group_update"), PUSH: t("web.settings.group_push"), "": ""}
     return rows, groups
@@ -257,9 +264,20 @@ def agent_row(key):
     return (key, "hub", "enum", "", EXECUTORS, True, f"executors_agent_{m.group(2)}", False, choices)
 
 
+def engine_row(key):
+    """The allowlist row of one engine's pair (executors.<engine>.<work>.model | .effort), None for any other key: the
+    row of the same work without an engine, its choices of that engine (a Codex model is checked by validate)."""
+    m = ENGINE_KEY.match(key)
+    if not m:
+        return None
+    base = KEYS[f"executors.{m.group(2)}.{m.group(3)}"]
+    return (key, *base[1:8], [""] + (list(EFFORTS) if m.group(3) == "effort" else
+                                     modelrule.MODELS if m.group(1) == "claude" else []))
+
+
 def row_of(key):
-    """The allowlist row of a key: a listed one, or one agent's pair."""
-    return KEYS.get(key) or agent_row(key)
+    """The allowlist row of a key: a listed one, one agent's pair or one engine's."""
+    return KEYS.get(key) or agent_row(key) or engine_row(key)
 
 
 def label(row, lang):
@@ -268,6 +286,10 @@ def label(row, lang):
     if m:   # the keys are spelled out: the check of unused catalog keys looks for them in the code by their text
         return i18n.tr(lang, "web.settings.executors_agent_model" if m.group(2) == "model"
                        else "web.settings.executors_agent_effort", agent=m.group(1))
+    m = ENGINE_KEY.match(row[0])
+    if m:   # the work's own label and the engine: "Codex: model for risky work"
+        return i18n.tr(lang, "web.settings.executors_engine_label", engine=engines.label(m.group(1)),
+                       label=texts(lang)[0][row[6]][0])
     return texts(lang)[0][row[6]][0]
 
 
@@ -321,10 +343,21 @@ def validate(key, value, lang=None, cfg=None):
         return int(value) if key in WHOLE else value, None
     if not isinstance(value, str):
         return None, t("web.settings.err_string")
+    if AGENT_KEY.match(key) and key.endswith(".model") and len(engines.enabled(cfg or {})[1]) > 1:
+        # an agent's pair on a hub with two engines: a model of either (core/modelrule.own takes what model_ok does)
+        return (value, None) if modelrule.model_ok(value, cfg) else (None, t("web.settings.err_any_model"))
+    m = ENGINE_KEY.match(key)
+    if m and m.group(3) == "model":   # one engine's pair: a model of that engine the hub has, or none
+        return (value, None) if modelrule.model_ok(value, cfg, m.group(1)) else \
+            (None, t("web.settings.err_engine_model", engine=engines.label(m.group(1))))
     if kind == "enum" and listed_model(key, cfg):
         return (value, None) if modelrule.model_ok(value, cfg) else (None, t("web.settings.cx_e_codex_model"))
     if kind == "enum" and key.endswith(".model") and key.startswith("executors.") and catalog.known_model(value):
         return value, None   # and a full claude-… id (core/modelrule.pair accepts it)
+    if kind == "enum" and key.endswith(".effort") and key.startswith("executors.") and catalog.effort_formed(value):
+        # a level of the engines' lists (Codex's ultra too, d3193556)
+        return (value, None) if known_level(value) else \
+            (None, t("web.settings.err_choice", choices=", ".join(v or t("web.settings.default") for v in limits)))
     if kind == "enum":
         return (value, None) if value in limits else \
             (None, t("web.settings.err_choice", choices=", ".join(v or t("web.settings.default") for v in limits)))
@@ -337,6 +370,14 @@ def validate(key, value, lang=None, cfg=None):
         except (ZoneInfoNotFoundError, ValueError):
             return None, t("web.settings.err_timezone")
         return value, None
+    if kind == "critic_model":   # «Settings → Accounts → Critic»: a model of an engine the hub has (core/critic.engine_of);
+        # empty — no pick, the earlier settings read as one again (core/critic.use)
+        from core import critic
+        if value == "":
+            return value, None
+        engine = critic.engine_of(value)
+        return (value, None) if engine and engine in engines.enabled(cfg or {})[1] else \
+            (None, t("web.settings.err_any_model"))
     if kind == "name":
         return (value, None) if NAME.match(value) else (None, t("web.settings.err_name"))
     if kind == "branch":
@@ -364,9 +405,23 @@ def drop(cfg, parts):
 def put(cfg, path, value):
     """Write into cfg by a dotted path; an empty model removes the key (Claude Code's default), and so does an empty
     half of an agent's pair. Returns the previous value."""
-    parts = _parts(path)
     if value == "" and (path == "model" or AGENT_KEY.match(path)):
-        return drop(cfg, parts)
+        return drop(cfg, _parts(path))
+    every = cfg.get("executors")
+    legacy = LEGACY_PAIR.match(path)
+    under = every.get(modelrule.legacy_engine(cfg)) if isinstance(every, dict) else None
+    if legacy and ("engines" in cfg or isinstance(under, dict) and isinstance(under.get(legacy.group(1)), dict)):
+        # the pairs live under their engine (hub engines, «Settings → Accounts» moved them): a pair row without an engine
+        # writes there — a pair without an engine next to it would hide the engine's other half (modelrule._setting)
+        path = f"executors.{modelrule.legacy_engine(cfg)}.{legacy.group(1)}.{legacy.group(2)}"
+    parts = _parts(path)
+    m = ENGINE_KEY.match(path)
+    if m and isinstance(every, dict) and m.group(1) == modelrule.legacy_engine(cfg) and isinstance(every.get(m.group(2)), dict):
+        # the same work's pair without an engine is this engine's and wins over it (modelrule._setting): it goes under
+        # the engine first, both halves, so this write is the one in effect and the other half is kept
+        own = every.get(m.group(1)) if isinstance(every.get(m.group(1)), dict) else {}
+        mine = own.get(m.group(2)) if isinstance(own.get(m.group(2)), dict) else {}
+        every[m.group(1)] = {**own, m.group(2): {**mine, **every.pop(m.group(2))}}
     box = cfg
     for part in parts[:-1]:
         if not isinstance(box.get(part), dict):
@@ -390,6 +445,27 @@ def listed_model(key, cfg):
     return modelrule.codex_only(cfg) and key.startswith("executors.") and key.endswith(".model")
 
 
+def listed_of(engine):
+    """(models, levels) of an engine for the executor rows, as the engine lists them (core/modellist, d3193556): Claude
+    Code's models only those the fold takes (catalog.known_model); before its list — its families (modelrule.MODELS);
+    the levels — every one a listed model takes (the core's before the list)."""
+    from core import modellist, runtime
+    state = runtime.state_dir()
+    got = (modellist.read(state, engine)[0] if state else None) or []
+    order = lambda e: (modellist.ORDER.index(e) if e in modellist.ORDER else len(modellist.ORDER), e)   # noqa: E731
+    levels = sorted({e for m in got for e in m["efforts"]}, key=order) or list(EFFORTS)
+    if engine == engines.CODEX:
+        return [f"codex/{m['id']}" for m in got], levels
+    return [m["id"] for m in got if catalog.known_model(m["id"])] or list(modelrule.MODELS), levels
+
+
+def known_level(value):
+    """An executor's level: empty (none of its own) or one a listed model of either engine takes."""
+    from core import modellist, runtime
+    state = runtime.state_dir()
+    return value == "" or value in (modellist.known_levels(state) if state else EFFORTS)
+
+
 def codex_choices(cfg, row, codex_models):
     """Codex (experimental): the choices of an executor model row on a hub entirely on Codex — its Codex models
     (core/codexcli.models), not Claude's; any other row or hub — its own."""
@@ -398,10 +474,11 @@ def codex_choices(cfg, row, codex_models):
     return [""] + [f"codex/{m}" for m in codex_models or []]
 
 
-def agent_rows(cfg, agents, lang, group, codex_models=None):
+def agent_rows(cfg, agents, lang, group, codex_models=None, two=()):
     """Two rows (model, effort) per agent for the "Executors" group: the agents of the hub (agents) and those the file
     already holds a pair for (otherwise a pair of an agent that has gone could not be cleared from the page). Empty —
-    the kind of work decides, as without the setting."""
+    the kind of work decides, as without the setting. two — the engines of a hub with two: the model row offers the
+    models of both (an agent's pair may name another engine, spec d3155086 §5.1)."""
     held = _get(cfg, "executors.agents")
     held = held if isinstance(held, dict) else {}
     names = list(dict.fromkeys([*agents, *(n for n, v in held.items() if isinstance(v, dict))]))
@@ -417,22 +494,58 @@ def agent_rows(cfg, agents, lang, group, codex_models=None):
             value = raw if isinstance(raw, str) else ""
             if field == "model" and not modelrule.model_ok(value, cfg):   # a Claude model left on a Codex hub: not in effect
                 value = ""
-            listed = codex_choices(cfg, row, codex_models)
-            choices = listed if value in listed else listed + [value]
+            choices = codex_choices(cfg, row, codex_models)
+            if field == "model" and not listed_model(key, cfg):   # Claude's models as Claude Code lists them
+                choices = [""] + listed_of(engines.CLAUDE)[0]
+            if two and field == "model":
+                choices = [""] + (listed_of(engines.CLAUDE)[0] if engines.CLAUDE in two else []) + \
+                    ([f"codex/{m}" for m in codex_models or []] if engines.CODEX in two else [])
+            if field == "effort":   # every level of the engines' lists
+                from core import modellist
+                every = {e for g in (two or engines.enabled(cfg)[1]) for e in listed_of(g)[1]}
+                choices = [""] + sorted(every, key=lambda e: (modellist.ORDER.index(e) if e in modellist.ORDER
+                                                               else len(modellist.ORDER), e))
+            choices = choices if value in choices else choices + [value]
             out.append({"key": key, "kind": "enum", "value": value, "group": group, "advanced": True, "place": "more",
                         "label": label(row, lang), "hint": "", "agent": name, "field": field, "choices": choices})
     return out
 
 
-def view(cfg, watch, lang=None, admit_now=None, agents=(), codex_models=None):
+def engine_view(cfg, key, engine, lang, codex_models=None):
+    """The row of one engine's pair for the work of `key` (executors.<work>.<field>): its group names the engine, the
+    value is the one in effect for that engine's executors (core/modelrule._setting, else its default), the choices are
+    that engine's models."""
+    _, work, field = key.split(".")
+    row = engine_row(f"executors.{engine}.{work}.{field}")
+    rows, _ = texts(lang)
+    own = modelrule._setting(cfg, work, engine)
+    default = (modelrule.ECONOMY(cfg, engine) if work == "economy" else
+               modelrule.DEFAULTS(cfg, codex_models or [], engine)[work])[field == "effort"]
+    value = own.get(field) if isinstance(own.get(field), str) else default
+    if field == "model" and not modelrule.model_ok(value, cfg, engine):   # another engine's model: not in effect here
+        value = default
+    models, levels = listed_of(engine)   # that engine's models and levels, as it lists them (d3193556)
+    choices = [""] + (levels if field == "effort" else
+                      models if engine == engines.CLAUDE else [f"codex/{m}" for m in codex_models or []])
+    return {"key": row[0], "kind": "enum", "value": value, "engine": engine,
+            "group": i18n.tr(lang, "web.settings.group_executors_on", engine=engines.label(engine)),
+            "advanced": row[5], "place": "more", "label": rows[row[6]][0], "hint": rows[row[6]][1],
+            "choices": choices if value in choices else choices + [value]}
+
+
+def view(cfg, watch, lang=None, admit_now=None, agents=(), codex_models=None, engines_now=None):
     """Rows for the page: the current value (the default if absent from the file), the group, whether under the fold;
     the label, hint and group name are in the language lang (or without it in the process language, core/i18n.py
     current). admit_now — the mode the mailbox check is in now (core/admit.mode): the "auto" choice names it. agents —
-    the hub's agents: each gets the row pair of its executors. codex_models — the model ids of a hub entirely on Codex
-    (core/codexcli.models): its executor rows offer them; the Claude session model and effort rows are not shown there
-    (the host runs on the hub's Codex model, "codex.model")."""
+    the hub's agents: each gets the row pair of its executors. codex_models — the model ids of a hub with Codex
+    (core/codexcli.models): its executor rows offer them; the Claude session model and effort rows are not shown on a
+    hub entirely on Codex (the host runs on the hub's Codex model, "codex.model"). engines_now — the hub's (main,
+    allowed) as the running core has them: with two engines the executor pairs are a group per engine (spec d3155086
+    §5.1), with one — the rows without an engine, as before."""
     lang = lang or i18n.current()
     rows, groups = texts(lang)
+    allowed = tuple((engines_now or engines.enabled(cfg))[1])
+    two = allowed if len(allowed) > 1 else ()
     out = []
     for key, row in KEYS.items():
         if len(row) > 9 and row[9]:   # the module toggle is on the Modules tab
@@ -451,13 +564,25 @@ def view(cfg, watch, lang=None, admit_now=None, agents=(), codex_models=None):
             default = modelrule.ECONOMY(cfg)[key.endswith("effort")]
         if key == "title":
             default = i18n.tr(lang, "web.hub.default_title")
+        pair = len(work) == 3 and work[0] == "executors" and work[1] in WORKS
+        if pair and two:   # a hub with two engines: a group per engine instead of the pair without one
+            out += [engine_view(cfg, key, engine, lang, codex_models) for engine in two]
+            continue
         raw = _get(watch if where == "watch" else cfg, row[0])
+        if pair and raw is None:   # pairs moved under their engine (hub engines, «Settings → Accounts»): the one in effect
+            raw = modelrule._setting(cfg, work[1]).get(work[2])
         value = default if raw is None else raw
         if listed_model(key, cfg) and not modelrule.model_ok(value, cfg):   # a Claude model left on a Codex hub
             value = default
         if kind == "boolnot":   # the watchdog stores "off" — the page shows "on"
             value = not bool(raw)
         listed = codex_choices(cfg, row, codex_models) if kind == "enum" else row[8]
+        if kind == "enum" and key.startswith("executors."):   # the engine's own lists (d3193556)
+            engine = engines.CODEX if modelrule.codex_only(cfg) else engines.CLAUDE
+            if key.endswith(".effort"):
+                listed = [""] + listed_of(engine)[1]
+            elif not listed_model(key, cfg):
+                listed = [""] + listed_of(engine)[0]
         choices = listed if kind != "enum" or value in listed or not isinstance(value, str) else listed + [value]
         out.append({"key": key, "kind": "bool" if kind == "boolnot" else kind, "value": value,
                     "group": groups[row[4]], "advanced": row[5], "place": place(key, row[4]),
@@ -466,4 +591,4 @@ def view(cfg, watch, lang=None, admit_now=None, agents=(), codex_models=None):
                     **({"names": {"": i18n.tr(lang, "web.settings.language_auto"), **i18n.SELF}} if key == "language" else {}),
                     **({"names": admit_names(lang, admit_now)} if key == "admit.mode" else {}),
                     **({"min": row[8][0], "max": row[8][1]} if kind == "num" else {})})
-    return out + agent_rows(cfg, agents, lang, groups[EXECUTORS], codex_models)
+    return out + agent_rows(cfg, agents, lang, groups[EXECUTORS], codex_models, two)

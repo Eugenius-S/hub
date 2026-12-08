@@ -245,6 +245,84 @@ class Drop(unittest.TestCase):
             self.clean()
         self.assertTrue(os.path.isdir(y["cwd"]))
 
+    def test_a_copy_kept_for_a_passing_reason_is_looked_at_again_later(self):
+        # a dev server still shutting down in the copy: the drop was never tried again until the executor slept once
+        # more, and a retired one usually never does — the copy stayed for good and the disk filled up
+        x = self.raise_("maps-x")
+        self.retire("maps-x", 3)
+        busy = mock.patch.object(worktree, "cwd_folders", return_value={x["cwd"]})
+        with busy:
+            self.clean()
+            self.clean()   # at once: not yet
+        self.assertEqual(len(self.facts("session.worktree_dropped")), 1)
+        (f,) = self.facts("session.worktree_dropped")
+        self.assertEqual((f["data"]["ok"], f["data"].get("again")), (False, True))
+        first, most = executors.DROP_RETRY
+        self.now += first
+        with busy:   # still there: kept again, and the next look waits twice as long
+            self.clean()
+        self.assertEqual(len(self.facts("session.worktree_dropped")), 2)
+        self.now += first
+        self.clean()
+        self.assertTrue(os.path.isdir(x["cwd"]))
+        self.now += first
+        self.clean()   # the program has gone: the copy goes
+        self.assertFalse(os.path.exists(x["cwd"]))
+        self.assertTrue(self.facts("session.worktree_dropped")[-1]["data"]["ok"])
+        self.assertEqual(self.h.state["sessions"]["maps-x"]["copy_drop"], {"since": self.now - 3 * HOUR - 3 * first,
+                                                                          "ok": True})
+        self.assertEqual(executors.retry_after(1), first)
+        self.assertEqual(executors.retry_after(2), 2 * first)
+        self.assertEqual(executors.retry_after(40), most)
+
+    def test_a_git_failure_or_an_unknown_answer_is_looked_at_again_too(self):
+        x = self.raise_("maps-x")
+        self.retire("maps-x", 3)
+        real = worktree._git
+
+        def locked(cwd, *args, **kw):
+            if args[:1] == ("status",):
+                return 128, "", "fatal: Unable to create '.git/index.lock': File exists"
+            return real(cwd, *args, **kw)
+        with mock.patch.object(worktree, "_git", locked):
+            self.clean()
+        y = self.raise_("maps-y")
+        self.retire("maps-y", 3)
+        with mock.patch.object(worktree, "cwd_folders", return_value=None):
+            self.clean()
+        got = {f["entity"]: f["data"] for f in self.facts("session.worktree_dropped")}
+        self.assertEqual({n: (d["ok"], d.get("again")) for n, d in got.items()},
+                         {"maps-x": (False, True), "maps-y": (False, True)})
+        self.now += executors.DROP_RETRY[0]
+        self.clean()
+        self.assertFalse(os.path.exists(x["cwd"]))
+        self.assertFalse(os.path.exists(y["cwd"]))
+
+    def test_a_copy_kept_for_a_lasting_reason_waits_for_the_next_sleep_as_before(self):
+        # uncommitted work or commits merged nowhere do not go away by themselves: no git every few minutes on them
+        x = self.raise_("maps-x")
+        with open(os.path.join(x["cwd"], "a.txt"), "a") as f:
+            f.write("work\n")
+        self.retire("maps-x", 3)
+        self.clean()
+        (f,) = self.facts("session.worktree_dropped")
+        self.assertNotIn("again", f["data"])
+        self.now += executors.DROP_RETRY[1] * 4
+        self.clean()
+        self.assertEqual(len(self.facts("session.worktree_dropped")), 1)
+        self.assertTrue(os.path.isdir(x["cwd"]))
+
+    def test_a_mark_an_earlier_core_wrote_is_not_looked_at_again(self):
+        # the state as before the retry: {since, ok} — which reason kept the copy is not in it
+        x = self.raise_("maps-x")
+        self.retire("maps-x", 3)
+        sess = self.h.state["sessions"]["maps-x"]
+        sess["copy_drop"] = {"since": sess["since"], "ok": False}
+        self.now += executors.DROP_RETRY[1] * 4
+        self.clean()
+        self.assertEqual(self.facts("session.worktree_dropped"), [])
+        self.assertTrue(os.path.isdir(x["cwd"]))
+
     def test_a_live_session_in_the_copy_holds_it_without_a_fact(self):
         x = self.raise_("maps-x")
         self.retire("maps-x", 3)
@@ -252,6 +330,28 @@ class Drop(unittest.TestCase):
         self.clean()
         self.assertTrue(os.path.isdir(x["cwd"]))
         self.assertEqual(self.facts("session.worktree_dropped"), [])
+
+    def critic_in(self, x, state):
+        """critic-<x> the core raised in x's copy (core/criticroute.py: cwd — the asker's folder), in a state."""
+        self.h.record("session.requested", "critic-" + x["name"], {
+            "cwd": x["cwd"], "session_id": "s-c", "critic": True, "raised_by": x["name"], "critic_dirs": [x["cwd"]],
+            "channel": "core"})
+        self.assertTrue(self.h.state["sessions"]["critic-" + x["name"]]["critic"])
+        self.h.state["sessions"]["critic-" + x["name"]]["state"] = state
+
+    def test_a_sleeping_critic_does_not_hold_its_askers_copy_one_at_work_does(self):
+        """(live hub, 08.12) The critic only reads the asker's folder: asleep, it does not keep the copy (its next request
+        raises it in the asker's folder, brought back by then); still reading — the copy waits for its turn to end."""
+        x = self.raise_("maps-x")
+        self.retire("maps-x", 3)
+        self.critic_in(x, "busy")
+        self.clean()
+        self.assertTrue(os.path.isdir(x["cwd"]))
+        self.h.state["sessions"]["critic-maps-x"]["state"] = "parked"
+        self.clean()
+        self.assertFalse(os.path.exists(x["cwd"]))
+        (f,) = self.facts("session.worktree_dropped")
+        self.assertTrue(f["data"]["ok"], f)
 
     def test_a_git_failure_keeps_the_copy(self):
         x = self.raise_("maps-x")
@@ -664,6 +764,45 @@ class Unfinished(unittest.TestCase):
             f.write(b"x")
         with open(os.path.join(self.cwd, ".DS_Store"), "wb") as f:
             f.write(b"x")
+        self.assertIsNone(worktree.unfinished(self.info))
+
+    def put(self, rel, text="x"):
+        os.makedirs(os.path.dirname(os.path.join(self.cwd, rel)), exist_ok=True)
+        with open(os.path.join(self.cwd, rel), "w") as f:
+            f.write(text)
+
+    def test_common_tool_output_is_junk(self):
+        # what an Android, Next.js, Svelte, Nuxt, Parcel, mypy/ruff or a local database run leaves in the copy: it
+        # kept finished copies, and the disk filled up
+        outputs = (".gradle/8.7/checksums/c.bin", "next-env.d.ts", "web/.svelte-kit/types/a.d.ts", "site/.nuxt/a.js",
+                   ".parcel-cache/a", ".mypy_cache/3.12/a.json", ".ruff_cache/0.5/a", "goroutine_dump/a.txt",
+                   "executiontrace_dump/a.out", "heap_profiler/a.pprof")
+        for rel in outputs:
+            self.put(rel)
+        self.assertIsNone(worktree.unfinished(self.info))
+
+    def test_coverage_and_target_are_junk_only_when_ignored(self):
+        # like build and dist: an untracked folder of these names may be a source the session wrote
+        for name in ("coverage", "target"):
+            self.put(f"{name}/report.txt")
+            self.assertIsNotNone(worktree.unfinished(self.info), name)
+            with open(os.path.join(self.repo, ".git", "info", "exclude"), "a") as f:   # the copies' common exclude
+                f.write(f"/{name}/\n")
+        self.assertIsNone(worktree.unfinished(self.info))
+
+    def test_an_untracked_source_in_a_build_folder_next_to_a_nested_repository_keeps_the_copy(self):
+        # git lists the untracked folder whole; walking it for nested repositories must not take a build-named
+        # folder of sources the session wrote for junk
+        os.makedirs(os.path.join(self.cwd, "tools"))
+        # a clone of its own with nothing unpushed: finished by itself
+        git(self.tmp, "clone", "-q", self.repo, os.path.join(self.cwd, "tools", "lib"))
+        self.assertIsNone(worktree.unfinished(self.info))
+        for name in ("target", "build"):
+            self.put(f"tools/{name}/plan.md")
+            self.assertIsNotNone(worktree.unfinished(self.info), name)
+            os.remove(os.path.join(self.cwd, "tools", name, "plan.md"))
+            os.rmdir(os.path.join(self.cwd, "tools", name))
+        self.put("tools/node_modules/pkg/i.js")   # junk whatever ignores it
         self.assertIsNone(worktree.unfinished(self.info))
 
     def test_an_untracked_source_in_a_build_folder_keeps_the_copy(self):

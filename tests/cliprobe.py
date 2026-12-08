@@ -106,9 +106,6 @@ def probe(hub, st, argv, me):
     saved = [(o, n, getattr(o, n)) for o, n in patches]
     for o, n in patches:
         setattr(o, n, stop)
-    from modules.critic import critic
-    saved.append((critic, "review", critic.review))
-    critic.review = stop
     try:
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             hub.main(list(argv))

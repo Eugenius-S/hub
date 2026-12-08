@@ -62,8 +62,19 @@ const CORE = [
   { name: "model", args: t("web.cmd.model_args"), hint: t("web.cmd.model_hint"), choices: () => lists().models,
     modes: () => (lists().models || []).map((m) => mode(m, "")),
     // a full claude-… id too; a hub on Codex (its models are codex/<id>) — any codex/<id>, as the core accepts
-    need: (a) => (lists().models || []).includes(a) || (codexHub() ? /^codex\/[A-Za-z0-9][\w.:-]{0,79}$/ : /^claude-[\w.[\]-]+$/).test(a),
-    run: (a, c) => call("/api/session/model", { session: c.name, model: a }, t("web.cmd.model_ok", { name: c.name, value: a })) },
+    // a hub with two engines (lists().groups) — either. A level after the model (/model <model> <level>, as the feed
+    // shows a pick of the model menu) — both in one restart (d3193556)
+    need: (a) => {
+      const [m, level, more] = a.split(/\s+/);
+      const ok = (lists().models || []).includes(m) || (codexHub() ? /^codex\/[A-Za-z0-9][\w.:-]{0,79}$/ : /^claude-[\w.[\]-]+$/).test(m)
+        || !!lists().groups?.codex && /^codex\/[A-Za-z0-9][\w.:-]{0,79}$/.test(m);
+      return ok && !more && (!level || [...(lists().efforts || []), "default"].includes(level));
+    },
+    run: (a, c) => {
+      const [model, level] = a.split(/\s+/);
+      return call("/api/session/model", { session: c.name, model, ...(level ? { level } : {}) },
+        t("web.cmd.model_ok", { name: c.name, value: a }));
+    } },
   { name: "effort", args: t("web.cmd.effort_args"), hint: t("web.cmd.effort_hint"), choices: () => [...(lists().efforts || []), "default"],
     modes: () => [...(lists().efforts || []).map((e) => mode(e, "")), mode("default", t("web.cmd.effort_m_default"))],
     need: (a) => [...(lists().efforts || []), "default"].includes(a),   // default — clear the session's own level (it is not in the snapshot)

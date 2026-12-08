@@ -148,6 +148,7 @@ class Settings(unittest.TestCase):
         self.assertFalse(cfg["browsers"]["mac"]["headless"])
         self.assertEqual(cfg["update"], {"channel": "stable"})
         self.assertNotIn("host", cfg)
+        self.assertEqual(cfg["engines"], {"default": "claude", "allowed": ["claude"]})   # its own, written out
         self.assertNotIn("claude_config_dir", cfg)
 
     def test_no_origin_no_update_shared_code_follows(self):
@@ -158,8 +159,15 @@ class Settings(unittest.TestCase):
 
     def test_codex_engine_and_an_own_claude_sign_in(self):
         cfg = instance.settings({}, self.data(engine="codex", claude="own"), "/s", {})
-        self.assertEqual(cfg["host"], "codex")
+        self.assertEqual(cfg["host"], "codex")   # for a core before "engines" (a rollback)
+        self.assertEqual(cfg["engines"], {"default": "codex", "allowed": ["codex"]})
+        from core import engines
+        self.assertEqual(engines.enabled(cfg, env={}), ("codex", ("codex",)))
         self.assertEqual(cfg["claude_config_dir"], os.path.join("/s", "claude"))
+        # made from a hub with both engines: the new hub has its own, not the main one's
+        both = {"engines": {"default": "claude", "allowed": ["claude", "codex"]}}
+        cfg = instance.settings(dict(both), self.data(), "/s", both)
+        self.assertEqual(cfg["engines"], {"default": "claude", "allowed": ["claude"]})
 
     def test_a_browser_of_the_main_hub_comes_with_its_settings_not_its_profile(self):
         main = {"browsers": {"mac": {"kind": "local", "port": 9230, "start": "demand", "profile": "/home/x/p",

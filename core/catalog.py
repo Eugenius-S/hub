@@ -19,6 +19,7 @@ import threading
 import time
 
 import platforms
+from core import engines
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CORE_PLUGINS = os.path.join(REPO, "plugins")
@@ -43,6 +44,10 @@ DEFAULTS = {
     # a card's number (qN) in a text as the card's title with a link to the card (core/questions.py): 0 is off, 1..365 is
     # how many days it stays a link after the card was answered or closed (an open card's number is a link however old)
     "question_links_days": 0,
+    # after the owner answers a session's card in their own words, the core refuses that session's next card until the
+    # end of the turn, the session answers in text, and a choice it still needs comes back as one card in the next
+    # turn (core/reducer.card_after_words). Off by default (owner decision 2026-12-08): a session may ask at once
+    "no_card_after_words": False,
     # journal.rotate_mb — the rotation threshold; journal.compact_on_rotate — rotation rewrites the archive before the
     # newest without what it repeats (its intermediate state snapshots go too); off: archives stay whole, as they were
     "journal": {"compact_on_rotate": False},
@@ -598,34 +603,52 @@ NO_TOOLS = ("SendMessage", "ListAgents")
 # a core plugin that became another: a session whose set still names the old one starts with the new one (the Hub
 # Developer of a packaged hub had its own reduced plugin until the one Hub Developer for every hub, core/dev.py)
 RENAMED = {"core:hub-app-developer": "core:hub-developer"}
-EFFORTS = ("low", "medium", "high", "xhigh", "max")
+EFFORTS = ("low", "medium", "high", "xhigh", "max")   # Claude Code's levels until its list is read (core/modellist)
+# a level an engine may name (spec d3193556: each model's levels come from its engine's list, Codex has ultra): the fold
+# checks only the form, the launch fits it to the model (effort_flags, hosts/codex_cmds.fit)
+EFFORT_FORM = re.compile(r"^[a-z][a-z0-9_-]{0,15}$")
 
 
-def effort_flags(cfg, level=None):
-    """`--effort <level>`: the session's own level, otherwise from the settings; an unknown one means no flag (claude
-    would not start with it), with a log line."""
+def effort_formed(level):
+    return isinstance(level, str) and bool(EFFORT_FORM.match(level))
+
+
+def effort_flags(cfg, level=None, model=None):
+    """`--effort <level>`: the session's own level, otherwise from the settings, fitted to the levels the model takes
+    by Claude Code's list (core/modellist: a level of another engine, ultra, goes as the strongest the model has); an
+    unknown one means no flag (claude would not start with it), with a log line."""
     level = level or cfg.get("effort") or "medium"
-    if level in EFFORTS:
+    levels = None
+    try:
+        from core import modellist, runtime
+        state = runtime.state_dir()
+        levels = modellist.levels_of(state, "claude", model or cfg.get("model")) if state else None
+    except Exception:  # noqa: BLE001 — the launch never fails on the list: the level as before
+        levels = None
+    if levels:   # a word that is no level fits to none: no flag (Claude Code's own default), as before the list
+        from core import modellist
+        level = modellist.fit(levels, level) or level
+    if level in EFFORTS and not levels or levels and level in levels:
         return ["--effort", level]
     print(f"catalog: effort {level!r} is not one of {'|'.join(EFFORTS)} — sessions without --effort", file=sys.stderr, flush=True)
     return []
 
 
-# session models (owner decision 2026-10-05: the ability to change the model for anyone): Claude Code itself
-# understands a short name as the latest model of the family; a full id `claude-…` is used as is
-MODELS = ("opus", "sonnet", "fable", "haiku")
+MODELS = engines.CLAUDE_MODELS   # session models (core/engines.py)
 
 
 def known_model(model, codex=False):
-    # Codex: codex/<model> — a session on Codex CLI, only where the hub has the Codex host
-    # (codex_host below; the fold — by the core's state, codex.host); elsewhere refused as in main
-    return model in MODELS or str(model or "").startswith(("claude-", "codex/") if codex else "claude-")
+    """Whether the hub takes a session's model (core/engines.model_engine) — only that, not which engine runs it:
+    Claude's; codex/<model> — a session on Codex CLI, only where the hub has the Codex host (codex_host below; the fold
+    — by the core's state, codex.host)."""
+    allowed = (engines.CLAUDE, engines.CODEX) if codex else (engines.CLAUDE,)
+    return engines.model_engine(model, allowed) is not None
 
 
 def codex_host(cfg):
     """Codex: the hub has the Codex host — hub.json "host": "codex", or HUB_CODEX=1 (sessions on a
-    codex/… model next to claude; core/daemon.make_host)."""
-    return (cfg or {}).get("host") == "codex" or os.environ.get("HUB_CODEX") == "1"
+    codex/… model next to claude; core/daemon.make_host) — core/engines.allows."""
+    return engines.allows(cfg, engines.CODEX)
 
 
 def codex_state(st):
@@ -931,7 +954,7 @@ def launch_flags(tools, cfg, catalog, kind, cwd, project, state_dir, name, effor
     # sessions write to each other only through the hub, `hub send` (owner decision 2026-10-01): the built-in
     # SendMessage/ListAgents send through Claude Code sockets bypassing the core: not in the journal, no queue and no
     # receipts (32 of them in a day)
-    flags += ["--disallowedTools", *NO_TOOLS, *deny] + effort_flags(cfg, effort) + model_flags(cfg, model)
+    flags += ["--disallowedTools", *NO_TOOLS, *deny] + effort_flags(cfg, effort, model) + model_flags(cfg, model)
     dirs, servers = _set_of(tools, cfg, catalog, kind)
     flags += dirs
     if not cfg.get("connectors"):

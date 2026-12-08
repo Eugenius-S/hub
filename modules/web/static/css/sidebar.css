@@ -387,3 +387,10 @@ div.srow.queued:hover { background: none; }
 .srow.two > *, .srow.two .nm, li.has-forks > .srow.two::after { grid-row: 1; }
 .srow.two .lb { grid-row: 2; grid-column: 2 / var(--lb-span, span 1); }
 .asec[data-sec="near"] .srow:not([aria-current="true"]) .nm { color: var(--muted-foreground); font-weight: 400; }
+/* asleep on an engine turned off: the mark under the row is a menu ("Move to …", "Turn … on"), aligned with the name */
+li.has-eng-off > .menu-wrap.eng-off { display: block; padding: 0 var(--space-2) 6px calc(var(--space-2) + 18px + var(--space-2)); margin-top: -4px; }
+.eng-off-btn { display: inline-flex; align-items: center; gap: 4px; padding: 1px var(--space-2); border: 1px dashed color-mix(in srgb, var(--warning) 55%, var(--border));
+  border-radius: 9999px; background: transparent; color: var(--foreground); font: inherit; font-size: var(--text-xs); cursor: pointer; }
+.eng-off-btn:hover, .eng-off-btn[aria-expanded="true"] { border-style: solid; }
+li.has-eng-off > .menu-wrap.eng-off > .menu { inset-inline-end: auto; inset-inline-start: calc(var(--space-2) + 18px + var(--space-2)); top: calc(100% - 2px);
+  min-width: 0; width: max-content; max-width: calc(100% - var(--space-2) - 18px - var(--space-2) - var(--space-2)); }

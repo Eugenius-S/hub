@@ -5,6 +5,7 @@ import { clock } from "./clock.js";
 import { S } from "./state.js";
 import { locale, t } from "./i18n.js";
 import { countsDown, pctNum, pctText } from "./limitpct.js";
+import { limitEngines, shortEngine } from "./engines.js";
 
 const NAMES = { five_hour: t("web.limits.name_five_hour"), seven_day: t("web.limits.name_week"),
   seven_day_opus: t("web.limits.name_week_opus"), seven_day_sonnet: t("web.limits.name_week_sonnet") };
@@ -31,6 +32,8 @@ function codexWin(name) {
 // compact, no bars, in the status line under the input: just the 5-hour window and its percentage, then the week and
 // its percentage: "5 h 47% · week 68%"; the reset time goes in the tooltip (Codex: the share left, "left" in the tooltip)
 export function limitsLine() {
+  const engines = limitEngines();
+  if (engines.length > 1) return enginesLine(engines);
   const lim = S.snap?.limits;
   const wins = Object.entries(lim?.windows || {}).filter(([, w]) => typeof w.used === "number");
   if (!wins.length) return null;
@@ -57,20 +60,61 @@ export function limitsLine() {
     line.addEventListener("click", open);
     line.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
   }
-  for (const [name, w] of wins) {
-    // the reset has passed (the core's boundary, reset_passed): a measurement of the previous window - not "0%", but "—"
-    // and the words of "Settings → Accounts" in the tooltip
-    const gone = w.resets && w.resets <= now;
-    const used = gone ? 0 : Math.round(w.used * 100);
-    const seg = el("span", "limseg");
-    seg.dataset.level = used >= 80 ? "high" : used >= 60 ? "warn" : "ok";   // from 80% the number turns red
-    const pct = pctText(used, down, left);
-    seg.title = `${NAMES[name] || codexWin(name) || name}: ` + (gone ? t("web.accounts.window_reset")
-      : pct + (w.resets ? t("web.limits.resets", { when: when(w.resets) }) : ""));
-    seg.append(el("span", "limname", SHORT[name] || codexWin(name) || name), el("span", "limpct", gone ? "—" : pctNum(used, down)));
-    line.append(seg);
-  }
+  for (const [name, w] of wins) line.append(windowSeg(name, w, now, down, left));
   if (lim.status === "rejected") line.append(el("span", "limseg limstop", t("web.limits.exhausted")));
+  const b = budgetSeg();
+  if (b) line.append(b);
+  return line;
+}
+
+// one window: its short name and percent, the full name and the reset in the tooltip
+function windowSeg(name, w, now, down, left) {
+  // the reset has passed (the core's boundary, reset_passed): a measurement of the previous window - not "0%", but "—"
+  // and the words of "Settings → Accounts" in the tooltip
+  const gone = w.resets && w.resets <= now;
+  const used = gone ? 0 : Math.round(w.used * 100);
+  const seg = el("span", "limseg");
+  seg.dataset.level = used >= 80 ? "high" : used >= 60 ? "warn" : "ok";   // from 80% the number turns red
+  const pct = pctText(used, down, left);
+  seg.title = `${NAMES[name] || codexWin(name) || name}: ` + (gone ? t("web.accounts.window_reset")
+    : pct + (w.resets ? t("web.limits.resets", { when: when(w.resets) }) : ""));
+  seg.append(el("span", "limname", SHORT[name] || codexWin(name) || name), el("span", "limpct", gone ? "—" : pctNum(used, down)));
+  return seg;
+}
+
+const windowsOf = (lim) => Object.entries(lim?.windows || {}).filter(([, w]) => typeof w.used === "number")
+  .sort(([a], [b]) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99));
+
+// a hub with two engines (spec d3155086 §7): a line per engine — its name, then its windows, the share used on both
+// (Codex's own /status counts down; here the two lines read alike); an engine with no reading yet — "—"
+function enginesLine(engines) {
+  const box = el("span", "limline limengines");
+  box.setAttribute("aria-label", t("web.limits.engines_label"));
+  const now = Date.now() / 1000;
+  for (const e of engines) {
+    const line = el("span", "limeng");
+    line.dataset.engine = e.id;
+    // a click on a line goes where the one line's click went: «Settings → Accounts», where each engine's sign-in and
+    // pool sit under its row
+    line.classList.add("limlink");
+    line.setAttribute("role", "link");
+    line.tabIndex = 0;
+    const open = () => { location.hash = "#/settings/accounts"; };
+    line.addEventListener("click", open);
+    line.addEventListener("keydown", (ev) => { if (ev.key === "Enter") open(); });
+    line.append(el("span", "limseg limengname", shortEngine(e.id)));
+    const wins = windowsOf(e.limits);
+    for (const [name, w] of wins) line.append(windowSeg(name, w, now, false, ""));
+    if (!wins.length) line.append(el("span", "limseg", "—"));
+    if (e.limits?.status === "rejected") line.append(el("span", "limseg limstop", t("web.limits.exhausted")));
+    box.append(line);
+  }
+  const b = budgetSeg();
+  if (b) box.append(b);
+  return box;
+}
+
+function budgetSeg() {
   // limit-saving mode (core: budget in the snapshot, only with mini-hubs): new executors wait, except for your tasks;
   // with the budget gate off (gate: false) they do not wait for your word: at the pool threshold — for the window
   // reset, in economy mode — for no one
@@ -85,8 +129,9 @@ export function limitsLine() {
       : (word ? t("web.limits.budget_economy_title") : t("web.limits.budget_economy_cheap_title"))) +
       (b.why ? ` (${b.why})` : "") + (b.until ? `; ${t("web.limits.budget_reset", { when: when(b.until) })}` : "") +
       (b.queued ? `; ${t("web.limits.budget_queued", { n: b.queued })}` : "");
-    line.append(seg);
+    if (b.engine) seg.prepend(`${b.engine}: `);   // a hub with two engines: whose executors save (the core names it)
+    return seg;
   }
-  return line;
+  return null;
 }
 

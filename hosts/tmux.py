@@ -70,9 +70,11 @@ class TmuxHost(Trees):
 
     # --- actions ---------------------------------------------------------------------------------------------
     def spawn(self, name, session_id, resume=False, cwd=None, mode=None, tools=(), project="all", kind="work",
-              effort=None, model=None, minihub=False, bus=None, liaison=False, spec=None, **_):
+              effort=None, model=None, minihub=False, bus=None, liaison=False, spec=None, critic=False, **_):
         if liaison:   # the hub bus's liaison needs its profile and guard (hosts/streamjson): not raised without them
             raise RuntimeError("the bus liaison works only in the stream-json host (the profile and the shell guard)")
+        if critic:    # a critic reads only — its guard and short command line are the stream-json host's
+            raise RuntimeError("a critic works only in the stream-json host (its read-only guard)")
         if self.alive(name):
             return "already running"
         if name in self.providers():   # only stream-json calls launch.env modules: if the required sign-in can't be given, don't start

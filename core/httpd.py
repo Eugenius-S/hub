@@ -26,6 +26,7 @@ from http.server import ThreadingHTTPServer
 from core import nolookup
 
 MAX_CONNECTIONS = 96   # per process: the soft file limit under launchd is 256, the rest is journal, modules, git, pipes
+_SLOTS_LOCK = threading.Lock()
 BUSY = b"HTTP/1.1 503 Service Unavailable\r\nRetry-After: 1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
 # a refused connection is read to its end off the accept thread (27.10): a close with the request unread sends a reset,
 # and Windows drops the 503 the client already has; the request may come after the refusal or in a second segment
@@ -177,10 +178,13 @@ class Server(nolookup.NoLookup, ThreadingHTTPServer):
         return conn, addr
 
     def slots(self):
-        """This server's slots — half of MAX_CONNECTIONS (localhost and tailnet each get their own); only the accept
-        thread asks, created at the first connection."""
+        """This server's slots — half of MAX_CONNECTIONS (localhost and tailnet each get their own); created at the
+        first connection, under a lock: besides the accept thread, hub-connect's streams hand connections in from
+        threads of their own (modules/connect/link.py), and two semaphores would release one another's slots."""
         if "_slots" not in vars(self):
-            self._slots = threading.BoundedSemaphore(max(1, MAX_CONNECTIONS // 2))
+            with _SLOTS_LOCK:
+                if "_slots" not in vars(self):
+                    self._slots = threading.BoundedSemaphore(max(1, MAX_CONNECTIONS // 2))
         return self._slots
 
     def process_request(self, request, client_address):
