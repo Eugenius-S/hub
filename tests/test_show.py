@@ -4,7 +4,6 @@ latest messages, replies and steps; `hub show --grep <text>` — who wrote about
 import tests  # noqa: F401 — do not see the machine's settings
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,6 +11,7 @@ import time
 import types
 import unittest
 
+import platforms
 from core import i18n, journal, views
 
 HUB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bin", "hub")
@@ -770,7 +770,7 @@ class Lean(unittest.TestCase):
     def journal_with_a_removed_session(self):
         from core import reducer
         state = tempfile.mkdtemp(prefix="show-lean-")
-        self.addCleanup(shutil.rmtree, state, True)
+        self.addCleanup(platforms.current.rmtree, state)
         j = journal.Journal(os.path.join(state, "journal.jsonl"))
         snap = reducer.empty()
         snap["sessions"]["gone"] = {"name": "gone", "state": "removed", "cwd": "/home/x/gone"}
@@ -831,10 +831,12 @@ class Lean(unittest.TestCase):
         with mock.patch.object(tail, "_code", lambda: ("updated",)):
             tail.cached(state)   # the code changed: its state goes through the load once, and that is saved
             store = os.path.join(state, tail.CACHE)
-            before = os.stat(store).st_mtime_ns
+            with open(store, "rb") as f:
+                before = f.read()
             with mock.patch("os.replace", side_effect=AssertionError("written again")):
                 tail.cached(state)
-            self.assertEqual(os.stat(store).st_mtime_ns, before)
+            with open(store, "rb") as f:
+                self.assertEqual(f.read(), before)
 
     def test_a_removed_session_lies_aside_and_a_fact_about_it_folds_with_its_record(self):
         from core import reducer
