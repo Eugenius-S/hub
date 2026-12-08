@@ -952,7 +952,7 @@ export default function register(hub, core = {}) {
   const engineRows = (snap) => (Array.isArray(snap?.engines) ? snap.engines : []);
   // the engines that get a line: the ones turned on (js/engines.js limitEngines is the same rule); fewer than two — the one line as before
   const lineEngines = (snap) => engineRows(snap).filter((e) => e.allowed);
-  const twoEngines = (snap) => lineEngines(snap).length > 1;
+  const hasEngineLines = (snap) => lineEngines(snap).length > 1;   // not the page's "two engines" (js/engines.js twoEngines: the badges, the model menu)
   const engineLines = (root, snap) => {
     const now = Date.now() / 1000, lines = [];
     for (const e of lineEngines(snap)) {
@@ -1276,7 +1276,7 @@ export default function register(hub, core = {}) {
   hub.addSlot("sidebar.footer", {
     id: "clean-limits",
     render(root, snap) {
-      if (on() && twoEngines(snap)) { usage.ro?.disconnect(); usage.root = null; usage.box = null; usage.key = ""; engineLines(root, snap); return; }
+      if (on() && hasEngineLines(snap)) { usage.ro?.disconnect(); usage.root = null; usage.box = null; usage.key = ""; engineLines(root, snap); return; }
       if (!usageBars()) { usage.ro?.disconnect(); usage.root = null; usage.box = null; usage.key = ""; limitsLine(root, snap); return; }
       if (snap !== usage.snap) { usage.snap = snap; usage.at = snap ? Date.now() : 0; }
       usage.root = root;
