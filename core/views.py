@@ -1349,6 +1349,9 @@ def _items(st, ev):
     if kind in ("secret.filled", "secret.used") and name in st["sessions"]:
         # "Secrets" (modules/secrets): what the session got out of the hub's vault, by name — the owner sees each use
         item = str(data.get("item") or "")
+        field = str(data.get("field") or "")
+        if field not in ("", "password", "username"):   # a field of the secret's own (spec d3178582 §2.7): "aws (otp)"
+            item = f"{item} ({field})"
         text = i18n.t("core.views.secret.filled", item=item, origin=str(data.get("origin") or "")) \
             if kind == "secret.filled" else i18n.t("core.views.secret.used", item=item, program=str(data.get("program") or ""))
         return [(name, {**base, "kind": "sys", "text": text})]

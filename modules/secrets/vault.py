@@ -12,7 +12,12 @@ value sealed with AES-256-GCM of the `cryptography` library (core/cryptolib.py) 
 - A value never leaves this module except as the return of `value()` (and of `passwords()`, for the page process's mask
   of the agents' browser): not in an exception, a log or a fact.
 - Who set the value and from where (`by`: a session's name and its file, spec d2441132) is in the open; the last
-  HISTORY values before it stay sealed in `history` for the owner to return (`restore`) — `value()` never reads them."""
+  HISTORY values before it stay sealed in `history` for the owner to return (`restore`) — `value()` never reads them.
+- Fields of its own (spec d3178582): besides the login and the password, which stay in `box` where an earlier core reads
+  them, a secret may have `fields` — each its key (the name agents use), label, kind (text, secret, totp) and its own
+  sealed box, the additional data binding the secret's name and the field's key. An earlier core copies a record whole
+  when it writes it, so its fields survive a rollback. A version in the history is the whole secret: the box and every
+  field with its kind and key. `rev` changes with every write: the page's window saves only over the version it showed."""
 import base64
 import datetime
 import json
@@ -20,6 +25,7 @@ import os
 import re
 import tempfile
 import threading
+import time
 import urllib.parse
 
 import platforms
@@ -38,6 +44,13 @@ HISTORY = 3            # the previous values the owner can return
 KEY = re.compile(r"^[^\x00-\x1f\x7f]{1,64}$")   # the .env line or JSON field a value came from (`hub secret add --key`)
 WHO = re.compile(r"^(|:terminal|[A-Za-z0-9][A-Za-z0-9._-]{0,39})$")   # "" — the owner on the page
 AAD = b"hub-secrets-v1\0"
+FIELD_AAD = b"hub-secrets-field-v1\0"
+KINDS = ("text", "secret", "totp")   # open (a login, an id), hidden (a password, a key), a one-time sign-in code
+FIELD_KEY = re.compile(r"^[a-z][a-z0-9-]{0,23}$")
+RESERVED = ("password", "username", "login")   # the login and the password of `box`; "login" — `exec`'s old word for it
+FIELDS_MAX = 12        # fields of its own, besides the login and the password
+LABEL_MAX = 40
+REV = re.compile(r"^[0-9a-f]{8}$")
 _lock = threading.Lock()
 
 
@@ -138,15 +151,43 @@ def _by(by):
     return out
 
 
+def _label(text):
+    return isinstance(text, str) and 0 < len(text) <= LABEL_MAX and not any(ord(c) < 32 or ord(c) == 127 for c in text)
+
+
+def _fields(it):
+    """The fields of its own of a record (or of a version): [{key, label, kind, box}] — box "" when it holds no value."""
+    out, seen = [], set()
+    for f in it.get("fields") or [] if isinstance(it, dict) else []:
+        if not (isinstance(f, dict) and isinstance(f.get("key"), str) and FIELD_KEY.match(f["key"])
+                and f["key"] not in RESERVED and f["key"] not in seen and f.get("kind") in KINDS):
+            continue
+        seen.add(f["key"])
+        out.append({"key": f["key"], "label": f["label"] if _label(f.get("label")) else f["key"], "kind": f["kind"],
+                    "box": f["box"] if isinstance(f.get("box"), str) else ""})
+    return out[:FIELDS_MAX]
+
+
+def _labels(it):
+    got = it.get("labels") if isinstance(it.get("labels"), dict) else {}
+    return {k: got[k] for k in ("password", "username") if _label(got.get(k))}
+
+
+def _sealed(it):
+    """Whether a record or a version holds a sealed value: its box or a field's."""
+    return isinstance(it.get("box"), str) and bool(it["box"]) or any(f["box"] for f in _fields(it))
+
+
 def _history(it):
-    return [h for h in it.get("history") or [] if isinstance(h, dict) and isinstance(h.get("box"), str) and h["box"]
+    return [h for h in it.get("history") or [] if isinstance(h, dict) and _sealed(h)
             and isinstance(h.get("id"), str) and re.fullmatch(r"[0-9a-f]{8}", h["id"])][:HISTORY]
 
 
 def _version(it):
-    """The current value of a record as an entry of its history (sealed, as it is)."""
+    """The current values of a record as an entry of its history (sealed, as they are): the box and every field."""
     by = _by(it.get("by"))
-    return {"id": os.urandom(4).hex(), "box": it["box"], "login": it.get("login") is True,
+    return {"id": os.urandom(4).hex(), "box": it.get("box") if isinstance(it.get("box"), str) else "",
+            "login": it.get("login") is True, "fields": _fields(it),
             "changed": by.get("ts") or (it.get("changed") if isinstance(it.get("changed"), str) else ""), "by": by}
 
 
@@ -155,11 +196,31 @@ def _meta(name, it):
         return None
     sites = [s for s in it.get("sites") or [] if isinstance(s, str) and origin_of(s) == s][:SITES_MAX]
     note = it.get("note") if isinstance(it.get("note"), str) else ""
+    value = isinstance(it.get("box"), str) and bool(it["box"])
+    labels = _labels(it)
+    # the login and the password first, as fields too: the window draws one list, `hub secret list` names them
+    fields = ([{"key": "username", "label": labels.get("username", ""), "kind": "text", "value": True, "main": True}]
+              if value and it.get("login") is True else [])
+    fields += [{"key": "password", "label": labels.get("password", ""), "kind": "secret", "value": True, "main": True}] \
+        if value else []
+    fields += [{"key": f["key"], "label": f["label"], "kind": f["kind"], "value": bool(f["box"])} for f in _fields(it)]
     return {"name": name, "sites": sites, "commands": it.get("commands") is True, "note": note[:NOTE_MAX],
             "login": it.get("login") is True, "changed": it.get("changed") if isinstance(it.get("changed"), str) else "",
-            "value": isinstance(it.get("box"), str) and bool(it["box"]), "by": _by(it.get("by")),
+            "value": value, "fields": fields, "labels": labels,
+            "rev": it["rev"] if isinstance(it.get("rev"), str) and REV.match(it["rev"]) else "", "by": _by(it.get("by")),
             "prev": [{"id": h["id"], "changed": h["changed"] if isinstance(h.get("changed"), str) else "",
                       "by": _by(h.get("by"))} for h in _history(it)]}
+
+
+def keys_of(meta):
+    """The keys of a secret's fields with a value, as a refusal names them: "username, password, otp"."""
+    return ", ".join(f["key"] for f in (meta or {}).get("fields") or [] if f.get("value")) or "—"
+
+
+def field_of(meta, field):
+    """The field of a secret's meta by its key ("login" — the username), or None."""
+    field = "username" if field == "login" else field
+    return next((f for f in (meta or {}).get("fields") or [] if f["key"] == field), None)
 
 
 def items(state_dir):
@@ -223,8 +284,17 @@ def status(state_dir):
     """"ok", "no_lib", "lost" (values are there, the key is not), "key_inside", "broken" (the file or the key store)."""
     try:
         lib(state_dir)
-        sealed = next(((n, it["box"]) for n, it in load(state_dir)["items"].items()
-                       if isinstance(it, dict) and isinstance(it.get("box"), str) and it["box"]), None)
+        sealed = None
+        for n, it in load(state_dir)["items"].items():
+            if not isinstance(it, dict):
+                continue
+            if isinstance(it.get("box"), str) and it["box"]:
+                sealed = lambda k, n=n, b=it["box"]: _open(state_dir, k, n, b)   # noqa: E731
+                break
+            f = next((f for f in _fields(it) if f["box"]), None)
+            if f:   # a secret of fields alone: its first sealed field tells whether the key opens the vault
+                sealed = lambda k, n=n, f=f: _open_field(state_dir, k, n, f)   # noqa: E731
+                break
         k = key(state_dir)
     except Error as e:
         return {"cli.secrets.no_lib": "no_lib", "cli.secrets.key_inside": "key_inside"}.get(e.key, "broken")
@@ -232,7 +302,7 @@ def status(state_dir):
         return "lost"
     if sealed:   # a key that is there but not the vault's (a copied folder, a replaced key file) is lost all the same
         try:
-            _open(state_dir, k, *sealed)
+            sealed(k)
         except Error:
             return "lost"
     return "ok"
@@ -258,11 +328,75 @@ def _open(state_dir, k, name, sealed):
             "password": box.get("password") if isinstance(box.get("password"), str) else ""}
 
 
-def value(state_dir, name, field):
-    """The one field of one secret: the only place a value comes out. Error: no such secret or field, the key is lost."""
+def _field_aad(name, field_key):
+    return FIELD_AAD + name.encode() + b"\0" + field_key.encode()
+
+
+def _seal_field(state_dir, k, name, field_key, payload):
+    aes = lib(state_dir)
+    nonce = os.urandom(12)
+    raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    return base64.b64encode(nonce + aes.AESGCM(k).encrypt(nonce, raw, _field_aad(name, field_key))).decode("ascii")
+
+
+def _open_field(state_dir, k, name, f):
+    """A field's payload: {"value"} (text, secret) or the TOTP seed (totp.parse without the check)."""
+    aes = lib(state_dir)
+    try:
+        raw = base64.b64decode(f["box"].encode("ascii"), validate=True)
+        got = json.loads(aes.AESGCM(k).decrypt(raw[:12], raw[12:], _field_aad(name, f["key"])).decode("utf-8"))
+    except (ValueError, aes.InvalidTag):
+        raise Error("cli.secrets.lost") from None
+    if not isinstance(got, dict) or not isinstance(got.get("value" if f["kind"] != "totp" else "key"), str):
+        raise Error("cli.secrets.lost")
+    return got
+
+
+def _payload(kind, text):
+    """What a field's box holds for a value typed or read from a file; Error when the value does not fit its kind."""
+    if kind == "totp":
+        from modules.secrets import totp
+        try:
+            return totp.parse(text)
+        except totp.Bad as e:
+            raise Error("cli.secrets.bad_totp") from None
+    check_value(text, "password" if kind == "secret" else "login")
+    return {"value": text}
+
+
+def _same(a, b):
+    return (a.get("value") if "value" in a else a.get("key"), a.get("digits"), a.get("period"), a.get("algorithm")) == \
+        (b.get("value") if "value" in b else b.get("key"), b.get("digits"), b.get("period"), b.get("algorithm"))
+
+
+def value(state_dir, name, field, now=None, fresh=0, sleep=None):
+    """The one field of one secret: the only place a value comes out (a "code" field — its current code). fresh — a
+    code with fewer seconds left waits for the next one (the site may not take a code of the step that just ended).
+    Error: no such secret or field, the key is lost."""
     it = load(state_dir)["items"].get(name)
     m = _meta(name, it) if it is not None else None
-    if not m or not m["value"]:
+    field = "username" if field == "login" else field
+    if not m:
+        raise Error("cli.secrets.not_listed")
+    if field not in ("password", "username"):
+        f = next((f for f in _fields(it) if f["key"] == field), None)
+        if f is None or not f["box"]:
+            raise Error("cli.secrets.no_field", name=name, field=field, fields=keys_of(m))
+        k = key(state_dir)
+        if k is None:
+            raise Error("cli.secrets.lost")
+        got = _open_field(state_dir, k, name, f)
+        if f["kind"] != "totp":
+            return got["value"]
+        from modules.secrets import totp
+        code, left = totp.code(got, now)
+        if left < fresh:
+            (sleep or time.sleep)(left)
+            code, left = totp.code(got, (now + left) if now is not None else None)
+        return code
+    if not m["value"]:
+        if m["fields"]:   # a secret of fields alone: it says which it has
+            raise Error("cli.secrets.no_field", name=name, field=field, fields=keys_of(m))
         raise Error("cli.secrets.not_listed")
     if field == "username" and not m["login"]:
         raise Error("cli.secrets.no_login", name=name)
@@ -275,24 +409,53 @@ def value(state_dir, name, field):
     return got
 
 
+def code_left(state_dir, name, field, now=None):
+    """Seconds the current code of a "code" field is still good (the answer of `fill` says it); None for another field."""
+    it = load(state_dir)["items"].get(name)
+    f = next((f for f in _fields(it if isinstance(it, dict) else {}) if f["key"] == field and f["kind"] == "totp"), None)
+    k = key(state_dir) if f and f["box"] else None
+    if not k:
+        return None
+    from modules.secrets import totp
+    return int(totp.code(_open_field(state_dir, k, name, f), now)[1])
+
+
 def passwords(state_dir):
     """[(name, password, login)] of every secret with a value and of the previous values it keeps (the agents' Chrome
     may still hold one filled before a change), the key read once: for the page process's mask of what the agents'
-    browser shows (modules/secrets/mask.py). A box that does not open (a lost key) is left out: its value cannot be
-    filled either. Error: the key store refused."""
-    sealed = [(n, box) for n, it in load(state_dir)["items"].items() if _meta(n, it)
-              for box in ([it["box"]] if _meta(n, it)["value"] else []) + [h["box"] for h in _history(it)]]
-    if not sealed:
+    browser shows (modules/secrets/mask.py). Hidden fields of its own come as (name, value, ""), a code field's key in
+    each form it may show up as (totp.forms) — of the version they were hidden in: a field made open later is still
+    masked in its earlier values. Open fields and codes are not. A box that does not open (a lost key) is left out: its
+    value cannot be filled either. Error: the key store refused."""
+    boxes, fields = [], []
+    for n, it in load(state_dir)["items"].items():
+        if not _meta(n, it):
+            continue
+        for v in [it] + _history(it):
+            if isinstance(v.get("box"), str) and v["box"]:
+                boxes.append((n, v["box"]))
+            fields += [(n, f) for f in _fields(v) if f["box"] and f["kind"] != "text"]
+    if not boxes and not fields:
         return []
     k = key(state_dir)
     out = []
-    for name, box in sealed if k is not None else ():
+    for name, box in boxes if k is not None else ():
         try:
             got = _open(state_dir, k, name, box)
         except Error:
             continue
         if got["password"]:
             out.append((name, got["password"], got["login"]))
+    for name, f in fields if k is not None else ():
+        try:
+            got = _open_field(state_dir, k, name, f)
+        except Error:
+            continue
+        if f["kind"] == "secret":
+            out.append((name, got["value"], ""))
+        else:
+            from modules.secrets import totp
+            out += [(name, form, "") for form in sorted(totp.forms(got)) if len(form) >= VALUE_MIN]
     return out
 
 
@@ -305,20 +468,57 @@ def check_value(text, what="password"):
     return text
 
 
+def _check_changes(fields, remove, renamed, labels):
+    """The shape of the field changes of `save` (before the lock): Error on anything malformed."""
+    if fields is not None:
+        if not isinstance(fields, list) or len(fields) > FIELDS_MAX:
+            raise Error("cli.secrets.bad_field", field="")
+        seen = set()
+        for f in fields:
+            if not (isinstance(f, dict) and isinstance(f.get("key"), str) and FIELD_KEY.match(f["key"])
+                    and f["key"] not in RESERVED and f["key"] not in seen):
+                raise Error("cli.secrets.bad_field", field=str(f.get("key") if isinstance(f, dict) else "")[:40])
+            seen.add(f["key"])
+            if "label" in f and not _label(f["label"]):
+                raise Error("cli.secrets.bad_label", max=LABEL_MAX)
+            if "kind" in f and f["kind"] not in KINDS:
+                raise Error("cli.secrets.bad_kind", kinds=", ".join(KINDS))
+            if "value" in f and not isinstance(f["value"], str):
+                raise Error("cli.secrets.bad_value", min=VALUE_MIN, max=VALUE_MAX)
+    if remove is not None and not (isinstance(remove, list) and all(isinstance(k, str) for k in remove)):
+        raise Error("cli.secrets.bad_field", field="")
+    if renamed is not None:
+        if not isinstance(renamed, dict) or not all(isinstance(a, str) and isinstance(b, str) and FIELD_KEY.match(b)
+                                                    and b not in RESERVED for a, b in renamed.items()):
+            raise Error("cli.secrets.bad_field", field="")
+    if labels is not None:
+        if not isinstance(labels, dict) or any(k not in ("password", "username") or not (v == "" or _label(v))
+                                               for k, v in labels.items()):
+            raise Error("cli.secrets.bad_label", max=LABEL_MAX)
+
+
 def save(state_dir, name, password=None, login=None, sites=None, commands=None, note=None, now=None, by=None,
-         owners_parts=False, replaced=None):
-    """Add or change a secret; None = leave as it is (a new one needs a password). login "" removes the login. by —
-    who changes it (_by; None — the owner on the page). A changed value or login puts the previous one into the
-    history. owners_parts — the sites and "into commands" of an existing secret are the owner's: a request to change
-    them is refused (a session's `hub secret add`, spec d2441132 §2.4). replaced — a dict filled with who set the value
-    this one replaced and when ({"who", "changed"}), read under the same lock. Returns the names of the changed parts
-    (for the fact `secret.saved`), never the values."""
+         owners_parts=False, replaced=None, fields=None, remove=None, renamed=None, labels=None, rev=None):
+    """Add or change a secret; None = leave as it is (a new one needs a password or a field with a value). login ""
+    removes the login. by — who changes it (_by; None — the owner on the page). A changed value or login puts the
+    previous one into the history. owners_parts — the sites and "into commands" of an existing secret are the owner's:
+    a request to change them is refused (a session's `hub secret add`, spec d2441132 §2.4); so are the kind and label of
+    an existing field, a renamed or removed field (spec d3178582 §2.5). replaced — a dict filled with who set the value
+    this one replaced and when ({"who", "changed"}), read under the same lock.
+
+    Fields of its own (spec d3178582): fields — [{key, label?, kind?, value?}] to add or change (what is not named stays),
+    remove — keys to drop, renamed — {old key: new key}, labels — {"password"|"username": label, "" — the default}.
+    rev — the version the owner's window showed: a secret written since is refused (cli.secrets.changed_meanwhile), so a
+    field a session added in the meantime is not lost. Returns the names of the changed parts (for the fact
+    `secret.saved`: "value", "login", "field:<key>", "fields", "sites", …), never the values."""
     if not (isinstance(name, str) and NAME.match(name)):
         raise Error("cli.secrets.bad_name")
     if password is not None:
         check_value(password)
     if login not in (None, ""):
         check_value(login, "login")
+    _check_changes(fields, remove, renamed, labels)
+    fields, remove, renamed = fields or [], remove or [], renamed or {}
     if sites is not None:
         if not isinstance(sites, list) or len(sites) > SITES_MAX:
             raise Error("cli.secrets.bad_site", site="")
@@ -336,18 +536,31 @@ def save(state_dir, name, password=None, login=None, sites=None, commands=None, 
         data = load(state_dir)
         old = data["items"].get(name)
         old = old if isinstance(old, dict) else None
-        if old is None and password is None:
+        if old is None and password is None and not any("value" in f for f in fields):
             raise Error("cli.secrets.bad_value", min=VALUE_MIN, max=VALUE_MAX)
+        if old is not None and rev is not None and rev != (_meta(name, old) or {}).get("rev", ""):
+            raise Error("cli.secrets.changed_meanwhile", name=name)
         if owners_parts and old is not None and (sites is not None or commands is not None):
             raise Error("cli.secrets.add_owner_parts", name=name)
+        current = {f["key"]: f for f in _fields(old or {})}
+        if owners_parts and old is not None:
+            if remove or renamed or labels:
+                raise Error("cli.secrets.field_owner_parts", name=name, field=next(iter(remove or renamed or labels)))
+            for f in fields:
+                e = current.get(f["key"])
+                if e and (f.get("kind", e["kind"]) != e["kind"] or f.get("label", e["label"]) != e["label"]):
+                    raise Error("cli.secrets.field_owner_parts", name=name, field=f["key"])
         changed = []
         it = dict(old or {"sites": [], "commands": False, "note": ""})
-        if password is not None or login is not None:
-            sealed = any(isinstance(it2, dict) and it2.get("box") for it2 in data["items"].values())
+        k = None
+        needs_key = password is not None or login is not None or renamed or any("value" in f or "kind" in f for f in fields)
+        if needs_key:
+            sealed = any(isinstance(it2, dict) and _sealed(it2) for it2 in data["items"].values())
             # a lost key with values still sealed: a new key would hide them for good — "Start over" first
             k = key(state_dir, create=not sealed)
             if k is None or sealed and status(state_dir) == "lost":
                 raise Error("cli.secrets.lost")
+        if password is not None or login is not None:
             if old and old.get("box"):
                 box = _open(state_dir, k, name, old["box"])
             elif password is None:   # no value yet (a lost key started over): a login alone would seal an empty one
@@ -362,6 +575,18 @@ def save(state_dir, name, password=None, login=None, sites=None, commands=None, 
                 changed.append("login")
             it["box"] = _seal(state_dir, k, name, box)
             it["login"] = bool(box["login"])
+        structure = _change_fields(state_dir, k, name, it, current, fields, remove, renamed, changed)
+        if labels:
+            now_labels = _labels(it)
+            new_labels = {**now_labels, **{key_: v for key_, v in labels.items() if v}}
+            for key_, v in labels.items():
+                if not v:
+                    new_labels.pop(key_, None)
+            if new_labels != now_labels:
+                it["labels"] = new_labels
+                structure = True
+        if structure:
+            changed.append("fields")
         for part, new in (("sites", sites), ("commands", commands if commands is None else commands is True),
                           ("note", note)):
             if new is not None and it.get(part) != new:
@@ -369,20 +594,84 @@ def save(state_dir, name, password=None, login=None, sites=None, commands=None, 
                 changed.append(part)
         if old is None:
             changed = ["new"] + changed
-        value = "value" in changed or "login" in changed
-        if value and old and isinstance(old.get("box"), str) and old["box"]:
+        value = any(c in ("value", "login") or c.startswith("field:") for c in changed)
+        # a version is the whole secret: a value changed, or a field added, removed, renamed or given another kind
+        shape = lambda r: [(f["key"], f["kind"], f["box"]) for f in _fields(r)]   # noqa: E731 — a label is no version
+        versioned = value or (structure and shape(old or {}) != shape(it))
+        if versioned and old and _sealed(old):
             it["history"] = ([_version(old)] + _history(old))[:HISTORY]
-            if replaced is not None:
+            if replaced is not None and value:
                 replaced.update(who=it["history"][0]["by"]["who"], changed=it["history"][0]["changed"])
         stamp = _stamp(now)
         if value:   # who set the value: a note or a switch changed later does not make it theirs
             it["by"] = {**_by(by), "ts": stamp}
         if changed:
             it["changed"] = stamp
+            it["rev"] = os.urandom(4).hex()
             data["items"][name] = it
             data["v"] = V
             _write(state_dir, data)
         return changed
+
+
+def _change_fields(state_dir, k, name, it, current, fields, remove, renamed, changed):
+    """Apply the field changes of `save` to the record `it` (under the lock): rename (sealed again under the new key),
+    remove, add or change. Appends "field:<key>" for a changed value to `changed`; True when the set of fields or a
+    kind or label changed."""
+    if not (fields or remove or renamed):
+        return False
+    order = [dict(f) for f in current.values()]
+    structure = False
+    for a, b in renamed.items():
+        if a == b:
+            continue
+        e = next((f for f in order if f["key"] == a), None)
+        if e is None:
+            raise Error("cli.secrets.no_field", name=name, field=a, fields=", ".join(f["key"] for f in order) or "—")
+        if any(f["key"] == b for f in order):
+            raise Error("cli.secrets.field_exists", name=name, field=b)
+        if e["box"]:   # the box is bound to the field's key: sealed again under the new one
+            e["box"] = _seal_field(state_dir, k, name, b, _open_field(state_dir, k, name, e))
+        e["key"], structure = b, True
+    for key_ in remove:
+        if not any(f["key"] == key_ for f in order):
+            raise Error("cli.secrets.no_field", name=name, field=key_, fields=", ".join(f["key"] for f in order) or "—")
+        order = [f for f in order if f["key"] != key_]
+        structure = True
+    for f in fields:
+        e = next((x for x in order if x["key"] == f["key"]), None)
+        if e is None:
+            if "value" not in f:
+                raise Error("cli.secrets.bad_value", min=VALUE_MIN, max=VALUE_MAX)
+            if len(order) >= FIELDS_MAX:
+                raise Error("cli.secrets.too_many_fields", max=FIELDS_MAX)
+            kind = f.get("kind", "secret")
+            e = {"key": f["key"], "label": f.get("label") or f["key"], "kind": kind,
+                 "box": _seal_field(state_dir, k, name, f["key"], _payload(kind, f["value"]))}
+            order.append(e)
+            changed.append("field:" + f["key"])
+            structure = True
+            continue
+        kind = f.get("kind", e["kind"])
+        if "label" in f and f["label"] != e["label"]:
+            e["label"], structure = f["label"], True
+        was = _open_field(state_dir, k, name, e) if e["box"] and (kind != e["kind"] or "value" in f) else None
+        if "value" in f:
+            new = _payload(kind, f["value"])
+        elif kind != e["kind"]:
+            # another kind keeps the value only where it fits it: a key of codes is no password, nor the other way
+            if was is None or "totp" in (kind, e["kind"]):
+                raise Error("cli.secrets.kind_needs_value", name=name, field=e["key"])
+            new = _payload(kind, was["value"])
+        else:
+            continue
+        if kind != e["kind"]:
+            e["kind"], structure = kind, True
+        if was is None or not _same(was, new):
+            e["box"] = _seal_field(state_dir, k, name, e["key"], new)
+            changed.append("field:" + e["key"])
+    it["fields"] = order
+    return structure
 
 
 def _stamp(now=None):
@@ -403,11 +692,17 @@ def restore(state_dir, name, version, now=None):
         if chosen is None:
             return False
         hist.remove(chosen)
-        if isinstance(it.get("box"), str) and it["box"]:
+        if _sealed(it):
             hist.insert(0, _version(it))
         # the version keeps who set it and from where; "restored" says the owner returned it (the card's line goes)
-        it.update(box=chosen["box"], login=chosen.get("login") is True, history=hist[:HISTORY], changed=_stamp(now),
-                  by={**_by(chosen.get("by")), "ts": _stamp(now), "restored": version})   # ts: current since now
+        it.update(login=chosen.get("login") is True, history=hist[:HISTORY], changed=_stamp(now),
+                  by={**_by(chosen.get("by")), "ts": _stamp(now), "restored": version}, rev=os.urandom(4).hex())
+        if chosen.get("box"):
+            it["box"] = chosen["box"]
+        else:   # a version of fields alone
+            it.pop("box", None)
+        if "fields" in chosen:   # the whole secret as it was; a version an earlier core wrote has no fields: they stay
+            it["fields"] = _fields(chosen)
         _write(state_dir, data)
         return True
 
@@ -430,7 +725,8 @@ def start_over(state_dir, now=None):
         stamp = (now or datetime.datetime.now(datetime.timezone.utc)).strftime("%Y%m%d-%H%M%S")
         aside = os.path.join(folder(state_dir), f"vault.lost-{stamp}.json")
         platforms.current.replace(path(state_dir), aside)
-        kept = {n: {k: v for k, v in it.items() if k not in ("box", "login", "history", "by")} for n, it in data["items"].items()
-                if isinstance(it, dict)}
+        kept = {n: {**{k: v for k, v in it.items() if k not in ("box", "login", "history", "by", "fields")},
+                    **({"fields": [{**f, "box": ""} for f in _fields(it)]} if _fields(it) else {})}
+                for n, it in data["items"].items() if isinstance(it, dict)}
         _write(state_dir, {"v": V, "items": kept})
         return aside

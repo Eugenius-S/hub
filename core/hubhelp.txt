@@ -786,8 +786,9 @@ $ hub voice transcribe /home/x/feedback/rec-1.webm --remove
 
 hub secret list
 hub secret add <name> --from-file <file|-> [--key KEY] [--login-key KEY | --login TEXT] [--site S]… [--commands] [--note "…"]
-hub secret fill <name> [password|username]
-hub secret exec --env VAR=<name>[:login] … -- <command> [args]
+hub secret add <name> --from-file <file|-> [--key KEY] --field F [--kind text|secret|totp] [--label "…"]
+hub secret fill <name> [password|username|<field>]
+hub secret exec --env VAR=<name>[:<field>] … -- <command> [args]
 : add a secret from a file, put one into a form field or a command
   The owner keeps passwords and API keys in Settings → Secrets; you never see a value. `add` takes one from a file
   the owner pointed you to or a command gave you in this task (.env, an export; `-` — stdin) straight into the vault:
@@ -796,7 +797,9 @@ hub secret exec --env VAR=<name>[:login] … -- <command> [args]
   new secret; removing — only the owner. `fill` puts one into the form field where your cursor is, on one of its
   sites; `exec` runs the command with it in VAR (only secrets allowed into commands) and masks it in the output.
   Never ask the owner for a value and never print it. From a command's output: `gh auth token | hub secret add
-  gh-token --from-file - --commands`.
+  gh-token --from-file - --commands`. A secret may have fields besides the password (an account id, a second key, a
+  sign-in code): `list` names them, `fill <name> <field>` and `--env VAR=<name>:<field>` take one; a code field gives
+  its current one-time code — a site that asks for a sign-in code gets it from there, not from the owner.
 --from-file F  the value: without --key — the file's one line as it is; with --key — a .env line or a top-level JSON field; `-` — stdin
 --key KEY  which .env line or JSON field
 --login-key KEY  the login from the same file
@@ -804,10 +807,14 @@ hub secret exec --env VAR=<name>[:login] … -- <command> [args]
 --site S  a site it may be filled into (a new secret; repeat for more)
 --commands  `hub secret exec` may give it to commands (a new secret)
 --note "…"  what it is for
---env VAR=<name>  the variable and the secret; `:login` gives its login instead of the password
+--field F  the value goes into the secret's field F (a new field or the value of one there), not the password
+--kind K  a new field's kind: secret (hidden, the default), text (open: an id, an e-mail), totp (a key of sign-in codes)
+--label "…"  a new field's label the owner reads
+--env VAR=<name>  the variable and the secret; `:login` gives its login, `:<field>` that field, instead of the password
 @ session, hub, terminal
 $ hub secret add gitlab-token --from-file /home/x/maps/.env --key GITLAB_TOKEN --commands
 $ hub secret exec --env GITLAB_TOKEN=gitlab-token -- glab api user
+$ hub secret fill cloud-console otp
 ! do not open the file to find the key: `add` without --key names the keys, not the values
 ! do not search the disk for tokens: add only what the owner pointed you to or a command gave you in this task
 ! `add` and `fill` need the hub's page over the network: a Codex sandbox without network answers "the page does not answer"

@@ -42,7 +42,9 @@ def status(web, handler):
     except vault.Error:
         state, shown = "broken", {}
     last = last_uses(web)
-    out = {"state": state, "via": path, "values": path in VALUES_VIA, "on": engine.enabled(web.config()),
+    # fields: 1 — this server knows fields of a secret's own (spec d3178582 §2.6): a page newer than the server it talks
+    # to offers them only then, or its fields would be dropped by a server that does not read them
+    out = {"state": state, "via": path, "values": path in VALUES_VIA, "on": engine.enabled(web.config()), "fields": 1,
            "items": [{**m, **({"last": last[n]} if n in last else {})} for n, m in sorted(shown.items())]}
     try:   # the hubs of this account without a page password (spec d2344898 §2.0): the tab names them
         from core import pagepass
@@ -68,12 +70,17 @@ def act(web, handler, body):
     try:
         if what == "save":
             password, login = body.get("password"), body.get("login")
-            if remote_values and (password is not None or login not in (None, "")):
+            fields = body.get("fields")
+            valued = isinstance(fields, list) and any(isinstance(f, dict) and "value" in f for f in fields)
+            if remote_values and (password is not None or login not in (None, "") or valued):
                 return 403, json.dumps({"error": web.t("web.secrets.no_values_remote")}, ensure_ascii=False)
             if body.get("new") and isinstance(name, str) and name in vault.items(web.state_dir):
                 return 409, json.dumps({"error": web.t("web.secrets.exists", name=name)}, ensure_ascii=False)
+            rev = body.get("rev") if isinstance(body.get("rev"), str) else None
             changed = vault.save(web.state_dir, name, password=password, login=login,
-                                 sites=body.get("sites"), commands=body.get("commands"), note=body.get("note"))
+                                 sites=body.get("sites"), commands=body.get("commands"), note=body.get("note"),
+                                 fields=fields, remove=body.get("remove"), renamed=body.get("renamed"),
+                                 labels=body.get("labels"), rev=rev)
             if changed:
                 web.put("secret.saved", None, {"item": name, "changed": changed})
             return 200, json.dumps({"ok": True, "changed": changed}, ensure_ascii=False)
@@ -82,6 +89,11 @@ def act(web, handler, body):
                 return 403, json.dumps({"error": web.t("web.secrets.no_values_remote"), "key": "web.secrets.no_values_remote"},
                                        ensure_ascii=False)
             return add(web, body)
+        if what == "field":   # `hub secret add --field` (spec d3178582 §2.4): the same as add, into a field of its own
+            if remote_values:
+                return 403, json.dumps({"error": web.t("web.secrets.no_values_remote"), "key": "web.secrets.no_values_remote"},
+                                       ensure_ascii=False)
+            return add(web, body, field=True)
         if what == "restore":   # the boxes move sealed: no value travels, so it works through Cloudflare too
             if not (isinstance(name, str) and isinstance(body.get("id"), str)
                     and vault.restore(web.state_dir, name, body["id"])):
@@ -94,7 +106,8 @@ def act(web, handler, body):
             web.put("secret.removed", None, {"item": name})
             return 200, json.dumps({"ok": True})
         if what == "copy":
-            field = body.get("field") if body.get("field") in vault.FIELDS else "password"
+            # any field of the secret; a field it does not have is refused, not answered with the password
+            field = body.get("field") if isinstance(body.get("field"), str) else "password"
             if remote_values:
                 return 403, json.dumps({"error": web.t("web.secrets.no_values_remote")}, ensure_ascii=False)
             if not (isinstance(name, str) and vault.NAME.match(name)):
@@ -110,8 +123,11 @@ def act(web, handler, body):
         if what == "install":
             return install(web)
     except vault.Error as e:
-        if e.key == "cli.secrets.add_owner_parts":
+        if e.key in ("cli.secrets.add_owner_parts", "cli.secrets.field_owner_parts", "cli.secrets.changed_meanwhile",
+                     "cli.secrets.field_exists"):
             return 409, json.dumps(_err(web, e), ensure_ascii=False)
+        if e.key in ("cli.secrets.no_field", "cli.secrets.not_listed", "cli.secrets.no_login") and what == "copy":
+            return 404, json.dumps(_err(web, e), ensure_ascii=False)
         return (502 if e.key in ("cli.secrets.lost", "cli.secrets.key_store", "cli.secrets.no_lib",
                                  "cli.secrets.vault_broken", "cli.secrets.key_inside") else 400), \
             json.dumps(_err(web, e), ensure_ascii=False)
@@ -120,25 +136,35 @@ def act(web, handler, body):
     return 404, json.dumps({"error": web.t("web.srv.no_action")}, ensure_ascii=False)
 
 
-def add(web, body):
+def add(web, body, field=False):
     """`hub secret add` (spec d2441132): a session puts a value it read from a file into the vault. A new secret takes
     its sites and "into commands" from the command; an existing one only a new value, login or note — its sites and
-    switch stay the owner's. The previous value goes into the history; the fact names the session and the file."""
+    switch stay the owner's. The previous value goes into the history; the fact names the session and the file.
+    field — `add --field` (spec d3178582 §2.4): the value goes into a field of the secret's own; a new field takes its
+    kind and label from the command, an existing one keeps them (the owner's)."""
     from core import spool
     from modules.secrets import engine
-    who, name, password, source = body.get("session"), body.get("name"), body.get("password"), body.get("source")
+    who, name, source = body.get("session"), body.get("name"), body.get("source")
+    password = body.get("value") if field else body.get("password")
     key = body.get("key")   # the .env line or JSON field, apart from the path: a "#" in a path is a path
     if not engine.enabled(web.config()):
         return 403, json.dumps({"error": web.t("cli.secrets.off"), "key": "cli.secrets.off"}, ensure_ascii=False)
     if not (isinstance(who, str) and (who == "" or vault.NAME.match(who)) and isinstance(name, str)
             and isinstance(password, str) and isinstance(source, str) and len(source) <= 4096
-            and (key is None or isinstance(key, str) and vault.KEY.match(key))):
+            and (key is None or isinstance(key, str) and vault.KEY.match(key))
+            and (not field or isinstance(body.get("field"), str))):
         return 400, json.dumps({"error": web.t("web.srv.secret_add_args"), "key": "web.srv.secret_add_args"},
                                ensure_ascii=False)
     was = {}   # the version this one replaced: whose it was and when (for the session's answer), under the vault's lock
-    changed = vault.save(web.state_dir, name, password=password, login=body.get("login"), sites=body.get("sites"),
-                         commands=body.get("commands"), note=body.get("note"), owners_parts=True, replaced=was,
-                         by={"who": who or ":terminal", "source": source, **({"key": key} if key else {})})
+    if field:
+        one = {"key": body["field"], "value": password, **{k: body[k] for k in ("kind", "label") if k in body}}
+        changed = vault.save(web.state_dir, name, fields=[one], sites=body.get("sites"), commands=body.get("commands"),
+                             note=body.get("note"), owners_parts=True, replaced=was,
+                             by={"who": who or ":terminal", "source": source, **({"key": key} if key else {})})
+    else:
+        changed = vault.save(web.state_dir, name, password=password, login=body.get("login"), sites=body.get("sites"),
+                             commands=body.get("commands"), note=body.get("note"), owners_parts=True, replaced=was,
+                             by={"who": who or ":terminal", "source": source, **({"key": key} if key else {})})
     out = {"ok": True, "new": "new" in changed, "changed": [c for c in changed if c != "new"], **({"was": was} if was else {})}
     if changed:
         spool.put(web.spool, "secret.saved", who or None,

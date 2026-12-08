@@ -379,9 +379,11 @@ class Web:
 
     def secret_fill(self, body):
         """A session's request to fill a secret into a form field: checks, confirmation and filling are in the engine (modules/secrets)."""
-        from modules.secrets import engine
+        from modules.secrets import engine, vault
         item, field, who = body.get("item"), body.get("field"), body.get("session") or "unknown"
-        if not (isinstance(item, str) and engine.NAME.match(item) and field in engine.FIELDS
+        # a field: the password, the username or a key of the secret's own (spec d3178582)
+        if not (isinstance(item, str) and engine.NAME.match(item) and isinstance(field, str)
+                and (field in engine.FIELDS or vault.FIELD_KEY.match(field))
                 and isinstance(who, str) and engine.NAME.match(who)):
             return 400, json.dumps({"error": self.t("web.srv.secret_fill_args")}, ensure_ascii=False)
         if getattr(self, "secrets", None) is None:
