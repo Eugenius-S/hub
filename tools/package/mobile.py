@@ -48,6 +48,7 @@ PERMISSIONS = {
     "android.permission.INTERNET", "android.permission.RECORD_AUDIO", "android.permission.MODIFY_AUDIO_SETTINGS",
     "android.permission.CAMERA", "android.permission.POST_NOTIFICATIONS", "android.permission.ACCESS_NETWORK_STATE",
     "android.permission.WAKE_LOCK", "com.google.android.c2dm.permission.RECEIVE",
+    "android.permission.ACCESS_LOCAL_NETWORK",   # the direct way to the hub at home
     "com.icons8.hub.mobile.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
 }
 SIZE_BUDGET = 40 * 1024 * 1024   # bytes of the AAB; more is a question to ask before a store sees it
