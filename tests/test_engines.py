@@ -6,7 +6,7 @@ import re
 import unittest
 from unittest import mock
 
-from core import catalog, codexmodel, engines, modelrule
+from core import catalog, codexmodel, engines, i18n, modelrule
 
 # (hub.json, HUB_CODEX) -> (main, allowed): the old settings as the spec lists them (§3.1)
 CASES = [
@@ -140,7 +140,7 @@ class Command(unittest.TestCase):
         self.dir = tempfile.mkdtemp(prefix="engines-")
         self.path = os.path.join(self.dir, "hub.json")
 
-    def run_cli(self, *rest, me=None, cfg=None):
+    def run_cli(self, *rest, me=None, cfg=None, engines=None):
         import contextlib
         import io
         import json
@@ -149,7 +149,8 @@ class Command(unittest.TestCase):
             with open(self.path, "w", encoding="utf-8") as f:
                 json.dump(cfg, f)
         out, err = io.StringIO(), io.StringIO()
-        state = {"sessions": {"maps": {"state": "idle", "engine": "codex"}, "docs": {"state": "idle"}}}
+        state = {"sessions": {"maps": {"state": "idle", "engine": "codex"}, "docs": {"state": "idle"}},
+                 **({"engines": engines} if engines else {})}
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
                 mock.patch.object(catalog, "config_or_last", lambda _d: self.read()), \
                 mock.patch.object(enginescli, "found", lambda e, _d: f"/home/x/bin/{e}" if e == "claude" else None), \
@@ -193,6 +194,20 @@ class Command(unittest.TestCase):
         self.assertEqual(self.run_cli("main", "claude")[0], 0)
         self.assertEqual(self.read()["engines"], {"default": "claude", "allowed": ["claude", "codex"]})
         self.assertNotIn("host", self.read())
+
+    def test_the_running_cores_engines_not_this_shells(self):
+        """Codex next to Claude by HUB_CODEX=1 in the core's own environment, not in the owner's shell: the command
+        starts from the engines the running core recorded — it does not turn Codex off by writing the section."""
+        both = {"main": "claude", "allowed": ["claude", "codex"]}
+        code, out, _ = self.run_cli(cfg={}, engines=both)
+        self.assertIn("Codex: " + i18n.t("cli.engines.on"), out)
+        self.assertEqual(self.run_cli("main", "claude", engines=both)[0], 0)
+        self.assertEqual(self.read()["engines"], {"default": "claude", "allowed": ["claude", "codex"]})
+        # once the section is written, it is what counts (the core records it on its next look)
+        self.assertEqual(self.run_cli("deny", "codex", engines=both)[0], 0)
+        self.assertEqual(self.read()["engines"], {"default": "claude", "allowed": ["claude"]})
+        self.assertEqual(self.run_cli("allow", "codex", engines=both)[0], 0)
+        self.assertEqual(self.read()["engines"]["allowed"], ["claude", "codex"])
 
     def test_bad_words(self):
         self.assertEqual(self.run_cli("allow", "gemini", cfg={})[0], 2)

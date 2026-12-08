@@ -218,6 +218,15 @@ class Budget(test_economy.Core):
         self.assertEqual((self.st["budget"]["mode"], self.st["budget"]["engines"]["codex"]["mode"]),
                          ("owner", "economy"))
 
+    def test_hub_task_go_judges_a_wake_by_its_own_engine(self):
+        """A queued wake of an executor whose conversation is on Claude, raised by a Codex mini-hub: the hub's
+        `hub task go` checks it against Claude's mode, not its raiser's (Codex waits for the owner's word here)."""
+        self.mode("owner", engine="codex")
+        self.held("notes-1")
+        self.st["runs"]["notes-1"]["engine"] = "claude"   # as _raiser_wakes records a sleeper's own engine
+        self.assertIsNone(self.ev("task.run_go", "notes-1", **test_economy.by("hub")))
+        self.assertEqual(self.st["runs"]["notes-1"]["state"], "ready")
+
     def test_the_queue_of_one_engine_is_raised_by_its_card(self):
         self.mode("economy", engine="codex")
         self.held("notes-1")

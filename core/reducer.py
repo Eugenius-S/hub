@@ -819,7 +819,7 @@ def _apply(st, ev, actions):
             else:
                 run["force"] = True
         wait = executors.waits(st, run.get("by"), run.get("owner_ok"), run.get("force"), now=ev["ts"],
-                               live=run.get("live"), model=run.get("model"))
+                               live=run.get("live"), model=run.get("model"), engine=run.get("engine"))
         if wait and data.get("queue"):
             run.pop("why_code", None)
             run.pop("why_l10n", None)
@@ -5357,8 +5357,10 @@ def _remember_choice(st, sess, cmd, arg, ev=None):
     if cmd == "model":   # /model typed in Claude Code is its own: the engine stays (unlike hub session model default)
         was = _engine(st, sess)
         _engine_follows(st, sess)
-        if ev is not None:   # a model of the other engine moves it: the row and the note, as the menu
-            _engine_switched(st, ev, sess, was)
+        if _engine(st, sess) != was:   # a model of the other engine moves it as the menu does: the row, the note and
+            if ev is not None:         # a process there (the running one would stay on the engine it left)
+                _engine_switched(st, ev, sess, was)
+            _respawn(sess)
     # all effort values are known: Claude Code would not accept a typo, so the earlier choice stays
 
 
@@ -7844,10 +7846,12 @@ def _wake_cut(st, ev, sess, text=LIMIT_RESET):
                         (CUT_STAYS_ASLEEP_POOL if _woken_elsewhere(text) else CUT_STAYS_ASLEEP).format(name=name, did=did, why=why),
                         ev["ts"], origin=forms.ORIGIN_CORE)
         return
-    wait = executors.waits(st, by, now=ev["ts"]) if by else None
+    eng = _engine(st, sess)   # a wake: the budget of its conversation's engine (as _raiser_wakes)
+    wait = executors.waits(st, by, now=ev["ts"], engine=eng) if by else None
     runs = st.setdefault("runs", {})
     if wait and name not in runs:
         runs[name] = {"by": by, "task": str(text), "ts": ev["ts"], "state": "queued", **forms.why_fields(wait),
+                      "engine": eng,
                       "minihub": bool(minihub.on(st, st["sessions"].get(by))),
                       "wake": {"about": did, "text": str(text), "l10n": coretext.marks(text), "attachments": [], "cut": cut}}
         return
@@ -7886,11 +7890,13 @@ def _job_wakes(st, ev, job, text):
     if not by or job.get("by") not in (name, raiser or by) or d.get("for_session") != (raiser or by) \
             or not _handed(st, d.get("id")) or _wake_refusal(st, sess, direct=by != raiser):
         return False
-    wait = executors.waits(st, by, now=ev["ts"])
+    eng = _engine(st, sess)   # a wake: the budget of its conversation's engine (as _raiser_wakes)
+    wait = executors.waits(st, by, now=ev["ts"], engine=eng)
     if wait:   # raised by itself when there is room, as its raiser's wake (_wake_ready)
         mini = minihub.on(st, st["sessions"].get(by))
         st.setdefault("runs", {})[name] = {
             "by": by, "task": str(text), "ts": ev["ts"], "state": "queued", **forms.why_fields(wait), "minihub": bool(mini),
+            "engine": eng,
             **({"parent": d["parent"]} if mini and d.get("parent") else {}),
             "wake": {"about": d["id"], "text": str(text), "l10n": coretext.marks(text), "attachments": [],
                      "schedule": job["id"]}}

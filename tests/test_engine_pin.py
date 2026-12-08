@@ -576,6 +576,12 @@ class Waits(Folding, unittest.TestCase):
         h, wait = self.hub(mux)
         self.assertTrue(wait({"do": "spawn", "session": "maps", "engine": "codex"}))
         self.assertEqual(started, [1])
+        held = h.delayed[-1][1]
+        self.assertEqual(held["half_since"], 100.0)
+        # a half that does not come up: after CODEX_HALF_WAIT the spawn goes and makes it itself — one that cannot be
+        # made fails as a spawn does (host.error), the session is not held in "starting" for good
+        from core import daemon
+        self.assertFalse(wait({**held, "half_since": 100.0 - daemon.CODEX_HALF_WAIT}))
         mux.codex   # made
         self.assertFalse(wait({"do": "spawn", "session": "maps", "engine": "codex"}))
 
@@ -638,6 +644,40 @@ class Mux(unittest.TestCase):
         mux.modules = "mods"
         self.assertEqual(mux.codex.modules, "mods")
         self.assertIs(mux.codex, mux.codex)
+
+    def test_a_value_plugged_in_while_the_half_is_made_reaches_it(self):
+        """hubd plugs in from its thread while codex_start makes the half in the background: the new value reaches the
+        half, the plug-in of the others is not cut short, and the half is not used before it has all of them."""
+        import threading
+        from hosts.codex import MuxHost
+        inside, go, seen = threading.Event(), threading.Event(), {}
+
+        class Stream:
+            procs = {}
+
+        class Half(Stream):   # the Codex half: its plug-in stops midway while hubd sets another value
+            def __setattr__(self, attr, value):
+                if attr == "modules" and not inside.is_set():
+                    seen["published"] = mux.codex_ready()
+                    inside.set()
+                    go.wait(2)   # hubd's set happens now, mid plug-in
+                object.__setattr__(self, attr, value)
+
+        mux = MuxHost(Stream(), make_codex=Half)
+        mux.modules = "mods"
+        mux.tool_flags = "flags"
+        maker = threading.Thread(target=lambda: mux.codex)
+        maker.start()
+        self.assertTrue(inside.wait(2))
+        setter = threading.Thread(target=setattr, args=(mux, "session_env", "env"))
+        setter.start()
+        setter.join(0.3)
+        go.set()
+        maker.join(2)
+        setter.join(2)
+        self.assertFalse(seen["published"])
+        half = mux._codex
+        self.assertEqual((half.modules, half.tool_flags, half.session_env), ("mods", "flags", "env"))
 
 
 if __name__ == "__main__":

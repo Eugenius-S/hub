@@ -102,9 +102,11 @@ CLAUDE_TELL = 60      # seconds without Claude Code before a hub that worked tel
 CLAUDE_NOTICE = "claude-missing"   # the owner's notice of a hub that worked and lost its Claude Code (wait_claude)
 LOGIN_STEP = 5        # seconds between asks whether Claude Code is signed in, while spawns wait for it (wait_login)
 CODEX_HALF_STEP = 1   # seconds between checks whether the Codex half made in the background is ready (wait_engine)
+CODEX_HALF_WAIT = 120   # at most that long from the first deferral: then the spawn makes the half itself, and a half
+#                         that cannot be made is the spawn's host.error (the session is told, not held in "starting")
 # what the waits of a spawn put on its delayed action: not the host's arguments; a spawn held anew decides them anew
 WAIT_MARKS = ("mods_since", "private_since", "gateway_since", "gateway_late", "release_since", "release_late",
-              "login_wait", "folder_since", "account_fresh")
+              "login_wait", "folder_since", "account_fresh", "half_since")
 PRIVATE_EVERY = 2     # whether a spawn waits for the login module (wait_private) — recomputed no more often, for all waiting spawns
 
 
@@ -823,6 +825,11 @@ class Hub:
         name, token = action["session"], action.pop("claude_token", None)
         if token is not None and self.claude_latest.get(name) != token:
             return None   # superseded while it waited
+        if action.get("engine") == engines.CODEX:
+            # a session on Codex needs no Claude Code (its half waits in wait_engine); a Claude spawn of it still
+            # waiting here is stale now
+            self.claude_latest.pop(name, None)
+            return action
         self.claude_own()
         missing = self.claude_program()
         if not missing:
@@ -871,8 +878,8 @@ class Hub:
         wait without a program start. A hub whose session answered, a pool account, the gateway, a key in the
         environment are never held (worked, signed_in). True — the spawn is deferred."""
         if not self.state.get("login_missing") or self.clock() >= self.login_next or self.worked() \
-                or self.codex_whole():   # a Codex hub asks its own sign-in (wait_codex_login), never Claude Code's
-            return False
+                or self.codex_whole() or action.get("engine") == engines.CODEX:
+            return False   # a Codex hub or session asks its own sign-in (wait_codex_login), never Claude Code's
         self.hold_for_login(action)
         return True
 
@@ -890,8 +897,12 @@ class Hub:
             return True
         if engine == engines.CODEX and callable(getattr(type(self.host), "codex_ready", None)) \
                 and not self.host.codex_ready():
+            now = self.clock()
+            since = action.get("half_since", now)
+            if now - since >= CODEX_HALF_WAIT:
+                return False   # the spawn makes it itself: one that cannot be made fails as a spawn does (host.error)
             self.host.codex_start()
-            self.delayed.append((self.clock() + CODEX_HALF_STEP, action))
+            self.delayed.append((now + CODEX_HALF_STEP, {**action, "half_since": since}))
             return True
         return False
 

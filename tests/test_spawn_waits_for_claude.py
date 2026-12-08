@@ -292,8 +292,21 @@ class SpawnWaitsForClaude(unittest.TestCase):
         self.hub.collect()
         self.assertNotIn("claude_missing", self.hub.state)
 
+    def test_a_session_on_codex_does_not_wait_for_claude_code(self):
+        """A hub with both engines (Codex its main one) and no Claude Code: a spawn on Codex goes on to its own waits
+        (wait_engine); a Claude spawn of the same session still waiting is dropped — the session is on Codex now."""
+        self.request("maps")
+        self.passes(2)
+        held = [a for _, a in self.hub.delayed if a.get("session") == "maps"]
+        self.assertTrue(held)   # its Claude spawn waits for the program
+        action = {"do": "spawn", "session": "maps", "session_id": "s-maps", "engine": "codex"}
+        self.assertEqual(self.hub.wait_claude(dict(action)), action)
+        self.assertIsNone(self.hub.wait_claude(dict(held[0])))   # superseded by the Codex one
+        self.hub.record("core.login_missing", None, {"missing": True})
+        self.assertFalse(self.hub.wait_login(dict(action)))   # nor for Claude Code's sign-in
 
-FAKE = os.path.join(os.path.dirname(__file__), "fakes", "fake_claude_stream.py")
+
+FAKE =os.path.join(os.path.dirname(__file__), "fakes", "fake_claude_stream.py")
 
 
 @unittest.skipIf(os.name == "nt", "a script by path without .exe: the stand-in for claude.exe is POSIX here")

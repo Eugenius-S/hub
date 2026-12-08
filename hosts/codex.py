@@ -886,17 +886,22 @@ class MuxHost:
         object.__setattr__(self, "_making", threading.Lock())   # one Codex half, whoever asks first
         object.__setattr__(self, "_made_by", None)   # the background thread making it (codex_start)
         object.__setattr__(self, "_plugged", {})   # what hubd plugged in (modules, tool_flags…): the Codex half gets it too
+        # _plugged and the moment the Codex half is published: hubd plugs in from its thread while the half is made in
+        # the background (codex_start) — a value set then reaches the half either way, and the half is used only with
+        # all of it (short: not _making, which is held for the seconds the half takes to make)
+        object.__setattr__(self, "_plug", threading.Lock())
         object.__setattr__(self, "where", {})   # session name -> "stream" | "codex"
         object.__setattr__(self, "held", [])    # Codex lines read after the poll moment (stamped): to the next poll
         if codex is not None:
             self._join(codex)
 
     def _join(self, codex):
-        object.__setattr__(self, "_codex", codex)
-        if isinstance(getattr(self.stream, "env_missing", None), dict):   # one record for hubd (host.done without),
-            codex.env_missing = self.stream.env_missing                    # whichever half launched it
-        for attr, value in self._plugged.items():
-            setattr(codex, attr, value)
+        with self._plug:
+            if isinstance(getattr(self.stream, "env_missing", None), dict):   # one record for hubd (host.done without),
+                codex.env_missing = self.stream.env_missing                    # whichever half launched it
+            for attr, value in self._plugged.items():
+                setattr(codex, attr, value)
+            object.__setattr__(self, "_codex", codex)   # published last: plugged in whole
 
     @property
     def codex(self):
@@ -934,9 +939,10 @@ class MuxHost:
         return getattr(self.stream, attr)
 
     def __setattr__(self, attr, value):   # hubd plugs in modules, tool_flags, session_env — into both
-        self._plugged[attr] = value
-        for half in self._halves():
-            setattr(half, attr, value)
+        with self._plug:
+            self._plugged[attr] = value
+            for half in self._halves():
+                setattr(half, attr, value)
 
     def host_of(self, name):
         return self.where.get(name)

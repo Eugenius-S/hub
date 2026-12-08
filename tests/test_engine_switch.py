@@ -144,8 +144,12 @@ class Switch(unittest.TestCase):
     def test_a_typed_model_command_moves_it_too(self):
         self.ev("message.received", None, to="maps", text="/model codex/gpt-9-astra", channel="web", owner=True)
         self.assertEqual(self.sess()["engine"], "codex")
-        self.assertEqual([n for n, _ in views._items(self.st, self.last)][-1:], ["maps"])
+        rows = views._items(self.st, self.last)
+        self.assertEqual([(n, r.get("code")) for n, r in rows][-1:], [("maps", "engine")])   # the row, as the menu's
         self.assertEqual(self.sess()["engine_switch"], {"from": "claude", "to": "codex"})
+        # and a process on Codex, as the menu: the running Claude Code would stay where it was
+        self.assertEqual([a.get("do") for a in self.acts if a.get("do") in ("release", "spawn")], ["release", "spawn"])
+        self.assertEqual(self.sess()["state"], "starting")
 
     def test_a_model_of_its_own_engine_changes_nothing_of_this(self):
         self.ev("session.model_set", "maps", model="opus", **OWN)

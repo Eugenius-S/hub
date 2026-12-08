@@ -1168,17 +1168,21 @@ def _hubbus(st, msg):
             **({"thread": item["thread"]} if isinstance(item.get("thread"), str) else {}), **({"direct": True} if item.get("direct") else {})}
 
 
+def _engine_rows(st, ev, base):
+    """An engine switch (the fold's mark of this very event, reducer._engine_switched): one row in that session's
+    timeline — the conversation goes on on the other engine, its own conversation there (back too)."""
+    from core import engines
+    return [(n, {**base, "kind": "sys", "code": "engine", "text": i18n.t(
+        "core.views.engine_switch", engine=engines.label(s["engine_row"]["to"]))})
+        for n, s in st["sessions"].items() if (s.get("engine_row") or {}).get("seq") == ev["seq"]]
+
+
 def _items(st, ev):
     """Timeline records an event produces: [(session, record)]."""
     kind, name, data, ts = ev["type"], ev.get("entity"), ev.get("data") or {}, ev["ts"]
     base = {"seq": ev["seq"], "ts": ts}
     if kind in ("session.model_set", "engines.set"):
-        # an engine switch (the fold's mark of this very event, reducer._engine_switched): one row in that session's
-        # timeline — the conversation goes on on the other engine, its own conversation there (back too)
-        from core import engines
-        return [(n, {**base, "kind": "sys", "code": "engine", "text": i18n.t(
-            "core.views.engine_switch", engine=engines.label(s["engine_row"]["to"]))})
-            for n, s in st["sessions"].items() if (s.get("engine_row") or {}).get("seq") == ev["seq"]]
+        return _engine_rows(st, ev, base)
     if kind == "message.received":
         msg = st["messages"].get(f"m{ev['seq']}")
         if msg and msg["session"]:
@@ -1232,7 +1236,7 @@ def _items(st, ev):
                 row = {k: v for k, v in items[0][1].items() if k not in ("label", "reply_to", "wake")}
                 items.append((via, {**row, "text": data.get("text") or "", "relayed": msg["session"],
                                     "midturn": st["sessions"][via]["state"] in MIDTURN}))
-            return items
+            return items + _engine_rows(st, ev, base)   # /model of the other engine typed by the owner
         return []
     if kind == "bus.direct_requested":
         # a session's words straight to an own hub (busstate._direct): the core sends them itself, the liaison and its
