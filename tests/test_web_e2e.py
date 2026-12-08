@@ -8631,6 +8631,66 @@ class PageInChrome(test_web.WebTest):
         self.assertIs(keys.read(self.state)["direct"], False)
         self.assertEqual(got[-1]["errors"], [])
 
+    def test_settings_phone_at_home_directly_on_windows_names_the_hubs_python(self):
+        # Windows' firewall blocks a program, not a port: its window at the first listen puts a Block rule on the hub's
+        # Python for a standard account, and a Block outranks any port Allow (spec d3212826 §15.1) — so on a Windows hub
+        # the advice names the hub's Python and where to allow it; elsewhere the ports
+        try:
+            from modules.connect import keys
+            keys.lib(self.state)
+        except Exception:  # noqa: BLE001 — no cryptography library here
+            self.skipTest("no cryptography library")
+        cfg = os.path.join(self.state, "hub.json")
+        with open(cfg, "w") as f:
+            json.dump({}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        s = keys.read(self.state)
+        s.update(enabled=True, server="https://connect.example.test", direct=True, direct_ports={"web": 51234})
+        s["devices"]["d" * 26] = {"name": "Pixel", "model": "Pixel 8", "os": "Android 15", "paired": 1764000000}
+        keys.write(self.state, s)
+        with open(os.path.join(self.state, "connect-status-page.json"), "w") as f:
+            json.dump({"role": "page", "ts": int(time.time()) + 3600, "direct": {"addrs": ["203.0.113.5"], "port": 51234}}, f)
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        # the page server here is not on Windows: its answer says so as a Windows hub's would
+        # (an init script stays with the tab: the second load turns it off by a flag)
+        windows = ("const f = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o);"
+                   " if (String(u) !== '/api/connect' || localStorage.getItem('test.notWindows')) return r;"
+                   " const j = await r.json();"
+                   " if (j.direct) j.direct.os = 'windows';"
+                   " return new Response(JSON.stringify(j), {headers: {'content-type': 'application/json'}}); };")
+        where = "document.querySelector('.phone-direct-where')"
+        settings = f"http://127.0.0.1:{self.port}/#/settings"
+        got = self.page({"local": {"hub.settingsTab": "general"}}, {"go": settings, "init": windows},
+                        {"until": f"!!{where}", "ms": 10000},
+                        {"eval": f"{where}.textContent"},
+                        {"eval": "localStorage.setItem('test.notWindows', '1'), 1"},
+                        {"go": "about:blank"}, {"go": settings},
+                        {"until": f"!!{where}", "ms": 10000},
+                        {"eval": f"{where}.textContent"},
+                        {"errors": 500})
+        self.assertTrue(got[2]["until"])
+        self.assertIn("203.0.113.5", got[3]["eval"])
+        self.assertIn("Python", got[3]["eval"])
+        self.assertIn("Allow an app through firewall", got[3]["eval"])
+        self.assertNotIn("allow these ports", got[3]["eval"])
+        self.assertIn("allow these ports", got[8]["eval"])       # the same hub as it is (not Windows): the ports
+        self.assertNotIn("Python", got[8]["eval"])
+        self.assertEqual(got[-1]["errors"], [])
+        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the row on a Windows hub, Classic and Clean, light
+        for look in (("clean", "classic") if shots else ()):
+            size = {"width": 1300, "height": 900, "theme": "light"}
+            self.page({"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": f"core:{look}"}),
+                                                        "hub.settingsTab": "general", "test.notWindows": ""}},
+                      {"go": settings, "init": windows}, {"until": f"!!{where}", "ms": 10000},
+                      {"shot": os.path.join(self.state, "direct-size.png"), **size},
+                      {"eval": "document.querySelector('.phone-direct').scrollIntoView({block: 'center'}), 1"},
+                      {"sleep": 300})
+            box = self.page({"eval": "(() => { const a = document.querySelector('.phone-direct').getBoundingClientRect();"
+                                     " return [Math.max(0, a.left - 12), Math.max(0, a.top - 12), a.width + 24, a.height + 24]; })()"})[-1]["eval"]
+            self.page({"shot": os.path.join(shots, f"direct-windows-{look}-light.png"), **size, "clip": box, "scale": 2})
+
     def test_settings_phone_is_not_there_without_a_server(self):
         # a hub that knows no hub-connect server, has no phone and is off (most hubs after the release): no "Phone"
         # section in Settings -> General, and the page's view of it asks no one outside (tests.test_connect_quiet)

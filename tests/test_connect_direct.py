@@ -373,7 +373,9 @@ class TestDirect(unittest.TestCase):
         phone = types.SimpleNamespace(client_address=(self.link.PEER + ans["device"], 1))
         st = web.status(page, phone)
         self.assertEqual([(x["path"], x["me"]) for x in st["devices"]], [("direct", True)])
-        self.assertEqual(st["direct"], {"on": True, "state": "listening", "addrs": [LOOP], "ports": [d.port]})
+        import platforms
+        self.assertEqual(st["direct"], {"on": True, "state": "listening", "addrs": [LOOP], "ports": [d.port],
+                                        "os": platforms.current.APP_OS})   # the page's firewall advice differs on Windows
         browser = types.SimpleNamespace(client_address=("127.0.0.1", 50000))
         self.assertEqual([x["me"] for x in web.status(page, browser)["devices"]], [False])
         t.close()

@@ -117,8 +117,10 @@ function directRows() {
     }
   });
   // just switched on, the processes have not opened their port yet: no "not listening" for those seconds
+  // on Windows the firewall blocks a program, not a port: the advice names the hub's Python there
   const where = d.state === "listening"
-    ? t("web.connect.direct_where", { addrs: d.addrs.join(", "), ports: (d.ports || []).join(", ") })
+    ? t(d.os === "windows" ? "web.connect.direct_where_win" : "web.connect.direct_where",
+      { addrs: d.addrs.join(", "), ports: (d.ports || []).join(", ") })
     : d.state === "not_listening" && Date.now() > directWait ? t("web.connect.direct_none") : "";
   // where it listens is the row's second line, under its explanation — part of the row, not a row of its own
   const hint = document.createDocumentFragment();
