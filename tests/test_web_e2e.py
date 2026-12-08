@@ -9732,6 +9732,30 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual((e[4]["folded"], e[4]["top"]), (True, e[3]["top"]))            # folded while reading above the cards
         self.assertEqual(e[6]["top"], e[5]["top"])                                      # show: no move either
 
+    def test_the_panels_arrows_are_the_cores_chevron_not_font_glyphs(self):
+        # a font's ‹ › is not drawn the same everywhere (the test Chrome has no glyph for some); the arrows are the sprite's
+        # chevron turned to the side, and the next one mirrors in rtl
+        self.ask_session(2)
+        look = ("[...document.querySelectorAll('.strip-arrow')].map((b) => ({text: b.textContent, icon: !!b.querySelector('.icon'), side: b.dataset.side, "
+                "turn: getComputedStyle(b.querySelector('.icon')).transform, label: b.getAttribute('aria-label')}))")
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "document.querySelectorAll('.feed .ask-card').length == 2", "ms": 5000},
+                        {"eval": self.TOGGLE}, {"sleep": 300}, {"eval": look})
+        arrows = got[-1]["eval"]
+        self.assertEqual([(a["text"], a["icon"], a["side"]) for a in arrows], [("", True, "prev"), ("", True, "next")])
+        self.assertEqual([a["label"] for a in arrows], ["Previous question", "Next question"])
+        self.assertNotEqual(arrows[0]["turn"], arrows[1]["turn"])
+
+    def test_the_field_stays_aimed_at_a_card_when_the_strip_is_hidden(self):
+        # "Hide" no longer takes the cards out of the feed, so the aim (the next words are a comment on that card, with its
+        # bar over the field) holds: before, the bar went away while the card stayed in sight and the words went as a plain message
+        self.ask_session(2)
+        look = "({bar: /Comment on “Question r2\\?”/.test(document.body.innerText), aimed: [...document.querySelectorAll('.ask-card.aimed')].map((c) => c.dataset.ask)})"
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "document.querySelectorAll('.feed .ask-card').length == 2", "ms": 5000},
+                        {"eval": "(document.querySelector('.ask-card[data-ask=r2] .card-aim').click(), 1)"}, {"sleep": 300}, {"eval": look},
+                        {"eval": self.TOGGLE}, {"sleep": 300}, {"eval": look}, {"eval": self.TOGGLE}, {"sleep": 300}, {"eval": look})
+        e = [g["eval"] for g in got if isinstance(g.get("eval"), dict)]
+        self.assertEqual(e, [{"bar": True, "aimed": ["r2"]}] * 3)
+
 
     def test_hide_button_exists_when_the_questions_are_only_shown_to_the_hub(self):
         # questions of other sessions shown to the hub (`hub question show`) are s.shown and have no "Waiting for you" rows:

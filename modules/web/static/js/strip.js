@@ -2,7 +2,7 @@
 // question, an undelivered message, the queue. When empty it is not shown. The question and permission card stays in
 // the feed (the question lives in the scroll); the strip gives it a short link: the decision is made only in the card,
 // which has the reason field. Red is used here only for "Waiting for you".
-import { el, btn, stepNode } from "./dom.js";
+import { el, btn, icon, stepNode } from "./dom.js";
 import { S, render, isRunner, runningStep } from "./state.js";
 import { interrupt, stopping, stopExecutor, stoppingUntil } from "./dialogs.js";
 import { post } from "./api.js";
@@ -232,9 +232,12 @@ function foldRows(s, asks) {
   const at = Math.max(0, asks.findIndex((q) => q.request_id === peeked.get(s.name))), q = asks[at], n = asks.length;
   const first = ((q.input || {}).questions || [])[0] || {};
   const step = (by) => { peeked.set(s.name, asks[(at + by + n) % n].request_id); render(); };
-  const arrow = (mark, by, label) => {
-    const b = btn(mark, () => step(by), "quiet");
+  // the core's chevron, turned (css .strip-arrow): a font's ‹ › is not drawn the same everywhere and is too small to hit
+  const arrow = (side, by, label) => {
+    const b = btn("", () => step(by), "quiet");
     b.classList.add("strip-arrow");
+    b.dataset.side = side;
+    b.append(icon("chevron"));
     b.title = label;
     b.setAttribute("aria-label", label);
     b.disabled = n < 2;
@@ -246,7 +249,7 @@ function foldRows(s, asks) {
       r.dataset.k = "wait";
       r.dataset.q = "1";   // the carrier of the "Show" toggle (refreshStrip)
       const nav = el("span", "strip-nav");
-      nav.append(arrow("‹", -1, t("web.strip.prev_question")), el("span", "strip-pos", `${at + 1}/${n}`), arrow("›", 1, t("web.strip.next_question")));
+      nav.append(arrow("prev", -1, t("web.strip.prev_question")), el("span", "strip-pos", `${at + 1}/${n}`), arrow("next", 1, t("web.strip.next_question")));
       r.append(el("span", "k", `${t("web.strip.waiting")}: ${n}`), nav);
       return r;
     } },
