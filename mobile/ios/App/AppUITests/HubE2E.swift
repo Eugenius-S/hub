@@ -1,0 +1,529 @@
+import XCTest
+
+/// The phone app end to end on the iOS simulator (spec §11), the steps a person takes, one test method per step. The
+/// orchestrator (mobile/e2e/ios_sim.py) runs them one at a time in this order, with the stand (the hub's page, the hub's
+/// end of the channel) on the Mac, and between them does what a test inside the simulator cannot: reads the stand's
+/// files, seals and sends pushes, changes the hub's key. Env (TEST_RUNNER_ prefix on the xcodebuild side): HUB_E2E_LINK
+/// — the pairing link.
+final class HubE2E: XCTestCase {
+    let app = XCUIApplication()
+    let env = ProcessInfo.processInfo.environment
+    var hubName: String { env["HUB_E2E_NAME"] ?? "Stand hub" }
+
+    override func setUp() {
+        continueAfterFailure = false
+        // the system's own questions (notifications, the microphone): allowed, as a person would
+        addUIInterruptionMonitor(withDescription: "system alert") { alert in
+            for b in ["Allow", "OK", "Allow While Using App"] where alert.buttons[b].exists {
+                alert.buttons[b].tap()
+                return true
+            }
+            return false
+        }
+    }
+
+    // a failed step leaves the screen's tree for the orchestrator (HUB_E2E_DIR is the stand's folder on the Mac,
+    // which a simulator's process reads and writes)
+    override func tearDown() {
+        if testRun?.hasSucceeded == false, let dir = env["HUB_E2E_DIR"] {
+            let name = String(describing: name).replacingOccurrences(of: "[^A-Za-z0-9]", with: "", options: .regularExpression)
+            try? app.debugDescription.write(toFile: "\(dir)/tree-\(name).txt", atomically: true, encoding: .utf8)
+        }
+    }
+
+    /// The app started: its list, or — one hub paired — that hub's window, which opens by itself.
+    func launch() {
+        app.launch()
+        let probe = app.descendants(matching: .any)["hub-url"]
+        let t0 = Date()
+        while Date().timeIntervalSince(t0) < 60 {   // a cold simulator's first WebView takes its time
+            if probe.exists || app.staticTexts["Hubs"].exists { return }
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+        XCTFail("neither the shell's list nor a hub's window")
+    }
+
+    func text(_ part: String, _ timeout: TimeInterval = 30) -> Bool {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch
+            .waitForExistence(timeout: timeout)
+    }
+
+    /// The hub's window: already there (the app opened its only hub by itself), or tapped open from the list.
+    func openHub() {
+        let probe = app.descendants(matching: .any)["hub-url"]
+        let b = app.buttons[hubName]
+        let t0 = Date()
+        while Date().timeIntervalSince(t0) < 20 {
+            if probe.exists { return }
+            if b.exists && b.isHittable {
+                b.tap()   // (no tap anywhere else: one in the middle of the list would press its "Add" and hide the shell's note)
+                return
+            }
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+        XCTFail("the hub in the list")
+    }
+
+    func windowURL(_ timeout: TimeInterval = 30) -> String {
+        let probe = app.descendants(matching: .any)["hub-url"]
+        let t0 = Date()
+        while Date().timeIntervalSince(t0) < timeout {
+            if probe.exists, probe.label.hasPrefix("http://127.0.0.1:") { return probe.label }
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+        return probe.exists ? probe.label : ""
+    }
+
+    func back() {
+        // the left edge swipe: the window closes when the page has nowhere to go back to
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.0, dy: 0.5))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
+        for _ in 0..<5 {
+            start.press(forDuration: 0.05, thenDragTo: end)
+            if text("Hubs", 3) { return }
+        }
+        XCTFail("back in the list")
+    }
+
+    /// A link as the system hands it to the app: an https pairing link comes the way iOS gives a Universal Link (a
+    /// debug build's door — the simulator has no hub-connect domain to tie one to), any other as a plain URL.
+    func openLink(_ s: String) throws {
+        if s.hasPrefix("https://") || s.hasPrefix("http://") {
+            var c = URLComponents(string: "icons8-hub://e2e-universal")!
+            c.queryItems = [URLQueryItem(name: "u", value: s)]
+            c.percentEncodedQuery = c.percentEncodedQuery?.replacingOccurrences(of: "#", with: "%23")
+            app.open(try XCTUnwrap(c.url))
+        } else {
+            app.open(try XCTUnwrap(URL(string: s)))
+        }
+    }
+
+    func test1PairingAsksFirstThenPairs() throws {
+        launch()
+        XCTAssertTrue(app.staticTexts["Hubs"].exists, "no hub yet: the list")
+        // the audit (08.12): a pairing link of the app's own scheme, handed over by the system, is not taken — any app
+        // may claim the scheme; the hub's QR is an https link now, which iOS hands to this app only
+        if let old = env["HUB_E2E_OLD_LINK"] {
+            try openLink(old)
+            XCTAssertTrue(text("came from outside the app", 20), "the app's own scheme from the system: refused, said so")
+            XCTAssertFalse(app.buttons["Pair"].exists, "no question to pair from it")
+        }
+        try openLink(try XCTUnwrap(env["HUB_E2E_LINK"]))
+        XCTAssertTrue(text(hubName), "the question names the hub")
+        app.buttons["Pair"].tap()
+        // paired — the hub's window at once, no tap on its name in the list
+        XCTAssertTrue(windowURL(30).hasPrefix("http://127.0.0.1:"), "paired: the hub's window opened by itself")
+        // after the first pairing the app asks for notifications (not on its first start): allowed, as a person would
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = springboard.buttons["Allow"]
+        // (a cold simulator sometimes never shows it: the app asks a question left unanswered again at its next start)
+        if !allow.waitForExistence(timeout: 30) {
+            app.terminate()
+            app.launch()
+        }
+        XCTAssertTrue(allow.waitForExistence(timeout: 30), "the notifications question after pairing (or at the next start)")
+        allow.tap()
+        shot("paired")
+    }
+
+    /// The audit (08.12): pairing again used to drop the working key first — a QR spent or expired, a network gone,
+    /// and the phone that worked had no key left. Now the new key waits beside the old one until the hub's answer is
+    /// in and kept: a refused pairing leaves the hub as it was.
+    func test1bRepairingThatFailsKeepsThePairing() throws {
+        launch()
+        if !app.staticTexts["Hubs"].exists { back() }   // the only hub opened by itself: the list is a step back
+        try openLink(try XCTUnwrap(env["HUB_E2E_LINK"]))   // its code is spent: the hub says no
+        XCTAssertTrue(text(hubName), "the question names the hub")
+        app.buttons["Pair"].tap()
+        XCTAssertTrue(text("used or expired", 30), "the hub refused the spent code, and the app says so")
+        openHub()
+        XCTAssertTrue(windowURL().hasPrefix("http://127.0.0.1:"), "the window on the proxy")
+        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "the hub as it was: its page drawn")
+        back()
+    }
+
+    /// Paired again with a good code: the new key takes over, and the hub's page comes with it.
+    func test1cRepairedAnew() throws {
+        launch()
+        if !app.staticTexts["Hubs"].exists { back() }
+        try openLink(try XCTUnwrap(env["HUB_E2E_LINK2"]))
+        XCTAssertTrue(text(hubName), "the question names the hub")
+        app.buttons["Pair"].tap()
+        XCTAssertTrue(windowURL(30).hasPrefix("http://127.0.0.1:"), "paired again: the hub's window")
+        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "its page drawn with the new key")
+        back()
+    }
+
+    /// The screen now, into the stand's folder (the orchestrator brings it back with the logs).
+    func shot(_ name: String) {
+        guard let dir = env["HUB_E2E_DIR"] else { return }
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/shot-\(name).png"))
+    }
+
+    func test2WindowProbe() {
+        launch()
+        // one hub paired: the app starts in it, the list is one step back
+        XCTAssertTrue(windowURL(30).hasPrefix("http://127.0.0.1:"), "the only hub opened by itself at the start")
+        openHub()
+        XCTAssertTrue(text("probe done", 60), "the stand's probe page ran in the window")
+        back()
+    }
+
+    func test3WindowPage() {
+        launch()
+        openHub()
+        XCTAssertTrue(windowURL().hasPrefix("http://127.0.0.1:"), "the window on the proxy")
+        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "the page drawn")
+        Thread.sleep(forTimeInterval: 5)   // the page and its resources (the stand logs them)
+        shot("page")
+        back()
+    }
+
+    /// A simulated push (simctl) never runs the notification extension — Apple's simulator does that only for a real
+    /// APNs push — so the banner keeps its neutral "New in the hub" (the loc-key of §3.7), as on a phone whose extension
+    /// ran out of time. A tap on it must still open the hub at the question: the app opens the push itself.
+    func test4PushShownInTheHubsWords() throws {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCUIDevice.shared.press(.home)   // the home screen: the banner drops from the top while it is there
+        XCTAssertTrue(springboard.wait(for: .runningForeground, timeout: 10), "the home screen")
+        let dir = try XCTUnwrap(env["HUB_E2E_DIR"])
+        try "".write(toFile: "\(dir)/push-now", atomically: true, encoding: .utf8)   // the orchestrator sends it now
+        let banner = springboard.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "New in the hub")).firstMatch
+        XCTAssertTrue(banner.waitForExistence(timeout: 30), "the neutral banner")
+        banner.tap()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "the tap brought the app up")
+        let t0 = Date()
+        var url = ""
+        while Date().timeIntervalSince(t0) < 30 {
+            url = windowURL(2)
+            if url.hasSuffix("#/s/maps/q12") { break }
+        }
+        XCTAssertTrue(url.hasSuffix("#/s/maps/q12"), "the tap opened the question: \(url)")
+    }
+
+    /// A push while the app is open, on its list of hubs: the banner shows all the same (the app's own delegate of
+    /// notifications answers iOS, not one a framework put in its place) and a tap on it opens the question.
+    func test4bPushWhileTheAppIsOpen() throws {
+        launch()
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let dir = try XCTUnwrap(env["HUB_E2E_DIR"])
+        try "".write(toFile: "\(dir)/push-now", atomically: true, encoding: .utf8)
+        let banner = springboard.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "New in the hub")).firstMatch
+        XCTAssertTrue(banner.waitForExistence(timeout: 30), "the banner over the open app")
+        banner.tap()
+        let t0 = Date()
+        var url = ""
+        while Date().timeIntervalSince(t0) < 30 {
+            url = windowURL(2)
+            if url.hasSuffix("#/s/maps/q13") { break }
+        }
+        XCTAssertTrue(url.hasSuffix("#/s/maps/q13"), "the tap opened the question: \(url)")
+        back()
+    }
+
+    /// A push after the app went to the background with the hub open (its proxy closed its listeners there and opens
+    /// them again on the way back): the tap brings the app up at the question, and the page answers on the same
+    /// origin — the hub's own content shows, not a page that could not connect.
+    func test4cPushAfterTheBackground() throws {
+        launch()
+        openHub()
+        let first = windowURL(30)
+        XCTAssertTrue(first.hasPrefix("http://127.0.0.1:"), "the window on the proxy")
+        Thread.sleep(forTimeInterval: 5)   // the page and its stream up (the stand logs what it asked)
+        XCUIDevice.shared.press(.home)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCTAssertTrue(springboard.wait(for: .runningForeground, timeout: 10), "the home screen")
+        Thread.sleep(forTimeInterval: 5)
+        let dir = try XCTUnwrap(env["HUB_E2E_DIR"])
+        try "".write(toFile: "\(dir)/push-now", atomically: true, encoding: .utf8)
+        let banner = springboard.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "New in the hub")).firstMatch
+        XCTAssertTrue(banner.waitForExistence(timeout: 30), "the banner")
+        banner.tap()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "the tap brought the app up")
+        let t0 = Date()
+        var url = ""
+        while Date().timeIntervalSince(t0) < 30 {
+            url = windowURL(2)
+            if url.hasSuffix("#/s/maps/q14") { break }
+        }
+        XCTAssertTrue(url.hasSuffix("#/s/maps/q14"), "the tap opened the question: \(url)")
+        let origin = { (u: String) in URL(string: u).map { "\($0.host ?? ""):\($0.port ?? 0)" } ?? u }
+        XCTAssertEqual(origin(url), origin(first), "the same origin: the proxy took its ports back")
+        Thread.sleep(forTimeInterval: 8)   // the page asks the hub again (its stream): the orchestrator reads the stand's log
+        back()
+    }
+
+    /// Back from the background after iOS took the proxy's listeners and no suspend() ran on the way out (the app's
+    /// HUB_E2E_TAKE_LISTENERS): the window comes up again on its own ports and what the page asks reaches the hub
+    /// (the orchestrator counts the stand's log from the "front-now" mark on).
+    func test4dListenersTakenInTheBackground() throws {
+        app.launchEnvironment["HUB_E2E_TAKE_LISTENERS"] = "1"
+        defer { app.launchEnvironment["HUB_E2E_TAKE_LISTENERS"] = nil }
+        launch()
+        openHub()
+        let first = windowURL(30)
+        XCTAssertTrue(first.hasPrefix("http://127.0.0.1:"), "the window on the proxy")
+        Thread.sleep(forTimeInterval: 5)
+        XCUIDevice.shared.press(.home)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCTAssertTrue(springboard.wait(for: .runningForeground, timeout: 10), "the home screen")
+        Thread.sleep(forTimeInterval: 5)
+        let dir = try XCTUnwrap(env["HUB_E2E_DIR"])
+        try "".write(toFile: "\(dir)/front-now", atomically: true, encoding: .utf8)
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "the app in front again")
+        let origin = { (u: String) in URL(string: u).map { "\($0.host ?? ""):\($0.port ?? 0)" } ?? u }
+        XCTAssertEqual(origin(windowURL(10)), origin(first), "the same origin: the listeners taken again")
+        Thread.sleep(forTimeInterval: 10)   // the page's stream tries again (visibilitychange): the stand logs it
+        back()
+    }
+
+    /// The audit (08.12): back from the background with the page's port held by another listener (HUB_E2E_STEAL_PORTS
+    /// takes it in the app's own process, as another app would). The window kept its old origin and the launch
+    /// secret's cookie, and its page asked that port again. Now the page stops at once and the hub opens anew — a new
+    /// port, a new secret; the stolen port gets nothing (the orchestrator reads the log for it).
+    func test4eAPortTakenMeanwhileOpensTheHubAnew() throws {
+        app.launchEnvironment["HUB_E2E_STEAL_PORTS"] = "1"
+        defer { app.launchEnvironment["HUB_E2E_STEAL_PORTS"] = nil }
+        launch()
+        openHub()
+        let first = windowURL(30)
+        XCTAssertTrue(first.hasPrefix("http://127.0.0.1:"), "the window on the proxy")
+        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "the page drawn")
+        XCUIDevice.shared.press(.home)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCTAssertTrue(springboard.wait(for: .runningForeground, timeout: 10), "the home screen")
+        Thread.sleep(forTimeInterval: 3)
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "the app in front again")
+        let port = { (u: String) in URL(string: u)?.port ?? 0 }
+        let t0 = Date()
+        var now = ""
+        while Date().timeIntervalSince(t0) < 60 {
+            now = windowURL(2)
+            if now.hasPrefix("http://127.0.0.1:"), port(now) != port(first) { break }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        XCTAssertNotEqual(port(now), port(first), "the hub opened anew on another port (\(first) -> \(now))")
+        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "its page drawn again")
+        Thread.sleep(forTimeInterval: 5)   // anything of the old page would have reached the stolen port by now
+        back()
+    }
+
+    /// The owner (08.12): back on the phone after a while, the page showed an old state as the live one — its stream's
+    /// connection was gone without a word. In front: a stream silent past its limit (HUB_E2E_STREAM_SILENCE 20 s here,
+    /// above the hub's 15 s ping: a live stream is never cut; 45 s in the app) is ended and the page asks a new one. The stand silences the open stream (silent-streams); the
+    /// orchestrator counts the page's streams at the marks.
+    func test4fASilentStreamIsEndedInFront() throws {
+        app.launchEnvironment["HUB_E2E_STREAM_SILENCE"] = "20"
+        defer { app.launchEnvironment["HUB_E2E_STREAM_SILENCE"] = nil }
+        launch()
+        openHub()
+        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "the page drawn")
+        Thread.sleep(forTimeInterval: 3)
+        let dir = try XCTUnwrap(env["HUB_E2E_DIR"])
+        try "\(Date().timeIntervalSince1970)".write(toFile: "\(dir)/silent-streams", atomically: false, encoding: .utf8)
+        try "".write(toFile: "\(dir)/stale-front", atomically: true, encoding: .utf8)
+        Thread.sleep(forTimeInterval: 32)   // the limit, the page's first pause, a new stream
+        try "".write(toFile: "\(dir)/stale-front-end", atomically: true, encoding: .utf8)
+        back()
+    }
+
+    /// The same after the background, with the app's own limit: the stream ends when the app leaves the front, and the
+    /// page asks a new one as soon as it is back — not 45 s later.
+    func test4gTheStreamIsNewAfterTheBackground() throws {
+        launch()
+        openHub()
+        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "the page drawn")
+        Thread.sleep(forTimeInterval: 3)
+        let dir = try XCTUnwrap(env["HUB_E2E_DIR"])
+        try "\(Date().timeIntervalSince1970)".write(toFile: "\(dir)/silent-streams", atomically: false, encoding: .utf8)
+        // counted before the home screen: the simulator runs the page in the background too, so its new stream may come
+        // before the app is back (a phone asks it on the way back)
+        try "".write(toFile: "\(dir)/stale-back", atomically: true, encoding: .utf8)
+        Thread.sleep(forTimeInterval: 1)
+        XCUIDevice.shared.press(.home)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCTAssertTrue(springboard.wait(for: .runningForeground, timeout: 10), "the home screen")
+        Thread.sleep(forTimeInterval: 5)
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "the app in front again")
+        Thread.sleep(forTimeInterval: 12)   // well under the 45 s limit: only the stream ended on the way out comes back
+        try "".write(toFile: "\(dir)/stale-back-end", atomically: true, encoding: .utf8)
+        back()
+    }
+
+    /// Files over the page (the owner, 08.12: from Files there was no way back): the session folder's link opens a sheet
+    /// titled "Files" with a close button; closing it shows the same session, the page not loaded again (no loading
+    /// screen comes back). Shot for the design pass (HUB_E2E_THEME).
+    func test48FilesSheet() throws {
+        let theme = env["HUB_E2E_THEME"] ?? "light"
+        app.launchEnvironment["HUB_E2E_FILES_LINK"] = "1"
+        defer { app.launchEnvironment["HUB_E2E_FILES_LINK"] = nil }
+        launch()
+        openHub()
+        let all = app.buttons["All sessions"]
+        XCTAssertTrue(all.waitForExistence(timeout: 90), "the hub's page")
+        all.tap()
+        // the row's label carries its avatar ("🤖 maps-01"); the session's own feed is not a hit (opened first: the hub's)
+        let session = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", " maps-01")).firstMatch
+        // the stand's page may draw its setup banner (Claude Code on the Mac) a moment later, moving the button under
+        // the tap: once more if the list did not come
+        if !session.waitForExistence(timeout: 10), all.exists { all.tap() }
+        XCTAssertTrue(session.waitForExistence(timeout: 30), "the list")
+        session.tap()
+        // the session's folder over its message box is a link into Files; the app's debug build puts one more on top
+        // (HUB_E2E_FILES_LINK, the same kind: target=_blank to Files' origin) that a tap surely reaches
+        let folder = app.links.matching(NSPredicate(format: "label == %@", "maps-01")).firstMatch
+        XCTAssertTrue(folder.waitForExistence(timeout: 30), "the session's folder, a link into Files")
+        let link = app.links["Open Files (e2e)"]
+        XCTAssertTrue(link.waitForExistence(timeout: 10), "a link into Files")
+        link.tap()
+        let bar = app.navigationBars["Files"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 20), "Files in a sheet over the page")
+        Thread.sleep(forTimeInterval: 2)
+        shot("files-\(theme)-2-sheet")
+        app.buttons["files-close"].tap()
+        let t0 = Date()
+        while bar.exists, Date().timeIntervalSince(t0) < 10 { Thread.sleep(forTimeInterval: 0.25) }
+        XCTAssertFalse(bar.exists, "the sheet closed")
+        XCTAssertTrue(folder.waitForExistence(timeout: 5), "the same session underneath")
+        XCTAssertFalse(text("Getting the hub's sessions", 1), "the page as it was, not loaded again")
+        shot("files-\(theme)-3-back")
+        back()
+    }
+
+    /// The hub's page to the screen's edges (it asks for viewport-fit=cover in the app and keeps the safe area itself):
+    /// the window's web view from the top of the screen to its bottom; its session and its list shot in the theme of
+    /// the run (HUB_E2E_THEME) for the before/after of the design pass. HUB_E2E_EDGES=0 — an earlier page: inside
+    /// the safe area.
+    func test47EdgesShots() throws {
+        let theme = env["HUB_E2E_THEME"] ?? "light"
+        launch()
+        openHub()
+        let all = app.buttons["All sessions"]
+        XCTAssertTrue(all.waitForExistence(timeout: 90), "the hub's page")
+        Thread.sleep(forTimeInterval: 2)
+        // the hub's window, not the shell's web view it lies in: the innermost with the page's "All sessions"
+        let hubWeb = app.webViews.allElementsBoundByIndex.last { $0.buttons["All sessions"].exists }
+        let web = try XCTUnwrap(hubWeb, "the hub's web view").frame, screen = app.frame
+        if env["HUB_E2E_EDGES"] != "0" {
+            XCTAssertEqual(web.minY, screen.minY, "the page from the screen's top")
+            XCTAssertEqual(web.maxY, screen.maxY, "to its bottom")
+        } else {
+            XCTAssertGreaterThan(web.minY, screen.minY, "an earlier page: under the status bar")
+        }
+        shot("edges-\(theme)-1-session")
+        all.tap()
+        Thread.sleep(forTimeInterval: 2)
+        shot("edges-\(theme)-2-list")
+        back()
+    }
+
+    /// The window's own loading screen, every state (the orchestrator's relay steered by the marks this test leaves):
+    /// connecting, the page loading with its bar, then the hub out of reach with "Try again" that opens it once it
+    /// answers again. Each state is shot for the design pass (HUB_E2E_THEME names the shots).
+    func test46LoadingScreen() throws {
+        let dir = try XCTUnwrap(env["HUB_E2E_DIR"])
+        let theme = env["HUB_E2E_THEME"] ?? "light"
+        func mark(_ m: String) throws { try "".write(toFile: "\(dir)/\(m)", atomically: true, encoding: .utf8) }
+        func unmark(_ m: String) { try? FileManager.default.removeItem(atPath: "\(dir)/\(m)") }
+        launch()
+        openHub()
+        XCTAssertTrue(text("Connecting", 10), "connecting, with the hub's name")
+        XCTAssertTrue(text(hubName, 2))
+        shot("loading-\(theme)-1-connecting")
+        // the page's stream held a while (a big hub's first state, megabytes through the channel): its files come,
+        // the screen stays and says the sessions are on their way, then goes with them (the owner, 08.12)
+        try "10".write(toFile: "\(dir)/slow-stream", atomically: true, encoding: .utf8)
+        try mark("release")
+        XCTAssertTrue(text("Loading the hub", 30), "the page on its way")
+        Thread.sleep(forTimeInterval: 1)
+        shot("loading-\(theme)-2-loading")
+        XCTAssertTrue(text("Getting the hub's sessions", 120), "the page's files in, its state on its way")
+        Thread.sleep(forTimeInterval: 1)
+        shot("loading-\(theme)-3-state")
+        unmark("slow-stream")
+        let gone = NSPredicate(format: "label CONTAINS %@", "Getting the hub's sessions")
+        let t0 = Date()
+        while Date().timeIntervalSince(t0) < 60,
+              app.descendants(matching: .any).matching(gone).firstMatch.exists { Thread.sleep(forTimeInterval: 0.25) }
+        XCTAssertFalse(app.descendants(matching: .any).matching(gone).firstMatch.exists, "the state came, the screen gone")
+        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 30), "the page")
+        back()
+        unmark("release")
+        try mark("down")
+        openHub()
+        let retry = app.buttons["Try again"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 30), "out of reach: Try again")
+        XCTAssertTrue(app.buttons["Back to hubs"].exists)
+        shot("loading-\(theme)-4-failed")
+        unmark("down")
+        try mark("up")
+        retry.tap()
+        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "Try again brought the page")
+        XCTAssertFalse(retry.exists, "the screen gone")
+        back()
+        unmark("up")
+    }
+
+    /// The page measured in the window (perf.js, added by the stand): the person only opens the hub and waits.
+    func test45Perf() {
+        launch()
+        openHub()
+        XCTAssertTrue(text("perf done", 240), "the page's measurements ran")
+    }
+
+    /// The live chain (a real hub through the hub-connect server): its page shows its sessions (HUB_E2E_SESSION).
+    func test8LivePage() {
+        launch()
+        openHub()
+        XCTAssertTrue(windowURL(60).hasPrefix("http://127.0.0.1:"), "the window on the proxy")
+        // a phone opens the hub's own session first: its list is one tap away
+        let all = app.buttons["All sessions"]
+        XCTAssertTrue(all.waitForExistence(timeout: 90), "the hub's page")
+        let drawn = Date()
+        shot("live-page")
+        all.tap()
+        // the hub's state comes by its stream after the page: how long (a big hub's first snapshot is megabytes)
+        let got = text(env["HUB_E2E_SESSION"] ?? "maps-01", 120)
+        print("HUBE2E state after \(Int(Date().timeIntervalSince(drawn) * 1000)) ms")
+        XCTAssertTrue(got, "the hub's page with its sessions")
+        shot("live-list")
+        back()
+    }
+
+    /// The live hub opened from the list three times (a debug build logs each open's timing, the orchestrator reads it).
+    func test9LiveOpenedThrice() {
+        launch()
+        for _ in 0..<3 {
+            openHub()
+            XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 90), "the hub's page")
+            Thread.sleep(forTimeInterval: 3)
+            back()
+        }
+    }
+
+    func test5NewerAppWanted() {
+        launch()
+        openHub()
+        XCTAssertTrue(text("needs a newer app"), "the hub wants a newer app: the window says so")
+        XCTAssertTrue(windowURL().hasPrefix("http://127.0.0.1:"), "and still opens")
+    }
+
+    func test6KeyChanged() {
+        launch()
+        openHub()
+        XCTAssertTrue(text("key has changed"), "the hub's key changed: said, nothing opened")
+    }
+
+    func test7Unpaired() {
+        launch()   // its only hub opens by itself — and is told it no longer knows the phone (else: tapped open)
+        if !text("unpaired from the hub", 15) { openHub() }
+        XCTAssertTrue(text("unpaired from the hub"), "the hub no longer knows the phone")
+        XCTAssertFalse(app.buttons[hubName].exists, "the hub is gone from the list")
+    }
+}

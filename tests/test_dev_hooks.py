@@ -252,7 +252,7 @@ class PrePush(Repo):
         tip = self.git("rev-parse", "HEAD").stdout.strip()
         seen = []
         real = leak_gate.commit_problems
-        with mock.patch.object(leak_gate, "commit_problems", lambda repo, c, lists: seen.append(c) or real(repo, c, lists)):
+        with mock.patch.object(leak_gate, "commit_problems", lambda repo, c, lists, *more: seen.append(c) or real(repo, c, lists, *more)):
             bad = leak_gate.pre_push(self.repo, self.remote, self.remote,
                                      f"refs/heads/x {tip} refs/heads/x {leak_gate.EMPTY}\n")
         self.assertEqual(bad, [])
@@ -280,6 +280,64 @@ class PreRebase(Repo):
         self.git("checkout", "-q", "-b", "new", "main")
         self.git("commit", "-q", "--no-verify", "--allow-empty", "-m", "x")
         self.assertEqual(self.git("rebase", "-q", "main", check=False).returncode, 0)
+
+
+class LanguageSpared(Repo):
+    """tools/language-spared.txt: the files of a commit named by its full sha are not read for Cyrillic; its message and
+    every other check stay, and a commit not named is read as before."""
+
+    def range_of(self, files, message=CLEAN, spare=None, commit=True):
+        """A commit with these files, then one that cleans them (the tip's tree is read whole) -> the problems the range
+        names for the first one; spare — how the list names it (a function of its sha), committed or (commit=False)
+        only on disk."""
+        base = self.git("rev-parse", "HEAD").stdout.strip()
+        for rel, data in files.items():
+            self.put(rel, data)
+        self.commit(message, verify=False)
+        sha = self.git("rev-parse", "HEAD").stdout.strip()
+        for rel in files:
+            os.unlink(os.path.join(self.repo, *rel.split("/")))
+        self.commit(verify=False)
+        if spare:
+            self.put("tools/language-spared.txt", f"# why\n{spare(sha)} cleaned by the next commit\n")
+            if commit:
+                self.commit(verify=False)
+        # the form the push and tools/push_main.py give: the tip and what the remote has
+        tip = self.git("rev-parse", "HEAD").stdout.strip()
+        return [x for x in leak_gate.range_problems(self.repo, [tip, f"^{base}"]) if x.startswith(sha[:12])]
+
+    def test_a_named_commit_passes_with_its_cyrillic(self):
+        self.assertEqual(self.range_of({"tests/t.py": f"T = '{WORD}'\n"}, spare=lambda sha: sha), [])
+        self.assertEqual(self.range_of({"tests/v.py": f"V = '{WORD}'\n"}, spare=lambda sha: sha.upper()), [])
+
+    def test_a_list_not_committed_spares_nothing(self):
+        got = self.range_of({"tests/t.py": f"T = '{WORD}'\n"}, spare=lambda sha: sha, commit=False)
+        self.assertTrue(any("Cyrillic" in x for x in got), got)
+
+    def test_only_the_list_of_the_tip_that_goes_out_counts(self):
+        # HEAD names the commit, the tip pushed (the commit before the list's) does not: read as before
+        base = self.git("rev-parse", "HEAD").stdout.strip()
+        self.range_of({"tests/t.py": f"T = '{WORD}'\n"}, spare=lambda sha: sha)
+        got = leak_gate.range_problems(self.repo, [self.git("rev-parse", "HEAD~1").stdout.strip(), f"^{base}"])
+        self.assertTrue(any("Cyrillic" in x for x in got), got)
+
+    def test_a_commit_not_named_or_named_short_is_read_as_before(self):
+        self.assertTrue(any("Cyrillic" in x for x in self.range_of({"tests/t.py": f"T = '{WORD}'\n"})))
+        got = self.range_of({"tests/u.py": f"U = '{WORD}'\n"}, spare=lambda sha: sha[:12])
+        self.assertTrue(any("Cyrillic" in x for x in got), got)
+
+    def test_a_named_commit_with_a_deny_string_or_a_key_is_refused(self):
+        got = self.range_of({"tests/t.py": f"T = '{WORD}'\n", "core/d.py": "D = 'acme-internal'\n"},
+                            spare=lambda sha: sha)
+        self.assertTrue(any("acme-internal" in x for x in got), got)
+        self.assertFalse(any("Cyrillic" in x for x in got), got)
+        got = self.range_of({"core/k.py": f"K = '{KEY}'\n"}, spare=lambda sha: sha)
+        self.assertTrue(any("core/k.py" in x or "gitleaks" in x or "deny:" in x for x in got), got)
+
+    def test_a_named_commits_message_is_read(self):
+        got = self.range_of({"tests/t.py": f"T = '{WORD}'\n"}, message=f"Tests: {WORD}\n", spare=lambda sha: sha)
+        self.assertEqual([x for x in got if "Cyrillic" in x], [f"{got[0][:12]} Cyrillic in the message (a commit message "
+                                                                "is public: English, neutral)"])
 
 
 class SameAsThePublication(Repo):

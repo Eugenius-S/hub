@@ -1,0 +1,82 @@
+apply plugin: 'com.android.application'
+
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+def junitVersion = rootProject.ext.junitVersion
+def androidxJunitVersion = rootProject.ext.androidxJunitVersion
+def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+
+android {
+    namespace = "com.icons8.hub.mobile"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.icons8.hub.mobile"
+        minSdkVersion rootProject.ext.minSdkVersion
+        // tools/package/mobile.py passes both: the name from mobile/package.json, the code grows with every build
+        versionCode((project.findProperty("hubVersionCode") ?: "1") as Integer)
+        versionName((project.findProperty("hubVersionName") ?: "0.0.0") as String)
+        // the hub-connect hosts whose pairing QR (https://<host>/pair#…) the camera opens here, App Links verified by
+        // the host's assetlinks.json — the build's (mobile.py --link-hosts), not the code's; none — a reserved name
+        // that opens nothing outside the e2e stand (pair.hub.test, the stand's link)
+        def linkHosts = ((project.findProperty("hubLinkHosts") ?: "pair.hub.test") as String).split(",")*.trim()
+        manifestPlaceholders = [hubLinkHost1: linkHosts[0], hubLinkHost2: linkHosts.size() > 1 ? linkHosts[1] : linkHosts[0]]
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+        // the release as R8 shrinks it, with the test doors of a debug build: the e2e suite runs on it, so that what R8
+        // removes or renames breaks a test, not a phone (mobile/e2e, tools/package/mobile.py android --e2e)
+        e2e {
+            initWith release
+            debuggable true
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ['release']
+        }
+    }
+    sourceSets {
+        e2e {
+            java.srcDirs += 'src/debug/java'
+            kotlin.srcDirs += 'src/debug/java'   // the built-in Kotlin of AGP 9 reads its own list
+            manifest.srcFile 'src/debug/AndroidManifest.xml'
+        }
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    implementation "androidx.webkit:webkit:$rootProject.ext.androidxWebkitVersion"
+    implementation "com.squareup.okhttp3:okhttp:5.5.1"
+    implementation "com.google.crypto.tink:tink-android:1.24.0"
+    implementation "com.google.firebase:firebase-messaging:26.0.2"
+    // the fold of a foldable screen (hubview/Fold.kt); window-java is the callback form of WindowInfoTracker
+    implementation "androidx.window:window:$rootProject.ext.androidxWindowVersion"
+    implementation "androidx.window:window-java:$rootProject.ext.androidxWindowVersion"
+    testImplementation "junit:junit:$junitVersion"
+    testImplementation "org.json:json:20250517"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}

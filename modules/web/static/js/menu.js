@@ -6,8 +6,12 @@ import { render, renderPane } from "./state.js";
 import { t } from "./i18n.js";
 
 // the menus of the chat pane (the header's, the model and the parallel ones under the input field) redraw only the chat;
-// any other menu — a row of the list on the left, the Settings — sits outside it and needs the full redraw
-const redraw = (key) => (/^(head|model|par):/.test(key || "") ? renderPane() : render());
+// any other menu — a row of the list on the left, the Settings — sits outside it and needs the full redraw; keys — the
+// menu pressed and the one open before it (a press on another menu's button is inside a .menu-wrap: no close() ran)
+const redraw = (...keys) => {
+  const ks = keys.filter(Boolean);
+  return ks.length && ks.every((k) => /^(head|model|par):/.test(k)) ? renderPane() : render();
+};
 
 let openKey = null;       // which menu is open
 let focusIdx = -1;        // the focused item: after a redraw focus returns to it
@@ -113,11 +117,12 @@ export function moreMenu(key, items, label = t("web.menu.more"), { up = false, f
     subAt = -1;   // opened or closed by its button: the own list of the chosen item, not one seen before
     subOpen = false;
     subFocus = -1;
+    const before = openKey;
     openKey = open ? null : key;
     justOpened = !open;
     focusIdx = open ? -1 : !focusChecked ? 0   // focusChecked — a pick from a list: focus goes to the chosen one
       : Math.max(0, items.filter((it) => !it.text && !it.sep).findIndex((it) => it.checked));
-    redraw(key);
+    redraw(key, before);
   });
   wrap.append(btn);
   if (!open) return wrap;

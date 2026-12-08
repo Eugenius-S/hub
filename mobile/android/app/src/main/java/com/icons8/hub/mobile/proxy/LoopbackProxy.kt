@@ -1,0 +1,204 @@
+package com.icons8.hub.mobile.proxy
+
+import android.util.Log
+import com.icons8.hub.mobile.channel.PinMismatch
+import com.icons8.hub.mobile.channel.Silence
+import java.io.IOException
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketException
+import java.security.SecureRandom
+import java.util.concurrent.Executors
+import javax.net.ssl.SSLException
+import okhttp3.Headers
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request as OkRequest
+import okhttp3.RequestBody.Companion.toRequestBody
+
+/**
+ * The hub's two origins on this phone's loopback (§5.1): the WebView loads http://127.0.0.1:<web> and :<files>, the
+ * proxy carries each request to the hub over its pinned TLS channel. Only the WebView of this window gets in: a
+ * request without the launch secret's cookie, or with another Host, is refused with 403 and never reaches the hub.
+ */
+class LoopbackProxy(
+    private val client: OkHttpClient,
+    private val hubWeb: String,
+    private val hubFiles: String,
+    private val events: Events,
+    wantWeb: Int = 0,
+    wantFiles: Int = 0,
+    /** the hub's two ways (through the service, directly at home — hub spec d3212826 §5); null — the service only */
+    private val paths: com.icons8.hub.mobile.channel.HubPaths? = null,
+) {
+    interface Events {
+        /** The page's own document could not come: the window shows the reason (offline, key_changed…). */
+        fun failed(reason: String)
+        /** The hub answered 403 device_revoked: this phone is no longer paired with it. */
+        fun revoked()
+        /** One answer of the hub carried to the WebView whole (the window's loading bar counts them). */
+        fun answered() {}
+    }
+
+    val secret: String = ByteArray(32).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+    private val web = bind(wantWeb)
+    private val files = bind(wantFiles)
+    val webPort get() = web.localPort
+    val filesPort get() = files.localPort
+    val rules = Rules(webPort, filesPort, hubWeb, hubFiles, secret)
+    private val pool = Executors.newCachedThreadPool { r -> Thread(r, "hub-proxy").apply { isDaemon = true } }
+    @Volatile private var open = true
+    // the WebView's connections in this window: closed with it, else the next window on the same port (the cache's
+    // origin) would get the WebView's idle ones still served by this stopped proxy and its old launch secret
+    private val clients: MutableSet<Socket> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
+
+    private fun bind(port: Int): ServerSocket {
+        val s = ServerSocket()
+        // the last window's connections linger in TIME_WAIT on this port (the proxy closes them): without it the bind
+        // fails, the port changes and the WebView's cache of the hub (kept by origin) is gone; a socket of another
+        // still listening there keeps the port taken all the same
+        s.reuseAddress = true
+        try {
+            s.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 64)
+        } catch (e: IOException) {
+            s.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 64)   // taken by another: a new one
+        }
+        return s
+    }
+
+    fun start() {
+        for (s in listOf(web, files)) pool.execute {
+            while (open) {
+                val c = try { s.accept() } catch (e: IOException) { break }
+                clients.add(c)
+                if (!open) {   // stopped meanwhile: stop() may have closed the set before this one came in
+                    clients.remove(c)
+                    try { c.close() } catch (_: IOException) {}
+                    break
+                }
+                pool.execute { try { serve(c, s.localPort) } finally { clients.remove(c) } }
+            }
+        }
+    }
+
+    fun stop() {
+        open = false
+        try { web.close() } catch (_: IOException) {}
+        try { files.close() } catch (_: IOException) {}
+        for (c in clients.toList()) try { c.close() } catch (_: IOException) {}
+        clients.clear()
+        client.dispatcher.cancelAll()
+        paths?.close()
+        pool.shutdownNow()
+    }
+
+    private fun serve(sock: Socket, port: Int) {
+        sock.use { s ->
+            s.tcpNoDelay = true
+            val input = s.getInputStream().buffered()
+            val out = s.getOutputStream().buffered()
+            try {
+                while (open) {
+                    val req = Http.read(input) ?: return
+                    if (!rules.admitted(port, req.header("Host"), req.header("Cookie"))) {
+                        Http.writeSimple(out, 403, "Forbidden")
+                        return
+                    }
+                    if (!forward(req, port, out)) return
+                }
+            } catch (e: BadRequest) {
+                try { Http.writeSimple(out, 400, "Bad Request") } catch (_: IOException) {}
+            } catch (e: SocketException) {
+                // the WebView closed the connection (a stream left, a page gone): nothing to answer
+            } catch (e: InterruptedException) {
+                // the window closed (stop): its requests in flight end here — a thread of the proxy never takes the
+                // app down with it
+            } catch (e: Exception) {
+                if (open) Log.w(TAG, "connection: $e")
+            }
+        }
+    }
+
+    /** Carries one request to the hub and its answer back; false when the connection must close after it. */
+    private fun forward(req: Request, port: Int, out: java.io.OutputStream): Boolean {
+        if (port == webPort && req.target.substringBefore('?') == Rules.REPORT) {   // the window's CSP reports stay here
+            Log.i(TAG, "csp report: " + Rules.cspCategory(req.body ?: ByteArray(0)))
+            Http.writeSimple(out, 204, "No Content", keepAlive = req.keepAlive)
+            return req.keepAlive
+        }
+        val base = if (port == webPort) hubWeb else hubFiles
+        val dest = req.header("Sec-Fetch-Dest")
+        val headers = Headers.Builder()
+        for ((k, v) in rules.upstreamHeaders(req.headers)) headers.addUnsafeNonAscii(k, v)
+        val body = when {
+            req.body != null -> req.body.toRequestBody(req.header("Content-Type")?.toMediaTypeOrNull())
+            req.method in WITH_BODY -> ByteArray(0).toRequestBody(null)
+            else -> null
+        }
+        // the hub's page stream: no byte for streamSilence — a connection the network dropped without a word (a phone
+        // asleep, a NAT gone, home left), ended on either way (Silence); the page says it is reconnecting and gets a whole
+        // snapshot with its new stream
+        val stream = port == webPort && req.target.startsWith("/api/stream")
+        val request = OkRequest.Builder().url(base + req.target).headers(headers.build()).method(req.method, body)
+            .apply { if (stream) tag(Silence::class.java, Silence(streamSilence)) }
+            .build()
+        val resp = try {
+            paths?.execute(port == filesPort, request) ?: client.newCall(request).execute()
+        } catch (e: InterruptedException) {
+            throw e   // the window closed: serve() ends the connection quietly
+        } catch (e: IOException) {
+            val reason = reason(e)
+            Log.w(TAG, "hub: $reason ($e)")
+            // the page's own document only: a stopped proxy's cut requests are no news, and Files' failing document
+            // is Files' (their sheet over the page), not the window's
+            if (dest == "document" && port == webPort && open) events.failed(reason)
+            Http.writeSimple(out, 502, "Bad Gateway", reason.toByteArray(), "text/plain; charset=utf-8", req.keepAlive)
+            return req.keepAlive
+        }
+        resp.use { r ->
+            if (r.code == 403 && r.header("Content-Type")?.startsWith("application/json") == true) {
+                val peek = r.peekBody(4096).string()
+                if (peek.contains("\"device_revoked\"") && open) events.revoked()
+            }
+            var h = rules.downstreamHeaders(r.headers.map { it.first to it.second })
+            h = rules.withPolicy(h, port, dest)
+            val noBody = req.method == "HEAD" || r.code == 204 || r.code == 304 || r.code in 100..199
+            val keep = req.keepAlive
+            h = h + ("Connection" to if (keep) "keep-alive" else "close")
+            if (noBody) {
+                Http.writeHead(out, r.code, r.message, h + ("Content-Length" to "0"))
+                out.flush()
+            } else {
+                Http.writeHead(out, r.code, r.message, h + ("Transfer-Encoding" to "chunked"))
+                Http.copyChunked(r.body.byteStream(), out)
+            }
+            if (open) events.answered()
+            return keep
+        }
+    }
+
+    companion object {
+        const val TAG = "HubProxy"
+        /** The hub's stream says something every 15 s (modules/web/server.py STREAM_WAIT): three times that with no
+         * byte is a dead connection. A debug build's e2e sets it shorter (HubViewPlugin, <files>/e2e-stream-silence). */
+        @Volatile var streamSilence = 45L
+        private val WITH_BODY = setOf("POST", "PUT", "PATCH", "PROPPATCH", "REPORT")
+
+        /** The words of a failed request: the key changed, no network or no hub, or something else of the channel. */
+        fun reason(e: Throwable): String {
+            var c: Throwable? = e
+            while (c != null) {
+                if (c is PinMismatch) return "key_changed"
+                c = c.cause
+            }
+            return when (e) {
+                is java.net.UnknownHostException -> "offline"
+                is java.net.ConnectException, is java.net.SocketTimeoutException -> "unreachable"
+                is SSLException -> "tls"
+                else -> "channel"
+            }
+        }
+    }
+}

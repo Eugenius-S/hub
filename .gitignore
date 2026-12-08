@@ -9,3 +9,5 @@ CLAUDE.local.md
 # the app shell writes its PACKAGED next to the code (tools/package/launch.py, core/packaged.py)
 /PACKAGED
 /PACKAGED.part
+# the phone app's npm packages (mobile/: `npm run setup`)
+/mobile/node_modules/

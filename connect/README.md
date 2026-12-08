@@ -31,6 +31,9 @@ pretend to be a hub or a phone.
 - A stream: the hub opens TLS to the entrance, `CONNECT`, then the line `HC1 <ticket>\n`; the server answers one byte
   and joins it to a waiting phone or keeps it in the route's pool (four ahead while a phone is active, each for 60 s).
 - A phone: TLS to `<route>.<shard>.<domain>` (Files: `<route>-f.…`), port 8443 behind TLS passthrough.
+- `GET /pair` — what a hub's pairing QR (`https://<this host>/pair#…`) shows when a browser opens it instead of the
+  app: words only, no script, the code after `#` never reaches the server. `/.well-known/apple-app-site-association`
+  and `/.well-known/assetlinks.json` tie the link to the app (`HUB_CONNECT_IOS_APPS`, `HUB_CONNECT_ANDROID_APPS`).
 - `GET /v1/hello` — the version and the shard for new hubs; `GET /v1/route/<route>` — `{online, since}`, asking the
   other shards (`HUB_CONNECT_SHARDS`) for a route that is not here; `GET /healthz` — counters without addresses.
 

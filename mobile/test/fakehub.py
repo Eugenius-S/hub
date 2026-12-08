@@ -1,0 +1,361 @@
+#!/usr/bin/env python3
+"""A stand of the hub's end of the channel for the phone app's tests (not the hub-connect service): a TLS 1.3 server
+with a self-signed P-256 certificate for <route>.<s> and <route>-f.<s>, which hands each request to a page server on
+this machine by the name the phone asked for (SNI): the page's port or Files'. The phone pins the printed `k`.
+
+    fakehub.py --listen 127.0.0.1:18943 --web 18911 --files 18912 --route <26 base32> --s s1.example.test --dir DIR
+               [--pair-token TOKEN [--name NAME]]
+
+It prints one JSON line {"route", "s", "k", "listen"} and serves until killed. Each request goes with `Host:
+127.0.0.1:<port>` and `Connection: close`, as a local browser would come. The service in front (splicing by SNI) and
+the hub's own identity of devices are the hub-connect slices; this stand only lets the app's channel be tested."""
+import argparse
+import base64
+import hashlib
+import json
+import os
+import re
+import secrets
+import select
+import socket
+import ssl
+import subprocess
+import threading
+import time
+
+
+def make_cert(d, route, s):
+    key, crt = os.path.join(d, "hub.key"), os.path.join(d, "hub.crt")
+    if not os.path.exists(crt):
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes",
+                        "-keyout", key, "-out", crt, "-days", "3650", "-subj", f"/CN={route}.{s}",
+                        "-addext", f"subjectAltName=DNS:{route}.{s},DNS:{route}-f.{s}"],
+                       check=True, capture_output=True)
+    der = subprocess.run(["openssl", "x509", "-in", crt, "-pubkey", "-noout"], check=True, capture_output=True).stdout
+    spki = subprocess.run(["openssl", "pkey", "-pubin", "-outform", "DER"], input=der, check=True,
+                          capture_output=True).stdout
+    k = base64.urlsafe_b64encode(hashlib.sha256(spki).digest()).decode().rstrip("=")
+    return key, crt, k
+
+
+def read_head(conn):
+    buf = b""
+    while b"\r\n\r\n" not in buf:
+        part = conn.recv(65536)
+        if not part:
+            return None, b""
+        buf += part
+        if len(buf) > 65536:
+            return None, b""
+    head, rest = buf.split(b"\r\n\r\n", 1)
+    return head, rest
+
+
+def pipe(a, b, quiet=lambda: False):
+    """a to b until a ends; while quiet() the bytes are dropped and the connection stays open — a stream the network
+    lost without a word (a phone back from the background, a NAT that forgot it)"""
+    try:
+        while True:
+            data = a.recv(65536)
+            if not data:
+                break
+            if quiet():
+                # nothing reaches b; once its side has gone (the app ended the stream) this one ends too — b is TLS
+                # (no MSG_PEEK), and a stream's client sends nothing more on it but its end
+                r, _, _ = select.select([b], [], [], 0)
+                if r and not b.recv(1):
+                    break
+                continue
+            b.sendall(data)
+    except OSError:
+        pass
+    finally:
+        try:
+            b.shutdown(socket.SHUT_WR)
+        except OSError:
+            pass
+
+
+def answer(conn, status, obj):
+    body = json.dumps(obj).encode()
+    conn.sendall(b"HTTP/1.1 %d X\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n"
+                 % (status, len(body)) + body)
+
+
+def pair(conn, rest, length, pairing):
+    """/connect/v1/pair as the hub answers it (§3.3): the one-time token, then the CSR signed by the stand's CA."""
+    while len(rest) < length:
+        part = conn.recv(65536)
+        if not part:
+            break
+        rest += part
+    try:
+        req = json.loads(rest[:length])
+    except ValueError:
+        return answer(conn, 400, {"code": "bad_request"})
+    # <dir>/pair-again: a new QR's token (pairing again); the first one is spent once used
+    again = os.path.join(pairing["dir"], "pair-again")
+    fresh = open(again).read().strip() if os.path.exists(again) else ""
+    if fresh and req.get("token") == fresh:
+        os.remove(again)
+    elif req.get("token") != pairing["token"] or pairing.get("used"):
+        return answer(conn, 403, {"code": "pair_token"})
+    pairing["used"] = True
+    d = pairing["dir"]
+    with open(os.path.join(d, "device.csr"), "w") as f:
+        f.write(req["csr"])
+    crt = os.path.join(d, "device.crt")
+    subprocess.run(["openssl", "x509", "-req", "-in", os.path.join(d, "device.csr"), "-CA", pairing["ca"],
+                    "-CAkey", pairing["ca_key"], "-days", "365", "-out", crt,
+                    # random, as the hub's: the Keychain keeps one certificate per issuer and serial
+                    "-set_serial", str(secrets.randbits(63))],
+                   check=True, capture_output=True)
+    spki = subprocess.run(["openssl", "req", "-in", os.path.join(d, "device.csr"), "-pubkey", "-noout"],
+                          check=True, capture_output=True).stdout
+    der = subprocess.run(["openssl", "pkey", "-pubin", "-outform", "DER"], input=spki, check=True,
+                         capture_output=True).stdout
+    device = base64.b32encode(hashlib.sha256(der).digest()).decode().lower()[:26]
+    pairing["request"] = {k: v for k, v in req.items() if k != "csr"}
+    with open(os.path.join(d, "paired.json"), "w") as f:   # what a test seals pushes with: the phone's push key
+        json.dump({**pairing["request"], "device": None}, f)
+    paired_device = os.path.join(d, "paired.json")
+    with open(paired_device, "w") as f:
+        json.dump({**pairing["request"], "device": device, "route": pairing["route"]}, f)
+    answer(conn, 200, {"device": device, "cert": open(crt).read(), "hub": pairing["name"],
+                       "status": "https://hub-connect.example.test/v1/route/" + pairing["route"]})
+
+
+# The window's own checks, for a phone with no DevTools to ask (the iOS simulator): while <dir>/probe exists, the page's
+# address answers this page instead of the hub's. It looks at what the window gives a page and posts it back; the
+# stand writes it to <dir>/probe.json and the page then says "probe done" for the UI test to see.
+PROBE_PAGE = b"""<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>probe</title><style>h1 { font: 20px sans-serif }</style><h1 id="s">probe running</h1>
+<script src="/__probe.js"></script>"""   # (a style: the app's window takes a page without one for not there yet)
+PROBE_JS = b"""(async () => {
+  const r = { bridge: [typeof window.Capacitor, typeof window.webkit?.messageHandlers, typeof window.androidBridge],
+    secure: isSecureContext, files: String(window.__hubFilesOrigin), ua: navigator.userAgent,
+    fold: document.documentElement.getAttribute("data-hub-fold") };
+  r.stranger = await fetch(location.origin + "/", { credentials: "omit" }).then((x) => x.status, (e) => String(e));
+  r.mic = await navigator.mediaDevices.getUserMedia({ audio: true })
+    .then((s) => (s.getTracks().forEach((t) => t.stop()), "ok"), (e) => e.name);
+  r.cam = await navigator.mediaDevices.getUserMedia({ video: true }).then(() => "granted", (e) => e.name);
+  await fetch("/__probe/result", { method: "POST", body: JSON.stringify(r) });
+  document.getElementById("s").textContent = "probe done";
+})();"""
+
+
+def probe(conn, lines, rest, d):
+    first = lines[0].split(b" ")
+    path = first[1] if len(first) > 1 else b"/"
+    if path == b"/__probe.js":
+        return conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: text/javascript\r\nContent-Length: %d\r\n"
+                            b"Connection: close\r\n\r\n" % len(PROBE_JS) + PROBE_JS)
+    if path == b"/__probe/result":
+        length = next((int(l.split(b":", 1)[1]) for l in lines[1:] if l.lower().startswith(b"content-length:")), 0)
+        while len(rest) < length:
+            part = conn.recv(65536)
+            if not part:
+                break
+            rest += part
+        with open(os.path.join(d, "probe.json"), "wb") as f:
+            f.write(rest[:length])
+        return answer(conn, 200, {"ok": True})
+    conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: %d\r\n"
+                 b"Cache-Control: no-store\r\nConnection: close\r\n\r\n" % len(PROBE_PAGE) + PROBE_PAGE)
+
+
+PERF_JS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "perf.js")
+
+
+def perf(conn, lines, rest, d, port):
+    """While <dir>/perf exists: the hub's own page with the measuring script (perf.js) at the end of its document,
+    the script itself, and the place its numbers are posted to (<dir>/perf.json). Anything else — None: as usual."""
+    first = lines[0].split(b" ")
+    method, path = first[0], (first[1] if len(first) > 1 else b"/")
+    if path.split(b"?")[0] == b"/__perf.js":
+        js = open(PERF_JS, "rb").read()
+        conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: text/javascript\r\nContent-Length: %d\r\nCache-Control: no-store\r\n"
+                     b"Connection: close\r\n\r\n" % len(js) + js)
+        return True
+    if path == b"/__perf/result":
+        length = next((int(l.split(b":", 1)[1]) for l in lines[1:] if l.lower().startswith(b"content-length:")), 0)
+        while len(rest) < length:
+            part = conn.recv(65536)
+            if not part:
+                break
+            rest += part
+        with open(os.path.join(d, "perf.json"), "wb") as f:
+            f.write(rest[:length])
+        answer(conn, 200, {"ok": True})
+        return True
+    if method != b"GET" or path.split(b"?")[0] != b"/":
+        return None
+    up = socket.create_connection(("127.0.0.1", port))
+    up.sendall(lines[0] + b"\r\nHost: 127.0.0.1:%d\r\nConnection: close\r\nAccept-Encoding: identity\r\n\r\n" % port)
+    raw = b""
+    while True:
+        part = up.recv(65536)
+        if not part:
+            break
+        raw += part
+    up.close()
+    head, body = raw.split(b"\r\n\r\n", 1)
+    hl = head.split(b"\r\n")
+    if any(l.lower().startswith(b"transfer-encoding:") and b"chunked" in l.lower() for l in hl):
+        plain, at = b"", 0
+        while True:
+            nl = body.index(b"\r\n", at)
+            size = int(body[at:nl].split(b";")[0], 16)
+            if size == 0:
+                break
+            plain += body[nl + 2:nl + 2 + size]
+            at = nl + 2 + size + 2
+        body = plain
+    variant = re.sub(rb"[^a-z0-9]", b"", open(os.path.join(d, "perf"), "rb").read().strip())[:16]   # the mark's word
+    body = body.replace(b"</body>", b'<script src="/__perf.js?v=%s"></script></body>' % variant, 1)
+    kept = [l for l in hl[1:] if not l.lower().startswith((b"content-length:", b"transfer-encoding:", b"connection:"))]
+    conn.sendall(b"\r\n".join([hl[0]] + kept + [b"Content-Length: %d" % len(body), b"Cache-Control: no-store",
+                                                  b"Connection: close"]) + b"\r\n\r\n" + body)
+    return True
+
+
+def log_request(d, line, status):
+    with open(os.path.join(d, "requests.log"), "a") as f:
+        f.write(f"{status} {line}\n")
+
+
+def serve(conn, ports, names, pairing, d, fixed=None, direct=None):
+    """`fixed` — the page server's port of a direct listener (no SNI there: the listener says which name it is);
+    `direct` — hello's `direct` (hub spec d3212826 §3.1) when the stand has direct ports"""
+    try:
+        port = fixed or ports.get(names.get(id(conn)) or "", ports["web"])
+        head, rest = read_head(conn)
+        if head is None:
+            return
+        lines = head.split(b"\r\n")
+        if pairing:
+            length = next((int(l.split(b":", 1)[1]) for l in lines[1:] if l.lower().startswith(b"content-length:")), 0)
+            if lines[0].startswith(b"POST /connect/v1/pair "):
+                return pair(conn, rest, length, pairing)
+            if not conn.getpeercert():   # every other path: the device's certificate (§3.4)
+                return answer(conn, 403, {"code": "device_needed"})
+            if os.path.exists(os.path.join(pairing["dir"], "revoked")):   # the test unpairs by this mark
+                return answer(conn, 403, {"code": "device_revoked"})
+        if lines[0].startswith(b"GET /api/app/hello"):   # as the hub's connect provider answers it (§3.5)
+            mark = os.path.join(pairing["dir"], "mobile_min") if pairing else ""
+            hello = {"v": 1, "hub": "main", "name": "Stand hub", "version": "0.0.0", "lang": "en",
+                     "files": "https://" + next(n for n in ports if "-f." in n), "local": False,
+                     "mobile_min": open(mark).read().strip() if mark and os.path.exists(mark) else None}
+            if direct and not os.path.exists(os.path.join(d, "no-direct")):
+                hello["direct"] = direct
+            log_request(d, lines[0].decode(errors="replace") + (" direct" if fixed else ""), "200")
+            return answer(conn, 200, hello)
+        if port == ports["web"] and os.path.exists(os.path.join(d, "probe")):
+            return probe(conn, lines, rest, d)
+        if port == ports["web"] and os.path.exists(os.path.join(d, "perf")) and perf(conn, lines, rest, d, port):
+            return
+        kept = []
+        for l in lines[1:]:
+            low = l.lower()
+            if low.startswith((b"host:", b"connection:")):
+                continue
+            if low.startswith((b"origin:", b"referer:")):   # the hub's names back to the page server's own origins
+                for name, p in ports.items():
+                    if "." in name:
+                        l = re.sub(rb"https://" + re.escape(name.encode()) + rb"(:\d+)?", b"http://127.0.0.1:%d" % p, l)
+            kept.append(l)
+        head = b"\r\n".join([lines[0], b"Host: 127.0.0.1:%d" % port, b"Connection: close"] + kept)
+        # the whole body first (an SSL socket is not read and written from two threads at once), then the answer
+        length = 0
+        for l in kept:
+            if l.lower().startswith(b"content-length:"):
+                length = int(l.split(b":", 1)[1].strip() or 0)
+        while len(rest) < length:
+            part = conn.recv(65536)
+            if not part:
+                break
+            rest += part
+        slow = os.path.join(d, "slow-stream")   # a big hub's first state, megabytes through the channel: it comes late
+        if port == ports["web"] and lines[0].startswith(b"GET /api/stream") and os.path.exists(slow):
+            time.sleep(float(open(slow).read().strip() or 6))
+        up = socket.create_connection(("127.0.0.1", port))
+        up.sendall(head + b"\r\n\r\n" + rest)
+        first = up.recv(65536)   # the status of every answer, for a test that wants no failed resource
+        status = first.split(b" ", 2)[1].decode(errors="replace") if first.startswith(b"HTTP/") else "?"
+        log_request(d, lines[0].decode(errors="replace") + (" direct" if fixed else ""), status)
+        conn.sendall(first)
+        # <dir>/silent-streams: the page streams open before the mark was last written go silent (new ones flow)
+        mark, began = os.path.join(d, "silent-streams"), time.time()
+        stream = port == ports["web"] and lines[0].startswith(b"GET /api/stream")
+        pipe(up, conn, quiet=lambda: stream and os.path.exists(mark) and os.path.getmtime(mark) > began)
+        up.close()
+    except OSError:
+        pass
+    finally:
+        conn.close()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--listen", default="127.0.0.1:18943")
+    ap.add_argument("--web", type=int, required=True)
+    ap.add_argument("--files", type=int, required=True)
+    ap.add_argument("--route", required=True)
+    ap.add_argument("--s", required=True)
+    ap.add_argument("--dir", required=True)
+    ap.add_argument("--pair-token", help="serve /connect/v1/pair with this one-time token, and require the device's "
+                                         "certificate on every other path")
+    ap.add_argument("--name", default="stand")
+    ap.add_argument("--direct", help="the hub's direct port at home: ADDR,WEB_PORT,FILES_PORT — listeners on this machine's "
+                                     "loopback, hello names ADDR (an emulator reaches the machine's loopback at its own "
+                                     "private address); a file `no-direct` in DIR keeps it out of hello")
+    a = ap.parse_args()
+    os.makedirs(a.dir, exist_ok=True)
+    key, crt, k = make_cert(a.dir, a.route, a.s)
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+    ctx.load_cert_chain(crt, key)
+    pairing = None
+    if a.pair_token:
+        ca, ca_key = os.path.join(a.dir, "ca.crt"), os.path.join(a.dir, "ca.key")
+        if not os.path.exists(ca):
+            subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes",
+                            "-keyout", ca_key, "-out", ca, "-days", "3650", "-subj", "/CN=stand devices"],
+                           check=True, capture_output=True)
+        pairing = {"token": a.pair_token, "dir": a.dir, "ca": ca, "ca_key": ca_key, "name": a.name, "route": a.route}
+        ctx.verify_mode = ssl.CERT_OPTIONAL   # pairing comes without a certificate; the rest is checked per path
+        ctx.load_verify_locations(ca)
+        ctx.post_handshake_auth = False
+    names = {}
+    ports = {f"{a.route}.{a.s}": a.web, f"{a.route}-f.{a.s}": a.files, "web": a.web}
+
+    def sni(sock, name, _ctx):
+        names[id(sock)] = name
+
+    ctx.sni_callback = sni
+    host, port = a.listen.rsplit(":", 1)
+    srv = socket.create_server((host, int(port)))
+    direct = None
+
+    def listen(server, fixed=None):
+        while True:
+            raw, _ = server.accept()
+            try:
+                conn = ctx.wrap_socket(raw, server_side=True)
+            except (ssl.SSLError, OSError) as e:
+                print(f"handshake: {e}", flush=True)
+                raw.close()
+                continue
+            threading.Thread(target=serve, args=(conn, ports, names, pairing, a.dir, fixed, direct), daemon=True).start()
+
+    if a.direct:   # the hub's direct ports: the same TLS, the same devices, no SNI — the listener names the page or Files
+        addr, dweb, dfiles = a.direct.split(",")
+        direct = {"addrs": [addr], "web": int(dweb), "files": int(dfiles)}
+        for dport, page in ((int(dweb), a.web), (int(dfiles), a.files)):
+            threading.Thread(target=listen, args=(socket.create_server(("127.0.0.1", dport)), page), daemon=True).start()
+    print(json.dumps({"route": a.route, "s": a.s, "k": k, "listen": a.listen}), flush=True)
+    listen(srv)
+
+
+if __name__ == "__main__":
+    main()

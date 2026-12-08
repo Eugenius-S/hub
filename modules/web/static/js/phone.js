@@ -1,7 +1,8 @@
 // "Settings -> General -> Phone" (modules/connect/web.py, spec d3121692 §4.4): the Hub app on a phone reaches this hub
 // through a hub-connect server. "Pair a phone" turns the channel on when it is off and shows a QR code with a one-time
-// code (ten minutes); the paired phones are listed with "Unpair", each with its path now (directly at home or through
-// the server) and "this device" for the phone the page is open on; "At home, directly" opens or closes the direct port. The QR is drawn here from the vendored library
+// code (two minutes, keys.PAIR_FOR; the QR goes when it expires); the paired phones are listed with "Unpair", each with
+// its path now (directly at home or through the server) and "this device" for the phone the page is open on; "At home,
+// directly" opens or closes the direct port. The QR is drawn here from the vendored library
 // (/vendor/qrcode.js, loaded only when a code is shown) as plain SVG rectangles — no markup string from it reaches the
 // page. A page server without this part (older, before its restart) answers 404 — no block; a hub with no server
 // known, no phone and the channel off answers `available: false` — no block either.
@@ -72,7 +73,13 @@ async function pair() {
   info = r.data.status;
   try {
     const make = await loadLib();
-    shown = { svg: qrSvg(make, r.data.link), until: r.data.until * 1000 };
+    // the code's end on this browser's clock, which may be minutes off the hub's (`left`; a page server before it has
+    // only the hub's `until`)
+    const left = typeof r.data.left === "number" ? r.data.left * 1000 : r.data.until * 1000 - Date.now();
+    shown = { svg: qrSvg(make, r.data.link), until: Date.now() + left };
+    // a code lives two minutes: its QR leaves the screen when it stops pairing, not at the next look at the section
+    const gone = shown;
+    setTimeout(() => { if (shown === gone) draw(); }, Math.max(0, shown.until - Date.now()) + 200);
   } catch {
     error = t("web.markdown.lib_not_loaded");
   }

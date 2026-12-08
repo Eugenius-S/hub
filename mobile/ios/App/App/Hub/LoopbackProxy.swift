@@ -1,0 +1,473 @@
+import Darwin
+import Foundation
+import HubKit
+
+/// A client socket of the WebView, read and written blocking on its own thread.
+final class SocketStream: ByteSource {
+    let fd: Int32
+    init(_ fd: Int32) { self.fd = fd }
+
+    func read(into buffer: UnsafeMutableRawBufferPointer) throws -> Int {
+        while true {
+            let n = Darwin.read(fd, buffer.baseAddress, buffer.count)
+            if n >= 0 { return n }
+            if errno == EINTR { continue }
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+    }
+
+    func write(_ d: Data) throws {
+        try d.withUnsafeBytes { (p: UnsafeRawBufferPointer) in
+            var at = 0
+            while at < p.count {
+                let n = Darwin.write(fd, p.baseAddress! + at, p.count - at)
+                if n < 0 {
+                    if errno == EINTR { continue }
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                }
+                at += n
+            }
+        }
+    }
+
+    func close() { Darwin.close(fd) }
+}
+
+/// The hub's two origins on this phone's loopback (§5.1): the window loads http://127.0.0.1:<web> and :<files>, the
+/// proxy carries each request to the hub over its pinned TLS channel. Only this window's WebView gets in: a request
+/// without the launch secret's cookie, or with another Host, is refused with 403 and never reaches the hub.
+final class LoopbackProxy {
+    protocol Events: AnyObject {
+        func failed(_ reason: String)
+        func revoked()
+        /// One answer of the hub carried to the WebView whole (the window's loading bar counts them).
+        func answered()
+        /// A listener of `proxy` gone and its port not had again: the window's origin is no longer this proxy's.
+        func lost(_ proxy: LoopbackProxy)
+    }
+
+    let client: HubClient
+    weak var events: Events?
+    let secret: String
+    private var listeners: [Int32] = []
+    private(set) var webPort = 0
+    private(set) var filesPort = 0
+    private(set) var rules: ProxyRules!
+    private let lock = NSLock()
+    private var open = true
+    private var clients = Set<Int32>()
+    /// The page's open streams: the WebView's socket → the channel connection carrying it.
+    private var streams: [Int32: Upstream] = [:]
+    /// The hub's stream says something every 15 s (modules/web/server.py STREAM_WAIT): three times that with no byte
+    /// is a dead connection. A debug build takes HUB_E2E_STREAM_SILENCE (seconds) for its e2e.
+    static var streamSilence: TimeInterval {
+        #if DEBUG
+        if let v = ProcessInfo.processInfo.environment["HUB_E2E_STREAM_SILENCE"].flatMap(TimeInterval.init) { return v }
+        #endif
+        return 45
+    }
+    /// The listeners' generation: suspend(), resume() and stop() start a new one. An accept thread of an older one only
+    /// ends — the number of the descriptor it held may be a new listener's by now
+    private var gen = 0
+
+    init(client: HubClient, events: Events, wantWeb: Int = 0, wantFiles: Int = 0) throws {
+        self.client = client
+        self.events = events
+        var b = [UInt8](repeating: 0, count: 32)
+        guard SecRandomCopyBytes(kSecRandomDefault, 32, &b) == errSecSuccess else { throw POSIXError(.EIO) }
+        secret = b.map { String(format: "%02x", $0) }.joined()
+        let (w, wp) = try Self.bind(wantWeb)
+        let (f, fp) = try Self.bind(wantFiles)
+        listeners = [w, f]
+        webPort = wp
+        filesPort = fp
+        rules = ProxyRules(webPort: wp, filesPort: fp, hubWeb: client.channel.webBase, hubFiles: client.channel.filesBase,
+                           secret: secret)
+    }
+
+    /// 127.0.0.1 only, the wanted port when free (the WebView's cache of the hub lives by origin), else a new one.
+    static func bind(_ want: Int) throws -> (Int32, Int) {
+        for port in want > 0 ? [want, 0] : [0] {
+            let fd = socket(AF_INET, SOCK_STREAM, 0)
+            if fd < 0 { throw POSIXError(.EIO) }
+            var one: Int32 = 1
+            setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
+            // the last window's connections linger in TIME_WAIT on this port: without it the wanted port is refused
+            // and the WebView's cache (kept by origin) is gone; another socket listening there still keeps it taken
+            setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, socklen_t(MemoryLayout<Int32>.size))
+            var a = sockaddr_in()
+            a.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+            a.sin_family = sa_family_t(AF_INET)
+            a.sin_port = in_port_t(UInt16(port).bigEndian)
+            a.sin_addr.s_addr = inet_addr("127.0.0.1")
+            let ok = withUnsafePointer(to: &a) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+            }
+            if ok != 0 || listen(fd, 64) != 0 {
+                Darwin.close(fd)
+                continue
+            }
+            var got = sockaddr_in()
+            var len = socklen_t(MemoryLayout<sockaddr_in>.size)
+            _ = withUnsafeMutablePointer(to: &got) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &len) }
+            }
+            return (fd, Int(UInt16(bigEndian: got.sin_port)))
+        }
+        throw POSIXError(.EADDRINUSE)
+    }
+
+    /// The app goes to the background: iOS may take a suspended app's listening sockets (Apple's TN2277), and a
+    /// listener it took accepts nothing again — the window would stay on a dead proxy. They are closed here, with
+    /// the hub's kept connections (dead too after a while in the background), and opened again by resume(). The page's
+    /// stream ends too: a connection left over the background may be dead without a word (the network moved on, a
+    /// NAT forgot it), and the page would keep the state of before as the live one — ended, the page sees its stream
+    /// drop, says it is reconnecting, and on its way back to the front asks a new one, which starts with a whole snapshot.
+    func suspend() {
+        lock.lock()
+        let ls = listeners
+        listeners = []
+        gen += 1
+        let open = streams
+        streams = [:]
+        // the WebView's side at once (its thread still holds the socket: it leaves `streams` under this lock before it
+        // closes it), whatever the channel's side does — a read there may not wake on its cancel
+        for fd in open.keys { shutdown(fd, SHUT_RDWR) }
+        lock.unlock()
+        for l in ls {
+            shutdown(l, SHUT_RDWR)
+            Darwin.close(l)
+        }
+        for u in open.values { u.close() }   // its read fails, its thread closes the WebView's socket on the way out
+        client.drain(forever: false)
+        NSLog("HubProxy suspended: %d listeners closed, %d streams ended", ls.count, open.count)
+    }
+
+    /// Back in the foreground: the listeners again on the same two ports (the page's origins, its cookies and cache
+    /// stay) — anew even when they were not closed on the way out (a background notice missed, a listener iOS took
+    /// meanwhile would accept nothing). -> false when a port could not be had again (the window has to be opened anew).
+    @discardableResult
+    func resume() -> Bool {
+        lock.lock()
+        let isOpen = open
+        let old = listeners
+        listeners = []
+        gen += 1
+        lock.unlock()
+        guard isOpen else { return true }
+        for l in old {
+            shutdown(l, SHUT_RDWR)
+            Darwin.close(l)
+        }
+        guard let w = Self.rebind(webPort) else {
+            NSLog("HubProxy resume: port %d not had again", webPort)
+            return false
+        }
+        guard let f = Self.rebind(filesPort) else {
+            Darwin.close(w)
+            NSLog("HubProxy resume: port %d not had again", filesPort)
+            return false
+        }
+        lock.lock()
+        listeners = [w, f]
+        lock.unlock()
+        start()
+        NSLog("HubProxy resumed on %d, %d (%d were open)", webPort, filesPort, old.count)
+        return true
+    }
+
+    #if DEBUG
+    /// e2e (HUB_E2E_STEAL_PORTS): another app listens on the window's page port while this one is in the background —
+    /// the port is not had again on the way back. It counts what comes to it: nothing of the window may.
+    static var stolen: Int32 = -1
+    func stealWebPortForTest() {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        var one: Int32 = 1   // the window's connections linger in TIME_WAIT: another app would set it too
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, socklen_t(MemoryLayout<Int32>.size))
+        var a = sockaddr_in()
+        a.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        a.sin_family = sa_family_t(AF_INET)
+        a.sin_port = in_port_t(UInt16(webPort).bigEndian)
+        a.sin_addr.s_addr = inet_addr("127.0.0.1")
+        let ok = withUnsafePointer(to: &a) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+        }
+        guard ok == 0, listen(fd, 16) == 0 else {
+            NSLog("HubE2E steal: port %d not taken (errno %d)", webPort, errno)
+            Darwin.close(fd)
+            return
+        }
+        Self.stolen = fd
+        NSLog("HubE2E steal: port %d taken by another listener", webPort)
+        Thread.detachNewThread {
+            while true {
+                let c = accept(fd, nil, nil)
+                if c < 0 { return }
+                NSLog("HubE2E stolen port got a connection")
+                Darwin.close(c)
+            }
+        }
+    }
+    #endif
+
+    #if DEBUG
+    /// e2e (HUB_E2E_TAKE_LISTENERS): what iOS does to a suspended app's listeners — each descriptor is left in place but
+    /// no longer listens (a plain socket put over it), and no suspend() ran on the way out
+    func takeListenersForTest() {
+        lock.lock()
+        let ls = listeners
+        lock.unlock()
+        for l in ls {
+            let s = socket(AF_INET, SOCK_STREAM, 0)
+            if s >= 0 {
+                dup2(s, l)
+                Darwin.close(s)
+            }
+        }
+        NSLog("HubProxy e2e: %d listeners taken", ls.count)
+    }
+    #endif
+
+    /// A listener on exactly this port, or nil (another port is no use: the page's origin is this one).
+    static func rebind(_ port: Int) -> Int32? {
+        guard let (fd, got) = try? bind(port) else { return nil }
+        if got == port { return fd }
+        Darwin.close(fd)
+        return nil
+    }
+
+    /// The listener `fd` stopped accepting (iOS took it, say) while the window is open and it is still this port's:
+    /// a new one on the same port in its place. -> the new descriptor, or nil (closed on purpose, or not had again).
+    private func replace(_ fd: Int32, port: Int, errno err: Int32, gen g: Int) -> Int32? {
+        lock.lock()
+        let mine = open && gen == g && listeners.contains(fd)
+        lock.unlock()
+        guard mine else { return nil }   // suspend(), resume() or stop() closed it: their thread owns the port now
+        NSLog("HubProxy listener on %d lost (errno %d): taken again", port, err)
+        Darwin.close(fd)
+        guard let n = Self.rebind(port) else {
+            NSLog("HubProxy listener on %d: port not had again", port)
+            lock.lock()
+            listeners.removeAll { $0 == fd }
+            lock.unlock()
+            events?.lost(self)   // whoever holds the port now gets no page of this window (the plugin closes it)
+            return nil
+        }
+        lock.lock()
+        if let i = listeners.firstIndex(of: fd), open, gen == g { listeners[i] = n } else { Darwin.close(n); lock.unlock(); return nil }
+        lock.unlock()
+        return n
+    }
+
+    func start() {
+        lock.lock()
+        let ls = listeners
+        let g = gen
+        lock.unlock()
+        guard ls.count == 2 else { return }
+        for (first, port) in [(ls[0], webPort), (ls[1], filesPort)] {
+            Thread.detachNewThread { [weak self] in
+                var fd = first
+                while true {
+                    let c = accept(fd, nil, nil)
+                    let err = errno
+                    if c < 0 && (err == EINTR || err == ECONNABORTED) { continue }   // one connection's trouble
+                    guard let self else { return }
+                    if c < 0 {
+                        // the listener itself is gone: closed on purpose — this thread ends; taken by iOS — again
+                        guard let n = self.replace(fd, port: port, errno: err, gen: g) else { return }
+                        fd = n
+                        continue
+                    }
+                    var one: Int32 = 1
+                    setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
+                    setsockopt(c, IPPROTO_TCP, TCP_NODELAY, &one, socklen_t(MemoryLayout<Int32>.size))
+                    self.lock.lock()
+                    let open = self.open
+                    if open { self.clients.insert(c) }
+                    self.lock.unlock()
+                    if !open {
+                        Darwin.close(c)
+                        return
+                    }
+                    Thread.detachNewThread { self.serve(SocketStream(c), port: port) }
+                }
+            }
+        }
+    }
+
+    func stop() {
+        lock.lock()
+        open = false
+        let all = clients
+        clients.removeAll()
+        let ls = listeners
+        listeners = []
+        gen += 1
+        lock.unlock()
+        for l in ls {
+            shutdown(l, SHUT_RDWR)
+            Darwin.close(l)
+        }
+        for c in all { shutdown(c, SHUT_RDWR) }   // the threads close them on their way out
+        client.drain()
+    }
+
+    var isOpen: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return open
+    }
+
+    private func serve(_ s: SocketStream, port: Int) {
+        let r = Reader(s)
+        var up: Upstream?   // set only between requests, when its last answer was read to the end
+        defer {
+            if let u = up { client.give(u, files: port == filesPort) }   // the WebView left: the next one takes it
+            lock.lock()
+            clients.remove(s.fd)
+            lock.unlock()
+            s.close()
+        }
+        do {
+            while isOpen {
+                guard let req = try Http.read(r) else { return }
+                guard rules.admitted(port: port, host: req.header("Host"), cookie: req.header("Cookie")) else {
+                    try s.write(Http.simple(403, "Forbidden"))
+                    return
+                }
+                guard try forward(req, port: port, to: s, up: &up) else { return }
+            }
+        } catch let e as BadRequest {
+            NSLog("HubProxy bad request: \(e)")
+            try? s.write(Http.simple(400, "Bad Request"))
+        } catch {
+            // the WebView left (a stream gone, a page closed) or the window closed: nothing to answer
+        }
+    }
+
+    /// One request to the hub and its answer back, over the channel connection this WebView connection holds (taken
+    /// from the client's idle ones or opened on its first request, again after the hub closed it). False when the WebView
+    /// connection must close after it.
+    private func forward(_ req: HttpRequest, port: Int, to s: SocketStream, up: inout Upstream?) throws -> Bool {
+        let files = port == filesPort
+        let target = req.target
+        if !files, target.split(separator: "?", maxSplits: 1).first == Substring(ProxyRules.report) {
+            NSLog("HubProxy csp report: %@", ProxyRules.cspCategory(req.body ?? Data()))
+            try s.write(Http.simple(204, "No Content", keepAlive: req.keepAlive))
+            return req.keepAlive
+        }
+        let dest = req.header("Sec-Fetch-Dest")
+        var headers = rules.upstreamHeaders(req.headers)
+        if !headers.contains(where: { $0.name.lowercased() == "user-agent" }) {
+            headers.append(("User-Agent", HubWindow.userAgentMark))
+        }
+        let withBody = req.body != nil || ["POST", "PUT", "PATCH"].contains(req.method)
+        let head = client.head(method: req.method, target: target, files: files, headers: headers,
+                               bodyLength: withBody ? (req.body?.count ?? 0) : nil)
+        // the channel connection is this request's until its answer is read to the end; any other way out closes it
+        var cur = up
+        up = nil
+        var keep = false
+        defer {
+            if keep { up = cur } else { cur?.close() }
+        }
+        // the hub's page stream: silent past Self.streamSilence — a dead connection, ended (the page reconnects and gets
+        // a whole snapshot); and it ends when the app goes to the background (suspend). From its request on: a kept
+        // connection may be dead before the head as well
+        let stream = !files && target.hasPrefix("/api/stream")
+        func track(_ u: Upstream?) {
+            lock.lock()
+            streams[s.fd] = u
+            lock.unlock()
+        }
+        defer {
+            if stream {
+                cur?.readFor = nil
+                track(nil)
+            }
+        }
+        var answer: HttpResponseHead
+        var hubReader: Reader
+        var tries = 0
+        while true {
+            tries += 1
+            var reused = cur != nil
+            do {
+                if cur == nil {
+                    let t = try client.take(files: files, fresh: tries > 1)
+                    cur = t.upstream
+                    reused = t.reused
+                }
+                if stream {
+                    cur!.readFor = Self.streamSilence
+                    track(cur)
+                }
+                try cur!.write(head + (req.body ?? Data()))
+                hubReader = Reader(cur!)
+                answer = try Http.readResponse(hubReader)
+                break
+            } catch {
+                cur?.close()
+                cur = nil
+                if stream {
+                    lock.lock()
+                    let ended = streams[s.fd] == nil   // suspend() took it: the WebView's socket is shut, nothing to answer
+                    streams[s.fd] = nil
+                    lock.unlock()
+                    if ended { return false }
+                }
+                // a kept connection the hub closed meanwhile: once more on a new one
+                if tries < 2, reused { continue }
+                let reason = (error as? ChannelFailure)?.reason ?? "channel"
+                NSLog("HubProxy hub: \(reason) (\(error))")
+                // the page's own document only: Files' failing document is Files' (their sheet), not the window's
+                if dest == "document" && !files && isOpen { events?.failed(reason) }
+                try s.write(Http.simple(502, "Bad Gateway", body: Data(reason.utf8), type: "text/plain; charset=utf-8",
+                                        keepAlive: req.keepAlive))
+                return req.keepAlive
+            }
+        }
+        client.keep(answer, files: files, target: target)
+        let body = try BodyReader(hubReader, head: answer, method: req.method)
+        if answer.status == 403, answer.header("Content-Type")?.hasPrefix("application/json") == true {
+            let text = try body.all(limit: 64 * 1024)
+            if String(decoding: text, as: UTF8.self).contains("\"device_revoked\""), isOpen { events?.revoked() }
+            var h = rules.downstreamHeaders(answer.headers)
+            h.append(("Content-Length", String(text.count)))
+            h.append(("Connection", req.keepAlive ? "keep-alive" : "close"))
+            try s.write(Http.head(answer.status, answer.reason, h) + text)
+            keep = body.reusable
+            return req.keepAlive
+        }
+        var h = rules.withPolicy(rules.downstreamHeaders(answer.headers), port: port, dest: dest)
+        h.append(("Connection", req.keepAlive ? "keep-alive" : "close"))
+        if !Http.hasBody(answer, method: req.method) {
+            h.append(("Content-Length", "0"))
+            try s.write(Http.head(answer.status, answer.reason, h))
+        } else {
+            h.append(("Transfer-Encoding", "chunked"))
+            try s.write(Http.head(answer.status, answer.reason, h))
+            #if DEBUG
+            // the hub's stream: how its first megabytes come (a big hub's first snapshot), in the debug build's log
+            let t0 = Date()
+            var sent = 0, told = 0
+            if stream { NSLog("HubProxy stream %d head", answer.status) }
+            #endif
+            while let piece = try body.next() {
+                try s.write(Http.chunk(piece))
+                #if DEBUG
+                sent += piece.count
+                if stream, sent - told >= 256 * 1024, told < 4 * 1024 * 1024 {
+                    told = sent
+                    NSLog("HubProxy stream %d KB at %d ms", sent / 1024, Int(Date().timeIntervalSince(t0) * 1000))
+                }
+                #endif
+            }
+            try s.write(Http.lastChunk)
+        }
+        keep = body.reusable
+        if isOpen { events?.answered() }
+        return req.keepAlive
+    }
+}

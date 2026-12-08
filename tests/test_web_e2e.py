@@ -8578,6 +8578,30 @@ class PageInChrome(test_web.WebTest):
         self.assertTrue(got[6]["eval"].startswith("0 0 "))
         self.assertIn("pair", keys.read(self.state))           # the code is waiting for the phone
         self.assertEqual(got[-1]["errors"], [])
+        # a code lives two minutes now (the audit, 08.12): its QR leaves the screen when it stops pairing — a person
+        # does not scan a dead code and read "the code did not fit"
+        with mock.patch.object(keys, "PAIR_FOR", 3):
+            gone = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                             {"wait": "Paired phones"},
+                             {"eval": "(() => { [...document.querySelectorAll('.phone button')].find((b) => "
+                                      "b.textContent === 'Pair a phone').click(); return 1; })()"},
+                             {"until": "!!document.querySelector('.phone-qr svg path')", "ms": 8000},
+                             {"until": "!document.querySelector('.phone-qr')", "ms": 6000})
+        self.assertTrue(gone[-2]["until"])
+        self.assertTrue(gone[-1]["until"], "the QR of a spent code is still on the screen")
+        # the code's life is timed on the browser's own clock: a computer five minutes ahead of the hub still shows the
+        # QR, one five minutes behind still takes it away when the code is spent
+        for skew in (300000, -300000):
+            with mock.patch.object(keys, "PAIR_FOR", 3):
+                off = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                                {"wait": "Paired phones"},
+                                {"eval": f"(() => {{ const n = Date.now; Date.now = () => n() + ({skew}); return 1; }})()"},
+                                {"eval": "(() => { [...document.querySelectorAll('.phone button')].find((b) => "
+                                         "b.textContent === 'Pair a phone').click(); return 1; })()"},
+                                {"until": "!!document.querySelector('.phone-qr svg path')", "ms": 8000},
+                                {"until": "!document.querySelector('.phone-qr')", "ms": 6000})
+            self.assertTrue(off[-2]["until"], f"no QR with the browser's clock {skew // 60000} min off the hub's")
+            self.assertTrue(off[-1]["until"], f"a spent code's QR stays with the browser's clock {skew // 60000} min off")
         shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the section with its QR, Classic and Clean, light and dark
         for look in (("classic", "clean") if shots else ()):
             for theme in ("light", "dark"):
@@ -12056,7 +12080,11 @@ class PageInChrome(test_web.WebTest):
                 "(() => { const n = b.closest('.lb').getBoundingClientRect(); return r.top >= n.top && r.bottom <= n.bottom; })()]; })()")
         got = self.page({"local": {"hub.settingsTab": "theme"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
                         {"wait": "Compass"}, {"click": "Compass"}, {"sleep": 600}, {"hash": "#/"},
-                        {"until": "document.querySelector('#list .dir-badge')"}, {"eval": size})
+                        # laid out, not only in the DOM: back from Settings the list is shown a frame later (0×0 till then);
+                        # a mark that stays a dot runs out the wait and fails below
+                        {"until": "Math.round(document.querySelector('#list li[data-s=\"epic\"] .dir-badge')"
+                                  "?.getBoundingClientRect().width) >= 8"},
+                        {"eval": size})
         self.assertEqual(got[-1]["eval"], [True, True, True, "contain", True])   # and whole on the second row — not clipped
 
     def test_theme_avatars_replace_the_page_emoji_too(self):
@@ -26301,6 +26329,239 @@ class PageInChrome(test_web.WebTest):
         self.assertLessEqual({"fork", "tag", "dot", "failed", "busy", "asleep"}, kinds, sorted(kinds))
         self.assertTrue(bare_fork)   # the counter of a row of the top group too (its row is lower than the others by 4)
 
+    # ---- a foldable screen bent half way (js/hinge.js, css/hinge.css): the sizes of a dual-screen foldable ----
+    # book: the window 951 x 669, the halves 456 | 455 with a 40 px hinge; tabletop: 669 x 951, 456 above 455
+    DUO = {"book": ([951, 669], {"orientation": "vertical", "offset": 456, "maskLength": 40}),
+           "tabletop": ([669, 951], {"orientation": "horizontal", "offset": 456, "maskLength": 40})}
+    # what the fold put on the page, where the parts are, and what lies on the hinge: points across the whole band of the
+    # hinge are hit-tested, and only the page's own background (html, body, the grid) may be under them
+    FOLD_LOOK = (
+        "(() => { const root = document.documentElement, cs = getComputedStyle(root), kind = root.getAttribute('data-hub-fold'), "
+        "start = parseFloat(cs.getPropertyValue('--hub-fold-start')), size = parseFloat(cs.getPropertyValue('--hub-fold-size')), "
+        "box = (q) => { const n = document.querySelector(q); if (!n || !n.getClientRects().length) return null; const b = n.getBoundingClientRect(); "
+        "return [b.left, b.top, b.right, b.bottom].map((v) => Math.round(v * 10) / 10); }, hits = new Set(); "
+        "if (kind) { const vertical = kind === 'book'; for (let a = 2; a < (vertical ? innerHeight : innerWidth); a += 5) "
+        "for (const d of [1, size / 2, size - 1]) { const n = document.elementFromPoint(vertical ? start + d : a, vertical ? a : start + d); "
+        "if (n && !['HTML', 'BODY'].includes(n.tagName) && n.id !== 'app') hits.add(n.tagName.toLowerCase() + '.' + String(n.className).trim().split(/\\s+/).join('.')); } } "
+        "return { kind, start, size, win: [innerWidth, innerHeight], page: [document.documentElement.scrollWidth, document.documentElement.scrollHeight], "
+        "aside: box('aside'), main: box('main'), head: box('main > .head'), feed: box('main > .feed'), dock: box('main > .dock'), "
+        "input: box('.composer textarea'), card: box('.ask-card'), strip: box('.strip-row .btn'), side: box('.side:not([hidden])'), "
+        "theme: [...root.classList].filter((c) => /^th-clean(-dark)?$/.test(c)).sort().join(' '), hits: [...hits].slice(0, 8) }; })()")
+
+    def fold_feed(self):
+        """Three sessions, ten settled turns in the feed of one (no clock ticking in it)."""
+        for name in ("a", "b", "c"):
+            self.ev("session.requested", name, session_id=f"s-{name}", cwd="/w")
+            self.ev("session.started", name, session_id=f"s-{name}")
+        for i in range(10):
+            self.turn("a", f"question {i}", said=f"answer {i}: " + "a long line of the feed that wraps on a narrow half of the screen. " * 3)
+        self.settle()
+
+    def fold_stand(self):
+        """The same, and a question of the session open on a card (in the feed, and a row of the strip under it)."""
+        self.fold_feed()
+        self.ev("turn.started", "a", marker=None, prompt_head="x")
+        self.ev("permission.requested", "a", request_id="r1", tool="AskUserQuestion", interactive=True,
+                input={"questions": [{"question": "Which detour?", "header": "Detour", "multiSelect": False,
+                                      "options": [{"label": "Northern road", "description": ""}, {"label": "Southern road", "description": ""}]}]})
+        self.settle()
+
+    def fold_page(self, kind, where="#/s/a", clean=False, dark=False, shot=None, extra=(), size=None):
+        """The page in the window of a folded Duo (the fold reported as Chrome reports one, the way the standard does) in
+        Classic or in Clean, light or dark; the last result is FOLD_LOOK (before the shot, if one is asked for)."""
+        window, fold = self.DUO[kind]
+        look = {"look": None} if clean else {}
+        steps = [{"go": "about:blank", **look}, {"size": size or window, "fold": fold, "scheme": "dark" if dark else "light"},
+                 {"go": f"http://127.0.0.1:{self.port}/{where}", **look},
+                 {"until": "!!document.querySelector('#list .srow')", "ms": 10000}, {"sleep": 500}, *extra,
+                 {"eval": self.FOLD_LOOK}]
+        if shot:
+            steps.append({"shot": shot})
+        got = self.page(*steps)
+        return got[-2 if shot else -1]["eval"]
+
+    def assert_fold(self, kind, g, why):
+        """Where everything stands in the two halves of a folded Duo; why names the look in a failure."""
+        self.assertEqual((g["kind"], g["start"], g["size"], g["page"]), (kind, 456, 40, g["win"]), (why, g))   # no scrolling sideways
+        if kind == "book":
+            # the list exactly in the left half, everything of the chat after the hinge, nothing on it
+            self.assertEqual((g["aside"][0], g["aside"][2]), (0, 456), (why, g))
+            for part in ("main", "head", "feed", "dock", "input", "card"):
+                self.assertGreaterEqual(g[part][0], 496, (why, part, g))
+            self.assertEqual(g["hits"], [], (why, g))
+        else:
+            # the feed above the hinge, the input and the buttons of the card below it; main is one plate under both
+            self.assertEqual(g["feed"][3], 456, (why, g))
+            self.assertEqual(g["dock"][1], 496, (why, g))
+            for part in ("head", "feed", "card"):
+                self.assertLessEqual(g[part][3], 456, (why, part, g))
+            for part in ("dock", "input", "strip"):
+                self.assertGreaterEqual(g[part][1], 496, (why, part, g))
+            self.assertEqual(set(g["hits"]) - {"main."}, set(), (why, g))
+
+    def check_fold(self, clean):
+        self.fold_stand()
+        for dark in (False, True):
+            for kind in ("book", "tabletop"):
+                g = self.fold_page(kind, clean=clean, dark=dark)
+                why = f"{'Clean' if clean else 'Classic'}, {'dark' if dark else 'light'}, {kind}"
+                self.assertEqual(g["theme"], "th-clean" if not dark and clean else "th-clean th-clean-dark" if clean else "", (why, g))
+                self.assert_fold(kind, g, why)
+        # the list on its own (no chat open): the book's left half is the list; the tabletop's list ends above the hinge
+        g = self.fold_page("book", "#/", clean=clean)
+        self.assertEqual((g["aside"][0], g["aside"][2], g["main"][0]), (0, 456, 496), g)
+        self.assertEqual(g["hits"], [], g)
+        g = self.fold_page("tabletop", "#/", clean=clean)   # (Clean opens a session on a phone-wide window: the chat, not the list)
+        self.assertEqual(set(g["hits"]) - {"aside.", "main."}, set(), g)
+
+    def test_a_book_fold_and_a_tabletop_fold_lay_the_page_out_around_the_hinge_in_classic(self):
+        # a dual-screen foldable (and a foldable Android's inner screen): the window of 951 x 669 bent like a book, 456 | 455 with a
+        # 40 px hinge — the list in the left half, the chat after the hinge, nothing on it; bent like a laptop (669 x 951)
+        # the feed is above the hinge and the input field and the buttons of the card under it. Chrome reports the fold as
+        # two viewport segments, js/hinge.js turns them into html[data-hub-fold] and the two variables css/hinge.css reads
+        self.check_fold(clean=False)
+
+    def test_the_fold_changes_under_a_running_page_and_the_draft_stays(self):
+        # the window is not rebuilt when a phone is bent or unbent: the draft in the input field, its focus and the page
+        # itself (performance.timeOrigin) stay; a book becomes a laptop, then the phone is opened flat — the page as it was
+        self.fold_stand()
+        compose = "document.querySelector('.composer textarea')"
+        state = ("(() => { const t = %s; return { fold: document.documentElement.getAttribute('data-hub-fold'), draft: t.value, "
+                 "focus: document.activeElement === t, origin: performance.timeOrigin, aside: document.querySelector('aside').getBoundingClientRect().right, "
+                 "grip: !!document.querySelector('.grip.left') && !document.querySelector('.grip.left').hidden, "
+                 "feed: document.querySelector('main > .feed').getBoundingClientRect().bottom }; })()") % compose
+        book, tabletop = self.DUO["book"], self.DUO["tabletop"]
+        got = self.page({"size": book[0], "fold": book[1]}, {"go": f"http://127.0.0.1:{self.port}/#/s/a"},
+                        {"until": f"!!{compose}", "ms": 10000}, {"eval": f"({compose}.focus(), 1)"}, {"typed": "my draft"}, {"eval": state},
+                        {"size": tabletop[0], "fold": tabletop[1]}, {"sleep": 300}, {"eval": state},
+                        {"size": [1300, 900]}, {"sleep": 300}, {"eval": state})
+        first, second, flat = got[5]["eval"], got[8]["eval"], got[11]["eval"]
+        self.assertEqual((first["fold"], second["fold"], flat["fold"]), ("book", "tabletop", None), got)
+        self.assertEqual((first["aside"], second["feed"]), (456, 456), got)
+        self.assertFalse(first["grip"], got)       # a book has no dividers to pull
+        self.assertTrue(flat["grip"], got)         # opened flat: the page as it was, dividers and all
+        for s in (first, second, flat):            # the same page, the same draft, the same focus
+            self.assertEqual((s["draft"], s["focus"], s["origin"]), ("my draft", True, first["origin"]), got)
+
+    def test_a_fold_the_app_wrote_lays_the_page_out_the_same_and_the_page_leaves_it_alone(self):
+        # the phone app's window has no viewport segments: it reads the fold from the system and writes the attribute and the
+        # two variables into <html> before the page loads (and again at each change). The same layout comes of it, hinge.js
+        # does not take down what it did not put, and an attribute taken off by the app is a page as it was
+        self.fold_stand()
+        write = ("(() => { const set = () => { const h = document.documentElement; if (!h) return false; "
+                 "h.setAttribute('data-hub-fold', %s); h.style.setProperty('--hub-fold-start', '456px'); h.style.setProperty('--hub-fold-size', '40px'); return true; }; "
+                 "if (!set()) { const o = new MutationObserver(() => { if (set()) o.disconnect(); }); o.observe(document, { childList: true }); } })()")
+        clear = ("(() => { const h = document.documentElement; h.removeAttribute('data-hub-fold'); h.style.removeProperty('--hub-fold-start'); "
+                 "h.style.removeProperty('--hub-fold-size'); return 1; })()")
+        for kind in ("book", "tabletop"):
+            size = self.DUO[kind][0]
+            by_app = self.page({"go": "about:blank"}, {"size": size},
+                               {"go": f"http://127.0.0.1:{self.port}/#/s/a", "init": write % json.dumps(kind)},
+                               {"until": "!!document.querySelector('#list .srow')", "ms": 10000}, {"sleep": 500}, {"eval": self.FOLD_LOOK},
+                               {"size": [size[0], size[1] - 1]}, {"size": size}, {"sleep": 300}, {"eval": self.FOLD_LOOK},   # a resize
+                               {"eval": clear}, {"sleep": 300}, {"eval": self.FOLD_LOOK})
+            before, resized, cleared = by_app[5]["eval"], by_app[9]["eval"], by_app[12]["eval"]
+            self.assert_fold(kind, before, f"app, {kind}")
+            self.assertEqual((resized["kind"], resized["start"], resized["size"]), (kind, 456, 40), by_app)   # hinge.js left it
+            self.assertIsNone(cleared["kind"], by_app)
+            if kind == "book":   # as without a fold: the list is its own width, not the half
+                self.assertLess(cleared["aside"][2], 456, cleared)
+                self.assertLess(cleared["main"][0], 496, cleared)
+            else:                # the feed runs down to the dock, the dock is at the bottom of the window
+                self.assertEqual(cleared["dock"][3], cleared["win"][1] - (0 if cleared["win"][0] < 761 else 8), cleared)
+                self.assertGreater(cleared["feed"][3], 456, cleared)
+
+    # every element of the page: where it is and all of its computed style, folded into one number
+    PRINT = ("(() => { let h = 5381, n = 0; for (const e of document.querySelectorAll('*')) { const r = e.getBoundingClientRect(), cs = getComputedStyle(e); "
+             "let s = e.tagName + '|' + [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 100)).join(','); "
+             "for (const k of [...cs].sort()) s += '|' + k + ':' + cs.getPropertyValue(k); "   # the custom properties come in no fixed order
+             "for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; n++; } return [n, h]; })()")
+
+    def test_a_tabletop_fold_keeps_the_input_on_screen_when_the_keyboard_shortens_the_window(self):
+        # on Android the keyboard shortens the window (adjustResize) while the hinge stays where it was: 951 - 291 = 660 left
+        # of a 951-high window, and the dock (the queue, the question row, the input) no longer fits under the hinge: it
+        # grows upward, the input field stays whole on screen and the feed gives way; the menus of the input open upward
+        # out of the dock as before (the dock is no scroll container)
+        self.fold_stand()
+        window, fold = self.DUO["tabletop"]
+        got = self.page({"go": "about:blank"}, {"size": [window[0], 660], "fold": fold},
+                        {"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "!!document.querySelector('.composer textarea')", "ms": 10000},
+                        {"sleep": 500}, {"eval": "(document.querySelector('.composer textarea').focus(), 1)"}, {"sleep": 400},
+                        {"eval": self.FOLD_LOOK},
+                        {"eval": "(() => { const t = document.querySelector('.composer textarea'); t.value = '/'; t.dispatchEvent(new Event('input', {bubbles: true})); return 1; })()"},
+                        {"sleep": 400}, {"eval": "(() => { const m = document.querySelector('.cmd-menu'); if (!m || !m.getClientRects().length) return null; "
+                                          "const b = m.getBoundingClientRect(), n = document.elementFromPoint(b.left + b.width / 2, b.top + 10); "
+                                          "return {top: b.top, shown: !!n && m.contains(n)}; })()"})
+        g = got[7]["eval"]
+        self.assertEqual((g["kind"], g["win"]), ("tabletop", [669, 660]), g)
+        self.assertGreaterEqual(g["input"][1], 456, g)
+        self.assertLessEqual(g["input"][3], 660, g)                      # the whole field above the keyboard
+        self.assertLessEqual(g["feed"][3], 456, g)
+        menu = got[-1]["eval"]
+        self.assertTrue(menu and menu["shown"], got)                      # the command menu is seen, not cut at the dock's edge
+
+    def test_a_hinge_of_no_width_still_keeps_the_halves_apart(self):
+        # a fold that hides nothing (Pixel Fold): --hub-fold-size is 0. The list still ends exactly at the fold, the chat starts
+        # a gap later; in a tabletop the feed ends at the fold and the dock begins a gap under it
+        self.fold_stand()
+        write = ("(() => { const set = () => { const h = document.documentElement; if (!h) return false; "
+                 "h.setAttribute('data-hub-fold', %s); h.style.setProperty('--hub-fold-start', '456px'); h.style.setProperty('--hub-fold-size', '0px'); return true; }; "
+                 "if (!set()) { const o = new MutationObserver(() => { if (set()) o.disconnect(); }); o.observe(document, { childList: true }); } })()")
+        for kind in ("book", "tabletop"):
+            got = self.page({"go": "about:blank"}, {"size": self.DUO[kind][0]},
+                            {"go": f"http://127.0.0.1:{self.port}/#/s/a", "init": write % json.dumps(kind)},
+                            {"until": "!!document.querySelector('#list .srow')", "ms": 10000}, {"sleep": 500}, {"eval": self.FOLD_LOOK})
+            g = got[-1]["eval"]
+            self.assertEqual((g["kind"], g["start"], g["size"]), (kind, 456, 0), g)
+            if kind == "book":
+                self.assertEqual(g["aside"][2], 456, g)
+                self.assertEqual(g["main"][0], 464, g)      # the usual gap of the page (--gap, 8 px)
+            else:
+                self.assertEqual((g["feed"][3], g["dock"][1]), (456, 464), g)
+
+    def test_a_book_fold_in_a_window_of_a_phone_width_changes_nothing_of_the_layout(self):
+        # a window of 760 px or less shows the list and the chat one at a time, as on a phone: it has no two halves, so the book
+        # fold (the attribute is there) leaves its layout alone — the chat is the whole width, not squeezed into a half
+        self.fold_stand()
+        write = ("(() => { const set = () => { const h = document.documentElement; if (!h) return false; "
+                 "h.setAttribute('data-hub-fold', 'book'); h.style.setProperty('--hub-fold-start', '350px'); h.style.setProperty('--hub-fold-size', '40px'); return true; }; "
+                 "if (!set()) { const o = new MutationObserver(() => { if (set()) o.disconnect(); }); o.observe(document, { childList: true }); } })()")
+        got = self.page({"go": "about:blank"}, {"size": [740, 900]},
+                        {"go": f"http://127.0.0.1:{self.port}/#/s/a", "init": write},
+                        {"until": "!!document.querySelector('.composer textarea')", "ms": 10000}, {"sleep": 500}, {"eval": self.FOLD_LOOK})
+        g = got[-1]["eval"]
+        self.assertEqual(g["kind"], "book", g)
+        self.assertEqual((g["main"][0], g["main"][2]), (0, 740), g)
+
+    def check_flat(self, clean):
+        self.fold_feed()   # settled turns only: no clock ticking in the feed between two prints
+        sheet = "document.querySelector('link[href$=\"hinge.css\"]')"
+        look = {"look": None} if clean else {}
+        # nothing moves while the page is measured: no animation, no blinking caret
+        freeze = ("document.head.append(Object.assign(document.createElement('style'), "
+                  "{textContent: '*, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }'}))")
+        for size, scheme in (([390, 844], "light"), ([1300, 900], "light"), ([951, 669], "dark"), ([669, 951], "light")):
+            for where in ("#/s/a", "#/"):
+                prints = []
+                for sheet_on in (False, True):
+                    got = self.page({"go": "about:blank", **look}, {"size": size, "scheme": scheme},
+                                    {"go": f"http://127.0.0.1:{self.port}/{where}", **look},
+                                    {"until": "!!document.querySelector('#list .srow') && !!document.querySelector('main .feed, main .head')", "ms": 10000},
+                                    {"sleep": 700}, {"eval": f"({freeze}, {sheet}.disabled = {str(not sheet_on).lower()}, 1)"}, {"sleep": 300},
+                                    {"eval": self.PRINT},
+                                    {"eval": "[document.documentElement.getAttribute('data-hub-fold'), document.documentElement.style.cssText.includes('--hub-fold'), "
+                                             "window.viewport ? window.viewport.segments.length : 1]"})
+                    self.assertEqual(got[-1]["eval"], [None, False, 1], (size, scheme, got))
+                    prints.append(got[-2]["eval"])
+                self.assertGreater(prints[0][0], 100, prints)
+                self.assertEqual(prints[0], prints[1], (size, scheme, where))
+
+    def test_without_a_fold_the_page_is_what_it_was(self):
+        # no attribute — nothing of the page changes: with the sheet of the fold off and on, every element has the same place
+        # and the same computed style at a phone, a laptop and a Duo's two inner windows (a Duo open flat has no fold);
+        # hinge.js writes nothing where there are no two segments
+        self.check_flat(clean=False)
+
 class CodexModels(PageInChrome):
     """Codex (experimental): the model under the input field on a hub entirely on Codex — its Codex
     models by name (model/list of the hub's Codex, core/codexcli.models), the efforts of the session's model beside them
@@ -26511,6 +26772,37 @@ class TwoEngines(PageInChrome):
         moved = [(e["entity"], e["data"]["model"]) for e in self.spooled() if e["type"] == "session.model_set"]
         self.assertEqual(moved, [("docs", "codex/gpt-a")] * 2)
 
+    def test_in_the_phone_app_clean_foot_keeps_the_menu_button_and_the_limits_in_one_band(self):
+        # the owner (08.12): "the layout at the bottom has moved" — in the phone app the list's foot takes the home bar's height into
+        # its own bottom border, so the two engines' limits rose by it while ☰ (set from the panel's bottom edge) stayed at the screen's
+        # edge, 30 px below them. Now ☰ rises with the foot: one band, both above the home bar, the last row of the list above it
+        as_app = ("{ const u = navigator.userAgent + ' AgentsHub/0.1.0 (iOS)';"
+                  " Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => u }); }")
+        self.hub()
+        for i in range(14):   # a list longer than the screen
+            self.ev("session.requested", f"w{i}", cwd=f"/home/x/w{i}", session_id=f"s-w{i}", **self.OWN)
+            self.ev("session.started", f"w{i}", session_id=f"s-w{i}")
+        self.settle()
+        probe = ("JSON.stringify((() => { const box = (s) => document.querySelector(s).getBoundingClientRect(), l = document.querySelector('.list');"
+                 " l.scrollTop = 1e6; const rows = [...l.querySelectorAll('.srow')].filter((e) => e.getClientRects().length);"
+                 " const m = box('#navmenu'), f = box('#aside-foot'), lim = box('.aside-foot .clean-lim-engines'), last = rows[rows.length - 1].getBoundingClientRect();"
+                 " return { band: Math.abs((m.top + m.bottom) / 2 - (lim.top + lim.bottom) / 2), inside: m.top >= f.top && m.bottom <= f.bottom && lim.top >= f.top && lim.bottom <= f.bottom,"
+                 " home: innerHeight - Math.max(m.bottom, lim.bottom), clear: last.bottom <= f.top }; })())")
+        look = {"local": {"hub.theme": json.dumps({"id": "core:clean"}, separators=(",", ":"))}}
+        for width in (390, 430):
+            for app in (True, False):
+                with self.subTest(width=width, app=app):
+                    go = {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, **({"init": as_app} if app else {})}
+                    got = self.page({"size": [width, 844]}, {"safe": {"top": 47, "bottom": 34} if app else None}, {"touch": True},
+                                    {"go": "about:blank", "look": None}, look, go,
+                                    {"until": "document.querySelectorAll('.aside-foot .clean-lim-eng').length === 2 && document.querySelectorAll('#list .srow').length > 10", "ms": 8000},
+                                    {"sleep": 800}, {"eval": probe})
+                    seen = json.loads(got[-1]["eval"])
+                    self.assertLessEqual(seen["band"], 4, f"☰ and the limits are not in one band: {seen}")
+                    self.assertTrue(seen["inside"], f"☰ or the limits stick out of the foot: {seen}")
+                    self.assertTrue(seen["clear"], f"the last row is under the foot: {seen}")
+                    self.assertGreaterEqual(seen["home"], 34 if app else 0, f"over the home bar: {seen}")
+
     def test_a_limits_line_per_engine(self):
         self.hub()
         for name, look in self.LOOKS:
@@ -26602,6 +26894,7 @@ class TwoEngines(PageInChrome):
         self.hub(allowed=("claude",))
         mark = "document.querySelector('#list li.has-eng-off .eng-off-btn')"
         count = "document.querySelectorAll('#list .eng-off .menu-item').length"
+        head = "document.querySelector('.menu-btn[data-key=\"head:maps\"]')"
         press = lambda key: f"(window.dispatchEvent(new KeyboardEvent('keydown', {{key: '{key}', bubbles: true, cancelable: true}})), 1)"
         for name, look in self.LOOKS:
             with self.subTest(look=name):
@@ -26613,8 +26906,13 @@ class TwoEngines(PageInChrome):
                                 {"eval": f"({mark}.click(), 1)"}, {"until": f"{count} === 2", "ms": 4000},
                                 {"eval": "(document.querySelector('#msgs, .feed, main').dispatchEvent(new PointerEvent('pointerdown', "
                                          "{bubbles: true})), 1)"},
-                                {"until": f"{count} === 0", "ms": 4000})   # a press outside closes it
-                for step in (1, 3, 5, 7, 9, 11):
+                                {"until": f"{count} === 0", "ms": 4000},   # a press outside closes it
+                                {"eval": f"({mark}.click(), 1)"}, {"until": f"{count} === 2", "ms": 4000},
+                                {"eval": f"(({head}).dispatchEvent(new PointerEvent('pointerdown', {{bubbles: true}})), "
+                                         f"({head}).click(), 1)"},
+                                {"until": f"{count} === 0 && ({head}).getAttribute('aria-expanded') === 'true'", "ms": 4000})
+                # the header's menu pressed while the list's is open: its press is inside a .menu-wrap (no close), the list's goes
+                for step in (1, 3, 5, 7, 9, 11, 13, 15):
                     self.assertTrue(got[step + 1].get("until", True), f"{name}: step {step}: {got}")
 
     def test_settings_engines_turns_codex_off_with_its_sessions_moved(self):
@@ -26724,6 +27022,7 @@ class TwoEngines(PageInChrome):
         """«Accounts», «Engines» and «Codex» are one section «Accounts»: the main engine and the switches on top, under
         Claude Code's row its sign-in and its pool, under Codex's row its sign-in, limits and «Add a Codex account». The
         executor pairs stay in «General»."""
+        from core import codexslot
         from tests import test_web
 
         class Stub(test_web.ReadySetup):
@@ -26761,7 +27060,8 @@ class TwoEngines(PageInChrome):
                 order = got[2]["eval"]
                 self.assertEqual([x for x in order if x in ("claude", "codex")], ["claude", "claude", "codex", "codex"], order)
                 self.assertIn(ru("web.codex.login"), got[3]["eval"])
-                self.assertIn(ru("web.codex.add"), got[3]["eval"])
+                # «Add a Codex account» — only in a build with the Codex pool (the open flavor cuts it: one sign-in)
+                (self.assertIn if codexslot.present() else self.assertNotIn)(ru("web.codex.add"), got[3]["eval"])
                 self.assertIn("person", got[4]["eval"])   # the section keeps the icon of «Accounts»
 
     def test_old_addresses_of_engines_and_codex_open_accounts(self):
@@ -28712,6 +29012,15 @@ class CleanTheme(PageInChrome):
         self.assertTrue(got[0]["until"])
         self.assertEqual(got[-1]["eval"][0], 0)   # no moment when a row stood outside the plate
         self.assertGreaterEqual(got[-1]["eval"][1], 2)
+
+
+    def test_a_book_fold_and_a_tabletop_fold_lay_the_page_out_around_the_hinge_in_clean(self):
+        # the same as in Classic (PageInChrome): the list in the left half and the chat after the hinge, the feed above and
+        # the input field below — in Clean, light and dark
+        self.check_fold(clean=True)
+
+    def test_without_a_fold_the_page_is_what_it_was_in_clean(self):
+        self.check_flat(clean=True)
 
 
 class InheritedWebTests(unittest.TestCase):

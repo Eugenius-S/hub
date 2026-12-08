@@ -3382,4 +3382,10 @@ html.th-clean.hub-roles #list .srow.more-done > .txt { display: block; font: 400
 @media (max-width: 760px) {
   html.th-clean.in-app main { border-radius: 0; }
   html.th-clean.in-app .dock { padding-bottom: max(8px, calc(env(safe-area-inset-bottom, 0px) - 8px)); }   /* just above the home bar */
+  /* the list's foot takes the home bar's height into its own bottom border (base.css), so what stands in it — the limits, the counts —
+     rises by that much; ☰ is placed from the panel's bottom edge, so it rises with them and the foot is as much taller: ☰ and the
+     limits stay in one band above the home bar, and the foot is a flex sibling under the list, not over it */
+  html.th-clean.in-app .navmenu { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+  html.th-clean.in-app .aside-foot { min-height: calc(56px + env(safe-area-inset-bottom, 0px)); }
+  html.th-clean.in-app .nav-pop { bottom: calc(60px + env(safe-area-inset-bottom, 0px)); max-height: calc(100% - 140px - env(safe-area-inset-bottom, 0px)) !important; }   /* the menu opens just above ☰ */
 }

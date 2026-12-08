@@ -1,0 +1,95 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { addLocal, load, loopbackOrigin, pathKey, remove, save, startHub, withPath, withPorts } from "../shell/hubs.mjs";
+import { pickLang, t } from "../shell/texts.mjs";
+import { collect } from "../tools/i18n.mjs";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+
+function memory() {
+  const m = new Map();
+  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) };
+}
+
+test("the app starts in its only hub; with none or several the list stays", () => {
+  const a = { id: "alpha", web: "http://127.0.0.1:8787" };
+  const b = { id: "beta", web: "http://127.0.0.1:8788" };
+  assert.equal(startHub([a]), a);
+  assert.equal(startHub([]), null);
+  assert.equal(startHub([a, b]), null);
+});
+
+test("a hub by address: only this phone's loopback origin, nothing around it", () => {
+  assert.equal(loopbackOrigin(" http://127.0.0.1:8787 "), "http://127.0.0.1:8787");
+  assert.equal(loopbackOrigin("http://127.0.0.1:8787/"), "http://127.0.0.1:8787");
+  for (const bad of ["https://127.0.0.1:8787", "http://localhost:8787", "http://127.0.0.1", "http://203.0.113.5:8787",
+    "http://127.0.0.1:8787/x", "http://127.0.0.1:8787/?a=1", "http://u:p@127.0.0.1:8787", "javascript:alert(1)", "", null]) {
+    assert.equal(loopbackOrigin(bad), null, String(bad));
+  }
+});
+
+test("the list: added once, removed by id, a broken store reads as empty", () => {
+  const s = memory();
+  assert.deepEqual(load(s), []);
+  let r = addLocal(load(s), "http://127.0.0.1:18911");
+  save(s, r.hubs);
+  assert.deepEqual(load(s), [{ id: "local-18911", name: "127.0.0.1:18911", web: "http://127.0.0.1:18911", files: null }]);
+  assert.deepEqual(addLocal(load(s), "http://127.0.0.1:18911/"), { error: "exists" });
+  assert.deepEqual(addLocal(load(s), "nonsense"), { error: "address" });
+  save(s, remove(load(s), "local-18911"));
+  assert.deepEqual(load(s), []);
+  s.setItem("hubs.v1", "{not json");
+  assert.deepEqual(load(s), []);
+  s.setItem("hubs.v1", JSON.stringify([{ id: 1 }, null, { id: "a", web: "http://127.0.0.1:1" }]));
+  assert.deepEqual(load(s), [{ id: "a", web: "http://127.0.0.1:1" }]);
+});
+
+test("the proxy's ports stay with their hub, nonsense is not kept", () => {
+  const hubs = [{ id: "a", web: "x" }, { id: "b", web: "y" }];
+  assert.deepEqual(withPorts(hubs, "b", { web: 41001, files: 41002 })[1].ports, { web: 41001, files: 41002 });
+  assert.equal(withPorts(hubs, "b", { web: 41001, files: 41002 })[0].ports, undefined);
+  for (const bad of [null, { web: 80, files: 41002 }, { web: "41001", files: 41002 }, { web: 41001 }]) {
+    assert.deepEqual(withPorts(hubs, "b", bad), hubs);
+  }
+});
+
+test("how a hub was reached is kept with it and named under its name; no address of it is kept", () => {
+  const hubs = [{ id: "a", web: "x" }, { id: "b", web: "y" }];
+  const got = withPath(hubs, "b", { id: "b", web: "direct", files: "relay", allowed: true, addrs: ["somewhere"] });
+  assert.deepEqual(got[1].path, { web: "direct", files: "relay", allowed: true });
+  assert.equal(got[0].path, undefined);
+  for (const bad of [null, { web: "sideways", files: "relay" }, { web: "direct" }]) assert.deepEqual(withPath(hubs, "b", bad), hubs);
+  assert.equal(pathKey({ web: "direct", files: "direct" }), "mobile.shell.path_direct");
+  assert.equal(pathKey({ web: "direct", files: "unknown" }), "mobile.shell.path_direct");     // Files not opened yet
+  assert.equal(pathKey({ web: "direct", files: "relay" }), "mobile.shell.path_files_relay");
+  assert.equal(pathKey({ web: "relay", files: "relay", allowed: true }), "mobile.shell.path_relay");
+  assert.equal(pathKey({ web: "relay", files: "unknown", allowed: false }), "mobile.shell.path_denied");
+  for (const unknown of [undefined, { web: "unknown", files: "unknown" }, { web: "trying", files: "unknown" }]) {
+    assert.equal(pathKey(unknown), null);
+  }
+});
+
+test("the language:the exact catalog, then its first part, else English; a missing key falls back", () => {
+  assert.equal(pickLang(["en", "ru", "pt-BR", "zh-CN"], ["ru-RU"]), "ru");
+  assert.equal(pickLang(["en", "ru", "pt-BR"], ["pt-br"]), "pt-BR");
+  assert.equal(pickLang(["en", "zh-CN"], ["zh-Hans-CN"]), "zh-CN");
+  assert.equal(pickLang(["en", "ru"], ["el-GR"]), "en");
+  const cat = { en: { "mobile.a": "Remove {name}", "mobile.b": "B" }, el: { "mobile.a": "Αφαίρεση {name}" } };
+  assert.equal(t(cat, "el", "mobile.a", { name: "maps" }), "Αφαίρεση maps");
+  assert.equal(t(cat, "el", "mobile.b"), "B");
+  assert.equal(t(cat, "el", "mobile.none"), "mobile.none");
+});
+
+test("every key the shell asks for is in the core's English and Russian catalogs", async () => {
+  const fs = await import("node:fs");
+  const src = ["app.js"].map((f) => fs.readFileSync(path.join(here, "..", "shell", f), "utf8")).join("\n");
+  const used = new Set([...src.matchAll(/\bt\("(mobile\.[\w.]+)"/g)].map((m) => m[1]));
+  assert.ok(used.size > 5);
+  const all = collect(path.join(here, "..", "..", "i18n"));
+  for (const lang of ["en", "ru"]) {
+    for (const k of used) assert.ok(all[lang]?.[k], `${lang}: ${k}`);
+  }
+});

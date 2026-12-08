@@ -112,6 +112,21 @@ class ClaudeCritic(unittest.TestCase):
             self.assertIn("You are a critic", f.read())
         self.assertIn("--resume", self.host.critic_command("critic-maps", "s-1", resume=True))
 
+    def test_its_level_fits_its_own_model(self):
+        """The level is fitted by the critic's model in Claude Code's list, not by the list's default model."""
+        from unittest import mock
+        import platforms
+        from core import modellist, runtime
+        d = tempfile.mkdtemp(prefix="critic-list-")
+        self.addCleanup(platforms.current.rmtree, d)
+        modellist.write(d, "claude", [{"id": "haiku", "title": "Haiku", "efforts": ["low", "high"], "default": True},
+                                      {"id": "opus", "title": "Opus", "efforts": ["low", "high", "max"], "default": False}])
+        with mock.patch.object(runtime, "state_dir", return_value=d):
+            cmd = self.host.critic_command("critic-maps", "s-1", model="opus", effort="max")
+            self.assertEqual(cmd[cmd.index("--effort") + 1], "max")
+            cmd = self.host.critic_command("critic-maps", "s-1", model="haiku", effort="max")
+            self.assertEqual(cmd[cmd.index("--effort") + 1], "high")
+
     def test_its_guard_comes_first_on_every_tool(self):
         path = write_hook_settings(os.path.join(tempfile.mkdtemp(), "h.json"), critic=True)
         with open(path, encoding="utf-8") as f:

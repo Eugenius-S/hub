@@ -1,0 +1,50 @@
+package com.icons8.hub.mobile.channel
+
+import java.io.IOException
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+
+/**
+ * The hub's hello over the channel, before its page loads (§3.5): the same contract v1 the Mac app reads, without the
+ * proof (the pin stands for it). A hub without it is older than the app needs; an app below the hub's mobile_min is
+ * told to update, and its window still opens.
+ */
+object Hello {
+    sealed class Answer {
+        /** `direct` — the hub's direct port at home (hub spec d3212826 §3.1), null on a hub without it */
+        data class Ok(val name: String, val version: String, val updateApp: Boolean, val direct: Direct? = null) : Answer()
+        object HubTooOld : Answer()
+        object Revoked : Answer()
+    }
+
+    fun ask(client: OkHttpClient, base: String, appVersion: String): Answer = ask({ client.newCall(it).execute() }, base, appVersion)
+
+    /** `call` carries the request — the window's HubPaths: at home without the internet hello comes by the direct way */
+    fun ask(call: (Request) -> okhttp3.Response, base: String, appVersion: String): Answer {
+        val r = call(Request.Builder().url("$base/api/app/hello").header("X-Hub", "1").build())
+        r.use {
+            val text = it.body.string()
+            if (it.code == 403 && text.contains("\"device_revoked\"")) return Answer.Revoked
+            if (it.code == 404) return Answer.HubTooOld
+            if (it.code != 200) throw IOException("hello: ${it.code}")
+            val j = try { JSONObject(text) } catch (e: Exception) { return Answer.HubTooOld }
+            if (j.optInt("v") != 1) return Answer.HubTooOld
+            val min = j.optString("mobile_min").takeIf { j.has("mobile_min") && !j.isNull("mobile_min") }
+            return Answer.Ok(j.optString("name"), j.optString("version"), min != null && older(appVersion, min),
+                Direct.parse(j.optJSONObject("direct")))
+        }
+    }
+
+    /** "0.1.0" < "0.2" by numbers; anything not a number counts as 0. */
+    fun older(a: String, b: String): Boolean {
+        val x = a.split('.').map { it.toIntOrNull() ?: 0 }
+        val y = b.split('.').map { it.toIntOrNull() ?: 0 }
+        for (i in 0 until maxOf(x.size, y.size)) {
+            val p = x.getOrElse(i) { 0 }
+            val q = y.getOrElse(i) { 0 }
+            if (p != q) return p < q
+        }
+        return false
+    }
+}

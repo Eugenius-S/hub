@@ -1,0 +1,552 @@
+import HubKit
+import UIKit
+import WebKit
+
+/// The hub's window: a plain WKWebView over the shell with no bridge — no message handler, no Capacitor. The page can
+/// do here what it can in a browser tab, less: of the phone it gets only the microphone (sound only, only its own
+/// origin) and the system's file menu. Its addresses stay on the hub's two loopback origins; the rest goes to the
+/// system browser through LinkPolicy, or nowhere.
+final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate,
+                       UIAdaptivePresentationControllerDelegate {
+    /// A hub as the shell opens it: an id (the route), a name, the loopback origins of its page and Files.
+    struct Hub {
+        let id: String
+        let name: String
+        let web: String
+        let files: String?
+        let launchSecret: String?
+        let to: String?
+
+        /// The first address: the page, or one of its sessions or questions (an icons8-hub://open link, a push).
+        var start: String {
+            if let to, LinkPolicy.matches(to, #"^s/[A-Za-z0-9._-]{1,80}(/q\d{1,9})?$"#) { return "\(web)/#/\(to)" }
+            return web
+        }
+    }
+
+    static var appVersion: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }
+    /// The app's mark in the User-Agent (§3-8): the page knows it runs in the app (no Web Notifications offered).
+    static var userAgentMark: String { "AgentsHub/\(appVersion) (iOS)" }
+    static let foldWorld = WKContentWorld.world(name: "hub-fold")
+
+    let hub: Hub
+    let origins: HubOrigins
+    var onClosed: ((String, String) -> Void)?
+    private(set) var web: WKWebView!
+    private var area: FoldView!
+    private var trampolines: [(WKWebView, Trampoline)] = []   // a navigation delegate is held weakly: kept here
+    private var downloads: [WKDownload: URL] = [:]
+    private var fold: Fold.State?
+    private var closedWhy: String?
+
+    init(hub: Hub) {
+        self.hub = hub
+        origins = HubOrigins(web: hub.web, files: hub.files)
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not from a storyboard") }
+
+    /// Each hub its own store of cookies, storage and cache, under an id made of its route: one hub's page never
+    /// reads another's, and the same hub finds its cache again.
+    static func store(_ id: String) -> WKWebsiteDataStore {
+        var h = [UInt8](repeating: 0, count: 16)
+        for (i, b) in Array("hub-window|\(id)".utf8).enumerated() { h[i % 16] = h[i % 16] &* 31 &+ b }
+        h[6] = (h[6] & 0x0f) | 0x40
+        h[8] = (h[8] & 0x3f) | 0x80
+        let u = UUID(uuid: (h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], h[8], h[9], h[10], h[11], h[12], h[13], h[14], h[15]))
+        return WKWebsiteDataStore(forIdentifier: u)
+    }
+
+    override func loadView() {
+        area = FoldView()
+        area.onChange = { [weak self] s in self?.foldChanged(s) }
+        let dark = traitCollection.userInterfaceStyle == .dark
+        let background = dark ? UIColor(red: 0x12 / 255, green: 0x12 / 255, blue: 0x14 / 255, alpha: 1) : .white
+        let root = UIView()
+        root.backgroundColor = background
+        view = root
+
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = Self.store(hub.id)
+        config.applicationNameForUserAgent = Self.userAgentMark
+        config.allowsInlineMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = .all
+        config.preferences.javaScriptCanOpenWindowsAutomatically = false
+        config.defaultWebpagePreferences.allowsContentJavaScript = true
+        web = WKWebView(frame: .zero, configuration: config)
+        web.navigationDelegate = self
+        web.uiDelegate = self
+        web.isOpaque = false
+        web.backgroundColor = background   // no white flash before the page paints
+        web.scrollView.backgroundColor = background
+        web.scrollView.contentInsetAdjustmentBehavior = .never
+        web.allowsLinkPreview = false
+        #if DEBUG
+        web.isInspectable = true
+        #endif
+        scripts()
+
+        // the page that keeps the safe area itself (viewport-fit=cover — the hub's page in the app does since it asks
+        // so) gets the whole screen; an earlier hub's page lives inside the safe area, each side on its own (the
+        // Dynamic Island, the home bar, a Duo's side bar). This hub's last answer is used until its page says it again;
+        // the keyboard moves the page (WKWebView's own behaviour)
+        area.translatesAutoresizingMaskIntoConstraints = false
+        web.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(area)
+        area.addSubview(web)
+        let g = root.safeAreaLayoutGuide
+        safeEdges = [area.leadingAnchor.constraint(equalTo: g.leadingAnchor), area.trailingAnchor.constraint(equalTo: g.trailingAnchor),
+                     area.topAnchor.constraint(equalTo: g.topAnchor), area.bottomAnchor.constraint(equalTo: g.bottomAnchor)]
+        fullEdges = [area.leadingAnchor.constraint(equalTo: root.leadingAnchor), area.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+                     area.topAnchor.constraint(equalTo: root.topAnchor), area.bottomAnchor.constraint(equalTo: root.bottomAnchor)]
+        NSLayoutConstraint.activate([
+            web.leadingAnchor.constraint(equalTo: area.leadingAnchor), web.trailingAnchor.constraint(equalTo: area.trailingAnchor),
+            web.topAnchor.constraint(equalTo: area.topAnchor), web.bottomAnchor.constraint(equalTo: area.bottomAnchor),
+        ])
+        edges(UserDefaults.standard.bool(forKey: "hub.edges.\(hub.id)"))
+        // back to the list: an edge swipe from the left when the page has nowhere to go back to
+        let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(edgeSwipe(_:)))
+        edge.edges = .left
+        root.addGestureRecognizer(edge)
+        // the window's own screen until the page is there (connecting, loading, why it stopped): over all of it
+        loading = LoadingView(name: hub.name.isEmpty ? hub.id : hub.name, background: background)
+        loading.onRetry = { [weak self] in self.map { $0.onRetry?($0.hub.id) } }
+        loading.onBack = { [weak self] in self?.close("back") }
+        loading.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(loading)
+        NSLayoutConstraint.activate([
+            loading.leadingAnchor.constraint(equalTo: root.leadingAnchor), loading.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            loading.topAnchor.constraint(equalTo: root.topAnchor), loading.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+        ])
+        #if DEBUG
+        // a debug build tells the UI tests where the window is (a push's tap lands on its question): one point of
+        // the corner, its accessibility label the address
+        let probe = UILabel(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+        probe.accessibilityIdentifier = "hub-url"
+        probe.isAccessibilityElement = true
+        root.addSubview(probe)
+        watch = web.observe(\.url, options: [.initial, .new]) { w, _ in
+            DispatchQueue.main.async { probe.accessibilityLabel = w.url?.absoluteString ?? "" }
+        }
+        #endif
+    }
+
+    #if DEBUG
+    private var watch: NSKeyValueObservation?
+    private let born = Date()
+    #endif
+    private(set) var loading: LoadingView!
+    var onRetry: ((String) -> Void)?
+    var onReady: ((String) -> Void)?
+
+    /// The page is there when its own document finished with its styles in (not a page the proxy answered with an
+    /// error, not a blank one): the loading screen goes. A debug build also logs how fast it came (the e2e measures the
+    /// channel with it): ms from the window to the page's DOMContentLoaded and load.
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard webView === web else {   // Files' sheet: its page is there, its spinner goes
+            if webView === filesWeb { filesSpin?.stopAnimating() }
+            return
+        }
+        if loading.stage == .loading, LinkPolicy.origin(webView.url?.absoluteString) == LinkPolicy.origin(hub.web) {
+            // the page's own viewport says whether it keeps the safe area itself (viewport-fit=cover): then the window
+            // reaches the screen's edges, else it stays inside the safe area (a hub of an earlier version)
+            let js = "JSON.stringify([document.styleSheets.length, "
+                + "(document.querySelector('meta[name=viewport]') || {}).content || ''])"
+            webView.evaluateJavaScript(js) { [weak self] v, _ in
+                guard let self, let s = v as? String, let a = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [Any],
+                      a.count == 2, (a[0] as? Int ?? 0) > 0, self.loading.stage == .loading else { return }
+                self.edges((a[1] as? String ?? "").contains("viewport-fit=cover"))
+                self.loading.waitingState()
+                self.waitForState(since: Date())
+            }
+        }
+        #if DEBUG
+        let since = Int(Date().timeIntervalSince(born) * 1000)
+        let js = "(() => { const n = performance.getEntriesByType('navigation')[0] || {}; return JSON.stringify({dcl: "
+            + "Math.round(n.domContentLoadedEventEnd || 0), load: Math.round(n.loadEventEnd || 0), "
+            + "resources: performance.getEntriesByType('resource').length}); })()"
+        webView.evaluateJavaScript(js) { v, _ in NSLog("HubTiming window %d ms page %@", since, (v as? String) ?? "{}") }
+        #endif
+    }
+
+    /// How long the hub's first state may take after its page (a big hub's is megabytes through the channel).
+    static let stateFor: TimeInterval = 45
+    /// The page's own mark of its first state: "ok" — its stream brought the snapshot (the connection mark goes on in
+    /// the same step that draws the list); "old" — a page without the mark (a hub of an earlier version): nothing to
+    /// wait for; else what the mark says ("wait" — the stream on its way, "off" — it failed and the page tries again).
+    static let stateProbe = "(() => { const d = document.querySelector('#conn .dot'); if (!d) return 'old';"
+        + " const s = d.dataset.s || 'wait'; return s === 'ok' || s === 'warn' ? 'ok' : s; })()"
+
+    /// The loading screen stays until the page shows the hub's state, not only its files; in stateFor — why not.
+    private func waitForState(since: Date) {
+        guard loading.stage == .state else { return }
+        web.evaluateJavaScript(Self.stateProbe) { [weak self] v, _ in
+            guard let self, self.loading.stage == .state else { return }
+            let s = v as? String ?? ""
+            if s == "ok" || s == "old" {
+                NSLog("HubTiming state %d ms", Int(Date().timeIntervalSince(since) * 1000))
+                self.loading.ready()
+                self.onReady?(self.hub.id)
+                #if DEBUG
+                // e2e (HUB_E2E_FILES_LINK): a link into Files as the page makes them (target=_blank), big and on top —
+                // the test presses it whatever a theme does with the page's own small ones
+                if ProcessInfo.processInfo.environment["HUB_E2E_FILES_LINK"] == "1" {
+                    self.web.evaluateJavaScript("(() => { const a = document.createElement('a');"
+                        + " a.href = window.__hubFilesOrigin + '/'; a.target = '_blank'; a.rel = 'noopener';"
+                        + " a.textContent = 'Open Files (e2e)'; a.style.cssText = 'position:fixed;left:0;right:0;"
+                        + "top:40%;z-index:99999;padding:24px;background:#ff0;color:#000;font:20px sans-serif';"
+                        + " a.addEventListener('click', () => setTimeout(() => a.remove(), 0));"
+                        + " document.body.append(a); return 1; })()")
+                }
+                #endif
+            } else if Date().timeIntervalSince(since) > Self.stateFor {
+                NSLog("HubWindow state not in %d s (%@)", Int(Self.stateFor), s)
+                self.loading.failed("state")
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.waitForState(since: since) }
+            }
+        }
+    }
+
+    /// The scripts before the page, both only write: where its Files live (window.__hubFilesOrigin, in the page's own
+    /// world, read-only), and the fold (§5.3) in a world of its own the page cannot reach.
+    private func scripts() {
+        let c = web.configuration.userContentController
+        c.removeAllUserScripts()
+        if let f = hub.files.flatMap({ LinkPolicy.origin($0) }) {
+            let value = f.hasSuffix(":80") ? String(f.dropLast(3)) : f
+            c.addUserScript(WKUserScript(
+                source: "Object.defineProperty(window,'__hubFilesOrigin',{value:\(Self.quote(value)),writable:false});",
+                injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
+        c.addUserScript(WKUserScript(source: Fold.write(fold, guardTop: true), injectionTime: .atDocumentStart,
+                                     forMainFrameOnly: true, in: Self.foldWorld))
+    }
+
+    static func quote(_ s: String) -> String {
+        "\"" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+    }
+
+    /// The page: loaded (again after "Try again"); expected — its files last time, for the loading bar.
+    func start(expected: Int) {
+        loading.loading(expected: expected)
+        guard let secret = hub.launchSecret else {
+            load(hub.start)
+            return
+        }
+        // the proxy's launch secret, in this hub's own cookie store, for 127.0.0.1 (both its ports) — before the first
+        // request
+        var p: [HTTPCookiePropertyKey: Any] = [.domain: "127.0.0.1", .path: "/", .name: ProxyRules.cookie, .value: secret,
+                                               HTTPCookiePropertyKey("HttpOnly"): "TRUE"]
+        p[.sameSitePolicy] = HTTPCookieStringPolicy.sameSiteStrict
+        guard let cookie = HTTPCookie(properties: p) else { return close("failed") }
+        web.configuration.websiteDataStore.httpCookieStore.setCookie(cookie) { [weak self] in
+            guard let self else { return }
+            self.load(self.hub.start)
+        }
+    }
+
+    private var safeEdges: [NSLayoutConstraint] = []
+    private var fullEdges: [NSLayoutConstraint] = []
+
+    /// The window to the screen's edges (the page keeps the safe area itself) or inside the safe area; remembered for
+    /// this hub, so that its next window opens the same way before its page says it.
+    func edges(_ full: Bool) {
+        NSLayoutConstraint.deactivate(full ? safeEdges : fullEdges)
+        NSLayoutConstraint.activate(full ? fullEdges : safeEdges)
+        UserDefaults.standard.set(full, forKey: "hub.edges.\(hub.id)")
+    }
+
+    /// The page already here, to a session or its question (a push's tap while this hub is open): the page's own hash
+    /// change, nothing reloaded.
+    func go(_ to: String) {
+        guard LinkPolicy.matches(to, #"^s/[A-Za-z0-9._-]{1,80}(/q\d{1,9})?$"#) else { return }
+        web.evaluateJavaScript("location.hash = " + Self.quote("#/" + to))
+    }
+
+    private func load(_ s: String) {
+        guard let u = URL(string: s) else { return }
+        web.load(URLRequest(url: u))
+    }
+
+    // ---- Files over the page (the owner, 08.12: "how do I get back from Files"): a link of the page took the window
+    // to Files' own address, the hub's page gone, no way back in sight. Now Files opens in a sheet of its own — its own
+    // web view on the hub's store (its cookies, the proxy's launch secret), the title "Files", a close button and the
+    // swipe down; the hub's page stays underneath as it was, its stream and its place kept
+
+    private(set) var filesWeb: WKWebView?
+    private weak var filesSpin: UIActivityIndicatorView?
+
+    private func isFiles(_ u: URL?) -> Bool {
+        guard let f = hub.files.flatMap({ LinkPolicy.origin($0) }), let s = u?.absoluteString else { return false }
+        return LinkPolicy.origin(s) == f
+    }
+
+    /// An address of the hub's: Files in their sheet, the page's own in the window (the sheet closed).
+    private func openHub(_ u: URL) {
+        if isFiles(u) { return openFiles(u) }
+        if filesWeb != nil { closeFiles() }
+        web.load(URLRequest(url: u))
+    }
+
+    func openFiles(_ u: URL) {
+        NSLog("HubWindow Files: %@", filesWeb == nil ? "a sheet" : "in the sheet")
+        if let w = filesWeb {
+            filesSpin?.startAnimating()
+            w.load(URLRequest(url: u))
+            return
+        }
+        let w = WKWebView(frame: .zero, configuration: web.configuration)
+        w.navigationDelegate = self
+        w.uiDelegate = self
+        w.allowsLinkPreview = false
+        w.allowsBackForwardNavigationGestures = true   // Files' own history by the edge swipe, as in Safari
+        w.isOpaque = false
+        w.backgroundColor = view.backgroundColor
+        w.scrollView.backgroundColor = view.backgroundColor
+        #if DEBUG
+        w.isInspectable = true
+        #endif
+        let page = UIViewController()
+        page.view = w
+        // until Files' page is there (through the channel it takes a moment): a spinner, not a blank sheet
+        let spin = UIActivityIndicatorView(style: .medium)
+        spin.color = LoadingView.accent
+        spin.startAnimating()
+        spin.hidesWhenStopped = true
+        spin.translatesAutoresizingMaskIntoConstraints = false
+        w.addSubview(spin)
+        NSLayoutConstraint.activate([spin.centerXAnchor.constraint(equalTo: w.centerXAnchor),
+                                     spin.centerYAnchor.constraint(equalTo: w.centerYAnchor)])
+        filesSpin = spin
+        page.title = LoadingView.text("files_title")
+        let close = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in self?.closeFiles() })
+        close.accessibilityLabel = LoadingView.text("files_back")
+        close.accessibilityIdentifier = "files-close"
+        page.navigationItem.rightBarButtonItem = close
+        let sheet = UINavigationController(rootViewController: page)
+        sheet.modalPresentationStyle = .pageSheet
+        sheet.sheetPresentationController?.prefersGrabberVisible = true
+        sheet.presentationController?.delegate = self   // a swipe down closes it too
+        filesWeb = w
+        w.load(URLRequest(url: u))
+        present(sheet, animated: true)
+    }
+
+    /// Files' sheet swiped down.
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        closeFiles()
+    }
+
+    func closeFiles() {
+        guard let w = filesWeb else { return }
+        filesWeb = nil
+        w.stopLoading()
+        w.navigationDelegate = nil
+        w.uiDelegate = nil
+        if presentedViewController != nil { dismiss(animated: true) }
+    }
+
+    /// The page and Files end here, the window stays until the shell closes it: no script of theirs runs on, no
+    /// request of theirs goes to the loopback ports (the proxy lost one of them, HubViewPlugin.lost).
+    func halt() {
+        closeFiles()
+        web?.navigationDelegate = nil   // the blank below goes without the page's navigation policy
+        web?.uiDelegate = nil
+        web?.stopLoading()
+        web?.loadHTMLString("", baseURL: nil)
+    }
+
+    @objc private func edgeSwipe(_ g: UIScreenEdgePanGestureRecognizer) {
+        guard g.state == .ended else { return }
+        if loading.stage != .ready || !web.canGoBack { close("back") } else { web.goBack() }
+    }
+
+    func close(_ why: String) {
+        guard closedWhy == nil else { return }
+        closedWhy = why
+        closeFiles()
+        web?.stopLoading()
+        web?.navigationDelegate = nil
+        web?.uiDelegate = nil
+        willMove(toParent: nil)
+        view.removeFromSuperview()
+        removeFromParent()
+        onClosed?(hub.id, why)
+    }
+
+    private func openExternal(_ url: URL) {
+        guard LinkPolicy.externalOk(url.absoluteString) else { return }
+        UIApplication.shared.open(url)
+    }
+
+    // ---- the fold
+
+    private func foldChanged(_ s: Fold.State?) {
+        guard s != fold else { return }
+        fold = s
+        scripts()   // the next page has it before its first paint
+        if LinkPolicy.origin(web.url?.absoluteString) == origins.origins.first {
+            web.evaluateJavaScript(Fold.write(s, guardTop: false), in: nil, in: Self.foldWorld, completionHandler: nil)
+        }
+    }
+
+    // ---- navigation
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        let url = action.request.url?.absoluteString
+        let main = action.targetFrame?.isMainFrame ?? true
+        switch LinkPolicy.navigation(url, origins, mainFrame: main) {
+        case "allow":
+            // the page's window to Files: Files in their sheet; Files' sheet to the page: the window, the sheet closed
+            if main, !action.shouldPerformDownload, let u = action.request.url,
+               webView === web ? isFiles(u) : (webView === filesWeb && !isFiles(u)) {
+                decisionHandler(.cancel)
+                openHub(u)
+                return
+            }
+            decisionHandler(action.shouldPerformDownload ? .download : .allow)
+        case "external":
+            if let u = action.request.url { openExternal(u) }
+            decisionHandler(.cancel)
+        default:
+            decisionHandler(.cancel)
+        }
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
+                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        let disposition = (response.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition") ?? ""
+        if disposition.lowercased().hasPrefix("attachment") || !response.canShowMIMEType {
+            decisionHandler(LinkPolicy.isHub(response.response.url?.absoluteString, origins) ? .download : .cancel)
+        } else {
+            decisionHandler(.allow)
+        }
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        webView.reload()   // the system took the page's memory in the background: it comes back by itself
+    }
+
+    // window.open: the hub's own address loads here, the rest — the system browser; an empty window ("Sign in to
+    // Claude" opens one on the press and sets its address later) is a trampoline: its first address leaves
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        let url = action.request.url?.absoluteString
+        #if DEBUG
+        NSLog("HubWindow window.open %@ (%@)", LinkPolicy.windowOpen(url, origins), LinkPolicy.origin(url) ?? "-")
+        #endif
+        switch LinkPolicy.windowOpen(url, origins) {
+        case "hub":
+            if let u = action.request.url { openHub(u) }
+            return nil
+        case "external":
+            if let u = action.request.url { openExternal(u) }
+            return nil
+        case "trampoline":
+            let t = WKWebView(frame: .zero, configuration: configuration)
+            let d = Trampoline { [weak self] u in
+                guard let self else { return }
+                switch LinkPolicy.windowOpen(u.absoluteString, self.origins) {
+                case "hub": self.openHub(u)
+                case "external": self.openExternal(u)
+                default: break
+                }
+                self.trampolines.removeAll { $0.0 === t }
+            }
+            t.navigationDelegate = d
+            trampolines.append((t, d))
+            return t
+        default:
+            return nil
+        }
+    }
+
+    final class Trampoline: NSObject, WKNavigationDelegate {
+        let first: (URL) -> Void
+        var done = false
+        init(_ first: @escaping (URL) -> Void) { self.first = first }
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            if let u = action.request.url, u.absoluteString != "about:blank", !done {
+                done = true
+                first(u)
+            }
+            decisionHandler(.cancel)
+        }
+    }
+
+    // ---- the microphone: sound only, the hub's page only
+
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        let o = "\(origin.protocol)://\(origin.host):\(origin.port == 0 ? 80 : origin.port)"
+        let ok = type == .microphone && frame.isMainFrame && o == origins.origins.first
+        decisionHandler(ok ? .grant : .deny)
+    }
+
+    // ---- downloads: to a file of the app, then the system's share sheet ("Save to Files" among its actions)
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String,
+                  completionHandler: @escaping (URL?) -> Void) {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("downloads/\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let name = suggestedFilename.replacingOccurrences(of: "/", with: "_")
+        let to = dir.appendingPathComponent(name.isEmpty ? "download" : name)
+        downloads[download] = to
+        completionHandler(to)
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let file = downloads.removeValue(forKey: download) else { return }
+        let share = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+        share.popoverPresentationController?.sourceView = view
+        share.completionWithItemsHandler = { _, _, _, _ in try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        present(share, animated: true)
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        if let f = downloads.removeValue(forKey: download) { try? FileManager.default.removeItem(at: f) }
+        // the error's domain and code only: its text names the file and the address (the system log, the audit 08.12)
+        let e = error as NSError
+        NSLog("HubWindow download failed: %@ %d", e.domain, e.code)
+    }
+}
+
+/// The view the page lives in: it reads the active division region (a half-open iPhone Duo, §5.3) whenever UIKit says
+/// the regions or the size changed, and reports the fold in its own points (the page's CSS pixels).
+final class FoldView: UIView {
+    var onChange: ((Fold.State?) -> Void)?
+
+    override func updateConstraints() {
+        report()
+        super.updateConstraints()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        report()
+    }
+
+    private func report() {
+        var s: Fold.State? = nil
+        if #available(iOS 27.1, *) {
+            if let r = reservedRegions(kind: .division).first(where: { $0.isActive }) {
+                s = Fold.state(regionX: r.frame.minX, y: r.frame.minY, width: r.frame.width, height: r.frame.height,
+                               viewWidth: bounds.width, viewHeight: bounds.height)
+            }
+        }
+        onChange?(s)
+    }
+}

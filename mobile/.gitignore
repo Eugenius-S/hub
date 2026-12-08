@@ -1,0 +1,7 @@
+# generated from the core catalogs by tools/i18n.mjs
+/shell/i18n.json
+/android/app/src/main/res/values*/hub_strings.xml
+# the Firebase config of the project's build (tools/package/mobile.py --google-services): put in at the build, never kept
+/android/app/google-services.json
+/ios/App/App/Hub/*.lproj/
+/ios/HubKit/.build/

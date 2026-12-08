@@ -29,6 +29,7 @@ import { toAsk } from "./strip.js";
 import { agentWord, labelOf, rolesOn, stopTaskLabel, taskOf, taskStatus, taskWord, TASK_LOOK } from "./roles.js";
 import { modelTitle } from "./modelpicker.js";
 import { t, dir as pageDir } from "./i18n.js";
+import { book } from "./hinge.js";   // the fold of a foldable screen: writes html[data-hub-fold] (css/hinge.css lays the page out by it)
 import { iconButton } from "./groups.js";
 import { bindModuleViews } from "./modview.js";
 import { mcpBar, renderMcp } from "./mcpwait.js";
@@ -1084,8 +1085,11 @@ const pinned = () => (topRow.parentNode === $("main") ? [topRow] : []);
 const side = el("section", "side");
 side.setAttribute("aria-label", t("web.main.session_panel"));
 side.hidden = true;
-const narrow = matchMedia("(max-width: 760px)");
-narrow.addEventListener("change", () => render());
+// the panel is "narrow" also in a book fold (hinge.js): the chat there is one half of the screen, so the panel opens over
+// it by a button, with no dividers, as on a phone
+const narrowQuery = matchMedia("(max-width: 760px)");
+const narrow = { get matches() { return narrowQuery.matches || book(); } };
+narrowQuery.addEventListener("change", () => render());
 let sideWide = localStorage.getItem("hub.side") !== "closed";
 let sideSheet = null;   // narrow screen: the session whose panel is open over the feed
 let sideNow = { title: "", open: false };
@@ -1109,7 +1113,8 @@ let leftFolded = localStorage.getItem("hub.leftFolded") === "1";
 let rightW = Number(localStorage.getItem("hub.rightW")) || 0;   // 0 — the default, from CSS
 const clampW = (w, k) => Math.round(Math.min(k.max, Math.max(k.min, w)));
 // Settings keep the side column open: their sections are there (a folded column is not unfolded for good)
-function applyWidths(left = leftFolded && S.selected !== ":settings" ? 0 : leftW || null, right = rightW) {
+// (in a book fold the list is the left half of the screen and stays: it is never folded there)
+function applyWidths(left = leftFolded && S.selected !== ":settings" && !book() ? 0 : leftW || null, right = rightW) {
   const a = $("app");
   a.style.setProperty("--left-w", left === null ? `var(--sidebar-default-width, ${LEFT.def}px)` : `${left}px`);
   if (right) a.style.setProperty("--right-w", `${right}px`); else a.style.removeProperty("--right-w");
@@ -1230,6 +1235,7 @@ function grip(which) {
 }
 const grips = { left: grip("left"), right: grip("right") };
 applyWidths();
+addEventListener("hub-fold", () => { applyWidths(); render(); });   // a fold appeared, went or changed its kind
 
 // whether the panel is open for this session (it shows when a plugin fills it): the core's own choice, not the markup
 const sideOpen = (name) => (narrow.matches ? sideSheet === name : sideWide);

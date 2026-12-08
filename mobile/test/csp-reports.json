@@ -1,0 +1,12 @@
+{
+ "_": "What the system log gets of a CSP report the hub's page sends to its window's proxy: the directive alone (the audit, 08.12). One table for the phone's Kotlin and Swift (Rules.cspCategory, ProxyRules.cspCategory).",
+ "cases": [
+  {"body": "{\"csp-report\":{\"document-uri\":\"http://127.0.0.1:8787/#/s/maps?t=secret-token\",\"effective-directive\":\"script-src-elem\",\"blocked-uri\":\"https://evil.example/x.js\",\"script-sample\":\"the page's text\"}}", "want": "script-src-elem"},
+  {"body": "{\"csp-report\":{\"violated-directive\":\"img-src 'self' data:\",\"blocked-uri\":\"https://example.test/p.png?k=1\"}}", "want": "img-src"},
+  {"body": "[{\"type\":\"csp-violation\",\"url\":\"http://127.0.0.1:8787/\",\"body\":{\"effectiveDirective\":\"connect-src\",\"blockedURL\":\"https://example.test/a\"}}]", "want": "connect-src"},
+  {"body": "{\"csp-report\":{\"effective-directive\":\"https://example.test/?q=secret\"}}", "want": "unknown"},
+  {"body": "{\"csp-report\":{\"effective-directive\":\"script-src 'self'\"}}", "want": "script-src"},
+  {"body": "not json at all, https://example.test/?q=secret", "want": "unknown"},
+  {"body": "", "want": "unknown"}
+ ]
+}

@@ -1,0 +1,4 @@
+# Commits whose files the leak gate (tools/leak_gate.py) does not check for Cyrillic: one a line, the full sha and the
+# reason. Only that one check is spared: the message, the keys, the deny lists, the addresses and the tip's tree are
+# checked as for any commit. For a commit already in the history that a later commit cleaned, not for new work.
+a17e7da5fedfedafc451fa12c0e94a04df6c5196 an intermediate commit of PR #88, cleaned by the author's next commit; the tree of HEAD has no Cyrillic

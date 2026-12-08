@@ -1,0 +1,25 @@
+{
+ "_": "Writes mobile/test/push-vectors.json: pushes sealed the way the hub seals them for a paired phone (spec §3.7) —",
+ "route": "abcdefghijklmnopqrstuvwxyz",
+ "device": "hibwab6ifmtt6uhpqacjl7qawl",
+ "info": "hub-connect-v1 push|abcdefghijklmnopqrstuvwxyz|hibwab6ifmtt6uhpqacjl7qawl",
+ "private": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA",
+ "public": "B6N8vBQgk8i3VdwbEOhstCY3StFqqFPtC9_AsrhtHHw",
+ "vectors": [
+  {
+   "kind": "alert",
+   "h": "hIXfjLZftUiLAyvTgMygnMh786ffhr_OOcXZzJJV_0uSYxVzfBnsu-Tz0KrorXe6BDRCa-0mRkHnay4Q5nWwcR41ObVlTArfXk4XPxBa3oQHi1QghNz2alAOty5mWS22QpRciM0Kgg9O-FkYjMFWR1V92EnoKk2o3JynB2CmWb-Ivnz8l_JoYrghFylFbBaeabXzJWpvka_G1qcZWX6Ae1Tv0ygf6mp2HzH3aCiycFLzdgGeGqSqVGyoNiMgSFPNo8xdd1p3KDBcUYEE-8u93KTsKn6Lmo7ajjiSbyrHt-wPdctkqrjHs-xhBvD65Xr6rdOxSo0ByVO3XIAL7hchKbQsOcqaUIQXEfEFQLOqzHNnl0bZRx0DxU6eAcfkAVgKaX8DoLlG5E-CATJFPK7leQ",
+   "plain": "{\"v\":1,\"id\":\"0123456789abcdef0123456789abcdef\",\"ts\":1796000000,\"name\":\"maps hub\",\"hub\":{\"v\":1,\"hub\":\"main\",\"rev\":7,\"key\":\"k12\",\"kind\":\"question\",\"closed\":[],\"open\":[\"k12\"],\"n\":0},\"title\":\"maps\",\"body\":\"Ship the tile cache to the CDN?\",\"url\":\"#/s/maps/q12\"}"
+  },
+  {
+   "kind": "clear",
+   "h": "8P0BSKWMrqO37MvrT554De5W58vfj7qreP_Uq3kWUzOKO3zXBwa20pJxhrRg84uqWfpeyjf8jJqj3eon3J1oMOUmKpBHTzxz_rqr4hroU7dus1U5QOCQguVmjRJnVIPCFdGUuy7Ra7UFami3QjFKktfFoduCwIo3OR-uY6o8bkIuyt-kCPIuZ5ZCQuCCbF4bhZ475ZwUKNaA9Sjc4GvNs-kr7xQXNJoSR9kYNOIsLQZHDjvrh-jYHxdaFpT1Vjg",
+   "plain": "{\"v\":1,\"id\":\"fedcba9876543210fedcba9876543210\",\"ts\":1796000060,\"name\":\"maps hub\",\"hub\":{\"v\":1,\"hub\":\"main\",\"rev\":8,\"closed\":[\"k12\"],\"open\":[]}}"
+  },
+  {
+   "kind": "alert",
+   "h": "WVWwrFyGbM_63wc8cfi6iSpzqzCly_xKqDoh51Ea1We-KSklTKBHWSdKcrY0l1bK_JRCAnjw-MVfvV_TOOSdGdi5tFXQtRJRz-LcDR6W_WQv-lAP1NTLxu9mYf6A7GcAMpP1hdO3lWRHKpk_tdCjrLF37AJEV4RaHxQYYMPuCqZG6CIXXw6O-nfTm9psqtbRtkOh8OmQ3dZDgJ42-tpjVcJODsceQW1gh96c64_dxXkeWp55R_m6xrvLR3hXxn5ELRtEYRR7bJOnoryGc8lMNLmksDSb4lvVNDBXBhp3UJfixSlauTP3gKRz5GvwQjn3-6VZS_iXTKCan3EI2R3K9d7z6an2LXb_kakLr3XhUVk06M0tmzQjyUqdSxg1bVOo51Veej4wJ7v-J6RXCX7imTRZ6sLghyBeu-w7",
+   "plain": "{\"v\":1,\"id\":\"00112233445566778899aabbccddeeff\",\"ts\":1796000120,\"name\":\"Κόμβος\",\"hub\":{\"v\":1,\"hub\":\"main\",\"rev\":9,\"key\":\"k13\",\"kind\":\"question\",\"closed\":[\"k12\"],\"open\":[\"k13\"],\"n\":0},\"title\":\"χάρτες\",\"body\":\"Ναι ή όχι; 🗺️\",\"url\":\"#/s/maps/q13\"}"
+  }
+ ]
+}
