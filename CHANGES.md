@@ -173,6 +173,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   refused, the hub's and your terminal's are as before. The same message lets the session switch its executor, or
   itself, to the model you named later (`hub session model <name> M --for mN`), another engine too. Takes effect after
   `hub restart`
+- A lone "~" meaning "about" is no longer a strikethrough: a session's reply or question with two of them in a paragraph
+  ("~6 000 photos … (~$2)") showed everything between them crossed out. Now only `~~text~~` strikes through; "~5 days"
+  and "~$2" stay as written. Telegram already worked that way. No restart needed: reload the page
 
 ### For sessions
 - When the owner names a model (and level) for an executor — "on astra xhigh", "on opus max" — raise it there at once:
