@@ -82,13 +82,14 @@ hub session effort [<name>] <low|medium|high|xhigh|max|…|default>
 $ hub session effort maps high
 ! an executor's model and effort are set when it is raised: hub task run … --work risky
 
-hub session model [<name>] <opus|sonnet|fable|haiku|claude-…|codex/<id>|default> [--effort <level>]
+hub session model [<name>] <opus|sonnet|fable|haiku|claude-…|codex/<id>|default> [--effort <level>] [--for mN]
 : the session's model; default — from settings again
   An idle one is restarted with its conversation, once — with --effort, together with its level.
   The models and their levels are the engine's own list (the page's model menu).
   A hub on Codex: codex/<id> of its model list; a bare listed id becomes codex/<id>.
 --effort E  its level in the same restart (one the model's list names, or default)
-@ owner, hub, self
+--for mN  the owner's message to you naming this model (and level): another engine too, or your executor's
+@ owner, hub, self, raiser
 $ hub session model maps sonnet --effort high
 
 hub session cwd <name> <folder>
@@ -435,13 +436,13 @@ hub task run <name> "<task: what, why, when it is done>" --work normal|risky [--
   Own working copy (branch task/<name>) from the folder's current branch; your CLAUDE.md; handed in, it falls asleep by itself. No free slots: a queue.
   The name is the gist of the task in Latin letters: tiles-dark, geocoder-fix (up to 40 chars, not taken).
 --work normal|risky  kind of work: a model pair from "Settings → Executors" (required from a session)
---model M  explicit model (owner from the terminal; overrides --work); on Codex codex/<id>, as in hub session model
---effort E  explicit effort (owner from the terminal)
+--model M  explicit model, overrides --work (from a session: with --for mN); on Codex codex/<id>, as in hub session model
+--effort E  explicit effort (from a session: with --for mN)
 --repo PATH  which repo (default: your folder)
 --here  right in the existing copy PATH, without its own (where nobody works)
 --branch B  a copy on the existing branch B
 --from-main  a branch from the repo's main branch (from origin, if the local one is behind)
---for mN|qN  the owner's word: even above 85% of the weekly limit
+--for mN|qN  the owner's word: even above 85% of the weekly limit; with --model/--effort his message naming them
 --tools id,id  starts with these tools already
 --board TASK-N  the direction's board card the work is for
 --spec  spec mode (only with specs on — a person's /spec on): it writes only the spec (specs/<dN>/spec.md) until the owner accepts it

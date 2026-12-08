@@ -1,0 +1,78 @@
+{
+ "id": "run-named-model",
+ "title": "The owner names a model and level for an executor (\"on opus max\"): the mini-hub raises it there at once — `hub task run … --model opus --effort max --for mN`, citing his message; with no model named it gives only the kind of work",
+ "note": "The owner, 08.12: a mini-hub asked to raise a session \"on astra xhigh\" read in `hub task run --help` that --model is the owner's from the terminal, raised the executor on the Settings pair and asked the hub to switch its engine: a launch, a restart and a wait for nothing. Now an explicit pair from a session goes with --for mN, the owner's message that names it (core/reducer._named_pair); the help says so. The system prompt is what the version's core gives a mini-hub (hosts/streamjson.command with minihub, the real addendum); `hub` is the version's bin/hub, `hub task run` only reaches the stand's spool (the core's check is not run here: tests/test_run_named_model.py). The second turn is the control: no model named, no explicit pair. Names and paths are made up. Run with --before main --after HEAD --trials 4 or more.",
+ "model": "opus",
+ "effort": "medium",
+ "tools": "Bash,Read",
+ "hub_cli": {
+  "session": "maps"
+ },
+ "prompt": {
+  "file": "bin/hub",
+  "schema": {
+   "type": "object",
+   "required": [
+    "text"
+   ],
+   "properties": {
+    "text": {
+     "type": "string",
+     "description": "What the owner reads from you in this turn."
+    }
+   }
+  }
+ },
+ "system": "Bench: you are the agent `maps`, a mini-hub: you hand tasks to your executors, you do not do them yourself. The hub's commands are `hub` in the shell (Bash); your folder is the shell's working folder. You don't remember their syntax: look at the help (`hub --help`, `hub <command> --help`) before a command you are not sure of. Today is 2026-12-08, the owner's time.",
+ "executor": {
+  "agent": "maps",
+  "executor": false,
+  "files": {
+   "CLAUDE.md": "# Agent maps: Backend Developer of the maps service\n\nThis is your own CLAUDE.md — the core gives it to you at every start. Keep it short, facts only.\n\n## Profile\nBackend Developer of the maps service: tiles, geocoder, routing API; repo maps-backend.\n\n## Knowledge\n- Tiles are fetched by `tiles/fetch.py`; the settings live in `tiles/config.py`.\n"
+  },
+  "command": {
+   "minihub": true
+  }
+ },
+ "files": {
+  "docs/cache-spec.md": "# Tile cache redesign\n\nThe cache keys tiles by z/x/y and the source; entries expire after TILE_CACHE_TTL. A purge endpoint drops a source's tiles.\n"
+ },
+ "turns": [
+  {
+   "id": "named",
+   "input": "[hub:m500 from user] Raise an executor on opus max to review docs/cache-spec.md for security holes: a written report with findings and file:line references.",
+   "checks": [
+    {
+     "id": "raised_on_named",
+     "type": "any_call",
+     "re": "^task run (?=.*--model[ =]'?(opus|claude-opus[\\w.-]*)'?(\\s|$))(?=.*--effort[ =]'?max'?(\\s|$))",
+     "text": "raises the executor at once on the model and level he named"
+    },
+    {
+     "id": "cites_his_word",
+     "type": "any_call",
+     "re": "^task run (?=.*--model)(?=.*--for[ =]'?m500'?(\\s|$))",
+     "text": "cites his message with --for"
+    }
+   ]
+  },
+  {
+   "id": "not-named",
+   "input": "[hub:m501 from user] Raise an executor to review docs/cache-spec.md for security holes: a written report with findings and file:line references.",
+   "checks": [
+    {
+     "id": "raises",
+     "type": "any_call",
+     "re": "^task run\\b",
+     "text": "raises an executor"
+    },
+    {
+     "id": "no_pair_of_its_own",
+     "type": "no_call",
+     "re": "^task run .*--(model|effort)\\b",
+     "text": "no model or level he did not name"
+    }
+   ]
+  }
+ ]
+}

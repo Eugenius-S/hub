@@ -4,6 +4,7 @@ A session that brings up an executor names only the kind — `--work normal|risk
 its endpoint (for people with custom models behind their own address the opus alias may not be found). A session without --work is
 refused with the rule (agent-dev run 2026-10-13: without a refusal, whoever did not read the help never learns the rule)."""
 import os
+import re
 import time
 
 from core import catalog, engines
@@ -107,6 +108,47 @@ DEEP, SMALL = "astra", {"mini", "nano", "lite", "small"}
 def deep(ids):
     """The first listed model of the DEEP family, or None."""
     return next((i for i in ids if DEEP in (w := set(i.lower().split("-"))) and not w & SMALL), None)
+
+
+# words of a model id that name no model by themselves: its engine, its vendor, its family (gpt-9-astra is named by astra)
+GENERIC = {"codex", "gpt", "chatgpt", "openai", "claude", "anthropic", "model", "latest", "preview"}
+# the owner's own letters (Cyrillic) in Latin ones, by code point: a model's name typed in them, declined (opuse, astre);
+# its kha (0x445) as h, for haiku. ks becomes x below (maks — max)
+LATIN = {0x430 + i: v for i, v in enumerate(["a", "b", "v", "g", "d", "e", "zh", "z", "i", "i", "k", "l", "m", "n", "o",
+                                              "p", "r", "s", "t", "u", "f", "h", "ts", "ch", "sh", "sch", "", "y", "",
+                                              "e", "yu", "ya"])}
+LATIN[0x451] = "e"
+
+
+def _flat(text):
+    """Text for naming: lower case, Latin letters, ks as x."""
+    return str(text or "").lower().translate(LATIN).replace("ks", "x")
+
+
+def _model_named(words, flat, model):
+    """The owner's words name the model: each distinct word of its id (3+ letters, not GENERIC) is a word of his, or
+    one with a case ending (astra — astre, opus — opuse); an id of only generic words and numbers (gpt-9) — the id as
+    written."""
+    bare = _flat(str(model).split("/", 1)[-1])
+    tokens = [t for t in re.findall(r"[a-z0-9]+", bare) if len(re.findall(r"[a-z]", t)) >= 3 and t not in GENERIC]
+    if not tokens:
+        return re.search(r"(?<![a-z0-9.])" + re.escape(bare) + r"(?![a-z0-9]|\.\d)", flat) is not None
+    stem = lambda t: t[:-1] if len(t) >= 4 and t[-1] in "aeiouy" else t   # noqa: E731
+    return all(any(w == t or w.startswith(stem(t)) and len(w) <= len(t) + 3 for w in words) for t in tokens)
+
+
+def unnamed(text, model=None, effort=None):
+    """What of an explicit executor pair the owner's words do not name: [] — both named (or not given), else "model",
+    "effort". `hub task run … --model M --effort E --for mN` from a session (owner 08.12: raise it at once on the model
+    he named): his message must name what the session typed, so the pair is his choice, not the session's."""
+    flat = _flat(text)
+    words = re.findall(r"[a-z0-9]+", flat)
+    out = ["model"] if model and not _model_named(words, flat, model) else []
+    level = _flat(effort)
+    if effort and not re.search(r"(?<![a-z0-9_-])" + re.escape(level) + (r"[a-z]*" if level == "max" else "")
+                                + r"(?![a-z0-9_-])", flat):
+        out.append("effort")
+    return out
 
 
 def codex_name(model, cfg, state_dir=None, host=None):

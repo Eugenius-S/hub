@@ -163,8 +163,20 @@ attaches to each session's next message only what it has not seen yet; the page 
   button on top, the 5-hour line under it, and the weekly bar with its reset as its own line below; the weekly column no
   longer runs off the right edge and "Switch" no longer sits on "limit reset". The wide window is unchanged. No restart
   needed: reload the page
+- Ask a session to raise an executor "on astra xhigh" or "on opus max", and it starts there at once: the executor's
+  first launch is already on the model, engine and level you named — no start on the Settings pair, no switch and no
+  restart after. The session cites your message (`hub task run … --model M --effort E --for mN`) and the core checks that
+  your words name that model (and the level, when one is given); without your message a session's explicit model is
+  refused, the hub's and your terminal's are as before. The same message lets the session switch its executor, or
+  itself, to the model you named later (`hub session model <name> M --for mN`), another engine too. Takes effect after
+  `hub restart`
 
 ### For sessions
+- When the owner names a model (and level) for an executor — "on astra xhigh", "on opus max" — raise it there at once:
+  `hub task run <name> … --work risky --model <the model's id> --effort <level> --for mN`, mN — the owner's message to you
+  that names them (the ids: `hub session model --help`, the page's model menu). Without --for, or when his words name
+  another model or level, the explicit pair is refused. To switch your executor, or yourself, to a model he named later:
+  `hub session model <name> <model> [--effort <level>] --for mN`, another engine too.
 - If you were told that after the owner answers your card in their own words the core refuses a new card until the end
   of that turn, that no longer holds on this hub unless its refusal reaches you: ask the card at once when you need a
   decision, and do not leave a choice as a line "A or B?" at the end of a text answer.
