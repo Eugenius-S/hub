@@ -31,6 +31,8 @@
 //   {"tap": "<css>"} — the same with a finger tap (touch stays on, as after "press")
 //   {"rclick": "<css>"} — right click   {"press": "<css>", "ms": 650} — long finger press (touch)
 //   {"touch": true} — the page as on a touch screen (pointer: coarse, hover: none); false — the mouse again
+//   {"swipe": [x0, y0, x1, y1]} — a finger drag from one point to another (touch stays on); the same point twice — a tap there
+//   {"safe": {"top": 47, "bottom": 34}} — the safe area of a phone with a notch (env(safe-area-inset-*)); {"safe": null} — none
 //   {"cpu": 6} — the page's CPU 6 times slower (as under machine load); 1 — normal, at the end of the steps — by itself
 // Prints a JSON list of results; a step error — exit code 1. A CDP call with no answer within CALL_MS (40 s times
 // HUB_TEST_SLOW above 1; env HUB_TEST_CDP_CALL_MS — another limit) is an error "timed out waiting for <method>" — exit
@@ -276,6 +278,21 @@ for (const [n, s] of JSON.parse(stepsJson).entries()) {
     await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await sleep(80);
     out.push({ press: s.press });
+  } else if (s.swipe) {
+    const [x0, y0, x1, y1] = s.swipe;
+    await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+    await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x0, y: y0 }] });
+    for (let k = 1; k <= 6; k++) {
+      await send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x0 + (x1 - x0) * k / 6, y: y0 + (y1 - y0) * k / 6 }] });
+      await sleep(16);
+    }
+    await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await sleep(120);
+    out.push({ swipe: s.swipe });
+  } else if (s.safe !== undefined) {
+    const k = s.safe || {};
+    await send("Emulation.setSafeAreaInsetsOverride", { insets: { top: k.top || 0, bottom: k.bottom || 0, left: k.left || 0, right: k.right || 0 } });
+    out.push({ safe: s.safe });
   } else if (s.touch !== undefined) {
     await send("Emulation.setTouchEmulationEnabled", { enabled: !!s.touch, maxTouchPoints: 1 });
     out.push({ touch: !!s.touch });

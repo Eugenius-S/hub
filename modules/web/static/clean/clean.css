@@ -2055,6 +2055,14 @@ html.th-clean .lightbox.clean-tall::-webkit-scrollbar { display: none; }
 @media (max-width: 760px) {
   html.th-clean .lb-btn { background: var(--background); color: var(--c-t1); box-shadow: var(--c-field); }
   html.th-clean .lb-btn .icon.kit-img[data-clean-mask] { color: inherit; }
+  /* the close button is a 44 px target below the notch (the page's safe area), the picture and the caption keep out of the
+     notch and the home bar, as in the core's phone block */
+  html.th-clean .lb-close { width: 44px; height: 44px; border-radius: 12px; top: calc(8px + env(safe-area-inset-top, 0px));
+    inset-inline-end: calc(8px + env(safe-area-inset-right, 0px)); }
+  html.th-clean .lb-close .icon { width: 20px; height: 20px; }
+  html.th-clean .lb-btn:focus-visible { background: var(--background); }   /* the plate stays when the button takes the focus */
+  html.th-clean .lightbox.clean-tall { padding-top: calc(56px + env(safe-area-inset-top, 0px)); padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
+  html.th-clean .lightbox:is(.clean-tall, .zoom) .lb-bar { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
 }
 /* keyboard ring one color everywhere: the core colors the outline --ring (light theme — #c9c9d0, 1.6:1: invisible on links and chips) */
 html.th-clean :is(:focus-visible, .opt.pick:has(input:focus-visible), .opt-preview:focus-visible, .limlink:focus-visible, .quote-bar .linkbtn:focus-visible, .ctx-menu button:focus-visible, .menu-item:focus-visible) { outline-color: var(--c-ring); }

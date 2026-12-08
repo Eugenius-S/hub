@@ -9098,6 +9098,80 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual((zoomed["zoom"], zoomed["scroll"], zoomed["h"]), (True, True, 1941))   # a click — as is, with scrolling
         self.assertEqual((back["zoom"], back["bottom"]), (False, True))   # another click — whole again
 
+    def check_the_image_viewer_closes_on_a_phone(self, go, name="a"):
+        # owner (08.12): "it is not clear how to close the image on the phone". On a phone (390 wide, a notch above and a home
+        # bar below) the close button is a real ≥44 px target on a plate that shows, inside the safe area and drawn with the
+        # core's sprite (not a font glyph); a tap on it, a tap beside the picture, a swipe down and the system "back" close the
+        # viewer; a tap on the picture still shows it as it is
+        if name == "a":
+            self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+            self.ev("session.started", "a", session_id="s-a")
+        self.ev("session.said", name, text="Snapshots ready")
+        put = ("((w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; "
+               "const g = c.getContext('2d'); g.fillStyle = '#e8c872'; g.fillRect(0, 0, w, h); "
+               "g.fillStyle = '#245'; g.fillRect(w / 4, h / 4, w / 2, h / 2); "
+               "const t = document.createElement('div'); t.className = 'thumbs'; const i = new Image(); i.src = c.toDataURL(); "
+               "t.append(i); document.querySelector('.feed').append(t); return 1; })(%d, %d)")
+        shown = ("(() => { const b = document.querySelector('.lightbox'); return !!b && !b.hidden; })()")
+        geo = ("(() => { const b = document.querySelector('.lb-close'), r = b.getBoundingClientRect(), s = getComputedStyle(b), "
+               "m = /rgba?\\(([^)]*)\\)/.exec(s.backgroundColor)[1].split(/[ ,\\/]+/).map(Number), "
+               "i = document.querySelector('.lb-img').getBoundingClientRect(); "
+               "return {w: Math.round(r.width), h: Math.round(r.height), top: Math.round(r.top), right: Math.round(innerWidth - r.right), "
+               "alpha: m.length > 3 ? m[3] : 1, sprite: !!b.querySelector('.icon'), glyph: b.textContent.trim(), "
+               "imgTop: Math.round(i.top), imgBottom: Math.round(innerHeight - i.bottom)}; })()")
+        state = "JSON.stringify({open: !!document.querySelector('.lightbox') && !document.querySelector('.lightbox').hidden, hash: location.hash, held: history.state && history.state.hubLightbox || null})"
+        tap = lambda x, y: {"swipe": [x, y, x, y]}
+        phone = ({"size": [390, 844]}, {"touch": True}, {"safe": {"top": 47, "bottom": 34}})   # a window lasts one call: every call sets it
+        for w, h in ((900, 520), (390, 2400)):   # a wide picture; a phone screenshot (Clean lays it out at the screen's width)
+            with self.subTest(picture=f"{w}x{h}"):
+                self.page(*phone, go,
+                          {"wait": "Snapshots ready"}, {"eval": put % (w, h)},
+                          {"until": "document.querySelector('.feed .thumbs img')?.complete"})
+                opened = [{"tap": ".feed .thumbs img"}, {"sleep": 250}]
+                got = self.page(*phone, *opened, {"eval": shown}, {"eval": geo}, {"eval": state})
+                self.assertTrue(got[5]["eval"])
+                g = got[6]["eval"]
+                self.assertGreaterEqual(min(g["w"], g["h"]), 44, g)                  # a finger's target
+                self.assertGreaterEqual(g["top"], 47, g)                              # below the notch (the safe area)
+                self.assertGreaterEqual(g["right"], 0, g)
+                self.assertGreaterEqual(g["alpha"], 0.5, g)                           # a plate that shows on a picture and on the dark
+                self.assertEqual((g["sprite"], g["glyph"]), (True, ""), g)            # the core's sprite icon, not a font symbol
+                self.assertGreaterEqual(g["imgTop"], 47, g)
+                if h < 1200:   # a screenshot taller than the screen scrolls in Clean: its end is below
+                    self.assertGreaterEqual(g["imgBottom"], 34, g)
+                self.assertEqual(json.loads(got[7]["eval"])["held"], True)           # the viewer holds a history step: "back" closes it
+                shots = os.environ.get("HUB_TEST_SHOTS")
+                if shots:
+                    self.page(*phone, {"shot": os.path.join(shots, f"viewer-{name}-{w}x{h}.png")})
+                closed = lambda *more: self.page(*phone, *more, {"sleep": 250}, {"eval": shown}, {"eval": state})
+                # the button
+                got = closed({"tap": ".lb-close"})
+                self.assertFalse(got[-2]["eval"], "the close button")
+                st = json.loads(got[-1]["eval"])
+                self.assertEqual((st["hash"], st["held"]), (f"#/s/{name}", None))     # the page stays where it was, no step left behind
+                # beside the picture (the top-left corner is the backdrop in both)
+                self.page(*phone, *opened)
+                self.assertFalse(closed(tap(12, 14))[-2]["eval"], "a tap beside the picture")
+                # a swipe down
+                self.page(*phone, *opened)
+                self.assertFalse(closed({"swipe": [195, 300, 195, 560]})[-2]["eval"], "a swipe down")
+                # the system "back"
+                self.page(*phone, *opened)
+                got = closed({"eval": "history.back(), 1"})
+                self.assertFalse(got[-2]["eval"], "the system back")
+                self.assertEqual(json.loads(got[-1]["eval"])["hash"], f"#/s/{name}")
+                # closed and opened again at once: the step going back does not close the new one
+                self.page(*phone, *opened)
+                got = self.page(*phone, {"eval": "document.querySelector('.lb-close').click(), document.querySelector('.feed .thumbs img').click(), 1"},
+                                {"sleep": 500}, {"eval": shown}, {"eval": state})
+                self.assertTrue(got[-2]["eval"], "closed and opened again")
+                self.assertEqual(json.loads(got[-1]["eval"])["held"], True)
+                self.assertFalse(closed({"tap": ".lb-close"})[-2]["eval"])
+                self.page(*phone, {"eval": "document.querySelector('.feed .thumbs:last-child')?.remove(), 1"})
+
+    def test_the_image_viewer_closes_on_a_phone(self):
+        self.check_the_image_viewer_closes_on_a_phone({"go": f"http://127.0.0.1:{self.port}/#/s/a"})
+
     def test_scrolling_up_a_little_is_not_undone_by_new_events(self):
         # owner complaint: the feed scrolls by itself while the owner moves the mouse and cannot read what came
         # before: the feed treated anything within 120 px of the bottom as "pinned to the bottom" and on every event of a
@@ -27448,6 +27522,9 @@ class CleanTheme(PageInChrome):
                                            "radius": "16px" if theme == "clean" else "0px", "top": "none", "list": "none"})
                 self.assertEqual(app, {"app": True, "vp": "width=device-width, initial-scale=1, viewport-fit=cover",
                                        "radius": "0px", "top": "solid", "list": "solid"})
+
+    def test_the_image_viewer_closes_on_a_phone_in_clean(self):
+        self.check_the_image_viewer_closes_on_a_phone(self.go("#/s/maps"), "maps")
 
     def test_the_recording_wave_follows_the_microphone_the_core_opened(self):
         # Clean's recording strip drew one fixed picture of bars, the same for silence and speech. Now a canvas stands
