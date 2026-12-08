@@ -133,6 +133,38 @@ class Switch(unittest.TestCase):
         self.up("claude")
         self.assertIn("a new conversation on Claude Code", self.note()["text"])
 
+    def test_a_session_moved_before_its_first_turn_gets_no_note(self):
+        # the hub raised an agent and gave it a Codex model a moment later: up on Claude Code with no turn there. The
+        # note's "go on with what you were doing" sent the new session reading an empty record for minutes
+        self.ev("session.model_set", "maps", model="codex/gpt-9-astra", channel="session", owner=False, sender="hub")
+        self.assertEqual(self.sess()["engine_switch"], {"from": "claude", "to": "codex"})
+        task = self.send("tile the north")
+        self.up("codex")
+        self.assertIsNone(self.note())
+        self.assertNotIn("engine_switch", self.sess())
+        typed = [m["id"] for m in self.st["messages"].values() if m["session"] == "maps" and m["state"] == "typing"]
+        self.assertEqual(typed, [task])   # the first thing it reads is its task
+        self.turn("tiled the north")   # it works there, and a later move tells of it as before
+        self.ev("session.model_set", "maps", model="default", **OWN)
+        self.up("claude")
+        self.assertIn("tiled the north", self.note()["text"])
+
+    def test_a_task_typed_before_the_move_is_not_lost(self):
+        # the other order: the hub raised it with its task (typed to Claude Code), then gave it a Codex model. The
+        # relaunch waits for that turn to start; the turn is a conversation there, so Codex gets the note with it. A
+        # guard (green before the change too): the no-turn check must not take this order for a session with no work
+        task = self.send("tile the north")
+        self.assertEqual(self.st["messages"][task]["state"], "typing")
+        self.ev("session.model_set", "maps", model="codex/gpt-9-astra", channel="session", owner=False, sender="hub")
+        self.assertNotIn("release", [a.get("do") for a in self.acts])   # the typed line holds the relaunch
+        self.ev("turn.started", "maps", marker=task)
+        self.ev("turn.result", "maps", text="started on the north tiles")
+        self.ev("turn.stopped", "maps")
+        self.up("codex")
+        note = self.note()
+        self.assertIsNotNone(note)
+        self.assertIn("started on the north tiles", note["text"])
+
     def test_a_revived_session_keeps_its_conversations(self):
         self.turn("cached the tiles")
         self.ev("session.ended", "maps", reason="logout")
@@ -165,6 +197,9 @@ class Switch(unittest.TestCase):
 
     def test_a_system_session_moved_by_a_new_main_engine_gets_the_note(self):
         self.up("claude", "hub")
+        self.ev("turn.started", "hub", marker="x")   # it has worked on Claude Code: there is something to go on with
+        self.ev("turn.result", "hub", text="sorted the morning cards")
+        self.ev("turn.stopped", "hub")
         self.ev("engines.set", None, main="codex", allowed=["codex", "claude"], **CORE)
         hub = self.st["sessions"]["hub"]
         self.assertEqual(hub["engine"], "codex")
