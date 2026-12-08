@@ -80,6 +80,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   instead of staying until the executor sleeps again. Common tool output (`.gradle`, `next-env.d.ts`, `.svelte-kit`,
   `.nuxt`, `.parcel-cache`, `.mypy_cache`, `.ruff_cache`, CockroachDB's dumps; `coverage` and `target` when ignored)
   no longer keeps a copy. Takes effect after `hub restart` — thanks: @andreafrigo
+- The "Waiting for you" strip: with 2+ open questions, "Hide" no longer leaves a single "Waiting for you: N" counter with
+  no way back to a given question short of "Show"-ing every card again. Hidden, the strip folds into one compact panel —
+  a counter with arrows over a short row of the question being looked at, with "To the question"; the arrows switch
+  which question the row shows. The question cards themselves stay in the feed either way — only the strip's rows fold.
+  Reload the page, no `hub restart` needed — thanks: @x6y9kax (PR #88)
 
 ### For sessions
 - `hub session model <you> <a model of the other engine>` is refused: your engine is changed by the owner or the hub. A
