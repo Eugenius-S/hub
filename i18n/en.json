@@ -5542,7 +5542,7 @@
  "web.srv.engines_main_off": "{label} is the main engine: make another one the main first",
  "web.dock.model_executor_note": "The hub picks the model and effort for executors itself for each task. A manual change overrides that choice",
  "web.dock.open_in_files": "{path} - open in Files",
- "web.dock.pair_note": "One restart: the session comes up with the same conversation on the chosen pair",
+ "web.dock.pair_note": "One restart: the session goes on with the same conversation on the chosen model and effort",
  "web.dock.par_button": "executors: {value}",
  "web.dock.par_count": "{live} of {n}",
  "web.dock.par_default": "Default ({n})",

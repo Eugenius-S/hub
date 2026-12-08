@@ -58,6 +58,7 @@ function itemNode(it, cls) {
   if (it.mark) main.append(el("span", "menu-mark", it.mark));
   b.append(main);
   if (it.note) b.append(el("span", "menu-note", it.note));
+  if (it.note && !it.title) b.title = it.note;   // a line cut to one row: the whole of it on hover
   if (it.sub) b.setAttribute("aria-haspopup", "menu");
   b.setAttribute("role", it.checked !== undefined ? "menuitemcheckbox" : "menuitem");
   if (it.checked !== undefined) b.setAttribute("aria-checked", String(!!it.checked));
@@ -148,6 +149,7 @@ export function moreMenu(key, items, label = t("web.menu.more"), { up = false, f
       subs.length = 0;
       pane.replaceChildren();
       if (!own?.sub) return;
+      pane.setAttribute("aria-label", own.sub.head || own.label);   // a reader names the group it moved into
       pane.append(el("div", "menu-text menu-head", own.sub.head || own.label));
       addEntries(pane, own.sub.items, subs, pick, (at) => { subFocus = at; });
       if (own.sub.foot) pane.append(el("div", "menu-sep"), el("div", "menu-text", own.sub.foot));
