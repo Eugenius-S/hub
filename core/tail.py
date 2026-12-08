@@ -345,10 +345,10 @@ def _fits(reader):
 def _adopt(state_dir, reader):
     """The state of the core at the place the reader stands (the state file + the journal after it, folded by this code),
     as the page does (Tail.adopt_core_state): after a parse anew, after a code change (the saved fold was made by older
-    code) and once for each state file the core writes. A lean reader sets the removed sessions' records aside, and a fact
-    that looks one up by another name (core.archived: the executor of a task) folds differently there; the feeds do not
-    hang on it, the state the reader answers `hub show mN|dN` from does. False — no state file that fits (ahead of the
-    reader, another journal): the next call tries again."""
+    code) and for a new state file at most every ADOPT_EVERY. A lean reader sets the removed sessions' records aside,
+    and a fact that looks one up through another record (core.archived: the executor of a task) folds differently
+    there with no refusal to tell it; the state the reader answers `hub show mN|dN` from is the core's again. False —
+    no state file that fits (ahead of the reader, another journal): the next call tries again."""
     seq = reader.state.get("seq")
     try:
         core = journal.state_at(state_dir, seq) if isinstance(seq, int) else None
@@ -361,7 +361,72 @@ def _adopt(state_dir, reader):
     return True
 
 
-def cached(state_dir, full=False):
+def _lines(path, offset, ino):
+    """The whole lines of journal file ino from offset: (events, bytes taken); None — path is another file now (rotated
+    since ino was taken: offset is a place in the other one)."""
+    try:
+        with open(path, "rb") as f:
+            if os.fstat(f.fileno()).st_ino != ino:
+                return None
+            f.seek(offset)
+            chunk = f.read()
+    except FileNotFoundError:
+        return [], 0
+    end = chunk.rfind(b"\n") + 1   # whole lines only: a half-written one will be read next time
+    events = []
+    for line in chunk[:end].split(b"\n"):
+        if line.strip():
+            try:
+                events.append(json.loads(line))
+            except ValueError:
+                pass
+    return events, end
+
+
+def _fresh(path, ino, full, lean):
+    """A parse anew: (reader, offset, adopted, changed) or None (rotated under it)."""
+    reader = views.Reader(limit=FULL_LIMIT if full else None, lean=lean)
+    got = _lines(path, 0, ino)
+    if got is None:
+        return None
+    events, end = got
+    if events:
+        reader.feed_all(events if full else views.recent(events))
+    return reader, end, None, bool(events)
+
+
+def _go_on(state_dir, path, saved, ino, code, full):
+    """The saved reader brought to the journal's end: (reader, offset, adopted, changed) or None — parse anew (another
+    journal it cannot go on into, rotated under it, or a fact folded otherwise with records set aside)."""
+    from core import reducer
+    reader, offset, adopted, changed = saved["reader"], saved["offset"], saved.get("adopted"), False
+    if saved["ino"] != ino:
+        # hub journal scrub started this journal: what the reader carried over is not masked
+        got = None if full or journal.scrubbed(path) else journal.go_on(path, saved["ino"], offset, ino)
+        if got is None:
+            return None
+        events, offset = got   # next comes the "rotate" snapshot: the state is the core's, the feeds stay
+        reader.feed_all(events)
+        reader.drop_removed()
+        changed = True
+    if not adopted or adopted[0] != code:
+        # the code changed: the new lines fold on the core's state (its migrations, its new keys), not on what the older
+        # code made of it; a state file ahead of the reader — the load every state goes through
+        if not _adopt(state_dir, reader):
+            reader.state = reducer.loaded({**reducer.empty(), **reader.state})
+        changed = True
+    got = _lines(path, offset, ino)
+    if got is None:
+        return None
+    events, end = got
+    if events:
+        reader.feed_all(events)
+    if reader.diverged:
+        return None
+    return reader, offset + end, adopted, changed or bool(events)
+
+
+def cached(state_dir, full=False, again=True):
     """The journal reader (views.Reader) with the feeds of all sessions as of now. full — every row the journal holds
     (`hub show --grep`): the feeds are not cut to the last TIMELINE_LIMIT rows and the fold starts at the journal's first
     line, not at the last snapshot (views.recent); without it the feeds are the recent ones (`hub show`), and the saved
@@ -379,7 +444,7 @@ def cached(state_dir, full=False):
         secret = _cache_key(state_dir)
     except OSError:
         secret = None   # no key - no cache: the journal is read whole
-    moved = False   # the saved reader changed before the new lines: went on across a rotation or took the core's state
+    saved = None
     try:
         if secret is None:
             raise ValueError("no key")
@@ -389,44 +454,31 @@ def cached(state_dir, full=False):
             raise ValueError("not signed by this hub")   # a foreign or an old cache - parse anew
         saved = pickle.loads(blob)
         if (saved.get("format"), saved.get("lang")) != (FORMAT, lang) or not _fits(saved.get("reader")):
-            raise ValueError("another layout or language")
-        reader, offset, was = saved["reader"], saved["offset"], saved["ino"]
-        if was != ino:
-            # hub journal scrub started this journal: what the reader carried over is not masked
-            got = None if full or journal.scrubbed(path) else journal.go_on(path, was, offset, ino)
-            if got is None:
-                raise ValueError("another journal")
-            events, offset = got   # next comes the "rotate" snapshot: the state is the core's, the feeds stay
-            reader.feed_all(events)
-            reader.drop_removed()
-            moved = True
-        adopted = saved.get("adopted")
-    except Exception:  # noqa: BLE001 - no file, broken, or stale: parse anew
-        reader, offset, adopted = views.Reader(limit=FULL_LIMIT if full else None, lean=True), 0, None
-    try:
-        with open(path, "rb") as f:
-            f.seek(offset)
-            chunk = f.read()
-    except FileNotFoundError:
-        return reader
-    end = chunk.rfind(b"\n") + 1   # whole lines only: a half-written one will be read next time
-    events = []
-    for line in chunk[:end].split(b"\n"):
-        if line.strip():
-            try:
-                events.append(json.loads(line))
-            except ValueError:
-                pass
-    if events:
-        reader.feed_all(events if offset or full else views.recent(events))
-    mark = (code, _state_stamp(state_dir))
-    if mark[1] is not None and adopted != mark and _adopt(state_dir, reader):
-        adopted, moved = mark, True
-    if secret is None or not (events or moved):
+            saved = None   # another layout or language
+    except Exception:  # noqa: BLE001 - no file, broken, foreign: parse anew
+        saved = None
+    got = None
+    if saved is not None:
+        try:
+            got = _go_on(state_dir, path, saved, ino, code, full)
+        except Exception:  # noqa: BLE001 - this code fails on what an older one saved: parse anew, not fail every call
+            got = None
+    if got is None:
+        got = _fresh(path, ino, full, lean=True)
+        if got is not None and got[0].diverged:   # a fact folded otherwise with records set aside: keep them all
+            got = _fresh(path, ino, full, lean=False)
+    if got is None:   # the journal was rotated between taking its identity and reading it: once more, on the new file
+        return cached(state_dir, full, again=False) if again else views.Reader()
+    reader, offset, adopted, changed = got
+    now, stamp = time.time(), _state_stamp(state_dir)
+    if stamp is not None and (not adopted or adopted[0] != code or adopted[1] != stamp and now - adopted[2] >= ADOPT_EVERY) \
+            and _adopt(state_dir, reader):
+        adopted, changed = (code, stamp, now), True
+    if secret is None or not changed:
         return reader
     try:
         os.makedirs(os.path.dirname(store), exist_ok=True)
-        blob = pickle.dumps({"format": FORMAT, "lang": lang, "ino": ino, "offset": offset + end, "reader": reader,
+        blob = pickle.dumps({"format": FORMAT, "lang": lang, "ino": ino, "offset": offset, "reader": reader,
                              "adopted": adopted}, protocol=pickle.HIGHEST_PROTOCOL)
         fd, tmp = tempfile.mkstemp(dir=os.path.dirname(store), prefix=".show.")
         with os.fdopen(fd, "wb") as f:

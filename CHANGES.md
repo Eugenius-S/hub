@@ -8,9 +8,11 @@ attaches to each session's next message only what it has not seen yet; the page 
 ## 2026-12-08
 - `hub show <session>` no longer takes minutes on a hub that has gone through thousands of sessions: the core used to
   look at every session that ever was, removed ones too, on each event it read, and a cold read of the day's journal
-  took 2.5 minutes (sessions asking for their own record gave up waiting). Now about three times faster cold and as fast
-  as before once read; `hub status`, `hub show --grep` and the page's first read of the journal speed up the same way.
-  `hub show` needs no restart; the core itself — after `hub restart`
+  took 2.5 minutes (sessions asking for their own record gave up waiting); and each hub update threw its parse away.
+  Now `hub show` keeps its parse through updates and journal rotations (1–3 seconds), and when it does read the journal
+  anew it skips the removed sessions — about 12 seconds instead of minutes on such a hub. `hub status`, `hub show
+  --grep` and the page's first read of the journal are faster too. `hub show` needs no restart; the core itself — after
+  `hub restart`
 - On Codex, a picture the session draws is no longer lost: while it is drawn the feed has an "ImageGeneration" step (next
   to "Working, N s, Esc: stop"), and when it is ready the picture comes to the feed — and to Telegram — as a file of the
   session, even when the model ends its turn without a word about it. Takes effect after `hub restart`

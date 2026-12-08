@@ -145,9 +145,11 @@ class Reader:
         # lean (hub show): the records of the sessions a snapshot holds as removed lie aside (shelf), not in the state
         # this reader folds. The core keeps every session that ever was (12.26: 6,934, 98% removed), and a fold looks at
         # each on every event: 1 ms an event against 0.3 without them, a cold hub show minutes against seconds. A record
-        # comes back for an event about its session (a revive copies its fields, a late fact lands on it); whole() — the
-        # state with them, for what looks a removed session up by name
-        self.lean, self.shelf = lean, {}
+        # comes back for an event that names its session (a revive copies its fields, a message to a removed executor
+        # goes to whoever raised it); whole() — the state with them, for what looks a removed session up by name.
+        # diverged — an event the core accepted did not fold here while records lay aside: the caller parses anew
+        # without setting them aside (core/tail.py)
+        self.lean, self.shelf, self.diverged = lean, {}, False
         self.state = reducer.empty()
         self.timelines = {}
         self.tools = {}   # call id -> timeline record (the result is appended to the same one)
@@ -282,18 +284,30 @@ class Reader:
             for name in [n for n, s in sessions.items() if s.get("state") == "removed"]:
                 self.shelf[name] = sessions.pop(name)
 
+    def _unshelve(self, event):
+        """The records an event may look up by name back in the state: its session's and those of the names among its
+        data's values (a message names its addressee in `to`). Returns the names brought back."""
+        names, data = {event.get("entity")}, event.get("data")
+        if isinstance(data, dict):
+            for v in data.values():
+                if isinstance(v, str):
+                    names.add(v)
+                elif isinstance(v, list):
+                    names.update(x for x in v if isinstance(x, str))
+        back = [n for n in names if n in self.shelf and n not in self.state["sessions"]]
+        for n in back:
+            self.state["sessions"][n] = self.shelf.pop(n)
+        return back
+
     def feed(self, event, known=None):
-        name = event.get("entity")
-        back = self.shelf and name in self.shelf and name not in self.state["sessions"] and \
-            event["type"] != "core.snapshot"
-        if back:   # an event about a session set aside: its record is in the fold, as in the core's
-            self.state["sessions"][name] = self.shelf.pop(name)
+        back = self._unshelve(event) if self.shelf and event["type"] != "core.snapshot" else ()
         try:
             self._feed(event, known)
         finally:
-            sess = self.state["sessions"].get(name) if back else None
-            if sess is not None and sess.get("state") == "removed":
-                self.shelf[name] = self.state["sessions"].pop(name)
+            for name in back:   # still removed: aside again
+                sess = self.state["sessions"].get(name)
+                if sess is not None and sess.get("state") == "removed":
+                    self.shelf[name] = self.state["sessions"].pop(name)
 
     def _feed(self, event, known=None):
         if event["type"] == "session.requested":
@@ -322,6 +336,8 @@ class Reader:
         fresh = event["type"] == "session.requested" and \
             (self.state["sessions"].get(event.get("entity")) or {"state": "removed"})["state"] == "removed"
         self.state, _, why = reducer.reduce(self.state, event, known)
+        if why is not None and known == "accepted" and self.shelf:
+            self.diverged = True   # the core folded it: a record set aside may be what it missed
         name, data = event.get("entity"), event.get("data") or {}
         self._refusal(event, data)
         if why is None and fresh:
