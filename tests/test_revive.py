@@ -202,6 +202,62 @@ class ReviveByRaiser(unittest.TestCase):
         self.assertEqual(self.state("maps-1"), "starting")
 
 
+class ReviveDirection(unittest.TestCase):
+    """A revived direction lead keeps its direction (backlog), as it keeps its conversation: without it `hub direction
+    lead` said nobody leads it, its `--board` tasks were refused, and it counted as a plain executor (minihub.runner)."""
+
+    def setUp(self):
+        self.st, self.seq = reducer.empty(), 0
+        self.ev("session.requested", "hub", cwd="/h", session_id="s-h", kind="hub", **OWNER)
+        self.ev("session.started", "hub")
+        self.ev("session.requested", "maps", cwd="/home/x/maps", session_id="s-maps", role="agent", **OWNER)
+        self.ev("session.started", "maps")
+        for name in ("north", "south"):
+            self.ev("session.requested", name, cwd=f"/home/x/{name}", session_id=f"s-{name}", executor=True,
+                    raised_by="maps", **OWNER)
+            self.ev("session.started", name)
+        # the state an earlier core leaves: the hub gave it the direction, then the owner removed it
+        self.assertIsNone(self.ev("task.backlog", None, slug="north", session="north", **HUB))
+        self.st["sessions"]["north"]["state"] = "removed"
+        self.assertEqual(self.st["sessions"]["north"]["backlog"], "north")
+
+    def ev(self, type, entity=None, **data):
+        self.seq += 1
+        self.st, _, why = reducer.reduce(self.st, {"seq": self.seq, "ts": 100 + self.seq, "type": type,
+                                                   "entity": entity, "data": data})
+        return why
+
+    def revive(self):
+        return self.ev("session.requested", "north", session_id="s-north", cwd="/home/x/north", revive=True, **HUB)
+
+    def test_a_revived_lead_keeps_its_direction(self):
+        from core import minihub
+        self.assertIsNone(self.revive())
+        s = self.st["sessions"]["north"]
+        self.assertEqual((s["state"], s.get("backlog")), ("starting", "north"))
+        self.assertFalse(minihub.runner(s))   # a direction, not an executor that is cleaned up after its task
+
+    def test_a_direction_another_session_leads_now_is_not_taken_back(self):
+        self.assertIsNone(self.ev("task.backlog", None, slug="north", session="south", **HUB))
+        self.assertIsNone(self.revive())
+        self.assertNotIn("backlog", self.st["sessions"]["north"])
+        self.assertEqual(self.st["sessions"]["south"]["backlog"], "north")
+
+    def test_a_direction_the_hub_gave_to_a_name_not_raised_yet_is_not_taken_back(self):
+        self.assertIsNone(self.ev("task.backlog", None, slug="north", session="north-2", **HUB))
+        self.assertIsNone(self.revive())
+        self.assertNotIn("backlog", self.st["sessions"]["north"])
+
+    def test_a_closed_direction_does_not_come_back(self):
+        self.assertIsNone(self.ev("task.backlog_closed", None, slug="north", **HUB))
+        self.assertIsNone(self.revive())
+        self.assertNotIn("backlog", self.st["sessions"]["north"])
+
+    def test_a_new_session_under_the_name_is_not_a_lead(self):
+        self.assertIsNone(self.ev("session.requested", "north", session_id="s-other", cwd="/home/x/north", **HUB))
+        self.assertNotIn("backlog", self.st["sessions"]["north"])
+
+
 class ReviveCli(unittest.TestCase):
     """The command asks the same question before it restores a working copy: a caller the core would refuse touches
     nothing."""
