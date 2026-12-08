@@ -80,8 +80,24 @@ attaches to each session's next message only what it has not seen yet; the page 
   instead of staying until the executor sleeps again. Common tool output (`.gradle`, `next-env.d.ts`, `.svelte-kit`,
   `.nuxt`, `.parcel-cache`, `.mypy_cache`, `.ruff_cache`, CockroachDB's dumps; `coverage` and `target` when ignored)
   no longer keeps a copy. Takes effect after `hub restart` — thanks: @andreafrigo
+- "Settings → Secrets": a secret opens in a window — a press on its row or its "…". In it: its fields with "Copy" each,
+  where agents may use it, the note, who put it in and the previous values with "Return"; "Delete", "Cancel" and
+  "Save" at its bottom, Esc closes (asking first if you typed something), on a phone it takes the whole screen. The
+  form above the list and the row that unfolded are gone. Values still never show on the page
+- A secret can have fields of its own besides the login and the password ("Add a field" in its window), each of one
+  kind: open (a login, an e-mail, an account id — agents put it into a site's text fields), hidden (a password, a key, a
+  token — only into password fields, masked in commands' output) or a one-time code (the key from a site's QR code: the
+  hub makes the current sign-in code when an agent fills it or you copy it, so an agent signs in past the code step
+  without asking you). A secret may also have no password at all — only a code, say. Secrets you have keep their login
+  and password as they are. Takes effect after `hub restart`; a page newer than its server shows the window without
+  fields of their own until then
 
 ### For sessions
+- A secret may have fields besides its password: `hub secret list` names them with their kind, `hub secret fill <name>
+  <field>` and `--env VAR=<name>:<field>` take one, a code field gives its current one-time code (a site asking for a
+  sign-in code gets it from there, not from the owner), `hub secret add … --field F [--kind text|secret|totp]
+  [--label "…"]` puts a value into one. The kind, label and name of a field already there, and removing it, are the
+  owner's.
 - `hub session model <you> <a model of the other engine>` is refused: your engine is changed by the owner or the hub. A
   model of your own engine you still set yourself.
 - The hub: on a hub with two engines the limit-saving card names its engine, and `hub task go --queue --engine <engine>`
