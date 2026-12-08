@@ -291,6 +291,7 @@ html:not(.th-clean) .composer.rec:has(> .attach):not(:has(> .to-line, > .reply-b
 .status > .limline { flex: none; flex-wrap: nowrap; }
 /* two engines (spec d3155086 §7): a line per engine, one above the other, each starting with the engine's name */
 .limline.limengines { flex-direction: column; align-items: flex-end; gap: 0; }
+@media (min-width: 900px) { .limline.limengines { flex-direction: row; align-items: center; gap: var(--space-4); } }   /* wide: both engines on the one line, the status row does not grow */
 .limengines > .limeng { display: inline-flex; gap: var(--space-1) var(--space-3); }
 .limengines .limengname { color: var(--foreground); font-weight: 500; }
 /* the model menu by engine: the group's name, and under another engine's the line about its own conversation */

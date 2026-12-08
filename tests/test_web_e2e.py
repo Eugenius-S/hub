@@ -25574,9 +25574,9 @@ class TwoEngines(PageInChrome):
     CORE = {"channel": "core", "owner": False}
     LOOKS = (("classic", "core:classic"), ("clean", "core:clean"))
 
-    def hub(self, allowed=("claude", "codex")):
-        """hub.json with the engines, Codex's model list, the hub, «maps» moved to Codex and «docs» on Claude Code, both
-        engines' limits."""
+    def hub(self, allowed=("claude", "codex"), on_codex=True):
+        """hub.json with the engines, Codex's model list, the hub, «maps» moved to Codex (on_codex) and «docs» on Claude Code,
+        both engines' limits."""
         from unittest import mock
         from core import codexcli
         self.cfg = os.path.join(self.state, "hub.json")
@@ -25595,10 +25595,11 @@ class TwoEngines(PageInChrome):
         self.ev("session.started", "hub", session_id="s-h")
         self.ev("engines.set", None, main="claude", allowed=["claude", "codex"], **self.CORE)
         self.ev("codex.host", None, on=True, **self.CORE)
-        self.ev("session.requested", "maps", cwd="/home/x/maps", session_id="s-m", **self.OWN)
-        self.ev("session.model_set", "maps", model="codex/gpt-a", **self.OWN)
-        self.ev("session.started", "maps", session_id="s-m")
-        self.ev("session.started", "maps", session_id="s-m")   # the relaunch for its new model
+        if on_codex:
+            self.ev("session.requested", "maps", cwd="/home/x/maps", session_id="s-m", **self.OWN)
+            self.ev("session.model_set", "maps", model="codex/gpt-a", **self.OWN)
+            self.ev("session.started", "maps", session_id="s-m")
+            self.ev("session.started", "maps", session_id="s-m")   # the relaunch for its new model
         self.ev("session.requested", "docs", cwd="/home/x/docs", session_id="s-d", **self.OWN)
         self.ev("session.started", "docs", session_id="s-d")
         self.ev("session.info", "docs", model="claude-opus-5-5", effort="high", mode="bypassPermissions")
@@ -25675,6 +25676,54 @@ class TwoEngines(PageInChrome):
                 claude, codex = json.loads(got[1]["eval"])
                 self.assertTrue(claude.startswith("Claude") and "40%" in claude and "12%" in claude, claude)
                 self.assertTrue(codex.startswith("Codex") and "63%" in codex, codex)   # used, as Claude's: not "37% left"
+
+    def off_engine_limits(self, sleeping):
+        """Codex turned off — with a session asleep on it, or with only its old reading left: the limits are the one line of a
+        hub with one engine, in the height of main's: no line per engine, none for an engine that is off."""
+        self.hub(allowed=("claude",), on_codex=sleeping)
+        for name, look in self.LOOKS:
+            with self.subTest(sleeping=sleeping, look=name):
+                box = ".status .limline" if name == "classic" else ".aside-foot .clean-lim"
+                foot = "#aside-foot" if name == "clean" else ".status"
+                probe = ("JSON.stringify([document.querySelectorAll('.limengines, .clean-lim-engines, .limeng, .clean-lim-eng').length,"
+                         " document.querySelectorAll('%s').length, document.querySelector('%s')?.innerText.replace(/\\s+/g, ' ').trim(),"
+                         " Math.round(document.querySelector('%s')?.getBoundingClientRect().height),"
+                         " Math.round(document.querySelector('%s').getBoundingClientRect().height)])" % (box, box, box, foot))
+                got = self.open(look, "#/s/docs", {"until": f"!!document.querySelector('{box}')", "ms": 8000}, {"eval": probe},
+                                shot=f"engines-off-{name}-{'sleeping' if sleeping else 'reading'}")
+                self.assertTrue(got[0]["until"], got)
+                engines, lines, text, height, whole = json.loads(got[1]["eval"])
+                self.assertEqual((engines, lines), (0, 1), got)
+                self.assertTrue("40%" in text and "12%" in text and "63" not in text and "Codex" not in text, text)
+                self.assertLessEqual(height, 20, got)   # one row
+                self.assertEqual(whole, 56) if name == "clean" else self.assertLessEqual(whole, 20, got)   # as main has them
+
+    def test_an_engine_turned_off_with_a_session_asleep_has_no_limits_line(self):
+        self.off_engine_limits(True)
+
+    def test_an_engine_turned_off_with_only_its_reading_left_has_no_limits_line(self):
+        self.off_engine_limits(False)
+
+    def test_two_engines_limits_share_one_line_when_it_is_wide(self):
+        """Classic, wide: both engines on the line of the status, which keeps the height of one row; Clean's two lines fit
+        the footer of one engine (56) too."""
+        self.hub()
+        for name, look in self.LOOKS:
+            with self.subTest(look=name):
+                box = ".status .limengines .limeng" if name == "classic" else ".aside-foot .clean-lim-eng"
+                got = self.open(look, "#/s/docs", {"until": f"document.querySelectorAll('{box}').length === 2", "ms": 8000},
+                                {"eval": "JSON.stringify([document.querySelector('%s').getBoundingClientRect().top,"
+                                         " document.querySelectorAll('%s')[1].getBoundingClientRect().top,"
+                                         " document.querySelector('%s').getBoundingClientRect().height])"
+                                         % (box, box, "#aside-foot" if name == "clean" else ".status")},
+                                shot=f"engines-wide-{name}")
+                self.assertTrue(got[0]["until"], got)
+                first, second, height = json.loads(got[1]["eval"])
+                if name == "classic":
+                    self.assertEqual(first, second)   # side by side
+                    self.assertLessEqual(height, 20, got)
+                else:
+                    self.assertEqual(height, 56, got)   # one under the other, in the footer of one engine
 
     def test_a_session_asleep_on_an_engine_turned_off_moves_or_turns_it_on(self):
         self.hub(allowed=("claude",))

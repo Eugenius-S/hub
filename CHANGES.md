@@ -62,6 +62,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   refuses some of them the line says how many restart and how many were refused, with the first reason, and the button
   stays free for another try; if all of them restarted or fell asleep meanwhile, nothing is sent and the button stays
   free. Reload the page, no `hub restart` needed — thanks: @kalimullin (PR #84)
+- The limits at the bottom of the page: with Codex turned off the line is the one it was before the two-engines page, even
+  while sessions still sleep on Codex (it used to add a "Codex" row to the Clean sidebar footer and to the status line).
+  With two engines turned on, Classic puts both engines on the one line of the status row when the window is wide
+  (from 900 px), so the row keeps its height; Clean's two lines already fit the footer of one. A click still opens
+  "Settings → Accounts". Reload the page, no `hub restart` needed
 
 ### For sessions
 - `hub session model <you> <a model of the other engine>` is refused: your engine is changed by the owner or the hub. A

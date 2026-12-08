@@ -5,7 +5,7 @@ import { clock } from "./clock.js";
 import { S } from "./state.js";
 import { locale, t } from "./i18n.js";
 import { countsDown, pctNum, pctText } from "./limitpct.js";
-import { engineRows, shortEngine, twoEngines } from "./engines.js";
+import { limitEngines, shortEngine } from "./engines.js";
 
 const NAMES = { five_hour: t("web.limits.name_five_hour"), seven_day: t("web.limits.name_week"),
   seven_day_opus: t("web.limits.name_week_opus"), seven_day_sonnet: t("web.limits.name_week_sonnet") };
@@ -32,7 +32,8 @@ function codexWin(name) {
 // compact, no bars, in the status line under the input: just the 5-hour window and its percentage, then the week and
 // its percentage: "5 h 47% · week 68%"; the reset time goes in the tooltip (Codex: the share left, "left" in the tooltip)
 export function limitsLine() {
-  if (twoEngines()) return enginesLine();
+  const engines = limitEngines();
+  if (engines.length > 1) return enginesLine(engines);
   const lim = S.snap?.limits;
   const wins = Object.entries(lim?.windows || {}).filter(([, w]) => typeof w.used === "number");
   if (!wins.length) return null;
@@ -86,11 +87,11 @@ const windowsOf = (lim) => Object.entries(lim?.windows || {}).filter(([, w]) => 
 
 // a hub with two engines (spec d3155086 §7): a line per engine — its name, then its windows, the share used on both
 // (Codex's own /status counts down; here the two lines read alike); an engine with no reading yet — "—"
-function enginesLine() {
+function enginesLine(engines) {
   const box = el("span", "limline limengines");
   box.setAttribute("aria-label", t("web.limits.engines_label"));
   const now = Date.now() / 1000;
-  for (const e of engineRows().filter((x) => x.allowed || x.sessions)) {
+  for (const e of engines) {
     const line = el("span", "limeng");
     line.dataset.engine = e.id;
     // a click on a line goes where the one line's click went: «Settings → Accounts», where each engine's sign-in and

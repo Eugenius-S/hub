@@ -22,6 +22,9 @@ export function twoEngines() {
   const rows = engineRows();
   return rows.filter((e) => e.allowed).length > 1 || rows.filter((e) => e.sessions > 0).length > 1;
 }
+// the engines that get a line in the limits: the ones turned on. One turned off has none, whatever sessions still sleep on
+// it (their mark says so) and whatever reading it left: fewer than two lines — the limits line as on a hub with one engine
+export const limitEngines = (rows = engineRows()) => rows.filter((e) => e.allowed);
 export const engineLabel = (id) => rowOf(id)?.label || (id === "codex" ? "Codex" : "Claude Code");
 export const mainEngine = () => engineRows().find((e) => e.default)?.id || "claude";
 // the engine's short name, the same in every language (the products' names): on the model button and in the limits line

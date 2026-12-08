@@ -950,10 +950,12 @@ export default function register(hub, core = {}) {
   // a hub with two engines (spec d3155086 §7; snap.engines): a text line per engine, its name first and the share used on
   // both ("Claude 5 h 40% week 12%", "Codex 5 h 63%"), in place of the one line or the usage bars; one engine — as before
   const engineRows = (snap) => (Array.isArray(snap?.engines) ? snap.engines : []);
-  const twoEngines = (snap) => engineRows(snap).filter((e) => e.allowed).length > 1 || engineRows(snap).filter((e) => e.sessions > 0).length > 1;
+  // the engines that get a line: the ones turned on (js/engines.js limitEngines is the same rule); fewer than two — the one line as before
+  const lineEngines = (snap) => engineRows(snap).filter((e) => e.allowed);
+  const twoEngines = (snap) => lineEngines(snap).length > 1;
   const engineLines = (root, snap) => {
     const now = Date.now() / 1000, lines = [];
-    for (const e of engineRows(snap).filter((x) => x.allowed || x.sessions)) {
+    for (const e of lineEngines(snap)) {
       const short = e.id === "codex" ? "Codex" : "Claude";   // the products' names, alike in every language
       const stopped = e.limits?.status === "rejected", eco = snap?.budget?.mode === "economy" && snap.budget.engine === e.label;
       const tone = (u) => eco ? "eco" : stopped || u >= 95 ? "high" : u >= 80 ? "warn" : "ok";
