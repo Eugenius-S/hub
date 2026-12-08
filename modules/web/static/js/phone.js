@@ -113,7 +113,7 @@ function draw() {
   if (!info.lib) {
     rows.push(band(t("web.connect.no_lib"), "", [rowButton(t("web.connect.install"), () => act("/api/connect/install"))]));
   }
-  const pairBtn = rowButton(t("web.connect.pair"), pair);
+  const pairBtn = rowButton(t("web.connect.pair"), pair);   // a plain button: the white fill of "primary" in a dark theme stood out of the Settings rows
   pairBtn.disabled = busy || !info.lib;
   // the name of the row is what it is; the state is its value on the right, like the other rows of Settings
   rows.push(row({ label: t("web.connect.access"), hint: t("web.connect.about"), value: stateText(), cls: "phone-state",

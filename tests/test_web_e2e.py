@@ -4273,8 +4273,8 @@ class PageInChrome(test_web.WebTest):
         for enabled in (False, True):
             self.phone_block_stand(enabled)
             for look in ("clean", "classic"):   # Clean first: a step that sets Classic stays in the tab's scripts for the later loads
-                for width in (1300, 500):
-                    for dark in (False, True):
+                for width in (1300, 700, 500, 360):
+                    for dark in (False, True) if shots else (False,):   # the colour changes no box: dark is only for the pictures
                         with self.subTest(enabled=enabled, look=look, width=width, dark=dark):
                             size = {"width": width, "height": 900, "theme": "dark" if dark else "light"}   # the window of the step: the picture sets it
                             name = f"{'on' if enabled else 'off'}-{look}-{width}-{'dark' if dark else 'light'}.png"
