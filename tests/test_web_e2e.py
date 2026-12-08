@@ -8378,9 +8378,11 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[-1]["eval"], "Personal hub")          # the word hub is already in the name: no prefix is added
         self.assertEqual(self.req("POST", "/api/settings/title", {"title": "x" * 41})[0], 400)
 
-    def test_simple_settings_main_fields_one_more_and_module_settings_in_their_card(self):
-        # simplification of the settings section: "General" is four fields and
-        # one "Advanced"; a module's setting lives in its card and writes the same hub.json key
+    def test_simple_settings_main_fields_one_more_and_the_critic_in_accounts(self):
+        # simplification of the settings section: "General" is four fields and one "Advanced"; the critic is a block of
+        # «Settings → Accounts» after the engines' rows (core/critic.py, the owner's word): no section of its own, no card
+        # on «Modules», nothing of it on "General"; its effort writes critic.use.effort and leaves the earlier keys as
+        # they are (a rollback reads them)
         from unittest import mock
         cfg = os.path.join(self.state, "hub.json")
         with open(cfg, "w") as f:
@@ -8391,19 +8393,27 @@ class PageInChrome(test_web.WebTest):
         self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
         look = ("(() => { const f = document.querySelector('main .settings-groups'); return [[...f.querySelectorAll("
                 "':scope > .settings-main [aria-label]:not(.dictate), :scope > .settings-main input')].length, "
-                "f.querySelectorAll('details.set-more:not(.inst-more)').length, f.innerText.includes('Codex model')]; })()")
-        card = ("(() => { const c = [...document.querySelectorAll('.module-card')].find((x) => x.querySelector('.sp-lb')"
-                ".textContent.startsWith('Critic')); const d = [...c.querySelectorAll('details')].find((x) => "
-                "x.querySelector('summary').textContent === 'Settings'); d.open = true; const s = d.querySelector("
-                "'select[aria-label=\"Effort\"]'); s.value = 'low'; s.dispatchEvent(new Event('change')); return 1; })()")
+                "f.querySelectorAll('details.set-more:not(.inst-more)').length, /critic/i.test(f.innerText)]; })()")
+        section = ("(() => { const f = document.querySelector('.critic-set'); return [!!f.querySelector('.critic-on "
+                   "input.switch:checked'), f.querySelector('.critic-model select').value, "
+                   "f.querySelector('.critic-effort select').value]; })()")
+        pick = ("(() => { const s = document.querySelector('.critic-effort select'); s.value = 'low'; "
+                "s.dispatchEvent(new Event('change')); return 1; })()")
+        cards = ("[...document.querySelectorAll('.module-card .sp-lb, .setnav-item')].some((x) => "
+                 "/critic/i.test(x.textContent))")
         got = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
-                        {"wait": "Parallelism"}, {"eval": look}, {"click": "Modules"},
-                        {"until": "document.querySelector('.module-card')", "ms": 8000}, {"eval": card},
-                        {"until": "document.body.innerText.includes('Saved')", "ms": 8000}, {"errors": 1500})
-        # 5 fields at once ("Language" was added later), one "Advanced" (the hubs block has its own "More"), nothing critical here
+                        {"wait": "Parallelism"}, {"eval": look}, {"click": "Accounts"},
+                        {"until": "document.querySelector('.critic-set .critic-effort select')", "ms": 8000},
+                        {"eval": section}, {"eval": pick},
+                        {"until": "document.body.innerText.includes('Saved')", "ms": 8000},
+                        {"click": "Modules"}, {"until": "document.querySelector('.module-card')", "ms": 8000},
+                        {"eval": cards}, {"errors": 1500})
+        # 5 fields at once ("Language" was added later), one "Advanced" (the hubs block has its own "More"), no critic here
         self.assertEqual(got[3]["eval"], [5, 1, False])
+        self.assertEqual(got[6]["eval"], [True, "opus", "high"])   # a hub with Claude only: the earlier settings read as opus
+        self.assertFalse(got[-2]["eval"])
         with open(cfg) as f:
-            self.assertEqual(json.load(f)["critic"], {"enabled": True, "effort": "low"})
+            self.assertEqual(json.load(f)["critic"], {"enabled": True, "use": {"effort": "low"}})
         self.assertEqual(got[-1]["errors"], [])
 
     def test_settings_agent_profile_cap_under_advanced_writes_hub_json(self):

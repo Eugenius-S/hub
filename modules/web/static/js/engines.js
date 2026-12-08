@@ -13,6 +13,7 @@ import { group, row, band, rowButton } from "./setrows.js";
 import { codexBlock } from "./codex.js";
 import { accountsSection, probeSig } from "./accounts.js";
 import { confirmDlg } from "./dialogs.js";
+import { criticSection, refreshCritic } from "./critic.js";
 
 export const engineRows = () => (Array.isArray(S.snap?.engines) ? S.snap.engines : []);
 const rowOf = (id) => engineRows().find((e) => e.id === id);
@@ -314,8 +315,13 @@ function engineBlock(e, d) {
   return b;
 }
 
+// the critic's block (js/critic.js, the owner's word: «in Accounts, not a section of its own»): after the engines' rows,
+// one node kept across the section's redraws — its own refresh redraws it when its data change
+let criticBox = null;
+
 export function enginesSection() {
   const wrap = el("div", "settings-groups engines");
+  criticBox = criticSection();
   refreshEngines(wrap);
   return wrap;
 }
@@ -323,6 +329,7 @@ export function enginesSection() {
 // the snapshot redraws the section (the pools' rows and limits with it); the programs and sign-ins are asked again every
 // 30 s, every 3 s while an install or a sign-in goes on. A field in it keeps its focus: no redraw under it
 export function refreshEngines(wrap) {
+  if (criticBox) refreshCritic(criticBox);
   for (const [id, w] of Object.entries(want)) if (!!rowOf(id)?.allowed === w.on || Date.now() - w.ts > WANT_MAX) delete want[id];
   const busy = (detail?.engines || []).some((d) => d.program?.state === "running" || d.sign_in?.job?.state === "running");
   if (Date.now() - loadedAt > (busy ? 3000 : 30000)) load();
@@ -342,5 +349,5 @@ export function refreshEngines(wrap) {
     u.append(...[group(null, engineRow(e, by.get(e.id)), { cls: "eng-sec" }), engineBlock(e, by.get(e.id))].filter(Boolean));
     return u;
   };
-  wrap.replaceChildren(group(null, [mainRow()]), ...engineRows().map(unit), note);
+  wrap.replaceChildren(group(null, [mainRow()]), ...engineRows().map(unit), note, ...(criticBox ? [criticBox] : []));
 }

@@ -85,6 +85,16 @@ attaches to each session's next message only what it has not seen yet; the page 
   instead of staying until the executor sleeps again. Common tool output (`.gradle`, `next-env.d.ts`, `.svelte-kit`,
   `.nuxt`, `.parcel-cache`, `.mypy_cache`, `.ruff_cache`, CockroachDB's dumps; `coverage` and `target` when ignored)
   no longer keeps a copy. Takes effect after `hub restart` — thanks: @andreafrigo
+- The critic is a session of the hub now. `hub critic` raises `critic-<session>` under the session that asked: it reads
+  the draft, the evidence and the code of that session's folder itself and changes nothing (no edits, network, hub
+  commands or questions), and its answer comes back to the command in the same form as before. You can open its row,
+  write to it or stop it; it falls asleep after each answer, and the same draft again is a second round in the same
+  conversation. Its settings are a block "Critic" in "Settings → Accounts", after the engines: the switch, one model of
+  any engine your hub has and its effort, and where a request goes when that model's engine has no sign-in or no limit
+  left (the other engine's default model, once). The "Critic" card left "Modules", and its fields left "Main". If the
+  critic was on already, it becomes a session by itself and keeps its model (Codex where the hub has it); on a hub with Claude Code
+  only the critic is now Claude Opus — a session from your Claude limits, where it used to be your own Codex or Sonnet:
+  pick another model in "Settings → Accounts → Critic" if you want. Takes effect after `hub restart`
 - "Settings → Secrets": a secret opens in a window — a press on its row or its "…". In it: its fields with "Copy" each,
   where agents may use it, the note, who put it in and the previous values with "Return"; "Delete", "Cancel" and
   "Save" at its bottom, Esc closes (asking first if you typed something), on a phone it takes the whole screen. The
@@ -117,6 +127,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   owner's.
 - `hub session model <you> <a model of the other engine>` is refused: your engine is changed by the owner or the hub. A
   model of your own engine you still set yourself.
+- `hub critic` has `--dir <folder>`: the critic reads that folder instead of yours (a decision about another repo).
+  The critic is a session the core raises; it takes up to 15 minutes in all — run it in the background, as before.
 - The hub: on a hub with two engines the limit-saving card names its engine, and `hub task go --queue --engine <engine>`
   raises only that engine's queue.
 

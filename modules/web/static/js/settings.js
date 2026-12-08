@@ -77,7 +77,7 @@ const withSetup = (about) => { about.prepend(appSetupSection()); return about; }
 
 // a plugin's hub.openSettings(tab) (1.28): the tab choice and memory live here, as with a click
 // the sections that met in another one: their address (a link, a plugin's hub.openSettings) opens that one
-const ALIAS = { engines: "accounts", codex: "accounts" };
+const ALIAS = { engines: "accounts", codex: "accounts", critic: "accounts" };   // the critic's block is in «Accounts»
 addEventListener("hub-open-settings", (e) => {
   let id = String(e.detail);
   if (ALIAS[id] && S.snap && !builtinTabs().some((x) => x.id === id)) id = ALIAS[id];   // no snapshot yet: refused below

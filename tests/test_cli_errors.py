@@ -15,7 +15,7 @@ import unittest
 from unittest import mock
 
 from core import journal, reducer, spool, tools
-from modules.critic import critic
+from core import critic
 from tests import test_minihub   # its helpers, not its tests (a module runs only its own)
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -53,12 +53,15 @@ class Critic(unittest.TestCase):
     expands it only at the start of a word): both were refused or pointed at no file."""
 
     def main(self, argv):
+        """(0 when the request reached the core's mailbox, else the command's code; what it asked; stderr)."""
         seen = []
         err = io.StringIO()
-        with mock.patch.object(critic, "review", lambda cfg, d, e, t: seen.append((d, e, t)) or ("x", "ok")), \
-                contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
-            code = critic.main(argv, {"critic": {"enabled": True}})
-        return code, seen, err.getvalue()
+        with mock.patch("core.spool.put", lambda d, t, e, data, src="cli": seen.append(
+                (data["draft"], data["evidence"], data["task"]))), \
+                mock.patch("core.journal.decided", return_value=(None, None)):
+            code = critic.main(argv, {"critic": {"enabled": True}}, tempfile.mkdtemp(),
+                               lambda t, d: {**d, "channel": "cli", "owner": True}, err=err, out=io.StringIO())
+        return 0 if seen else code, seen, err.getvalue()
 
     def test_evidence_with_spaces_commas_or_the_flag_again_is_one_list(self):
         d, a, b, c = files("d.md", "a.py", "b.py", "c.py")
@@ -70,6 +73,9 @@ class Critic(unittest.TestCase):
 
     def test_a_tilde_in_any_path_is_the_home_folder(self):
         home = tempfile.mkdtemp(prefix="clierr-home-")
+        for name in ("d.md", "a.py", "b.py"):   # the command checks the files before it asks the core
+            with open(os.path.join(home, name), "w") as f:
+                f.write("x")
         with mock.patch.dict(os.environ, {"HOME": home, "USERPROFILE": home}):   # Windows reads USERPROFILE
             code, seen, _ = self.main(["~/d.md", "--evidence", "~/a.py,~/b.py"])
         n = os.path.normpath   # Windows: "<home>/d.md" is the same path as "<home>\\d.md"
@@ -144,7 +150,7 @@ class ForeignFlag(unittest.TestCase):
                            (("task", "run", "x", "do", "--work", "normal", "--branch-from", "main"), "--from-main"),
                            (("session", "wake", "geo", "--work", "risky", "x"), "there is no --work here"),
                            (("show", "maps", "--messages"), "-n N, --full"),
-                           (("critic", "d.md", "--engine", "claude"), "the model is the hub's setting")):
+                           (("critic", "d.md", "--engine", "claude"), "the model is chosen in «Settings → Accounts → Critic»")):
             r, evs = run_hub(*args)
             self.assertEqual(evs, [], args)
             self.assertIn(want, r.stderr, args)

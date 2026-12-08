@@ -512,6 +512,13 @@ class Hub:
                                                **{k: action[k] for k in ("id", "engine_off") if action.get(k)},
                                                **({"session": action["about"]} if action.get("about") else {})})
             return
+        if do in ("critic_route", "critic_done"):   # a critic request: its model and session, or its end (core/criticroute.py)
+            from core import codexcli, criticroute
+            if do == "critic_done":
+                return criticroute.done(self.record, action)
+            return criticroute.route(self.state, self.config, reducer.hub_engines(self.state)[1],
+                                     codexcli.models(self.state_dir)[0], self.critic_unready, self.record, action["id"],
+                                     spare=bool(action.get("spare")), why=action.get("why"))
         if do == "owner_resolved":   # the core's notice whose cause is gone (reducer._engine_off: the session came up)
             self.record("owner.notify_resolved", None, {"id": action["id"], "channel": "core", "owner": False})
             return
@@ -882,6 +889,22 @@ class Hub:
             return False   # a Codex hub or session asks its own sign-in (wait_codex_login), never Claude Code's
         self.hold_for_login(action)
         return True
+
+    def critic_unready(self, engine):
+        """Why a critic cannot start on this engine now, or None (core/criticroute.py): Claude Code with no sign-in on a
+        hub that waits for it (wait_login); Codex with no sign-in of the hub's, or its read-only sandbox not ready; a session
+        host without critics (the tmux host) on either engine."""
+        if not getattr(self.host, "critics", False):   # the tmux host has no reading-only line for a critic
+            return "this hub's session host cannot run a critic (only the stream-json host)"
+        if engine == engines.CODEX:
+            home = reducer.codex_active_home(self.state)
+            if not codex_signed_in(self.state_dir, home):
+                return "Codex has no sign-in — «Settings → Accounts»"
+            from hosts import codex_sandbox
+            return codex_sandbox.refusal(self.state_dir, "read-only", "a critic", home=home)
+        if self.state.get("login_missing") and not self.worked():
+            return "Claude Code has no sign-in — «Settings → Accounts»"
+        return None
 
     def wait_engine(self, action):
         """A spawn on Codex waits while the Codex half is being made in the background (MuxHost.codex_start: Codex's

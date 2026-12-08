@@ -588,6 +588,8 @@ class Reader:
                              **({"stops": system.stops_view(st, clock)} if s["name"] == st.get("trainer") else {}),
                              # an executor (spec "tasks, specialists, executors"): who spawned it, the backlog (direction)
                              "raised_by": s.get("raised_by"), "backlog": s.get("backlog"),
+                             # a critic (core/critic.py): under the session that asked, like an executor
+                             **({"critic": True} if s.get("critic") else {}),
                              # stopped at once (session.stop_requested): {ts, by — "owner" or the session that stopped
                              # it}, until it is woken — "stopped by you · 13:02" instead of "handed in"
                              "stopped": s.get("stopped"),

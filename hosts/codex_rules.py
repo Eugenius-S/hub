@@ -436,7 +436,8 @@ def features(default, **session):
                                 "the liaison" if liaison else f"mode {session.get('mode')}", home=session.get("home"))
     if why:
         raise RuntimeError(why)
-    return tuple(f for f in default if not (f == ASK and session.get("bus")))
+    # a critic asks nobody (core/critic.py): no question tool either
+    return tuple(f for f in default if not (f == ASK and (session.get("bus") or session.get("critic"))))
 
 
 def thread(params, **session):
@@ -455,11 +456,12 @@ def thread(params, **session):
         from hooks import repo_rules   # not at import: the hosts package imports without hooks/ (smoke step)
         cwd = session.get("cwd")
         sources = session.get("sources", repo_rules.SOURCES)   # the hub's --setting-sources, as claude's
-        repo = {} if session.get("liaison") or not cwd else {"settings": repo_rules.files(cwd, sources),
+        repo = {} if session.get("liaison") or session.get("critic") or not cwd else {"settings": repo_rules.files(cwd, sources),
                                                               "root": os.path.abspath(cwd)}
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path + ".tmp", "w", encoding="utf-8") as f:
-            json.dump({"deny": deny, **({"liaison": True} if session.get("liaison") else {}), **repo}, f,
+            json.dump({"deny": deny, **({"liaison": True} if session.get("liaison") else {}),
+                       **({"critic": True} if session.get("critic") else {}), **repo}, f,
                       ensure_ascii=False)
         os.replace(path + ".tmp", path)
     policy, sandbox = MODES[session.get("mode")]

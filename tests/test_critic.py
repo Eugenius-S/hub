@@ -1,5 +1,9 @@
-"""A critic from another model (modules/critic) is optional: off — no command and no rule; on — a rule in the session
-instructions, Codex with explicit model and effort, read-only, an unavailable Codex falls back to Claude. No model is called."""
+"""The critic (core/critic.py, spec d3173829): off — no command and no rule; on — a rule in the session instructions and
+`hub critic` asks the core, which raises a read-only session critic-<asker> on the model of «Settings → Accounts → Critic» and hands
+its answer back to the command. The request's whole way is replayed here through the fold and the daemon's side
+(core/criticroute.py) with a recording stand-in for the daemon: taken, routed, the brief, the answer bound to its turn,
+the end, the critic asleep; refusals (busy, late, a critic's own command), cancel, the deadline, the owner's «Stop», the
+spare model on a limit, rounds and a new conversation. No model is called."""
 import tests  # noqa: F401 — ignore this machine's settings
 import contextlib
 import io
@@ -9,17 +13,12 @@ import tempfile
 import unittest
 from unittest import mock
 
-import platforms
-from modules.critic import critic
-from tests.fakes import lang
+from core import critic, criticflow, criticroute, reducer
+from tests.fakes import lang  # noqa: F401 — the tests' language
 
-
-def draft():
-    d = tempfile.mkdtemp()
-    p = os.path.join(d, "draft.md")
-    with open(p, "w") as f:
-        f.write("Move the cache to Redis, latency will halve.")
-    return p
+OWNER = {"channel": "web", "owner": True}
+CORE = {"channel": "core", "owner": False}
+BOTH = ("claude", "codex")
 
 
 def launch_text(cmd):
@@ -31,139 +30,20 @@ def launch_text(cmd):
     return text
 
 
-class Review(unittest.TestCase):
-    def test_codex_gets_pinned_model_effort_and_read_only(self):
-        calls = []
-        with mock.patch.object(critic.shutil, "which", lambda n, **k: "/x/" + n):
-            who, out = critic.review({"critic": {"enabled": True, "model": "m-1", "effort": "medium"}}, draft(),
-                                     task="speed up serving", run=lambda cmd, cwd, stdin=None: calls.append(cmd) or "«halved» with no measurement")
-        cmd = calls[0]
-        self.assertEqual(cmd[:2], ["/x/codex", "exec"])
-        self.assertEqual(cmd[cmd.index("-m") + 1], "m-1")
-        self.assertIn("model_reasoning_effort=medium", cmd)
-        self.assertEqual(cmd[cmd.index("-s") + 1], "read-only")
-        self.assertIn("--skip-git-repo-check", cmd)
-        self.assertIn("speed up serving", cmd[-1])
-        self.assertIn("Codex m-1", who)
-        self.assertEqual(out, "«halved» with no measurement")
-
-    def test_codex_unavailable_falls_back_to_read_only_claude(self):
-        calls = []
-
-        def run(cmd, cwd, stdin=None):
-            calls.append((cmd, stdin))
-            if "exec" in cmd:
-                raise critic.Error("error: model is not supported when using ChatGPT account")
-            return "no objections"
-        with mock.patch.object(critic.shutil, "which", lambda n, **k: "/x/" + n):
-            who, out = critic.review({"critic": {"enabled": True}}, draft(), run=run)
-        claude, brief = calls[1]
-        self.assertEqual(claude[-2], "--add-dir")   # the brief is not in the arguments: --add-dir would swallow it
-        self.assertIn("Try to refute", brief)
-        self.assertEqual(claude[claude.index("--model") + 1], "sonnet")
-        self.assertEqual(claude[claude.index("--tools") + 1], "Read,Grep,Glob")
-        self.assertIn("--strict-mcp-config", claude)
-        self.assertIn("instead of Codex", who)
-
-    def test_other_codex_errors_are_not_hidden(self):
-        def run(cmd, cwd, stdin=None):
-            raise critic.Error("network unavailable")
-        with mock.patch.object(critic.shutil, "which", lambda n, **k: "/x/" + n), self.assertRaises(critic.Error):
-            critic.review({"critic": {"enabled": True}}, draft(), run=run)
-
-    def test_no_codex_or_claude_engine_goes_to_claude(self):
-        for cfg, which in (({"enabled": True}, lambda n, **k: None if n == "codex" else "/x/" + n),
-                           ({"enabled": True, "engine": "claude", "claude_model": "opus"}, lambda n, **k: "/x/" + n)):
-            calls = []
-            with mock.patch.object(critic.shutil, "which", which):
-                critic.review({"critic": cfg}, draft(), run=lambda cmd, cwd, stdin=None: calls.append(cmd) or "ok")
-            self.assertEqual(len(calls), 1)
-            self.assertIn("-p", calls[0])
-
-    def test_claude_skips_the_session_wrapper(self):
-        # 16.10, Windows: from a session, `claude` in PATH is the hub wrapper (hosts/nested/claude → nested\claude.cmd); it needs
-        # HUB_NESTED_PYTHON and HUB_NESTED_SHIM, but the critic strips them with the other HUB_* — cmd.exe got `@"" ""` and
-        # failed with '"""" is not a command'. The critic sets the isolation itself: the real claude, bypassing the wrapper
-        wrap, real = tempfile.mkdtemp(), tempfile.mkdtemp()
-        for d, text in ((wrap, "#!/bin/sh\n# hosts/nested/claude (HUB_NESTED_FLAGS)\n"), (real, "#!/bin/sh\n")):
-            for name in ("claude", "claude.cmd"):
-                with open(os.path.join(d, name), "w") as f:
-                    f.write(text)
-                os.chmod(os.path.join(d, name), 0o755)
-        with mock.patch.dict(os.environ, {"PATH": os.pathsep.join([wrap, real])}):
-            os.environ.pop("HUB_REAL_CLAUDE", None)   # a run from a hub session carries the session's own
-            cmd = critic.claude_cmd(critic.settings({}), [])
-        self.assertEqual(os.path.dirname(cmd[0]), real)
-
-    def test_the_real_claude_the_core_gave_the_session_is_taken_when_path_has_only_the_wrapper(self):
-        # the hub starts claude by a full path (hub.json, ~/.local/bin off PATH under launchd): in the session's PATH
-        # there is only the wrapper; the core gives the session HUB_REAL_CLAUDE. Before, the critic and the watchdog
-        # line called a bare "claude" / which("claude") — the wrapper, which fails without HUB_NESTED_* on Windows
-        from core import modelcall
-        from modules.watch import watch
-        wrap, real = tempfile.mkdtemp(), tempfile.mkdtemp()
-        self.addCleanup(platforms.current.rmtree, wrap)
-        self.addCleanup(platforms.current.rmtree, real)
-        for d, text in ((wrap, "#!/bin/sh\n# hosts/nested/claude (HUB_NESTED_FLAGS)\n"), (real, "#!/bin/sh\n")):
-            for name in ("claude", "claude.cmd"):
-                with open(os.path.join(d, name), "w") as f:
-                    f.write(text)
-                os.chmod(os.path.join(d, name), 0o755)
-        given = os.path.join(real, "claude")
-        out = mock.Mock(stdout=json.dumps({"structured_output": {}}))
-        for env, want in (({"HUB_REAL_CLAUDE": given}, given),
-                          ({"HUB_REAL_CLAUDE": os.path.join(wrap, "claude")}, None),   # never the wrapper itself
-                          ({"HUB_REAL_CLAUDE": "claude"}, None)):                     # not found by the core
-            with self.subTest(env), mock.patch.dict(os.environ, {"PATH": wrap, "HUB_NO_MODEL": "", **env}):
-                got = [critic.claude_cmd(critic.settings({}), [])[0], modelcall.command("p.md", "haiku", None)[0]]
-                with mock.patch("subprocess.run", return_value=out) as run:
-                    watch._claude("t", "p", {})
-                got.append(run.call_args.args[0][0])
-                for one in got:   # a bare name would be found through PATH: the wrapper
-                    self.assertTrue(os.path.isabs(one), one)
-                    self.assertNotEqual(os.path.dirname(one), wrap)
-                    if want:
-                        self.assertEqual(one, want)
-
-    def test_missing_draft_is_an_error(self):
-        with self.assertRaises(critic.Error):
-            critic.review({"critic": {"enabled": True}}, "/nope/draft.md", run=lambda *a: "")
-
-    def test_tests_never_call_a_model(self):
-        with self.assertRaises(critic.Error) as e:
-            critic._run(["true"], tempfile.gettempdir())
-        self.assertIn("HUB_NO_MODEL", str(e.exception))
-
-    def test_a_child_writing_in_the_console_code_page_does_not_crash_the_critic(self):
-        # 15.10, Windows: hub critic crashed with UnicodeDecodeError (byte 0xad) in the subprocess reader thread — output is
-        # read as UTF-8, but cmd.exe writes its errors in the console code page (cp866: Cyrillic en = 0xad); the cause was lost
-        # ("code 1"). A child's error goes to the critic as text, not as a crash
-        import sys
-        said = lang.data("words", "no_data")   # Russian words of the language data with a Cyrillic en
-        self.assertIn(b"\xad", said.encode("cp866"))
-        try:
-            err = said.encode("oem" if os.name == "nt" else "cp866")
-        except UnicodeEncodeError:
-            self.skipTest("the console code page has no Cyrillic")
-        fake = lambda code: [sys.executable, "-c", code]   # noqa: E731
-        with mock.patch.dict(os.environ, {"HUB_NO_MODEL": ""}), \
-                mock.patch.object(critic, "model_env", lambda account: dict(os.environ)):
-            with self.assertRaises(critic.Error) as e:
-                critic._run(fake(f"import sys; sys.stderr.buffer.write({err!r}); sys.exit(1)"), tempfile.gettempdir(),
-                            stdin="draft")
-            self.assertNotEqual(str(e.exception), "code 1")
-            if os.name == "nt":
-                self.assertIn(said, str(e.exception))
-            say = "«twice» without a measurement"   # a normal UTF-8 answer — as before
-            self.assertEqual(critic._run(fake(f"import sys; sys.stdout.buffer.write({say.encode()!r})"),
-                                         tempfile.gettempdir()), say)
+def draft(text="Move the cache to Redis, latency will halve."):
+    d = tempfile.mkdtemp()
+    p = os.path.join(d, "draft.md")
+    with open(p, "w") as f:
+        f.write(text)
+    return p
 
 
 class Command(unittest.TestCase):
-    def run_main(self, argv, cfg):
+    def run_main(self, argv, cfg, state=None):
         err, out = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
-            return critic.main(argv, cfg), out.getvalue(), err.getvalue()
+        code = critic.main(argv, cfg, state or tempfile.mkdtemp(), lambda t, d: {**d, "channel": "cli", "owner": True},
+                           out=out, err=err)
+        return code, out.getvalue(), err.getvalue()
 
     def test_off_by_default_and_says_how_to_turn_on(self):
         code, _, err = self.run_main([draft()], {})
@@ -171,9 +51,67 @@ class Command(unittest.TestCase):
         self.assertIn('"critic": {"enabled": true}', err)
 
     def test_bad_arguments(self):
-        code, _, err = self.run_main([], {"critic": {"enabled": True}})
+        on = {"critic": {"enabled": True}}
+        code, _, err = self.run_main([], on)
         self.assertEqual(code, 2)
         self.assertIn("hub critic <draft>", err)
+        code, _, err = self.run_main([draft(), "--dir", "/no/such/folder"], on)
+        self.assertEqual(code, 2)
+        self.assertIn(os.path.abspath("/no/such/folder"), err)   # the folder as the command took it (C:\… on Windows)
+        code, _, err = self.run_main([draft(), "--dir"], on)
+        self.assertEqual((code, "--dir" in err), (2, True))
+
+    def test_the_words(self):
+        self.assertEqual(critic.parse(["d.md", "--evidence", "a,b", "c", "--task", "t", "--dir", "/x"]),
+                         ("d.md", ["a", "b", "c"], "t", "/x"))
+        self.assertEqual(critic.parse(["~/d.md", "--dir", "~/r"])[3], os.path.expanduser("~/r"))
+
+    def test_not_taken_in_time_is_an_error(self):
+        """hubd does not answer: the command says so after its wait, nothing runs instead (spec §3)."""
+        with mock.patch("core.journal.decided", return_value=(None, None)):
+            code, _, err = self.run_main([draft()], {"critic": {"enabled": True}})
+        self.assertEqual(code, 2)
+        self.assertIn("did not take the request", err)
+
+    def test_a_stop_before_the_core_took_the_request_cancels_it(self):
+        """(review, round 3) The stop handler is there before the request goes: a Ctrl-C while the core has not taken it
+        yet puts the cancel after it, not a critic working for nobody and its asker busy for 15 min."""
+        import platforms
+        seen = []
+        with mock.patch.object(platforms.current, "on_command_stop", lambda f: seen.append("handler") or (lambda: None)), \
+                mock.patch("core.spool.put", lambda _d, kind, *a, **k: seen.append(kind)), \
+                mock.patch("core.journal.decided", return_value=(None, None)):
+            self.run_main([draft()], {"critic": {"enabled": True}})
+        self.assertEqual(seen[:2], ["handler", "critic.requested"])
+
+    def test_the_answer_in_the_old_form(self):
+        """The header, the objections, the instruction — as the sessions know it (spec §8)."""
+        end = {"type": "critic.answered", "entity": "c1",
+               "data": {"text": "1. point → why → check", "who": "Codex gpt-6-astra · high · critic-hub"}}
+        with mock.patch("core.journal.decided", return_value=(5, None)), \
+                mock.patch("core.journal.waited", return_value=end):
+            code, out, _ = self.run_main([draft()], {"critic": {"enabled": True}})
+        self.assertEqual(code, 0)
+        self.assertTrue(out.startswith("Critic: Codex gpt-6-astra · high · critic-hub\n\n1. point → why → check"))
+        self.assertIn("Next: fix what holds", out)
+        failed = {"type": "critic.failed", "entity": "c1", "data": {"why": "stopped by the owner"}}
+        with mock.patch("core.journal.decided", return_value=(5, None)), \
+                mock.patch("core.journal.waited", return_value=failed):
+            code, _, err = self.run_main([draft()], {"critic": {"enabled": True}})
+        self.assertEqual((code, err.strip()), (2, "hub critic: stopped by the owner"))
+
+    def test_the_request_it_puts(self):
+        state = tempfile.mkdtemp()
+        with mock.patch("core.journal.decided", return_value=(None, None)):
+            self.run_main([draft(), "--task", "t", "--dir", state], {"critic": {"enabled": True}}, state=state)
+        spooled = [f for f in os.listdir(os.path.join(state, "spool")) if f.endswith(".json")]
+        with open(os.path.join(state, "spool", spooled[0]), encoding="utf-8") as f:
+            item = json.load(f)
+        self.assertEqual(item["type"], "critic.requested")
+        d = item["data"]
+        self.assertEqual((d["task"], d["folder"]), ("t", state))
+        self.assertLess(d["accept_by"] - d["deadline"], 0)
+        self.assertEqual(round(d["deadline"] - d["accept_by"]), critic.TIMEOUT - critic.ACCEPT)
 
 
 class Prompt(unittest.TestCase):
@@ -188,27 +126,339 @@ class Prompt(unittest.TestCase):
 
     def test_rule_reaches_sessions_only_when_on(self):
         self.assertNotIn("hub critic", self.command({}))
-        self.assertIn("hub critic", self.command({"critic": {"enabled": True}}))
+        text = self.command({"critic": {"enabled": True}})
+        self.assertIn("hub critic <draft>", text)
+        self.assertIn("[--dir <folder>]", text)
 
-    def test_listed_in_modules(self):
-        from modules.web import modinfo
-        state = tempfile.mkdtemp()
-        m = next(x for x in modinfo.modules(state, {}, {}) if x["id"] == "critic")
-        self.assertEqual(m["state"], modinfo.OFF)
-        m = next(x for x in modinfo.modules(state, {"critic": {"enabled": True}}, {}) if x["id"] == "critic")
-        self.assertEqual(m["state"], modinfo.ON)
+    def test_the_old_path_keeps_its_names(self):
+        """A running core of the previous release reads the rule and the switch from modules/critic until its restart."""
+        from modules.critic import critic as old
+        self.assertEqual(old.NOTE, critic.NOTE)
+        self.assertTrue(old.enabled({"critic": {"enabled": True}}))
 
 
-class Login(unittest.TestCase):
-    def test_the_nested_claude_gets_the_login_of_the_owners_settings(self):
-        # 08.10 and 12.10: the session's Bash has no CLAUDE_CODE_OAUTH_TOKEN, the nested claude -p used the machine's stale
-        # login ("OAuth session expired") — the critic failed. The login is taken from the Claude Code settings env, as for sessions and the watchdog
-        from modules.critic import critic
-        with mock.patch.dict(os.environ, {"HUB_X": "1", "KEEP": "k"}), \
-                mock.patch("core.catalog.user_env", return_value={"CLAUDE_CODE_OAUTH_TOKEN": "tok-1"}):
-            env = critic.model_env(None)
-        self.assertEqual((env["CLAUDE_CODE_OAUTH_TOKEN"], env["KEEP"]), ("tok-1", "k"))
-        self.assertNotIn("HUB_X", sorted(env))
+class Flow(unittest.TestCase):
+    """The fold and the daemon's side, the daemon played by a recorder: its facts go back into the fold."""
+
+    def setUp(self):
+        self.st, self.seq, self.actions, self.ts = reducer.empty(), 0, [], 1000.0
+        self.cfg = {"critic": {"enabled": True}, "engines": {"default": "claude", "allowed": list(BOTH)}}
+        self.unready = {}
+        self.ev("engines.set", None, main="claude", allowed=list(BOTH), **CORE)
+        self.ev("session.requested", "hub", cwd="/home/x/hub", session_id="s-hub", kind="hub", **OWNER)
+        self.ev("session.requested", "maps", cwd="/home/x/maps", session_id="s-maps", **OWNER)
+        for n in ("hub", "maps"):
+            self.ev("session.started", n, session_id=f"s-{n}")
+        self.draft = draft()
+
+    def ev(self, type, entity=None, **data):
+        self.seq += 1
+        self.ts += 1
+        self.st, acts, why = reducer.reduce(self.st, {"seq": self.seq, "ts": self.ts, "type": type, "entity": entity,
+                                                      "data": data})
+        self.actions += acts
+        if why is None:
+            self.daemon(acts)
+        return why
+
+    def daemon(self, acts):
+        """What hubd does with the critic actions: route and done, their facts recorded (folded) at once."""
+        for a in acts:
+            if a.get("do") == "critic_route":
+                criticroute.route(self.st, self.cfg, BOTH, None, lambda e: self.unready.get(e),
+                                  lambda t, e, d: self.ev(t, e, **d), a["id"], a.get("spare"), a.get("why"))
+            elif a.get("do") == "critic_done":
+                criticroute.done(lambda t, e, d: self.ev(t, e, **d), a)
+
+    def ask(self, rid="c1", by="maps", path=None, **extra):
+        data = {"draft": path or self.draft, "evidence": [], "task": "t", "accept_by": self.ts + 30,
+                "deadline": self.ts + critic.TIMEOUT, "channel": "session", "owner": False, "sender": by, **extra}
+        if by is None:
+            data.update(channel="cli", owner=True, sender=None, folder="/home/x/term")
+        return self.ev("critic.requested", rid, **data)
+
+    def answer(self, name="critic-maps", text="1. objection", **data):
+        brief = criticflow.running_of(self.st, name)["brief"]
+        self.ev("session.started", name, session_id=self.st["sessions"][name]["session_id"])
+        self.ev("turn.started", name, marker=brief)
+        self.ev("turn.result", name, text=text, is_error=False, **data)
+        self.ev("turn.stopped", name)
+
+    def req(self, rid="c1"):
+        return criticflow.requests(self.st)[rid]
+
+    def test_a_request_is_answered_by_a_critic_session_that_then_sleeps(self):
+        self.assertIsNone(self.ask())
+        sess = self.st["sessions"]["critic-maps"]
+        self.assertTrue(sess["critic"])
+        self.assertEqual((sess["raised_by"], sess["model"], sess["cwd"]), ("maps", "codex/gpt-6-astra", "/home/x/maps"))
+        req = self.req()
+        self.assertEqual(req["state"], "running")
+        brief = self.st["messages"][req["brief"]]
+        self.assertEqual(brief["session"], "critic-maps")
+        self.assertIn(self.draft, brief["text"])
+        self.assertIn("Your folder: /home/x/maps", brief["text"])
+        self.answer(text="1. latency is not measured → check: load.txt")
+        req = self.req()
+        self.assertEqual(req["state"], "answered")
+        self.assertEqual(req["text"], "1. latency is not measured → check: load.txt")
+        self.assertEqual(req["who"], "Codex gpt-6-astra · high · critic-maps")
+        self.assertIn(self.st["sessions"]["critic-maps"]["state"], ("asleep", "parked"))
+
+    def test_a_second_request_of_the_same_asker_waits_for_the_first(self):
+        self.ask()
+        self.assertIn("busy", self.ask("c2"))
+        self.answer()
+        self.assertIsNone(self.ask("c3"))
+
+    def test_a_request_the_hub_took_too_late_is_refused(self):
+        self.assertIn("did not take", self.ask(accept_by=self.ts - 1))
+        self.assertNotIn("critic-maps", self.st["sessions"])
+
+    def test_the_same_draft_again_is_a_round_another_a_new_conversation(self):
+        self.ask()
+        first = self.st["sessions"]["critic-maps"]["session_id"]
+        self.answer()
+        self.ask("c2")
+        self.assertEqual(self.st["sessions"]["critic-maps"]["session_id"], first)
+        self.assertEqual(self.req("c2")["round"], 2)
+        self.assertIn("earlier objections", self.st["messages"][self.req("c2")["brief"]]["text"])
+        self.answer()
+        self.ask("c3", path=draft("another"))
+        self.assertNotEqual(self.st["sessions"]["critic-maps"]["session_id"], first)
+        self.assertEqual(self.req("c3")["round"], 1)
+        self.assertFalse(self.st["sessions"]["critic-maps"].get("has_history"))
+
+    def test_the_owners_pick_and_a_new_pick_is_a_new_conversation(self):
+        self.cfg["critic"]["use"] = {"model": "opus", "effort": "max"}
+        self.ask()
+        sess = self.st["sessions"]["critic-maps"]
+        self.assertEqual((sess["model"], sess["effort"], sess["engine"]), ("opus", "max", "claude"))
+        spawn = [a for a in self.actions if a.get("do") == "spawn" and a["session"] == "critic-maps"][-1]
+        self.assertEqual((spawn["model"], spawn["effort"], spawn["critic"]), ("opus", "max", True))
+        first = sess["session_id"]
+        self.answer()
+        self.cfg["critic"]["use"] = {"model": "codex/gpt-6", "effort": "low"}
+        self.ask("c2")
+        self.assertNotEqual(self.st["sessions"]["critic-maps"]["session_id"], first)
+
+    def test_a_limit_takes_the_spare_model_once(self):
+        self.ask()
+        brief = self.req()["brief"]
+        self.ev("session.started", "critic-maps", session_id=self.st["sessions"]["critic-maps"]["session_id"])
+        self.ev("turn.started", "critic-maps", marker=brief)
+        self.ev("turn.result", "critic-maps", text="You've hit your usage limit", is_error=True)
+        self.ev("turn.stopped", "critic-maps")
+        req = self.req()
+        self.assertEqual((req["state"], req["model"], req["spare"]), ("running", "opus", True))
+        self.assertIn("instead of", criticflow.who(req))
+        self.answer(text="ok")
+        self.assertEqual(self.req()["state"], "answered")
+        self.assertIn("(instead of Codex gpt-6-astra", self.req()["who"])
+
+    def test_the_spare_model_when_the_engine_is_not_ready_and_none_when_neither(self):
+        self.unready["codex"] = "Codex has no sign-in"
+        self.ask()
+        self.assertEqual((self.req()["model"], self.req()["engine"]), ("opus", "claude"))
+        self.answer()
+        self.unready["claude"] = "Claude Code has no sign-in"
+        self.ask("c2")
+        self.assertEqual(self.req("c2")["state"], "failed")
+        self.assertIn("no sign-in", self.req("c2")["why"])
+
+    def test_the_deadline_the_owners_stop_and_a_cancel(self):
+        self.ask()
+        self.ev("timer.fired", criticflow.TIMER + "c1")
+        self.assertEqual(self.req()["state"], "failed")
+        self.assertIn("did not answer", self.req()["why"])
+        self.assertEqual(self.st["messages"][self.req()["brief"]]["state"], "failed")   # never typed: dropped
+        self.ask("c2")
+        self.ev("session.started", "critic-maps", session_id=self.st["sessions"]["critic-maps"]["session_id"])
+        self.ev("turn.started", "critic-maps", marker=self.req("c2")["brief"])
+        self.ev("session.interrupt_requested", "critic-maps", **OWNER)
+        self.assertEqual((self.req("c2")["state"], self.req("c2")["why"]), ("failed", "stopped by the owner"))
+        self.ev("turn.result", "critic-maps", text="", is_error=True)
+        self.ev("turn.stopped", "critic-maps")
+        self.ask("c3")
+        self.assertIsNotNone(self.ev("critic.cancelled", "c3", channel="session", owner=False, sender="hub"))
+        self.assertIsNone(self.ev("critic.cancelled", "c3", channel="session", owner=False, sender="maps"))
+        self.assertEqual(self.req("c3")["state"], "cancelled")
+
+    def test_a_turn_on_other_words_is_not_the_answer(self):
+        self.ask()
+        self.ev("session.started", "critic-maps", session_id=self.st["sessions"]["critic-maps"]["session_id"])
+        self.ev("turn.started", "critic-maps", marker="m999")
+        self.ev("turn.result", "critic-maps", text="hello", is_error=False)
+        self.assertEqual(self.req()["state"], "running")
+
+    def test_from_the_terminal_the_hub_asks_in_its_folder(self):
+        self.ask(by=None)
+        self.assertEqual(self.req()["by"], "hub")
+        self.assertEqual(self.st["sessions"]["critic-hub"]["cwd"], "/home/x/term")
+
+    def test_a_critic_runs_no_hub_command(self):
+        self.ask()
+        why = self.ev("message.received", "maps", text="hi", channel="session", owner=False, sender="critic-maps")
+        self.assertIn("no hub command", why)
+        why = self.ev("critic.requested", "c9", draft="/x", accept_by=self.ts + 30, deadline=self.ts + 900,
+                      channel="session", owner=False, sender="critic-maps")
+        self.assertIn("no hub command", why)
+
+    def test_only_the_core_routes_and_ends(self):
+        self.ask()
+        self.assertIsNotNone(self.ev("critic.answered", "c1", text="forged", channel="session", owner=False,
+                                     sender="maps"))
+        self.assertEqual(self.req()["state"], "running")
+
+    def asleep(self, name="critic-maps"):
+        return self.st["sessions"][name]["state"] in ("asleep", "parked")
+
+    def test_a_critic_stopped_mid_turn_falls_asleep_once_its_turn_stops(self):
+        """(review) The command killed while the critic works: interrupted, and asleep when the turn stops — not left up."""
+        self.ask()
+        self.ev("session.started", "critic-maps", session_id=self.st["sessions"]["critic-maps"]["session_id"])
+        self.ev("turn.started", "critic-maps", marker=self.req()["brief"])
+        self.actions.clear()
+        self.ev("critic.cancelled", "c1", channel="session", owner=False, sender="maps")
+        self.assertIn({"do": "interrupt", "session": "critic-maps"}, self.actions)
+        self.assertFalse(self.asleep())
+        self.ev("turn.result", "critic-maps", text="", is_error=True)
+        self.ev("turn.stopped", "critic-maps")
+        self.assertTrue(self.asleep())
+
+    def test_a_critic_that_cannot_start_fails_its_request_at_once(self):
+        """(review) A spawn the host refuses (the tmux host, no program): the reason now, not a 15-minute wait."""
+        self.ask()
+        self.ev("host.error", "critic-maps", do="spawn", error="RuntimeError: a critic works only in the stream-json host")
+        self.assertEqual(self.req()["state"], "failed")
+        self.assertIn("stream-json host", self.req()["why"])
+
+    def test_the_critics_names_are_theirs(self):
+        """(review) No session is made or renamed into critic-…; one from before the names were taken fails a request now."""
+        self.assertIn("critics'", self.ev("session.requested", "critic-x", cwd="/w", session_id="s-x", **OWNER))
+        self.assertIn("critics'", self.ev("session.renamed", "maps", to="critic-x", **OWNER))
+        self.st["sessions"]["critic-hub"] = {**self.st["sessions"]["maps"], "name": "critic-hub"}   # from before
+        self.ask(by=None)
+        self.assertEqual(self.req()["state"], "failed")
+        self.assertIn("rename it", self.req()["why"])
+        # (review, round 3) the rename the refusal tells to is taken: the owner's session leaves the name, the critic works
+        self.assertIsNone(self.ev("session.renamed", "critic-hub", to="old-hub", **OWNER))
+        self.ask("c2", by=None)
+        self.assertEqual(self.req("c2")["state"], "running")
+        self.assertTrue(self.st["sessions"]["critic-hub"]["critic"])
+
+    def test_a_brief_read_together_with_the_owners_words_is_answered(self):
+        """(review, round 3) The owner wrote to the critic, the brief came before its turn began: the turn took both (the
+        owner's message its head, the brief in turn_also) — its result is the answer, not a 15-minute timeout."""
+        self.ask()
+        self.answer()
+        self.ev("message.received", "critic-maps", text="look at the cache too", **OWNER)
+        own = next(m for m, msg in self.st["messages"].items() if msg.get("text") == "look at the cache too")
+        self.ask("c2")
+        brief = self.req("c2")["brief"]
+        self.ev("session.started", "critic-maps", session_id=self.st["sessions"]["critic-maps"]["session_id"])
+        self.ev("turn.started", "critic-maps", marker=own, also=[brief])
+        self.ev("turn.result", "critic-maps", text="1. objection", is_error=False)
+        self.assertEqual(self.req("c2")["state"], "answered")
+
+    def test_a_brief_put_into_a_running_turn_is_answered_by_it(self):
+        """(review, round 4) The owner's words began the turn, the brief was put into it (injected): the turn's head
+        stays the owner's, its marker is the brief — the result is the answer."""
+        self.ask()
+        self.answer()
+        self.ev("message.received", "critic-maps", text="look at the cache too", **OWNER)
+        own = next(m for m, msg in self.st["messages"].items() if msg.get("text") == "look at the cache too")
+        self.ev("session.requested", "critic-maps", **OWNER)   # the owner woke it to talk to it
+        self.ev("session.started", "critic-maps", session_id=self.st["sessions"]["critic-maps"]["session_id"])
+        self.ev("turn.started", "critic-maps", marker=own)
+        self.assertEqual(self.st["sessions"]["critic-maps"]["state"], "busy")
+        self.ask("c2")
+        brief = self.req("c2")["brief"]
+        self.st["messages"][brief]["injected"] = True
+        self.ev("turn.started", "critic-maps", marker=brief)
+        self.assertNotIn(brief, reducer._took(self.st["sessions"]["critic-maps"]))   # the case: the head stays the owner's
+        self.ev("turn.result", "critic-maps", text="1. objection", is_error=False)
+        self.assertEqual(self.req("c2")["state"], "answered")
+
+    def test_a_later_round_with_fewer_folders_keeps_the_conversation(self):
+        """(review, round 3) Round 2 with evidence in fewer folders does not shrink the critic's folders (that would
+        restart it), so round 3 with them all again is still the same conversation."""
+        a, b = tempfile.mkdtemp(), tempfile.mkdtemp()
+        ea, eb = os.path.join(a, "e.txt"), os.path.join(b, "e.txt")
+        for p in (ea, eb):
+            open(p, "w").close()
+        self.ask(evidence=[ea, eb])
+        first, dirs = self.st["sessions"]["critic-maps"]["session_id"], self.st["sessions"]["critic-maps"]["critic_dirs"]
+        self.assertTrue({a, b} <= set(dirs))
+        self.answer()
+        self.ask("c2", evidence=[ea])
+        self.assertEqual(self.st["sessions"]["critic-maps"]["critic_dirs"], dirs)
+        self.answer()
+        self.ask("c3", evidence=[ea, eb])
+        self.assertEqual((self.st["sessions"]["critic-maps"]["session_id"], self.req("c3")["round"]), (first, 3))
+        # (review, round 4) a folder removed since leaves the critic's: its next start would name a folder not there
+        self.answer()
+        os.remove(eb)
+        os.rmdir(b)
+        self.ask("c4", evidence=[ea])
+        self.assertNotIn(b, self.st["sessions"]["critic-maps"]["critic_dirs"])
+        self.assertIn(a, self.st["sessions"]["critic-maps"]["critic_dirs"])
+
+    def test_a_deadline_past_the_cores_is_the_cores(self):
+        """(review, round 3) A fact put past the command with a far deadline does not keep its asker busy for ever."""
+        self.ask(deadline=self.ts + 10 ** 9)
+        self.assertLessEqual(self.req()["deadline"], self.ts + critic.TIMEOUT + critic.ACCEPT)
+
+    def test_an_answer_as_long_as_old_hosts_cut_is_whole(self):
+        """(review, round 3) Only the host's mark says an answer was cut: critics run on hosts that mark it."""
+        from core import journal
+        self.ask()
+        self.answer(text="x" * journal.OLD_CUT)
+        self.assertEqual(self.req()["text"], "x" * journal.OLD_CUT)
+
+    def test_a_critics_name_stays_its_own_after_it_ended_and_it_is_not_renamed(self):
+        """(review, round 2) A critic gone keeps its record: its name is still not anyone's; a critic is not renamed."""
+        self.ask()
+        self.answer()
+        self.st["sessions"]["critic-maps"]["state"] = "removed"
+        self.assertIn("critics'", self.ev("session.requested", "critic-maps", cwd="/w", session_id="s-y", **OWNER))
+        self.st["sessions"]["critic-maps"]["state"] = "asleep"
+        self.assertIn("critics'", self.ev("session.renamed", "critic-maps", to="foo", **OWNER))
+
+    def test_the_owner_waking_a_critic_is_not_put_back_to_sleep(self):
+        self.ask()
+        self.answer()
+        self.assertTrue(self.asleep())
+        self.assertIsNone(self.ev("session.requested", "critic-maps", **OWNER))   # hub session wake critic-maps
+        self.ev("session.started", "critic-maps", session_id=self.st["sessions"]["critic-maps"]["session_id"])
+        self.assertFalse(self.asleep())
+
+    def test_only_hosts_with_a_reading_only_line_run_critics(self):
+        from hosts import codex, streamjson, tmux
+        self.assertTrue(streamjson.StreamHost.critics)
+        self.assertTrue(codex.CodexHost.critics)
+        self.assertFalse(getattr(tmux.TmuxHost, "critics", False))
+
+    def test_the_critic_turned_off_meanwhile_takes_no_request(self):
+        self.cfg["critic"]["enabled"] = False
+        self.ask()
+        self.assertEqual(self.req()["state"], "failed")
+        self.assertNotIn("critic-maps", self.st["sessions"])
+
+    def test_a_long_answer_is_given_as_far_as_kept(self):
+        self.ask()
+        self.answer(text="x" * 10, cut=150000)
+        self.assertEqual(self.req()["state"], "answered")
+        self.assertIn("10 of its 150000", self.req()["text"])
+
+    def test_the_old_path_gives_the_earlier_settings_to_a_running_page(self):
+        from modules.critic import critic as old
+        self.assertEqual(old.settings({"critic": {"engine": "claude"}})["claude_model"], "sonnet")
+        self.assertEqual(old.settings({})["engine"], "codex")
+
+    def test_the_deadline_is_a_timer(self):
+        self.ask()
+        self.assertIn((self.req()["deadline"], criticflow.TIMER + "c1", 0), reducer.pending_timers(self.st))
 
 
 if __name__ == "__main__":

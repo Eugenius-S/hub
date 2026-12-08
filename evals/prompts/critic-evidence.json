@@ -15,16 +15,19 @@
   "plan.md": "1. CDN in front of /tiles\n2. purge on publish\n"
  },
  "prompt": {
-  "file": "modules/critic/critic.py",
+  "file": "core/critic.py",
   "append": [
    {
-    "file": "modules/critic/critic.py",
-    "before_name": "NOTE",
+    "file": "core/critic.py",
+    "before_file": "modules/critic/critic.py",
     "name": "NOTE_TEXT"
    }
   ],
   "format": {
-   "form": "hub critic <draft> [--task \"<the task in one line>\"] [--evidence path,path]",
+   "form": {
+    "before": "hub critic <draft> [--task \"<the task in one line>\"] [--evidence path,path]",
+    "after": "hub critic <draft> [--task \"<the task in one line>\"] [--evidence path,path] [--dir <folder>]"
+   },
    "example": "hub critic /home/x/maps/spec.md --task \"tile cache on a CDN\" --evidence /home/x/maps/load.txt,/home/x/maps/plan.md"
   }
  },

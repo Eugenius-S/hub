@@ -273,42 +273,6 @@ class SideHome(Base):
         self.assertIsNone(self.side({}))   # a sign-in in its folder changes nothing for the shared one
 
 
-class Critic(Base):
-    def review(self, cfg):
-        from modules.critic import critic
-        d = tempfile.mkdtemp(dir=self.tmp)
-        draft = write(os.path.join(d, "draft.md"), "a plan")
-        calls = []
-
-        def run(cmd, cwd, stdin=None, env=None):
-            calls.append((cmd, env))
-            return "no objections"
-        with mock.patch.dict(os.environ, {"HUB_STATE_DIR": self.state}), \
-                mock.patch.object(critic.shutil, "which", lambda n, **k: "/x/" + n), \
-                mock.patch.object(codexmodel, "binary", lambda: "/x/own-codex"), \
-                mock.patch.object(codexmodel, "config", lambda state_dir=None: cfg):
-            who, _ = critic.review({"critic": {"enabled": True}, **cfg}, draft, run=run)
-        return who, calls
-
-    def test_the_shared_sign_in_keeps_the_personal_codex(self):
-        who, calls = self.review({})
-        self.assertTrue(who.startswith("Codex"))
-        self.assertEqual(calls[0][0][0], "/x/codex")
-        self.assertIsNone(calls[0][1])   # the critic's own environment, as before: the personal ~/.codex
-
-    def test_its_own_claude_sign_in_takes_its_own_codex_or_claude(self):
-        own = {"claude_config_dir": os.path.join(self.tmp, "claude")}
-        who, calls = self.review(own)
-        self.assertTrue(who.startswith("Claude"), who)
-        self.assertIn(i18n.t("cli.critic.no_codex_login", cmd="hub"), who)
-        self.assertNotEqual(calls[0][0][0], "/x/codex")
-        write(os.path.join(self.state, "codex-home", "auth.json"), "{}")
-        who, calls = self.review(own)
-        self.assertTrue(who.startswith("Codex"), who)
-        self.assertEqual(calls[0][0][0], "/x/own-codex")
-        self.assertEqual(calls[0][1]["CODEX_HOME"], os.path.join(self.state, "codex-home"))
-
-
 class Voice(Base):
     @cut.needs("speech")
     def test_the_voice_takes_the_hubs_folder_by_the_same_rule(self):
