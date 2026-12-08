@@ -12,7 +12,8 @@ public struct ProxyRules {
     static let hop: Set<String> = ["connection", "keep-alive", "proxy-connection", "proxy-authorization",
                                    "proxy-authenticate", "te", "trailer", "transfer-encoding", "upgrade"]
     static let dropUp = hop.union(["host", "cookie", "accept-encoding", "content-length"])
-    static let dropDown = hop.union(["set-cookie", "set-cookie2", "content-length", "content-encoding"])
+    // the body passes as the hub sent it, compressed or not: the WebView decodes it (Content-Encoding stays)
+    static let dropDown = hop.union(["set-cookie", "set-cookie2", "content-length"])
 
     public let webPort: Int
     public let filesPort: Int
@@ -47,14 +48,17 @@ public struct ProxyRules {
         return d == 0
     }
 
-    /// The request's headers as they go to the hub: no hop-by-hop, no cookie of the WebView, Origin/Referer the hub's.
+    /// The request's headers as they go to the hub: no hop-by-hop, no cookie of the WebView, Origin/Referer the hub's;
+    /// gzip asked of the hub when the WebView takes it (and only gzip — what the hub's server sends): the hub's first
+    /// state is megabytes of JSON, a fifth of it compressed, on the whole way through the service to this phone.
     public func upstreamHeaders(_ headers: [Header]) -> [Header] {
-        headers.filter { !Self.dropUp.contains($0.name.lowercased()) }.map { h in
+        let gzip = headers.contains { $0.name.lowercased() == "accept-encoding" && $0.value.lowercased().contains("gzip") }
+        return headers.filter { !Self.dropUp.contains($0.name.lowercased()) }.map { h in
             switch h.name.lowercased() {
             case "origin", "referer": return (h.name, toHub(h.value))
             default: return h
             }
-        }
+        } + (gzip ? [("Accept-Encoding", "gzip")] : [])
     }
 
     /// The response's headers as they go to the WebView: no Set-Cookie (the jar has it), no length, Location local.

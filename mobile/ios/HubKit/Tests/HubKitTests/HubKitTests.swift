@@ -53,7 +53,16 @@ final class ProxyRulesTests: XCTestCase {
                                     ("Accept-Encoding", "gzip, br"), ("Connection", "keep-alive"),
                                     ("Content-Length", "3"), ("X-Hub", "1")])
         XCTAssertEqual(pairs(up), ["Origin=https://abcdefghijklmnopqrstuvwxyz.s1.example.test",
-                                   "Referer=https://abcdefghijklmnopqrstuvwxyz-f.s1.example.test/home/x?y=1", "X-Hub=1"])
+                                   "Referer=https://abcdefghijklmnopqrstuvwxyz-f.s1.example.test/home/x?y=1", "X-Hub=1",
+                                   "Accept-Encoding=gzip"])
+        // a WebView that takes no gzip is asked for nothing compressed
+        XCTAssertEqual(pairs(r.upstreamHeaders([("Accept-Encoding", "br"), ("X-Hub", "1")])), ["X-Hub=1"])
+    }
+
+    func testACompressedAnswerReachesTheWebViewCompressed() {
+        let down = r.downstreamHeaders([("Content-Type", "text/event-stream"), ("Content-Encoding", "gzip"),
+                                        ("Content-Length", "10")])
+        XCTAssertEqual(pairs(down), ["Content-Type=text/event-stream", "Content-Encoding=gzip"])
     }
 
     func testTheWebViewSeesTheProxysAddressesAndNoCookieOfTheHub() {
