@@ -6,6 +6,9 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-08
+- On Codex, a picture the session draws is no longer lost: while it is drawn the feed has an "ImageGeneration" step (next
+  to "Working, N s, Esc: stop"), and when it is ready the picture comes to the feed — and to Telegram — as a file of the
+  session, even when the model ends its turn without a word about it. Takes effect after `hub restart`
 - `hub engines` shows which engines your hub runs sessions on (Claude Code, Codex), its main one, whether each program
   is found and how many sessions are on it; `hub engines allow|deny|main <engine>` changes them from your terminal
   (hub.json `"engines"`). Turning an engine off closes new launches on it: its sessions fall asleep, and you get one

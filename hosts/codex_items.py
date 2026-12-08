@@ -84,6 +84,8 @@ def tool(item):
             return None
         return "Agent", {"description": str(item.get("agentPath") or ""),
                          **({"model": item["model"]} if item.get("model") else {})}
+    if kind == "imageGeneration":   # seconds to tens of seconds in which the turn has no other step: the feed names it
+        return "ImageGeneration", {"prompt": str(item.get("revisedPrompt") or "")[:300]}
     if kind in TOOL_NAMES:
         return TOOL_NAMES[kind], {k: item.get(k) for k in ("tool", "prompt", "path", "arguments") if item.get(k)}
     return None
@@ -139,7 +141,38 @@ def tool_result(item):
         got = item.get("error") or item.get("result")
         return (bool(item.get("error")) or status in NOT_DONE,
                 json.dumps(got, ensure_ascii=False) if got is not None else status or "")
+    if kind == "imageGeneration":
+        failure = item.get("failure")
+        done = "Image generated" if _image_path(None, item) else status or ""   # the picture itself is the session's file (item below)
+        return bool(failure) or status in NOT_DONE, (json.dumps(failure, ensure_ascii=False) if failure else done)
     return status in NOT_DONE, status or ""
+
+
+def _image_path(proc, item):
+    """The file of a generated image: the step's savedPath, else where Codex keeps them (<home>/generated_images/<thread>/
+    <step>.png) when it is there; None — no file (a failed generation, an inline result with no file)."""
+    saved = item.get("savedPath")
+    if isinstance(saved, str) and saved:
+        return saved
+    home, thread = getattr(proc, "home", None), getattr(proc, "thread", None)
+    if home and thread and item.get("id"):
+        path = os.path.join(home, "generated_images", str(thread), f"{item['id']}.png")
+        if os.path.isfile(path):
+            return path
+    return None
+
+
+def _image_file(proc, name, method, it):
+    """A generated image goes to the owner as a file of the session (hub send-file's fact: the page shows the picture in
+    the feed, Telegram sends it) — the model got it as the tool's answer and, as in Codex's own terminal, may end its turn
+    without a word about it."""
+    if method != "item/completed" or it.get("type") != "imageGeneration" or it.get("status") != "completed":
+        return []
+    path = _image_path(proc, it)
+    if not path or not os.path.isabs(path):
+        return []
+    return [("owner.file", None, {"path": path, "sender": name, "channel": "session",
+                                  "caption": str(it.get("revisedPrompt") or "")[:200] or None})]
 
 
 def result_fields(item):
@@ -347,7 +380,7 @@ def item(proc, name, method, it):
     if it.get("type") == "commandExecution":
         _command(proc, work, proc.thread, method, it)
     _save_due(proc, name, work)
-    return _background(proc, name, work) if work.bg or work.shown else []
+    return _image_file(proc, name, method, it) + (_background(proc, name, work) if work.bg or work.shown else [])
 
 
 def turn_done(proc, name, turn):
