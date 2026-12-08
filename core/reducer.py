@@ -5163,9 +5163,10 @@ def _received(st, ev, data, actions=None, queued=None):
             st, {**data, **_target(st, sleeper)}) is None
         if direct or raiser:
             reopen = _wake_task(st, data, sleeper, direct=direct)
-        if reopen and sleeper["state"] not in ("idle", *SLEEP):
-            # mid-turn (or starting, or at a form): that turn's late output would answer the rework before it is read;
-            # refused with the reason, not a letter whose result reaches nobody — wake it again after the turn
+        if reopen and sleeper["state"] not in ("idle", "starting", *SLEEP):
+            # mid-turn (or at a form): that turn's late output would answer the rework before it is read; refused with
+            # the reason, not a letter whose result reaches nobody — wake it again after the turn. Starting is no turn
+            # yet: brought back (hub session revive) and woken at once, the week's journal has it
             raise Rejected(WAKE_REFUSED.format(name=name, why=guards.NOT_FREE.format(state=sleeper["state"])))
         about = str(data["about"]).strip()
         mine = reworkable(st, name, data["sender"]) if raiser and not direct and not reopen else None

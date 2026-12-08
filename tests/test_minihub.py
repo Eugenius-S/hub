@@ -954,6 +954,13 @@ class Wake(Delegating):
         self.assertIsNone(self.wake(sub["id"]))   # after the turn
         self.assertEqual(self.st["delegations"][sub["id"]]["state"], "working")
 
+    def test_brought_back_and_woken_at_once_it_takes_the_task(self):
+        # the week's journal: a raiser revived its removed executor and woke it about the closed task while it started
+        sub = self.awake_closed()
+        self.st["sessions"]["notes-ci"]["state"] = "starting"
+        self.assertIsNone(self.wake(sub["id"]))
+        self.assertEqual(self.st["delegations"][sub["id"]]["state"], "working")
+
     def test_the_raiser_names_an_open_task_by_its_message_too(self):
         # an addition to an open task: by any of its ids, as the task lookup below the wake takes it
         sub = self.awake_closed()
