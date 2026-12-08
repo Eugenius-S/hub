@@ -82,9 +82,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   no longer keeps a copy. Takes effect after `hub restart` — thanks: @andreafrigo
 - The "Waiting for you" strip: with 2+ open questions, "Hide" no longer leaves a single "Waiting for you: N" counter with
   no way back to a given question short of "Show"-ing every card again. Hidden, the strip folds into one compact panel —
-  a counter with arrows over a short row of the question being looked at, with "To the question"; the arrows switch
-  which question the row shows. The question cards themselves stay in the feed either way — only the strip's rows fold.
-  Reload the page, no `hub restart` needed — thanks: @x6y9kax (PR #88)
+  a counter with arrows over a short row of the question being looked at, with "To the question". As before, "Hide" takes
+  the question cards out of the feed (and the field's aim at a card off, so the next words go as an ordinary message);
+  "To the question" in the panel brings back the card of the question it shows, scrolls to it and focuses it, and with
+  that card out an arrow swaps it for the next question's card; a card brought back this way can be aimed at as usual.
+  "Show" brings back all the cards and rows. On a phone the panel's question row is one line. Reload the page, no
+  `hub restart` needed — thanks: @x6y9kax (PR #88)
 
 ### For sessions
 - `hub session model <you> <a model of the other engine>` is refused: your engine is changed by the owner or the hub. A

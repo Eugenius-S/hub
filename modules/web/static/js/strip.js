@@ -10,7 +10,7 @@ import { inBubble } from "./outgoing.js";
 import { t, CLOSED } from "./i18n.js";
 import { stopTaskLabel } from "./roles.js";
 import { needsOwner } from "./sidebar.js";
-import { isFolded, foldable, foldToggle, openAsks } from "./askfold.js";
+import { isFolded, foldable, foldToggle, openAsks, shownAsk, showAsk } from "./askfold.js";
 import { memberOf, whoOf, whoOfMember } from "./who.js";
 import { engineLabel, mainEngine, offActions } from "./engines.js";
 
@@ -59,7 +59,9 @@ function toCard(sel) {
   card?.querySelector("input, button")?.focus({ preventScroll: true });
   return card;
 }
-export const toAsk = (s, q) => toCard(`.ask-card[data-session="${CSS.escape(s.name)}"][data-ask="${CSS.escape(q.request_id)}"]`);
+const askSel = (s, q) => `.ask-card[data-session="${CSS.escape(s.name)}"][data-ask="${CSS.escape(q.request_id)}"]`;
+const cardOf = (s, q) => document.querySelector(askSel(s, q));
+export const toAsk = (s, q) => toCard(askSel(s, q));
 
 // "Asks permission: Bash, rm -rf build" — a short command (≤18 chars) is its own nowrap span, so an open row never breaks it
 // midway; the text (and a copy of it) stays the translated string, the 13 languages are untouched. A long one wraps as before.
@@ -225,7 +227,8 @@ async function resend(s, it) {
 }
 
 // ——— "Hide": instead of a row per question one compact panel — a counter with arrows over one short row of the question
-// being looked at; the arrows change which one. Only the strip folds: the question cards stay in the feed ———
+// being looked at; the arrows change which one. The question cards leave the feed (askfold.js, dock.js); "To the question"
+// brings back the card of the question in the panel, and the arrows then swap it for the next one's ———
 const peeked = new Map();   // session name → {id, at}: the question shown in the compact panel and where it stood (rows are rebuilt on every snapshot, the choice is not)
 
 function foldRows(s, asks) {
@@ -236,10 +239,21 @@ function foldRows(s, asks) {
   const open = openAsks(s);   // the questions shown to the hub have no row here, but they are waiting too
   // a press redraws the strip and the pressed button with it: the same arrow gets the focus back, so the keys go on stepping
   const step = (by, side) => {
-    const to = (at + by + n) % n;
+    const to = (at + by + n) % n, had = shownAsk(s) !== null;
     peeked.set(s.name, { id: asks[to].request_id, at: to });
+    if (had) showAsk(s.name, asks[to].request_id);   // a card is out for the panel's question: the new question's card takes its place
     render();
-    document.querySelector(`.strip-host .strip-arrow[data-side="${side}"]`)?.focus();
+    // a theme may move the rows after the redraw (Clean puts them on its plate, which drops the focus): for a moment the
+    // focus is given back whenever the strip changes and it has fallen to the page
+    const again = () => document.querySelector(`.strip-host .strip-arrow[data-side="${side}"]`)?.focus();
+    again();
+    const host = document.querySelector(".strip-host");
+    if (host) {
+      const watch = new MutationObserver(() => { if (document.activeElement === document.body) again(); });
+      watch.observe(host, { subtree: true, childList: true });
+      setTimeout(() => watch.disconnect(), 500);
+    }
+    if (had) cardOf(s, asks[to])?.scrollIntoView({ block: "center" });   // the keys stay on the arrow, the feed shows the new card
   };
   // the core's chevron, turned (css .strip-arrow): a font's ‹ › is not drawn the same everywhere and is too small to hit
   const arrow = (side, by, label) => {
@@ -265,7 +279,8 @@ function foldRows(s, asks) {
       return r;
     } },
     { sig: `foldask${q.request_id}`, make: () => line("wait", "", t("web.strip.question", { text: clip(first.question, 90) }), first.question,
-      btn(t("web.strip.to_question"), () => toAsk(s, q))) },
+      // the cards are out of the feed while the strip is hidden: this question's one comes back, the others stay out
+      btn(t("web.strip.to_question"), () => { showAsk(s.name, q.request_id); render(); toAsk(s, q); })) },
   ];
 }
 
