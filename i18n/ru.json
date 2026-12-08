@@ -7978,6 +7978,8 @@
  "mobile.native.loading_err_offline": "На телефоне нет сети. Подключитесь к Wi-Fi или мобильному интернету и повторите",
  "mobile.native.loading_err_unreachable": "Хаб не отвечает. Проверьте, что его компьютер включён и в сети",
  "mobile.native.loading_err_channel": "Связь с хабом оборвалась. Хаб и его сессии работают дальше",
+ "mobile.native.loading_state": "Получаем сессии хаба…",
+ "mobile.native.loading_err_state": "Сессии хаба не пришли за 45 секунд. Хаб и его сессии работают дальше",
  "mobile.native.loading_retry": "Повторить",
  "mobile.native.loading_back": "К списку хабов",
  "mobile.shell.err_hub_old": "Хаб старше приложения — обновите хаб"

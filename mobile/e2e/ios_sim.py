@@ -178,6 +178,9 @@ class Run:
         failures = [l.strip() for l in (r.stdout + r.stderr).splitlines()
                     if "HubE2E.swift:" in l or "XCTAssert" in l or "error:" in l][:12]
         self.check(f"ui {test}", ok, " | ".join(failures)[:1500] or (r.stdout + r.stderr)[-1500:])
+        for l in r.stdout.splitlines():   # a test's own measures ("HUBE2E …")
+            if l.startswith("HUBE2E "):
+                self.log(l)
         if not ok:   # the app's own words of the step (NSLog: HubPair, HubProxy, HubPush, HubVault, HubWindow)
             lg = self.sh(["xcrun", "simctl", "spawn", self.udid, "log", "show", "--last", "10m", "--style", "compact",
                           "--predicate", '((process == "App" OR process == "HubPush") AND eventMessage BEGINSWITH "Hub") OR '
@@ -322,21 +325,21 @@ class Run:
             t0 = time.time()
             step()
             self.log(f"{name_}: {round(time.time() - t0)} s")
-        t0 = time.time()
+        t0 = start = time.time()
         self.ui("test1PairingAsksFirstThenPairs")
         self.log(f"live pairing: {round(time.time() - t0)} s")
         self.ui("test8LivePage")
-        t0 = time.time()
         self.ui("test9LiveOpenedThrice")
-        self.timings(t0)
+        self.timings(start)
 
     def timings(self, since):
         """The debug build's own timing lines of the opens since then (HubTiming: the hello, the window to the page's
         DOMContentLoaded), into the log and timings.json."""
         lg = self.sh(["xcrun", "simctl", "spawn", self.udid, "log", "show", "--start",
                       time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(since)), "--style", "compact",
-                      "--predicate", 'process == "App" AND eventMessage BEGINSWITH "HubTiming"'], timeout=120)
-        rows = [l[l.index("HubTiming"):] for l in lg.stdout.splitlines() if "HubTiming" in l]
+                      "--predicate", 'process == "App" AND (eventMessage BEGINSWITH "HubTiming" OR '
+                      'eventMessage BEGINSWITH "HubProxy")'], timeout=120)
+        rows = [l[l.index("Hub"):] for l in lg.stdout.splitlines() if "HubTiming" in l or "HubProxy" in l]
         for r in rows:
             self.log(r)
         json.dump(rows, open(os.path.join(self.out, "timings.json"), "w"), indent=1)

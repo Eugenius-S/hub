@@ -152,8 +152,8 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
                 guard let self, let s = v as? String, let a = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [Any],
                       a.count == 2, (a[0] as? Int ?? 0) > 0, self.loading.stage == .loading else { return }
                 self.edges((a[1] as? String ?? "").contains("viewport-fit=cover"))
-                self.loading.ready()
-                self.onReady?(self.hub.id)
+                self.loading.waitingState()
+                self.waitForState(since: Date())
             }
         }
         #if DEBUG
@@ -163,6 +163,33 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
             + "resources: performance.getEntriesByType('resource').length}); })()"
         webView.evaluateJavaScript(js) { v, _ in NSLog("HubTiming window %d ms page %@", since, (v as? String) ?? "{}") }
         #endif
+    }
+
+    /// How long the hub's first state may take after its page (a big hub's is megabytes through the channel).
+    static let stateFor: TimeInterval = 45
+    /// The page's own mark of its first state: "ok" — its stream brought the snapshot (the connection mark goes on in
+    /// the same step that draws the list); "old" — a page without the mark (a hub of an earlier version): nothing to
+    /// wait for; else what the mark says ("wait" — the stream on its way, "off" — it failed and the page tries again).
+    static let stateProbe = "(() => { const d = document.querySelector('#conn .dot'); if (!d) return 'old';"
+        + " const s = d.dataset.s || 'wait'; return s === 'ok' || s === 'warn' ? 'ok' : s; })()"
+
+    /// The loading screen stays until the page shows the hub's state, not only its files; in stateFor — why not.
+    private func waitForState(since: Date) {
+        guard loading.stage == .state else { return }
+        web.evaluateJavaScript(Self.stateProbe) { [weak self] v, _ in
+            guard let self, self.loading.stage == .state else { return }
+            let s = v as? String ?? ""
+            if s == "ok" || s == "old" {
+                NSLog("HubTiming state %d ms", Int(Date().timeIntervalSince(since) * 1000))
+                self.loading.ready()
+                self.onReady?(self.hub.id)
+            } else if Date().timeIntervalSince(since) > Self.stateFor {
+                NSLog("HubWindow state not in %d s (%@)", Int(Self.stateFor), s)
+                self.loading.failed("state")
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.waitForState(since: since) }
+            }
+        }
     }
 
     /// The scripts before the page, both only write: where its Files live (window.__hubFilesOrigin, in the page's own

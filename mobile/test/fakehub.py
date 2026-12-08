@@ -19,6 +19,7 @@ import socket
 import ssl
 import subprocess
 import threading
+import time
 
 
 def make_cert(d, route, s):
@@ -251,6 +252,9 @@ def serve(conn, ports, names, pairing, d):
             if not part:
                 break
             rest += part
+        slow = os.path.join(d, "slow-stream")   # a big hub's first state, megabytes through the channel: it comes late
+        if port == ports["web"] and lines[0].startswith(b"GET /api/stream") and os.path.exists(slow):
+            time.sleep(float(open(slow).read().strip() or 6))
         up = socket.create_connection(("127.0.0.1", port))
         up.sendall(head + b"\r\n\r\n" + rest)
         first = up.recv(65536)   # the status of every answer, for a test that wants no failed resource

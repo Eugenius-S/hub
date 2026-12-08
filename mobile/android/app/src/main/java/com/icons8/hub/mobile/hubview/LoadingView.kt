@@ -24,7 +24,7 @@ import com.icons8.hub.mobile.R
  */
 class LoadingView(context: Context, name: String, private val dark: Boolean,
                   private val retry: () -> Unit, private val back: () -> Unit) : FrameLayout(context) {
-    enum class Stage { CONNECTING, LOADING, FAILED, READY }
+    enum class Stage { CONNECTING, LOADING, STATE, FAILED, READY }
 
     var stage = Stage.CONNECTING
         private set
@@ -143,12 +143,23 @@ class LoadingView(context: Context, name: String, private val dark: Boolean,
         bar.setProgress((minOf(0.95, n.toDouble() / expected) * 1000).toInt(), true)
     }
 
+    /** The page's files are in, the hub's state on its way by the page's stream (a big hub's is megabytes): the screen
+     *  stays, with a spinner — how much of it has come the page does not say. */
+    fun waitingState() {
+        stage = Stage.STATE
+        status.setText(R.string.loading_state)
+        bar.visibility = View.GONE
+        spinner.visibility = View.VISIBLE
+        actions.visibility = View.GONE
+    }
+
     /** It stopped: the reason in words, "Try again", "Back to hubs"; shown at once (no delay for a failure). */
     fun failed(reason: String) {
         stage = Stage.FAILED
         status.setText(when (reason) {
             "offline" -> R.string.loading_err_offline
             "unreachable" -> R.string.loading_err_unreachable
+            "state" -> R.string.loading_err_state
             else -> R.string.loading_err_channel
         })
         bar.visibility = View.GONE

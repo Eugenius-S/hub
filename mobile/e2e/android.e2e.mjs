@@ -209,6 +209,31 @@ test("opened again: the same origin, the page's files from the cache", { skip, t
   await until("back in the list", () => cdp("localhost", "document.querySelector('h1')?.textContent"));
 });
 
+// the owner (08.12): the loading screen went with the page's files, the hub's state came long after — an empty list
+// with no sign of loading. Now the screen stays, saying the sessions are on their way, until the page has drawn them
+test("a slow first state: the loading screen stays until the list is drawn", { skip, timeout: 120000 }, async () => {
+  fs.writeFileSync(path.join(tmp, "slow-stream"), "8");   // the stand holds the page's stream this long
+  try {
+    await cdp("localhost", "[...document.querySelectorAll('.hub')].find(b => b.textContent === 'Stand hub').click()");
+    const port = await until("the window", async () => {
+      const t = await (await fetch(`http://127.0.0.1:${devtools}/json`)).json();
+      return t.map((x) => x.url).find((u) => u.startsWith("http://127.0.0.1:"))?.split(":")[2].replace(/\D.*$/, "");
+    });
+    const waiting = await until("the screen says the sessions are on their way", async () => {
+      if (!screen().includes("Getting the hub's sessions")) return false;
+      return await cdp(`127.0.0.1:${port}`, "({ sheets: document.styleSheets.length, s: document.querySelector('#conn .dot')?.dataset.s })");
+    }, 20000);
+    assert.ok(waiting.sheets > 5 && waiting.s === "wait", `the page's files in, no state yet: ${JSON.stringify(waiting)}`);
+    await until("the screen gone", () => !/Getting the hub's sessions|Loading the hub|Connecting/.test(screen()), 30000);
+    const s = await cdp(`127.0.0.1:${port}`, "document.querySelector('#conn .dot')?.dataset.s");
+    assert.ok(["ok", "warn"].includes(s), `the state there when the screen went: ${s}`);
+  } finally {
+    fs.rmSync(path.join(tmp, "slow-stream"), { force: true });
+  }
+  adb("shell", "input", "keyevent", "KEYCODE_BACK");
+  await until("back in the list", () => cdp("localhost", "document.querySelector('h1')?.textContent"));
+});
+
 // the page measured in the window (spec §16-6, the same perf.js as on iOS): frames, long tasks, settle times; the
 // memory of the app and its WebView renderer sampled from outside meanwhile
 test("the page measured in Android WebView", { skip: skip || (!PERF && "HUB_E2E_PERF=1 measures the page"), timeout: 400000 }, async () => {
@@ -324,7 +349,7 @@ test("the hub out of reach: the window says so, and Try again opens it once it a
     }, 30000);
     assert.ok(port);
     assert.equal(await cdp("localhost", "window.__opened"), "opened");
-    await until("the loading screen gone", () => !/Try again|Loading the hub|Connecting/.test(screen()), 15000);
+    await until("the loading screen gone", () => !/Try again|Loading the hub|Connecting|Getting the hub/.test(screen()), 15000);
     adb("shell", "input", "keyevent", "KEYCODE_BACK");
     await until("back in the list", () => cdp("localhost", "document.querySelector('h1')?.textContent"));
   } finally {

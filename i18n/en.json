@@ -7720,6 +7720,8 @@
  "mobile.native.loading_err_offline": "No network on this phone. Connect to Wi-Fi or mobile data and try again",
  "mobile.native.loading_err_unreachable": "The hub does not answer. Check that its computer is on and online",
  "mobile.native.loading_err_channel": "The connection to the hub broke. The hub and its sessions keep working",
+ "mobile.native.loading_state": "Getting the hub's sessions…",
+ "mobile.native.loading_err_state": "The hub's sessions did not come in 45 seconds. The hub and its sessions keep working",
  "mobile.native.loading_retry": "Try again",
  "mobile.native.loading_back": "Back to hubs",
  "mobile.shell.err_hub_old": "This hub is older than the app — update the hub"

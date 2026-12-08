@@ -11,6 +11,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Message
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
 import android.view.ViewGroup
@@ -191,8 +192,30 @@ class HubWindow(
             if (loading.stage != LoadingView.Stage.LOADING || origin(url) != origin(hub.web)) return
             view.evaluateJavascript("document.styleSheets.length") { n ->
                 if ((n?.toIntOrNull() ?: 0) > 0 && loading.stage == LoadingView.Stage.LOADING) {
-                    loading.ready()
-                    host.ready(hub.id)
+                    loading.waitingState()
+                    waitForState(view, SystemClock.elapsedRealtime())
+                }
+            }
+        }
+
+        /** The loading screen stays until the page shows the hub's state, not only its files; in STATE_FOR — why not. */
+        private fun waitForState(view: WebView, since: Long) {
+            if (loading.stage != LoadingView.Stage.STATE) return
+            view.evaluateJavascript(STATE_PROBE) { v ->
+                if (loading.stage != LoadingView.Stage.STATE) return@evaluateJavascript
+                val s = v?.trim('"') ?: ""
+                val took = SystemClock.elapsedRealtime() - since
+                when {
+                    s == "ok" || s == "old" -> {
+                        Log.i(TAG, "state in $took ms")
+                        loading.ready()
+                        host.ready(hub.id)
+                    }
+                    took > STATE_FOR -> {
+                        Log.w(TAG, "state not in ${STATE_FOR / 1000} s ($s)")
+                        loading.failed("state")
+                    }
+                    else -> view.postDelayed({ waitForState(view, since) }, 250)
                 }
             }
         }
@@ -306,6 +329,11 @@ class HubWindow(
 
     companion object {
         const val TAG = "HubWindow"
+        const val STATE_FOR = 45_000L   // ms the hub's first state may take after its page (megabytes on a big hub)
+        // the page's own mark of its first state (as the iOS window's): "ok" — its stream brought the snapshot (the
+        // mark goes on in the step that draws the list); "old" — a page without the mark (an earlier hub); else the mark
+        const val STATE_PROBE = "(() => { const d = document.querySelector('#conn .dot'); if (!d) return 'old';" +
+            " const s = d.dataset.s || 'wait'; return s === 'ok' || s === 'warn' ? 'ok' : s; })()"
         val TO = Regex("^s/[A-Za-z0-9._-]{1,80}(/q\\d{1,9})?$")
         fun quote(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
     }

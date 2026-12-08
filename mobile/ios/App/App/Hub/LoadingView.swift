@@ -5,7 +5,7 @@ import UIKit
 /// or why it stopped, with "Try again" and "Back to hubs". It shows only after a moment (delay): a page that comes
 /// fast — a hub opened again, its files cached — never flashes it. The same screen as the Android LoadingView.
 final class LoadingView: UIView {
-    enum Stage { case connecting, loading, failed, ready }
+    enum Stage { case connecting, loading, state, failed, ready }
 
     static let delay: TimeInterval = 0.3   // a page faster than this never shows the screen
     static let fade: TimeInterval = 0.18
@@ -137,11 +137,23 @@ final class LoadingView: UIView {
         bar.setProgress(Float(min(0.95, Double(n) / Double(expected))), animated: true)
     }
 
+    /// The page's files are in, the hub's state on its way by the page's stream (a big hub's is megabytes): the screen
+    /// stays, with a spinner — how much of it has come the page does not say.
+    func waitingState() {
+        stage = .state
+        status.text = Self.text("loading_state")
+        bar.isHidden = true
+        spinner.isHidden = false
+        spinner.startAnimating()
+        actions.isHidden = true
+    }
+
     /// It stopped: the reason in words, "Try again", "Back to hubs"; shown at once (no delay for a failure).
     func failed(_ reason: String) {
         stage = .failed
         status.text = Self.text(reason == "offline" ? "loading_err_offline"
-                                : reason == "unreachable" ? "loading_err_unreachable" : "loading_err_channel")
+                                : reason == "unreachable" ? "loading_err_unreachable"
+                                : reason == "state" ? "loading_err_state" : "loading_err_channel")
         spinner.stopAnimating()
         spinner.isHidden = true
         bar.isHidden = true

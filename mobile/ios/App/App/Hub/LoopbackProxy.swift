@@ -366,7 +366,23 @@ final class LoopbackProxy {
         } else {
             h.append(("Transfer-Encoding", "chunked"))
             try s.write(Http.head(answer.status, answer.reason, h))
-            while let piece = try body.next() { try s.write(Http.chunk(piece)) }
+            #if DEBUG
+            // the hub's stream: how its first megabytes come (a big hub's first snapshot), in the debug build's log
+            let stream = target.hasPrefix("/api/stream")
+            let t0 = Date()
+            var sent = 0, told = 0
+            if stream { NSLog("HubProxy stream %d head", answer.status) }
+            #endif
+            while let piece = try body.next() {
+                try s.write(Http.chunk(piece))
+                #if DEBUG
+                sent += piece.count
+                if stream, sent - told >= 256 * 1024, told < 4 * 1024 * 1024 {
+                    told = sent
+                    NSLog("HubProxy stream %d KB at %d ms", sent / 1024, Int(Date().timeIntervalSince(t0) * 1000))
+                }
+                #endif
+            }
             try s.write(Http.lastChunk)
         }
         keep = body.reusable

@@ -36,7 +36,7 @@ final class HubE2E: XCTestCase {
         app.launch()
         let probe = app.descendants(matching: .any)["hub-url"]
         let t0 = Date()
-        while Date().timeIntervalSince(t0) < 30 {
+        while Date().timeIntervalSince(t0) < 60 {   // a cold simulator's first WebView takes its time
             if probe.exists || app.staticTexts["Hubs"].exists { return }
             Thread.sleep(forTimeInterval: 0.25)
         }
@@ -274,11 +274,23 @@ final class HubE2E: XCTestCase {
         XCTAssertTrue(text("Connecting", 10), "connecting, with the hub's name")
         XCTAssertTrue(text(hubName, 2))
         shot("loading-\(theme)-1-connecting")
+        // the page's stream held a while (a big hub's first state, megabytes through the channel): its files come,
+        // the screen stays and says the sessions are on their way, then goes with them (the owner, 08.12)
+        try "10".write(toFile: "\(dir)/slow-stream", atomically: true, encoding: .utf8)
         try mark("release")
         XCTAssertTrue(text("Loading the hub", 30), "the page on its way")
         Thread.sleep(forTimeInterval: 1)
         shot("loading-\(theme)-2-loading")
-        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 120), "the page, the screen gone")
+        XCTAssertTrue(text("Getting the hub's sessions", 120), "the page's files in, its state on its way")
+        Thread.sleep(forTimeInterval: 1)
+        shot("loading-\(theme)-3-state")
+        unmark("slow-stream")
+        let gone = NSPredicate(format: "label CONTAINS %@", "Getting the hub's sessions")
+        let t0 = Date()
+        while Date().timeIntervalSince(t0) < 60,
+              app.descendants(matching: .any).matching(gone).firstMatch.exists { Thread.sleep(forTimeInterval: 0.25) }
+        XCTAssertFalse(app.descendants(matching: .any).matching(gone).firstMatch.exists, "the state came, the screen gone")
+        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 30), "the page")
         back()
         unmark("release")
         try mark("down")
@@ -286,7 +298,7 @@ final class HubE2E: XCTestCase {
         let retry = app.buttons["Try again"]
         XCTAssertTrue(retry.waitForExistence(timeout: 30), "out of reach: Try again")
         XCTAssertTrue(app.buttons["Back to hubs"].exists)
-        shot("loading-\(theme)-3-failed")
+        shot("loading-\(theme)-4-failed")
         unmark("down")
         try mark("up")
         retry.tap()
@@ -311,9 +323,13 @@ final class HubE2E: XCTestCase {
         // a phone opens the hub's own session first: its list is one tap away
         let all = app.buttons["All sessions"]
         XCTAssertTrue(all.waitForExistence(timeout: 90), "the hub's page")
+        let drawn = Date()
         shot("live-page")
         all.tap()
-        XCTAssertTrue(text(env["HUB_E2E_SESSION"] ?? "maps-01", 30), "the hub's page with its sessions")
+        // the hub's state comes by its stream after the page: how long (a big hub's first snapshot is megabytes)
+        let got = text(env["HUB_E2E_SESSION"] ?? "maps-01", 120)
+        print("HUBE2E state after \(Int(Date().timeIntervalSince(drawn) * 1000)) ms")
+        XCTAssertTrue(got, "the hub's page with its sessions")
         shot("live-list")
         back()
     }
