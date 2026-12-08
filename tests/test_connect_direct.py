@@ -374,10 +374,9 @@ class TestDirect(unittest.TestCase):
         st = web.status(page, phone)
         self.assertEqual([(x["path"], x["me"]) for x in st["devices"]], [("direct", True)])
         import platforms
-        import sys
         # the page's firewall advice differs by the OS; on Windows and macOS it names the program that listens
         self.assertEqual(st["direct"], {"on": True, "state": "listening", "addrs": [LOOP], "ports": [d.port],
-                                        "os": platforms.current.APP_OS, "program": sys.executable})
+                                        "os": platforms.current.APP_OS, "program": web._program()})
         browser = types.SimpleNamespace(client_address=("127.0.0.1", 50000))
         self.assertEqual([x["me"] for x in web.status(page, browser)["devices"]], [False])
         t.close()
@@ -416,6 +415,27 @@ class TestRules(unittest.TestCase):
                                   return_value=[(2, 1, 6, "", (a, 0)) for a in found]):
             got = direct.addresses()
         self.assertEqual(got, [home, addr(10, 0, 0, 5), addr(172, 17, 0, 1), addr(10, 9, 9, 9)])
+
+    def test_the_firewall_advice_names_the_file_that_listens(self):
+        # a firewall rule binds to the file itself: a link resolved, a venv's launcher passed for the base interpreter,
+        # a macOS framework build's Python.app (its bin/python3 only executes that app)
+        import sys
+        import tempfile
+        from modules.connect import web
+        from tests import winsafe
+        with tempfile.TemporaryDirectory() as tmp:
+            framework = os.path.join(tmp, "Python.framework", "Versions", "current")
+            with mock.patch.object(sys, "_framework", "Python", create=True), \
+                    mock.patch.object(sys, "base_prefix", framework):
+                self.assertEqual(web._program(), os.path.join(framework, "Resources", "Python.app"))
+            real = os.path.join(tmp, "python-real")
+            open(real, "w").close()
+            link = os.path.join(tmp, "python3")
+            winsafe.symlink(self, real, link)
+            with mock.patch.object(sys, "_framework", "", create=True), \
+                    mock.patch.object(sys, "_base_executable", link, create=True), \
+                    mock.patch.object(sys, "executable", os.path.join(tmp, "venv", "python3")):
+                self.assertEqual(web._program(), os.path.realpath(real))
 
     def test_wanted(self):
         from modules.connect import direct

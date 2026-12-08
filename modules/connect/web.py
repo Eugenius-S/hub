@@ -147,8 +147,7 @@ def direct_status(state_dir, s=None):
     port nobody listens on is not one to open in a firewall. `os` — the page's advice differs: the firewalls of
     Windows and macOS allow a program, not a port (Windows' window at the first listen puts a Block rule on the hub's
     Python for a standard account, and a Block outranks any port Allow — L0 probe, spec §15.1), so there it names the
-    program — `program`, the interpreter of this process (the page's, and Files' alike: hub-up starts the parts with
-    the same one, past a venv's launcher) — and on Linux the ports."""
+    program — `program` (_program) — and on Linux the ports."""
     import platforms
     s = keys.read(state_dir) if s is None else s
     d = direct(state_dir) or {}
@@ -156,7 +155,17 @@ def direct_status(state_dir, s=None):
     state = "off" if not on else "listening" if d else "no_phone" if not s["devices"] else "not_listening"
     return {"on": on, "state": state, "addrs": d.get("addrs") or [],
             "ports": [p for p in (d.get("web"), d.get("files")) if p], "os": platforms.current.APP_OS,
-            "program": sys.executable}
+            "program": _program()}
+
+
+def _program():
+    """The program a firewall sees listening in this process (the page's; Files' runs on the same one): a rule binds to
+    the file itself, so links are resolved; past a venv's launcher to the base interpreter (on Windows hub-up starts
+    the parts with it); a macOS framework build (Homebrew, python.org) runs its Python.app — its bin/python3 is a stub
+    that executes that app, and the app is what the firewall allows."""
+    if getattr(sys, "_framework", None):
+        return os.path.join(sys.base_prefix, "Resources", "Python.app")
+    return os.path.realpath(getattr(sys, "_base_executable", None) or sys.executable)
 
 
 def qr_link(state_dir, code, name):
