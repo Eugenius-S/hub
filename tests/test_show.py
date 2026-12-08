@@ -4,6 +4,7 @@ latest messages, replies and steps; `hub show --grep <text>` — who wrote about
 import tests  # noqa: F401 — do not see the machine's settings
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -766,27 +767,74 @@ class Lean(unittest.TestCase):
         self.assertIn("check zoom 5 too", "\n".join(views.show(lean, "maps")))
         self.assertEqual(lean.whole(), plain.state)
 
-    def test_a_fact_that_does_not_fold_with_records_aside_parses_anew_without_it(self):
-        from core import reducer, tail
-        from unittest import mock
+    def journal_with_a_removed_session(self):
+        from core import reducer
         state = tempfile.mkdtemp(prefix="show-lean-")
+        self.addCleanup(shutil.rmtree, state, True)
         j = journal.Journal(os.path.join(state, "journal.jsonl"))
         snap = reducer.empty()
         snap["sessions"]["gone"] = {"name": "gone", "state": "removed", "cwd": "/home/x/gone"}
         j.append("core.snapshot", None, {"state": snap})
         for t, e, d in EVENTS:
             j.append(t, e, d)
+        return state, j
+
+    def refusing(self, kind, entity=None):
+        """reducer.reduce that refuses facts of kind (about entity) while the removed session's record lies aside (a
+        fact the lean fold misses); with the record — as it is."""
+        from core import reducer
+        from unittest import mock
         real = reducer.reduce
 
-        def refuse(state, e, known=None):   # a fact the lean fold misses: refused only there, while records lie aside
-            if e.get("type") == "session.said" and "gone" not in state["sessions"]:
+        def refuse(state, e, known=None):
+            if e.get("type") == kind and entity in (None, e.get("entity")) and "gone" not in state["sessions"]:
                 return state, [], "no such session"
             return real(state, e, known)
-        with mock.patch.object(reducer, "reduce", refuse):
+        return mock.patch.object(reducer, "reduce", refuse)
+
+    def test_a_fact_that_does_not_fold_with_records_aside_parses_anew_without_it(self):
+        from core import tail
+        state, _ = self.journal_with_a_removed_session()
+        with self.refusing("session.said"):
             reader = tail.cached(state)
-        self.assertFalse(reader.lean)
-        self.assertIn("gone", reader.state["sessions"])
+        self.assertIn("gone", reader.state["sessions"])   # parsed keeping every record
+        self.assertTrue(reader.lean)   # and from the next snapshot on aside again
         self.assertIn("Generation done", "\n".join(views.show(reader, "site-build")))
+
+    def test_a_saved_parse_that_diverges_on_new_lines_is_parsed_anew(self):
+        from core import tail
+        state, j = self.journal_with_a_removed_session()
+        tail.cached(state)
+        j.append("turn.started", "other", {"marker": "x"})
+        j.append("session.said", "other", {"text": "after the save"})
+        with self.refusing("turn.started", "other"):
+            reader = tail.cached(state)
+        self.assertIn("gone", reader.state["sessions"])
+        self.assertIn("after the save", "\n".join(views.show(reader, "other")))
+
+    def test_the_last_line_refused_with_records_aside_is_folded_with_them(self):
+        # the journal's last line has no verdict yet (it is folded on a copy): once more with every record
+        state, j = self.journal_with_a_removed_session()
+        j.append("turn.started", "other", {"marker": "x"})
+        r = views.Reader(lean=True)
+        with self.refusing("turn.started", "other"):
+            r.feed_all(journal.read(j.path))
+        self.assertFalse(r.diverged)
+        self.assertEqual(r.state["sessions"]["other"]["state"], "busy")
+        self.assertEqual(set(r.shelf), {"gone"})
+
+    def test_a_hub_without_a_state_file_does_not_rewrite_the_parse_on_every_call(self):
+        from core import tail
+        from unittest import mock
+        state, _ = self.journal_with_a_removed_session()
+        tail.cached(state)
+        with mock.patch.object(tail, "_code", lambda: ("updated",)):
+            tail.cached(state)   # the code changed: its state goes through the load once, and that is saved
+            store = os.path.join(state, tail.CACHE)
+            before = os.stat(store).st_mtime_ns
+            with mock.patch("os.replace", side_effect=AssertionError("written again")):
+                tail.cached(state)
+            self.assertEqual(os.stat(store).st_mtime_ns, before)
 
     def test_a_removed_session_lies_aside_and_a_fact_about_it_folds_with_its_record(self):
         from core import reducer

@@ -336,8 +336,15 @@ class Reader:
         fresh = event["type"] == "session.requested" and \
             (self.state["sessions"].get(event.get("entity")) or {"state": "removed"})["state"] == "removed"
         self.state, _, why = reducer.reduce(self.state, event, known)
-        if why is not None and known == "accepted" and self.shelf:
-            self.diverged = True   # the core folded it: a record set aside may be what it missed
+        if why is not None and known is None and self.shelf:
+            # the outcome is not known yet (the journal's last line) and the fold refused it on a copy: once more with
+            # every record, and the records still removed aside again
+            whole, _, why = reducer.reduce(self.whole(), event, known)
+            if why is None:
+                self.state = whole
+                self._shelve()
+        elif why is not None and known == "accepted" and self.shelf:
+            self.diverged = True   # the core folded it in place here: a record set aside may be what it missed
         name, data = event.get("entity"), event.get("data") or {}
         self._refusal(event, data)
         if why is None and fresh:

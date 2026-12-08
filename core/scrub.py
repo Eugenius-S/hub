@@ -286,7 +286,8 @@ def rotate_live(state_dir, ask, timeout=120.0, clock=time.monotonic, sleep=time.
     for parsed in [os.path.join(state_dir, tail.CACHE), os.path.join(state_dir, tail.SESSION_CACHE),
                    os.path.join(state_dir, tail.FULL_CACHE), os.path.join(state_dir, tail.FULL_SESSION_CACHE),
                    os.path.join(state_dir, reader_cache.STORE),
-                   *glob.glob(os.path.join(state_dir, "cache", ".web-reader.*"))]:
+                   *glob.glob(os.path.join(state_dir, "cache", ".web-reader.*")),
+                   *glob.glob(os.path.join(state_dir, "cache", ".show.*"))]:   # hub show's, cut off (tail.cached)
         try:
             os.unlink(parsed)
         except FileNotFoundError:

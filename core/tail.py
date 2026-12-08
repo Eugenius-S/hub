@@ -313,7 +313,7 @@ def _cache_key(state_dir):
 # wrong (a field the code adds is caught by itself: _fits). Any other change of the code goes on with the saved reader —
 # its rows stay as they were drawn, its state becomes the core's (_adopt). It was the code's mtime: every update of
 # reducer.py or views.py threw the parse away, and a cold one took minutes on a big hub (12.26)
-FORMAT = 1
+FORMAT = 2
 
 
 def _code():
@@ -363,10 +363,10 @@ def _adopt(state_dir, reader):
 
 def _lines(path, offset, ino):
     """The whole lines of journal file ino from offset: (events, bytes taken); None — path is another file now (rotated
-    since ino was taken: offset is a place in the other one)."""
+    since ino was taken: offset is a place in the other one). ino None — whatever file is there."""
     try:
         with open(path, "rb") as f:
-            if os.fstat(f.fileno()).st_ino != ino:
+            if ino is not None and os.fstat(f.fileno()).st_ino != ino:
                 return None
             f.seek(offset)
             chunk = f.read()
@@ -383,23 +383,35 @@ def _lines(path, offset, ino):
     return events, end
 
 
-def _fresh(path, ino, full, lean):
-    """A parse anew: (reader, offset, adopted, changed) or None (rotated under it)."""
-    reader = views.Reader(limit=FULL_LIMIT if full else None, lean=lean)
-    got = _lines(path, 0, ino)
-    if got is None:
-        return None
-    events, end = got
-    if events:
-        reader.feed_all(events if full else views.recent(events))
-    return reader, end, None, bool(events)
+def _fresh(path, ino, full, code):
+    """A parse anew: (reader, offset, adopted, changed) or None (rotated under it). Lean; a fact the core accepted that
+    does not fold with the records set aside — once more keeping them all, and they lie aside again from the next
+    snapshot on (a refusal by this code of what an older hubd accepted would otherwise make every parse a double one)."""
+    for lean in (True, False):
+        reader = views.Reader(limit=FULL_LIMIT if full else None, lean=lean)
+        got = _lines(path, 0, ino)
+        if got is None:
+            return None
+        events, end = got
+        if events:
+            reader.feed_all(events if full else views.recent(events))
+        if not reader.diverged:
+            break
+    reader.lean = True
+    return reader, end, (code, None, 0.0), bool(events)
+
+
+def _mark(saved):
+    """What the saved reader's state is: (the code that folded it, the core's state file it took or None, when)."""
+    got = saved.get("adopted")
+    return tuple(got) if isinstance(got, (tuple, list)) and len(got) == 3 else (None, None, 0.0)
 
 
 def _go_on(state_dir, path, saved, ino, code, full):
     """The saved reader brought to the journal's end: (reader, offset, adopted, changed) or None — parse anew (another
     journal it cannot go on into, rotated under it, or a fact folded otherwise with records set aside)."""
     from core import reducer
-    reader, offset, adopted, changed = saved["reader"], saved["offset"], saved.get("adopted"), False
+    reader, offset, adopted, changed = saved["reader"], saved["offset"], _mark(saved), False
     if saved["ino"] != ino:
         # hub journal scrub started this journal: what the reader carried over is not masked
         got = None if full or journal.scrubbed(path) else journal.go_on(path, saved["ino"], offset, ino)
@@ -409,11 +421,16 @@ def _go_on(state_dir, path, saved, ino, code, full):
         reader.feed_all(events)
         reader.drop_removed()
         changed = True
-    if not adopted or adopted[0] != code:
+    if adopted[0] != code:
         # the code changed: the new lines fold on the core's state (its migrations, its new keys), not on what the older
-        # code made of it; a state file ahead of the reader — the load every state goes through
-        if not _adopt(state_dir, reader):
-            reader.state = reducer.loaded({**reducer.empty(), **reader.state})
+        # code made of it; a state file ahead of the reader — the load every state goes through, the records aside too
+        stamp = _state_stamp(state_dir)
+        if stamp is not None and _adopt(state_dir, reader):
+            adopted = (code, stamp, time.time())
+        else:
+            reader.state = reducer.loaded({**reducer.empty(), **reader.whole()})
+            reader._shelve()
+            adopted = (code, None, 0.0)
         changed = True
     got = _lines(path, offset, ino)
     if got is None:
@@ -464,14 +481,16 @@ def cached(state_dir, full=False, again=True):
         except Exception:  # noqa: BLE001 - this code fails on what an older one saved: parse anew, not fail every call
             got = None
     if got is None:
-        got = _fresh(path, ino, full, lean=True)
-        if got is not None and got[0].diverged:   # a fact folded otherwise with records set aside: keep them all
-            got = _fresh(path, ino, full, lean=False)
+        got = _fresh(path, ino, full, code)
     if got is None:   # the journal was rotated between taking its identity and reading it: once more, on the new file
-        return cached(state_dir, full, again=False) if again else views.Reader()
+        if again:
+            return cached(state_dir, full, again=False)
+        return _fresh(path, None, full, code)[0]   # and again: what is there now, not saved (its file is not known)
     reader, offset, adopted, changed = got
     now, stamp = time.time(), _state_stamp(state_dir)
-    if stamp is not None and (not adopted or adopted[0] != code or adopted[1] != stamp and now - adopted[2] >= ADOPT_EVERY) \
+    # the core's state: none taken yet, or a newer file — at most every ADOPT_EVERY (the page's pace): each take reads
+    # the whole file and folds the journal after it with every record
+    if stamp is not None and (adopted[1] is None or adopted[1] != stamp and abs(now - adopted[2]) >= ADOPT_EVERY) \
             and _adopt(state_dir, reader):
         adopted, changed = (code, stamp, now), True
     if secret is None or not changed:
