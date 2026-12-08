@@ -87,18 +87,23 @@ class Identity(unittest.TestCase):
             ios_sign.choose_identity([prof(), prof()], self.two, {self.one: "a", self.two: "b"})
 
 
-def macho(code, signature, linkedit_size):
-    """A thin arm64 Mach-O: __TEXT (header + code), __LINKEDIT (symbols, then the signature at its end)."""
+def macho(code, signature=None):
+    """A thin arm64 Mach-O as a linker writes it: __TEXT (the header, the load commands, zeros, then its __text
+    section where the linker put it), __LINKEDIT (symbols; signed — zeros to 16 bytes, then the signature). Unsigned
+    (a build with signing off) — no LC_CODE_SIGNATURE: the load commands are 16 bytes shorter."""
     import struct
-    symbols = b"\x01" * 64
-    cmds_size = 72 + 72 + 16
-    text_size = 32 + cmds_size + len(code)
-    sig_off = text_size + len(symbols)
-    seg = lambda name, off, size: struct.pack("<II16sQQQQIIII", 0x19, 72, name, 0, size, off, size, 7, 5, 0, 0)  # noqa: E731
-    head = struct.pack("<IiiIIIII", 0xFEEDFACF, 0x0100000C, 0, 2, 3, cmds_size, 0, 0)
-    cmds = seg(b"__TEXT", 0, text_size) + seg(b"__LINKEDIT", text_size, linkedit_size) + \
-        struct.pack("<IIII", 0x1D, 16, sig_off, len(signature))
-    return head + cmds + code + symbols + signature
+    symbols = b"\x01" * 60
+    code_off = 512
+    text_size = code_off + len(code)
+    pad = b"\0" * (-len(symbols) % 16)
+    linkedit = symbols + (pad + signature if signature is not None else b"")
+    seg = lambda name, off, size, n: struct.pack(  # noqa: E731
+        "<II16sQQQQIIII", 0x19, 72 + 80 * n, name, 0, size, off, size, 7, 5, n, 0)
+    section = struct.pack("<16s16sQQIIIIIIII", b"__text", b"__TEXT", 0, len(code), code_off, 2, 0, 0, 0, 0, 0, 0)
+    sig = struct.pack("<IIII", 0x1D, 16, text_size + len(symbols) + len(pad), len(signature)) if signature else b""
+    cmds = seg(b"__TEXT", 0, text_size, 1) + section + seg(b"__LINKEDIT", text_size, len(linkedit), 0) + sig
+    head = struct.pack("<IiiIIIII", 0xFEEDFACF, 0x0100000C, 0, 2, 3 if sig else 2, len(cmds), 0, 0)
+    return (head + cmds).ljust(code_off, b"\0") + code + linkedit
 
 
 class Programs(unittest.TestCase):
@@ -116,11 +121,14 @@ class Programs(unittest.TestCase):
             os.remove(f.name)
 
     def test_another_signature_the_same_program_another_byte_another_one(self):
-        linker = self.digest(macho(b"\xaa" * 100, b"S" * 40, 104))
-        team = self.digest(macho(b"\xaa" * 100, b"T" * 900, 964))
-        other = self.digest(macho(b"\xab" + b"\xaa" * 99, b"S" * 40, 104))
+        unsigned = self.digest(macho(b"\xaa" * 100))
+        linker = self.digest(macho(b"\xaa" * 100, b"S" * 40))
+        team = self.digest(macho(b"\xaa" * 100, b"T" * 900))
+        other = self.digest(macho(b"\xab" + b"\xaa" * 99))
         self.assertEqual(linker, team)
-        self.assertNotEqual(linker, other)
+        self.assertEqual(unsigned, team, "the kit's build has no signature command at all")
+        self.assertNotEqual(unsigned, other)
+        self.assertNotEqual(team, self.digest(macho(b"\xaa" * 99 + b"\xab", b"T" * 900)))
 
 
 class Codes(unittest.TestCase):

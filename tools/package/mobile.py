@@ -276,9 +276,11 @@ def macho(path):
 
 
 def code_sha(path):
-    """A thin 64-bit Mach-O's sha256 of what a signature leaves alone: every segment's bytes, but the header with its
-    load commands (a signature changes __LINKEDIT's size and its own command there) and the signature at the end of
-    __LINKEDIT. The same program signed by the linker or by the team — the same digest; another program — another."""
+    """A thin 64-bit Mach-O's sha256 of what a signature leaves alone: every segment's bytes from its first section
+    (the header and its load commands go: a signature adds its own command there, and a build with no signing at all
+    has none, so the padding after them is 16 bytes shorter), and __LINKEDIT without the signature at its end and the
+    zeros the signer aligns it with. The same program unsigned, signed by the linker or by the team — the same
+    digest; another program — another."""
     import struct
     data = open(path, "rb").read()
     if data[:4] != b"\xcf\xfa\xed\xfe":
@@ -287,19 +289,22 @@ def code_sha(path):
     at, segments, sig = 32, [], None
     for _ in range(ncmds):
         cmd, size = struct.unpack_from("<II", data, at)
-        if cmd == 0x19:   # LC_SEGMENT_64
+        if cmd == 0x19:   # LC_SEGMENT_64, its section_64 entries after it (80 bytes each, the file offset at 48)
             name = data[at + 8:at + 24].rstrip(b"\0")
             fileoff, filesize = struct.unpack_from("<QQ", data, at + 40)
-            segments.append((fileoff, filesize, name))
+            nsects = struct.unpack_from("<I", data, at + 64)[0]
+            offs = [o for o in (struct.unpack_from("<I", data, at + 72 + 80 * i + 48)[0] for i in range(nsects)) if o]
+            segments.append((fileoff, filesize, name, min(offs) if offs else None))
         elif cmd == 0x1d:   # LC_CODE_SIGNATURE
             sig = struct.unpack_from("<I", data, at + 8)[0]
         at += size
     h = hashlib.sha256()
-    for fileoff, filesize, name in sorted(segments):
-        start, end = max(fileoff, 32 + sizeofcmds), fileoff + filesize
-        if name == b"__LINKEDIT" and sig is not None:
-            end = min(end, sig)
-        h.update(name + b"\0" + data[start:end] if end > start else name)
+    for fileoff, filesize, name, first in sorted(segments):
+        start, end = max(fileoff, first or 0, 32 + sizeofcmds), fileoff + filesize
+        part = data[start:end] if end > start else b""
+        if name == b"__LINKEDIT":
+            part = data[start:min(end, sig) if sig is not None else end].rstrip(b"\0")
+        h.update(name + b"\0" + part)
     return h.hexdigest()
 
 
