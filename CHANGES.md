@@ -67,6 +67,19 @@ attaches to each session's next message only what it has not seen yet; the page 
   With two engines turned on, Classic puts both engines on the one line of the status row when the window is wide
   (from 1100 px), so the row keeps its height; Clean's two lines already fit the footer of one. A click still opens
   "Settings → Accounts". Reload the page, no `hub restart` needed
+- A direction's backlog no longer locks up on `hub direction <slug> doc update <doc> --content -`: the text from stdin
+  (or `--content-file`) is read before the backlog is locked, so `… doc view doc-1 | … doc update doc-1 --content -`
+  works, and the reading commands (`view`, `list`, `--help`) never wait for a writer. No restart needed — thanks:
+  @andreafrigo
+- A session that leads a direction keeps it when it is brought back (`hub session revive`): before, the direction was
+  left with nobody leading it, and the session's `--board` tasks were refused until the hub named it the lead again. If
+  the hub has given the direction to another session meanwhile, it stays with that one. Takes effect after `hub
+  restart` — thanks: @andreafrigo
+- With `executors.drop_copy_after_hours` on, a finished copy that was kept because a program still worked in it (or git
+  could not check it) is looked at again — after 10 minutes, then twice as long each time, at most every 6 hours —
+  instead of staying until the executor sleeps again. Common tool output (`.gradle`, `next-env.d.ts`, `.svelte-kit`,
+  `.nuxt`, `.parcel-cache`, `.mypy_cache`, `.ruff_cache`, CockroachDB's dumps; `coverage` and `target` when ignored)
+  no longer keeps a copy. Takes effect after `hub restart` — thanks: @andreafrigo
 
 ### For sessions
 - `hub session model <you> <a model of the other engine>` is refused: your engine is changed by the owner or the hub. A
