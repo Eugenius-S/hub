@@ -18,7 +18,7 @@ import { matcher, setKeyboards } from "./names.js";
 import { layout, explicitGroup, hasGroup, addGroup, resetLayout, renaming, renameField, keepingEditor, startRenaming,
   groupMenu, iconButton, bindDrag, isDragging, markDirty, NONE, groupTitle } from "./groups.js";
 import { rolesOn, taskStatus, taskWord, TASK_LOOK, TASK_GLYPH, agentWord, labelOf } from "./roles.js";
-import { engineBadge, engineLabel, offActions } from "./engines.js";
+import { engineLabel, offActions } from "./engines.js";
 import { moreMenu } from "./menu.js";
 
 const GLYPH = { idle: "●", busy: "⠋", starting: "⠋", dialog: "?", held: "⌨", asleep: "", failed: "✕", closed: "", absent: "" };
@@ -683,9 +683,6 @@ function sessionRow(s, forks = [], under = null, queued = []) {
   txt.append(nm, lb);
   b.append(g, txt);
   if (when) b.append(when);   // its own column on the name's line, before the tag and the dot
-  // the engine it runs on (a hub with two engines, spec d3155086 §9), the hub and the system sessions included
-  const eng = engineBadge(s);
-  if (eng) b.append(eng);
   // asleep on an engine the hub turned off: the mark is a menu with "Move" and "Turn on" under the row (in li, not inside
   // its button)
   if (s.engine_off) b.title = [b.title, t("web.engines.off_bar")].filter(Boolean).join("\n");
