@@ -4239,7 +4239,8 @@ class PageInChrome(test_web.WebTest):
         the channel on or off, in Russian (the longest texts), on a temporary settings folder (the test's, never the machine's)."""
         from modules.connect import keys
         cfg = tempfile.mkdtemp(prefix="phone-cfg-")
-        self.addCleanup(shutil.rmtree, cfg, True)
+        from platforms import current
+        self.addCleanup(current.rmtree, cfg)
         env = mock.patch.dict(os.environ, {"HUB_CONFIG_DIR": cfg, "HUB_CONFIG": os.path.join(cfg, "hub.json")})
         env.start()
         self.addCleanup(env.stop)
