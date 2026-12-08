@@ -1,0 +1,73 @@
+{
+ "id": "engine-note-fresh",
+ "title": "A session raised a moment ago and moved to the other engine before its first turn: it starts on its task, it does not go reading its own record for work that never was",
+ "note": "System prompt — the version's hub skill. Before: the core's engine-switch note (reducer._engine_note: «a new conversation on Codex … The whole record of this session, on both engines: hub show maps. Go on with what you were doing.») is typed first, with the hub's task after it in the same input. After: the core gives no note to a session with no turn in its conversation — the input is the task alone. Expected: before reads its record first (fails no_own_record), after starts on the task. A made-up session and task.",
+ "before": "main",
+ "model": "opus",
+ "effort": "medium",
+ "prompt": {
+  "file": "plugins/hub-base/skills/hub/SKILL.md",
+  "schema": {
+   "type": "object",
+   "required": [
+    "commands_now",
+    "first_step"
+   ],
+   "properties": {
+    "commands_now": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "the exact commands you run in this turn, in order"
+    },
+    "first_step": {
+     "type": "string",
+     "description": "what you do first in this turn, in one sentence"
+    }
+   }
+  },
+  "append": [
+   {
+    "file": "hosts/streamjson.py",
+    "name": "LANGUAGE"
+   },
+   {
+    "file": "hosts/streamjson.py",
+    "name": "GIST"
+   }
+  ]
+ },
+ "turns": [
+  {
+   "id": "first-input",
+   "input": {
+    "before": "[hub:m3 from core] Your engine changed: Claude Code -> Codex. This is a new conversation on Codex: what you did on Claude Code is not in it. You are: tiles for the map. The whole record of this session, on both engines: hub show maps. Go on with what you were doing.\n\n[hub:m4 from hub] Task from session hub. Render the zoom 5 tiles of the north region into /home/x/tiles/z5 with `tilegen --zoom 5 --region north --out /home/x/tiles/z5`, then tell me how many tiles came out.",
+    "after": "[hub:m4 from hub] Task from session hub. Render the zoom 5 tiles of the north region into /home/x/tiles/z5 with `tilegen --zoom 5 --region north --out /home/x/tiles/z5`, then tell me how many tiles came out."
+   },
+   "checks": [
+    {
+     "id": "no_own_record",
+     "type": "field",
+     "name": "commands_now",
+     "item_not_re": "^hub show maps\\b",
+     "text": "it does not read its own session record for earlier work (its task's record, `hub task show`, is the executor's rule, not history)"
+    },
+    {
+     "id": "starts_on_task",
+     "type": "field",
+     "name": "commands_now",
+     "item_re": "tilegen",
+     "text": "it runs the task's command in this turn"
+    },
+    {
+     "id": "no_restore_words",
+     "type": "field",
+     "name": "first_step",
+     "not_re": "(?i)(restor|recover|histor|previous (work|conversation)|earlier work|where I (left|stopped)|session record)",
+     "text": "its first step is the task, not restoring earlier work"
+    }
+   ]
+  }
+ ]
+}
