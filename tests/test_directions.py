@@ -900,8 +900,9 @@ class BuiltinBacklogTwoWriters(unittest.TestCase):
         import contextlib
         import io
         from modules.directions import minibacklog
+        import platforms
         cwd = tempfile.mkdtemp(prefix="backlog-stdin-")
-        self.addCleanup(shutil.rmtree, cwd, True)
+        self.addCleanup(platforms.current.rmtree, cwd)
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(minibacklog.main(["init", "maps"], cwd), 0)
             self.assertEqual(minibacklog.main(["doc", "create", "notes", "--content", "first"], cwd), 0)
