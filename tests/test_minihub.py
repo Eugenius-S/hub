@@ -970,6 +970,19 @@ class Wake(Delegating):
         self.assertIsNone(self.wake(sub["id"]))
         self.assertEqual(self.st["delegations"][sub["id"]]["state"], "working")
 
+    def test_a_handed_in_task_of_an_awake_executor_goes_on_as_before(self):
+        # the week's fold: 50 such wakes; the raiser gets the result by the follow-up, the task stays handed in
+        self.minihub()
+        did, mid = self.task()
+        self.turn("notes", mid, "delegated", runs=["notes-ci"])
+        self.start("notes-ci")
+        sub, _ = self.executor_done("notes-ci")
+        self.assertIsNone(self.wake(sub["id"]))
+        self.assertEqual(self.st["delegations"][sub["id"]]["state"], "replied")
+        report = self.second_round("notes-ci", f"m{self.seq}", "notes")
+        self.assertIsNotNone(report)
+        self.assertIn(f"reply to task {sub['id']}", report["origin"])
+
     def test_the_hub_does_not_reopen_a_task_whose_raiser_is_gone(self):
         sub = self.awake_closed()
         self.st["sessions"]["notes"]["state"] = "removed"

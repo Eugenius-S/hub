@@ -5163,11 +5163,12 @@ def _received(st, ev, data, actions=None, queued=None):
         if direct or raiser:
             reopen = _wake_task(st, data, sleeper, direct=direct)
         d = st["delegations"].get(str(data["about"])) or {}
-        if raiser and not direct and not reopen and not (
-                d.get("session") == name and d.get("state") in ("working", "waiting-owner", "spec")):
+        mine = reworkable(st, name, data["sender"]) if raiser and not direct and not reopen else None
+        if mine is not None and data["about"] not in mine and not (
+                d.get("session") == name and d.get("state") in ("working", "waiting-owner")):
             # a task it cannot take back (not its, not this executor's, archived): the same hint as for a sleeper
-            # (_raiser_terms), not a letter the raiser takes for a rework under way
-            mine = reworkable(st, name, data["sender"])
+            # (_raiser_terms), not a letter the raiser takes for a rework under way. One it handed in goes on as before
+            # (_followup), an open one takes the words as an addition
             raise Rejected(WAKE_REWORK.format(name=name, ids="|".join(mine[-3:])) if mine
                            else WAKE_NO_TASK.format(name=name))
     # a deleted or crashed session gets neither "accepted" nor silence (owner decision 2026-10-03: never lose or
