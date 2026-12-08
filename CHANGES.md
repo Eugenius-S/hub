@@ -101,6 +101,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   that card out an arrow swaps it for the next question's card; a card brought back this way can be aimed at as usual.
   "Show" brings back all the cards and rows. On a phone the panel's question row is one line. Reload the page, no
   `hub restart` needed — thanks: @x6y9kax (PR #88)
+- After you answer a session's card in your own words, a choice it leaves you as a line "A or B?" no longer travels from
+  result to result. If the session's next turn starts before you answer that line (your message on another matter sent
+  while it was still working, a helper's report), the core reminds it once to ask the choice as one card and drop the
+  line. Your own words after that turn, or a card it asks, take the reminder away. Takes effect after `hub restart`
 
 ### For sessions
 - A secret may have fields besides its password: `hub secret list` names them with their kind, `hub secret fill <name>
