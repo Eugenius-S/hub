@@ -6,7 +6,8 @@ import WebKit
 /// do here what it can in a browser tab, less: of the phone it gets only the microphone (sound only, only its own
 /// origin) and the system's file menu. Its addresses stay on the hub's two loopback origins; the rest goes to the
 /// system browser through LinkPolicy, or nowhere.
-final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate,
+                       UIAdaptivePresentationControllerDelegate {
     /// A hub as the shell opens it: an id (the route), a name, the loopback origins of its page and Files.
     struct Hub {
         let id: String
@@ -143,6 +144,10 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     /// error, not a blank one): the loading screen goes. A debug build also logs how fast it came (the e2e measures the
     /// channel with it): ms from the window to the page's DOMContentLoaded and load.
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard webView === web else {   // Files' sheet: its page is there, its spinner goes
+            if webView === filesWeb { filesSpin?.stopAnimating() }
+            return
+        }
         if loading.stage == .loading, LinkPolicy.origin(webView.url?.absoluteString) == LinkPolicy.origin(hub.web) {
             // the page's own viewport says whether it keeps the safe area itself (viewport-fit=cover): then the window
             // reaches the screen's edges, else it stays inside the safe area (a hub of an earlier version)
@@ -183,6 +188,18 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
                 NSLog("HubTiming state %d ms", Int(Date().timeIntervalSince(since) * 1000))
                 self.loading.ready()
                 self.onReady?(self.hub.id)
+                #if DEBUG
+                // e2e (HUB_E2E_FILES_LINK): a link into Files as the page makes them (target=_blank), big and on top —
+                // the test presses it whatever a theme does with the page's own small ones
+                if ProcessInfo.processInfo.environment["HUB_E2E_FILES_LINK"] == "1" {
+                    self.web.evaluateJavaScript("(() => { const a = document.createElement('a');"
+                        + " a.href = window.__hubFilesOrigin + '/'; a.target = '_blank'; a.rel = 'noopener';"
+                        + " a.textContent = 'Open Files (e2e)'; a.style.cssText = 'position:fixed;left:0;right:0;"
+                        + "top:40%;z-index:99999;padding:24px;background:#ff0;color:#000;font:20px sans-serif';"
+                        + " a.addEventListener('click', () => setTimeout(() => a.remove(), 0));"
+                        + " document.body.append(a); return 1; })()")
+                }
+                #endif
             } else if Date().timeIntervalSince(since) > Self.stateFor {
                 NSLog("HubWindow state not in %d s (%@)", Int(Self.stateFor), s)
                 self.loading.failed("state")
@@ -253,6 +270,84 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         web.load(URLRequest(url: u))
     }
 
+    // ---- Files over the page (the owner, 08.12: "how do I get back from Files"): a link of the page took the window
+    // to Files' own address, the hub's page gone, no way back in sight. Now Files opens in a sheet of its own — its own
+    // web view on the hub's store (its cookies, the proxy's launch secret), the title "Files", a close button and the
+    // swipe down; the hub's page stays underneath as it was, its stream and its place kept
+
+    private(set) var filesWeb: WKWebView?
+    private weak var filesSpin: UIActivityIndicatorView?
+
+    private func isFiles(_ u: URL?) -> Bool {
+        guard let f = hub.files.flatMap({ LinkPolicy.origin($0) }), let s = u?.absoluteString else { return false }
+        return LinkPolicy.origin(s) == f
+    }
+
+    /// An address of the hub's: Files in their sheet, the page's own in the window (the sheet closed).
+    private func openHub(_ u: URL) {
+        if isFiles(u) { return openFiles(u) }
+        if filesWeb != nil { closeFiles() }
+        web.load(URLRequest(url: u))
+    }
+
+    func openFiles(_ u: URL) {
+        NSLog("HubWindow Files: %@", filesWeb == nil ? "a sheet" : "in the sheet")
+        if let w = filesWeb {
+            filesSpin?.startAnimating()
+            w.load(URLRequest(url: u))
+            return
+        }
+        let w = WKWebView(frame: .zero, configuration: web.configuration)
+        w.navigationDelegate = self
+        w.uiDelegate = self
+        w.allowsLinkPreview = false
+        w.allowsBackForwardNavigationGestures = true   // Files' own history by the edge swipe, as in Safari
+        w.isOpaque = false
+        w.backgroundColor = view.backgroundColor
+        w.scrollView.backgroundColor = view.backgroundColor
+        #if DEBUG
+        w.isInspectable = true
+        #endif
+        let page = UIViewController()
+        page.view = w
+        // until Files' page is there (through the channel it takes a moment): a spinner, not a blank sheet
+        let spin = UIActivityIndicatorView(style: .medium)
+        spin.color = LoadingView.accent
+        spin.startAnimating()
+        spin.hidesWhenStopped = true
+        spin.translatesAutoresizingMaskIntoConstraints = false
+        w.addSubview(spin)
+        NSLayoutConstraint.activate([spin.centerXAnchor.constraint(equalTo: w.centerXAnchor),
+                                     spin.centerYAnchor.constraint(equalTo: w.centerYAnchor)])
+        filesSpin = spin
+        page.title = LoadingView.text("files_title")
+        let close = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in self?.closeFiles() })
+        close.accessibilityLabel = LoadingView.text("files_back")
+        close.accessibilityIdentifier = "files-close"
+        page.navigationItem.rightBarButtonItem = close
+        let sheet = UINavigationController(rootViewController: page)
+        sheet.modalPresentationStyle = .pageSheet
+        sheet.sheetPresentationController?.prefersGrabberVisible = true
+        sheet.presentationController?.delegate = self   // a swipe down closes it too
+        filesWeb = w
+        w.load(URLRequest(url: u))
+        present(sheet, animated: true)
+    }
+
+    /// Files' sheet swiped down.
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        closeFiles()
+    }
+
+    func closeFiles() {
+        guard let w = filesWeb else { return }
+        filesWeb = nil
+        w.stopLoading()
+        w.navigationDelegate = nil
+        w.uiDelegate = nil
+        if presentedViewController != nil { dismiss(animated: true) }
+    }
+
     @objc private func edgeSwipe(_ g: UIScreenEdgePanGestureRecognizer) {
         guard g.state == .ended else { return }
         if loading.stage != .ready || !web.canGoBack { close("back") } else { web.goBack() }
@@ -261,6 +356,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     func close(_ why: String) {
         guard closedWhy == nil else { return }
         closedWhy = why
+        closeFiles()
         web?.stopLoading()
         web?.navigationDelegate = nil
         web?.uiDelegate = nil
@@ -294,6 +390,13 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         let main = action.targetFrame?.isMainFrame ?? true
         switch LinkPolicy.navigation(url, origins, mainFrame: main) {
         case "allow":
+            // the page's window to Files: Files in their sheet; Files' sheet to the page: the window, the sheet closed
+            if main, !action.shouldPerformDownload, let u = action.request.url,
+               webView === web ? isFiles(u) : (webView === filesWeb && !isFiles(u)) {
+                decisionHandler(.cancel)
+                openHub(u)
+                return
+            }
             decisionHandler(action.shouldPerformDownload ? .download : .allow)
         case "external":
             if let u = action.request.url { openExternal(u) }
@@ -322,9 +425,12 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         let url = action.request.url?.absoluteString
+        #if DEBUG
+        NSLog("HubWindow window.open %@ (%@)", LinkPolicy.windowOpen(url, origins), LinkPolicy.origin(url) ?? "-")
+        #endif
         switch LinkPolicy.windowOpen(url, origins) {
         case "hub":
-            if let u = action.request.url { web.load(URLRequest(url: u)) }
+            if let u = action.request.url { openHub(u) }
             return nil
         case "external":
             if let u = action.request.url { openExternal(u) }
@@ -334,7 +440,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
             let d = Trampoline { [weak self] u in
                 guard let self else { return }
                 switch LinkPolicy.windowOpen(u.absoluteString, self.origins) {
-                case "hub": self.web.load(URLRequest(url: u))
+                case "hub": self.openHub(u)
                 case "external": self.openExternal(u)
                 default: break
                 }

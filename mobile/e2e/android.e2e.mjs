@@ -56,7 +56,7 @@ async function until(what, fn, ms = 20000) {
 }
 
 // the DevTools of the app's WebViews (a test build only): evaluate in the page whose URL contains `match`
-async function cdp(match, expression, ms = 15000) {
+async function cdp(match, expression, ms = 15000, userGesture = false) {
   const targets = await (await fetch(`http://127.0.0.1:${devtools}/json`, { signal: AbortSignal.timeout(5000) })).json();
   const t = targets.find((x) => x.type === "page" && x.url.includes(match));
   if (!t) throw new Error(`no page ${match}: ${targets.map((x) => x.url)}`);
@@ -65,7 +65,7 @@ async function cdp(match, expression, ms = 15000) {
   const late = (what) => new Promise((_, j) => setTimeout(() => j(new Error(`cdp ${what}: no answer in ${ms} ms`)), ms));
   try {
     await Promise.race([new Promise((r, j) => { ws.onopen = r; ws.onerror = j; }), late("open")]);
-    ws.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
+    ws.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true, userGesture } }));
     var d = await Promise.race([new Promise((r) => { ws.onmessage = (m) => { const x = JSON.parse(m.data); if (x.id === 1) r(x); }; }), late("evaluate")]);
   } finally {
     ws.close();
@@ -112,6 +112,7 @@ before(async () => {
   const hubEnv = { HUB_WEB_PORT: String(web), HUB_FILES_PORT: String(files), HUB_STATE_DIR: path.join(tmp, "state"),
     HUB_CONFIG_DIR: path.join(tmp, "cfg"), HUB_CONFIG: path.join(tmp, "cfg", "hub.json"), HUB_NO_STATS: "1", HUB_SESSION: "" };
   start("python3", ["-m", "modules.web.server"], hubEnv, path.join(tmp, "page.log"));
+  start("python3", ["-m", "modules.files.server"], hubEnv, path.join(tmp, "files-server.log"));   // the hub's Files (their sheet)
   start("python3", [path.join(here, "..", "test", "fakehub.py"), "--listen", `127.0.0.1:${hubPort}`, "--web", String(web),
     "--files", String(files), "--route", ROUTE, "--s", S, "--dir", tmp, `--pair-token=${token}`, "--name", "Stand hub"],   // "=": a token may begin with "-"
   {}, path.join(tmp, "fakehub.log"));
@@ -230,6 +231,46 @@ test("a slow first state: the loading screen stays until the list is drawn", { s
   } finally {
     fs.rmSync(path.join(tmp, "slow-stream"), { force: true });
   }
+  adb("shell", "input", "keyevent", "KEYCODE_BACK");
+  await until("back in the list", () => cdp("localhost", "document.querySelector('h1')?.textContent"));
+});
+
+// the owner (08.12): from Files there was no way back — a link of the page took the window to Files' own address,
+// the hub's page gone. Now Files opens over the page in a layer of its own: its arrow or the system's back returns to
+// the page as it was (not loaded again: a mark set on it before is still there)
+test("Files open over the hub's page, back returns to the page as it was", { skip, timeout: 120000 }, async () => {
+  await cdp("localhost", "[...document.querySelectorAll('.hub')].find(b => b.textContent === 'Stand hub').click()");
+  const port = await until("the window", async () => {
+    const t = await (await fetch(`http://127.0.0.1:${devtools}/json`)).json();
+    return t.map((x) => x.url).find((u) => u.startsWith("http://127.0.0.1:"))?.split(":")[2].replace(/\D.*$/, "");
+  });
+  await until("the page with its state", () => cdp(`127.0.0.1:${port}`, "['ok', 'warn'].includes(document.querySelector('#conn .dot')?.dataset.s)"));
+  await until("the loading screen gone", () => !/Getting the hub's sessions|Loading the hub|Connecting/.test(screen()), 15000);
+  // a link into Files as the page makes them (a path in the feed: target=_blank), pressed
+  await cdp(`127.0.0.1:${port}`, `(() => { window.__stay = 1;
+    const a = Object.assign(document.createElement("a"), { href: window.__hubFilesOrigin + "/", target: "_blank",
+      rel: "noopener", textContent: "files" });
+    document.body.append(a); a.click(); return true; })()`, 15000, true);
+  // the before/after of the design pass (HUB_E2E_SHOTS: a folder): the screen a moment after the press
+  const shot = (name) => process.env.HUB_E2E_SHOTS && fs.writeFileSync(path.join(process.env.HUB_E2E_SHOTS, `${name}.png`),
+    execFileSync(path.join(ANDROID, "platform-tools", "adb"), ["-s", SERIAL, "exec-out", "screencap", "-p"]));
+  await sleep(3000);
+  shot("files-1-pressed");
+  const sheet = await until("Files over the page", () => {
+    const x = screen();
+    return x.includes('content-desc="Back to the hub"') && x.includes('text="Files"') && x;
+  }, 20000);
+  assert.ok(sheet);
+  const filesPage = await until("Files loaded in the layer", async () => {
+    const t = await (await fetch(`http://127.0.0.1:${devtools}/json`)).json();
+    return t.find((x) => x.type === "page" && x.url.startsWith("http://127.0.0.1:") && !x.url.includes(`:${port}/`));
+  });
+  assert.ok(filesPage, "Files' own page, beside the hub's");
+  adb("shell", "input", "keyevent", "KEYCODE_BACK");
+  await until("the layer gone", () => !screen().includes('content-desc="Back to the hub"'), 10000);
+  shot("files-2-back");
+  assert.ok(!/Try again|connection to the hub broke/.test(screen()), "the page itself, no failure over it");
+  assert.equal(await cdp(`127.0.0.1:${port}`, "window.__stay"), 1, "the hub's page as it was, not loaded again");
   adb("shell", "input", "keyevent", "KEYCODE_BACK");
   await until("back in the list", () => cdp("localhost", "document.querySelector('h1')?.textContent"));
 });

@@ -234,6 +234,43 @@ final class HubE2E: XCTestCase {
         back()
     }
 
+    /// Files over the page (the owner, 08.12: from Files there was no way back): the session folder's link opens a sheet
+    /// titled "Files" with a close button; closing it shows the same session, the page not loaded again (no loading
+    /// screen comes back). Shot for the design pass (HUB_E2E_THEME).
+    func test48FilesSheet() throws {
+        let theme = env["HUB_E2E_THEME"] ?? "light"
+        app.launchEnvironment["HUB_E2E_FILES_LINK"] = "1"
+        defer { app.launchEnvironment["HUB_E2E_FILES_LINK"] = nil }
+        launch()
+        openHub()
+        let all = app.buttons["All sessions"]
+        XCTAssertTrue(all.waitForExistence(timeout: 90), "the hub's page")
+        all.tap()
+        // the row's label carries its avatar ("🤖 maps-01"); the session's own feed is not a hit (opened first: the hub's)
+        let session = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", " maps-01")).firstMatch
+        XCTAssertTrue(session.waitForExistence(timeout: 30), "the list")
+        session.tap()
+        // the session's folder over its message box is a link into Files; the app's debug build puts one more on top
+        // (HUB_E2E_FILES_LINK, the same kind: target=_blank to Files' origin) that a tap surely reaches
+        let folder = app.links.matching(NSPredicate(format: "label == %@", "maps-01")).firstMatch
+        XCTAssertTrue(folder.waitForExistence(timeout: 30), "the session's folder, a link into Files")
+        let link = app.links["Open Files (e2e)"]
+        XCTAssertTrue(link.waitForExistence(timeout: 10), "a link into Files")
+        link.tap()
+        let bar = app.navigationBars["Files"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 20), "Files in a sheet over the page")
+        Thread.sleep(forTimeInterval: 2)
+        shot("files-\(theme)-2-sheet")
+        app.buttons["files-close"].tap()
+        let t0 = Date()
+        while bar.exists, Date().timeIntervalSince(t0) < 10 { Thread.sleep(forTimeInterval: 0.25) }
+        XCTAssertFalse(bar.exists, "the sheet closed")
+        XCTAssertTrue(folder.waitForExistence(timeout: 5), "the same session underneath")
+        XCTAssertFalse(text("Getting the hub's sessions", 1), "the page as it was, not loaded again")
+        shot("files-\(theme)-3-back")
+        back()
+    }
+
     /// The hub's page to the screen's edges (it asks for viewport-fit=cover in the app and keeps the safe area itself):
     /// the window's web view from the top of the screen to its bottom; its session and its list shot in the theme of
     /// the run (HUB_E2E_THEME) for the before/after of the design pass. HUB_E2E_EDGES=0 — an earlier page: inside

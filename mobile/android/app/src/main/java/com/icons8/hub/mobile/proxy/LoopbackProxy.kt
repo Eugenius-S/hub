@@ -141,7 +141,9 @@ class LoopbackProxy(
         } catch (e: IOException) {
             val reason = reason(e)
             Log.w(TAG, "hub: $reason ($e)")
-            if (dest == "document" && open) events.failed(reason)   // a stopped proxy's cut requests are no news
+            // the page's own document only: a stopped proxy's cut requests are no news, and Files' failing document
+            // is Files' (their sheet over the page), not the window's
+            if (dest == "document" && port == webPort && open) events.failed(reason)
             Http.writeSimple(out, 502, "Bad Gateway", reason.toByteArray(), "text/plain; charset=utf-8", req.keepAlive)
             return req.keepAlive
         }

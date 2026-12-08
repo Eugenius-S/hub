@@ -67,9 +67,17 @@ class HubWindow(
     private val origins = HubOrigins(hub.web, hub.files)
     private val container = FrameLayout(activity)
     val web: WebView = WebView(activity)
+    private val profile = "hub-" + hub.id.replace(Regex("[^A-Za-z0-9_-]"), "_")
+    private val chrome = Chrome()
+    /** The hub's Files over its page (opened by a link of the page, closed by its arrow or the system's back). */
+    private val files by lazy {
+        FilesSheet(activity, if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) profile else null,
+            web.settings.userAgentString, dark, chrome, ::routeFromFiles, ::download)
+    }
     private var fold: Fold? = null
     private val back = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
+            if (files.back()) return   // Files over the page: its own history, then back to the page
             if (loading.stage != LoadingView.Stage.READY) close("back")
             else if (web.canGoBack()) web.goBack() else close("back")
         }
@@ -103,9 +111,7 @@ class HubWindow(
     private fun configure() {
         // each hub its own store of cookies, storage and cache: one hub's page never reads another's (before any other
         // call on this WebView, as the profile API requires)
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
-            WebViewCompat.setProfile(web, "hub-" + hub.id.replace(Regex("[^A-Za-z0-9_-]"), "_"))
-        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) WebViewCompat.setProfile(web, profile)
         val s = web.settings
         s.javaScriptEnabled = true
         s.domStorageEnabled = true
@@ -124,7 +130,7 @@ class HubWindow(
                 setOf(origin(hub.web)!!.removeSuffix(":80")))
         }
         web.webViewClient = Client()
-        web.webChromeClient = Chrome()
+        web.webChromeClient = chrome
         web.setDownloadListener { url, _, disposition, mime, _ -> download(url, disposition, mime) }
     }
 
@@ -173,6 +179,7 @@ class HubWindow(
         (container.parent as? ViewGroup)?.removeView(container)
         web.stopLoading()
         web.destroy()
+        files.destroy()
         host.closed(hub.id, why)
     }
 
@@ -223,12 +230,32 @@ class HubWindow(
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url.toString()
             return when (LinkPolicy.navigation(url, origins, request.isForMainFrame)) {
-                "allow" -> false
+                "allow" -> if (request.isForMainFrame && isFiles(url)) { files.open(url, container); true } else false
                 "external" -> { openExternal(url); true }
                 else -> true
             }
         }
     }
+
+    private val filesOrigin = hub.files?.let { origin(it) }
+    private fun isFiles(url: String) = filesOrigin != null && origin(url) == filesOrigin
+
+    /** An address of the hub's: its Files over the page, in their own layer; the page's own in the window. */
+    private fun openHub(url: String) {
+        if (isFiles(url)) files.open(url, container)
+        else {
+            files.close()
+            web.loadUrl(url)
+        }
+    }
+
+    /** Where an address asked in the Files layer goes: true — not there (the page's window, the browser, nowhere). */
+    private fun routeFromFiles(url: String, mainFrame: Boolean): Boolean =
+        when (LinkPolicy.navigation(url, origins, mainFrame)) {
+            "allow" -> if (!mainFrame || isFiles(url)) false else { openHub(url); true }
+            "external" -> { openExternal(url); true }
+            else -> true
+        }
 
     private inner class Chrome : WebChromeClient() {
         override fun onPermissionRequest(request: PermissionRequest) {
@@ -274,7 +301,7 @@ class HubWindow(
                 override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                     val url = r.url.toString()
                     when (LinkPolicy.windowOpen(url, origins)) {
-                        "hub" -> web.loadUrl(url)
+                        "hub" -> openHub(url)
                         "external" -> openExternal(url)
                     }
                     v.destroy()

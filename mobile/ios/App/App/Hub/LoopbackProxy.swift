@@ -340,7 +340,8 @@ final class LoopbackProxy {
                 if tries < 2, reused { continue }
                 let reason = (error as? ChannelFailure)?.reason ?? "channel"
                 NSLog("HubProxy hub: \(reason) (\(error))")
-                if dest == "document" && isOpen { events?.failed(reason) }
+                // the page's own document only: Files' failing document is Files' (their sheet), not the window's
+                if dest == "document" && !files && isOpen { events?.failed(reason) }
                 try s.write(Http.simple(502, "Bad Gateway", body: Data(reason.utf8), type: "text/plain; charset=utf-8",
                                         keepAlive: req.keepAlive))
                 return req.keepAlive

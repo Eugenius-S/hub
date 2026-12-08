@@ -102,10 +102,12 @@ class Run:
         self.sh([PY, os.path.join(MOBILE, "test", "perf_seed.py"), os.path.join(self.tmp, "state")], cwd=CORE,
                 timeout=600, check=True)
         open(os.path.join(self.tmp, "cfg", "hub.json"), "w").write("{}")
-        self.start("page", [PY, "-m", "modules.web.server"], {
+        hub_env = {
             "HUB_WEB_PORT": str(self.web), "HUB_FILES_PORT": str(self.files),
             "HUB_STATE_DIR": os.path.join(self.tmp, "state"), "HUB_CONFIG_DIR": os.path.join(self.tmp, "cfg"),
-            "HUB_CONFIG": os.path.join(self.tmp, "cfg", "hub.json"), "HUB_NO_STATS": "1", "HUB_SESSION": ""})
+            "HUB_CONFIG": os.path.join(self.tmp, "cfg", "hub.json"), "HUB_NO_STATS": "1", "HUB_SESSION": ""}
+        self.start("page", [PY, "-m", "modules.web.server"], hub_env)
+        self.start("files", [PY, "-m", "modules.files.server"], hub_env)   # the hub's Files (their sheet over the page)
         self.pin = self.fakehub()
         import urllib.request
         self.until("the page", lambda: urllib.request.urlopen(f"http://127.0.0.1:{self.web}/", timeout=3).status == 200)
@@ -364,6 +366,7 @@ class Run:
                 self.sh(["xcrun", "simctl", "ui", self.udid, "appearance", theme])
                 self.env_extra = {"TEST_RUNNER_HUB_E2E_THEME": theme, "TEST_RUNNER_HUB_E2E_EDGES": self.edges}
                 self.ui("test47EdgesShots")
+                self.ui("test48FilesSheet")   # Files over the page, both themes shot
         finally:
             self.env_extra = {}
             self.sh(["xcrun", "simctl", "ui", self.udid, "appearance", "light"])
