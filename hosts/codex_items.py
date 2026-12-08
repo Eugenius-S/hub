@@ -143,8 +143,8 @@ def tool_result(item):
                 json.dumps(got, ensure_ascii=False) if got is not None else status or "")
     if kind == "imageGeneration":
         failure = item.get("failure")
-        done = "Image generated" if _image_path(None, item) else status or ""   # the picture itself is the session's file (item below)
-        return bool(failure) or status in NOT_DONE, (json.dumps(failure, ensure_ascii=False) if failure else done)
+        return bool(failure) or status in NOT_DONE, (json.dumps(failure, ensure_ascii=False) if failure
+                                                     else "Image generated" if status == "completed" else status or "")
     return status in NOT_DONE, status or ""
 
 
@@ -154,9 +154,9 @@ def _image_path(proc, item):
     saved = item.get("savedPath")
     if isinstance(saved, str) and saved:
         return saved
-    home, thread = getattr(proc, "home", None), getattr(proc, "thread", None)
-    if home and thread and item.get("id"):
-        path = os.path.join(home, "generated_images", str(thread), f"{item['id']}.png")
+    home, thread, step = getattr(proc, "home", None), getattr(proc, "thread", None), item.get("id")
+    if home and isinstance(thread, str) and isinstance(step, str) and not {os.sep, "/", "\\"} & set(thread + step) and ".." not in (thread, step):
+        path = os.path.join(home, "generated_images", thread, f"{step}.png")
         if os.path.isfile(path):
             return path
     return None
@@ -165,14 +165,25 @@ def _image_path(proc, item):
 def _image_file(proc, name, method, it):
     """A generated image goes to the owner as a file of the session (hub send-file's fact: the page shows the picture in
     the feed, Telegram sends it) — the model got it as the tool's answer and, as in Codex's own terminal, may end its turn
-    without a word about it."""
-    if method != "item/completed" or it.get("type") != "imageGeneration" or it.get("status") != "completed":
+    without a word about it. A copy goes into the attachments, as hub send-file keeps one: Codex's folder is not ours to
+    keep (the session's account may change, the folder be cleaned)."""
+    if method != "item/completed" or it.get("type") != "imageGeneration" or it.get("failure") or it.get("status") in NOT_DONE:
         return []
     path = _image_path(proc, it)
-    if not path or not os.path.isabs(path):
+    if not path or not os.path.isabs(path) or not os.path.isfile(path):
         return []
-    return [("owner.file", None, {"path": path, "sender": name, "channel": "session",
-                                  "caption": str(it.get("revisedPrompt") or "")[:200] or None})]
+    state = getattr(getattr(proc, "host", None), "state_dir", None)
+    kept = None
+    if state:
+        try:
+            from core import catalog
+            from modules.web import attach
+            kept = attach.keep(state, path, attach.max_bytes(catalog.load_config(state)))
+        except (ImportError, OSError, ValueError):
+            pass   # the original goes: better a link that may age than no picture
+    return [("owner.file", None, {"path": kept or path, "sender": name, "channel": "session", "owner": False,
+                                  "caption": str(it.get("revisedPrompt") or "")[:200] or None,
+                                  **({"source": path} if kept and kept != path else {})})]
 
 
 def result_fields(item):
