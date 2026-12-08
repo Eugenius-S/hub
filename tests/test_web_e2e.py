@@ -21124,6 +21124,46 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got, {k: [] for k in got}, got)
 
     @cut.needs("profile")
+    def test_account_rows_on_a_phone_hang_out_of_nothing_and_cover_nothing(self):
+        """A phone (390 px, the Accounts section opened from the settings list), Classic and Clean: a pool of the current account
+        with a long email, a busy one and one with its limit reset (it has "Switch"). In every row the name, the weekly column
+        and the button sit inside the row, none of them covers another, and the weekly column is the second line under the
+        name, not a column that runs off the edge. (The wide-window test above never opens the section on a phone: the rows
+        it measures there are hidden.)"""
+        from modules.accounts import accounts
+        names = ("maps-1", "maps-2", "maps-3")
+        mails = ("maps.team.billing+long-address@subsidiary.example-corporation.test", "maps2@example.test", "maps3@example.test")
+        accounts.save({"accounts": [{"name": n, "token": f"sk-ant-oat01-{n}", "email": m} for n, m in zip(names, mails)], "switch_at": 0.95})
+        self.addCleanup(os.remove, accounts.path())
+        now = time.time()
+        self.ev("account.switched", None, to="maps-1", restart=False, why="test", channel="core", blocked={"maps-2": now + 2 * 86400})
+        self.ev("account.limits", None, account="maps-1", windows={"seven_day": {"used": 0.31, "resets": now + 3 * 86400}})
+        self.ev("account.limits", None, account="maps-2", windows={"seven_day": {"used": 0.5, "resets": now + 3 * 86400}})
+        self.ev("account.limits", None, account="maps-3", windows={"seven_day": {"used": 0.9, "resets": now - 3600}})
+        self.settle()
+        probe = ("(() => { const out = []; const rows = [...document.querySelectorAll('.acr')]; "
+                 "if (rows.length !== 3 || rows.some((c) => !c.getBoundingClientRect().width)) return ['rows not on the screen: ' + rows.length]; "
+                 "const hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1; "
+                 "for (const c of rows) { const row = c.querySelector('.acr-row'), rr = row.getBoundingClientRect(), n = c.querySelector('.acr-name').textContent; "
+                 "const who = c.querySelector('.acr-who').getBoundingClientRect(), wk = c.querySelector('.acr-wk').getBoundingClientRect(), act = c.querySelector('.acr-act').getBoundingClientRect(); "
+                 "for (const x of row.querySelectorAll('*')) { if (!x.textContent.trim() && !x.querySelector('svg')) continue; const r = x.getBoundingClientRect(); "
+                 "if (r.right > rr.right + 1 || r.left < rr.left - 1) out.push(n + ' out of the row: ' + x.className); } "
+                 "if (hit(who, wk)) out.push(n + ': name over the week'); if (hit(act, wk)) out.push(n + ': button over the week'); if (hit(who, act)) out.push(n + ': name over the button'); "
+                 "if (wk.top < who.bottom - 1) out.push(n + ': the week is not under the name'); } "
+                 "for (let n = document.querySelector('.ac') || rows[0]; n; n = n.parentElement) if (n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).overflowX === 'visible') out.push('scroll:' + (n.className || n.tagName)); "
+                 "return out.slice(0, 8); })()")
+        url = f"http://127.0.0.1:{self.port}/#/settings"
+        steps, keys = [{"local": {"hub.settingsTab": "accounts"}}], []
+        for look in ("clean", "classic"):   # a fresh browser is Clean; Classic is stored in it
+            steps += [{"go": "about:blank", "look": None}, {"size": [390, 1500]},
+                      {"go": url, **({"look": None} if look == "clean" else {})}, {"wait": "Accounts"}, {"click": "Accounts"},
+                      {"until": "document.querySelectorAll('.acr .acr-pc').length >= 3 && !!document.querySelector('.acr').getBoundingClientRect().width"},
+                      {"eval": probe}]
+            keys.append(look)
+        got = self.page(*steps)
+        self.assertEqual({k: got[1 + 7 * i + 6]["eval"] for i, k in enumerate(keys)}, {k: [] for k in keys}, got)
+
+    @cut.needs("profile")
     def test_account_refresh_button_takes_a_fresh_reading_into_the_card(self):
         """"Settings → Accounts": an account with its own token has "Refresh" (its tooltip warns that on an account that is not
         current the reading opens the 5-hour window), a token by command has none; the click measures that account only

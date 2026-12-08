@@ -66,15 +66,17 @@
 .acr-gw .ac-gw-note { color: var(--warning); }
 .acr-gw .ac-gw-note:empty { display: none; }
 .acr-gw:has(.ac-gw-state[data-level="warn"]) input.switch { cursor: progress; pointer-events: none; }   /* the hub is checking the gateway */
-/* a row narrower than 560 (a phone, or a window with a wide side column): the number, the name and "Switch" in one line, the weekly bar
-   under them; the row measures itself (container), not the window */
+/* a row narrower than 560 (a phone, or a window with a wide side column): two lines — the number, the name and "Switch", then the
+   weekly bar under them; the row measures itself (container), not the window. The selectors are heavier than the themes' own
+   `details.sp-fold > summary { display: flex }` (Clean's is three classes and three tags), or the row stays a flex line and its
+   weekly column runs off the edge */
 .acr { container-type: inline-size; }
 @container (max-width: 560px) {
-  .acr > .acr-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: var(--space-3); row-gap: 6px; }
-  .acr > .acr-row > .acr-num { grid-column: 1; grid-row: 1; }
-  .acr > .acr-row > .acr-who { grid-column: 2; grid-row: 1; flex: none; }
-  .acr > .acr-row > .acr-act { grid-column: 3; grid-row: 1; min-width: 0; }
-  .acr > .acr-row > .acr-wk { grid-column: 2 / -1; grid-row: 2; }
+  .acr.sp-fold > summary.acr-row.sp-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: var(--space-3); row-gap: 6px; }
+  .acr.sp-fold > summary.acr-row > .acr-num { grid-column: 1; grid-row: 1; }
+  .acr.sp-fold > summary.acr-row > .acr-who { grid-column: 2; grid-row: 1; flex: none; }
+  .acr.sp-fold > summary.acr-row > .acr-act { grid-column: 3; grid-row: 1; min-width: 0; }
+  .acr.sp-fold > summary.acr-row > .acr-wk { grid-column: 2 / -1; grid-row: 2; }
   .acr-more { padding-inline-start: 32px; } }
 @media (max-width: 760px) {
   .acr-meas { flex-wrap: wrap; }

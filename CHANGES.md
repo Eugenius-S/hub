@@ -159,6 +159,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   core refuses nothing then and sends no reminder. To keep the rule: "Settings → General → Advanced → Sessions → After
   a reply in your own words, a session asks no new card in that turn", or `"no_card_after_words": true` in hub.json (the switch itself
   works at once). Takes effect after `hub restart`
+- Settings → Accounts on a phone in Clean: an account of the pool is two lines again — the name with its mark and the
+  button on top, the 5-hour line under it, and the weekly bar with its reset as its own line below; the weekly column no
+  longer runs off the right edge and "Switch" no longer sits on "limit reset". The wide window is unchanged. No restart
+  needed: reload the page
 
 ### For sessions
 - If you were told that after the owner answers your card in their own words the core refuses a new card until the end
