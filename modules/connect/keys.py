@@ -8,7 +8,8 @@ In the settings folder (next to hub.json), the folder `connect/` (0700), every k
 - devices.key, devices.crt — the hub's own authority for devices: it signs a phone's certificate at pairing and the
   hub's TLS server accepts only certificates it signed.
 connect.json (settings folder, 0600): on or off, the server's address, the devices (name, model, system, when paired,
-last seen, the push key) and the one pairing code waiting (its hash, its term, the failed tries).
+last seen, the push key), the one pairing code waiting (its hash, its term, the failed tries), and the direct path at
+home (spec d3212826): `direct` (true — on; a pairing sets it when absent) and `direct_ports` (each process's port).
 
 Nothing here goes to the journal, a snapshot or an export without secrets, or to other modules.
 """
@@ -391,6 +392,9 @@ def pair(state_dir, body, now=None):
             "os": str(body.get("os") or "")[:NAME_MAX], "paired": int(now), "last": int(now),
             "push_key": push_key}
         s.pop("pair", None)                           # spent: one code, one device
+        # a pairing turns the direct path at home on (spec d3212826 §4.6) unless the owner turned it off: a hub whose
+        # phones were paired before it has no field and opens no port by an update alone
+        s.setdefault("direct", True)
     return 200, {"device": dev, "cert": cert}
 
 

@@ -176,6 +176,20 @@ attaches to each session's next message only what it has not seen yet; the page 
 - A lone "~" meaning "about" is no longer a strikethrough: a session's reply or question with two of them in a paragraph
   ("~6 000 photos … (~$2)") showed everything between them crossed out. Now only `~~text~~` strikes through; "~5 days"
   and "~$2" stay as written. Telegram already worked that way. No restart needed: reload the page
+- At home, the phone app can reach your hub directly over Wi-Fi instead of through the hub-connect server: the hub
+  listens on its home network addresses (a port of its own for the page and for Files) and tells only its paired phones
+  where — nothing is announced on the network. The connection is the same as through the server: TLS 1.3 to the hub,
+  the hub's key the phone pinned, the phone's own certificate; pairing stays with the server. Settings → General →
+  Phone → "At home, directly" turns it on or off and shows the addresses and ports (allow them in the firewall if the
+  phone at home still goes through the server); each paired phone shows how it is connected now. Pairing a phone turns
+  it on; a hub whose phones were paired earlier stays as it was until you switch it on (`hub remote connect direct
+  on`). The phone app uses it from its next version. Takes effect after `hub restart`
+- The page no longer jumps while it loads. The list and the right panel have the width you dragged them to from the first
+  frame (a folded list stays folded); in Clean the queue plate and the board's summary line are in place before the
+  frame is drawn, so the input field and the columns stop jumping at every new question or queued message; opening
+  Settings no longer shows a frame with an empty column and the limits line at its top; on a phone the page that
+  replaces the list comes at once instead of dissolving from a blank screen; "Hubs on this computer" in Settings →
+  General has its frame before the list arrives. No restart needed: reload the page — thanks: @kalimullin (PR #90)
 - A press that only changes the open chat (the "More" and model menus, a folded step or tool row, "Reply", a quote, the
   send button) redraws the chat and not the session list on the left: with a long list on a busy machine every such
   press used to rebuild every row of the list too and showed nothing for seconds. A new snapshot still redraws both.

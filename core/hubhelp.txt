@@ -1145,9 +1145,10 @@ hub remote connect on|off
 hub remote connect revoke <device>
 hub remote connect reset
 hub remote connect server <url>
+hub remote connect direct on|off
 : the phone app reaches the page through a hub-connect server, no VPN; pairing — QR on the page
-  revoke — a device by id or name; reset — new keys, every phone pairs again.
-@ anyone — on, off, revoke, reset, server: owner, hub
+  revoke — a device by id or name; reset — new keys, every phone pairs again; direct — at home, straight to the hub.
+@ anyone — on, off, revoke, reset, server, direct: owner, hub
 
 hub accounts [add|remove|move|use|probe|on|off|token …]
 : Claude accounts for the hub — a pool of long-lived tokens
