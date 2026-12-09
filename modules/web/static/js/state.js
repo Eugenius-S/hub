@@ -216,10 +216,20 @@ function selecting() {
 // set by the page itself (setScroll) is not counted — otherwise every re-render would postpone the next one
 const SCROLL_IDLE = 300, SCROLL_HOLD_MS = 15000;
 let scrolledAt = 0, scrollHeld = 0, scrollTimer = 0;
+// The window got another size (a phone turned, a resize across the 760 px break, the keyboard): the rows change their height, the
+// feed's window changes its height, and the browser lowers the position of a feed at the bottom by itself. That scroll is the layout's,
+// not the reader's: the scroll event for it comes in the frame after the resize event, and with no wheel, key, finger or button
+// down around it nothing took the feed up — whoever pinned it to the bottom keeps it there
+let inputAt = -1e9, handDown = false, resizedAt = -1e9;
+for (const kind of ["wheel", "touchstart", "touchmove", "pointerdown", "pointerup", "pointercancel", "keydown"])
+  document.addEventListener(kind, (e) => { inputAt = performance.now(); if (e.type === "pointerdown") handDown = true; else if (/^pointer(up|cancel)$/.test(e.type)) handDown = false; }, { capture: true, passive: true });
+for (const kind of ["resize", "orientationchange"]) addEventListener(kind, () => { resizedAt = performance.now(); });
+export const layoutMoved = () => performance.now() - resizedAt < 400 && !handDown && performance.now() - inputAt > 500;
 document.addEventListener("scroll", (e) => {
   const t = e.target;
   if (!t.classList?.contains("feed")) return;
   if (t.__set === t.scrollTop) { t.__set = null; return; }
+  if (layoutMoved()) { t.__moved = true; return; }   // the layout's: not "the owner took the scroll" (main.js follow reads the mark)
   t.__own = true;   // the feed's own scroll listener (main.js follow) will sort it out: the owner took the scroll
   scrolledAt = Date.now();
 }, true);

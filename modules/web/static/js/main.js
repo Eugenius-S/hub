@@ -1,6 +1,6 @@
 // Entry point: the address, session rendering (header, feed, bottom), keys, the spinner and the turn stopwatch.
 import { $, el, icon, kit, elapsed, SPIN, ago, avatarNode, dayTime, lookSig, placeNodes, stepText, unticked, OWN } from "./dom.js";
-import { S, isRunner, resting, onRender, render, renderPane, renderLive, setCompact, setScroll, ownerScrolled, crewOf, crewNote, notDelivered, sessionLabel, sessionName } from "./state.js";
+import { S, isRunner, resting, onRender, render, renderPane, renderLive, setCompact, setScroll, ownerScrolled, layoutMoved, crewOf, crewNote, notDelivered, sessionLabel, sessionName } from "./state.js";
 import { isFolded, unfold } from "./askfold.js";
 import { banner, caughtUp, connect, post } from "./api.js";
 import { adopt, foldTall, item as feedItem, items as feedItems, jump, keyOf, textBlock, textsIn } from "./feed.js";
@@ -1414,10 +1414,13 @@ function follow(f, pinned, name) {
     const gap = f.scrollHeight - f.scrollTop - f.clientHeight;
     // last — the lowest point where the feed was pinned: one-pixel steps up (scrollbar, arrows) each fit within the
     // tolerance but together lead away from the bottom — so we count from it, not from the previous event
-    if (f.scrollTop < last - 1) away[name] = true;
+    // the position the browser lowered after a change of the window (state.js layoutMoved) is not a reader going up: the pin stays
+    const lowered = f.__moved && !away[name] && f.scrollTop < last - 1;
+    f.__moved = false;
+    if (f.scrollTop < last - 1 && !lowered) away[name] = true;
     if (gap < 4) away[name] = false;
     // at the bottom — count anew: the feed got shorter (the browser lowered the position), and the previous point is above the real bottom
-    last = away[name] || gap < 4 ? f.scrollTop : Math.max(last, f.scrollTop);
+    last = away[name] || gap < 4 || lowered ? f.scrollTop : Math.max(last, f.scrollTop);
     f.__top = f.scrollTop;
     gapOf[name] = gap;
     const own = f.__own;   // the scroll is the reader's, the page's own one (setScroll) does not set it
@@ -1529,7 +1532,7 @@ function renderMain0() {
   // a scroll up that the scroll event has not delivered yet (PageUp, Home, the scrollbar): the pin is stale. A scroll
   // that hit the bottom (the feed became shorter for a moment) does not count
   const gapNow = old ? old.scrollHeight - old.scrollTop - old.clientHeight : 0;
-  const jumpedUp = !!old && old.__top != null && old.scrollTop < old.__top - 1 && gapNow > 1;
+  const jumpedUp = !!old && old.__top != null && old.scrollTop < old.__top - 1 && gapNow > 1 && !layoutMoved();   // (the window changed its size: the browser lowered it, not the reader)
   const stick = !back && resume == null && (!old || main.dataset.for !== s.name || (!away[s.name] && !jumpedUp && (old.__pinned || gapNow < NEAR)));
   const prevTop = old ? old.scrollTop : 0;
   const hadFocus = document.activeElement?.tagName === "TEXTAREA";
