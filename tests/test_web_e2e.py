@@ -15617,6 +15617,58 @@ class PageInChrome(test_web.WebTest):
         self.assertGreaterEqual(got[5]["eval"], 50)   # left the bottom
         self.assertGreater(got[-1]["eval"], 300)      # growth did not carry it down
 
+    def check_a_window_resize_does_not_unpin_the_feed(self, before, after, clean=False):
+        # a phone turned, a window dragged across the 760 px break: the rows and the dock change their height, the feed's window
+        # gets shorter or taller and the browser lowers the position of the feed at the bottom by itself. That is not a reader
+        # scrolling up: the feed stays pinned, takes the next message, and a reload opens it at the bottom
+        self._long_feed()
+        url = f"http://127.0.0.1:{self.port}/#/s/a"
+        look = {"look": None} if clean else {}   # Clean is the look of a browser that chose none
+        got = self.page({"size": before}, {"go": url, **look}, {"wait": "Reply a11"}, {"sleep": 600}, {"eval": self.GAP},
+                        {"size": after}, {"sleep": 800}, {"eval": self.GAP})
+        self.assertEqual(got[-1]["eval"], 0, got)        # the window changed: still at the bottom
+        got = self.page({"size": after}, {"eval": "document.documentElement.classList.contains('th-clean')"})
+        self.assertEqual(got[-1]["eval"], clean, got)    # in the look the test is written for
+        self.ev("session.said", "a", text="After the turn")
+        got = self.page({"size": after}, {"until": "document.body.innerText.includes('After the turn')", "ms": 5000}, {"sleep": 600},
+                        {"eval": self.GAP}, {"eval": "sessionStorage.getItem('hub.scroll')"})
+        self.assertEqual(got[-2]["eval"], 0, got)        # the new message came into view
+        self.assertIsNone(got[-1]["eval"], got)          # no "reader above the bottom" kept for the next load
+        got = self.page({"go": "about:blank"}, {"size": after}, {"go": url, **look}, {"wait": "After the turn"}, {"sleep": 1000}, {"eval": self.GAP})
+        self.assertEqual(got[-1]["eval"], 0, got)        # a reload opens the feed at the bottom
+
+    def test_turning_the_window_to_a_wide_one_keeps_the_feed_pinned(self):
+        self.check_a_window_resize_does_not_unpin_the_feed([390, 844], [1300, 844])
+
+    def test_turning_the_window_to_a_narrow_one_keeps_the_feed_pinned(self):
+        self.check_a_window_resize_does_not_unpin_the_feed([1300, 844], [390, 844])
+
+    def test_a_resize_across_the_phone_break_keeps_the_feed_pinned(self):
+        self.check_a_window_resize_does_not_unpin_the_feed([800, 844], [390, 844])
+
+    def test_a_resize_back_across_the_phone_break_keeps_the_feed_pinned(self):
+        self.check_a_window_resize_does_not_unpin_the_feed([390, 844], [800, 844])
+
+    def test_dragging_the_scrollbar_up_during_a_resize_still_leaves_the_bottom(self):
+        # a button is down on the feed (the scrollbar) while the window changes: no wheel event, the press is the sign of the hand
+        self._long_feed()
+        url = f"http://127.0.0.1:{self.port}/#/s/a"
+        drag = ("(() => { const f = document.querySelector('main .feed'); "
+                "f.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true})); f.scrollTop -= 300; return 1; })()")
+        got = self.page({"size": [390, 844]}, {"go": url}, {"wait": "Reply a11"}, {"sleep": 600}, {"size": [1300, 844]}, {"eval": drag},
+                        {"sleep": 800}, {"eval": self.GAP})
+        self.assertGreater(got[-1]["eval"], 200, got)
+
+    def test_scrolling_up_by_hand_during_a_resize_still_leaves_the_bottom(self):
+        # the window changes and the reader's wheel goes up in the same moment: that is theirs, the feed does not pull back
+        self._long_feed()
+        url = f"http://127.0.0.1:{self.port}/#/s/a"
+        up = ("(() => { const f = document.querySelector('main .feed'); f.dispatchEvent(new WheelEvent('wheel', {deltaY: -300, bubbles: true})); "
+              "f.scrollTop -= 300; return 1; })()")
+        got = self.page({"size": [390, 844]}, {"go": url}, {"wait": "Reply a11"}, {"sleep": 600}, {"size": [1300, 844]}, {"eval": up},
+                        {"sleep": 800}, {"eval": self.GAP})
+        self.assertGreater(got[-1]["eval"], 200, got)
+
     def test_the_feed_that_got_shorter_at_the_bottom_still_follows(self):
         # the pinned feed grows and then gets shorter (the timeline trims old rows, a tall block goes away): the browser
         # clamps the position down. The point the feed counts "scrolled up" from must come down with it — otherwise the
@@ -28396,6 +28448,12 @@ class CleanTheme(PageInChrome):
 
     def test_the_image_viewer_closes_on_a_phone_in_clean(self):
         self.check_the_image_viewer_closes_on_a_phone(self.go("#/s/maps"), "maps")
+
+    def test_turning_the_window_to_a_wide_one_keeps_the_feed_pinned_in_clean(self):
+        self.check_a_window_resize_does_not_unpin_the_feed([390, 844], [1300, 844], clean=True)
+
+    def test_a_resize_across_the_phone_break_keeps_the_feed_pinned_in_clean(self):
+        self.check_a_window_resize_does_not_unpin_the_feed([800, 844], [390, 844], clean=True)
 
     def test_the_recording_wave_follows_the_microphone_the_core_opened(self):
         # Clean's recording strip drew one fixed picture of bars, the same for silence and speech. Now a canvas stands

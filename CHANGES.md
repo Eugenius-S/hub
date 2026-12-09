@@ -95,6 +95,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   failure was seen). A stream with no first byte within 20 s now counts as a failed attempt: the "Connecting to the hub…"
   status with its pauses appears and the page tries again by itself. A stream that opened is not cut, so a big first
   snapshot on a slow link loads as before. No restart needed: reload the page — thanks: @GreatMedivack
+- The feed stays at the bottom when the window changes its size (a phone turned, a window dragged wider or narrower): the page
+  used to take the browser's own shift of the position for you scrolling up, so new messages stopped following and a reload
+  opened the feed above the bottom. Only your own wheel, touch, keys or scrollbar let go of the bottom now. No restart
+  needed: reload the page
 
 ### For sessions
 - A question or a wait holds only the part it decides: a session whose task has a part that waits for an answer (the
