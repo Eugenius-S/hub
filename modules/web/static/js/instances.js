@@ -32,7 +32,8 @@ function landPass() {
   wantPass = 0;
   const open = info.unprotected || [];
   const h = (info.hubs || []).find((x) => open.includes(x.name) && x.password_ok !== false);
-  if (h) { passFor = h.name; removing = null; error = { text: "", at: "" }; draw(true); }
+  const typing = document.activeElement?.tagName === "INPUT" && listBox.contains(document.activeElement);   // a form of a row holds typed text: it stays
+  if (h && !typing) { passFor = h.name; removing = null; error = { text: "", at: "" }; draw(true); }
   const box = root.querySelector(".inst-pass") || listBox;
   box.scrollIntoView({ block: "center" });
   root.querySelector(".inst-pass input[name=new-password]")?.focus({ preventScroll: true });
@@ -45,7 +46,7 @@ function button(label, cls, onClick) {
   return b;
 }
 
-async function load(force = false) {
+async function load(force = false, now = false) {
   if (!force && Date.now() - asked < AGAIN) return;
   asked = Date.now();
   try {
@@ -56,7 +57,7 @@ async function load(force = false) {
   }
   const ended = info?.job?.name === bye && ["failed", "lost"].includes(info.job.state);
   if (ended) bye = "";   // removing this hub did not go through: it stays, and so does its page
-  draw();
+  draw(now);
   // other hubs start and stop without an event of this one: while the block is on the screen it asks again by itself,
   // often while a job runs; a block no longer on the page stops asking
   clearTimeout(timer);
@@ -67,7 +68,7 @@ async function load(force = false) {
 async function act(op, body = {}) {
   const r = await post("/api/instances", { op, ...body });
   error = { text: r.error || "", at: op };
-  await load(true);
+  await load(true, op === "remove");   // a refused "Remove" is said inside its confirm row, the button just pressed holds the focus
   return r;
 }
 

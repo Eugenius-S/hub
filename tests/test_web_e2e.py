@@ -25521,6 +25521,26 @@ class PageInChrome(test_web.WebTest):
                                 {"eval": f"document.activeElement === {row}.querySelector('.inst-pass input[name=\"new-password\"]')"})
                 self.assertTrue(got[4]["until"], got)
                 self.assertTrue(got[5]["eval"], got)   # and the cursor is in the new-password field
+        # the neighbour has a password: "Change password" opens its form with the current one too; "Remove" in the "…" menu
+        # opens its confirm row (the menu closes by the press, the button holds the focus)
+        from core import pagepass
+        pagepass.set_password("correct horse battery", other)
+        instancesweb._seen.clear()
+        row = "document.querySelector('.inst-row[data-hub=\"personal\"]')"
+        got = self.page({"local": {"hub.settingsTab": "general"}}, {"go": "about:blank"},   # a new load: no form of the previous run left open
+                        {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                        {"until": f"!!{row} && !!{row}.querySelector('.inst-lock')", "ms": 8000},
+                        {"mclick": ".inst-row[data-hub=\"personal\"] .inst-pass-btn"},
+                        {"until": f"!!{row}.querySelector('.inst-pass input[name=\"current-password\"]')", "ms": 4000},
+                        {"mclick": ".inst-row[data-hub=\"personal\"] .inst-pass .btn.quiet:last-child"},
+                        {"until": f"!{row}.querySelector('.inst-pass')", "ms": 4000},
+                        {"mclick": ".inst-row[data-hub=\"personal\"] .sp-menu-btn"},
+                        {"mclick": ".inst-row[data-hub=\"personal\"] .inst-remove"},
+                        {"until": f"!!{row}.querySelector('.inst-confirm input')", "ms": 4000})
+        self.assertTrue(got[3]["until"], got)
+        self.assertTrue(got[5]["until"], got)    # the current password's field: "Change password"
+        self.assertTrue(got[7]["until"], got)    # Cancel closes it
+        self.assertTrue(got[10]["until"], got)   # "Remove" opened its confirm row
         shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the hubs block right after the press on the main hub's button
         if shots:
             self.page({"size": [1200, 800]}, {"local": {"hub.settingsTab": "general"}},
