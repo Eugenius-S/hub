@@ -1304,8 +1304,11 @@ def tools_cmd(rest):
         sess = current()["sessions"].get(ME) or {}
         req = next((r for r in reversed(sess.get("requests") or []) if r["tool"] == tool), None)
         if seq and seq not in REJECTED and req and req.get("lead"):   # its lead's tool (core/tools.lead_of)
+            has = tool in ((current()["sessions"].get(req["lead"]) or {}).get("tools") or [])   # it does not pass it by itself
             print(i18n.t("cli.tools.request_from_lead", tool=tool, lead=req["lead"]) + grant_note(sess.get("state"))
-                  if req["state"] == "granted" else i18n.t("cli.tools.request_to_lead", tool=tool, lead=req["lead"]))
+                  if req["state"] == "granted" else
+                  i18n.t("cli.tools.request_lead_gives" if has else "cli.tools.request_to_lead", tool=tool,
+                         lead=req["lead"]))
         return seq
     if sub == "request":   # what is missing: the session, or the reason (13.11: "a session command" was said to sessions too)
         from core import clihelp
@@ -1587,8 +1590,10 @@ def status(as_json):
             a = s["attention"]
             print(i18n.t("cli.status.attention_row", ask=a.get('ask') or (a.get('text') or '')[-120:]))
         for r in s.get("requests") or []:
-            if r["state"] in ("requested", "needs-owner"):
-                who = i18n.t("cli.status.request_owner") if r["state"] == "needs-owner" else i18n.t("cli.status.request_hubs")
+            if r["state"] == "requested" and r.get("lead"):   # its lead decides (core/tools.wait_lead), not the hub
+                print(i18n.t("cli.status.request_lead_row", tool=r['tool'], why=r.get('why') or '', lead=r['lead']))
+            elif r["state"] in ("requested", "needs-owner"):
+                who =i18n.t("cli.status.request_owner") if r["state"] == "needs-owner" else i18n.t("cli.status.request_hubs")
                 print(i18n.t("cli.status.request_row", tool=r['tool'], why=r.get('why') or '', who=who, name=s['name']))
         for ask in owner.open_asks(s, time.time()):   # qN cards (13.10: the "what is waiting for the owner" summary used to be dug out of the journal)
             shown = i18n.t("cli.status.ask_shown_in", where=ask['shown']) if ask.get("shown") else ""

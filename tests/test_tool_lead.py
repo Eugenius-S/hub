@@ -243,6 +243,52 @@ class Lead(unittest.TestCase):
         self.assertIsNone(self.ev("tools.granted", "maps-a", tool="conduit", **by("maps")))
         self.assertIn("conduit", a["tools"])
 
+    def test_a_dropped_tool_the_hub_grants_is_the_owners_card_for_the_executor(self):
+        # the lead has it and does not pass it by itself: no lead card to wait on (it has it), the old card
+        self.ev("owner.settings", None, timezone="UTC", drop_tools={"maps": ["conduit"]}, channel="core")
+        self.owner_gives("maps", "conduit")
+        self.raise_("maps-a")
+        self.assertIsNone(self.ev("tools.granted", "maps-a", tool="conduit", **by("hub")))
+        self.assertEqual(self.cards(), [("maps-a", "conduit")])
+
+    def test_the_hubs_tool_does_not_close_its_executors_card(self):
+        self.raise_("hub-a", by_="hub")
+        self.ev("tools.granted", "hub-a", tool="mail", **by("hub"))
+        self.assertEqual(self.cards(), [("hub-a", "mail")])
+        self.owner_gives("hub", "mail")
+        self.assertEqual(self.cards(), [("hub-a", "mail")])                  # still his to answer
+
+    def test_a_queued_run_whose_lead_lost_the_tool_asks_at_bring_up(self):
+        self.owner_gives("maps", "conduit")
+        self.assertIsNone(self.ev("task.run_requested", "maps-x", task="count", tools=["conduit"], **by("maps")))
+        self.assertEqual(self.st["runs"]["maps-x"]["ask"], [])
+        self.ev("tools.revoked", "maps", tool="conduit", **by("hub"))
+        for type, entity, data in executors.events_for(self.st, "maps-x", self.st["runs"]["maps-x"], cwd="/maps/x",
+                                                       worktree=None):
+            self.assertIsNone(self.ev(type, entity, **data))
+        self.assertNotIn("conduit", self.st["sessions"]["maps-x"]["tools"])
+        self.assertEqual(self.cards(), [("maps", "conduit")])
+
+    def test_the_owners_own_grant_to_a_waiting_executor_survives_the_leads_revoke(self):
+        a = self.raise_("maps-a")
+        self.ev("tools.requested", "maps-a", tool="mail", why="x", **by("maps-a"))
+        self.owner_gives("maps-a", "mail")
+        self.owner_gives("maps", "mail")
+        self.ev("tools.revoked", "maps", tool="mail", **by("hub"))
+        self.assertIn("mail", a["tools"])
+
+    def test_waiting_on_a_lead_that_has_not_asked_is_not_the_owners_yes(self):
+        self.raise_("maps-a")
+        self.ev("tools.requested", "maps-a", tool="mail", why="x", **by("maps-a"))
+        self.ev("delegation.created", None, session="maps-a", context="T2", **by("maps"))
+        d = max((d for d in self.st["delegations"].values() if d["session"] == "maps-a"), key=lambda d: d["created"])
+        self.assertNotIn("Waiting for the owner's yes", d.get("context") or "")
+        self.ev("tools.requested", "maps", tool="mail", why="x", **by("maps"))
+        self.ev("tools.granted", "maps", tool="mail", **by("hub"))
+        self.ev("delegation.created", None, session="maps-a", context="T3", **by("maps"))
+        d = max((d for d in self.st["delegations"].values() if d["session"] == "maps-a"), key=lambda d: d["created"])
+        self.assertIn("Waiting for the owner's yes: mail", d["context"])
+
     def test_an_earlier_cores_facts_fold_by_its_rules(self):
         self.ev("core.started", None)                                       # a core without the mark (a rollback)
         a = self.raise_("maps-a")

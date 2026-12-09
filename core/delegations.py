@@ -460,8 +460,7 @@ def created(st, ev, data, ctx):
             raise Rejected(BUSY_FOR.format(src=src, id=busy["id"], session=busy["session"]))
         words, files = msg["text"], list(msg.get("attachments") or [])
     # its own card, or its lead's that it gets the tool from (core/tools.wait_lead)
-    waiting = [r["tool"] for r in st["sessions"][name].get("requests") or []
-               if r["state"] == "needs-owner" or r["state"] == "requested" and r.get("lead")]
+    waiting = [r["tool"] for r in st["sessions"][name].get("requests") or [] if tools.owner_waits(st, r)]
     if waiting:  # the question is already with the owner: the session does not ask him itself (2026-09-30)
         note = YES_NOTE.format(tools=", ".join(waiting))
         data = {**data, "context": "\n".join(x for x in (data.get("context"), note) if x)}
@@ -1307,7 +1306,7 @@ def free(st, d, queued=None, states=("idle",), now=None, kids=None):
         return None
     if now is not None and askexpired.holds(sess, now, st["delegations"]):
         return None
-    if any(r.get("state") == "needs-owner" for r in sess.get("requests") or []):
+    if any(tools.waits(r) for r in sess.get("requests") or []):   # its card, or its lead's (core/tools.wait_lead)
         return None
     # a question deferred while the owner is away holds only until he returns: then it is text in the return summary,
     # nothing answers it in the session, and the record stays until his next absence

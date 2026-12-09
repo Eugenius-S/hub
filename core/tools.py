@@ -134,13 +134,14 @@ def allowed_for(info, name):
 # a core that says so in core.started (lead_tools): a journal folds by the rules of the core that wrote it.
 
 def lead_of(st, sess):
-    """The session an executor works for — the one that raised it (the hub too), while it is there; None for a
-    session that is not an executor (a direction, a specialist, a critic) or whose raiser is gone."""
+    """The session an executor works for — the one that raised it, while it is there; None for a session that is not
+    an executor (a direction, a specialist, a critic), whose raiser is gone, or the hub's own executor (the hub decides
+    sessions' tools from the catalog: its executors keep the old way, the card names them)."""
     from core import minihub   # lazily: minihub is light, but tools is imported by everyone
     if not st.get("lead_tools") or not minihub.runner(sess):
         return None
     up = st["sessions"].get(sess.get("raised_by") or "")
-    return up if up and up["state"] not in minihub.GONE else None
+    return up if up and up["state"] not in minihub.GONE and up.get("kind") != "hub" else None
 
 
 def lead_may(st, lead, tool):
@@ -168,10 +169,10 @@ def from_lead(st, sess, tool, sender=None):
 
 def lead_route(st, sess, tool):
     """The lead the owner's card for this executor's tool goes to (it gets the tool, then the executor from it), or
-    None — the old way (the card names the executor): no lead, the hub raised it, the lead may not hold it (only,
-    one for all)."""
+    None — the old way (the card names the executor): no lead, the lead may not hold it (only, one for all), or has it
+    already and does not pass it by itself (drop_tools: from_lead said no)."""
     up = lead_of(st, sess)
-    return up if up and up.get("kind") != "hub" and lead_may(st, up, tool) else None
+    return up if lead_may(st, up, tool) and tool not in (up.get("tools") or []) else None
 
 
 def lead_card(st, lead, tool, why, ts, names=()):
@@ -192,6 +193,22 @@ def lead_card(st, lead, tool, why, ts, names=()):
         req["held_until"] = hold
     else:
         req.pop("held_until", None)
+
+
+def waits(r):
+    """A request that holds its session waiting (no "your task stands" reminders): its card for the owner, or its lead's
+    decision or card it waits on (wait_lead)."""
+    return r.get("state") == "needs-owner" or r.get("state") == "requested" and bool(r.get("lead"))
+
+
+def owner_waits(st, r):
+    """A request waiting for the owner's yes: its own card, or its lead's card for the same tool (not a lead that has not
+    asked yet — it may refuse)."""
+    if r.get("state") == "needs-owner":
+        return True
+    up = st["sessions"].get(r.get("lead") or "") if r.get("state") == "requested" else None
+    return bool(up) and any(x.get("tool") == r.get("tool") and x.get("state") == "needs-owner"
+                            for x in up.get("requests") or ())
 
 
 def wait_lead(sess, tool, why, ts, lead):
@@ -554,8 +571,7 @@ def apply(st, ev, data, ctx=None):
     if many:
         raise Rejected(many)
     up = lead_of(st, sess)
-    if kind in ("tools.requested", "tools.granted") and not allowed_for(info, name) and not (
-            lead_may(st, up, tool) and (up.get("kind") != "hub" or tool in up["tools"])):
+    if kind in ("tools.requested", "tools.granted") and not allowed_for(info, name) and not lead_may(st, up, tool):
         # `only` names its lead: the executor works on its behalf — it gets the lead's, or the card goes to the lead
         raise Rejected(info.get("only_note") or T("core.tools.only", "{tool} is granted only to: {names}").format(
             tool=tool, names=", ".join(info["only"])))
@@ -581,7 +597,7 @@ def apply(st, ev, data, ctx=None):
             _grant(sess, wait_lead(sess, tool, data.get("why"), ts, lead), tool, ts, st)
             pass_down(st, sess, tool, ts)
             return
-        if up and up.get("kind") != "hub" and lead_may(st, up, tool):
+        if lead_may(st, up, tool):
             # the lead decides (owner 2026-12-09: the mini-hub gets a tool for itself, not each executor from the
             # owner): it asks for itself — the executor gets it from it then (pass_down) — or refuses; a lead that has
             # it but does not pass it by itself (drop_tools) gives it by name
@@ -675,10 +691,14 @@ def apply(st, ev, data, ctx=None):
             req = {"tool": tool, "why": data.get("why"), "state": "granted", "known": True, "since": ts,
                    "owner_words": words}
             sess["requests"].append(req)
-        elif from_owner(data) and not req and lead_of(st, sess):
+        elif from_owner(data) and lead_of(st, sess):
             # his own decision for this executor: a revoke from its lead does not take it (revoke_down)
-            req = {"tool": tool, "state": "granted", "known": True, "since": ts, "owner": True}
-            sess["requests"].append(req)
+            if req:
+                req["owner"] = True
+                req.pop("lead", None)
+            else:
+                req = {"tool": tool, "state": "granted", "known": True, "since": ts, "owner": True}
+                sess["requests"].append(req)
         if not live:   # asleep or parked (19.10): no need to wake it — the tool is in the set from its bring-up
             _granted_asleep(sess, req or sess, tool, ev, name, None)
         pass_down(st, sess, tool, ts)

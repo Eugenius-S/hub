@@ -678,10 +678,13 @@ def _apply(st, ev, actions):
         # on a deputy's decision a tool with the owner's own data, or one the card does not name, waits for him
         # (tools.deputy_may, names_tool — as hub tools grant)
         # what the raiser holds the executor is born with (session.requested): nothing to ask (core/tools.lead_of)
+        # what the raiser holds the executor is born with (session.requested): nothing to ask now; if the raiser loses
+        # it before a queued bring-up, the bring-up asks then (lead_held)
         held = (me.get("tools") or []) if st.get("lead_tools") else []
-        risky = [t for t in data["tools"] if st["catalog"][t].get("risk") and t not in held
+        risky = [t for t in data["tools"] if st["catalog"][t].get("risk")
                  and (not tool_word or deputy_word and ("owner-data" in st["catalog"][t]["risk"]
                                                         or not tools.names_tool(st, deputy_word, t)))]
+        lead_held, risky = [t for t in risky if t in held], [t for t in risky if t not in held]
         # limit economy (mini-hubs only, core/budget.py): at once for a task on the owner's live word or an urgent one;
         # --work normal is raised on the economy pair, which hub task run computed from the settings
         eco = delegations.pinned(data["economy"], catalog.codex_state(st)) if isinstance(data.get("economy"), dict) else {}
@@ -715,6 +718,7 @@ def _apply(st, ev, actions):
                                                     and not data.get("for") else {}),
                                                  **({"tools": list(data["tools"]), "ask": risky} if data.get("tools")
                                                     else {}),
+                                                 **({"lead_held": lead_held} if lead_held else {}),
                                                  **({"board": link} if link else {})}
         if not wait:
             budget.economize(st, run)
@@ -2875,7 +2879,8 @@ def _session_event(st, ev, data, actions):
                                              "state": "granted", "known": True, "since": ts, "had": ev["seq"],
                                              "repo": True})
                     continue
-                if tool in run.get("ask") or []:
+                # risky and not inherited: its raiser had it when it asked, lost it before this bring-up — ask as well
+                if tool in (run.get("ask") or []) or tool in (run.get("lead_held") or []):
                     # what the owner reads on the card: the task the executor was raised for, not "at the start of
                     # the task" (he could not tell what the tool was for)
                     why = " ".join(str(run.get("task") or "").split())[:200] \
