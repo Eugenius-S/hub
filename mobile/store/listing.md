@@ -18,27 +18,30 @@ What Google Play and the App Store show for the app, in English (the other langu
 
 **Name** (30): Hub by Icons8
 
-**Subtitle** (App Store, 30): Your AI agents, in your pocket
+**Subtitle** (App Store, 30): Run 100 sessions like 5
 
-**Short description** (Play, 80): Your AI agents' hub on the phone: answer them, follow their work, get notified
+**Short description** (Play, 80): Run 100 Claude Code or Codex sessions like 5, the decisions on your phone
 
-**Keywords** (App Store, 100): ai agents,coding agent,developer,automation,remote,assistant,llm,devops,tasks,terminal
+**Keywords** (App Store, 100): ai agents,coding agent,sessions,developer,automation,remote,dispatcher,llm,devops,tasks
 
-**Promotional text** (App Store, 170): Your agents keep working on your computer. Answer their questions, follow every session and give new tasks from the phone.
+**Promotional text** (App Store, 170): The hub keeps your sessions in order and hands the work out. The decisions now come to your phone: answer a card, follow the work, give the next task.
 
 **Description** (4000):
 
-Hub by Icons8 is the phone app for Hub, the free and open-source hub that runs a fleet of AI coding agents (Claude Code and Codex sessions) on your own computer.
+Run 100 Claude Code or Codex sessions like 5.
 
-The hub does the work on your computer. The app keeps you in the loop when you step away from it:
+Hub keeps them in order, hands the work out and brings you only the decisions: in your browser, in Telegram, and now in this app on your phone.
 
-• Answer questions. When a session asks before touching production or needs your decision, you get a notification and answer with one tap or in your own words.
-• Follow the work. See every session, what it is doing right now and what it has finished.
-• Give tasks. Type or dictate a task for the hub, and it hands it to the right agent.
-• Open files. Reports, screenshots and pages the agents made open right in the app.
+Hub by Icons8 is the phone app for Hub, the free and open-source dispatcher of AI coding sessions. The hub runs on your computer or your own server; the app connects your phone to it.
+
+What you get on the phone
+• Only the decisions. A question from a session arrives as a card with buttons and a notification. Answer with a tap or in your own words; the answer goes to the session that asked.
+• One feed, with what needs you on top. Every session in one list; "Now" shows only what waits for you, what is new and what is working.
+• A team, not a chat. Tell the hub's coordinator what you need in plain words, typed or dictated: it decides who does what, starts the right session and brings the result back.
+• Files the agents made. Reports, screenshots and pages open right in the app.
 
 Private by design
-• Your hub stays on your computer. At home the app connects to it directly over Wi-Fi; elsewhere it goes through the Icons8 connection service, encrypted end to end: TLS from the phone to your hub, checked against your hub's key. The service cannot read your pages, messages or notifications.
+• Your hub stays on your computer, with your code and credentials. At home the app connects to it directly over Wi-Fi; elsewhere it goes through the Icons8 connection service, encrypted end to end: TLS from the phone to your hub, checked against your hub's key. The service cannot read your pages, messages or notifications.
 • No account, no ads, no tracking.
 
 Getting started
@@ -48,7 +51,7 @@ Getting started
 
 The app works with a hub of your own; on its own it has nothing to show.
 
-**What's new** (first test build): The first build of Hub for phones: pairing by a QR code, the hub's page, notifications when a session waits for you, a direct connection at home.
+**What's new** (first test build): The first build of Hub for phones: pairing by a QR code, the hub's page, a notification when a session waits for you, a direct connection at home.
 
 ## Review notes (App Review, Play's app access)
 
