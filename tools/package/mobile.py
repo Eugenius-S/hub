@@ -123,7 +123,13 @@ def clean_tree():
 
 
 def version_code():
-    """Grows with every build of the history: the commits up to this one."""
+    """Grows with every build of the history: the commits up to this one. HUB_MOBILE_BUILD gives it when the tree is a
+    copy with a history of its own (a Mac's scratch repository): the count of the core's history it was copied from."""
+    given = os.environ.get("HUB_MOBILE_BUILD", "")
+    if given:
+        if not given.isdigit() or not 0 < int(given) < 2 ** 31:
+            raise Refused(f"HUB_MOBILE_BUILD {given!r}: a whole number above zero")
+        return int(given)
     return int(out(["git", "rev-list", "--count", "HEAD"]))
 
 
