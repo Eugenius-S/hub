@@ -28299,13 +28299,15 @@ class CleanTheme(PageInChrome):
         press = {"eval": "document.querySelector('.bar-find').click(); 1"}
         typed = {"eval": "const f = document.getElementById('filter'); f.value = 'ma'; f.dispatchEvent(new Event('input')); 1"}
         pause = {"sleep": 300}
-        shown, opened, folded, kept, _ = self.fold_run("clean", self.AS_APP_SWITCH, {"eval": self.FOLD}, press, pause, {"eval": self.FOLD},
-                                                           blur, pause, {"eval": self.FOLD}, press, pause, typed, blur, pause,
-                                                           {"eval": self.FOLD}, {"eval": self.FOLD})[:5]
+        late = {"sleep": 700}   # a blurred empty field folds after the tap that blurred it has landed
+        shown, opened, early, folded, kept, _ = self.fold_run("clean", self.AS_APP_SWITCH, {"eval": self.FOLD}, press, pause, {"eval": self.FOLD},
+                                                           blur, {"sleep": 100}, {"eval": self.FOLD}, late, {"eval": self.FOLD}, press, pause, typed, blur, late,
+                                                           {"eval": self.FOLD}, {"eval": self.FOLD})[:6]
         self.assertEqual((shown["open"], shown["field"], shown["magnifier"], shown["row"]), (False, False, True, 0), shown)
         self.assertEqual((opened["open"], opened["field"], opened["magnifier"], opened["focused"]), (True, True, False, True), opened)
         self.assertGreaterEqual(opened["row"], 40, opened)
         self.assertGreaterEqual(opened["list"] - shown["list"], 48, "the list did not take the row of the field")
+        self.assertEqual((early["open"], early["field"]), (True, True), "the row left before the tap that blurred the field landed")
         self.assertEqual((folded["open"], folded["field"], folded["magnifier"]), (False, False, True), folded)
         self.assertEqual((kept["open"], kept["field"]), (True, True), "a field with text folded under the person's hand")
         browser = self.fold_run("clean", None, {"eval": self.FOLD})[0]
@@ -28316,9 +28318,9 @@ class CleanTheme(PageInChrome):
     def test_in_the_phone_app_hubs_is_in_the_menu_only_for_a_window_that_takes_it(self):
         # the window drops its strip with the hub's name on a phone with one hub (mobile/ios HubWindow, mobile/android): the way to
         # the list of hubs is then "Hubs" in ☰ — a link the window takes (hub-app:hubs), shown only to a window that says so in its
-        # User-Agent; an earlier app (no mark) keeps its strip and the page keeps the item off, a browser has no such list
-        item = ("JSON.stringify((() => { const a = document.getElementById('app-hubs'); const r = a.getBoundingClientRect();"
-                " return { shown: r.height > 0, href: a.getAttribute('href'), text: a.textContent.trim(),"
+        # User-Agent (the page makes no such node for any other); an earlier app (no mark) keeps its strip, a browser has no such list
+        item = ("JSON.stringify((() => { const a = document.getElementById('app-hubs'); const r = a ? a.getBoundingClientRect() : null;"
+                " return { shown: !!r && r.height > 0, href: a?.getAttribute('href'), text: a?.textContent.trim(),"
                 " app: document.documentElement.classList.contains('app-switch'), taken: window.__taken || null }; })())")
         take = {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None,
                 "init": self.AS_APP_SWITCH[:-2] + "; document.addEventListener('click', (e) => { const a = e.target.closest('a[href^=\"hub-app:\"]');"
@@ -28330,7 +28332,11 @@ class CleanTheme(PageInChrome):
             with self.subTest(name):
                 got = self.page({"size": [390, 844]}, {"touch": True}, {"go": "about:blank"}, look, ua,
                                 {"until": "document.querySelectorAll('#list .srow').length > 1", "ms": 8000}, menu, {"sleep": 300},
+                                {"key": "ArrowDown"}, {"eval": "document.activeElement.id || document.activeElement.tagName"},
                                 {"eval": item}, {"mclick": "#app-hubs"} if want else {"sleep": 10}, {"sleep": 200}, {"eval": item}, {"touch": False})
+                # the arrow after "Settings": "Hubs" where it is shown, the next item where it is not (a hidden link takes no focus)
+                self.assertEqual(got[-6]["eval"] == "app-hubs", want, got[-6])
+                self.assertNotIn(got[-6]["eval"], ("conn", "BODY"), got[-6])
                 before, after = json.loads(got[-5]["eval"]), json.loads(got[-2]["eval"])
                 self.assertEqual(before["shown"], want, before)
                 self.assertEqual(before["app"], want, before)
