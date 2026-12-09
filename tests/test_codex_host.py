@@ -399,6 +399,11 @@ class AnswerTest(unittest.TestCase):
         self.assertFalse(codex._detached("The owner is away until 18:00" + reducer.ASK_DEFERRED))
         self.assertFalse(codex._detached(reducer.ASK_DETACHED.format(qid="q709", hours=24) + " And more."))
 
+    def test_the_card_reply_says_a_question_holds_only_its_part(self):
+        from core import reducer
+        text = reducer.ASK_DETACHED.format(qid="q709", hours=24)
+        self.assertIn("first do everything that does not depend on the answer", text)
+
     def test_question_with_empty_text_is_still_a_card(self):
         from hosts import codex
         host = codex.CodexHost.__new__(codex.CodexHost)

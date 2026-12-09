@@ -57,6 +57,18 @@ class TaskContract(unittest.TestCase):
             # the lead's side lives in the system prompt (hosts/streamjson.FOUND): a task from the owner has no lead
             self.assertNotIn("passes these lines on", text)
 
+    def test_a_question_or_a_wait_holds_only_the_part_it_decides(self):
+        """A session waited for a colleague's answer about 54 scenes of 150 and uploaded none of the rest: "end the turn
+        when the task has hit an owner's decision" read as a stop for the whole task."""
+        for text in (delegations.task_text("upload the scenes", "m1", None, did="d1"),
+                     delegations.task_text(None, None, "upload the scenes", for_session="maps", by="maps", did="d2",
+                                           bus="maps")):
+            self.assertIn("A question or a wait holds only the part it decides", text)
+            self.assertIn("everything that does not depend on the answer is done first, in this same turn", text)
+            self.assertIn("the result says what is done and what waits for whom", text)
+            self.assertIn("what is left hangs only on an answer (the owner's, a session's, a person's)", text)
+            self.assertNotIn("has hit an owner's decision", text)
+
     def test_a_missing_tool_is_requested_not_asked_about(self):
         """A session twice asked the owner what is on a public page that returns 403, instead of taking a browser;
         the owner's view: the task should have been done by itself, using a browser when possible."""

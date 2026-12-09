@@ -53,6 +53,17 @@ attaches to each session's next message only what it has not seen yet; the page 
   Embed API 1.4): its hubs show Settings → General → Phone with no server to set by hand, and `hub remote connect on`
   turns the channel on at once; an address the owner set still wins. The open build names none, as before. Takes
   effect after `hub restart`
+- A question no longer stops a whole task: when part of a task waits for your answer (or another session's, or a
+  colleague's), the session does the rest first and says what is done and what waits for whom. No restart needed — thanks:
+  @Eugenius-S (PR #94)
+
+### For sessions
+- A question or a wait holds only the part it decides: a session whose task has a part that waits for an answer (the
+  owner's card, another session, a colleague) used to read "end the turn on an owner's decision" as a stop for the whole
+  task and did none of the rest. The task text, the hub skill and the core's answer to a card now say: first do
+  everything that does not depend on the answer (or hand it to executors), then end the turn; the result says what is
+  done and what waits for whom. On Codex the core's answer to a card is not forwarded to the session, so there the task
+  text alone carries the rule. No restart needed: the text reaches sessions with their next task or message
 
 ## 2026-12-08
 - The divider of the session list is a small pill on the edge of the chat window, seen under the mouse (or on Tab, or
