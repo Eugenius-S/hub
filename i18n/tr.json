@@ -2569,6 +2569,7 @@
  "core.layout.bad_title": "grup başlığı 1–{max} karakter olmalı",
  "core.layout.objects": "place ve order nesne olmalı",
  "core.layout.order": "order: {{grup: [oturumlar]}}",
+ "core.layout.owner_word": "oturum listesinin grupları sahibe aittir: {why}",
  "core.layout.reserved": "{id} grup id'si sayfa tarafından kullanılıyor — başka birini seçin",
  "core.layout.shape": "düzen, groups: [{{id, title}}] içeren bir nesnedir",
  "core.layout.stale": "düzen zaten değiştirildi (başka bir sekme ya da hub) — sayfayı yenileyip tekrar deneyin",

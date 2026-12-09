@@ -2569,6 +2569,7 @@
  "core.layout.bad_title": "ein Gruppentitel hat 1–{max} Zeichen",
  "core.layout.objects": "place und order sind Objekte",
  "core.layout.order": "order ist {{Gruppe: [Sitzungen]}}",
+ "core.layout.owner_word": "Die Gruppen der Sitzungsliste gehören dem Inhaber: {why}",
  "core.layout.reserved": "die Gruppen-ID {id} ist von der Seite belegt – wähle eine andere",
  "core.layout.shape": "ein Layout ist ein Objekt mit groups: [{{id, title}}]",
  "core.layout.stale": "das Layout wurde bereits geändert (anderer Tab oder der Hub) – lade die Seite neu und versuche es noch einmal",

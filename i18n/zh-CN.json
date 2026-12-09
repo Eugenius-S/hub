@@ -2548,6 +2548,7 @@
  "core.layout.bad_title": "分组标题为 1–{max} 个字符",
  "core.layout.objects": "place 和 order 须为对象",
  "core.layout.order": "order 格式为 {{分组: [会话]}}",
+ "core.layout.owner_word": "会话列表的分组归所有者管理：{why}",
  "core.layout.reserved": "分组 id {id} 已被页面占用，请换一个",
  "core.layout.shape": "布局须为含 groups: [{{id, title}}] 的对象",
  "core.layout.stale": "布局已被修改（其他标签页或 Hub），请刷新页面后重试",

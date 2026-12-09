@@ -2575,6 +2575,7 @@
  "core.layout.bad_title": "le titre d'un groupe fait 1 à {max} caractères",
  "core.layout.objects": "place et order sont des objets",
  "core.layout.order": "order est {{groupe: [sessions]}}",
+ "core.layout.owner_word": "les groupes de la liste des sessions appartiennent au propriétaire : {why}",
  "core.layout.reserved": "l'id de groupe {id} est réservé par la page — choisissez-en un autre",
  "core.layout.shape": "une disposition est un objet avec groups: [{{id, title}}]",
  "core.layout.stale": "la disposition a déjà été modifiée (autre onglet ou le hub) — rechargez la page et réessayez",

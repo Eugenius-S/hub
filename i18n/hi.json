@@ -2569,6 +2569,7 @@
  "core.layout.bad_title": "समूह का शीर्षक 1–{max} वर्णों का हो",
  "core.layout.objects": "place और order ऑब्जेक्ट हैं",
  "core.layout.order": "order है {{समूह: [सत्र]}}",
+ "core.layout.owner_word": "सत्र सूची के समूह उपयोगकर्ता के हैं: {why}",
  "core.layout.reserved": "समूह id {id} पेज ने ले रखा है — दूसरा चुनें",
  "core.layout.shape": "लेआउट groups: [{{id, title}}] वाला ऑब्जेक्ट है",
  "core.layout.stale": "लेआउट पहले ही बदल चुका है (दूसरा टैब या हब) — पेज रीलोड करके फिर कोशिश करें",
