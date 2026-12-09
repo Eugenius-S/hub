@@ -25426,6 +25426,57 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[16]["eval"], [200, 401])   # this tab works; without its cookie — refused
         self.assertTrue(got[-1]["until"], got)          # a reload: the cookie keeps the page open
 
+    def test_set_password_in_secrets_leads_to_the_open_form_of_the_first_hub_without_one(self):
+        # Settings -> Secrets: "Set password" of the band over the hubs without a page password opens "Main", scrolls the
+        # list of hubs to the first of them with its password form open and the new-password field in focus; the other
+        # hub stays in the list with its own button — on a wide window and on a phone
+        from unittest import mock
+        from core import instancecli
+        from modules.web import instancesweb
+        from platforms import current
+        cfg, other = tempfile.mkdtemp(prefix="hub-e2e-sp-"), tempfile.mkdtemp(prefix="hub-e2e-sp-other-")
+        for d in (cfg, other):
+            self.addCleanup(current.rmtree, d)
+        rows = [{"name": "", "command": "hub", "title": "", "state": self.state, "config_dir": cfg,
+                 "ports": {"web": self.port}, "running": True, "port_busy": False, "engine": "claude"},
+                {"name": "personal", "command": "hub-personal", "title": "personal", "state": "/home/x/.hub-personal",
+                 "config_dir": other, "ports": {"web": 8801}, "running": True, "port_busy": False, "engine": "claude",
+                 "gone": False}]
+        for target, name, value in ((os.environ, None, {"HUB_CONFIG_DIR": cfg}), (instancecli, "rows", lambda: rows),
+                                    (instancesweb, "knows_password", lambda row: True)):
+            p = mock.patch.dict(target, value) if name is None else mock.patch.object(target, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        instancesweb._seen.clear()
+        new = "document.querySelector('.inst-pass input[name=\"new-password\"]')"
+        seen = (f"(() => {{ const f = {new}; if (!f) return null; const r = f.getBoundingClientRect();"
+                " return [document.activeElement === f, r.top >= 0 && r.bottom <= innerHeight,"
+                " document.querySelectorAll('.inst-pass').length,"
+                " document.querySelector('.inst-pass').closest('.inst-row').dataset.hub,"
+                " document.querySelectorAll('.inst-row .inst-pass-btn').length, location.hash]; })()")
+        for size in ([1200, 800], [390, 844]):
+            with self.subTest(size=size):
+                got = self.page({"size": size}, {"local": {"hub.settingsTab": "secrets"}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/settings/secrets"},
+                                {"until": "!!document.querySelector('.secrets .sp-alert .btn.primary')", "ms": 8000},
+                                {"eval": "document.querySelector('.secrets .sp-alert .btn.primary').click(); 1"},
+                                {"until": f"!!{new} && document.activeElement === {new}", "ms": 8000},
+                                {"eval": seen}, {"errors": 1500})
+                self.assertTrue(got[3]["until"], got)
+                self.assertTrue(got[5]["until"], got)
+                focused, visible, forms, hub, buttons, tab = got[6]["eval"]
+                self.assertTrue(focused and visible, got[6])
+                self.assertEqual((forms, hub, buttons), (1, "", 1))   # the first hub's form only; the other one keeps its button
+                self.assertIn("general", tab)
+        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the place the click leads to, Classic and Clean, dark
+        for look in (("classic", "clean") if shots else ()):
+            pic = os.path.join(shots, f"set-password-{look}-dark.png")
+            self.page({"size": [1200, 800]}, {"local": {"hub.settingsTab": "secrets"}},
+                      {"go": f"http://127.0.0.1:{self.port}/#/settings/secrets", **({"look": None} if look == "clean" else {})},
+                      {"until": "!!document.querySelector('.secrets .sp-alert .btn.primary')", "ms": 8000},
+                      {"eval": "document.querySelector('.secrets .sp-alert .btn.primary').click(); 1"}, {"sleep": 1500},
+                      {"shot": pic, "width": 1200, "height": 800, "theme": "dark"})
+
     def test_hubs_on_this_computer_add_and_remove(self):
         # Settings -> Main -> Hubs on this computer (modules/web/instancesweb.py): the machine's hubs from the registry,
         # "Add a hub" in the block's "More" — the form checks like the terminal and the install runs apart; the end of

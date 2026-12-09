@@ -656,7 +656,11 @@ function draw() {
   if (Array.isArray(info.unlocked) && info.unlocked.length) {
     const go = el("button", "btn small primary", t("web.secrets.set_password"));
     go.type = "button";
-    go.addEventListener("click", () => dispatchEvent(new CustomEvent("hub-open-settings", { detail: "general" })));
+    // "Main" opens, and the list of hubs there (instances.js) scrolls to the first hub without a password with its form open
+    go.addEventListener("click", () => {
+      if (!dispatchEvent(new CustomEvent("hub-open-settings", { detail: "general", cancelable: true })))
+        dispatchEvent(new CustomEvent("hub-set-password"));
+    });
     sec.append(band(t("web.secrets.unlocked_band", { count: info.unlocked.length }), t("web.secrets.unlocked_who", { names: info.unlocked.join(", ") }), [go]));
   }
   const warn = { no_lib: "web.secrets.no_lib", lost: "web.secrets.lost", key_inside: "web.secrets.key_inside",

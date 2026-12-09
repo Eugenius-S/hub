@@ -6,6 +6,10 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-09
+- Settings → Secrets, the band "hubs without a page password": "Set password" now leads straight to the password. It
+  opens "Main", scrolls the list of the hubs of this computer to the first hub without a password, opens its
+  password form and puts the cursor in the new-password field (the other hubs stay in the list with their own
+  buttons); the same on a phone. Nothing else changes. No restart needed: reload the page
 - The release factory no longer builds a Mac app shell (the old installer's "Agents Hub.app", and its disk image):
   `tools/package/macapp.py`, its test, the window picture and the three pinned wheels of the image builder are gone from
   the tree. On a Mac a hub is the one from git or the one-line install (the `mac-arm64` / `mac-x64` environments);
