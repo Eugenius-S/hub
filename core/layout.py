@@ -37,6 +37,22 @@ def default_groups(lang):
     return [{"id": g["id"], "title": i18n.tr(lang, g["title"])} for g in DEFAULT_GROUPS]
 
 
+def used_default_groups(st, lang, directions=()):
+    """default_groups(lang) without the ones nobody stands in. A layout nobody touched shows only the standard groups with
+    someone in them (the page hides the empty ones); the first `hub layout move` writes the whole layout, and an explicit
+    layout draws an empty group too — so it takes along only those the page was showing. Who stands where is the page's
+    rule (sidebar.js natural): a permanent agent — "agents"; a session with a backlog or a board — "directions"; any other
+    session but the hub — "workers". A guess leans to keeping a group (an executor under its parent counts too): a
+    dropped group would throw its sessions outside groups."""
+    live = [(n, s) for n, s in st["sessions"].items() if s.get("state", "removed") != "removed" and s.get("kind") != "hub"]
+    agent = lambda s: s.get("role") == "agent"
+    direction = lambda n, s: not agent(s) and (bool(s.get("backlog")) or n in directions)
+    has = {"agents": any(agent(s) for _, s in live),
+           "directions": any(direction(n, s) for n, s in live),
+           "workers": any(not agent(s) and not direction(n, s) for n, s in live)}
+    return [g for g in default_groups(lang) if has.get(g["id"], True)]
+
+
 def who_may(st, data):
     """The layout and icons are changed by the owner (page, terminal) and the hub — the refusal reason or None."""
     return HUB_OR_OWNER if from_owner_or_hub(st, data) else None

@@ -339,9 +339,11 @@ class Cli(unittest.TestCase):
         self.cli("layout", "move", "maps", "Clients")
         lay = reducer.replay(self.events)["layout"]
         new = [g for g in lay["groups"] if g["title"] == "Clients"]
-        self.assertEqual([g["id"] for g in lay["groups"][:3]], ["agents", "directions", "workers"])
+        # the standard groups nobody stands in (maps is a worker) are not written
+        self.assertEqual([g["id"] for g in lay["groups"][:1]], ["workers"])
         self.assertEqual(lay["place"], {"maps": new[0]["id"]})
-        self.cli("layout", "move", "maps", "specialists")   # by title, case-insensitive
+        self.cli("layout", "reset")
+        self.cli("layout", "move", "maps", "specialists")   # by title, case-insensitive; a standard group, though empty
         self.assertEqual(reducer.replay(self.events)["layout"]["place"], {"maps": "agents"})
         r, _ = self.cli("layout")
         self.assertIn("Specialists (agents): maps", r.stdout)
@@ -349,6 +351,22 @@ class Cli(unittest.TestCase):
         self.assertEqual((out, r.returncode != 0), ([], True))
         self.cli("layout", "reset")
         self.assertNotIn("groups", reducer.replay(self.events)["layout"])
+
+    def test_move_after_reset_writes_only_the_standard_groups_with_someone_in_them(self):
+        # "Clear" on the page is a reset (layout null); the next `hub layout move` into a new group must not leave the
+        # standard groups empty next to it: an explicit layout draws every group
+        self.events.append({"seq": 2, "ts": 2, "type": "session.requested", "entity": "spec",
+                            "data": {"cwd": "/w", "session_id": "s-s", **CLI}})
+        self.events.append({"seq": 3, "ts": 3, "type": "session.role_set", "entity": "spec",
+                            "data": {"role": "agent", "about": "maps", **CLI}})
+        self.events.append({"seq": 4, "ts": 4, "type": "layout.set", "entity": None,
+                            "data": {"layout": None, "base": 0, **OWNER}})
+        self.write()
+        self.cli("layout", "move", "maps", "Clients")
+        lay = reducer.replay(self.events)["layout"]
+        self.assertEqual([g["id"] for g in lay["groups"][:2]], ["agents", "workers"])   # no empty "directions"
+        self.assertEqual(len(lay["groups"]), 3)
+        self.assertEqual(lay["groups"][2]["title"], "Clients")
 
     def test_layout_without_groups_stays_empty_after_move(self):
         # the owner deleted every group on the page (layout.set with groups: []): the next `hub layout move` must not
@@ -382,7 +400,7 @@ class Cli(unittest.TestCase):
         cli("layout", "move", "maps", shown, env=me)
         lay = reducer.replay(self.events)["layout"]
         self.assertEqual(lay["place"], {"maps": "agents"})
-        self.assertEqual([g["id"] for g in lay["groups"]], ["agents", "directions", "workers"])
+        self.assertEqual([g["id"] for g in lay["groups"]], ["agents", "workers"])
         self.assertEqual(lay["groups"][0]["title"], i18n.t("web.sidebar.group_agents"))   # kept for the owner
         # the stored layout still answers to the title the session was shown
         self.events.append({"seq": len(self.events) + 1, "ts": 9, "type": "session.requested", "entity": "geo",
@@ -391,7 +409,7 @@ class Cli(unittest.TestCase):
         cli("layout", "move", "geo", shown.upper(), env=me)
         lay = reducer.replay(self.events)["layout"]
         self.assertEqual(lay["place"], {"maps": "agents", "geo": "agents"})
-        self.assertEqual(len(lay["groups"]), 3)
+        self.assertEqual(len(lay["groups"]), 2)
 
     def test_hub_skill_names_the_commands(self):
         """The hub changes the layout and icons too: its fleet skill names the commands (otherwise it does not know them)."""

@@ -911,8 +911,17 @@ def layout_cmd(rest):
         put("layout.set", None, {"layout": None, "base": base})
         return
     # the whole layout goes into the journal and the page shows its titles: the standard ones in the owner's language
-    # no layout (None) is the standard groups; the owner's empty list stays empty
-    new = {"groups": [dict(g) for g in (layout.default_groups(i18n.owner()) if groups is None else groups)], "place": dict(lay.get("place") or {}),
+    # no layout (None, never touched or "Reset"): the standard groups the page was showing, i.e. with someone in them; the
+    # owner's empty list stays empty
+    if groups is None:
+        try:
+            from modules.directions.boards import Boards
+            from modules.directions.direction import root as directions_root
+            boards = Boards(directions_root(), state_dir=STATE).slugs()
+        except Exception:   # no boards folder or an unreadable setting: no boards
+            boards = []
+        groups = layout.used_default_groups(st, i18n.owner(), boards)
+    new = {"groups": [dict(g) for g in groups], "place": dict(lay.get("place") or {}),
            "order": {g: list(n) for g, n in (lay.get("order") or {}).items()}}
     # a standard group keeps the owner's title, and the caller reads it in his own language (a session's English): while
     # the title is the standard one, the caller's title names the group too
@@ -946,6 +955,15 @@ def layout_cmd(rest):
         [g for g in new["groups"] if named(g, want)]
     if len(hit) > 1:
         sys.exit(i18n.t("cli.layout.groups_many", want=want, ids=", ".join(g["id"] for g in hit)))
+    if not hit and lay.get("groups") is None:   # a standard group nobody stands in is not written, but it can be asked for
+        std = layout.default_groups(i18n.owner())
+        hit = [g for g in std if g["id"] == want] or [g for g in std if named(g, want)]
+        if len(hit) == 1:
+            have = {g["id"] for g in new["groups"]}
+            new["groups"] = [g for g in std if g["id"] in have or g["id"] == hit[0]["id"]] + \
+                [g for g in new["groups"] if g["id"] not in {x["id"] for x in std}]
+        else:
+            hit = []
     if not hit:
         hit = [{"id": "g-" + uuid.uuid4().hex[:6], "title": want}]
         new["groups"].append(hit[0])
