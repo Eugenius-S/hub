@@ -137,6 +137,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   answer"; "Connect by address" takes an address without a scheme (the field no longer refuses it in the system's own
   words): https, or http for this computer itself (localhost, 127.x.x.x, [::1]), and a wrong address keeps the form open with what was typed. Comes with the app's next store build — thanks:
   @kalimullin (PR #107)
+- On a phone, a question card and "Files" are sized for a finger: the card's reply and close, an option's row and circle,
+  the own-answer field with its paperclip and microphone and the two buttons under it are 44 px or more; a folder in
+  "Files" has a "Back" strip with the folder's name and rows of 52 px (in the Hub app the app's own sheet is the way back:
+  there is no second strip, ".." is the first row, and the folder's name stays as the title). Every link from the page
+  into "Files" (a step's file, a path in the text, a folder, a file's thumbnail in a question) carries the page's theme, so
+  "Files" opens in the look chosen on the page; a page with no theme chosen follows the system there. A wide window is
+  unchanged. Reload the page and "Files"; the theme in a link to a file needs `hub restart files` — thanks: @kalimullin (PR #100)
 
 ### For sessions
 - `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's
