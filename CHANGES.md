@@ -53,6 +53,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   Embed API 1.4): its hubs show Settings → General → Phone with no server to set by hand, and `hub remote connect on`
   turns the channel on at once; an address the owner set still wins. The open build names none, as before. Takes
   effect after `hub restart`
+- A list row, a menu item, the ☰ plate and a message head show a pressed plate in the frame of the press, before the page
+  has finished its work (they showed nothing until then, and on a busy machine that read as "the hub did not notice the
+  click"); a quiet link takes the text colour of the page while pressed. The plate has no fade on the way in and eases out
+  on release, like the hover plate; on touch too. Group heads in the list change nothing under a press. No restart
+  needed: reload the page — thanks: @kalimullin (PR #92)
 - A question no longer stops a whole task: when part of a task waits for your answer (or another session's, or a
   colleague's), the session does the rest first and says what is done and what waits for whom. No restart needed — thanks:
   @Eugenius-S (PR #94)
