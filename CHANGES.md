@@ -133,7 +133,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   there (on a computer it works as before). The room the time takes is measured in its own font, so longer words of
   another language fit; a time that cannot be read leaves an empty label instead of stopping the rows after it.
   Nothing to enable: reload the page — thanks: @kalimullin (PR #102)
-
+- The phone app, adding a hub: a pairing with no network on the phone now says so instead of "the hub does not
+  answer"; "Connect by address" takes an address without a scheme (the field no longer refuses it in the system's own
+  words): https, or http for this computer itself (localhost, 127.x.x.x, [::1]), and a wrong address keeps the form open with what was typed. Comes with the app's next store build — thanks:
+  @kalimullin (PR #107)
+>
 ### For sessions
 - `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's
   "Auto") or with `--for mN`, other sessions are refused — do not arrange the list on your own initiative. No restart

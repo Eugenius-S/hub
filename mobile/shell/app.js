@@ -2,7 +2,7 @@
 // The hub's page never runs here — it opens in HubView, a window without a bridge. What decides is in hubs.mjs and
 // texts.mjs (tested with node --test); this file only puts it on the screen.
 import { addAddress, lastHub, load, pathKey, remove, save, setLast, startHub, withPath, withPorts } from "./hubs.mjs";
-import { cameraRefused, firstTime, forgetOldLinks, pairedHub, parseOpen, parsePair } from "./pair.mjs";
+import { cameraRefused, firstTime, forgetOldLinks, pairError, pairedHub, parseOpen, parsePair } from "./pair.mjs";
 import { icon } from "./icons.mjs";
 import { base64Of, chooseCode, pictureOf } from "./qrpick.mjs";
 import { pickLang, t as tr } from "./texts.mjs";
@@ -170,7 +170,9 @@ function byAddress() {
     el("summary", {}, t("mobile.shell.address_title")),
     el("form", { class: "local", id: "local" },
       el("label", { for: "addr" }, t("mobile.shell.address_label")),
-      el("input", { id: "addr", type: "url", inputmode: "url", autocomplete: "off", autocapitalize: "none", spellcheck: "false",
+      // text with the URL keyboard, not type=url: the WebView's own check would refuse a host without a scheme
+      // ("hub.example.test"), which addressOrigin takes as https, and say so in the system's words
+      el("input", { id: "addr", type: "text", inputmode: "url", autocomplete: "off", autocapitalize: "none", spellcheck: "false",
         placeholder: "https://hub.example.test" }),
       el("p", { class: "hint" }, t("mobile.shell.address_warning")),
       el("button", { type: "submit" }, t("mobile.shell.add"))));
@@ -239,8 +241,15 @@ function render(note = "", action = "") {
   if (mac) document.getElementById("drop")?.focus({ preventScroll: true });   // ⌘V lands in the window at once
   document.getElementById("local").addEventListener("submit", (e) => {
     e.preventDefault();
-    const r = addAddress(load(localStorage), document.getElementById("addr").value);
-    if (r.error) return render(r.error === "exists" ? t("mobile.shell.err_exists") : t("mobile.shell.address_err"));
+    const typed = document.getElementById("addr").value;
+    const r = addAddress(load(localStorage), typed);
+    if (r.error) {
+      // the reason on top, the form left open with what was typed: drawn anew it came folded and empty
+      render(r.error === "exists" ? t("mobile.shell.err_exists") : t("mobile.shell.address_err"));
+      document.querySelector("details.dev").open = true;
+      document.getElementById("addr").value = typed;
+      return scrollTo(0, 0);
+    }
     save(localStorage, r.hubs);
     render();
     open(r.hubs.at(-1));   // added — its window at once, as after a pairing
@@ -350,12 +359,7 @@ async function doPair(p) {
     render(t("mobile.pair.done", { name: hub.name }));   // under the window: the list, back from it, says so
     open(hub);   // paired — its window at once (spec §4: the last step is the hub's window)
   } catch (e) {
-    const code = e?.code || "";
-    if (code === "pair_token") return render(t("mobile.pair.err_token"));
-    if (code === "pair_rate") return render(t("mobile.pair.err_rate"));
-    if (code === "key_changed") return render(t("mobile.shell.err_key_changed"));
-    if (code === "offline" || code === "unreachable") return render(t("mobile.shell.err_unreachable"));
-    render(t("mobile.pair.err_failed"));
+    render(t(pairError(e?.code)));
   }
 }
 
