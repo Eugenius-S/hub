@@ -82,6 +82,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   refusal in the app's own words. The first screen is two columns in a wide window, and the hub's page keeps the whole
   window without the phone's safe-area padding. A phone is unchanged. Comes with the app's next store build; the new
   texts are in every language
+- Settings -> General -> Hubs on this computer: "Set password" (and "Change password", and "Remove" in the "…" menu)
+  opens its form at once on a real press. Before, the press left the focus on the button, the list was not redrawn
+  while the owner "was typing in it", and the form did not appear — in any hub's row, over localhost, the tailnet and
+  Cloudflare alike. Reload the page (no restart)
 
 ### For sessions
 - A question or a wait holds only the part it decides: a session whose task has a part that waits for an answer (the

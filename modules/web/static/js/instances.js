@@ -32,7 +32,7 @@ function landPass() {
   wantPass = 0;
   const open = info.unprotected || [];
   const h = (info.hubs || []).find((x) => open.includes(x.name) && x.password_ok !== false);
-  if (h) { passFor = h.name; removing = null; error = { text: "", at: "" }; draw(); }
+  if (h) { passFor = h.name; removing = null; error = { text: "", at: "" }; draw(true); }
   const box = root.querySelector(".inst-pass") || listBox;
   box.scrollIntoView({ block: "center" });
   root.querySelector(".inst-pass input[name=new-password]")?.focus({ preventScroll: true });
@@ -105,7 +105,7 @@ function hubRow(h) {
   const url = !h.me && h.running ? urlOf(h.port) : "";
   if (passFor !== h.name) {
     const b = button(t(h.signin === "password" ? "web.instances.change_password" : "web.instances.set_password"), "inst-pass-btn", async () => {
-      passFor = h.name; removing = null; error = { text: "", at: "" }; draw();
+      passFor = h.name; removing = null; error = { text: "", at: "" }; draw(true);
       root?.querySelector(".inst-pass input")?.focus();
     });
     if (h.password_ok === false) { b.disabled = true; b.title = t("web.pass.old_code"); }
@@ -119,7 +119,7 @@ function hubRow(h) {
       if (!r.error) location.reload();
     } },
     !h.main && removing !== h.name && { label: t("web.instances.remove"), danger: true, cls: "inst-remove", onClick: () => {
-      removing = h.name; passFor = null; typed = ""; draw();
+      removing = h.name; passFor = null; typed = ""; draw(true);
       root?.querySelector(".inst-confirm input")?.focus();
     } },
   ].filter(Boolean);
@@ -334,7 +334,9 @@ function buildForm() {
   return form;
 }
 
-function draw() {
+// now — the press that opens a form: the button just pressed holds the focus inside the list, which is not "typing in
+// it", and without this the form would wait for the next refresh (ten seconds) or never come
+function draw(now = false) {
   if (!root) return;
   // this very hub is being removed: its server goes, the page cannot ask any more — say so instead of an empty place
   if (!info && bye) { listBox = null; return void root.replaceChildren(el("p", "hint warn", t("web.instances.removed_me", { name: bye }))); }
@@ -353,7 +355,7 @@ function draw() {
   }
   // the list of rows is rebuilt unless the owner is typing in it (the name to remove one, a password)
   // (nor while a "…" menu of a row is open: a rebuild would close it under the pointer; the next refresh draws the rows)
-  if (!((removing !== null || passFor !== null) && listBox.contains(document.activeElement)) && !listBox.querySelector(".sp-menu[open]")) {
+  if (now || (!((removing !== null || passFor !== null) && listBox.contains(document.activeElement)) && !listBox.querySelector(".sp-menu[open]"))) {
     const warn = openOthers(info.hubs || [], info.unprotected);
     listBox.replaceChildren(...(info.hubs || []).map(hubRow), ...(warn ? [warn] : []));
   }

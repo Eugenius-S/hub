@@ -25489,6 +25489,47 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[16]["eval"], [200, 401])   # this tab works; without its cookie — refused
         self.assertTrue(got[-1]["until"], got)          # a reload: the cookie keeps the page open
 
+    def test_a_real_click_on_set_password_opens_the_form_of_that_hub(self):
+        # a person's press (mouse, then touch) puts the focus on the button; the list is not rebuilt while the owner types in
+        # it — a focused button is not typing: the form opens in the row of this hub (the same press as the one of the
+        # test above, which clicks from the script and leaves the focus where it was)
+        from unittest import mock
+        from core import instancecli
+        from modules.web import instancesweb
+        from platforms import current
+        cfg, other = tempfile.mkdtemp(prefix="hub-e2e-real-"), tempfile.mkdtemp(prefix="hub-e2e-real-other-")
+        for d in (cfg, other):
+            self.addCleanup(current.rmtree, d)
+        rows = [{"name": "", "command": "hub", "title": "", "state": self.state, "config_dir": cfg,
+                 "ports": {"web": self.port}, "running": True, "port_busy": False, "engine": "claude"},
+                {"name": "personal", "command": "hub-personal", "title": "personal", "state": "/home/x/.hub-personal",
+                 "config_dir": other, "ports": {"web": 8801}, "running": True, "port_busy": False, "engine": "claude",
+                 "gone": False}]
+        for target, name, value in ((os.environ, None, {"HUB_CONFIG_DIR": cfg}), (instancecli, "rows", lambda: rows),
+                                    (instancesweb, "knows_password", lambda row: True)):
+            p = mock.patch.dict(target, value) if name is None else mock.patch.object(target, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        instancesweb._seen.clear()
+        for hub in ("", "personal"):
+            with self.subTest(hub=hub):
+                row = f"document.querySelector('.inst-row[data-hub=\"{hub}\"]')"
+                got = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                                {"until": "document.querySelectorAll('.instances .inst-row').length === 2", "ms": 8000},
+                                {"mclick": f".inst-row[data-hub=\"{hub}\"] .inst-pass-btn"},
+                                {"until": f"!!{row}.querySelector('.inst-pass input[name=\"new-password\"]')", "ms": 4000},
+                                {"eval": f"document.activeElement === {row}.querySelector('.inst-pass input[name=\"new-password\"]')"})
+                self.assertTrue(got[4]["until"], got)
+                self.assertTrue(got[5]["eval"], got)   # and the cursor is in the new-password field
+        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the hubs block right after the press on the main hub's button
+        if shots:
+            self.page({"size": [1200, 800]}, {"local": {"hub.settingsTab": "general"}},
+                      {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                      {"until": "document.querySelectorAll('.instances .inst-row').length === 2", "ms": 8000},
+                      {"mclick": ".inst-row[data-hub=\"\"] .inst-pass-btn"}, {"sleep": 1200},
+                      {"eval": "document.querySelector('.instances').scrollIntoView({block: 'start'}); 1"},
+                      {"shot": os.path.join(shots, "pass-row.png"), "width": 1200, "height": 800, "theme": "dark"})
+
     def test_set_password_in_secrets_leads_to_the_open_form_of_the_first_hub_without_one(self):
         # Settings -> Secrets: "Set password" of the band over the hubs without a page password opens "Main", scrolls the
         # list of hubs to the first of them with its password form open and the new-password field in focus; the other
