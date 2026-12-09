@@ -125,6 +125,14 @@ attaches to each session's next message only what it has not seen yet; the page 
 - The phone app in the dark theme: the launch screen hands over to the first screen in one colour — on iPhone the
   launch screen no longer flashes black (#000) before the first screen's dark gray, on Android the first screen's web
   view no longer flashes white. Comes with the app's next store build
+- The session list on a phone, in the Clean look (the Hub app, or a window up to 760 px wide), reads as in a messenger:
+  a row is 64 high with a 40 face, the name with how long ago at its end ("now", "25m", "3d", as everywhere), under it
+  the start of the last reply, and the status (the counter, the dot, the working dots) at the end of that line;
+  executors sit in a 28 plate with their number and a 44 × 44 touch area; a group's head is 44 high; "Hub" shows its
+  time too. On a phone the list is always the detailed one: "Detailed session list" in Clean's settings does nothing
+  there (on a computer it works as before). The room the time takes is measured in its own font, so longer words of
+  another language fit; a time that cannot be read leaves an empty label instead of stopping the rows after it.
+  Nothing to enable: reload the page — thanks: @kalimullin (PR #102)
 
 ### For sessions
 - `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's

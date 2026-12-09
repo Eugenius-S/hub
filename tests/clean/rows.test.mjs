@@ -45,6 +45,52 @@ test("time: a working session is \"now\", otherwise minutes, hours, days since t
   assert.equal(agoText({ state: "idle" }, NOW), "now", "no since: nothing to count");
 });
 
+test("time: a time that cannot be read gives no label and never throws, so one bad row does not stop the rows after it", () => {
+  const bad = (since) => agoText({ state: "idle", since }, NOW);
+  assert.equal(bad(NOW * 1000), "", "milliseconds where seconds are meant: far ahead of the core");
+  assert.equal(bad(NaN), "");
+  assert.equal(bad(Infinity), "");
+  assert.equal(bad("soon"), "");
+  assert.equal(bad(NOW + 3600), "now", "a clock an hour ahead of the core is still a skew, not a bad time");
+  assert.equal(agoText({ state: "idle", since: NOW - 120 }, NaN), "", "no 'now' of the page: nothing to count from");
+  const s = { name: "x", kind: "work", state: "idle", since: NOW * 1000, out_head: "Done" };
+  assert.deepEqual(detailOf(s, NOW, AGO), { prev: "Done", ago: "", cwd: "" }, "the row still gets its preview");
+});
+
+test("the detailed rows of a phone and of a computer share no gap: at every width, 760.5 included, exactly one side applies", () => {
+  // a fractional width comes with a zoom or a device pixel ratio; `min-width: 761px` against `max-width: 760px` leaves (760, 761) to neither
+  // side and the rows lose their time and status there (a frame of Chrome snaps to whole pixels, so the queries are evaluated here)
+  const holds = (q, w) => {
+    const not = q.match(/^not all and (.*)$/);
+    if (not) return !holds(not[1], w);
+    const m = q.match(/^\((min|max)-width: ([\d.]+)px\)$/);
+    assert.ok(m, `a query this test reads: ${q}`);
+    return m[1] === "min" ? w >= Number(m[2]) : w <= Number(m[2]);
+  };
+  const phone = "(max-width: 760px)";
+  assert.match(css, /Rows of the list on a phone \(≤760;[^]*?@media \(max-width: 760px\) \{\n/, "the phone's block");
+  // every media block that styles the detailed rows of the computer: the queries in front of a rule of th-clean-detail ... #list ... srow
+  const desktop = [...css.matchAll(/@media ((?:not all and )?\((?:min|max)-width: [\d.]+px\)) \{\s*(?:\/\*[^]*?\*\/\s*)*html\.th-clean\.th-clean-detail[^{]*#list[^{]*\.(?:srow|forks)/g)].map((m) => m[1]).filter((q) => q !== phone);
+  assert.ok(desktop.length >= 3, `the computer's blocks are found: ${desktop}`);
+  for (const q of new Set(desktop)) {
+    for (const w of [320, 759.9, 760, 760.01, 760.5, 760.99, 761, 1440]) {
+      assert.notEqual(holds(q, w), holds(phone, w), `at ${w}px: the computer's ${q} and the phone's ${phone} must exclude each other, not both fail`);
+    }
+  }
+  assert.match(js, /matchMedia\("\(max-width: 760px\)"\)/, "the page's phone is the other side of the same query");
+});
+
+test("the room for the time is the measured width of its text in the time's own font, with a probe in the stylesheet", () => {
+  assert.match(js, /agoWidth\(d\.ago\)/);
+  assert.doesNotMatch(js, /d\.ago\.length \* 7/);
+  assert.match(css, /html\.th-clean\.th-clean-detail \.clean-ago-probe \{[^}]*font: 400 var\(--c-fs-s\)/);
+});
+
+test("the unread dot of a phone row is the list's 3 px in a 20 px box, not a bigger one", () => {
+  assert.match(css, /html\.th-clean\.th-clean-detail #list \.srow > \.dot \{ width: 20px; height: 20px; \}/);
+  assert.doesNotMatch(css, /th-clean-detail #list \.srow > \.dot::before \{ width: 8px/);
+});
+
 test("time words: English by default (AGO), the page's words when given, the count passed to them", () => {
   assert.equal(AGO.now, "now");
   assert.deepEqual([AGO.m(3), AGO.h(4), AGO.d(5)], ["3m", "4h", "5d"]);
@@ -60,7 +106,7 @@ test("clean.js takes the time words from the catalogs (web.clean.ago_*) with Eng
   assert.match(js, /import \{[^}]*\bAGO\b[^}]*\} from "\.\/rows\.js"/);
   assert.match(js, /now: T\("web\.clean\.ago_now", AGO\.now\)/);
   for (const k of ["m", "h", "d"]) assert.match(js, new RegExp(`${k}: \\(count\\) => T\\("web\\.clean\\.ago_${k}", AGO\\.${k}\\(count\\), \\{ count \\}\\)`));
-  assert.match(js, /detailOf\(s, now, WORDS, liveLine\(s, /);
+  assert.match(js, /detailOf\(s, now, WORDS, liveLine\(s, captionOf\(r\)\), phone\(\)\)/);
 });
 
 test("the row finds its session by the shown name, a child under its parent too, but never by a guess", () => {
@@ -73,7 +119,7 @@ test("the row finds its session by the shown name, a child under its parent too,
   assert.equal(sessionFor("nope", list), null);
 });
 
-test("what a row shows: the hub has the preview but no time, an empty chat has no second line, the full path goes to the tooltip", () => {
+test("what a row shows: the hub has the preview but no time (on a phone it has), an empty chat has no second line, the full path goes to the tooltip", () => {
   const s = { name: "flash", kind: "work", state: "idle", since: NOW - 120, cwd: "/u/dev/p/.claude/worktrees/flash-fix", out_head: "Fixed **the flash** on reload…" };
   assert.deepEqual(detailOf(s, NOW, AGO), { prev: "Fixed the flash on reload", ago: "2m", cwd: s.cwd });
   assert.deepEqual(detailOf(s, NOW, WORDS), { prev: "Fixed the flash on reload", ago: "2 Min.", cwd: s.cwd });
@@ -85,6 +131,7 @@ test("what a row shows: the hub has the preview but no time, an empty chat has n
   assert.equal(detailOf({ ...ans, seen: 7 }, NOW, AGO).prev, "Fixed the flash on reload", "the answer read: the last result");
   assert.equal(detailOf({ ...ans, owner_out: 7 }, NOW, AGO).prev, "Fixed the flash on reload", "the answer is the last result: its own line");
   assert.deepEqual(detailOf({ ...s, kind: "hub" }, NOW, AGO), { prev: "Fixed the flash on reload", ago: "", cwd: "" });
+  assert.deepEqual(detailOf({ ...s, kind: "hub" }, NOW, AGO, "", true), { prev: "Fixed the flash on reload", ago: "2m", cwd: "" }, "on a phone every row has its time, the hub's too");
   assert.equal(detailOf(null, NOW, AGO), null);
 });
 

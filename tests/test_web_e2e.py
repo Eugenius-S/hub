@@ -28919,6 +28919,80 @@ class CleanTheme(PageInChrome):
                 self.assertEqual(round(name_top), 8, rows)   # the row's padding: the first line
                 self.assertEqual(round(txt_h), round(row_h) - 16, rows)   # the text box fills the row: the avatar is centered on it
 
+    CLEAN = {"local": {"hub.theme": '{"id":"core:clean-light"}'}}
+
+    def rows_stand(self):
+        """The hub, an agent with a busy executor (stop_executor_stand) and two agents whose last result is today's and three days old."""
+        now = time.time()
+        for n, age in (("fresh", 30), ("old", 3 * 86400 + 600)):
+            self.ev("session.requested", n, session_id=f"s-{n}", cwd="/w", channel="cli", owner=True, role="agent", about=n)
+            self.ev("session.started", n, session_id=f"s-{n}")
+            ts = now - age
+            e = self.j.append("message.received", None, {"to": n, "text": "go", "channel": "web", "owner": True}, ts=ts)
+            self.j.append("turn.started", n, {"marker": f"m{e['seq']}", "prompt_head": "go"}, ts=ts)
+            self.j.append("session.said", n, {"text": f"Result of {n}: all is ready."}, ts=ts)
+            self.j.append("turn.result", n, {"text": f"Result of {n}: all is ready."}, ts=ts)
+            self.j.append("turn.stopped", n, {}, ts=ts)
+        self.core_decides()
+
+    # the time of a row stays relative (the maintainers' decision: the delta matters, not the clock), on a computer and on a phone: "now" for
+    # a result of a moment ago, a count of days for a result of three days ago; and the room it takes at the end of the name's line is the
+    # measured width of that very text, not a guess per character
+
+    def check_the_time_of_a_row_is_relative(self, steps):
+        self.rows_stand()
+        # the width of the real time: its own computed font, letter spacing and numerals copied to a node inside the row
+        want = ("JSON.stringify(Object.fromEntries(['fresh', 'old'].map((n) => { const r = document.querySelector(`#list li[data-s=\"${n}\"] > .srow`);"
+                " const c = getComputedStyle(r, '::before'), m = document.createElement('span'); m.textContent = r.dataset.cleanAgo;"
+                " m.style.cssText = `position:absolute;visibility:hidden;white-space:nowrap;font:${c.fontStyle} ${c.fontWeight} ${c.fontSize} ${c.fontFamily};letter-spacing:${c.letterSpacing};font-variant-numeric:${c.fontVariantNumeric}`;"
+                " r.append(m); const w = m.getBoundingClientRect().width; m.remove();"
+                " return [n, [r.dataset.cleanAgo, r.style.getPropertyValue('--clean-ago-w'), w, c.fontSize, c.letterSpacing, c.fontVariantNumeric]]; })))")
+        got = self.page(*steps, {"until": "document.querySelectorAll('#list li[data-s] > .srow[data-clean-d]').length > 3", "ms": 8000}, {"sleep": 500}, {"eval": want})
+        shown = json.loads(got[-1]["eval"])
+        self.assertEqual(shown["fresh"][0], "now", shown)   # a result of a moment ago
+        self.assertRegex(shown["old"][0], r"^3\D{0,3}$", shown)   # three days ago: a count of days, not a clock or a weekday
+        for text, room, width, *_ in shown.values():
+            self.assertGreaterEqual(float(room.removesuffix("px")), width + 1, shown)   # the name never runs under the time
+            self.assertLessEqual(float(room.removesuffix("px")), width + 12, shown)   # and the room is the text's, not a guess per character
+
+    def test_the_time_of_a_row_is_relative_on_a_computer(self):
+        self.check_the_time_of_a_row_is_relative([{"local": {"hub.theme": '{"id":"core:clean-light"}', "hub.opt.core:clean": '{"detail":true}'}}, self.go("#/s/fresh")])
+
+    def test_the_time_of_a_row_is_relative_on_a_phone(self):
+        self.check_the_time_of_a_row_is_relative([{"size": [390, 741]}, {"touch": True}, {"go": "about:blank"}, self.CLEAN, self.go("#/sessions")])
+
+    def test_on_a_phone_a_row_is_two_lines_with_its_time_and_status_on_one_line_and_executors_in_a_touch_plate(self):
+        # owner decision (09.12, mobile mockup, point 5): a row is 64, the face 40, the name with the time at its end, the start of the
+        # last reply under it, the status at the end of that line, the executors in a 28 plate with a 44 touch; the list is the detailed
+        # one on a phone whatever the "Detailed session list" option says. The height stands on the core's own attributes
+        self.rows_stand()
+        probe = ("(() => { const prev = document.querySelector('#list li[data-s=fresh] > .srow > .txt').dataset.cleanPrev || '';"
+                 " const rows = [...document.querySelectorAll('#list li[data-s] > .srow')], one = (s) => document.querySelector(s);"
+                 " const li = one('#list li.has-forks'), row = li.querySelector(':scope > .srow'), tog = li.querySelector(':scope > .fork-toggle');"
+                 " const stripped = rows.map((r) => { const d = r.dataset.cleanD, c = r.dataset.cleanTwo; delete r.dataset.cleanD; delete r.dataset.cleanTwo;"
+                 " const h = r.getBoundingClientRect().height; r.dataset.cleanD = d || ''; if (c) r.dataset.cleanTwo = c; return h; });"
+                 " const tr = tog.getBoundingClientRect(), rr = row.getBoundingClientRect(), face = getComputedStyle(row.querySelector(':scope > .txt'), '::before');"
+                 " const mark = row.querySelector(':scope > .dot, :scope > .tag, :scope > .glyph:not([data-s=\"idle\"]):not([data-s=\"dialog\"])');"
+                 " const ago = getComputedStyle(row, '::before');"
+                 " return JSON.stringify({ detail: document.documentElement.classList.contains('th-clean-detail'), heights: stripped.map(Math.round),"
+                 " tog: [Math.round(tr.height), Math.round(rr.right - tr.right), getComputedStyle(tog, '::after').inset], face: [face.width, face.height],"
+                 " end: getComputedStyle(row).paddingRight, agoEnd: ago.insetInlineEnd, agoPos: ago.position,"
+                 " markEnd: mark ? Math.round(rr.right - mark.getBoundingClientRect().right) : null, prev: prev }); })()")
+        got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"}, self.CLEAN, self.go("#/sessions"),
+                        {"until": "document.querySelectorAll('#list li[data-s] > .srow[data-clean-d]').length > 3 && !!document.querySelector('#list li.has-forks')", "ms": 8000},
+                        {"sleep": 500}, {"eval": probe}, {"touch": False})
+        d = json.loads(got[-2]["eval"])
+        self.assertTrue(d["detail"], d)
+        self.assertTrue(all(h >= 64 for h in d["heights"]), d)   # no data-clean-* on the row: still 64
+        self.assertEqual(d["tog"][0], 28, d)
+        self.assertEqual(d["tog"][1], 8, d)
+        self.assertEqual(d["tog"][2], "-8px", d)   # 28 + 8 + 8: a 44 touch
+        self.assertEqual([round(float(x.removesuffix("px"))) for x in d["face"]], [40, 40], d)
+        self.assertEqual((d["end"], d["agoEnd"], d["agoPos"]), ("84px", "84px", "absolute"), d)
+        if d["markEnd"] is not None:
+            self.assertEqual(d["markEnd"], 84, d)   # the status stands on the time's edge
+        self.assertTrue(d["prev"], d)
+
     def test_the_list_scroll_bar_sits_on_the_panels_edge_and_the_rows_keep_the_same_margin_on_both_sides(self):
         # the scroll bar was 12 inside the panel (its padding) with the rows 12 further in: it hung in the air. The list reaches the edge
         # and keeps the padding itself: the bar is on the edge, the rows end as far from it as they start from the left edge
