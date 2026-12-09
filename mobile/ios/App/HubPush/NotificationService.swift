@@ -36,12 +36,13 @@ final class NotificationService: UNNotificationServiceExtension {
             c.userInfo["hub_key"] = key
             c.userInfo["hub_url"] = url
             c.userInfo["hub_ts"] = ts
-            let open = clear.open.map { $0 + [key] }
-            c.badge = NSNumber(value: PushBox.badge(route: o.route, open: open?.count))
-            takeAway(o.route, PushRules.Clear(keys: clear.keys, open: open, before: clear.before)) { self.finish(c) }
+            let shown = PushRules.Clear(keys: clear.keys, open: clear.open.map { $0 + [key] }, before: clear.before,
+                                        waits: clear.waits)
+            c.badge = NSNumber(value: PushBox.badge(route: o.route, open: shown.badge))
+            takeAway(o.route, shown) { self.finish(c) }
         case .clear(let clear):
             // an alert that only clears (or a banner push already seen): nothing new to show
-            c.badge = NSNumber(value: PushBox.badge(route: o.route, open: clear.open?.count))
+            c.badge = NSNumber(value: PushBox.badge(route: o.route, open: clear.badge))
             takeAway(o.route, clear) { self.finish(UNMutableNotificationContent()) }
         case .drop:
             finish(UNMutableNotificationContent())   // a replay or a stale push: no banner

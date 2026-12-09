@@ -40,6 +40,7 @@ final class Pushes: NSObject, UNUserNotificationCenterDelegate {
                     let (status, _) = try HubViewPlugin.client(ch).request(
                         "POST", "/api/push/register", json: try JSONSerialization.data(withJSONObject: body))
                     NSLog("HubPush register \(route.prefix(6)): \(status)")
+                    refresh(route)
                 } catch {
                     NSLog("HubPush register \(route.prefix(6)): \(error)")
                 }
@@ -53,7 +54,8 @@ final class Pushes: NSObject, UNUserNotificationCenterDelegate {
         switch o.verdict {
         case .clear(let c): clear(o.route, c, done: done)
         case .show(_, _, let key, _, _, _, _, let c):
-            clear(o.route, PushRules.Clear(keys: c.keys, open: c.open.map { $0 + [key] }, before: c.before), done: done)
+            clear(o.route, PushRules.Clear(keys: c.keys, open: c.open.map { $0 + [key] }, before: c.before, waits: c.waits),
+                  done: done)
         case .drop: done()
         }
     }
@@ -68,7 +70,7 @@ final class Pushes: NSObject, UNUserNotificationCenterDelegate {
                 return out && n.date.timeIntervalSince1970 <= Double(c.before) + 1
             }
             center.removeDeliveredNotifications(withIdentifiers: gone.map(\.request.identifier))
-            badge(route, open: c.open?.count)
+            badge(route, open: c.badge)
             done()
         }
     }
@@ -81,6 +83,19 @@ final class Pushes: NSObject, UNUserNotificationCenterDelegate {
                 $0.request.content.userInfo["hub_route"] as? String == route || $0.request.content.threadIdentifier == route
             }.map(\.request.identifier))
             badge()
+        }
+        refresh(route)
+    }
+
+    /// The number of questions waiting in this hub now, from the hub itself (its hello). A push that never came — the
+    /// app was closed, iOS held a silent one back — leaves an old number on the icon, and nothing else would put it
+    /// right: the hub's own word does, whenever its window opens and at every start. Offline: the number stays.
+    static func refresh(_ route: String) {
+        guard let ch = Vault.channel(route) else { return }
+        DispatchQueue.global(qos: .utility).async {
+            guard let r = try? HubViewPlugin.client(ch).request("GET", "/api/app/hello"), r.0 == 200,
+                  let n = Hello.waits(r.1) else { return }
+            badge(route, open: n)
         }
     }
 

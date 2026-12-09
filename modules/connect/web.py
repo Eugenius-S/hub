@@ -68,6 +68,10 @@ def hello(web):
            "name": str(cfg.get("title") or "").strip() or mine or i18n.tr(lang, "web.hub.default_title"),
            "version": release(web.state_dir), "lang": lang, "files": files, "local": False,
            "mobile_min": MOBILE_MIN}
+    try:   # the app's icon: the questions waiting for an answer now, as the page's tab counts them (modules/web/push.py)
+        out["waits"] = web.push.waits()
+    except (AttributeError, OSError, ValueError, KeyError):   # no push module, or a snapshot not ready: no number
+        pass
     d = direct(web.state_dir)
     if d:
         out["direct"] = d

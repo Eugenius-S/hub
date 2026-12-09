@@ -233,6 +233,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   send button) redraws the chat and not the session list on the left: with a long list on a busy machine every such
   press used to rebuild every row of the list too and showed nothing for seconds. A new snapshot still redraws both.
   Reload the page, no `hub restart` needed — thanks: @kalimullin (PR #91)
+- The number on the phone app's icon is now the questions waiting for your answer, as the page's tab counts them (it
+  also counted the notifications, which stay open for a day and which nobody answers, a batch banner, and each new
+  banner once too many), and it no longer stays at an old number when a push never arrived: the app asks its hub for the
+  number each time a hub's window opens and at every start. The hub sends the number in every push and in the app's
+  hello (an app of an older version keeps its own count). Takes effect after `hub restart` for the push and the
+  hello; the app's own part comes with its next build
 
 ### For sessions
 - When the owner names a model (and level) for an executor — "on astra xhigh", "on opus max" — raise it there at once:

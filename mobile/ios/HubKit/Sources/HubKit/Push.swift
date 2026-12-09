@@ -32,11 +32,19 @@ public final class PushRules {
         public let keys: [String]
         public let open: [String]?
         public let before: Int64
-        public init(keys: [String], open: [String]?, before: Int64) {
+        /// The hub's own count of the questions waiting for an answer (an older hub does not send it).
+        public let waits: Int?
+        public init(keys: [String], open: [String]?, before: Int64, waits: Int? = nil) {
             self.keys = keys
             self.open = open
             self.before = before
+            self.waits = waits
         }
+
+        /// The number this push puts on the icon for its hub: the questions waiting for an answer. `open` is the
+        /// banners to keep — a notification and a batch banner are in it too, a banner of the push itself already — so
+        /// only an older hub, which tells nothing else, is counted by it (each key once). Nil: the push says nothing.
+        public var badge: Int? { waits ?? open.map { Set($0).count } }
     }
 
     public enum Verdict: Equatable {
@@ -69,7 +77,8 @@ public final class PushRules {
         if seen.contains(id) { return .drop }
         seen.append(id)
         func list(_ name: String) -> [String]? { (hub[name] as? [Any])?.map { $0 as? String ?? "" } }
-        let clear = Clear(keys: list("closed") ?? [], open: list("open"), before: ts)
+        let waits = Self.int(hub["waits"]).flatMap { (0...99_999).contains($0) ? Int($0) : nil }
+        let clear = Clear(keys: list("closed") ?? [], open: list("open"), before: ts, waits: waits)
         let key = hub["key"] as? String ?? ""
         let body = p["body"] as? String ?? ""
         if kind == "clear" || key.isEmpty || body.isEmpty { return .clear(clear) }
@@ -100,6 +109,13 @@ public enum Hello {
         let min = j["mobile_min"] as? String
         return .ok(name: j["name"] as? String ?? "", version: j["version"] as? String ?? "",
                    updateApp: min.map { older(appVersion, $0) } ?? false)
+    }
+
+    /// The questions waiting for an answer in the hub now, as its hello says (an older hub: nil).
+    public static func waits(_ body: Data) -> Int? {
+        guard let j = try? JSONSerialization.jsonObject(with: body) as? [String: Any], PushRules.int(j["v"]) == 1,
+              let n = PushRules.int(j["waits"]), (0...99_999).contains(n) else { return nil }
+        return Int(n)
     }
 
     /// "0.1.0" < "0.2" by numbers; anything not a number counts as 0.

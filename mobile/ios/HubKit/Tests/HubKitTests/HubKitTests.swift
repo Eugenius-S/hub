@@ -268,6 +268,62 @@ final class PushTests: XCTestCase {
         }
     }
 
+    func testTheIconsNumberIsTheQuestionsWaitingNotTheBannersOpen() throws {
+        let v = try json("push-vectors.json")
+        func plain(_ i: Int, _ id: String, waits: Int?, open: [String]) -> [String: Any] {
+            var p = try! JSONSerialization.jsonObject(
+                with: Data(((v["vectors"] as! [[String: Any]])[i]["plain"] as! String).utf8)) as! [String: Any]
+            var hub = p["hub"] as! [String: Any]
+            hub["open"] = open
+            if let waits { hub["waits"] = waits } else { hub.removeValue(forKey: "waits") }
+            p["hub"] = hub
+            p["id"] = id
+            return p
+        }
+        let now: Int64 = 1796000100
+        let r = PushRules(seen: []) { now }
+        // the hub says 1 question waits while 5 banners stay open (4 notifications, a batch banner among them)
+        let open = ["k12", "n1", "n2", "n3", "b1"]
+        guard case let .show(_, _, key, _, _, _, _, shown) = r.judge(plain(0, String(repeating: "a", count: 32), waits: 1,
+                                                                              open: open), kind: "alert") else {
+            return XCTFail("not shown")
+        }
+        XCTAssertEqual(shown.waits, 1)
+        XCTAssertEqual(shown.badge, 1)
+        // the banner of the push is already in `open`: shown once, not twice (the app adds its key to the list to keep)
+        let kept = PushRules.Clear(keys: shown.keys, open: shown.open.map { $0 + [key] }, before: shown.before, waits: nil)
+        XCTAssertEqual(kept.badge, 5)
+        XCTAssertEqual(PushRules.Clear(keys: [], open: shown.open.map { $0 + [key] }, before: 1, waits: 1).badge, 1)
+        // everything answered, notifications still open: nothing waits
+        guard case let .clear(zero) = r.judge(plain(1, String(repeating: "b", count: 32), waits: 0, open: ["n1", "n2"]),
+                                               kind: "clear") else { return XCTFail("not a clearing") }
+        XCTAssertEqual(zero.badge, 0)
+        // an older hub says no number: the banners open, each key once; no list either: the number stays as it was
+        guard case let .clear(old) = r.judge(plain(1, String(repeating: "c", count: 32), waits: nil, open: ["k1", "k1", "k2"]),
+                                              kind: "clear") else { return XCTFail("not a clearing") }
+        XCTAssertNil(old.waits)
+        XCTAssertEqual(old.badge, 2)
+        XCTAssertNil(PushRules.Clear(keys: [], open: nil, before: 1).badge)
+        // a number that is not a count is not one
+        var odd = plain(1, String(repeating: "e", count: 32), waits: nil, open: ["k1"])
+        var hub = odd["hub"] as! [String: Any]
+        hub["waits"] = "3"
+        odd["hub"] = hub
+        guard case let .clear(text) = r.judge(odd, kind: "clear") else { return XCTFail("not a clearing") }
+        XCTAssertNil(text.waits)
+    }
+
+    func testHubsHelloSaysHowManyQuestionsWait() {
+        XCTAssertEqual(Hello.waits(Data(#"{"v":1,"name":"h","waits":3}"#.utf8)), 3)
+        XCTAssertEqual(Hello.waits(Data(#"{"v":1,"name":"h","waits":0}"#.utf8)), 0)
+        XCTAssertNil(Hello.waits(Data(#"{"v":1,"name":"h"}"#.utf8)))              // an older hub
+        XCTAssertNil(Hello.waits(Data(#"{"v":1,"waits":-2}"#.utf8)))
+        XCTAssertNil(Hello.waits(Data(#"{"v":1,"waits":"4"}"#.utf8)))
+        XCTAssertNil(Hello.waits(Data(#"{"v":1,"waits":true}"#.utf8)))
+        XCTAssertNil(Hello.waits(Data(#"{"v":2,"waits":4}"#.utf8)))
+        XCTAssertNil(Hello.waits(Data("<html>".utf8)))
+    }
+
     func testHelloAndVersions() throws {
         XCTAssertEqual(try Hello.read(status: 404, body: Data(), appVersion: "0.1.0"), .hubTooOld)
         XCTAssertEqual(try Hello.read(status: 403, body: Data(#"{"code":"device_revoked"}"#.utf8), appVersion: "0.1.0"), .revoked)

@@ -425,6 +425,53 @@ class Payload(Base):
         self.assertEqual([v for k, v in got.items() if not k.startswith("notice:")], [None])   # a question — as before
 
 
+class Waits(Base):
+    """The number on the phone's icon is the questions waiting for the owner, as the page's tab counts them: a
+    notification (it stays open a day, nobody answers it) and a batch banner are in `open` — the banners to keep — but
+    not in `waits`."""
+
+    def test_waits_counts_questions_and_tools_not_notices_or_batches(self):
+        self.p.register(TOKEN, mode="all")
+        self.step(T0)
+        self.snap = snap("r1", "r2", notices=[{"id": "n:core:a", "sender": "core", "text": "update"},
+                                              {"id": "n:mod:shop:a", "text": "disk"}],
+                         requests=[{"tool": "mcp__x", "state": "needs-owner", "since": T0, "why": "w"}])
+        self.step(T0 + 3)
+        banners = [pl for _, pl, h in self.calls if h["apns-push-type"] == "alert"]
+        self.assertEqual(len(banners), 3)   # five at once: two banners and a batch
+        for pl in banners:   # 3 waiting (2 questions, a tool); 6 banners to keep: those five and the batch
+            self.assertEqual((pl["hub"]["waits"], len(pl["hub"]["open"])), (3, 6))
+        self.assertEqual(self.p.waits(), 3)
+
+    def test_a_batch_banner_is_not_a_waiting_question_and_a_silent_push_says_the_number_too(self):
+        self.p.register(PHONE, caps=["clear"])
+        self.step(T0)
+        self.snap = snap("r1", "r2", "r3", "r4", "r5")
+        self.step(T0 + 3)
+        self.assertIn("batch", [a["kind"] for a in self.p.view()["alerts"]])
+        self.assertEqual(self.p.waits(), 5)
+        self.snap = snap("r1")
+        self.step(T0 + 6 + push.SILENT_EVERY)
+        silent = [pl for _, pl, h in self.calls if h["apns-push-type"] == "background"]
+        self.assertEqual(silent[-1]["hub"]["waits"], 1)
+
+    def test_all_answered_is_zero_even_while_notices_stay_open(self):
+        self.p.register(TOKEN, mode="all")
+        self.step(T0)
+        self.snap = snap(notices=[{"id": "n:core:a", "sender": "core", "text": "update"}])
+        self.step(T0 + 3)
+        self.assertEqual((self.calls[-1][1]["hub"]["waits"], len(self.calls[-1][1]["hub"]["open"])), (0, 1))
+        self.assertEqual(self.p.waits(), 0)
+
+    def test_the_number_survives_a_list_too_long_to_send(self):
+        self.p.register(TOKEN)
+        meta = self.p.data["tokens"][TOKEN]
+        self.p.open = {f"q:{i}": {"kind": "question", "key": "h" + "1" * 60 + str(i)} for i in range(push.OPEN_MAX + 5)}
+        pl = self.p.payload({"kind": "background", "attempt": 0}, meta)
+        self.assertNotIn("open", pl["hub"])
+        self.assertEqual(pl["hub"]["waits"], push.OPEN_MAX + 5)
+
+
 class Batches(Base):
     """Batches and the rate limit (§2.3): more than 3 new triggers per pass — 2 banners and a third "N more"; notices
     from one sender — at most 6 banners an hour, then one replaceable "<sender>: N more" (at most once per 10 min);

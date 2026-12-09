@@ -35,6 +35,7 @@ EVERY = 3
 BODY = 160
 MAX_TOKENS = 20   # the owner's devices; beyond that the oldest are evicted (a session must not be able to inflate the fan-out)
 MODES = ("none", "asks", "results", "all")   # client level; asks and results are the same for now
+WAITING = ("question", "tool")   # the kinds of open reasons that wait for an answer (the rest: "notice", "batch")
 CAPS = ("clear",)          # what the client can do: clear — dismiss a shown banner on a silent push
 CURL_SECONDS = 10          # a long network failure holds the queue no longer than this per push
 RETRY = (3, 30, 300)       # retries until APNs accepts the push (network, 429, 5xx) while the reason is open
@@ -476,13 +477,24 @@ class Push:
 
     # --- sending --------------------------------------------------------------------------------------------------
 
+    @staticmethod
+    def count_waits(alerts):
+        """How many of the open reasons wait for an answer: questions and tool requests, as the page's tab counts them.
+        A notification (open for a day, nobody answers it) and a batch banner are banners to keep, not waiting."""
+        return sum(1 for a in alerts if a.get("kind") in WAITING)
+
+    def waits(self):
+        """The number of questions waiting for the owner now — the icon's number on a phone (the app's hello says it)."""
+        return self.count_waits(self.view()["alerts"])
+
     def payload(self, job, meta):
         """The push body: a banner carries the reason's text, a silent push only the reconciliation. hub: the hub id,
-        rev, key, closed ones and (if there are no more than OPEN_MAX) all open ones — the client removes shown banners
-        that are not in open."""
+        rev, key, closed ones, `waits` (the number for the app's icon: questions waiting for an answer, which the
+        list of open ones does not tell — notifications and a batch banner are in it too) and (if there are no more
+        than OPEN_MAX) all open ones — the client removes shown banners that are not in open."""
         opened = [a["key"] for a in self.open.values()]
         hub = {"v": 1, "hub": self.data["hub"], "rev": self.data["rev"],
-               "closed": list(meta.get("closed") or [])[-CLOSED_MAX:],
+               "closed": list(meta.get("closed") or [])[-CLOSED_MAX:], "waits": self.count_waits(self.open.values()),
                **({"open": opened} if len(opened) <= OPEN_MAX else {})}
         if job["kind"] == "background":
             body = {"aps": {"content-available": 1}, "hub": hub}
