@@ -920,8 +920,8 @@ def layout_cmd(rest):
             from modules.directions.boards import Boards
             from modules.directions.direction import root as directions_root
             boards = Boards(directions_root(), state_dir=STATE).slugs()
-        except Exception:   # no boards folder or an unreadable setting: no boards
-            boards = []
+        except Exception:   # an unreadable setting: the boards are unknown, the group stays
+            boards = None
         groups = layout.used_default_groups(st, i18n.owner(), boards)
     new = {"groups": [dict(g) for g in groups], "place": dict(lay.get("place") or {}),
            "order": {g: list(n) for g, n in (lay.get("order") or {}).items()}}
@@ -936,6 +936,9 @@ def layout_cmd(rest):
     if rest[:1] == ["ungroup"] and len(rest) == 2:
         want = rest[1].strip()
         hit = [g for g in new["groups"] if g["id"] == want or named(g, want)]
+        if not hit and lay.get("groups") is None and any(g["id"] == want or named(g, want)
+                                                          for g in layout.default_groups(i18n.owner())):
+            return   # a standard group nobody stands in is not in the layout to begin with: nothing to remove
         if len(hit) != 1:
             sys.exit(i18n.t("cli.layout.group_not_one", want=want, ids=", ".join(g["id"] for g in new["groups"])))
         gid = hit[0]["id"]

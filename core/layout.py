@@ -42,22 +42,23 @@ def used_default_groups(st, lang, directions=()):
     someone in them (the page hides the empty ones); the first `hub layout move` writes the whole layout, and an explicit
     layout draws an empty group too — so it takes along only those the page was showing. Who stands where is the page's
     rule (sidebar.js natural): a permanent agent — "agents"; a session with a backlog or a board — "directions"; any other
-    session but the hub — "workers". A guess leans to keeping a group (an executor under its parent counts too): a
+    session but the hub — "workers". A guess leans to keeping a group (an executor under its parent counts too; unknown boards keep "directions"): a
     dropped group would throw its sessions outside groups."""
     live = [(n, s) for n, s in st["sessions"].items() if s.get("state", "removed") != "removed" and s.get("kind") != "hub"]
     agent = lambda s: s.get("role") == "agent"
-    direction = lambda n, s: not agent(s) and (bool(s.get("backlog")) or n in directions)
+    direction = lambda n, s: not agent(s) and (bool(s.get("backlog")) or n in (directions or ()))
     has = {"agents": any(agent(s) for _, s in live),
-           "directions": any(direction(n, s) for n, s in live),
+           "directions": directions is None or any(direction(n, s) for n, s in live),   # None: the boards are unknown
            "workers": any(not agent(s) and not direction(n, s) for n, s in live)}
     return [g for g in default_groups(lang) if has.get(g["id"], True)]
 
 
-def on_his_words(st, name):
-    """The session is in a turn on the owner's own words (turn_his is left over after the turn: only a running one counts)."""
+def on_his_words(st, data):
+    """The session is in a turn on the owner's own words (turn_his is left over after the turn: only a running one counts;
+    a schedule job on its behalf is not its turn)."""
     from core import chain
-    sess = st["sessions"].get(name or "") or {}
-    return bool(sess.get("turn_his")) and sess.get("state") in chain.BUSY
+    sess = st["sessions"].get(data.get("sender") or "") or {}
+    return bool(sess.get("turn_his")) and sess.get("state") in chain.BUSY and not data.get("schedule_job")
 
 
 def who_may(st, data):
@@ -127,7 +128,7 @@ def set_layout(st, ev, data):
         return why
     # a session — the hub: groups are the owner's, it arranges them on his word: a turn on his own words (the page's "Auto"
     # sends him one) or `--for mN`, as for the other gates of his word
-    if from_owner(st, data) is not None and not on_his_words(st, data.get("sender")):
+    if from_owner(st, data) is not None and not on_his_words(st, data):
         from core import tools
         try:
             tools.owner_word(st, data, ev["ts"], cards=True)

@@ -85,6 +85,13 @@ class Core(unittest.TestCase):
         self.ev("turn.result", "hub", text="ok")
         self.ev("turn.stopped", "hub")
         self.assertIn("--for", self.lay({"groups": GROUPS}, who=FROM_HUB))   # after the turn his words are spent
+        self.ev("message.received", None, to="hub", text="again", channel="web", owner=True)
+        self.ev("turn.started", "hub", marker=f"m{self.seq}", prompt_head="again")
+        # a schedule job on the hub's behalf is not its turn on his words
+        self.assertIn("--for", self.lay({"groups": GROUPS}, who={**FROM_HUB, "schedule_job": "watch"}))
+        self.assertIsNone(self.lay({"groups": GROUPS}, who=FROM_HUB))
+        self.ev("turn.result", "hub", text="ok")
+        self.ev("turn.stopped", "hub")
         self.ev("turn.started", "maps", marker=None, prompt_head="x")
         self.assertIn("the hub or the owner", self.lay({"groups": GROUPS}, who=FROM_WORKER))
 
@@ -397,6 +404,21 @@ class Cli(unittest.TestCase):
         self.assertEqual([g["id"] for g in lay["groups"][:2]], ["agents", "workers"])   # no empty "directions"
         self.assertEqual(len(lay["groups"]), 3)
         self.assertEqual(lay["groups"][2]["title"], "Clients")
+
+    def test_ungroup_of_a_standard_group_nobody_stands_in_is_a_no_op(self):
+        # "Auto" asks the hub to remove the empty standard groups: on a layout never touched they are not there to remove
+        r, out = self.cli("layout", "ungroup", "Directions")
+        self.assertEqual((r.returncode, out), (0, []))
+        r, out = self.cli("layout", "ungroup", "nonsense")
+        self.assertEqual((r.returncode != 0, out), (True, []))
+
+    def test_unknown_boards_keep_the_directions_group(self):
+        from core import layout
+        st = reducer.replay(self.events)
+        ids = lambda boards: [g["id"] for g in layout.used_default_groups(st, "en", boards)]
+        self.assertEqual(ids([]), ["workers"])
+        self.assertEqual(ids(["maps"]), ["directions"])
+        self.assertEqual(ids(None), ["directions", "workers"])
 
     def test_layout_without_groups_stays_empty_after_move(self):
         # the owner deleted every group on the page (layout.set with groups: []): the next `hub layout move` must not

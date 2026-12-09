@@ -84,7 +84,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   texts are in every language
 - The session list: after the groups were cleared on the page ("Reset", or every group deleted), the next `hub layout
   move` brought the three standard groups back, and the empty ones hung in the list; now an emptied list stays empty and
-  after a reset `move` writes only the standard groups somebody stands in, plus the group it names
+  after a reset `move` writes only the standard groups somebody stands in, plus the group it names (a session of a kind
+  that has no group yet stands outside groups until the owner adds one)
 - The groups of the session list are the owner's: `hub layout move|ungroup|reset` from a session (the hub too) is
   refused unless the hub is in a turn on the owner's own message (the "Auto" button sends one) or passes his word with
   `--for mN`; the page and the owner's terminal work as before. Needs `hub restart`
