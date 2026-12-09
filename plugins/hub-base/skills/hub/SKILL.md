@@ -32,7 +32,8 @@ what's done as you go — `hub task note [dN|name] "<what>"`; the statement — 
 **Waiting for someone or something** and ending the turn — "waiting" only with what will wake you: `hub waiting
 "<whom/what>"` plus a check. A person or an outside service (Jira, review, Teams, mail, CI) — `hub wait "<who, where to
 look for the answer>"`, CI over ~10 min — the same or a `--check` job; a session or the owner — the answer comes by
-itself: `hub waiting "<it>"` and end the turn. Your own background (run_in_background, Monitor) tells you when it ends —
+itself: a question or a wait holds only the part it decides — do everything that doesn't depend on it first, in this turn
+(or hand it to executors), the result says what is done and what waits for whom — then `hub waiting "<it>"` and end the turn. Your own background (run_in_background, Monitor) tells you when it ends —
 don't poll its `.output` in a loop; work that ends by itself, over 2 h, past a hub restart or on Codex — `hub run`, not
 nohup, setsid, systemd-run or crontab; a time — `hub schedule add` with `--at`, not ScheduleWakeup. Done — `hub waiting
 --clear`, `hub wait done`. A check is not only "did it happen": once a day (or on the 3rd empty one) see if it moves

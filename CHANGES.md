@@ -5,6 +5,15 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-09
+
+### For sessions
+- A question or a wait holds only the part it decides: a session whose task has a part that waits for an answer (the
+  owner's card, another session, a colleague) used to read "end the turn on an owner's decision" as a stop for the whole
+  task and did none of the rest. The task text, the hub skill and the core's answer to a card now say: first do
+  everything that does not depend on the answer (or hand it to executors), then end the turn; the result says what is
+  done and what waits for whom. No restart needed: the text reaches sessions with their next task or message
+
 ## 2026-12-08
 - The divider of the session list is a small pill on the edge of the chat window, seen under the mouse (or on Tab, or
   while dragged); in Classic a folded list keeps the pill in view at rest, and on a touch screen it has a 24 px target to

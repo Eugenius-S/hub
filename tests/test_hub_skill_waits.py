@@ -35,6 +35,16 @@ class SkillWaits(unittest.TestCase):
         self.assertIn('`hub waiting "<it>"` and end the turn', para)
         self.assertIn("CI over ~10 min", para)
 
+    def test_a_wait_holds_only_the_part_it_decides(self):
+        """A session waited for an answer about part of a task and did none of the rest."""
+        text = " ".join(skill().split())
+        start = text.index("**Waiting for someone or something**")
+        para = text[start:text.index("## Commands")]
+        self.assertIn("a question or a wait holds only the part it decides", para)
+        self.assertIn("do everything that doesn't depend on it first", para)
+        self.assertIn("the result says what is done and what waits for whom", para)
+        self.assertLess(para.index("holds only the part it decides"), para.index('`hub waiting "<it>"` and end the turn'))
+
     def test_the_command_block_has_the_forms_sessions_looked_up(self):
         block = commands()
         for start in ("hub run --until 6h ", "hub wait \"", "hub schedule add --at \"YYYY-MM-DD HH:MM\" --prompt",

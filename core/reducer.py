@@ -5891,7 +5891,8 @@ CUT_CRASH = T("core.msg.cut_crash",
 
 ASK_DETACHED = T("core.msg.ask_detached",
                  "Question {qid} is shown to the owner as a card (the page, Telegram, reminders) — no need to hold the turn "
-                 "on it: end the turn or do something else. The answer will come as an ordinary message, the owner's answer "
+                 "on it, and it holds only the part it decides: first do everything that does not depend on the answer, "
+                 "then end the turn or do something else. The answer will come as an ordinary message, the owner's answer "
                  "to question {qid}; after {hours} h without an answer the question goes stale. Once you get the answer, "
                  "first check that the question is still relevant; the owner's decision — only after their answer.")
 
