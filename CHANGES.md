@@ -82,6 +82,14 @@ attaches to each session's next message only what it has not seen yet; the page 
   refusal in the app's own words. The first screen is two columns in a wide window, and the hub's page keeps the whole
   window without the phone's safe-area padding. A phone is unchanged. Comes with the app's next store build; the new
   texts are in every language
+- The session list on a phone, in the Clean look (the Hub app, or a window up to 760 px wide), reads as in a messenger:
+  a row is 64 high with a 40 face, the name with how long ago at its end ("now", "25m", "3d", as everywhere), under it
+  the start of the last reply, and the status (the counter, the dot, the working dots) at the end of that line;
+  executors sit in a 28 plate with their number and a 44 × 44 touch area; a group's head is 44 high; "Hub" shows its
+  time too. On a phone the list is always the detailed one: "Detailed session list" in Clean's settings does nothing
+  there (on a computer it works as before). The room the time takes is measured in its own font, so longer words of
+  another language fit; a time that cannot be read leaves an empty label instead of stopping the rows after it.
+  Nothing to enable: reload the page — thanks: @kalimullin (PR #102)
 
 ### For sessions
 - A question or a wait holds only the part it decides: a session whose task has a part that waits for an answer (the
