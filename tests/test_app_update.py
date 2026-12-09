@@ -1091,6 +1091,11 @@ class OpenStand(unittest.TestCase):
 
 
 class OpenUpdate(OpenStand):
+    def test_the_minimum_of_an_open_hub_on_the_pages_is_the_open_one(self):
+        write(os.path.join(self.codes(), "min.json"), json.dumps({"team": {"version": "0.0.1", "reason": {"en": "x"}},
+                                                                 "open": {"version": "9.0.0", "reason": {"en": "y"}}}))
+        self.assertEqual(self.updater()._below()["version"], "9.0.0")
+
     def test_the_release_is_read_and_installed_without_a_key(self):
         self.release("v1.3.0")
         self.publish("v1.3.0")

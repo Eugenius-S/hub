@@ -121,14 +121,12 @@ def source(state, flavor="team"):
     return {"url": url, "key": None} if flavor == "open" and not key else None
 
 
-def flavor_of(state, running):
-    """The flavor of the layers the hub takes: the source's, not only the running layer's. The server with a build key
+def flavor_of(src, running):
+    """The flavor of the layers the hub takes: its source's, not only the running layer's. The server with a build key
     holds the team's layers alone, the pages without one the open's alone; a hub whose layer is the other flavor (an open
-    shell over a team app keeps the team's deliver.json) would ask for <version>-open and be handed <version>-team."""
-    got = source(state, running)
-    if got is None:
-        return running
-    return "team" if got["key"] else "open"
+    shell over a team app keeps the team's deliver.json) would ask for <version>-open and be handed <version>-team.
+    src: source() or None (no source — the running layer's)."""
+    return running if src is None else ("team" if src["key"] else "open")
 
 
 def minimum_of(doc, flavor):
@@ -378,13 +376,17 @@ class LayerUpdater(base.Updater):
         if isinstance(doc, dict):
             self._layers_write(MINIMUM, doc)
 
+    def _running_flavor(self, man):
+        return man.get("flavor") or (self.app or {}).get("flavor") or "team"   # the shell's: a manifest unread
+
     def _below(self):
         """{version, reason, stops, since?, below: True, ahead?} when the running layer is below the minimum of its
         flavor (ahead: the minimum starts on a later day — a warning before it), else None."""
         name, man = self.running()
         if not man.get("version"):
             return None
-        need = minimum_of(self._layers_read(MINIMUM, dict), flavor_of(self.state_dir, man.get("flavor") or "team"))
+        running = self._running_flavor(man)
+        need = minimum_of(self._layers_read(MINIMUM, dict), flavor_of(source(self.state_dir, running), running))
         if not need or appcode.version_key(man["version"]) >= appcode.version_key(need["version"]):
             return None
         today = datetime.datetime.fromtimestamp(self.now(), datetime.timezone.utc).date().isoformat()
@@ -423,11 +425,11 @@ class LayerUpdater(base.Updater):
         if not up.get("enabled"):
             return "disabled"
         name, man = self.running()
-        flavor = man.get("flavor") or (self.app or {}).get("flavor") or "team"   # the shell's: a manifest unread
-        src = source(self.state_dir, flavor)
+        running = self._running_flavor(man)
+        src = source(self.state_dir, running)
         if src is None:
             return "no-source"   # a shell that carries no address
-        flavor = "team" if src["key"] else "open"   # what this source serves (flavor_of)
+        flavor = flavor_of(src, running)
         if not man.get("version"):
             self.info["error"] = "the running layer has no readable manifest"
             return "error"

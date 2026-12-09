@@ -528,10 +528,19 @@ class Minimum(Stand):
         from core import appcode
         man = appcode.load(os.path.join(self.codes(), self.current()))
         self.assertEqual(man.get("flavor") or "team", "team")
+        base.write(os.path.join(self.codes(), "deliver.json"), json.dumps({"url": self.url}))   # the open build's: no key
         u = self.updater()
         u.running = lambda: ("1.2.3-open", {"version": "1.2.3", "flavor": "open"})
         u.check(apply=False)
         self.assertIsNone(self.minimum())
+
+    def test_an_open_layer_on_the_team_server_reads_the_team_entry(self):
+        # the server's key makes the hub's layers the team's (modules/update/layer.flavor_of)
+        self.put_min("1.3.0")
+        u = self.updater()
+        u.running = lambda: ("1.2.3-open", {"version": "1.2.3", "flavor": "open"})
+        u.check(apply=False)
+        self.assertEqual(self.minimum()["version"], "1.3.0")
 
 
 class Telegram(unittest.TestCase):
