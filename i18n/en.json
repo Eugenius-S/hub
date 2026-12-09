@@ -7970,5 +7970,10 @@
  "mobile.shell.dev_title": "Connect by address (for developers)",
  "mobile.pair.via": "The phone and the hub talk through {host}, encrypted end to end",
  "mobile.shell.remove_ask": "Remove “{name}” from this phone? To open it here again, pair it anew on the hub's page",
- "mobile.shell.remove_yes": "Remove"
+ "mobile.shell.remove_yes": "Remove",
+ "mobile.store.shot_ask": "Answer your agents from anywhere",
+ "mobile.store.shot_list": "Every session at a glance",
+ "mobile.store.shot_work": "Watch the work as it happens",
+ "mobile.store.shot_hub": "Give the hub a task, it hands it out",
+ "mobile.store.shot_pair": "Pair with your hub by a QR code"
 }

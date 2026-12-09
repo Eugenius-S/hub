@@ -1,0 +1,85 @@
+# The stores' listing of the phone app
+
+What Google Play and the App Store show for the app, in English (the other languages are kept with the store accounts). The screenshots are made by
+`mobile/tools/store_shots.py`, the icon and Play's feature graphic are in `play/`. The answers about data are in
+`privacy.md` (the policy itself and the stores' forms, both from the code).
+
+| Field | Limit | Value |
+|---|---|---|
+| Package / bundle id | | `com.icons8.hub.mobile` |
+| Developer | | Icons8 LLC |
+| Category | | Play: Productivity. App Store: Productivity, second Developer Tools |
+| Price | | Free, no in-app purchases, no ads |
+| Content rating | | Everyone / 4+: no user-generated content shared with others, no web browsing of the open web |
+| Website, support | | https://github.com/icons8/hub |
+| Privacy policy | | https://icons8.github.io/hub/privacy/ |
+
+## English
+
+**Name** (30): Hub by Icons8
+
+**Subtitle** (App Store, 30): Your AI agents, in your pocket
+
+**Short description** (Play, 80): Your AI agents' hub on the phone: answer them, follow their work, get notified
+
+**Keywords** (App Store, 100): ai agents,coding agent,developer,automation,remote,assistant,llm,devops,tasks,terminal
+
+**Promotional text** (App Store, 170): Your agents keep working on your computer. Answer their questions, follow every session and give new tasks from the phone.
+
+**Description** (4000):
+
+Hub by Icons8 is the phone app for Hub, the free and open-source hub that runs a fleet of AI coding agents (Claude Code and Codex sessions) on your own computer.
+
+The hub does the work on your computer. The app keeps you in the loop when you step away from it:
+
+• Answer questions. When a session asks before touching production or needs your decision, you get a notification and answer with one tap or in your own words.
+• Follow the work. See every session, what it is doing right now and what it has finished.
+• Give tasks. Type or dictate a task for the hub, and it hands it to the right agent.
+• Open files. Reports, screenshots and pages the agents made open right in the app.
+
+Private by design
+• Your hub stays on your computer. At home the app connects to it directly over Wi-Fi; elsewhere it goes through the Icons8 connection service, encrypted end to end: TLS from the phone to your hub, checked against your hub's key. The service cannot read your pages, messages or notifications.
+• No account, no ads, no tracking.
+
+Getting started
+1. Set up Hub on your computer: github.com/icons8/hub
+2. On the hub's page, open Settings → General → Phone and tap "Pair a phone".
+3. Scan the QR code with the app or with the phone's camera.
+
+The app works with a hub of your own; on its own it has nothing to show.
+
+**What's new** (first test build): The first build of Hub for phones: pairing by a QR code, the hub's page, notifications when a session waits for you, a direct connection at home.
+
+## Review notes (App Review, Play's app access)
+
+The app needs a hub to pair with, and a pairing code lives two minutes. Test tracks (Play's internal testing,
+TestFlight's internal testers) need no review access. Before a public release the reviewers need a way in — a demo hub
+of ours and a way to hand them a fresh code; it is not built yet. Without a hub the first screen shows what the app is
+and how to pair.
+
+## The stores' data forms (from the code)
+
+What the app sends off the phone: the hub's page, messages, voice, photos and files, and the push token — all to the
+hub the person paired, over TLS from the phone to the hub, pinned to the hub's key (end to end: hub-connect only moves
+the bytes). The hub passes the push token to hub-connect for each notification; hub-connect stores nothing
+(connect/README.md). No analytics, crash reporting, ads or tracking SDKs: the only third-party SDK is Firebase Cloud
+Messaging on Android.
+
+**Google Play — Data safety** (not shown while the app is only on internal testing, filled for the first open track):
+- Does the app collect or share user data: Yes.
+- Device or other IDs — collected (Firebase Cloud Messaging: the installation ID and the push token), not shared;
+  required; purpose: App functionality; not processed ephemerally.
+- Nothing else: the page, messages, audio, photos and files are end to end encrypted to the person's own hub (Play's
+  rule: such data is not declared); no location, contacts, personal info, financial info, app activity or diagnostics.
+- All data encrypted in transit: Yes. Users can request deletion: Yes (remove the hub in the app or delete the app;
+  the developer e-mail of the listing).
+- Permissions declared: camera (QR and photos), microphone (voice messages), notifications, local network (the direct
+  way at home).
+
+**App Store — App Privacy**: Data Not Collected. Apple counts as collected only what leaves the phone where the
+developer or its partners can access it past the request; the page and everything typed go end to end to the person's
+own hub, and the push token reaches APNs (Apple's own service) and hub-connect only in the moment of a notification,
+with nothing stored. No tracking (no App Tracking Transparency prompt).
+
+**Export compliance** (App Store): the app uses only the system's encryption (TLS, the Keychain, CryptoKit) — exempt
+(`ITSAppUsesNonExemptEncryption` false).

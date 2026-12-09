@@ -18,7 +18,9 @@ export function collect(dir) {
   const all = {};
   for (const f of fs.readdirSync(dir).filter((f) => /^[a-z]{2}(-[A-Z]{2})?\.json$/.test(f)).sort()) {
     const data = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
-    const mine = Object.fromEntries(Object.entries(data).filter(([k]) => k.startsWith("mobile.") || PAGE_KEYS.includes(k)));
+    // mobile.store.* are the stores' words (tools/store_shots.py), not the app's: they stay out of it
+    const mine = Object.fromEntries(Object.entries(data).filter(([k]) => (k.startsWith("mobile.") &&
+      !k.startsWith("mobile.store.")) || PAGE_KEYS.includes(k)));
     if (Object.keys(mine).length) all[f.slice(0, -5)] = mine;
   }
   return all;
