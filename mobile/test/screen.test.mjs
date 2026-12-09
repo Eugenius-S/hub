@@ -178,3 +178,20 @@ test("contrast of 4.5:1 at least: \"Remove\" on Clean's alert red, the address h
   assert.match(page, /\.swipe-remove \{[^}]*background: var\(--fill-danger\)/);
   assert.match(page, /\.field input::placeholder \{ color: var\(--t2\); \}/, "the hint at 55 % / 60 %, not --t3's 28 % / 30 %");
 });
+
+test("the page takes the platform's look before its first paint, by the rule app.js uses", () => {
+  const page = fs.readFileSync(path.join(here, "..", "shell", "index.html"), "utf8");
+  const head = page.slice(0, page.indexOf("<style>"));
+  assert.match(head, /<script src="platform\.js"><\/script>/);   // classic, in <head>: it runs before the body paints
+  const code = fs.readFileSync(path.join(here, "..", "shell", "platform.js"), "utf8");
+  const look = (cap, agent) => {
+    const classes = new Set();
+    new Function("window", "navigator", "document", code)({ Capacitor: cap }, { userAgent: agent },
+      { documentElement: { classList: { add: (c) => classes.add(c) } } });
+    return [...classes];
+  };
+  for (const [cap, agent] of [[{ getPlatform: () => "android" }, ""], [{ getPlatform: () => "ios" }, "Android"],
+    [{ getPlatform: () => "web" }, "Mozilla/5.0 (Linux; Android 15)"], [undefined, ""], [undefined, "iPhone"]]) {
+    assert.deepEqual(look(cap, agent), [platformOf(cap, agent)]);
+  }
+});
