@@ -25536,11 +25536,16 @@ class PageInChrome(test_web.WebTest):
                         {"until": f"!{row}.querySelector('.inst-pass')", "ms": 4000},
                         {"mclick": ".inst-row[data-hub=\"personal\"] .sp-menu-btn"},
                         {"mclick": ".inst-row[data-hub=\"personal\"] .inst-remove"},
-                        {"until": f"!!{row}.querySelector('.inst-confirm input')", "ms": 4000})
+                        {"until": f"!!{row}.querySelector('.inst-confirm input')", "ms": 4000},
+                        # a wrong password to remove it: the refusal is said inside the row at once, the typing field keeps the focus
+                        {"eval": f"{row}.querySelector('.inst-confirm input').focus(); 1"}, {"typed": "not the password"},
+                        {"key": "Enter"},
+                        {"until": f"!!{row}.querySelector('.inst-confirm .hint.warn')", "ms": 4000})
         self.assertTrue(got[3]["until"], got)
         self.assertTrue(got[5]["until"], got)    # the current password's field: "Change password"
         self.assertTrue(got[7]["until"], got)    # Cancel closes it
         self.assertTrue(got[10]["until"], got)   # "Remove" opened its confirm row
+        self.assertTrue(got[14]["until"], got)   # a refused one is said in it
         shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the hubs block right after the press on the main hub's button
         if shots:
             self.page({"size": [1200, 800]}, {"local": {"hub.settingsTab": "general"}},

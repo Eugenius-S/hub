@@ -32,8 +32,9 @@ function landPass() {
   wantPass = 0;
   const open = info.unprotected || [];
   const h = (info.hubs || []).find((x) => open.includes(x.name) && x.password_ok !== false);
-  const typing = document.activeElement?.tagName === "INPUT" && listBox.contains(document.activeElement);   // a form of a row holds typed text: it stays
-  if (h && !typing) { passFor = h.name; removing = null; error = { text: "", at: "" }; draw(true); }
+  const a = document.activeElement;
+  if (h && a?.tagName === "INPUT" && a.value && listBox.contains(a)) return;   // a form of a row holds typed text: it stays as it is
+  if (h) { passFor = h.name; removing = null; error = { text: "", at: "" }; draw(true); }
   const box = root.querySelector(".inst-pass") || listBox;
   box.scrollIntoView({ block: "center" });
   root.querySelector(".inst-pass input[name=new-password]")?.focus({ preventScroll: true });
