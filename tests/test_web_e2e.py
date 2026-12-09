@@ -1328,7 +1328,7 @@ class PageInChrome(test_web.WebTest):
 
     # page setup: intercept fetch (what went out as POST) and inject into the snapshot the fields the core does not
     # provide in this run
-    PREP =("import('/static/js/state.js').then((m) => { window.__m = m; window.__calls = []; const of = window.fetch; "
+    PREP = ("import('/static/js/state.js').then((m) => { window.__m = m; window.__calls = []; const of = window.fetch; "
             "window.fetch = (u, o) => { if (o && o.method === 'POST') window.__calls.push([u, JSON.parse(o.body)]); "
             "return of(u, o); }; })")
 

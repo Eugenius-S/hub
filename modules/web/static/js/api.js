@@ -229,7 +229,9 @@ function stream() {
   // raised no error, so nothing retried it and the status stayed grey for good (kick() repeats only after a failure).
   // No answer within OPEN_MS — the first byte, `onopen`, not the whole snapshot, so a big first snapshot on a slow link
   // is not cut — counts as a failure. A stream that opened is not watched here
-  const quiet = setTimeout(() => me.onerror(), window.__hubStreamFirstMs || OPEN_MS);
+  // The term grows with each failure in a row (20, 40, 60 s): a link or a proxy that holds the headers until the first
+  // snapshot is built still gets through on a later attempt instead of being cut at the same point for ever
+  const quiet = setTimeout(() => me.onerror(), window.__hubStreamFirstMs || OPEN_MS * Math.min(3, 1 + (wait.fails || 0)));
   const take = () => {
     behind = false;
     setConn(true);
