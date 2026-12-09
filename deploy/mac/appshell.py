@@ -1,8 +1,8 @@
 """The downloaded "Agents Hub.app" (installer spec S5): what its executable (deploy/mac/launcher.c) runs.
 
-The app is built by tools/package/macapp.py: Contents/Resources/hub is the platform folder of tools/package/build.py
-(runtime/, code-seed/, PACKAGED, launch.py, paths.json) plus a frozen copy of this file — an update of the code cannot
-break it. The launcher starts it with the app's own Python, `-I -B` (nothing is written into the signed app):
+The factory no longer builds this app; the ones already installed keep running: Contents/Resources/hub is the platform
+folder of tools/package/build.py (runtime/, code-seed/, PACKAGED, launch.py, paths.json) plus a frozen copy of this file —
+an update of the code cannot break it. The launcher starts it with the app's own Python, `-I -B` (nothing is written into the signed app):
 
   open   Finder opened the app (no arguments): a person wants the hub. (The launcher has already refused a copy on the
          disk image or in App Translocation and taken the download's quarantine off the app's files — before any of

@@ -6,7 +6,7 @@ click only opens the page. (The disk image, App Translocation and the quarantine
 on a Mac.) launchd starts the agent: the code, the app's programs first in PATH (the git of /usr/bin on a
 fresh Mac is a stub asking for Xcode tools), then hub-up of the code.
 
-The app is laid out in a temporary folder the way tools/package/macapp.py does (the shell and launch.py frozen in
+The app is laid out in a temporary folder the way the factory once did (the shell and launch.py frozen in
 Contents/Resources/hub, the seed a git clone of a tag of this repository's Mac files); launchctl, osascript, open and
 defaults are recorders; the "page" is a small HTTP server of the test. Runs on Linux too."""
 import tests  # noqa: F401 — the machine's settings stay out
@@ -102,7 +102,7 @@ class AppShell(unittest.TestCase):
                     "SHELL": "/bin/zsh", "HUB_WEB_PORT": str(self.port)}
 
     def lay_out_app(self, hub):
-        """As macapp.py: the platform folder of build.py, the shell frozen next to launch.py, the seed on a tag."""
+        """As the factory laid the app out: the platform folder of build.py, the shell frozen next to launch.py, the seed on a tag."""
         os.makedirs(os.path.join(hub, "runtime", "python", "bin"))
         winsafe.symlink(self, sys.executable, os.path.join(hub, "runtime", "python", "bin", "python3"))
         for d in ("node/bin", "gh/bin", "ffmpeg/bin", "mcp/node_modules/chrome-devtools-mcp/build/src/bin"):

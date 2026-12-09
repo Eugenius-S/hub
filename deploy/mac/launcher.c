@@ -1,7 +1,7 @@
 /* The executable of "Agents Hub.app" (deploy/mac/app.py): runs argv[1..] as a child and waits for it.
  * A child, not exec: macOS attributes background work and folder access to this bundle process, not to python3.
  * SIGTERM/SIGINT/SIGHUP go to the child; the exit code is the child's.
- * The downloaded app (tools/package/macapp.py) carries its shell in Contents/Resources/hub: started without a program
+ * A downloaded app (no longer built by the factory) carries its shell in Contents/Resources/hub: started without a program
  * (by Finder, maybe with -psn_…) it runs the shell's "open", with --serve (the launchd agent) its "serve" —
  * deploy/mac/appshell.py, by the app's own Python — after taking the download's quarantine off the app's files. */
 #include <errno.h>

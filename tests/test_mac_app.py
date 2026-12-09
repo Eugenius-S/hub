@@ -303,7 +303,7 @@ class Launcher(unittest.TestCase):
         with open(os.path.join(hub, "appshell.py"), "w") as f:
             f.write("import sys; print(' '.join(sys.argv[1:]), sys.flags.isolated, sys.flags.dont_write_bytecode)\n")
         open(os.path.join(hub, "x.dylib"), "w").close()
-        # sealed again, as macapp.py leaves it: a quarantined app with a broken seal is not run at all
+        # sealed again, as the factory left such an app: a quarantined app with a broken seal is not run at all
         subprocess.run(["codesign", "--force", "--sign", "-", copy], check=True, capture_output=True)
         return os.path.join(copy, "Contents", "MacOS", app.NAME)
 

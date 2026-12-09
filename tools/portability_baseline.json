@@ -347,9 +347,6 @@
    "3d56e9f4cde8": 2,
    "c9dc0276c4a1": 2
   },
-  "tests/test_package_mac.py": {
-   "c9dc0276c4a1": 2
-  },
   "tests/test_packaged.py": {
    "c9dc0276c4a1": 1
   },
@@ -617,9 +614,6 @@
   },
   "tests/test_modrun_env.py": {
    "c8e33efbfbdc": 1
-  },
-  "tests/test_package_mac.py": {
-   "e424c2bb7b59": 1
   }
  },
  "T6": {
