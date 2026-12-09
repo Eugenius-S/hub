@@ -2502,6 +2502,7 @@
  "core.layout.bad_title": "a group title is 1–{max} characters",
  "core.layout.objects": "place and order are objects",
  "core.layout.order": "order is {{group: [sessions]}}",
+ "core.layout.owner_word": "the groups of the session list are the owner's: {why}",
  "core.layout.reserved": "group id {id} is taken by the page — pick another",
  "core.layout.shape": "a layout is an object with groups: [{{id, title}}]",
  "core.layout.stale": "the layout was changed already (another tab or the hub) — reload the page and try again",

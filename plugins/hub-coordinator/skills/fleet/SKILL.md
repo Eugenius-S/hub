@@ -19,7 +19,7 @@ hub session effort|model <name> high|opus  # struggling — higher level (low…
 hub session parallel <name> <N|default>   # by the owner's word: own number of executors of an agent/direction; 0 — none
 hub session rename <name> <new>   # asleep only: talk, messages and schedule go with it, the old name stays an address
 hub session icon <name> <emoji>|--clear   # own icon in the list; while set, `role --icon` doesn't override it
-hub layout [move <name> <group>|none | ungroup <group> | reset]  # list groups; none — outside groups; reset — "Reset"
+hub layout [move <name> <group>|none | ungroup <group> | reset]  # list groups; none — outside groups; reset — "Reset"; groups are the owner's: the hub only in a turn on his message or with `--for mN`; other sessions are refused
 ```
 
 A sleeping session wakes by itself when written to (`hub send` without `--fyi`) and when you call `hub session new` with

@@ -597,7 +597,8 @@ hub layout move <session> <group>
 hub layout ungroup <group>
 hub layout reset
 : groups of the session list on the page and who is in them
-@ anyone — move, ungroup, reset: owner, hub
+--for mN  (hub) the owner's message to you, when this turn is not on his words
+@ anyone — move, ungroup, reset: owner; hub — on his word (a turn on his message, or --for mN)
 $ hub layout move maps "Maps"
 
 hub version

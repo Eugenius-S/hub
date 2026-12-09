@@ -895,6 +895,8 @@ def layout_cmd(rest):
     """hub layout [move <session> <group> | reset]: the session list layout (core/layout.py); sends it whole, like the
     page, from the current revision, so another tab's edit is not overwritten."""
     from core import i18n
+    word, rest = value_of(rest, "--for")   # the groups are the owner's: a session (the hub) changes them on his word
+    said = {"for": word} if word else {}
     st = current()
     lay = st.get("layout") or {}
     base, groups = lay.get("rev", 0), lay.get("groups")
@@ -908,7 +910,7 @@ def layout_cmd(rest):
             print(f"{g['title']} ({g['id']})" + (": " + ", ".join(mine) if mine else ""))
         return
     if rest == ["reset"]:
-        put("layout.set", None, {"layout": None, "base": base})
+        put("layout.set", None, {"layout": None, "base": base, **said})
         return
     # the whole layout goes into the journal and the page shows its titles: the standard ones in the owner's language
     # no layout (None, never touched or "Reset"): the standard groups the page was showing, i.e. with someone in them; the
@@ -940,7 +942,7 @@ def layout_cmd(rest):
         new["groups"] = [g for g in new["groups"] if g["id"] != gid]
         new["place"] = {n: (layout.LOOSE if g == gid else g) for n, g in new["place"].items()}
         new["order"].pop(gid, None)
-        put("layout.set", None, {"layout": new, "base": base})
+        put("layout.set", None, {"layout": new, "base": base, **said})
         return
     if rest[:1] != ["move"] or len(rest) != 3:
         sys.exit(misuse())
@@ -949,7 +951,7 @@ def layout_cmd(rest):
         sys.exit(i18n.t("cli.layout.session_none", name=name))
     if want == layout.LOOSE:   # outside groups, at the top
         new["place"][name] = layout.LOOSE
-        put("layout.set", None, {"layout": new, "base": base})
+        put("layout.set", None, {"layout": new, "base": base, **said})
         return
     hit = [g for g in new["groups"] if g["id"] == want] or \
         [g for g in new["groups"] if named(g, want)]
@@ -968,7 +970,7 @@ def layout_cmd(rest):
         hit = [{"id": "g-" + uuid.uuid4().hex[:6], "title": want}]
         new["groups"].append(hit[0])
     new["place"][name] = hit[0]["id"]
-    put("layout.set", None, {"layout": new, "base": base})
+    put("layout.set", None, {"layout": new, "base": base, **said})
 
 
 def asker_or_exit(qid):

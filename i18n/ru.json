@@ -2536,6 +2536,7 @@
  "core.layout.bad_title": "у группы название — 1–{max} знаков",
  "core.layout.objects": "place и order — объекты",
  "core.layout.order": "order — {{группа: [сессии]}}",
+ "core.layout.owner_word": "группы списка сессий — владельца: {why}",
  "core.layout.reserved": "id группы {id} занят страницей — возьмите другой",
  "core.layout.shape": "раскладка — объект с groups: [{{id, title}}]",
  "core.layout.stale": "раскладку уже поменяли (другая вкладка или хаб) — обновите страницу и повторите",

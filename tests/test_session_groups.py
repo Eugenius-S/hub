@@ -53,9 +53,39 @@ class Core(unittest.TestCase):
         self.assertEqual(lay["groups"], GROUPS)
         self.assertEqual((lay["place"], lay["order"]), ({"maps": "g-a1"}, {"g-a1": ["maps"]}))
 
-    def test_owner_and_hub_only(self):
-        self.assertIsNone(self.lay({"groups": GROUPS}, who=FROM_HUB))
+    def test_the_owner_arranges_groups_the_hub_on_his_word(self):
+        # the groups are the owner's: the page and his terminal as they were; a session — the hub too — only with --for
+        # naming his message to the hub (owner decision 2026-12-09)
+        self.assertIn("--for", self.lay({"groups": GROUPS}, who=FROM_HUB))
+        self.assertIn("--for", self.lay(None, who=FROM_HUB))
+        self.assertNotIn("layout", self.st)
         self.assertIsNone(self.lay({"groups": GROUPS}, who=CLI))
+        self.assertIsNone(self.lay({"groups": GROUPS}, who=OWNER))
+        self.ev("message.received", None, to="hub", text="put maps into Clients", channel="web", owner=True)
+        word = f"m{self.seq}"
+        self.assertIsNone(self.lay({"groups": GROUPS}, who={**FROM_HUB, "for": word}))
+        self.ev("message.received", None, to="maps", text="put maps into Clients", channel="web", owner=True)
+        elsewhere = f"m{self.seq}"   # his word to another session is not his word to the hub
+        self.assertIn("--for", self.lay({"groups": GROUPS[:1]}, who={**FROM_HUB, "for": elsewhere}))
+        # a worker has no word at all, with or without --for
+        self.assertIn("the hub or the owner", self.lay({"groups": GROUPS}, who=FROM_WORKER))
+        self.assertIsNotNone(self.lay({"groups": GROUPS}, who={**FROM_WORKER, "for": word}))
+
+    def test_auto_task_turn_of_the_hub_arranges_without_for(self):
+        # the page's "Auto" is the owner's message to the hub: the hub in a turn on it arranges the groups with no --for;
+        # on its own initiative (a turn on nothing of his, or the turn is over) it is refused
+        self.ev("turn.started", "hub", marker=None, prompt_head="self")
+        self.assertIn("--for", self.lay({"groups": GROUPS}, who=FROM_HUB))
+        self.ev("turn.result", "hub", text="ok")
+        self.ev("turn.stopped", "hub")
+        self.ev("message.received", None, to="hub", text="Arrange my session list", channel="web", owner=True)
+        self.ev("turn.started", "hub", marker=f"m{self.seq}", prompt_head="Arrange my session list")
+        self.assertIsNone(self.lay({"groups": GROUPS}, who=FROM_HUB))
+        self.assertIsNone(self.lay({"groups": GROUPS[:1]}, who=FROM_HUB))
+        self.ev("turn.result", "hub", text="ok")
+        self.ev("turn.stopped", "hub")
+        self.assertIn("--for", self.lay({"groups": GROUPS}, who=FROM_HUB))   # after the turn his words are spent
+        self.ev("turn.started", "maps", marker=None, prompt_head="x")
         self.assertIn("the hub or the owner", self.lay({"groups": GROUPS}, who=FROM_WORKER))
 
     def test_stale_base_rejected(self):
@@ -392,12 +422,14 @@ class Cli(unittest.TestCase):
         from core import i18n
         self.events.append({"seq": 2, "ts": 2, "type": "session.requested", "entity": "hub-core",
                             "data": {"cwd": "/w", "session_id": "s-h", "kind": "hub", **CLI}})
+        self.events.append({"seq": 3, "ts": 3, "type": "message.received", "entity": None,
+                            "data": {"to": "hub-core", "text": "group them", "channel": "web", "owner": True}})
         self.write()
-        cli, me = self.cli, {"HUB_SESSION": "hub-core"}
+        cli, me, word = self.cli, {"HUB_SESSION": "hub-core"}, ["--for", "m3"]
         r, _ = cli("layout", env=me)
         shown = i18n.tr("en", "web.sidebar.group_agents")
         self.assertIn(shown, r.stdout)
-        cli("layout", "move", "maps", shown, env=me)
+        cli("layout", "move", "maps", shown, *word, env=me)
         lay = reducer.replay(self.events)["layout"]
         self.assertEqual(lay["place"], {"maps": "agents"})
         self.assertEqual([g["id"] for g in lay["groups"]], ["agents", "workers"])
@@ -406,7 +438,7 @@ class Cli(unittest.TestCase):
         self.events.append({"seq": len(self.events) + 1, "ts": 9, "type": "session.requested", "entity": "geo",
                             "data": {"cwd": "/w", "session_id": "s-g", **CLI}})
         self.write()
-        cli("layout", "move", "geo", shown.upper(), env=me)
+        cli("layout", "move", "geo", shown.upper(), *word, env=me)
         lay = reducer.replay(self.events)["layout"]
         self.assertEqual(lay["place"], {"maps": "agents", "geo": "agents"})
         self.assertEqual(len(lay["groups"]), 2)

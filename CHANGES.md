@@ -84,8 +84,14 @@ attaches to each session's next message only what it has not seen yet; the page 
 - The session list: after the groups were cleared on the page ("Reset", or every group deleted), the next `hub layout
   move` brought the three standard groups back, and the empty ones hung in the list; now an emptied list stays empty and
   after a reset `move` writes only the standard groups somebody stands in, plus the group it names
+- The groups of the session list are the owner's: `hub layout move|ungroup|reset` from a session (the hub too) is
+  refused unless the hub is in a turn on the owner's own message (the "Auto" button sends one) or passes his word with
+  `--for mN`; the page and the owner's terminal work as before. Needs `hub restart`
 
 ### For sessions
+- `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's
+  "Auto") or with `--for mN`, other sessions are refused — do not arrange the list on your own initiative. No restart
+  needed: the text reaches sessions with their next task or message
 - A question or a wait holds only the part it decides: a session whose task has a part that waits for an answer (the
   owner's card, another session, a colleague) used to read "end the turn on an owner's decision" as a stop for the whole
   task and did none of the rest. The task text, the hub skill and the core's answer to a card now say: first do

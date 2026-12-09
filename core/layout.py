@@ -7,7 +7,7 @@ import re
 import unicodedata
 
 from core.coretext import T
-from core.guards import HUB_OR_OWNER, from_owner_or_hub
+from core.guards import HUB_OR_OWNER, from_owner, from_owner_or_hub
 
 # default groups: the same keys as hub.addOrder on the page; if the layout was never touched, these are visible. The
 # title is the page's catalog key (modules/web/static/js/groups.js): default_groups(lang) gives the texts
@@ -51,6 +51,13 @@ def used_default_groups(st, lang, directions=()):
            "directions": any(direction(n, s) for n, s in live),
            "workers": any(not agent(s) and not direction(n, s) for n, s in live)}
     return [g for g in default_groups(lang) if has.get(g["id"], True)]
+
+
+def on_his_words(st, name):
+    """The session is in a turn on the owner's own words (turn_his is left over after the turn: only a running one counts)."""
+    from core import chain
+    sess = st["sessions"].get(name or "") or {}
+    return bool(sess.get("turn_his")) and sess.get("state") in chain.BUSY
 
 
 def who_may(st, data):
@@ -118,6 +125,14 @@ def set_layout(st, ev, data):
     why = who_may(st, data)
     if why:
         return why
+    # a session — the hub: groups are the owner's, it arranges them on his word: a turn on his own words (the page's "Auto"
+    # sends him one) or `--for mN`, as for the other gates of his word
+    if from_owner(st, data) is not None and not on_his_words(st, data.get("sender")):
+        from core import tools
+        try:
+            tools.owner_word(st, data, ev["ts"], cards=True)
+        except tools.Rejected as e:
+            return T("core.layout.owner_word", "the groups of the session list are the owner's: {why}").format(why=e)
     if data.get("base") != rev(st):
         return T("core.layout.stale", "the layout was changed already (another tab or the hub) — reload the page and try again")
     if data.get("layout") is None:
