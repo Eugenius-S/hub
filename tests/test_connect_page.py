@@ -103,12 +103,13 @@ class Page(unittest.TestCase):
         self.assertEqual(h["waits"], 0)   # the app's icon says what the page's tab says: no question waits
 
     def test_hello_says_how_many_questions_wait_not_how_many_notices_are_open(self):
-        from modules.web import push
-        alerts = [{"id": "q:a:1", "kind": "question"}, {"id": "q:a:tool:t", "kind": "tool"},
-                  {"id": "n:core:x", "kind": "notice"}, {"id": "n:core:y", "kind": "notice"}]
-        with mock.patch.object(push.Push, "view", return_value={"alerts": alerts, "alerts_rev": 1}):
+        sessions = [{"name": "a", "status": "waiting", "pending": [{"request_id": "1"}],
+                     "requests": [{"state": "needs-owner", "tool": "t"}, {"state": "allowed", "tool": "u"}]},
+                    {"name": "b", "status": "working", "pending": [{"request_id": "2"}], "requests": []}]
+        alerts = [{"id": "n:core:x", "kind": "notice"}, {"id": "n:core:y", "kind": "notice"}]
+        with mock.patch.object(self.web.push, "snapshot", return_value={"alerts": alerts, "sessions": sessions}):
             status, h = self.phone("/api/app/hello")
-        self.assertEqual((status, h["waits"]), (200, 2))
+        self.assertEqual((status, h["waits"]), (200, 2))   # the tab's count: a card and a tool request of the one waiting session
 
     def test_a_device_no_longer_listed_is_nobody(self):
         status, _ = self.phone("/api/app/hello", dev="e" * 26)

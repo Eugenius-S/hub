@@ -463,10 +463,27 @@ class Waits(Base):
         self.assertEqual((self.calls[-1][1]["hub"]["waits"], len(self.calls[-1][1]["hub"]["open"])), (0, 1))
         self.assertEqual(self.p.waits(), 0)
 
+    def test_a_card_held_for_the_owners_absence_still_waits_as_the_tab_counts_it(self):
+        self.p.register(TOKEN, mode="all")
+        self.step(T0)
+        self.snap = {**snap("r1", "r2"), "alerts": []}   # the owner is away: owner.alerts leaves the cards out, no banner
+        self.step(T0 + 3)
+        self.assertEqual((self.calls, self.p.waiting, self.p.waits()), ([], 2, 2))
+        pl = self.p.payload({"kind": "background", "attempt": 0}, self.p.data["tokens"][TOKEN])
+        self.assertEqual((pl["hub"]["waits"], pl["hub"]["open"]), (2, []))
+
+    def test_the_hello_number_needs_no_pass_before_it(self):
+        fresh = self.push()   # connect only: no APNs key, the module never ran a pass
+        self.snap = snap("r1", notices=[{"id": "n:core:a", "sender": "core", "text": "update"}])
+        self.assertEqual((fresh.primed, fresh.waits()), (False, 1))
+        self.snap = snap()
+        self.assertEqual(fresh.waits(), 0)
+
     def test_the_number_survives_a_list_too_long_to_send(self):
         self.p.register(TOKEN)
         meta = self.p.data["tokens"][TOKEN]
-        self.p.open = {f"q:{i}": {"kind": "question", "key": "h" + "1" * 60 + str(i)} for i in range(push.OPEN_MAX + 5)}
+        self.p.open = {f"q:{i}": {"key": "h" + "1" * 60 + str(i)} for i in range(push.OPEN_MAX + 5)}
+        self.p.waiting = push.OPEN_MAX + 5
         pl = self.p.payload({"kind": "background", "attempt": 0}, meta)
         self.assertNotIn("open", pl["hub"])
         self.assertEqual(pl["hub"]["waits"], push.OPEN_MAX + 5)

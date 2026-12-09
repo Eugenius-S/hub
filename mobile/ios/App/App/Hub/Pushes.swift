@@ -40,10 +40,10 @@ final class Pushes: NSObject, UNUserNotificationCenterDelegate {
                     let (status, _) = try HubViewPlugin.client(ch).request(
                         "POST", "/api/push/register", json: try JSONSerialization.data(withJSONObject: body))
                     NSLog("HubPush register \(route.prefix(6)): \(status)")
-                    refresh(route)
                 } catch {
                     NSLog("HubPush register \(route.prefix(6)): \(error)")
                 }
+                refresh(route)   // a hub that took no token may still answer: the number is its word either way
             }
         }
     }

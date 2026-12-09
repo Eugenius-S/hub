@@ -35,7 +35,6 @@ EVERY = 3
 BODY = 160
 MAX_TOKENS = 20   # the owner's devices; beyond that the oldest are evicted (a session must not be able to inflate the fan-out)
 MODES = ("none", "asks", "results", "all")   # client level; asks and results are the same for now
-WAITING = ("question", "tool")   # the kinds of open reasons that wait for an answer (the rest: "notice", "batch")
 CAPS = ("clear",)          # what the client can do: clear — dismiss a shown banner on a silent push
 CURL_SECONDS = 10          # a long network failure holds the queue no longer than this per push
 RETRY = (3, 30, 300)       # retries until APNs accepts the push (network, 429, 5xx) while the reason is open
@@ -187,6 +186,7 @@ class Push:
         self.lock = threading.Lock()
         self.wake = threading.Event()
         self.queue = []            # [{at, token, kind, alert?, attempt}] — flush sends them in its own thread
+        self.waiting = 0           # the questions waiting for an answer at the last pass (the icon's number on a phone)
         self.open = {}             # reason id -> the reason (with key) from the last pass: the snapshot and open in the push come from it
         self.paused = {}           # token -> until when not to send (429)
         self.told403 = 0
@@ -323,6 +323,7 @@ class Push:
         snap = self.snapshot() or {}
         alerts = {a["id"]: {**a, "key": self._key(a["id"])} for a in snap.get("alerts") or []}
         summarize = (self.config().get("push") or {}).get("summarize") is True
+        waiting = self.count_waits(snap.get("sessions"))
         sources = {f"q:{s.get('name')}:{r.get('request_id')}": owner.question_text(r) for s in snap.get("sessions") or []
                    for r in s.get("pending") or [] if r.get("tool") == "AskUserQuestion"} if summarize else {}
         asks = []   # questions for the summarizer — after the lock: its thread writes the answer under the same lock
@@ -352,7 +353,7 @@ class Push:
             changed = bool(fresh or grown or closed) or set(self.open) != set(alerts)
             if changed:
                 self.data["rev"] += 1
-            self.open = alerts
+            self.open, self.waiting = alerts, waiting
             for i in [i for i in sent if i not in alerts]:
                 del sent[i]
             for t, meta in tokens.items():   # what closed goes to every device, until a silent push or a banner
@@ -478,14 +479,17 @@ class Push:
     # --- sending --------------------------------------------------------------------------------------------------
 
     @staticmethod
-    def count_waits(alerts):
-        """How many of the open reasons wait for an answer: questions and tool requests, as the page's tab counts them.
-        A notification (open for a day, nobody answers it) and a batch banner are banners to keep, not waiting."""
-        return sum(1 for a in alerts if a.get("kind") in WAITING)
+    def count_waits(sessions):
+        """The questions waiting for an answer, counted as the page's tab counts them (js/sidebar.js openQuestions): the
+        cards, forms and permission requests plus the tool requests that need the owner, of the sessions that wait. A
+        notification (open for a day, nobody answers it) and a batch banner are banners to keep, not waiting; a card
+        held for the owner's absence or non-working hours is waiting, though its banner is not sent."""
+        return sum(len(s.get("pending") or []) + sum(1 for r in s.get("requests") or [] if r.get("state") == "needs-owner")
+                   for s in sessions or () if s.get("status") == "waiting")
 
     def waits(self):
         """The number of questions waiting for the owner now — the icon's number on a phone (the app's hello says it)."""
-        return self.count_waits(self.view()["alerts"])
+        return self.count_waits((self.snapshot() or {}).get("sessions"))
 
     def payload(self, job, meta):
         """The push body: a banner carries the reason's text, a silent push only the reconciliation. hub: the hub id,
@@ -494,7 +498,7 @@ class Push:
         than OPEN_MAX) all open ones — the client removes shown banners that are not in open."""
         opened = [a["key"] for a in self.open.values()]
         hub = {"v": 1, "hub": self.data["hub"], "rev": self.data["rev"],
-               "closed": list(meta.get("closed") or [])[-CLOSED_MAX:], "waits": self.count_waits(self.open.values()),
+               "closed": list(meta.get("closed") or [])[-CLOSED_MAX:], "waits": self.waiting,
                **({"open": opened} if len(opened) <= OPEN_MAX else {})}
         if job["kind"] == "background":
             body = {"aps": {"content-available": 1}, "hub": hub}
