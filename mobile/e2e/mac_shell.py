@@ -27,6 +27,7 @@ CORE = os.path.dirname(MOBILE)
 CDP = os.path.join(CORE, "tests", "e2e", "cdp.mjs")
 LINK = ("https://connect.example.test/pair#v=1&s=s1.example.test&r=abcdefghijklmnopqrstuvwxyz&k=" + "A" * 43
         + "&t=" + "b" * 22 + "&n=Maps%20hub")
+LEGACY = ("icons8-hub://pair?v=1&s=s1.example.test&r=abcdefghijklmnopqrstuvwxyz&k=" + "A" * 43 + "&t=" + "b" * 22)
 STUB = ("window.Capacitor={Plugins:{HubPair:{environment:async()=>({mac:true}),forget:async()=>{},openSettings:async()=>{},"
         "decode:async(o)=>{window.__decoded=(o.image||'').length;return{codes:window.__codes||[]}},"
         "paste:async()=>{window.__pasted=(window.__pasted||0)+1;return{codes:window.__codes||[]}}}}};")
@@ -131,6 +132,8 @@ def main():
             ("a hub's code dropped", [LINK], "Pair this phone with the hub “Maps hub”?"),
             ("another code dropped", ["https://example.test/menu"], "This is not a hub's pairing code"),
             ("a picture without a code dropped", [], "No QR code found"),
+            # the old scheme pairs only off the camera's live view, not off a picture from anywhere
+            ("an old-scheme code dropped", [LEGACY], "This is not a hub's pairing code"),
         ):
             s.open(codes=codes)
             s.steps([{"dropfiles": [icon], "on": "#drop"}, {"sleep": 600}])
@@ -153,6 +156,12 @@ def main():
         s.open(codes=[LINK])
         s.steps([{"eval": "document.getElementById('drop-paste').click();1"}, {"sleep": 600}])
         s.check("the Paste button", "Pair this phone with the hub" in s.text())
+        # a text on the clipboard is not a picture: left as it is, no question to the clipboard, no refusal
+        s.open(codes=[LINK])
+        r = s.steps([{"eval": "(()=>{const d=new DataTransfer();d.setData('text/plain','hello');const e=new ClipboardEvent("
+                              "'paste',{clipboardData:d,bubbles:true,cancelable:true});document.dispatchEvent(e);"
+                              "return [e.defaultPrevented, window.__pasted||0]})()"}, {"sleep": 300}])
+        s.check("a text paste outside a field is left alone", r[0]["eval"] == [False, 0] and "No QR" not in s.text(), r)
         # the address field takes its own paste
         s.open()
         r = s.steps([{"eval": "(()=>{document.querySelector('details.dev summary').click();const i=document.getElementById('addr');"

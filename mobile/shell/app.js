@@ -85,7 +85,7 @@ async function fromPicture(read) {
   }
   const code = chooseCode(codes);
   if (code === undefined) return render(t("mobile.pair.err_image"));
-  link(code, "scan");
+  link(code, "picture");
 }
 
 function fromFile(file) {
@@ -108,13 +108,19 @@ function fromClipboard() {
 // file): ⌘V with a picture on the clipboard, a picture dropped anywhere while the zone is on the screen
 function macInput() {
   const zone = () => document.getElementById("drop");
+  const field = (e) => e.target?.closest?.("input:not([type=file]), textarea");   // the address field takes its own text
+  const hasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes("Files");
   document.addEventListener("paste", (e) => {
-    if (!zone() || e.target?.closest?.("input:not([type=file]), textarea")) return;   // the address field takes its own paste
+    if (!zone() || field(e)) return;
+    const types = Array.from(e.clipboardData?.types || []);
+    if (types.includes("text/plain") && !types.includes("Files")) return;   // text is not a picture: left as it is
     e.preventDefault();
     const f = pictureOf(e.clipboardData?.files);
     if (f) fromFile(f); else fromClipboard();   // a picture the page cannot see (the system's own clipboard) — asked natively
   });
+  // a file dropped beside the zone would take the window to it: the drop is taken whole; a drag of text is left alone
   document.addEventListener("dragover", (e) => {
+    if (!hasFiles(e) || field(e)) return;
     e.preventDefault();
     zone()?.classList.add("over");
   });
@@ -122,6 +128,7 @@ function macInput() {
     if (!e.relatedTarget) zone()?.classList.remove("over");
   });
   document.addEventListener("drop", (e) => {
+    if (!hasFiles(e) || field(e)) return;
     e.preventDefault();
     zone()?.classList.remove("over");
     if (!zone()) return;
@@ -286,8 +293,10 @@ function link(url, from) {
   const p = parsePair(url);
   if (p.error) return render(p.error === "version" ? t("mobile.pair.err_version") : t("mobile.pair.err_link"));
   // a pairing link of the app's own scheme handed over by the system: any app may claim the scheme, so its code may
-  // have been seen elsewhere — only the https link (Universal Links, App Links) or the app's own scanner pair
-  if (p.legacy && from !== "scan") return render(t("mobile.pair.err_scheme"));
+  // have been seen elsewhere — only the https link (Universal Links, App Links) or the app's own scanner pair. A picture
+  // (a Mac's pasted or dropped screenshot) may come from anywhere: it is no scanner's live view, so the old scheme does
+  // not pair from it either, and there is no scan button to point at
+  if (p.legacy && from !== "scan") return render(t(from === "picture" ? "mobile.pair.err_link" : "mobile.pair.err_scheme"));
   confirmPair(p);
 }
 

@@ -37,7 +37,7 @@ public enum QRImage {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: maxSide,
+            kCGImageSourceThumbnailMaxPixelSize: min(max(w, h), maxSide),   // never enlarged: a small picture stays small
         ]
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { throw Failure.notImage }
         let codes = try read(image)

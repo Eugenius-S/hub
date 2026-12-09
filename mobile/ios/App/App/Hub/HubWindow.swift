@@ -336,7 +336,8 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     func edges(_ full: Bool) {
         NSLayoutConstraint.deactivate(full ? safeEdges : fullEdges)
         NSLayoutConstraint.activate(full ? fullEdges : safeEdges)
-        UserDefaults.standard.set(full, forKey: "hub.edges.\(hub.id)")
+        // a Mac keeps no word of its own: what the page last asked of a phone window stays for the phone's next one
+        if !Self.onMac { UserDefaults.standard.set(full, forKey: "hub.edges.\(hub.id)") }
     }
 
     /// The page already here, to a session or its question (a push's tap while this hub is open): the page's own hash
