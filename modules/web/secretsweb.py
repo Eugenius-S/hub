@@ -1,6 +1,6 @@
 """Settings -> Secrets (spec d2345345 §3.3): the owner puts secrets into the hub's vault (modules/secrets/vault.py),
 changes, removes and copies them. The page passes the gates of every page action first (localhost, the tailnet owner,
-Cloudflare Access; X-Hub on POST) — the vault has no gate of its own.
+Cloudflare Access, a paired phone through hub-connect; X-Hub on POST) — the vault has no gate of its own.
 
 - A value never comes to the page except as the answer of "copy": not in the list, not in the edit form.
 - Values travel only where the encryption ends on this machine: this machine itself, the tailnet (WireGuard end to
@@ -25,7 +25,7 @@ def refused(web, path):
 
 
 def via(web, handler):
-    """How this request came: "local", or the remote provider's name (tailnet, cloudflare)."""
+    """How this request came: "local", the remote provider's name (tailnet, cloudflare, connect), or "remote"."""
     from core import remote
     from modules.tailnet import access
     host, peer = handler.headers.get("Host"), handler.client_address[0]
@@ -94,7 +94,7 @@ def act(web, handler, body):
                 web.put("secret.saved", None, {"item": name, "changed": changed})
             return 200, json.dumps({"ok": True, "changed": changed}, ensure_ascii=False)
         if what == "add":
-            if remote_values:   # the hub's own command comes from this machine; anything else carries no value
+            if remote_values:   # `hub secret add` comes from this machine; a way in VALUES_VIA may add too, others not
                 return refused(web, path)
             return add(web, body)
         if what == "field":   # `hub secret add --field` (spec d3178582 §2.4): the same as add, into a field of its own
