@@ -1392,7 +1392,8 @@ class TelegramTest(unittest.TestCase):
         self.assertEqual((ev["type"], ev["data"]["text"]), ("message.received", "/deploy prod"))
 
     def test_commands_are_registered_in_telegram(self):
-        self.bot.register_commands()
+        with mock.patch("core.embed.file", lambda rel, repo=None: None):   # a team tree's embed names its server
+            self.bot.register_commands()
         (cmds,) = self.fake.sent("setMyCommands")
         self.assertEqual([c["command"] for c in cmds["commands"]], ["status", "away", "back", "stop", "spec", "page",
                                                                          "link"])   # /devices: tests.test_connect_quiet

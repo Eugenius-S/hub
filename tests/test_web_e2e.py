@@ -8732,6 +8732,9 @@ class PageInChrome(test_web.WebTest):
         env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
         env.start()
         self.addCleanup(env.stop)
+        nobuild = mock.patch("core.embed.file", lambda rel, repo=None: None)   # a team tree's embed names its server
+        nobuild.start()
+        self.addCleanup(nobuild.stop)
         self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
         got = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
                         {"wait": "Module settings are in their cards"}, {"sleep": 1500},
