@@ -239,6 +239,32 @@ class Check(Stand):
 
 
 
+class OpenLayerOnTeamServer(Stand):
+    """A hub that runs an open layer while layers/deliver.json is the team's (the server and its build key): the server
+    holds team layers only — the release is asked for under the flavor the source serves, not the running layer's."""
+
+    def setUp(self):
+        super().setUp()
+        sheet = self.layer.build(self.work, "v1.2.3", os.path.join(self.root, "out-open"), sys.executable,
+                                 flavor="open", keep=os.path.join(self.root, "seed-open"))
+        self.assertEqual(sheet["version"], "1.2.3")
+        self.start(os.path.join(self.root, "seed-open"))   # an open shell over the team app: its code is the open layer
+        self.assertEqual(self.current(), "1.2.3-open")
+        self.release("v1.3.0")
+        self.publish("v1.3.0")
+
+    def test_the_release_of_the_servers_flavor_is_taken_not_an_archive_that_the_name_refuses(self):
+        # a Windows hub reported "the folder 1.15.0-team, not 1.15.0-open": 1.15.0-open asked, the server's team layer came
+        self.assertEqual(self.updater().check(apply=True, manual=True), "applied")
+        self.assertTrue(os.path.isfile(os.path.join(self.codes(), "1.3.0-team", appcode.MANIFEST)))
+        self.assertEqual(self.read("layers", "next.json")["name"], "1.3.0-team")
+
+    def test_the_minimum_read_from_the_server_is_the_flavor_of_its_layers(self):
+        write(os.path.join(self.codes(), "min.json"), json.dumps({"team": {"version": "9.0.0", "reason": {"en": "x"}},
+                                                                 "open": {"version": "0.0.1", "reason": {"en": "y"}}}))
+        self.assertEqual(self.updater()._below()["version"], "9.0.0")
+
+
 class Install(Stand):
     def setUp(self):
         super().setUp()

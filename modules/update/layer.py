@@ -121,6 +121,16 @@ def source(state, flavor="team"):
     return {"url": url, "key": None} if flavor == "open" and not key else None
 
 
+def flavor_of(state, running):
+    """The flavor of the layers the hub takes: the source's, not only the running layer's. The server with a build key
+    holds the team's layers alone, the pages without one the open's alone; a hub whose layer is the other flavor (an open
+    shell over a team app keeps the team's deliver.json) would ask for <version>-open and be handed <version>-team."""
+    got = source(state, running)
+    if got is None:
+        return running
+    return "team" if got["key"] else "open"
+
+
 def minimum_of(doc, flavor):
     """The flavor's entry of min.json, checked: {version, reason: {language: text}, since?, stops: [known]}, or None."""
     got = doc.get(flavor) if isinstance(doc, dict) else None
@@ -374,7 +384,7 @@ class LayerUpdater(base.Updater):
         name, man = self.running()
         if not man.get("version"):
             return None
-        need = minimum_of(self._layers_read(MINIMUM, dict), man.get("flavor") or "team")
+        need = minimum_of(self._layers_read(MINIMUM, dict), flavor_of(self.state_dir, man.get("flavor") or "team"))
         if not need or appcode.version_key(man["version"]) >= appcode.version_key(need["version"]):
             return None
         today = datetime.datetime.fromtimestamp(self.now(), datetime.timezone.utc).date().isoformat()
@@ -417,6 +427,7 @@ class LayerUpdater(base.Updater):
         src = source(self.state_dir, flavor)
         if src is None:
             return "no-source"   # a shell that carries no address
+        flavor = "team" if src["key"] else "open"   # what this source serves (flavor_of)
         if not man.get("version"):
             self.info["error"] = "the running layer has no readable manifest"
             return "error"
