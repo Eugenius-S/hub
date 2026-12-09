@@ -1762,7 +1762,7 @@ class PageInChrome(test_web.WebTest):
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "not delivered, send"}, {"eval": self.PREP}, {"sleep": 400},
                         {"eval": patch}, {"sleep": 300}, {"eval": click}, {"sleep": 800}, {"eval": "JSON.stringify(window.__calls)"},
                         {"eval": "document.querySelectorAll('.strip-row[data-k=fail]').length"})
-        sent = json.loads(got[9]["eval"])
+        sent = json.loads(got[8]["eval"])
         self.assertEqual(len(sent), 1)                                                   # one request, a double click gives no duplicate
         body = sent[0][1]
         self.assertEqual((sent[0][0], body["session"], body["text"], body["quote"], body["reply_to"], body["wake"]),
@@ -3466,7 +3466,7 @@ class PageInChrome(test_web.WebTest):
                         {"eval": "[document.querySelector('#probe-host textarea').value, document.querySelector('#probe-host .error-text').textContent]"})
         self.assertEqual(json.loads(got[5]["eval"]), ["draft", "focus", "node", "record", "set"])   # draft: since 1.28
         self.assertEqual(json.loads(got[6]["eval"]), ["a", "P1", "H1"])
-        self.assertEqual(json.loads(got[9]["eval"]), ["b", "P2", "H2"])   # set changed "To", the placeholder and the hint
+        self.assertEqual(json.loads(got[8]["eval"]), ["b", "P2", "H2"])   # set changed "To", the placeholder and the hint
         self.assertTrue(got[9]["eval"])                                    # focus puts the cursor in the field
         self.assertEqual([(d["to"], d["text"]) for d in self.sent()], [("b", "from plugin")])   # went to session `to`, not the previous one
         self.assertEqual(got[-1]["eval"][0], "will not go")                # error: the text returned to the field
@@ -19884,7 +19884,7 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(json.loads(got[3]["eval"]), [["All", "true"], ["Now", "false"]])   # by default — all
         self.assertEqual(set(json.loads(got[4]["eval"])), {"Hub", "devops", "seo", "maps", "notes"})
         self.assertEqual(json.loads(got[7]["eval"]), [["All", "false"], ["Now", "true"]])
-        self.assertEqual(set(json.loads(got[9]["eval"])), {"Hub", "devops", "maps"})   # devops — because of executors
+        self.assertEqual(set(json.loads(got[8]["eval"])), {"Hub", "devops", "maps"})   # devops — because of executors
         self.assertEqual(sorted(json.loads(got[9]["eval"])), ["ask", "run"])   # all that have work are expanded — without a click
         self.assertEqual(got[10]["eval"], "2")                    # the counter — working and waiting ones (no free ones)
         self.assertEqual(got[11]["eval"], "active")
@@ -20056,7 +20056,7 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[5]["eval"], "Done. Map fixed, tests green.")   # no markup
         self.assertEqual(got[6]["eval"], "Deploy?")
         self.assertEqual(got[7]["eval"], "waiting: reviewer answer on the branch")
-        self.assertEqual(json.loads(got[9]["eval"])[0], "Hub")                         # an idle hub goes on top, outside the sections
+        self.assertEqual(json.loads(got[8]["eval"])[0], "Hub")                         # an idle hub goes on top, outside the sections
         self.assertEqual(json.loads(got[9]["eval"])[1], ["Now", "true"])
         self.assertTrue(got[10]["eval"])
         self.assertTrue(got[11]["eval"])
@@ -26678,12 +26678,15 @@ class PageInChrome(test_web.WebTest):
         # nothing moves while the page is measured: no animation, no blinking caret
         freeze = ("document.head.append(Object.assign(document.createElement('style'), "
                   "{textContent: '*, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }'}))")
+        # each load from the bottom of the feed: the window goes back to its own width after a page, and a feed whose height that
+        # changes is left a reader's place to return to (hub.scroll) — the next load would open there, not where the first did
+        fresh = "try { sessionStorage.removeItem('hub.scroll'); } catch (e) {}"
         for size, scheme in (([390, 844], "light"), ([1300, 900], "light"), ([951, 669], "dark"), ([669, 951], "light")):
             for where in ("#/s/a", "#/"):
                 prints = []
                 for sheet_on in (False, True):
                     got = self.page({"go": "about:blank", **look}, {"size": size, "scheme": scheme},
-                                    {"go": f"http://127.0.0.1:{self.port}/{where}", **look},
+                                    {"go": f"http://127.0.0.1:{self.port}/{where}", "init": fresh, **look},
                                     {"until": "!!document.querySelector('#list .srow') && !!document.querySelector('main .feed, main .head')", "ms": 10000},
                                     {"sleep": 700}, {"eval": f"({freeze}, {sheet}.disabled = {str(not sheet_on).lower()}, 1)"}, {"sleep": 300},
                                     {"eval": self.PRINT},
