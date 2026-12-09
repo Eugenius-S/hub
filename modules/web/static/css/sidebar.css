@@ -30,6 +30,9 @@ aside { position: relative; display: flex; flex-direction: column; min-height: 0
 .nav-pop { position: absolute; z-index: var(--z-menu); top: 52px; inset-inline-start: var(--space-2); inset-inline-end: var(--space-2);
   max-height: calc(100% - 64px); overflow-y: auto; padding: var(--space-2) 0 0; border-radius: var(--radius); background: var(--background); box-shadow: 0 14px 40px -10px rgb(0 0 0 / .4), 0 0 0 1px var(--border); }
 .nav-pop[hidden] { display: none; }
+/* "Hubs" of the phone app: a link the window takes (hub-app:hubs) to its list of hubs; in a browser there is no such list */
+html:not(.app-switch) #app-hubs { display: none; }
+#app-hubs { color: inherit; text-decoration: none; }
 /* the "Settings" light: on ☰ and on the menu item icon. Green — connected, yellow — something to know, red — no
    connection. On ☰ it sits at the icon corner inside the button, outlined in the plate's color (not a dot hanging at
    the edge) */
@@ -364,6 +367,7 @@ div.srow.queued:hover { background: none; }
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .active-bar button:hover { color: var(--foreground); background: color-mix(in oklab, var(--foreground) 5%, transparent); }
 .active-bar button:focus-visible { outline-offset: 0; }   /* the ring follows the tab edge and does not overlap the neighbor */
+.active-bar .bar-find { display: none; }   /* the phone app's magnifier, Clean only (clean.css) */
 .active-bar button[aria-pressed="true"] { color: var(--foreground); font-weight: 600; background: var(--row-plate); box-shadow: var(--row-plate-shadow); }
 /* "Now" by state: sections; the row caption takes up to three lines (the question, the start of the summary, what
    it is working on) so the text is not cut off */

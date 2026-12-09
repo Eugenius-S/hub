@@ -77,6 +77,12 @@ public enum LinkPolicy {
         return externalOk(url) ? "external" : "deny"
     }
 
+    /// The page's own way to its list of hubs (the "Hubs" item of its ☰ menu, shown only to a window that says so in its
+    /// User-Agent): a main-frame link to this address, nothing after it. It closes the window like the edge swipe does and
+    /// carries no data. An earlier app refuses the address as any other scheme.
+    public static let hubsLink = "hub-app:hubs"
+    public static func isHubsLink(_ url: String?) -> Bool { url == hubsLink }
+
     /// window.open from the page: "hub" (loads in this window), "trampoline", "external", "deny".
     public static func windowOpen(_ url: String?, _ hub: HubOrigins) -> String {
         guard let url, !url.isEmpty, url != "about:blank" else { return "trampoline" }

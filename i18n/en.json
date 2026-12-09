@@ -7060,6 +7060,7 @@
  },
  "web.settings.sidebar_roles": "List by roles: agents and tasks",
  "web.settings.sidebar_roles_hint": "Shelves Team, Directions and Sessions; an executor is a task under its agent, and nobody is asleep on the screen. The data stay the same: turn it off and the list is as before",
+ "web.sidebar.app_hubs": "Hubs",
  "web.sidebar.asleep": "asleep",
  "web.sidebar.asleep_task": "asleep, task from {who}",
  "web.sidebar.away_back": "I'm back",

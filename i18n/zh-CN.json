@@ -6997,6 +6997,7 @@
  },
  "web.settings.sidebar_roles": "按角色列出：智能体和任务",
  "web.settings.sidebar_roles_hint": "团队、方向、会话三栏；执行者显示为其智能体下的任务，界面上不再有休眠。数据不变：关闭后列表恢复原样",
+ "web.sidebar.app_hubs": "Hub 列表",
  "web.sidebar.asleep": "休眠",
  "web.sidebar.asleep_task": "休眠, 来自 {who} 的任务",
  "web.sidebar.away_back": "我回来了",

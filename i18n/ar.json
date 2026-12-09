@@ -7517,6 +7517,7 @@
  },
  "web.settings.sidebar_roles": "قائمة حسب الأدوار: وكلاء ومهام",
  "web.settings.sidebar_roles_hint": "رفوف الفريق والمحاور والجلسات؛ المنفّذ مهمة تحت وكيله ولا أحد نائم على الشاشة. البيانات لا تتغير: أوقفها تعود القائمة كما كانت",
+ "web.sidebar.app_hubs": "المراكز",
  "web.sidebar.asleep": "نائمة",
  "web.sidebar.asleep_task": "نائمة, مهمة من {who}",
  "web.sidebar.away_back": "عدتُ",

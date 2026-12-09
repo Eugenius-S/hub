@@ -26940,6 +26940,10 @@ class TwoEngines(PageInChrome):
                     self.assertTrue(seen["inside"], f"☰ or the limits stick out of the foot: {seen}")
                     self.assertTrue(seen["clear"], f"the last row is under the foot: {seen}")
                     self.assertGreaterEqual(seen["home"], 34 if app else 0, f"over the home bar: {seen}")
+                    # the owner's tester (09.12): "an unused zone at the bottom" — under ☰ stood the home bar's 34 and 16 more of the
+                    # foot's and the panel's own room. Now ☰ and the limits are 4 above the band the system keeps for the home bar
+                    if app:
+                        self.assertLessEqual(seen["home"], 34 + 6, f"an empty strip under ☰ and the limits: {seen}")
 
     def test_a_limits_line_per_engine(self):
         self.hub()
@@ -28268,6 +28272,72 @@ class CleanTheme(PageInChrome):
                                            "radius": "16px" if theme == "clean" else "0px", "top": "none", "list": "none"})
                 self.assertEqual(app, {"app": True, "vp": "width=device-width, initial-scale=1, viewport-fit=cover",
                                        "radius": "0px", "top": "solid", "list": "solid"})
+
+    # a window that takes the way to its list of hubs from the page says so after the app's mark: "AgentsHubSwitch/1"
+    AS_APP_SWITCH = AS_APP.replace("(iOS)", "(iOS) AgentsHubSwitch/1")
+    FOLD = ("JSON.stringify((() => { const f = document.getElementById('filter'), r = (s) => document.querySelector(s)?.getBoundingClientRect();"
+            " const mag = r('.bar-find');"
+            " return { open: document.documentElement.classList.contains('find-open'), field: f.checkVisibility(),"
+            " magnifier: !!mag && mag.height > 0, row: Math.round(r('.search-row').height), list: Math.round(r('#list').top),"
+            " focused: document.activeElement === f }; })())")
+
+    def fold_run(self, look, ua, *steps):
+        """The list of the app (or of a browser, ua None) in a look, 390 wide with a phone's safe area: the answers of FOLD at the
+        steps' `{"eval": FOLD}` in order."""
+        local = {"local": {"hub.theme": json.dumps({"id": f"core:{look}"})}}
+        go = {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, **({"init": ua} if ua else {})}
+        got = self.page({"size": [390, 844]}, {"safe": {"top": 47, "bottom": 34} if ua else None}, {"touch": True}, {"go": "about:blank"},
+                        local, go, {"until": "document.querySelectorAll('#list .srow').length > 1", "ms": 8000}, {"sleep": 600}, *steps,
+                        {"touch": False})
+        return [json.loads(g["eval"]) for g in got if isinstance(g.get("eval"), str) and g["eval"].startswith("{")]
+
+    def test_in_the_phone_app_clean_folds_the_search_field_to_a_magnifier_that_brings_it_back(self):
+        # the owner's tester (09.12): "I do not use the search, yet the block takes part of the screen all the time". In the phone app
+        # Clean folds the field (a row of 60) to a magnifier at the end of the "All | Now" track; pressed, the field is back with the
+        # focus; empty and left, it folds again; with text in it, it stays. A browser and Classic (whose row holds ☰) keep the field
+        blur = {"eval": "const f = document.getElementById('filter'); f.blur(); f.dispatchEvent(new FocusEvent('blur')); 1"}
+        press = {"eval": "document.querySelector('.bar-find').click(); 1"}
+        typed = {"eval": "const f = document.getElementById('filter'); f.value = 'ma'; f.dispatchEvent(new Event('input')); 1"}
+        pause = {"sleep": 300}
+        shown, opened, folded, kept, _ = self.fold_run("clean", self.AS_APP_SWITCH, {"eval": self.FOLD}, press, pause, {"eval": self.FOLD},
+                                                           blur, pause, {"eval": self.FOLD}, press, pause, typed, blur, pause,
+                                                           {"eval": self.FOLD}, {"eval": self.FOLD})[:5]
+        self.assertEqual((shown["open"], shown["field"], shown["magnifier"], shown["row"]), (False, False, True, 0), shown)
+        self.assertEqual((opened["open"], opened["field"], opened["magnifier"], opened["focused"]), (True, True, False, True), opened)
+        self.assertGreaterEqual(opened["row"], 40, opened)
+        self.assertGreaterEqual(opened["list"] - shown["list"], 48, "the list did not take the row of the field")
+        self.assertEqual((folded["open"], folded["field"], folded["magnifier"]), (False, False, True), folded)
+        self.assertEqual((kept["open"], kept["field"]), (True, True), "a field with text folded under the person's hand")
+        browser = self.fold_run("clean", None, {"eval": self.FOLD})[0]
+        self.assertEqual((browser["field"], browser["magnifier"], browser["row"]), (True, False, 60), browser)
+        classic = self.fold_run("classic", self.AS_APP_SWITCH, {"eval": self.FOLD})[0]
+        self.assertEqual((classic["field"], classic["magnifier"]), (True, False), classic)
+
+    def test_in_the_phone_app_hubs_is_in_the_menu_only_for_a_window_that_takes_it(self):
+        # the window drops its strip with the hub's name on a phone with one hub (mobile/ios HubWindow, mobile/android): the way to
+        # the list of hubs is then "Hubs" in ☰ — a link the window takes (hub-app:hubs), shown only to a window that says so in its
+        # User-Agent; an earlier app (no mark) keeps its strip and the page keeps the item off, a browser has no such list
+        item = ("JSON.stringify((() => { const a = document.getElementById('app-hubs'); const r = a.getBoundingClientRect();"
+                " return { shown: r.height > 0, href: a.getAttribute('href'), text: a.textContent.trim(),"
+                " app: document.documentElement.classList.contains('app-switch'), taken: window.__taken || null }; })())")
+        take = {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None,
+                "init": self.AS_APP_SWITCH[:-2] + "; document.addEventListener('click', (e) => { const a = e.target.closest('a[href^=\"hub-app:\"]');"
+                        " if (a) { e.preventDefault(); window.__taken = a.getAttribute('href'); } }, true); }"}
+        look = {"local": {"hub.theme": json.dumps({"id": "core:clean"})}}
+        menu = {"eval": "document.getElementById('navmenu').click(); 1"}
+        for name, ua, want in (("window with the mark", take, True), ("an earlier app", {**take, "init": self.AS_APP}, False),
+                               ("a browser", {"go": take["go"], "look": None}, False)):
+            with self.subTest(name):
+                got = self.page({"size": [390, 844]}, {"touch": True}, {"go": "about:blank"}, look, ua,
+                                {"until": "document.querySelectorAll('#list .srow').length > 1", "ms": 8000}, menu, {"sleep": 300},
+                                {"eval": item}, {"mclick": "#app-hubs"} if want else {"sleep": 10}, {"sleep": 200}, {"eval": item}, {"touch": False})
+                before, after = json.loads(got[-5]["eval"]), json.loads(got[-2]["eval"])
+                self.assertEqual(before["shown"], want, before)
+                self.assertEqual(before["app"], want, before)
+                if want:
+                    self.assertEqual(before["href"], "hub-app:hubs", before)
+                    self.assertIn(before["text"], ("Hubs", ru("web.sidebar.app_hubs")), before)   # the page's language: the hub's, else the browser's
+                    self.assertEqual(after["taken"], "hub-app:hubs", after)
 
     def test_the_settings_list_scrolls_in_a_short_window_and_keeps_its_search_field(self):
         # the tester of the phone app (09.12): with the keyboard up (the window is a third of the screen) the search field of

@@ -361,6 +361,7 @@ html.th-clean .active-bar { margin: 0 12px; padding: 2px; gap: 2px; height: 36px
    so the list does not move without one and two strips do not get a double gap between them */
 html.th-clean .active-bar:has(~ .away-strip:not([hidden])) { margin-bottom: 8px; }
 @media (max-width: 760px) { html.th-clean .active-bar:has(~ .connection-side.on) { margin-bottom: 8px; } }
+html.th-clean .active-bar .bar-find { display: none; }   /* the phone app's magnifier (below, in its media block) */
 html.th-clean .active-bar button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; min-height: 0;
   padding: 6px 12px; border: 0; border-radius: 6px; font: 500 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; color: var(--c-t1); background: transparent; box-shadow: none; }
 @media (hover: hover) and (pointer: fine) {
@@ -3389,7 +3390,18 @@ html.th-clean.hub-roles #list .srow.more-done > .txt { display: block; font: 400
   /* the list's foot takes the home bar's height into its own bottom border (base.css), so what stands in it — the limits, the counts —
      rises by that much; ☰ is placed from the panel's bottom edge, so it rises with them and the foot is as much taller: ☰ and the
      limits stay in one band above the home bar, and the foot is a flex sibling under the list, not over it */
-  html.th-clean.in-app .navmenu { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
-  html.th-clean.in-app .aside-foot { min-height: calc(56px + env(safe-area-inset-bottom, 0px)); }
-  html.th-clean.in-app .nav-pop { bottom: calc(60px + env(safe-area-inset-bottom, 0px)); max-height: calc(100% - 140px - env(safe-area-inset-bottom, 0px)) !important; }   /* the menu opens just above ☰ */
+  html.th-clean.in-app .navmenu { bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
+  html.th-clean.in-app .aside-foot { min-height: calc(48px + env(safe-area-inset-bottom, 0px)); padding-block: 4px; }
+  html.th-clean.in-app .nav-pop { bottom: calc(48px + env(safe-area-inset-bottom, 0px)); max-height: calc(100% - 140px - env(safe-area-inset-bottom, 0px)) !important; }   /* the menu opens just above ☰ */
+  /* nothing under the foot but the home bar's own band (the panel's 8 and the foot's 12 + 8 of room were an empty strip of 50 points
+     under ☰, measured on a phone: the list loses them for nothing); the foot is 48 high with ☰ and the limits 4 from its edges */
+  html.th-clean.in-app aside { padding-bottom: 0; }
+  /* the search field folds to a magnifier at the end of the "All | Now" track (sidebar.js foldFind): the row of 60 the field took
+     is the list's. Pressed, the field is back (html.find-open: text in it, the focus, a view holding it) and the track keeps its two
+     tabs. The row stays as it is while "Waiting for you" or a plugin's icons stand in it */
+  html.th-clean.in-app:not(.find-open) .active-bar .bar-find { display: inline-flex; flex: none; width: 40px; padding: 0; color: var(--c-t2); }
+  html.th-clean.in-app .active-bar .bar-find .icon { width: 16px; height: 16px; }
+  html.th-clean.in-app:not(.find-open) .search-row .search { display: none; }
+  html.th-clean.in-app:not(.find-open) .search-row:not(:has(.wpill:not([hidden]), #slot-sidebar-header > *)) { padding-block: 0; }
+  html.th-clean.in-app:not(.find-open) .search-row:not(:has(.wpill:not([hidden]), #slot-sidebar-header > *)) + .active-bar { margin-top: 8px; }
 }

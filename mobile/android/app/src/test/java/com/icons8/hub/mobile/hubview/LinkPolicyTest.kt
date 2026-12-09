@@ -45,4 +45,15 @@ class LinkPolicyTest {
             assertEquals(c.toString(), c.getString(1), LinkPolicy.windowOpen(c.getString(0), hub))
         }
     }
+
+    @Test
+    fun theHubsLinkIsTheCardsOwnAddressOnlyAndAnEarlierAppRefusesItLikeAnyScheme() {
+        val cases = table.getJSONArray("hubs_link")
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONArray(i)
+            assertEquals(c.toString(), c.getBoolean(1), LinkPolicy.isHubsLink(c.getString(0)))
+        }
+        assertEquals(false, LinkPolicy.isHubsLink(null))
+        assertEquals("deny", LinkPolicy.navigation(LinkPolicy.HUBS_LINK, hub, true))
+    }
 }

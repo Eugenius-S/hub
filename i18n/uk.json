@@ -7309,6 +7309,7 @@
  },
  "web.settings.sidebar_roles": "Список за ролями: агенти й завдання",
  "web.settings.sidebar_roles_hint": "Полиці «Команда», «Напрями», «Сесії»; виконавець — завдання під своїм агентом, сну на екрані немає. Дані не змінюються: вимкніть — список як раніше",
+ "web.sidebar.app_hubs": "Хаби",
  "web.sidebar.asleep": "спить",
  "web.sidebar.asleep_task": "спить, завдання від {who}",
  "web.sidebar.away_back": "Я на місці",

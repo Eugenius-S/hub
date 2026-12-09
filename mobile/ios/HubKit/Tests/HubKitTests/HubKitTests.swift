@@ -26,6 +26,12 @@ final class LinkPolicyTests: XCTestCase {
         for c in t["window_open"] as! [[Any]] {
             XCTAssertEqual(LinkPolicy.windowOpen(c[0] as? String, hub), c[1] as! String, "\(c)")
         }
+        // the page's "Hubs": its own address only, and an app without it refuses the same address like any other scheme
+        for c in t["hubs_link"] as! [[Any]] {
+            XCTAssertEqual(LinkPolicy.isHubsLink(c[0] as? String), c[1] as! Bool, "\(c)")
+        }
+        XCTAssertFalse(LinkPolicy.isHubsLink(nil))
+        XCTAssertEqual(LinkPolicy.navigation(LinkPolicy.hubsLink, hub, mainFrame: true), "deny")
     }
 }
 

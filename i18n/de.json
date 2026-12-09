@@ -7101,6 +7101,7 @@
  },
  "web.settings.sidebar_roles": "Liste nach Rollen: Agenten und Aufgaben",
  "web.settings.sidebar_roles_hint": "Bereiche Team, Arbeitsstränge und Sitzungen; ein Executor ist eine Aufgabe unter seinem Agenten, niemand schläft auf dem Bildschirm. Die Daten bleiben gleich: Ausschalten — die Liste ist wie vorher",
+ "web.sidebar.app_hubs": "Hubs",
  "web.sidebar.asleep": "schläft",
  "web.sidebar.asleep_task": "schläft, Aufgabe von {who}",
  "web.sidebar.away_back": "Ich bin zurück",

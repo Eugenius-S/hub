@@ -99,6 +99,9 @@ class HubWindow(
     /** The window's own screen until the page is there (connecting, loading, why it stopped). */
     val loading = LoadingView(activity, hub.name.ifEmpty { hub.id }, dark, { host.retry(hub.id) }, { close("back") })
 
+    /** The strip with the hub's name over the page (stripFor decides whether it stays). */
+    private lateinit var strip: View
+
     init {
         WebView.setWebContentsDebuggingEnabled(debuggable())
         val background = if (dark) Color.rgb(0x12, 0x12, 0x14) else Color.WHITE
@@ -108,7 +111,8 @@ class HubWindow(
         // the page lives below the strip with the hub's name; the loading screen covers both
         container.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             .apply { topMargin = dp(SWITCHER_DP) })
-        container.addView(switcher(background), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(SWITCHER_DP), Gravity.TOP))
+        strip = switcher(background)
+        container.addView(strip, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(SWITCHER_DP), Gravity.TOP))
         container.addView(loading, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         // the safe area, each side on its own (a cutout, the gesture bar, a fold's bar), and the keyboard: the window is
         // edge to edge, the page itself sets no viewport-fit=cover — it lives inside the padding
@@ -118,6 +122,17 @@ class HubWindow(
             v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
             WindowInsetsCompat.CONSUMED
         }
+    }
+
+    /**
+     * Whether the window keeps its strip: not when the phone has one hub (nothing to switch to) and the page offers "Hubs" in
+     * its own ☰ menu (it says so by the class app-switch, set for a window with the mark in its User-Agent). An earlier hub's
+     * page, without that item, keeps the strip: the way to the list is never taken away.
+     */
+    private fun stripFor(pageHasHubs: Boolean) {
+        val gone = pageHasHubs && hub.hubs.size <= 1
+        strip.visibility = if (gone) View.GONE else View.VISIBLE
+        web.layoutParams = (web.layoutParams as FrameLayout.LayoutParams).apply { topMargin = if (gone) 0 else dp(SWITCHER_DP) }
     }
 
     /** The hub's origin as the document-start script rules write it: the default port left out (http 80, https 443). */
@@ -211,7 +226,9 @@ class HubWindow(
         s.setGeolocationEnabled(false)
         s.setSupportMultipleWindows(true)   // window.open comes to onCreateWindow, where LinkPolicy decides
         s.javaScriptCanOpenWindowsAutomatically = false
-        s.userAgentString = s.userAgentString + " AgentsHub/" + appVersion() + " (Android)"
+        // "AgentsHubSwitch/1": this window takes the way to the list of hubs from the page (LinkPolicy.HUBS_LINK), so the page offers
+        // "Hubs" in its ☰ menu and the window may drop its own strip (a phone with one hub)
+        s.userAgentString = s.userAgentString + " AgentsHub/" + appVersion() + " (Android) AgentsHubSwitch/1"
         // the one script before the page: where its Files live (window.__hubFilesOrigin), written, never read back
         val filesOrigin = hub.files?.let { origin(it) }
         if (filesOrigin != null && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
@@ -292,8 +309,10 @@ class HubWindow(
                 if (hub.direct) loading.ready()
                 return
             }
-            view.evaluateJavascript("document.styleSheets.length") { n ->
-                if ((n?.toIntOrNull() ?: 0) > 0 && loading.stage == LoadingView.Stage.LOADING) {
+            view.evaluateJavascript("document.styleSheets.length + ',' + document.documentElement.classList.contains('app-switch')") { v ->
+                val seen = v?.trim('"')?.split(',') ?: emptyList()
+                if ((seen.getOrNull(0)?.toIntOrNull() ?: 0) > 0 && loading.stage == LoadingView.Stage.LOADING) {
+                    stripFor(seen.getOrNull(1) == "true")
                     loading.waitingState()
                     waitForState(view, SystemClock.elapsedRealtime())
                 }
@@ -324,6 +343,11 @@ class HubWindow(
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url.toString()
+            // "Hubs" in the page's ☰ menu: back to the list of hubs, as the back gesture goes — from the hub's own page only
+            if (LinkPolicy.isHubsLink(url)) {
+                if (request.isForMainFrame && origin(view.url) == origin(hub.web)) close("switch")
+                return true
+            }
             // a hub by address follows other origins in the window only as a browser follows a sign-in (Cloudflare Access):
             // a redirect, or a page that is already not the hub's; a link the person taps on the hub's own page to another
             // origin goes to the system browser (no look-alike page under the hub's name)
@@ -458,7 +482,7 @@ class HubWindow(
         const val HUBS = 1   // the groups of the strip's list: the hubs (one ticked), then "Add a hub"
         const val MORE = 2
         const val ADD = 1000
-        const val SWITCHER_DP = 44   // the height of the strip with the hub's name: a touch target of 44
+        const val SWITCHER_DP = 32   // the strip of a phone with several hubs: a line, the whole width is the touch
         const val STATE_FOR = 45_000L   // ms the hub's first state may take after its page (megabytes on a big hub)
         // the page's own mark of its first state (as the iOS window's): "ok" — its stream brought the snapshot (the
         // mark goes on in the step that draws the list); "old" — a page without the mark (an earlier hub); else the mark

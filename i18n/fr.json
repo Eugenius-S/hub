@@ -7140,6 +7140,7 @@
  },
  "web.settings.sidebar_roles": "Liste par rôles : agents et tâches",
  "web.settings.sidebar_roles_hint": "Rayons Équipe, Axes et Sessions ; un exécutant est une tâche sous son agent, personne ne dort à l'écran. Les données ne changent pas : désactivez-la et la liste redevient comme avant",
+ "web.sidebar.app_hubs": "Hubs",
  "web.sidebar.asleep": "en veille",
  "web.sidebar.asleep_task": "en veille, tâche de {who}",
  "web.sidebar.away_back": "Je suis de retour",
