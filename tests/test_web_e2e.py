@@ -4511,7 +4511,7 @@ class PageInChrome(test_web.WebTest):
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "Done"},
                         {"until": "!document.querySelector('.path-wait')"},
                         {"eval": "[...document.querySelectorAll('.md a')].map((a) => [a.dataset.path, "
-                                 "decodeURIComponent(new URL(a.href).hash)])"})
+                                 "decodeURIComponent(new URL(a.href).hash).replace(/&theme=[^&]*$/, '')])"})   # the theme has its own test
         self.assertEqual(got[-1]["eval"], [
             [f"{root}/My Projects/Where Android/docs/README.md", f"#/Mac{root}/My Projects/Where Android/docs/README.md?session=a"],
             [f"{root}/Application Support/app/a.json", f"#/Mac{root}/Application Support/app/a.json?session=a"],
@@ -4532,7 +4532,7 @@ class PageInChrome(test_web.WebTest):
                 "[site](https://example.com/x)")
         self.ev("session.said", "a", text=said)
         self.ev("turn.result", "a", text=said)
-        links = "[...document.querySelectorAll('.md a')].map((a) => [a.textContent, a.href])"
+        links = "[...document.querySelectorAll('.md a')].map((a) => [a.textContent, a.href.replace(/&theme=[^&]*$/, '')])"   # where it leads; the theme is the test of its own
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "Result"},
                         {"until": "!document.querySelector('.path-wait')"}, {"eval": links},
                         {"eval": "document.querySelector('.md').textContent"})
@@ -4559,7 +4559,7 @@ class PageInChrome(test_web.WebTest):
                 f"[missing](file://{root}/w/gone.md)")  # portable: POSIX-only test
         self.ev("session.said", "a", text=said)
         self.ev("turn.result", "a", text=said)
-        links = "[...document.querySelectorAll('.md a')].map((a) => [a.textContent, a.href])"
+        links = "[...document.querySelectorAll('.md a')].map((a) => [a.textContent, a.href.replace(/&theme=[^&]*$/, '')])"   # where it leads; the theme is the test of its own
         # a click on each link: what the page fetches on its own (navigation itself is cancelled, no tab opens)
         click = ("(() => { const asked = [], f = window.fetch; window.fetch = (u, o) => { asked.push(String(u)); return f(u, o); };"
                  " document.addEventListener('click', (e) => e.preventDefault(), true);"
@@ -4594,7 +4594,7 @@ class PageInChrome(test_web.WebTest):
                 f"file://{root}/w/my%20docs/a%20b.md and file://{root}/w/gone.md and x-file://{root}/w/docs/plan.md")  # portable: POSIX-only test
         self.ev("session.said", "a", text=said)
         self.ev("turn.result", "a", text=said)
-        links = "[...document.querySelectorAll('.md a')].map((a) => [a.textContent, a.href])"
+        links = "[...document.querySelectorAll('.md a')].map((a) => [a.textContent, a.href.replace(/&theme=[^&]*$/, '')])"   # where it leads; the theme is the test of its own
         click = ("(() => { const asked = [], f = window.fetch; window.fetch = (u, o) => { asked.push(String(u)); return f(u, o); };"
                  " document.addEventListener('click', (e) => e.preventDefault(), true);"
                  " document.querySelectorAll('.md a').forEach((a) => a.click()); window.fetch = f;"
@@ -4624,7 +4624,7 @@ class PageInChrome(test_web.WebTest):
                 "/tmp/no-such-file-here.png and docs/plan.md:12")
         self.ev("session.said", "a", text=said)
         self.ev("turn.result", "a", text=said)
-        links = "[...document.querySelectorAll('.md a')].map((a) => [a.textContent, a.href])"
+        links = "[...document.querySelectorAll('.md a')].map((a) => [a.textContent, a.href.replace(/&theme=[^&]*$/, '')])"   # where it leads; the theme is the test of its own
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "Result"},
                         {"until": "!document.querySelector('.path-wait')"}, {"eval": links},
                         {"errors": 1500}, {"wait": "Result"}, {"eval": "document.querySelectorAll('.path-wait').length"},
@@ -4691,7 +4691,7 @@ class PageInChrome(test_web.WebTest):
         said = "Look at `github.com/anthropics/claude-code`"
         self.ev("session.said", "a", text=said)
         self.ev("turn.result", "a", text=said)
-        links = "[...document.querySelectorAll('.md a')].map((a) => [a.textContent, a.href])"
+        links = "[...document.querySelectorAll('.md a')].map((a) => [a.textContent, a.href.replace(/&theme=[^&]*$/, '')])"   # where it leads; the theme is the test of its own
         pick = ("[...document.querySelectorAll('.sp-tick')].find(l => /^Short file name/.test(l.textContent))"
                 ".querySelector('input').click(); 1")
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "Look at"},
@@ -8932,6 +8932,58 @@ class PageInChrome(test_web.WebTest):
                         {"eval": "[...document.querySelectorAll('.card a[title$=\"open in Files\"]')].map(a => a.textContent)"})
         self.assertEqual(got[-1]["eval"], ["inventory-secrets.md", "docs/plan.md", "notes.md"])   # Node.js is not a file
 
+    def test_a_link_into_files_carries_the_pages_theme(self):
+        """"Files" is another origin and cannot read this page's choice of theme (the phone app has no theme picker in it,
+        its Files window is the hub's page link away): a link into it carries `theme=<id>` of the theme chosen here; with
+        nothing chosen it carries `theme=system`, which clears an earlier choice made in "Files"."""
+        root = self.files("w/proj/docs/plan.md")
+        self.ev("session.requested", "a", session_id="s-a", cwd=f"{root}/w/proj", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("turn.started", "a", marker=None, prompt_head="x")
+        self.ev("permission.requested", "a", request_id="r1", tool="AskUserQuestion", interactive=True, input={
+            "questions": [{"question": "Built docs/plan.md. What next?", "options": [{"label": "Next"}, {"label": "Stop"}]}]})
+        hrefs = ("[...document.querySelectorAll('.card a[title$=\"open in Files\"], .status .stat-dir')]"
+                 ".map(a => a.getAttribute('href'))")   # the file in the question, and the folder in the bottom line (/open?path=)
+        url = f"http://127.0.0.1:{self.port}/#/s/a"
+        for chosen, want in ((None, "&theme=system"), ('{"id":"core:classic"}', "&theme=core%3Aclassic"), ('{"id":"core:clean-dark"}', "&theme=core%3Aclean-dark")):
+            with self.subTest(chosen):   # nothing chosen first: the browser's storage keeps what a step before it put there
+                got = self.page({"go": "about:blank", "look": None}, *([{"local": {"hub.theme": chosen}}] if chosen else []),
+                                {"go": url, "look": None}, {"wait": "The session is waiting for your answer"},
+                                {"until": "!document.querySelector('.path-wait')"}, {"eval": hrefs})
+                links = got[-1]["eval"]
+                self.assertEqual(len(links), 2, links)
+                self.assertIn("/docs/plan.md?session=a", links[0])   # a place in "Files" for the folder of the session
+                self.assertIn("/open?path=", links[1])
+                for link in links:
+                    self.assertTrue(link.endswith(want), links)
+
+    def test_a_files_thumbnail_in_a_question_carries_the_pages_theme(self):
+        """A tap on the thumbnail of a folder or a file in a question opens "Files" the page: it carries the page's theme (or
+        theme=system with none chosen) as every other link into it. An html report (/render) and a pdf (/raw) are bare
+        files with no page of Files around them: no theme."""
+        root = self.files("w/proj/docs/plan.md", "w/proj/docs/report.html", "w/proj/docs/spec.pdf")
+        docs = f"{root}/w/proj/docs"
+        self.ev("session.requested", "a", session_id="s-a", cwd=f"{root}/w/proj", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("turn.started", "a", marker=None, prompt_head="x")
+        self.ev("permission.requested", "a", request_id="r1", tool="AskUserQuestion", interactive=True, input={
+            "questions": [{"question": "Which one?", "options": [
+                {"label": "Plan", "preview": f"{docs}/plan.md"}, {"label": "Folder", "preview": f"{docs}/"},
+                {"label": "Report", "preview": f"{docs}/report.html"}, {"label": "Spec", "preview": f"{docs}/spec.pdf"}]}]})
+        hrefs = "[...document.querySelectorAll('.ask-card .opt-file a')].map(a => a.getAttribute('href'))"
+        url = f"http://127.0.0.1:{self.port}/#/s/a"
+        for chosen, want in ((None, "theme=system"), ('{"id":"core:clean-dark"}', "theme=core%3Aclean-dark")):
+            with self.subTest(chosen):
+                got = self.page({"go": "about:blank", "look": None}, *([{"local": {"hub.theme": chosen}}] if chosen else []),
+                                {"go": url, "look": None}, {"wait": "Which one?"},
+                                {"until": "document.querySelectorAll('.ask-card .opt-file a[href]').length === 4", "ms": 10000},
+                                {"eval": hrefs})
+                plan, folder, report, spec = got[-1]["eval"]
+                self.assertTrue(plan.endswith("?" + want) and "/#/" in plan, plan)
+                self.assertTrue(folder.endswith("?" + want) and "/#/" in folder, folder)
+                self.assertNotIn("theme=", report)
+                self.assertNotIn("theme=", spec)
+
     def test_a_long_question_with_inline_numbering_becomes_a_real_list(self):
         # owner report: the question itself is unreadable nonsense, the numbering is on one line. A long question without line
         # breaks with "(1) …; (2) …; (3) …" was printed by marked as one line of text, with no indents and no list
@@ -9429,6 +9481,69 @@ class PageInChrome(test_web.WebTest):
 
     def test_the_image_viewer_closes_on_a_phone(self):
         self.check_the_image_viewer_closes_on_a_phone({"go": f"http://127.0.0.1:{self.port}/#/s/a"})
+
+    # the hub's phone app marks the User-Agent "AgentsHub/<version> (iOS)" (the test adds it before the page's scripts)
+    IN_APP = ("{ const u = navigator.userAgent + ' AgentsHub/0.1.0 (iOS)';"
+              " Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => u }); }")
+
+    def check_a_question_cards_controls_are_fingers_wide_on_a_phone(self, go, clean=False):
+        # the owner's phone review (09.12, Figma "Mobile app · List & tap targets" 8a): the reply and close of the header
+        # (28 and 24), an option (36 high, a 13 circle), the own-answer field with its paperclip and microphone (36 and 32)
+        # and the two buttons under it (24) were pointer-sized. On a phone (390 wide, in the app) each is a 44 target at
+        # least, an option a row of 52 with a 22 circle, the field 52, and the two buttons fill the card's width one under
+        # the other; a tap on an option still picks it. A computer's card is as it was
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("turn.started", "a", marker=None, prompt_head="x")
+        self.ev("permission.requested", "a", request_id="r1", tool="AskUserQuestion", interactive=True, input={
+            "questions": [{"question": "Restart now? The hub updated itself and runs without the personal edits for now.",
+                           "options": [{"label": "Restart now", "description": "About a minute: the hub waits for the sessions' turns"},
+                                       {"label": "Later"}]},
+                          {"question": "Keep the build with the edits?", "options": [{"label": "Yes"}, {"label": "No"}]}]})
+        self.ev("permission.requested", "a", request_id="r2", tool="AskUserQuestion", interactive=True, input={
+            "questions": [{"question": "One only?", "options": [{"label": "Yes"}, {"label": "No"}]}]})
+        card = "document.querySelector('.ask-card[data-ask=r1]')"
+        probe = ("(() => { const c = %s, r = (e) => e && [Math.round(e.getBoundingClientRect().width), Math.round(e.getBoundingClientRect().height)];"
+                 " const o = [...c.querySelectorAll('label.opt')];"
+                 " return {aim: r(c.querySelector('.card-aim')), x: r(c.querySelector('.card-x')), opts: o.map(r), radio: r(o[0].querySelector('input')),"
+                 " field: [...c.querySelectorAll('textarea.other')].map(r), attach: [...c.querySelectorAll('.other-row .attach')].map(r),"
+                 " mic: [...c.querySelectorAll('.other-row .dictate')].map(r), ok: r(c.querySelector('.btns .btn.primary')), more: r(c.querySelector('.btns .more')),"
+                 " stacked: c.querySelector('.btns .more').getBoundingClientRect().top >= c.querySelector('.btns .btn.primary').getBoundingClientRect().bottom,"
+                 " card: r(c), over: c.scrollWidth - c.clientWidth, clean: document.documentElement.classList.contains('th-clean')}; })()") % card
+        typed = ("(() => { const t = document.querySelector('.ask-card[data-ask=r2] textarea.other'); t.value = 'x'; t.dispatchEvent(new Event('input', {bubbles: true}));"
+                 " const g = document.querySelector('.ask-card[data-ask=r2] .other-row .btn.primary'); return g && !g.hidden"
+                 " && [Math.round(g.getBoundingClientRect().width), Math.round(g.getBoundingClientRect().height)]; })()")
+        pick = "(() => { const i = document.querySelector('.ask-card[data-ask=r1] label.opt input'); return i.checked; })()"
+        ready = {"until": f"!!{card} && !!document.querySelector('.ask-card[data-ask=r2]')", "ms": 10000}
+        look = ({"local": {"hub.theme": json.dumps({"id": "core:clean-light" if clean else "core:classic"})}},)
+        phone = ({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"}, *look, {**go, "init": self.IN_APP}, ready)
+        with mock.patch.dict(os.environ, {"VOICE_CMD": "true"}):   # the microphone of the field is there only where voice works
+            got = self.page(*phone, {"until": "!!document.querySelector('.ask-card .other-row .dictate')", "ms": 10000},
+                            {"eval": probe}, {"eval": typed}, {"tap": ".ask-card[data-ask=r1] label.opt"}, {"sleep": 200}, {"eval": pick})
+            wide = self.page({"size": [1300, 900]}, {"touch": False}, {"go": "about:blank"}, *look, {**go, "init": self.IN_APP}, ready,
+                             {"until": "!!document.querySelector('.ask-card .other-row .dictate')", "ms": 10000}, {"eval": probe})
+        seen = got[-5]["eval"]
+        self.assertEqual(seen["clean"], clean, seen)   # the theme this run is about
+        for name in ("aim", "x", "ok", "more"):
+            self.assertGreaterEqual(min(seen[name]), 44, (name, seen))
+        for name in ("opts", "field"):
+            self.assertTrue(seen[name] and all(min(s) >= 52 for s in seen[name]), (name, seen))
+        for name in ("attach", "mic"):
+            self.assertTrue(seen[name] and all(min(s) >= 44 for s in seen[name]), (name, seen))
+        self.assertGreaterEqual(min(seen["radio"]), 22, seen)                 # the circle itself, not only its row
+        self.assertTrue(seen["stacked"], seen)                                 # the two buttons one under the other...
+        self.assertGreaterEqual(seen["ok"][0], seen["card"][0] - 40, seen)    # ...each the card's width (less its padding)
+        self.assertGreaterEqual(seen["more"][0], seen["card"][0] - 40, seen)
+        self.assertLessEqual(seen["over"], 0, seen)                            # nothing sticks out of the card
+        self.assertTrue(got[-4]["eval"] and min(got[-4]["eval"]) >= 44, got[-4])   # "Answer" beside the field of a one-question card
+        self.assertTrue(got[-1]["eval"], "a tap on an option picks it")
+        old = wide[-1]["eval"]
+        self.assertLess(old["x"][0], 44, old)                                  # a computer's card keeps its pointer-sized controls
+        self.assertLess(old["aim"][0], 44, old)
+        self.assertLess(old["opts"][-1][1], 44, old)
+
+    def test_a_question_cards_controls_are_fingers_wide_on_a_phone(self):
+        self.check_a_question_cards_controls_are_fingers_wide_on_a_phone({"go": f"http://127.0.0.1:{self.port}/#/s/a"})
 
     def test_scrolling_up_a_little_is_not_undone_by_new_events(self):
         # owner complaint: the feed scrolls by itself while the owner moves the mouse and cannot read what came
@@ -28530,6 +28645,9 @@ class CleanTheme(PageInChrome):
 
     def test_a_resize_across_the_phone_break_keeps_the_feed_pinned_in_clean(self):
         self.check_a_window_resize_does_not_unpin_the_feed([800, 844], [390, 844], clean=True)
+
+    def test_a_question_cards_controls_are_fingers_wide_on_a_phone_in_clean(self):
+        self.check_a_question_cards_controls_are_fingers_wide_on_a_phone(self.go("#/s/a"), clean=True)
 
     def test_the_recording_wave_follows_the_microphone_the_core_opened(self):
         # Clean's recording strip drew one fixed picture of bars, the same for silence and speech. Now a canvas stands
