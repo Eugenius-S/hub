@@ -7,7 +7,11 @@
 export const AGO = { now: "now", m: (n) => `${n}m`, h: (n) => `${n}h`, d: (n) => `${n}d` };
 export function agoText(s, now, words = AGO) {
   if (s.state === "busy" || s.state === "starting") return words.now;
-  const sec = Math.max(0, now - (lastAt(s) || now));   // the same time the list is sorted by
+  const at = lastAt(s), back = now - (at || now);   // the same time the list is sorted by
+  // not a time (NaN, a word, Infinity, milliseconds where seconds are meant: a day or more ahead of the core): no label, as clock.js
+  // writes "" for a time it cannot read; one bad row must not stop the rows after it
+  if ([s.since, s.out_head_ts].some((v) => v != null && !Number.isFinite(Number(v))) || !Number.isFinite(back) || back < -86400) return "";
+  const sec = Math.max(0, back);   // a clock a little ahead of the core never gives a negative time
   if (sec < 60) return words.now;
   return sec < 3600 ? words.m(Math.floor(sec / 60)) : sec < 86400 ? words.h(Math.floor(sec / 3600)) : words.d(Math.floor(sec / 86400));
 }
@@ -69,13 +73,14 @@ export function liveLine(s, caption) {
 
 // what to draw in the row: preview, time, full path for the tooltip; null — the row stays compact. `said` — liveLine of the session:
 // it replaces the start of the last result, which a working or waiting session has not got (or has an old one)
-export function detailOf(s, now, words, said = "") {
+// `hubTime` — the "Hub" row shows its time too (the phone's list, where every row has one)
+export function detailOf(s, now, words, said = "", hubTime = false) {
   if (!s) return null;
   // an unread answer to the owner ("Answered you" in "Now") shows the answer itself, not a later result sent on its own
   // (the same rule as answered() and leadLine in js/sidebar.js)
   const reply = s.unread && (s.owner_reply || 0) > (s.seen || 0) && s.owner_reply !== s.owner_out ? s.reply_head : "";
   const prev = flat(said || reply || s.out_head || s.gist?.text);
-  if (s.kind === "hub") return { prev, ago: "", cwd: "" };   // "Hub": a preview like everyone's; it is always online — no time, its own tooltip
+  if (s.kind === "hub") return { prev, ago: hubTime ? agoText(s, now, words) : "", cwd: "" };   // "Hub": a preview like everyone's; it is always online — no time (but on a phone), its own tooltip
   return { prev, ago: agoText(s, now, words), cwd: s.cwd || "" };
 }
 
