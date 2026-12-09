@@ -121,6 +121,14 @@ def source(state, flavor="team"):
     return {"url": url, "key": None} if flavor == "open" and not key else None
 
 
+def flavor_of(src, running):
+    """The flavor of the layers the hub takes: its source's, not only the running layer's. The server with a build key
+    holds the team's layers alone, the pages without one the open's alone; a hub whose layer is the other flavor (an open
+    shell over a team app keeps the team's deliver.json) would ask for <version>-open and be handed <version>-team.
+    src: source() or None (no source — the running layer's)."""
+    return running if src is None else ("team" if src["key"] else "open")
+
+
 def minimum_of(doc, flavor):
     """The flavor's entry of min.json, checked: {version, reason: {language: text}, since?, stops: [known]}, or None."""
     got = doc.get(flavor) if isinstance(doc, dict) else None
@@ -368,13 +376,17 @@ class LayerUpdater(base.Updater):
         if isinstance(doc, dict):
             self._layers_write(MINIMUM, doc)
 
+    def _running_flavor(self, man):
+        return man.get("flavor") or (self.app or {}).get("flavor") or "team"   # the shell's: a manifest unread
+
     def _below(self):
         """{version, reason, stops, since?, below: True, ahead?} when the running layer is below the minimum of its
         flavor (ahead: the minimum starts on a later day — a warning before it), else None."""
         name, man = self.running()
         if not man.get("version"):
             return None
-        need = minimum_of(self._layers_read(MINIMUM, dict), man.get("flavor") or "team")
+        running = self._running_flavor(man)
+        need = minimum_of(self._layers_read(MINIMUM, dict), flavor_of(source(self.state_dir, running), running))
         if not need or appcode.version_key(man["version"]) >= appcode.version_key(need["version"]):
             return None
         today = datetime.datetime.fromtimestamp(self.now(), datetime.timezone.utc).date().isoformat()
@@ -413,10 +425,11 @@ class LayerUpdater(base.Updater):
         if not up.get("enabled"):
             return "disabled"
         name, man = self.running()
-        flavor = man.get("flavor") or (self.app or {}).get("flavor") or "team"   # the shell's: a manifest unread
-        src = source(self.state_dir, flavor)
+        running = self._running_flavor(man)
+        src = source(self.state_dir, running)
         if src is None:
             return "no-source"   # a shell that carries no address
+        flavor = flavor_of(src, running)
         if not man.get("version"):
             self.info["error"] = "the running layer has no readable manifest"
             return "error"
@@ -846,12 +859,11 @@ class LayerUpdater(base.Updater):
                              ask=line + "\n" + self._t("update.ready_restart_shell"))
         return "shell-ready"
 
-    def _env_target(self, shells, offer, python, unpack):
+    def _env_target(self, shells, offer, python, unpack, flavor):
         """(the folder the new environment goes to, True when it is there already and whole): the one the install line
         left for the update (core/envs.py keep_next) or <runtime>-<flavor> when whole and of this runtime; else that
         name, or a new one next to it when that one is there and broken (a process may hold its files)."""
         from core import envs
-        flavor = str((self.app or {}).get("flavor") or "team")
         name = f"{offer['runtime']}-{flavor}"
         path = os.path.join(shells, name)
         left = shellnext._json(os.path.join(self.codes(), envs.NEXT)).get("file")
@@ -891,7 +903,8 @@ class LayerUpdater(base.Updater):
         base_rec = {"platform": self._platform(), "runtime": offer["runtime"],
                     "was_runtime": (self.app or {}).get("runtime", 0), "sha256": offer["sha256"],
                     "then": entry["version"], "at": self.now()}
-        target, whole = self._env_target(shells, offer, python, unpack)
+        flavor = flavor_of(src, str((self.app or {}).get("flavor") or "team"))   # the server's environments are its flavor's
+        target, whole = self._env_target(shells, offer, python, unpack, flavor)
         shellnext.write(self.state_dir, {**base_rec, "status": "preparing", "file": target})
         from core import envs
         left = shellnext._json(os.path.join(self.codes(), envs.NEXT)).get("file")
@@ -913,7 +926,7 @@ class LayerUpdater(base.Updater):
                     shellnext.write(self.state_dir, {**base_rec, "status": "failed", "why": str(e)[:300], "reported": True})
                     self.info["error"] = str(e)[:300]
                     return "bad-archive" if e.why == "checksum" else "broken"
-            mark = {"platform": self._platform(), "flavor": (self.app or {}).get("flavor") or "team",
+            mark = {"platform": self._platform(), "flavor": flavor,
                     "runtime": offer["runtime"], "archive": offer["name"], "sha256": offer["sha256"],
                     "at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
             part = target + ".part"

@@ -6,6 +6,10 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-09
+- The hub app: an update no longer stops on "the folder 1.15.0-team, not 1.15.0-open" when the app runs an open
+  release but its update address and key are the team's. The release now comes in the flavor of the server it is read
+  from (a key means the team's), so that hub takes the team's release and its minimum version. Hubs whose layer and
+  server agree are unchanged. Nothing to do: it applies with the next update
 - Settings on a phone with the keyboard up, in the Clean look: the search field is no longer squeezed into a gray line
   through its own text and pressed against the title. When the window is shorter than the list of sections (the keyboard
   took the rest), the list scrolls and every row keeps its height. Classic was not affected. No restart needed: reload
