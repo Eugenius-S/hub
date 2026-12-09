@@ -34,6 +34,10 @@ try:
 except ImportError:          # the server's image has it; a hub without the bus may not
     x509 = None
 
+# the server runs on Linux in its cluster (connect/splice.py takes fcntl; macOS has it too): elsewhere its tests are skipped
+SERVER_HERE = importlib.util.find_spec("fcntl") is not None
+NO_SERVER = "hub-connect's server needs fcntl (Linux, macOS)"
+
 
 def server_module():
     spec = importlib.util.spec_from_file_location("connect_server", os.path.join(HERE, "connect", "server.py"))
@@ -197,6 +201,7 @@ def phone(test, ports, route, path="/", files=False, pin=None, timeout=10):
 
 
 @unittest.skipIf(x509 is None, "no cryptography library")
+@unittest.skipUnless(SERVER_HERE, NO_SERVER)
 class TestClientHello(unittest.TestCase):
     def setUp(self):
         self.S = server_module()
@@ -224,6 +229,7 @@ class TestClientHello(unittest.TestCase):
 
 
 @unittest.skipIf(x509 is None, "no cryptography library")
+@unittest.skipUnless(SERVER_HERE, NO_SERVER)
 class TestService(unittest.TestCase):
     def setUp(self):
         self.S = server_module()

@@ -16,6 +16,8 @@ import time
 import unittest
 from unittest import mock
 
+from tests.test_connect_service import NO_SERVER, SERVER_HERE
+
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -26,8 +28,8 @@ def splice_module():
     return mod
 
 
-S = splice_module()
-MODES = (True, False) if S.HAVE_SPLICE else (False,)
+S = splice_module() if SERVER_HERE else None   # the server's code: fcntl (Linux, macOS)
+MODES = (True, False) if S and S.HAVE_SPLICE else (False,)
 
 
 def tcp_pair():
@@ -101,6 +103,7 @@ class Joined:
             s.close()
 
 
+@unittest.skipUnless(SERVER_HERE, NO_SERVER)
 class TestSplice(unittest.TestCase):
     def test_both_ways_whole(self):
         total = 48 * 2 ** 20 + 123

@@ -18,7 +18,7 @@ import time
 import unittest
 from unittest import mock
 
-from tests.test_connect_service import DOMAIN, server_module
+from tests.test_connect_service import DOMAIN, NO_SERVER, SERVER_HERE, server_module
 
 try:
     from cryptography import x509
@@ -139,6 +139,7 @@ class Page(http.server.ThreadingHTTPServer):
 
 
 @unittest.skipIf(x509 is None, "no cryptography library")
+@unittest.skipUnless(SERVER_HERE, NO_SERVER)
 class TestLink(unittest.TestCase):
     def setUp(self):
         from modules.connect import keys, link

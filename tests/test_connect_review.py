@@ -19,7 +19,7 @@ import types
 import unittest
 from unittest import mock
 
-from tests.test_connect_service import DOMAIN, server_module
+from tests.test_connect_service import DOMAIN, NO_SERVER, SERVER_HERE, server_module
 
 try:
     import cryptography  # noqa: F401
@@ -27,6 +27,7 @@ except ImportError:
     cryptography = None
 
 
+@unittest.skipUnless(SERVER_HERE, NO_SERVER)
 class ServerCases(unittest.TestCase):
     def setUp(self):
         self.S = server_module()

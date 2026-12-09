@@ -170,7 +170,9 @@ class Apns(unittest.TestCase):
             self.A.Apns.from_env({"HUB_CONNECT_APNS": json.dumps({**cfg, "key": "not a key"})})
 
     def test_the_server_takes_the_sender_from_its_settings(self):
-        from tests.test_connect_service import server_module
+        from tests.test_connect_service import NO_SERVER, SERVER_HERE, server_module
+        if not SERVER_HERE:
+            self.skipTest(NO_SERVER)
         S = server_module()
         cfg = {"key": self.pem, "key_id": "ABC123DEFG", "team_id": "TEAM123456"}
         with mock.patch.dict(os.environ, {"HUB_CONNECT_DOMAIN": "connect.example.test",

@@ -11,11 +11,12 @@ import asyncio
 import socket
 import unittest
 
-from tests.test_connect_service import DOMAIN, client_hello, server_module
+from tests.test_connect_service import DOMAIN, NO_SERVER, SERVER_HERE, client_hello, server_module
 
 PHONE = (203, 0, 113, 9)
 
 
+@unittest.skipUnless(SERVER_HERE, NO_SERVER)
 class Refusals(unittest.TestCase):
     def setUp(self):
         self.S = server_module()

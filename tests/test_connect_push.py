@@ -19,7 +19,7 @@ import unittest
 import urllib.error
 from unittest import mock
 
-from tests.test_connect_service import DOMAIN, server_module
+from tests.test_connect_service import DOMAIN, NO_SERVER, SERVER_HERE, server_module
 from tests.test_push import CFG, T0, snap
 
 try:
@@ -204,6 +204,7 @@ class Module(unittest.TestCase):
 
 
 @unittest.skipIf(x25519 is None, "no cryptography library")
+@unittest.skipUnless(SERVER_HERE, NO_SERVER)
 class Server(unittest.TestCase):
     def setUp(self):
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
