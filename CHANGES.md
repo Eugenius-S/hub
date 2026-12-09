@@ -81,6 +81,7 @@ attaches to each session's next message only what it has not seen yet; the page 
   is taken, and the app still asks "Pair with …?" first; a picture without a code, or with another code, gets a plain
   refusal in the app's own words. The first screen is two columns in a wide window, and the hub's page keeps the whole
   window without the phone's safe-area padding. A phone is unchanged. Comes with the app's next store build; the new
+  texts are in every language
 - The session list: after the groups were cleared on the page ("Reset", or every group deleted), the next `hub layout
   move` brought the three standard groups back, and the empty ones hung in the list; now an emptied list stays empty and
   after a reset `move` writes only the standard groups somebody stands in, plus the group it names
