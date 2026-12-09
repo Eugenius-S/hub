@@ -65,6 +65,10 @@ attaches to each session's next message only what it has not seen yet; the page 
 - A question no longer stops a whole task: when part of a task waits for your answer (or another session's, or a
   colleague's), the session does the rest first and says what is done and what waits for whom. No restart needed — thanks:
   @Eugenius-S (PR #94)
+- A session's reply on a phone (Classic and the themes built on it): the time next to the name ("just now", "2 min ago")
+  is no longer squeezed into a column of letters by Copy, Reply and Reaction. The name and the time stand on one line,
+  and the buttons stand in one line under the text, at its right edge, in the same order. A wide window and Clean
+  are unchanged. No restart needed: reload the page — thanks: @GreatMedivack
 
 ### For sessions
 - A question or a wait holds only the part it decides: a session whose task has a part that waits for an answer (the

@@ -49,6 +49,21 @@
 .row.out > .b:has(> .byline) > .copy-btn { grid-column: 3; grid-row: 1; margin-top: 0; }
 .row.out > .b:has(> .byline):has(> .copy-btn) > .reply-btn { grid-column: 4; }
 .row.out > .b:has(> .byline):has(> .copy-btn) > .react-add { grid-column: 5; }
+/* a phone (Clean draws its own buttons): Copy, Reply and Reaction in the line with the name took the room of the time and tore it
+   into a column of letters. Here the name and the time stand in a line of their own (the time is never torn, it moves down whole
+   when the name is long), the buttons — in one line under the text, at its right edge, in the same order, as under the owner's message */
+@media (max-width: 760px) {
+  html:not(.th-clean) .row.out > .b:has(> .byline) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-2); }
+  html:not(.th-clean) .row.out > .b:has(> .byline) > * { flex: 0 0 100%; order: 9; min-width: 0; }
+  html:not(.th-clean) .row.out > .b:has(> .byline) > :is(.byline, .meta) { flex: 0 1 auto; order: 0; }
+  html:not(.th-clean) .row.out > .b:has(> .byline) > .meta { order: 1; white-space: nowrap; }
+  html:not(.th-clean) .row.out > .b:has(> .byline) > :is(.copy-btn, .reply-btn, .react-add) { flex: none; margin-top: var(--space-1); }
+  html:not(.th-clean) .row.out > .b:has(> .byline) > .reply-btn-bottom { display: none; }   /* the second "Reply" of a tall message: the buttons now stand under the text themselves */
+  html:not(.th-clean) .row.out > .b:has(> .byline) > .copy-btn { order: 10; }
+  html:not(.th-clean) .row.out > .b:has(> .byline) > .reply-btn { order: 11; }
+  html:not(.th-clean) .row.out > .b:has(> .byline) > .react-add { order: 12; }
+  html:not(.th-clean) .row.out > .b:has(> .byline) > :is(.copy-btn, .reply-btn, .react-add):not(:is(.copy-btn, .reply-btn, .react-add) ~ *) { margin-inline-start: auto; }   /* the first of them takes the free room: the group stands at the right */
+}
 .row.out:has(> .b > .byline) > .g { visibility: hidden; }   /* the author's name already says whose line it is: no dot needed, the space stays */
 .clamp { overflow: hidden; }   /* the height comes from feed.js (foldTall): half of two thirds of the feed */
 .clamp-more { font: var(--text-xs)/1.55 var(--font); }

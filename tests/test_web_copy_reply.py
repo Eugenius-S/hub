@@ -261,6 +261,66 @@ class CopyReply(PageInChrome):
             self.assertFalse(pic_at["meta"], (width, pic_at))
             self.assertGreaterEqual(min(own["copy"]["l"], own["reply"]["l"]), 0, (width, own))
             self.assertLessEqual(max(own["copy"]["r"], own["reply"]["r"]), own["vw"], (width, own))
+    # the name line of a session's reply on a phone: the time and the buttons against the text
+    PHONE = r"""((words) => {
+      const row = [...document.querySelectorAll('.feed .row.out')].find((r) => r.querySelector(':scope > .b > .md')?.textContent.includes(words));
+      const b = row.querySelector(':scope > .b'), box = (n) => { const q = n.getBoundingClientRect(); return {l: q.left, r: q.right, t: q.top, b: q.bottom}; };
+      const meta = b.querySelector(':scope > .meta'), text = b.querySelector(':scope > .md'), by = b.querySelector(':scope > .byline');
+      const btns = [...b.querySelectorAll(':scope > :is(.copy-btn, .reply-btn, .react-add)')].map((n) => [['copy-btn', 'reply-btn', 'react-add'].find((c) => n.classList.contains(c)), box(n)]);
+      // the lines the time's words fill: one line is one rectangle row
+      const g = document.createRange(); g.selectNodeContents(meta);
+      const lines = new Set([...g.getClientRects()].filter((r) => r.width > 1).map((r) => Math.round(r.top))).size;
+      return {b: box(b), by: box(by), meta: box(meta), text: box(text), lines, btns, vw: innerWidth, label: meta.textContent.trim()};
+    })(%s)"""
+
+    def phone_reply(self, name, width, **page):
+        """A long reply of a session with a long name, the reactions module on (Copy, Reply and Reaction on its name line),
+        seen at a phone's width: the full-width message, the narrowest place for the name line."""
+        self.reactions_module(True)
+        self.ev("session.requested", "analytics-worker", session_id="s-w", cwd="/w")
+        self.ev("session.started", "analytics-worker", session_id="s-w")
+        e = self.j.append("message.received", None, {"to": "analytics-worker", "text": "make a report", "channel": "web", "owner": True})
+        self.ev("turn.started", "analytics-worker", marker=f"m{e['seq']}", prompt_head="make")
+        text = "Report ready: " + "three charts, a table and the notes on every total. " * 4
+        self.j.append("session.said", "analytics-worker", {"text": text})
+        self.ev("turn.result", "analytics-worker", text=text)
+        self.ev("turn.stopped", "analytics-worker")
+        got = self.page({"size": [width, 844]}, {"go": f"http://127.0.0.1:{self.port}/#/s/analytics-worker", **page}, {"wait": "Report ready"},
+                        {"until": SETTLED}, {"shot": os.path.join(self.state, f"{name}-{width}.png"), "width": width, "height": 844},
+                        {"eval": self.PHONE % json.dumps("Report ready")})
+        return got[-1]["eval"]
+
+    def test_classic_phone_keeps_the_time_whole_and_the_buttons_under_the_text(self):
+        # 390 wide: Copy, Reply and Reaction used to take the line and squeeze the time into a column of letters; now the name
+        # and the time stand on one line, the buttons go under the text in their order; a wide window keeps them on the name line
+        for width in (390, 360):
+            m = self.phone_reply("classic", width)
+            self.assertEqual(m["lines"], 1, (width, m))                                   # "just now" is not torn
+            self.assertLess(abs(m["meta"]["t"] - m["by"]["t"]), 8, (width, m))            # on the name's line
+            self.assertEqual([n for n, _ in m["btns"]], ["copy-btn", "reply-btn", "react-add"], (width, m))
+            lefts = [r["l"] for _, r in m["btns"]]
+            self.assertEqual(lefts, sorted(lefts), (width, m))                            # in the same order
+            for n, r in m["btns"]:
+                self.assertGreaterEqual(r["t"], m["text"]["b"] - 1, (width, n, m))        # under the text
+                self.assertLessEqual(r["r"], m["b"]["r"] + 1, (width, n, m))              # inside the message
+
+    def test_classic_phone_has_no_second_reply_under_a_tall_message(self):
+        # the second "Reply" of a message taller than the feed is for the wide layout (the buttons there stand over the text); on a phone
+        # they stand under it, and a stretched second button would only stand between the text and them
+        self.reactions_module(True)
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        tall = "Tall report." + "".join(f"\n\nPoint {i}." for i in range(60))
+        self.ev("turn.started", "a", marker=None)
+        self.j.append("session.said", "a", {"text": tall})
+        self.ev("turn.stopped", "a")
+        probe = ("(() => { const b = document.querySelector('.feed .row.out > .b'), low = b.querySelectorAll('.reply-btn-bottom'); "
+                 "return {low: low.length, shown: [...low].some((n) => n.getClientRects().length), buttons: b.querySelectorAll(':scope > .reply-btn').length}; })()")
+        for width, shown in ((390, False), (1440, True)):
+            got = self.page({"size": [width, 844]}, {"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "Tall report"},
+                            {"until": "document.querySelectorAll('.feed .reply-btn-bottom').length > 0", "ms": 6000}, {"eval": probe})
+            self.assertEqual(got[-1]["eval"], {"low": 1, "shown": shown, "buttons": 1}, (width, got[-1]))
+
 
 def load_tests(loader, standard, pattern):
     return unittest.TestSuite(CopyReply(name) for name in CopyReply.__dict__ if name.startswith("test_"))

@@ -11,7 +11,7 @@ class ReplyEdge(PageInChrome):
         const b = r.querySelector(':scope > .b'), btn = rect(b.querySelector(':scope > .reply-btn')),
           meta = rect(b.querySelector(':scope > .meta')), text = rect(b.querySelector(':scope > .md'));
         return {btnRight: btn.right, messageRight: rect(b).right, rowRight: rect(r).right,
-                afterMeta: btn.left >= meta.right - 1, aboveText: btn.bottom <= text.top + 1};
+                afterMeta: btn.left >= meta.right - 1, aboveText: btn.bottom <= text.top + 1, belowText: btn.top >= text.bottom - 1};
       });
     })()"""
 
@@ -25,15 +25,19 @@ class ReplyEdge(PageInChrome):
                         {"eval": self.PROBE})[-1]["eval"]
         self.assertEqual(len(got), 1, got)
         m = got[0]
-        self.assertTrue(m["afterMeta"], (width, m))    # beside the time, not over it
-        self.assertTrue(m["aboveText"], (width, m))    # in the name line, above the text
+        if width < 760:    # a phone: Copy, Reply and Reaction leave the name line to the time and stand under the text
+            self.assertTrue(m["belowText"], (width, m))
+        else:
+            self.assertTrue(m["afterMeta"], (width, m))    # beside the time, not over it
+            self.assertTrue(m["aboveText"], (width, m))    # in the name line, above the text
         return m
 
     def test_the_button_stands_at_the_right_edge_of_its_own_message(self):
         for width in (390, 1440):
             short = self.message_in_header(f"short{width}", "Done.", width)
             self.assertAlmostEqual(short["btnRight"], short["messageRight"], delta=1, msg=(width, short))
-            self.assertLess(short["messageRight"], short["rowRight"] - 40, (width, short))   # a short message does not span the feed
+            # a short message does not span the feed (on a phone the buttons under its text count into its width: the room is smaller)
+            self.assertLess(short["messageRight"], short["rowRight"] - (20 if width < 760 else 40), (width, short))
             long = self.message_in_header(f"long{width}", "A long reply about where the button stands in the feed. " * 12, width)
             self.assertAlmostEqual(long["btnRight"], long["messageRight"], delta=1, msg=(width, long))
             if width < 760:    # the text fills the feed here; on a wide screen a line stops at the reading measure, the message with it
