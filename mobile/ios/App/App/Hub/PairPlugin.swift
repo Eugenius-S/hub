@@ -117,7 +117,50 @@ public class PairPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "pair", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "forget", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "environment", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "decode", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "paste", returnType: CAPPluginReturnPromise),
     ]
+
+    /// Where the app runs: `mac` — an iPhone app on an Apple Silicon Mac (no camera for the scanner: the shell asks for
+    /// a picture of the code instead). A build without this method says nothing, and the shell takes it for a phone.
+    @objc func environment(_ call: CAPPluginCall) {
+        call.resolve(["mac": ProcessInfo.processInfo.isiOSAppOnMac])
+    }
+
+    /// The QR strings of a picture the shell read (a dropped or chosen file, a pasted image): {image: base64} →
+    /// {codes: [string]}. What a string is — the shell's own check, the same as for the scanner's. Codes: no_qr — a
+    /// picture with none, bad_image — not a picture, or too big.
+    @objc func decode(_ call: CAPPluginCall) {
+        guard let b64 = call.getString("image"), b64.utf8.count <= QRImage.maxBytes / 3 * 4 + 8,
+              let data = Data(base64Encoded: b64) else { return call.reject("bad image", "bad_image") }
+        Self.read(data, call)
+    }
+
+    /// The same from the clipboard (the shell's "Paste" and the keys when the page's paste event brings no picture):
+    /// a screenshot taken to the clipboard (⌘⇧⌃4) is a PNG there.
+    @objc func paste(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let board = UIPasteboard.general
+            var data: Data?
+            for type in ["public.png", "public.jpeg", "public.tiff"] where data == nil { data = board.data(forPasteboardType: type) }
+            if data == nil { data = board.image?.pngData() }
+            guard let data else { return call.reject("no picture on the clipboard", "no_qr") }
+            Self.read(data, call)
+        }
+    }
+
+    private static func read(_ data: Data, _ call: CAPPluginCall) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                call.resolve(["codes": try QRImage.decode(data)])
+            } catch QRImage.Failure.noCode {
+                call.reject("no code in the picture", "no_qr")
+            } catch {
+                call.reject("not a usable picture", "bad_image")
+            }
+        }
+    }
 
     @objc func pair(_ call: CAPPluginCall) {
         guard let dial = HubViewPlugin.dialPort(call.getString("dial")) else { return call.reject("bad dial", "bad_link") }

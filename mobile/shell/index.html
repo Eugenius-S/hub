@@ -86,6 +86,35 @@
     .dev summary { padding: 4px 0; }
     .legal { margin-top: 2px; }
   }
+  /* an iPhone app on a Mac (html.on-mac, set by app.js): no camera button — a zone for a picture of the hub's code, and a
+     window that is wide: the column stays a column, in the middle of it, as high as the window allows */
+  .drop { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; margin: 12px 0 14px;
+    padding: 20px 16px 16px; border: 2px dashed var(--line); border-radius: 14px; background: var(--bg); }
+  .drop .ic { width: 32px; height: 32px; color: var(--link); }
+  .drop strong { font-size: 16px; line-height: 1.3; }
+  .drop .hint { margin: 0; }
+  .drop .row { width: 100%; margin-top: 6px; }
+  .drop .secondary { padding: 10px 12px; font-weight: 500; }
+  .drop.over { border-color: var(--accent); background: var(--soft); }
+  .drop:focus-visible { outline-offset: 3px; }
+  .add .drop { background: var(--card); }
+  html.on-mac main { max-width: 600px; }
+  html.on-mac .welcome .col > :first-child { margin-top: 0; }
+  @media (min-width: 880px) {
+    html.on-mac main:has(.welcome) { max-width: 880px; }   /* the list of hubs stays a column of its own width */
+    html.on-mac .welcome { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); column-gap: 40px;
+      grid-template-areas: "hero col" "features col" "foot col"; grid-template-rows: auto auto 1fr; align-items: start; }
+    html.on-mac .welcome .hero { grid-area: hero; padding-top: 24px; }
+    html.on-mac .welcome .col { grid-area: col; padding-top: 24px; }
+    html.on-mac .welcome .features { grid-area: features; margin-top: 8px; }
+    html.on-mac .welcome .foot { grid-area: foot; text-align: start; margin-top: 4px; }
+    html.on-mac .welcome .card { margin-top: 0; }
+  }
+  /* a window with room to spare: the column sits in the middle of it rather than at its top edge */
+  @media (min-width: 760px) and (min-height: 760px) {
+    html.on-mac body { min-height: 100vh; display: flex; box-sizing: border-box; }
+    html.on-mac main { margin: auto; width: 100%; padding-top: 16px; padding-bottom: 16px; }
+  }
   .local { display: grid; gap: 8px; margin-top: 8px; }
   .local label { color: var(--muted); font-size: 14px; }
   .local .hint { margin: 0; }

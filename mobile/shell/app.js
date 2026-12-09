@@ -4,6 +4,7 @@
 import { addAddress, lastHub, load, pathKey, remove, save, setLast, startHub, withPath, withPorts } from "./hubs.mjs";
 import { cameraRefused, firstTime, forgetOldLinks, pairedHub, parseOpen, parsePair } from "./pair.mjs";
 import { icon } from "./icons.mjs";
+import { base64Of, chooseCode, pictureOf } from "./qrpick.mjs";
 import { pickLang, t as tr } from "./texts.mjs";
 
 const Cap = window.Capacitor;
@@ -11,6 +12,7 @@ const HubView = Cap?.Plugins?.HubView;
 const HubPair = Cap?.Plugins?.HubPair;
 const Scanner = Cap?.Plugins?.CapacitorBarcodeScanner;
 const App = Cap?.Plugins?.App;
+let mac = false;   // an iPhone app on an Apple Silicon Mac: the shell's pairing takes a picture of the code, not the camera's
 let catalog = {};
 let lang = "en";
 const t = (key, vars) => tr(catalog, lang, key, vars);
@@ -46,11 +48,86 @@ function steps() {
   return el("ol", { class: "steps" },
     el("li", {}, t("mobile.welcome.step1")),
     el("li", {}, t("mobile.welcome.step2", { where: where(), pair: t("web.connect.pair") })),
-    el("li", {}, t(Scanner ? "mobile.welcome.step3" : "mobile.welcome.step3_camera")));
+    el("li", {}, t(mac ? "mobile.welcome.step3_mac" : Scanner ? "mobile.welcome.step3" : "mobile.welcome.step3_camera")));
 }
 
+// what takes the hub's code: the camera's button on a phone; on a Mac (no camera for it) a zone for a picture of the
+// code — pasted (⌘V, or the button), dropped on it, or chosen as a file
 function scanButton(cls) {
+  if (mac) return codeZone();
   return Scanner ? el("button", { class: cls, id: "scan", onclick: scan }, icon("qr"), t("mobile.pair.scan")) : "";
+}
+
+function codeZone() {
+  const pick = el("input", { type: "file", accept: "image/*", id: "drop-file", hidden: "" });
+  pick.addEventListener("change", () => {
+    const f = pictureOf(pick.files);
+    pick.value = "";
+    if (f) fromFile(f); else render(t("mobile.pair.err_image"));
+  });
+  return el("div", { class: "drop", id: "drop", tabindex: "0", role: "group", "aria-label": t("mobile.pair.drop_title") },
+    icon("qr"),
+    el("strong", {}, t("mobile.pair.drop_title")),
+    el("span", { class: "hint" }, t("mobile.pair.drop_hint")),
+    el("div", { class: "row" },
+      el("button", { class: "secondary", id: "drop-paste", onclick: fromClipboard }, t("mobile.pair.paste")),
+      el("button", { class: "secondary", id: "drop-choose", onclick: () => pick.click() }, t("mobile.pair.choose"))),
+    pick);
+}
+
+// the codes of a picture go where the scanner's string goes: the same checks, the same words for what is not the hub's
+async function fromPicture(read) {
+  let codes = [];
+  try {
+    codes = (await read())?.codes || [];
+  } catch {
+    return render(t("mobile.pair.err_image"));
+  }
+  const code = chooseCode(codes);
+  if (code === undefined) return render(t("mobile.pair.err_image"));
+  link(code, "scan");
+}
+
+function fromFile(file) {
+  return fromPicture(() => new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onerror = () => reject(r.error);
+    r.onload = () => {
+      const image = base64Of(r.result);
+      image ? resolve(HubPair.decode({ image })) : reject(new Error("not a picture"));
+    };
+    r.readAsDataURL(file);
+  }));
+}
+
+function fromClipboard() {
+  return fromPicture(() => HubPair.paste());
+}
+
+// the keys and the pointer, on the whole window (a drop on a page that does not take it would leave the shell for the
+// file): ⌘V with a picture on the clipboard, a picture dropped anywhere while the zone is on the screen
+function macInput() {
+  const zone = () => document.getElementById("drop");
+  document.addEventListener("paste", (e) => {
+    if (!zone() || e.target?.closest?.("input:not([type=file]), textarea")) return;   // the address field takes its own paste
+    e.preventDefault();
+    const f = pictureOf(e.clipboardData?.files);
+    if (f) fromFile(f); else fromClipboard();   // a picture the page cannot see (the system's own clipboard) — asked natively
+  });
+  document.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    zone()?.classList.add("over");
+  });
+  document.addEventListener("dragleave", (e) => {
+    if (!e.relatedTarget) zone()?.classList.remove("over");
+  });
+  document.addEventListener("drop", (e) => {
+    e.preventDefault();
+    zone()?.classList.remove("over");
+    if (!zone()) return;
+    const f = pictureOf(e.dataTransfer?.files);
+    if (f) fromFile(f); else render(t("mobile.pair.err_image"));
+  });
 }
 
 // a hub by its address, as a browser of the phone would open it: no channel of ours, no key check, no notifications —
@@ -75,25 +152,26 @@ function privacy() {
 // no hub yet: what the app is, what it gives and how to pair — the screen a person sees first, and a store's reviewer
 function welcome(note, action) {
   const feature = (name, key) => el("li", {}, icon(name), el("span", {}, t(key)));
-  return [
-    el("header", { class: "hero" },
-      el("img", { class: "logo", src: "icon.png", alt: "", width: "72", height: "72" }),
-      el("h1", {}, t("mobile.welcome.title"))),
-    note ? el("p", { class: "note", role: "status" }, note) : "",
-    action,
-    el("section", { class: "card" },
-      el("h2", {}, t("mobile.welcome.how")),
-      steps(),
-      scanButton("primary")),
-    el("ul", { class: "features" },
-      feature("chat", "mobile.welcome.feature_answer"),
-      feature("board", "mobile.welcome.feature_watch"),
-      feature("bell", "mobile.welcome.feature_push")),
-    el("p", { class: "foot" }, t("mobile.welcome.no_hub"), " ",
-      el("a", { href: "https://github.com/icons8/hub#readme" }, t("mobile.welcome.get_hub"))),
-    byAddress(),
-    privacy(),
-  ];
+  const hero = el("header", { class: "hero" },
+    el("img", { class: "logo", src: "icon.png", alt: "", width: "72", height: "72" }),
+    el("h1", {}, t("mobile.welcome.title")));
+  const card = el("section", { class: "card" },
+    el("h2", {}, t("mobile.welcome.how")),
+    steps(),
+    scanButton("primary"));
+  const features = el("ul", { class: "features" },
+    feature("chat", "mobile.welcome.feature_answer"),
+    feature("board", "mobile.welcome.feature_watch"),
+    feature("bell", "mobile.welcome.feature_push"));
+  const foot = el("p", { class: "foot" }, t("mobile.welcome.no_hub"), " ",
+    el("a", { href: "https://github.com/icons8/hub#readme" }, t("mobile.welcome.get_hub")));
+  const n = note ? el("p", { class: "note", role: "status" }, note) : "";
+  // a Mac's window is wide: the app's mark and what it gives beside the steps (a grid that stacks again when narrow)
+  if (mac) {
+    return [el("div", { class: "welcome" }, hero, el("div", { class: "col" }, n, action, card), features, foot),
+      byAddress(), privacy()];
+  }
+  return [hero, n, action, card, features, foot, byAddress(), privacy()];
 }
 
 function list(hubs, note, action) {
@@ -113,7 +191,7 @@ function list(hubs, note, action) {
         onclick: (e) => askForget(h, e.currentTarget.closest("li")) }, icon("remove"))))),
     el("section", { class: "add" },
       el("h2", {}, t("mobile.shell.add_hub")),
-      el("p", { class: "hint" }, t("mobile.pair.hint", { where: where(), pair: t("web.connect.pair") })),
+      el("p", { class: "hint" }, t(mac ? "mobile.pair.hint_mac" : "mobile.pair.hint", { where: where(), pair: t("web.connect.pair") })),
       scanButton("secondary wide")),
     byAddress(),
     privacy(),
@@ -125,6 +203,7 @@ function render(note = "", action = "") {
   const hubs = load(localStorage);
   app.classList.toggle("noted", !!note);   // a note on the first screen: the three points give way, the scan button stays in view
   app.replaceChildren(...(hubs.length ? list(hubs, note, action) : welcome(note, action)));
+  if (mac) document.getElementById("drop")?.focus({ preventScroll: true });   // ⌘V lands in the window at once
   document.getElementById("local").addEventListener("submit", (e) => {
     e.preventDefault();
     const r = addAddress(load(localStorage), document.getElementById("addr").value);
@@ -254,13 +333,17 @@ function failure(reason) {
 }
 
 await texts();
+// an older build of the app has no such method: a phone
+mac = await HubPair?.environment?.().then((r) => r?.mac === true).catch(() => false) || false;
+document.documentElement.classList.toggle("on-mac", mac);
+if (mac) macInput();
 // the window closed; its strip's list may have asked for another hub ("switch:<id>") or for a new one ("add")
 HubView?.addListener("closed", (e) => {
   const why = String(e?.why || "");
   const next = why.startsWith("switch:") && load(localStorage).find((h) => h.id === why.slice(7));
   if (next) return open(next);
   render();
-  if (why === "add" && Scanner) scan();
+  if (why === "add" && Scanner && !mac) scan();
 });
 // the window's way to its hub changed (directly at home, through the server): the list says it under the hub's name
 HubView?.addListener("path", (e) => {

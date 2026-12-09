@@ -74,6 +74,14 @@ attaches to each session's next message only what it has not seen yet; the page 
   carries only ciphertext. Through Cloudflare Access values still do not travel; the line there now lists the ways that
   carry them (this computer, the tailnet, the Hub app), and another way that carries none is no longer called
   Cloudflare. Needs `hub restart web`
+- The Hub app on a Mac with Apple silicon (the iPhone app, opened as "iPhone and iPad Apps" on the Mac — a thin client,
+  no hub on that Mac): a Mac has no camera for the pairing code, so the first screen and "Add a hub" show a zone instead
+  of the scan button — paste a screenshot of the code (⌘⇧⌃4, then ⌘V), drop the picture on it, or choose the file. The
+  code is read by the system (Vision) and goes through the same checks as the camera's: only a hub's own pairing link
+  is taken, and the app still asks "Pair with …?" first; a picture without a code, or with another code, gets a plain
+  refusal in the app's own words. The first screen is two columns in a wide window, and the hub's page keeps the whole
+  window without the phone's safe-area padding. A phone is unchanged. Comes with the app's next store build; the new
+  texts are in every language
 
 ### For sessions
 - A question or a wait holds only the part it decides: a session whose task has a part that waits for an answer (the

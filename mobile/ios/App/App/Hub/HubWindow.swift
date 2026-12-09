@@ -34,6 +34,10 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     /// The app's mark in the User-Agent (§3-8): the page knows it runs in the app (no Web Notifications offered).
     static var userAgentMark: String { "AgentsHub/\(appVersion) (iOS)" }
     static let foldWorld = WKContentWorld.world(name: "hub-fold")
+    /// An iPhone app on an Apple Silicon Mac: a window the person resizes, no Dynamic Island, no home bar, no keyboard
+    /// over the page. The window stays inside the safe area (the title bar's) and the page keeps none of its own: it
+    /// asks for the whole screen (viewport-fit=cover) as it does on a phone, and that must not be given here.
+    static let onMac = ProcessInfo.processInfo.isiOSAppOnMac
 
     let hub: Hub
     let origins: HubOrigins
@@ -118,7 +122,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
             web.leadingAnchor.constraint(equalTo: area.leadingAnchor), web.trailingAnchor.constraint(equalTo: area.trailingAnchor),
             web.topAnchor.constraint(equalTo: area.topAnchor), web.bottomAnchor.constraint(equalTo: area.bottomAnchor),
         ])
-        edges(UserDefaults.standard.bool(forKey: "hub.edges.\(hub.id)"))
+        edges(!Self.onMac && UserDefaults.standard.bool(forKey: "hub.edges.\(hub.id)"))
         // back to the list: an edge swipe from the left when the page has nowhere to go back to
         let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(edgeSwipe(_:)))
         edge.edges = .left
@@ -233,7 +237,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
             webView.evaluateJavaScript(js) { [weak self] v, _ in
                 guard let self, let s = v as? String, let a = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [Any],
                       a.count == 2, (a[0] as? Int ?? 0) > 0, self.loading.stage == .loading else { return }
-                self.edges((a[1] as? String ?? "").contains("viewport-fit=cover"))
+                self.edges(!Self.onMac && (a[1] as? String ?? "").contains("viewport-fit=cover"))
                 self.loading.waitingState()
                 self.waitForState(since: Date())
             }
