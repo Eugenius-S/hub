@@ -82,6 +82,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   refusal in the app's own words. The first screen is two columns in a wide window, and the hub's page keeps the whole
   window without the phone's safe-area padding. A phone is unchanged. Comes with the app's next store build; the new
   texts are in every language
+- The phone app in the dark theme: the launch screen hands over to the first screen in one colour — on iPhone the
+  launch screen no longer flashes black (#000) before the first screen's dark gray, on Android the first screen's web
+  view no longer flashes white. Comes with the app's next store build
 
 ### For sessions
 - A question or a wait holds only the part it decides: a session whose task has a part that waits for an answer (the
