@@ -6,6 +6,10 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-09
+- Settings on a phone with the keyboard up, in the Clean look: the search field is no longer squeezed into a gray line
+  through its own text and pressed against the title. When the window is shorter than the list of sections (the keyboard
+  took the rest), the list scrolls and every row keeps its height. Classic was not affected. No restart needed: reload
+  the page
 - Settings → Secrets, the band "hubs without a page password": "Set password" now leads straight to the password. It
   opens "Main", scrolls the list of the hubs of this computer to the first hub without a password, opens its
   password form and puts the cursor in the new-password field (the other hubs stay in the list with their own

@@ -11,6 +11,9 @@
 .app[data-settings] > aside > .aside-foot { margin-top: auto; }
 .app[data-settings] .grip.left { display: none; }   /* the sections stay in view: Settings do not fold the column */
 .setnav { flex-direction: column; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--space-3) var(--space-3) var(--space-4); gap: var(--space-1); }
+/* the rows keep their height in a column shorter than they are (a phone's keyboard is up): the column scrolls, it does not
+   squeeze them — Clean sets min-height 0 on the back row and the search field, and they shrank to a line */
+.setnav > * { flex-shrink: 0; }
 .setnav-back { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 32px; padding: 0 var(--space-2); border: 0;
   border-radius: var(--radius); background: none; color: var(--muted-foreground); font: inherit; text-align: start; cursor: pointer; }
 .setnav-back > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

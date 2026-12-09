@@ -1762,7 +1762,7 @@ class PageInChrome(test_web.WebTest):
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "not delivered, send"}, {"eval": self.PREP}, {"sleep": 400},
                         {"eval": patch}, {"sleep": 300}, {"eval": click}, {"sleep": 800}, {"eval": "JSON.stringify(window.__calls)"},
                         {"eval": "document.querySelectorAll('.strip-row[data-k=fail]').length"})
-        sent = json.loads(got[8]["eval"])
+        sent = json.loads(got[9]["eval"])
         self.assertEqual(len(sent), 1)                                                   # one request, a double click gives no duplicate
         body = sent[0][1]
         self.assertEqual((sent[0][0], body["session"], body["text"], body["quote"], body["reply_to"], body["wake"]),
@@ -3466,7 +3466,7 @@ class PageInChrome(test_web.WebTest):
                         {"eval": "[document.querySelector('#probe-host textarea').value, document.querySelector('#probe-host .error-text').textContent]"})
         self.assertEqual(json.loads(got[5]["eval"]), ["draft", "focus", "node", "record", "set"])   # draft: since 1.28
         self.assertEqual(json.loads(got[6]["eval"]), ["a", "P1", "H1"])
-        self.assertEqual(json.loads(got[8]["eval"]), ["b", "P2", "H2"])   # set changed "To", the placeholder and the hint
+        self.assertEqual(json.loads(got[9]["eval"]), ["b", "P2", "H2"])   # set changed "To", the placeholder and the hint
         self.assertTrue(got[9]["eval"])                                    # focus puts the cursor in the field
         self.assertEqual([(d["to"], d["text"]) for d in self.sent()], [("b", "from plugin")])   # went to session `to`, not the previous one
         self.assertEqual(got[-1]["eval"][0], "will not go")                # error: the text returned to the field
@@ -19866,7 +19866,7 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(json.loads(got[3]["eval"]), [["All", "true"], ["Now", "false"]])   # by default — all
         self.assertEqual(set(json.loads(got[4]["eval"])), {"Hub", "devops", "seo", "maps", "notes"})
         self.assertEqual(json.loads(got[7]["eval"]), [["All", "false"], ["Now", "true"]])
-        self.assertEqual(set(json.loads(got[8]["eval"])), {"Hub", "devops", "maps"})   # devops — because of executors
+        self.assertEqual(set(json.loads(got[9]["eval"])), {"Hub", "devops", "maps"})   # devops — because of executors
         self.assertEqual(sorted(json.loads(got[9]["eval"])), ["ask", "run"])   # all that have work are expanded — without a click
         self.assertEqual(got[10]["eval"], "2")                    # the counter — working and waiting ones (no free ones)
         self.assertEqual(got[11]["eval"], "active")
@@ -20038,7 +20038,7 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[5]["eval"], "Done. Map fixed, tests green.")   # no markup
         self.assertEqual(got[6]["eval"], "Deploy?")
         self.assertEqual(got[7]["eval"], "waiting: reviewer answer on the branch")
-        self.assertEqual(json.loads(got[8]["eval"])[0], "Hub")                         # an idle hub goes on top, outside the sections
+        self.assertEqual(json.loads(got[9]["eval"])[0], "Hub")                         # an idle hub goes on top, outside the sections
         self.assertEqual(json.loads(got[9]["eval"])[1], ["Now", "true"])
         self.assertTrue(got[10]["eval"])
         self.assertTrue(got[11]["eval"])
@@ -28250,6 +28250,31 @@ class CleanTheme(PageInChrome):
                                            "radius": "16px" if theme == "clean" else "0px", "top": "none", "list": "none"})
                 self.assertEqual(app, {"app": True, "vp": "width=device-width, initial-scale=1, viewport-fit=cover",
                                        "radius": "0px", "top": "solid", "list": "solid"})
+
+    def test_the_settings_list_scrolls_in_a_short_window_and_keeps_its_search_field(self):
+        # the tester of the phone app (09.12): with the keyboard up (the window is a third of the screen) the search field of
+        # Settings was a gray line through its own text and sat against the title. The column of the sections is a flex
+        # column; Clean lets its rows shrink (min-height 0), so a column shorter than its content squeezed the back row and the
+        # field to nothing instead of scrolling — the field's ring (2 px around a 0-high box) was the line
+        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the screen as pictures, Classic and Clean, light and dark
+        rows = ("JSON.stringify([...document.querySelectorAll('.setnav > :is(.setnav-back, .setnav-title, .setnav-find)')]"
+                ".map((e) => Math.round(e.getBoundingClientRect().height)).concat([document.querySelector('.setnav').scrollHeight"
+                " > document.querySelector('.setnav').clientHeight]))")
+        for look in ("classic", "clean"):
+            for theme in ("light", "dark"):
+                with self.subTest(look=look, theme=theme):
+                    pic = ({"shot": os.path.join(shots, f"settings-search-{look}-{theme}.png"), "width": 390, "height": 460, "theme": theme},) if shots else ()
+                    got = self.page({"size": [390, 460]}, {"touch": True}, {"safe": {"top": 47, "bottom": 34}}, {"go": "about:blank"},
+                                    {"local": {"hub.theme": json.dumps({"id": f"core:{look}"})}},
+                                    {"go": f"http://127.0.0.1:{self.port}/#/settings", "look": None, "init": self.AS_APP},
+                                    {"until": "!!document.querySelector('.setnav-find input')", "ms": 8000},
+                                    {"eval": "document.querySelector('.setnav-find input').focus(); 1"}, {"sleep": 400},
+                                    {"eval": rows}, *pic, {"touch": False})
+                    back, title, find, scrolls = json.loads(got[9]["eval"])
+                    self.assertGreaterEqual(back, 32, f"{look}: the back row is squeezed")
+                    self.assertGreaterEqual(find, 36, f"{look}: the search field is squeezed to a line")
+                    self.assertGreater(title, 0)
+                    self.assertTrue(scrolls, f"{look}: the column must scroll, not squeeze its rows")
 
     def test_the_image_viewer_closes_on_a_phone_in_clean(self):
         self.check_the_image_viewer_closes_on_a_phone(self.go("#/s/maps"), "maps")
