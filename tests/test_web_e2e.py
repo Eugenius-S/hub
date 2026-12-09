@@ -1295,9 +1295,40 @@ class PageInChrome(test_web.WebTest):
         self.assertGreater(gaps[0], 0.7)
         self.assertGreater(gaps[1], gaps[0] + 0.5)
 
+    def test_a_stream_that_never_answers_ends_as_a_failed_attempt_and_is_retried(self):
+        # the phone locked, the page reloaded, and /api/stream neither answered nor failed: with no error there was no
+        # banner, no retry, and the status dot stayed grey for good (kick() repeats only after a failure). Now an
+        # attempt with no answer within the page's term (here 1.5 s through the test hook) counts as a failure: the
+        # banner and the pauses, and the next attempt that does answer fills the list
+        cls = self.server.RequestHandlerClass
+        orig, release, calls = cls.stream, threading.Event(), []
+
+        def stream(h):
+            calls.append(time.monotonic())
+            if len(calls) == 1:   # a request that is neither answered nor refused
+                release.wait(60)
+                return
+            return orig(h)
+        patch = mock.patch.object(cls, "stream", stream)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.addCleanup(release.set)
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        got = self.page({"go": "about:blank"},
+                        {"go": f"http://127.0.0.1:{self.port}/#/sessions", "init": "window.__hubStreamFirstMs = 1500;"},
+                        {"until": "document.querySelector('#conn .dot')?.dataset.s === 'off'", "ms": 8000},
+                        {"eval": "document.querySelector('#banner')?.textContent || ''"},
+                        {"until": "document.querySelector('#conn .dot')?.dataset.s === 'ok'", "ms": 15000},
+                        {"wait": "a"})
+        self.assertTrue(got[2]["until"], "an attempt with no answer must end as a failure")
+        self.assertIn(i18n.tr("en", "web.api.no_conn").rstrip("…. "), got[3]["eval"])
+        self.assertTrue(got[4]["until"], "the next attempt is made by itself")
+        self.assertEqual(len(calls), 2, "one retry, no duplicates")
+
     # page setup: intercept fetch (what went out as POST) and inject into the snapshot the fields the core does not
     # provide in this run
-    PREP = ("import('/static/js/state.js').then((m) => { window.__m = m; window.__calls = []; const of = window.fetch; "
+    PREP =("import('/static/js/state.js').then((m) => { window.__m = m; window.__calls = []; const of = window.fetch; "
             "window.fetch = (u, o) => { if (o && o.method === 'POST') window.__calls.push([u, JSON.parse(o.body)]); "
             "return of(u, o); }; })")
 

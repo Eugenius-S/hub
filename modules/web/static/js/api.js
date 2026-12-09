@@ -202,6 +202,7 @@ export function connect() {
 // blink. The new one not up within NEXT_MS — it closes and the old one stays. No stream in use (it broke, the tab let
 // it go) — an ordinary connect, now. Only the app calls it (window.__hubReroute below).
 const NEXT_MS = 10000;
+const OPEN_MS = 20000;   // a stream that has not opened (no first byte) by then failed: see stream()
 let next = null, nextTimer = null;
 function dropNext() {
   clearTimeout(nextTimer);
@@ -224,6 +225,11 @@ function stream() {
   // delta=2: a patch carries the changed items of a big section, not the section (stream-delta.js); a server without
   // it ignores the parameter and sends whole sections
   const me = new EventSource("/api/stream?delta=2");
+  // a request that neither answers nor fails (a phone that was locked and came back, a proxy that holds the connection)
+  // raised no error, so nothing retried it and the status stayed grey for good (kick() repeats only after a failure).
+  // No answer within OPEN_MS — the first byte, `onopen`, not the whole snapshot, so a big first snapshot on a slow link
+  // is not cut — counts as a failure. A stream that opened is not watched here
+  const quiet = setTimeout(() => me.onerror(), window.__hubStreamFirstMs || OPEN_MS);
   const take = () => {
     behind = false;
     setConn(true);
@@ -256,8 +262,9 @@ function stream() {
     S.snap = patched;
     take();
   });
-  me.onopen = () => { if (me !== es) return; wait.fails = 0; setConn(true); retryFailed(true); };
+  me.onopen = () => { clearTimeout(quiet); if (me !== es) return; wait.fails = 0; setConn(true); retryFailed(true); };
   me.onerror = () => {
+    clearTimeout(quiet);
     if (me === next) return dropNext();   // the way beside did not work: the stream in use goes on
     if (me !== es) return;
     // the browser reconnects on its own after a drop (CONNECTING), but a non-200 answer (502/503 while the core's page
