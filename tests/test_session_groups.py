@@ -350,6 +350,24 @@ class Cli(unittest.TestCase):
         self.cli("layout", "reset")
         self.assertNotIn("groups", reducer.replay(self.events)["layout"])
 
+    def test_layout_without_groups_stays_empty_after_move(self):
+        # the owner deleted every group on the page (layout.set with groups: []): the next `hub layout move` must not
+        # bring the standard three back; only a layout that was never touched has them
+        self.events.append({"seq": 2, "ts": 2, "type": "layout.set", "entity": None,
+                            "data": {"layout": {"groups": []}, "base": 0, **OWNER}})
+        self.write()
+        r, _ = self.cli("layout")
+        self.assertNotIn("was not changed", r.stdout)
+        self.cli("layout", "move", "maps", "Clients")
+        lay = reducer.replay(self.events)["layout"]
+        self.assertEqual([g["title"] for g in lay["groups"]], ["Clients"])
+        self.assertEqual(lay["place"], {"maps": lay["groups"][0]["id"]})
+        self.cli("layout", "ungroup", "Clients")
+        lay = reducer.replay(self.events)["layout"]
+        self.assertEqual((lay["groups"], lay["place"]), ([], {"maps": "none"}))
+        self.cli("layout", "move", "maps", "none")   # outside groups: still no standard groups
+        self.assertEqual(reducer.replay(self.events)["layout"]["groups"], [])
+
     def test_the_hub_session_names_an_untouched_group_by_the_title_it_was_shown(self):
         # a session reads hub output in English while the stored titles are the owner's: the shown title names the
         # group too, no new group next to it

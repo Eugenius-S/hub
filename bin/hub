@@ -911,7 +911,8 @@ def layout_cmd(rest):
         put("layout.set", None, {"layout": None, "base": base})
         return
     # the whole layout goes into the journal and the page shows its titles: the standard ones in the owner's language
-    new = {"groups": [dict(g) for g in groups or layout.default_groups(i18n.owner())], "place": dict(lay.get("place") or {}),
+    # no layout (None) is the standard groups; the owner's empty list stays empty
+    new = {"groups": [dict(g) for g in (layout.default_groups(i18n.owner()) if groups is None else groups)], "place": dict(lay.get("place") or {}),
            "order": {g: list(n) for g, n in (lay.get("order") or {}).items()}}
     # a standard group keeps the owner's title, and the caller reads it in his own language (a session's English): while
     # the title is the standard one, the caller's title names the group too
