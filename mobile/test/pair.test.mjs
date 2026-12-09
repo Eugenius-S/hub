@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { LINKS, firstTime, forgetOldLinks, pairedHub, parseOpen, parsePair } from "../shell/pair.mjs";
+import { LINKS, cameraRefused, firstTime, forgetOldLinks, pairedHub, parseOpen, parsePair } from "../shell/pair.mjs";
 
 const R = "abcdefghijklmnopqrstuvwxyz";
 const K = "qX45uK3k7fz-mWhn-5nxtbCyYso2VhkTrAVrxuPgFxM";
@@ -95,4 +95,12 @@ test("the paired hub keeps the channel, the hub's name and its status address", 
   assert.deepEqual(h, { id: R, name: "Main hub", channel: { s: "s1.hub-connect.example.test", k: K, dial: "127.0.0.1:18943" },
     device: "d".repeat(26), status: "https://hub-connect.example.test/v1/route/" + R });
   assert.equal(pairedHub(parsePair(link()), { status: "http://x" }).status, null);
+});
+
+test("the scanner's refusal of the camera is told from a closed scanner", () => {
+  assert.equal(cameraRefused(new Error("User denied camera permission")), true);
+  assert.equal(cameraRefused({ code: "OS-PLUG-BARC-0007", message: "Camera access was denied" }), true);
+  assert.equal(cameraRefused(new Error("Camera permission not granted")), true);
+  assert.equal(cameraRefused(new Error("Scanning cancelled")), false);
+  assert.equal(cameraRefused(undefined), false);
 });

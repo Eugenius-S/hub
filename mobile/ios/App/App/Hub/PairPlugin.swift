@@ -116,6 +116,7 @@ public class PairPlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "pair", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "forget", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
     ]
 
     @objc func pair(_ call: CAPPluginCall) {
@@ -149,5 +150,13 @@ public class PairPlugin: CAPPlugin, CAPBridgedPlugin {
         Vault.forget(r)
         Pushes.clearHub(r)
         call.resolve()
+    }
+
+    /// The app's page in the phone's Settings (the camera refused: the system asks only once, the rest is there).
+    @objc func openSettings(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let url = URL(string: UIApplication.openSettingsURLString) else { return call.reject("no settings") }
+            UIApplication.shared.open(url) { _ in call.resolve() }
+        }
     }
 }

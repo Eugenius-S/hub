@@ -2,7 +2,7 @@
 // The hub's page never runs here — it opens in HubView, a window without a bridge. What decides is in hubs.mjs and
 // texts.mjs (tested with node --test); this file only puts it on the screen.
 import { addLocal, load, pathKey, remove, save, startHub, withPath, withPorts } from "./hubs.mjs";
-import { firstTime, forgetOldLinks, pairedHub, parseOpen, parsePair } from "./pair.mjs";
+import { cameraRefused, firstTime, forgetOldLinks, pairedHub, parseOpen, parsePair } from "./pair.mjs";
 import { icon } from "./icons.mjs";
 import { pickLang, t as tr } from "./texts.mjs";
 
@@ -117,6 +117,7 @@ function list(hubs, note, action) {
 function render(note = "", action = "") {
   const app = document.getElementById("app");
   const hubs = load(localStorage);
+  app.classList.toggle("noted", !!note);   // a note on the first screen: the three points give way, the scan button stays in view
   app.replaceChildren(...(hubs.length ? list(hubs, note, action) : welcome(note, action)));
   document.getElementById("local").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -171,8 +172,13 @@ async function scan() {
     const r = await Scanner.scanBarcode({ hint: 0, scanInstructions: " ", scanButton: false, scanText: " ",
       cameraDirection: 1, scanOrientation: 3 });
     if (r?.ScanResult) link(r.ScanResult, "scan");
-  } catch {
-    render();   // closed without a code
+  } catch (e) {
+    // closed without a code: the list as it was; the camera refused: the reason in words and the way to the phone's
+    // settings (the system asks only once — after "Don't allow" the person must go there)
+    if (!cameraRefused(e)) return render();
+    render(t("mobile.pair.err_camera"), HubPair?.openSettings
+      ? el("button", { class: "secondary wide", id: "camera-settings", onclick: () => HubPair.openSettings().catch(() => {}) },
+        t("mobile.pair.open_settings")) : "");
   }
 }
 

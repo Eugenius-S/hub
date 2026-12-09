@@ -1,6 +1,8 @@
 package com.icons8.hub.mobile.channel
 
+import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.net.Uri
 import android.provider.Settings
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
@@ -59,6 +61,19 @@ class PairPlugin : Plugin() {
             }
         } catch (e: IllegalStateException) {
             // no google-services.json in this build: no FCM, the settings say so
+        }
+    }
+
+    /** The app's page in the phone's settings (the camera refused: the system asks only once, the rest is there). */
+    @PluginMethod
+    fun openSettings(call: PluginCall) {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(intent)
+            call.resolve()
+        } catch (e: android.content.ActivityNotFoundException) {
+            call.reject("no settings")
         }
     }
 

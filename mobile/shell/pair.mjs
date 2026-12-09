@@ -125,3 +125,8 @@ export function pairedHub(link, answer) {
     status: typeof answer?.status === "string" && answer.status.startsWith("https://") ? answer.status : null,
   };
 }
+
+// the scanner's refusal of the camera (the plugin says it in words or in a code of its own): any mention of the permission
+export function cameraRefused(e) {
+  return /permission|denied|not authori[sz]ed|access to the camera/i.test(`${e?.code || ""} ${e?.message || e || ""}`);
+}
