@@ -5,6 +5,12 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-09
+- An agent whose turn on your task ends while its background job still runs (a render, a long build) is no longer told
+  "Task closed" or asked to fold its CLAUDE.md in between: such a turn could swallow the job's end, and its "CLAUDE.md
+  folded" line reached you as the task's result. Both now come after the turn on the job's end, which hands in the
+  real result. Takes effect after `hub restart`
+
 ## 2026-12-08
 - The divider of the session list is a small pill on the edge of the chat window, seen under the mouse (or on Tab, or
   while dragged); in Classic a folded list keeps the pill in view at rest, and on a touch screen it has a 24 px target to
