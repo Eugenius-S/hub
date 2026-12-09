@@ -157,6 +157,20 @@ def main():
         s.open(codes=[LINK])
         s.steps([{"eval": "document.getElementById('drop-paste').click();1"}, {"sleep": 600}])
         s.check("the Paste button", "Pair this phone with the hub" in s.text())
+        s.open(codes=[LINK])   # the button pressed with no picture on the clipboard says so (a click is never quiet)
+        s.steps([{"eval": "window.__nopic=1;document.getElementById('drop-paste').click();1"}, {"sleep": 600}])
+        s.check("the Paste button with nothing to read: refused in words", "No QR code found" in s.text())
+        # ⌘V on the zone with no paste event after it (an iPhone's web view pastes only into the editable): asked natively
+        key = ("document.getElementById('drop').focus();document.getElementById('drop').dispatchEvent(new KeyboardEvent("
+               "'keydown',{key:'v',metaKey:true,bubbles:true}));")
+        s.open(codes=[LINK])
+        s.steps([{"eval": key + "1"}, {"sleep": 600}])
+        s.check("⌘V with no paste event: the clipboard is asked natively",
+                s.steps([{"eval": "window.__pasted||0"}])[0]["eval"] == 1 and "Pair this phone with the hub" in s.text())
+        s.open(codes=[LINK])   # ... and once only when the paste event does come
+        s.steps([{"eval": key + "document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:new DataTransfer(),"
+                          "bubbles:true,cancelable:true}));1"}, {"sleep": 600}])
+        s.check("⌘V followed by its paste event: the clipboard is asked once", s.steps([{"eval": "window.__pasted||0"}])[0]["eval"] == 1)
         # a clipboard of text only: the system's clipboard is asked all the same (a copied image brings a text flavour
         # too), and finding no picture there is no refusal — the text stays the page's
         s.open(codes=[LINK])

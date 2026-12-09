@@ -16,10 +16,15 @@ export function pictureOf(files) {
 }
 
 // the codes of a picture → the string to act on: the first that is a pairing or an open link of the app, else the
-// first (the shell's own check refuses it in the scanner's words); undefined — no code at all
+// first (the shell's own check refuses it in the scanner's words); undefined — no code at all. A link of the old scheme
+// is refused off a picture, so a hub's https code beside it wins
 export function chooseCode(codes) {
   const list = (Array.isArray(codes) ? codes : []).filter((c) => typeof c === "string" && c);
-  return list.find((c) => parseOpen(c) || !parsePair(c).error) ?? list[0];
+  const good = (c) => {
+    const p = parsePair(c);
+    return parseOpen(c) || (!p.error && !p.legacy);
+  };
+  return list.find(good) ?? list[0];
 }
 
 // the base64 of a data URL (what FileReader gives); "" when it is not one

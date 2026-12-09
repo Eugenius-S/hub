@@ -70,7 +70,8 @@ function codeZone() {
     el("strong", {}, t("mobile.pair.drop_title")),
     el("span", { class: "hint" }, t("mobile.pair.drop_hint")),
     el("div", { class: "row" },
-      el("button", { class: "secondary", id: "drop-paste", onclick: fromClipboard }, t("mobile.pair.paste")),
+      // a click is never quiet: the button pressed with nothing to read says so (the click's event is not `quiet`)
+      el("button", { class: "secondary", id: "drop-paste", onclick: () => fromClipboard() }, t("mobile.pair.paste")),
       el("button", { class: "secondary", id: "drop-choose", onclick: () => pick.click() }, t("mobile.pair.choose"))),
     pick);
 }
@@ -112,7 +113,17 @@ function macInput() {
   const zone = () => document.getElementById("drop");
   const field = (e) => e.target?.closest?.("input:not([type=file]), textarea");   // the address field takes its own text
   const hasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes("Files");
+  // ⌘V on the zone, which is no editable field: the web view may well send no paste event then (an iPhone's web view
+  // pastes only into what is editable) — when none follows the keys soon, the clipboard is asked natively all the same
+  let keys = null;
+  document.addEventListener("keydown", (e) => {
+    if (!zone() || field(e) || !e.metaKey || e.ctrlKey || e.altKey || e.key?.toLowerCase() !== "v") return;
+    clearTimeout(keys);
+    keys = setTimeout(() => { keys = null; fromClipboard(true); }, 150);
+  });
   document.addEventListener("paste", (e) => {
+    clearTimeout(keys);
+    keys = null;
     if (!zone() || field(e)) return;
     const f = pictureOf(e.clipboardData?.files);
     if (f) {

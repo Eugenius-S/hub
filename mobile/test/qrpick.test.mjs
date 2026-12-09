@@ -36,6 +36,9 @@ test("of the codes in a picture the hub's own goes on; a foreign one only when i
   assert.equal(chooseCode([]), undefined);
   assert.equal(chooseCode(null), undefined);
   assert.equal(chooseCode([42, "", null, PAIR]), PAIR);
+  const old = `icons8-hub://pair?v=1&s=s1.example.test&r=${"abcdefghijklmnopqrstuvwxyz"}&k=${PIN}&t=${"b".repeat(22)}`;
+  assert.equal(chooseCode([old, PAIR]), PAIR, "the old scheme is refused off a picture: the https code beside it wins");
+  assert.equal(chooseCode([old]), old, "alone it goes on, to be refused in words");
 });
 
 test("the base64 of a data URL, nothing else", () => {
