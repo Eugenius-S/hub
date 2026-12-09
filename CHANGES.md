@@ -10,6 +10,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   `tools/package/macapp.py`, its test, the window picture and the three pinned wheels of the image builder are gone from
   the tree. On a Mac a hub is the one from git or the one-line install (the `mac-arm64` / `mac-x64` environments);
   nothing changes for them or for the published packages, which never carried the app.
+- The phone app has its own face: the hub's mark as its icon (Android's themed icons too) and on its launch screen,
+  and a first screen that says what the app is, how to pair it in three steps — in the page's own words of your
+  language, "Settings → General → Phone → Pair a phone" — and what it gives; removing a hub from the list asks first.
+  The app's App Store build (TestFlight) is `tools/package/mobile.py ios-kit --store` plus the kit's `sign.py`; the
+  stores' texts, data forms and privacy policy are in `mobile/store/`, their screenshots come from
+  `mobile/tools/store_shots.py`. For the release: the open build's pages carry the phone app's privacy policy, so
+  `tools/package/pages.py` takes `--privacy <page>|none` beside `--relay`.
 
 ## 2026-12-08
 - The divider of the session list is a small pill on the edge of the chat window, seen under the mouse (or on Tab, or

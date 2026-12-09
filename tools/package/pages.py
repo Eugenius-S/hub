@@ -4,7 +4,7 @@ folders; it publishes nothing — the pages go out as one commit of their branch
 `tools/package/upload.py <account>/<repo> <tag> <files>`, on the owner's word.
 
   python3 tools/package/pages.py <the factory's out of an open tag> --out DIR --base URL --assets URL
-        --relay FILE|none [--notes FILE] [--min FILE]
+        --relay FILE|none --privacy FILE|none [--notes FILE] [--min FILE]
 
 --base — the pages' address (https://<account>.github.io/<repo>); --assets — where the release's files are downloaded
 from (https://github.com/<account>/<repo>/releases/download/<tag>). In the factory's out (`factory.py <tag> --flavor
@@ -26,6 +26,10 @@ DIR/pages/:
                             operator's open line, `relay/server.py open`): a hub of this build that links with no relay
                             takes it (core/busflow.public_line). Every release names it or says `none`: the pages are
                             written whole, a release without it would drop the file the hubs read
+  privacy/index.html        the phone app's privacy policy, the address its store listings name (--privacy: a page
+                            of plain HTML the operator keeps — it carries the company's contacts, which the open tree
+                            does not; mobile/store/privacy.md is its text). Every release names it or says `none`: the
+                            pages are written whole, a release without it would drop the stores' policy address
   min.json                  the open build's minimum (--min: a file of {"open": {...}}, as upload.py min writes it), else {}
   .nojekyll                 the pages are served as they are
 DIR/release/<the environment archives>   the files of the GitHub release of the tag (hard links where it can)
@@ -198,9 +202,34 @@ def relay_doc(path, now=None):
     return {"invite": text}
 
 
-def write(release_dir, out, base, assets, notes="", minimum=None, now=None, relay=None):
+PRIVACY_MAX = 200_000
+
+
+def privacy_page(path):
+    """privacy/index.html of --privacy: the file's bytes, or None for `none`. A page of plain HTML: no script, no frame,
+    nothing loaded from elsewhere — the stores open it from the listing."""
+    if path == "none":
+        return None
+    try:
+        with open(path, "rb") as f:
+            data = f.read(PRIVACY_MAX + 1)
+    except OSError as e:
+        raise Refused(f"--privacy {path}: {e}") from None
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise Refused(f"--privacy {path}: not UTF-8") from None
+    low = text.lower()
+    if len(data) > PRIVACY_MAX or not low.lstrip().startswith("<!doctype html"):
+        raise Refused(f"--privacy {path}: an HTML page (<!doctype html>) of at most {PRIVACY_MAX} bytes")
+    if any(t in low for t in ("<script", "<iframe", "<object", "<embed", " src=", "@import", "url(")):
+        raise Refused(f"--privacy {path}: plain HTML only — no scripts, frames or anything loaded from elsewhere")
+    return data
+
+
+def write(release_dir, out, base, assets, notes="", minimum=None, now=None, relay=None, privacy=None):
     """The pages and the release's files of the factory's out of an open tag into out/pages and out/release (relay —
-    relay_doc's {"invite"} for v1/relay.json, None — none). -> the summary: {version, tag, pages: [relative paths],
+    relay_doc's {"invite"} for v1/relay.json, None — none; privacy — privacy_page's bytes, None — none). -> the summary: {version, tag, pages: [relative paths],
     release: [names]}."""
     base, assets = address(base, "--base"), address(assets, "--assets")
     try:
@@ -263,6 +292,8 @@ def write(release_dir, out, base, assets, notes="", minimum=None, now=None, rela
     _write(os.path.join(pages, "v1", "releases.json"), json.dumps(doc, indent=1).encode() + b"\n")
     if relay:
         _write(os.path.join(pages, "v1", "relay.json"), json.dumps(relay, indent=1).encode() + b"\n")
+    if privacy:
+        _write(os.path.join(pages, "privacy", "index.html"), privacy)
     os.makedirs(os.path.join(pages, "v1", "layer"))
     _place(layer_file, os.path.join(pages, "v1", "layer", arc["name"]))
     _write(os.path.join(pages, "min.json"), json.dumps(min_doc, ensure_ascii=False, indent=1).encode() + b"\n")
@@ -285,13 +316,15 @@ def main(argv=None):
     ap.add_argument("--notes", help="a file with the release's notes (its CHANGES.md entries)")
     ap.add_argument("--min", help="a file with the open build's minimum: {\"open\": {...}}")
     ap.add_argument("--relay", required=True, help="a file with the public relay's line (relay/server.py open), or none")
+    ap.add_argument("--privacy", required=True, help="the phone app's privacy policy, a page of plain HTML, or none")
     a = ap.parse_args(argv)
     try:
         notes = ""
         if a.notes:
             with open(a.notes, encoding="utf-8") as f:
                 notes = f.read().strip()
-        got = write(a.release, a.out, a.base, a.assets, notes, a.min, relay=relay_doc(a.relay))
+        got = write(a.release, a.out, a.base, a.assets, notes, a.min, relay=relay_doc(a.relay),
+                    privacy=privacy_page(a.privacy))
     except (Refused, OSError) as e:
         print(f"pages.py: {e}", file=sys.stderr)
         return 1

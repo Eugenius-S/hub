@@ -176,14 +176,15 @@ def plan(server, sheets, lay, runtime, channel, out):
     return rows
 
 
-def plan_open(server, github, tag, out, relay=None):
+def plan_open(server, github, tag, out, relay=None, privacy=None):
     """The commands that send an open release, without --send: the pages' tree and the release's files, then its
     upload to the GitHub release of the tag (the pages go out as one commit of their branch). relay — the file with the
     public relay's line the pages carry (`none` — no relay); not given — a name that is no file, so pages.py refuses
-    until the release names one."""
+    until the release names one; privacy — the phone app's privacy page the pages carry, the same way."""
     publish, notes = os.path.join(out, "publish"), os.path.join(out, "release-notes.md")
     return [f"python3 tools/package/pages.py {out} --out {publish} --base {server} "
-            f"--assets https://github.com/{github}/releases/download/{tag} --relay {relay or 'PUBLIC_RELAY_LINE_FILE'}",
+            f"--assets https://github.com/{github}/releases/download/{tag} --relay {relay or 'PUBLIC_RELAY_LINE_FILE'} "
+            f"--privacy {privacy or 'PRIVACY_PAGE_FILE'}",
             f"python3 tools/release_notes.py {tag} --repo https://github.com/{github}.git --out {notes}",
             f"{UPLOAD} {github} {tag} {os.path.join(publish, 'release')}{os.sep}* --notes {notes}"]
 
@@ -198,7 +199,7 @@ def write(out, summary, rows):
 
 def release(tag, out, repo, platforms=PLATFORMS, parts=None, cache=None, deliver=None, issues=None, server=SERVER,
             keep_folders=False, versions=None, python=None, skip=(), flavor="team", forbid=None, github=GITHUB,
-            profile=None, embeds=None, relay=None):
+            profile=None, embeds=None, relay=None, privacy=None):
     """Build and check one tag's release into out (parts — the folder of a Mac's mac-parts). -> the summary
     (release.json). flavor open: forbid — its forbidden strings (default: .open-deny of the main copy of repo);
     profile, embeds — the company's build profile's name and its embeds (tools/package/buildprofile.py)."""
@@ -241,7 +242,7 @@ def release(tag, out, repo, platforms=PLATFORMS, parts=None, cache=None, deliver
     summary = {"tag": tag, "flavor": flavor, "runtime": shared["runtime"], "layer": lay, "deliver": bool(deliver),
                "platforms": {p: {"archive": s["archive"], "disk": s["total"]["disk"], "files": s["total"]["files"],
                                  "arch": s["arch"]} for p, s in sheets.items()}}
-    rows = plan_open(server, github, tag, out, relay) if flavor == "open" else \
+    rows = plan_open(server, github, tag, out, relay, privacy) if flavor == "open" else \
         plan(server, sheets, lay, shared["runtime"], "stable", out)
     write(out, summary, rows)
     return summary
@@ -307,6 +308,7 @@ def main(argv=None):
         ap.add_argument("--flavor", choices=("team", "open"))
         ap.add_argument("--github", help="the open build's repository (its plan: the release of the tag)")
         ap.add_argument("--relay", help="the open build: a file with the public relay's line its pages carry, or none")
+        ap.add_argument("--privacy", help="the open build: the phone app's privacy page its pages carry, or none")
     a = ap.parse_args(argv[1:] if nightly_mode else argv)
     try:
         prof = buildprofile.load(a.profile) if a.profile else None
@@ -343,7 +345,7 @@ def main(argv=None):
                 forbid = layer.deny_of(a.repo, missing_ok=True) + own
             s = release(a.ref, a.out, a.repo, [p for p in a.platforms.split(",") if p], a.mac_parts, a.cache, deliver,
                         a.issues, a.server, a.keep_folders, flavor=a.flavor, forbid=forbid, github=a.github,
-                        relay=a.relay, **named)
+                        relay=a.relay, privacy=a.privacy, **named)
             print(table(s))
         print(f"the plan: {os.path.join(a.out, 'upload-plan.txt')}")
     except (Refused, OSError, buildprofile.Bad, layer.Refused) as e:

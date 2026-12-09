@@ -62,24 +62,29 @@ and how to pair.
 What the app sends off the phone: the hub's page, messages, voice, photos and files, and the push token — all to the
 hub the person paired, over TLS from the phone to the hub, pinned to the hub's key (end to end: hub-connect only moves
 the bytes). The hub passes the push token to hub-connect for each notification; hub-connect stores nothing
-(connect/README.md). No analytics, crash reporting, ads or tracking SDKs: the only third-party SDK is Firebase Cloud
+(connect/README.md); the cluster's gateway keeps a 3-day log of connections. No analytics, crash reporting, ads or tracking SDKs: the only third-party SDK is Firebase Cloud
 Messaging on Android.
 
 **Google Play — Data safety** (not shown while the app is only on internal testing, filled for the first open track):
 - Does the app collect or share user data: Yes.
 - Device or other IDs — collected (Firebase Cloud Messaging: the installation ID and the push token), not shared;
   required; purpose: App functionality; not processed ephemerally.
+- App info and performance → Other app performance data — collected: the gateway in front of hub-connect logs each
+  connection (the IP address, time, bytes, duration; for HTTPS the path without parameters and the User-Agent) and
+  keeps it 3 days; not shared; required; purposes: App functionality, Fraud prevention, security and compliance.
+  (Play has no data type of its own for an IP address; it is not used for location.)
 - Nothing else: the page, messages, audio, photos and files are end to end encrypted to the person's own hub (Play's
-  rule: such data is not declared); no location, contacts, personal info, financial info, app activity or diagnostics.
+  rule: such data is not declared); no location, contacts, personal info, financial info, app activity or crash logs.
 - All data encrypted in transit: Yes. Users can request deletion: Yes (remove the hub in the app or delete the app;
-  the developer e-mail of the listing).
+  the developer e-mail of the listing; the gateway's log goes by itself after 3 days).
 - Permissions declared: camera (QR and photos), microphone (voice messages), notifications, local network (the direct
   way at home).
 
-**App Store — App Privacy**: Data Not Collected. Apple counts as collected only what leaves the phone where the
-developer or its partners can access it past the request; the page and everything typed go end to end to the person's
-own hub, and the push token reaches APNs (Apple's own service) and hub-connect only in the moment of a notification,
-with nothing stored. No tracking (no App Tracking Transparency prompt).
+**App Store — App Privacy**: Diagnostics → Other Diagnostic Data, Not Linked to You, purpose App Functionality: the
+gateway's 3-day log of connections (IP address, time, bytes, duration). Nothing else is collected: the page and
+everything typed go end to end to the person's own hub, and the push token reaches APNs (Apple's own service) and
+hub-connect only in the moment of a notification, with nothing stored. No tracking (no App Tracking Transparency
+prompt).
 
 **Export compliance** (App Store): the app uses only the system's encryption (TLS, the Keychain, CryptoKit) — exempt
 (`ITSAppUsesNonExemptEncryption` false).

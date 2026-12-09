@@ -1,6 +1,7 @@
 # Privacy policy: Hub by Icons8 for phones
 
-*Effective December 9, 2026. Published at https://icons8.github.io/hub/privacy/*
+*Effective December 9, 2026. Published at https://icons8.github.io/hub/privacy/ (the published page also gives the
+company's contact address).*
 
 Hub by Icons8 ("the app") is the phone app for Hub, the open-source hub that runs AI agents on your own computer. The
 app is published by Icons8 LLC ("we"). This policy says what the app does with your data. In short: the app has no
@@ -34,9 +35,11 @@ To do this it sees:
 - the push token of the phone and the size of each encrypted notification.
 
 It does not see the page, your messages, answers, files, cookies, the hub's password or the text of notifications.
-The service keeps no database and writes no log of addresses: this information exists only while a connection is
-open. It is used only to connect your phone to your hub and deliver its notifications, and it is never sold or shared
-for advertising.
+The service itself keeps no logs at the application level and no database. The gateway in front of it keeps a
+technical log of connections: the client's IP address, the time, the amount of data transferred and the duration,
+and for HTTPS requests the path without parameters and the User-Agent. This log is kept for 3 days and is used only
+to run the service and keep it secure; the content of connections never gets into it. None of this is sold or
+shared for advertising.
 
 At home the app can connect to your hub directly over the local network, without the service.
 
