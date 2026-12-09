@@ -11,11 +11,14 @@ const core = path.join(here, "..", "..", "i18n");
 const out = path.join(here, "..", "shell", "i18n.json");
 const res = path.join(here, "..", "android", "app", "src", "main", "res");
 
+// the hub page's own words the shell repeats, so that "where the pairing code is" reads as the page says it
+export const PAGE_KEYS = ["web.settings.tab.general", "web.settings.tab.main", "web.connect.title", "web.connect.pair"];
+
 export function collect(dir) {
   const all = {};
   for (const f of fs.readdirSync(dir).filter((f) => /^[a-z]{2}(-[A-Z]{2})?\.json$/.test(f)).sort()) {
     const data = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
-    const mine = Object.fromEntries(Object.entries(data).filter(([k]) => k.startsWith("mobile.")));
+    const mine = Object.fromEntries(Object.entries(data).filter(([k]) => k.startsWith("mobile.") || PAGE_KEYS.includes(k)));
     if (Object.keys(mine).length) all[f.slice(0, -5)] = mine;
   }
   return all;

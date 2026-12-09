@@ -70,6 +70,8 @@ is subject to the Icons8 license terms.
 - The `m_outlined` symbols of `modules/web/static/icons.svg`, except `i-board` and `i-mic` (Material Icons, above); the
   list with their Icons8 ids is `modules/web/icons8.json`.
 - The symbols of `modules/files/static/icons.svg` (the same pack; their Icons8 ids are in the comment at the top of the file).
+- The icons of the phone app's own screens, `mobile/shell/icons.mjs` (the same pack, its `board` the Material Icons
+  symbol above; their Icons8 ids are in the comment at the top of the file).
 - The Forma Regular icons of the Clean theme: `modules/web/static/clean/*.svg`, `modules/web/static/clean/i/` and
   `modules/web/static/clean/id/`; the list with their Icons8 ids is `modules/web/static/clean/icons8.json`.
   `sidebar.svg` is drawn by the theme's author in the same style and goes with the theme under MIT.
@@ -77,7 +79,8 @@ is subject to the Icons8 license terms.
 The hub's mark is not one of them: it is the project's own work under the Apache License 2.0, like the
 code. It was drawn for Hub in Figma by Icons8, and Icons8 gives it under the repository's licence — `modules/web/favicon.svg`,
 `modules/web/static/favicon/`, `modules/web/static/clean/a/hub.png`, `media/brand/hub-logo.png`, the app icons of
-`modules/web/static/icons/` and the Mac launcher's `logo.icns`.
+`modules/web/static/icons/`, the Mac launcher's `logo.icns`, and the phone app's icons drawn from it (`mobile/brand/`,
+the app icon and splash images under `mobile/ios/` and `mobile/android/`, `mobile/shell/icon.png`, `mobile/store/`).
 
 ## Bundled JavaScript libraries
 

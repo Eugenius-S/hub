@@ -86,10 +86,21 @@ test("the language:the exact catalog, then its first part, else English; a missi
 test("every key the shell asks for is in the core's English and Russian catalogs", async () => {
   const fs = await import("node:fs");
   const src = ["app.js"].map((f) => fs.readFileSync(path.join(here, "..", "shell", f), "utf8")).join("\n");
-  const used = new Set([...src.matchAll(/\bt\("(mobile\.[\w.]+)"/g)].map((m) => m[1]));
+  // every key literal, also those passed on (feature("chat", "mobile.welcome…")) or picked (t(x ? "a" : "b"))
+  const used = new Set([...src.matchAll(/"((?:mobile|web)\.[\w.]+)"/g)].map((m) => m[1]));
   assert.ok(used.size > 5);
   const all = collect(path.join(here, "..", "..", "i18n"));
   for (const lang of ["en", "ru"]) {
     for (const k of used) assert.ok(all[lang]?.[k], `${lang}: ${k}`);
   }
+});
+
+test("the hub page's words of the pairing path come with the shell's texts in every language", () => {
+  const all = collect(path.join(here, "..", "..", "i18n"));
+  for (const [lang, texts] of Object.entries(all)) {
+    for (const k of ["web.settings.tab.general", "web.settings.tab.main", "web.connect.title", "web.connect.pair"]) {
+      assert.ok(texts[k], `${lang}: ${k}`);
+    }
+  }
+  assert.ok(!Object.keys(all.en).some((k) => k.startsWith("web.") && !k.startsWith("web.connect.") && !k.startsWith("web.settings.tab.")));
 });

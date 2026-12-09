@@ -3,6 +3,7 @@
 // texts.mjs (tested with node --test); this file only puts it on the screen.
 import { addLocal, load, pathKey, remove, save, startHub, withPath, withPorts } from "./hubs.mjs";
 import { firstTime, forgetOldLinks, pairedHub, parseOpen, parsePair } from "./pair.mjs";
+import { icon } from "./icons.mjs";
 import { pickLang, t as tr } from "./texts.mjs";
 
 const Cap = window.Capacitor;
@@ -35,26 +36,81 @@ function el(tag, attrs = {}, ...kids) {
   return e;
 }
 
-function render(note = "", action = "") {
-  const app = document.getElementById("app");
-  const hubs = load(localStorage);
-  app.replaceChildren(
-    el("h1", {}, t("mobile.shell.title")),
-    note ? el("p", { class: "note", role: "status" }, note) : "",
-    action,
-    hubs.length ? el("ul", { class: "hubs" }, ...hubs.map((h) => el("li", {},
-      el("div", { class: "hubbox" }, el("button", { class: "hub", onclick: () => open(h) }, h.name || h.id),
-        ...(pathKey(h.path) ? [el("span", { class: "path", onclick: () => open(h) }, t(pathKey(h.path)))] : [])),
-      el("button", { class: "remove", "aria-label": t("mobile.shell.remove", { name: h.name || h.id }),
-        onclick: () => forget(h) }, "×"))))
-      : el("p", { class: "empty" }, t("mobile.shell.empty")),
-    Scanner ? el("button", { class: "primary", id: "scan", onclick: scan }, t("mobile.pair.scan")) : "",
-    el("p", { class: "hint" }, t("mobile.pair.hint")),
+// where on the hub's page the pairing code is, in the page's own words of this language (tools/i18n.mjs copies them)
+function where() {
+  return [t("web.settings.tab.general"), t("web.settings.tab.main"), t("web.connect.title")].join(" → ");
+}
+
+// the steps of pairing: the first screen tells them in full, the list of hubs in one line under its button
+function steps() {
+  return el("ol", { class: "steps" },
+    el("li", {}, t("mobile.welcome.step1")),
+    el("li", {}, t("mobile.welcome.step2", { where: where(), pair: t("web.connect.pair") })),
+    el("li", {}, t(Scanner ? "mobile.welcome.step3" : "mobile.welcome.step3_camera")));
+}
+
+function scanButton(cls) {
+  return Scanner ? el("button", { class: cls, id: "scan", onclick: scan }, icon("qr"), t("mobile.pair.scan")) : "";
+}
+
+// a hub on this phone's own loopback (a stand forwarded with `adb reverse`): a developer's way, folded at the bottom
+function byAddress() {
+  return el("details", { class: "dev" },
+    el("summary", {}, t("mobile.shell.dev_title")),
     el("form", { class: "local", id: "local" },
       el("label", { for: "addr" }, t("mobile.shell.local_label")),
       el("input", { id: "addr", inputmode: "url", autocomplete: "off", placeholder: "http://127.0.0.1:8787" }),
-      el("button", { type: "submit" }, t("mobile.shell.add"))),
-  );
+      el("button", { type: "submit" }, t("mobile.shell.add"))));
+}
+
+// no hub yet: what the app is, what it gives and how to pair — the screen a person sees first, and a store's reviewer
+function welcome(note, action) {
+  const feature = (name, key) => el("li", {}, icon(name), el("span", {}, t(key)));
+  return [
+    el("header", { class: "hero" },
+      el("img", { class: "logo", src: "icon.png", alt: "", width: "72", height: "72" }),
+      el("h1", {}, t("mobile.welcome.title")),
+      el("p", { class: "lead" }, t("mobile.welcome.lead"))),
+    note ? el("p", { class: "note", role: "status" }, note) : "",
+    action,
+    el("section", { class: "card" },
+      el("h2", {}, t("mobile.welcome.how")),
+      steps(),
+      scanButton("primary")),
+    el("ul", { class: "features" },
+      feature("chat", "mobile.welcome.feature_answer"),
+      feature("board", "mobile.welcome.feature_watch"),
+      feature("bell", "mobile.welcome.feature_push")),
+    el("p", { class: "foot" }, t("mobile.welcome.no_hub"), " ",
+      el("a", { href: "https://github.com/icons8/hub#readme" }, t("mobile.welcome.get_hub"))),
+    byAddress(),
+  ];
+}
+
+function list(hubs, note, action) {
+  return [
+    el("header", { class: "bar" },
+      el("img", { class: "logo", src: "icon.png", alt: "", width: "32", height: "32" }),
+      el("h1", {}, t("mobile.shell.title"))),
+    note ? el("p", { class: "note", role: "status" }, note) : "",
+    action,
+    el("ul", { class: "hubs" }, ...hubs.map((h) => el("li", {},
+      el("div", { class: "hubbox" }, el("button", { class: "hub", onclick: () => open(h) }, h.name || h.id),
+        ...(pathKey(h.path) ? [el("span", { class: "path", onclick: () => open(h) }, t(pathKey(h.path)))] : [])),
+      el("button", { class: "remove", "aria-label": t("mobile.shell.remove", { name: h.name || h.id }),
+        onclick: (e) => askForget(h, e.currentTarget.closest("li")) }, icon("remove"))))),
+    el("section", { class: "add" },
+      el("h2", {}, t("mobile.shell.add_hub")),
+      el("p", { class: "hint" }, t("mobile.pair.hint", { where: where(), pair: t("web.connect.pair") })),
+      scanButton("secondary wide")),
+    byAddress(),
+  ];
+}
+
+function render(note = "", action = "") {
+  const app = document.getElementById("app");
+  const hubs = load(localStorage);
+  app.replaceChildren(...(hubs.length ? list(hubs, note, action) : welcome(note, action)));
   document.getElementById("local").addEventListener("submit", (e) => {
     e.preventDefault();
     const r = addLocal(load(localStorage), document.getElementById("addr").value);
@@ -85,6 +141,15 @@ async function open(hub, to = "") {
     if (["key_changed", "offline", "unreachable", "tls", "channel", "revoked", "closed"].includes(code)) return;
     render(t("mobile.shell.err_open", { why: String(e?.message || e) }));
   }
+}
+
+// removing asks first, in the hub's own row: pairing again needs the computer and a new code
+function askForget(hub, row) {
+  row.replaceChildren(el("div", { class: "confirm" },
+    el("p", {}, t("mobile.shell.remove_ask", { name: hub.name || hub.id })),
+    el("div", { class: "row" },
+      el("button", { class: "danger", id: "remove-yes", onclick: () => forget(hub) }, t("mobile.shell.remove_yes")),
+      el("button", { class: "secondary", onclick: () => render() }, t("mobile.pair.no")))));
 }
 
 // a hub is forgotten here: its keys and cookies go too (the hub's own "Unpair" is on its page)
@@ -123,9 +188,11 @@ function link(url, from) {
 function confirmPair(p) {
   const app = document.getElementById("app");
   app.replaceChildren(
-    el("h1", {}, t("mobile.pair.title")),
+    el("header", { class: "bar" },
+      el("img", { class: "logo", src: "icon.png", alt: "", width: "32", height: "32" }),
+      el("h1", {}, t("mobile.pair.title"))),
     el("p", { class: "ask" }, t("mobile.pair.ask", { name: p.n })),
-    el("p", { class: "hint" }, p.s),
+    el("p", { class: "hint" }, t("mobile.pair.via", { host: p.s })),
     el("div", { class: "row" },
       el("button", { class: "primary", id: "pair-yes", onclick: () => doPair(p) }, t("mobile.pair.yes")),
       el("button", { class: "secondary", onclick: () => render() }, t("mobile.pair.no"))),
