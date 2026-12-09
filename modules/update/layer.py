@@ -859,12 +859,11 @@ class LayerUpdater(base.Updater):
                              ask=line + "\n" + self._t("update.ready_restart_shell"))
         return "shell-ready"
 
-    def _env_target(self, shells, offer, python, unpack):
+    def _env_target(self, shells, offer, python, unpack, flavor):
         """(the folder the new environment goes to, True when it is there already and whole): the one the install line
         left for the update (core/envs.py keep_next) or <runtime>-<flavor> when whole and of this runtime; else that
         name, or a new one next to it when that one is there and broken (a process may hold its files)."""
         from core import envs
-        flavor = str((self.app or {}).get("flavor") or "team")
         name = f"{offer['runtime']}-{flavor}"
         path = os.path.join(shells, name)
         left = shellnext._json(os.path.join(self.codes(), envs.NEXT)).get("file")
@@ -904,7 +903,8 @@ class LayerUpdater(base.Updater):
         base_rec = {"platform": self._platform(), "runtime": offer["runtime"],
                     "was_runtime": (self.app or {}).get("runtime", 0), "sha256": offer["sha256"],
                     "then": entry["version"], "at": self.now()}
-        target, whole = self._env_target(shells, offer, python, unpack)
+        flavor = flavor_of(src, str((self.app or {}).get("flavor") or "team"))   # the server's environments are its flavor's
+        target, whole = self._env_target(shells, offer, python, unpack, flavor)
         shellnext.write(self.state_dir, {**base_rec, "status": "preparing", "file": target})
         from core import envs
         left = shellnext._json(os.path.join(self.codes(), envs.NEXT)).get("file")
@@ -926,7 +926,7 @@ class LayerUpdater(base.Updater):
                     shellnext.write(self.state_dir, {**base_rec, "status": "failed", "why": str(e)[:300], "reported": True})
                     self.info["error"] = str(e)[:300]
                     return "bad-archive" if e.why == "checksum" else "broken"
-            mark = {"platform": self._platform(), "flavor": (self.app or {}).get("flavor") or "team",
+            mark = {"platform": self._platform(), "flavor": flavor,
                     "runtime": offer["runtime"], "archive": offer["name"], "sha256": offer["sha256"],
                     "at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
             part = target + ".part"
