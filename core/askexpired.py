@@ -76,7 +76,7 @@ def due(st, now, step=STEP):
     for name, sess in st["sessions"].items():
         if sess["state"] not in WAKEABLE or sess.get("pending") or sess.get("background") or sess.get("limit_cut") \
                 or sess.get("net_cut") or sess.get("closing", "none") != "none" or owner.open_asks(sess, now) \
-                or any(tools.waits(r) for r in sess.get("requests") or []):   # its card, or its lead's
+                or any(tools.waits(st, sess, r) for r in sess.get("requests") or []):   # its card, or its lead's
             continue
         cards = [a for a, _ in stale(sess, now, st["delegations"])]
         if not cards:

@@ -1306,7 +1306,7 @@ def free(st, d, queued=None, states=("idle",), now=None, kids=None):
         return None
     if now is not None and askexpired.holds(sess, now, st["delegations"]):
         return None
-    if any(tools.waits(r) for r in sess.get("requests") or []):   # its card, or its lead's (core/tools.wait_lead)
+    if any(tools.waits(st, sess, r) for r in sess.get("requests") or []):   # its card, or its lead's (core/tools.wait_lead)
         return None
     # a question deferred while the owner is away holds only until he returns: then it is text in the return summary,
     # nothing answers it in the session, and the record stays until his next absence

@@ -289,6 +289,51 @@ class Lead(unittest.TestCase):
         d = max((d for d in self.st["delegations"].values() if d["session"] == "maps-a"), key=lambda d: d["created"])
         self.assertIn("Waiting for the owner's yes: mail", d["context"])
 
+    def test_only_naming_the_lead_is_no_way_around_it_while_the_lead_lacks_it(self):
+        self.ev("catalog.loaded", tools={**CATALOG, "wiki": {"kind": "mcp", "risk": [], "only": ["maps"]}})
+        a = self.raise_("maps-a")
+        self.assertIn("granted only to: maps", self.ev("tools.granted", "maps-a", tool="wiki", **by("hub")))
+        self.assertNotIn("wiki", a["tools"])
+
+    def test_a_lead_that_has_not_asked_does_not_hold_its_executors_reminders(self):
+        from core import tools
+        self.raise_("maps-a")
+        self.ev("tools.requested", "maps-a", tool="mail", why="x", **by("maps-a"))
+        s = self.st["sessions"]["maps-a"]
+        (r,) = s["requests"]
+        self.assertFalse(tools.waits(self.st, s, r))                        # maps has not asked: reminders go on
+        self.ev("tools.requested", "maps", tool="mail", why="x", **by("maps"))
+        s = self.st["sessions"]["maps-a"]
+        self.assertTrue(tools.waits(self.st, s, s["requests"][0]))
+
+    def test_a_lead_that_got_it_without_a_grant_event_passes_it_on(self):
+        # its request closed as "had" (a revive, a bring-up with the set): the executors waiting on it get it too
+        a = self.raise_("maps-a")
+        self.ev("tools.requested", "maps-a", tool="mail", why="x", **by("maps-a"))
+        self.ev("tools.requested", "maps", tool="mail", why="x", **by("maps"))
+        self.st["sessions"]["maps"]["tools"].append("mail")
+        self.ev("session.started", "maps")
+        self.assertIn("mail", a["tools"])
+
+    def test_a_sleeping_executor_is_told_with_its_next_message(self):
+        a = self.raise_("maps-a")
+        self.ev("tools.requested", "maps-a", tool="mail", why="x", **by("maps-a"))
+        a["state"] = "asleep"
+        self.ev("tools.requested", "maps", tool="mail", why="x", **by("maps"))
+        self.ev("tools.granted", "maps", tool="mail", **by("hub"))
+        mark = self.seq
+        self.ev("tools.approved", "maps", tool="mail", **OWNER)
+        (note,) = self.to("maps-a", mark)
+        self.assertTrue(note.get("fyi"))
+        self.assertIn("maps connected mail while the process was not up", note["text"])
+
+    def test_a_request_waiting_on_a_gone_lead_can_be_made_again(self):
+        self.raise_("maps-a")
+        self.ev("tools.requested", "maps-a", tool="mail", why="x", **by("maps-a"))
+        self.st["sessions"]["maps"]["state"] = "removed"
+        self.assertIsNone(self.ev("tools.requested", "maps-a", tool="mail", why="x", **by("maps-a")))
+        self.assertEqual([r[1] for r in self.reqs("maps-a")], ["denied", "requested"])
+
     def test_an_earlier_cores_facts_fold_by_its_rules(self):
         self.ev("core.started", None)                                       # a core without the mark (a rollback)
         a = self.raise_("maps-a")

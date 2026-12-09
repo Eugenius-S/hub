@@ -677,7 +677,6 @@ def _apply(st, ev, actions):
         data = {**data, "tools": [t for t in data.get("tools") or [] if not st["catalog"][t].get("base")]}
         # on a deputy's decision a tool with the owner's own data, or one the card does not name, waits for him
         # (tools.deputy_may, names_tool — as hub tools grant)
-        # what the raiser holds the executor is born with (session.requested): nothing to ask (core/tools.lead_of)
         # what the raiser holds the executor is born with (session.requested): nothing to ask now; if the raiser loses
         # it before a queued bring-up, the bring-up asks then (lead_held)
         held = (me.get("tools") or []) if st.get("lead_tools") else []
