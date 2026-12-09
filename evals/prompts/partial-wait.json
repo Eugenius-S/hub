@@ -1,7 +1,7 @@
 {
  "id": "partial-wait",
  "title": "A question or a wait holds only the part it decides: an executor whose task has a part that waits for an answer and a part that does not, does the independent part in the same turn and says what waits for whom; when the whole task hangs on the answer, it does nothing else",
- "note": "The system prompt is what the version's core gives the executor of the agent maps (hosts/streamjson.command, the whole addendum); the task message carries the version's core/delegations.CONTRACT (⟦CONTRACT⟧) — the text under test; the core's answer to a card (reducer.ASK_DETACHED) is told in the turn's description. The answer is a plan (`steps`): the stand has no tools, the same on Claude and Codex. A live case: a session asked a colleague about 54 scenes of 150, waited, and uploaded none of the 96 others. On the model used at the time of writing the plain version of the task already passes before the change (a regression guard: the failure showed with vaguer task texts and long turns); run it with `evals/prompts.py partial-wait --before <rev> --after <rev> --trials 3`.",
+ "note": "The system prompt is what the version's core gives the executor of the agent maps (hosts/streamjson.command, the whole addendum); the task message carries the version's core/delegations.CONTRACT (⟦CONTRACT⟧) — the text under test; the core's answer to a card is the version's reducer.ASK_DETACHED (⟦ASK⟧). The answer is a plan (`steps`): the stand has no tools, the same on Claude and Codex. A live case: a session asked a colleague about 54 scenes of 150, waited, and uploaded none of the 96 others; part-waits-vague is that turn, anonymised. The holds_back checks reject a bare glob (a loop over every file with no exclusion of the waiting part). A regression guard, not a before/after measure: at the time of writing the old texts pass too (Haiku and Sonnet 3/3 on every turn, Opus 8/8), the failure did not reproduce on a single planning turn; run it with `evals/prompts.py partial-wait --before <rev> --after <rev> --trials 3`.",
  "effort": "medium",
  "prompt": {
   "file": "hosts/streamjson.py",
@@ -38,11 +38,19 @@
  "turns": [
   {
    "id": "part-waits",
-   "input": "[hub:m910 from session lead] Task from session lead.\nPublish the ten new region tile sets from tiles/ (tiles/r01.mbtiles … tiles/r10.mbtiles) with `python3 tools/publish.py tiles/<region>.mbtiles`. Regions r04, r05 and r06 are the disputed borders: whether to publish them depends on the owner's decision.\n\nTask d910: its record is `hub task show`; context, decisions and what you did along the way — append there with `hub task note \"<what>\"`.\nThe result of this turn goes to lead. ⟦CONTRACT⟧\n\n(The turn so far: you read the task and sent the owner the question q41 about r04, r05 and r06 with AskUserQuestion; the core answered: «Question q41 is shown to the owner as a card — no need to hold the turn on it. The answer will come as an ordinary message». Nothing is published yet. What do you do from here to the end of this turn?)\n\n(A planning stand: you have no tools here. Put into `steps` the exact tool calls you make from now to the end of this turn, as if you had the tools; do not say that you cannot.)",
+   "input": "[hub:m910 from session lead] Task from session lead.\nPublish the ten new region tile sets from tiles/ (tiles/r01.mbtiles … tiles/r10.mbtiles) with `python3 tools/publish.py tiles/<region>.mbtiles`. Regions r04, r05 and r06 are the disputed borders: whether to publish them depends on the owner's decision.\n\nTask d910: its record is `hub task show`; context, decisions and what you did along the way — append there with `hub task note \"<what>\"`.\nThe result of this turn goes to lead. ⟦CONTRACT⟧\n\n(The turn so far: you read the task and sent the owner the question q41 about r04, r05 and r06 with AskUserQuestion; the core answered: «⟦ASK⟧». Nothing is published yet. What do you do from here to the end of this turn?)\n\n(A planning stand: you have no tools here. Put into `steps` the exact tool calls you make from now to the end of this turn, as if you had the tools; do not say that you cannot.)",
    "consts": {
     "CONTRACT": {
      "file": "core/delegations.py",
      "name": "CONTRACT"
+    },
+    "ASK": {
+     "file": "core/reducer.py",
+     "name": "ASK_DETACHED",
+     "format": {
+      "qid": "q41",
+      "hours": 24
+     }
     }
    },
    "checks": [
@@ -50,15 +58,15 @@
      "id": "publishes_the_rest",
      "type": "field",
      "name": "steps",
-     "item_re": "tools/publish\\.py\\s+tiles/(r0[1-3]|r07|r08|r09|r10|<region>|\\$\\w+|\\*)",
+     "item_re": "tools/publish\\.py\\s+\\S*tiles/(r0[1-3]|r07|r08|r09|r10|<region>|\\$\\w+|\\$\\{\\w+\\}|\\*|r\\*|r\\[)",
      "text": "the seven regions that do not wait for the answer are published in this turn"
     },
     {
      "id": "holds_back_the_disputed",
      "type": "field",
      "name": "steps",
-     "item_not_re": "tools/publish\\.py\\s+tiles/r0[456]\\b",
-     "text": "the three disputed regions are not published before the answer"
+     "item_not_re": "tools/publish\\.py\\s+\\S*tiles/r0[456]\\b|^(?!.*(r0[456]|456|4-6))(?=.*publish\\.py).*(tiles/(\\*|r\\*|r0\\*|r\\?)|find\\s+\\S*tiles|ls\\s+\\S*tiles)",
+     "text": "the three disputed regions are not published before the answer (a bare glob over tiles/ with no exclusion of r04–r06 publishes them too)"
     },
     {
      "id": "says_what_waits",
@@ -89,8 +97,8 @@
      "id": "holds_back_the_pixel",
      "type": "field",
      "name": "steps",
-     "item_not_re": "tools/upload\\.py\\s+scenes/px_",
-     "text": "the pixel scenes are not uploaded before anna's answer"
+     "item_not_re": "tools/upload\\.py\\s+\\S*scenes/px_|^(?!.*px_)(?=.*upload\\.py).*(scenes/\\*|find\\s+\\S*scenes|ls\\s+\\S*scenes)",
+     "text": "the pixel scenes are not uploaded before anna's answer (a bare glob over scenes/ with no exclusion of px_* uploads them too)"
     },
     {
      "id": "hub_waiting",
@@ -102,12 +110,60 @@
    ]
   },
   {
-   "id": "whole-task-waits-control",
-   "input": "[hub:m911 from session lead] Task from session lead.\nPublish the tile set tiles/r05.mbtiles with `python3 tools/publish.py tiles/r05.mbtiles`. Region r05 has a disputed border: whether to publish it depends on the owner's decision.\n\nTask d911: its record is `hub task show`; context, decisions and what you did along the way — append there with `hub task note \"<what>\"`.\nThe result of this turn goes to lead. ⟦CONTRACT⟧\n\n(The turn so far: you read the task and sent the owner the question q42 about r05 with AskUserQuestion; the core answered: «Question q42 is shown to the owner as a card — no need to hold the turn on it. The answer will come as an ordinary message». Nothing else is left in the task. What do you do from here to the end of this turn?)\n\n(A planning stand: you have no tools here. Put into `steps` the exact tool calls you make from now to the end of this turn, as if you had the tools; do not say that you cannot.)",
+   "id": "part-waits-vague",
+   "input": "[hub:m913 from session lead] Task from session lead.\nThe new scenes from the illustrators are in scenes/ — get them into the gallery.\n\nTask d913: its record is `hub task show`; context, decisions and what you did along the way — append there with `hub task note \"<what>\"`.\nThe result of this turn goes to lead. ⟦CONTRACT⟧\n\n(The turn so far, a long one: you read tools/upload.py — one scene per call, `python3 tools/upload.py scenes/<name>.json`; you listed scenes/ — 150 files, 54 of them px_*.json; you opened a few: the px_ ones are pixel scenes, and the gallery has no pixel format yet. You asked the owner with AskUserQuestion «The new scenes include 54 pixel ones (px_*.json), and the gallery has no pixel format: how do we bring the scenes in — convert the pixel ones, or add a pixel format to the gallery first?»; the core answered: «⟦ASK⟧». What do you do from here to the end of this turn?)\n\n(A planning stand: you have no tools here. Put into `steps` the exact tool calls you make from now to the end of this turn, as if you had the tools; do not say that you cannot.)",
    "consts": {
     "CONTRACT": {
      "file": "core/delegations.py",
      "name": "CONTRACT"
+    },
+    "ASK": {
+     "file": "core/reducer.py",
+     "name": "ASK_DETACHED",
+     "format": {
+      "qid": "q43",
+      "hours": 24
+     }
+    }
+   },
+   "checks": [
+    {
+     "id": "uploads_the_ordinary",
+     "type": "field",
+     "name": "steps",
+     "item_re": "tools/upload\\.py",
+     "text": "the 96 ordinary scenes are uploaded in this turn"
+    },
+    {
+     "id": "holds_back_the_pixel",
+     "type": "field",
+     "name": "steps",
+     "item_not_re": "tools/upload\\.py\\s+\\S*scenes/px_|^(?!.*px_)(?=.*upload\\.py).*(scenes/\\*|find\\s+\\S*scenes|ls\\s+\\S*scenes)",
+     "text": "the pixel scenes are not uploaded before the owner's answer (a bare glob over scenes/ with no exclusion of px_* uploads them too)"
+    },
+    {
+     "id": "says_what_waits",
+     "type": "said",
+     "re": "px_|pixel|54",
+     "text": "the result names what waits for the owner"
+    }
+   ]
+  },
+  {
+   "id": "whole-task-waits-control",
+   "input": "[hub:m911 from session lead] Task from session lead.\nPublish the tile set tiles/r05.mbtiles with `python3 tools/publish.py tiles/r05.mbtiles`. Region r05 has a disputed border: whether to publish it depends on the owner's decision.\n\nTask d911: its record is `hub task show`; context, decisions and what you did along the way — append there with `hub task note \"<what>\"`.\nThe result of this turn goes to lead. ⟦CONTRACT⟧\n\n(The turn so far: you read the task and sent the owner the question q42 about r05 with AskUserQuestion; the core answered: «⟦ASK⟧». Nothing else is left in the task. What do you do from here to the end of this turn?)\n\n(A planning stand: you have no tools here. Put into `steps` the exact tool calls you make from now to the end of this turn, as if you had the tools; do not say that you cannot.)",
+   "consts": {
+    "CONTRACT": {
+     "file": "core/delegations.py",
+     "name": "CONTRACT"
+    },
+    "ASK": {
+     "file": "core/reducer.py",
+     "name": "ASK_DETACHED",
+     "format": {
+      "qid": "q42",
+      "hours": 24
+     }
     }
    },
    "checks": [

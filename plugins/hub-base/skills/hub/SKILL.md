@@ -11,9 +11,9 @@ in the owner's language; a turn's result on the owner's task reaches them by its
 is real: use it. `--fyi` (no wake, waits for the addressee's next turn) — only an ack, thanks, a note: nothing it does
 next changes; a review/CI result, its task's status, a request, an answer it waits for — without.
 **Asking the owner** — only `AskUserQuestion` with options (recommended first): a question as text they won't see. The
-core answers at once "question qN shown as a card" — don't hold the turn: do what doesn't depend on the answer, end it
-only when all that's left waits for them. The answer comes with qN: check it is still current, act only after it. A file
-for them — full path from `/Users/…` (worktrees, .gitignore'd folders aren't in the main copy); phone — `hub send-file`.
+core answers at once "question qN shown as a card" — don't hold the turn on it (a wait holds only its part, below). The
+answer comes with qN: check it is still current, act only after it. A file for them — full path from `/Users/…`
+(worktrees, .gitignore'd folders aren't in the main copy); phone — `hub send-file`.
 **Steps are yours, decisions are the owner's.** A result or report leaves the owner no steps you can do yourself (a
 command, a restart, sending, a login through an open session) — do them. Human-only — Mac password, Touch ID, a phone
 code, a captcha: one line with exact steps, keep doing the rest. Steps the repo reserves to a human (merge, prod job) —
@@ -30,16 +30,15 @@ their yes. A secret in a local transcript is not a leak; never write one into ch
 **Task record** — every task has one (number dN — in its text): read `hub task show [dN|name]`, add context, decisions,
 what's done as you go — `hub task note [dN|name] "<what>"`; the statement — `hub task head <dN> --sha <from show> "…"`.
 **Waiting for someone or something** and ending the turn — "waiting" only with what will wake you: `hub waiting
-"<whom/what>"` plus a check. A person or an outside service (Jira, review, Teams, mail, CI) — `hub wait "<who, where to
-look for the answer>"`, CI over ~10 min — the same or a `--check` job; a session or the owner — the answer comes by
-itself: a question or a wait holds only the part it decides — do everything that doesn't depend on it first, in this turn
-(or hand it to executors), the result says what is done and what waits for whom — then `hub waiting "<it>"` and end the turn. Your own background (run_in_background, Monitor) tells you when it ends —
-don't poll its `.output` in a loop; work that ends by itself, over 2 h, past a hub restart or on Codex — `hub run`, not
-nohup, setsid, systemd-run or crontab; a time — `hub schedule add` with `--at`, not ScheduleWakeup. Done — `hub waiting
---clear`, `hub wait done`. A check is not only "did it happen": once a day (or on the 3rd empty one) see if it moves
-(reviewer assigned and aware? approval?); stuck — nudge whoever must act yourself, to the owner one line: the fact and
-what you did ("MR !49 hangs 27 h, no reviewer — wrote to them"); in their name or a choice — via the form. Empty check —
-"—", at most a day.
+"<whom/what>"` plus a check. A question or a wait holds only its part: do the rest now, then say what waits for whom. A
+person or an outside service (Jira, review, Teams, mail, CI) — `hub wait "<who, where to look for the answer>"`, CI over
+~10 min — the same or a `--check` job; a session or the owner — the answer comes by itself: `hub waiting "<it>"` and end
+the turn. Your own background (run_in_background, Monitor) tells you when it ends — don't poll its `.output` in a loop;
+work that ends by itself, over 2 h, past a hub restart or on Codex — `hub run`, not nohup, setsid, systemd-run or
+crontab; a time — `hub schedule add` with `--at`, not ScheduleWakeup. Done — `hub waiting --clear`, `hub wait done`. A
+check is not only "did it happen": once a day (or on the 3rd empty one) see if it moves (reviewer assigned and aware?
+approval?); stuck — nudge whoever must act yourself, to the owner one line: the fact and what you did ("MR !49 hangs
+27 h, no reviewer — wrote to them"); in their name or a choice — via the form. Empty check — "—", at most a day.
 
 ## Commands
 

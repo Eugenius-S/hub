@@ -12,7 +12,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   owner's card, another session, a colleague) used to read "end the turn on an owner's decision" as a stop for the whole
   task and did none of the rest. The task text, the hub skill and the core's answer to a card now say: first do
   everything that does not depend on the answer (or hand it to executors), then end the turn; the result says what is
-  done and what waits for whom. No restart needed: the text reaches sessions with their next task or message
+  done and what waits for whom. On Codex the core's answer to a card is not forwarded to the session, so there the task
+  text alone carries the rule. No restart needed: the text reaches sessions with their next task or message
 
 ## 2026-12-08
 - The divider of the session list is a small pill on the edge of the chat window, seen under the mouse (or on Tab, or

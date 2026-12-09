@@ -66,7 +66,7 @@ class TaskContract(unittest.TestCase):
             self.assertIn("A question or a wait holds only the part it decides", text)
             self.assertIn("everything that does not depend on the answer is done first, in this same turn", text)
             self.assertIn("the result says what is done and what waits for whom", text)
-            self.assertIn("what is left hangs only on an owner's decision", text)
+            self.assertIn("what is left hangs only on an answer (the owner's, a session's, a person's)", text)
             self.assertNotIn("has hit an owner's decision", text)
 
     def test_a_missing_tool_is_requested_not_asked_about(self):

@@ -40,10 +40,11 @@ class SkillWaits(unittest.TestCase):
         text = " ".join(skill().split())
         start = text.index("**Waiting for someone or something**")
         para = text[start:text.index("## Commands")]
-        self.assertIn("a question or a wait holds only the part it decides", para)
-        self.assertIn("do everything that doesn't depend on it first", para)
-        self.assertIn("the result says what is done and what waits for whom", para)
-        self.assertLess(para.index("holds only the part it decides"), para.index('`hub waiting "<it>"` and end the turn'))
+        self.assertIn("A question or a wait holds only its part: do the rest now, then say what waits for whom.", para)
+        # one sentence for every wait: before both branches (a person or a service — `hub wait`; a session or the owner)
+        rule = para.index("holds only its part")
+        self.assertLess(rule, para.index("A person or an outside service"))
+        self.assertLess(rule, para.index('`hub waiting "<it>"` and end the turn'))
 
     def test_the_command_block_has_the_forms_sessions_looked_up(self):
         block = commands()
