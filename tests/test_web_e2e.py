@@ -9271,6 +9271,30 @@ class PageInChrome(test_web.WebTest):
                         {"until": settled, "ms": 5000})
         self.assertTrue(got[-1]["until"])
 
+    def test_the_file_caption_over_a_picture_shown_whole_is_a_light_plate_with_dark_text(self):
+        # owner: the dark pill with the file's name over the picture was too dark; light, dark text, in Classic and Clean
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("session.said", "a", text="Snapshot ready")
+        put = ("(() => { const c = document.createElement('canvas'); c.width = 600; c.height = 900; "
+               "const t = document.createElement('div'); t.className = 'thumbs'; const i = new Image(); i.src = c.toDataURL(); "
+               "t.append(i); document.querySelector('.feed').append(t); return 1; })()")
+        # the plate: white-ish background, the text's own luminance far from it (contrast well over 4.5)
+        look = ("(() => { const s = getComputedStyle(document.querySelector('.lightbox .lb-bar')); "
+                "const n = (v) => v.match(/[\\d.]+/g).slice(0, 3).map(Number); "
+                "const lum = (c) => { const [r, g, b] = c.map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); "
+                "return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; "
+                "const bg = s.backgroundColor.startsWith('color(') ? n(s.backgroundColor).map((x) => x * 255) : n(s.backgroundColor); "
+                "const a = lum(bg) + 0.05, b = lum(n(s.color)) + 0.05; return {light: lum(bg) > 0.8, contrast: Math.max(a, b) / Math.min(a, b)}; })()")
+        for theme in ("core:classic", "core:clean"):
+            got = self.page({"local": {"hub.theme": json.dumps({"id": theme})}}, {"go": f"http://127.0.0.1:{self.port}/#/s/a"},
+                            {"wait": "Snapshot ready"}, {"eval": put}, {"until": "document.querySelector('.feed .thumbs img')?.complete"},
+                            {"eval": "document.querySelector('.feed .thumbs img').click(), 1"}, {"sleep": 200},
+                            {"eval": "document.querySelector('.lightbox .lb-img').click(), 1"}, {"sleep": 150}, {"eval": look})
+            plate = [g["eval"] for g in got if "eval" in g][-1]
+            self.assertTrue(plate["light"], theme)
+            self.assertGreater(plate["contrast"], 4.5, theme)
+
     def test_a_big_picture_fits_the_screen_and_a_click_shows_it_full_size(self):
         # owner request: fix screenshots so they can be viewed properly on click — before/after: a 1482×1941 snapshot
         # in the lightbox overflowed the bottom of the window under the caption, and it could not be seen whole

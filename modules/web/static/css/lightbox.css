@@ -25,8 +25,11 @@
 .lightbox.zoom { overflow: auto; place-items: start center; }
 .lightbox.zoom .lb-img { max-width: none; max-height: none; cursor: zoom-out; }
 .lightbox.zoom .lb-btn, .lightbox.zoom .lb-bar { position: fixed; }
+/* the caption over a picture shown whole is a light plate in either theme (a dark block over the picture read as a hole in it,
+   and white text vanished on a light shot): dark text on white, readable on any image */
 .lightbox.zoom .lb-bar { left: 50%; right: auto; transform: translateX(-50%); padding: var(--space-1) var(--space-3);
-  border-radius: 9999px; background: rgb(0 0 0 / 0.7); }
+  border-radius: 9999px; background: rgb(255 255 255 / 0.94); color: #1c1c1e;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.08), 0 4px 16px rgb(0 0 0 / 0.22); backdrop-filter: blur(10px); }
 .lb-btn { position: absolute; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 9999px;
   background: rgb(255 255 255 / 0.12); color: #fff; font: 600 calc(var(--text-lg) * 1.6)/1 var(--font); cursor: pointer; }
 .lb-btn:hover, .lb-btn:focus-visible { background: rgb(255 255 255 / 0.24); }

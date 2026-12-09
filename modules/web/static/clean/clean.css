@@ -2024,11 +2024,12 @@ html.th-clean .lightbox.clean-tall { overflow: auto; place-items: start center; 
 html.th-clean .lightbox.clean-tall { outline: 0; }
 html.th-clean .lightbox.clean-tall :is(.lb-btn, .lb-bar) { position: fixed; }
 html.th-clean .lightbox.clean-tall .lb-img { max-height: none; margin: auto; }
-/* the file pill: the core's zoom state is a dark pill that wraps in two lines when the name is long; here it is one
+/* the file pill: the core's zoom state is a light plate that wraps in two lines when the name is long; here it is one
    line where the core's own caption stands (centred, its text on the same line: 12 px + half the 8 px padding = 16 px) with the name shrinking to an ellipsis */
 html.th-clean .lightbox:is(.clean-tall, .zoom) .lb-bar { left: 50%; right: auto; bottom: 12px; transform: translateX(-50%);
   box-sizing: border-box; width: max-content; max-width: calc(100vw - 32px); white-space: nowrap;
-  padding: var(--space-1) var(--space-3); border-radius: 9999px; background: rgb(0 0 0 / 0.7); }
+  padding: var(--space-1) var(--space-3); border-radius: 9999px; background: rgb(255 255 255 / 0.94); color: #1c1c1e;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.08), 0 4px 16px rgb(0 0 0 / 0.22); backdrop-filter: blur(10px); }
 html.th-clean .lightbox:is(.clean-tall, .zoom) .lb-bar :is(.lb-count, .lb-open) { flex: none; }
 html.th-clean .lightbox:is(.clean-tall, .zoom) .lb-name { min-width: 0; max-width: 50vw; }
 @media (max-width: 760px) {
