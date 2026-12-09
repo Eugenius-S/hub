@@ -2586,6 +2586,7 @@
  "core.layout.bad_title": "el título de un grupo: 1–{max} caracteres",
  "core.layout.objects": "place y order son objetos",
  "core.layout.order": "order es {{grupo: [sesiones]}}",
+ "core.layout.owner_word": "los grupos de la lista de sesiones los define el titular: {why}",
  "core.layout.reserved": "el id de grupo {id} lo usa la página: elige otro",
  "core.layout.shape": "una disposición es un objeto con groups: [{{id, title}}]",
  "core.layout.stale": "la disposición ya se cambió (otra pestaña o el hub): recarga la página e inténtalo de nuevo",

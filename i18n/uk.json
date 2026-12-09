@@ -2611,6 +2611,7 @@
  "core.layout.bad_title": "назва групи — 1–{max} символів",
  "core.layout.objects": "place і order — об’єкти",
  "core.layout.order": "order — {{група: [сесії]}}",
+ "core.layout.owner_word": "групи списку сесій належать власнику: {why}",
  "core.layout.reserved": "id групи {id} зайнятий сторінкою — виберіть інший",
  "core.layout.shape": "розкладка — об’єкт із groups: [{{id, title}}]",
  "core.layout.stale": "розкладку вже змінено (інша вкладка або хаб) — перезавантажте сторінку й спробуйте ще раз",

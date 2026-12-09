@@ -2548,6 +2548,7 @@
  "core.layout.bad_title": "グループ名は1〜{max}文字です",
  "core.layout.objects": "place と order はオブジェクトです",
  "core.layout.order": "order は {{group: [sessions]}} の形式です",
+ "core.layout.owner_word": "セッション一覧のグループはオーナーが管理します: {why}",
  "core.layout.reserved": "グループ id {id} はページで使用中です — 別の id にしてください",
  "core.layout.shape": "レイアウトは groups: [{{id, title}}] を持つオブジェクトです",
  "core.layout.stale": "レイアウトはすでに変更されています(別のタブまたはハブ) — ページを再読み込みしてやり直してください",

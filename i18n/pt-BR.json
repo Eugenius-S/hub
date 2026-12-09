@@ -2569,6 +2569,7 @@
  "core.layout.bad_title": "o título do grupo tem de 1 a {max} caracteres",
  "core.layout.objects": "place e order são objetos",
  "core.layout.order": "order é {{grupo: [sessões]}}",
+ "core.layout.owner_word": "os grupos da lista de sessões são do titular: {why}",
  "core.layout.reserved": "o id de grupo {id} é usado pela página — escolha outro",
  "core.layout.shape": "o layout é um objeto com groups: [{{id, title}}]",
  "core.layout.stale": "o layout já foi alterado (em outra aba ou pelo hub) — recarregue a página e tente de novo",

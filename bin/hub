@@ -895,6 +895,8 @@ def layout_cmd(rest):
     """hub layout [move <session> <group> | reset]: the session list layout (core/layout.py); sends it whole, like the
     page, from the current revision, so another tab's edit is not overwritten."""
     from core import i18n
+    word, rest = value_of(rest, "--for")   # the groups are the owner's: a session (the hub) changes them on his word
+    said = {"for": word} if word else {}
     st = current()
     lay = st.get("layout") or {}
     base, groups = lay.get("rev", 0), lay.get("groups")
@@ -908,10 +910,22 @@ def layout_cmd(rest):
             print(f"{g['title']} ({g['id']})" + (": " + ", ".join(mine) if mine else ""))
         return
     if rest == ["reset"]:
-        put("layout.set", None, {"layout": None, "base": base})
+        put("layout.set", None, {"layout": None, "base": base, **said})
         return
     # the whole layout goes into the journal and the page shows its titles: the standard ones in the owner's language
-    new = {"groups": [dict(g) for g in groups or layout.default_groups(i18n.owner())], "place": dict(lay.get("place") or {}),
+    # no layout (None, never touched or "Reset"): the standard groups the page was showing, i.e. with someone in them; the
+    # owner's empty list stays empty
+    if groups is None:
+        try:
+            from modules.directions.boards import Boards
+            from modules.directions.direction import root as directions_root
+            boards = Boards(directions_root(), state_dir=STATE).slugs()
+        except ImportError:   # no directions module: no boards
+            boards = []
+        except Exception:   # an unreadable setting: the boards are unknown, the group stays
+            boards = None
+        groups = layout.used_default_groups(st, i18n.owner(), boards)
+    new = {"groups": [dict(g) for g in groups], "place": dict(lay.get("place") or {}),
            "order": {g: list(n) for g, n in (lay.get("order") or {}).items()}}
     # a standard group keeps the owner's title, and the caller reads it in his own language (a session's English): while
     # the title is the standard one, the caller's title names the group too
@@ -924,13 +938,16 @@ def layout_cmd(rest):
     if rest[:1] == ["ungroup"] and len(rest) == 2:
         want = rest[1].strip()
         hit = [g for g in new["groups"] if g["id"] == want or named(g, want)]
+        if not hit and lay.get("groups") is None and any(g["id"] == want or named(g, want)
+                                                          for g in layout.default_groups(i18n.owner())):
+            return   # a standard group nobody stands in is not in the layout to begin with: nothing to remove
         if len(hit) != 1:
             sys.exit(i18n.t("cli.layout.group_not_one", want=want, ids=", ".join(g["id"] for g in new["groups"])))
         gid = hit[0]["id"]
         new["groups"] = [g for g in new["groups"] if g["id"] != gid]
         new["place"] = {n: (layout.LOOSE if g == gid else g) for n, g in new["place"].items()}
         new["order"].pop(gid, None)
-        put("layout.set", None, {"layout": new, "base": base})
+        put("layout.set", None, {"layout": new, "base": base, **said})
         return
     if rest[:1] != ["move"] or len(rest) != 3:
         sys.exit(misuse())
@@ -939,17 +956,26 @@ def layout_cmd(rest):
         sys.exit(i18n.t("cli.layout.session_none", name=name))
     if want == layout.LOOSE:   # outside groups, at the top
         new["place"][name] = layout.LOOSE
-        put("layout.set", None, {"layout": new, "base": base})
+        put("layout.set", None, {"layout": new, "base": base, **said})
         return
     hit = [g for g in new["groups"] if g["id"] == want] or \
         [g for g in new["groups"] if named(g, want)]
     if len(hit) > 1:
         sys.exit(i18n.t("cli.layout.groups_many", want=want, ids=", ".join(g["id"] for g in hit)))
+    if not hit and lay.get("groups") is None:   # a standard group nobody stands in is not written, but it can be asked for
+        std = layout.default_groups(i18n.owner())
+        hit = [g for g in std if g["id"] == want] or [g for g in std if named(g, want)]
+        if len(hit) == 1:
+            have = {g["id"] for g in new["groups"]}
+            new["groups"] = [g for g in std if g["id"] in have or g["id"] == hit[0]["id"]] + \
+                [g for g in new["groups"] if g["id"] not in {x["id"] for x in std}]
+        else:
+            hit = []
     if not hit:
         hit = [{"id": "g-" + uuid.uuid4().hex[:6], "title": want}]
         new["groups"].append(hit[0])
     new["place"][name] = hit[0]["id"]
-    put("layout.set", None, {"layout": new, "base": base})
+    put("layout.set", None, {"layout": new, "base": base, **said})
 
 
 def asker_or_exit(qid):

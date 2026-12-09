@@ -2653,6 +2653,7 @@
  "core.layout.bad_title": "اسم المجموعة: 1–{max} حرفًا",
  "core.layout.objects": "place و order كائنات",
  "core.layout.order": "order هو {{group: [sessions]}}",
+ "core.layout.owner_word": "مجموعات قائمة الجلسات يحددها المالك: {why}",
  "core.layout.reserved": "معرّف المجموعة {id} تستخدمه الصفحة — اختر غيره",
  "core.layout.shape": "التخطيط كائن يحوي groups: [{{id, title}}]",
  "core.layout.stale": "تغيّر التخطيط بالفعل (علامة تبويب أخرى أو المركز) — أعد تحميل الصفحة وحاول مجددًا",
