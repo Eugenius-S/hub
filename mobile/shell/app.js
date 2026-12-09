@@ -114,17 +114,25 @@ function macInput() {
   const field = (e) => e.target?.closest?.("input:not([type=file]), textarea");   // the address field takes its own text
   const hasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes("Files");
   // ⌘V on the zone, which is no editable field: the web view may well send no paste event then (an iPhone's web view
-  // pastes only into what is editable) — when none follows the keys soon, the clipboard is asked natively all the same
+  // pastes only into what is editable) — when none follows the keys soon, the clipboard is asked natively all the same.
+  // The key by its place, not its letter (a layout of other letters gives its own); a paste event coming after the keys were already
+  // answered is the same ⌘V and reads nothing a second time
   let keys = null;
+  let answered = 0;
   document.addEventListener("keydown", (e) => {
-    if (!zone() || field(e) || !e.metaKey || e.ctrlKey || e.altKey || e.key?.toLowerCase() !== "v") return;
+    if (!zone() || field(e) || !e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.code !== "KeyV" && e.key?.toLowerCase() !== "v") return;
     clearTimeout(keys);
-    keys = setTimeout(() => { keys = null; fromClipboard(true); }, 150);
+    keys = setTimeout(() => { keys = null; answered = Date.now(); fromClipboard(true); }, 150);
   });
   document.addEventListener("paste", (e) => {
     clearTimeout(keys);
     keys = null;
     if (!zone() || field(e)) return;
+    if (Date.now() - answered < 2000) {
+      answered = 0;
+      return e.preventDefault();
+    }
     const f = pictureOf(e.clipboardData?.files);
     if (f) {
       e.preventDefault();

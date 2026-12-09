@@ -171,6 +171,13 @@ def main():
         s.steps([{"eval": key + "document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:new DataTransfer(),"
                           "bubbles:true,cancelable:true}));1"}, {"sleep": 600}])
         s.check("⌘V followed by its paste event: the clipboard is asked once", s.steps([{"eval": "window.__pasted||0"}])[0]["eval"] == 1)
+        s.open(codes=[LINK])   # ... once too when the paste event comes after the keys were answered (nothing read: the zone stays)
+        s.steps([{"eval": "window.__nopic=1;" + key + "1"}, {"sleep": 400}, {"eval": "document.dispatchEvent(new ClipboardEvent('paste',{"
+                 "clipboardData:new DataTransfer(),bubbles:true,cancelable:true}));1"}, {"sleep": 600}])
+        s.check("⌘V with a late paste event: the clipboard is asked once", s.steps([{"eval": "window.__pasted||0"}])[0]["eval"] == 1)
+        s.open(codes=[LINK])   # a layout of other letters: the key by its place
+        s.steps([{"eval": key.replace("key:'v'", "key:'" + chr(0x3c9) + "',code:'KeyV'") + "1"}, {"sleep": 600}])
+        s.check("⌘V on a layout of other letters", s.steps([{"eval": "window.__pasted||0"}])[0]["eval"] == 1)
         # a clipboard of text only: the system's clipboard is asked all the same (a copied image brings a text flavour
         # too), and finding no picture there is no refusal — the text stays the page's
         s.open(codes=[LINK])
