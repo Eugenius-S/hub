@@ -57,7 +57,10 @@ class HubWindow(
 ) {
     /** A hub as the shell opens it: an id (the route), a name, and the loopback origins of its page and Files. */
     data class Hub(val id: String, val name: String, val web: String, val files: String?, val launchSecret: String? = null,
-                   val to: String? = null, val hubs: List<Pair<String, String>> = emptyList()) {
+                   val to: String? = null, val hubs: List<Pair<String, String>> = emptyList(),
+                   /** A hub opened by its own http(s) address, as a browser would (no channel, no proxy): the window follows its
+                    *  page's sign-in (another origin, Cloudflare Access) instead of handing that to the system browser. */
+                   val direct: Boolean = false) {
         /** The first address: the page, or one of its sessions or questions (an icons8-hub://open link, a push). */
         val start get() = if (to != null && TO.matches(to)) "$web/#/$to" else web
     }
@@ -117,6 +120,12 @@ class HubWindow(
         }
     }
 
+    /** The hub's origin as the document-start script rules write it: the default port left out (http 80, https 443). */
+    private fun ruleOrigin(): String = origin(hub.web)!!.removeSuffix(if (hub.web.startsWith("https:")) ":443" else ":80")
+
+    /** A page address a window of a hub by address follows: any http or https one (a browser tab's way). */
+    private fun webUrl(url: String) = hub.direct && (url.startsWith("http://") || url.startsWith("https://"))
+
     private fun dp(v: Int) = (v * activity.resources.displayMetrics.density).toInt()
 
     /**
@@ -137,10 +146,9 @@ class HubWindow(
             ellipsize = TextUtils.TruncateAt.END
             maxWidth = activity.resources.displayMetrics.widthPixels - dp(80)   // a long name ends with "…", the chevron stays
         }
-        val chevron = TextView(activity).apply {
-            text = "\u25BE"
-            setTextColor(muted)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        val chevron = android.widget.ImageView(activity).apply {
+            setImageResource(R.drawable.ic_chevron_down)
+            setColorFilter(muted)
             setPadding(dp(6), 0, 0, 0)
         }
         val row = LinearLayout(activity).apply {
@@ -209,7 +217,7 @@ class HubWindow(
         if (filesOrigin != null && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             WebViewCompat.addDocumentStartJavaScript(web,
                 "Object.defineProperty(window,'__hubFilesOrigin',{value:${quote(filesOrigin)},writable:false});",
-                setOf(origin(hub.web)!!.removeSuffix(":80")))
+                setOf(ruleOrigin()))
         }
         web.webViewClient = Client()
         web.webChromeClient = chrome
@@ -223,7 +231,7 @@ class HubWindow(
         ViewCompat.requestApplyInsets(container)
         activity.onBackPressedDispatcher.addCallback(activity, back)
         fold?.stop()
-        fold = Fold(activity, web, setOf(origin(hub.web)!!.removeSuffix(":80")), origin(hub.web)!!).also { it.start() }
+        fold = Fold(activity, web, setOf(ruleOrigin()), origin(hub.web)!!).also { it.start() }
     }
 
     /** The page: loaded (again after "Try again"); expected — its files last time, for the bar. */
@@ -278,7 +286,12 @@ class HubWindow(
         // the page is there when its own document finished with its styles in (not a page the proxy answered with an
         // error, not a blank one): the loading screen goes
         override fun onPageFinished(view: WebView, url: String) {
-            if (loading.stage != LoadingView.Stage.LOADING || origin(url) != origin(hub.web)) return
+            if (loading.stage != LoadingView.Stage.LOADING) return
+            if (origin(url) != origin(hub.web)) {
+                // a hub by address: its sign-in page is another origin (Cloudflare Access): the window shows it
+                if (hub.direct) loading.ready()
+                return
+            }
             view.evaluateJavascript("document.styleSheets.length") { n ->
                 if ((n?.toIntOrNull() ?: 0) > 0 && loading.stage == LoadingView.Stage.LOADING) {
                     loading.waitingState()
@@ -311,6 +324,7 @@ class HubWindow(
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url.toString()
+            if (request.isForMainFrame && webUrl(url)) return false   // a browser tab's way: any http(s) page opens here
             return when (LinkPolicy.navigation(url, origins, request.isForMainFrame)) {
                 "allow" -> if (request.isForMainFrame && isFiles(url)) { files.open(url, container); true } else false
                 "external" -> { openExternal(url); true }
@@ -382,7 +396,7 @@ class HubWindow(
             trampoline.webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                     val url = r.url.toString()
-                    when (LinkPolicy.windowOpen(url, origins)) {
+                    when (if (webUrl(url)) "hub" else LinkPolicy.windowOpen(url, origins)) {
                         "hub" -> openHub(url)
                         "external" -> openExternal(url)
                     }
@@ -441,7 +455,7 @@ class HubWindow(
         const val HUBS = 1   // the groups of the strip's list: the hubs (one ticked), then "Add a hub"
         const val MORE = 2
         const val ADD = 1000
-        const val SWITCHER_DP = 36   // the height of the strip with the hub's name
+        const val SWITCHER_DP = 44   // the height of the strip with the hub's name: a touch target of 44
         const val STATE_FOR = 45_000L   // ms the hub's first state may take after its page (megabytes on a big hub)
         // the page's own mark of its first state (as the iOS window's): "ok" — its stream brought the snapshot (the
         // mark goes on in the step that draws the list); "old" — a page without the mark (an earlier hub); else the mark

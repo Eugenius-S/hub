@@ -100,6 +100,8 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
         guard let id = call.getString("id"), !id.isEmpty else { return call.reject("bad hub", "bad_hub") }
         let name = call.getString("name") ?? ""
         if let ch = call.getObject("channel") { return openChannel(call, route: id, name: name, ch: ch) }
+        // a hub by its own address: its page in the window as a browser would load it, no hello, no key, no proxy
+        if let address = call.getString("address") { return openAddress(call, id: id, name: name, address: address) }
         // without a channel: only a debug build, only this phone's loopback
         let web = call.getString("web")
         let files = call.getString("files")
@@ -109,6 +111,15 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
         }
         show(call, HubWindow.Hub(id: id, name: name, web: web!, files: files, launchSecret: nil, to: call.getString("to")),
              proxy: nil)
+    }
+
+    /// http(s) and a host, nothing else of a link's (no user, no path): the origin the window loads.
+    private func openAddress(_ call: CAPPluginCall, id: String, name: String, address: String) {
+        guard let c = URLComponents(string: address), let scheme = c.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = c.host, !host.isEmpty, c.user == nil, c.password == nil, c.path.isEmpty || c.path == "/",
+              c.query == nil, c.fragment == nil else { return call.reject("bad hub", "bad_hub") }
+        let web = "\(scheme)://\(host.contains(":") ? "[\(host)]" : host)\(c.port.map { ":\($0)" } ?? "")"
+        show(call, HubWindow.Hub(id: id, name: name, web: web, files: nil, launchSecret: nil, to: nil, direct: true), proxy: nil)
     }
 
     static func dialPort(_ v: String?) -> Int?? {

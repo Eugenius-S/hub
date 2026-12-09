@@ -3,7 +3,7 @@ import { test } from "node:test";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { addLocal, lastHub, load, loopbackOrigin, pathKey, remove, save, setLast, startHub, withPath, withPorts } from "../shell/hubs.mjs";
+import { addAddress, addressOrigin, lastHub, load, pathKey, remove, save, setLast, startHub, withPath, withPorts } from "../shell/hubs.mjs";
 import { pickLang, t } from "../shell/texts.mjs";
 import { collect } from "../tools/i18n.mjs";
 
@@ -40,24 +40,47 @@ test("the last hub is kept and read back; a storage that fails says none", () =>
   assert.equal(lastHub({ getItem() { throw new Error("blocked"); } }), "");
 });
 
-test("a hub by address: only this phone's loopback origin, nothing around it", () => {
-  assert.equal(loopbackOrigin(" http://127.0.0.1:8787 "), "http://127.0.0.1:8787");
-  assert.equal(loopbackOrigin("http://127.0.0.1:8787/"), "http://127.0.0.1:8787");
-  for (const bad of ["https://127.0.0.1:8787", "http://localhost:8787", "http://127.0.0.1", "http://203.0.113.5:8787",
-    "http://127.0.0.1:8787/x", "http://127.0.0.1:8787/?a=1", "http://u:p@127.0.0.1:8787", "javascript:alert(1)", "", null]) {
-    assert.equal(loopbackOrigin(bad), null, String(bad));
+test("a hub's address: http or https, a host, no user; the rest of the link is dropped", () => {
+  assert.equal(addressOrigin(" https://hub.example.test/ "), "https://hub.example.test");
+  assert.equal(addressOrigin("http://203.0.113.7:8787/#/s/maps?x=1"), "http://203.0.113.7:8787");
+  assert.equal(addressOrigin("http://hub.tailnet.example.test:8787"), "http://hub.tailnet.example.test:8787");
+  assert.equal(addressOrigin("https://hub.example.test:443/"), "https://hub.example.test");
+  assert.equal(addressOrigin("http://127.0.0.1:8787"), "http://127.0.0.1:8787");
+  assert.equal(addressOrigin("hub.example.test"), "https://hub.example.test", "no scheme: https");
+  assert.equal(addressOrigin("hub.example.test:8443"), "https://hub.example.test:8443");
+  for (const bad of ["ftp://hub.example.test", "javascript:alert(1)", "file:///etc/passwd", "mailto:x@example.test", "data:text/html,x",
+    "https://user:pw@hub.example.test/", "https://:@", "http://", "https://hub example.test", "", "   ", null, undefined]) {
+    assert.equal(addressOrigin(bad), null, String(bad));
   }
+});
+
+test("a hub by address is added once, named by its host, and kept", () => {
+  const s = memory();
+  let r = addAddress(load(s), "https://hub.example.test/");
+  assert.equal(r.hubs.length, 1);
+  assert.deepEqual({ ...r.hubs[0], id: "x" }, { id: "x", name: "hub.example.test", address: "https://hub.example.test" });
+  assert.match(r.hubs[0].id, /^addr-[a-z0-9]+$/);
+  save(s, r.hubs);
+  assert.equal(load(s).length, 1, "a hub by address passes the loader");
+  assert.deepEqual(addAddress(load(s), "https://hub.example.test"), { error: "exists" });
+  assert.deepEqual(addAddress(load(s), "hub.example.test"), { error: "exists" }, "the same hub without the scheme");
+  assert.deepEqual(addAddress(load(s), "nonsense:"), { error: "address" });
+  r = addAddress(load(s), "http://hub.example.test:8787");   // another origin: another hub, another store
+  assert.equal(r.hubs.length, 2);
+  assert.notEqual(r.hubs[0].id, r.hubs[1].id);
+  save(s, remove(r.hubs, r.hubs[0].id));
+  assert.equal(load(s)[0].address, "http://hub.example.test:8787");
 });
 
 test("the list: added once, removed by id, a broken store reads as empty", () => {
   const s = memory();
   assert.deepEqual(load(s), []);
-  let r = addLocal(load(s), "http://127.0.0.1:18911");
+  const r = addAddress(load(s), "http://127.0.0.1:18911");
   save(s, r.hubs);
-  assert.deepEqual(load(s), [{ id: "local-18911", name: "127.0.0.1:18911", web: "http://127.0.0.1:18911", files: null }]);
-  assert.deepEqual(addLocal(load(s), "http://127.0.0.1:18911/"), { error: "exists" });
-  assert.deepEqual(addLocal(load(s), "nonsense"), { error: "address" });
-  save(s, remove(load(s), "local-18911"));
+  assert.equal(load(s)[0].address, "http://127.0.0.1:18911");
+  assert.deepEqual(addAddress(load(s), "http://127.0.0.1:18911/"), { error: "exists" });
+  assert.deepEqual(addAddress(load(s), "nonsense:"), { error: "address" });
+  save(s, remove(load(s), r.hubs[0].id));
   assert.deepEqual(load(s), []);
   s.setItem("hubs.v1", "{not json");
   assert.deepEqual(load(s), []);

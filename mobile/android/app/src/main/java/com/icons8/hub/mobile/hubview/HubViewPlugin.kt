@@ -45,6 +45,8 @@ class HubViewPlugin : Plugin() {
         if (id.isNullOrEmpty()) return call.reject("bad hub", "bad_hub")
         val ch = call.getObject("channel")
         if (ch != null) return openChannel(call, id, name, ch)
+        // a hub by its own address: its page in the window as a browser would load it, no hello, no key, no proxy
+        call.getString("address")?.let { return openAddress(call, id, name, it) }
         val web = call.getString("web")
         val files = call.getString("files")
         // without a channel: only a debug build, only this phone's loopback
@@ -53,6 +55,18 @@ class HubViewPlugin : Plugin() {
             return call.reject("bad hub", "bad_hub")
         }
         show(call, HubWindow.Hub(id, name, web!!, files, to = call.getString("to")), null)
+    }
+
+    /** http(s) and a host, nothing else of a link's (no user, no path): the origin the window loads. */
+    private fun openAddress(call: PluginCall, id: String, name: String, address: String) {
+        val u = LinkPolicy.parse(address)
+        val scheme = u?.scheme?.lowercase()
+        if (u == null || (scheme != "http" && scheme != "https") || u.host.isNullOrEmpty() || u.rawUserInfo != null ||
+            !(u.rawPath.isNullOrEmpty() || u.rawPath == "/") || u.rawQuery != null || u.rawFragment != null) {
+            return call.reject("bad hub", "bad_hub")
+        }
+        val web = scheme + "://" + u.rawAuthority
+        show(call, HubWindow.Hub(id, name, web, null, direct = true), null)
     }
 
     /** Each hub's window has its own WebView profile (cookies, storage, cache) only where the system WebView has

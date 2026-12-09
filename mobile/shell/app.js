@@ -1,7 +1,7 @@
 // The shell: the app's own screens (the list of hubs, errors, settings) in the WebView that has the Capacitor bridge.
 // The hub's page never runs here — it opens in HubView, a window without a bridge. What decides is in hubs.mjs and
 // texts.mjs (tested with node --test); this file only puts it on the screen.
-import { addLocal, lastHub, load, pathKey, remove, save, setLast, startHub, withPath, withPorts } from "./hubs.mjs";
+import { addAddress, lastHub, load, pathKey, remove, save, setLast, startHub, withPath, withPorts } from "./hubs.mjs";
 import { cameraRefused, firstTime, forgetOldLinks, pairedHub, parseOpen, parsePair } from "./pair.mjs";
 import { icon } from "./icons.mjs";
 import { pickLang, t as tr } from "./texts.mjs";
@@ -53,13 +53,16 @@ function scanButton(cls) {
   return Scanner ? el("button", { class: cls, id: "scan", onclick: scan }, icon("qr"), t("mobile.pair.scan")) : "";
 }
 
-// a hub on this phone's own loopback (a stand forwarded with `adb reverse`): a developer's way, folded at the bottom
+// a hub by its address, as a browser of the phone would open it: no channel of ours, no key check, no notifications —
+// the page's own sign-in (the hub's password, Cloudflare Access) does the rest. Folded at the bottom, for the experienced
 function byAddress() {
   return el("details", { class: "dev" },
-    el("summary", {}, t("mobile.shell.dev_title")),
+    el("summary", {}, t("mobile.shell.address_title")),
     el("form", { class: "local", id: "local" },
-      el("label", { for: "addr" }, t("mobile.shell.local_label")),
-      el("input", { id: "addr", inputmode: "url", autocomplete: "off", placeholder: "http://127.0.0.1:8787" }),
+      el("label", { for: "addr" }, t("mobile.shell.address_label")),
+      el("input", { id: "addr", type: "url", inputmode: "url", autocomplete: "off", autocapitalize: "none", spellcheck: "false",
+        placeholder: "https://hub.example.test" }),
+      el("p", { class: "hint" }, t("mobile.shell.address_warning")),
       el("button", { type: "submit" }, t("mobile.shell.add"))));
 }
 
@@ -124,10 +127,11 @@ function render(note = "", action = "") {
   app.replaceChildren(...(hubs.length ? list(hubs, note, action) : welcome(note, action)));
   document.getElementById("local").addEventListener("submit", (e) => {
     e.preventDefault();
-    const r = addLocal(load(localStorage), document.getElementById("addr").value);
-    if (r.error) return render(r.error === "exists" ? t("mobile.shell.err_exists") : t("mobile.shell.err_address"));
+    const r = addAddress(load(localStorage), document.getElementById("addr").value);
+    if (r.error) return render(r.error === "exists" ? t("mobile.shell.err_exists") : t("mobile.shell.address_err"));
     save(localStorage, r.hubs);
     render();
+    open(r.hubs.at(-1));   // added — its window at once, as after a pairing
   });
 }
 
@@ -137,7 +141,9 @@ async function open(hub, to = "") {
   try {
     // the hubs of this phone go with it: the strip's list in the window offers them (the current one marked)
     const hubs = load(localStorage).map((h) => ({ id: h.id, name: h.name || h.id }));
-    const r = hub.channel
+    const r = hub.address
+      ? await HubView.open({ id: hub.id, name: hub.name || "", address: hub.address, hubs })
+      : hub.channel
       ? await HubView.open({ id: hub.id, name: hub.name || "", channel: hub.channel, ports: hub.ports || undefined,
         to: to || undefined, hubs })
       : await HubView.open({ id: hub.id, name: hub.name || "", web: hub.web, files: hub.files || undefined, hubs });

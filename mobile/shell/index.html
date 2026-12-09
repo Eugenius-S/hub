@@ -8,7 +8,7 @@
 <style>
   /* the palette of the hub's native loading screen (LoadingView): the same blue, the same backgrounds */
   :root { color-scheme: light dark; --bg: #fff; --fg: #111114; --muted: #5f5f66; --line: #e3e3e8; --card: #f4f4f7;
-    --accent: #1f6feb; --accent-fg: #fff; --link: #1f6feb; --soft: #e8f0fd; --danger: #d1242f; }
+    --accent: #1f6feb; --accent-fg: #fff; --link: #1a5fd0; --soft: #e8f0fd; --danger: #d1242f; }
   @media (prefers-color-scheme: dark) { :root { --bg: #121214; --fg: #ededf0; --muted: #a0a0a8; --line: #34343a;
     --card: #1c1c20; --link: #6ea6ff; --soft: #1b2a44; --danger: #c93c37; } }
   * { -webkit-tap-highlight-color: transparent; }
@@ -88,6 +88,7 @@
   }
   .local { display: grid; gap: 8px; margin-top: 8px; }
   .local label { color: var(--muted); font-size: 14px; }
+  .local .hint { margin: 0; }
   .local input { font: inherit; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--fg); }
   .local button { font: inherit; padding: 10px; border: 0; border-radius: 10px; background: var(--card); color: var(--fg); }
 </style>

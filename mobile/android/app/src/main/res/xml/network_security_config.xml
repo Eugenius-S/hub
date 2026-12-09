@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <base-config cleartextTrafficPermitted="false" />
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">127.0.0.1</domain>
-    </domain-config>
+    <!-- a hub by its address may be http (a home network, Tailscale): Android scopes cleartext by host, not by window, and
+         the address is any the person types, so it is allowed here; the app's own calls (the service, the push) are https
+         in code, and the hub's window loads only the hub's own address, the page's sign-in pages and what its links ask -->
+    <base-config cleartextTrafficPermitted="true" />
 </network-security-config>

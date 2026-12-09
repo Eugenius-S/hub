@@ -1,7 +1,7 @@
 // The shell's list of hubs: what it keeps and checks, without the screen (node --test checks it).
-// A hub: {id, name, web, files} — web and files are loopback origins the window loads. Paired hubs (spec §4) add their
-// route and key; until then a hub reachable on this phone's own loopback (a stand forwarded with `adb reverse`) can
-// be added by its address.
+// A hub: {id, name, web, files} — web and files are loopback origins the window loads (a debug build's stand). Paired
+// hubs (spec §4) add their route and key. A hub by address: {id, name, address} — its page opened by that http(s)
+// address as a browser would, with no channel of ours.
 
 export const KEY = "hubs.v1";
 
@@ -9,7 +9,8 @@ export function load(storage) {
   try {
     const list = JSON.parse(storage.getItem(KEY) || "[]");
     return Array.isArray(list) ? list.filter((h) => h && typeof h.id === "string" &&
-      (typeof h.web === "string" || (h.channel && typeof h.channel.s === "string" && typeof h.channel.k === "string"))) : [];
+      (typeof h.web === "string" || typeof h.address === "string" ||
+        (h.channel && typeof h.channel.s === "string" && typeof h.channel.k === "string"))) : [];
   } catch {
     return [];
   }
@@ -70,25 +71,37 @@ export function pathKey(path) {
   return path.allowed === false ? "mobile.shell.path_denied" : "mobile.shell.path_relay";
 }
 
-// "http://127.0.0.1:<port>" and nothing else: no other host, no path, no user — the window loads only this phone's
-// loopback; anything else is the channel's work (spec §5)
-export function loopbackOrigin(text) {
+// the origin of a hub's address typed by a person: http or https, a host, nothing else of the link's (no user, no
+// password; a path, a query and a fragment are dropped: the page is the origin's); no scheme — https. A bad one: null
+export function addressOrigin(text) {
+  let raw = String(text || "").trim();
+  if (!raw || /\s/.test(raw)) return null;
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) {
+    if (/^[a-z][a-z0-9+.-]*:/i.test(raw) && !/^[^/]+:\d+(\/|$)/.test(raw)) return null;   // "javascript:…", "mailto:…" — not a host:port
+    raw = `https://${raw}`;
+  }
   let u;
   try {
-    u = new URL(String(text || "").trim());
+    u = new URL(raw);
   } catch {
     return null;
   }
-  if (u.protocol !== "http:" || u.hostname !== "127.0.0.1" || !u.port || u.username || u.password) return null;
-  if (u.pathname !== "/" || u.search || u.hash) return null;
+  if ((u.protocol !== "http:" && u.protocol !== "https:") || !u.hostname || u.username || u.password) return null;
   return u.origin;
 }
 
-// add a hub by its loopback address: {hubs} or {error: "address" | "exists"}
-export function addLocal(hubs, text) {
-  const web = loopbackOrigin(text);
-  if (!web) return { error: "address" };
-  if (hubs.some((h) => h.web === web)) return { error: "exists" };
-  const port = Number(new URL(web).port);
-  return { hubs: [...hubs, { id: `local-${port}`, name: `127.0.0.1:${port}`, web, files: null }] };
+// a short stable mark of an origin (the id of a hub by address, and so its own store of cookies in the window)
+function mark(text) {
+  let h = 5381;
+  for (const c of text) h = ((h * 33) ^ c.codePointAt(0)) >>> 0;
+  return h.toString(36);
+}
+
+// add a hub by its address: {hubs} or {error: "address" | "exists"}; the hub is named by the address's host
+export function addAddress(hubs, text) {
+  const address = addressOrigin(text);
+  if (!address) return { error: "address" };
+  if (hubs.some((h) => h.address === address)) return { error: "exists" };
+  const u = new URL(address);
+  return { hubs: [...hubs, { id: `addr-${mark(address)}`, name: u.host, address }] };
 }

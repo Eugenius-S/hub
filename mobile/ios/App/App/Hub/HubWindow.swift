@@ -19,6 +19,9 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         /// The hubs of this phone (id, name) for the strip's list in the window; empty: the strip leaves for the list.
         var hubs: [Entry] = []
         struct Entry { let id: String; let name: String }
+        /// A hub opened by its own http(s) address, as a browser would (no channel, no proxy): the window follows its
+        /// page's sign-in (another origin, Cloudflare Access) instead of handing that to the system browser.
+        var direct = false
 
         /// The first address: the page, or one of its sessions or questions (an icons8-hub://open link, a push).
         var start: String {
@@ -143,7 +146,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         #endif
     }
 
-    static let switcherHeight: CGFloat = 36
+    static let switcherHeight: CGFloat = 44   // a touch target of 44
 
     /// The strip with the hub's name and a chevron: pressing it opens the list of this phone's hubs and Add a hub.
     private func switcher(background: UIColor) -> UIControl {
@@ -216,6 +219,10 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard webView === web else {   // Files' sheet: its page is there, its spinner goes
             if webView === filesWeb { filesSpin?.stopAnimating() }
+            return
+        }
+        if hub.direct, loading.stage == .loading, LinkPolicy.origin(webView.url?.absoluteString) != LinkPolicy.origin(hub.web) {
+            loading.ready()   // a hub by address: its sign-in page is another origin; the window shows it
             return
         }
         if loading.stage == .loading, LinkPolicy.origin(webView.url?.absoluteString) == LinkPolicy.origin(hub.web) {
@@ -468,7 +475,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         let url = action.request.url?.absoluteString
         let main = action.targetFrame?.isMainFrame ?? true
-        switch LinkPolicy.navigation(url, origins, mainFrame: main) {
+        switch hub.direct && main && Self.isWebUrl(url) ? "allow" : LinkPolicy.navigation(url, origins, mainFrame: main) {
         case "allow":
             // the page's window to Files: Files in their sheet; Files' sheet to the page: the window, the sheet closed
             if main, !action.shouldPerformDownload, let u = action.request.url,
@@ -500,15 +507,21 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         webView.reload()   // the system took the page's memory in the background: it comes back by itself
     }
 
+    /// A page address a window of a hub by address follows: any http or https one (a browser tab's way).
+    static func isWebUrl(_ url: String?) -> Bool { url?.hasPrefix("http://") == true || url?.hasPrefix("https://") == true }
+
+    /// What window.open asks for: a hub by address loads any http(s) page here, the others by the policy.
+    private func windowKind(_ url: String?) -> String { hub.direct && Self.isWebUrl(url) ? "hub" : LinkPolicy.windowOpen(url, origins) }
+
     // window.open: the hub's own address loads here, the rest — the system browser; an empty window ("Sign in to
     // Claude" opens one on the press and sets its address later) is a trampoline: its first address leaves
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         let url = action.request.url?.absoluteString
         #if DEBUG
-        NSLog("HubWindow window.open %@ (%@)", LinkPolicy.windowOpen(url, origins), LinkPolicy.origin(url) ?? "-")
+        NSLog("HubWindow window.open %@ (%@)", windowKind(url), LinkPolicy.origin(url) ?? "-")
         #endif
-        switch LinkPolicy.windowOpen(url, origins) {
+        switch windowKind(url) {
         case "hub":
             if let u = action.request.url { openHub(u) }
             return nil
@@ -519,7 +532,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
             let t = WKWebView(frame: .zero, configuration: configuration)
             let d = Trampoline { [weak self] u in
                 guard let self else { return }
-                switch LinkPolicy.windowOpen(u.absoluteString, self.origins) {
+                switch self.windowKind(u.absoluteString) {
                 case "hub": self.openHub(u)
                 case "external": self.openExternal(u)
                 default: break
@@ -553,7 +566,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
                  initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
                  decisionHandler: @escaping (WKPermissionDecision) -> Void) {
-        let o = "\(origin.protocol)://\(origin.host):\(origin.port == 0 ? 80 : origin.port)"
+        let o = "\(origin.protocol)://\(origin.host):\(origin.port == 0 ? (origin.protocol == "https" ? 443 : 80) : origin.port)"
         let ok = type == .microphone && frame.isMainFrame && o == origins.origins.first
         decisionHandler(ok ? .grant : .deny)
     }
