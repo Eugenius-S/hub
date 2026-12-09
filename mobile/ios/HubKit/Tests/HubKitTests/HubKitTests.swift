@@ -100,6 +100,36 @@ final class ProxyRulesTests: XCTestCase {
                        ["Content-Type=application/json"])
     }
 
+    func testABigBodyIsNotHeldButPassedOnAndAHugeOrEndlessOneIsRefused() throws {
+        // 6 MB with a length: the head only is read, the body stays on the connection as a stream
+        let big = 6 * 1024 * 1024
+        var raw = Data("POST /api/upload/raw HTTP/1.1\r\nContent-Length: \(big)\r\n\r\n".utf8)
+        let body = Data((0..<big).map { UInt8($0 % 251) })
+        raw.append(body)
+        raw.append(Data("GET /next HTTP/1.1\r\n\r\n".utf8))
+        let input = Reader(DataSource(raw))
+        let a = try XCTUnwrap(Http.read(input))
+        XCTAssertNil(a.body)
+        let stream = try XCTUnwrap(a.stream)
+        XCTAssertEqual(stream.length, big)
+        var got = Data()
+        while let block = try stream.next() { got.append(block) }
+        XCTAssertEqual(got, body)
+        XCTAssertEqual(stream.remaining, 0)
+        XCTAssertEqual(try XCTUnwrap(Http.read(input)).target, "/next")   // the next request follows right after it
+        // over what the app passes on: refused before a byte of the body is read
+        let huge = "POST /x HTTP/1.1\r\nContent-Length: \(Http.maxBody + 1)\r\n\r\n"
+        XCTAssertThrowsError(try Http.read(Reader(DataSource(Data(huge.utf8))))) { XCTAssertTrue($0 is TooLarge) }
+        // a chunked body has no length: held only up to maxBuffered, then refused
+        var many = Data("PUT /x HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n".utf8)
+        for _ in 0..<9 {
+            many.append(Data("400000\r\n".utf8))
+            many.append(Data(count: 0x400000))
+            many.append(Data("\r\n".utf8))
+        }
+        XCTAssertThrowsError(try Http.read(Reader(DataSource(many)))) { XCTAssertTrue($0 is TooLarge) }
+    }
+
     func testRequestsAreReadAsTheyComeChunkedOrNotAndNothingElse() throws {
         let raw = "POST /api/x?a=1 HTTP/1.1\r\nHost: 127.0.0.1:40001\r\nContent-Length: 3\r\n\r\nabc" +
             "PUT /b HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nhi\r\n1;x=y\r\n!\r\n0\r\n\r\n"

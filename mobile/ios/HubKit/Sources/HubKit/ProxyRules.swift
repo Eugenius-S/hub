@@ -4,7 +4,7 @@ public typealias Header = (name: String, value: String)
 
 /// What the proxy decides about a request and a response, as pure functions (tests check them without sockets): who
 /// may come in, which headers pass each way, how the hub's addresses turn into the proxy's, and the page's content
-/// policy — the same one the Mac window sets (desktop/src/csp.mjs) and the Android proxy adds.
+/// policy — the Android proxy adds the same.
 public struct ProxyRules {
     public static let cookie = "hub_launch"
     public static let report = "/api/app/csp"

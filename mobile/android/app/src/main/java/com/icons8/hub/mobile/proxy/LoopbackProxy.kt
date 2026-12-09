@@ -107,7 +107,11 @@ class LoopbackProxy(
                         return
                     }
                     if (!forward(req, port, out)) return
+                    if ((req.stream?.remaining ?: 0L) > 0L) return   // its body was not all read: the connection is not at a request
                 }
+            } catch (e: TooLarge) {
+                try { Http.writeSimple(out, 413, "Payload Too Large", TOO_LARGE.toByteArray(), "text/plain; charset=utf-8") }
+                catch (_: IOException) {}
             } catch (e: BadRequest) {
                 try { Http.writeSimple(out, 400, "Bad Request") } catch (_: IOException) {}
             } catch (e: SocketException) {
@@ -134,6 +138,7 @@ class LoopbackProxy(
         for ((k, v) in rules.upstreamHeaders(req.headers)) headers.addUnsafeNonAscii(k, v)
         val body = when {
             req.body != null -> req.body.toRequestBody(req.header("Content-Type")?.toMediaTypeOrNull())
+            req.stream != null -> StreamBody(req.header("Content-Type")?.toMediaTypeOrNull(), req.stream)
             req.method in WITH_BODY -> ByteArray(0).toRequestBody(null)
             else -> null
         }
@@ -179,12 +184,34 @@ class LoopbackProxy(
         }
     }
 
+    /**
+     * A big request body on its way to the hub: read from the WebView's connection as OkHttp writes it, never held. It can
+     * be sent once (a second try would find it gone): a way that fails halfway is not tried again with the same body.
+     */
+    private class StreamBody(private val type: okhttp3.MediaType?, private val input: BoundedInput) : okhttp3.RequestBody() {
+        override fun contentType() = type
+        override fun contentLength() = input.length
+        override fun isOneShot() = true
+        override fun writeTo(sink: okio.BufferedSink) {
+            if (input.remaining != input.length) throw IOException("the body was sent once already")
+            val buf = ByteArray(16 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                sink.write(buf, 0, n)
+            }
+            if (input.remaining > 0) throw IOException("the body ended early")
+        }
+    }
+
     companion object {
         const val TAG = "HubProxy"
         /** The hub's stream says something every 15 s (modules/web/server.py STREAM_WAIT): three times that with no
          * byte is a dead connection. A debug build's e2e sets it shorter (HubViewPlugin, <files>/e2e-stream-silence). */
         @Volatile var streamSilence = 45L
         private val WITH_BODY = setOf("POST", "PUT", "PATCH", "PROPPATCH", "REPORT")
+        /** What the page gets (as text) when a request is over what the app passes on. */
+        const val TOO_LARGE = "This upload is too large to send from the app"
 
         /** The words of a failed request: the key changed, no network or no hub, or something else of the channel. */
         fun reason(e: Throwable): String {

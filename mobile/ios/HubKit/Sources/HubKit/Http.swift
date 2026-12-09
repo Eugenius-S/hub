@@ -24,6 +24,33 @@ public struct BadRequest: Error, CustomStringConvertible {
     init(_ d: String) { description = d }
 }
 
+/// A request the proxy will not carry: its body is over what it can hold or pass (answered 413).
+public struct TooLarge: Error, CustomStringConvertible {
+    public let description: String
+    init(_ d: String) { description = d }
+}
+
+/// What is left of a big request body on the connection: passed on in blocks as it is read, never held.
+public final class BodyStream {
+    public let length: Int
+    public private(set) var remaining: Int
+    let reader: Reader
+
+    init(reader: Reader, length: Int) {
+        self.reader = reader
+        self.length = length
+        remaining = length
+    }
+
+    /// The next block of the body, nil when it is all read (an end of the connection before that is an error).
+    public func next() throws -> Data? {
+        guard remaining > 0 else { return nil }
+        guard let d = try reader.some(min(16 * 1024, remaining)) else { throw BadRequest("eof in body") }
+        remaining -= d.count
+        return d
+    }
+}
+
 /// A buffered reader over a source: bytes one by one for the head, blocks for a body.
 public final class Reader {
     let source: ByteSource
@@ -73,6 +100,8 @@ public struct HttpRequest {
     public let target: String
     public let headers: [Header]
     public let body: Data?
+    /// A body over Http.streamFrom is not in `body`: it is read from here as it is passed on.
+    public var stream: BodyStream? = nil
 
     public func header(_ name: String) -> String? {
         headers.first { $0.name.lowercased() == name.lowercased() }?.value
@@ -84,7 +113,9 @@ public struct HttpRequest {
 /// The plain HTTP/1.1 the WebView speaks to 127.0.0.1: read a request, write a response — no more than that needs.
 public enum Http {
     public static let maxHead = 64 * 1024
-    public static let maxBody = 512 * 1024 * 1024   // the hub's own upload limit is lower; this stops a runaway client
+    public static let maxBody = 4 * 1024 * 1024 * 1024    // what is passed on: the hub's own upload limit (up to 2 GB) answers first
+    public static let streamFrom = 4 * 1024 * 1024         // a body over this goes through as it is read, not held
+    public static let maxBuffered = 32 * 1024 * 1024       // a chunked body has no length to decide by: held up to this
     static let token = #"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$"#
 
     /// The next request on a kept-alive connection, or nil when the client closed it before a new one.
@@ -104,13 +135,17 @@ public enum Http {
         }
         let req = HttpRequest(method: parts[0], target: parts[1], headers: headers, body: nil)
         var body: Data? = nil
+        var stream: BodyStream? = nil
         if req.header("Transfer-Encoding")?.lowercased().contains("chunked") == true {
             body = try readChunked(r)
         } else if let length = req.header("Content-Length") {
-            guard let n = Int(length), n >= 0, n <= maxBody else { throw BadRequest("length") }
-            body = try r.exactly(n)
+            guard let n = Int(length), n >= 0 else { throw BadRequest("length") }
+            if n > maxBody { throw TooLarge("length") }
+            if n > streamFrom { stream = BodyStream(reader: r, length: n) } else { body = try r.exactly(n) }
         }
-        return HttpRequest(method: parts[0], target: parts[1], headers: headers, body: body)
+        var out = HttpRequest(method: parts[0], target: parts[1], headers: headers, body: body)
+        out.stream = stream
+        return out
     }
 
     static func readHead(_ r: Reader) throws -> String? {
@@ -157,7 +192,7 @@ public enum Http {
                 while try !line(r).isEmpty {}   // trailers
                 return out
             }
-            if out.count + size > maxBody { throw BadRequest("body too long") }
+            if out.count + size > maxBuffered { throw TooLarge("chunked body too long") }
             out.append(try r.exactly(size))
             _ = try line(r)
         }

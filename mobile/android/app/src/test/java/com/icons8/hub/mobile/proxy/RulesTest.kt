@@ -72,6 +72,32 @@ class RulesTest {
     }
 
     @Test
+    fun aBigBodyIsNotHeldButPassedOnAndAHugeOrEndlessOneIsRefused413() {
+        // 6 MB with a length: the head only is read, the body stays on the connection as a bounded stream
+        val big = 6 * 1024 * 1024
+        val head = "POST /api/upload/raw HTTP/1.1\r\nContent-Length: $big\r\n\r\n".toByteArray()
+        val body = ByteArray(big) { (it % 251).toByte() }
+        val input = ByteArrayInputStream(head + body + "GET /next HTTP/1.1\r\n\r\n".toByteArray())
+        val a = Http.read(input)!!
+        assertNull(a.body)
+        assertEquals(big.toLong(), a.stream!!.length)
+        assertEquals(big.toLong(), a.stream!!.remaining)
+        val got = a.stream!!.readBytes()
+        assertEquals(big, got.size); assertTrue(got.contentEquals(body))
+        assertEquals(0L, a.stream!!.remaining)
+        assertEquals("/next", Http.read(input)!!.target)   // the next request follows right after it
+        // a small one is still read whole
+        assertEquals("abc", String(Http.read(ByteArrayInputStream("POST /x HTTP/1.1\r\nContent-Length: 3\r\n\r\nabc".toByteArray()))!!.body!!))
+        // over what the app passes on: 413, before a byte of the body is read
+        val huge = "POST /x HTTP/1.1\r\nContent-Length: ${Http.MAX_BODY + 1}\r\n\r\n"
+        try { Http.read(ByteArrayInputStream(huge.toByteArray())); throw AssertionError("huge") } catch (e: TooLarge) { /* 413 */ }
+        // a chunked body has no length: held only up to MAX_BUFFERED, then 413 — never an OutOfMemoryError
+        val chunk = "400000\r\n".toByteArray() + ByteArray(0x400000)   // 4 MB a chunk
+        val many = "PUT /x HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n".toByteArray() + (1..9).fold(ByteArray(0)) { acc, _ -> acc + chunk + "\r\n".toByteArray() }
+        try { Http.read(ByteArrayInputStream(many)); throw AssertionError("chunked") } catch (e: TooLarge) { /* 413 */ }
+    }
+
+    @Test
     fun requestsAreReadAsTheyComeChunkedOrNotAndNothingElse() {
         val raw = "POST /api/x?a=1 HTTP/1.1\r\nHost: 127.0.0.1:40001\r\nContent-Length: 3\r\n\r\nabc" +
             "PUT /b HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nhi\r\n1;x=y\r\n!\r\n0\r\n\r\n"

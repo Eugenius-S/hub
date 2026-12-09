@@ -337,7 +337,11 @@ final class LoopbackProxy {
                     return
                 }
                 guard try forward(req, port: port, to: s, up: &up) else { return }
+                if (req.stream?.remaining ?? 0) > 0 { return }   // its body was not all read: the connection is not at a request
             }
+        } catch let e as TooLarge {
+            NSLog("HubProxy too large: \(e)")
+            try? s.write(Http.simple(413, "Payload Too Large", body: Data(Self.tooLarge.utf8), type: "text/plain; charset=utf-8"))
         } catch let e as BadRequest {
             NSLog("HubProxy bad request: \(e)")
             try? s.write(Http.simple(400, "Bad Request"))
@@ -349,6 +353,9 @@ final class LoopbackProxy {
     /// One request to the hub and its answer back, over the channel connection this WebView connection holds (taken
     /// from the client's idle ones or opened on its first request, again after the hub closed it). False when the WebView
     /// connection must close after it.
+    /// What the page gets (as text) when a request is over what the app passes on.
+    static let tooLarge = "This upload is too large to send from the app"
+
     private func forward(_ req: HttpRequest, port: Int, to s: SocketStream, up: inout Upstream?) throws -> Bool {
         let files = port == filesPort
         let target = req.target
@@ -364,7 +371,7 @@ final class LoopbackProxy {
         }
         let withBody = req.body != nil || ["POST", "PUT", "PATCH"].contains(req.method)
         let head = client.head(method: req.method, target: target, files: files, headers: headers,
-                               bodyLength: withBody ? (req.body?.count ?? 0) : nil)
+                               bodyLength: withBody ? (req.stream?.length ?? req.body?.count ?? 0) : nil)
         // the channel connection is this request's until its answer is read to the end; any other way out closes it
         var cur = up
         up = nil
@@ -403,7 +410,12 @@ final class LoopbackProxy {
                     cur!.readFor = Self.streamSilence
                     track(cur)
                 }
-                try cur!.write(head + (req.body ?? Data()))
+                if let big = req.stream {
+                    try cur!.write(head)
+                    while let block = try big.next() { try cur!.write(block) }   // a big body: as it is read, never held
+                } else {
+                    try cur!.write(head + (req.body ?? Data()))
+                }
                 hubReader = Reader(cur!)
                 answer = try Http.readResponse(hubReader)
                 break
@@ -418,7 +430,8 @@ final class LoopbackProxy {
                     if ended { return false }
                 }
                 // a kept connection the hub closed meanwhile: once more on a new one
-                if tries < 2, reused { continue }
+                // (a body already read from the WebView's connection cannot be sent again)
+                if tries < 2, reused, req.stream.map({ $0.remaining == $0.length }) ?? true { continue }
                 let reason = (error as? ChannelFailure)?.reason ?? "channel"
                 NSLog("HubProxy hub: \(reason) (\(error))")
                 // the page's own document only: Files' failing document is Files' (their sheet), not the window's
