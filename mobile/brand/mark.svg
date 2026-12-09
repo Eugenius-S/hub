@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- The hub's mark: three chevrons meeting in the middle (media/brand/hub-logo.png, redrawn as vectors for the phone
+       app's icons). Strokes only, so the same paths serve the colour icon, Android's monochrome and the splash. -->
+  <g fill="none" stroke="#fff" stroke-width="44" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M512 162V442M279.9 308L512 442L744.1 308"/>
+    <path d="M435 542V822M209.8 412L435 542L209.8 672"/>
+    <path d="M589 542V822M814.2 412L589 542L814.2 672"/>
+  </g>
+</svg>

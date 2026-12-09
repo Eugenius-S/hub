@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The adaptive icon's foreground and its monochrome layer: the strokes of mobile/brand/mark.svg, scaled into the
+     launcher's safe zone (a 66 dp circle of the 108 dp layer). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <group android:pivotX="512" android:pivotY="512" android:scaleX="0.68" android:scaleY="0.68">
+        <path android:pathData="M512,162V442M279.9,308L512,442L744.1,308M435,542V822M209.8,412L435,542L209.8,672M589,542V822M814.2,412L589,542L814.2,672"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="44"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"/>
+    </group>
+</vector>

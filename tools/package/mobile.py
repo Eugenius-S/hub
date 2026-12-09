@@ -9,9 +9,11 @@ build sheet with the versions and sha256 of what it made.
     tools/package/mobile.py android-key                       make the upload key once and put it into the hub's
                                                               secrets (mobile-upload-keystore, mobile-upload-pass)
     tools/package/mobile.py check <aab|apk>                   the release checks alone
-    tools/package/mobile.py ios-kit --out KIT                 (a Mac with Xcode) the unsigned debug app for one iPhone,
+    tools/package/mobile.py ios-kit --out KIT [--store]       (a Mac with Xcode) the unsigned debug app for one iPhone,
                                                               with sign.py beside it: the Mac holding an Apple
-                                                              Development certificate signs it (ios_sign.py)
+                                                              Development certificate signs it (ios_sign.py);
+                                                              --store — the Release app for the App Store (TestFlight),
+                                                              signed there with Apple Distribution into an .ipa
     tools/package/mobile.py ios-finish KIT [--signed DIR]     (a Mac) what came back (KIT/signed): the same app but
                                                               for what a signature adds, the team's group, the profiles
 
@@ -121,7 +123,13 @@ def clean_tree():
 
 
 def version_code():
-    """Grows with every build of the history: the commits up to this one."""
+    """Grows with every build of the history: the commits up to this one. HUB_MOBILE_BUILD gives it when the tree is a
+    copy with a history of its own (a Mac's scratch repository): the count of the core's history it was copied from."""
+    given = os.environ.get("HUB_MOBILE_BUILD", "")
+    if given:
+        if not given.isdigit() or not 0 < int(given) < 2 ** 31:
+            raise Refused(f"HUB_MOBILE_BUILD {given!r}: a whole number above zero")
+        return int(given)
     return int(out(["git", "rev-list", "--count", "HEAD"]))
 
 
@@ -274,10 +282,12 @@ IOS_BUNDLES = {
 }
 
 
-def ios_bundles(hosts):
+def ios_bundles(hosts, store=False):
     """IOS_BUNDLES with the app's Associated Domains: iOS gives the app a hub's pairing QR of these hosts (a profile
-    without the capability is refused by sign.py, naming it)"""
+    without the capability is refused by sign.py, naming it); a store build's pushes are production's"""
     out = json.loads(json.dumps(IOS_BUNDLES))
+    if store:
+        out["app"]["entitlements"]["aps-environment"] = "production"
     if hosts:
         out["app"]["entitlements"]["com.apple.developer.associated-domains"] = [f"applinks:{h}" for h in hosts]
     return out
@@ -342,21 +352,31 @@ def code_sha(path):
 
 
 def ios_kit(args):
-    """The unsigned debug app (Xcode's iphoneos build, no signing) zipped by ditto, kit.json naming it and the
+    """The unsigned debug app (--store: the Release one; Xcode's iphoneos build, no signing) zipped by ditto, kit.json naming it and the
     entitlements of each bundle, sign.py beside them; the receipt (every file of the app) at <kit>.receipt.json."""
-    bundles = ios_bundles(link_hosts(args.link_hosts))
+    store = bool(getattr(args, "store", False))
+    hosts = link_hosts(args.link_hosts)
+    if store and not hosts:
+        raise Refused("a store build without --link-hosts: the camera would not open a hub's pairing QR in the app")
+    if store and not clean_tree():
+        raise Refused("a store build only from a clean tree (git status shows changes)")
+    bundles = ios_bundles(hosts, store)
+    config = "Release" if store else "Debug"
+    pkg = json.load(open(os.path.join(MOBILE, "package.json")))
     env = tools_env()
     run(["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"], MOBILE, env)
     run(["npm", "run", "-s", "texts"], MOBILE, env)
     run(["npx", "cap", "sync", "ios"], MOBILE, env)
     dd = tempfile.mkdtemp(prefix="hub-ios-kit-")
-    run(["xcodebuild", "-project", "App.xcodeproj", "-scheme", "App", "-sdk", "iphoneos", "-configuration", "Debug",
+    run(["xcodebuild", "-project", "App.xcodeproj", "-scheme", "App", "-sdk", "iphoneos", "-configuration", config,
          "-destination", "generic/platform=iOS", "-derivedDataPath", dd, "CODE_SIGNING_ALLOWED=NO",
          # one program per bundle: a debug build's stub with App.debug.dylib and __preview.dylib beside it is Xcode's
          # own signing's to sign — signed outside, a dylib left with the linker's signature is refused by the phone
          # (another team than the app's) and the app dies at its start
-         "ENABLE_DEBUG_DYLIB=NO", f"HUB_KEYCHAIN_GROUP={IOS_GROUP}", "build"], IOS, env, quiet=True)
-    app = os.path.join(dd, "Build", "Products", "Debug-iphoneos", "App.app")
+         "ENABLE_DEBUG_DYLIB=NO", f"HUB_KEYCHAIN_GROUP={IOS_GROUP}",
+         # the store wants every upload's build number higher than the last: the commits up to this one, as Android's
+         f"CURRENT_PROJECT_VERSION={version_code()}", f"MARKETING_VERSION={pkg['version']}", "build"], IOS, env, quiet=True)
+    app = os.path.join(dd, "Build", "Products", f"{config}-iphoneos", "App.app")
     loose = [os.path.relpath(os.path.join(d, n), app) for d, _, fs in os.walk(app) for n in fs
              if n.endswith(".dylib") and "/Frameworks/" not in "/" + os.path.relpath(d, app) + "/"]
     if loose:
@@ -367,11 +387,10 @@ def ios_kit(args):
             raise Refused(f"{b['path'] or 'App.app'}: {info.get('CFBundleIdentifier')}, {info.get('HubKeychainGroup')}")
     kit = os.path.abspath(args.out)
     os.makedirs(kit, exist_ok=True)
-    pkg = json.load(open(os.path.join(MOBILE, "package.json")))
     z = os.path.join(kit, "Hub.zip")
     run(["ditto", "-c", "-k", "--keepParent", app, z], kit, env)
     sheet = {"made": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "core": out(["git", "rev-parse", "HEAD"]),
-             "version": pkg["version"], "build": version_code(), "configuration": "Debug",
+             "version": pkg["version"], "build": version_code(), "configuration": config, "store": store,
              "app": {"name": "App.app", "zip": "Hub.zip", "size": os.path.getsize(z), "sha256": sha256(z)},
              "bundles": bundles}
     raw = json.dumps(sheet, indent=1).encode() + b"\n"
@@ -436,6 +455,10 @@ def ios_finish(kit, signed_dir=None):
                 problems.append(f"{rel}: another program")
         elif rel in receipt["info"]:
             a = plain(plistlib.load(open(os.path.join(app, rel), "rb")))
+            if sheet.get("store") and a.get("TFInternalTestingOnly") is True:
+                # Xcode's export "for TestFlight internal testing only" marks the app so: the store's own flag, it
+                # keeps the build from external testers and App Review
+                a.pop("TFInternalTestingOnly")
             if a != dict(receipt["info"][rel], HubKeychainGroup=IOS_GROUP.replace(KIT_TEAM, team)):
                 problems.append(f"{rel}: more than the team's group changed")
         elif got[rel] != receipt["files"][rel]:
@@ -446,7 +469,9 @@ def ios_finish(kit, signed_dir=None):
         ent = plistlib.loads(r.stdout) if r.stdout.strip() else {}
         want = json.loads(json.dumps(b["entitlements"]).replace(KIT_TEAM, team))
         want.update({"application-identifier": f"{team}.{b['id']}", "com.apple.developer.team-identifier": team,
-                     "get-task-allow": True})
+                     "get-task-allow": not sheet.get("store")})
+        if sheet.get("store") and ent.get("beta-reports-active") is True:   # an App Store profile's TestFlight flag
+            want["beta-reports-active"] = True
         if ent != want:
             problems.append(f"{b['path'] or 'App.app'}: entitlements {ent}")
         d = subprocess.run(["codesign", "-dv", path], capture_output=True, text=True).stderr
@@ -459,6 +484,18 @@ def ios_finish(kit, signed_dir=None):
     v = subprocess.run(["codesign", "--verify", "--deep", "--strict", app], capture_output=True, text=True)
     if v.returncode != 0:
         problems.append("codesign --verify: " + v.stderr.strip()[-300:])
+    if sheet.get("store"):   # the .ipa that goes to the store: the very app checked above, file for file
+        ipa = signed.get("ipa") or {}
+        name = str(ipa.get("name", ""))
+        path = os.path.join(signed_dir, name)
+        if not re.fullmatch(r"[\w.-]+\.ipa", name) or not os.path.isfile(path) or sha256(path) != ipa.get("sha256"):
+            problems.append("no .ipa as signed.json names it")
+        else:
+            os.makedirs(os.path.join(work, "ipa"))
+            if subprocess.run(["ditto", "-x", "-k", path, os.path.join(work, "ipa")], capture_output=True).returncode:
+                problems.append(f"{name} does not unpack")
+            elif tree(os.path.join(work, "ipa", "Payload", sheet["app"]["name"])) != got:
+                problems.append("the .ipa holds another app than the signed zip")
     shutil.rmtree(work, ignore_errors=True)
     if problems:
         raise Refused("; ".join(problems[:20]))
@@ -481,6 +518,8 @@ def main(argv=None):
     k = sub.add_parser("ios-kit")
     k.add_argument("--out", required=True)
     k.add_argument("--link-hosts", help="the hub-connect servers' hosts whose pairing QR opens this app (h1,h2)")
+    k.add_argument("--store", action="store_true", help="the App Store's build (Release, production pushes) for "
+                   "TestFlight: sign.py --store signs it with Apple Distribution and makes the .ipa")
     f = sub.add_parser("ios-finish")
     f.add_argument("kit")
     f.add_argument("--signed")

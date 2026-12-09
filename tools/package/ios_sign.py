@@ -6,6 +6,11 @@ repository is needed there. `tools/package/mobile.py ios-kit` makes the kit and 
   python3 sign.py <kit> --profile-app <app.mobileprovision> --profile-push <push.mobileprovision>
                   [--identity <SHA-1 of the certificate>] [--install <UDID>]
 
+A kit made with `ios-kit --store` (kit.json "store": true) is the App Store's: the profiles are App Store distribution
+profiles (no devices, no debugger; push of production), the certificate an Apple Distribution one, the entitlements
+without get-task-allow and with TestFlight's beta-reports-active where the profile has it; besides the signed zip it
+writes <kit>/signed/Hub.ipa (Payload/App.app) for App Store Connect, and --install is refused.
+
 <kit> is the folder `ios-kit` made: kit.json, the unsigned app as a zip (ditto) and this file as sign.py. The two
 profiles are iOS App Development profiles of one team: one for the app's bundle id, one for its push extension's (kit.json
 names both), each with the phone's UDID and the certificate. On the first failure it stops and says why:
@@ -44,7 +49,7 @@ PLACEHOLDER = "KIT_TEAM"
 # push of development, the debugger's door of a development build, the domains whose pairing QR opens the app
 DOMAINS = "com.apple.developer.associated-domains"
 ALLOWED = {"keychain-access-groups", "aps-environment", "get-task-allow", "application-identifier",
-           "com.apple.developer.team-identifier", DOMAINS}
+           "com.apple.developer.team-identifier", DOMAINS, "beta-reports-active"}
 APPLINK = re.compile(r"applinks:[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+")
 
 
@@ -77,8 +82,9 @@ def cert_sha1(der):
     return hashlib.sha1(der).hexdigest().upper()
 
 
-def check_profile(p, bundle, want, udid, now=None):
-    """The team of a profile that fits `bundle` and the entitlements `want` (kit.json's, KIT_TEAM in them)."""
+def check_profile(p, bundle, want, udid, now=None, store=False):
+    """The team of a profile that fits `bundle` and the entitlements `want` (kit.json's, KIT_TEAM in them); a store
+    kit's — an App Store profile: no devices, no debugger."""
     now = now or datetime.datetime.now(datetime.timezone.utc)
     teams = p.get("TeamIdentifier") or []
     if len(teams) != 1 or not re.fullmatch(r"[A-Z0-9]{10}", teams[0]):
@@ -110,18 +116,26 @@ def check_profile(p, bundle, want, udid, now=None):
             raise Refused(f"profile {p.get('Name')}: expired {exp:%Y-%m-%d}")
     if udid and udid not in (p.get("ProvisionedDevices") or []):
         raise Refused(f"profile {p.get('Name')}: the phone {udid} is not among its devices")
+    if store and (p.get("ProvisionedDevices") or p.get("ProvisionsAllDevices") or ent.get("get-task-allow")):
+        raise Refused(f"profile {p.get('Name')}: not an App Store distribution profile (it names devices or allows "
+                      f"a debugger)")
+    if not store and ent.get("get-task-allow") is False:
+        raise Refused(f"profile {p.get('Name')}: a distribution profile, and this kit is a development build")
     return team
 
 
-def entitlements(want, team, bundle):
-    """kit.json's entitlements of one bundle, the team in; a kit asking for anything else is refused."""
+def entitlements(want, team, bundle, store=False, profile_ent=None):
+    """kit.json's entitlements of one bundle, the team in; a kit asking for anything else is refused. A store build:
+    no debugger, and TestFlight's flag where the App Store profile carries it."""
     extra = set(want) - ALLOWED
     if extra:
         raise Refused(f"the kit asks for entitlements this signer never gives: {sorted(extra)}")
     out = json.loads(json.dumps(want).replace(PLACEHOLDER, team))
     out["application-identifier"] = f"{team}.{bundle}"
     out["com.apple.developer.team-identifier"] = team
-    out["get-task-allow"] = True
+    out["get-task-allow"] = not store
+    if store and (profile_ent or {}).get("beta-reports-active") is True:
+        out["beta-reports-active"] = True
     return out
 
 
@@ -197,7 +211,8 @@ def read_entitlements(path):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="the phone app's development signature for one iPhone")
+    ap = argparse.ArgumentParser(description="the phone app's signature: development for one iPhone, or the App "
+                                             "Store's (a --store kit) into an .ipa for TestFlight")
     ap.add_argument("kit")
     ap.add_argument("--profile-app", required=True)
     ap.add_argument("--profile-push", required=True)
@@ -213,9 +228,12 @@ def main(argv=None):
         if os.path.getsize(zip_path) != kit["app"]["size"] or sha256(zip_path) != kit["app"]["sha256"]:
             raise Refused(f"{zip_path} is not the zip kit.json names")
         bundles = kit["bundles"]   # {"app": {id, entitlements}, "push": {id, path, entitlements}}
+        store = bool(kit.get("store"))
+        if store and a.install:
+            raise Refused("a store kit goes to App Store Connect, not onto a phone (--install is for development)")
         pa, pp = profile(a.profile_app), profile(a.profile_push)
-        team = check_profile(pa, bundles["app"]["id"], bundles["app"]["entitlements"], a.install)
-        if check_profile(pp, bundles["push"]["id"], bundles["push"]["entitlements"], a.install) != team:
+        team = check_profile(pa, bundles["app"]["id"], bundles["app"]["entitlements"], a.install, store=store)
+        if check_profile(pp, bundles["push"]["id"], bundles["push"]["entitlements"], a.install, store=store) != team:
             raise Refused("the two profiles are of different teams")
         identity = choose_identity([pa, pp], a.identity, identities())
 
@@ -240,8 +258,9 @@ def main(argv=None):
             if rel in own or rel.startswith("Frameworks" + os.sep):
                 continue
             sign(os.path.join(app, rel), identity)
-        ent_push = entitlements(bundles["push"]["entitlements"], team, bundles["push"]["id"])
-        ent_app = entitlements(bundles["app"]["entitlements"], team, bundles["app"]["id"])
+        ent_push = entitlements(bundles["push"]["entitlements"], team, bundles["push"]["id"], store,
+                                pp.get("Entitlements"))
+        ent_app = entitlements(bundles["app"]["entitlements"], team, bundles["app"]["id"], store, pa.get("Entitlements"))
         sign(ext, identity, ent_push, work)
         sign(app, identity, ent_app, work)
         run(["codesign", "--verify", "--deep", "--strict", app])
@@ -257,11 +276,23 @@ def main(argv=None):
         os.makedirs(out, exist_ok=True)
         signed = os.path.join(out, "Hub.signed.zip")
         run(["ditto", "-c", "-k", "--keepParent", app, signed])
-        json.dump({"zip": os.path.basename(signed), "size": os.path.getsize(signed), "sha256": sha256(signed),
-                   "team": team, "identity": identity,
-                   "profiles": {k: {"name": p.get("Name"), "uuid": p.get("UUID")} for k, p in (("app", pa), ("push", pp))}},
-                  open(os.path.join(out, "signed.json"), "w"), indent=1)
+        sheet = {"zip": os.path.basename(signed), "size": os.path.getsize(signed), "sha256": sha256(signed),
+                 "team": team, "identity": identity, "store": store,
+                 "profiles": {k: {"name": p.get("Name"), "uuid": p.get("UUID")} for k, p in (("app", pa), ("push", pp))}}
+        if store:   # the App Store's package: Payload/App.app zipped, the same signed app
+            payload = os.path.join(work, "Payload")
+            os.makedirs(payload)
+            run(["ditto", app, os.path.join(payload, kit["app"]["name"])])
+            ipa = os.path.join(out, "Hub.ipa")
+            if os.path.exists(ipa):
+                os.remove(ipa)
+            run(["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", payload, ipa])
+            sheet["ipa"] = {"name": "Hub.ipa", "size": os.path.getsize(ipa), "sha256": sha256(ipa)}
+        json.dump(sheet, open(os.path.join(out, "signed.json"), "w"), indent=1)
         print(f"signed: {signed} (team {team}, certificate {identity})")
+        if store:
+            print(f"for TestFlight: {ipa} — upload it with Transporter or "
+                  f"`xcrun altool --upload-app -t ios -f <ipa> --apiKey <id> --apiIssuer <issuer>`")
         if a.install:
             run(["xcrun", "devicectl", "device", "install", "app", "--device", a.install, app], timeout=900)
             print(f"installed on {a.install}")

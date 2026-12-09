@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- The app icon, full bleed (the store and the phone round it): the mark of mark.svg on the warm gradient of
+       media/brand/hub-logo.png. Rendered to PNG by mobile/tools/icons.mjs. -->
+  <defs>
+    <linearGradient id="base" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFCB68"/>
+      <stop offset=".28" stop-color="#FF8E39"/>
+      <stop offset=".55" stop-color="#FF7536"/>
+      <stop offset="1" stop-color="#FF8F5E"/>
+    </linearGradient>
+    <radialGradient id="pink" cx=".56" cy=".76" r=".46">
+      <stop offset="0" stop-color="#FFAAD8"/>
+      <stop offset=".55" stop-color="#FF98C4" stop-opacity=".75"/>
+      <stop offset="1" stop-color="#FF98C4" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sun" cx=".5" cy="-.08" r=".5">
+      <stop offset="0" stop-color="#FFE38A" stop-opacity=".8"/>
+      <stop offset="1" stop-color="#FFE98A" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ink" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#ECE8FF"/>
+    </linearGradient>
+    <filter id="lift" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#B4321E" flood-opacity=".28"/>
+    </filter>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#base)"/>
+  <rect width="1024" height="1024" fill="url(#pink)"/>
+  <rect width="1024" height="1024" fill="url(#sun)"/>
+  <g fill="none" stroke="url(#ink)" stroke-width="44" stroke-linecap="round" stroke-linejoin="round" filter="url(#lift)">
+    <path d="M512 162V442M279.9 308L512 442L744.1 308"/>
+    <path d="M435 542V822M209.8 412L435 542L209.8 672"/>
+    <path d="M589 542V822M814.2 412L589 542L814.2 672"/>
+  </g>
+</svg>

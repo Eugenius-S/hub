@@ -209,7 +209,8 @@ class Write(unittest.TestCase):
         for named, kept in ((relay, True), ("none", False)):
             with open(os.devnull, "w") as quiet:
                 r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "package", "pages.py"), self.rel,
-                                    "--out", self.out, "--base", BASE, "--assets", ASSETS, "--relay", named],
+                                    "--out", self.out, "--base", BASE, "--assets", ASSETS, "--relay", named,
+                                    "--privacy", "none"],
                                    capture_output=True, text=True, timeout=60, stdin=quiet)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn("agents-hub-v1.2.3-open-linux-x64.tar.gz", r.stdout)
@@ -218,6 +219,38 @@ class Write(unittest.TestCase):
             self.assertEqual(os.path.isfile(got), kept, named)
             if kept:
                 self.assertEqual(json.loads(self.read("v1/relay.json")), {"invite": line})
+
+
+    def test_the_phone_apps_privacy_page_is_carried_as_it_is_and_only_plain(self):
+        page = os.path.join(self.dir, "privacy.html")
+        body = b"<!doctype html>\n<html><body><h1>Privacy</h1><p>maps@example.test</p></body></html>\n"
+        with open(page, "wb") as f:
+            f.write(body)
+        self.write(privacy=self.pages.privacy_page(page))
+        self.assertEqual(self.read("privacy/index.html"), body)
+        self.write(privacy=self.pages.privacy_page("none"))   # written whole: a release without it drops it
+        self.assertFalse(os.path.exists(os.path.join(self.out, "pages", "privacy")))
+        for bad in (b"<p>no doctype</p>", b"<!doctype html><script>x()</script>", b"<!doctype html><img src=x>",
+                    b"<!doctype html><iframe></iframe>", b"<!doctype html>" + b"x" * 200_001,
+                    b'<!doctype html><body onload="location=1">', b'<!doctype html><a href="javascript:x()">a</a>',
+                    b'<!doctype html><link rel=stylesheet href=https://cdn.example.test/x.css>',
+                    b'<!doctype html><meta http-equiv=refresh content="0;url=https://x.example.test">',
+                    b'<!doctype html><p\nsrc=x>', b"<!doctype html><style>p{background:url(https://x.example.test)}</style>",
+                    b"<!doctype html>" + "\u044f".encode() * 100_001):
+            with open(page, "wb") as f:
+                f.write(bad)
+            with self.assertRaises(self.pages.Refused, msg=bad[:40]):
+                self.pages.privacy_page(page)
+        with self.assertRaises(self.pages.Refused):
+            self.pages.privacy_page(os.path.join(self.dir, "missing.html"))
+
+    def test_a_release_names_the_privacy_page_or_none(self):
+        with open(os.devnull, "w") as quiet:
+            r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "package", "pages.py"), self.rel,
+                                "--out", self.out, "--base", BASE, "--assets", ASSETS, "--relay", "none"],
+                               capture_output=True, text=True, timeout=60, stdin=quiet)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("--privacy", r.stderr)
 
 
 if __name__ == "__main__":
