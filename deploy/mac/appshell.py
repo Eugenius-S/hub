@@ -2,7 +2,8 @@
 
 The factory no longer builds this app; the ones already installed keep running: Contents/Resources/hub is the platform
 folder of tools/package/build.py (runtime/, code-seed/, PACKAGED, launch.py, paths.json) plus a frozen copy of this file —
-an update of the code cannot break it. The launcher starts it with the app's own Python, `-I -B` (nothing is written into the signed app):
+an update of the code cannot break it. The launcher starts it with the app's own Python, `-I -B` (nothing is written
+into the signed app):
 
   open   Finder opened the app (no arguments): a person wants the hub. (The launcher has already refused a copy on the
          disk image or in App Translocation and taken the download's quarantine off the app's files — before any of

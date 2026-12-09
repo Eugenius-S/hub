@@ -102,7 +102,8 @@ class AppShell(unittest.TestCase):
                     "SHELL": "/bin/zsh", "HUB_WEB_PORT": str(self.port)}
 
     def lay_out_app(self, hub):
-        """As the factory laid the app out: the platform folder of build.py, the shell frozen next to launch.py, the seed on a tag."""
+        """As the factory laid the app out: the platform folder of build.py, the shell frozen next to launch.py, the seed
+        on a tag."""
         os.makedirs(os.path.join(hub, "runtime", "python", "bin"))
         winsafe.symlink(self, sys.executable, os.path.join(hub, "runtime", "python", "bin", "python3"))
         for d in ("node/bin", "gh/bin", "ffmpeg/bin", "mcp/node_modules/chrome-devtools-mcp/build/src/bin"):
