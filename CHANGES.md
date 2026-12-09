@@ -82,6 +82,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   refusal in the app's own words. The first screen is two columns in a wide window, and the hub's page keeps the whole
   window without the phone's safe-area padding. A phone is unchanged. Comes with the app's next store build; the new
   texts are in every language
+- The feed stays at the bottom when the window changes its size (a phone turned, a window dragged wider or narrower): the page
+  used to take the browser's own shift of the position for you scrolling up, so new messages stopped following and a reload
+  opened the feed above the bottom. Only your own wheel, touch, keys or scrollbar let go of the bottom now. No restart
+  needed: reload the page
 
 ### For sessions
 - A question or a wait holds only the part it decides: a session whose task has a part that waits for an answer (the
