@@ -1415,8 +1415,8 @@ function follow(f, pinned, name) {
     // last — the lowest point where the feed was pinned: one-pixel steps up (scrollbar, arrows) each fit within the
     // tolerance but together lead away from the bottom — so we count from it, not from the previous event
     // the position the browser lowered after a change of the window (state.js layoutMoved) is not a reader going up: the pin stays
-    const lowered = f.__moved && !away[name] && f.scrollTop < last - 1;
-    f.__moved = false;
+    const lowered = performance.now() - (f.__moved || -1e9) < 200 && !away[name] && f.scrollTop < last - 1;
+    f.__moved = 0;
     if (f.scrollTop < last - 1 && !lowered) away[name] = true;
     if (gap < 4) away[name] = false;
     // at the bottom — count anew: the feed got shorter (the browser lowered the position), and the previous point is above the real bottom

@@ -15618,6 +15618,16 @@ class PageInChrome(test_web.WebTest):
     def test_a_resize_back_across_the_phone_break_keeps_the_feed_pinned(self):
         self.check_a_window_resize_does_not_unpin_the_feed([390, 844], [800, 844])
 
+    def test_dragging_the_scrollbar_up_during_a_resize_still_leaves_the_bottom(self):
+        # a button is down on the feed (the scrollbar) while the window changes: no wheel event, the press is the sign of the hand
+        self._long_feed()
+        url = f"http://127.0.0.1:{self.port}/#/s/a"
+        drag = ("(() => { const f = document.querySelector('main .feed'); "
+                "f.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true})); f.scrollTop -= 300; return 1; })()")
+        got = self.page({"size": [390, 844]}, {"go": url}, {"wait": "Reply a11"}, {"sleep": 600}, {"size": [1300, 844]}, {"eval": drag},
+                        {"sleep": 800}, {"eval": self.GAP})
+        self.assertGreater(got[-1]["eval"], 200, got)
+
     def test_scrolling_up_by_hand_during_a_resize_still_leaves_the_bottom(self):
         # the window changes and the reader's wheel goes up in the same moment: that is theirs, the feed does not pull back
         self._long_feed()
