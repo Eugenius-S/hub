@@ -75,8 +75,7 @@ function welcome(note, action) {
   return [
     el("header", { class: "hero" },
       el("img", { class: "logo", src: "icon.png", alt: "", width: "72", height: "72" }),
-      el("h1", {}, t("mobile.welcome.title")),
-      el("p", { class: "lead" }, t("mobile.welcome.lead"))),
+      el("h1", {}, t("mobile.welcome.title"))),
     note ? el("p", { class: "note", role: "status" }, note) : "",
     action,
     el("section", { class: "card" },

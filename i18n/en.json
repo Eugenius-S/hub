@@ -7955,7 +7955,6 @@
  "mobile.shell.path_relay": "Through the server",
  "mobile.shell.path_denied": "Through the server: allow Hub the local network in the phone's settings",
  "mobile.welcome.title": "Hub",
- "mobile.welcome.lead": "Run 100 Claude Code or Codex sessions like 5. The hub on your computer keeps them in order, hands the work out and brings only the decisions to your phone",
  "mobile.welcome.feature_answer": "Only the decisions: answer a session's card with a tap or in your words",
  "mobile.welcome.feature_watch": "One feed, with what needs you on top",
  "mobile.welcome.feature_push": "A notification when a session waits for you",

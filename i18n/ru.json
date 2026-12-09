@@ -8213,7 +8213,6 @@
  "mobile.shell.path_relay": "Через сервер",
  "mobile.shell.path_denied": "Через сервер: разрешите Hub локальную сеть в настройках телефона",
  "mobile.welcome.title": "Hub",
- "mobile.welcome.lead": "100 сессий Claude Code или Codex как 5. Хаб на вашем компьютере держит их в порядке, раздаёт работу и приносит в телефон только решения",
  "mobile.welcome.feature_answer": "Только решения: ответьте на карточку сессии нажатием или своими словами",
  "mobile.welcome.feature_watch": "Одна лента: сверху то, что ждёт вас",
  "mobile.welcome.feature_push": "Уведомление, когда сессия ждёт вас",
