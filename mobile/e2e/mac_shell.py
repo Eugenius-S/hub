@@ -30,7 +30,7 @@ LINK = ("https://connect.example.test/pair#v=1&s=s1.example.test&r=abcdefghijklm
 LEGACY = ("icons8-hub://pair?v=1&s=s1.example.test&r=abcdefghijklmnopqrstuvwxyz&k=" + "A" * 43 + "&t=" + "b" * 22)
 STUB = ("window.Capacitor={Plugins:{HubPair:{environment:async()=>({mac:true}),forget:async()=>{},openSettings:async()=>{},"
         "decode:async(o)=>{window.__decoded=(o.image||'').length;return{codes:window.__codes||[]}},"
-        "paste:async()=>{window.__pasted=(window.__pasted||0)+1;if(window.__nopic)throw{code:'no_qr'};"
+        "paste:async()=>{window.__pasted=(window.__pasted||0)+1;if(window.__nopic)throw{code:'no_picture'};"
         "return{codes:window.__codes||[]}}}}};")
 SIZES = [(1000, 800), (1440, 900), (600, 800)]   # a default window, a big one, a narrow one
 HUBS = [{"id": "abcdefghijklmnopqrstuvwxyz", "name": "Maps hub", "channel": {"s": "s1.example.test", "k": "A" * 43}},
@@ -171,6 +171,10 @@ def main():
                           "'paste',{clipboardData:d,bubbles:true,cancelable:true}));return 1})()"}, {"sleep": 600}])
         s.check("a copied image that shows the page only its text: the clipboard's picture is read",
                 "Pair this phone with the hub" in s.text())
+        s.open(codes=[])   # ... and a picture that holds no code is refused in words, text flavour or not
+        s.steps([{"eval": "(()=>{const d=new DataTransfer();d.setData('text/plain','a.png');document.dispatchEvent("
+                          "new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));return 1})()"}, {"sleep": 600}])
+        s.check("a picture without a code that came with a text flavour: refused", "No QR code found" in s.text())
         # a drag the page does not take must not take the window away; the address field keeps its text drags
         s.open()
         drag = ("(()=>{const d=new DataTransfer();%s;const e=new DragEvent('drop',{dataTransfer:d,bubbles:true,cancelable:true});"

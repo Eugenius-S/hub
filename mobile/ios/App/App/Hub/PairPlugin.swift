@@ -130,7 +130,7 @@ public class PairPlugin: CAPPlugin, CAPBridgedPlugin {
 
     /// The QR strings of a picture the shell read (a dropped or chosen file, a pasted image): {image: base64} →
     /// {codes: [string]}. What a string is — the shell's own check, the same as for the scanner's. Codes: no_qr — a
-    /// picture with none, bad_image — not a picture, or too big.
+    /// picture with none, bad_image — not a picture, or too big; `paste` adds no_picture — nothing to read on the clipboard.
     @objc func decode(_ call: CAPPluginCall) {
         guard let b64 = call.getString("image"), b64.utf8.count <= QRImage.maxBytes / 3 * 4 + 8,
               let data = Data(base64Encoded: b64) else { return call.reject("bad image", "bad_image") }
@@ -145,7 +145,7 @@ public class PairPlugin: CAPPlugin, CAPBridgedPlugin {
             var data: Data?
             for type in ["public.png", "public.jpeg", "public.tiff"] where data == nil { data = board.data(forPasteboardType: type) }
             if data == nil { data = board.image?.pngData() }
-            guard let data else { return call.reject("no picture on the clipboard", "no_qr") }
+            guard let data else { return call.reject("no picture on the clipboard", "no_picture") }
             Self.read(data, call)
         }
     }

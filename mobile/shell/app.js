@@ -76,13 +76,14 @@ function codeZone() {
 }
 
 // the codes of a picture go where the scanner's string goes: the same checks, the same words for what is not the hub's
-// quiet: the person pasted something that may well be text — no picture on the clipboard is then no refusal
+// quiet: the person pasted something that may well be text — nothing to read on the clipboard is then no refusal (a
+// picture that was read and holds no code still is)
 async function fromPicture(read, quiet = false) {
   let codes = [];
   try {
     codes = (await read())?.codes || [];
-  } catch {
-    return quiet ? undefined : render(t("mobile.pair.err_image"));
+  } catch (e) {
+    return quiet && e?.code === "no_picture" ? undefined : render(t("mobile.pair.err_image"));
   }
   const code = chooseCode(codes);
   if (code === undefined) return render(t("mobile.pair.err_image"));
@@ -118,17 +119,15 @@ function macInput() {
       e.preventDefault();
       return fromFile(f);
     }
-    // no picture the page can see: the system's own clipboard may hold one (a screenshot, a copied image), asked
-    // natively; a clipboard of text only is no refusal — nothing happens
-    const types = Array.from(e.clipboardData?.types || []);
-    const text = types.length > 0 && types.every((x) => x.startsWith("text/"));
-    if (!text) e.preventDefault();
-    fromClipboard(text);
+    // no picture the page can see: the system's own clipboard may hold one (a screenshot, a copied image that shows
+    // the page only its address), asked natively; nothing to read there is no refusal — the paste stays the page's
+    fromClipboard(true);
   });
-  // a file, a link or an image dropped anywhere would take the window away to it (no way back): every drag outside the
-  // address field is taken, only a file is read; in the field a text drag is the field's own, a file is refused there too
+  // a file or a link dropped anywhere would take the window away to it (no way back): such a drag is taken, only a file
+  // is read; in the address field a link or a text is the field's own, a file is refused there too
+  const external = (e) => ["Files", "text/uri-list"].some((x) => Array.from(e.dataTransfer?.types || []).includes(x));
   document.addEventListener("dragover", (e) => {
-    if (field(e) && !hasFiles(e)) return;
+    if (!external(e) || (field(e) && !hasFiles(e))) return;
     e.preventDefault();
     if (hasFiles(e) && !field(e)) zone()?.classList.add("over");
   });
@@ -137,7 +136,7 @@ function macInput() {
   });
   document.addEventListener("drop", (e) => {
     zone()?.classList.remove("over");
-    if (field(e) && !hasFiles(e)) return;
+    if (!external(e) || (field(e) && !hasFiles(e))) return;
     e.preventDefault();
     if (!zone() || field(e) || !hasFiles(e)) return;
     const f = pictureOf(e.dataTransfer?.files);
