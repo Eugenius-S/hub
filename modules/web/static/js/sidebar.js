@@ -987,7 +987,19 @@ function navMenu(nodes) {
   const at = box.contains(document.activeElement) ? navItems().indexOf(document.activeElement) : -1;
   // "Settings" (#conn) is the permanent first item. Items are the same nodes across snapshots (ext.js, schedule.js,
   // plugin slots): they are put in place, not recreated — an item under the mouse keeps its hover and animation
-  const conn = [...box.children].filter((n) => n.id === "conn");
+  // (and "Hubs", only in a phone app's window that takes it — html.app-switch, first-paint.js — just under it: the window's way to
+  // its list of hubs, a link it takes (LinkPolicy hub-app:hubs); no such node anywhere else)
+  if (document.documentElement.classList.contains("app-switch") && !$("app-hubs")) {
+    const a = el("a", "srow nav");
+    a.id = "app-hubs";
+    a.href = "hub-app:hubs";
+    const glyph = el("span", "glyph"), txt = el("span", "txt"), nm = el("span", "nm", t("web.sidebar.app_hubs"));
+    glyph.append(icon("back"));
+    txt.append(nm);
+    a.append(glyph, txt);
+    $("conn").after(a);
+  }
+  const conn = [...box.children].filter((n) => n.id === "conn" || n.id === "app-hubs");
   const want = [...conn, ...nodes];
   for (const n of [...box.children]) if (!want.includes(n)) n.remove();
   want.forEach((n, i) => { if (box.children[i] !== n) box.insertBefore(n, box.children[i] || null); });
@@ -1037,6 +1049,34 @@ function shutNav(focus) {
   if (focus || inside) b?.focus();
 }
 
+// The phone app in Clean keeps the search field folded to the magnifier in the toggle row (css, html:not(.find-open)): it is open
+// while it has text, the focus, or a view holds it (a plugin's own query) — and folds again when left empty
+function foldFind() {
+  const f = $("filter"), bar = $("active-bar");
+  if (!f || !bar || !document.documentElement.classList.contains("in-app")) return;   // nothing of it in a browser: the page as it was
+  if (!bar.querySelector(".bar-find")) {   // the magnifier of the phone app in Clean (css: a segment at the end of the track): shown nowhere else
+    const find = el("button", "bar-find");
+    find.type = "button";
+    find.setAttribute("aria-label", t("web.sidebar.find"));
+    find.append(icon("search"));
+    find.addEventListener("click", () => {
+      document.documentElement.classList.add("find-open");
+      f.focus();
+    });
+    bar.append(find);
+  }
+  if (!f.dataset.fold) {
+    f.dataset.fold = "1";
+    f.addEventListener("focus", foldFind);
+    f.addEventListener("input", foldFind);
+    // folding moves the list up by the row: not before the tap that blurred the field has landed (a row pressed with the field
+    // empty would slip from under the finger); the field's own × or microphone take the focus again meanwhile
+    f.addEventListener("blur", () => setTimeout(foldFind, 350));
+  }
+  const open = !!f.value || searchHeld() || !!f.closest(".search-row")?.contains(document.activeElement);
+  document.documentElement.classList.toggle("find-open", open);
+}
+
 // the toggle above the list: "All · N | Now · M" — top-level rows
 function activeBar(n, a) {
   let bar = $("active-bar");
@@ -1060,6 +1100,7 @@ function activeBar(n, a) {
     }
     document.querySelector("aside .search-row").after(bar);
   }
+  foldFind();
   const [all, act] = bar.children;
   // the base theme shows the word alone: the number is in the tooltip and in the name a screen reader reads; Clean splits
   // the number into its own badge itself. Isolate marks of a right-to-left page are dropped before the number is cut off

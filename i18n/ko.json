@@ -7006,6 +7006,7 @@
  },
  "web.settings.sidebar_roles": "역할별 목록: 에이전트와 작업",
  "web.settings.sidebar_roles_hint": "팀, 트랙, 세션 선반. 실행자는 에이전트 아래의 작업으로 보이고 화면에 휴면 상태는 없습니다. 데이터는 바뀌지 않습니다. 끄면 예전 목록으로 돌아갑니다",
+ "web.sidebar.app_hubs": "허브",
  "web.sidebar.asleep": "휴면",
  "web.sidebar.asleep_task": "휴면, {who}의 작업",
  "web.sidebar.away_back": "돌아왔어요",

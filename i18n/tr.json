@@ -7110,6 +7110,7 @@
  },
  "web.settings.sidebar_roles": "Rollere göre liste: ajanlar ve görevler",
  "web.settings.sidebar_roles_hint": "Ekip, Yönler ve Oturumlar rafları; yürütücü, ajanının altındaki bir görevdir, ekranda kimse uyumaz. Veriler değişmez: kapatın, liste eskisi gibi olur",
+ "web.sidebar.app_hubs": "Hub'lar",
  "web.sidebar.asleep": "uykuda",
  "web.sidebar.asleep_task": "uykuda, {who} görevi",
  "web.sidebar.away_back": "Döndüm",

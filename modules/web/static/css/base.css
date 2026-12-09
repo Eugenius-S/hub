@@ -314,6 +314,8 @@ html.vt-pane main { view-transition-name: pane; }
   html.in-app .side, html.in-app .aside-foot { border-bottom: env(safe-area-inset-bottom, 0px) solid transparent; }
   /* the input just above the home bar, as a phone's own apps have it (the bar's 34 points less the 8 under its line) */
   html.in-app:not(.th-clean) .dock { padding-bottom: max(var(--space-2), calc(env(safe-area-inset-bottom, 0px) - 8px)); }
+  /* the list's foot: its own room under the line is the home bar's band, no 12 more under it */
+  html.in-app:not(.th-clean) .aside-foot { padding-bottom: var(--space-1); }
 }
 @media (min-width: 761px) {
   html.in-app body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }

@@ -7006,6 +7006,7 @@
  },
  "web.settings.sidebar_roles": "役割別リスト：エージェントとタスク",
  "web.settings.sidebar_roles_hint": "チーム、ワークストリーム、セッションの棚。実行役はエージェントの下のタスクになり、画面上でスリープ中は表示されません。データは変わりません。オフにすると元のリストに戻ります",
+ "web.sidebar.app_hubs": "ハブ",
  "web.sidebar.asleep": "スリープ中",
  "web.sidebar.asleep_task": "スリープ中, {who} からのタスク",
  "web.sidebar.away_back": "戻りました",

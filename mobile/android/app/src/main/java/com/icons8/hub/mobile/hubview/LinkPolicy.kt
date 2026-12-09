@@ -78,6 +78,14 @@ object LinkPolicy {
         return if (externalOk(url)) "external" else "deny"
     }
 
+    /**
+     * The page's own way to its list of hubs (the "Hubs" item of its ☰ menu, shown only to a window that says so in its
+     * User-Agent): a main-frame link to this address, nothing after it. It closes the window like the back gesture does and
+     * carries no data. An earlier app refuses the address as any other scheme.
+     */
+    const val HUBS_LINK = "hub-app:hubs"
+    fun isHubsLink(url: String?): Boolean = url == HUBS_LINK
+
     /** window.open from the page: "hub" (loads in this window), "trampoline", "external", "deny". */
     fun windowOpen(url: String?, hub: HubOrigins): String {
         if (url == null || url == "" || url == "about:blank") return "trampoline"

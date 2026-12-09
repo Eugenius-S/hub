@@ -36,6 +36,9 @@
     root.classList.add("in-app");
     const vp = document.querySelector('meta[name="viewport"]');
     if (vp && !/viewport-fit/.test(vp.content)) vp.content += ", viewport-fit=cover";
+    // a window that takes the way to its list of hubs from the page ("AgentsHubSwitch/1" in its User-Agent): ☰ has "Hubs", and
+    // the window, seeing this class, drops its own strip when the phone has one hub only. An earlier app has no such mark
+    if (/\bAgentsHubSwitch\/1\b/.test(navigator.userAgent)) root.classList.add("app-switch");
   }
   // a plugin's stylesheet (the css field, in <head> above this script) that its code turned off or narrowed in this
   // browser by media — a look the person switched off — keeps that media from the first frame: the code that sets it

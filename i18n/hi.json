@@ -7110,6 +7110,7 @@
  },
  "web.settings.sidebar_roles": "भूमिकाओं के अनुसार सूची: एजेंट और कार्य",
  "web.settings.sidebar_roles_hint": "टीम, कार्यधाराएँ और सत्र खंड; निष्पादक अपने एजेंट के नीचे एक कार्य है, स्क्रीन पर कोई सोता नहीं। डेटा नहीं बदलता: बंद करें तो सूची पहले जैसी",
+ "web.sidebar.app_hubs": "हब",
  "web.sidebar.asleep": "सो रहा है",
  "web.sidebar.asleep_task": "सो रहा है, {who} से कार्य",
  "web.sidebar.away_back": "मैं वापस हूँ",

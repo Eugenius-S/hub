@@ -7128,6 +7128,7 @@
  },
  "web.settings.sidebar_roles": "Lista por papéis: agentes e tarefas",
  "web.settings.sidebar_roles_hint": "Seções Equipe, Frentes e Sessões; um executor é uma tarefa sob o seu agente e ninguém dorme na tela. Os dados não mudam: desligue e a lista volta a ser como antes",
+ "web.sidebar.app_hubs": "Hubs",
  "web.sidebar.asleep": "adormecida",
  "web.sidebar.asleep_task": "adormecida, tarefa de {who}",
  "web.sidebar.away_back": "Voltei",

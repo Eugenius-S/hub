@@ -7275,6 +7275,7 @@
  },
  "web.settings.sidebar_roles": "Список по ролям: агенты и задачи",
  "web.settings.sidebar_roles_hint": "Полки «Команда», «Направления», «Сессии»; исполнитель — задача под своим агентом, сна на экране нет. Данные не меняются: выключите — список как прежде",
+ "web.sidebar.app_hubs": "Хабы",
  "web.sidebar.asleep": "уснул",
  "web.sidebar.asleep_task": "уснул, задача от {who}",
  "web.sidebar.away_back": "Я на месте",

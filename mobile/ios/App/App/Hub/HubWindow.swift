@@ -32,7 +32,9 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
 
     static var appVersion: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }
     /// The app's mark in the User-Agent (§3-8): the page knows it runs in the app (no Web Notifications offered).
-    static var userAgentMark: String { "AgentsHub/\(appVersion) (iOS)" }
+    /// "AgentsHubSwitch/1": this window takes the way to the list of hubs from the page (LinkPolicy.hubsLink), so the page offers
+    /// "Hubs" in its ☰ menu and the window may drop its own strip (a phone with one hub).
+    static var userAgentMark: String { "AgentsHub/\(appVersion) (iOS) AgentsHubSwitch/1" }
     static let foldWorld = WKContentWorld.world(name: "hub-fold")
     /// An iPhone app on an Apple Silicon Mac: a window the person resizes, no Dynamic Island, no home bar, no keyboard
     /// over the page. The window stays inside the safe area (the title bar's) and the page keeps none of its own: it
@@ -107,12 +109,15 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         area.addSubview(web)
         let g = root.safeAreaLayoutGuide
         // the hub's name on a strip under the status bar: a tap goes to the list of hubs (the other way beside the edge
-        // swipe); the page lives below it, so in both modes its top is the strip's bottom
+        // swipe); the page lives below it, so in both modes its top is the strip's bottom. A phone with one hub and a page
+        // that has its own "Hubs" in ☰ has no strip (strip(for:) when the page says so): its height goes to the page
         let bar = switcher(background: background)
+        self.bar = bar
+        barHeight = bar.heightAnchor.constraint(equalToConstant: Self.switcherHeight)
         root.addSubview(bar)
         NSLayoutConstraint.activate([
             bar.leadingAnchor.constraint(equalTo: root.leadingAnchor), bar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            bar.topAnchor.constraint(equalTo: g.topAnchor), bar.heightAnchor.constraint(equalToConstant: Self.switcherHeight),
+            bar.topAnchor.constraint(equalTo: g.topAnchor), barHeight,
         ])
         safeEdges = [area.leadingAnchor.constraint(equalTo: g.leadingAnchor), area.trailingAnchor.constraint(equalTo: g.trailingAnchor),
                      area.topAnchor.constraint(equalTo: bar.bottomAnchor), area.bottomAnchor.constraint(equalTo: g.bottomAnchor)]
@@ -150,7 +155,18 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         #endif
     }
 
-    static let switcherHeight: CGFloat = 44   // a touch target of 44
+    static let switcherHeight: CGFloat = 32   // the strip of a phone with several hubs: a line, the whole width is the touch
+    private var bar: UIControl!
+    private var barHeight: NSLayoutConstraint!
+
+    /// Whether the window keeps its strip: not when the phone has one hub (nothing to switch to) and the page offers "Hubs" in
+    /// its own ☰ menu (it says so by the class app-switch, set for a window with the mark in its User-Agent). The page, an
+    /// earlier hub's, without that item keeps the strip: the way to the list is never taken away.
+    func strip(pageHasHubs: Bool) {
+        let gone = pageHasHubs && hub.hubs.count <= 1
+        bar.isHidden = gone
+        barHeight.constant = gone ? 0 : Self.switcherHeight
+    }
 
     /// The strip with the hub's name and a chevron: pressing it opens the list of this phone's hubs and Add a hub.
     private func switcher(background: UIColor) -> UIControl {
@@ -233,11 +249,13 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
             // the page's own viewport says whether it keeps the safe area itself (viewport-fit=cover): then the window
             // reaches the screen's edges, else it stays inside the safe area (a hub of an earlier version)
             let js = "JSON.stringify([document.styleSheets.length, "
-                + "(document.querySelector('meta[name=viewport]') || {}).content || ''])"
+                + "(document.querySelector('meta[name=viewport]') || {}).content || '', "
+                + "document.documentElement.classList.contains('app-switch')])"
             webView.evaluateJavaScript(js) { [weak self] v, _ in
                 guard let self, let s = v as? String, let a = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [Any],
-                      a.count == 2, (a[0] as? Int ?? 0) > 0, self.loading.stage == .loading else { return }
+                      a.count == 3, (a[0] as? Int ?? 0) > 0, self.loading.stage == .loading else { return }
                 self.edges(!Self.onMac && (a[1] as? String ?? "").contains("viewport-fit=cover"))
+                self.strip(pageHasHubs: a[2] as? Bool == true)
                 self.loading.waitingState()
                 self.waitForState(since: Date())
             }
@@ -480,6 +498,13 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         let url = action.request.url?.absoluteString
         let main = action.targetFrame?.isMainFrame ?? true
+        // "Hubs" in the page's ☰ menu: back to the list of hubs, as the edge swipe goes — from the hub's own page only (a
+        // frame of it, a sheet of Files or another origin ask nothing of the window)
+        if LinkPolicy.isHubsLink(url) {
+            if main, webView === web, LinkPolicy.isHub(webView.url?.absoluteString, origins) { close("switch") }
+            decisionHandler(.cancel)
+            return
+        }
         // a hub by address follows other origins in the window only as a browser follows a sign-in (Cloudflare Access): a
         // redirect, or a page that is already not the hub's; a link the person taps on the hub's own page to another
         // origin goes to the system browser (no look-alike page under the hub's name)

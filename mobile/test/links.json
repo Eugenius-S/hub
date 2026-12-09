@@ -54,5 +54,16 @@
     ["https://claude.example/oauth", "external"],
     ["javascript:alert(1)", "deny"],
     ["file:///tmp/x", "deny"]
+  ],
+  "hubs_link": [
+    ["hub-app:hubs", true],
+    ["hub-app:hubs?x=1", false],
+    ["hub-app:hubs/", false],
+    ["hub-app://hubs", false],
+    ["hub-app:other", false],
+    ["HUB-APP:hubs", false],
+    ["icons8-hub://open?hub=a", false],
+    ["http://127.0.0.1:8788/hub-app:hubs", false],
+    ["", false]
   ]
 }
