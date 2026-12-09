@@ -97,6 +97,44 @@ class Entitlements(unittest.TestCase):
             ios_sign.entitlements(dict(WANT_APP, **{"com.apple.developer.icloud-services": ["CloudKit"]}), TEAM, APP)
 
 
+def store_prof(**over):
+    """An App Store distribution profile: no devices, no debugger, production push, TestFlight's flag."""
+    p = prof(**{"aps-environment": "production", **over})
+    p.pop("ProvisionedDevices")
+    p["Entitlements"] = dict(p["Entitlements"], **{"get-task-allow": False, "beta-reports-active": True})
+    return p
+
+
+class Store(unittest.TestCase):
+    """A kit of `ios-kit --store` (TestFlight): App Store profiles only, the entitlements of a distribution build."""
+    WANT = dict(WANT_APP, **{"aps-environment": "production"})
+
+    def test_the_store_build_asks_for_production_pushes(self):
+        import mobile
+        self.assertEqual(mobile.ios_bundles([], store=True)["app"]["entitlements"]["aps-environment"], "production")
+        self.assertEqual(mobile.ios_bundles([])["app"]["entitlements"]["aps-environment"], "development")
+        self.assertEqual(mobile.IOS_BUNDLES["app"]["entitlements"]["aps-environment"], "development")
+
+    def test_an_app_store_profile_fits_a_store_kit_only(self):
+        self.assertEqual(ios_sign.check_profile(store_prof(), APP, self.WANT, None, NOW, store=True), TEAM)
+        with self.assertRaises(ios_sign.Refused):   # a development profile for the store
+            ios_sign.check_profile(prof(**{"aps-environment": "production"}), APP, self.WANT, None, NOW, store=True)
+        with self.assertRaises(ios_sign.Refused):   # an ad hoc one: devices named
+            ios_sign.check_profile(dict(store_prof(), ProvisionedDevices=[UDID]), APP, self.WANT, None, NOW, store=True)
+        with self.assertRaises(ios_sign.Refused):   # an enterprise one: every device
+            ios_sign.check_profile(dict(store_prof(), ProvisionsAllDevices=True), APP, self.WANT, None, NOW, store=True)
+        with self.assertRaises(ios_sign.Refused):   # a distribution profile for a development kit
+            ios_sign.check_profile(store_prof(**{"aps-environment": "development"}), APP, WANT_APP, None, NOW)
+
+    def test_no_debugger_and_testflights_flag_where_the_profile_has_it(self):
+        got = ios_sign.entitlements(self.WANT, TEAM, APP, True, store_prof()["Entitlements"])
+        self.assertIs(got["get-task-allow"], False)
+        self.assertIs(got["beta-reports-active"], True)
+        self.assertNotIn("beta-reports-active", ios_sign.entitlements(self.WANT, TEAM, APP, True, {}))
+        self.assertNotIn("beta-reports-active", ios_sign.entitlements(WANT_APP, TEAM, APP, False,
+                                                                      store_prof()["Entitlements"]))
+
+
 class Identity(unittest.TestCase):
     one = hashlib.sha1(b"cert-one").hexdigest().upper()
     two = hashlib.sha1(b"cert-two").hexdigest().upper()
