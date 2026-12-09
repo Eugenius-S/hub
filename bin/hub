@@ -920,6 +920,8 @@ def layout_cmd(rest):
             from modules.directions.boards import Boards
             from modules.directions.direction import root as directions_root
             boards = Boards(directions_root(), state_dir=STATE).slugs()
+        except ImportError:   # no directions module: no boards
+            boards = []
         except Exception:   # an unreadable setting: the boards are unknown, the group stays
             boards = None
         groups = layout.used_default_groups(st, i18n.owner(), boards)
