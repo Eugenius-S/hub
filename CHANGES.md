@@ -106,6 +106,13 @@ attaches to each session's next message only what it has not seen yet; the page 
 - The groups of the session list are the owner's: `hub layout move|ungroup|reset` from a session (the hub too) is
   refused unless the hub is in a turn on the owner's own message (the "Auto" button sends one) or passes his word with
   `--for mN`; the page and the owner's terminal work as before. Needs `hub restart`
+- A tool is asked of you once per lead, not once per executor: what a specialist, a direction or a mini-hub has (an
+  MCP, the browser, a plugin), its executors now get without a card — when they ask, when it grants it, or through
+  `hub task run --tools`, as they already did when born with its set. When the lead lacks it, the card goes to the lead
+  ("<lead>: <executor>: <task>") and, once you allow it, the lead and every executor waiting for it get it; "Deny" tells
+  them too. Revoking a tool from a lead takes it from its executors, except one you connected to that executor
+  yourself. `only` naming the lead covers its executors; "one for all" tools and executors of the hub itself are as
+  before. Takes effect after `hub restart`
 
 ### For sessions
 - `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's
@@ -117,6 +124,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   everything that does not depend on the answer (or hand it to executors), then end the turn; the result says what is
   done and what waits for whom. On Codex the core's answer to a card is not forwarded to the session, so there the task
   text and the hub skill carry the rule. No restart needed: the text reaches sessions with their next task or message
+- Tools of a lead and its executors: an executor's `hub tools request` gets at once what its lead has; otherwise it
+  goes to the lead (not the hub or the owner), which asks for itself (`hub tools request <id> "<why>"`) or refuses
+  (`hub tools deny <executor> <id>`); once the lead has it, the core gives it to the waiting executors by itself.
+  `hub tools grant <executor> <id>` of a tool its lead has needs no owner's word; one the lead lacks puts the card on
+  the lead. The mini-hub's rules and its executors' note say so, and `hub tools request|grant --help`. Takes effect
+  after `hub restart`
 
 ## 2026-12-08
 - The divider of the session list is a small pill on the edge of the chat window, seen under the mouse (or on Tab, or

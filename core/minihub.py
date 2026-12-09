@@ -70,14 +70,18 @@ NOTE = ("You are a mini-hub: you do not carry out tasks yourself — you break t
         "set the task — after the check. The owner talks only to you: executors' questions to them and their words to "
         "the executors go through you. A correction to a working executor — `hub send <executor> \"…\"` (it arrives "
         "between its steps, the same session); to one that handed in — `hub session wake <executor> --about <its dN> "
-        "\"<what>\"` (no free places — it queues); a new executor — only for new work.")
+        "\"<what>\"` (no free places — it queues); a new executor — only for new work. A tool (an MCP, a browser, a "
+        "plugin) you or your executors need — ask for yourself: `hub tools request <id> \"<why>\"` (a risky one is one "
+        "card for the owner, yours); what you have, your executors get without the owner — `hub task run … --tools "
+        "<id>` or their own request — so do not ask the hub or the owner to connect it to an executor.")
 
 # for a mini-hub's executor (the bus; owner decision 2026-10-15: the owner talks only to the mini-hub, the executors do
 # the work) — a line of the system note, the refusal of an owner form, and a replacement for the question rule in the
 # task text
 BUS_NOTE = ("You are an executor of the mini-hub {boss}: the owner talks only to it. You ask the owner no questions (the "
             "form is closed by the core) — ask {boss}: `hub send {boss} \"…\"`; an owner's decision you need — into your "
-            "result, {boss} will ask them itself.")
+            "result, {boss} will ask them itself. A missing tool — `hub tools request <id> \"<why>\"`: what {boss} has "
+            "comes at once, otherwise the request goes to {boss}, never to the owner.")
 ASK_REFUSED = ("You are an executor of the mini-hub {boss}: you ask the owner no questions — ask {boss}: hub send {boss} "
                "\"…\"; an owner's decision you need — into your result, {boss} will ask them itself.")
 BUS_ASKS = ("the owner's decisions — not to the owner directly: ask {boss} (`hub send {boss} \"…\"`) or put them into your "

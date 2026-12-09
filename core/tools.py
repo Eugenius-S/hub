@@ -69,10 +69,13 @@ def close_held(st, ev, sessions):
     grant. Called with every catalog and session bring-up: this also clears requests left hanging from before the rule
     (the catalog is written to the journal only when it changes). One waiting for the owner is not closed: it has a
     card, closed by his answer ("already had")."""
+    sessions = list(sessions)
     for sess in sessions:
         for req in sess.get("requests") or []:
             if req["state"] == "requested" and _named(st, sess, req) in (sess.get("tools") or []):
                 _close_had(req, ev)
+    if st.get("lead_tools"):
+        settle(st, ev, sessions)
 
 
 def down(st, sess, tool, grant=False):
@@ -125,6 +128,178 @@ def allowed_for(info, name):
     """A tool with `only` in the catalog (hub.json: mcp.<id>.only) is granted only to the named sessions; to others —
     only_note."""
     return not info or not info.get("only") or name in info["only"]
+
+
+# --- a lead's tools and its executors (owner 2026-12-09: "the mini-hub should connect them to itself and hand them to
+# its executors without requests"). An executor is born with its raiser's set (reducer: session.requested); after the
+# bring-up the same holds: what the lead holds passes to its executor without the owner, and the owner's card for an
+# executor's tool is the lead's card — the lead gets it once, every executor of it after that without a card. Only on
+# a core that says so in core.started (lead_tools): a journal folds by the rules of the core that wrote it.
+
+def lead_of(st, sess):
+    """The session an executor works for — the one that raised it, while it is there; None for a session that is not
+    an executor (a direction, a specialist, a critic), whose raiser is gone, or the hub's own executor (the hub decides
+    sessions' tools from the catalog: its executors keep the old way, the card names them)."""
+    from core import minihub   # lazily: minihub is light, but tools is imported by everyone
+    if not st.get("lead_tools") or not minihub.runner(sess):
+        return None
+    up = st["sessions"].get(sess.get("raised_by") or "")
+    return up if up and up["state"] not in minihub.GONE and up.get("kind") != "hub" else None
+
+
+def lead_may(st, lead, tool):
+    """The tool can be the lead's and pass down from it: in the catalog, not one for all (that moves between holders by
+    the hub's grant, the lead keeps nothing to pass), and `only` allows the lead — its executors work on its behalf."""
+    info = st["catalog"].get(tool)
+    return bool(lead) and info is not None and not info.get("exclusive") and allowed_for(info, lead["name"])
+
+
+def dropped(st, lead, tool):
+    """The owner's hub.json executors.agents.<agent>.drop_tools: the lead's tool its executors do not get by
+    themselves (the bring-up leaves it out unless --tools names it); the lead passes it by name only."""
+    from core import modelrule
+    return tool in ((st["owner"].get("drop_tools") or {}).get(modelrule.agent_of(st, lead["name"])) or [])
+
+
+def from_lead(st, sess, tool, sender=None):
+    """The lead's name if its tool passes to this executor now, otherwise None: the lead holds it, may pass it (lead_may)
+    and it is not dropped — or the lead itself grants it by name (sender)."""
+    up = lead_of(st, sess)
+    if not lead_may(st, up, tool) or tool not in (up.get("tools") or []):
+        return None
+    return up["name"] if sender == up["name"] or not dropped(st, up, tool) else None
+
+
+def lead_route(st, sess, tool):
+    """The lead the owner's card for this executor's tool goes to (it gets the tool, then the executor from it), or
+    None — the old way (the card names the executor): no lead, the lead may not hold it (only, one for all), or has it
+    already and does not pass it by itself (drop_tools: from_lead said no)."""
+    up = lead_of(st, sess)
+    return up if lead_may(st, up, tool) and tool not in (up.get("tools") or []) else None
+
+
+def lead_card(st, lead, tool, why, ts, names=()):
+    """The owner's card for the lead's own tool: its open request becomes "needs-owner" (one card for all its
+    executors), a new one if none. The lead that has it already — nothing to ask."""
+    from core import owner
+    if tool in (lead.get("tools") or []):
+        return
+    req = _open_request(st, lead, tool)
+    if req and req["state"] == "needs-owner":
+        return
+    if not req:
+        req = {"tool": tool, "why": why, "state": "requested", "known": True, "since": ts}
+        lead.setdefault("requests", []).append(req)
+    req["state"], req["since"], req["owner_card"] = "needs-owner", ts, True
+    hold = owner.review_hold(st, ts, [req.get("why")], [lead["name"], *names])
+    if hold:
+        req["held_until"] = hold
+    else:
+        req.pop("held_until", None)
+
+
+def waits(st, sess, r):
+    """A request that holds its session waiting (no "your task stands" reminders): its card for the owner, or its lead's
+    own request for the tool it waits on (wait_lead). A lead that has not asked (it may never), or is gone, holds
+    nothing: the reminders go on and the executor asks its lead in words."""
+    if r.get("state") == "needs-owner":
+        return True
+    up = lead_of(st, sess) if r.get("state") == "requested" and r.get("lead") else None
+    return bool(up) and up["name"] == r["lead"] and any(
+        x.get("tool") == r.get("tool") and x.get("state") in ("requested", "needs-owner") for x in up.get("requests") or ())
+
+
+def owner_waits(st, r):
+    """A request waiting for the owner's yes: its own card, or its lead's card for the same tool (not a lead that has not
+    asked yet — it may refuse)."""
+    if r.get("state") == "needs-owner":
+        return True
+    up = st["sessions"].get(r.get("lead") or "") if r.get("state") == "requested" else None
+    return bool(up) and any(x.get("tool") == r.get("tool") and x.get("state") == "needs-owner"
+                            for x in up.get("requests") or ())
+
+
+def wait_lead(sess, tool, why, ts, lead):
+    """The executor's request waits for its lead to get the tool (pass_down closes it, deny_down refuses it)."""
+    req = {"tool": tool, "why": why, "state": "requested", "known": True, "since": ts, "asked": True, "lead": lead}
+    sess["requests"].append(req)
+    return req
+
+
+def _kids(st, lead):
+    return [s for s in st["sessions"].values() if s is not lead and lead_of(st, s) is lead]
+
+
+def pass_down(st, lead, tool, ev, ctx=None, seen=None):
+    """The tool landed in lead: its executors waiting for it (their own request, one waiting for the lead, a card for
+    the owner made before the lead had it) get it now, and theirs after them; the owner's card for them closes. A
+    sleeping one gets it in its set, without a wake (its bring-up takes the whole set), and an "FYI" note rides with
+    its next message (with ctx): otherwise it would still wait for the tool."""
+    seen = seen if seen is not None else {lead["name"]}
+    if not lead_may(st, lead, tool):
+        return
+    from core import minihub
+    for kid in _kids(st, lead):
+        req = _open_request(st, kid, tool)
+        if kid["name"] in seen or kid["state"] in minihub.GONE or tool in kid["tools"] or not req \
+                or dropped(st, lead, tool) and not req.get("lead"):
+            continue
+        seen.add(kid["name"])
+        req["lead"] = lead["name"]
+        req.pop("held_until", None)
+        if kid["state"] in LIVE:
+            _grant(kid, req, tool, ev["ts"], st)
+        else:
+            kid["tools"].append(tool)
+            req["state"], req["since"] = "granted", ev["ts"]
+            if ctx and kid["state"] != "retired":   # one that handed in is woken with a task: its set is there then
+                ctx["new_message"](st, f"m{ev['seq']}", kid["name"], GRANTED_ASLEEP.format(who=lead["name"], tool=tool),
+                                   ev["ts"], origin=forms.ORIGIN_CORE, fyi=True)
+        pass_down(st, kid, tool, ev, ctx, seen)
+
+
+def settle(st, ev, sessions):
+    """Executors waiting for a tool their lead has by now without a grant event (its request closed as "had", a revive
+    with its set): they get it too (close_held calls this with every catalog and bring-up — of a lead or of an
+    executor)."""
+    names = {s["name"] for s in sessions}
+    for kid in list(st["sessions"].values()):
+        for req in list(kid.get("requests") or ()):
+            if req["state"] != "requested" or not req.get("lead") or not ({kid["name"], req["lead"]} & names):
+                continue
+            up = lead_of(st, kid)
+            if up and up["name"] == req["lead"] and req["tool"] in (up.get("tools") or []):
+                pass_down(st, up, req["tool"], ev)
+
+
+def deny_down(st, lead, tool, ev, reason, ctx):
+    """The lead's own request was refused: its executors' requests waiting for it are refused too, a live one told in
+    words (otherwise it waits for a tool that will not come)."""
+    for kid in _kids(st, lead):
+        req = _open_request(st, kid, tool)
+        if not req or req.get("lead") != lead["name"] or req["state"] != "requested":
+            continue
+        req["state"], req["since"], req["reason"] = "denied", ev["ts"], reason
+        if ctx and kid["state"] in LIVE:
+            ctx["new_message"](st, f"m{ev['seq']}", kid["name"], LEAD_DENIED.format(
+                lead=lead["name"], tool=tool, reason=f": {reason}" if reason else ""), ev["ts"], origin=forms.ORIGIN_CORE)
+
+
+def revoke_down(st, lead, tool, seen=None):
+    """Taken from the lead: taken from its executors too — they held it as its hands. Not from one the owner gave it
+    to by his own decision for that executor (his card or his cited word for it)."""
+    seen = seen if seen is not None else {lead["name"]}
+    from core import minihub
+    for kid in _kids(st, lead):
+        if kid["name"] in seen or kid["state"] in minihub.GONE or tool not in kid["tools"]:
+            continue
+        seen.add(kid["name"])
+        if any(r["tool"] == tool and r["state"] == "granted" and not r.get("lead") and not r.get("had")
+               and (r.get("owner_card") or r.get("owner_words") or r.get("owner")) for r in kid.get("requests") or ()):
+            continue
+        kid["tools"].remove(tool)
+        kid["dirty"] = kid["respawn_now"] = kid["relaunch_typed"] = True
+        revoke_down(st, kid, tool, seen)
 
 
 def answered(data):
@@ -410,6 +585,7 @@ def apply(st, ev, data, ctx=None):
         sess["dirty"] = True
         sess["respawn_now"] = True   # it takes a tool away: background work does not hold it (reducer._relaunch_waits)
         sess["relaunch_typed"] = True   # nor a line typed and not begun (reducer._pump): not one more turn with it
+        revoke_down(st, sess, tool)
         return
     if not sess or sess["state"] == "removed" or (kind == "tools.requested" and sess["state"] not in LIVE):
         raise Rejected("no live session")
@@ -420,7 +596,12 @@ def apply(st, ev, data, ctx=None):
     many = kind in ("tools.requested", "tools.granted") and info is None and ambiguous(st, sess, tool)
     if many:
         raise Rejected(many)
-    if kind in ("tools.requested", "tools.granted") and not allowed_for(info, name):
+    up = lead_of(st, sess)
+    via = lead_may(st, up, tool) if kind == "tools.requested" else kind == "tools.granted" and bool(
+        from_lead(st, sess, tool, data.get("sender")) or info and info.get("risk") and not from_owner(data)
+        and not data.get("for") and lead_route(st, sess, tool))   # straight to the executor — only as the lead's
+    if kind in ("tools.requested", "tools.granted") and not allowed_for(info, name) and not via:
+        # `only` names its lead: the executor works on its behalf — it gets the lead's, or the card goes to the lead
         raise Rejected(info.get("only_note") or T("core.tools.only", "{tool} is granted only to: {names}").format(
             tool=tool, names=", ".join(info["only"])))
     req = _open_request(st, sess, tool)
@@ -438,8 +619,26 @@ def apply(st, ev, data, ctx=None):
     if kind == "tools.requested":
         if tool in sess["tools"]:
             raise Rejected((live and down(st, sess, tool)) or "already has it")
+        if req and req.get("lead") and req["state"] == "requested" and (not up or up["name"] != req["lead"]):
+            req.update(state="denied", since=ts, reason="its lead is gone")   # nobody to wait for: ask anew
+            req = None
         if req:
             raise Rejected("already requested")
+        lead = from_lead(st, sess, tool)
+        if lead:   # its lead holds it: the executor gets it as at its bring-up — no hub, no card
+            _grant(sess, wait_lead(sess, tool, data.get("why"), ts, lead), tool, ts, st)
+            pass_down(st, sess, tool, ev, ctx)
+            return
+        if lead_may(st, up, tool):
+            # the lead decides (owner 2026-12-09: the mini-hub gets a tool for itself, not each executor from the
+            # owner): it asks for itself — the executor gets it from it then (pass_down) — or refuses; a lead that has
+            # it but does not pass it by itself (drop_tools) gives it by name
+            wait_lead(sess, tool, data.get("why"), ts, up["name"])
+            if ctx and not _open_request(st, up, tool):   # it has asked already: the executor gets it with it
+                text = LEAD_GIVE if tool in up["tools"] else LEAD_ASK
+                ctx["new_message"](st, f"m{ev['seq']}", up["name"], text.format(
+                    name=name, tool=tool, why=data.get("why") or ASK_NO_WHY), ts, origin=forms.ORIGIN_CORE)
+            return
         sess["requests"].append({"tool": tool, "why": data.get("why"), "state": "requested",
                                  "known": info is not None, "since": ts, "asked": True})
         # the hub attaches, so tell it (30.09: the request sat in the journal, the hub did not learn about it)
@@ -467,11 +666,18 @@ def apply(st, ev, data, ctx=None):
                 req["owner_words"] = words
             _grant(sess, req, tool, ts, st)
             _granted_asleep(sess, req, tool, ev, name, ctx)
+            pass_down(st, sess, tool, ev, ctx)
             return
         if not live and (sess["state"] not in ASLEEP or sess["state"] == "retired"):   # only the owner or hub wakes a retired one
             raise Rejected("no live session")
-        words = None
-        if info.get("risk") and not from_owner(data) and data.get("for"):
+        words, lead = None, None
+        if info.get("risk") and not from_owner(data):
+            lead = from_lead(st, sess, tool, data.get("sender"))
+        if lead:   # its lead holds it (owner 2026-12-09): no card and no --for — the owner said yes to the lead
+            if req:
+                req["lead"] = lead
+                req.pop("held_until", None)
+        elif info.get("risk") and not from_owner(data) and data.get("for"):
             words = owner_word(st, data, ts, cards=True, trainer=True, deputy=kind)
             deputy_may(words, info, tool)
             if not names_tool(st, words, tool):
@@ -479,6 +685,18 @@ def apply(st, ev, data, ctx=None):
                 # owner's card is (it names what runs); the same stops a page, a mail or a skill's text making the hub
                 # or agent-dev cite his last message (owner 2026-11-17; the hub too since 2026-11-18)
                 raise Rejected(FOR_NOT_NAMED.format(ref=data.get("for"), tool=tool))
+        elif info.get("risk") and not from_owner(data) and lead_route(st, sess, tool):
+            # the card is the lead's (owner 2026-12-09): it gets the tool once, this executor and the next ones from it
+            up = lead_route(st, sess, tool)
+            why = data.get("why") or req and req.get("why")
+            lead_card(st, up, tool, f"{name}: {why}" if why else name, ts, [data.get("sender"), name])
+            if req:
+                req.update(state="requested", since=ts, lead=up["name"])
+                req.pop("owner_card", None)
+                req.pop("held_until", None)
+            else:
+                wait_lead(sess, tool, data.get("why"), ts, up["name"])["asked"] = False
+            return
         elif info.get("risk") and not from_owner(data):
             if not req:
                 req = {"tool": tool, "why": data.get("why"), "state": "requested", "known": True, "since": ts}
@@ -505,8 +723,17 @@ def apply(st, ev, data, ctx=None):
             req = {"tool": tool, "why": data.get("why"), "state": "granted", "known": True, "since": ts,
                    "owner_words": words}
             sess["requests"].append(req)
+        elif from_owner(data) and lead_of(st, sess):
+            # his own decision for this executor: a revoke from its lead does not take it (revoke_down)
+            if req:
+                req["owner"] = True
+                req.pop("lead", None)
+            else:
+                req = {"tool": tool, "state": "granted", "known": True, "since": ts, "owner": True}
+                sess["requests"].append(req)
         if not live:   # asleep or parked (19.10): no need to wake it — the tool is in the set from its bring-up
             _granted_asleep(sess, req or sess, tool, ev, name, None)
+        pass_down(st, sess, tool, ev, ctx)
         return
     if kind == "tools.approved":
         if not from_owner(data):
@@ -521,6 +748,7 @@ def apply(st, ev, data, ctx=None):
         if not live and not asleep:
             raise Rejected("no live session")
         _grant(sess, req, tool, ts, st)
+        pass_down(st, sess, tool, ev, ctx)
         if not live:
             _granted_asleep(sess, req, tool, ev, name, ctx)
             return
@@ -535,6 +763,7 @@ def apply(st, ev, data, ctx=None):
         req["state"], req["since"], req["reason"] = "denied", ts, data.get("reason")
         if asleep:
             req["asleep_decided"] = ev["seq"]   # reducer: an "FYI" note for a session that is not up
+        deny_down(st, sess, tool, ev, data.get("reason"), ctx)
         return
     raise Rejected("unknown tools event")
 
@@ -603,6 +832,21 @@ ASK_NO_WHY = T("core.tools.ask_no_why", "no explanation")
 ASKS_TOOL = T("core.tools.asks",
               "{name} asks for the tool {tool}: {why}. The decision is yours — {how}; to refuse: hub tools deny {name} "
               "{tool} \"<why>\".")
+# the same phrase as reducer's note to a session not up (core.msg.granted_asleep)
+GRANTED_ASLEEP = T("core.msg.granted_asleep",
+                   "{who} connected {tool} while the process was not up: it is already in your set.")
+# to the lead about its executor's request (lead_of): the lead decides, not the hub or the owner
+LEAD_ASK = T("core.tools.lead_ask",
+             "Your executor {name} asks for {tool}: {why}. You do not have it: if it is needed, ask for yourself — hub "
+             "tools request {tool} \"<why>\" — and once you have it, the core gives it to {name} and to your next "
+             "executors by itself; not needed — hub tools deny {name} {tool} \"<why>\".")
+LEAD_GIVE = T("core.tools.lead_give",
+              "Your executor {name} asks for {tool}: {why}. You have it, but it is not passed to your executors by "
+              "itself (the owner's drop_tools): give it — hub tools grant {name} {tool} — or refuse — hub tools deny "
+              "{name} {tool} \"<why>\".")
+LEAD_DENIED = T("core.tools.lead_denied",
+                "{lead} did not get {tool}{reason}, so you will not get it from it either. Do not wait for it: go on "
+                "without it or as the reason says.")
 APPROVED_HAD = T("core.tools.approved_had",
                  "The owner allowed {tool} for {name}: the session already had it, there will be no restart.")
 APPROVED = T("core.tools.approved", "The owner connected {tool} for {name}: the session comes up with it and continues by "
