@@ -30,7 +30,8 @@ LINK = ("https://connect.example.test/pair#v=1&s=s1.example.test&r=abcdefghijklm
 LEGACY = ("icons8-hub://pair?v=1&s=s1.example.test&r=abcdefghijklmnopqrstuvwxyz&k=" + "A" * 43 + "&t=" + "b" * 22)
 STUB = ("window.Capacitor={Plugins:{HubPair:{environment:async()=>({mac:true}),forget:async()=>{},openSettings:async()=>{},"
         "decode:async(o)=>{window.__decoded=(o.image||'').length;return{codes:window.__codes||[]}},"
-        "paste:async()=>{window.__pasted=(window.__pasted||0)+1;return{codes:window.__codes||[]}}}}};")
+        "paste:async()=>{window.__pasted=(window.__pasted||0)+1;if(window.__nopic)throw{code:'no_qr'};"
+        "return{codes:window.__codes||[]}}}}};")
 SIZES = [(1000, 800), (1440, 900), (600, 800)]   # a default window, a big one, a narrow one
 HUBS = [{"id": "abcdefghijklmnopqrstuvwxyz", "name": "Maps hub", "channel": {"s": "s1.example.test", "k": "A" * 43}},
         {"id": "bcdefghijklmnopqrstuvwxyz2", "name": "Docs hub", "channel": {"s": "s1.example.test", "k": "A" * 43}}]
@@ -156,12 +157,34 @@ def main():
         s.open(codes=[LINK])
         s.steps([{"eval": "document.getElementById('drop-paste').click();1"}, {"sleep": 600}])
         s.check("the Paste button", "Pair this phone with the hub" in s.text())
-        # a text on the clipboard is not a picture: left as it is, no question to the clipboard, no refusal
+        # a clipboard of text only: the system's clipboard is asked all the same (a copied image brings a text flavour
+        # too), and finding no picture there is no refusal — the text stays the page's
         s.open(codes=[LINK])
+        s.steps([{"eval": "window.__nopic=1;1"}])
         r = s.steps([{"eval": "(()=>{const d=new DataTransfer();d.setData('text/plain','hello');const e=new ClipboardEvent("
                               "'paste',{clipboardData:d,bubbles:true,cancelable:true});document.dispatchEvent(e);"
                               "return [e.defaultPrevented, window.__pasted||0]})()"}, {"sleep": 300}])
-        s.check("a text paste outside a field is left alone", r[0]["eval"] == [False, 0] and "No QR" not in s.text(), r)
+        s.check("a text paste with no picture on the clipboard: no refusal", r[0]["eval"] == [False, 1] and "No QR" not in s.text(), r)
+        s.open(codes=[LINK])
+        s.steps([{"eval": "(()=>{const d=new DataTransfer();d.setData('text/plain','https://x.example.test/a.png');"
+                          "d.setData('text/uri-list','https://x.example.test/a.png');document.dispatchEvent(new ClipboardEvent("
+                          "'paste',{clipboardData:d,bubbles:true,cancelable:true}));return 1})()"}, {"sleep": 600}])
+        s.check("a copied image that shows the page only its text: the clipboard's picture is read",
+                "Pair this phone with the hub" in s.text())
+        # a drag the page does not take must not take the window away; the address field keeps its text drags
+        s.open()
+        drag = ("(()=>{const d=new DataTransfer();%s;const e=new DragEvent('drop',{dataTransfer:d,bubbles:true,cancelable:true});"
+                "%s.dispatchEvent(e);return e.defaultPrevented})()")
+        link_drag = drag % ("d.setData('text/uri-list','https://x.example.test/a.png')", "document.body")
+        file_drag = drag % ("d.items.add(new File([new Uint8Array([1])],'a.png',{type:'image/png'}))", "document.getElementById('app')")
+        field_file = drag % ("d.items.add(new File([new Uint8Array([1])],'a.png',{type:'image/png'}))",
+                             "(document.querySelector('details.dev summary').click(),document.getElementById('addr'))")
+        field_text = drag % ("d.setData('text/plain','https://h.example.test')", "document.getElementById('addr')")
+        r = s.steps([{"eval": x} for x in (link_drag, field_file, field_text)])
+        s.check("a link dropped on the window is taken, a file dropped on the address field too, its own text drag is not",
+                [x["eval"] for x in r] == [True, True, False], r)
+        r = s.steps([{"eval": file_drag}, {"sleep": 600}])
+        s.check("a file dropped beside the zone is read, not followed", r[0]["eval"] is True and "No QR" in s.text(), r)
         # the address field takes its own paste
         s.open()
         r = s.steps([{"eval": "(()=>{document.querySelector('details.dev summary').click();const i=document.getElementById('addr');"

@@ -76,12 +76,13 @@ function codeZone() {
 }
 
 // the codes of a picture go where the scanner's string goes: the same checks, the same words for what is not the hub's
-async function fromPicture(read) {
+// quiet: the person pasted something that may well be text — no picture on the clipboard is then no refusal
+async function fromPicture(read, quiet = false) {
   let codes = [];
   try {
     codes = (await read())?.codes || [];
   } catch {
-    return render(t("mobile.pair.err_image"));
+    return quiet ? undefined : render(t("mobile.pair.err_image"));
   }
   const code = chooseCode(codes);
   if (code === undefined) return render(t("mobile.pair.err_image"));
@@ -100,8 +101,8 @@ function fromFile(file) {
   }));
 }
 
-function fromClipboard() {
-  return fromPicture(() => HubPair.paste());
+function fromClipboard(quiet = false) {
+  return fromPicture(() => HubPair.paste(), quiet);
 }
 
 // the keys and the pointer, on the whole window (a drop on a page that does not take it would leave the shell for the
@@ -112,26 +113,33 @@ function macInput() {
   const hasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes("Files");
   document.addEventListener("paste", (e) => {
     if (!zone() || field(e)) return;
-    const types = Array.from(e.clipboardData?.types || []);
-    if (types.includes("text/plain") && !types.includes("Files")) return;   // text is not a picture: left as it is
-    e.preventDefault();
     const f = pictureOf(e.clipboardData?.files);
-    if (f) fromFile(f); else fromClipboard();   // a picture the page cannot see (the system's own clipboard) — asked natively
+    if (f) {
+      e.preventDefault();
+      return fromFile(f);
+    }
+    // no picture the page can see: the system's own clipboard may hold one (a screenshot, a copied image), asked
+    // natively; a clipboard of text only is no refusal — nothing happens
+    const types = Array.from(e.clipboardData?.types || []);
+    const text = types.length > 0 && types.every((x) => x.startsWith("text/"));
+    if (!text) e.preventDefault();
+    fromClipboard(text);
   });
-  // a file dropped beside the zone would take the window to it: the drop is taken whole; a drag of text is left alone
+  // a file, a link or an image dropped anywhere would take the window away to it (no way back): every drag outside the
+  // address field is taken, only a file is read; in the field a text drag is the field's own, a file is refused there too
   document.addEventListener("dragover", (e) => {
-    if (!hasFiles(e) || field(e)) return;
+    if (field(e) && !hasFiles(e)) return;
     e.preventDefault();
-    zone()?.classList.add("over");
+    if (hasFiles(e) && !field(e)) zone()?.classList.add("over");
   });
   document.addEventListener("dragleave", (e) => {
     if (!e.relatedTarget) zone()?.classList.remove("over");
   });
   document.addEventListener("drop", (e) => {
-    if (!hasFiles(e) || field(e)) return;
-    e.preventDefault();
     zone()?.classList.remove("over");
-    if (!zone()) return;
+    if (field(e) && !hasFiles(e)) return;
+    e.preventDefault();
+    if (!zone() || field(e) || !hasFiles(e)) return;
     const f = pictureOf(e.dataTransfer?.files);
     if (f) fromFile(f); else render(t("mobile.pair.err_image"));
   });
