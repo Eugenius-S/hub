@@ -455,6 +455,10 @@ def ios_finish(kit, signed_dir=None):
                 problems.append(f"{rel}: another program")
         elif rel in receipt["info"]:
             a = plain(plistlib.load(open(os.path.join(app, rel), "rb")))
+            if sheet.get("store") and a.get("TFInternalTestingOnly") is True:
+                # Xcode's export "for TestFlight internal testing only" marks the app so: the store's own flag, it
+                # keeps the build from external testers and App Review
+                a.pop("TFInternalTestingOnly")
             if a != dict(receipt["info"][rel], HubKeychainGroup=IOS_GROUP.replace(KIT_TEAM, team)):
                 problems.append(f"{rel}: more than the team's group changed")
         elif got[rel] != receipt["files"][rel]:
