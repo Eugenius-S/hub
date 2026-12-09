@@ -126,7 +126,10 @@ export function pairedHub(link, answer) {
   };
 }
 
-// the scanner's refusal of the camera (the plugin says it in words or in a code of its own): any mention of the permission
+// the scanner's refusal of the camera: its own code (OS-PLUG-BARC-0007, the same on both platforms) or the camera and
+// the permission named together in its words; another failure (cancelled, no camera) is not a refusal
 export function cameraRefused(e) {
-  return /permission|denied|not authori[sz]ed|access to the camera/i.test(`${e?.code || ""} ${e?.message || e || ""}`);
+  if (e?.code === "OS-PLUG-BARC-0007") return true;
+  const said = String(e?.message || e || "");
+  return /camera.*(permission|access|denied)|(permission|access|denied).*camera/i.test(said);
 }

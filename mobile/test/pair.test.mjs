@@ -97,10 +97,12 @@ test("the paired hub keeps the channel, the hub's name and its status address", 
   assert.equal(pairedHub(parsePair(link()), { status: "http://x" }).status, null);
 });
 
-test("the scanner's refusal of the camera is told from a closed scanner", () => {
+test("the scanner's refusal of the camera is told from a closed scanner or another failure", () => {
+  assert.equal(cameraRefused({ code: "OS-PLUG-BARC-0007", message: "anything" }), true);
+  assert.equal(cameraRefused(new Error("Couldn't scan because camera access wasn't provided. Check your camera permissions")), true);
   assert.equal(cameraRefused(new Error("User denied camera permission")), true);
-  assert.equal(cameraRefused({ code: "OS-PLUG-BARC-0007", message: "Camera access was denied" }), true);
-  assert.equal(cameraRefused(new Error("Camera permission not granted")), true);
-  assert.equal(cameraRefused(new Error("Scanning cancelled")), false);
+  assert.equal(cameraRefused({ code: "OS-PLUG-BARC-0006", message: "Couldn't scan because the process was cancelled." }), false);
+  assert.equal(cameraRefused({ code: "OS-PLUG-BARC-0004", message: "Error while trying to scan code." }), false);
+  assert.equal(cameraRefused(new Error("Permission denied to write the file")), false, "no camera in it");
   assert.equal(cameraRefused(undefined), false);
 });

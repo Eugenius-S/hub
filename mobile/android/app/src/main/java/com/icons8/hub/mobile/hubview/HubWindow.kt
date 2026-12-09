@@ -324,7 +324,10 @@ class HubWindow(
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url.toString()
-            if (request.isForMainFrame && webUrl(url)) return false   // a browser tab's way: any http(s) page opens here
+            // a hub by address follows other origins in the window only as a browser follows a sign-in (Cloudflare Access):
+            // a redirect, or a page that is already not the hub's; a link the person taps on the hub's own page to another
+            // origin goes to the system browser (no look-alike page under the hub's name)
+            if (request.isForMainFrame && webUrl(url) && (!request.hasGesture() || origin(view.url) != origin(hub.web))) return false
             return when (LinkPolicy.navigation(url, origins, request.isForMainFrame)) {
                 "allow" -> if (request.isForMainFrame && isFiles(url)) { files.open(url, container); true } else false
                 "external" -> { openExternal(url); true }
@@ -396,7 +399,7 @@ class HubWindow(
             trampoline.webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                     val url = r.url.toString()
-                    when (if (webUrl(url)) "hub" else LinkPolicy.windowOpen(url, origins)) {
+                    when (LinkPolicy.windowOpen(url, origins)) {
                         "hub" -> openHub(url)
                         "external" -> openExternal(url)
                     }

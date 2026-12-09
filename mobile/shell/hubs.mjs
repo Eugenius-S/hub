@@ -90,18 +90,22 @@ export function addressOrigin(text) {
   return u.origin;
 }
 
-// a short stable mark of an origin (the id of a hub by address, and so its own store of cookies in the window)
+// a stable mark of an origin (the id of a hub by address, and so its own store of cookies in the window): two 32-bit
+// hashes side by side
 function mark(text) {
-  let h = 5381;
-  for (const c of text) h = ((h * 33) ^ c.codePointAt(0)) >>> 0;
-  return h.toString(36);
+  let a = 5381, b = 0;
+  for (const c of text) {
+    a = ((a * 33) ^ c.codePointAt(0)) >>> 0;
+    b = (Math.imul(b, 65599) + c.codePointAt(0)) >>> 0;
+  }
+  return a.toString(36) + b.toString(36);
 }
 
 // add a hub by its address: {hubs} or {error: "address" | "exists"}; the hub is named by the address's host
 export function addAddress(hubs, text) {
   const address = addressOrigin(text);
   if (!address) return { error: "address" };
-  if (hubs.some((h) => h.address === address)) return { error: "exists" };
-  const u = new URL(address);
-  return { hubs: [...hubs, { id: `addr-${mark(address)}`, name: u.host, address }] };
+  const id = `addr-${mark(address)}`;
+  if (hubs.some((h) => h.address === address || h.id === id)) return { error: "exists" };   // the id is its store: never shared
+  return { hubs: [...hubs, { id, name: new URL(address).host, address }] };
 }

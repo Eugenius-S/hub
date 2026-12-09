@@ -137,7 +137,6 @@ function render(note = "", action = "") {
 
 async function open(hub, to = "") {
   if (!HubView) return render(t("mobile.shell.err_no_window"));
-  setLast(localStorage, hub.id);   // the next start opens this one; the list marks it as the current one
   try {
     // the hubs of this phone go with it: the strip's list in the window offers them (the current one marked)
     const hubs = load(localStorage).map((h) => ({ id: h.id, name: h.name || h.id }));
@@ -148,6 +147,10 @@ async function open(hub, to = "") {
         to: to || undefined, hubs })
       : await HubView.open({ id: hub.id, name: hub.name || "", web: hub.web, files: hub.files || undefined, hubs });
     if (r?.ports) save(localStorage, withPorts(load(localStorage), hub.id, r.ports));   // the same origins next time: the cache stays
+    // opened: the next start opens this one, the list marks it as the current one (a hub that failed to open is not)
+    try {
+      setLast(localStorage, hub.id);
+    } catch { /* storage refused: the page is open all the same */ }
   } catch (e) {
     const code = e?.code || "";
     if (code === "hub_old") return render(t("mobile.shell.err_hub_old"));

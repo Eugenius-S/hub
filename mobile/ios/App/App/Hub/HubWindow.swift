@@ -475,7 +475,12 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         let url = action.request.url?.absoluteString
         let main = action.targetFrame?.isMainFrame ?? true
-        switch hub.direct && main && Self.isWebUrl(url) ? "allow" : LinkPolicy.navigation(url, origins, mainFrame: main) {
+        // a hub by address follows other origins in the window only as a browser follows a sign-in (Cloudflare Access): a
+        // redirect, or a page that is already not the hub's; a link the person taps on the hub's own page to another
+        // origin goes to the system browser (no look-alike page under the hub's name)
+        let signIn = hub.direct && main && Self.isWebUrl(url)
+            && (action.navigationType != .linkActivated || LinkPolicy.origin(webView.url?.absoluteString) != LinkPolicy.origin(hub.web))
+        switch signIn ? "allow" : LinkPolicy.navigation(url, origins, mainFrame: main) {
         case "allow":
             // the page's window to Files: Files in their sheet; Files' sheet to the page: the window, the sheet closed
             if main, !action.shouldPerformDownload, let u = action.request.url,
@@ -510,18 +515,15 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     /// A page address a window of a hub by address follows: any http or https one (a browser tab's way).
     static func isWebUrl(_ url: String?) -> Bool { url?.hasPrefix("http://") == true || url?.hasPrefix("https://") == true }
 
-    /// What window.open asks for: a hub by address loads any http(s) page here, the others by the policy.
-    private func windowKind(_ url: String?) -> String { hub.direct && Self.isWebUrl(url) ? "hub" : LinkPolicy.windowOpen(url, origins) }
-
     // window.open: the hub's own address loads here, the rest — the system browser; an empty window ("Sign in to
     // Claude" opens one on the press and sets its address later) is a trampoline: its first address leaves
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         let url = action.request.url?.absoluteString
         #if DEBUG
-        NSLog("HubWindow window.open %@ (%@)", windowKind(url), LinkPolicy.origin(url) ?? "-")
+        NSLog("HubWindow window.open %@ (%@)", LinkPolicy.windowOpen(url, origins), LinkPolicy.origin(url) ?? "-")
         #endif
-        switch windowKind(url) {
+        switch LinkPolicy.windowOpen(url, origins) {
         case "hub":
             if let u = action.request.url { openHub(u) }
             return nil
@@ -532,7 +534,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
             let t = WKWebView(frame: .zero, configuration: configuration)
             let d = Trampoline { [weak self] u in
                 guard let self else { return }
-                switch self.windowKind(u.absoluteString) {
+                switch LinkPolicy.windowOpen(u.absoluteString, self.origins) {
                 case "hub": self.openHub(u)
                 case "external": self.openExternal(u)
                 default: break
