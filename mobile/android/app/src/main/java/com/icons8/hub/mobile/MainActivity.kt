@@ -3,6 +3,8 @@ package com.icons8.hub.mobile
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.enableEdgeToEdge
@@ -45,6 +47,20 @@ class MainActivity : BridgeActivity() {
         registerPlugin(PairPlugin::class.java)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        paintBackground()
+    }
+
+    // the manifest keeps the activity through a day/night switch (uiMode), so the colour is taken again then
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        paintBackground()
+    }
+
+    /** the shell's own background (the splash's colour, white or dark at night): no white flash between the splash and the shell */
+    private fun paintBackground() {
+        val background = getColor(R.color.hub_launch_background)
+        window.setBackgroundDrawable(ColorDrawable(background))
+        bridge?.webView?.setBackgroundColor(background)
     }
 
     fun windowHost(closed: (String, String) -> Unit, retry: (String) -> Unit = {}, ready: (String) -> Unit = {}) =

@@ -122,6 +122,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   them too. Revoking a tool from a lead takes it from its executors, except one you connected to that executor
   yourself. `only` naming the lead covers its executors; "one for all" tools and executors of the hub itself are as
   before. Takes effect after `hub restart`
+- The phone app in the dark theme: the launch screen hands over to the first screen in one colour — on iPhone the
+  launch screen no longer flashes black (#000) before the first screen's dark gray, on Android the first screen's web
+  view no longer flashes white. Comes with the app's next store build
 
 ### For sessions
 - `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's
