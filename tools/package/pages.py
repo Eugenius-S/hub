@@ -203,11 +203,18 @@ def relay_doc(path, now=None):
 
 
 PRIVACY_MAX = 200_000
+# a policy page: text and links, styled by its own <style>, nothing else — no script, frame, form, image or anything
+# fetched from elsewhere (the stores open it from the listing, on the project's own pages domain)
+PRIVACY_TAGS = {"html", "head", "meta", "title", "style", "body", "main", "header", "footer", "section", "article",
+                "h1", "h2", "h3", "h4", "p", "ul", "ol", "li", "a", "strong", "em", "b", "i", "code", "br", "hr",
+                "span", "div", "small", "table", "thead", "tbody", "tr", "th", "td"}
+PRIVACY_ATTRS = {"lang", "charset", "name", "content", "href", "id", "class"}
 
 
 def privacy_page(path):
-    """privacy/index.html of --privacy: the file's bytes, or None for `none`. A page of plain HTML: no script, no frame,
-    nothing loaded from elsewhere — the stores open it from the listing."""
+    """privacy/index.html of --privacy: the file's bytes, or None for `none`. A page of plain HTML (PRIVACY_TAGS,
+    PRIVACY_ATTRS): links only to https: and mailto:, a <meta> only for the charset and the viewport, a <style> that
+    loads nothing."""
     if path == "none":
         return None
     try:
@@ -215,15 +222,45 @@ def privacy_page(path):
             data = f.read(PRIVACY_MAX + 1)
     except OSError as e:
         raise Refused(f"--privacy {path}: {e}") from None
+    if len(data) > PRIVACY_MAX:
+        raise Refused(f"--privacy {path}: more than {PRIVACY_MAX} bytes")
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
         raise Refused(f"--privacy {path}: not UTF-8") from None
-    low = text.lower()
-    if len(data) > PRIVACY_MAX or not low.lstrip().startswith("<!doctype html"):
-        raise Refused(f"--privacy {path}: an HTML page (<!doctype html>) of at most {PRIVACY_MAX} bytes")
-    if any(t in low for t in ("<script", "<iframe", "<object", "<embed", " src=", "@import", "url(")):
-        raise Refused(f"--privacy {path}: plain HTML only — no scripts, frames or anything loaded from elsewhere")
+    if not text.lstrip().lower().startswith("<!doctype html>"):
+        raise Refused(f"--privacy {path}: an HTML page (<!doctype html>)")
+    from html.parser import HTMLParser
+
+    bad = []
+
+    class Check(HTMLParser):
+        style = False
+
+        def handle_starttag(self, tag, attrs):
+            if tag not in PRIVACY_TAGS:
+                bad.append(f"<{tag}>")
+            for k, v in attrs:
+                v = (v or "").strip().lower()
+                if k not in PRIVACY_ATTRS:
+                    bad.append(f"<{tag} {k}>")
+                elif k == "href" and (tag != "a" or not v.startswith(("https://", "mailto:", "#"))):
+                    bad.append(f"<{tag} href={v[:40]}>")
+                elif tag == "meta" and k == "name" and v not in ("viewport",):
+                    bad.append(f"<meta name={v}>")
+            self.style = tag == "style"
+
+        def handle_endtag(self, tag):
+            self.style = False
+
+        def handle_data(self, data):
+            low = data.lower()
+            if self.style and any(t in low for t in ("url(", "@import", "expression(")):
+                bad.append("<style> that loads something")
+
+    Check(convert_charrefs=True).feed(text)
+    if bad:
+        raise Refused(f"--privacy {path}: plain HTML only — not {', '.join(sorted(set(bad))[:5])}")
     return data
 
 

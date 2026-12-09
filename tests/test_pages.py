@@ -231,7 +231,12 @@ class Write(unittest.TestCase):
         self.write(privacy=self.pages.privacy_page("none"))   # written whole: a release without it drops it
         self.assertFalse(os.path.exists(os.path.join(self.out, "pages", "privacy")))
         for bad in (b"<p>no doctype</p>", b"<!doctype html><script>x()</script>", b"<!doctype html><img src=x>",
-                    b"<!doctype html><iframe></iframe>", b"<!doctype html>" + b"x" * 200_001):
+                    b"<!doctype html><iframe></iframe>", b"<!doctype html>" + b"x" * 200_001,
+                    b'<!doctype html><body onload="location=1">', b'<!doctype html><a href="javascript:x()">a</a>',
+                    b'<!doctype html><link rel=stylesheet href=https://cdn.example.test/x.css>',
+                    b'<!doctype html><meta http-equiv=refresh content="0;url=https://x.example.test">',
+                    b'<!doctype html><p\nsrc=x>', b"<!doctype html><style>p{background:url(https://x.example.test)}</style>",
+                    b"<!doctype html>" + "\u044f".encode() * 100_001):
             with open(page, "wb") as f:
                 f.write(bad)
             with self.assertRaises(self.pages.Refused, msg=bad[:40]):

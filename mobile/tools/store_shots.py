@@ -30,7 +30,7 @@ CHROME = os.environ.get("HUB_CHROME", "google-chrome")
 
 # the frames in the order the stores show them: the raw shot and its theme
 FRAMES = [("ask", "light"), ("list", "light"), ("work", "dark"), ("hub", "light"), ("pair", "light")]
-LANGS = ("en", "ru")   # the headlines: mobile.store.shot_<name> of the core's catalogs (English where a language lacks one)
+LANGS = ("en",)   # --langs: the headlines are mobile.store.shot_<name> of the core's catalogs (English where one lacks it)
 SIZES = {"play": (1080, 1920, "phone"), "iphone": (1320, 2868, "phone"), "ipad": (2064, 2752, "ipad")}
 # a fallback font of this machine lacks the "⎿" of a tool's result line: drawn as the corner it looks like
 FIX = ("document.querySelectorAll('*').forEach(n => { for (const c of n.childNodes) if (c.nodeType === 3 && "
@@ -38,7 +38,8 @@ FIX = ("document.querySelectorAll('*').forEach(n => { for (const c of n.childNod
 
 
 # the shell's own screen in a frame's language: the languages the phone says it prefers
-WISH = "Object.defineProperty(navigator, 'languages', {{ get: () => ['{0}'] }})"
+# (configurable: the script of each shot stays in the tab and the last one added wins, so these shots come last)
+WISH = "Object.defineProperty(navigator, 'languages', {{ get: () => ['{0}'], configurable: true }})"
 
 
 def free_port():
@@ -61,9 +62,10 @@ def wait_url(url, seconds=30):
 
 
 def cdp(port, steps):
-    r = subprocess.run(["node", CDP, str(port), json.dumps(steps)], capture_output=True, text=True, timeout=600)
+    r = subprocess.run(["node", CDP, str(port), json.dumps(steps)], capture_output=True, text=True, timeout=900)
     if r.returncode != 0:
         raise SystemExit(f"store_shots: cdp: {r.stdout[-400:]}{r.stderr[-400:]}")
+    return json.loads(r.stdout)
 
 
 def shell_stand(work):
@@ -81,23 +83,42 @@ def shell_stand(work):
     return d
 
 
-def raw_shots(work, chrome_port, demo, shell_url):
-    """The page shots: a phone at 3x (390 x 844 pt), an iPad at 2x (1024 x 1366 pt)."""
-    steps = []
+def demo_module():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("readme_demo", os.path.join(ROOT, "tools", "dev", "readme_demo.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def raw_shots(work, chrome_port, demo, shell_url, langs):
+    """The page shots: a phone at 3x (390 x 844 pt), an iPad at 2x (1024 x 1366 pt). Every shot's page text is read
+    right after it and checked as the README's shots are (readme_demo.forbidden: the forms of publication and this
+    machine's names): a match writes nothing."""
+    rd = demo_module()
+    steps, pairs = [], []
     for kind, (w, h, scale) in {"phone": (390, 844, 3), "ipad": (1024, 1366, 2)}.items():
         clip = [0, 0, w, h]
         for theme in ("light", "dark"):
-            out = lambda name: {"shot": os.path.join(work, f"{kind}-{name}-{theme}.png"), "clip": clip, "scale": scale}  # noqa: E731
+            def out(name, kind=kind, theme=theme, clip=clip, scale=scale):
+                return [{"shot": os.path.join(work, f"{kind}-{name}-{theme}.png"), "clip": clip, "scale": scale},
+                        {"eval": rd.SCAN}]
             steps += [{"size": [w, h], "scheme": theme}, {"touch": True}, {"local": {"hub.star": "gone", "hub.theme": '{"id":"core:clean"}'}},
-                      {"go": demo, "look": None}, {"sleep": 2500}, {"eval": FIX}, out("hub"),
-                      {"go": demo + "#/s/api", "look": None}, {"sleep": 2500}, {"eval": FIX}, out("ask"),
-                      {"go": demo + "#/s/web", "look": None}, {"sleep": 2500}, {"eval": FIX}, out("work"),
+                      {"go": demo, "look": None}, {"sleep": 2500}, {"eval": FIX}, {"eval": rd.NO_SETUP_BAR}, *out("hub"),
+                      {"go": demo + "#/s/api", "look": None}, {"sleep": 2500}, {"eval": FIX}, {"eval": rd.NO_SETUP_BAR}, *out("ask"),
+                      {"go": demo + "#/s/web", "look": None}, {"sleep": 2500}, {"eval": FIX}, {"eval": rd.NO_SETUP_BAR}, *out("work"),
                       {"go": demo, "look": None}, {"sleep": 2000}, {"click": "All sessions"}, {"sleep": 1500},
-                      {"eval": FIX}, out("list"),
-                      {"local": {"hubs.v1": "[]"}}, {"go": shell_url}, {"sleep": 1000}, out("pair-en")]
-            for lang in LANGS[1:]:
-                steps += [{"go": shell_url, "init": WISH.format(lang)}, {"sleep": 1000}, out(f"pair-{lang}")]
-    cdp(chrome_port, steps)
+                      {"eval": FIX}, {"eval": rd.NO_SETUP_BAR}, *out("list")]
+            for lang in langs:   # the app's own screen, after every page of the hub: its language stays in the tab
+                pairs += [{"size": [w, h], "scheme": theme}, {"local": {"hubs.v1": "[]"}},
+                          {"go": shell_url, "init": WISH.format(lang)}, {"sleep": 1000}, *out(f"pair-{lang}")]
+    got = cdp(chrome_port, steps + pairs)
+    names = rd.live_names()
+    for r in got:
+        if isinstance(r, dict) and isinstance(r.get("eval"), str):
+            bad = rd.forbidden(r["eval"], names)
+            if bad:
+                raise SystemExit("store_shots: a page has personal data, nothing written:\n  " + "\n  ".join(bad))
 
 
 STATUS = ('<svg width="66" height="12" viewBox="0 0 66 12"><rect x="0" y="7" width="3" height="5" rx="1"/>'
@@ -149,10 +170,10 @@ h1 {{ margin: 0; position: absolute; left: {7 * u}px; right: {7 * u}px; top: {9 
 </style></head><body><h1>{html.escape(title)}</h1>{device}</body></html>"""
 
 
-def compose(work, out):
+def compose(work, out, langs):
     made = []
     for store, (w, h, kind) in SIZES.items():
-        for lang in LANGS:
+        for lang in langs:
             catalog = {**json.load(open(os.path.join(ROOT, "i18n", "en.json"), encoding="utf-8")),
                        **json.load(open(os.path.join(ROOT, "i18n", f"{lang}.json"), encoding="utf-8"))}
             d = os.path.join(out, store, lang)
@@ -178,24 +199,36 @@ def compose(work, out):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--out", default=os.path.join(ROOT, "dist", "store-shots"))
+    ap.add_argument("--langs", default=",".join(LANGS), help="the listings' languages, comma-separated (en first)")
     a = ap.parse_args()
+    langs = [x.strip() for x in a.langs.split(",") if x.strip()]
     work = tempfile.mkdtemp(prefix="hub-store-shots-")
     procs = []
     try:
         demo_port, shell_port, chrome_port = free_port(), free_port(), free_port()
-        procs.append(subprocess.Popen([sys.executable, os.path.join(ROOT, "tools", "dev", "readme_demo.py"), "serve",
-                                       str(demo_port)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        # as the README's shots (readme_demo.Shooter): no other hub, its settings or this user's home are visible to the
+        # stand and the browser — an empty HOME (with the user's fonts: the agents' emoji), no HUB_*, CLAUDE*, XDG_*
+        home = os.path.join(work, "home")
+        os.makedirs(home)
+        if os.path.isdir(os.path.expanduser("~/.fonts")):
+            shutil.copytree(os.path.expanduser("~/.fonts"), os.path.join(home, ".fonts"))
+        env = demo_module().clean_env(os.environ, home)
+        os.makedirs(os.path.join(work, "state"))
+        procs.append(subprocess.Popen([sys.executable, "-I", os.path.join(ROOT, "tools", "dev", "readme_demo.py"), "serve",
+                                       str(demo_port), os.path.join(work, "state")], env=env,
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
         shell = shell_stand(work)
         procs.append(subprocess.Popen([sys.executable, "-m", "http.server", str(shell_port), "--bind", "127.0.0.1"],
                                       cwd=shell, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
         procs.append(subprocess.Popen([CHROME, "--headless=new", "--no-sandbox", "--disable-gpu", "--hide-scrollbars",
-                                       f"--remote-debugging-port={chrome_port}", f"--user-data-dir={work}/chrome",
-                                       "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+                                       "--lang=en", "--accept-lang=en", f"--remote-debugging-port={chrome_port}",
+                                       f"--user-data-dir={work}/chrome", "about:blank"], env=env,
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
         demo = f"http://127.0.0.1:{demo_port}/"
         for url in (demo, f"http://127.0.0.1:{shell_port}/index.html", f"http://127.0.0.1:{chrome_port}/json/version"):
             wait_url(url)
-        raw_shots(work, chrome_port, demo, f"http://127.0.0.1:{shell_port}/index.html")
-        for p in compose(work, a.out):
+        raw_shots(work, chrome_port, demo, f"http://127.0.0.1:{shell_port}/index.html", langs)
+        for p in compose(work, a.out, langs):
             print(os.path.relpath(p, ROOT))
     finally:
         for p in procs:

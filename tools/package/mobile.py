@@ -482,13 +482,15 @@ def ios_finish(kit, signed_dir=None):
         problems.append("codesign --verify: " + v.stderr.strip()[-300:])
     if sheet.get("store"):   # the .ipa that goes to the store: the very app checked above, file for file
         ipa = signed.get("ipa") or {}
-        path = os.path.join(signed_dir, ipa.get("name", ""))
-        if not ipa or not os.path.isfile(path) or sha256(path) != ipa.get("sha256"):
+        name = str(ipa.get("name", ""))
+        path = os.path.join(signed_dir, name)
+        if not re.fullmatch(r"[\w.-]+\.ipa", name) or not os.path.isfile(path) or sha256(path) != ipa.get("sha256"):
             problems.append("no .ipa as signed.json names it")
         else:
             os.makedirs(os.path.join(work, "ipa"))
-            subprocess.run(["ditto", "-x", "-k", path, os.path.join(work, "ipa")], check=True)
-            if tree(os.path.join(work, "ipa", "Payload", sheet["app"]["name"])) != got:
+            if subprocess.run(["ditto", "-x", "-k", path, os.path.join(work, "ipa")], capture_output=True).returncode:
+                problems.append(f"{name} does not unpack")
+            elif tree(os.path.join(work, "ipa", "Payload", sheet["app"]["name"])) != got:
                 problems.append("the .ipa holds another app than the signed zip")
     shutil.rmtree(work, ignore_errors=True)
     if problems:
