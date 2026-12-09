@@ -35,6 +35,10 @@ attaches to each session's next message only what it has not seen yet; the page 
 - In the hub's phone app, Clean's list keeps its bottom in one band: the ☰ button now stands level with the limits lines
   (it had stayed about 30 px lower, at the screen's edge), both above the home bar, with the last row of the list clear
   of them. A browser and Classic are unchanged. No restart needed: reload the page
+- An agent whose turn on your task ends while its background job still runs (a render, a long build) is no longer told
+  "Task closed" or asked to fold its CLAUDE.md in between: such a turn could swallow the job's end, and its "CLAUDE.md
+  folded" line reached you as the task's result. Both now come after the turn on the job's end, which hands in the
+  real result. Takes effect after `hub restart` — thanks: @Eugenius-S (PR #95)
 
 ## 2026-12-08
 - The divider of the session list is a small pill on the edge of the chat window, seen under the mouse (or on Tab, or

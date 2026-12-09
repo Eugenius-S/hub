@@ -1306,7 +1306,7 @@ def _apply(st, ev, actions):
         if sess and data.get("turns") != 0:   # a built-in command (/compact) is no end of the turn
             sess.pop("turn_worded", None)
             _owed_shown(sess, ev["ts"])
-        if sess and not blocked and profile_of(sess):
+        if sess and not blocked and profile_of(sess) and not delegations.bg_waiting(st, sess["name"]):
             # the size cap of its own CLAUDE.md: the daemon looks at the file after the agent's turn, not every tick
             actions.append({"do": "profile_check", "session": sess["name"], "profile": profile_of(sess)})
         if sess and tools.answered(data):
@@ -4580,7 +4580,8 @@ def _reflect(st, sess, ev):
     in a day no agent wrote a single line there, one instruction is not enough). No more often than once per
     REFLECT_EVERY; not for executors and workers (the file is not theirs or does not exist); not for a network operator
     (it has no tools, the owner maintains the file)."""
-    if sess.get("role") != "agent" or ev["ts"] - sess.get("reflected", -REFLECT_EVERY) < REFLECT_EVERY:
+    if sess.get("role") != "agent" or ev["ts"] - sess.get("reflected", -REFLECT_EVERY) < REFLECT_EVERY \
+            or delegations.bg_waiting(st, sess["name"]):   # its task is not closed: it waits for its background
         return
     sess["reflected"] = ev["ts"]
     # the path comes from the session environment: the hub's state folder is its own (02.10: a demo hub got someone
