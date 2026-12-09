@@ -5,6 +5,11 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-09
+- The release factory no longer builds a disk image (.dmg) of the old Mac installer: the Mac app shell is built by
+  `tools/package/macapp.py` as the app alone, and the window picture and the three pinned wheels of the image builder are
+  gone from the tree. Nothing changes for a hub or for the published packages, which never carried the image.
+
 ## 2026-12-08
 - The divider of the session list is a small pill on the edge of the chat window, seen under the mouse (or on Tab, or
   while dragged); in Classic a folded list keeps the pill in view at rest, and on a touch screen it has a 24 px target to

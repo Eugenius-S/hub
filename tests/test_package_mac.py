@@ -1,10 +1,10 @@
-"""The Mac shell of the release factory (installer spec S5): tools/package/macapp.py makes "Agents Hub.app" and its .dmg
-from the mac-arm64 platform folder of build.py.
+"""The Mac shell of the release factory (installer spec S5): tools/package/macapp.py makes "Agents Hub.app" from the
+mac-arm64 platform folder of build.py.
 
 What must hold in every build: the shell (deploy/mac/appshell.py) and a git wrapper go in next to the environment; Python's
 own modules carry bytecode that is never rewritten (a .pyc written at the first run would break the app's seal); every
 Mach-O without a Developer ID is signed ad-hoc and the app last, then verified strictly; a link leaving the app stops
-the build; the .dmg window is the size of its picture. On Linux the Mac tools (clang, codesign, sips, iconutil) are
+the build. On Linux the Mac tools (clang, codesign, sips, iconutil) are
 recorders; the real build runs on the Mac bridge."""
 import tests  # noqa: F401 - keeps the machine's settings out
 import importlib.util
@@ -13,7 +13,6 @@ import os
 import plistlib
 import shutil
 import stat
-import struct
 import subprocess
 import sys
 import tempfile
@@ -77,27 +76,6 @@ class Detect(unittest.TestCase):
         winsafe.symlink(self, "../../../../x", os.path.join(self.root, "runtime/python/bin/up"))
         self.assertEqual(sorted(p.replace(os.sep, "/") for p in self.m.outside(self.root)),
                          ["runtime/python/bin/env", "runtime/python/bin/up"])
-
-    def test_dmg_window_is_the_size_of_its_picture(self):
-        def size(name):
-            with open(os.path.join(PKG, "mac", name), "rb") as f:
-                head = f.read(24)
-            return struct.unpack(">II", head[16:24])
-        w, h = self.m.WINDOW
-        self.assertEqual(size("background.png"), (w, h))
-        self.assertEqual(size("background@2x.png"), (2 * w, 2 * h))     # a Retina screen gets the sharp one
-        s = self.m.settings("/x/Agents Hub.app", "/x/logo.icns")
-        self.assertEqual(s["window_rect"][1], (w, h))
-        self.assertEqual(set(s["icon_locations"]), {"Agents Hub.app", "Applications"})
-        self.assertEqual(s["symlinks"], {"Applications": "/Applications"})
-        for x, y in s["icon_locations"].values():
-            self.assertTrue(0 < x < w and 0 < y < h)
-
-    def test_dmgbuild_is_pinned(self):
-        for w in self.m.DMGBUILD:
-            self.assertEqual(os.path.basename(w["url"]), w["name"])
-            self.assertRegex(w["sha256"], r"^[0-9a-f]{64}$")
-            self.assertTrue(w["url"].startswith("https://files.pythonhosted.org/"))
 
     def test_only_on_a_mac(self):
         with mock.patch.object(self.m.sys, "platform", "linux"):

@@ -1,4 +1,4 @@
-"""The release factory (installer spec S4): everything one platform's app shell (S5–S7: .dmg, Setup.exe, .deb) is made of.
+"""The release factory (installer spec S4): everything one platform's app shell (S5–S7: .app, Setup.exe, .deb) is made of.
 
   python3 tools/package/build.py <platform> --out <dir> --repo <path> --tag vX.Y.Z [--flavor team|open]
         [--forbid STRING …] [--issues <account>/<repo>] [--download URL] [--cache DIR] [--runtime-only] [--skip gh,mcp]
