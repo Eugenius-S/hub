@@ -63,6 +63,12 @@ function byAddress() {
       el("button", { type: "submit" }, t("mobile.shell.add"))));
 }
 
+// the stores ask for the policy inside the app too: the same page the listings name (mobile/store/privacy.md)
+export const PRIVACY_URL = "https://icons8.github.io/hub/privacy/";
+function privacy() {
+  return el("p", { class: "legal" }, el("a", { href: PRIVACY_URL }, t("mobile.shell.privacy")));
+}
+
 // no hub yet: what the app is, what it gives and how to pair — the screen a person sees first, and a store's reviewer
 function welcome(note, action) {
   const feature = (name, key) => el("li", {}, icon(name), el("span", {}, t(key)));
@@ -84,6 +90,7 @@ function welcome(note, action) {
     el("p", { class: "foot" }, t("mobile.welcome.no_hub"), " ",
       el("a", { href: "https://github.com/icons8/hub#readme" }, t("mobile.welcome.get_hub"))),
     byAddress(),
+    privacy(),
   ];
 }
 
@@ -104,6 +111,7 @@ function list(hubs, note, action) {
       el("p", { class: "hint" }, t("mobile.pair.hint", { where: where(), pair: t("web.connect.pair") })),
       scanButton("secondary wide")),
     byAddress(),
+    privacy(),
   ];
 }
 
