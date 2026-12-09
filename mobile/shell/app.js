@@ -92,7 +92,9 @@ addEventListener("popstate", () => {
 
 // ---- the system's question: true — the person said yes
 function ask({ title, text, yes, no, danger = false, yesId = "" }) {
-  if (Dialog?.confirm) {
+  // the plugin's alert has no destructive button: iOS's red "Remove" is the drawn one (the same look, its yes in red);
+  // Material's dialogs keep their text buttons in the accent colour, so Android takes the system's for both
+  if (Dialog?.confirm && !(danger && PLATFORM === "ios")) {
     return Dialog.confirm({ title, message: text, okButtonTitle: yes, cancelButtonTitle: no })
       .then((r) => !!r?.value).catch(() => false);
   }
