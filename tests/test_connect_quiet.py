@@ -119,5 +119,24 @@ class Quiet(unittest.TestCase):
         self.assertEqual(self.asked, [])
 
 
+class OpenTree(unittest.TestCase):
+    """The open build carries no embed: the core's own tree names no server, so a hub of it shows no "Phone" section
+    until the owner names one (the core's file lookup itself, not a fake of it)."""
+
+    def test_no_embed_no_server(self):
+        from modules.connect import keys, web
+        state, cfg = tempfile.mkdtemp(prefix="connect-open-"), tempfile.mkdtemp(prefix="connect-open-cfg-")
+        self.addCleanup(current.rmtree, state)
+        self.addCleanup(current.rmtree, cfg)
+        keys._pages.clear()
+        self.addCleanup(keys._pages.clear)
+        with mock.patch.dict(os.environ, {"HUB_CONFIG_DIR": cfg, "HUB_CONFIG": os.path.join(cfg, "hub.json")}), \
+                mock.patch("core.embed.roots", lambda repo=None: []), \
+                mock.patch("core.fetch.small", lambda *a, **kw: self.fail("no network")):
+            self.assertEqual(keys.known_server(state), (None, None))
+            self.assertFalse(keys.available(state))
+            self.assertFalse(web.status(types.SimpleNamespace(state_dir=state))["available"])
+
+
 if __name__ == "__main__":
     unittest.main()

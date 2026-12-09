@@ -43,6 +43,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   "Task closed" or asked to fold its CLAUDE.md in between: such a turn could swallow the job's end, and its "CLAUDE.md
   folded" line reached you as the task's result. Both now come after the turn on the job's end, which hands in the
   real result. Takes effect after `hub restart` — thanks: @Eugenius-S (PR #95)
+- The team build knows its hub-connect server out of the box (its embed's `modules/private.json` names it, `"connect"`,
+  Embed API 1.4): its hubs show Settings → General → Phone with no server to set by hand, and `hub remote connect on`
+  turns the channel on at once; an address the owner set still wins. The open build names none, as before. Takes
+  effect after `hub restart`
 
 ## 2026-12-08
 - The divider of the session list is a small pill on the edge of the chat window, seen under the mouse (or on Tab, or
