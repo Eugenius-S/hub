@@ -194,7 +194,7 @@ class TestSplice(unittest.TestCase):
                 j.result()
                 self.assertEqual(sum(seen), 1000000)
 
-    @unittest.skipUnless(S.HAVE_SPLICE, "no os.splice here")
+    @unittest.skipUnless(S and S.HAVE_SPLICE, "no os.splice here")
     def test_a_pipe_the_kernel_would_not_enlarge(self):
         real = S.fcntl.fcntl
 
