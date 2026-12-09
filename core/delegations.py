@@ -1030,8 +1030,8 @@ def bg_holds(sess, d, now):
 
 def bg_waiting(st, name):
     """A task of this session holds its result until its background ends (_bg_hold): the turn on that end is the
-    task's, so the core asks the session nothing of its own meanwhile (lessons, the CLAUDE.md size) — such a turn would
-    take that end and its line would go out as the task's reply (journal 09.12)."""
+    task's, so meanwhile the reducer neither asks for lessons (owed till after the hold) nor checks the CLAUDE.md size
+    at a turn's end — such a turn would take that end and its line would go out as the task's reply (journal 09.12)."""
     return any(d.get("bg_held") and d["session"] == name and d["state"] == "working"
                for d in st["delegations"].values())
 

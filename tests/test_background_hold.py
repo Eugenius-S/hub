@@ -342,7 +342,7 @@ class AgentHeld(unittest.TestCase):
 
     def setUp(self):
         from core import reducer
-        self.reducer, self.st, self.seq, self.actions = reducer, reducer.empty(), 0, []
+        self.reducer, self.st, self.seq, self.actions, self.later = reducer, reducer.empty(), 0, [], 0
         self.ev("session.requested", "hub", cwd="/h", session_id="s-hub", kind="hub", channel="cli", owner=True)
         self.ev("session.requested", "maps", cwd="/m", session_id="s-maps", role="agent", about="Maps",
                 channel="cli", owner=True)
@@ -354,8 +354,8 @@ class AgentHeld(unittest.TestCase):
 
     def ev(self, type, entity=None, **data):
         self.seq += 1
-        self.st, acts, why = self.reducer.reduce(self.st, {"seq": self.seq, "ts": 1000 + self.seq, "type": type,
-                                                           "entity": entity, "data": data})
+        self.st, acts, why = self.reducer.reduce(self.st, {"seq": self.seq, "ts": 1000 + self.seq + self.later,
+                                                           "type": type, "entity": entity, "data": data})
         self.actions += acts
         return why
 
@@ -385,6 +385,30 @@ class AgentHeld(unittest.TestCase):
         self.assertEqual(len([a for a in self.actions[acts:] if a.get("do") == "profile_check"]), 1)
         self.assertTrue([m for m in self.st["messages"].values() if m["session"] == "maps"
                          and int(m["id"][1:].split("x")[0]) > since and "Reread this piece of work" in m["text"]])
+
+    def test_a_hold_ended_with_no_turn_still_gets_the_lessons_ask(self):
+        """The render's end brings no turn (or an empty one): BG_HOLD releases the held line as the reply. The lessons
+        ask owed by the held big turn comes at the end of the agent's next turn, small as it is, once."""
+        self.ev("turn.started", "maps", marker=self.st["delegations"][self.did]["message"])
+        for _ in range(self.reducer.REFLECT_TOOLS + 5):
+            self.ev("turn.tool", "maps", name="Bash")
+        self.ev("session.background", "maps", **WAIT)
+        self.ev("turn.result", "maps", text="—")
+        self.ev("turn.stopped", "maps")
+        self.ev("session.background", "maps", tasks=[])
+        self.later = delegations.BG_HOLD + 1
+        self.ev("timer.fired", self.did)
+        self.assertNotIn("bg_held", self.st["delegations"][self.did])
+        reflect = lambda since: [m for m in self.st["messages"].values() if m["session"] == "maps"  # noqa: E731
+                                 and int(m["id"][1:].split("x")[0]) > since and "Reread this piece of work" in m["text"]]
+        self.assertEqual(reflect(0), [])
+        for n in (1, 2):
+            self.ev("message.received", None, to="maps", text="and the favicon?", channel="web", owner=True)
+            since = self.seq
+            self.ev("turn.started", "maps", marker=f"m{since}")
+            self.ev("turn.result", "maps", text="it is in /x")
+            self.ev("turn.stopped", "maps")
+            self.assertEqual(len(reflect(since)), 1 if n == 1 else 0)
 
 
 if __name__ == "__main__":
