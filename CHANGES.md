@@ -69,6 +69,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   is no longer squeezed into a column of letters by Copy, Reply and Reaction. The name and the time stand on one line,
   and the buttons stand in one line under the text, at its right edge, in the same order. A wide window and Clean
   are unchanged. No restart needed: reload the page — thanks: @GreatMedivack
+- Settings → Secrets in the Hub app on a phone (through hub-connect): "Copy" and the value fields are there, as on this
+  computer and over the tailnet — the app's connection is encrypted all the way to the hub, and the hub-connect server
+  carries only ciphertext. Through Cloudflare Access values still do not travel; the line there now lists the ways that
+  carry them (this computer, the tailnet, the Hub app), and another way that carries none is no longer called
+  Cloudflare. Needs `hub restart web`
 
 ### For sessions
 - A question or a wait holds only the part it decides: a session whose task has a part that waits for an answer (the

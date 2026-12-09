@@ -2,8 +2,9 @@
 // agents put them into form fields of their browser and into commands' environment without seeing them
 // (`hub secret fill|exec`). The state comes from GET /api/secrets, not from the snapshot, and has no values at all: a
 // value reaches the page only as the answer of "Copy" (POST /api/secrets/copy) and is never drawn — agents take
-// screenshots of the page. Through Cloudflare Access values travel neither way (`values: false`): the value fields and
-// "Copy" are not there. A session may put a value in itself (`hub secret add`, spec d2441132): the window names it and
+// screenshots of the page. Values travel from this machine, over the tailnet and in the Hub app through hub-connect;
+// through Cloudflare Access or another way neither way (`values: false`): the value fields and "Copy" are not there, and
+// the line says which way it is (`via`). A session may put a value in itself (`hub secret add`, spec d2441132): the window names it and
 // the file, and lists the previous values with "Return" — the boxes move sealed, so that works everywhere.
 //
 // A secret opens in a window (spec d3178582 §2.1), a native <dialog> as "Away" and the preview: its fields — the login,
@@ -29,6 +30,11 @@ let root = null, info = null, asked = 0, error = "", said = "";
 let win = null;   // the open window: {m, isNew, dlg, rows, dirty, …}; the list is not redrawn under it
 let query = "";   // the search over the secrets
 let held = null;   // {name, field, value, timer}: the value of a refused copy, until the second press or HOLD
+
+// why the value fields are not here: Cloudflare is named, any other way that carries no value is "this way"
+function noValues() {
+  return el("p", "hint warn", t(info.via === "cloudflare" ? "web.secrets.no_values_cloudflare" : "web.secrets.no_values_remote"));
+}
 
 function button(label, cls, onClick) {
   const b = el("button", "btn small " + (cls || ""), label);
@@ -505,7 +511,7 @@ function drawWindow() {
     name.addEventListener("input", touched);
     body.append(field(t("web.secrets.name"), name, t("web.secrets.name_hint")));
   }
-  if (!info.values) body.append(el("p", "hint warn", t("web.secrets.no_values_remote")));
+  if (!info.values) body.append(noValues());
   body.append(el("div", "sec-fields"));
   if (info.fields && info.values) body.append(addMenu());   // a new field needs its value, which a remote way does not carry
   const where = el("div", "sec-dlg-sec");
@@ -680,7 +686,7 @@ function draw() {
     }));
     sec.append(p);
   }
-  if (!info.values) sec.append(el("p", "hint warn", t("web.secrets.no_values_remote")));
+  if (!info.values) sec.append(noValues());
   if (info.state === "ok" || info.state === "lost") {
     const top = el("div", "sec-tools");
     // the search and "Add a secret" in one line (a phone: the search over the button)

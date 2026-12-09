@@ -158,7 +158,8 @@ Be clear-eyed about these. If your threat needs one of them to hold, the hub is 
   one until the page process restarts; HTTP Basic is masked with the login the secret keeps; screenshots are pictures
   and are not checked. The page shows no value in the list or in the edit
   form; its "Copy" hands the value to your browser (each copy is recorded in the journal, without the value), from this
-  machine or through the tailnet only — through Cloudflare Access the page neither sends nor receives a value. Whoever
+  machine, through the tailnet or in the Hub app through hub-connect only (the encryption ends in the hub itself) —
+  through Cloudflare Access or any other way the page neither sends nor receives a value. Whoever
   reaches the page as you (see the page's sign-in above) can copy any value. This keeps values out of agents'
   conversations, the journal, screenshots and copies of folders; it does not stop a session set on getting one (it runs
   as your user and can read the field, the key or the page's API), nor a page plugin, which acts with your rights on the
@@ -220,8 +221,8 @@ Be clear-eyed about these. If your threat needs one of them to hold, the hub is 
   leaves the phone. A paired phone has your rights on the hub (the page's password, if set, still applies). Pairing
   needs a one-time code from the QR (ten minutes, five wrong tries close it for ten minutes), and every pairing is
   announced on the page and in Telegram with "Unpair". A lost phone: "Unpair" on the page, `/devices` in Telegram or
-  `hub remote connect revoke <device>` — its open connections close within two seconds. Secret values are not given out
-  this way (Settings → Secrets copies them only on this machine or through the tailnet).
+  `hub remote connect revoke <device>` — its open connections close within two seconds. Settings → Secrets adds and
+  copies values in the app too: they travel inside the same TLS, which the hub-connect server cannot read.
 - **Off by default.** Telegram, voice, the hub bus, Tailscale access, Cloudflare remote access, the phone through
   hub-connect and usage statistics are off until you turn them on. On from the start: the update check and the daily refresh of the plugin catalogs from
   GitHub (see "A catalog pins code" below; `hub marketplace remove <name>` takes one off for good).

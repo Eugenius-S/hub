@@ -17295,6 +17295,24 @@ class PageInChrome(test_web.WebTest):
                 for row in (*card, *fields):   # a field of a server without fields of their own has "Copy" alone
                     self.assertTrue(all(g >= 4 for g in row[:-1]), (theme, row))
 
+    def test_secrets_say_which_way_carries_no_value(self):
+        # a way that carries no value names itself: Cloudflare by name, any other «this way»; both list the ways that
+        # do, the Hub app among them (TLS of hub-connect ends in the hub)
+        vault = """(() => { const f = window.fetch; window.fetch = (u, o) => String(u) === '/api/secrets'
+          ? Promise.resolve(new Response(JSON.stringify({on: true, values: false, via: '%s', state: 'ok', unlocked: [], items: []}),
+              {status: 200})) : f(u, o); })()"""
+        from core import i18n
+        for via, key in (("cloudflare", "web.secrets.no_values_cloudflare"), ("remote", "web.secrets.no_values_remote")):
+            with self.subTest(via=via):
+                got = self.page({"local": {"hub.settingsTab": "secrets"}}, {"go": "about:blank"},
+                                {"go": f"http://127.0.0.1:{self.port}/#/settings", "init": vault % via},
+                                {"until": "!!document.querySelector('.hint.warn')", "ms": 8000},
+                                {"eval": "[...document.querySelectorAll('.hint.warn')].map((p) => p.textContent)"})
+                said = got[-1]["eval"]
+                self.assertEqual(len(said), 1, said)
+                self.assertIn(said[0], [i18n.tr(lang, key) for lang in ("en", "ru")])
+                self.assertEqual(("Cloudflare" in said[0], "Hub" in said[0]), (via == "cloudflare", True))
+
     # the window of a secret (spec d3178582): a stand of the vault's answers, the saves recorded instead of made
     WINDOW = """(() => { const f = window.fetch; window.__saves = []; window.__conflict = %(conflict)s;
       const item = {name: 'cloud', login: true, sites: ['https://console.example.com'], commands: false, note: 'n', value: true,

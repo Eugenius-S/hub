@@ -219,7 +219,9 @@ class Docs(unittest.TestCase):
         # the vault: "Copy" hands the value to the browser — the page does show it then
         self.assertNotIn("The page never shows a value", sec)
         from modules.web import secretsweb
-        self.assertEqual(secretsweb.VALUES_VIA, ("local", "tailnet"))   # "Copy" from this machine or the tailnet only
+        # "Copy" only where TLS ends in the hub: this machine, the tailnet, the Hub app through hub-connect
+        self.assertEqual(secretsweb.VALUES_VIA, ("local", "tailnet", "connect"))
+        self.assertIn("this machine, through the tailnet or in the Hub app", " ".join(sec.split()))
         self.assertRegex(low, r"\bcopy\b[^.]*\bvalue\b")
         # the catalogs a hub connects by itself are named where README says what leaves the machine
         leaves = next(ln for ln in readme.splitlines() if ln.startswith("| **What leaves the machine**"))

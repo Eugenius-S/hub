@@ -13,6 +13,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import unittest
 from unittest import mock
 
@@ -1203,6 +1204,49 @@ class Tab(unittest.TestCase):
                 self.assertEqual(self.get()["values"], ok, path)
                 self.assertEqual(self.h.req("POST", "/api/secrets/copy", {"name": "npm"})[0], 200 if ok else 403, path)
 
+    def test_values_travel_in_the_phone_app_through_hub_connect(self):
+        # TLS 1.3 ends in the hub itself (modules/connect/link.py), the phone pins the hub's key: the hub-connect server
+        # carries ciphertext only, like the tailnet — the owner adds and copies values from the Hub app on a phone
+        from modules.web import secretsweb
+        self.add()
+        with mock.patch.object(secretsweb, "via", return_value="connect"):
+            got = self.get()
+            self.assertEqual((got["values"], got["via"]), (True, "connect"))
+            code, data = self.h.req("POST", "/api/secrets/copy", {"name": "npm"})
+            self.assertEqual((code, json.loads(data)["value"]), (200, VALUE))
+            self.assertEqual(self.add(name="other")[0], 200)
+            self.assertEqual(self.session_add()[0], 200)
+        self.assertEqual([d.get("via") for k, d in self.facts() if k == "secret.copied"], ["connect"])
+
+    def test_a_paired_phone_s_request_is_the_connect_way(self):
+        # the way is the core's own reading of the connection (core/remote.py, provider connect): the address
+        # `connect:<device>` that only the hub's TLS server sets, for a device listed in connect.json
+        from modules.connect import keys
+        from modules.web import secretsweb
+        dev = "a" * 26
+        keys.write(self.h.web.state_dir, {"v": keys.V, "enabled": True, "server": None,
+                                          "devices": {dev: {"name": "phone"}}})
+        web = types.SimpleNamespace(state_dir=self.h.web.state_dir)
+
+        def handler(peer):
+            return types.SimpleNamespace(headers={"Host": "route.hub-connect.example.test"}, client_address=(peer, 0))
+
+        self.assertEqual(secretsweb.via(web, handler("connect:" + dev)), "connect")
+        self.assertEqual(secretsweb.via(web, handler("connect:" + "b" * 26)), "remote")   # not listed: nobody
+        self.assertEqual(secretsweb.via(web, handler("203.0.113.7")), "remote")
+
+    def test_the_refusal_names_the_way_it_came(self):
+        from modules.web import secretsweb
+        self.add()
+        for path, key in (("cloudflare", "web.secrets.no_values_cloudflare"), ("remote", "web.secrets.no_values_remote"),
+                          ("some-provider", "web.secrets.no_values_remote")):
+            with mock.patch.object(secretsweb, "via", return_value=path):
+                self.assertEqual(self.get()["via"], path)
+                for code, data in (self.h.req("POST", "/api/secrets/copy", {"name": "npm"}), self.add(name="other")):
+                    out = json.loads(data)
+                    self.assertEqual((code, out["key"]), (403, key), path)
+                    self.assertNotIn(VALUE, data.decode())
+
     def test_through_cloudflare_no_value_travels_either_way(self):
         from modules.web import secretsweb
         self.add()
@@ -1211,6 +1255,7 @@ class Tab(unittest.TestCase):
             self.assertFalse(got["values"])
             self.assertEqual(self.h.req("POST", "/api/secrets/copy", {"name": "npm"})[0], 403)
             self.assertEqual(self.add(name="other")[0], 403)
+            self.assertEqual(self.session_add()[0], 403)
             # sites, notes and removal work there
             self.assertEqual(self.h.req("POST", "/api/secrets/save", {"name": "npm", "note": "x"})[0], 200)
             self.assertEqual(self.h.req("POST", "/api/secrets/remove", {"name": "npm"})[0], 200)
@@ -1276,7 +1321,7 @@ class Tab(unittest.TestCase):
         from modules.web import secretsweb
         with mock.patch.object(secretsweb, "via", return_value="cloudflare"):
             code, out = self.session_add()
-        self.assertEqual((code, out["key"]), (403, "web.secrets.no_values_remote"))   # not "a page of an earlier release"
+        self.assertEqual((code, out["key"]), (403, "web.secrets.no_values_cloudflare"))   # not "a page of an earlier release"
         with mock.patch.object(self.h.web, "config", return_value={"secrets": {"enabled": False}}):
             code, out = self.session_add()
         self.assertEqual((code, out["key"]), (403, "cli.secrets.off"))

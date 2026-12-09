@@ -3,16 +3,25 @@ changes, removes and copies them. The page passes the gates of every page action
 Cloudflare Access; X-Hub on POST) — the vault has no gate of its own.
 
 - A value never comes to the page except as the answer of "copy": not in the list, not in the edit form.
-- Values travel only from this machine or over the tailnet (WireGuard end to end); through Cloudflare Access or any
-  other way they go neither way: TLS ends elsewhere, and secrets are passwords of other services. The list, sites, notes and removal work there; the page hides the value field and "Copy" (`values: false`),
-  and the server refuses them all the same.
+- Values travel only where the encryption ends on this machine: this machine itself, the tailnet (WireGuard end to
+  end) and the Hub app on a phone through hub-connect (modules/connect: TLS 1.3 from the phone to the hub's own TLS
+  server, the phone pins the hub's key from the QR and shows a device certificate the hub signed; the hub-connect server
+  and the direct path at home carry only ciphertext). Through Cloudflare Access or any other way they go neither way:
+  TLS ends elsewhere, and secrets are passwords of other services. The list, sites, notes and removal work there; the
+  page hides the value field and "Copy" (`values: false`), says which way it came (`via`), and the server refuses them
+  all the same.
 - The facts name the secret and what changed, never the value; the bodies of these requests are not logged."""
 import json
 
 from modules.secrets import vault
 
-VALUES_VIA = ("local", "tailnet")   # an allowlist: a provider added later carries no values until it is named here
+VALUES_VIA = ("local", "tailnet", "connect")   # an allowlist: a provider added later carries no values until named here
 
+
+def refused(web, path):
+    """The refusal of a value on a way that carries none: Cloudflare is named, any other way is "this way"."""
+    key = "web.secrets.no_values_cloudflare" if path == "cloudflare" else "web.secrets.no_values_remote"
+    return 403, json.dumps({"error": web.t(key), "key": key}, ensure_ascii=False)
 
 
 def via(web, handler):
@@ -73,7 +82,7 @@ def act(web, handler, body):
             fields = body.get("fields")
             valued = isinstance(fields, list) and any(isinstance(f, dict) and "value" in f for f in fields)
             if remote_values and (password is not None or login not in (None, "") or valued):
-                return 403, json.dumps({"error": web.t("web.secrets.no_values_remote")}, ensure_ascii=False)
+                return refused(web, path)
             if body.get("new") and isinstance(name, str) and name in vault.items(web.state_dir):
                 return 409, json.dumps({"error": web.t("web.secrets.exists", name=name)}, ensure_ascii=False)
             rev = body.get("rev") if isinstance(body.get("rev"), str) else None
@@ -86,13 +95,11 @@ def act(web, handler, body):
             return 200, json.dumps({"ok": True, "changed": changed}, ensure_ascii=False)
         if what == "add":
             if remote_values:   # the hub's own command comes from this machine; anything else carries no value
-                return 403, json.dumps({"error": web.t("web.secrets.no_values_remote"), "key": "web.secrets.no_values_remote"},
-                                       ensure_ascii=False)
+                return refused(web, path)
             return add(web, body)
         if what == "field":   # `hub secret add --field` (spec d3178582 §2.4): the same as add, into a field of its own
             if remote_values:
-                return 403, json.dumps({"error": web.t("web.secrets.no_values_remote"), "key": "web.secrets.no_values_remote"},
-                                       ensure_ascii=False)
+                return refused(web, path)
             return add(web, body, field=True)
         if what == "restore":   # the boxes move sealed: no value travels, so it works through Cloudflare too
             if not (isinstance(name, str) and isinstance(body.get("id"), str)
@@ -109,7 +116,7 @@ def act(web, handler, body):
             # any field of the secret; a field it does not have is refused, not answered with the password
             field = body.get("field") if isinstance(body.get("field"), str) else "password"
             if remote_values:
-                return 403, json.dumps({"error": web.t("web.secrets.no_values_remote")}, ensure_ascii=False)
+                return refused(web, path)
             if not (isinstance(name, str) and vault.NAME.match(name)):
                 return 400, json.dumps({"error": web.t("cli.secrets.not_listed")}, ensure_ascii=False)
             from modules.secrets import engine
