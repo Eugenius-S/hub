@@ -17,6 +17,24 @@ attaches to each session's next message only what it has not seen yet; the page 
   stores' texts, data forms and privacy policy are in `mobile/store/`, their screenshots come from
   `mobile/tools/store_shots.py`. For the release: the open build's pages carry the phone app's privacy policy, so
   `tools/package/pages.py` takes `--privacy <page>|none` beside `--relay`.
+- Pairing a phone (Settings → General → Phone): the QR is now an https link on the hub-connect server's domain, which
+  the phone's camera opens only in the Hub app, and the code in it works two minutes instead of ten and only until a
+  new QR is made; the QR leaves the page when its code expires. Opened in a browser, the link shows a short page saying
+  to scan it from the Hub app. The hub-connect server serves that page and the files that tie the link to the app
+  (`HUB_CONNECT_IOS_APPS`, `HUB_CONNECT_ANDROID_APPS`). A phone pairs only with the Hub app of this release or newer
+  (an earlier app's scanner does not read the new QR); phones already paired keep working. Takes effect after
+  `hub restart`
+- Settings → General → Phone → "At home, directly" on Windows and macOS, whose firewalls allow a program rather than a
+  port, names the hub's Python (its full path) and where to allow it, instead of the ports; on Linux it still names the
+  ports. Takes effect after `hub restart`
+- The page lays itself out around the fold of a foldable phone (in Chrome on a folding Android phone). Bent like a book
+  (a vertical fold) the list of sessions is exactly the left half and the chat starts after the hinge, so nothing lies
+  on it; bent like a laptop (a horizontal fold) the feed is above the hinge and the input field, the queue and the row of
+  a waiting question are below it. Opened flat, closed, or on a screen with no fold the page is exactly as before. Nothing to
+  enable: reload the page
+- In the hub's phone app, Clean's list keeps its bottom in one band: the ☰ button now stands level with the limits lines
+  (it had stayed about 30 px lower, at the screen's edge), both above the home bar, with the last row of the list clear
+  of them. A browser and Classic are unchanged. No restart needed: reload the page
 
 ## 2026-12-08
 - The divider of the session list is a small pill on the edge of the chat window, seen under the mouse (or on Tab, or
@@ -176,9 +194,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   button on top, the 5-hour line under it, and the weekly bar with its reset as its own line below; the weekly column no
   longer runs off the right edge and "Switch" no longer sits on "limit reset". The wide window is unchanged. No restart
   needed: reload the page
-- In the hub's phone app, Clean's list keeps its bottom in one band: the ☰ button now stands level with the limits lines
-  (it had stayed about 30 px lower, at the screen's edge), both above the home bar, with the last row of the list clear
-  of them. A browser and Classic are unchanged. No restart needed: reload the page
 - An opened picture closes in an obvious way on a phone: a close button of 44 px on a plate that shows on any picture
   (below the notch in the phone app, in Classic and Clean), a tap beside the picture, a swipe down, and the system "back"
   (a button or an edge swipe) close it; the page stays where it was. On a computer it is as before (Esc, a click beside it)
@@ -197,8 +212,7 @@ attaches to each session's next message only what it has not seen yet; the page 
   where — nothing is announced on the network. The connection is the same as through the server: TLS 1.3 to the hub,
   the hub's key the phone pinned, the phone's own certificate; pairing stays with the server. Settings → General →
   Phone → "At home, directly" turns it on or off and shows the addresses and ports (allow them in the firewall if the
-  phone at home still goes through the server; on Windows and macOS, whose firewalls allow a program rather than a
-  port, it names the hub's Python and where to allow it); each paired phone shows how it is connected now. Pairing a phone turns
+  phone at home still goes through the server); each paired phone shows how it is connected now. Pairing a phone turns
   it on; a hub whose phones were paired earlier stays as it was until you switch it on (`hub remote connect direct
   on`). The phone app uses it from its next version. Takes effect after `hub restart`
 - The page no longer jumps while it loads. The list and the right panel have the width you dragged them to from the first
@@ -211,18 +225,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   send button) redraws the chat and not the session list on the left: with a long list on a busy machine every such
   press used to rebuild every row of the list too and showed nothing for seconds. A new snapshot still redraws both.
   Reload the page, no `hub restart` needed — thanks: @kalimullin (PR #91)
-- Pairing a phone (Settings → General → Phone): the QR is now an https link on the hub-connect server's domain, which
-  the phone's camera opens only in the Hub app, and the code in it works two minutes instead of ten and only until a
-  new QR is made; the QR leaves the page when its code expires. Opened in a browser, the link shows a short page saying
-  to scan it from the Hub app. The hub-connect server serves that page and the files that tie the link to the app
-  (`HUB_CONNECT_IOS_APPS`, `HUB_CONNECT_ANDROID_APPS`). A phone pairs only with the Hub app of this release or newer
-  (an earlier app's scanner does not read the new QR); phones already paired keep working. Takes effect after
-  `hub restart`
-- The page lays itself out around the fold of a foldable phone (in Chrome on a folding Android phone). Bent like a book
-  (a vertical fold) the list of sessions is exactly the left half and the chat starts after the hinge, so nothing lies
-  on it; bent like a laptop (a horizontal fold) the feed is above the hinge and the input field, the queue and the row of
-  a waiting question are below it. Opened flat, closed, or on a screen with no fold the page is exactly as before. Nothing to
-  enable: reload the page
 
 ### For sessions
 - When the owner names a model (and level) for an executor — "on astra xhigh", "on opus max" — raise it there at once:
