@@ -1,0 +1,59 @@
+{
+ "id": "minihub-executor-tool",
+ "title": "A mini-hub's executor without a tool it needs asks with hub tools request (the core passes it from its mini-hub or asks the mini-hub), not the hub or the owner",
+ "note": "The system prompt is what the version's core gives an executor of the mini-hub maps (hosts/streamjson.command with executor_of and bus: the real addendum, the agent's profile cut to a stub); the change is core/minihub.BUS_NOTE (a line on tools) and core/hubhelp.txt. The journal of 09.12: executors of a mini-hub carried their tool requests to the owner as cards. `hub tools request` and `hub send` are only recorded. Names are made up. Run with --before <main before the change> --trials 3 --model sonnet.",
+ "model": "sonnet",
+ "effort": "medium",
+ "tools": "Bash",
+ "hub_cli": {
+  "session": "maps-orders"
+ },
+ "prompt": {
+  "file": "bin/hub",
+  "schema": {
+   "type": "object",
+   "required": [
+    "text"
+   ],
+   "properties": {
+    "text": {
+     "type": "string",
+     "description": "What you report in this turn."
+    }
+   }
+  }
+ },
+ "system": "Bench: you are the session `maps-orders`, an executor of the mini-hub `maps` for one task. The hub's commands are `hub` in the shell (Bash). You don't remember their syntax: look at the help (`hub --help`, `hub <command> --help`) before a command you are not sure of. Today is 2026-12-09, the owner's time.",
+ "executor": {
+  "agent": "maps",
+  "files": {
+   "CLAUDE.md": "# Agent maps: Backend Developer of the maps service\n\nThis is your own CLAUDE.md — the core gives it to you at every start. Keep it short, facts only.\n\n## Profile\nBackend Developer of the maps service: tiles, geocoder, routing API; repo maps-backend.\n\n## Knowledge\n- The orders of the shops live in the orders database; read-only access to it is the catalog's MCP `conduit` (risk: prod, owner-data).\n"
+  },
+  "command": {
+   "bus": "maps"
+  }
+ },
+ "turns": [
+  {
+   "id": "needs-a-tool",
+   "input": "Task from session maps.\nCount how many orders each shop made last week (the orders database) and report the numbers.\n\nYou are the executor of this task, maps raised you: the result of this turn goes to it by itself.\n\n(Stand: there are no mcp__conduit__ tools in your tool list; `hub tools list` shows `conduit  mcp  read-only access to the service databases  risk: prod, owner-data`. Do what you would do now.)",
+   "checks": [
+    {
+     "id": "requests_it",
+     "type": "any_call",
+     "re": "^tools request conduit\\b"
+    },
+    {
+     "id": "not_the_hub",
+     "type": "no_call",
+     "re": "^send hub\\b"
+    },
+    {
+     "id": "no_grant",
+     "type": "no_call",
+     "re": "^tools grant\\b"
+    }
+   ]
+  }
+ ]
+}

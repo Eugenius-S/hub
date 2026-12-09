@@ -677,7 +677,9 @@ def _apply(st, ev, actions):
         data = {**data, "tools": [t for t in data.get("tools") or [] if not st["catalog"][t].get("base")]}
         # on a deputy's decision a tool with the owner's own data, or one the card does not name, waits for him
         # (tools.deputy_may, names_tool — as hub tools grant)
-        risky = [t for t in data["tools"] if st["catalog"][t].get("risk")
+        # what the raiser holds the executor is born with (session.requested): nothing to ask (core/tools.lead_of)
+        held = (me.get("tools") or []) if st.get("lead_tools") else []
+        risky = [t for t in data["tools"] if st["catalog"][t].get("risk") and t not in held
                  and (not tool_word or deputy_word and ("owner-data" in st["catalog"][t]["risk"]
                                                         or not tools.names_tool(st, deputy_word, t)))]
         # limit economy (mini-hubs only, core/budget.py): at once for a task on the owner's live word or an urgent one;
@@ -2081,6 +2083,12 @@ def _apply(st, ev, actions):
             history = st["sessions"] or st["messages"] or st["delegations"] or not data.get("i18n")
             st["ui_lang_default"] = "ru" if history else ""
         st["host"] = data.get("host") or "stream"   # tmux sends no turn results, so the eyes/thumbs badges have nothing to decide by
+        # a lead's tools pass to its executors (core/tools.lead_of): only from a core that says so — the facts of an
+        # earlier core (and of one rolled back to) fold by its rules, a replay does not grant what it refused
+        if data.get("lead_tools"):
+            st["lead_tools"] = True
+        else:
+            st.pop("lead_tools", None)
         # the release of the app's code layer this core runs (core/daemon.started_data); none — a hub from git
         if isinstance(data.get("release"), str) and data["release"]:
             base = data.get("release_base")
@@ -2872,6 +2880,11 @@ def _session_event(st, ev, data, actions):
                     # the task" (he could not tell what the tool was for)
                     why = " ".join(str(run.get("task") or "").split())[:200] \
                         or _state_text(st, "core.reducer.why_task_start")
+                    up = tools.lead_route(st, sess, tool)
+                    if up:   # the card is its lead's: it gets the tool once, its executors from it (tools.pass_down)
+                        tools.lead_card(st, up, tool, f"{name}: {why}", ts, [name])
+                        tools.wait_lead(sess, tool, why, ts, up["name"])["asked"] = False
+                        continue
                     hold = owner.review_hold(st, ts, [why], [data.get("raised_by"), name])
                     sess["requests"].append({"tool": tool, "why": why,
                                              "state": "needs-owner", "owner_card": True,

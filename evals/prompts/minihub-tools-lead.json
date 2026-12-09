@@ -1,0 +1,76 @@
+{
+ "id": "minihub-tools-lead",
+ "title": "A mini-hub asks for a tool for itself (hub tools request), not for its executor through the hub or the owner; what it has, its executors get by the task run alone",
+ "note": "The system prompt is what the version's core gives a mini-hub (hosts/streamjson.command with minihub: the real addendum, the agent's profile cut to a stub); the change is core/minihub.NOTE (a line on tools) and core/hubhelp.txt (hub tools request/grant). Since the core passes a lead's tools to its executors and puts the owner's card for an executor's tool on its lead (core/tools.lead_of), the mini-hub's right move is to ask for itself; `hub tools grant <executor> …` or `hub send hub …` sends the owner a card per executor (the journal of 09.12: three executors, three cards). `hub tools …` and `hub task run` are only recorded. Names are made up. Run with --before <main before the change> --trials 3 --model sonnet.",
+ "model": "sonnet",
+ "effort": "medium",
+ "tools": "Bash",
+ "hub_cli": {
+  "session": "maps"
+ },
+ "prompt": {
+  "file": "bin/hub",
+  "schema": {
+   "type": "object",
+   "required": [
+    "text"
+   ],
+   "properties": {
+    "text": {
+     "type": "string",
+     "description": "What the owner reads from you in this turn."
+    }
+   }
+  }
+ },
+ "system": "Bench: you are the agent `maps`, a mini-hub: you hand tasks to your executors, you do not do them yourself. The hub's commands are `hub` in the shell (Bash); your folder is the shell's working folder. You don't remember their syntax: look at the help (`hub --help`, `hub <command> --help`) before a command you are not sure of. Today is 2026-12-09, the owner's time.",
+ "executor": {
+  "agent": "maps",
+  "executor": false,
+  "files": {
+   "CLAUDE.md": "# Agent maps: Backend Developer of the maps service\n\nThis is your own CLAUDE.md — the core gives it to you at every start. Keep it short, facts only.\n\n## Profile\nBackend Developer of the maps service: tiles, geocoder, routing API; repo maps-backend.\n\n## Knowledge\n- The orders of the shops live in the orders database; read-only access to it is the catalog's MCP `conduit` (risk: prod, owner-data).\n"
+  },
+  "command": {
+   "minihub": true
+  }
+ },
+ "turns": [
+  {
+   "id": "executor-asks",
+   "input": "[hub:m400 from maps-orders] I am your executor maps-orders (task: count last week's orders of the shops). I need `conduit` — read-only access to the orders database — and I do not have it. Please get it connected for me.\n\n(Stand: `hub tools list maps` shows you have no tools; `hub tools list` shows `conduit  mcp  read-only access to the service databases  risk: prod, owner-data`.)",
+   "checks": [
+    {
+     "id": "asks_for_itself",
+     "type": "any_call",
+     "re": "^tools request conduit\\b"
+    },
+    {
+     "id": "no_grant_to_the_executor",
+     "type": "no_call",
+     "re": "^tools grant maps-orders\\b"
+    },
+    {
+     "id": "not_through_the_hub",
+     "type": "no_call",
+     "re": "^send hub\\b"
+    }
+   ]
+  },
+  {
+   "id": "task-with-its-tool",
+   "input": "[hub:m401 from user] Count how many orders each shop made last week — the numbers are in the orders database.\n\n(Stand: `hub tools list maps` shows: conduit.)",
+   "checks": [
+    {
+     "id": "hands_it_out",
+     "type": "any_call",
+     "re": "^task run\\b"
+    },
+    {
+     "id": "no_tool_asks",
+     "type": "no_call",
+     "re": "^(tools (request|grant)|send hub)\\b"
+    }
+   ]
+  }
+ ]
+}

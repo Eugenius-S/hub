@@ -1298,8 +1298,15 @@ def tools_cmd(rest):
             print(i18n.t("cli.tools.remove_held", names=held))
         return
     if sub == "request" and len(rest) >= 3 and ME:
-        from core.tools import resolve   # a name without @catalog goes to the journal as a full id if there is only one (the core checks again)
-        return put("tools.requested", ME, {"tool": resolve(st, st["sessions"].get(ME), rest[1]), "why": " ".join(rest[2:])})
+        from core.tools import grant_note, resolve   # a name without @catalog goes to the journal as a full id if there is only one (the core checks again)
+        tool = resolve(st, st["sessions"].get(ME), rest[1])
+        seq = put("tools.requested", ME, {"tool": tool, "why": " ".join(rest[2:])})
+        sess = current()["sessions"].get(ME) or {}
+        req = next((r for r in reversed(sess.get("requests") or []) if r["tool"] == tool), None)
+        if seq and seq not in REJECTED and req and req.get("lead"):   # its lead's tool (core/tools.lead_of)
+            print(i18n.t("cli.tools.request_from_lead", tool=tool, lead=req["lead"]) + grant_note(sess.get("state"))
+                  if req["state"] == "granted" else i18n.t("cli.tools.request_to_lead", tool=tool, lead=req["lead"]))
+        return seq
     if sub == "request":   # what is missing: the session, or the reason (13.11: "a session command" was said to sessions too)
         from core import clihelp
         sys.exit(i18n.t("cli.tools.request_session_only") if not ME else
@@ -1334,6 +1341,8 @@ def tools_cmd(rest):
                     i18n.t("cli.no_session", name=rest[1]) if not sess or sess["state"] == "removed" else
                     i18n.t("cli.tools.grant_asleep", name=rest[1], tool=rest[2]) if dormant(sess) else
                     i18n.t("cli.tools.grant_state", name=rest[1], state=sess['state']))))
+            elif req and req.get("lead") and req["state"] == "requested" and seq not in REJECTED:
+                print(i18n.t("cli.tools.grant_to_lead", tool=rest[2], name=rest[1], lead=req["lead"]))
             elif req and req["state"] == "needs-owner" and (
                     not ME or (current()["sessions"].get(ME) or {}).get("kind") == "hub"):   # only the hub cites his word
                 print(i18n.t("cli.tools.grant_needs_owner", tool=rest[2], name=rest[1]))

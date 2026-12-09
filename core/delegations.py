@@ -459,7 +459,9 @@ def created(st, ev, data, ctx):
         if busy:
             raise Rejected(BUSY_FOR.format(src=src, id=busy["id"], session=busy["session"]))
         words, files = msg["text"], list(msg.get("attachments") or [])
-    waiting = [r["tool"] for r in st["sessions"][name].get("requests") or [] if r["state"] == "needs-owner"]
+    # its own card, or its lead's that it gets the tool from (core/tools.wait_lead)
+    waiting = [r["tool"] for r in st["sessions"][name].get("requests") or []
+               if r["state"] == "needs-owner" or r["state"] == "requested" and r.get("lead")]
     if waiting:  # the question is already with the owner: the session does not ask him itself (2026-09-30)
         note = YES_NOTE.format(tools=", ".join(waiting))
         data = {**data, "context": "\n".join(x for x in (data.get("context"), note) if x)}

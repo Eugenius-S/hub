@@ -684,6 +684,7 @@ hub tools list [<session>]
 
 hub tools request <id> <why…>
 : (from a session) request a tool for yourself
+  An executor: what its lead has comes at once; otherwise the request goes to the lead, not to the hub or the owner.
 @ self
 $ hub tools request browser:mac "check the layout on stage"
 ! a missing skill, MCP or access — request it this way, do not work around it
@@ -691,6 +692,7 @@ $ hub tools request browser:mac "check the layout on stage"
 hub tools grant <session> <id> [--for mN|qN]
 : connect to a session; risky (runs code) — on the owner's word
   Risky: the catalog's risk or a hook, MCP, LSP, bin/, a script in a skill. <entry>@<catalog> of a connected catalog not installed yet — installs it first (hub marketplace search).
+  To an executor: what its lead has — at once, no card; what the lead lacks — the card is the lead's, the executor gets it from the lead.
 --for mN|qN  the owner's words that name it: their "yes" to you in the chat (label [hub:mN from user]) or an answer to a card whose question names it
 @ anyone — risky: hub, agent-dev with --for; anyone else — the owner gets a card
 $ hub tools grant maps browser:mac --for m90
