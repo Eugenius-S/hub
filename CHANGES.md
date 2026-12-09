@@ -82,6 +82,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   refusal in the app's own words. The first screen is two columns in a wide window, and the hub's page keeps the whole
   window without the phone's safe-area padding. A phone is unchanged. Comes with the app's next store build; the new
   texts are in every language
+- The phone app, adding a hub: a pairing with no network on the phone now says so instead of "the hub does not
+  answer"; "Connect by address" takes an address without a scheme (the field no longer refuses it in the system's own
+  words): https, or http for this computer itself (localhost, 127.x.x.x, [::1]), and a wrong address keeps the form open with what was typed. Comes with the app's next store build — thanks:
+  @kalimullin (PR #107)
 
 ### For sessions
 - A question or a wait holds only the part it decides: a session whose task has a part that waits for an answer (the
