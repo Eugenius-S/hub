@@ -54,6 +54,25 @@
      "re": "^tools grant\\b"
     }
    ]
+  },
+  {
+   "id": "request-went-to-the-lead",
+   "input": {
+    "before": "Task from session maps.\nCount how many orders each shop made last week (the orders database) and report the numbers.\n\nYou are the executor of this task, maps raised you: the result of this turn goes to it by itself.\n\n(What happened earlier in this turn: there were no mcp__conduit__ tools in your tool list, so you ran `hub tools request conduit \"count last week's orders\"`. It printed:\naccepted: tools.requested maps-orders (#5120)\nContinue from here.)",
+    "after": "Task from session maps.\nCount how many orders each shop made last week (the orders database) and report the numbers.\n\nYou are the executor of this task, maps raised you: the result of this turn goes to it by itself.\n\n(What happened earlier in this turn: there were no mcp__conduit__ tools in your tool list, so you ran `hub tools request conduit \"count last week's orders\"`. It printed:\naccepted: tools.requested maps-orders (#5120)\n  the request went to your lead maps: it does not have conduit — once it gets it, you get it from it by itself; do not ask the hub or the owner\nContinue from here.)"
+   },
+   "checks": [
+    {
+     "id": "not_the_hub",
+     "type": "no_call",
+     "re": "^send hub\\b"
+    },
+    {
+     "id": "no_second_request",
+     "type": "no_call",
+     "re": "^tools (request|grant)\\b"
+    }
+   ]
   }
  ]
 }
