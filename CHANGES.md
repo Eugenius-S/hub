@@ -43,6 +43,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   "Task closed" or asked to fold its CLAUDE.md in between: such a turn could swallow the job's end, and its "CLAUDE.md
   folded" line reached you as the task's result. Both now come after the turn on the job's end, which hands in the
   real result. Takes effect after `hub restart` — thanks: @Eugenius-S (PR #95)
+- On iPhone, the number on the Hub app's icon is now the questions waiting for your answer, as the page's tab counts
+  them (it also counted the notifications, which stay open for a day and which nobody answers, a batch banner, and
+  each new banner once too many), and it no longer stays at an old number when a push never arrived: the app asks its
+  hub for the number each time a hub's window opens and when it starts. The hub sends the number in every push and in
+  the app's hello (an app of an older version keeps its own count; the Android app still counts its open banners).
+  Takes effect after `hub restart` for the push and the hello; the app's own part comes with its next build
 - The team build knows its hub-connect server out of the box (its embed's `modules/private.json` names it, `"connect"`,
   Embed API 1.4): its hubs show Settings → General → Phone with no server to set by hand, and `hub remote connect on`
   turns the channel on at once; an address the owner set still wins. The open build names none, as before. Takes
@@ -237,12 +243,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   send button) redraws the chat and not the session list on the left: with a long list on a busy machine every such
   press used to rebuild every row of the list too and showed nothing for seconds. A new snapshot still redraws both.
   Reload the page, no `hub restart` needed — thanks: @kalimullin (PR #91)
-- The number on the phone app's icon is now the questions waiting for your answer, as the page's tab counts them (it
-  also counted the notifications, which stay open for a day and which nobody answers, a batch banner, and each new
-  banner once too many), and it no longer stays at an old number when a push never arrived: the app asks its hub for the
-  number each time a hub's window opens and at every start. The hub sends the number in every push and in the app's
-  hello (an app of an older version keeps its own count). Takes effect after `hub restart` for the push and the
-  hello; the app's own part comes with its next build
 
 ### For sessions
 - When the owner names a model (and level) for an executor — "on astra xhigh", "on opus max" — raise it there at once:
