@@ -279,7 +279,7 @@ class HubViewPlugin : Plugin() {
             window?.close("replaced")
             proxy = p
             com.icons8.hub.mobile.push.Pushes(activity).clearHub(hub.id)   // its banners are no news once it is open
-            val w = HubWindow(activity, activity.windowHost(::closed, { retry?.invoke() }, ::ready), hub)
+            val w = HubWindow(activity, activity.windowHost(::closed, { retry?.invoke() }, ::ready), hub.copy(hubs = hubsOf(call)))
             window = w
             w.show()
             if (then == null) {
@@ -289,6 +289,16 @@ class HubViewPlugin : Plugin() {
             }
             synchronized(this) { pending = call }
             then()
+        }
+    }
+
+    /** The shell's hubs (id, name) for the window's list: bad entries are left out, at most 50. */
+    private fun hubsOf(call: PluginCall): List<Pair<String, String>> {
+        val a = call.getArray("hubs") ?: return emptyList()
+        return (0 until minOf(a.length(), 50)).mapNotNull { i ->
+            val o = a.optJSONObject(i) ?: return@mapNotNull null
+            val id = o.optString("id")
+            if (id.isEmpty()) null else id to o.optString("name").take(80)
         }
     }
 

@@ -31,6 +31,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
@@ -56,7 +57,7 @@ class HubWindow(
 ) {
     /** A hub as the shell opens it: an id (the route), a name, and the loopback origins of its page and Files. */
     data class Hub(val id: String, val name: String, val web: String, val files: String?, val launchSecret: String? = null,
-                   val to: String? = null) {
+                   val to: String? = null, val hubs: List<Pair<String, String>> = emptyList()) {
         /** The first address: the page, or one of its sessions or questions (an icons8-hub://open link, a push). */
         val start get() = if (to != null && TO.matches(to)) "$web/#/$to" else web
     }
@@ -161,8 +162,29 @@ class HubWindow(
         if (activity.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)) {
             bar.foreground = activity.getDrawable(ripple.resourceId)
         }
-        bar.setOnClickListener { close("switch") }
+        bar.setOnClickListener { menu(bar) }
         return bar
+    }
+
+    /**
+     * The hubs of this phone over the window, the current one ticked, and "Add a hub": another one closes this window
+     * for its own ("switch:<id>" - the shell opens it), "Add a hub" for the scanner ("add"). A shell that sent no list
+     * (an earlier one): the strip leaves for the list of hubs.
+     */
+    private fun menu(anchor: View) {
+        if (hub.hubs.isEmpty()) return close("switch")
+        val m = PopupMenu(activity, anchor)
+        hub.hubs.forEachIndexed { i, (id, name) ->
+            m.menu.add(HUBS, i, i, name.ifEmpty { id }).isChecked = id == hub.id
+        }
+        m.menu.setGroupCheckable(HUBS, true, true)
+        m.menu.add(MORE, ADD, hub.hubs.size, R.string.add_hub)
+        m.setOnMenuItemClickListener { item ->
+            if (item.itemId == ADD) close("add")
+            else hub.hubs.getOrNull(item.itemId)?.let { if (it.first != hub.id) close("switch:" + it.first) }
+            true
+        }
+        m.show()
     }
 
     private fun debuggable() = (activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
@@ -416,6 +438,9 @@ class HubWindow(
 
     companion object {
         const val TAG = "HubWindow"
+        const val HUBS = 1   // the groups of the strip's list: the hubs (one ticked), then "Add a hub"
+        const val MORE = 2
+        const val ADD = 1000
         const val SWITCHER_DP = 36   // the height of the strip with the hub's name
         const val STATE_FOR = 45_000L   // ms the hub's first state may take after its page (megabytes on a big hub)
         // the page's own mark of its first state (as the iOS window's): "ok" — its stream brought the snapshot (the

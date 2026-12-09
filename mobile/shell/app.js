@@ -135,10 +135,12 @@ async function open(hub, to = "") {
   if (!HubView) return render(t("mobile.shell.err_no_window"));
   setLast(localStorage, hub.id);   // the next start opens this one; the list marks it as the current one
   try {
+    // the hubs of this phone go with it: the strip's list in the window offers them (the current one marked)
+    const hubs = load(localStorage).map((h) => ({ id: h.id, name: h.name || h.id }));
     const r = hub.channel
       ? await HubView.open({ id: hub.id, name: hub.name || "", channel: hub.channel, ports: hub.ports || undefined,
-        to: to || undefined })
-      : await HubView.open({ id: hub.id, name: hub.name || "", web: hub.web, files: hub.files || undefined });
+        to: to || undefined, hubs })
+      : await HubView.open({ id: hub.id, name: hub.name || "", web: hub.web, files: hub.files || undefined, hubs });
     if (r?.ports) save(localStorage, withPorts(load(localStorage), hub.id, r.ports));   // the same origins next time: the cache stays
   } catch (e) {
     const code = e?.code || "";
@@ -243,7 +245,14 @@ function failure(reason) {
 }
 
 await texts();
-HubView?.addListener("closed", () => render());
+// the window closed; its strip's list may have asked for another hub ("switch:<id>") or for a new one ("add")
+HubView?.addListener("closed", (e) => {
+  const why = String(e?.why || "");
+  const next = why.startsWith("switch:") && load(localStorage).find((h) => h.id === why.slice(7));
+  if (next) return open(next);
+  render();
+  if (why === "add" && Scanner) scan();
+});
 // the window's way to its hub changed (directly at home, through the server): the list says it under the hub's name
 HubView?.addListener("path", (e) => {
   const hubs = withPath(load(localStorage), e.id, e);

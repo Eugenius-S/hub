@@ -270,7 +270,12 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
             self.proxy = p
             self.openRoute = hub.id
             Pushes.clearHub(hub.id)   // its banners are no news once it is open
-            let w = HubWindow(hub: hub)
+            var shown = hub
+            shown.hubs = (call.getArray("hubs", JSObject.self) ?? []).prefix(50).compactMap { o in
+                guard let id = o["id"] as? String, !id.isEmpty else { return nil }
+                return HubWindow.Hub.Entry(id: id, name: String((o["name"] as? String ?? "").prefix(80)))
+            }
+            let w = HubWindow(hub: shown)
             w.onClosed = { [weak self] id, why in self?.closed(id, why) }
             w.onRetry = { [weak self] _ in self?.retry?() }
             w.onReady = { [weak self] id in

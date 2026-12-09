@@ -7946,6 +7946,7 @@
  "mobile.native.loading_retry": "Try again",
  "mobile.native.loading_back": "Back to hubs",
  "mobile.native.switch_hubs": "Switch hub",
+ "mobile.native.add_hub": "Add a hub",
  "mobile.shell.err_hub_old": "This hub is older than the app — update the hub",
  "mobile.shell.err_webview_old": "This phone's Android System WebView is too old to keep each hub's data apart, so no hub opens while two or more are paired. Update it, then open the hub again. Your hubs stay paired",
  "mobile.shell.update_webview": "Update Android System WebView",

@@ -16,6 +16,9 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         let files: String?
         let launchSecret: String?
         let to: String?
+        /// The hubs of this phone (id, name) for the strip's list in the window; empty: the strip leaves for the list.
+        var hubs: [Entry] = []
+        struct Entry { let id: String; let name: String }
 
         /// The first address: the page, or one of its sessions or questions (an icons8-hub://open link, a push).
         var start: String {
@@ -142,16 +145,31 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
 
     static let switcherHeight: CGFloat = 36
 
-    /// The strip with the hub's name and a chevron: pressing it leaves for the list of hubs (the person picks or adds one).
+    /// The strip with the hub's name and a chevron: pressing it opens the list of this phone's hubs and Add a hub.
     private func switcher(background: UIColor) -> UIControl {
-        let bar = UIControl()
+        let bar = UIButton(type: .custom)
         bar.translatesAutoresizingMaskIntoConstraints = false
         bar.backgroundColor = background
         let name = hub.name.isEmpty ? hub.id : hub.name
         bar.isAccessibilityElement = true
         bar.accessibilityTraits = .button
         bar.accessibilityLabel = "\(LoadingView.text("switch_hubs")), \(name)"
-        bar.addTarget(self, action: #selector(switchHub), for: .touchUpInside)
+        if hub.hubs.isEmpty {
+            bar.addTarget(self, action: #selector(switchHub), for: .touchUpInside)
+        } else {
+            // the hubs of this phone over the window, the current one ticked, and "Add a hub": another one closes this
+            // window for its own ("switch:<id>", the shell opens it), "Add a hub" for the scanner ("add")
+            let hubs = hub.hubs.map { h in
+                UIAction(title: h.name.isEmpty ? h.id : h.name, state: h.id == hub.id ? .on : .off) { [weak self] _ in
+                    if h.id != self?.hub.id { self?.close("switch:\(h.id)") }
+                }
+            }
+            let add = UIAction(title: LoadingView.text("add_hub"), image: UIImage(systemName: "plus")) { [weak self] _ in
+                self?.close("add")
+            }
+            bar.menu = UIMenu(children: [UIMenu(options: .displayInline, children: hubs), add])
+            bar.showsMenuAsPrimaryAction = true
+        }
         let label = UILabel()
         label.text = name
         label.font = .systemFont(ofSize: 15, weight: .semibold)
