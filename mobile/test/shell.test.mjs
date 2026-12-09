@@ -3,7 +3,7 @@ import { test } from "node:test";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { addLocal, load, loopbackOrigin, pathKey, remove, save, startHub, withPath, withPorts } from "../shell/hubs.mjs";
+import { addLocal, lastHub, load, loopbackOrigin, pathKey, remove, save, setLast, startHub, withPath, withPorts } from "../shell/hubs.mjs";
 import { pickLang, t } from "../shell/texts.mjs";
 import { collect } from "../tools/i18n.mjs";
 
@@ -20,6 +20,24 @@ test("the app starts in its only hub; with none or several the list stays", () =
   assert.equal(startHub([a]), a);
   assert.equal(startHub([]), null);
   assert.equal(startHub([a, b]), null);
+});
+
+test("the app starts in the hub opened last; the last one removed — the list", () => {
+  const a = { id: "alpha", web: "http://127.0.0.1:8787" };
+  const b = { id: "beta", web: "http://127.0.0.1:8788" };
+  assert.equal(startHub([a, b], "beta"), b);
+  assert.equal(startHub([a, b], "alpha"), a);
+  assert.equal(startHub([a, b], "gone"), null, "the last one is unpaired: the list, not another hub");
+  assert.equal(startHub([b], "alpha"), null, "even with one hub left");
+  assert.equal(startHub([a, b], ""), null, "none opened yet and several: the list");
+});
+
+test("the last hub is kept and read back; a storage that fails says none", () => {
+  const s = memory();
+  assert.equal(lastHub(s), "");
+  setLast(s, "beta");
+  assert.equal(lastHub(s), "beta");
+  assert.equal(lastHub({ getItem() { throw new Error("blocked"); } }), "");
 });
 
 test("a hub by address: only this phone's loopback origin, nothing around it", () => {

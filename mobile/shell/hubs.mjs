@@ -23,9 +23,25 @@ export function remove(hubs, id) {
   return hubs.filter((h) => h.id !== id);
 }
 
-// the hub the app opens by itself when it starts with nothing else asked (no link, no push): the only one paired —
-// the list of hubs is one step back from it; with two or more the person picks
-export function startHub(hubs) {
+// the hub the window showed last (its id): the app opens it again by itself, the list marks it as the current one
+export const LAST = "hubs.last";
+
+export function lastHub(storage) {
+  try {
+    return storage.getItem(LAST) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function setLast(storage, id) {
+  storage.setItem(LAST, id);
+}
+
+// the hub the app opens by itself when it starts with nothing else asked (no link, no push): the one opened last; none
+// opened yet — the only one paired. The last one removed or unpaired — nothing: the list, to choose from
+export function startHub(hubs, last = "") {
+  if (last) return hubs.find((h) => h.id === last) || null;
   return hubs.length === 1 ? hubs[0] : null;
 }
 

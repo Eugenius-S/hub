@@ -96,10 +96,18 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         root.addSubview(area)
         area.addSubview(web)
         let g = root.safeAreaLayoutGuide
+        // the hub's name on a strip under the status bar: a tap goes to the list of hubs (the other way beside the edge
+        // swipe); the page lives below it, so in both modes its top is the strip's bottom
+        let bar = switcher(background: background)
+        root.addSubview(bar)
+        NSLayoutConstraint.activate([
+            bar.leadingAnchor.constraint(equalTo: root.leadingAnchor), bar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            bar.topAnchor.constraint(equalTo: g.topAnchor), bar.heightAnchor.constraint(equalToConstant: Self.switcherHeight),
+        ])
         safeEdges = [area.leadingAnchor.constraint(equalTo: g.leadingAnchor), area.trailingAnchor.constraint(equalTo: g.trailingAnchor),
-                     area.topAnchor.constraint(equalTo: g.topAnchor), area.bottomAnchor.constraint(equalTo: g.bottomAnchor)]
+                     area.topAnchor.constraint(equalTo: bar.bottomAnchor), area.bottomAnchor.constraint(equalTo: g.bottomAnchor)]
         fullEdges = [area.leadingAnchor.constraint(equalTo: root.leadingAnchor), area.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-                     area.topAnchor.constraint(equalTo: root.topAnchor), area.bottomAnchor.constraint(equalTo: root.bottomAnchor)]
+                     area.topAnchor.constraint(equalTo: bar.bottomAnchor), area.bottomAnchor.constraint(equalTo: root.bottomAnchor)]
         NSLayoutConstraint.activate([
             web.leadingAnchor.constraint(equalTo: area.leadingAnchor), web.trailingAnchor.constraint(equalTo: area.trailingAnchor),
             web.topAnchor.constraint(equalTo: area.topAnchor), web.bottomAnchor.constraint(equalTo: area.bottomAnchor),
@@ -131,6 +139,50 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         }
         #endif
     }
+
+    static let switcherHeight: CGFloat = 36
+
+    /// The strip with the hub's name and a chevron: pressing it leaves for the list of hubs (the person picks or adds one).
+    private func switcher(background: UIColor) -> UIControl {
+        let bar = UIControl()
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        bar.backgroundColor = background
+        let name = hub.name.isEmpty ? hub.id : hub.name
+        bar.isAccessibilityElement = true
+        bar.accessibilityTraits = .button
+        bar.accessibilityLabel = "\(LoadingView.text("switch_hubs")), \(name)"
+        bar.addTarget(self, action: #selector(switchHub), for: .touchUpInside)
+        let label = UILabel()
+        label.text = name
+        label.font = .systemFont(ofSize: 15, weight: .semibold)
+        label.textColor = .label
+        label.lineBreakMode = .byTruncatingTail
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let chevron = UIImageView(image: UIImage(systemName: "chevron.down"))
+        chevron.tintColor = .secondaryLabel
+        chevron.setContentHuggingPriority(.required, for: .horizontal)
+        let row = UIStackView(arrangedSubviews: [label, chevron])
+        row.axis = .horizontal
+        row.spacing = 6
+        row.alignment = .center
+        row.isUserInteractionEnabled = false
+        row.translatesAutoresizingMaskIntoConstraints = false
+        let line = UIView()
+        line.backgroundColor = .separator
+        line.translatesAutoresizingMaskIntoConstraints = false
+        bar.addSubview(row)
+        bar.addSubview(line)
+        NSLayoutConstraint.activate([
+            row.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 16),
+            row.trailingAnchor.constraint(lessThanOrEqualTo: bar.trailingAnchor, constant: -16),
+            row.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+            line.leadingAnchor.constraint(equalTo: bar.leadingAnchor), line.trailingAnchor.constraint(equalTo: bar.trailingAnchor),
+            line.bottomAnchor.constraint(equalTo: bar.bottomAnchor), line.heightAnchor.constraint(equalToConstant: 1 / UIScreen.main.scale),
+        ])
+        return bar
+    }
+
+    @objc private func switchHub() { close("switch") }
 
     #if DEBUG
     private var watch: NSKeyValueObservation?

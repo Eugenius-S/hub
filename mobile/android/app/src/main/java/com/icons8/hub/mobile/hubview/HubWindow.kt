@@ -9,11 +9,16 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Message
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.text.TextUtils
 import android.util.Log
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
@@ -25,12 +30,15 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.icons8.hub.mobile.R
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
@@ -93,7 +101,10 @@ class HubWindow(
         container.setBackgroundColor(background)
         configure()
         web.setBackgroundColor(background)   // no white flash before the page paints
-        container.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        // the page lives below the strip with the hub's name; the loading screen covers both
+        container.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            .apply { topMargin = dp(SWITCHER_DP) })
+        container.addView(switcher(background), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(SWITCHER_DP), Gravity.TOP))
         container.addView(loading, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         // the safe area, each side on its own (a cutout, the gesture bar, a fold's bar), and the keyboard: the window is
         // edge to edge, the page itself sets no viewport-fit=cover — it lives inside the padding
@@ -103,6 +114,55 @@ class HubWindow(
             v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
             WindowInsetsCompat.CONSUMED
         }
+    }
+
+    private fun dp(v: Int) = (v * activity.resources.displayMetrics.density).toInt()
+
+    /**
+     * The strip with the hub's name and a chevron: a press leaves for the list of hubs, where the person picks another
+     * one or adds a new one (the other way beside the back gesture, which stays).
+     */
+    private fun switcher(background: Int): View {
+        val ink = if (dark) Color.rgb(0xEE, 0xEE, 0xF0) else Color.rgb(0x1C, 0x1C, 0x1E)
+        val muted = if (dark) Color.rgb(0xA0, 0xA0, 0xA8) else Color.rgb(0x6B, 0x6B, 0x73)
+        val line = if (dark) Color.rgb(0x34, 0x34, 0x3A) else Color.rgb(0xE3, 0xE3, 0xE8)
+        val name = hub.name.ifEmpty { hub.id }
+        val label = TextView(activity).apply {
+            text = name
+            setTextColor(ink)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            maxWidth = activity.resources.displayMetrics.widthPixels - dp(80)   // a long name ends with "…", the chevron stays
+        }
+        val chevron = TextView(activity).apply {
+            text = "\u25BE"
+            setTextColor(muted)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setPadding(dp(6), 0, 0, 0)
+        }
+        val row = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), 0, dp(16), 0)
+            addView(label, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(chevron)
+        }
+        val bar = FrameLayout(activity)
+        bar.setBackgroundColor(background)
+        bar.addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val rule = View(activity)
+        rule.setBackgroundColor(line)
+        bar.addView(rule, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1, Gravity.BOTTOM))
+        bar.isClickable = true
+        bar.contentDescription = activity.getString(R.string.switch_hubs) + ", " + name
+        val ripple = TypedValue()
+        if (activity.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)) {
+            bar.foreground = activity.getDrawable(ripple.resourceId)
+        }
+        bar.setOnClickListener { close("switch") }
+        return bar
     }
 
     private fun debuggable() = (activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
@@ -356,6 +416,7 @@ class HubWindow(
 
     companion object {
         const val TAG = "HubWindow"
+        const val SWITCHER_DP = 36   // the height of the strip with the hub's name
         const val STATE_FOR = 45_000L   // ms the hub's first state may take after its page (megabytes on a big hub)
         // the page's own mark of its first state (as the iOS window's): "ok" — its stream brought the snapshot (the
         // mark goes on in the step that draws the list); "old" — a page without the mark (an earlier hub); else the mark

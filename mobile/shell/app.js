@@ -1,7 +1,7 @@
 // The shell: the app's own screens (the list of hubs, errors, settings) in the WebView that has the Capacitor bridge.
 // The hub's page never runs here — it opens in HubView, a window without a bridge. What decides is in hubs.mjs and
 // texts.mjs (tested with node --test); this file only puts it on the screen.
-import { addLocal, load, pathKey, remove, save, startHub, withPath, withPorts } from "./hubs.mjs";
+import { addLocal, lastHub, load, pathKey, remove, save, setLast, startHub, withPath, withPorts } from "./hubs.mjs";
 import { cameraRefused, firstTime, forgetOldLinks, pairedHub, parseOpen, parsePair } from "./pair.mjs";
 import { icon } from "./icons.mjs";
 import { pickLang, t as tr } from "./texts.mjs";
@@ -94,6 +94,7 @@ function welcome(note, action) {
 }
 
 function list(hubs, note, action) {
+  const current = lastHub(localStorage);
   return [
     el("header", { class: "bar" },
       el("img", { class: "logo", src: "icon.png", alt: "", width: "32", height: "32" }),
@@ -101,7 +102,9 @@ function list(hubs, note, action) {
     note ? el("p", { class: "note", role: "status" }, note) : "",
     action,
     el("ul", { class: "hubs" }, ...hubs.map((h) => el("li", {},
-      el("div", { class: "hubbox" }, el("button", { class: "hub", onclick: () => open(h) }, h.name || h.id),
+      el("div", { class: "hubbox" }, el("button", { class: h.id === current ? "hub current" : "hub", onclick: () => open(h),
+        ...(h.id === current ? { "aria-current": "true", "aria-label": `${h.name || h.id}, ${t("mobile.shell.current")}` } : {}) },
+        h.name || h.id, ...(h.id === current ? [icon("check")] : [])),
         ...(pathKey(h.path) ? [el("span", { class: "path", onclick: () => open(h) }, t(pathKey(h.path)))] : [])),
       el("button", { class: "remove", "aria-label": t("mobile.shell.remove", { name: h.name || h.id }),
         onclick: (e) => askForget(h, e.currentTarget.closest("li")) }, icon("remove"))))),
@@ -130,6 +133,7 @@ function render(note = "", action = "") {
 
 async function open(hub, to = "") {
   if (!HubView) return render(t("mobile.shell.err_no_window"));
+  setLast(localStorage, hub.id);   // the next start opens this one; the list marks it as the current one
   try {
     const r = hub.channel
       ? await HubView.open({ id: hub.id, name: hub.name || "", channel: hub.channel, ports: hub.ports || undefined,
@@ -276,9 +280,9 @@ await forgetOldLinks(localStorage).catch(() => {});   // before the launch link 
 render();
 const launched = await App?.getLaunchUrl?.().catch(() => null);
 if (launched?.url && await firstTime(localStorage, launched.url).catch(() => true) && !fresh) link(launched.url, "os");
-// nothing asked (no link, no push's tap; a launch link replayed again is not asked): the only hub opens by itself,
-// the list is one step back from it
+// nothing asked (no link, no push's tap; a launch link replayed again is not asked): the hub opened last (the only one
+// paired, when none was) opens by itself, the list is one step back from it
 else if (!fresh) {
-  const only = startHub(load(localStorage));
-  if (only) open(only);
+  const first = startHub(load(localStorage), lastHub(localStorage));
+  if (first) open(first);
 }
