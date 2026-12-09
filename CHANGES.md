@@ -90,6 +90,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   opens its form at once on a real press. Before, the press left the focus on the button, the list was not redrawn
   while the owner "was typing in it", and the form did not appear — in any hub's row, over localhost, the tailnet and
   Cloudflare alike. Reload the page (no restart)
+- The page after a phone was locked: when the request for the live stream neither answered nor failed, the session list
+  stayed empty and the status dot grey for good, and only restarting the app helped (nothing was retried, because no
+  failure was seen). A stream with no first byte within 20 s now counts as a failed attempt: the "Connecting to the hub…"
+  status with its pauses appears and the page tries again by itself. A stream that opened is not cut, so a big first
+  snapshot on a slow link loads as before. No restart needed: reload the page — thanks: @GreatMedivack
 
 ### For sessions
 - A question or a wait holds only the part it decides: a session whose task has a part that waits for an answer (the
