@@ -12,8 +12,8 @@ export function platformOf(cap, agent = "") {
 
 // the store of this app, for "the hub is newer than the app"
 export const PLAY_URL = "https://play.google.com/store/apps/details?id=com.icons8.hub.mobile";
-// the App Store's page of the app is known once it is published (its numeric id): until then the store's search
-export const APP_STORE_URL = "https://apps.apple.com/search?term=Icons8%20Hub";
+// the App Store's page of the app, by its numeric id (App Store Connect)
+export const APP_STORE_URL = "https://apps.apple.com/app/id6844872530";
 export function storeOf(platform) {
   return platform === "android"
     ? { key: "mobile.shell.open_play", href: PLAY_URL }

@@ -71,7 +71,7 @@ test("\"the hub is newer\" leads to this platform's store", () => {
   assert.deepEqual(storeOf("android"), { key: "mobile.shell.open_play", href: PLAY_URL });
   assert.deepEqual(storeOf("ios"), { key: "mobile.shell.open_app_store", href: APP_STORE_URL });
   assert.match(PLAY_URL, /id=com\.icons8\.hub\.mobile$/);
-  assert.match(APP_STORE_URL, /^https:\/\/apps\.apple\.com\//);
+  assert.match(APP_STORE_URL, /^https:\/\/apps\.apple\.com\/app\/id\d+$/);
 });
 
 test("a swipe: the axis decides past the slop, a vertical drag stays the list's scroll", () => {
