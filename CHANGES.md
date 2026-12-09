@@ -6,6 +6,8 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-09
+- A question no longer stops a whole task: when part of a task waits for your answer (or another session's, or a
+  colleague's), the session does the rest first and says what is done and what waits for whom. No restart needed
 
 ### For sessions
 - A question or a wait holds only the part it decides: a session whose task has a part that waits for an answer (the
