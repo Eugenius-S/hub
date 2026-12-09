@@ -3399,7 +3399,7 @@ html.th-clean.hub-roles #list .srow.more-done > .txt { display: block; font: 400
   /* the search field folds to a magnifier at the end of the "All | Now" track (sidebar.js foldFind): the row of 60 the field took
      is the list's. Pressed, the field is back (html.find-open: text in it, the focus, a view holding it) and the track keeps its two
      tabs. The row stays as it is while "Waiting for you" or a plugin's icons stand in it */
-  html.th-clean.in-app:not(.find-open) .active-bar .bar-find { display: inline-flex; flex: none; width: 40px; padding: 0; color: var(--c-t2); }
+  html.th-clean.in-app:not(.find-open) .active-bar .bar-find { display: inline-flex; flex: none; width: 44px; padding: 0; color: var(--c-t2); }
   html.th-clean.in-app .active-bar .bar-find .icon { width: 16px; height: 16px; }
   html.th-clean.in-app:not(.find-open) .search-row .search { display: none; }
   html.th-clean.in-app:not(.find-open) .search-row:not(:has(.wpill:not([hidden]), #slot-sidebar-header > *)) { padding-block: 0; }

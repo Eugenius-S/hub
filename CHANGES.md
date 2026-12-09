@@ -6,6 +6,15 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-09
+- The Hub app on a phone gives the screen back to the list (a tester's note: "the top and the bottom take space I do not use").
+  With one hub, the strip with the hub's name above the page is gone; "Hubs" is the first thing after "Settings" in ☰ now
+  (it leads to the list of hubs, where "Add a hub" is), and the edge swipe still goes there. With several hubs the strip stays,
+  a smaller one (32 instead of 44). Under the list the empty band is gone too: ☰ and the limits stand 4 points above the
+  home bar's band instead of 20 (the list is 16 taller in Clean, 8 in Classic). In Clean the search field of the list is
+  folded to a magnifier at the end of the "All | Now" track: press it and the field is there with the keyboard; it folds
+  again when left empty. All of it is for the app only; a browser, a computer and the app's wide window are unchanged, and
+  Classic keeps its field (☰ lives in its row). The page's part takes effect on a reload; the strip comes with the app's
+  next build (an earlier app keeps its strip and the page keeps "Hubs" off for it)
 - Settings on a phone with the keyboard up, in the Clean look: the search field is no longer squeezed into a gray line
   through its own text and pressed against the title. When the window is shorter than the list of sections (the keyboard
   took the rest), the list scrolls and every row keeps its height. Classic was not affected. No restart needed: reload
