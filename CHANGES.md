@@ -106,6 +106,16 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Clean in the phone app: no empty band of 24 over "All | Now" while a session waits for you. The folded search row kept its
   room for the "Waiting for you" pill, which Clean does not show there unless "Waiting for you square" is ticked. Nothing to
   enable: reload the page — thanks: @kalimullin
+- The phone app's own screens are one "Hubs" list in each system's look (iPhone: a large title and inset groups;
+  Android: Material lists): with no hub yet it offers "Scan the hub's code", "Connect by address" and "No hub yet?" (where
+  to get one), with a gray note under them on what the app does; with hubs, theirs come first, the one opened last
+  ticked and one that did not answer marked "Not responding". "Where is the code?" opens the three pairing steps in the
+  page's words of your language. A message or an error is a card above the list, with its action ("Open phone
+  settings", "Open App Store") as a line of it; pairing and removing ask in the system's own dialog. A hub is removed by
+  a swipe to the left on iPhone (a red "Remove") and by a long press on Android (the top bar becomes "Selected: 1" with
+  a bin), not by a cross. Adding by address is a screen of its own, a refused address's reason under the field. The
+  privacy policy is the last line on every screen. On a Mac the first screen is this list too, in one column. Comes with
+  the app's next store build — thanks: @kalimullin (PR #106)
 - The Hub app (iPhone and Android), a hub opened by its address behind a sign-in (Cloudflare Access): the strip with the hub's
   name (on a phone with one hub) and, on iPhone, the page's edges are decided by the hub's own page after the sign-in too,
   not only by the first document the window loaded. Before, the sign-in page showed first, the window counted as loaded, and
