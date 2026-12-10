@@ -121,6 +121,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   not only by the first document the window loaded. Before, the sign-in page showed first, the window counted as loaded, and
   the hub's page that followed left the strip where it was. The fix is in the app, not in the hub's page: it comes with the
   next app build, updating the hub does not change it — thanks: @kalimullin (PR #113)
+- The Hub app (iPhone and Android), small touches to its own screens: the red "Remove" of the removal dialog on iPhone
+  reads 4.5:1 and better in the dark theme too (a lighter red there, the light theme's is unchanged); the paddings that
+  differ at the start and the end of a line follow the writing direction; and the gray note under "Add a hub" says the
+  phone "can notify you" when a session waits (it no longer promises a notification the system may not allow), in all
+  13 languages. Comes with the app's next store build — thanks: @kalimullin (PR #115)
 
 ### For sessions
 - `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's
