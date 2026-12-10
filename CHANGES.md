@@ -6,11 +6,6 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-10
-- Clean in the phone app, follow-ups from the reviews of the detailed list, the tables and the composer at rest: a phone whose
-  clock is days behind keeps the time in its list rows, the card at rest closes after a tap on an empty spot, a language change
-  under the red dot keeps the button's own label, the placeholder's room is measured again when the bottom row changes. The
-  hint of "Detailed session list" now says that on a phone it is always on. Nothing to enable: reload the page — thanks:
-  @kalimullin (PR #109)
 - Clean in the phone app: while nobody writes, the message card is one row — «+», the placeholder and the mic — and a tap
   into the field grows it to the full card with the tokens tab, the model and the plugin places. A conversation near its
   limit shows a red dot on «+» (read aloud as "near its limit") instead of the tab's percent. A browser and a wide window
@@ -97,6 +92,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   lines at most, with "To the question" (and "Hide") beside it, and the label is gone (the colored edge and the text's
   lead word say it). Three rows take 193 px instead of 295 and no longer scroll inside. Clean, a
   computer's width and the hidden-questions panel are unchanged. Nothing to enable: reload the page — thanks: @GreatMedivack
+- Clean in the phone app, follow-ups from the reviews of the detailed list, the tables and the composer at rest: a phone whose
+  clock is days behind keeps the time in its list rows, the card at rest closes after a tap on an empty spot, a language change
+  under the red dot keeps the button's own label, the placeholder's room is measured again when the bottom row changes. The
+  hint of "Detailed session list" now says that on a phone it is always on. Nothing to enable: reload the page — thanks:
+  @kalimullin (PR #109)
 
 ### For sessions
 - `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's
