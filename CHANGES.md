@@ -81,6 +81,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   the engine has no scroll timelines, such as WebKit before 26, there is simply no shadow). An older reply opened under
   "Collapse answered" gets the same table. A browser and a wide window keep the table as it was. Nothing to enable:
   reload the page — thanks: @kalimullin (PR #101)
+- The phone app on an iPhone, after a long time in the background: the page no longer stays on an empty screen that
+  nothing answers, with only quitting the app helping. iOS takes the page's process from an app it keeps in the
+  background; the app's own channel is closed meanwhile, so the page's reload was refused and nothing tried again. The
+  page now comes back by itself as soon as the app is in front. The strip with the hub's name also keeps its colours
+  with the system's look, so the name is no longer dark on a dark strip. Comes with the app's next store build
 
 ### For sessions
 - `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's
