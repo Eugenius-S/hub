@@ -5,6 +5,13 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-10
+- Clean in the phone app: while nobody writes, the message card is one row — «+», the placeholder and the mic — and a tap
+  into the field grows it to the full card with the tokens tab, the model and the plugin places. A conversation near its
+  limit shows a red dot on «+» (read aloud as "near its limit") instead of the tab's percent. A browser and a wide window
+  keep the card as it was; the plugin place `session.composer` is hidden while the card rests (EXTENDING.md). Nothing to
+  enable: reload the page — thanks: @kalimullin (PR #103)
+
 ## 2026-12-09
 - The hub app: an update no longer stops on "the folder 1.15.0-team, not 1.15.0-open" when the app runs an open
   release but its update address and key are the team's. The release now comes in the flavor of the server it is read
