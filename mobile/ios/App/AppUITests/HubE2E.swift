@@ -31,13 +31,13 @@ final class HubE2E: XCTestCase {
         }
     }
 
-    /// The app started: its list, or — one hub paired — that hub's window, which opens by itself.
+    /// The app started: its list (or, with no hub yet, the first screen), or — one hub paired — that hub's window, which opens by itself.
     func launch() {
         app.launch()
         let probe = app.descendants(matching: .any)["hub-url"]
         let t0 = Date()
         while Date().timeIntervalSince(t0) < 60 {   // a cold simulator's first WebView takes its time
-            if probe.exists || app.staticTexts["Hubs"].exists { return }
+            if probe.exists || app.staticTexts["Hubs"].exists || app.staticTexts["Connect your hub"].exists { return }
             Thread.sleep(forTimeInterval: 0.25)
         }
         XCTFail("neither the shell's list nor a hub's window")
@@ -100,7 +100,7 @@ final class HubE2E: XCTestCase {
 
     func test1PairingAsksFirstThenPairs() throws {
         launch()
-        XCTAssertTrue(app.staticTexts["Hubs"].exists, "no hub yet: the list")
+        XCTAssertTrue(app.staticTexts["Hubs"].exists || app.staticTexts["Connect your hub"].exists, "no hub yet: the list or the first screen")
         // the audit (08.12): a pairing link of the app's own scheme, handed over by the system, is not taken — any app
         // may claim the scheme; the hub's QR is an https link now, which iOS hands to this app only
         if let old = env["HUB_E2E_OLD_LINK"] {
