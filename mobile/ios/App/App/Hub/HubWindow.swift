@@ -568,7 +568,9 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
                                              NSURLErrorTimedOut].contains(e.code) else { return }
         NSLog("HubWindow page not loaded: %d (reachable %d)", e.code, reachable ? 1 : 0)
         guard webView === web || webView === filesWeb else { return }
-        lost.insert(ObjectIdentifier(webView))
+        // a page already on screen stays when a later load fails (a tapped link that timed out): only a window with no page
+        // of its own, or a refusal while the listeners are closed (the reload of a page whose process ended), is lost
+        if webView.url == nil || !reachable { lost.insert(ObjectIdentifier(webView)) }
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
@@ -580,7 +582,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         if w.url != nil {
             w.reload()
         } else if w === web {   // a web view that lost its process before its first page has nothing to reload
-            load(hub.start)
+            start(expected: UserDefaults.standard.integer(forKey: "hub.pages.\(hub.id)"))   // as at the open: its cookie, its loading state
         }
     }
 

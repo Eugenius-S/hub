@@ -35,7 +35,7 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
             self?.window?.unreachable()   // a page that dies now waits for the listeners (HubWindow.revive)
             #if DEBUG
             if ProcessInfo.processInfo.environment["HUB_E2E_STEAL_PORTS"] == "1" { self?.proxy?.stealWebPortForTest() }
-            if ProcessInfo.processInfo.environment["HUB_E2E_KILL_PAGE"] == "1" { self?.endPageForTest() }
+            if let dir = ProcessInfo.processInfo.environment["HUB_E2E_KILL_PAGE"] { self?.endPageForTest(dir) }
             #endif
         }
         c.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
@@ -68,15 +68,17 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
     }
 
     #if DEBUG
-    /// e2e (HUB_E2E_KILL_PAGE): iOS takes the page's process from an app it keeps in the background; here the app ends it
-    /// itself two seconds after it left the front (the proxy's listeners are closed by then), with WebKit's own test door
-    private func endPageForTest() {
+    /// e2e (HUB_E2E_KILL_PAGE = the stand's folder): iOS takes the page's process from an app it keeps in the background;
+    /// here the app ends it itself two seconds after it left the front (the proxy's listeners are closed by then), with
+    /// WebKit's own test door, and leaves the mark `web-killed` in the folder when it is done
+    private func endPageForTest(_ dir: String) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
             guard let w = self?.window?.web else { return }
             for name in ["_killWebContentProcess", "_killWebContentProcessAndResetState"] {
                 let sel = NSSelectorFromString(name)
                 if w.responds(to: sel) {
                     _ = w.perform(sel)
+                    FileManager.default.createFile(atPath: dir + "/web-killed", contents: Data())
                     return NSLog("HubE2E page process ended by the test (%@)", name)
                 }
             }

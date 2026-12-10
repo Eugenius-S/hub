@@ -362,7 +362,8 @@ final class HubE2E: XCTestCase {
     /// when the proxy's listeners are closed, so the page's own reload is refused — and the orchestrator counts what the
     /// page asks the hub after it: the page must come again by itself, in front.
     func test4hThePageProcessTakenInTheBackground() throws {
-        app.launchEnvironment["HUB_E2E_KILL_PAGE"] = "1"
+        let dir = try XCTUnwrap(env["HUB_E2E_DIR"])
+        app.launchEnvironment["HUB_E2E_KILL_PAGE"] = dir
         defer { app.launchEnvironment["HUB_E2E_KILL_PAGE"] = nil }
         launch()
         openHub()
@@ -371,9 +372,13 @@ final class HubE2E: XCTestCase {
         XCUIDevice.shared.press(.home)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         XCTAssertTrue(springboard.wait(for: .runningForeground, timeout: 10), "the home screen")
-        Thread.sleep(forTimeInterval: 5)   // the app let its listeners go on the way out and ended the page's process
-        let dir = try XCTUnwrap(env["HUB_E2E_DIR"])
-        try "".write(toFile: "\(dir)/web-killed", atomically: true, encoding: .utf8)
+        // the app lets its listeners go on the way out, ends the page's process and leaves a mark when it is done
+        let t0 = Date()
+        while !FileManager.default.fileExists(atPath: "\(dir)/web-killed"), Date().timeIntervalSince(t0) < 30 {
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: "\(dir)/web-killed"), "the page's process ended")
+        Thread.sleep(forTimeInterval: 2)
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "the app in front again")
         Thread.sleep(forTimeInterval: 10)   // the page asks the hub again; the orchestrator counts it in the stand's log

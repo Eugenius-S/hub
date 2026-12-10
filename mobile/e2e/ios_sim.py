@@ -574,6 +574,10 @@ class Run:
         after = self.read("requests.log").splitlines()[before[0] if before else 0:]
         docs = [l for l in after if re.match(r"^[23]\d\d GET /(\?\S*)? HTTP", l)]
         ended = "HubE2E page process ended by the test" in lg
+        if not before:   # the mark was never left: nothing after it can be counted
+            self.check("page process ended in the background: the page was asked of the hub again", False,
+                       "the page's process was not ended (no mark)")
+            return
         self.check("page process ended in the background: the page was asked of the hub again", ended and docs,
                    f"process ended={ended}; {len(docs)} document requests, {len(after)} requests after the mark")
 
