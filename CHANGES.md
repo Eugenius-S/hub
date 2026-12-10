@@ -153,6 +153,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   answer"; "Connect by address" takes an address without a scheme (the field no longer refuses it in the system's own
   words): https, or http for this computer itself (localhost, 127.x.x.x, [::1]), and a wrong address keeps the form open with what was typed. Comes with the app's next store build — thanks:
   @kalimullin (PR #107)
+- The phone app: a table in a reply runs from the row's left edge to the screen's right one and scrolls on its own, in
+  both looks. A column is no narrower than its longest word (a word breaks by letters only past 240 px), its neighbour's
+  edge shows at rest, the first column stays while the rest slides under it, and its shadow grows with the scroll (where
+  the engine has no scroll timelines, such as WebKit before 26, there is simply no shadow). An older reply opened under
+  "Collapse answered" gets the same table. A browser and a wide window keep the table as it was. Nothing to enable:
+  reload the page — thanks: @kalimullin (PR #101)
 
 ### For sessions
 - `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's
