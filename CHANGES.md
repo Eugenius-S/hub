@@ -100,6 +100,9 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Clean on a phone: the time of a message and the header's "idle" word are a step darker — the time reads 3:1 and better on
   the card and on your own bubble, in light and in dark, and "idle" is a deeper green on its plate in the light theme. A
   computer, Classic and the dark theme's green are unchanged. Nothing to enable: reload the page — thanks: @kalimullin (PR #111)
+- On a phone the cross of the "Enjoying Hub?" card is a 44 × 44 px tap target (it was 36 × 36): a thumb that lands next to it
+  still closes the card instead of hitting the card or the list. The cross looks the same, in Classic and in Clean; a mouse
+  is untouched. Nothing to enable: reload the page — thanks: @kalimullin (PR #112)
 
 ### For sessions
 - `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's
