@@ -30,7 +30,7 @@ html.th-clean {
   --c-ring: color-mix(in oklch, var(--foreground) 55%, transparent);     /* keyboard focus ring: gray, 3:1 against the background */
   --c-t1: light-dark(rgb(0 0 0 / 0.90), rgb(255 255 255 / 0.90));        /* text */
   --c-t2: light-dark(rgb(0 0 0 / 0.55), rgb(255 255 255 / 0.60));        /* secondary */
-  --c-t3: light-dark(rgb(0 0 0 / 0.28), rgb(255 255 255 / 0.30));        /* only times, "·" separators and unavailable content (2:1 against the background: whatever people read is t2) */
+  --c-t3: light-dark(rgb(0 0 0 / 0.28), rgb(255 255 255 / 0.30));        /* "·" separators and unavailable content, and the times through --c-meta (2:1 against the background: whatever people read is t2) */
   --c-preview: light-dark(rgb(0 0 0 / 0.55), rgb(255 255 255 / 0.50));   /* message preview in the "Detailed" list: ≥4.5:1 against the background, the card and in dark (in light the theme cannot go lighter: 50% gives 3.9:1) */
   --c-ink: light-dark(#000, #fff);                                         /* the "working" dots: this color with transparency */
   --c-alert: light-dark(#c92a2a, #cf3a3a);   /* red fill with white text: 5.5:1 in light, 4.9:1 in dark */
