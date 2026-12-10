@@ -134,6 +134,21 @@ attaches to each session's next message only what it has not seen yet; the page 
   said "Text size" twice in a row. The line opens a screen of its own with the three steps as rows (a sample "Aa" at the
   step's size, the name, a mark on the chosen one) — the same rows as the themes — and its back arrow leads to Look. A wide
   window is unchanged (the group with the three buttons). Nothing to enable: reload the page — thanks: @kalimullin (PR #114)
+- "To the latest" no longer throws you back up: when you had already scrolled into the last long answer on your own, the
+  button led to the first lines of that answer — up, away from where you were reading — and on a phone, where an answer is
+  many screens, it looked as if the button did nothing. Now, past the start of the last answer, it takes you to the end of
+  the feed; from above it still leads to the start of that answer. Nothing to enable: reload the page
+- A hub of the team build on Codex: "Settings → Accounts → Add a Codex account" and `hub codex add` work — before they
+  answered "no Codex pool module", because no module ran the pool. The pool is built in now: "Add" gives a new account a
+  folder of its own and shows the sign-in code; once two accounts are signed in, sessions that hit a Codex limit move to a
+  free account after their turn, and a turn the limit cut continues there at once. The accounts are kept in
+  `codex-accounts.json` next to hub.json; `hub codex status` lists them, `hub codex use|remove <account>` picks or drops one.
+  A second account added after the first now shows in the list as soon as its sign-in ends (it took up to a minute).
+  Nothing to enable: update and restart the hub (`hub restart`), then "Add a Codex account"
+- Clean, a session row on a phone: the right column stands on one edge, 16 from the screen. The time is at the top right; under it
+  the status mark and the executors plate "N ›" are on one line, 8 apart, and the start of the last reply stops short of both
+  (before, the time and the status stood on a reserved slot and a long name or a three-digit counter ran into them). A counter
+  above 99 reads "99+" on a phone. A computer and Classic are unchanged. Nothing to enable: reload the page — thanks: @kalimullin (PR #119)
 - The Hub app (iPhone and Android), the list of hubs: a hub's icon, chevron and tick stay with the first line of a long
   name instead of the middle of the row, and the list fades out under the status bar and above the home indicator instead
   of being cut sharply there (a fixed veil of the page's color that takes no taps; a tap on the iPhone's status bar still
