@@ -243,6 +243,28 @@ class Lead(unittest.TestCase):
         self.assertIsNone(self.ev("tools.granted", "maps-a", tool="conduit", **by("maps")))
         self.assertIn("conduit", a["tools"])
 
+    def test_a_dropped_tool_waits_for_the_leads_word_through_a_bring_up(self):
+        # the executor asked, the lead was told to grant or refuse; a bring-up (of either) before it answers is not its
+        # answer: the tool does not pass by itself
+        self.ev("owner.settings", None, timezone="UTC", drop_tools={"maps": ["conduit"]}, channel="core")
+        self.owner_gives("maps", "conduit")
+        a = self.raise_("maps-a")
+        self.assertIsNone(self.ev("tools.requested", "maps-a", tool="conduit", why="x", **by("maps-a")))
+        self.ev("session.started", "maps-a")
+        self.ev("session.started", "maps")
+        self.assertNotIn("conduit", a["tools"])
+        self.assertEqual(self.reqs("maps-a"), [("conduit", "requested", "maps")])
+        self.assertIsNone(self.ev("tools.denied", "maps-a", tool="conduit", **by("maps")))   # the lead can still refuse
+
+    def test_a_base_tool_is_not_the_leads_to_decide(self):
+        # every session has a base tool: the executor's request takes the old way, not a "you do not have it" to its lead
+        self.ev("catalog.loaded", tools={**CATALOG, "kit": {"kind": "plugin", "risk": [], "base": True}})
+        self.raise_("maps-a")
+        mark = self.seq
+        self.ev("tools.requested", "maps-a", tool="kit", why="x", **by("maps-a"))
+        self.assertEqual(self.to("maps", mark), [])
+        self.assertNotIn("maps", [r[2] for r in self.reqs("maps-a")])
+
     def test_a_dropped_tool_the_hub_grants_is_the_owners_card_for_the_executor(self):
         # the lead has it and does not pass it by itself: no lead card to wait on (it has it), the old card
         self.ev("owner.settings", None, timezone="UTC", drop_tools={"maps": ["conduit"]}, channel="core")

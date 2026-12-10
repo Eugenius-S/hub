@@ -2092,6 +2092,11 @@ def _apply(st, ev, actions):
             st["lead_tools"] = True
         else:
             st.pop("lead_tools", None)
+        # the session list's groups are the owner's (core/layout.set_layout): the same — by the core that wrote it
+        if data.get("owner_layout"):
+            st["owner_layout"] = True
+        else:
+            st.pop("owner_layout", None)
         # the release of the app's code layer this core runs (core/daemon.started_data); none — a hub from git
         if isinstance(data.get("release"), str) and data["release"]:
             base = data.get("release_base")

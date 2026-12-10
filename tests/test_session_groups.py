@@ -26,6 +26,7 @@ GROUPS = [{"id": "agents", "title": "Specialists"}, {"id": "g-a1", "title": "Cli
 class Core(unittest.TestCase):
     def setUp(self):
         self.st, self.seq = reducer.empty(), 0
+        self.ev("core.started", None, i18n=1, owner_layout=1)
         self.ev("session.requested", "hub", cwd="/h", session_id="s-hub", kind="hub", **CLI)
         self.ev("session.requested", "devops", cwd="/k", session_id="s-d", role="agent", about="DevOps", icon="🛠",
                 **FROM_HUB)
@@ -94,6 +95,16 @@ class Core(unittest.TestCase):
         self.ev("turn.stopped", "hub")
         self.ev("turn.started", "maps", marker=None, prompt_head="x")
         self.assertIn("the hub or the owner", self.lay({"groups": GROUPS}, who=FROM_WORKER))
+
+    def test_an_earlier_cores_layout_of_the_hub_folds_by_its_rules(self):
+        # a journal written by a core before the owner's-word gate: the hub's arrangement was taken then, and a replay
+        # takes it too — otherwise the revision stays behind and every later edit of the page is refused as stale
+        self.ev("core.started", None, i18n=1)
+        self.assertIsNone(self.lay({"groups": GROUPS}, who=FROM_HUB))
+        self.assertIsNone(self.lay({"groups": GROUPS[:1]}))
+        self.assertEqual(self.st["layout"]["groups"], GROUPS[:1])
+        self.ev("core.started", None, i18n=1, owner_layout=1)
+        self.assertIn("--for", self.lay({"groups": GROUPS}, who=FROM_HUB))
 
     def test_stale_base_rejected(self):
         """Two tabs: the second computed from the old layout, so it is refused instead of silently losing the first."""

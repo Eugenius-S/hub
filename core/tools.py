@@ -151,7 +151,9 @@ def lead_may(st, lead, tool):
     """The tool can be the lead's and pass down from it: in the catalog, not one for all (that moves between holders by
     the hub's grant, the lead keeps nothing to pass), and `only` allows the lead — its executors work on its behalf."""
     info = st["catalog"].get(tool)
-    return bool(lead) and info is not None and not info.get("exclusive") and allowed_for(info, lead["name"])
+    # a base one: every session has it already — nothing for a lead to hold or decide
+    return bool(lead) and info is not None and not info.get("exclusive") and not info.get("base") \
+        and allowed_for(info, lead["name"])
 
 
 def dropped(st, lead, tool):
@@ -261,14 +263,16 @@ def pass_down(st, lead, tool, ev, ctx=None, seen=None):
 def settle(st, ev, sessions):
     """Executors waiting for a tool their lead has by now without a grant event (its request closed as "had", a revive
     with its set): they get it too (close_held calls this with every catalog and bring-up — of a lead or of an
-    executor)."""
+    executor). Not a tool the lead does not pass by itself (drop_tools): that one waits for its word, a bring-up is not
+    its answer."""
     names = {s["name"] for s in sessions}
     for kid in list(st["sessions"].values()):
         for req in list(kid.get("requests") or ()):
             if req["state"] != "requested" or not req.get("lead") or not ({kid["name"], req["lead"]} & names):
                 continue
             up = lead_of(st, kid)
-            if up and up["name"] == req["lead"] and req["tool"] in (up.get("tools") or []):
+            if up and up["name"] == req["lead"] and req["tool"] in (up.get("tools") or []) \
+                    and not dropped(st, up, req["tool"]):
                 pass_down(st, up, req["tool"], ev)
 
 

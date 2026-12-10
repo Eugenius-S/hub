@@ -127,8 +127,9 @@ def set_layout(st, ev, data):
     if why:
         return why
     # a session — the hub: groups are the owner's, it arranges them on his word: a turn on his own words (the page's "Auto"
-    # sends him one) or `--for mN`, as for the other gates of his word
-    if from_owner(st, data) is not None and not on_his_words(st, data):
+    # sends him one) or `--for mN`, as for the other gates of his word. Only on a core that says so in core.started
+    # (owner_layout): an earlier core's arrangement folds by its rules, or a replay leaves the revision behind
+    if st.get("owner_layout") and from_owner(st, data) is not None and not on_his_words(st, data):
         from core import tools
         try:
             tools.owner_word(st, data, ev["ts"], cards=True)
