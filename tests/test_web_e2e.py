@@ -3951,7 +3951,7 @@ class PageInChrome(test_web.WebTest):
                                  "document.querySelector('form.inputbox .pchip')?.textContent || '']"},
                         {"eval": "(window.__in.set({text: '', files: []}), JSON.stringify(window.__in.draft()))"},
                         {"eval": "JSON.stringify(Object.keys(window.__in).sort())"})
-        self.assertEqual(json.loads(got[3]["eval"]), [{"clock": 1, "composerTransport": 1, "composerLeading": 1, "views": 1, "viewToolbar": 1, "openSettings": 1, "receipt": 1, "banner": 1, "subgroups": 1, "dictate": 1, "sidebar": 1, "inputRecord": 1, "messageAt": 1, "viewBadge": 1, "themeOptions": 1, "viewSearch": 1, "cardAt": 1, "asidePanel": 1}, True])
+        self.assertEqual(json.loads(got[3]["eval"]), [{"clock": 1, "composerTransport": 1, "composerLeading": 1, "views": 1, "viewToolbar": 1, "openSettings": 1, "receipt": 1, "banner": 1, "subgroups": 1, "dictate": 1, "sidebar": 1, "inputRecord": 1, "messageAt": 1, "viewBadge": 1, "themeOptions": 1, "viewSearch": 1, "cardAt": 1, "asidePanel": 1, "messageMenu": 1}, True])
         self.assertEqual(got[8]["eval"], "In queue: will go later.")   # the plugin transport's phrase, as is
         bodies = json.loads(got[13]["eval"])
         self.assertEqual(len(bodies), 2)
@@ -11338,6 +11338,268 @@ class PageInChrome(test_web.WebTest):
                         {"eval": "(() => { document.querySelectorAll('.react-chip')[1].click(); return true; })()"},
                         {"sleep": 300}, {"eval": pressed})
         self.assertEqual(got[-1]["eval"], ["👍"], got)
+
+    MENU = ("(() => { const m = document.querySelector('.msg-menu.on'); if (!m) return null; "
+            "return {react: [...m.querySelectorAll('.mm-emoji')].map((b) => b.textContent || b.querySelector('[aria-label]')?.getAttribute('aria-label') || b.title), "
+            "items: [...m.querySelectorAll('.mm-item')].map((b) => b.textContent.trim()), "
+            "card: !!m.querySelector('.mm-card'), shade: getComputedStyle(m.querySelector('.mm-shade')).backgroundColor}; })()")
+    SHOWN_BUTTONS = ("[...document.querySelectorAll('.feed .row :is(.copy-btn, .reply-btn, .reply-btn-bottom, .react-add)')]"
+                     ".filter((b) => getComputedStyle(b).display !== 'none').length")
+
+    def test_a_long_press_in_the_phone_app_opens_the_message_menu_and_a_swipe_replies(self):
+        """In the phone app the messages carry no buttons: a long press dims the page, lifts the message and shows the hub's
+        reactions (hub.json reactions.emojis) above it and Reply / Copy below; the owner's own message gets the items without
+        reactions; the system "back" closes the menu, not the chat; a swipe to the left replies to the message."""
+        cfg = self.web.config
+        self.web.config = lambda: {**cfg(), "reactions": {"enabled": True, "emojis": ["❤️", "👍", "‼️", "❤️", 7]}}
+        said = self.reacted_turn()
+        url = f"http://127.0.0.1:{self.port}/#/s/a"
+        phone = ({"size": [390, 741]}, {"touch": True}, {"safe": {"top": 0, "bottom": 34}})
+        tap = lambda label: {"eval": "(() => { const b = [...document.querySelectorAll('.msg-menu.on .mm-item, .msg-menu.on .mm-emoji')]"
+                                     f".find((x) => (x.textContent.trim() || x.title).includes({json.dumps(label)})); b?.click(); return !!b; }})()"}
+        got = self.page(*phone, {"go": "about:blank"}, {"go": url, "init": self.APP}, {"wait": "Report ready"}, {"sleep": 400},
+                        {"eval": "document.documentElement.classList.contains('msg-touch')"}, {"eval": self.SHOWN_BUTTONS},
+                        {"press": ".feed .row.out .md", "ms": 650}, {"sleep": 350}, {"eval": self.MENU},
+                        {"eval": "history.state && history.state.hubMsgMenu || null"},
+                        tap("👍"), {"sleep": 600}, {"eval": "!!document.querySelector('.msg-menu')"})
+        self.assertTrue(got[7]["eval"], got)                       # the app marks the page as a touch screen
+        self.assertEqual(got[8]["eval"], 0, got)                   # no Reply / Copy / Reaction under the messages
+        menu = got[11]["eval"]
+        self.assertEqual(menu["react"], ["❤️", "👍", "‼️"], got)   # the hub's set: no duplicate, no non-string
+        self.assertEqual(menu["items"], ["Reply", "Copy"], got)
+        self.assertTrue(menu["card"], got)
+        self.assertEqual(menu["shade"], "rgba(0, 0, 0, 0.4)", got)
+        self.assertTrue(got[12]["eval"], got)                      # the menu holds one history step
+        self.assertTrue(got[13]["eval"], got)
+        self.assertFalse(got[15]["eval"], got)                     # a choice closes it
+        (ev,) = [e for e in self.spooled() if e["type"] == "message.reacted"]
+        self.assertEqual((ev["data"]["target"], ev["data"]["emoji"]), (str(said["seq"]), "👍"))
+        # the owner's own message: Reply and Copy, no reactions; Copy takes his words whole
+        got = self.page(*phone, {"eval": self.COPIED}, {"press": ".feed .row.mine .own-text", "ms": 650}, {"sleep": 350},
+                        {"eval": self.MENU}, tap("Copy"), {"sleep": 300}, {"eval": "window.__copied"})
+        self.assertEqual((got[6]["eval"]["react"], got[6]["eval"]["items"]), ([], ["Reply", "Copy"]), got)
+        self.assertEqual(got[-1]["eval"], "make a report", got)
+        # the system "back" closes the menu and stays in the chat; a tap on the dimmed page closes it too
+        got = self.page(*phone, {"press": ".feed .row.out .md", "ms": 650}, {"sleep": 350}, {"eval": "history.back(), 1"},
+                        {"sleep": 400}, {"eval": "[!!document.querySelector('.msg-menu'), location.hash]"},
+                        {"press": ".feed .row.out .md", "ms": 650}, {"sleep": 350},
+                        {"swipe": [195, 8, 195, 8]}, {"sleep": 400}, {"eval": "[!!document.querySelector('.msg-menu'), location.hash]"})
+        self.assertEqual(got[7]["eval"], [False, "#/s/a"], got)
+        self.assertEqual(got[-1]["eval"], [False, "#/s/a"], got)
+        # a swipe to the left over the session's reply: the field now answers it
+        box = "(() => { const r = document.querySelector('.feed .row.out .md').getBoundingClientRect(); return [Math.round(r.top + r.height / 2)]; })()"
+        y = self.page(*phone, {"eval": box})[-1]["eval"][0]
+        got = self.page(*phone, {"swipe": [330, y, 190, y]}, {"sleep": 400},
+                        {"eval": "[...document.querySelectorAll('.reply-bar')].map((b) => b.textContent).join(' ')"})
+        self.assertIn("Report ready", got[-1]["eval"], got)
+
+    def test_a_mouse_screen_keeps_the_buttons_under_the_messages_and_no_message_menu(self):
+        """On a computer nothing changes: the buttons under the messages stay, a long mouse press opens no menu."""
+        self.reactions_module(True)
+        self.reacted_turn()
+        got = self.page({"size": [1300, 900]}, {"touch": False}, {"go": "about:blank"},
+                        {"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "Report ready"}, {"sleep": 300},
+                        {"eval": "document.documentElement.classList.contains('msg-touch')"}, {"eval": self.SHOWN_BUTTONS},
+                        {"drag": ".feed .row.out .md", "to": ".feed .row.out .md", "keep": True}, {"sleep": 700}, {"drop": True}, {"sleep": 300},
+                        {"eval": "!!document.querySelector('.msg-menu')"})
+        self.assertFalse(got[6]["eval"], got)
+        self.assertGreaterEqual(got[7]["eval"], 4, got)   # Copy and Reply on the reply, Reply and Copy on the own message
+        self.assertFalse(got[-1]["eval"], got)
+
+    def test_the_phone_app_with_a_mouse_keeps_the_buttons_under_the_messages(self):
+        """The app on a tablet with a mouse or a trackpad (a fine pointer): the buttons under the messages stay, as on a
+        computer; a finger again (a coarse pointer) hides them for the menu."""
+        self.reactions_module(True)
+        self.reacted_turn()
+        url = f"http://127.0.0.1:{self.port}/#/s/a"
+        got = self.page({"size": [820, 1180]}, {"touch": False}, {"go": "about:blank"}, {"go": url, "init": self.APP},
+                        {"wait": "Report ready"}, {"sleep": 400}, {"eval": "document.documentElement.classList.contains('in-app')"},
+                        {"eval": "document.documentElement.classList.contains('msg-touch')"}, {"eval": self.SHOWN_BUTTONS},
+                        {"touch": True}, {"until": "document.documentElement.classList.contains('msg-touch')", "ms": 3000},
+                        {"eval": self.SHOWN_BUTTONS})
+        self.assertTrue(got[6]["eval"], got)
+        self.assertFalse(got[7]["eval"], got)                 # a mouse: no menu
+        self.assertGreaterEqual(got[8]["eval"], 4, got)       # Copy and Reply on the reply, Reply and Copy on the own message
+        self.assertEqual(got[-1]["eval"], 0, got)             # a finger: the menu instead of the buttons
+
+    def test_the_message_menu_fits_eight_reactions_on_a_narrow_screen_and_a_card_on_a_low_one(self):
+        """Eight reactions (8 × 44 px) on a 360 screen: the row stays inside the screen and scrolls; a screen too low for
+        the reactions, the card and the menu leaves the card one line, not a height below zero."""
+        cfg = self.web.config
+        self.web.config = lambda: {**cfg(), "reactions": {"enabled": True, "emojis": ["❤️", "👍", "👎", "‼️", "😂", "✅", "👀", "🔥"]}}
+        self.reacted_turn()
+        url = f"http://127.0.0.1:{self.port}/#/s/a"
+        row = ("(() => { const b = document.querySelector('.msg-menu.on .mm-react'); if (!b) return null; const r = b.getBoundingClientRect();"
+               " return [r.left >= 0 && r.right <= innerWidth, b.querySelectorAll('.mm-emoji').length, b.scrollWidth > b.clientWidth]; })()")
+        card = "document.querySelector('.msg-menu.on .mm-lift')?.getBoundingClientRect().height"
+        got = self.page({"size": [360, 741]}, {"touch": True}, {"safe": {"top": 0, "bottom": 34}}, {"go": "about:blank"},
+                        {"go": url, "init": self.APP}, {"wait": "Report ready"}, {"sleep": 400},
+                        {"press": ".feed .row.out .md", "ms": 650}, {"sleep": 400}, {"eval": row},
+                        {"size": [360, 160]}, {"sleep": 400}, {"eval": card})
+        self.assertEqual(got[9]["eval"], [True, 8, True], got)
+        self.assertEqual(got[-1]["eval"], 48, got)
+
+    def test_a_finger_held_long_after_the_message_menu_opened_does_not_close_it(self):
+        """The release of the very press that opened the menu chooses nothing, however long the finger held (two and
+        three seconds); the next tap on an item is a choice again."""
+        self.reactions_module(True)
+        self.reacted_turn()
+        url = f"http://127.0.0.1:{self.port}/#/s/a"
+        got = self.page(*self.PHONE, {"go": "about:blank"}, {"go": url, "init": self.APP}, {"wait": "Report ready"}, {"sleep": 400},
+                        {"press": ".feed .row.out .md", "ms": 2000}, {"sleep": 400}, {"eval": "!!document.querySelector('.msg-menu.on')"},
+                        {"eval": "history.back(), 1"}, {"until": "!document.querySelector('.msg-menu')", "ms": 3000},
+                        {"press": ".feed .row.out .md", "ms": 3000}, {"sleep": 400}, {"eval": "!!document.querySelector('.msg-menu.on')"},
+                        {"tap": ".msg-menu.on .mm-items .mm-item:nth-child(2)"}, {"sleep": 400},
+                        {"eval": "!!document.querySelector('.msg-menu')"})
+        self.assertTrue(got[9]["eval"], got)    # held 2 s: open
+        self.assertTrue(got[14]["eval"], got)   # held 3 s: open
+        self.assertFalse(got[-1]["eval"], got)  # a tap on "Copy" is a choice: closed
+
+    PHONE = ({"size": [390, 741]}, {"touch": True}, {"safe": {"top": 0, "bottom": 34}})
+
+    def message_action_plugin(self):
+        """A test plugin on hub.addMessageAction: four calls it cannot make, an item whose label throws, one whose icon
+        throws, and "Open b", whose run() records the row it got and, with window.__nav, opens the chat "b"."""
+        from unittest import mock
+        path = os.path.join(self.state, "plug-message-action")
+        os.makedirs(path)
+        with open(os.path.join(path, "hub-plugin.json"), "w") as f:
+            json.dump({"name": "msgact", "description": "probe", "why": "w", "web": "main.js", "hub": "^1.45"}, f)
+        with open(os.path.join(path, "main.js"), "w") as f:
+            f.write("export default function register(hub) {\n"
+                    "  hub.addMessageAction(null);\n"
+                    "  hub.addMessageAction({ id: 'Not An Id', label: 'x', run() {} });\n"
+                    "  hub.addMessageAction({ id: 'no-run', label: 'x' });\n"
+                    "  hub.addMessageAction({ id: 'no-label', run() {} });\n"
+                    "  hub.addMessageAction({ id: 'bad-label', label: () => { throw new Error('label'); }, run() {} });\n"
+                    "  hub.addMessageAction({ id: 'bad-icon', label: 'Pin', icon: () => { throw new Error('icon'); }, run() {} });\n"
+                    "  hub.addMessageAction({ id: 'open-b', label: 'Open b', order: 5, run: (m, r) => {\n"
+                    "    const now = [...document.querySelectorAll('.feed .row')].find((x) => x.dataset.key === r?.dataset.key && !x.closest('.msg-menu'));\n"
+                    "    window.__ran = { connected: !!r?.isConnected, live: !!now && now === r, target: m.target };\n"
+                    "    if (window.__nav) location.hash = '#/s/b';\n"
+                    "  } });\n"
+                    "  window.__ready = true;\n}\n")
+        cfg = os.path.join(self.state, "hub.json")
+        with open(cfg, "w") as f:
+            json.dump({"extensions": {"msgact": {"path": path, "web": "main.js"}}}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_the_message_menu_survives_a_plugins_faults_the_feeds_own_scroll_and_a_rebuilt_row(self):
+        """A plugin's call without id, label or run adds nothing and is its problem; an item whose label throws is left
+        out, one whose icon throws stays without the icon; the core's items stay. The feed scrolling by itself and building
+        the row anew keep the menu open, the new row stays unseen under the card, and the plugin's run() gets the row the
+        feed has now. A run() that opens another chat keeps it: closing does not take the page back."""
+        self.message_action_plugin()
+        self.reactions_module(True)
+        said = self.reacted_turn()
+        self.ev("session.requested", "b", session_id="s-b", cwd="/w")
+        self.ev("session.started", "b")
+        url = f"http://127.0.0.1:{self.port}/#/s/a"
+        items = "[...document.querySelectorAll('.msg-menu.on .mm-item')].map((b) => [b.textContent.trim(), !!b.querySelector('.mm-noicon')])"
+        tap = "(() => { const b = [...document.querySelectorAll('.msg-menu.on .mm-item')].find((x) => x.textContent.includes('Open b')); b?.click(); return !!b; })()"
+        rebuild = ("(() => { const r = [...document.querySelectorAll('main .feed .row.out')].pop(); const n = r.cloneNode(true); r.replaceWith(n);"
+                   " return [r.isConnected, getComputedStyle(n).visibility]; })()")
+        scroll = ("(() => { const f = document.querySelector('main .feed'); f.scrollTop = 0; f.dispatchEvent(new Event('scroll'));"
+                  " window.dispatchEvent(new Event('resize')); return !!document.querySelector('.msg-menu.on'); })()")
+        got = self.page(*self.PHONE, {"go": "about:blank"}, {"go": url, "init": self.APP}, {"wait": "Report ready"},
+                        {"until": "window.__ready === true", "ms": 8000},
+                        {"press": ".feed .row.out .md", "ms": 650}, {"until": "!!document.querySelector('.msg-menu.on')", "ms": 3000},
+                        {"eval": items},
+                        {"eval": "import('/static/js/ext.js').then((m) => { window.__probs = m.problems.get('msgact') || []; })"},
+                        {"until": "!!window.__probs"}, {"eval": "window.__probs.length"},
+                        {"eval": scroll}, {"eval": rebuild}, {"eval": tap}, {"until": "!!window.__ran", "ms": 3000},
+                        {"eval": "[window.__ran, !!document.querySelector('.msg-menu.on'), location.hash]"})
+        self.assertEqual(got[9]["eval"], [["Reply", False], ["Copy", False], ["Pin", True], ["Open b", True]], got)
+        self.assertEqual(got[12]["eval"], 4, got)                  # the four calls it cannot make, each its problem
+        self.assertTrue(got[13]["eval"], got)                      # the feed's own scroll and a resize: still open
+        self.assertEqual(got[14]["eval"], [False, "hidden"], got)  # the row built anew is unseen under the card
+        ran, still, where = got[-1]["eval"]
+        self.assertEqual(ran, {"connected": True, "live": True, "target": str(said["seq"])}, got)
+        self.assertFalse(still, got)
+        self.assertEqual(where, "#/s/a", got)
+        # a run() that opens another chat: the page stays there, the menu's step is not given back over it
+        got = self.page(*self.PHONE, {"eval": "window.__ran = null; window.__nav = true; 1"},
+                        {"press": ".feed .row.out .md", "ms": 650}, {"until": "!!document.querySelector('.msg-menu.on')", "ms": 3000},
+                        {"eval": tap}, {"until": "!!window.__ran && location.hash === '#/s/b'", "ms": 3000}, {"sleep": 500},
+                        {"eval": "[!!document.querySelector('.msg-menu.on'), location.hash, (history.state || {}).hubMsgMenu || null]"})
+        self.assertTrue(got[-3]["until"], got)
+        self.assertEqual(got[-1]["eval"], [False, "#/s/b", None], got)
+
+    SELECT_PIECE = ("(() => { const md = document.querySelector('.msg-menu.on .mm-card .md'); const w = document.createTreeWalker(md, NodeFilter.SHOW_TEXT);"
+                    " let n; while ((n = w.nextNode()) && !n.data.includes('beta gamma')); if (!n) return null; const i = n.data.indexOf('beta gamma');"
+                    " const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 10); const s = getSelection(); s.removeAllRanges(); s.addRange(r);"
+                    " return s.toString(); })()")
+
+    def test_a_piece_selected_in_the_message_menu_is_what_reply_copy_and_a_reaction_take(self):
+        """In the open menu the lifted message's text is selectable (the feed under the shade is not): with a piece selected,
+        Reply quotes the piece, Copy copies it and a reaction goes on it as a part; a tap on the text then only clears the
+        selection, and with nothing selected the items take the whole message again."""
+        self.reactions_module(True)
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a")
+        e = self.j.append("message.received", None, {"to": "a", "text": "write it", "channel": "web", "owner": True})
+        self.ev("turn.started", "a", marker=f"m{e['seq']}", prompt_head="write")
+        said = self.j.append("session.said", "a", {"text": "Alpha beta gamma delta."})
+        self.ev("turn.result", "a", text="Alpha beta gamma delta.")
+        self.ev("turn.stopped", "a")
+        url = f"http://127.0.0.1:{self.port}/#/s/a"
+        opened = ({"press": ".feed .row.out .md", "ms": 650}, {"until": "!!document.querySelector('.msg-menu.on')", "ms": 3000}, {"sleep": 800})
+        item = lambda n: {"tap": f".msg-menu.on .mm-items .mm-item:nth-child({n})"}
+        reply = "[...document.querySelectorAll('.reply-bar')].map((b) => b.textContent).join(' ')"
+        got = self.page(*self.PHONE, {"go": "about:blank"}, {"go": url, "init": self.APP}, {"wait": "Alpha beta"}, {"eval": self.COPIED},
+                        *opened,
+                        {"eval": "[getComputedStyle(document.querySelector('.msg-menu.on .mm-card .md')).userSelect,"
+                                 " getComputedStyle(document.querySelector('main .feed .row.out .md')).userSelect]"},
+                        {"eval": self.SELECT_PIECE}, item(1), {"until": "!document.querySelector('.msg-menu')", "ms": 3000}, {"eval": reply})
+        self.assertEqual(got[10]["eval"], ["text", "none"], got)   # only the lifted message's text
+        self.assertEqual(got[11]["eval"], "beta gamma", got)
+        self.assertIn("beta gamma", got[-1]["eval"], got)          # Reply quotes the piece
+        self.assertNotIn("Alpha", got[-1]["eval"], got)
+        got = self.page(*self.PHONE, {"eval": "document.querySelector('.reply-bar .x')?.click(), 1"},
+                        *opened, {"eval": self.SELECT_PIECE}, item(2), {"until": "window.__copied !== null", "ms": 3000},
+                        {"eval": "window.__copied"}, {"eval": self.COPIED},
+                        *opened, {"eval": self.SELECT_PIECE}, {"tap": ".msg-menu.on .mm-emoji:nth-child(1)"},
+                        {"until": "!document.querySelector('.msg-menu')", "ms": 3000})
+        self.assertEqual(got[10]["eval"], "beta gamma", got)       # Copy copies the piece
+        (ev,) = [x for x in self.spooled() if x["type"] == "message.reacted"]
+        self.assertEqual((ev["data"]["target"], ev["data"]["quote"], ev["data"].get("part")), (str(said["seq"]), "beta gamma", True))
+        # a tap on the text with a piece selected keeps the menu (the system clears the selection there, as the eval does
+        # here); with nothing selected the items take the whole message, and a tap on the text closes the menu
+        got = self.page(*self.PHONE, *opened, {"eval": self.SELECT_PIECE}, {"tap": ".msg-menu.on .mm-card .md"}, {"sleep": 300},
+                        {"eval": "[!!document.querySelector('.msg-menu.on'), getSelection().removeAllRanges(), 1][0]"},
+                        item(2), {"until": "window.__copied !== null", "ms": 3000}, {"eval": "window.__copied"},
+                        *opened, {"tap": ".msg-menu.on .mm-card .md"}, {"until": "!document.querySelector('.msg-menu')", "ms": 3000})
+        self.assertTrue(got[9]["eval"], got)
+        self.assertEqual(got[12]["eval"], "Alpha beta gamma delta.", got)
+        self.assertTrue(got[-1]["until"], got)
+
+    def test_the_message_menu_leaves_tables_and_code_to_the_browser_and_other_rows_their_buttons(self):
+        """A long press on a code block or a table of a message is the browser's (its text stays selectable): no menu. A row
+        the menu does not serve keeps its buttons on a touch screen."""
+        self.reactions_module(True)
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a")
+        e = self.j.append("message.received", None, {"to": "a", "text": "show the code", "channel": "web", "owner": True})
+        self.ev("turn.started", "a", marker=f"m{e['seq']}", prompt_head="show")
+        self.j.append("session.said", "a", {"text": "Here it is.\n\n```\nprint(1)\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |"})
+        self.ev("turn.stopped", "a")
+        foreign = ("(() => { const r = document.createElement('div'); r.className = 'row tool'; r.dataset.key = 'probe';"
+                   " r.innerHTML = '<div class=\"b\"><button class=\"linkbtn copy-btn\">Copy</button></div>';"
+                   " document.querySelector('main .feed').append(r); return getComputedStyle(r.querySelector('.copy-btn')).display; })()")
+        got = self.page(*self.PHONE, {"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/s/a", "init": self.APP},
+                        {"wait": "Here it is"},
+                        {"eval": "getComputedStyle(document.querySelector('.feed .row.out pre')).userSelect"},
+                        {"press": ".feed .row.out pre", "ms": 650}, {"sleep": 400}, {"eval": "!!document.querySelector('.msg-menu')"},
+                        {"press": ".feed .row.out .tbl", "ms": 650}, {"sleep": 400}, {"eval": "!!document.querySelector('.msg-menu')"},
+                        {"eval": foreign},
+                        {"press": ".feed .row.out .md p", "ms": 650}, {"until": "!!document.querySelector('.msg-menu.on')", "ms": 3000})
+        self.assertEqual(got[6]["eval"], "text", got)
+        self.assertFalse(got[9]["eval"], got)
+        self.assertFalse(got[12]["eval"], got)
+        self.assertNotEqual(got[13]["eval"], "none", got)          # not a row of the menu: its Copy stays
+        self.assertTrue(got[-1]["until"], got)                      # the text of the same message opens it
 
     def test_the_cores_thumb_leads_to_the_answer_and_reaction_changes_it(self):
         """The core's 👍 under the owner's message is a way to the row that answered it (reactions.links): every press

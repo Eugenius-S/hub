@@ -1433,6 +1433,37 @@ document.addEventListener("contextmenu", (e) => {
 });
 ```
 
+**The message menu on a touch screen (API 1.45)**, when `hub.capabilities.messageMenu === 1`. On a phone (the Hub app, or a
+narrow window under a finger; the app with a mouse or a trackpad keeps the buttons) the feed shows no buttons under its
+messages; the page sets `html.msg-touch` then. A long
+press on a message dims the page, lifts the message and shows the hub's reactions above it (hub.json
+`reactions.emojis`, up to 8; without it the core's set; none while the "Reactions" module is off or on the owner's own
+message) and the core's Reply and Copy below it; a swipe to the left replies. In the open menu a long press on the
+lifted message's text selects a piece of it: the reactions, Reply and Copy then take the piece (a reaction on a part, a
+quote, a copy of the piece), as the selection bar does on a mouse screen. A tap on the dimmed page, the system
+"back" or Esc closes it. The rows the menu serves carry `data-msg`. A plugin hides its own buttons under those messages
+(`html.msg-touch .feed .row[data-msg]`) and puts its action into the menu:
+
+- `hub.addMessageAction({ id, label, icon?, order?, run(message, row) })` adds an item after the core's ones. `label` is a
+  string or `(message, row) => string | null` (`null`: no item for that message); `icon` is a hub icon name (`"star"`)
+  or an `.svg` file of the plugin (painted in the text's color), also a function; `message` is `hub.messageAt(row)`,
+  `row` the feed row as it is when the item is chosen. The same `id` again replaces the item. A `label` or `icon` that
+  throws costs only that item (or its icon); a call without `id`, `label` or `run` adds nothing and is reported as the
+  plugin's problem;
+- `hub.on("reaction", fn)` calls `fn({ session, target, emoji, quote, part })` after the owner set a reaction on the page
+  (an empty `emoji` took it off; `part` is true when it is on a selected fragment, `quote` then is the fragment),
+  whatever set it: the menu, the selection bar, the reactions under a message.
+
+On a mouse screen nothing changes: the menu does not open, the buttons stay.
+
+```js
+if (hub.capabilities.messageMenu === 1) hub.addMessageAction({
+  id: "pin", icon: "pin.svg",
+  label: (m) => (m.target ? (isPinned(m.target) ? "Unpin" : "Pin") : null),
+  run: (m) => togglePin(m),
+});
+```
+
 **The card a link leads to (API 1.43)**: a card's number in a session's text (`q123`) is a link while the hub keeps the card
 (`a.card-ref`, with `data-card`). `hub.cardAt(node)` tells a plugin which card a link is, so the plugin can open the card
 its own way (a panel of its own, a gallery of questions). `node` is the link or anything inside it; the result is a frozen
