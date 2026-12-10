@@ -106,6 +106,10 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Clean in the phone app: no empty band of 24 over "All | Now" while a session waits for you. The folded search row kept its
   room for the "Waiting for you" pill, which Clean does not show there unless "Waiting for you square" is ticked. Nothing to
   enable: reload the page — thanks: @kalimullin
+- "To the latest" no longer throws you back up: when you had already scrolled into the last long answer on your own, the
+  button led to the first lines of that answer — up, away from where you were reading — and on a phone, where an answer is
+  many screens, it looked as if the button did nothing. Now, past the start of the last answer, it takes you to the end of
+  the feed; from above it still leads to the start of that answer. Nothing to enable: reload the page
 
 ### For sessions
 - `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's

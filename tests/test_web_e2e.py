@@ -8219,6 +8219,25 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[4]["eval"]["tag"], "New 1")   # the mark is there
         self.assertIsNone(got[5]["eval"], "one long answer — yet the button appeared")
 
+    def test_the_jump_button_leads_down_when_the_reader_is_already_inside_the_last_reply(self):
+        # the button went to the start of the last reply — also for a reader who had scrolled into it on their own: the press
+        # threw them back up to the first lines of the answer they were reading, and on a phone, where a long answer is many
+        # screens, it looked like the button did not work. Past the start of the last reply it leads to the end of the feed
+        self.unread_session(steps=3, more=2, last=self.LONG)
+        self.settle()
+        place = ("(() => { const f = document.querySelector('main .feed'); return [Math.round(f.scrollTop), "
+                 "Math.round(f.scrollHeight - f.scrollTop - f.clientHeight), !!document.querySelector('main > .jumpnew')]; })()")
+        into = ("(() => { const f = document.querySelector('main .feed'), r = [...f.querySelectorAll('.row.out')].pop(); "
+                "f.scrollTop = r.getBoundingClientRect().top - f.getBoundingClientRect().top + f.scrollTop + 600; return 1; })()")
+        got = self.page({"size": [390, 741]}, {"touch": True}, {"go": f"http://127.0.0.1:{self.port}/#/s/a", "feed": "full"},
+                        {"wait": "Paragraph 59 about the beacon", "ms": 15000}, {"until": "!!document.querySelector('main > .jumpnew')", "ms": 8000},
+                        {"sleep": 600}, {"eval": into}, {"sleep": 600}, {"eval": place}, {"tap": "main > .jumpnew"}, {"sleep": 600}, {"eval": place})
+        before, after = got[-4]["eval"], got[-1]["eval"]
+        self.assertTrue(before[2], "the button went away before the press")
+        self.assertGreater(before[1], 100, before)             # the reader is in the middle of the last reply
+        self.assertLess(after[1], 4, (before, after))          # and the press took them to the end, not back to its start
+        self.assertFalse(after[2])                             # arrived — no button
+
     def test_three_short_replies_that_fit_the_window_get_no_jump_button(self):
         self.unread_session(steps=0, before=8, more=2)
         self.settle()
