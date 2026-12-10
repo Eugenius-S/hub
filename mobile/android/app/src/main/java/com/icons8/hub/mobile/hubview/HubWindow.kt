@@ -129,6 +129,7 @@ class HubWindow(
 
     private var bars = Insets.NONE
     private var ime = 0
+    private val at = IntArray(2)
 
     /** the screen's bottom edge (the whole display, not the window: a phone may have cut the window above the keyboard) */
     @Suppress("DEPRECATION")
@@ -141,9 +142,10 @@ class HubWindow(
      * layout of the page itself: a phone that resizes the window above the keyboard moves it after the inset has come.
      */
     private fun pad() {
-        val at = IntArray(2)
-        container.getLocationOnScreen(at)
-        val bottom = Keyboard.padding(bars.bottom, ime, at[1] + container.height, displayBottom())
+        val bottom = if (ime <= 0) bars.bottom else {   // the screen is measured only with the keyboard up
+            container.getLocationOnScreen(at)
+            Keyboard.padding(bars.bottom, ime, at[1] + container.height, displayBottom())
+        }
         if (container.paddingLeft != bars.left || container.paddingTop != bars.top || container.paddingRight != bars.right ||
             container.paddingBottom != bottom) container.setPadding(bars.left, bars.top, bars.right, bottom)
     }
