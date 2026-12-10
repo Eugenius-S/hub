@@ -6,6 +6,13 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-10
+- An executor's working copy of a repo that lies in a cloud-synced folder (OneDrive, Dropbox, Google Drive, iCloud and
+  the like) is now made outside that folder, in the hub's own folder (`<state>/worktrees/<repo>-<hash>/<name>`). Before,
+  the copy went into `<repo>/.claude/worktrees`: the cloud client uploaded every copy, often hundreds of MB each, and
+  every copy removed after the hand-in filled the cloud's trash. The folder is recognized by its name in the repo's path
+  (and the OneDrive variables on Windows); `executors.copies_outside` in hub.json adds folders of your own. The branch
+  stays `task/<name>`, the hand-in and the cleanup are as before, copies already made inside the repo live out their
+  life there. A repo outside such folders is unchanged. Takes effect after a restart
 - Clean in the phone app: while nobody writes, the message card is one row — «+», the placeholder and the mic — and a tap
   into the field grows it to the full card with the tokens tab, the model and the plugin places. A conversation near its
   limit shows a red dot on «+» (read aloud as "near its limit") instead of the tab's percent. A browser and a wide window

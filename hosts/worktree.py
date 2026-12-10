@@ -17,6 +17,7 @@ prepare(folder, executor name) -> (executor folder, details, error):
 """
 import contextlib
 import fnmatch
+import hashlib
 import json
 import os
 import re
@@ -124,9 +125,97 @@ OWNER_MARK = "agents-hub-owner.json"
 LOCK_REASON = "hub session {name}"
 
 
-def copy_path(top, name, space=None):
-    """The folder of an executor's copy: <top>/.claude/worktrees/<name>, an instance's under @<instance>."""
-    return os.path.join(top, ".claude", "worktrees", *([f"@{space}"] if space else []), name)
+# A repo inside a folder a cloud client syncs (OneDrive, Dropbox, Google Drive, iCloud and the like): its executors' copies
+# go to <state>/worktrees/<repo_id>/<name>, outside the synced folder. Inside the repo the client uploaded every copy
+# (hundreds of MB each), and every copy removed after the hand-in went to the cloud's trash; a junction does not help,
+# the client follows it. A synced folder is told by a segment of the path (no client's config is read: a name is enough
+# and needs no client to be installed), by the OneDrive* variables, and by hub.json executors.copies_outside (folders the
+# owner adds). Copies made before inside such a repo live out their life there: is_copy and repo_of know both places.
+OUTSIDE = "worktrees"
+REPO_NOTE = "repo.txt"   # in <state>/worktrees/<repo_id>: the repo's path, for a session whose copy is gone (repo_of)
+CLOUD_NAMES = {"dropbox", "onedrive", "google drive", "googledrive", "my drive", "icloud drive", "icloud", "mobile documents",
+               "cloudstorage", "box sync", "pcloud drive"}
+CLOUD_PREFIXES = ("dropbox (", "onedrive - ", "onedrive-", "googledrive-")
+
+
+def _norm(path):
+    return os.path.normcase(os.path.abspath(str(path))).replace("\\", "/").rstrip("/")
+
+
+def cloud(top, extra=()):
+    """The folder top is inside a folder a cloud client syncs (see OUTSIDE); extra — the owner's own such folders."""
+    p = _norm(top)
+    for seg in p.split("/"):
+        low = seg.lower()
+        if low in CLOUD_NAMES or low.startswith(CLOUD_PREFIXES):
+            return True
+    roots = [v for k, v in os.environ.items() if k.lower().startswith("onedrive") and v]
+    for root in [*roots, *(extra or ())]:
+        r = _norm(os.path.expanduser(str(root))) if root else ""
+        if r and (p == r or p.startswith(r + "/")):
+            return True
+    return False
+
+
+def repo_id(top):
+    """A short stable name of the repo for its outside copies: the folder's name and a hash of its path."""
+    real = _norm(os.path.realpath(top))
+    return f"{os.path.basename(real) or 'repo'}-{hashlib.sha1(real.encode('utf-8')).hexdigest()[:10]}"
+
+
+def copies_dir(top, state=None, extra=()):
+    """The folder of the repo's executors' copies: <top>/.claude/worktrees, or <state>/worktrees/<repo_id> for a repo in a
+    synced folder (cloud) when the hub's state folder is given."""
+    if state and cloud(top, extra):
+        return os.path.join(state, OUTSIDE, repo_id(top))
+    return os.path.join(top, ".claude", "worktrees")
+
+
+def copy_path(top, name, space=None, state=None, extra=()):
+    """The folder of an executor's copy: <copies_dir>/<name>, an instance's under @<instance>."""
+    return os.path.join(copies_dir(top, state, extra), *([f"@{space}"] if space else []), name)
+
+
+def repo_of(path):
+    """The repo of an executor's copy at path (in either place: <repo>/.claude/worktrees/… or outside with its note),
+    otherwise None — not a copy. The one test of "is this an executor's copy?" (is_copy); the copy may be gone."""
+    if not path:
+        return None
+    text = str(path)
+    flat = text.replace("\\", "/")
+    at = flat.find("/.claude/worktrees/")
+    if at > 0 and flat.rstrip("/") != flat[:at] + "/.claude/worktrees":
+        return text[:at]
+    parent = os.path.dirname(os.path.normpath(text))
+    if os.path.basename(parent).startswith("@"):   # an instance's namespace
+        parent = os.path.dirname(parent)
+    if os.path.basename(os.path.dirname(parent)) != OUTSIDE:
+        return None
+    try:
+        with open(os.path.join(parent, REPO_NOTE), encoding="utf-8") as f:
+            return f.read().strip() or None
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def is_copy(path):
+    """path is an executor's working copy (or a folder in one), in the repo or outside it (repo_of)."""
+    return repo_of(path) is not None
+
+
+def _note_repo(path, top):
+    """An outside copy's folder gets the repo's path beside it (repo_of); best effort."""
+    folder = os.path.dirname(path)
+    if os.path.basename(folder).startswith("@"):
+        folder = os.path.dirname(folder)
+    if os.path.basename(os.path.dirname(folder)) != OUTSIDE:
+        return
+    try:
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, REPO_NOTE), "w", encoding="utf-8") as f:
+            f.write(top)
+    except OSError:
+        pass
 
 
 def task_branch(name, space=None):
@@ -980,14 +1069,16 @@ def merged(info, timeout=10):
     return int(out), dirty, None
 
 
-def prepare(cwd, name, branch=None, from_main=False, with_base=False, space=None, owner=None, foreign=None):
+def prepare(cwd, name, branch=None, from_main=False, with_base=False, space=None, owner=None, foreign=None, state=None,
+            clouds=()):
     """Branch task/<name> from HEAD of the main copy, with from_main from the repo's main branch (_start); branch: on this
     existing branch (own or from origin; `--branch`, slice 3): the copy does not create it and cleanup does not delete it (keep_branch).
     with_base — remember the copy's base (experiment, slice C: only a hub on Codex asks; without it the copy is as in main).
     Several hubs on one machine (core/instance.machine): space — the instance's namespace (copy_path, task_branch);
     owner — this hub ({"state", "hub"}): the copy gets its mark, an existing copy marked by another hub is refused;
     foreign(path) — the command of another hub whose live session works there (refused too). The caller holds the
-    repo's lock (repo_lock) while owner is set."""
+    repo's lock (repo_lock) while owner is set. state — the hub's state folder: a repo in a synced folder (cloud; clouds —
+    hub.json executors.copies_outside) gets its copy there, outside the repo (copies_dir)."""
     code, top, _ = _git(cwd, "rev-parse", "--show-toplevel")
     if code != 0 or not top:
         return None, None, None
@@ -1002,7 +1093,7 @@ def prepare(cwd, name, branch=None, from_main=False, with_base=False, space=None
     if (common and os.path.basename(common) == ".git" and common != os.path.join(top, ".git")
             and _git(common, "config", "--bool", "core.bare")[1] == "false"):
         top = os.path.dirname(common)
-    path = copy_path(top, name, space)
+    path = copy_path(top, name, space, state, clouds)
     info = {"path": path, "branch": branch or task_branch(name, space), "repo": top, "checks": []}
     if os.path.exists(path):
         why, hub = _foreign(path, owner, foreign)
@@ -1024,6 +1115,7 @@ def prepare(cwd, name, branch=None, from_main=False, with_base=False, space=None
     made = None   # the copy and branch were created here: if it does not reach the end, remove (only our own: the branch without foreign commits)
     if not os.path.exists(path):
         hide_copies(top)
+        _note_repo(path, top)
         # a branch from origin without a local one: git creates its own, tracking it
         has_branch = info.get("keep_branch") or _git(top, "rev-parse", "--verify", "--quiet", branch)[0] == 0
         start = None if has_branch else _start(here, from_main, info)
@@ -1463,27 +1555,34 @@ def bring_back(info, owner=None, foreign=None):
     return restore(info, owner=owner, foreign=foreign)
 
 
-def space_dir(top, space):
-    """The folder of an instance's copies in a repo: <top>/.claude/worktrees/@<instance>."""
+def space_dir(top, space, state=None):
+    """The folder of an instance's copies in a repo: <top>/.claude/worktrees/@<instance>; with its state folder, the one
+    outside the repo, <state>/worktrees/<repo_id>/@<instance> (a repo in a synced folder: copies_dir)."""
+    if state:
+        return os.path.join(state, OUTSIDE, repo_id(top), f"@{space}")
     return os.path.join(top, ".claude", "worktrees", f"@{space}")
 
 
-def _space_records(top, space):
-    """[(path, branch or None)] of the repo's registered copies under the instance's folder, from `git worktree list`
-    (a record whose folder is gone is in it too)."""
-    base, out = os.path.realpath(space_dir(top, space)), []
+def _space_dirs(top, space, state=None):
+    return [os.path.realpath(space_dir(top, space, s)) for s in (None, *([state] if state else []))]
+
+
+def _space_records(top, space, state=None):
+    """[(path, branch or None)] of the repo's registered copies under the instance's folders (in the repo and, with
+    state, outside it), from `git worktree list` (a record whose folder is gone is in it too)."""
+    bases, out = _space_dirs(top, space, state), []
     for block in _git(top, "worktree", "list", "--porcelain")[1].split("\n\n"):
         lines = block.splitlines()
         if not lines or not lines[0].startswith("worktree "):
             continue
         path = lines[0][9:]
-        if os.path.realpath(os.path.dirname(path)) == base:
+        if os.path.realpath(os.path.dirname(path)) in bases:
             ref = next((x[7:] for x in lines if x.startswith("branch ")), "")
             out.append((path, ref[len("refs/heads/"):] if ref.startswith("refs/heads/") else None))
     return out
 
 
-def drop_space(space, infos, owner, wait=60):
+def drop_space(space, infos, owner, wait=60, state=None):
     """Take an instance's working copies out of the repos when the hub is removed (several hubs on one machine, slice M2;
     `hub uninstall` of the instance, core/uninstall.py): infos are the `worktree` details of its sessions (their repos
     and copies), and the repos' own records under <repo>/.claude/worktrees/@<space> are added (a copy of a session the
@@ -1492,7 +1591,8 @@ def drop_space(space, infos, owner, wait=60):
     not wait for all of them): each copy goes by `remove` — one with uncommitted changes, another hub's mark or no link
     to its repo stays, as the core's own cleanup leaves it — then the branches task/@<space>/* that are merged
     (`branch -d`); the folder @<space> goes when empty. A copy only in the instance's folder; another path in the
-    details is never touched. A repo whose lock is not given in time: its remaining copies stay.
+    details is never touched. A repo whose lock is not given in time: its remaining copies stay. state — the instance's
+    state folder: its copies outside a synced repo (space_dir) go the same way.
     -> {"removed": [path], "kept": [(path, why)], "branches": [(repo, branch)], "busy": [repo]}"""
     out = {"removed": [], "kept": [], "branches": [], "busy": []}
     repos = {}
@@ -1501,11 +1601,11 @@ def drop_space(space, infos, owner, wait=60):
         if isinstance(repo, str) and isinstance(path, str) and repo and path and os.path.isdir(repo):
             repos.setdefault(os.path.realpath(repo), []).append(info)
     for top, got in repos.items():
-        base = os.path.realpath(space_dir(top, space))
-        mine = {os.path.realpath(i["path"]): i for i in got if os.path.realpath(os.path.dirname(i["path"])) == base}
+        bases = _space_dirs(top, space, state)
+        mine = {os.path.realpath(i["path"]): i for i in got if os.path.realpath(os.path.dirname(i["path"])) in bases}
         try:
             with repo_lock(lock_target(top, owner), wait):
-                for path, branch in _space_records(top, space):
+                for path, branch in _space_records(top, space, state):
                     own = bool(branch) and branch.startswith(f"task/@{space}/")
                     mine.setdefault(os.path.realpath(path), {"path": path, "repo": top, "branch": branch,
                                                              **({} if own else {"keep_branch": True})})
@@ -1522,11 +1622,12 @@ def drop_space(space, infos, owner, wait=60):
                     else:
                         out["kept"].append((path, str(why)))
             with repo_lock(lock_target(top, owner), wait):
-                try:
-                    os.rmdir(base)   # empty: the last copy went
-                except OSError:
-                    pass
-                held = {b for _, b in _space_records(top, space)}
+                for base in bases:
+                    try:
+                        os.rmdir(base)   # empty: the last copy went
+                    except OSError:
+                        pass
+                held = {b for _, b in _space_records(top, space, state)}
                 names = _git(top, "for-each-ref", "--format=%(refname)", f"refs/heads/task/@{space}/")[1]
                 for ref in names.splitlines():
                     branch = ref[len("refs/heads/"):]   # the full ref: a tag of the same name makes the short one ambiguous

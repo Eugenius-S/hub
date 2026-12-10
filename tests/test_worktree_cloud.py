@@ -1,0 +1,144 @@
+"""An executor's working copy of a repo inside a folder a cloud client syncs (OneDrive, Dropbox, Google Drive, iCloud and
+the like) goes outside that folder, under the hub's state: inside the repo the client uploads every copy (hundreds of MB
+each), and every copy removed after the hand-in lands in the cloud's trash. A repo outside such a folder keeps its copies
+where they were, and copies already made inside a synced repo live out their life there."""
+import tests  # noqa: F401 — ignore the machine's settings
+import os
+import subprocess
+import tempfile
+import unittest
+from unittest import mock
+
+import platforms
+from core import executors, mine, reducer
+from hosts import common, worktree
+
+OWNER = {"channel": "cli", "owner": True}
+
+
+def git(cwd, *a):
+    return subprocess.run(["git", "-C", cwd, *a], check=True, capture_output=True, text=True).stdout
+
+
+class Cloud(unittest.TestCase):
+    def test_a_synced_folder_is_told_by_a_segment_of_the_path(self):
+        for path in ("/Users/x/Dropbox/repo", "/Users/x/Dropbox (Work)/repo", "C:\\Users\\x\\OneDrive - Org\\repo",
+                     "G:\\My Drive\\repo", "/Users/x/Library/CloudStorage/GoogleDrive-x/repo",
+                     "/Users/x/Library/Mobile Documents/com~apple~CloudDocs/repo", "D:\\Box Sync\\repo",
+                     "/home/x/Google Drive/repo"):
+            self.assertTrue(worktree.cloud(path), path)
+        for path in ("/Users/x/code/repo", "D:\\work\\repo", "/home/x/dropbox-tools/repo", "/srv/drive/repo"):
+            self.assertFalse(worktree.cloud(path), path)
+
+    def test_the_onedrive_variables_and_the_owners_list_name_synced_folders_too(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            synced, own, plain = (os.path.join(tmp, x) for x in ("Docs", "Mine", "Code"))
+            with mock.patch.dict(os.environ, {"OneDriveCommercial": synced}):
+                self.assertTrue(worktree.cloud(os.path.join(synced, "repo")))
+                self.assertFalse(worktree.cloud(os.path.join(plain, "repo")))
+            self.assertTrue(worktree.cloud(os.path.join(own, "repo"), [own]))
+            self.assertFalse(worktree.cloud(os.path.join(tmp, "Mine2", "repo"), [own]))
+
+
+class Copies(unittest.TestCase):
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="wtc-"))
+        self.addCleanup(platforms.current.rmtree, self.tmp)
+        self.state = os.path.join(self.tmp, "state")
+        os.makedirs(self.state)
+
+    def repo(self, *where):
+        repo = os.path.join(self.tmp, *where)
+        os.makedirs(repo)
+        git(self.tmp, "init", "-q", repo)
+        git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init")
+        git(repo, "branch", "-M", "main")
+        return repo
+
+    def test_a_repo_outside_the_cloud_keeps_its_copies_in_place_to_the_byte(self):
+        repo = self.repo("code", "maps")
+        cwd, info, err = worktree.prepare(repo, "maps-1", state=self.state)
+        self.assertIsNone(err)
+        self.assertEqual(cwd, os.path.join(repo, ".claude", "worktrees", "maps-1"))
+        self.assertEqual(info["path"], cwd)
+        self.assertFalse(os.path.exists(os.path.join(self.state, worktree.OUTSIDE)))
+
+    def test_a_synced_repo_gets_its_copy_outside_and_the_hand_in_and_cleanup_work(self):
+        repo = self.repo("Dropbox", "maps")
+        cwd, info, err = worktree.prepare(repo, "maps-1", state=self.state)
+        self.assertIsNone(err)
+        want = os.path.join(self.state, worktree.OUTSIDE, worktree.repo_id(repo), "maps-1")
+        self.assertEqual((cwd, info["path"], info["branch"], info["repo"]), (want, want, "task/maps-1", repo))
+        self.assertTrue(all(ok for _, ok in info["checks"]), info["checks"])
+        self.assertFalse(os.path.exists(os.path.join(repo, ".claude")))
+        self.assertTrue(worktree.is_copy(cwd))
+        self.assertEqual(worktree.repo_of(cwd), repo)
+        self.assertFalse(worktree.is_copy(repo))
+        # the id is short and stable: the folder's name and a hash of its path
+        self.assertEqual(worktree.repo_id(repo), worktree.repo_id(repo))
+        self.assertTrue(worktree.repo_id(repo).startswith("maps-"))
+        self.assertNotEqual(worktree.repo_id(repo), worktree.repo_id(self.repo("Dropbox", "x", "maps")))
+        # the hand-in: the executor's commit goes into main by a fast-forward
+        with open(os.path.join(cwd, "a.txt"), "w") as f:
+            f.write("a")
+        git(cwd, "add", "a.txt")
+        git(cwd, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "a")
+        git(repo, "merge", "--ff-only", "-q", "task/maps-1")
+        self.assertTrue(os.path.isfile(os.path.join(repo, "a.txt")))
+        # the cleanup: the removed session's copy is found and goes, its merged branch too
+        st = reducer.empty()
+        st["sessions"]["maps-1"] = {"name": "maps-1", "state": "removed", "worktree": info, "cwd": cwd}
+        self.assertEqual([s["name"] for s in executors.worktrees_to_clean(st)], ["maps-1"])
+        ok, why = worktree.remove(info)
+        self.assertTrue(ok, why)
+        self.assertFalse(os.path.exists(cwd))
+        self.assertEqual(git(repo, "branch", "--list", "task/maps-1"), "")
+
+    def test_a_copy_made_from_an_outside_copy_lands_outside_beside_the_others(self):
+        repo = self.repo("OneDrive", "maps")
+        first = worktree.prepare(repo, "maps-1", state=self.state)[0]
+        second = worktree.prepare(first, "maps-2", state=self.state)[0]
+        self.assertEqual(os.path.dirname(second), os.path.dirname(first))
+        self.assertEqual(git(second, "branch", "--show-current").strip(), "task/maps-2")
+
+    def test_an_old_copy_inside_a_synced_repo_is_still_found_cleaned_and_handed_in(self):
+        repo = self.repo("Dropbox", "maps")
+        old, info, err = worktree.prepare(repo, "maps-0")   # made before: no state given, the copy in the repo
+        self.assertIsNone(err)
+        self.assertEqual(old, os.path.join(repo, ".claude", "worktrees", "maps-0"))
+        self.assertTrue(worktree.is_copy(old))
+        self.assertEqual(worktree.repo_of(old), repo)
+        git(old, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "b")
+        git(repo, "merge", "--ff-only", "-q", "task/maps-0")
+        st = reducer.empty()
+        st["sessions"]["maps-0"] = {"name": "maps-0", "state": "removed", "worktree": info, "cwd": old}
+        self.assertEqual([s["name"] for s in executors.worktrees_to_clean(st)], ["maps-0"])
+        self.assertTrue(worktree.remove(info)[0])
+        self.assertFalse(os.path.exists(old))
+
+    def test_a_gone_outside_copy_starts_its_session_in_the_repo(self):
+        repo = self.repo("Dropbox", "maps")
+        cwd, info, _ = worktree.prepare(repo, "maps-1", state=self.state)
+        self.assertTrue(worktree.remove(info)[0])
+        self.assertEqual(common.existing_cwd(cwd), repo)
+        self.assertTrue(worktree.is_copy(cwd))
+
+    def test_an_outside_copy_is_no_project_of_the_owner(self):
+        repo = self.repo("Dropbox", "maps")
+        cwd = worktree.prepare(repo, "maps-1", state=self.state)[0]
+        self.assertTrue(mine._a_project(repo, self.tmp + "-other"))
+        self.assertFalse(mine._a_project(cwd, self.tmp + "-other"))
+
+    def test_an_instance_drops_its_outside_copies_on_uninstall(self):
+        repo = self.repo("Dropbox", "maps")
+        owner = {"state": self.state, "hub": "hub-two"}
+        cwd, info, err = worktree.prepare(repo, "maps-1", space="two", owner=owner, state=self.state)
+        self.assertIsNone(err)
+        self.assertEqual(os.path.basename(os.path.dirname(cwd)), "@two")
+        got = worktree.drop_space("two", [info], owner, state=self.state)
+        self.assertEqual(got["removed"], [cwd])
+        self.assertFalse(os.path.exists(cwd))
+
+
+if __name__ == "__main__":
+    unittest.main()

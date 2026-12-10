@@ -2886,6 +2886,11 @@ class Hub:
         # another hub's copy refused, and the repo's file lock across the hubs
         machine = self.machine_hubs()
         hubs = {"space": machine["space"]} if machine["space"] else {}
+        # a repo in a synced folder (OneDrive, Dropbox, ...): the copy goes under the state, outside it (worktree.copies_dir)
+        ex = self.config.get("executors") if isinstance(self.config.get("executors"), dict) else {}
+        clouds = ex.get("copies_outside")
+        hubs.update(state=self.state_dir, clouds=[c for c in clouds if isinstance(c, str) and c]
+                    if isinstance(clouds, list) else [])
         if machine["owner"]:
             hubs.update(owner=machine["owner"], foreign=lambda path: self.foreign_in(machine, path))
 

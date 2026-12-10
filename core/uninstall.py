@@ -544,7 +544,7 @@ def drop_copies(state, name):
     sessions = journal.load_state(state).get("sessions") or {}
     infos = [s["worktree"] for s in sessions.values() if isinstance(s, dict) and isinstance(s.get("worktree"), dict)]
     owner = {"state": os.path.realpath(state), "hub": instance.command_name(name)}
-    got = worktree.drop_space(name, infos, owner)
+    got = worktree.drop_space(name, infos, owner, state=os.path.realpath(state))
     # the reason of a refusal usually names the path itself
     kept = [i18n.t("cli.uninstall.copy_kept", why=why if path in why else f"{path}: {why}") for path, why in got["kept"]]
     kept += [i18n.t("cli.uninstall.branch_kept", branch=branch, repo=repo) for repo, branch in got["branches"]]
