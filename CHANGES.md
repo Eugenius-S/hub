@@ -86,6 +86,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   background; the app's own channel is closed meanwhile, so the page's reload was refused and nothing tried again. The
   page now comes back by itself as soon as the app is in front. The strip with the hub's name also keeps its colours
   with the system's look, so the name is no longer dark on a dark strip. Comes with the app's next store build
+- The phone (a narrow window, Classic and the other themes but Clean): the "Waiting for you" strip above the field no
+  longer eats the screen. A question, a permission and a tool connection were three tiers each (a label, the text in up to
+  three lines, the buttons), so two questions and a card left a sliver of the feed; each is now one row — the text, two
+  lines at most, with "To the question" (and "Hide") beside it, and the label is gone (the colored edge and the text's
+  lead word say it). Three rows take 193 px instead of 295 and no longer scroll inside. Clean, a
+  computer's width and the hidden-questions panel are unchanged. Nothing to enable: reload the page — thanks: @GreatMedivack
 
 ### For sessions
 - `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's

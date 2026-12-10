@@ -10380,6 +10380,84 @@ class PageInChrome(test_web.WebTest):
         self.assertNotEqual(runs["dark"]["red"], runs["light"]["red"])
         self.assertNotEqual(runs["amber"]["red"], runs["plain"]["red"])              # every theme has its own shade
 
+    def test_the_wait_strip_is_short_rows_on_a_phone_in_the_core_themes(self):
+        # report: on a phone (up to 760 px) the "Waiting for you" strip took up to 35vh above the field in Classic: each question
+        # was three tiers (a label, the text in up to three lines, the buttons), two questions and a card left a sliver of the
+        # feed. A wait row is one row now: the text (two lines at most) with its buttons beside it. Clean (its own one-line
+        # rows), a computer's width and the hidden-questions panel are as they were
+        q = lambda r: self.ev("permission.requested", "a", request_id=r, tool="AskUserQuestion", interactive=True, input={
+            "questions": [{"question": f"Which of the two ways should the importer take for the nightly run, number {r}?",
+                           "options": [{"label": "A"}, {"label": "B"}]}]})
+        self.j.append("catalog.loaded", None, {"tools": {"stripe@s": {"kind": "plugin", "risk": ["money"], "path": "/x"}}})
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("turn.started", "a", marker=None, prompt_head="x")
+        q("r1")
+        q("r2")
+        self.ev("permission.requested", "a", request_id="p1", tool="Bash", input={"command": "rm -rf build/cache && make all"})
+        self.ev("tools.requested", "a", tool="stripe@s", why="invoice", channel="session", owner=False, sender="a")
+        self.ev("tools.granted", "a", tool="stripe@s", channel="session", owner=False, sender="hub")   # the owner decides
+        look = ("(() => { const q = (s) => document.querySelector(s), h = (e) => Math.round(e.getBoundingClientRect().height), "
+                "st = q('.strip-host .strip') || q('.strip-host'), rows = [...st.querySelectorAll('.strip-row[data-k=wait]')]; "
+                "return {strip: h(st), clipped: st.scrollHeight > st.clientHeight, over: document.documentElement.scrollWidth - innerWidth, "
+                "feed: h(q('main .feed')), rows: rows.map(h), labels: rows.map((r) => getComputedStyle(r.querySelector('.k') || r).display), "
+                "lines: rows.map((r) => { const t = r.querySelector('.t'); return Math.round(t.getBoundingClientRect().height / parseFloat(getComputedStyle(t).lineHeight)); }), "
+                "textw: rows.map((r) => Math.round(r.querySelector('.t').getBoundingClientRect().width)), "
+                "beside: rows.map((r) => { const t = r.querySelector('.t').getBoundingClientRect(), b = [...r.querySelectorAll('.btn')].map((x) => x.getBoundingClientRect()); "
+                "return b.length > 0 && b.every((x) => (t.right <= x.left + 1 || x.right <= t.left + 1) && x.top >= r.getBoundingClientRect().top && x.bottom <= r.getBoundingClientRect().bottom); }), "
+                "texts: rows.map((r) => r.querySelector('.t').textContent)}; })()")
+        url = f"http://127.0.0.1:{self.port}/#/s/a"
+        ready = {"until": "document.querySelectorAll('.strip-host .strip-row[data-k=wait]').length === 4", "ms": 8000}
+        theme = lambda tid: {"local": {"hub.theme": json.dumps({"id": tid})}}
+        phone = ({"size": [390, 844]}, {"touch": True}, {"safe": {"bottom": 34}})
+        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the strip as pictures, light and dark
+        got = self.page_until(*phone, {"go": "about:blank"}, theme("core:classic"), {"go": url}, ready, {"sleep": 500}, {"eval": look})
+        seen = got[-1]["eval"]
+        self.assertEqual(len(seen["rows"]), 4, seen)
+        self.assertTrue(all(x <= 72 for x in seen["rows"]), seen)           # was 140-165 a row
+        self.assertLessEqual(seen["strip"], 4 * 72 + 2, seen)               # was 295 and scrolling inside
+        self.assertFalse(seen["clipped"], seen)                              # the four rows fit without an inner scroll
+        self.assertTrue(all(x <= 2 for x in seen["lines"]), seen)           # two lines of text at most
+        self.assertTrue(all(seen["beside"]), seen)                           # the buttons stand beside the text, not under it
+        self.assertEqual(seen["labels"], ["none"] * 4, seen)                 # the colored edge and the lead word say what it is
+        self.assertEqual(seen["over"], 0, seen)
+        self.assertIn("Bash", seen["texts"][0] + seen["texts"][1] + seen["texts"][2] + seen["texts"][3])   # a permission still names its command
+        for tone in (("light", "dark") if shots else ()):
+            self.page(*phone, {"shot": os.path.join(shots, f"wait-strip-phone-{tone}.png"), "theme": tone, "width": 390, "height": 844})
+        # a bigger text, a right-to-left page and a 320 px screen: nothing sticks out, no more than two lines, and the text keeps a
+        # readable width (the buttons drop under it when there is no room beside it)
+        for size, scale in (([390, 844], "1.3333"), ([320, 640], "1.0667")):
+            got = self.page_until({"size": size}, {"touch": True}, {"safe": {"bottom": 34}}, {"go": "about:blank"}, theme("core:classic"),
+                                  {"local": {"hub.textScale": scale}}, {"go": url}, ready,
+                                  {"eval": "(document.documentElement.dir = 'rtl', 1)"}, {"sleep": 400}, {"eval": look})
+            big = got[-1]["eval"]
+            self.assertTrue(all(x <= 2 for x in big["lines"]) and big["over"] == 0, (size, big))
+            self.assertEqual(big["clipped"], size[1] < 700, (size, big))   # a 640 px screen caps the strip at 35vh, a 844 px one fits all four rows
+            self.assertTrue(all(x >= 70 for x in big["textw"]), (size, big))
+            self.assertTrue(all(x <= 150 for x in big["rows"]), (size, big))
+        # Clean keeps its own one-line rows with their label, a computer's width keeps the label too and the old row
+        got = self.page_until(*phone, {"go": "about:blank"}, theme("core:clean-light"), {"go": url}, ready, {"sleep": 500}, {"eval": look})
+        clean = got[-1]["eval"]
+        self.assertNotIn("none", clean["labels"], clean)
+        self.assertTrue(all(x <= 40 for x in clean["rows"]), clean)
+        got = self.page_until({"size": [1440, 900]}, {"touch": False}, {"safe": None}, {"go": "about:blank"}, theme("core:classic"), {"go": url}, ready,
+                        {"sleep": 500}, {"eval": look})
+        wide = got[-1]["eval"]
+        self.assertNotIn("none", wide["labels"], wide)
+        self.assertTrue(all(x <= 50 for x in wide["rows"]) and wide["lines"] == [1] * 4, wide)   # one line a row
+        # the hidden-questions panel (its head with the counter, its one short row) is not touched
+        fold = ("(() => { const b = [...document.querySelectorAll('.strip-host .btn')].find((x) => /[▾▸]/.test(x.textContent)); b.click(); "
+                "return 1; })()")
+        panel = ("(() => { const h = document.querySelector('.strip-host .strip-fold'), r = h.nextElementSibling, t = r.querySelector('.t'); "
+                 "return {head: getComputedStyle(h.querySelector('.k')).display, count: h.querySelector('.k').textContent, "
+                 "wrap: getComputedStyle(t).whiteSpace, line: Math.round(t.getBoundingClientRect().height), "
+                 "clamp: getComputedStyle(t).webkitLineClamp}; })()")
+        got = self.page_until(*phone, {"go": "about:blank"}, theme("core:classic"), {"go": url}, ready, {"eval": fold},
+                        {"until": "!!document.querySelector('.strip-host .strip-fold')", "ms": 5000}, {"sleep": 300}, {"eval": panel})
+        pan = got[-1]["eval"]
+        self.assertEqual((pan["head"], pan["count"], pan["wrap"], pan["clamp"]), ("block", "Waiting for you: 2", "nowrap", "none"), pan)
+        self.assertLessEqual(pan["line"], 34, pan)                           # the short row stays one line
+
     def test_hide_button_hides_only_questions_and_forgets_when_fewer_than_two_remain(self):
         # PR review: a permission request (it blocks the turn) is not a question, "Hide" neither hides nor counts it; a
         # folded state with two questions does not come back hidden when the next two arrive
