@@ -126,6 +126,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   differ at the start and the end of a line follow the writing direction; and the gray note under "Add a hub" says the
   phone "can notify you" when a session waits (it no longer promises a notification the system may not allow), in all
   13 languages. Comes with the app's next store build — thanks: @kalimullin (PR #115)
+- The Hub app (iPhone and Android), Arabic (and Persian, Hebrew, Urdu): the app's own screens now read right to left —
+  before, the text was Arabic but the lists, the chevrons and the paddings stayed left to right. On iPhone the swipe that
+  shows the red "Remove" goes to the right (the button sits at the left edge, a full swipe asks at once, a flick back
+  closes it). Other languages are unchanged. Comes with the app's next store build — thanks: @kalimullin (PR #116)
 
 ### For sessions
 - `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's
