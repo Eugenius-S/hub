@@ -5,6 +5,17 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-10
+- The phone (the Hub app, or a narrow window under a finger): a message no longer carries its Copy, Reply and
+  Reaction buttons — a long press on it dims the page, lifts the message as a card and shows the reactions above it and
+  Reply and Copy below it; a swipe to the left replies. A long press on the lifted message's text selects a piece of it
+  (the system's handles): the reactions, Reply and Copy then act on that piece — a reaction on a part, a quote, a copy
+  of the piece; clear the selection and they act on the whole message. A tap on the dimmed page, the system "back" or
+  Esc closes the menu. Tables and code keep the browser's own selection. `reactions.emojis` in hub.json sets the
+  reactions of the menu, the picker under a message and the selection bar (up to 8). Plugins: Plugin API 1.45 —
+  `hub.addMessageAction` adds an item to the menu, `hub.on("reaction")` hears a reaction set on the page (EXTENDING.md).
+  A computer with a mouse is unchanged. Nothing to enable: reload the page — thanks: @kalimullin (PR #104)
+
 ## 2026-12-09
 - The hub app: an update no longer stops on "the folder 1.15.0-team, not 1.15.0-open" when the app runs an open
   release but its update address and key are the team's. The release now comes in the flavor of the server it is read
