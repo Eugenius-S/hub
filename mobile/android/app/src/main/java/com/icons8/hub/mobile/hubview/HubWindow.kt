@@ -11,6 +11,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
+import android.os.Build
 import android.os.Message
 import android.os.SystemClock
 import android.provider.MediaStore
@@ -35,6 +36,7 @@ import android.widget.PopupMenu
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewCompat
@@ -116,12 +118,36 @@ class HubWindow(
         container.addView(loading, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         // the safe area, each side on its own (a cutout, the gesture bar, a fold's bar), and the keyboard: the window is
         // edge to edge, the page itself sets no viewport-fit=cover — it lives inside the padding
-        ViewCompat.setOnApplyWindowInsetsListener(container) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+        ViewCompat.setOnApplyWindowInsetsListener(container) { _, insets ->
+            bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            pad()
             WindowInsetsCompat.CONSUMED
         }
+        container.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> pad() }
+    }
+
+    private var bars = Insets.NONE
+    private var ime = 0
+    private val at = IntArray(2)
+
+    /** the screen's bottom edge (the whole display, not the window: a phone may have cut the window above the keyboard) */
+    @Suppress("DEPRECATION")
+    private fun displayBottom(): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) activity.windowManager.maximumWindowMetrics.bounds.bottom
+        else android.util.DisplayMetrics().also { activity.windowManager.defaultDisplay.getRealMetrics(it) }.heightPixels
+
+    /**
+     * The page's padding: the safe area, and what the keyboard covers of the page (Keyboard.padding). Counted again at every
+     * layout of the page itself: a phone that resizes the window above the keyboard moves it after the inset has come.
+     */
+    private fun pad() {
+        val bottom = if (ime <= 0) bars.bottom else {   // the screen is measured only with the keyboard up
+            container.getLocationOnScreen(at)
+            Keyboard.padding(bars.bottom, ime, at[1] + container.height, displayBottom())
+        }
+        if (container.paddingLeft != bars.left || container.paddingTop != bars.top || container.paddingRight != bars.right ||
+            container.paddingBottom != bottom) container.setPadding(bars.left, bars.top, bars.right, bottom)
     }
 
     /**
