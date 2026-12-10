@@ -1191,6 +1191,32 @@ class WebTest(unittest.TestCase):
         self.assertEqual((ev["data"]["target"], ev["data"]["emoji"], ev["data"]["session"], ev["data"]["owner"]),
                          ("5", "👍", "a", True))
 
+    def test_the_hubs_own_reaction_set_is_clamped_and_reaches_the_snapshot(self):
+        """hub.json reactions.emojis is the set the page offers (Plugin API 1.45): short strings only (up to 16 characters,
+        trimmed), no duplicates, at most 8; anything else, an empty list or no key leave the snapshot without it, and the
+        page offers the core's set."""
+        from modules.web import server
+        self.assertEqual(server.REACTION_SET_MAX, 8)
+        set_of = lambda emojis: server.reaction_set({"reactions": {"enabled": True, "emojis": emojis}})  # noqa: E731
+        nine = ["1", "2", "3", "4", "5", "6", "7", "8", "9"]
+        self.assertEqual(set_of(nine), {"emojis": nine[:8]})
+        self.assertEqual(set_of(["❤️", " 👍 ", "❤️", "👍", 7, None, ["✅"], {"e": "✅"}, "", "  ", "x" * 17, "y" * 16]),
+                         {"emojis": ["❤️", "👍", "y" * 16]})
+        # duplicates do not take a place of the 8
+        self.assertEqual(set_of(["a", "a", "a", "b", "c", "d", "e", "f", "g", "h", "i"]),
+                         {"emojis": ["a", "b", "c", "d", "e", "f", "g", "h"]})
+        for bad in ("❤️👍", {"a": 1}, 5, None, True, [], [1, 2], ["", " "]):
+            self.assertEqual(set_of(bad), {}, bad)
+        for cfg in ({}, {"reactions": None}, {"reactions": "❤️"}, {"reactions": ["❤️"]}, {"reactions": {"enabled": True}}):
+            self.assertEqual(server.reaction_set(cfg), {}, cfg)
+        self.seed()
+        self.web.config = lambda: {"reactions": {"enabled": True, "emojis": ["❤️", "❤️", 3, "‼️"]}}
+        snap = json.loads(self.req("GET", "/api/snapshot")[1])
+        self.assertEqual(snap["reactions"]["emojis"], ["❤️", "‼️"])
+        self.web.config = lambda: {"reactions": {"enabled": True, "emojis": "❤️"}}
+        snap = json.loads(self.req("GET", "/api/snapshot")[1])
+        self.assertNotIn("emojis", snap["reactions"])
+
     def test_voice_only_when_configured(self):
         """The "Voice" module (owner request 2026-09-30): configured — the page knows (microphone), recording → text;
         not configured — 404."""
@@ -2318,6 +2344,26 @@ class PageSourceInvariantsTest(unittest.TestCase):
                      "--dur-fast", "--dur-hover", "--dur-dialog", "--dur-pane", "--ui-scale"):
             self.assertIn(name, have)
         self.assertEqual(have["--action"], "var(--foreground)")   # the action button follows the theme colors, not the neutral scale
+
+    def test_a_scroll_driven_animation_starts_only_where_the_engine_knows_scroll_timelines(self):
+        # an engine that drops `animation-timeline` (WebKit before 26) still runs `animation` on the document's timeline with no
+        # duration and holds its last frame: the table's shadow (feed.css) would sit on for good. So the declaration that starts
+        # the animation sits inside @supports (animation-timeline: scroll()), and what the element is without it stays outside
+        for path in (*self.css_files(), os.path.join(self.ROOT, "static", "clean", "clean.css")):
+            with open(path, encoding="utf-8") as f:
+                css = re.sub(r"/\*.*?\*/", "", f.read(), flags=re.S)
+            for m in re.finditer(r"animation-timeline\s*:", css):
+                stack, start = [], 0   # the preludes of the blocks open at this place
+                for b in re.finditer(r"[{};]", css[:m.start()]):
+                    if b.group() == "{":
+                        stack.append(css[start:b.start()].strip())
+                    elif b.group() == "}":
+                        stack.pop()
+                    start = b.end()
+                if css[start:m.start()].lstrip().startswith("@"):
+                    continue   # the condition of the @supports itself, not a declaration
+                self.assertTrue(any(re.match(r"@supports\s*\(\s*animation-timeline\s*:", p) for p in stack),
+                                f"{os.path.basename(path)}: animation-timeline outside @supports: {css[m.start():m.start() + 60]!r}")
 
     def test_state_colours_keep_one_sign_one_meaning(self):
         have = self.tokens()

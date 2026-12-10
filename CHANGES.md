@@ -6,6 +6,15 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-10
+- The phone (the Hub app, or a narrow window under a finger): a message no longer carries its Copy, Reply and
+  Reaction buttons — a long press on it dims the page, lifts the message as a card and shows the reactions above it and
+  Reply and Copy below it; a swipe to the left replies. A long press on the lifted message's text selects a piece of it
+  (the system's handles): the reactions, Reply and Copy then act on that piece — a reaction on a part, a quote, a copy
+  of the piece; clear the selection and they act on the whole message. A tap on the dimmed page, the system "back" or
+  Esc closes the menu. Tables and code keep the browser's own selection. `reactions.emojis` in hub.json sets the
+  reactions of the menu, the picker under a message and the selection bar (up to 8). Plugins: Plugin API 1.45 —
+  `hub.addMessageAction` adds an item to the menu, `hub.on("reaction")` hears a reaction set on the page (EXTENDING.md).
+  A computer with a mouse is unchanged. Nothing to enable: reload the page — thanks: @kalimullin (PR #104)
 - The Hub app on Android: the keyboard no longer squeezes the page into a strip under the header on phones that resize the
   window themselves (a tester's HyperOS phone: the input pressed to the top, the rest black down to the keyboard). The
   shell took the keyboard's height off the page twice, once by the system and once by its own padding; it now takes off
@@ -151,6 +160,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   into "Files" (a step's file, a path in the text, a folder, a file's thumbnail in a question) carries the page's theme, so
   "Files" opens in the look chosen on the page; a page with no theme chosen follows the system there. A wide window is
   unchanged. Reload the page and "Files"; the theme in a link to a file needs `hub restart files` — thanks: @kalimullin (PR #100)
+- The phone app: a table in a reply runs from the row's left edge to the screen's right one and scrolls on its own, in
+  both looks. A column is no narrower than its longest word (a word breaks by letters only past 240 px), its neighbour's
+  edge shows at rest, the first column stays while the rest slides under it, and its shadow grows with the scroll (where
+  the engine has no scroll timelines, such as WebKit before 26, there is simply no shadow). An older reply opened under
+  "Collapse answered" gets the same table. A browser and a wide window keep the table as it was. Nothing to enable:
+  reload the page — thanks: @kalimullin (PR #101)
 
 ### For sessions
 - `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's

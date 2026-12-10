@@ -499,6 +499,11 @@ function copyBtn(text) {
 // module (under "Modules", off by default): without it there are no badges and no "Reaction" button — the feed is as before
 export const reactOn = () => (S.snap.features || []).includes("reactions");
 export const REACTIONS = ["👍", "✅", "👀", "❤️", "🙏"];
+// the set the owner picks from: the hub's own (hub.json reactions.emojis, the snapshot's reactions.emojis), else the core's
+export const reactionSet = () => {
+  const own = (S.snap.reactions || {}).emojis;
+  return Array.isArray(own) && own.length ? own : REACTIONS;
+};
 const RECEIPTS = ["👀", "👍"];   // what the core puts under the owner's own message (REACT_SEEN, REACT_ANSWERED)
 const badgeOf = (it) => {
   const b = ((S.snap.reactions || {}).badges || {})[it.kind === "in" ? it.id : String(it.seq)];
@@ -518,6 +523,8 @@ export function emojiBtn(cls, emoji, title) {
 export async function react(session, target, emoji, quote, part = false) {
   const r = await post("/api/react", { session, target: String(target), emoji, quote, ...(part ? { part: true } : {}) });
   if (r.error) banner(r.error);
+  // a plugin hears the owner's reaction set on the page (hub.on("reaction"), Plugin API 1.45); part — on a selected fragment
+  else dispatchEvent(new CustomEvent("hub-reacted", { detail: { session, target: String(target), emoji, quote: quote || "", part: !!part } }));
   return !r.error;
 }
 // the core's 👍 under the owner's message leads to the row that answered it (reactions.links), in this feed only
@@ -555,7 +562,7 @@ function reactions(it, target, quote) {
     // wraps the time row on a phone. Classic only: Clean hides it (clean.css), there an own message carries the badge alone
     if (answer) box.append(reactBtn(target));
   }
-  for (const e of open ? REACTIONS : []) {
+  for (const e of open ? reactionSet() : []) {
     const b = emojiBtn("react-pick", e, e === cur ? t("web.feed.react_remove") : t("web.feed.react_pick", { emoji: e }));
     b.setAttribute("aria-pressed", String(e === cur));
     b.addEventListener("click", () => set(e === cur ? "" : e));
@@ -1438,6 +1445,8 @@ export function item(it) {
   const make = KINDS[it.kind];
   const node = make ? make(it) : row(it.code === "stopped" ? "sys stopped" : "sys", it.code === "stopped" ? "●" : "", (b) => { b.textContent = `${it.text}, ${time(it.ts)}`; });
   if (node?.dataset) node.dataset.key = keyOf(it);   // the feed uses it to keep the reading position (main.js)
+  // a message the touch screen's menu serves (js/msgmenu.js): its buttons under the message are hidden there
+  if (make && node?.matches && !node.matches(".tool, .sys:not(.answer), .chat-group, .outgoing")) node.dataset.msg = "";
   if (node?.dataset && it.news) node.dataset.news = "1";   // a result that is new for the owner (the core): the "New" count and the mark go by it
   if (node?.classList && jump.flash === keyOf(it) && Date.now() < jump.until) node.classList.add("flash");
   if (node?.classList && jump.arrive === keyOf(it) && Date.now() - jump.arriveAt < ARRIVE_MS) {   // the "To the latest" button led here: the highlight goes on from where it was
