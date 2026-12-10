@@ -138,6 +138,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   button led to the first lines of that answer — up, away from where you were reading — and on a phone, where an answer is
   many screens, it looked as if the button did nothing. Now, past the start of the last answer, it takes you to the end of
   the feed; from above it still leads to the start of that answer. Nothing to enable: reload the page
+- A hub of the team build on Codex: "Settings → Accounts → Add a Codex account" and `hub codex add` work — before they
+  answered "no Codex pool module", because no module ran the pool. The pool is built in now: "Add" gives a new account a
+  folder of its own and shows the sign-in code; once two accounts are signed in, sessions that hit a Codex limit move to a
+  free account after their turn, and a turn the limit cut continues there at once. The accounts are kept in
+  `codex-accounts.json` next to hub.json; `hub codex status` lists them, `hub codex use|remove <account>` picks or drops one.
+  A second account added after the first now shows in the list as soon as its sign-in ends (it took up to a minute).
+  Nothing to enable: update and restart the hub (`hub restart`), then "Add a Codex account"
 - Clean, a session row on a phone: the right column stands on one edge, 16 from the screen. The time is at the top right; under it
   the status mark and the executors plate "N ›" are on one line, 8 apart, and the start of the last reply stops short of both
   (before, the time and the status stood on a reserved slot and a long name or a three-digit counter ran into them). A counter
