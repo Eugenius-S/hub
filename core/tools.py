@@ -151,9 +151,14 @@ def lead_may(st, lead, tool):
     """The tool can be the lead's and pass down from it: in the catalog, not one for all (that moves between holders by
     the hub's grant, the lead keeps nothing to pass), and `only` allows the lead — its executors work on its behalf."""
     info = st["catalog"].get(tool)
-    # a base one: every session has it already — nothing for a lead to hold or decide
-    return bool(lead) and info is not None and not info.get("exclusive") and not info.get("base") \
+    # a base one: every session has it already — nothing for a lead to hold or decide (rules 2, see v2)
+    return bool(lead) and info is not None and not info.get("exclusive") and not (info.get("base") and v2(st)) \
         and allowed_for(info, lead["name"])
+
+
+def v2(st):
+    """The lead's rules of core.started lead_tools=2: an earlier core's facts fold by the rules it had."""
+    return (st.get("lead_tools") or 0) >= 2
 
 
 def dropped(st, lead, tool):
@@ -263,16 +268,16 @@ def pass_down(st, lead, tool, ev, ctx=None, seen=None):
 def settle(st, ev, sessions):
     """Executors waiting for a tool their lead has by now without a grant event (its request closed as "had", a revive
     with its set): they get it too (close_held calls this with every catalog and bring-up — of a lead or of an
-    executor). Not a tool the lead does not pass by itself (drop_tools): that one waits for its word, a bring-up is not
-    its answer."""
+    executor). Not one the lead was told to give by name (it had the tool, drop_tools kept it from passing by itself):
+    that one waits for its word, a bring-up is not its answer."""
     names = {s["name"] for s in sessions}
     for kid in list(st["sessions"].values()):
         for req in list(kid.get("requests") or ()):
-            if req["state"] != "requested" or not req.get("lead") or not ({kid["name"], req["lead"]} & names):
+            if req["state"] != "requested" or not req.get("lead") or not ({kid["name"], req["lead"]} & names) \
+                    or req.get("by_name") and v2(st):
                 continue
             up = lead_of(st, kid)
-            if up and up["name"] == req["lead"] and req["tool"] in (up.get("tools") or []) \
-                    and not dropped(st, up, req["tool"]):
+            if up and up["name"] == req["lead"] and req["tool"] in (up.get("tools") or []):
                 pass_down(st, up, req["tool"], ev)
 
 
@@ -637,7 +642,9 @@ def apply(st, ev, data, ctx=None):
             # the lead decides (owner 2026-12-09: the mini-hub gets a tool for itself, not each executor from the
             # owner): it asks for itself — the executor gets it from it then (pass_down) — or refuses; a lead that has
             # it but does not pass it by itself (drop_tools) gives it by name
-            wait_lead(sess, tool, data.get("why"), ts, up["name"])
+            req = wait_lead(sess, tool, data.get("why"), ts, up["name"])
+            if tool in up["tools"]:   # it has it and does not pass it by itself: only its grant by name gives it
+                req["by_name"] = True
             if ctx and not _open_request(st, up, tool):   # it has asked already: the executor gets it with it
                 text = LEAD_GIVE if tool in up["tools"] else LEAD_ASK
                 ctx["new_message"](st, f"m{ev['seq']}", up["name"], text.format(

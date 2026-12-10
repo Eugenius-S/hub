@@ -2088,8 +2088,10 @@ def _apply(st, ev, actions):
         st["host"] = data.get("host") or "stream"   # tmux sends no turn results, so the eyes/thumbs badges have nothing to decide by
         # a lead's tools pass to its executors (core/tools.lead_of): only from a core that says so — the facts of an
         # earlier core (and of one rolled back to) fold by its rules, a replay does not grant what it refused
+        # its number is the version of the rules (core/tools.py: 2 — base tools are not a lead's, a tool a lead gives by
+        # name waits for its word through a bring-up)
         if data.get("lead_tools"):
-            st["lead_tools"] = True
+            st["lead_tools"] = data["lead_tools"] if isinstance(data["lead_tools"], int) else 1
         else:
             st.pop("lead_tools", None)
         # the session list's groups are the owner's (core/layout.set_layout): the same — by the core that wrote it

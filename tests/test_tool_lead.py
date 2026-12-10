@@ -32,7 +32,7 @@ class Live:
 class Lead(unittest.TestCase):
     def setUp(self):
         self.st, self.seq, self.actions = reducer.empty(), 0, []
-        self.ev("core.started", None, lead_tools=1)
+        self.ev("core.started", None, lead_tools=2)
         self.ev("session.requested", "hub", cwd="/h", session_id="s-hub", kind="hub", **OWNER)
         self.ev("session.started", "hub")
         for name in ("maps", "docs"):
@@ -255,15 +255,36 @@ class Lead(unittest.TestCase):
         self.assertNotIn("conduit", a["tools"])
         self.assertEqual(self.reqs("maps-a"), [("conduit", "requested", "maps")])
         self.assertIsNone(self.ev("tools.denied", "maps-a", tool="conduit", **by("maps")))   # the lead can still refuse
+        # a core of the first rules (lead_tools=1) passed it at a bring-up: its journal folds so
+        self.ev("core.started", None, lead_tools=1)
+        self.assertIsNone(self.ev("tools.requested", "maps-a", tool="conduit", why="x", **by("maps-a")))
+        self.ev("session.started", "maps-a")
+        self.assertIn("conduit", a["tools"])
+
+    def test_a_dropped_tool_the_lead_asked_for_passes_when_it_lands_without_a_grant(self):
+        # the lead lacked it and was asked to get it for itself: once it has it (here a request closed as "had"), the
+        # executor waiting on it gets it, dropped or not — the lead asked on its behalf
+        self.ev("owner.settings", None, timezone="UTC", drop_tools={"maps": ["conduit"]}, channel="core")
+        a = self.raise_("maps-a")
+        self.ev("tools.requested", "maps-a", tool="conduit", why="x", **by("maps-a"))
+        self.ev("tools.requested", "maps", tool="conduit", why="x", **by("maps"))
+        self.st["sessions"]["maps"]["tools"].append("conduit")
+        self.ev("session.started", "maps")
+        self.assertIn("conduit", a["tools"])
 
     def test_a_base_tool_is_not_the_leads_to_decide(self):
         # every session has a base tool: the executor's request takes the old way, not a "you do not have it" to its lead
         self.ev("catalog.loaded", tools={**CATALOG, "kit": {"kind": "plugin", "risk": [], "base": True}})
         self.raise_("maps-a")
         mark = self.seq
-        self.ev("tools.requested", "maps-a", tool="kit", why="x", **by("maps-a"))
+        self.assertIsNone(self.ev("tools.requested", "maps-a", tool="kit", why="x", **by("maps-a")))
         self.assertEqual(self.to("maps", mark), [])
-        self.assertNotIn("maps", [r[2] for r in self.reqs("maps-a")])
+        self.assertEqual(self.reqs("maps-a"), [("kit", "requested", None)])
+        self.assertTrue([m for m in self.to("hub", mark) if "maps-a asks for the tool kit" in m["text"]])
+        self.ev("core.started", None, lead_tools=1)   # the first rules sent it to the lead: their journal folds so
+        self.raise_("maps-b")
+        self.assertIsNone(self.ev("tools.requested", "maps-b", tool="kit", why="x", **by("maps-b")))
+        self.assertEqual(self.reqs("maps-b"), [("kit", "requested", "maps")])
 
     def test_a_dropped_tool_the_hub_grants_is_the_owners_card_for_the_executor(self):
         # the lead has it and does not pass it by itself: no lead card to wait on (it has it), the old card
