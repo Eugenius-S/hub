@@ -97,6 +97,15 @@ attaches to each session's next message only what it has not seen yet; the page 
   under the red dot keeps the button's own label, the placeholder's room is measured again when the bottom row changes. The
   hint of "Detailed session list" now says that on a phone it is always on. Nothing to enable: reload the page — thanks:
   @kalimullin (PR #109)
+- Clean on a phone: the time of a message and the header's "idle" word are a step darker — the time reads 3:1 and better on
+  the card and on your own bubble, in light and in dark, and "idle" is a deeper green on its plate in the light theme. A
+  computer, Classic and the dark theme's green are unchanged. Nothing to enable: reload the page — thanks: @kalimullin (PR #111)
+- On a phone the cross of the "Enjoying Hub?" card is a 44 × 44 px tap target (it was 36 × 36): a thumb that lands next to it
+  still closes the card instead of hitting the card or the list. The cross looks the same, in Classic and in Clean; a mouse
+  is untouched. Nothing to enable: reload the page — thanks: @kalimullin (PR #112)
+- Clean in the phone app: no empty band of 24 over "All | Now" while a session waits for you. The folded search row kept its
+  room for the "Waiting for you" pill, which Clean does not show there unless "Waiting for you square" is ticked. Nothing to
+  enable: reload the page — thanks: @kalimullin
 - The phone app's own screens are one "Hubs" list in each system's look (iPhone: a large title and inset groups;
   Android: Material lists): with no hub yet it offers "Scan the hub's code", "Connect by address" and "No hub yet?" (where
   to get one), with a gray note under them on what the app does; with hubs, theirs come first, the one opened last
