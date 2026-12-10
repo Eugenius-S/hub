@@ -1,5 +1,5 @@
 // The probe that measures the room for the time in a detailed row (clean.js agoFont): the font is read when it can have changed
-// (the first pass, a web font arriving, the media query changing), not on every pass; the probe is not made again while it is in the
+// (the first pass, a web font arriving, the media query changing, the "Text size" step changing), not on every pass; the probe is not made again while it is in the
 // page, is made again when something took it out, and is gone when the detailed list or the theme is off. Stub nodes, no browser.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -21,7 +21,8 @@ const node = (tag = "div", o = {}) => ({
 // `fonts` and `media` the listeners the page registered
 async function scene() {
   const cls = new Set(["th-clean", "th-clean-detail"]);
-  const root = node("html", { classList: { contains: (c) => cls.has(c), toggle: (c, on) => (on ? cls.add(c) : cls.delete(c)), add: (c) => cls.add(c), remove: (c) => cls.delete(c) } });
+  const vars = {};   // <html>'s inline custom properties ("Text size" writes --ui-scale there)
+  const root = node("html", { style: { setProperty: (k, v) => { vars[k] = v; }, getPropertyValue: (k) => vars[k] || "", removeProperty: (k) => { delete vars[k]; } }, classList: { contains: (c) => cls.has(c), toggle: (c, on) => (on ? cls.add(c) : cls.delete(c)), add: (c) => cls.add(c), remove: (c) => cls.delete(c) } });
   const body = node("body", {
     append(x) { x.isConnected = true; this.children.push(x); },
   });
@@ -34,7 +35,8 @@ async function scene() {
   const rows = [hubRow];
   const ticks = [];   // the page's 20 s passes (the head note's and the list's): a pass is all of them
   const changes = [];
-  const out = { cls, body, reads: 0, tick: () => ticks.forEach((f) => f()), fonts: {}, media: { change: () => changes.forEach((f) => f()) }, listeners: {} };
+  const watchers = [];   // [target, callback] of the page's MutationObservers
+  const out = { cls, body, reads: 0, scale: (v) => { root.style.setProperty("--ui-scale", v); watchers.filter(([t]) => t === root).forEach(([, f]) => f([])); }, tick: () => ticks.forEach((f) => f()), fonts: {}, media: { change: () => changes.forEach((f) => f()) }, listeners: {} };
   const doc = {
     documentElement: root, body, activeElement: null, readyState: "complete", head: node("head"),
     fonts: { addEventListener: (type, f) => { out.fonts[type] = f; } },
@@ -45,7 +47,7 @@ async function scene() {
   Object.assign(globalThis, {
     document: doc, localStorage: { getItem: () => null, setItem() {} },
     addEventListener: (type, f) => { out.listeners[type] = f; }, removeEventListener() {}, requestAnimationFrame: (f) => f(), innerWidth: 1440, innerHeight: 900,
-    MutationObserver: class { observe() {} disconnect() {} }, ResizeObserver: class { observe() {} disconnect() {} },
+    MutationObserver: class { constructor(f) { this.f = f; } observe(t) { watchers.push([t, this.f]); } disconnect() {} }, ResizeObserver: class { observe() {} disconnect() {} },
     getComputedStyle: (n) => { if (n?.className === "clean-ago-probe") out.reads++; return { getPropertyValue: () => "", fontStyle: "normal", fontWeight: "400", fontSize: "12px", fontFamily: "Geist" }; },
     matchMedia: (q) => ({ matches: false, addEventListener: (type, f) => { if (q === "(max-width: 760px)") changes.push(f); } }),   // the phone's query: the list's and the composer's listeners
     setInterval: (f, ms) => { if (ms === 20000) ticks.push(f); return 0; }, CSS: { escape: (x) => x },
@@ -103,4 +105,16 @@ test("with the detailed list off, or the theme off, no probe is left in the page
   p.cls.delete("th-clean");
   p.listeners["hub-theme"]();
   assert.equal(probes(p), 0, "the theme is off: the probe is gone");
+});
+
+test("a new \"Text size\" step makes the probe's font read again, once; other writes of <html>'s style do not", async () => {
+  const p = await scene();
+  p.tick();
+  const first = p.reads;
+  p.scale("1.3333");
+  assert.equal(p.reads, first + 1, "the step changed: read again, once");
+  p.tick();
+  assert.equal(p.reads, first + 1);
+  p.scale("1.3333");
+  assert.equal(p.reads, first + 1, "the same step written again: nothing to read");
 });

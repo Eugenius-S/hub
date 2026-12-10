@@ -710,6 +710,15 @@ export default function register(hub, core = {}) {
     return w;
   };
   document.fonts?.addEventListener?.("loadingdone", () => { agoBox.stale = true; agoBox.seen.clear(); if (on()) rowDetail(); });
+  // "Text size" (Settings → Look) sets --ui-scale on <html>: the probe's font follows it (--c-fs-s), so the widths measured at the
+  // old step are stale. Only that property counts: other writes of <html>'s style change nothing here
+  const uiScale = () => document.documentElement.style?.getPropertyValue?.("--ui-scale") || "";
+  let agoScale = uiScale();
+  new MutationObserver(() => {
+    const v = uiScale();
+    if (v === agoScale) return;
+    agoScale = v; agoBox.stale = true; agoBox.seen.clear(); if (on()) rowDetail();
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
   // The right column of a phone row (clean.css, "Rows of the list on a phone"): the executors plate holds a number of 1 to 3 digits and the
   // status mark a counter of "1" to "99+", so each takes the width it has; the status stands beside the plate and the preview stops short of
   // both. Read before any edit of the pass (one layout, not one per row). A list that is not on the screen (a chat is open) measures 0:

@@ -29723,12 +29723,23 @@ class CleanTheme(PageInChrome):
         for text, room, width, *_ in shown.values():
             self.assertGreaterEqual(float(room.removesuffix("px")), width + 1, shown)   # the name never runs under the time
             self.assertLessEqual(float(room.removesuffix("px")), width + 12, shown)   # and the room is the text's, not a guess per character
+        return shown
 
     def test_the_time_of_a_row_is_relative_on_a_computer(self):
         self.check_the_time_of_a_row_is_relative([{"local": {"hub.theme": '{"id":"core:clean-light"}', "hub.opt.core:clean": '{"detail":true}'}}, self.go("#/s/fresh")])
 
     def test_the_time_of_a_row_is_relative_on_a_phone(self):
         self.check_the_time_of_a_row_is_relative([{"size": [390, 741]}, {"touch": True}, {"go": "about:blank"}, self.CLEAN, self.go("#/sessions")])
+
+    def test_the_time_of_a_row_keeps_its_room_after_a_new_text_size(self):
+        # "Text size" writes --ui-scale on <html> without a reload: the time's font grows with it, so its room is measured again
+        drawn = {"until": "document.querySelectorAll('#list li[data-s] > .srow[data-clean-d]').length > 3", "ms": 8000}
+        shown = self.check_the_time_of_a_row_is_relative([{"size": [390, 741]}, {"touch": True}, {"go": "about:blank"}, self.CLEAN, self.go("#/sessions"),
+                                                          drawn, {"sleep": 300}, {"eval": "document.documentElement.style.setProperty('--ui-scale', '1.3333'), 1"}])
+        for text, room, width, size, *_ in shown.values():
+            self.assertAlmostEqual(float(size.removesuffix("px")), 15, delta=0.1, msg=shown)   # 12 × 1.3333 / 1.0667: the step took
+            # the room is the text's width at the new size plus its 8: the widths kept from the old size are short by a quarter of the text
+            self.assertGreaterEqual(float(room.removesuffix("px")), width + 6, shown)
 
     def test_on_a_phone_a_row_is_two_lines_with_its_time_and_status_on_one_line_and_executors_in_a_touch_plate(self):
         # owner decision (09.12, mobile mockup, point 5; the right column 10.12, variant 5B): a row is 64, the face 40, the name with the
