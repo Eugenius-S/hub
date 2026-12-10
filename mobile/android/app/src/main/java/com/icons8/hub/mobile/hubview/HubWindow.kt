@@ -35,6 +35,7 @@ import android.widget.PopupMenu
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewCompat
@@ -116,12 +117,31 @@ class HubWindow(
         container.addView(loading, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         // the safe area, each side on its own (a cutout, the gesture bar, a fold's bar), and the keyboard: the window is
         // edge to edge, the page itself sets no viewport-fit=cover — it lives inside the padding
-        ViewCompat.setOnApplyWindowInsetsListener(container) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+        ViewCompat.setOnApplyWindowInsetsListener(container) { _, insets ->
+            bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            pad()
             WindowInsetsCompat.CONSUMED
         }
+    }
+
+    private var bars = Insets.NONE
+    private var ime = 0
+    /** the window's size without the keyboard (Keyboard.rest), and its width then: a turn of the phone forgets it */
+    private var restHeight = 0
+    private var restWidth = 0
+    /** the window moved under us (a phone that resizes it above the keyboard): the padding is counted again */
+    private val windowMoved = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> pad() }
+
+    /** The page's padding: the safe area, and the keyboard less what the window itself gave up for it. */
+    private fun pad() {
+        val decor = activity.window.decorView
+        if (decor.width != restWidth) restHeight = 0
+        restHeight = Keyboard.rest(restHeight, decor.height, ime)
+        restWidth = decor.width
+        val bottom = Keyboard.padding(bars.bottom, ime, restHeight - decor.height)
+        if (container.paddingLeft != bars.left || container.paddingTop != bars.top || container.paddingRight != bars.right ||
+            container.paddingBottom != bottom) container.setPadding(bars.left, bars.top, bars.right, bottom)
     }
 
     /**
@@ -247,6 +267,7 @@ class HubWindow(
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         ViewCompat.requestApplyInsets(container)
         activity.onBackPressedDispatcher.addCallback(activity, back)
+        activity.window.decorView.addOnLayoutChangeListener(windowMoved)
         fold?.stop()
         fold = Fold(activity, web, setOf(ruleOrigin()), origin(hub.web)!!).also { it.start() }
     }
@@ -280,6 +301,7 @@ class HubWindow(
     }
 
     fun close(why: String) {
+        activity.window.decorView.removeOnLayoutChangeListener(windowMoved)
         fold?.stop()
         fold = null
         back.remove()

@@ -5,6 +5,13 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-10
+- The Hub app on Android: the keyboard no longer squeezes the page into a strip under the header on phones that resize the
+  window themselves (a tester's HyperOS phone: the input pressed to the top, the rest black down to the keyboard). The
+  shell took the keyboard's height off the page twice, once by the system and once by its own padding; it now takes off
+  only what the window has not given up. Other phones are unchanged. The fix is in the app, not in the hub's page: it comes
+  with the next app build from Play, updating the hub does not change it
+
 ## 2026-12-09
 - The hub app: an update no longer stops on "the folder 1.15.0-team, not 1.15.0-open" when the app runs an open
   release but its update address and key are the team's. The release now comes in the flavor of the server it is read
