@@ -496,6 +496,7 @@ class Run:
                    "HubProxy lost" in lg and "taken by another listener" in lg and not stolen,
                    f"lost={'HubProxy lost' in lg} taken={'taken by another listener' in lg} to the taken port: {len(stolen)}")
         self.stale_streams()
+        self.web_process_taken()
 
         self.loading_screen()
 
@@ -544,6 +545,37 @@ class Run:
             a, b = (counts.get(n) for n in names)
             self.check(f"stale stream: a new one {'in front' if 'front' in names[0] else 'after the background'}",
                        a is not None and b is not None and b > a, f"page streams at the marks: {a} -> {b}")
+
+    def web_process_taken(self):
+        """A tester (10.12): after a while in the background the app opened on a page where nothing was pressed, only
+        quitting it helped. iOS takes a suspended app's web content process; the page's reload then went to listeners the
+        app had closed on the way out and was refused, and nothing brought it back. Here the app ends the hub window's
+        process itself two seconds after it went to the background (HUB_E2E_KILL_PAGE, a debug build), the test leaves
+        the mark when that is done, and the page's document must be asked of the hub again once the app is back."""
+        before = []
+
+        def at_mark():
+            m = os.path.join(self.tmp, "web-killed")
+            for _ in range(1200):
+                if os.path.exists(m):
+                    before.append(len(self.read("requests.log").splitlines()))
+                    return
+                time.sleep(0.25)
+        th = threading.Thread(target=at_mark, daemon=True)
+        th.start()
+        t0 = time.time()
+        self.ui("test4hThePageProcessTakenInTheBackground")
+        th.join(1)
+        lg = self.sh(["xcrun", "simctl", "spawn", self.udid, "log", "show", "--start",
+                      time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t0 - 5)), "--style", "compact",
+                      "--predicate", 'process == "App" AND (eventMessage BEGINSWITH "HubE2E" OR eventMessage BEGINSWITH "HubWindow")'],
+                     timeout=120).stdout
+        open(os.path.join(self.out, "test4h.window.log"), "w").write(lg[-100000:])
+        after = self.read("requests.log").splitlines()[before[0] if before else 0:]
+        docs = [l for l in after if re.match(r"^[23]\d\d GET /(\?\S*)? HTTP", l)]
+        ended = "HubE2E page process ended by the test" in lg
+        self.check("page process ended in the background: the page was asked of the hub again", ended and docs,
+                   f"process ended={ended}; {len(docs)} document requests, {len(after)} requests after the mark")
 
     def close(self):
         for n in list(self.procs):

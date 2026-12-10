@@ -32,8 +32,10 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
             }
             #endif
             self?.proxy?.suspend()
+            self?.window?.unreachable()   // a page that dies now waits for the listeners (HubWindow.revive)
             #if DEBUG
             if ProcessInfo.processInfo.environment["HUB_E2E_STEAL_PORTS"] == "1" { self?.proxy?.stealWebPortForTest() }
+            if ProcessInfo.processInfo.environment["HUB_E2E_KILL_PAGE"] == "1" { self?.endPageForTest() }
             #endif
         }
         c.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
@@ -42,6 +44,7 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
                 return
             }
             if !p.resume() { return self.lost(p) }   // its ports taken meanwhile: the window's origin is someone else's now
+            self.window?.revive()   // a page whose process iOS took meanwhile comes back now that its ports listen
             // back from the background: the phone may have left home or come back — both ways start over
             self.client?.reset()
             self.reroute()
@@ -63,6 +66,24 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
         }
         net.start(queue: DispatchQueue(label: "hub-net"))
     }
+
+    #if DEBUG
+    /// e2e (HUB_E2E_KILL_PAGE): iOS takes the page's process from an app it keeps in the background; here the app ends it
+    /// itself two seconds after it left the front (the proxy's listeners are closed by then), with WebKit's own test door
+    private func endPageForTest() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let w = self?.window?.web else { return }
+            for name in ["_killWebContentProcess", "_killWebContentProcessAndResetState"] {
+                let sel = NSSelectorFromString(name)
+                if w.responds(to: sel) {
+                    _ = w.perform(sel)
+                    return NSLog("HubE2E page process ended by the test (%@)", name)
+                }
+            }
+            NSLog("HubE2E no way to end the page's process")
+        }
+    }
+    #endif
 
     // ---- the direct way at home (hub spec d3212826 §5): the network, the label, the stream moved
 

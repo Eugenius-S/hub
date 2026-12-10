@@ -356,6 +356,31 @@ final class HubE2E: XCTestCase {
         back()
     }
 
+    /// The page's process taken while the app is in the background (iOS does it to an app it keeps suspended; a tester:
+    /// "after a while in the background the app opens on a screen where nothing is pressed, only quitting it helps"). The
+    /// app (HUB_E2E_KILL_PAGE) ends the hub window's web content process two seconds after it went to the background —
+    /// when the proxy's listeners are closed, so the page's own reload is refused — and the orchestrator counts what the
+    /// page asks the hub after it: the page must come again by itself, in front.
+    func test4hThePageProcessTakenInTheBackground() throws {
+        app.launchEnvironment["HUB_E2E_KILL_PAGE"] = "1"
+        defer { app.launchEnvironment["HUB_E2E_KILL_PAGE"] = nil }
+        launch()
+        openHub()
+        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "the page drawn")
+        Thread.sleep(forTimeInterval: 3)
+        XCUIDevice.shared.press(.home)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCTAssertTrue(springboard.wait(for: .runningForeground, timeout: 10), "the home screen")
+        Thread.sleep(forTimeInterval: 5)   // the app let its listeners go on the way out and ended the page's process
+        let dir = try XCTUnwrap(env["HUB_E2E_DIR"])
+        try "".write(toFile: "\(dir)/web-killed", atomically: true, encoding: .utf8)
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "the app in front again")
+        Thread.sleep(forTimeInterval: 10)   // the page asks the hub again; the orchestrator counts it in the stand's log
+        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 30), "the page drawn again")
+        back()
+    }
+
     /// Files over the page (the owner, 08.12: from Files there was no way back): the session folder's link opens a sheet
     /// titled "Files" with a close button; closing it shows the same session, the page not loaded again (no loading
     /// screen comes back). Shot for the design pass (HUB_E2E_THEME).

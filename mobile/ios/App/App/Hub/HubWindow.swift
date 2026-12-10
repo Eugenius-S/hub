@@ -73,8 +73,12 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     override func loadView() {
         area = FoldView()
         area.onChange = { [weak self] s in self?.foldChanged(s) }
-        let dark = traitCollection.userInterfaceStyle == .dark
-        let background = dark ? UIColor(red: 0x12 / 255, green: 0x12 / 255, blue: 0x14 / 255, alpha: 1) : .white
+        // one colour that follows the system's look when it is drawn, not the look at the moment the window was made:
+        // the strip's name and chevron are the system's own dynamic colours, and a ground fixed at the make (dark)
+        // under a name drawn in the other look is a black name on a dark strip (a phone's screenshot after the background)
+        let background = UIColor { t in
+            t.userInterfaceStyle == .dark ? UIColor(red: 0x12 / 255, green: 0x12 / 255, blue: 0x14 / 255, alpha: 1) : .white
+        }
         let root = UIView()
         root.backgroundColor = background
         view = root
@@ -442,6 +446,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     func closeFiles() {
         guard let w = filesWeb else { return }
         filesWeb = nil
+        lost.remove(ObjectIdentifier(w))
         w.stopLoading()
         w.navigationDelegate = nil
         w.uiDelegate = nil
@@ -452,6 +457,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     /// request of theirs goes to the loopback ports (the proxy lost one of them, HubViewPlugin.lost).
     func halt() {
         closeFiles()
+        lost.removeAll()   // nothing is brought back into a window whose proxy is gone
         web?.navigationDelegate = nil   // the blank below goes without the page's navigation policy
         web?.uiDelegate = nil
         web?.stopLoading()
@@ -538,8 +544,54 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         }
     }
 
+    // ---- a page that is gone. iOS takes a web view's process from an app in the background, and the page's reload then
+    // goes to the proxy's listeners — closed on the way into the background (LoopbackProxy.suspend) and opened again only
+    // when the app is back in front: the reload is refused, and nothing tried it again — the window stayed on a page that
+    // was not there (an empty list that nothing answers) until the app was quit. Now a page that could not be brought
+    // back waits in `lost` and `revive()` brings it, when the plugin says the proxy listens again.
+
+    /// The proxy's listeners are up: false from the background until the plugin has them again. A hub by address has none to lose.
+    private(set) var reachable = true
+    private var lost = Set<ObjectIdentifier>()
+
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        webView.reload()   // the system took the page's memory in the background: it comes back by itself
+        NSLog("HubWindow page process ended (reachable %d)", reachable ? 1 : 0)
+        lost.insert(ObjectIdentifier(webView))
+        if reachable || hub.direct { bringBack(webView) }
+    }
+
+    /// A page whose load was refused outright (the loopback port was not listening): it will not come by itself.
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        let e = error as NSError
+        if e.domain == NSURLErrorDomain, e.code == NSURLErrorCancelled { return }   // a navigation replaced by another
+        guard e.domain == NSURLErrorDomain, [NSURLErrorCannotConnectToHost, NSURLErrorNetworkConnectionLost,
+                                             NSURLErrorTimedOut].contains(e.code) else { return }
+        NSLog("HubWindow page not loaded: %d (reachable %d)", e.code, reachable ? 1 : 0)
+        guard webView === web || webView === filesWeb else { return }
+        lost.insert(ObjectIdentifier(webView))
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        lost.remove(ObjectIdentifier(webView))   // a page is there
+    }
+
+    private func bringBack(_ w: WKWebView) {
+        NSLog("HubWindow bringing the page back")
+        if w.url != nil {
+            w.reload()
+        } else if w === web {   // a web view that lost its process before its first page has nothing to reload
+            load(hub.start)
+        }
+    }
+
+    /// The app left the front, its proxy closed its listeners (the plugin tells): a page that dies now waits.
+    func unreachable() { if !hub.direct { reachable = false } }
+
+    /// The app is back in front and the proxy listens again: a page that was lost meanwhile (its process ended, its
+    /// load refused) is brought back now.
+    func revive() {
+        reachable = true
+        for w in [web, filesWeb].compactMap({ $0 }) where lost.contains(ObjectIdentifier(w)) { bringBack(w) }
     }
 
     /// A page address a window of a hub by address follows: any http or https one (a browser tab's way).
