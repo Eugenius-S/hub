@@ -6,6 +6,11 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-10
+- Clean in the phone app: while nobody writes, the message card is one row — «+», the placeholder and the mic — and a tap
+  into the field grows it to the full card with the tokens tab, the model and the plugin places. A conversation near its
+  limit shows a red dot on «+» (read aloud as "near its limit") instead of the tab's percent. A browser and a wide window
+  keep the card as it was; the plugin place `session.composer` is hidden while the card rests (EXTENDING.md). Nothing to
+  enable: reload the page — thanks: @kalimullin (PR #103)
 - The phone (the Hub app, or a narrow window under a finger): a message no longer carries its Copy, Reply and
   Reaction buttons — a long press on it dims the page, lifts the message as a card and shows the reactions above it and
   Reply and Copy below it; a swipe to the left replies. A long press on the lifted message's text selects a piece of it
