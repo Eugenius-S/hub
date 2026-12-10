@@ -15,6 +15,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   reactions of the menu, the picker under a message and the selection bar (up to 8). Plugins: Plugin API 1.45 —
   `hub.addMessageAction` adds an item to the menu, `hub.on("reaction")` hears a reaction set on the page (EXTENDING.md).
   A computer with a mouse is unchanged. Nothing to enable: reload the page — thanks: @kalimullin (PR #104)
+- The Hub app on Android: the keyboard no longer squeezes the page into a strip under the header on phones that resize the
+  window themselves (a tester's HyperOS phone: the input pressed to the top, the rest black down to the keyboard). The
+  shell took the keyboard's height off the page twice, once by the system and once by its own padding; it now takes off
+  only what the window has not given up. Other phones are unchanged. The fix is in the app, not in the hub's page: it comes
+  with the next app build from Play, updating the hub does not change it
 
 ## 2026-12-09
 - The hub app: an update no longer stops on "the folder 1.15.0-team, not 1.15.0-open" when the app runs an open
