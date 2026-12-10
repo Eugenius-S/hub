@@ -11,6 +11,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   limit shows a red dot on «+» (read aloud as "near its limit") instead of the tab's percent. A browser and a wide window
   keep the card as it was; the plugin place `session.composer` is hidden while the card rests (EXTENDING.md). Nothing to
   enable: reload the page — thanks: @kalimullin (PR #103)
+- The Hub app on Android: the keyboard no longer squeezes the page into a strip under the header on phones that resize the
+  window themselves (a tester's HyperOS phone: the input pressed to the top, the rest black down to the keyboard). The
+  shell took the keyboard's height off the page twice, once by the system and once by its own padding; it now takes off
+  only what the window has not given up. Other phones are unchanged. The fix is in the app, not in the hub's page: it comes
+  with the next app build from Play, updating the hub does not change it
 
 ## 2026-12-09
 - The hub app: an update no longer stops on "the folder 1.15.0-team, not 1.15.0-open" when the app runs an open
@@ -144,6 +149,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   answer"; "Connect by address" takes an address without a scheme (the field no longer refuses it in the system's own
   words): https, or http for this computer itself (localhost, 127.x.x.x, [::1]), and a wrong address keeps the form open with what was typed. Comes with the app's next store build — thanks:
   @kalimullin (PR #107)
+- The phone app: a table in a reply runs from the row's left edge to the screen's right one and scrolls on its own, in
+  both looks. A column is no narrower than its longest word (a word breaks by letters only past 240 px), its neighbour's
+  edge shows at rest, the first column stays while the rest slides under it, and its shadow grows with the scroll (where
+  the engine has no scroll timelines, such as WebKit before 26, there is simply no shadow). An older reply opened under
+  "Collapse answered" gets the same table. A browser and a wide window keep the table as it was. Nothing to enable:
+  reload the page — thanks: @kalimullin (PR #101)
 
 ### For sessions
 - `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's
