@@ -126,6 +126,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   differ at the start and the end of a line follow the writing direction; and the gray note under "Add a hub" says the
   phone "can notify you" when a session waits (it no longer promises a notification the system may not allow), in all
   13 languages. Comes with the app's next store build — thanks: @kalimullin (PR #115)
+- Settings, Look, on a phone: "Text size" is one line with the chosen step and an arrow instead of a heading and a row that
+  said "Text size" twice in a row. The line opens a screen of its own with the three steps as rows (a sample "Aa" at the
+  step's size, the name, a mark on the chosen one) — the same rows as the themes — and its back arrow leads to Look. A wide
+  window is unchanged (the group with the three buttons). Nothing to enable: reload the page — thanks: @kalimullin (PR #114)
 
 ### For sessions
 - `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's
