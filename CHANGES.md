@@ -106,6 +106,11 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Clean in the phone app: no empty band of 24 over "All | Now" while a session waits for you. The folded search row kept its
   room for the "Waiting for you" pill, which Clean does not show there unless "Waiting for you square" is ticked. Nothing to
   enable: reload the page — thanks: @kalimullin
+- The Hub app (iPhone and Android), a hub opened by its address behind a sign-in (Cloudflare Access): the strip with the hub's
+  name (on a phone with one hub) and, on iPhone, the page's edges are decided by the hub's own page after the sign-in too,
+  not only by the first document the window loaded. Before, the sign-in page showed first, the window counted as loaded, and
+  the hub's page that followed left the strip where it was. The fix is in the app, not in the hub's page: it comes with the
+  next app build, updating the hub does not change it — thanks: @kalimullin (PR #113)
 
 ### For sessions
 - `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's
