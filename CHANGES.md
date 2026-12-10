@@ -25,6 +25,73 @@ attaches to each session's next message only what it has not seen yet; the page 
   shell took the keyboard's height off the page twice, once by the system and once by its own padding; it now takes off
   only what the window has not given up. Other phones are unchanged. The fix is in the app, not in the hub's page: it comes
   with the next app build from Play, updating the hub does not change it
+- Settings → General → Hubs on this computer: "Set password" (and "Change password", and "Remove" in the "…" menu)
+  opens its form at once on a real press. Before, the press left the focus on the button, the list was not redrawn
+  while the owner "was typing in it", and the form did not appear — in any hub's row, over localhost, the tailnet and
+  Cloudflare alike. Reload the page (no restart)
+- The page after a phone was locked: when the request for the live stream neither answered nor failed, the session list
+  stayed empty and the status dot grey for good, and only restarting the app helped (nothing was retried, because no
+  failure was seen). A stream with no first byte within 20 s (40 and 60 s on the next tries) now counts as a failed
+  attempt: the "Connecting to the hub…" status with its pauses appears and the page tries again by itself. A stream
+  that opened is not cut, so a big first
+  snapshot on a slow link loads as before. No restart needed: reload the page — thanks: @GreatMedivack
+- The feed stays at the bottom when the window changes its size (a phone turned, a window dragged wider or narrower): the page
+  used to take the browser's own shift of the position for you scrolling up, so new messages stopped following and a reload
+  opened the feed above the bottom. Only your own wheel, touch, keys or scrollbar let go of the bottom now. No restart
+  needed: reload the page
+- The session list: after the groups were cleared on the page ("Reset", or every group deleted), the next `hub layout
+  move` brought the three standard groups back, and the empty ones hung in the list; now an emptied list stays empty and
+  after a reset `move` writes only the standard groups somebody stands in, plus the group it names (a session of a kind
+  that has no group yet stands outside groups until the owner adds one)
+- The groups of the session list are the owner's: `hub layout move|ungroup|reset` from a session (the hub too) is
+  refused unless the hub is in a turn on the owner's own message (the "Auto" button sends one) or passes his word with
+  `--for mN`; the page and the owner's terminal work as before. Needs `hub restart`
+- A tool is asked of you once per lead, not once per executor: what a specialist, a direction or a mini-hub has (an
+  MCP, the browser, a plugin), its executors now get without a card — when they ask, when it grants it, or through
+  `hub task run --tools`, as they already did when born with its set. When the lead lacks it, the card goes to the lead
+  ("<lead>: <executor>: <task>") and, once you allow it, the lead and every executor waiting for it get it; "Deny" tells
+  them too. Revoking a tool from a lead takes it from its executors, except one you connected to that executor
+  yourself. `only` naming the lead covers its executors; "one for all" tools and executors of the hub itself are as
+  before. Takes effect after `hub restart`
+- The phone app in the dark theme: the launch screen hands over to the first screen in one colour — on iPhone the
+  launch screen no longer flashes black (#000) before the first screen's dark gray, on Android the first screen's web
+  view no longer flashes white. Comes with the app's next store build
+- The session list on a phone, in the Clean look (the Hub app, or a window up to 760 px wide), reads as in a messenger:
+  a row is 64 high with a 40 face, the name with how long ago at its end ("now", "25m", "3d", as everywhere), under it
+  the start of the last reply, and the status (the counter, the dot, the working dots) at the end of that line;
+  executors sit in a 28 plate with their number and a 44 × 44 touch area; a group's head is 44 high; "Hub" shows its
+  time too. On a phone the list is always the detailed one: "Detailed session list" in Clean's settings does nothing
+  there (on a computer it works as before). The room the time takes is measured in its own font, so longer words of
+  another language fit; a time that cannot be read leaves an empty label instead of stopping the rows after it.
+  Nothing to enable: reload the page — thanks: @kalimullin (PR #102)
+- The phone app, adding a hub: a pairing with no network on the phone now says so instead of "the hub does not
+  answer"; "Connect by address" takes an address without a scheme (the field no longer refuses it in the system's own
+  words): https, or http for this computer itself (localhost, 127.x.x.x, [::1]), and a wrong address keeps the form
+  open with what was typed. Comes with the app's next store build — thanks: @kalimullin (PR #107)
+- On a phone, a question card and "Files" are sized for a finger: the card's reply and close, an option's row and circle,
+  the own-answer field with its paperclip and microphone and the two buttons under it are 44 px or more; a folder in
+  "Files" has a "Back" strip with the folder's name and rows of 52 px (in the Hub app the app's own sheet is the way back:
+  there is no second strip, ".." is the first row, and the folder's name stays as the title). Every link from the page
+  into "Files" (a step's file, a path in the text, a folder, a file's thumbnail in a question) carries the page's theme, so
+  "Files" opens in the look chosen on the page; a page with no theme chosen follows the system there. A wide window is
+  unchanged. Reload the page and "Files"; the theme in a link to a file needs `hub restart files` — thanks: @kalimullin (PR #100)
+- The phone app: a table in a reply runs from the row's left edge to the screen's right one and scrolls on its own, in
+  both looks. A column is no narrower than its longest word (a word breaks by letters only past 240 px), its neighbour's
+  edge shows at rest, the first column stays while the rest slides under it, and its shadow grows with the scroll (where
+  the engine has no scroll timelines, such as WebKit before 26, there is simply no shadow). An older reply opened under
+  "Collapse answered" gets the same table. A browser and a wide window keep the table as it was. Nothing to enable:
+  reload the page — thanks: @kalimullin (PR #101)
+
+### For sessions
+- `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's
+  "Auto") or with `--for mN`, other sessions are refused — do not arrange the list on your own initiative. No restart
+  needed: the text reaches sessions with their next task or message
+- Tools of a lead and its executors: an executor's `hub tools request` gets at once what its lead has; otherwise it
+  goes to the lead (not the hub or the owner), which asks for itself (`hub tools request <id> "<why>"`) or refuses
+  (`hub tools deny <executor> <id>`); once the lead has it, the core gives it to the waiting executors by itself.
+  `hub tools grant <executor> <id>` of a tool its lead has needs no owner's word; one the lead lacks puts the card on
+  the lead. The mini-hub's rules and its executors' note say so, and `hub tools request|grant --help`. Takes effect
+  after `hub restart`
 
 ## 2026-12-09
 - The hub app: an update no longer stops on "the folder 1.15.0-team, not 1.15.0-open" when the app runs an open
@@ -116,78 +183,14 @@ attaches to each session's next message only what it has not seen yet; the page 
   refusal in the app's own words. The first screen is two columns in a wide window, and the hub's page keeps the whole
   window without the phone's safe-area padding. A phone is unchanged. Comes with the app's next store build; the new
   texts are in every language
-- Settings → General → Hubs on this computer: "Set password" (and "Change password", and "Remove" in the "…" menu)
-  opens its form at once on a real press. Before, the press left the focus on the button, the list was not redrawn
-  while the owner "was typing in it", and the form did not appear — in any hub's row, over localhost, the tailnet and
-  Cloudflare alike. Reload the page (no restart)
-- The page after a phone was locked: when the request for the live stream neither answered nor failed, the session list
-  stayed empty and the status dot grey for good, and only restarting the app helped (nothing was retried, because no
-  failure was seen). A stream with no first byte within 20 s now counts as a failed attempt: the "Connecting to the hub…"
-  status with its pauses appears and the page tries again by itself. A stream that opened is not cut, so a big first
-  snapshot on a slow link loads as before. No restart needed: reload the page — thanks: @GreatMedivack
-- The feed stays at the bottom when the window changes its size (a phone turned, a window dragged wider or narrower): the page
-  used to take the browser's own shift of the position for you scrolling up, so new messages stopped following and a reload
-  opened the feed above the bottom. Only your own wheel, touch, keys or scrollbar let go of the bottom now. No restart
-  needed: reload the page
-- The session list: after the groups were cleared on the page ("Reset", or every group deleted), the next `hub layout
-  move` brought the three standard groups back, and the empty ones hung in the list; now an emptied list stays empty and
-  after a reset `move` writes only the standard groups somebody stands in, plus the group it names (a session of a kind
-  that has no group yet stands outside groups until the owner adds one)
-- The groups of the session list are the owner's: `hub layout move|ungroup|reset` from a session (the hub too) is
-  refused unless the hub is in a turn on the owner's own message (the "Auto" button sends one) or passes his word with
-  `--for mN`; the page and the owner's terminal work as before. Needs `hub restart`
-- A tool is asked of you once per lead, not once per executor: what a specialist, a direction or a mini-hub has (an
-  MCP, the browser, a plugin), its executors now get without a card — when they ask, when it grants it, or through
-  `hub task run --tools`, as they already did when born with its set. When the lead lacks it, the card goes to the lead
-  ("<lead>: <executor>: <task>") and, once you allow it, the lead and every executor waiting for it get it; "Deny" tells
-  them too. Revoking a tool from a lead takes it from its executors, except one you connected to that executor
-  yourself. `only` naming the lead covers its executors; "one for all" tools and executors of the hub itself are as
-  before. Takes effect after `hub restart`
-- The phone app in the dark theme: the launch screen hands over to the first screen in one colour — on iPhone the
-  launch screen no longer flashes black (#000) before the first screen's dark gray, on Android the first screen's web
-  view no longer flashes white. Comes with the app's next store build
-- The session list on a phone, in the Clean look (the Hub app, or a window up to 760 px wide), reads as in a messenger:
-  a row is 64 high with a 40 face, the name with how long ago at its end ("now", "25m", "3d", as everywhere), under it
-  the start of the last reply, and the status (the counter, the dot, the working dots) at the end of that line;
-  executors sit in a 28 plate with their number and a 44 × 44 touch area; a group's head is 44 high; "Hub" shows its
-  time too. On a phone the list is always the detailed one: "Detailed session list" in Clean's settings does nothing
-  there (on a computer it works as before). The room the time takes is measured in its own font, so longer words of
-  another language fit; a time that cannot be read leaves an empty label instead of stopping the rows after it.
-  Nothing to enable: reload the page — thanks: @kalimullin (PR #102)
-- The phone app, adding a hub: a pairing with no network on the phone now says so instead of "the hub does not
-  answer"; "Connect by address" takes an address without a scheme (the field no longer refuses it in the system's own
-  words): https, or http for this computer itself (localhost, 127.x.x.x, [::1]), and a wrong address keeps the form open with what was typed. Comes with the app's next store build — thanks:
-  @kalimullin (PR #107)
-- On a phone, a question card and "Files" are sized for a finger: the card's reply and close, an option's row and circle,
-  the own-answer field with its paperclip and microphone and the two buttons under it are 44 px or more; a folder in
-  "Files" has a "Back" strip with the folder's name and rows of 52 px (in the Hub app the app's own sheet is the way back:
-  there is no second strip, ".." is the first row, and the folder's name stays as the title). Every link from the page
-  into "Files" (a step's file, a path in the text, a folder, a file's thumbnail in a question) carries the page's theme, so
-  "Files" opens in the look chosen on the page; a page with no theme chosen follows the system there. A wide window is
-  unchanged. Reload the page and "Files"; the theme in a link to a file needs `hub restart files` — thanks: @kalimullin (PR #100)
-- The phone app: a table in a reply runs from the row's left edge to the screen's right one and scrolls on its own, in
-  both looks. A column is no narrower than its longest word (a word breaks by letters only past 240 px), its neighbour's
-  edge shows at rest, the first column stays while the rest slides under it, and its shadow grows with the scroll (where
-  the engine has no scroll timelines, such as WebKit before 26, there is simply no shadow). An older reply opened under
-  "Collapse answered" gets the same table. A browser and a wide window keep the table as it was. Nothing to enable:
-  reload the page — thanks: @kalimullin (PR #101)
 
 ### For sessions
-- `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's
-  "Auto") or with `--for mN`, other sessions are refused — do not arrange the list on your own initiative. No restart
-  needed: the text reaches sessions with their next task or message
 - A question or a wait holds only the part it decides: a session whose task has a part that waits for an answer (the
   owner's card, another session, a colleague) used to read "end the turn on an owner's decision" as a stop for the whole
   task and did none of the rest. The task text, the hub skill and the core's answer to a card now say: first do
   everything that does not depend on the answer (or hand it to executors), then end the turn; the result says what is
   done and what waits for whom. On Codex the core's answer to a card is not forwarded to the session, so there the task
   text and the hub skill carry the rule. No restart needed: the text reaches sessions with their next task or message
-- Tools of a lead and its executors: an executor's `hub tools request` gets at once what its lead has; otherwise it
-  goes to the lead (not the hub or the owner), which asks for itself (`hub tools request <id> "<why>"`) or refuses
-  (`hub tools deny <executor> <id>`); once the lead has it, the core gives it to the waiting executors by itself.
-  `hub tools grant <executor> <id>` of a tool its lead has needs no owner's word; one the lead lacks puts the card on
-  the lead. The mini-hub's rules and its executors' note say so, and `hub tools request|grant --help`. Takes effect
-  after `hub restart`
 
 ## 2026-12-08
 - The divider of the session list is a small pill on the edge of the chat window, seen under the mouse (or on Tab, or
