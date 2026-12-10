@@ -437,12 +437,12 @@ With the pull requests, bug reports and ideas of (most first; the whole list wit
 [CONTRIBUTORS.md](CONTRIBUTORS.md)):
 
 - [@visualpharm](https://github.com/visualpharm): 195 pull requests, 2 reports and ideas
-- [@kalimullin](https://github.com/kalimullin): 117 pull requests, 4 reports and ideas
+- [@kalimullin](https://github.com/kalimullin): 127 pull requests, 5 reports and ideas
 - [@Eugenius-S](https://github.com/Eugenius-S): 94 pull requests
 - [@ManyLattice](https://github.com/ManyLattice): 63 pull requests, 5 reports and ideas
 - [@Serjiios](https://github.com/Serjiios): 45 pull requests, 3 reports and ideas
 - [@eniwito](https://github.com/eniwito): 34 pull requests, 1 report or idea
-- [@GreatMedivack](https://github.com/GreatMedivack): 4 pull requests, 25 reports and ideas
+- [@GreatMedivack](https://github.com/GreatMedivack): 4 pull requests, 26 reports and ideas
 - [@tolaysha](https://github.com/tolaysha): 25 pull requests
 - [@Scremliss](https://github.com/Scremliss): 16 pull requests
 - [@Enwimo](https://github.com/Enwimo): 14 pull requests, 1 report or idea
