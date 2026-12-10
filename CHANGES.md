@@ -100,6 +100,9 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Clean on a phone: the time of a message and the header's "idle" word are a step darker — the time reads 3:1 and better on
   the card and on your own bubble, in light and in dark, and "idle" is a deeper green on its plate in the light theme. A
   computer, Classic and the dark theme's green are unchanged. Nothing to enable: reload the page — thanks: @kalimullin (PR #111)
+- Clean in the phone app: no empty band of 24 over "All | Now" while a session waits for you. The folded search row kept its
+  room for the "Waiting for you" pill, which Clean does not show there unless "Waiting for you square" is ticked. Nothing to
+  enable: reload the page — thanks: @kalimullin
 
 ### For sessions
 - `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's
