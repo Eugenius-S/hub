@@ -207,6 +207,39 @@ class Copies(unittest.TestCase):
                            ("supportbundle.SKIP_LIST", supportbundle.SKIP_LIST)):
             self.assertIn(worktree.OUTSIDE, skip, name)
 
+    def test_an_outside_copy_gets_the_repos_ignored_claude_local_md(self):
+        # review of PR #110, point 7: from <repo>/.claude/worktrees/x Claude Code's walk up reached <repo>/CLAUDE.local.md;
+        # from <state>/worktrees/... it does not
+        for where, outside in ((("Dropbox", "maps"), True), (("code", "maps"), False)):
+            repo = self.repo(*where)
+            with open(os.path.join(repo, ".gitignore"), "w") as f:
+                f.write("CLAUDE.local.md\n")
+            git(repo, "add", ".gitignore")
+            git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "ignore")
+            with open(os.path.join(repo, "CLAUDE.local.md"), "w") as f:
+                f.write("# this machine\n")
+            cwd, info, err = worktree.prepare(repo, "maps-1", state=self.state)
+            self.assertIsNone(err)
+            self.assertTrue(all(ok for _, ok in info["checks"]), info["checks"])
+            got = os.path.join(cwd, "CLAUDE.local.md")
+            self.assertEqual(os.path.isfile(got), outside, where)   # inside the repo Claude Code reaches it by itself
+            if outside:
+                with open(got) as f:
+                    self.assertEqual(f.read(), "# this machine\n")
+                self.assertIsNone(worktree.unfinished(info))   # an ignored file of the repo: the copy is finished
+                os.remove(got)
+                self.assertTrue(worktree.remove(info)[0])
+                self.assertTrue(worktree.restore(info)[0])   # a restored copy gets it again
+                self.assertTrue(os.path.isfile(got))
+
+    def test_an_untracked_claude_local_md_that_git_does_not_ignore_stays_in_the_repo(self):
+        repo = self.repo("Dropbox", "maps")
+        with open(os.path.join(repo, "CLAUDE.local.md"), "w") as f:
+            f.write("x")
+        cwd, info, err = worktree.prepare(repo, "maps-1", state=self.state)
+        self.assertIsNone(err)
+        self.assertFalse(os.path.exists(os.path.join(cwd, "CLAUDE.local.md")))   # it would make the copy dirty
+
     def test_an_instance_drops_its_outside_copies_on_uninstall(self):
         repo = self.repo("Dropbox", "maps")
         owner = {"state": self.state, "hub": "hub-two"}

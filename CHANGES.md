@@ -12,7 +12,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   every copy removed after the hand-in filled the cloud's trash. The folder is recognized by its name in the repo's path
   (and the OneDrive variables on Windows); `executors.copies_outside` in hub.json adds folders of your own. The branch
   stays `task/<name>`, the hand-in and the cleanup are as before, copies already made inside the repo live out their
-  life there. A repo outside such folders is unchanged. Takes effect after a restart
+  life there. Such a copy gets the repo's `CLAUDE.local.md` (when git ignores it); a `CLAUDE.md` in folders above the
+  repo no longer applies in it. A repo outside such folders is unchanged. Takes effect after a restart
 - Clean in the phone app: while nobody writes, the message card is one row — «+», the placeholder and the mic — and a tap
   into the field grows it to the full card with the tokens tab, the model and the plugin places. A conversation near its
   limit shows a red dot on «+» (read aloud as "near its limit") instead of the tab's percent. A browser and a wide window

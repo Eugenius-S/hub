@@ -347,13 +347,25 @@ def include(top, path):
     pattern may reach: on 2026-10-23, in a monorepo with gigabytes of node_modules and logs, walking all files took ~30 s,
     a timeout, and the executor did not start. -> how many were copied."""
     n = 0
-    for rel in wanted(top):
+    for rel in [*wanted(top), *_local_md(top, path)]:
         src, dst = os.path.join(top, rel), os.path.join(path, rel)
         if os.path.isfile(src) and not os.path.exists(dst):
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             shutil.copy2(src, dst)
             n += 1
     return n
+
+
+LOCAL_MD = "CLAUDE.local.md"
+
+
+def _local_md(top, path):
+    """[CLAUDE.local.md] for a copy outside the repo (copies_dir) when the repo's root has it ignored by git: from
+    <repo>/.claude/worktrees/<name> Claude Code's walk up from the cwd reached it, from <state>/worktrees it does not. One
+    git does not ignore stays out (it would leave the copy dirty); folders above the repo are not reached any more."""
+    if _norm(path).startswith(_norm(top) + "/") or not os.path.isfile(os.path.join(top, LOCAL_MD)):
+        return []
+    return [LOCAL_MD] if _git(top, "check-ignore", "-q", "--", LOCAL_MD)[0] == 0 else []
 
 
 def wanted(top):
