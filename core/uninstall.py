@@ -486,11 +486,13 @@ def plan(state, config_dir, home=None, repo=REPO, unit=None, purge=False, regist
             keep = "bin" if WINDOWS() and os.path.isfile(os.path.join(state, "bin", "hub.cmd")) else None
             # executors' copies of repos in synced folders live in <state>/worktrees: with any of them unfinished the
             # folder stays, as such a copy in its repo did (the core's own cleanup and drop_space keep them too)
+            # — decided again when the step runs (execute), after the hub has stopped: a live executor may change a copy
+            # before that; here it only shows what would stay. --keep-copies keeps them all, finished ones too
             held = outside_unfinished(state)
-            kept = [i18n.t("cli.uninstall.copy_kept", why=why if path in why else f"{path}: {why}") for path, why in held]
-            steps += [{"do": "keep", "what": line} for line in kept]
-            steps.append({"do": "tree", "path": state, "keep": keep, "what": i18n.t("cli.uninstall.state", path=state),
-                          **({"hold": OUTSIDE, "kept": kept} if held else {})})
+            steps += [{"do": "keep", "what": line} for line in _kept_lines(held)]
+            outside = os.path.isdir(os.path.join(state, OUTSIDE)) and (held or not copies)
+            steps.append({"do": "tree", "path": state, "keep": keep, "outside": True, **({} if copies else {"hold": OUTSIDE}),
+                          "what": _held_what(state) if outside else i18n.t("cli.uninstall.state", path=state)})
         # the default settings folder belongs to the default hub: a second hub run without HUB_CONFIG_DIR names it too
         standard = any(_same(config_dir, os.path.dirname(p)) for p in pointers) \
             or _same(config_dir, platforms.current.config_dir())
@@ -544,38 +546,89 @@ def codex_homes(state, depth=4):
 OUTSIDE = "worktrees"   # hosts/worktree.OUTSIDE: <state>/worktrees, executors' copies of repos in synced folders
 
 
-def outside_unfinished(state):
+def _kept_lines(held):
+    return [i18n.t("cli.uninstall.copy_kept", why=why if path in why else f"{path}: {why}") for path, why in held]
+
+
+def outside_unfinished(state, finished=None):
     """[(path, why)] of the executors' copies under <state>/worktrees (<repo>-<hash>/[@<instance>/]<name>) that are not
     finished (hosts/worktree.unfinished: uncommitted changes, commits merged nowhere); a copy whose repo is not known is
-    not finished either. A session's own details tell its base; otherwise the copy's branch and the repo's note."""
+    not finished either, nor one that could not be read (git timed out or is missing, a folder is unreadable): this
+    never raises, a purge does not end in a traceback. A session's own details tell its base; otherwise the copy's
+    branch and the repo's note. A folder there without .git (a half copy that could not be removed) holds nothing.
+    finished — a list that gets [(path, repo)] of the finished copies (release_outside)."""
     from core import journal
     from hosts import worktree
     root = os.path.join(state, OUTSIDE)
     if not os.path.isdir(root):
         return []
-    sessions = journal.load_state(state).get("sessions") or {}
+    try:
+        sessions = journal.load_state(state).get("sessions") or {}
+    except (OSError, ValueError):
+        sessions = {}
     known = {os.path.realpath(s["worktree"]["path"]): s["worktree"] for s in sessions.values()
              if isinstance(s, dict) and isinstance(s.get("worktree"), dict) and isinstance(s["worktree"].get("path"), str)}
-    out = []
-    for repo_dir in sorted(os.scandir(root), key=lambda e: e.name):
-        if not repo_dir.is_dir():
-            continue
-        folders = []
-        for e in sorted(os.scandir(repo_dir.path), key=lambda e: e.name):
-            if e.is_dir() and e.name.startswith("@"):
-                folders += [x.path for x in sorted(os.scandir(e.path), key=lambda x: x.name) if x.is_dir()]
-            elif e.is_dir():
-                folders.append(e.path)
-        for path in folders:
+
+    def listed(path):
+        return [e for e in sorted(os.scandir(path), key=lambda e: e.name) if e.is_dir()]
+    out, folders = [], []
+    try:
+        repos = listed(root)
+    except OSError as e:
+        return [(root, str(e))]
+    for repo_dir in repos:
+        try:
+            for e in listed(repo_dir.path):
+                folders += [x.path for x in listed(e.path)] if e.name.startswith("@") else [e.path]
+        except OSError as e:
+            out.append((repo_dir.path, str(e)))
+    for path in folders:
+        try:
+            if not os.path.exists(os.path.join(path, ".git")):
+                continue
             info = known.get(os.path.realpath(path))
             if info is None:
-                branch = worktree._git(path, "branch", "--show-current")[1] if os.path.exists(
-                    os.path.join(path, ".git")) else ""
+                branch = worktree._git(path, "branch", "--show-current")[1]
                 info = {"path": path, "repo": worktree.repo_of(path), "branch": branch or None}
             why = worktree.unfinished(dict(info, path=path))
-            if why:
-                out.append((path, str(why)))
+        except (OSError, subprocess.SubprocessError) as e:
+            why = e
+        if why:
+            out.append((path, str(why)))
+        elif finished is not None:
+            finished.append((path, info["repo"]))
     return out
+
+
+def _held_what(state):
+    return i18n.t("cli.uninstall.state_held", path=state, folder=os.path.join(state, OUTSIDE))
+
+
+def _outside_step(s):
+    """The purge's step of <state> (plan: "outside") as it runs, after the hub has stopped: with an unfinished copy under
+    <state>/worktrees that folder stays (hold) and is named, so does it with --keep-copies (hold set by plan); otherwise
+    the repos' records of the finished copies go first (release_outside) and the folder with the state."""
+    if not os.path.isdir(os.path.join(s["path"], OUTSIDE)):   # nothing to hold: the state goes whole
+        return {k: v for k, v in s.items() if k != "hold"}
+    if s.get("hold"):
+        return {**s, "what": _held_what(s["path"])}
+    finished = []
+    held = outside_unfinished(s["path"], finished)
+    if held:
+        return {**s, "hold": OUTSIDE, "kept": _kept_lines(held), "what": _held_what(s["path"])}
+    release_outside(finished)
+    return s
+
+
+def release_outside(finished):
+    """The repos' records of the finished outside copies go before their folders do (`git worktree remove -f`): a record
+    left behind holds its branch task/<name> — a later `worktree add` on it or `branch -d` refuses until a prune. Best
+    effort: whatever git says, the folder goes with the state."""
+    from hosts import worktree
+    for path, repo in finished:
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            if repo and os.path.isdir(repo):
+                worktree._git(repo, "worktree", "remove", "-f", "-f", path)
 
 
 def drop_copies(state, name):
@@ -729,6 +782,8 @@ def execute(steps, run=subprocess.run, say=print):
         try:
             if still_up:
                 raise OSError(_word("kept_running"))
+            if s["do"] == "tree" and s.get("outside"):   # the hub is down by now: what its copies hold is final
+                s = _outside_step(s)
             if s["do"] == "run":
                 r = run(s["argv"], capture_output=True, text=True, encoding="utf-8", errors="replace",
                         stdin=subprocess.DEVNULL, timeout=120)
