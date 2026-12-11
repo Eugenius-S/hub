@@ -186,16 +186,24 @@ def repo_of(path):
     at = flat.find("/.claude/worktrees/")
     if at > 0 and flat.rstrip("/") != flat[:at] + "/.claude/worktrees":
         return text[:at]
-    parent = os.path.dirname(os.path.normpath(text))
-    if os.path.basename(parent).startswith("@"):   # an instance's namespace
-        parent = os.path.dirname(parent)
-    if os.path.basename(os.path.dirname(parent)) != OUTSIDE:
-        return None
-    try:
-        with open(os.path.join(parent, REPO_NOTE), encoding="utf-8") as f:
-            return f.read().strip() or None
-    except (OSError, UnicodeDecodeError):
-        return None
+    # outside: the copy is the folder whose grandparent is <state>/worktrees (an instance's @<instance> skipped); a raiser
+    # working in a subfolder gives its executor <copy>/<rel> (_finish), so the walk goes up from path
+    at = os.path.normpath(text)
+    while True:
+        parent = os.path.dirname(at)
+        if parent == at:
+            return None
+        if os.path.basename(parent).startswith("@"):   # an instance's namespace
+            parent = os.path.dirname(parent)
+        if os.path.normcase(os.path.basename(os.path.dirname(parent))) == OUTSIDE:
+            try:
+                with open(os.path.join(parent, REPO_NOTE), encoding="utf-8") as f:
+                    repo = f.read().strip()
+                if repo:
+                    return repo
+            except (OSError, UnicodeDecodeError):
+                pass
+        at = os.path.dirname(at)
 
 
 def is_copy(path):

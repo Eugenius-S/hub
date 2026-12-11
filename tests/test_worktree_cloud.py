@@ -129,6 +129,31 @@ class Copies(unittest.TestCase):
         self.assertTrue(mine._a_project(repo, self.tmp + "-other"))
         self.assertFalse(mine._a_project(cwd, self.tmp + "-other"))
 
+    def test_a_subfolder_of_an_outside_copy_is_known_as_the_copy(self):
+        # review of PR #110, point 2: the raiser works in a subfolder, the executor's cwd is <copy>/<rel>
+        from modules.coach import coach
+        repo = self.repo("Dropbox", "maps")
+        os.makedirs(os.path.join(repo, "apps", "web"))
+        with open(os.path.join(repo, "apps", "web", "a.txt"), "w") as f:
+            f.write("a")
+        git(repo, "add", "apps")
+        git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "apps")
+        owner = {"state": self.state, "hub": "hub-two"}
+        for space in (None, "two"):
+            name = f"maps-{space or 'one'}"
+            cwd, info, err = worktree.prepare(os.path.join(repo, "apps", "web"), name, space=space,
+                                              owner=owner if space else None, state=self.state)
+            self.assertIsNone(err)
+            self.assertEqual(cwd, os.path.join(info["path"], "apps", "web"))
+            for at in (cwd, os.path.dirname(cwd)):
+                self.assertEqual(worktree.repo_of(at), repo, at)
+                self.assertTrue(worktree.is_copy(at), at)
+                self.assertFalse(mine._a_project(at, self.tmp + "-other"), at)
+                self.assertEqual(coach.repo(at), repo, at)
+            self.assertTrue(worktree.remove(info)[0])
+            self.assertEqual(common.existing_cwd(cwd), repo)
+        self.assertIsNone(worktree.repo_of(os.path.join(repo, "apps", "web")))
+
     def test_an_instance_drops_its_outside_copies_on_uninstall(self):
         repo = self.repo("Dropbox", "maps")
         owner = {"state": self.state, "hub": "hub-two"}
