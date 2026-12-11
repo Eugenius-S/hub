@@ -166,6 +166,22 @@ class Copies(unittest.TestCase):
         self.assertTrue(worktree.is_copy(cwd))
         self.assertEqual(worktree.repo_of(cwd), repo)
 
+    def test_a_copy_left_in_the_repo_under_the_same_name_is_taken_again(self):
+        # review of PR #110, point 4: a removed session's dirty copy kept at <repo>/.claude/worktrees/maps-1 before the
+        # update; a new maps-1 reuses it, as before, instead of failing `git worktree add` on the branch it holds
+        repo = self.repo("Dropbox", "maps")
+        old, _, err = worktree.prepare(repo, "maps-1")
+        self.assertIsNone(err)
+        with open(os.path.join(old, "work.txt"), "w") as f:
+            f.write("unfinished")
+        git(old, "add", "work.txt")
+        git(old, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "merged nowhere")
+        cwd, info, err = worktree.prepare(repo, "maps-1", state=self.state)
+        self.assertIsNone(err)
+        self.assertEqual((cwd, info["path"]), (old, old))
+        self.assertTrue(os.path.isfile(os.path.join(cwd, "work.txt")))
+        self.assertFalse(os.path.exists(os.path.join(self.state, worktree.OUTSIDE)))
+
     def test_an_instance_drops_its_outside_copies_on_uninstall(self):
         repo = self.repo("Dropbox", "maps")
         owner = {"state": self.state, "hub": "hub-two"}

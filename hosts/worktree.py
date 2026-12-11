@@ -1102,6 +1102,11 @@ def prepare(cwd, name, branch=None, from_main=False, with_base=False, space=None
             and _git(common, "config", "--bool", "core.bare")[1] == "false"):
         top = os.path.dirname(common)
     path = copy_path(top, name, space, state, clouds)
+    inside = copy_path(top, name, space)
+    if path != inside and not os.path.exists(path) and os.path.exists(inside):
+        # a copy made in the repo before its copies went outside (a removed session's unfinished one kept there):
+        # taken again as before — a new one outside would fail on the branch it holds; _redo_or_unlock looks at it too
+        path = inside
     info = {"path": path, "branch": branch or task_branch(name, space), "repo": top, "checks": []}
     if os.path.exists(path):
         why, hub = _foreign(path, owner, foreign)
