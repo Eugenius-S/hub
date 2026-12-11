@@ -182,6 +182,23 @@ class Copies(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(cwd, "work.txt")))
         self.assertFalse(os.path.exists(os.path.join(self.state, worktree.OUTSIDE)))
 
+    def test_the_room_for_an_outside_copy_is_measured_on_the_states_disk(self):
+        # review of PR #110, point 5: the repo on one disk, the hub's state on a full other one
+        repo = self.repo("Dropbox", "maps")
+        seen = []
+
+        def free(path):
+            seen.append(os.path.realpath(path))
+            return 1 << 20 if os.path.realpath(path).startswith(os.path.realpath(self.state)) else 1 << 40
+        with mock.patch.object(worktree, "free_space", free):
+            cwd, info, err = worktree.prepare(repo, "maps-1", state=self.state)
+            self.assertIsNone(cwd)
+            self.assertTrue(worktree.says_disk_full(err), err)
+            self.assertFalse(any(p == os.path.realpath(repo) for p in seen), seen)
+            # and a repo outside the cloud is measured where its copy goes, in the repo, as before
+            plain = self.repo("code", "maps")
+            self.assertIsNone(worktree.prepare(plain, "maps-2", state=self.state)[2])
+
     def test_an_instance_drops_its_outside_copies_on_uninstall(self):
         repo = self.repo("Dropbox", "maps")
         owner = {"state": self.state, "hub": "hub-two"}

@@ -889,7 +889,7 @@ def _add(top, path, branch, has_branch, start):
     not the 30 s of a plain git call); a timeout stops git's whole tree: the checkout is its child `git reset --hard`,
     which outlived a killed git and wrote into the folder while it was being removed (a repo of 60 000 files: the copy
     "could not be removed", and the next wake took what the child had written for a copy in place)."""
-    full = room_for_copy(top)
+    full = room_for_copy(path)
     if full:
         return full
     args = ["worktree", "add", path, branch] if has_branch else ["worktree", "add", "-b", branch, path] + ([start] if start else [])
@@ -901,16 +901,17 @@ def _add(top, path, branch, has_branch, start):
         return None
     # read before the half copy goes: the space it took comes back, and a checkout that filled the disk would look like a
     # plain failure; git's own words of a full disk say it too
-    free = free_space(top)
+    disk = nearest(path)   # the copy's disk: outside the repo for a repo in a synced folder (copies_dir)
+    free = free_space(disk)
     gone = _drop_half(top, path, None if has_branch else branch, start)
     if code is None:
         return ADD_TIMEOUT.format(minutes=COPY_TIMEOUT // 60, left=HALF_DROPPED if gone else HALF_LEFT.format(path=path))
     if no_room(err):
-        return disk_full(top, free)
+        return disk_full(disk, free)
     if free is not None and free < ADD_MIN_FREE:
         # the disk filled up; git's own other reason (a hook, a filter) is kept beside it, not replaced
         reason = "\n".join(x for x in _said(err).splitlines() if not PREPARING.match(x))
-        return coretext.join(disk_full(top, free), f" (git worktree add: {reason[:300]})") if reason else disk_full(top, free)
+        return coretext.join(disk_full(disk, free), f" (git worktree add: {reason[:300]})") if reason else disk_full(disk, free)
     return f"git worktree add: {_said(err)[:300]}"
 
 
@@ -962,11 +963,24 @@ def says_disk_full(text):
     return any(span[2] == DISK_FULL.key for span in getattr(text, "spans", ()))
 
 
-def room_for_copy(top):
-    """None — there is room for a new copy beside the repo top; otherwise DISK_FULL (less than ADD_MIN_FREE free). An
-    unreadable disk is not a full one: git will say."""
-    free = free_space(top)
-    return disk_full(top, free) if free is not None and free < ADD_MIN_FREE else None
+def nearest(path):
+    """The nearest folder of path that exists (path itself, if it does): where a copy not made yet will be measured."""
+    path = os.path.abspath(path)
+    while not os.path.exists(path):
+        up = os.path.dirname(path)
+        if up == path:
+            break
+        path = up
+    return path
+
+
+def room_for_copy(path):
+    """None — there is room for a new copy at path (on the disk of its nearest existing folder: in the repo or, for a
+    repo in a synced folder, under the hub's state); otherwise DISK_FULL (less than ADD_MIN_FREE free). An unreadable
+    disk is not a full one: git will say."""
+    disk = nearest(path)
+    free = free_space(disk)
+    return disk_full(disk, free) if free is not None and free < ADD_MIN_FREE else None
 
 
 def fetch_main(top, main, every=0):

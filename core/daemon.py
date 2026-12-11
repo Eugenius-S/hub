@@ -998,7 +998,8 @@ class Hub:
         if ok:
             return False
         if worktree.says_disk_full(why):
-            self.disk_force = wt.get("repo") or wt.get("path")   # the owner hears it too (watch_disk), as for a new copy
+            # the owner hears it too (watch_disk), as for a new copy; the copy's disk (outside a synced repo: the state's)
+            self.disk_force = worktree.nearest(wt["path"]) if wt.get("path") else wt.get("repo")
         self.record("host.error", name, {"do": "spawn", "message": action.get("message"), "error": str(why)[:300]})
         return True
 
@@ -2852,7 +2853,9 @@ class Hub:
             except (OSError, subprocess.SubprocessError) as e:
                 cwd, info, err = None, None, worktree.disk_full(base) if worktree.no_room(repr(e)) else repr(e)[:300]
             if err and worktree.says_disk_full(err):
-                self.disk_force = base   # the owner hears it too, with what took the room (watch_disk), not only the raiser
+                # the owner hears it too, with what took the room (watch_disk), not only the raiser; the disk of the
+                # copy's folder (outside a synced repo: the state's)
+                self.disk_force = worktree.nearest(info["path"]) if info and info.get("path") else base
             if err:   # the mini-hub's folder was already switched but the copy failed — report that too
                 # the reason with the marks of its phrases (reason_l10n): the message about it reads in the owner's language
                 self.record("task.run_failed", name,
