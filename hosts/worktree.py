@@ -614,6 +614,12 @@ def root(path):
     return os.path.realpath(path), None
 
 
+def _registered_on(top, path, branch):
+    """The folder path is a working copy the repo top has registered, on branch."""
+    where = opened(top, branch)
+    return bool(where) and _norm(os.path.realpath(where)) == _norm(os.path.realpath(path))
+
+
 def opened(cwd, branch):
     """Where a branch is open: the working copy folder, in the repo of folder cwd, that it is in now, or None."""
     out = _git(cwd, "worktree", "list", "--porcelain")[1]
@@ -1131,9 +1137,11 @@ def prepare(cwd, name, branch=None, from_main=False, with_base=False, space=None
         top = os.path.dirname(common)
     path = copy_path(top, name, space, state, clouds)
     inside = copy_path(top, name, space)
-    if path != inside and not os.path.exists(path) and os.path.exists(inside):
+    if path != inside and not os.path.exists(path) and os.path.exists(inside) \
+            and _registered_on(top, inside, branch or task_branch(name, space)):
         # a copy made in the repo before its copies went outside (a removed session's unfinished one kept there):
-        # taken again as before — a new one outside would fail on the branch it holds; _redo_or_unlock looks at it too
+        # taken again as before — a new one outside would fail on the branch it holds; _redo_or_unlock looks at it too.
+        # Only the repo's own record on that branch: another folder there (`claude --worktree <name>`) is not ours
         path = inside
     info = {"path": path, "branch": branch or task_branch(name, space), "repo": top, "checks": []}
     if os.path.exists(path):
@@ -1412,6 +1420,13 @@ def _same_as_repo(repo, path, rel):
         return False
 
 
+def _own_local_md(repo, path, rel):
+    """An outside copy's CLAUDE.local.md while the repo has its own: `include` laid a snapshot of the repo's (_local_md),
+    the repo's file is the one the owner edits; once it changes, the snapshot would keep every outside copy for good."""
+    return rel == LOCAL_MD and not _norm(path).startswith(_norm(repo) + "/") \
+        and os.path.isfile(os.path.join(repo, LOCAL_MD))
+
+
 def unfinished(info, clone=False):
     """Why a handed-in executor's copy is not finished, or None — it is:
     every commit of HEAD and of its branch is in a remote or in its base (main/master), no change in tracked files, no
@@ -1454,6 +1469,8 @@ def unfinished(info, clone=False):
             if why:
                 return why
         if what == "!!" and _same_as_repo(repo, path, rel):
+            continue
+        if what == "!!" and _own_local_md(repo, path, rel):
             continue
         return KEPT_DIRTY.format(path=path) if what == "??" else DROP_IGNORED.format(path=path, file=rel)
     return None
