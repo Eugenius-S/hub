@@ -154,6 +154,18 @@ class Copies(unittest.TestCase):
             self.assertEqual(common.existing_cwd(cwd), repo)
         self.assertIsNone(worktree.repo_of(os.path.join(repo, "apps", "web")))
 
+    def test_a_restored_outside_copy_is_known_as_a_copy_after_its_folder_was_cleaned_by_hand(self):
+        # review of PR #110, point 3: <state>/worktrees/<repo>-<hash>/ removed by hand, restore brings the copy back
+        repo = self.repo("Dropbox", "maps")
+        cwd, info, _ = worktree.prepare(repo, "maps-1", state=self.state)
+        self.assertTrue(worktree.remove(info)[0])
+        platforms.current.rmtree(os.path.dirname(cwd))
+        ok, why = worktree.restore(info)
+        self.assertTrue(ok, why)
+        self.assertTrue(os.path.isdir(cwd))
+        self.assertTrue(worktree.is_copy(cwd))
+        self.assertEqual(worktree.repo_of(cwd), repo)
+
     def test_an_instance_drops_its_outside_copies_on_uninstall(self):
         repo = self.repo("Dropbox", "maps")
         owner = {"state": self.state, "hub": "hub-two"}

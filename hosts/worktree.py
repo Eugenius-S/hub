@@ -1225,6 +1225,7 @@ def restore(info, owner=None, foreign=None):
     # machines, a disk that is not mounted), not only this one. Only the stale record at this path goes; not `add -f`:
     # it would also check out a branch that a live copy already holds (two copies on one branch)
     _git(repo, "worktree", "remove", "-f", "-f", path)
+    _note_repo(path, repo)   # an outside copy's folder may have been cleaned by hand: is_copy knows it by this note
     # the `--branch` branch (keep_branch) is the same one, own or from origin: do not create a new one
     has_branch = info.get("keep_branch") or _git(repo, "rev-parse", "--verify", "--quiet", branch)[0] == 0
     start = None if has_branch else _start(repo, info.get("from_main"))
