@@ -1472,7 +1472,10 @@ class Web:
         # the format comes from the recording header (Safari: mp4, while the type may arrive empty or wrong); if not
         # recognized — from the shared voice type table; with no type or an unknown one — a browser recording (webm), as before
         suffix = voice.sniff(raw) or voice.suffix_of_mime(mime) or ".webm"
-        if len(raw) < NO_AUDIO_BYTES and voice.sniff(raw) in (".webm", ".ogg", ".m4a"):
+        # a webm with a Cluster (ID 1F 43 B6 75) has sound frames: a short real recording of silence or one word is under
+        # 1 KB too, and it goes to recognition as before
+        sniffed = voice.sniff(raw)
+        if len(raw) < NO_AUDIO_BYTES and sniffed in (".webm", ".ogg", ".m4a") and not (sniffed == ".webm" and b"\x1f\x43\xb6\x75" in raw):
             # the recorder stopped before its first audio frame (the microphone gave nothing, or a stop right after the
             # start): a container header with no sound. ffmpeg would only say it cannot read it, and there is nothing to
             # replay — an outcome of the recording like "no speech": 422, not kept

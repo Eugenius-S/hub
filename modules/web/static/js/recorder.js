@@ -43,6 +43,20 @@ export const voiceShown = () => !!S.snap?.voice;
 // a short Space press is just a space.
 const HOLD_MS = 350;
 const ASKED_MS = 1200;  // longer — the browser was asking for microphone permission
+// a recording smaller than this may be a container header with no sound (server.py NO_AUDIO_BYTES): Chrome's recorder
+// stopped in the same moment it started gives 110 bytes, 50 ms later it has 1.2 KB of sound (measured 11.12)
+const NO_AUDIO_BYTES = 1024;
+// a webm/Matroska recording (EBML magic 1A 45 DF A3, Chrome and Firefox) with no Cluster (1F 43 B6 75, where the sound
+// frames are): the header alone. A short real recording (silence, one word) is under 1 KB too, but has a Cluster. Other
+// containers (Safari's mp4) go to the server, which judges them itself (server.py, 422)
+const headerOnly = async (blob) => {
+  try {
+    const b = new Uint8Array(await blob.arrayBuffer());
+    if (!(b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3)) return false;
+    for (let i = 4; i + 3 < b.length; i++) if (b[i] === 0x1f && b[i + 1] === 0x43 && b[i + 2] === 0xb6 && b[i + 3] === 0x75) return false;
+    return true;
+  } catch { return false; }
+};
 // how long we wait for the browser to open the microphone; longer — say so in words (getUserMedia did not answer at
 // all: the page has permission, but macOS or Chrome do not hand the microphone over; pressing and Space silently did nothing)
 const OPEN_MS = 5000;
@@ -283,6 +297,16 @@ async function start(target) {
     const send = insert ? null : target.lock?.() || null;
     redraw();
     const blob = new Blob(chunks, { type: mime });
+    // a header with no sound (a stop before the first sound frame, or a microphone that gives nothing): nothing to hear or
+    // replay — said here and not sent ("ffmpeg could not read the recording" and a kept 110-byte file were all the owner
+    // got); the field, its reply and files come back as after "no speech". Checked after lock(): it addresses this moment
+    if (blob.size < NO_AUDIO_BYTES && await headerOnly(blob)) {
+      if (mine !== V.job) return send?.drop();
+      V.busy = false;
+      send?.drop();
+      target.say(t("web.srv.no_audio"));
+      return redraw();
+    }
     const data = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.readAsDataURL(blob); });
     if (mine !== V.job) return send?.drop();
     target.deliver({ data, mime, blob, session: target.key, insert, took }, send);
