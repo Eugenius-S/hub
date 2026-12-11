@@ -289,7 +289,6 @@ class Copies(unittest.TestCase):
             steps = uninstall.plan(self.state, cfg, home=home, repo=self.tmp, purge=True)
             return steps, next(s for s in steps if s["do"] == "tree" and s["path"] == self.state)
         steps, step = tree()
-        self.assertEqual(step.get("hold"), worktree.OUTSIDE)
         stays = [s["what"] for s in steps if s["do"] == "keep" and dirty in s["what"]]
         self.assertEqual(len(stays), 1, steps)
         self.assertFalse([s for s in steps if s["do"] == "keep" and done in s["what"]])
@@ -300,7 +299,144 @@ class Copies(unittest.TestCase):
         self.assertTrue(any(dirty in line for line in said), said)
         # all finished: the purge takes the folder whole, as before
         os.remove(os.path.join(dirty, "work.txt"))
-        self.assertNotIn("hold", tree()[1])
+        self.assertFalse([s for s in tree()[0] if s["do"] == "keep"])
+
+    # third round of review of PR #110
+
+    def purge_step(self, **kw):
+        from core import uninstall
+        with open(os.path.join(self.state, "journal.jsonl"), "w") as f:
+            f.write("")
+        home, cfg = os.path.join(self.tmp, "home"), os.path.join(self.tmp, "cfg")
+        os.makedirs(home, exist_ok=True)
+        steps = uninstall.plan(self.state, cfg, home=home, repo=self.tmp, purge=True, **kw)
+        return steps, dict(next(s for s in steps if s["do"] == "tree" and s["path"] == self.state), keep=None)
+
+    def test_the_hold_is_decided_when_the_purge_runs_after_the_hub_stopped(self):
+        # point 1: a copy clean when the plan is made, changed by a live executor before halt, went with the state
+        from core import uninstall
+        repo = self.repo("Dropbox", "maps")
+        cwd = worktree.prepare(repo, "maps-1", state=self.state)[0]
+        steps, step = self.purge_step()
+        self.assertFalse([s for s in steps if s["do"] == "keep"])
+        with open(os.path.join(cwd, "late.txt"), "w") as f:   # the executor writes on before the hub stops
+            f.write("late")
+        said = []
+        self.assertEqual(uninstall.execute([step], say=said.append), 0)
+        self.assertTrue(os.path.isfile(os.path.join(cwd, "late.txt")))
+        # the ✓ line says the copies' folder stays (point 6), the copy is named under it
+        done = [line for line in said if line.startswith("  ✓ ")]
+        self.assertEqual(len(done), 1, said)
+        self.assertIn(os.path.join(self.state, worktree.OUTSIDE), done[0])
+        self.assertTrue(any(cwd in line for line in said), said)
+
+    def test_a_copy_that_cannot_be_read_is_held_and_the_plan_does_not_crash(self):
+        # point 2: git timed out, git missing, an unreadable folder raised out of plan() — `--purge --dry-run` too
+        from core import uninstall
+        repo = self.repo("Dropbox", "maps")
+        cwd = worktree.prepare(repo, "maps-1", state=self.state)[0]
+        for error in (subprocess.TimeoutExpired(["git"], 30), FileNotFoundError("git"), PermissionError("denied")):
+            with mock.patch.object(worktree, "unfinished", side_effect=error):
+                steps, step = self.purge_step()
+                self.assertEqual(len([s for s in steps if s["do"] == "keep" and cwd in s["what"]]), 1, (error, steps))
+                self.assertEqual(uninstall.execute([step], say=lambda line: None), 0)
+            self.assertTrue(os.path.isdir(cwd), error)
+
+    def test_keep_copies_keeps_the_finished_outside_copies_too(self):
+        # point 3: `--purge --keep-copies`; such copies lived in the repo before and survived any purge
+        from core import uninstall
+        repo = self.repo("Dropbox", "maps")
+        cwd = worktree.prepare(repo, "maps-1", state=self.state)[0]
+        self.assertIsNone(worktree.unfinished({"path": cwd, "repo": repo, "branch": "task/maps-1"}))
+        steps, step = self.purge_step(copies=False)
+        self.assertIn(os.path.join(self.state, worktree.OUTSIDE), step["what"])
+        self.assertEqual(uninstall.execute([step], say=lambda line: None), 0)
+        self.assertTrue(os.path.isdir(cwd))
+        self.assertEqual(os.listdir(self.state), [worktree.OUTSIDE])
+
+    def test_an_edited_claude_local_md_of_the_repo_does_not_keep_an_outside_copy(self):
+        # point 4: the copy's snapshot of the file differs from the repo's once the owner edits it
+        repo = self.repo("Dropbox", "maps")
+        with open(os.path.join(repo, ".gitignore"), "w") as f:
+            f.write("CLAUDE.local.md\n")
+        git(repo, "add", ".gitignore")
+        git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "ignore")
+        with open(os.path.join(repo, "CLAUDE.local.md"), "w") as f:
+            f.write("# this machine\n")
+        cwd, info, err = worktree.prepare(repo, "maps-1", state=self.state)
+        self.assertIsNone(err)
+        self.assertTrue(os.path.isfile(os.path.join(cwd, "CLAUDE.local.md")))
+        with open(os.path.join(repo, "CLAUDE.local.md"), "a") as f:
+            f.write("one more line\n")
+        self.assertIsNone(worktree.unfinished(info))
+        # another ignored file that differs still keeps it, and the repo without its own file keeps it too
+        os.remove(os.path.join(repo, "CLAUDE.local.md"))
+        self.assertIsNotNone(worktree.unfinished(info))
+
+    def test_the_main_hubs_purge_drops_the_repos_records_of_its_finished_copies(self):
+        # point 5: a plain rmtree left <repo>/.git/worktrees/<name> holding task/<name> until a prune
+        from core import uninstall
+        repo = self.repo("Dropbox", "maps")
+        cwd = worktree.prepare(repo, "maps-1", state=self.state)[0]
+        steps, step = self.purge_step()
+        self.assertEqual(uninstall.execute([step], say=lambda line: None), 0)
+        self.assertFalse(os.path.exists(self.state))
+        listed = git(repo, "worktree", "list", "--porcelain")
+        self.assertNotIn("maps-1", listed)
+        git(repo, "branch", "-d", "task/maps-1")   # nothing holds the branch any more
+
+    def test_a_folder_without_git_under_the_outside_copies_does_not_hold_the_purge(self):
+        # point 6: a half copy _drop_half could not remove counted as NOT_A_COPY, and the folder stayed for good
+        from core import uninstall
+        half = os.path.join(self.state, worktree.OUTSIDE, "maps-0123456789", "maps-1")
+        os.makedirs(half)
+        with open(os.path.join(half, "left.txt"), "w") as f:
+            f.write("x")
+        steps, step = self.purge_step()
+        self.assertFalse([s for s in steps if s["do"] == "keep"])
+        self.assertEqual(uninstall.execute([step], say=lambda line: None), 0)
+        self.assertFalse(os.path.exists(self.state))
+
+    def test_the_fallback_to_a_copy_in_the_repo_takes_only_the_repos_own_record_on_the_task_branch(self):
+        # point 6: a folder made by `claude --worktree maps-1` is on another branch; the executor was refused on it
+        repo = self.repo("Dropbox", "maps")
+        other = os.path.join(repo, ".claude", "worktrees", "maps-1")
+        git(repo, "worktree", "add", "-q", "-b", "worktree-maps-1", other)
+        cwd, info, err = worktree.prepare(repo, "maps-1", state=self.state)
+        self.assertIsNone(err)
+        self.assertEqual(cwd, os.path.join(self.state, worktree.OUTSIDE, worktree.repo_id(repo), "maps-1"))
+        self.assertEqual(git(cwd, "branch", "--show-current").strip(), "task/maps-1")
+
+    def test_the_hubs_folders_leave_the_outside_copies_to_copy_folders(self):
+        # point 6: the low-disk notice counted the outside copies twice, as <state>/worktrees and one by one
+        import types
+        from core import daemon
+        h = daemon.Hub(self.state, types.SimpleNamespace())
+        os.makedirs(os.path.join(self.state, worktree.OUTSIDE, "maps-0123456789", "maps-1"))
+        os.makedirs(os.path.join(self.state, "logs"), exist_ok=True)
+        got = [p for p, _ in h.hub_folders()]
+        self.assertIn(os.path.join(self.state, "logs"), got)
+        self.assertNotIn(os.path.join(self.state, worktree.OUTSIDE), got)
+
+    def test_a_copy_that_raised_on_a_full_disk_names_the_states_disk(self):
+        # point 6: start_prepare's exception path named the repo's disk for a copy that goes under the state
+        import errno
+        import types
+        from core import daemon
+        repo = self.repo("Dropbox", "maps")
+        h = daemon.Hub(self.state, types.SimpleNamespace())
+        h.config = {}
+        h.machine_hubs = lambda: {"space": None, "owner": None}
+        named = []
+
+        def disk_full(path, free=None):
+            named.append(path)
+            return "full"
+        with mock.patch.object(worktree, "prepare", side_effect=OSError(errno.ENOSPC, "No space left on device")), \
+                mock.patch.object(worktree, "disk_full", disk_full):
+            job = h.start_prepare("maps-1", repo, None, None)
+            self.assertTrue(job["done"].wait(30))
+        self.assertEqual(named, [self.state])
 
     def test_an_instance_drops_its_outside_copies_on_uninstall(self):
         repo = self.repo("Dropbox", "maps")
