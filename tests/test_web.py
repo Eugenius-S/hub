@@ -1511,6 +1511,21 @@ class WebTest(unittest.TestCase):
         self.assertIn("icrophone", i18n.tr("en", "web.srv.no_audio"))
         self.assertFalse(os.path.exists(os.path.join(self.state, "voice-failed")))
 
+    def test_voice_short_webm_with_a_sound_frame_still_goes_to_recognition(self):
+        """A short real recording (half a second of silence or one word) is under 1 KB too, but it has a Cluster with sound
+        frames (ID 1F 43 B6 75): it is recognized as before, only the bare header is "the microphone gave no sound"."""
+        import base64
+        from modules.voice import transcribe as voice
+        self.seed()
+        head = bytes.fromhex("1a45dfa39f4286810142f7810142f2810442f3810842828477656"
+                             "26d4287810442858102")
+        raw = head + b"\0" * 40 + b"\x1f\x43\xb6\x75" + b"\x81" * 300
+        self.assertLess(len(raw), 1024)
+        self.web.config = lambda: {"voice": {"cmd": "asr {wav}", "ffmpeg": "ffmpeg"}}
+        with mock.patch.object(voice, "transcribe", lambda raw, cfg, suffix, **kw: "yes"):
+            code, out = self.req("POST", "/api/voice", {"data": base64.b64encode(raw).decode(), "mime": "audio/webm;codecs=opus"})
+        self.assertEqual((code, json.loads(out).get("text")), (200, "yes"))
+
     def test_voice_too_long_says_so_with_the_limit_in_the_language_of_the_page(self):
         """A recording above the limit is a 413 that names the limit and what to do, not "empty or too long" and not
         "not JSON" (the body was cut at twice the limit): the page shows this text as is, in its own language."""
