@@ -23,7 +23,7 @@ import { AUTOSTOP, levelDb, newWatch, step } from "./autostop.js";
 // target is the target of the current (or latest) recording
 // insert: "Done" was pressed — the words go into the field instead of being sent; took: how long the recording being recognized
 // ran, ms (the clock stays on while it is recognized); job: the recognition in flight (a cancel makes it stale, its answer is dropped)
-export const V = { rec: null, stream: null, since: 0, busy: false, opening: false, cancelled: false, session: null, stopAsap: false, target: null,
+export const V = { rec: null, stream: null, since: 0, busy: false, opening: false, cancelled: false, session: null, target: null,
   insert: false, took: 0, job: 0 };
 
 export const recording = () => !!V.rec || V.busy || V.opening || !!press;
@@ -133,7 +133,10 @@ export function pressEnd() {
   if (!press) return;
   const held = Date.now() - press.at;
   press = null;
-  if (held >= HOLD_MS) { if (V.rec) V.rec.stop(); else V.stopAsap = true; }  // held and released — send
+  // held and released — send. Released while the browser is still turning the microphone on (a slow device takes about a
+  // second): there is nothing to send yet, and stopping the recorder the moment it starts gave a header-only recording
+  // (11.12, the card's microphone "fell back at once"): the recording goes on as after a tap, the second click sends it
+  if (held >= HOLD_MS && V.rec) V.rec.stop();
   else redraw();  // a short click — recording goes on, the second click sends
 }
 
@@ -148,7 +151,6 @@ export function stopInto() { if (!V.rec) return; press = null; V.insert = true; 
 // cancel: the recording, the microphone opening or the recognition — with no effect
 export function cancel() {
   press = null;
-  V.stopAsap = false;
   if (V.busy && !V.rec) {   // recognizing: the answer, when it comes, is dropped; the field is free at once
     V.job++;
     V.busy = false;
@@ -240,13 +242,11 @@ async function start(target) {
     V.opening = false;
     target.say(e === STUCK ? MIC_STUCK : t(refusal(e)));
     press = null;
-    V.stopAsap = false;
     return redraw();
   }
   V.opening = false;
   if (V.cancelled) {   // "Cancel" or Esc while the microphone was opening
     V.stream.getTracks().forEach((t) => t.stop());
-    V.stopAsap = false;
     return redraw();
   }
   // the browser showed the "allow microphone" dialog (Space was released while the dialog was open and the release got
@@ -254,7 +254,6 @@ async function start(target) {
   if (!known && Date.now() - asked > ASKED_MS) {
     V.stream.getTracks().forEach((t) => t.stop());
     press = null;
-    V.stopAsap = false;
     target.say(t("web.voice.mic_allowed_hold"));
     return redraw();
   }
@@ -290,7 +289,6 @@ async function start(target) {
   };
   V.rec.start();
   watchStart(V.stream);
-  if (V.stopAsap) { V.stopAsap = false; V.rec.stop(); return; }  // released while the browser was turning the microphone on
   redraw();
 }
 
