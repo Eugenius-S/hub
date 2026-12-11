@@ -27893,6 +27893,58 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(posts.count("/api/voice"), 3)
         self.assertFalse({"/api/answer", "/api/send", "/api/permission"} & set(posts))   # nothing was sent
 
+    # the microphone of these tests: a tone through WebAudio into the REAL MediaRecorder; the page's getUserMedia answers
+    # after `ms` (a slow device on Windows takes about a second); /api/voice is answered by the stub with the sizes kept
+    def real_mic_stub(self, ms):
+        return ("(() => { navigator.permissions.query = () => Promise.resolve({state: 'granted'}); "
+                f"navigator.mediaDevices.getUserMedia = () => {{ const c = new AudioContext({{sinkId: {{type: 'none'}}}}), o = c.createOscillator(), "
+                f"d = c.createMediaStreamDestination(); o.connect(d); o.start(); c.resume(); return new Promise((ok) => setTimeout(() => ok(d.stream), {ms})); }}; "
+                "window.__sent = []; const of = window.fetch; window.fetch = async (u, o) => { if (u !== '/api/voice') return of(u, o); "
+                "window.__sent.push(JSON.parse(o.body).data.length); return new Response(JSON.stringify({text: 'good world'}), {status: 200}); }; return 1; })()")
+
+    def card_mic_page(self, ms):
+        from unittest import mock
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("turn.started", "a", marker=None, prompt_head="x")
+        self.ev("permission.requested", "a", request_id="r1", tool="AskUserQuestion", interactive=True, input={
+            "questions": [{"question": "Which option?", "options": [{"label": "A"}, {"label": "B"}]}]})
+        env = mock.patch.dict(os.environ, {"VOICE_CMD": "true"})
+        env.start()
+        self.addCleanup(env.stop)
+        mic = ".ask-card .other-row .dictate.mini"
+        shown = f"(() => {{ const b = document.querySelector('{mic}'); return !!b && !b.hidden; }})()"
+        return mic, [{"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"errors": 1500}, {"until": shown, "ms": 9000},
+                     {"eval": self.real_mic_stub(ms)}]
+
+    def card_mic_finish(self, mic, steps):
+        """The microphone is still the stop button after the press (nothing sent yet); one more click sends the recording."""
+        got = self.page(*steps, {"sleep": 3000},
+                        {"eval": f"[document.querySelector('{mic}').className, window.__sent.length]"},
+                        {"mclick": mic}, {"until": "window.__sent.length > 0", "ms": 6000},
+                        {"until": "document.querySelector('.ask-card [name=other0]').value === 'good world'", "ms": 6000},
+                        {"eval": "window.__sent"})
+        n = len(steps)
+        self.assertIn("stop", got[n + 1]["eval"][0].split(), got[n + 1])
+        self.assertEqual(got[n + 1]["eval"][1], 0, got[n + 1])
+        self.assertTrue(got[-1]["eval"][0] > 1400, got[-1])   # base64 of more than 1 KB: not a header
+
+    def test_card_mic_click_records_until_the_second_click_with_a_real_recorder(self):
+        # 11.12: the microphone of a question card, real MediaRecorder and real mouse: a tap starts the recording, it goes
+        # on, the second click sends it with the sound
+        mic, steps = self.card_mic_page(700)
+        self.card_mic_finish(mic, steps + [{"mclick": mic}])
+
+    def test_card_mic_released_while_the_microphone_opens_keeps_recording(self):
+        # 11.12: the microphone of a question card "fell back at once" and a header-only recording (110 bytes) went to the
+        # server: the press had lasted longer than a tap while the browser was still opening the microphone (a slow device
+        # on Windows takes about a second), the release was kept as "send" and stopped the recorder the moment it started.
+        # Now such a release leaves the recording running (as after a tap): the second click sends it, with the sound
+        mic, steps = self.card_mic_page(1100)
+        # a press of ~0.8 s, shorter than the opening with the real mouse (the busy loop holds the page between the press and the release)
+        hold = "(() => { const t = Date.now(); while (Date.now() - t < 500); return 1; })()"
+        self.card_mic_finish(mic, steps + [{"drag": mic, "to": mic, "between": hold}])
+
     def test_a_card_frozen_mid_dictation_keeps_the_stop_and_not_the_text(self):
         # merging #294: the question was closed elsewhere while the owner dictated into its own answer: freezing hid and
         # disabled the microphone (no way to stop the recording), and the text went into the frozen field afterwards. Now the
