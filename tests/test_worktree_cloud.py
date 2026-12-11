@@ -271,6 +271,37 @@ class Copies(unittest.TestCase):
         self.assertIsNone(err)
         self.assertFalse(os.path.exists(os.path.join(cwd, "CLAUDE.local.md")))   # it would make the copy dirty
 
+    def test_purge_keeps_the_outside_copies_while_one_is_unfinished_and_names_it(self):
+        # review of PR #110, point 1: `hub uninstall --purge` took <state> whole, outside copies with it; such a copy in
+        # its repo survived a purge before
+        from core import uninstall
+        repo = self.repo("Dropbox", "maps")
+        done = worktree.prepare(repo, "maps-1", state=self.state)[0]
+        dirty = worktree.prepare(repo, "maps-2", state=self.state)[0]
+        with open(os.path.join(dirty, "work.txt"), "w") as f:
+            f.write("unfinished")
+        with open(os.path.join(self.state, "journal.jsonl"), "w") as f:
+            f.write("")
+        home, cfg = os.path.join(self.tmp, "home"), os.path.join(self.tmp, "cfg")
+        os.makedirs(home)
+
+        def tree():
+            steps = uninstall.plan(self.state, cfg, home=home, repo=self.tmp, purge=True)
+            return steps, next(s for s in steps if s["do"] == "tree" and s["path"] == self.state)
+        steps, step = tree()
+        self.assertEqual(step.get("hold"), worktree.OUTSIDE)
+        stays = [s["what"] for s in steps if s["do"] == "keep" and dirty in s["what"]]
+        self.assertEqual(len(stays), 1, steps)
+        self.assertFalse([s for s in steps if s["do"] == "keep" and done in s["what"]])
+        said = []
+        self.assertEqual(uninstall.execute([dict(step, keep=None)], say=said.append), 0)
+        self.assertEqual(os.listdir(self.state), [worktree.OUTSIDE])
+        self.assertTrue(os.path.isfile(os.path.join(dirty, "work.txt")))
+        self.assertTrue(any(dirty in line for line in said), said)
+        # all finished: the purge takes the folder whole, as before
+        os.remove(os.path.join(dirty, "work.txt"))
+        self.assertNotIn("hold", tree()[1])
+
     def test_an_instance_drops_its_outside_copies_on_uninstall(self):
         repo = self.repo("Dropbox", "maps")
         owner = {"state": self.state, "hub": "hub-two"}

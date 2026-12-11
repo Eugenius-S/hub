@@ -484,7 +484,13 @@ def plan(state, config_dir, home=None, repo=REPO, unit=None, purge=False, regist
             # Windows: cmd reads bin\hub.cmd, which runs this, again when the command ends ("The batch file cannot be
             # found") — that folder goes after it (platforms.remove_later)
             keep = "bin" if WINDOWS() and os.path.isfile(os.path.join(state, "bin", "hub.cmd")) else None
-            steps.append({"do": "tree", "path": state, "keep": keep, "what": i18n.t("cli.uninstall.state", path=state)})
+            # executors' copies of repos in synced folders live in <state>/worktrees: with any of them unfinished the
+            # folder stays, as such a copy in its repo did (the core's own cleanup and drop_space keep them too)
+            held = outside_unfinished(state)
+            kept = [i18n.t("cli.uninstall.copy_kept", why=why if path in why else f"{path}: {why}") for path, why in held]
+            steps += [{"do": "keep", "what": line} for line in kept]
+            steps.append({"do": "tree", "path": state, "keep": keep, "what": i18n.t("cli.uninstall.state", path=state),
+                          **({"hold": OUTSIDE, "kept": kept} if held else {})})
         # the default settings folder belongs to the default hub: a second hub run without HUB_CONFIG_DIR names it too
         standard = any(_same(config_dir, os.path.dirname(p)) for p in pointers) \
             or _same(config_dir, platforms.current.config_dir())
@@ -532,6 +538,43 @@ def codex_homes(state, depth=4):
             dirs[:] = []
         if "auth.json" in files and "config.toml" in files:
             out.append(root)
+    return out
+
+
+OUTSIDE = "worktrees"   # hosts/worktree.OUTSIDE: <state>/worktrees, executors' copies of repos in synced folders
+
+
+def outside_unfinished(state):
+    """[(path, why)] of the executors' copies under <state>/worktrees (<repo>-<hash>/[@<instance>/]<name>) that are not
+    finished (hosts/worktree.unfinished: uncommitted changes, commits merged nowhere); a copy whose repo is not known is
+    not finished either. A session's own details tell its base; otherwise the copy's branch and the repo's note."""
+    from core import journal
+    from hosts import worktree
+    root = os.path.join(state, OUTSIDE)
+    if not os.path.isdir(root):
+        return []
+    sessions = journal.load_state(state).get("sessions") or {}
+    known = {os.path.realpath(s["worktree"]["path"]): s["worktree"] for s in sessions.values()
+             if isinstance(s, dict) and isinstance(s.get("worktree"), dict) and isinstance(s["worktree"].get("path"), str)}
+    out = []
+    for repo_dir in sorted(os.scandir(root), key=lambda e: e.name):
+        if not repo_dir.is_dir():
+            continue
+        folders = []
+        for e in sorted(os.scandir(repo_dir.path), key=lambda e: e.name):
+            if e.is_dir() and e.name.startswith("@"):
+                folders += [x.path for x in sorted(os.scandir(e.path), key=lambda x: x.name) if x.is_dir()]
+            elif e.is_dir():
+                folders.append(e.path)
+        for path in folders:
+            info = known.get(os.path.realpath(path))
+            if info is None:
+                branch = worktree._git(path, "branch", "--show-current")[1] if os.path.exists(
+                    os.path.join(path, ".git")) else ""
+                info = {"path": path, "repo": worktree.repo_of(path), "branch": branch or None}
+            why = worktree.unfinished(dict(info, path=path))
+            if why:
+                out.append((path, str(why)))
     return out
 
 
@@ -693,11 +736,14 @@ def execute(steps, run=subprocess.run, say=print):
                     raise OSError(((r.stderr or "") + (r.stdout or "")).strip()[-300:] or f"exit {r.returncode}")
             elif s["do"] == "remove":
                 os.remove(s["path"])
-            elif s["do"] == "tree" and s.get("keep"):
-                left = [os.path.join(s["path"], n) for n in os.listdir(s["path"]) if n != s["keep"]]
+            elif s["do"] == "tree" and (s.get("keep") or s.get("hold")):
+                spared = {s.get("keep"), s.get("hold")} - {None}
+                left = [os.path.join(s["path"], n) for n in os.listdir(s["path"]) if n not in spared]
                 if [p for p in left if (_rmtree(p) if os.path.isdir(p) and not appcode.is_pointer(p) else _remove(p))]:
                     raise OSError(_word("left"))
-                later.append(s["path"])
+                if s.get("keep"):   # the folder goes once this command has ended; with copies held, only that folder
+                    later.append(os.path.join(s["path"], s["keep"]) if s.get("hold") else s["path"])
+                after = s.get("kept") or []
             elif s["do"] == "tree":
                 if _rmtree(s["path"]):
                     raise OSError(_word("left"))
