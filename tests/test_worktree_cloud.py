@@ -199,6 +199,14 @@ class Copies(unittest.TestCase):
             plain = self.repo("code", "maps")
             self.assertIsNone(worktree.prepare(plain, "maps-2", state=self.state)[2])
 
+    def test_the_outside_copies_are_out_of_the_state_folders_inventories(self):
+        # review of PR #110, point 6: perms.tighten walked every copy on each start, `hub export` measured them as an
+        # unknown folder (and --full archived them with their .env), the support bundle listed them
+        from core import hubexport, perms, supportbundle
+        for name, skip in (("perms.SKIP", perms.SKIP), ("hubexport.NOT_NEEDED", hubexport.NOT_NEEDED),
+                           ("supportbundle.SKIP_LIST", supportbundle.SKIP_LIST)):
+            self.assertIn(worktree.OUTSIDE, skip, name)
+
     def test_an_instance_drops_its_outside_copies_on_uninstall(self):
         repo = self.repo("Dropbox", "maps")
         owner = {"state": self.state, "hub": "hub-two"}
