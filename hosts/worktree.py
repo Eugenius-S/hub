@@ -144,14 +144,16 @@ def _norm(path):
 
 def cloud(top, extra=()):
     """The folder top is inside a folder a cloud client syncs (see OUTSIDE); extra — the owner's own such folders."""
-    p = _norm(top)
-    for seg in p.split("/"):
+    p = _norm(os.path.realpath(top))
+    # only the folders above the repo: a plain clone named dropbox is not in a synced folder
+    for seg in p.split("/")[:-1]:
         low = seg.lower()
         if low in CLOUD_NAMES or low.startswith(CLOUD_PREFIXES):
             return True
     roots = [v for k, v in os.environ.items() if k.lower().startswith("onedrive") and v]
     for root in [*roots, *(extra or ())]:
-        r = _norm(os.path.expanduser(str(root))) if root else ""
+        # by the real path, as top is: a folder reached through a symlink or a junction
+        r = _norm(os.path.realpath(os.path.expanduser(str(root)))) if root else ""
         if r and (p == r or p.startswith(r + "/")):
             return True
     return False

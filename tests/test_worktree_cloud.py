@@ -40,6 +40,32 @@ class Cloud(unittest.TestCase):
             self.assertFalse(worktree.cloud(os.path.join(tmp, "Mine2", "repo"), [own]))
 
 
+    def test_only_the_folders_above_the_repo_tell_a_synced_folder(self):
+        # review of PR #110, point 8: a plain clone named dropbox is not in a synced folder
+        for path in ("/home/x/code/dropbox", "D:\\work\\OneDrive", "/home/x/code/Google Drive"):
+            self.assertFalse(worktree.cloud(path), path)
+        self.assertTrue(worktree.cloud("/home/x/Dropbox/dropbox"))
+
+    def test_a_synced_folder_reached_through_a_link_is_matched_by_its_real_path(self):
+        # review of PR #110, point 8: top is a realpath; copies_outside and the OneDrive* roots were compared as written
+        with tempfile.TemporaryDirectory() as tmp:
+            real, link = os.path.join(tmp, "Real"), os.path.join(tmp, "Link")
+            os.makedirs(os.path.join(real, "repo"))
+            try:
+                if os.name == "nt":
+                    import _winapi
+                    _winapi.CreateJunction(real, link)
+                else:
+                    os.symlink(real, link)
+            except OSError as e:
+                self.skipTest(f"no link here: {e}")
+            top = os.path.realpath(os.path.join(link, "repo"))
+            self.assertTrue(worktree.cloud(top, [link]))
+            with mock.patch.dict(os.environ, {"OneDrive": link}):
+                self.assertTrue(worktree.cloud(top))
+            os.rmdir(link) if os.name == "nt" else os.remove(link)
+
+
 class Copies(unittest.TestCase):
     def setUp(self):
         self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="wtc-"))
@@ -128,6 +154,11 @@ class Copies(unittest.TestCase):
         cwd = worktree.prepare(repo, "maps-1", state=self.state)[0]
         self.assertTrue(mine._a_project(repo, self.tmp + "-other"))
         self.assertFalse(mine._a_project(cwd, self.tmp + "-other"))
+        # review of PR #110, point 8: as before, the copies' folder in the repo itself is no project, in any case
+        for folder in ((".claude", "worktrees"), (".claude", "worktrees", "@two")):
+            self.assertFalse(mine._a_project(os.path.join(repo, *folder), self.tmp + "-other"), folder)
+        if os.path.normcase("A") == "a":
+            self.assertFalse(mine._a_project(os.path.join(repo, ".Claude", "Worktrees", "x"), self.tmp + "-other"))
 
     def test_a_subfolder_of_an_outside_copy_is_known_as_the_copy(self):
         # review of PR #110, point 2: the raiser works in a subfolder, the executor's cwd is <copy>/<rel>

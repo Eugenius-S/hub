@@ -138,7 +138,9 @@ def _a_project(path, state_dir):
     hosts/worktree.is_copy) and not the hub folder (by folder boundary: state-old is not state)."""
     from hosts import worktree
     p, state = (_slashed(os.path.normcase(x)) for x in (path, state_dir))
-    return not worktree.is_copy(path) and p != state and not p.startswith(state + "/")
+    # the copies' folder in the repo itself is no project either, in any case of its name (normcase)
+    return ("/.claude/worktrees/" not in p + "/" and not worktree.is_copy(path) and p != state
+            and not p.startswith(state + "/"))
 
 
 def import_set(state_dir, name, env=None, risk=(), session=False):
