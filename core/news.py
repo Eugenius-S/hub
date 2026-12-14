@@ -1,6 +1,7 @@
 """CHANGES.md: what is new for the owner and what changed for sessions (the "### For sessions" subsection under a date;
 released files have its earlier Russian heading, forms.SESSION_SECTIONS). The core attaches the items for sessions to each session's next message — only unseen ones (owner decision 2026-10-05)."""
 
+import collections
 import difflib
 import hashlib
 import re
@@ -176,33 +177,48 @@ def _name(text, keys):
     return shorten(" ".join(text.split()), TITLE_MAX)
 
 
+def _likeness(o, n, least=0.0):
+    """How alike two rules are by their first LIKE_HEAD characters (difflib ratio); 0 when the cheap bounds already say
+    it is under `least`."""
+    m = difflib.SequenceMatcher(None, o[:LIKE_HEAD], n[:LIKE_HEAD], autojunk=False)
+    if m.real_quick_ratio() < least or m.quick_ratio() < least:
+        return 0.0
+    return m.ratio()
+
+
+def _pair(alike, new, old, pairs):
+    """Pairs (new text, old text) from `alike` [(likeness, new text, old text)], the most alike first, each text once."""
+    for _, _, _, n, o in sorted((-r, new.index(n), old.index(o), n, o) for r, n, o in alike):
+        if n not in pairs and o not in pairs.values():
+            pairs[n] = o
+
+
 def rules_diff(old, new):
     """(added, changed, removed) between two sets of rules: the same text is the same rule; then a rule with the same title
-    (_key) is one rule edited; then the most alike of the rest by their first LIKE_HEAD characters, when alike enough
-    (RULES_LIKE) — its title changed too. added and changed in the new set's order, removed in the old one's; the order
-    alone is no change."""
+    (_key) is one rule edited — when the title repeats, the most alike of those with it; then the most alike of the rest
+    by their first LIKE_HEAD characters, when alike enough (RULES_LIKE) — its title changed too. added and changed in the
+    new set's order, removed in the old one's; the order alone is no change."""
     same = set(old) & set(new)
     gone = [t for t in old if t not in same]
     came = [t for t in new if t not in same]
     pairs = {}   # new text -> old text: one rule edited
+    by_key, came_keys = {}, collections.Counter(_key(n) for n in came)
+    for o in gone:
+        by_key.setdefault(_key(o), []).append(o)
+    same_title = []   # (new, old) of one title that repeats on either side
     for n in came:
-        o = next((o for o in gone if o not in pairs.values() and _key(n) and _key(o) == _key(n)), None)
-        if o is not None:
-            pairs[n] = o
+        cands = by_key.get(_key(n)) if _key(n) else None
+        if cands and len(cands) == came_keys[_key(n)] == 1:
+            pairs[n] = cands[0]   # the title is one rule's on both sides: no likeness needed
+        elif cands:
+            same_title += [(n, o) for o in cands]
+    weigh = len(same_title) <= LIKE_PAIRS   # beyond the cap: in their order, as listed
+    _pair([(_likeness(o, n) if weigh else 0.0, n, o) for n, o in same_title], new, old, pairs)
     rest_o = [o for o in gone if o not in pairs.values()]
     rest_n = [n for n in came if n not in pairs]
     if rest_o and rest_n and len(rest_o) * len(rest_n) <= LIKE_PAIRS:
-        alike = []
-        for n in rest_n:
-            for o in rest_o:
-                m = difflib.SequenceMatcher(None, o[:LIKE_HEAD], n[:LIKE_HEAD], autojunk=False)
-                if m.real_quick_ratio() >= RULES_LIKE and m.quick_ratio() >= RULES_LIKE:
-                    r = m.ratio()
-                    if r >= RULES_LIKE:
-                        alike.append((-r, new.index(n), old.index(o), n, o))
-        for _, _, _, n, o in sorted(alike):
-            if n not in pairs and o not in pairs.values():
-                pairs[n] = o
+        alike = [(r, n, o) for n in rest_n for o in rest_o if (r := _likeness(o, n, RULES_LIKE)) >= RULES_LIKE]
+        _pair(alike, new, old, pairs)
     added = [n for n in came if n not in pairs]
     changed = [n for n in came if n in pairs]
     removed = [o for o in gone if o not in pairs.values()]
@@ -233,9 +249,11 @@ def rules_text(note, seen, full=False):
     if not (added or changed or removed):
         return None
     keys = [_key(t) for t in dict.fromkeys(old + cur)]
+    names = [_name(t, keys) for t in removed]
+    if sum(map(len, added + changed + names)) > sum(map(len, cur)):
+        return note.get("text")   # e.g. the only rule rewritten beyond likeness: added plus removed says more than the list
     out = [RULES_DIFF]
-    for head, items in ((RULES_ADDED, added), (RULES_EDITED, changed),
-                        (RULES_DROPPED, [_name(t, keys) for t in removed])):
+    for head, items in ((RULES_ADDED, added), (RULES_EDITED, changed), (RULES_DROPPED, names)):
         if items:
             out += [head] + [f"- {t}" for t in items]
     return "\n".join(out)

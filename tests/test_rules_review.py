@@ -10,6 +10,10 @@ from unittest import mock
 from core import news, reducer, system
 from core.daemon import Hub
 
+# rules a change leaves as they are: a real hub has dozens, and the difference is sent only while it is shorter than the list
+KEPT = ["Language: answer in the owner's language, every line of the answer, the first one included.",
+        "Paths: a file named to the owner goes with its full path from the root of the disk, in code."]
+
 
 class Review(unittest.TestCase):
     def test_new_rules_go_to_agent_dev_once(self):
@@ -147,14 +151,14 @@ class Sessions(unittest.TestCase):
         # replay: the owner edits the rules twice; a live session gets the full set once, then only what changed
         a = ["Save tokens: one question before work, then wait for yes.",
              "Security: keys never go to public chats.",
-             "Files by place: nothing in the roots of the disks."]
+             "Files by place: nothing in the roots of the disks."] + KEPT
         self.rules(a)
         first = self.say("maps")
         self.assertIn(news.RULES_CHANGED, first)                 # the session's set before is not known: the full list
         for r in a:
             self.assertIn(r, first)
         b = [a[0], "Security: keys and cookies never go to public chats or PRs.", a[2],
-             "Versions: a new version is a new file."]
+             "Versions: a new version is a new file."] + KEPT
         self.rules(b)
         second = self.say("maps")
         self.assertIn(news.RULES_DIFF, second)
@@ -163,7 +167,7 @@ class Sessions(unittest.TestCase):
         self.assertIn("Versions: a new version is a new file.", second)                        # added
         self.assertNotIn("Save tokens", second)
         self.assertNotIn("Files by place", second)
-        c = [b[1], "Files by place: nothing in the roots of the disks; temp goes to the hub's tmp folder.", b[3]]
+        c = [b[1], "Files by place: nothing in the roots of the disks; temp goes to the hub's tmp folder.", b[3]] + KEPT
         self.rules(c)
         third = self.say("maps")
         self.assertIn("Save tokens", third)                       # removed: named by its title
@@ -246,17 +250,17 @@ class Sessions(unittest.TestCase):
         a = ["Important: keys never go to public chats.", "Important: one question before work.",
              "1. Files never go to the roots of the disks.", "2. Every new version is a new file.",
              "Versions: a new version is a new file, the old one stays."]
-        self.rules(a)
+        self.rules(a + KEPT)
         self.say("maps")
-        self.rules([a[0], a[3]])
+        self.rules([a[0], a[3]] + KEPT)
         t = self.say("maps").split(news.RULES_DROPPED, 1)[1]
         self.assertIn("- Important: one question before work.", t)      # the title repeats
         self.assertIn("- 1. Files never go to the roots of the disks.", t)   # the title is a number
         self.assertIn("- Versions\n", t + "\n")                           # a unique title is enough
         long = "3. " + "word " * 60
-        self.rules([a[0], long])
+        self.rules([a[0], long] + KEPT)
         self.say("maps")
-        self.rules([a[0]])
+        self.rules([a[0]] + KEPT)
         t = self.say("maps").split(news.RULES_DROPPED, 1)[1]
         self.assertLessEqual(len(t.strip().splitlines()[0]), news.TITLE_MAX + 2)
 
@@ -272,17 +276,79 @@ class Sessions(unittest.TestCase):
         self.assertEqual(diff.call_count, 1)
 
     def test_many_rewritten_rules_do_not_stall_the_pump(self):
+        # every rule rewritten under a new title: the likeness pass compares each pair once, only the start of each text,
+        # and only on the first message after the change; the cap keeps the number of pairs bounded
         import random
-        import time
         rnd = random.Random(1)
         words = "the a session rule owner hub keeps sends text card file page every when only first then never".split()
         para = lambda: " ".join(rnd.choice(words) for _ in range(130))
-        self.rules([f"Rule {i}: {para()}" for i in range(20)])
+        n = 8
+        self.assertLessEqual(n * n, news.LIKE_PAIRS)                 # under the cap: the pass runs
+        self.rules([f"Rule {i}: {para()}" for i in range(n)])
         self.say("maps")
-        self.rules([f"Other {i}: {para()}" for i in range(20)])
-        start = time.monotonic()
+        self.say("docs")
+        self.rules([f"Other {i}: {para()}" for i in range(n)])
+        with mock.patch.object(news.difflib, "SequenceMatcher", wraps=news.difflib.SequenceMatcher) as sm:
+            self.say("maps")
+            self.assertEqual(sm.call_count, n * n)
+            for call in sm.call_args_list:
+                self.assertLessEqual(max(len(call.args[1]), len(call.args[2])), news.LIKE_HEAD)
+            self.say("maps")
+            self.say("docs")
+            self.assertEqual(sm.call_count, n * n)                    # counted once, kept in the note
+        self.rules([f"Third {i}: {para()}" for i in range(news.LIKE_PAIRS)])
+        with mock.patch.object(news.difflib, "SequenceMatcher", wraps=news.difflib.SequenceMatcher) as sm:
+            self.say("maps")
+            self.assertEqual(sm.call_count, 0)                        # over the cap: added and removed, no likeness pass
+        self.rules([f"Important: {para()}" for _ in range(11)])
         self.say("maps")
-        self.assertLess(time.monotonic() - start, 1.5)
+        self.rules([f"Important: {para()}" for _ in range(10)])
+        with mock.patch.object(news.difflib, "SequenceMatcher", wraps=news.difflib.SequenceMatcher) as sm:
+            self.say("maps")
+            self.assertEqual(sm.call_count, 0)                        # one title repeated beyond the cap: paired in order
+
+    def test_a_repeated_title_pairs_the_most_alike_rule(self):
+        a = ["Important: never deploy on Fridays.", "Important: reply in English."]
+        self.rules(a + KEPT)
+        self.say("maps")
+        edited = "Important: reply in English or Russian, as the owner writes."
+        self.rules([edited] + KEPT)
+        t = self.say("maps")
+        changed, removed = t.split(news.RULES_EDITED, 1)[1].split(news.RULES_DROPPED, 1)
+        self.assertIn(edited, changed)
+        self.assertIn("- Important: never deploy on Fridays.", removed)
+        self.assertNotIn("English", removed)
+        self.assertNotIn(news.RULES_ADDED, t)
+
+    def test_a_session_revived_after_a_compaction_gets_the_whole_list(self):
+        a = ["Save tokens: one question before work.", "Security: keys never go to public chats."]
+        b = [a[0], "Security: keys and cookies never go to public chats."]
+        c = [a[0], b[1], "Versions: a new version is a new file."]
+        self.rules(a)
+        self.say("docs")
+        self.rules(b)
+        self.say("docs")
+        self.ev("session.compacted", "docs", ok=True)
+        self.ev("session.ended", "docs", reason="prompt_input_exit")
+        self.assertIsNone(self.ev("session.remove_requested", "docs", **OWNER))
+        self.assertIsNone(self.ev("session.requested", "docs", cwd="/w", session_id="s-docs", revive=True, **OWNER))
+        self.ev("session.started", "docs")
+        self.rules(c)
+        t = self.say("docs")
+        self.assertIn(news.RULES_CHANGED, t)
+        for r in c:
+            self.assertIn(r, t)
+
+    def test_a_difference_longer_than_the_list_sends_the_list(self):
+        # the only rule rewritten beyond likeness reads as added plus removed: the whole list is shorter
+        self.rules(["Files: nothing in the roots of the disks, temporary files go to the hub's own folder."])
+        self.say("maps")
+        new = "Models: writers and designers work on the strongest model, machine work on the cheaper one."
+        self.rules([new])
+        t = self.say("maps")
+        self.assertIn(news.RULES_CHANGED, t)
+        self.assertNotIn(news.RULES_DIFF, t)
+        self.assertIn(new, t)
 
     def test_a_reorder_alone_says_nothing(self):
         self.rules(["one: x", "two: y"])

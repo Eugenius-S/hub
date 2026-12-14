@@ -5,6 +5,18 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-14
+- When you change the hub's rules (hub.json `rules`), a running session now gets only what changed with its next
+  message: the added rules, the changed ones with their new text in full, and the titles of the removed ones (or their
+  text cut short, when the title repeats or is just a number). Before, it got the whole list again at every change, so a
+  hub with a few dozen rules spent tens of thousands of characters of every live session's context per edit. A rule is
+  matched by its title (the text up to the first colon or end of sentence; of several rules with one title, the most
+  alike), so an edit inside a rule reads as "changed", and a reorder alone sends nothing. A session that slept through
+  several changes gets their sum; a session whose earlier set the core does not know (it predates this update or the
+  last 10 changes), or whose conversation was compacted or cleared since (revived too), gets the whole list, as before;
+  so does a change whose difference would be longer than the list. A new session starts with the full rules, as before.
+  Takes effect after a restart — thanks: @Eugenius-S (PR #35)
+
 ## 2026-12-13
 - The app: when an update did not come up in time and the hub went back to the previous release, the new release's
   update check no longer removes its own code before the hub restarts. It used to fail with an import error, and its

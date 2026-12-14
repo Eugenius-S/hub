@@ -2865,6 +2865,8 @@ def _session_event(st, ev, data, actions):
             "news_seen": old["news_seen"] if data.get("revive") and "news_seen" in old
             and old.get("session_id") == data.get("session_id") else news.latest(st),
         }
+        if data.get("revive") and old.get("rules_full") and old.get("session_id") == data.get("session_id"):
+            sess["rules_full"] = True   # the same conversation, compacted or cleared: its next rules note is the whole list
         if data.get("profile"):   # a system agent came back without a conversation, so its CLAUDE.md is the old one (core/system.py)
             sess["profile"] = str(data["profile"])
         if (data.get("liaison") or data.get("revive") and old.get("liaison")) and name == liaison.NAME \
