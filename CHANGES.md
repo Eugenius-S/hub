@@ -5,6 +5,12 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-14
+- Clean theme: the model and effort labels under the input field are no longer drawn under the buttons that a plugin puts
+  in that row (screen recording, design, examples and the like). The row now makes room for every button between the
+  field and the mic, so the labels move left, shorten or go into the model menu as the width needs. Nothing to enable:
+  update the hub
+
 ## 2026-12-13
 - The app: when an update did not come up in time and the hub went back to the previous release, the new release's
   update check no longer removes its own code before the hub restarts. It used to fail with an import error, and its
