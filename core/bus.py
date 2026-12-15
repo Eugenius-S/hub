@@ -392,12 +392,28 @@ def _bad_permissions(err):
     return "bad permissions" in low or "unprotected private key" in low or "too open" in low
 
 
+_CLOSED = set()   # key files the core already tried to close in this process: the relay signs every request
+
+
+def _close_key_set(key_path):
+    """Close the key ssh-keygen refused and the private exchange key beside it (enc.key: the same folder, the same
+    inherited rights). True if the signing key was closed. Once per key per process, whatever came of it."""
+    mark = os.path.normcase(os.path.abspath(key_path))
+    if mark in _CLOSED:
+        return False
+    _CLOSED.add(mark)
+    enc = os.path.join(os.path.dirname(key_path), "enc.key")
+    if os.path.exists(enc):
+        platforms.current.protect_private(enc)
+    return platforms.current.protect_private(key_path)
+
+
 def ssh_sign(key_path, data, ns):
     """The SSH signature (armored text) of exactly these bytes under a namespace. Keep data short (a digest or a line):
     ssh-keygen for Windows hangs on more than ~8 KB of stdin."""
     with tempfile.TemporaryDirectory(prefix="hub-bus-") as d:
         code, out, err = _keygen(["-Y", "sign", "-f", key_path, "-n", ns], bytes(data), d)
-        if code != 0 and _bad_permissions(err) and platforms.current.protect_private(key_path):
+        if code != 0 and _bad_permissions(err) and _close_key_set(key_path):
             # a profile folder's inherited rights (another program's group, 15.12) reached the key: closed to the user
             # again and tried once more, so that the self-check does not turn the bus off for it
             code, out, err = _keygen(["-Y", "sign", "-f", key_path, "-n", ns], bytes(data), d)

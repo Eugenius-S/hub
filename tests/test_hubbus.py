@@ -245,22 +245,50 @@ class SignatureFiles(unittest.TestCase):
         self.assertEqual(seen["sig"], sig.encode("ascii"))
         self.assertNotIn(b"\r", seen["allowed"])
 
-    def test_bad_permissions_of_the_key_are_closed_and_the_signature_tried_once_more(self):
+    BAD = "Bad permissions. Try removing permissions for user: CodexSandboxUsers\nUNPROTECTED PRIVATE KEY FILE!"
+    GOOD = b"-----BEGIN SSH SIGNATURE-----\nAAAA\n-----END SSH SIGNATURE-----\n"
+
+    def setUp(self):
+        bus._CLOSED.clear()
+        self.addCleanup(bus._CLOSED.clear)
+
+    def _folder(self, *names):
+        d = tempfile.mkdtemp()
+        self.addCleanup(platforms.current.rmtree, d)
+        for n in names:
+            with open(os.path.join(d, n), "w") as f:
+                f.write("x")
+        return d
+
+    def test_bad_permissions_of_the_key_set_are_closed_and_the_signature_tried_once_more(self):
         # 15.12: Codex's sandbox put its group's inherited rights on the profile folders down to the bus key, ssh-keygen
         # refused ("Bad permissions … UNPROTECTED PRIVATE KEY FILE") and the self-check turned the bus off. The core closes
-        # the key to the user and signs again, once
+        # the key to the user and signs again, once. enc.key (the X25519 private key) sits in the same folder with the
+        # same inherited rights: it is closed with the key, not left readable for the other group
+        folder = self._folder("key", "key.pub", "enc.key")
+        key = os.path.join(folder, "key")
         keygen, closed = [], []
-        bad = "Bad permissions. Try removing permissions for user: CodexSandboxUsers\nUNPROTECTED PRIVATE KEY FILE!"
 
-        def fake(args, data, folder):
+        def fake(args, data, f):
             keygen.append(args)
-            return (255, b"", bad) if not closed else (0, b"-----BEGIN SSH SIGNATURE-----\nAAAA\n-----END SSH SIGNATURE-----\n", "")
+            return (255, b"", self.BAD) if not closed else (0, self.GOOD, "")
         with mock.patch.object(bus, "_keygen", fake), \
                 mock.patch.object(platforms.current, "protect_private", lambda p: closed.append(p) or True):
-            sig = bus.ssh_sign("the-key", b"x", bus.NS)
+            sig = bus.ssh_sign(key, b"x", bus.NS)
         self.assertIn("BEGIN SSH SIGNATURE", sig)
-        self.assertEqual(closed, ["the-key"])
+        self.assertEqual(sorted(closed), sorted([key, os.path.join(folder, "enc.key")]))
         self.assertEqual(len(keygen), 2)
+
+    def test_a_folder_with_only_the_key_closes_only_the_key(self):
+        # the relay's transport key has no enc.key beside it
+        folder = self._folder("key", "key.pub")
+        key = os.path.join(folder, "key")
+        closed = []
+        answers = iter([(255, b"", self.BAD), (0, self.GOOD, "")])
+        with mock.patch.object(bus, "_keygen", lambda *a: next(answers)), \
+                mock.patch.object(platforms.current, "protect_private", lambda p: closed.append(p) or True):
+            bus.ssh_sign(key, b"x", bus.NS)
+        self.assertEqual(closed, [key])
 
     def test_a_key_that_stays_unsafe_is_tried_once_and_the_refusal_is_said(self):
         keygen = []
@@ -273,6 +301,24 @@ class SignatureFiles(unittest.TestCase):
                 bus.ssh_sign("the-key", b"x", bus.NS)
         self.assertEqual(cm.exception.code, "sign")
         self.assertEqual(len(keygen), 2)
+
+    def test_the_repair_runs_once_per_key_per_process(self):
+        # the relay signs every request: a key that stays unsafe (an explicit ACE of another account, which /grant:r keeps)
+        # must not make every signature run icacls again. The signature still goes through ssh-keygen each time
+        keygen, closed = [], []
+
+        def fake(args, data, folder):
+            keygen.append(args)
+            return 255, b"", self.BAD
+        with mock.patch.object(bus, "_keygen", fake), \
+                mock.patch.object(platforms.current, "protect_private", lambda p: closed.append(p) or True):
+            for _ in range(3):
+                with self.assertRaises(bus.Error):
+                    bus.ssh_sign("the-key", b"x", bus.NS)
+            with self.assertRaises(bus.Error):
+                bus.ssh_sign("another-key", b"x", bus.NS)
+        self.assertEqual(closed, ["the-key", "another-key"])
+        self.assertEqual(len(keygen), 2 + 1 + 1 + 2)   # the-key: 2 then 1, 1; another-key: 2
 
     def test_another_refusal_of_ssh_keygen_is_not_retried_and_the_key_is_not_touched(self):
         keygen, closed = [], []

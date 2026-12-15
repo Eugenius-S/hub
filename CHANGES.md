@@ -9,9 +9,12 @@ attaches to each session's next message only what it has not seen yet; the page 
 - The hub bus no longer turns itself off on Windows when the folder of its key inherits extra permissions. Another
   program (Codex's sandbox did it) can put its group's rights on the user profile folders, and they reach the bus key;
   OpenSSH then refused to sign with it ("Bad permissions … UNPROTECTED PRIVATE KEY FILE") and the start self-check
-  switched the bus off, with the owner's hub unable to say why. Now the hub closes the key to the user and the system
-  and signs again, once; a refusal for another reason is not retried. Nothing to enable: update the hub and restart it
-  (`hub restart`)
+  switched the bus off, with the owner's hub unable to say why. Now, when OpenSSH refuses a key for that reason, the hub
+  takes the inherited rights off the key and the exchange private key beside it (`enc.key`), leaves them to the user and
+  the system (by their SIDs, so a localized system name or a user name shared with a local account does not matter), and
+  signs again, once per key per process. It deals only with inherited rights: an entry of another account written on
+  the key itself stays, and the refusal then stays too; a refusal for another reason is not retried. Nothing to enable:
+  update the hub and restart it (`hub restart`)
 
 ## 2026-12-14
 - Files over the hub bus now arrive through a relay that sits behind a proxy which sends answers in pieces (Cloudflare,

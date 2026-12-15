@@ -249,25 +249,60 @@ class Platforms(unittest.TestCase):
             windows.makedirs_private(top)
         self.assertIn("stays closed to the user's terminal: no icacls", out.getvalue())
 
-    def test_windows_closes_a_private_file_to_the_user_and_system(self):
+    def test_windows_closes_a_private_file_to_the_user_and_system_by_sid(self):
         # the inherited rights of a parent folder (Codex's sandbox group) off, the user and SYSTEM only: ssh-keygen
-        # refuses a key anyone else can read
+        # refuses a key anyone else can read. By SID, not by name: SYSTEM is localized, and a bare %USERNAME% may be a
+        # local account of the same name as the domain user: after /inheritance:r the real user would lose the key
         calls = []
+        sid = "S-1-5-21-1111-2222-3333-1001"
 
-        def icacls(args, timeout, **kw):
+        def fake(args, timeout, **kw):
             calls.append(args)
-            return subprocess.CompletedProcess(args, 0, b"", b"")
-        with mock.patch.object(windows, "run", icacls), mock.patch.dict(os.environ, {"USERNAME": "owner"}):
+            out = f'"DOMAIN\\owner","{sid}"\r\n'.encode() if args[0] == "whoami" else b""
+            return subprocess.CompletedProcess(args, 0, out, b"")
+        with mock.patch.object(windows, "run", fake), mock.patch.dict(os.environ, {"USERNAME": "somebody-else"}):
             self.assertTrue(windows.protect_private("C:/k/key"))
-        self.assertEqual(calls, [["icacls", "C:/k/key", "/inheritance:r", "/grant:r", "owner:F", "SYSTEM:F"]])
+        icacls = [c for c in calls if c[0] == "icacls"]
+        self.assertEqual(icacls, [["icacls", "C:/k/key", "/inheritance:r", "/grant:r", f"*{sid}:F", "*S-1-5-18:F"]])
+        self.assertNotIn("somebody-else", " ".join(icacls[0]))
+        self.assertNotIn("SYSTEM", " ".join(icacls[0]))
 
     def test_a_failing_icacls_leaves_the_file_as_it_was_and_says_no(self):
+        sid = "S-1-5-21-1-2-3-1001"
+
         def broken(args, timeout, **kw):
+            if args[0] == "whoami":
+                return subprocess.CompletedProcess(args, 0, f'"D\\u","{sid}"'.encode(), b"")
             raise OSError("no icacls")
+
+        def refused(args, timeout, **kw):
+            code = 0 if args[0] == "whoami" else 5
+            return subprocess.CompletedProcess(args, code, f'"D\\u","{sid}"'.encode(), b"")
         with mock.patch.object(windows, "run", broken):
             self.assertFalse(windows.protect_private("C:/k/key"))
-        with mock.patch.object(windows, "run", lambda a, t, **kw: subprocess.CompletedProcess(a, 5, b"", b"")):
+        with mock.patch.object(windows, "run", refused):
             self.assertFalse(windows.protect_private("C:/k/key"))
+
+    def test_without_the_users_sid_nothing_is_changed(self):
+        # a name instead of the SID could lock the real user out once the inheritance is off: no SID, no icacls
+        calls = []
+
+        def fake(args, timeout, **kw):
+            calls.append(args[0])
+            if args[0] == "whoami":
+                return subprocess.CompletedProcess(args, 1, b"", b"no")
+            return subprocess.CompletedProcess(args, 0, b"", b"")
+        with mock.patch.object(windows, "run", fake):
+            self.assertFalse(windows.protect_private("C:/k/key"))
+        self.assertEqual(calls, ["whoami"])
+        calls.clear()
+
+        def junk(args, timeout, **kw):
+            calls.append(args[0])
+            return subprocess.CompletedProcess(args, 0, b"not a sid", b"")
+        with mock.patch.object(windows, "run", junk):
+            self.assertFalse(windows.protect_private("C:/k/key"))
+        self.assertEqual(calls, ["whoami"])
 
     @unittest.skipIf(os.name == "nt", "a mode of a file")
     def test_posix_closes_a_private_file_with_its_mode(self):

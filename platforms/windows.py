@@ -6,7 +6,6 @@ by itself. There are no process groups or killpg either: a job (Job Object) hold
 it is stopped at once.
 """
 import contextlib
-import getpass
 import os
 import re
 import shutil
@@ -582,13 +581,28 @@ def _reopen(path):
         print(f"the folder {path} stays closed to the user's terminal: {e}", flush=True)
 
 
+def _user_sid():
+    """The SID of the account this process runs as (`whoami /user`), or None."""
+    try:
+        r = run(["whoami", "/user", "/fo", "csv", "/nh"], 30, capture_output=True, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    m = re.search(r'"(S-1-\d+(?:-\d+)+)"\s*$', r.stdout.decode("ascii", "ignore")) if r.returncode == 0 else None
+    return m.group(1) if m else None
+
+
 def protect_private(path):
     """Close a private file (a key) to everyone but the user and SYSTEM: the rights it inherits from its folders off,
     the two granted. OpenSSH refuses a key that others may read ("Bad permissions"), and the folders of a profile may
-    carry another program's group down to it (15.12: Codex's sandbox users). True if it was closed."""
-    user = os.environ.get("USERNAME") or getpass.getuser()
+    carry another program's group down to it (15.12: Codex's sandbox users). Both by SID: the name SYSTEM is localized,
+    and a bare user name may be a local account of the same name as the domain user (after /inheritance:r the real user
+    would lose the key); no SID of the user, nothing is changed. Only the inherited rights are dealt with: an explicit
+    entry of another account on the file stays (/grant:r replaces the entries of the two accounts only). True if closed."""
+    sid = _user_sid()
+    if not sid:
+        return False
     try:
-        r = run(["icacls", path, "/inheritance:r", "/grant:r", f"{user}:F", "SYSTEM:F"], 60,
+        r = run(["icacls", path, "/inheritance:r", "/grant:r", f"*{sid}:F", "*S-1-5-18:F"], 60,
                 capture_output=True, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
         return False
