@@ -245,6 +245,47 @@ class SignatureFiles(unittest.TestCase):
         self.assertEqual(seen["sig"], sig.encode("ascii"))
         self.assertNotIn(b"\r", seen["allowed"])
 
+    def test_bad_permissions_of_the_key_are_closed_and_the_signature_tried_once_more(self):
+        # 15.12: Codex's sandbox put its group's inherited rights on the profile folders down to the bus key, ssh-keygen
+        # refused ("Bad permissions … UNPROTECTED PRIVATE KEY FILE") and the self-check turned the bus off. The core closes
+        # the key to the user and signs again, once
+        keygen, closed = [], []
+        bad = "Bad permissions. Try removing permissions for user: CodexSandboxUsers\nUNPROTECTED PRIVATE KEY FILE!"
+
+        def fake(args, data, folder):
+            keygen.append(args)
+            return (255, b"", bad) if not closed else (0, b"-----BEGIN SSH SIGNATURE-----\nAAAA\n-----END SSH SIGNATURE-----\n", "")
+        with mock.patch.object(bus, "_keygen", fake), \
+                mock.patch.object(platforms.current, "protect_private", lambda p: closed.append(p) or True):
+            sig = bus.ssh_sign("the-key", b"x", bus.NS)
+        self.assertIn("BEGIN SSH SIGNATURE", sig)
+        self.assertEqual(closed, ["the-key"])
+        self.assertEqual(len(keygen), 2)
+
+    def test_a_key_that_stays_unsafe_is_tried_once_and_the_refusal_is_said(self):
+        keygen = []
+
+        def fake(args, data, folder):
+            keygen.append(args)
+            return 255, b"", "Bad permissions. Try removing permissions for user: X"
+        with mock.patch.object(bus, "_keygen", fake), mock.patch.object(platforms.current, "protect_private", lambda p: True):
+            with self.assertRaises(bus.Error) as cm:
+                bus.ssh_sign("the-key", b"x", bus.NS)
+        self.assertEqual(cm.exception.code, "sign")
+        self.assertEqual(len(keygen), 2)
+
+    def test_another_refusal_of_ssh_keygen_is_not_retried_and_the_key_is_not_touched(self):
+        keygen, closed = [], []
+
+        def fake(args, data, folder):
+            keygen.append(args)
+            return 255, b"", "Load key: invalid format"
+        with mock.patch.object(bus, "_keygen", fake), \
+                mock.patch.object(platforms.current, "protect_private", lambda p: closed.append(p) or True):
+            with self.assertRaises(bus.Error):
+                bus.ssh_sign("the-key", b"x", bus.NS)
+        self.assertEqual((len(keygen), closed), (1, []))
+
     def test_ssh_keygen_never_goes_to_an_ssh_agent(self):
         # `-Y sign` asks the SSH agent first: a password manager's agent (Bitwarden, 1Password) holds the default pipe
         # or socket and does not answer, ssh-keygen hung 30 s and the invite's "hub keys" step failed (Windows, 16.11)

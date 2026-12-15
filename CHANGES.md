@@ -5,6 +5,14 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-15
+- The hub bus no longer turns itself off on Windows when the folder of its key inherits extra permissions. Another
+  program (Codex's sandbox did it) can put its group's rights on the user profile folders, and they reach the bus key;
+  OpenSSH then refused to sign with it ("Bad permissions … UNPROTECTED PRIVATE KEY FILE") and the start self-check
+  switched the bus off, with the owner's hub unable to say why. Now the hub closes the key to the user and the system
+  and signs again, once; a refusal for another reason is not retried. Nothing to enable: update the hub and restart it
+  (`hub restart`)
+
 ## 2026-12-14
 - Files over the hub bus now arrive through a relay that sits behind a proxy which sends answers in pieces (Cloudflare,
   a reverse proxy that compresses answers). Such a proxy sends the file's bytes without their length, and the receiving

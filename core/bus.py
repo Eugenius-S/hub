@@ -386,11 +386,21 @@ def signed_bytes(data):
     return SIGNED_TAG + hashlib.sha256(bytes(data)).hexdigest().encode("ascii")
 
 
+def _bad_permissions(err):
+    """Is this ssh-keygen's refusal of a key that others may read."""
+    low = err.lower()
+    return "bad permissions" in low or "unprotected private key" in low or "too open" in low
+
+
 def ssh_sign(key_path, data, ns):
     """The SSH signature (armored text) of exactly these bytes under a namespace. Keep data short (a digest or a line):
     ssh-keygen for Windows hangs on more than ~8 KB of stdin."""
     with tempfile.TemporaryDirectory(prefix="hub-bus-") as d:
         code, out, err = _keygen(["-Y", "sign", "-f", key_path, "-n", ns], bytes(data), d)
+        if code != 0 and _bad_permissions(err) and platforms.current.protect_private(key_path):
+            # a profile folder's inherited rights (another program's group, 15.12) reached the key: closed to the user
+            # again and tried once more, so that the self-check does not turn the bus off for it
+            code, out, err = _keygen(["-Y", "sign", "-f", key_path, "-n", ns], bytes(data), d)
     if code != 0:
         raise Error("sign", err[:300])
     return "\n".join(out.decode("ascii").strip().splitlines()) + "\n"   # Windows writes CRLF

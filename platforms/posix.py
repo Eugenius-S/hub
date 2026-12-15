@@ -1020,6 +1020,15 @@ def makedirs_private(path):
     os.makedirs(path, mode=0o700, exist_ok=True)
 
 
+def protect_private(path):
+    """Close a private file (a key) to everyone but the user: mode 0600. True if it was closed."""
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        return False
+    return True
+
+
 def link_dir(src, link):
     """link is a link to the folder src."""
     os.symlink(src, link)

@@ -249,6 +249,38 @@ class Platforms(unittest.TestCase):
             windows.makedirs_private(top)
         self.assertIn("stays closed to the user's terminal: no icacls", out.getvalue())
 
+    def test_windows_closes_a_private_file_to_the_user_and_system(self):
+        # the inherited rights of a parent folder (Codex's sandbox group) off, the user and SYSTEM only: ssh-keygen
+        # refuses a key anyone else can read
+        calls = []
+
+        def icacls(args, timeout, **kw):
+            calls.append(args)
+            return subprocess.CompletedProcess(args, 0, b"", b"")
+        with mock.patch.object(windows, "run", icacls), mock.patch.dict(os.environ, {"USERNAME": "owner"}):
+            self.assertTrue(windows.protect_private("C:/k/key"))
+        self.assertEqual(calls, [["icacls", "C:/k/key", "/inheritance:r", "/grant:r", "owner:F", "SYSTEM:F"]])
+
+    def test_a_failing_icacls_leaves_the_file_as_it_was_and_says_no(self):
+        def broken(args, timeout, **kw):
+            raise OSError("no icacls")
+        with mock.patch.object(windows, "run", broken):
+            self.assertFalse(windows.protect_private("C:/k/key"))
+        with mock.patch.object(windows, "run", lambda a, t, **kw: subprocess.CompletedProcess(a, 5, b"", b"")):
+            self.assertFalse(windows.protect_private("C:/k/key"))
+
+    @unittest.skipIf(os.name == "nt", "a mode of a file")
+    def test_posix_closes_a_private_file_with_its_mode(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "key")
+            with open(path, "w") as f:
+                f.write("x")
+            os.chmod(path, 0o644)
+            self.assertTrue(posix.protect_private(path))
+            self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
+            self.assertFalse(posix.protect_private(os.path.join(d, "none")))
+
     def test_no_kill_zero_outside_the_adapter(self):
         # 08.10: os.kill(pid, 0) on Windows is not a liveness check but Ctrl+C for the whole console
         # (GenerateConsoleCtrlEvent): the update self-check killed the hub after a minute; liveness is

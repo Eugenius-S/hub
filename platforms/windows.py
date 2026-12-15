@@ -6,6 +6,7 @@ by itself. There are no process groups or killpg either: a job (Job Object) hold
 it is stopped at once.
 """
 import contextlib
+import getpass
 import os
 import re
 import shutil
@@ -579,6 +580,19 @@ def _reopen(path):
             print(f"the folder {path} stays closed to the user's terminal: icacls exit {r.returncode}", flush=True)
     except (OSError, subprocess.SubprocessError) as e:
         print(f"the folder {path} stays closed to the user's terminal: {e}", flush=True)
+
+
+def protect_private(path):
+    """Close a private file (a key) to everyone but the user and SYSTEM: the rights it inherits from its folders off,
+    the two granted. OpenSSH refuses a key that others may read ("Bad permissions"), and the folders of a profile may
+    carry another program's group down to it (15.12: Codex's sandbox users). True if it was closed."""
+    user = os.environ.get("USERNAME") or getpass.getuser()
+    try:
+        r = run(["icacls", path, "/inheritance:r", "/grant:r", f"{user}:F", "SYSTEM:F"], 60,
+                capture_output=True, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return r.returncode == 0
 
 
 def link_dir(src, link):
