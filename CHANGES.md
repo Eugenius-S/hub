@@ -28,6 +28,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   next app build.
 
 ## 2026-12-15
+- A long paste in the message field now becomes a text attachment (a small tile with the start of the text) from more
+  than 3000 characters or 60 lines, not from 20000 characters or 400 lines: an ordinary article or log no longer lands in
+  the field as a wall of text. What you type or dictate is never folded, a shorter paste stays as it is. Reload the page,
+  no restart needed
 - The page in Chrome on Android: the keyboard no longer pushes the chat's header and the top of the feed off the screen.
   The page now shrinks above the keyboard, so the header stays, the feed keeps its last message in view and the input
   sits right on the keyboard. Desktop browsers, Safari and the phone app look as before. Reload the page, no restart

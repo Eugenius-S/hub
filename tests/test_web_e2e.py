@@ -24236,6 +24236,36 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[10]["eval"], {"lines": 2, "cut": True, "words": True, "cross": True, "cancel": False})
         self.assertTrue(got[12]["until"], got)                            # the ✕ takes the reply off
 
+    def test_composer_paste_folds_into_a_text_file_from_3000_characters_or_60_lines(self):
+        # a paste of an ordinary article or log (3-20 thousand characters) was a wall of text in the field; from more than
+        # 3000 characters or more than 60 lines it is a pasted-N.txt tile, up to that the browser's own paste
+        self.ev("session.requested", "atlas", session_id="s-at", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "atlas", session_id="s-at")
+        self.ev("session.said", "atlas", text="Noted: ready for a paste.")
+        paste = ("((text) => { const dt = new DataTransfer(); dt.setData('text/plain', text); "
+                 "return document.querySelector('#msg').dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, "
+                 "cancelable: true})); })")
+        chips = "document.querySelectorAll('form.composer .pchip').length"
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/atlas"}, {"wait": "Noted"},
+                        {"eval": f"{paste}('x'.repeat(3000))"},
+                        {"eval": f"{paste}(('a line\\n'.repeat(60)))"},
+                        {"eval": chips},
+                        {"eval": f"{paste}('x'.repeat(3001))"},
+                        {"until": f"{chips} === 1 && !document.querySelector('form.composer .pchip').textContent.includes('uploading')",
+                         "ms": 5000},
+                        {"eval": f"{paste}('a line\\n'.repeat(61))"},
+                        {"until": f"{chips} === 2 && ![...document.querySelectorAll('form.composer .pchip')].some((c) => c.textContent.includes('uploading'))",
+                         "ms": 5000},
+                        {"eval": f"[...document.querySelectorAll('form.composer .pchip .nm')].map((n) => n.textContent.split(',')[0])"})
+        self.assertIs(got[2]["eval"], True)                               # exactly 3000 characters: not folded
+        self.assertIs(got[3]["eval"], True)                               # exactly 60 lines: not folded
+        self.assertEqual(got[4]["eval"], 0)
+        self.assertIs(got[5]["eval"], False)                              # 3001 characters: taken
+        self.assertTrue(got[6]["until"], got)
+        self.assertIs(got[7]["eval"], False)                              # 61 lines: taken
+        self.assertTrue(got[8]["until"], got)
+        self.assertEqual(got[9]["eval"], ["pasted-1.txt", "pasted-2.txt"])
+
     def test_the_quote_and_the_chips_are_above_the_text_and_their_crosses_are_discs_in_the_corner(self):
         # as in the phone and Mac apps (kit composer): the reply quote and the attachments are one strip of cards
         # above the text, the quote first; each card's cross is a visible disc in its corner (20 with a mouse, 22 on a touch

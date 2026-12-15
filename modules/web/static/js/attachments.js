@@ -129,9 +129,10 @@ export function chipNodes(name, redraw) {
 }
 
 // A long paste (a log, an article) is a text attachment, not a wall of text in the field — as in the phone and Mac apps:
-// only text pasted at once, longer than 20000 characters or 400 lines; what is typed or dictated is never folded. The
+// only text pasted at once, longer than 3000 characters or 60 lines (about a page: where chat apps fold "a large text"; a
+// threshold of 20000 left every ordinary article or log a wall of text); what is typed or dictated is never folded. The
 // file goes the raw way like any other (no length limit of its own); its chip shows the start of the text in a small tile.
-const PASTE_CHARS = 20000, PASTE_LINES = 400;
+const PASTE_CHARS = 3000, PASTE_LINES = 60;
 export const longPaste = (s) => s.length > PASTE_CHARS || s.trim().split("\n").length > PASTE_LINES;
 export function pasteTile(name, text) {
   const used = (S.pending[name] || []).map((q) => Number((/^pasted-(\d+)\.txt$/.exec(q.name) || [])[1]) || 0);
