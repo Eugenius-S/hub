@@ -690,6 +690,9 @@ html.th-clean main > .head :is(.pill, .chip) { height: calc(16px * var(--c-rel))
   border-radius: 4px; font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); box-shadow: none; white-space: nowrap; }
 html.th-clean main > .head .pill { color: var(--c-t2); background: var(--c-fill); }   /* sleeping, closed — Neutral Subtle */
 html.th-clean main > .head .pill:is([data-s="idle"], .idle, .free) { color: var(--c-free-t); background: var(--c-free-bg); }
+/* free is the usual case: the header is the name alone, and a pill appears only when something happens (working, waits
+   for you, stopped, paused). The task of an executor keeps its word (roles.js sets data-task) */
+html.th-clean main > .head .pill[data-s="idle"]:not([data-task], [data-clean-pause]) { display: none; }
 html.th-clean main > .head .pill:is([data-s="busy"], [data-s="starting"]) { color: var(--c-busy); background: var(--c-busy-bg); }
 html.th-clean main > .head .pill:is([data-s="dialog"], [data-s="failed"]) { color: #fff; background: var(--c-alert); }
 /* paused by a limit — "Paused" instead of "idle" (clean.js pauseMarks); Neutral Subtle, as sleeping: it neither works nor is free.
@@ -720,8 +723,8 @@ html.th-clean main > .head .chip.sched .chip-glyph { display: inline-block; widt
 /* a paused job: a soft yellow backing, the words and the clock in the "working" color (the core's .warn is a Classic border) */
 html.th-clean main > .head .chip.sched.warn { background: var(--c-busy-bg); color: var(--c-busy); box-shadow: none; border: 0; }
 html.th-clean main > .head .chip.sched.warn .chip-glyph { color: inherit; }
-html.th-clean main > .head > .chip.away, html.th-clean main > .head .head-sub > .chip.away { background: var(--c-busy-bg); color: var(--c-busy); white-space: nowrap; flex: none; }   /* the mark of an away on a phone (the list with its strip is a screen away); in the app under the name */
-@media (min-width: 761px) { html.th-clean main > .head > .chip.away, html.th-clean main > .head .head-sub > .chip.away { display: none; } }
+/* "Away" is said once, by the strip with "I'm back" over the list: the header is the name alone, at any width */
+html.th-clean main > .head > .chip.away, html.th-clean main > .head .head-sub > .chip.away { display: none; }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean main > .head .chip.sched.warn:hover { background: color-mix(in srgb, var(--c-busy-bg), var(--c-busy) 8%); }
 }

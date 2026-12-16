@@ -72,8 +72,8 @@ const SUBTITLE = {
   about: () => t("web.settings.sub_about"), general: () => t("web.settings.sub_general"),
   accounts: () => t(S.snap?.engines ? "web.settings.sub_connect" : "web.settings.sub_accounts"),
   codex: () => t("web.settings.sub_codex"), secrets: () => t("web.settings.sub_secrets"), hubs: () => t("web.settings.sub_hubs"),
-  modules: () => t("web.settings.sub_modules"), plugins: () => t("web.settings.sub_plugins"), theme: () => t("web.settings.sub_look"),
-};
+  modules: () => t("web.settings.sub_modules"), plugins: () => t("web.settings.sub_plugins"),
+};   // «Look» has none: its rows say what it is about
 const tabs = () => [...builtinTabs(), ...settingsTabs()];
 // the browser and the check come first, before the facts and «What's new»: on the app they are what the person comes here for
 const withSetup = (about) => { about.prepend(appSetupSection()); return about; };
