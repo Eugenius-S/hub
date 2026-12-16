@@ -432,7 +432,8 @@ class ShownByAnEarlierCore(Lead):
             self.assertEqual(acts, [])
         self.assertEqual(self.actions[mark:], [])
 
-    # guards: a core that checks keeps refusing a press on a card the owner did not see (they pass before this change too)
+    # a core that checks keeps refusing a press on a card the owner did not see: a lead's card has no id, so a request
+    # without one is no sign of an earlier core
 
     def test_a_current_core_refuses_a_stale_press_on_the_leads_card_that_replaced_it(self):
         self.ev("core.started", None, lead_tools=2, tools_self=1)
