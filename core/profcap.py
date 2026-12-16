@@ -87,7 +87,7 @@ def items(text):
                         "heading": True})
             continue
         pinned = bool(pins) or PIN in first
-        fixed = pinned or not started or _unclosed(lines[a:b])
+        fixed = pinned or not started or _unclosed(lines[a:b]) or _marker(lines[a:b])
         out.append({"a": a, "b": b, "text": body, "section": section, "fixed": fixed, "pinned": pinned, "heading": False})
     return out
 
@@ -135,6 +135,17 @@ def _unclosed(block):
         return False
     fence, last = m.group(1), block[-1].strip()
     return len(block) < 2 or not (last.startswith(fence[0]) and len(last) >= len(fence) and not last.strip(fence[0]))
+
+
+def _comment_line(line):
+    """A line of comments only: a block marker like `<!-- specialists:local -->`."""
+    return "<!--" in line and not COMMENTS.sub("", line).strip()
+
+
+def _marker(block):
+    """An item with a block marker line or a comment never closed in it: never moved out (whole or in part), so the
+    marker pairs that `specialists update` reads stay where they are; the lines between them are items of their own."""
+    return any(_comment_line(ln) for ln in block) or "<!--" in COMMENTS.sub("", "\n".join(block))
 
 
 def item_id(section, text):
@@ -398,6 +409,9 @@ def restore(folder, eid, now):
     if _key(hit["section"], hit["text"]) in {_key(it["section"], it["text"]) for it in its}:
         _recount(folder, item_id(hit["section"], hit["text"]), now)
         return True, ""   # back in the file already (a restore again): its entry goes at the next check
+    body = hit["text"].split("\n")
+    if _marker(body):   # evicted by an older core: where its pair is, only the agent knows
+        return False, "a block marker: put it back by hand, its pair is in CLAUDE.md"
     at = None
     for i, it in enumerate(its):
         if it["heading"] and _norm(it["section"]) == _norm(hit["section"]):
@@ -407,8 +421,9 @@ def restore(folder, eid, now):
                     break
                 end = nxt["b"]
             at = end
+            if end > it["b"] and _comment_line(lines[end - 1]):
+                at = end - 1   # the section ends with a block's closing marker: back inside the block
             break
-    body = hit["text"].split("\n")
     if at is None:
         while lines and not lines[-1].strip():
             lines.pop()

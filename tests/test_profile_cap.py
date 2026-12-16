@@ -304,6 +304,39 @@ class ReviewCases(Folder):
         self.check(cap=50, now=self.NOW + 40)
         self.assertNotIn(first["id"], {e["id"] for e in profcap.entries(self.text(profcap.EVICTED))})
 
+    def test_block_markers_stay_paired_and_a_restored_lesson_goes_back_inside_the_block(self):
+        # an eviction moved the line `<!-- specialists:local -->` out as an item of its own (and a lesson written right
+        # above the closing marker together with it): the pairs broke, and `specialists update` then keeps the wrong span
+        from core import agentbase
+        old = "".join(f"- local lesson {i} from {i + 1:02d}.10 " + "x" * 900 + "\n\n" for i in range(6))
+        text = ("# Agent maps\n\nIts own file.\n\n## Knowledge\n\n- package recipe " + "p" * 200 + "\n\n"
+                "<!-- specialists:local -->\n\n" + old + "- the last local lesson from 09.10 " + "z" * 900 + "\n"
+                "<!-- /specialists:local -->\n\n## Method\n\n<!-- specialists:local -->\n"
+                "- method lesson from 01.09 " + "m" * 900 + "\n<!-- /specialists:local -->\n")
+        self.write(text)
+        self.assertEqual(self.check(cap=4)["state"], "evicted")
+        now = self.text()
+        self.assertEqual(now.count("<!-- specialists:local -->"), 2)
+        self.assertEqual(now.count("<!-- /specialists:local -->"), 2)
+        self.assertEqual(len(agentbase.LOCAL.findall(now)), 2)
+        gone = profcap.entries(self.text(profcap.EVICTED))
+        self.assertTrue(gone)
+        self.assertFalse([e for e in gone if "specialists:local" in e["text"]])   # no marker went out
+        self.assertIn("the last local lesson", now)                                 # glued to the closing marker
+        self.assertIn("method lesson", now)                                         # between a marker pair
+        lesson = next(e for e in gone if e["section"] == "## Knowledge")
+        self.assertTrue(profcap.restore(self.dir, lesson["id"], self.NOW + 10)[0])
+        now = self.text()
+        block = agentbase.LOCAL.findall(now)[0]
+        self.assertIn(lesson["text"], block)                                        # inside its block, not after it
+        # a marker evicted by an older core is not put back in a wrong place: restore refuses it
+        with open(os.path.join(self.dir, profcap.EVICTED), "a", encoding="utf-8") as f:
+            f.write("\n## e0123456789ab · 2025-11-08 00:00 UTC · ## Method\n<!-- specialists:local -->\n")
+        ok, why = profcap.restore(self.dir, "e0123456789ab", self.NOW + 20)
+        self.assertFalse(ok)
+        self.assertIn("marker", why)
+        self.assertEqual(self.text(), now)
+
     def test_a_version_or_a_decimal_is_not_a_date(self):
         for text in ("needs Python 3.12", "the suite takes 1.5 min", "claude 2.1.218",  # portable: text, not a runtime
                      "v1.10.5 is out"):
