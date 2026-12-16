@@ -6504,6 +6504,7 @@
  "web.main.grip_right_hint": "Panel genişliğini değiştirmek için sürükleyin; kenara kadar sürüklerseniz kapanır; tıklayarak kapatıp açabilirsiniz",
  "web.main.history_start": "Geçmişin başı",
  "web.main.jump_aria": "Son yanıta git, yeni: {n}",
+ "web.main.jump_end": "Sona git",
  "web.main.jump_latest": "En son",
  "web.main.jump_live": "Yeni: {n}",
  "web.main.loading": "Yükleniyor…",

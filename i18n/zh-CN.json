@@ -6411,6 +6411,7 @@
  "web.main.grip_right_hint": "拖动可调整面板宽度;拖到边缘可关闭;点击可关闭或打开",
  "web.main.history_start": "历史记录开头",
  "web.main.jump_aria": "跳到最新回复，新消息：{n}",
+ "web.main.jump_end": "跳到末尾",
  "web.main.jump_latest": "最新",
  "web.main.jump_live": "新消息：{n}",
  "web.main.loading": "加载中…",

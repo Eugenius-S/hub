@@ -135,6 +135,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   holds only while what you were shown holds: if the tool's risk or what it runs changed meanwhile, the page asks you
   again. Turn the advice off with `"tool_suggest": false` in hub.json. Takes effect after `hub restart` — thanks:
   @ManyLattice (PR #180)
+- "To the latest" under a feed no longer stops half way in a session that is still working. When the last new answer is
+  short but the steps of the running turn follow it, the first press brings that answer to the top of the window and the
+  button stays, now reading "To the end" with an arrow to a line; the second press goes to the very end, where the feed
+  follows the new rows, and the button goes away. Before, the first press left the answer above the window for good
+  and the end was out of reach. An answer with nothing long after it, or one you already read inside, still goes to
+  the end in one press. Reload the page, no restart needed — thanks: @eniwito (PR #208)
 
 ### For sessions
 - Need a skill, an MCP server or an access the hub has: `hub tools request <id> "<why>"` at once — the core asks the owner

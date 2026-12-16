@@ -6690,6 +6690,7 @@
  "web.main.grip_right_hint": "Потягніть, щоб змінити ширину панелі; до краю — закрити; клацання — закрити або відкрити",
  "web.main.history_start": "Початок історії",
  "web.main.jump_aria": "До останньої відповіді, нових: {n}",
+ "web.main.jump_end": "У кінець",
  "web.main.jump_latest": "До останнього",
  "web.main.jump_live": "Нових: {n}",
  "web.main.loading": "Завантаження…",

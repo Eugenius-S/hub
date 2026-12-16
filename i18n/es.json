@@ -6552,6 +6552,7 @@
  "web.main.grip_right_hint": "Arrastre para cambiar el ancho del panel; hasta el borde para cerrarlo; clic para cerrar o abrir",
  "web.main.history_start": "Inicio del historial",
  "web.main.jump_aria": "A la última respuesta, nuevas: {n}",
+ "web.main.jump_end": "Al final",
  "web.main.jump_latest": "Lo último",
  "web.main.jump_live": "Nuevas: {n}",
  "web.main.loading": "Cargando…",

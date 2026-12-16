@@ -6486,6 +6486,7 @@
  "web.main.grip_right_hint": "Drag to change the panel width; to the edge to close; click to close or open",
  "web.main.history_start": "Start of history",
  "web.main.jump_aria": "To the latest reply, new: {n}",
+ "web.main.jump_end": "To the end",
  "web.main.jump_latest": "Latest",
  "web.main.jump_live": "New: {n}",
  "web.main.loading": "Loading…",

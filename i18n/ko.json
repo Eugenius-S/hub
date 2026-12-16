@@ -6411,6 +6411,7 @@
  "web.main.grip_right_hint": "끌어서 패널 너비를 변경합니다. 가장자리까지 끌면 닫히고, 클릭하면 닫거나 엽니다",
  "web.main.history_start": "기록의 시작",
  "web.main.jump_aria": "최근 답장으로, 새 항목: {n}",
+ "web.main.jump_end": "끝으로",
  "web.main.jump_latest": "최근",
  "web.main.jump_live": "새 항목: {n}",
  "web.main.loading": "불러오는 중…",

@@ -2,7 +2,8 @@
 // redraws — snapshots rebuild the feed every second, and a press must not lose the node between mousedown and mouseup.
 // On the right is the number of messages the owner has not seen yet. The caller decides when it is shown and where the
 // press leads (onJump); this file is the button itself: the content, the counter, the label for screen readers, the place
-// right after the feed (the Tab order is as on the screen), and the way out.
+// right after the feed (the Tab order is as on the screen), and the way out. After a press that stopped at the start of the
+// last new answer the button stays without a number and says where the next press leads: "To the end", an arrow to a line.
 import { el, icon } from "./dom.js";
 import { t } from "./i18n.js";
 
@@ -11,7 +12,7 @@ const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 export function jumpDown(onJump) {
   const node = el("button", "btn jumpnew");
   node.type = "button";
-  let shown = -1;
+  let shown = -1, ends = false;
   node.addEventListener("click", (e) => {
     // from the keyboard (with a mouse or a finger we do not move focus: on a phone it would raise the keyboard)
     const keyed = e.detail === 0 && document.activeElement === node;
@@ -20,8 +21,8 @@ export function jumpDown(onJump) {
   });
   return {
     node,
-    // n — how many are new (n > 0 shows the button); main — the grid that holds the feed
-    show(n, main) {
+    // n — how many are new (n > 0 shows the button); main — the grid that holds the feed; end — the next press leads to the end
+    show(n, main, end = false) {
       if (!node.firstChild) {
         node.append(icon("down"), el("span", "l", t("web.main.jump_latest")), el("span", "n"), el("span", "sr"));
         node.lastChild.setAttribute("aria-live", "polite");
@@ -32,8 +33,13 @@ export function jumpDown(onJump) {
         cnt.textContent = n || "";
         cnt.hidden = !n;
         live.textContent = n ? t("web.main.jump_live", { n }) : "";
-        node.setAttribute("aria-label", n ? t("web.main.jump_aria", { n }) : t("web.main.jump_latest"));
       }
+      if (end !== ends) {   // the look of the two presses: "Latest N" with the arrow, then "To the end" with the arrow to a line
+        ends = end;
+        node.firstChild.replaceWith(icon(end ? "end" : "down"));
+        node.children[1].textContent = t(end ? "web.main.jump_end" : "web.main.jump_latest");
+      }
+      node.setAttribute("aria-label", end ? t("web.main.jump_end") : n ? t("web.main.jump_aria", { n }) : t("web.main.jump_latest"));
       node.classList.remove("leaving");
       const feedEl = main.querySelector(":scope > .feed");   // right after the feed, above the input
       if (feedEl && node.previousElementSibling !== feedEl) feedEl.after(node);

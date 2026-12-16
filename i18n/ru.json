@@ -6648,6 +6648,7 @@
  "web.main.grip_right_hint": "Тяните — ширина панели; к краю — закрыть; клик — закрыть или открыть",
  "web.main.history_start": "Начало истории",
  "web.main.jump_aria": "К последнему ответу, новых: {n}",
+ "web.main.jump_end": "В конец",
  "web.main.jump_latest": "К последнему",
  "web.main.jump_live": "Новых: {n}",
  "web.main.loading": "Загружаю…",

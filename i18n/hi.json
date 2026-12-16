@@ -6504,6 +6504,7 @@
  "web.main.grip_right_hint": "पैनल की चौड़ाई बदलने के लिए खींचें; बंद करने के लिए किनारे तक खींचें; बंद करने या खोलने के लिए क्लिक करें",
  "web.main.history_start": "इतिहास की शुरुआत",
  "web.main.jump_aria": "नवीनतम उत्तर पर, नए: {n}",
+ "web.main.jump_end": "अंत तक",
  "web.main.jump_latest": "नवीनतम",
  "web.main.jump_live": "नए: {n}",
  "web.main.loading": "लोड हो रहा है…",

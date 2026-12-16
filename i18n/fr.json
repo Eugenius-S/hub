@@ -6529,6 +6529,7 @@
  "web.main.grip_right_hint": "Faites glisser pour changer la largeur du panneau ; jusqu’au bord pour le fermer ; cliquez pour fermer ou ouvrir",
  "web.main.history_start": "Début de l’historique",
  "web.main.jump_aria": "Vers la dernière réponse, nouvelles : {n}",
+ "web.main.jump_end": "Jusqu’à la fin",
  "web.main.jump_latest": "Dernière",
  "web.main.jump_live": "Nouveaux : {n}",
  "web.main.loading": "Chargement…",

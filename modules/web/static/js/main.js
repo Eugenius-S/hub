@@ -826,8 +826,8 @@ const jumper = jumpDown(() => {
   const fr = f.getBoundingClientRect(), top = last ? last.getBoundingClientRect().top - fr.top + f.scrollTop - 16 : null;   // 16 — --space-4
   // a reader who has already scrolled into that answer (its start is at or above the top of the window) is not thrown back up
   // to its first lines: on a phone a long answer is many screens, and the button that moved the wrong way "did not work"
-  const inside = top != null && top <= f.scrollTop + 8;
-  if (top == null || inside || f.scrollHeight - top <= f.clientHeight) {
+  const inside = top != null && top <= f.scrollTop + 8, toEnd = top == null || inside || f.scrollHeight - top <= f.clientHeight;
+  if (toEnd) {
     stickToEnd(f, name);
     setScroll(f, f.scrollHeight);
   } else {
@@ -840,7 +840,7 @@ const jumper = jumpDown(() => {
   // build draws "arrive" only while it lasts
   if (last && !inside) { jump.arrive = last.dataset.key; jump.arriveAt = Date.now(); last.classList.add("arrive"); last.__built = null; }
   if (m) m.ack = m.count;
-  delete shownBtn[name];   // pressed: it has done its job; the next one comes with the news that follows
+  if (toEnd) delete shownBtn[name]; else shownBtn[name] = 2;   // pressed to the end: it has done its job; at the answer's start it stays, "to the end"
   syncNew(f, name);
 });
 const newBtn = jumper.node;
@@ -866,7 +866,7 @@ function syncNew(f, name) {
   const big = !!line && f.scrollHeight - (line.getBoundingClientRect().top - f.getBoundingClientRect().top + f.scrollTop) > f.clientHeight;
   const show = !!m && m.shown && !atEnd && m.count >= 3 && big && n > 0;
   if (show) shownBtn[name] = true;
-  if (show || (shownBtn[name] && f && !bottom && excerpt?.name !== name)) jumper.show(n, main);   // an excerpt has no button (above); it comes back with the feed
+  if (show || (shownBtn[name] && f && !bottom && excerpt?.name !== name)) jumper.show(n, main, shownBtn[name] === 2);   // an excerpt has no button (above); it comes back with the feed
   else { if (!f) delete shownBtn[name]; jumper.hide(); }
 }
 
