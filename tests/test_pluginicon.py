@@ -178,6 +178,65 @@ class Make(Folder):
                 pluginicon.make(self.dir, glyph=bad, source=SRC)
 
 
+HEAD = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 24 24">'
+SHAPE = '<path d="M2 2h20v20H2z"/>'
+HOSTILE = {   # a glyph comes from someone else's plugin; its tile is inline svg in the hub's page
+    "single-quoted handler": f"{HEAD}<path d=\"M2 2h20v20H2z\" onclick='alert(1)'/></svg>",
+    "unquoted handler": f"{HEAD}<path d=\"M2 2h20v20H2z\" onload=alert(1) /></svg>",
+    "mixed-case handler": f'{HEAD}<path d="M2 2h20v20H2z" OnLoad="alert(1)"/></svg>',
+    "javascript link": f'{HEAD}<a href="javascript:alert(1)">{SHAPE}</a></svg>',
+    "xlink javascript link": f'{HEAD}<a xlink:href="javascript:alert(1)">{SHAPE}</a></svg>',
+    "set": f'{HEAD}{SHAPE}<set attributeName="onclick" to="alert(1)"/></svg>',
+    "animate": f'{HEAD}<path d="M2 2h20v20H2z"><animate attributeName="href" values="javascript:alert(1)"/></path></svg>',
+    "entity-encoded on name": f'{HEAD}<path d="M2 2h20v20H2z" &#111;nclick="alert(1)"/></svg>',
+    "entity declared in a doctype": ('<!DOCTYPE svg [<!ENTITY h "onclick">]>'
+                                     f'{HEAD}<path d="M2 2h20v20H2z" title="&h;=alert(1)"/></svg>'),
+    "script": f"{HEAD}{SHAPE}<Script>alert(1)</Script><script>alert(1)</script></svg>",
+    "foreignObject": (f"{HEAD}{SHAPE}<foreignObject><iframe xmlns='http://www.w3.org/1999/xhtml' "
+                      f"src='javascript:alert(1)'/></foreignObject></svg>"),
+    "style": f'{HEAD}<style>path{{fill:url(javascript:alert(1))}}</style>{SHAPE}</svg>',
+}
+
+
+class Sanitize(Folder):
+    """The glyph is parsed and rebuilt from an allow list: path, circle, ellipse, rect, line, polyline, polygon, g with
+    their geometry only. Anything else — handlers in any quoting or case, links, animation, script, foreign content, a
+    doctype or an entity — never reaches the tile."""
+
+    def test_nothing_active_survives(self):
+        for what, svg in HOSTILE.items():
+            with self.subTest(what):
+                try:
+                    body = pluginicon.clean(svg)[0].lower()   # what goes into the tile (its own frame has links)
+                    pluginicon.tile(svg, 0, SRC)
+                except pluginicon.Bad:
+                    continue          # refused as a whole: fine too
+                for bad in ("alert", "javascript", "onclick", "onload", "<script", "<set", "<animate", "<a ",
+                            "foreignobject", "iframe", "href", "<!doctype", "<!entity"):
+                    self.assertNotIn(bad, body, what)
+
+    def test_a_doctype_or_an_entity_is_refused(self):
+        for what in ("entity-encoded on name", "entity declared in a doctype"):
+            with self.subTest(what), self.assertRaises(pluginicon.Bad):
+                pluginicon.clean(HOSTILE[what])
+
+    def test_the_shapes_stay_with_their_geometry_only(self):
+        svg = (f'{HEAD}<g transform="translate(1 1)" class="x" style="fill:red"><path d="M2 2h20v20H2z" '
+               f'fill-rule="evenodd" clip-rule="evenodd" fill="#123" stroke="#000" data-x="1" id="p"/>'
+               f'<circle cx="12" cy="12" r="3" opacity=".5"/><text>t</text></g></svg>')
+        body, vb = pluginicon.clean(svg)
+        self.assertEqual(vb, (0.0, 0.0, 24.0, 24.0))
+        self.assertEqual(body, '<g transform="translate(1 1)"><path d="M2 2h20v20H2z" fill-rule="evenodd" '
+                               'clip-rule="evenodd"/><circle cx="12" cy="12" r="3"/></g>')
+
+    def test_a_pack_glyph_draws_as_before(self):
+        before = pluginicon.tile(SQUARE, 0, SRC)
+        self.assertIn('<path d="M2 2h20v20H2z"/>', before)
+        self.assertEqual(transform(before), (32.0, 32.0, 8.0))   # 24 viewBox into the 192 frame, in the middle
+        body, _ = pluginicon.clean(pluginicon._data("default.svg"))
+        self.assertTrue(pluginicon.outline(body))
+
+
 class Command(Folder):
     """hub marketplace icon <folder>: the others are the installed plugins and the icons of the hub's catalogs."""
 

@@ -265,23 +265,52 @@ class Bad(ValueError):
     """Not a glyph the hub can place."""
 
 
+# The glyph comes from someone else's plugin and its tile is inline svg in the hub's page: it is parsed and rebuilt from
+# an allow list — these shapes with their geometry only; any other element (with all inside it) or attribute is dropped.
+SHAPES = {"path", "circle", "ellipse", "rect", "line", "polyline", "polygon", "g"}
+GEOMETRY = ("d", "cx", "cy", "r", "rx", "ry", "x", "y", "width", "height", "points", "x1", "y1", "x2", "y2",
+            "transform", "fill-rule", "clip-rule")
+_VALUE = re.compile(r"[-\w\s.,+()%]*\Z")   # numbers, path commands, transform functions, nonzero/evenodd
+
+
+def _local(name):
+    return name.rsplit("}", 1)[-1] if isinstance(name, str) else ""
+
+
+def _rebuild(el):
+    """An allowed element as markup, its children rebuilt the same way; anything else -> ""."""
+    tag = _local(el.tag)
+    if tag not in SHAPES:
+        return ""
+    attrs = "".join(f' {k}="{el.attrib[k]}"' for k in GEOMETRY
+                    if k in el.attrib and _VALUE.match(el.attrib[k]))
+    inner = "".join(_rebuild(c) for c in el) if tag == "g" else ""
+    return f"<{tag}{attrs}>{inner}</{tag}>" if inner else f"<{tag}{attrs}/>"
+
+
 def clean(svg):
-    """(the glyph's markup without its own paint, viewBox (x, y, w, h))."""
-    vb = re.search(r'viewBox="\s*([-\d.eE+\s,]+)"', svg or "")
-    nums = [float(v) for v in _NUM.findall(vb.group(1))] if vb else []
-    if len(nums) != 4:
-        w = re.search(r'<svg\b[^>]*\bwidth="([\d.]+)', svg or "")
-        h = re.search(r'<svg\b[^>]*\bheight="([\d.]+)', svg or "")
-        nums = [0.0, 0.0, float(w.group(1)), float(h.group(1))] if w and h else []
-    if len(nums) != 4 or nums[2] <= 0 or nums[3] <= 0 or not re.search(r"<svg\b", svg or ""):
+    """(the glyph's markup: its shapes with their geometry only, viewBox (x, y, w, h)). A doctype or an entity, markup
+    that is not well-formed xml or a root other than svg is not a glyph."""
+    import xml.etree.ElementTree as ET
+    text = (svg or "").strip()
+    if re.search(r"<!(DOCTYPE|ENTITY)", text, re.I):
         raise Bad(i18n.t("core.pluginicon.bad_glyph"))
-    body = re.sub(r"^.*?<svg\b[^>]*>|</svg>\s*$", "", svg.strip(), flags=re.S)
-    body = re.sub(r"<(title|desc|defs|style|script)\b.*?</\1>", "", body, flags=re.S)
-    body = re.sub(r"<(script|foreignObject|image|use)\b[^>]*/?>", "", body)
-    body = re.sub(r'\s(fill|stroke|style|class|on\w+)="[^"]*"', "", body)
+    try:
+        root = ET.fromstring(text)
+    except ET.ParseError:
+        raise Bad(i18n.t("core.pluginicon.bad_glyph")) from None
+    if _local(root.tag) != "svg":
+        raise Bad(i18n.t("core.pluginicon.bad_glyph"))
+    nums = [float(v) for v in _NUM.findall(root.get("viewBox") or "")]
+    if len(nums) != 4:
+        w, h = (_NUM.match(root.get(k) or "") for k in ("width", "height"))
+        nums = [0.0, 0.0, float(w.group(0)), float(h.group(0))] if w and h else []
+    if len(nums) != 4 or nums[2] <= 0 or nums[3] <= 0:
+        raise Bad(i18n.t("core.pluginicon.bad_glyph"))
+    body = "".join(_rebuild(c) for c in root)
     if not outline(body):
         raise Bad(i18n.t("core.pluginicon.bad_glyph"))
-    return body.strip(), tuple(nums)
+    return body, tuple(nums)
 
 
 def place(body, vb):

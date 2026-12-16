@@ -1,7 +1,7 @@
 # A plugin's icon
 
-The hub makes it, as soon as the plugin exists; the core does the drawing (`hub marketplace icon`, EXTENDING.md "An icon
-the hub makes"), you pick the glyph.
+Make or remake one when the owner asks for a plugin's icon: the core does the drawing (`hub marketplace icon`,
+EXTENDING.md "An icon the hub makes"), you pick the glyph.
 
 ## What a right icon is
 
@@ -39,12 +39,14 @@ the hub makes"), you pick the glyph.
    `hub marketplace icon <plugin folder> --find "<1–2 English words>"` (up to 10 lines: id and name; only glyphs whose
    svg is in the catalog), several searches as in step 2; then `hub marketplace icon <plugin folder> --pick <id>`
    (the source and "taken" work as with `--glyph`; add `--color N` for a logo). The pack is licensed: take only the one
-   svg through `--pick`, never copy, list or send the files of the pack anywhere.
+   svg through `--pick`, never copy, list or send the files of the pack anywhere. The plugin's repo gets only the
+   finished tile (`icon.svg` with its one glyph): that is a use of the icon. The pack, its svg files and `index.json`
+   never go into a plugin's repo.
 6. Neither the MCP nor a pack in a catalog, or three searches found nothing that fits — `hub marketplace icon <plugin folder>`:
    the shared glyph.
 
-An icon the author drew stays. An older icon the hub made (`iconColor` in the manifest, drawn before the 24-of-32 frame)
-is remade with `--redo`: the same command with the same `--glyph` and `--source` (without `--glyph` it puts the shared
+An icon the author drew stays. When the owner asks to remake an older icon the hub made (`iconColor` in the manifest, drawn before the 24-of-32 frame)
+remake it with `--redo`: the same command with the same `--glyph` and `--source` (without `--glyph` it puts the shared
 glyph); its color stays (`--color N` picks another of the 15). `--redo` overwrites any icon, so not on one the author
 drew.
 
@@ -56,5 +58,5 @@ touching the tile's edge, it looks the same weight as the other plugins' tiles, 
 off-center. Wrong glyph (unclear at 32, too thin, looks like another plugin's) — pick another and run the command
 again with `--redo`.
 
-Publish the plugin's update as usual (raise its version): the icon file and the manifest's `icon`, `iconColor`,
-`iconSource` go with it.
+The icon reaches other hubs with the plugin's next update, when the owner releases it (raise its version as usual):
+the icon file and the manifest's `icon`, `iconColor`, `iconSource` go with it.
