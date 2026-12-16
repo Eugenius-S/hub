@@ -284,7 +284,8 @@ function textScaleBlock() {
     seg.append(b);
   }
   draw();
-  const wide = spGroup(t("web.themes.text_size"), [spRow({ label: t("web.themes.text_size"), hint: t("web.themes.text_size_row"), value: seg })], { cls: "text-scale" });
+  // no group heading: the row's own label says "Text size", a heading over it said it a second time
+  const wide = spGroup(null, [spRow({ label: t("web.themes.text_size"), hint: t("web.themes.text_size_row"), value: seg })], { cls: "text-scale" });
   const link = linkRow(t("web.themes.text_size"), TEXT_SIZE_ADDRESS, scaleLabel());
   const phone = spGroup(null, [link], { cls: "text-scale-link" });
   // the step may have been chosen on the phone's screen: the line and the three buttons say the same
