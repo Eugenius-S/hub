@@ -1760,8 +1760,8 @@ icon…"), and the plugin is installed but looks unfinished. `web` is a page mod
 
 **An icon the hub makes.** `hub marketplace icon <folder> [--glyph <svg>] [--source <id>] [--color N] [--redo]` puts a
 glyph on the hub's plugin tile: a 256 tile with a gradient from one fixed palette of 15 colors (`core/pluginicons/`), the
-glyph cleaned of its own paint, scaled into a 146 frame (122 at most across) and moved toward the middle by its center of
-mass. It writes the svg the manifest's `icon` names (else `icon.svg`, or `app-icon.svg` when the plugin's `icon.svg` is
+glyph cleaned of its own paint, scaled into a 192 frame (24 of the 32 px the page shows it at) and moved toward the middle by
+its center of mass. It writes the svg the manifest's `icon` names (else `icon.svg`, or `app-icon.svg` when the plugin's `icon.svg` is
 another file) and three fields: `icon`, `iconColor` (the palette index: the least used one among the hub's plugins, then
 kept on every remake) and `iconSource` (`icons8:<pack>/<id>`, or `svg:<hash>` of the drawing), also written into the svg
 as `data-icon-source`. A glyph is worn by one plugin only: the command refuses a source an installed plugin or a catalog

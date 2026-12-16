@@ -1,5 +1,5 @@
 """The hub makes a plugin's icon (core/pluginicon.py, `hub marketplace icon <folder>`): a tile in a color of the fixed
-palette with a glyph in the 146 frame; without a glyph the general one; the color stays once chosen; the author's own
+palette with a glyph in the 192 frame; without a glyph the general one; the color stays once chosen; the author's own
 icon is left alone; one glyph is never the icon of two plugins of the hub and its catalogs."""
 import tests  # noqa: F401 — do not see the machine's settings
 import io
@@ -80,28 +80,43 @@ class Make(Folder):
         self.assertEqual(self.man()["icon"], "tile.svg")
         self.assertFalse(os.path.exists(os.path.join(self.dir, "icon.svg")))
 
-    def test_the_glyph_sits_in_the_146_frame_in_the_middle(self):
+    def test_the_glyph_fills_the_192_frame_in_the_middle(self):
         pluginicon.make(self.dir, glyph=SQUARE, source=SRC)
         tx, ty, s = transform(self.svg())
-        self.assertAlmostEqual(s, 146 / 24, places=3)
-        self.assertAlmostEqual(tx, 55.0, places=1)
-        self.assertAlmostEqual(ty, 55.0, places=1)
-        self.assertAlmostEqual(tx + s * 2, 128 - s * 10, places=1)   # 20 of 24 wide: ~122 px, centered
+        self.assertAlmostEqual(s, 192 / 24, places=3)   # 24 of the 32 px the page shows the tile at
+        self.assertAlmostEqual(tx, 32.0, places=1)
+        self.assertAlmostEqual(ty, 32.0, places=1)
 
-    def test_a_wide_glyph_shrinks_to_122(self):
+    def test_a_wide_glyph_keeps_the_pack_scale(self):
         pluginicon.make(self.dir, glyph=WIDE, source=SRC)
         tx, _, s = transform(self.svg())
-        self.assertAlmostEqual(s * 24, 122.0, places=1)
+        self.assertAlmostEqual(s, 8.0, places=3)
         self.assertAlmostEqual(tx + s * 12, 128.0, places=1)
 
     def test_a_glyph_leaning_aside_moves_toward_the_middle_keeping_a_third(self):
         pluginicon.make(self.dir, glyph=RIGHT, source=SRC)
-        tx, _, s = transform(self.svg())
-        lean = 55 + s * 18 - 128           # its center of mass as the viewBox puts it
+        tx, ty, s = transform(self.svg())
+        lean = 32 + s * 18 - 128           # its center of mass as the viewBox puts it
         now = tx + s * 18 - 128
-        self.assertGreater(lean, 7)
+        self.assertGreater(lean, 192 / 30)
         self.assertAlmostEqual(now, lean / 3, places=1)
-        self.assertLessEqual(tx + s * 22, 201 + 1e-6)   # still in the frame
+        self.assertAlmostEqual(ty, 32.0, places=1)       # centered up and down: stays
+
+    def test_a_full_width_glyph_leaning_aside_leaves_the_frame_by_one_px_at_most(self):
+        # a thin bar across the frame and a heavy block on its right: the lean asks more than the frame gives
+        heavy = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 11h16v2H0zM16 0h8v24h-8z"/></svg>'
+        pluginicon.make(self.dir, glyph=heavy, source=SRC)
+        tx, _, _ = transform(self.svg())
+        self.assertAlmostEqual(tx, 32 - 8, places=1)   # 8 of 256 = 1 px at 32
+
+    def test_an_arc_whose_flags_run_into_the_next_number_is_read(self):
+        # "a2.5 2.5 0 1015.5 15": flags 1 and 0, then 15.5 15 (packs write arcs so); a misread one throws the glyph aside
+        ring = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+                '<path d="M12 2A10 10 0 1012 22 10 10 0 1012 2z"/></svg>')
+        pluginicon.make(self.dir, glyph=ring, source=SRC)
+        tx, ty, _ = transform(self.svg())
+        self.assertAlmostEqual(tx, 32.0, places=1)
+        self.assertAlmostEqual(ty, 32.0, places=1)
 
     def test_without_a_glyph_the_general_one(self):
         pluginicon.make(self.dir)

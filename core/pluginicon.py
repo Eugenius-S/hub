@@ -1,9 +1,9 @@
 """A plugin's icon made by the hub (`hub marketplace icon <folder>`): a 256 tile in one of a fixed set of colors with a
 white glyph of one icon pack (Icons8 Forma Filled Regular, 24 grid) in the middle. The author draws nothing.
 
-The deterministic half lives here: the glyph is cleaned of its own paint, placed into the 146 frame of the tile (the
-32 px container of a 56 px tile on the page), at most 122 wide, moved toward the middle by its center of mass when it
-leans aside (a crescent, a paper plane), painted by the tile's filter; the color is the least used one among the
+The deterministic half lives here: the glyph is cleaned of its own paint, placed into the 192 frame of the tile (24 of
+the 32 px the page shows it at), moved toward the middle by its center of mass when it leans aside (a crescent, a
+paper plane), painted by the tile's filter; the color is the least used one among the
 installed plugins and stays in the manifest. Choosing the glyph by the plugin's meaning is the session's part (the
 hub-developer skill): without a glyph the hub's general one goes in.
 
@@ -22,8 +22,9 @@ from core import i18n
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pluginicons")
 PACK = "forma-regular-filled"
 DEFAULT_SOURCE = f"icons8:{PACK}/XGBmC4OAWVmG"   # "Plugin" of the same pack: a plugin with no metaphor of its own
-FIELD, MOST, TILE = 146.0, 122.0, 256.0          # the glyph's frame, its widest, the tile
-LEAN, KEEP = 7.0, 1 / 3                          # a center of mass further aside than LEAN keeps KEEP of the lean
+FIELD, TILE = 192.0, 256.0                       # the glyph's frame (24 of 32), the tile
+LEAN, KEEP, OVER = FIELD / 30, 1 / 3, FIELD / 24  # a center of mass further aside than LEAN keeps KEEP of the lean,
+                                                  # moving the glyph at most OVER (1 px at 32) out of the frame
 MANIFEST, ICON, SPARE = "hub-plugin.json", "icon.svg", "app-icon.svg"
 ATTR = re.compile(r'\bdata-icon-source="([^"]*)"')
 
@@ -156,6 +157,9 @@ def polygons(d):
         else:
             break
         n = _ARGS[cmd.lower()]
+        for f in (i + 3, i + 4) if cmd in "aA" else ():   # an arc's flags may run into what follows: "0 1015.5" = 0 1 0 15.5
+            if f < len(toks) and toks[f][:1] in ("0", "1") and len(toks[f]) > 1 and toks[f][1] not in ".eE":
+                toks[f:f + 1] = [toks[f][0], toks[f][1:]]
         v = toks[i:i + n]
         if len(v) < n or any(t.isalpha() for t in v):
             break
@@ -194,14 +198,14 @@ def outline(body):
 
 
 def measure(shapes, rows=192):
-    """(bbox (x0, y0, x1, y1), center of mass x, area) of filled shapes, by horizontal scanlines (nonzero or even-odd per
+    """(bbox (x0, y0, x1, y1), center of mass (x, y), area) of filled shapes, by horizontal scanlines (nonzero or even-odd per
     shape; overlapping shapes count once per row span they cover)."""
     box = _bbox(shapes)
     if not box:
         return None
     x0, y0, x1, y1 = box
     edges = [_edges(polys) for polys, _ in shapes]
-    area = moment = 0.0
+    area = moment = ymoment = 0.0
     h = (y1 - y0) / rows or 1.0
     for r in range(rows):
         y = y0 + (r + 0.5) * h
@@ -209,7 +213,10 @@ def measure(shapes, rows=192):
         for s, e in _merge(spans):
             area += (e - s) * h
             moment += (e - s) * h * (s + e) / 2
-    return (x0, y0, x1, y1), (moment / area if area else (x0 + x1) / 2), area
+            ymoment += (e - s) * h * y
+    if not area:
+        return (x0, y0, x1, y1), ((x0 + x1) / 2, (y0 + y1) / 2), area
+    return (x0, y0, x1, y1), (moment / area, ymoment / area), area
 
 
 def _bbox(shapes):
@@ -277,23 +284,19 @@ def clean(svg):
 
 
 def place(body, vb):
-    """The glyph's transform in the tile: (scale, tx, ty). The viewBox goes into the 146 frame in the middle; a glyph
-    wider than 122 shrinks; a center of mass further than 7 from the middle keeps a third of the lean; the glyph never
-    leaves the frame."""
-    (bx0, by0, bx1, by1), mx, _ = measure(outline(body))
+    """The glyph's transform in the tile: (scale, tx, ty). The viewBox fills the 192 frame in the middle; on each axis a
+    center of mass further than LEAN from the middle keeps a third of the lean, the glyph leaving the frame by OVER at
+    most."""
+    (bx0, by0, bx1, by1), (mx, my), _ = measure(outline(body))
     s = FIELD / max(vb[2], vb[3])
-    s = min(s, MOST / (bx1 - bx0) if bx1 > bx0 else s, FIELD / (by1 - by0) if by1 > by0 else s)
-    mid = TILE / 2
-    tx, ty = mid - s * (vb[0] + vb[2] / 2), mid - s * (vb[1] + vb[3] / 2)
-    lean = tx + s * mx - mid
-    if abs(lean) > LEAN:
-        tx -= lean * (1 - KEEP)
-    lo, hi = (TILE - FIELD) / 2, (TILE + FIELD) / 2
-    for t, a, b in (("x", bx0, bx1), ("y", by0, by1)):
-        v = tx if t == "x" else ty
-        v += max(0.0, lo - (v + s * a)) - max(0.0, (v + s * b) - hi)
-        tx, ty = (v, ty) if t == "x" else (tx, v)
-    return s, tx, ty
+    mid, lo, hi = TILE / 2, (TILE - FIELD) / 2 - OVER, (TILE + FIELD) / 2 + OVER
+    out = []
+    for t, m, a, b in ((mid - s * (vb[0] + vb[2] / 2), mx, bx0, bx1), (mid - s * (vb[1] + vb[3] / 2), my, by0, by1)):
+        lean = t + s * m - mid
+        if abs(lean) > LEAN:
+            t = max(lo - s * a, min(hi - s * b, t - lean * (1 - KEEP)))
+        out.append(t)
+    return s, out[0], out[1]
 
 
 def _stops(svg, key, value):
