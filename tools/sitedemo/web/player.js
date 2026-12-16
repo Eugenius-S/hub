@@ -58,12 +58,15 @@
     try { Object.defineProperty(window, name, { value: mem, configurable: true }); } catch { /* the page keeps the real one */ }
   }
 
-  // ---- the clock: "now" on the page is the recording's time plus the time since the scene began
-  let offset = 0;
-  const anchor = (at) => { if (at) offset = at * 1000 - RealDate.now(); };
+  // ---- the clock: "now" on the page is the recording's time. It stands on the frame the page opens on, and while a
+  // scene plays it runs for that scene's own length (its counters, "Working 6 s", as recorded), then stands again: a
+  // visitor who keeps the page open sees "just now" stay "just now", not "4 min ago"
+  let base = 0, began = 0, runs = 0;
+  const anchor = (at, run = 0) => { if (at) { base = at * 1000; began = RealDate.now(); runs = run; } };
+  const clock = () => (base ? base + Math.min(RealDate.now() - began, runs) : RealDate.now());
   class DemoDate extends RealDate {
-    constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + offset); }
-    static now() { return RealDate.now() + offset; }
+    constructor(...a) { if (a.length) super(...a); else super(clock()); }
+    static now() { return clock(); }
   }
   window.Date = DemoDate;
 
@@ -114,7 +117,6 @@
 
   function play(index) {
     const scene = passes[pass].scenes[index];
-    anchor(scene.at);
     playing = index;
     const timers = [];
     for (const [t, type, data] of scene.stream) {
@@ -126,6 +128,7 @@
       }, Math.max(0, t * 1000)));
     }
     const end = Math.max(0, ...scene.stream.map(([t]) => t * 1000)) + 50;
+    anchor(scene.at, end);
     timers.push(setTimeout(() => { pos = index; playing = null; live = scene.state; window.dispatchEvent(new CustomEvent("demo:scene", { detail: { id: scene.id, pass } })); }, end));
   }
 

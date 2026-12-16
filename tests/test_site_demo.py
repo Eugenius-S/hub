@@ -337,6 +337,16 @@ class SiteDemo(unittest.TestCase):
                     self.assertTrue(pill, "Theo's phone has no caption")
                     for words in (scenes.API_QUESTION, "not the bottleneck", *scenes.API_ANSWERS):
                         self.assertIn(words, feed)
+                    # every head in the feed is drawn: a byline's head of a specialist is its own background-image,
+                    # the demo's gradient under it (faces.css) must not wipe it
+                    empty = self.page({"eval": f"JSON.stringify([...{NORA}.document.querySelectorAll('.row .byline .av')]"
+                                               ".filter((a) => (a.getAttribute('style') || '').includes('/static/clean/a/') "
+                                               f"&& !{NORA}.getComputedStyle(a).backgroundImage.includes('/static/clean/a/'))"
+                                               ".map((a) => a.parentElement.textContent))"})
+                    self.assertEqual(json.loads(empty[0]["eval"]), [], "a head in the feed is an empty plate")
+                    # the clock stands on the first frame: "just now" does not grow old while the page stays open
+                    ticks = self.page({"eval": f"{NORA}.Date.now()"}, {"sleep": 2000}, {"eval": f"{NORA}.Date.now()"})
+                    self.assertEqual(ticks[0]["eval"], ticks[2]["eval"], "the demo's clock runs on the first frame")
 
     def test_a_shorter_headline_goes_to_theos_phone_and_his_answer_lands_at_noras(self):
         # Nora asks for a shorter headline: Theo's phone gets the card, the visitor taps his other answer there; his

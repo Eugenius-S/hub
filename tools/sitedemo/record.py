@@ -72,7 +72,7 @@ def stand_env(work):
 class Browser:
     """A headless Chrome of its own (its profile in `work`) at the size the scenes are recorded at."""
 
-    def __init__(self, work, lang="en", size=(1280, 800), agent=None):
+    def __init__(self, work, lang="en", size=(1280, 800), agent=None, flags=()):
         from modules.testchrome import chrome as testchrome
         from readme_demo import free_port, wait_port
         self.bin = testchrome.find()
@@ -84,7 +84,7 @@ class Browser:
         self.p = subprocess.Popen([self.bin, "--headless=new", *testchrome.NO_AUDIO, *root,
                                    f"--remote-debugging-port={self.cdp}", f"--user-data-dir={profile}",
                                    f"--window-size={size[0]},{size[1]}", f"--lang={lang}", f"--accept-lang={lang}",
-                                   *([f"--user-agent={agent}"] if agent else []),
+                                   *([f"--user-agent={agent}"] if agent else []), *flags,
                                    "--disable-component-update", "--disable-background-networking", "--no-first-run",
                                    "--no-default-browser-check", "about:blank"],
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)

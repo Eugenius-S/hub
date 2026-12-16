@@ -133,7 +133,9 @@ def poster(out):
     for s in (srv, side):
         threading.Thread(target=s.serve_forever, daemon=True).start()
     work = tempfile.mkdtemp(prefix="site-demo-poster-")
-    browser = record.Browser(work)
+    # no scrollbars on the picture: a visitor's browser draws them over the content only while scrolling (macOS, phones),
+    # a headless Chrome on Linux draws them always
+    browser = record.Browser(work, flags=("--hide-scrollbars",))
     try:
         base = f"http://127.0.0.1:{srv.server_address[1]}/"
         words = {"API_QUESTION": scenes.API_QUESTION, "DIRECTION": scenes.DIRECTIONS[0][0]}
