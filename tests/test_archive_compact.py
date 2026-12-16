@@ -4,6 +4,7 @@ carried and its state snapshots. At the next rotation that archive is rewritten:
 plus the new events, nothing else. Feeds, history pages, spending and the "Flow" read the same as from whole archives.
 Archives written before this change are rewritten only by `hub journal compact`."""
 import tests  # noqa: F401 — do not see the machine's settings
+import gzip
 import json
 import os
 import shutil
@@ -403,6 +404,101 @@ class Compact(unittest.TestCase):
         got = journal.read(path)
         self.assertEqual([e["seq"] for e in got], sorted({e["seq"] for e in got}))
         self.assertEqual(len([e for e in got if e["type"] == "core.snapshot"]), 1)   # compacted, and stays so
+
+    @unittest.skipUnless(can.replace_open(), "a file held open cannot be removed here (Windows): compression waits")
+    def test_scrub_cleans_an_archive_the_compression_pass_compressed_meanwhile(self):
+        # the compression pass publishes the .gz and removes the plain file while `hub journal scrub` reads it: scrub
+        # takes the archive again as it lies now (compressed) instead of failing and leaving the key in it
+        from core import archivefile, scrub
+        self.whole()
+        path = journal.archives(self.old)[1]
+        key = "ghp_" + "Q" * 36
+        with open(path, "rb") as f:
+            raw = f.read()
+        at = raw.rindex(b'"command":"make ') + len(b'"command":"')
+        with open(path, "wb") as f:
+            f.write(raw[:at] + key.encode() + b" " + raw[at:])
+        real, calls = scrub._lines, []
+
+        def lines(p):
+            calls.append(p)
+            for i, got in enumerate(real(p)):
+                yield got
+                if i == 0 and len(calls) == 1:
+                    self.assertIsNotNone(archivefile.compress(path))
+        with mock.patch.object(scrub, "_lines", lines):
+            self.assertGreater(scrub.rewrite(path), 0)
+        self.assertFalse(os.path.exists(path))
+        self.assertTrue(archivefile.compressed(path))
+        got = journal.read(path)
+        self.assertNotIn(key, json.dumps(got))
+        self.assertEqual([e["seq"] for e in got], sorted({e["seq"] for e in got}))
+
+    @unittest.skipUnless(can.replace_open(), "a file held open cannot be removed here (Windows)")
+    def test_scrub_passes_an_archive_removed_while_it_read_it_and_goes_on(self):
+        # gone altogether (neither plain nor .gz): "not this time" — the pass does not stop on the mark of a missing file
+        from core import scrub
+        self.whole()
+        paths = journal.archives(self.old)
+        key = "ghp_" + "Q" * 36
+        for path in paths[1:3]:
+            with open(path, "rb") as f:
+                raw = f.read()
+            at = raw.rindex(b'"command":"make ') + len(b'"command":"')
+            with open(path, "wb") as f:
+                f.write(raw[:at] + key.encode() + b" " + raw[at:])
+        real = scrub._lines
+
+        def lines(p):
+            for i, got in enumerate(real(p)):
+                yield got
+                if i == 0 and p == paths[1] and os.path.exists(p):
+                    os.remove(p)
+        with mock.patch.object(scrub, "_lines", lines):
+            self.assertIsNone(scrub.rewrite(paths[1]))
+            found = scrub.run(self.old, apply=True)
+        self.assertIn(paths[2], [p for p, _ in found])
+        with open(paths[2], "rb") as f:
+            self.assertNotIn(key.encode(), f.read())
+
+    def test_a_compressed_archive_scrub_replaced_after_compact_planned_is_left_as_scrub_made_it(self):
+        # compact plans byte ranges from one .gz; scrub replaces it before compact copies: the ranges of the old content
+        # must not be cut from the new one
+        from core import archivefile
+        from tests.test_archive_readers import gzip_archive
+        self.whole()
+        path = journal.archives(self.old)[1]
+        gzip_archive(path)
+        with archivefile.open_archive(path) as f:   # longer than the planned one: the old ranges all fit in it
+            theirs = b"\n" * 7 + f.read()
+        real = journal._plan
+
+        def plan(p, f):
+            got = real(p, f)
+            tmp = path + ".other"
+            with open(tmp, "wb") as out, gzip.GzipFile(fileobj=out, mode="wb", mtime=0) as g:
+                g.write(theirs)
+            os.replace(tmp, path + ".gz")
+            return got
+        with mock.patch.object(journal, "_plan", plan):
+            with self.assertRaises(archivefile.Changed):
+                journal.compact(path)
+        with archivefile.open_archive(path) as f:
+            self.assertEqual(f.read(), theirs)
+
+    def test_counting_writes_nothing_even_with_a_plain_file_and_a_gz_under_one_name(self):
+        from tests.test_archive_readers import gzip_archive
+        self.whole()
+        path = journal.archives(self.old)[1]
+        with open(path, "rb") as f:
+            raw = f.read()
+        gzip_archive(path)
+        with open(path, "wb") as f:   # a different plain file next to the .gz: settling would set the .gz aside
+            f.write(raw + raw[:raw.index(b"\n") + 1])
+        before = sorted(os.listdir(os.path.dirname(path)))
+        journal.compact_archives(self.old)
+        journal.compact(path, apply=False)
+        self.assertEqual(sorted(os.listdir(os.path.dirname(path))), before)
 
     def test_the_archive_is_closed_before_it_is_replaced(self):
         # Windows refuses to replace a file this process holds open (open() has no FILE_SHARE_DELETE): compact must let

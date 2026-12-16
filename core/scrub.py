@@ -119,10 +119,11 @@ def rewrite(path, backup_dir=None):
     """One pass: a cleaned file next to the old one (0600) - line for line of the old one, the same event with the same
     seq - and a replacement; the new file starts at the first changed line (the part before it is copied as is), with no
     changes nothing is written. backup_dir - the old file is hard-linked there (the space is not doubled until it is
-    replaced). -> how many events changed. The file replaced meanwhile (compact) - read again."""
-    st = os.stat(path)   # the file both reads below come from - compared under the lock before the replacement
+    replaced). -> how many events changed. The file replaced meanwhile (compact) or compressed (the compression pass
+    published the .gz and removed it) - again by how the archive lies now (_again)."""
     out, tmp, pos, changed_n = None, None, 0, 0
     try:
+        st = os.stat(path)   # the file both reads below come from - compared under the lock before the replacement
         for raw, changed in _lines(path):
             if changed is not None and out is None:
                 fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix="." + os.path.basename(path) + ".")
@@ -163,11 +164,24 @@ def rewrite(path, backup_dir=None):
                 os.unlink(tmp)
             except OSError:
                 pass
-        if isinstance(e, _Replaced):
-            return rewrite(path, backup_dir)
+        if _lost(e, path):
+            return _again(path, backup_dir)
         raise
     platforms.current.sync_dir(os.path.dirname(path))
     return changed_n
+
+
+def _lost(e, path):
+    """Did rewrite lose its plain file (replaced, or gone — compressed): a missing file of another kind is a real error."""
+    return isinstance(e, _Replaced) or isinstance(e, FileNotFoundError) and not os.path.exists(path)
+
+
+def _again(path, backup_dir):
+    """A rewrite that lost its file (replaced, or compressed into a .gz meanwhile): again by how the archive lies now;
+    gone altogether - None, as for "not this time" (there is nothing to mark done)."""
+    if not archivefile.exists(path):
+        return None
+    return _rewrite_any(path, backup_dir)
 
 
 def _rewrite_any(path, backup_dir):
@@ -197,7 +211,11 @@ def rewrite_gz(path, backup_dir=None):
     try:
         archivefile.rewrite(path, cleaned(), backup_dir)
     except archivefile.Changed:
-        return rewrite_gz(path, backup_dir)
+        return _again(path, backup_dir)
+    except FileNotFoundError:
+        if archivefile.compressed(path):   # the .gz is there: the error is not about the archive
+            raise
+        return _again(path, backup_dir)
     return changed_n
 
 
