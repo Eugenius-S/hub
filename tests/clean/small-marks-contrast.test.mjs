@@ -75,3 +75,12 @@ test("the settings page's heading is in the interface font", () => {
   assert.match(r, /var\(--font\)/);
   assert.doesNotMatch(r, /Lora/);
 });
+
+test("the 80–95% share of a usage limit is text: 4.5:1 and better on the grey panel and the card, in light and in dark", () => {
+  assert.match(rule('html.th-clean .clean-lim .limseg[data-tone="warn"] .limpct'), /color: var\(--c-warn-text\)/);
+  const m = /--c-warn-text: light-dark\((#[0-9a-f]{6}), var\(--warning\)\)/.exec(css);
+  assert.ok(m, "--c-warn-text");
+  const dark = hex([...palette.matchAll(/--warning: (#[0-9a-f]{6});/g)][1][1]);
+  for (const bg of LIGHT) assert.ok(ratio(hex(m[1]), bg) >= 4.5, `light over ${bg}`);
+  for (const bg of DARK) assert.ok(ratio(dark, bg) >= 4.5, `dark over ${bg}`);
+});
