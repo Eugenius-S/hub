@@ -1016,7 +1016,7 @@ html.th-clean .row > .b:has(> .reply-btn) > .byline .av { inset-inline-start: ca
    (with the 8 column gap: 28 for "Reply", 56 with "Reaction"), so the time still stands right after the name */
 html.th-clean .row.out > .b:has(> .byline):has(> .reply-btn) { grid-template-columns: minmax(0, auto) minmax(auto, 1fr) 20px; }
 html.th-clean .row.out > .b:has(> .byline):has(> .reply-btn ~ .react-add) { grid-template-columns: minmax(0, auto) minmax(auto, 1fr) 20px 20px; }
-html.th-clean .row > .b > .reply-box > .meta:has(> .reply-btn) { position: relative; max-width: calc(var(--measure) * 14 / 12); padding-inline-end: 28px; box-sizing: border-box; }   /* a reply to you: the box is as wide as the feed, its name line as wide as the text (68 characters of 14) */
+html.th-clean .row > .b > .reply-box > .meta:has(> .reply-btn) { position: relative; max-width: calc(var(--measure) * 14 / 13);   /* ch of its own 13 px */ padding-inline-end: 28px; box-sizing: border-box; }   /* a reply to you: the box is as wide as the feed, its name line as wide as the text (68 characters of 14) */
 html.th-clean .row > .b > .reply-btn ~ .react-add { position: absolute; z-index: 2; top: -2px; inset-inline-end: 28px; width: 24px; height: 24px; margin: 0; padding: 0;
   display: flex; align-items: center; justify-content: center; box-sizing: border-box; border: 0; border-radius: 8px; font-size: 0; color: var(--c-t2);
   background: none; box-shadow: none; opacity: 0; transition: opacity 120ms ease; }
