@@ -1766,8 +1766,12 @@ another file) and three fields: `icon`, `iconColor` (the palette index: the leas
 kept on every remake) and `iconSource` (`icons8:<pack>/<id>`, or `svg:<hash>` of the drawing), also written into the svg
 as `data-icon-source`. A glyph is worn by one plugin only: the command refuses a source an installed plugin or a catalog
 entry already wears ("taken"), except the shared glyph it puts without `--glyph`. An icon the author made stays; `--redo`
-remakes the hub's one. The Hub Developer skill picks the glyph (Icons8 MCP, pack `forma-regular-filled`, by what the
+remakes the hub's one (pass the same `--glyph` and `--source`, else it gets the shared glyph). The Hub Developer skill picks the glyph (Icons8 MCP, pack `forma-regular-filled`, by what the
 plugin does).
+The tile is drawn for 32 px: the glyph is white, its frame is 24 px with 4 px of tile around it, the shadow and edge
+light are tuned for that size; a bigger icon is the same tile scaled up, not a redraw. Settings → Plugins shows a tile
+the hub made (an svg with `iconColor` in the manifest: the `tile` flag of its row) as it is, with no
+radius, frame or backing of its own. Check a new icon at 32 and 64 px on a light and a dark background.
 
 **Catalogs (marketplaces).** A catalog is a git repo with a `hub-marketplace.json` file in the root: a list of entries,
 each pinned to a commit (`sha`), so exactly that commit is installed, not whatever the author has now. The hub connects the

@@ -142,8 +142,10 @@ attaches to each session's next message only what it has not seen yet; the page 
 - A new plugin gets its icon from the hub: a tile in one of 15 fixed colors with a glyph that says what the plugin does,
   in the same size and light as the other plugins' tiles in Settings → Plugins. The Hub Developer picks the glyph from
   Icons8 (Forma Filled) by the plugin's job; a hub without Icons8 gets a shared plugin glyph. No two plugins wear one
-  glyph. An icon the author drew stays. By hand: `hub marketplace icon <plugin folder>`. After the update your Hub
-  Developer remakes the icons of your own plugins once and releases their updates.
+  glyph. The tile is drawn for the 32 px the page shows it at: a white glyph in a 24 px frame, shadow and light tuned
+  for that size, shown without the page's own corners and frame. An icon the author drew stays. By hand:
+  `hub marketplace icon <plugin folder>`. After the update your Hub Developer remakes the icons of your own plugins
+  once (`--redo`) and releases their updates.
 
 ### For sessions
 - Need a skill, an MCP server or an access the hub has: `hub tools request <id> "<why>"` at once — the core asks the owner

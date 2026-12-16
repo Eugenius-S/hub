@@ -3,13 +3,30 @@
 The hub makes it, as soon as the plugin exists; the core does the drawing (`hub marketplace icon`, EXTENDING.md "An icon
 the hub makes"), you pick the glyph.
 
+## What a right icon is
+
+- A tile drawn for 32 px: that is the size Settings → Plugins shows it at. The svg is 256 × 256; 8 svg units are 1 px.
+- The glyph sits in a 24 px frame in the middle of the tile (192 of 256), 4 px of tile around it; the core scales it in
+  and centers it by its weight, you do not move it by hand.
+- The glyph is one Icons8 Forma Regular Filled icon, white; its own colors and strokes are dropped.
+- The tile is one of the 15 colors of `core/pluginicons/palette.json`: a base with a gradient light at the top and the
+  bottom. No other color, no second glyph, no text, no badge.
+- Shadow and edge light are drawn for 32 px: the core's tile has them, do not add your own.
+- The page draws such a tile as it is, without its own radius, frame or backing (the `tile` flag: an svg the hub made,
+  with `iconColor` in the manifest), so its outline and light are not cut off.
+- Bigger than 32 (a catalog card, a store page) only by scaling the same 32 px tile; do not redraw it with a thinner glyph or
+  more detail for a bigger size.
+
+## Making one
+
 1. Read what the plugin does (`description`, `why`, README). A plugin about a known service (Telegram, GitHub, Figma,
    Slack and the like) wears that service's recognizable logo from the pack: search by the service's name. A metaphor
    only when the pack has no such logo or the plugin is not about a service: name its job in 1–2 English words.
    Common ones: voice → microphone, schedule → calendar, terminal → console, stats → bar chart, cleanup → broom, images → magic wand,
    links → link, sound → speaker, mail → email, files → folder, quiet → moon, pin → pin.
 2. Icons8 MCP `search_icons` with platform `forma-regular-filled`. Look at several hits and take the one that says the
-   plugin's job best, not the first one; nothing fits — another word.
+   plugin's job best, not the first one; nothing fits — another word. Prefer a glyph that reads as a solid shape: thin
+   lines and small holes vanish at 24 px.
 3. `get_icon_svg` with its id into a file, then
    `hub marketplace icon <plugin folder> --glyph <file> --source icons8:forma-regular-filled/<id>`.
    A service's logo: add `--color N`, the palette color nearest the brand's own (0 orange, 1 violet, 2 azure, 3 lime,
@@ -18,5 +35,18 @@ the hub makes"), you pick the glyph.
 4. "taken": another plugin of this hub or of its catalogs wears that glyph — take the next candidate.
 5. No Icons8 MCP, or three searches found nothing that fits — `hub marketplace icon <plugin folder>`: the shared glyph.
 
-An icon the author drew stays. `--redo` remakes the hub's one; its color stays (`--color N` picks another of the 15).
-Publish the plugin's update as usual: the icon file and the manifest's `icon`, `iconColor`, `iconSource` go with it.
+An icon the author drew stays. An older icon the hub made (`iconColor` in the manifest, drawn before the 24-of-32 frame)
+is remade with `--redo`: the same command with the same `--glyph` and `--source` (without `--glyph` it puts the shared
+glyph); its color stays (`--color N` picks another of the 15). `--redo` overwrites any icon, so not on one the author
+drew.
+
+## Checking it
+
+Look at the svg at 32 px and at 64 px, each on a light and on a dark background (`hub shot` of a small html page with the
+four, or the plugin row in Settings → Plugins in both themes). Right: the glyph reads at 32 at a glance, it is not
+touching the tile's edge, it looks the same weight as the other plugins' tiles, and at 64 nothing looks blurry or
+off-center. Wrong glyph (unclear at 32, too thin, looks like another plugin's) — pick another and run the command
+again with `--redo`.
+
+Publish the plugin's update as usual (raise its version): the icon file and the manifest's `icon`, `iconColor`,
+`iconSource` go with it.
