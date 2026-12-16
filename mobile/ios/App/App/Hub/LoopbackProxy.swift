@@ -286,7 +286,13 @@ final class LoopbackProxy {
             while true {
                 let c = accept(fd, nil, nil)
                 if c < 0 { return }
-                NSLog("HubE2E stolen port got a connection")
+                // what came, by its first line (which of the window's requests reached a port it lost)
+                var tv = timeval(tv_sec: 1, tv_usec: 0)
+                setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+                var b = [UInt8](repeating: 0, count: 160)
+                let n = recv(c, &b, b.count, 0)
+                let first = n > 0 ? String(decoding: b[0..<n], as: UTF8.self).split(separator: "\r\n").first.map(String.init) ?? "" : ""
+                NSLog("HubE2E stolen port got a connection: %@", first)
                 Darwin.close(c)
             }
         }
