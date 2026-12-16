@@ -3,8 +3,10 @@
 The hub makes it, as soon as the plugin exists; the core does the drawing (`hub marketplace icon`, EXTENDING.md "An icon
 the hub makes"), you pick the glyph.
 
-1. Read what the plugin does (`description`, `why`, README) and name its job in 1–2 English words. Common ones: voice →
-   microphone, schedule → calendar, terminal → console, stats → bar chart, cleanup → broom, images → magic wand,
+1. Read what the plugin does (`description`, `why`, README). A plugin about a known service (Telegram, GitHub, Figma,
+   Slack and the like) wears that service's recognizable logo from the pack: search by the service's name. A metaphor
+   only when the pack has no such logo or the plugin is not about a service: name its job in 1–2 English words.
+   Common ones: voice → microphone, schedule → calendar, terminal → console, stats → bar chart, cleanup → broom, images → magic wand,
    links → link, sound → speaker, mail → email, files → folder, quiet → moon, pin → pin.
 2. Icons8 MCP `search_icons` with platform `forma-regular-filled`. Look at several hits and take the one that says the
    plugin's job best, not the first one; nothing fits — another word.
