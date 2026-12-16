@@ -688,6 +688,7 @@ final class LoopbackProxy {
         client.keep(answer, files: files, target: req.target)
         let a = ProxyAnswer.reply(web: !files, method: req.method, target: req.target, kept: kept, status: answer.status,
                                   contentType: answer.header("Content-Type"))
+        if a.signedIn { data?.reopen() }   // signed in again: the page's store takes values again (wiped at the sign-out)
         if a.signedIn, isOpen { events?.signedIn() }
         if ProxyAnswer.signedOut(web: !files, method: req.method, target: req.target, status: answer.status) {
             keptStream?.stop()   // first: a late frame of the keeper makes no folder again
@@ -778,11 +779,14 @@ final class LoopbackProxy {
         // the page reads its outcome from this answer right here, so the entry goes (one the hub did not take — 5xx,
         // 408, 429 — stays waiting for the outbox's next pass)
         if answer.status >= 500 || answer.status == 408 || answer.status == 429 {
+            // the hub did not take it (a relay's 502 for a hub that is out): the phone sends it again — the page is told
+            // "kept", as with no answer, not the hub's status (it would give the words back, and they would come twice)
             _ = outbox?.settle(entry.id, status: answer.status, answer: text)
             resend?.waiting()
-        } else {
-            _ = outbox?.drop(entry.id)
+            keep = body.reusable
+            return try writeApp(AppRoutes.kept(entry), req, to: s)
         }
+        _ = outbox?.drop(entry.id)
         resend?.kick()
         var h = rules.downstreamHeaders(answer.headers)
         h.append(("Content-Length", String(text.count)))

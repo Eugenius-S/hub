@@ -88,14 +88,17 @@ public final class KeptStream {
     }
 
     /// The connection held ended (the network, the hub): the pages' streams end too — each follows again (kept=1) and
-    /// shows what was kept with "connecting" until the next connection's snapshot.
+    /// shows what was kept with "connecting" until the next connection's snapshot. An attempt that failed with no live
+    /// connection ends nothing: the pages that follow already wait for a snapshot (pinged meanwhile), and ending them at
+    /// every attempt of an outage would have each read the whole kept generation again.
     public func down() {
         lock.lock()
         defer { lock.unlock() }
+        let was = live
         live = false
         whole = false
         store.close()
-        endAll()
+        if was { endAll() }
     }
 
     /// A page follows the stream (kept=1; fresh — it could not apply what was kept: that goes, a new snapshot is asked

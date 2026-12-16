@@ -89,6 +89,19 @@ m.put('hub.drafts', '{"a":{"text":"typed just now"}}', 0);
 assert.deepEqual(sent.map((s) => [s.url, s.keepalive]), [['/__app/kv/hub.drafts', true]]);
 """)
 
+    def test_a_page_hidden_or_going_away_writes_at_once_whatever_its_delay(self):
+        # review of the layer: appdata's own flush comes first on visibilitychange and pagehide; a later handler of the
+        # same event (appcache's save of the feeds, the place) put its writes on a timer a killed page never sees fire
+        self.js(r"""
+hide();
+m.put('feeds.abc', '{"rows":1}');                          // with the usual pause
+assert.deepEqual(sent.map((s) => [s.url, s.keepalive]), [['/__app/kv/feeds.abc', true]]);
+document.visibilityState = 'visible';
+for (const fn of on.pagehide || []) fn();
+m.put('anchor', '{"key":"7out"}');
+assert.deepEqual(sent.at(-1).url, '/__app/kv/anchor');
+""")
+
     def test_a_write_the_app_did_not_take_for_a_passing_reason_is_tried_again_a_refusal_is_not(self):
         self.js(r"""
 let status = 0;

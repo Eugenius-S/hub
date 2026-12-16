@@ -245,8 +245,9 @@ function dropNext() {
 export function reroute() {
   if (idle) return;   // a background tab without its stream gets one when it is shown, on the new way already
   // the app's keeper of the stream moves its own connection; the page's stream is the phone's — unless it turned out to
-  // be the hub's (its first snapshot came with no `kept` before it: a window whose keeper is off sends it to the hub)
-  if (keeping && es && es.__keeper !== false) return;
+  // be the hub's (its first snapshot came with no `kept` before it: a window whose keeper is off sends it to the hub),
+  // or it broke (the page waits out its pause): then a connect now, as any (the keeper is woken by the same change)
+  if (keeping && es && es.__keeper !== false && es.readyState !== EventSource.CLOSED && S.connOk !== false) return;
   if (!es || es.readyState === EventSource.CLOSED || S.connOk === false) return connect();
   if (next) return;
   next = stream();

@@ -133,6 +133,27 @@ class StreamKeeperTest {
         kept.stop()
     }
 
+    @Test fun aNewWayEndsThePauseBetweenAttempts() {
+        // review of the layer: a change of way while the hub was out waited out the keeper's pause (up to 15 s)
+        val tries = java.util.concurrent.CopyOnWriteArrayList<Long>()
+        val k = KeptStream(FrameStore(java.io.File(dir, "nudge"), key))
+        val s = StreamKeeper(k, { tries += System.currentTimeMillis(); throw IOException("no hub") },
+            { r -> Thread(r).apply { isDaemon = true }.start() }, {}, {})   // the real pause (no sleep of the test)
+        k.follow(false)
+        s.poke()
+        var n = 0
+        while (tries.size < 3 && n++ < 200) Thread.sleep(20)   // 1 s, then 2 s: the third pause is 4 s
+        assertEquals(3, tries.size)
+        Thread.sleep(200)
+        val at = System.currentTimeMillis()
+        s.reroute()
+        n = 0
+        while (tries.size < 4 && n++ < 100) Thread.sleep(20)
+        assertTrue("tried at once, not after the 4 s pause", tries.size == 4 && tries[3] - at < 1000)
+        s.stop()
+        k.stop()
+    }
+
     @Test fun aKeeperStoppedInItsPauseLeavesTheNextKeepersPagesAlone() {
         // review: iOS makes a new keeper over the same KeptStream after the background; the old one, waking from its
         // pause after a failed attempt, ended the new one's pages and stopped the frames going to the disk
@@ -153,7 +174,8 @@ class StreamKeeperTest {
         Thread.sleep(300)
         a.say("patch", "p1")
         assertEquals("the page goes on", listOf("patch", "p1"), next(p))
-        assertEquals(listOf("end"), drain(first).last())
+        // the page that followed before any connection was live waits on: a failed attempt ends no waiting page
+        assertTrue(drain(first).none { it == listOf("end") })
         keeper.stop()
         kept.stop()
     }
@@ -165,8 +187,9 @@ class StreamKeeperTest {
 
     @Test fun aRevokedPhoneIsSaidAndAFrameTooBigTurnsTheKeeperOff() {
         lines.put(Line(403, revoked = true))
-        val p = follow()
-        assertEquals(listOf("end"), next(p))
+        follow()
+        var n = 0
+        while (revoked.get() == 0 && n++ < 100) Thread.sleep(50)
         assertTrue(revoked.get() >= 1)
         val big = Line()
         lines.put(big)

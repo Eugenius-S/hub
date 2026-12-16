@@ -2,8 +2,10 @@ import Foundation
 
 /// The outbox's words sent again (spec d3626933 §2.4): when the hub answers anything (the window's first request, any
 /// later one) and something may wait, what waits goes now — the same bytes, the same client_id, one at a time in the
-/// order written; a try the hub does not take (no answer, 5xx, 408, 429) ends the pass, the next answer of the hub starts
-/// another. Nothing here reads a body: the status decides (Outbox.settle). The same as Android's OutboxSend.
+/// order written; a try the hub does not take (no answer, 5xx, 408, 429) ends the pass, and the next one comes by itself
+/// after a pause growing from pauseMs to mostPauseMs (a quiet page, its stream kept by the app's keeper, asks the hub
+/// nothing that would start one) — or sooner, at the hub's next answer once the pause is over. Nothing here reads a
+/// body: the status decides (Outbox.settle). The same as Android's OutboxSend.
 public final class OutboxSend {
     /// A request to the hub over the window's channel: (target, headers, body) -> (status, answer); throws — no answer.
     public typealias Execute = (_ target: String, _ headers: [(String, String)], _ body: Data) throws -> (Int, Data)
@@ -21,9 +23,12 @@ public final class OutboxSend {
     // after a pass the hub did not take: the next one waits pauseMs (it answers every request of the page meanwhile,
     // each would start one)
     private var notBefore: Int64 = 0
+    private var fails = 0   // passes in a row the hub did not take
 
-    /// The pause after a pass the hub did not take.
+    /// The pause after a pass the hub did not take: pauseMs, doubled for each one in a row, at most mostPauseMs.
     public static let pauseMs: Int64 = 3000
+    public static let mostPauseMs: Int64 = 60_000
+    public static func pause(_ fails: Int) -> Int64 { min(mostPauseMs, pauseMs << Int64(min(max(fails - 1, 0), 5))) }
 
     public init(outbox: Outbox, execute: @escaping Execute, run: @escaping (@escaping () -> Void) -> Void,
                 after: @escaping (Int64, @escaping () -> Void) -> Void = { ms, work in
@@ -37,11 +42,12 @@ public final class OutboxSend {
         self.clock = clock
     }
 
-    /// An entry stays waiting: the next kick() sends it.
+    /// An entry stays waiting: it goes now, or at the end of the pause.
     public func waiting() {
         lock.lock()
         maybe = true
         lock.unlock()
+        kick()
     }
 
     /// The hub answered: what waits goes, unless nothing may wait or a pass is on its way. `done` — the pass ended (or
@@ -91,14 +97,23 @@ public final class OutboxSend {
             _ = outbox.settle(e.id, status: got.0, answer: got.1)
             if got.0 >= 500 || got.0 == 408 || got.0 == 429 { return later() }   // the hub does not take it now: later, in order
         }
+        lock.lock()
+        fails = 0
+        lock.unlock()
         return true
     }
 
+    /// The pass ends untaken: the next one after a pause growing with the failures in a row, set by itself.
     private func later() -> Bool {
         lock.lock()
         maybe = true
-        notBefore = clock() + Self.pauseMs
+        fails += 1
+        let pause = Self.pause(fails)
+        notBefore = clock() + pause
+        let plan = !planned
+        if plan { planned = true }
         lock.unlock()
+        if plan { after(pause) { [self] in lock.lock(); planned = false; lock.unlock(); kick() } }
         return false
     }
 

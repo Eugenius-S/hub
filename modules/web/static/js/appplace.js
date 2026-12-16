@@ -30,8 +30,9 @@ const quick = (p, ms, late = {}) => Promise.race([p, new Promise((r) => setTimeo
 // the feeds in a request of their own: a slow one does not cost the chat and the place. Not come in time: read on
 // later, only to know which values are there (one no longer held goes at the next save)
 const LATE = Symbol("late");
+const feedsAsked = appData ? appLoad(["feeds.*"]) : null;   // its late answer still tells which values there are
 const [small, big] = appData
-  ? await Promise.all([quick(appLoad(START), WAIT), quick(appLoad(["feeds.*"]), FEEDS_WAIT, LATE)])
+  ? await Promise.all([quick(appLoad(START), WAIT), quick(feedsAsked, FEEDS_WAIT, LATE)])
   : [{}, {}];
 export const kept = { ...small, ...(big === LATE ? {} : big) };
 
@@ -160,7 +161,7 @@ for (const [k, f] of keptFeeds) written.set(k, sig(f));
 for (const k of Object.keys(kept)) if (k.startsWith("feeds.") && !written.has(k)) written.set(k, "");   // broken: goes
 // the feeds came too late for the start: which values there are still counts (one no longer held goes, one held is
 // written anew)
-if (big === LATE) appLoad(["feeds.*"]).then((v) => { for (const k of Object.keys(v)) if (!written.has(k)) written.set(k, ""); });
+if (big === LATE) feedsAsked.then((v) => { for (const k of Object.keys(v)) if (!written.has(k)) written.set(k, ""); });
 
 // the kept feeds, in the order they were looked at (the latest first)
 export function appFeeds() {

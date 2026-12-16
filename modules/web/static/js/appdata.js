@@ -48,7 +48,9 @@ export function put(name, text, delay = DELAY) {
   if (!on) return;
   waiting.set(name, text ?? null);
   tries.delete(name);
-  if (!delay) return void flush(away());
+  // a page hidden or going away writes at once: a later handler of the same event (appcache's save of the feeds, the
+  // place) would wait on a timer that a page killed in the background never sees fire
+  if (!delay || away()) return void flush(away());
   later(delay);
 }
 

@@ -298,6 +298,7 @@ class LoopbackProxy(
             val a = Answer.reply(port == webPort, req.method, req.target, to.kept, r.code, r.header("Content-Type")) {
                 r.peekBody(4096).string()
             }
+            if (a.signedIn) data?.reopen()   // signed in again: the page's store takes values again (wiped at the sign-out)
             if (a.signedIn && open) events.signedIn()
             if (a.revoked && open) events.revoked()
             val down = rules.downstreamHeaders(r.headers.map { it.first to it.second })
@@ -323,8 +324,14 @@ class LoopbackProxy(
                          out: java.io.OutputStream): Boolean {
         val body = OutboxSend.answerOf(r)
         val o = outbox!!
-        if (r.code >= 500 || r.code == 408 || r.code == 429) { o.settle(kept.id, r.code, body); resend?.waiting() }
-        else o.drop(kept.id)
+        if (r.code >= 500 || r.code == 408 || r.code == 429) {
+            // the hub did not take it (a relay's 502 for a hub that is out): the phone sends it again — the page is told
+            // "kept", as with no answer, not the hub's status (it would give the words back, and they would come twice)
+            o.settle(kept.id, r.code, body)
+            resend?.waiting()
+            return writeApp(AppRoutes.kept(kept), req, out)
+        }
+        o.drop(kept.id)
         resend?.kick()   // the hub answers: what else waits goes (after this entry's own outcome)
         Http.writeHead(out, r.code, r.message, h + ("Content-Length" to body.size.toString()))
         out.write(body)
