@@ -12,7 +12,8 @@ from contextlib import redirect_stdout
 from unittest import mock
 
 import platforms
-from core import pluginicon
+from core import codestore, marketplaces, pluginicon
+from tests.test_mpinstall import Base, cat, owl
 
 SQUARE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#000" style="x" d="M2 2h20v20H2z"/></svg>'
 WIDE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="0" y="8" width="24" height="8"/></svg>'
@@ -239,6 +240,136 @@ class Command(Folder):
         code, out = self.run_main([self.dir, "--color", "red"], {})
         self.assertEqual(code, 2)
         self.assertIn("hub marketplace icon", out)
+
+
+PACK = "glyphs/forma-regular-filled"
+
+
+def row(gid, name, common="", category=("Tools",), sub=("Misc",)):
+    return {"id": gid, "name": name, "commonName": common or name.lower(), "category": list(category),
+            "subcategory": list(sub)}
+
+
+class Pack(Base):
+    """A catalog may carry a glyph pack (glyphs/forma-regular-filled: index.json and <id>.svg): `--find` lists what the
+    index offers that has its svg here, `--pick` takes one svg of it as the glyph. The pack goes nowhere else; the test
+    pack is a tiny fake one."""
+
+    def setUp(self):
+        super().setUp()
+        self.folder = tempfile.mkdtemp()
+        self.addCleanup(platforms.current.rmtree, self.folder)
+        with open(os.path.join(self.folder, "hub-plugin.json"), "w", encoding="utf-8") as f:
+            json.dump({"name": "weather", "version": "1.0.0", "description": "The weather", "web": "main.js"}, f)
+        rows = [row("door11", "Door", category=("Home",)), row("lock22", "Padlock", "--lock", sub=("Security",)),
+                row("nosvg3", "Doorbell")] + [row(f"bulk{i:02d}", f"Bulk {i}") for i in range(12)]
+        files = {f"{PACK}/index.json": {"platform": "forma-regular-filled", "count": len(rows), "icons": rows},
+                 f"{PACK}/door11.svg": SQUARE, f"{PACK}/lock22.svg": WIDE}
+        files.update({f"{PACK}/bulk{i:02d}.svg": SQUARE for i in range(12)})
+        self.src.commit(cat(owl()), files)
+        lines, ok = marketplaces.update(self.hub.state, self.hub.cfg_path, "shop")
+        self.assertTrue(ok, lines)
+
+    def run_main(self, *argv):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = pluginicon.main([self.folder, *argv], self.hub.state, self.hub.cfg_path)
+        return code, out.getvalue()
+
+    def man(self):
+        with open(os.path.join(self.folder, "hub-plugin.json"), encoding="utf-8") as f:
+            return json.load(f)
+
+    def blobs(self, call):
+        """The svg files of the pack the core read through git while `call` ran."""
+        real, seen = codestore.git, []
+
+        def spy(*a, **k):
+            if "cat-file" in a and "blob" in a and a[-1].endswith(".svg"):
+                seen.append(a[-1])
+            return real(*a, **k)
+        with mock.patch.object(codestore, "git", spy):
+            out = call()
+        return out, seen
+
+    def test_find_lists_matches_by_name_and_tags_that_have_their_svg(self):
+        (code, out), seen = self.blobs(lambda: self.run_main("--find", "door"))
+        self.assertEqual(code, 0)
+        self.assertIn("door11", out)
+        self.assertIn("Door", out)
+        self.assertNotIn("nosvg3", out)      # in the index, no svg here: it cannot be picked
+        self.assertNotIn("lock22", out)
+        self.assertEqual(seen, [])           # a search reads the index and the file list, no svg
+        code, out = self.run_main("--find", "security padlock")   # every word, in the name or the tags
+        self.assertIn("lock22", out)
+        self.assertNotIn("door11", out)
+
+    def test_find_gives_at_most_ten_and_says_when_nothing_fits(self):
+        code, out = self.run_main("--find", "bulk")
+        self.assertEqual((code, len(out.strip().splitlines())), (0, 10))
+        code, out = self.run_main("--find", "zeppelin")
+        self.assertEqual(code, 1)
+        self.assertIn("zeppelin", out)
+
+    def test_pick_takes_the_one_svg_as_the_glyph_with_its_source(self):
+        (code, out), seen = self.blobs(lambda: self.run_main("--pick", "lock22"))
+        self.assertEqual(code, 0, out)
+        man = self.man()
+        self.assertEqual((man["iconSource"], man["icon"]), ("icons8:forma-regular-filled/lock22", "icon.svg"))
+        with open(os.path.join(self.folder, "icon.svg"), encoding="utf-8") as f:
+            svg = f.read()
+        self.assertEqual(pluginicon.svg_source(svg), "icons8:forma-regular-filled/lock22")
+        self.assertEqual(seen, [f"{self.hub_commit()}:{PACK}/lock22.svg"])   # one svg, no other
+        self.assertEqual(sorted(os.listdir(self.folder)), ["hub-plugin.json", "icon.svg"])
+
+    def hub_commit(self):
+        return self.hub.cfg()["marketplaces"]["shop"]["commit"]
+
+    def test_pick_of_an_unknown_id_or_one_with_no_svg_is_a_plain_refusal(self):
+        for bad in ("nosvg3", "nobody", "../index", "a/b", ""):
+            code, out = self.run_main("--pick", bad)
+            self.assertEqual(code, 1, bad)
+            self.assertIn("hub marketplace icon", out)
+        self.assertNotIn("icon", self.man())
+
+    def test_pick_keeps_one_glyph_one_plugin(self):
+        self.assertEqual(self.run_main("--pick", "door11")[0], 0)
+        cfg = self.hub.cfg()
+        cfg["extensions"] = {"weather": {"path": self.folder}}      # the first plugin is installed now
+        with open(self.hub.cfg_path, "w", encoding="utf-8") as f:
+            json.dump(cfg, f)
+        other = tempfile.mkdtemp()
+        self.addCleanup(platforms.current.rmtree, other)
+        with open(os.path.join(other, "hub-plugin.json"), "w", encoding="utf-8") as f:
+            json.dump({"name": "twin", "version": "1.0.0", "description": "x", "web": "main.js"}, f)
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = pluginicon.main([other, "--pick", "door11"], self.hub.state, self.hub.cfg_path)
+        self.assertEqual(code, 1)
+        self.assertIn("weather", out.getvalue())
+        self.assertEqual(self.run_main("--pick", "door11", "--redo")[0], 0)   # the same plugin remakes its own icon
+
+    def test_a_bad_call_prints_the_usage(self):
+        glyph = os.path.join(self.folder, "g.svg")
+        for argv in (["--find"], ["--pick"], ["--find", "door", "--pick", "door11"], ["--pick", "door11", "--glyph", glyph],
+                     ["--pick", "door11", "--source", "icons8:forma-regular-filled/door11"]):
+            code, out = self.run_main(*argv)
+            self.assertEqual(code, 2, argv)
+            self.assertIn("--pick", out)
+
+    def test_the_pack_is_not_shown_served_or_kept_anywhere_else(self):
+        marketplaces.update(self.hub.state, self.hub.cfg_path, "shop")
+        shown = json.dumps(marketplaces.page(self.hub.state, self.hub.cfg_path))
+        self.assertNotIn("door11", shown)
+        self.assertNotIn("glyphs", shown)
+        self.assertIsNone(marketplaces.icon(self.hub.state, self.hub.cfg_path, "shop", f"{PACK}/door11.svg"))
+        self.assertEqual(self.run_main("--pick", "door11")[0], 0)
+        for base, _, names in os.walk(self.folder):
+            for n in names:   # the plugin gets its tile, not the pack's file
+                with open(os.path.join(base, n), encoding="utf-8") as f:
+                    self.assertNotIn("door11.svg", f.read())
+        repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        self.assertFalse(os.path.exists(os.path.join(repo, "glyphs")))
 
 
 if __name__ == "__main__":

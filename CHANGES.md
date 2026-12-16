@@ -145,7 +145,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   gets a shared plugin glyph. No two plugins wear one glyph. The tile is drawn for the 32 px the page shows it at: a white glyph in a 24 px frame, shadow and light tuned
   for that size, shown without the page's own corners and frame. An icon the author drew stays. By hand:
   `hub marketplace icon <plugin folder>`. After the update your Hub Developer remakes the icons of your own plugins
-  once (`--redo`) and releases their updates.
+  once (`--redo`) and releases their updates. A hub with no Icons8 connection can take the glyph from the icon pack of
+  a connected catalog (`hub marketplace icon <plugin folder> --find "<words>"`, then `--pick <id>`): the hub reads only
+  the one glyph it picks, the pack itself is never shown or passed on.
 
 ### For sessions
 - Need a skill, an MCP server or an access the hub has: `hub tools request <id> "<why>"` at once — the core asks the owner
@@ -162,6 +164,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   for a value in chat or in a question form.
 - `hub marketplace icon <folder> [--glyph <svg>] [--source icons8:forma-regular-filled/<id>] [--color N] [--redo]`
   makes a plugin's icon (EXTENDING.md, "An icon the hub makes"); the Hub Developer skill says how to pick the glyph.
+  No Icons8 MCP: `hub marketplace icon <folder> --find "<words>"` lists glyphs (id, name) of the pack a connected
+  catalog carries, `--pick <id>` takes one of them; no MCP and no pack — the shared glyph.
 - Hub Developer, once after this update: for each plugin of the owner's own (their repos, not installed from someone
   else) pick a glyph as the skill says, run `hub marketplace icon <folder> --glyph <file> --source <id> --redo`, raise the
   plugin's version and release it the usual way. Someone else's plugins only their author updates.

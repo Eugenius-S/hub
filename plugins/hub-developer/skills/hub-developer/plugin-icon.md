@@ -35,7 +35,13 @@ the hub makes"), you pick the glyph.
    4 sky, 5 pink, 6 turquoise, 7 orchid, 8 indigo, 9 slate, 10 greige, 11 emerald, 12 coral, 13 pear, 14 sage; a blue
    brand — 2, a black or dark one — 9); it wins over the hub's own pick. A monochrome brand — no `--color`.
 4. "taken": another plugin of this hub or of its catalogs wears that glyph — take the next candidate.
-5. No Icons8 MCP, or three searches found nothing that fits — `hub marketplace icon <plugin folder>`: the shared glyph.
+5. No Icons8 MCP: a connected catalog may carry the same pack (`glyphs/forma-regular-filled/`). Search it:
+   `hub marketplace icon <plugin folder> --find "<1–2 English words>"` (up to 10 lines: id and name; only glyphs whose
+   svg is in the catalog), several searches as in step 2; then `hub marketplace icon <plugin folder> --pick <id>`
+   (the source and "taken" work as with `--glyph`; add `--color N` for a logo). The pack is licensed: take only the one
+   svg through `--pick`, never copy, list or send the files of the pack anywhere.
+6. Neither the MCP nor a pack in a catalog, or three searches found nothing that fits — `hub marketplace icon <plugin folder>`:
+   the shared glyph.
 
 An icon the author drew stays. An older icon the hub made (`iconColor` in the manifest, drawn before the 24-of-32 frame)
 is remade with `--redo`: the same command with the same `--glyph` and `--source` (without `--glyph` it puts the shared

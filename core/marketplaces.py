@@ -1051,6 +1051,66 @@ def icon(state_dir, cfg_path, name, entry):
     return None if r.returncode else (r.stdout, os.path.splitext(e["icon"])[1].lower())
 
 
+GLYPH_INDEX_MAX = 8 * codestore.MB      # a pack's index.json (the whole Forma pack is ~1 MB)
+GLYPH_ID = re.compile(r"[\w-]+\Z")
+
+
+def _packs(state_dir, cfg_path):
+    """[(clone, commit)] of the readable catalogs. The glyph pack is read from the clone's git objects, never unpacked."""
+    out = []
+    for n, m in sorted(_catalogs(catalog.read_settings(cfg_path)).items()):
+        if marketplace._bad_name(n) or _read(state_dir, n, m)[0] is None:
+            continue
+        out.append((marketplace._repo(state_dir, n), m["commit"]))
+    return out
+
+
+def glyph_find(state_dir, cfg_path, pack, words, limit=10):
+    """The icon pack a catalog may carry (`glyphs/<pack>/index.json` and `<id>.svg` next to it): [(id, name)] of the
+    entries whose name or tags hold every word and whose svg is in the clone, the name's hits first, at most limit. Reads
+    the index and the file list only: no svg. The pack is licensed — nothing here shows or serves it, `glyph` gives one."""
+    q = [w.lower() for w in words]
+    seen, hits, rest = set(), [], []
+    for repo, commit in _packs(state_dir, cfg_path):
+        root = f"glyphs/{pack}"
+        r = codestore.git(f"--git-dir={repo}", "ls-tree", "--name-only", commit, root + "/")
+        have = {os.path.basename(x)[:-4] for x in r.stdout.splitlines() if x.endswith(".svg")} if not r.returncode else set()
+        r = codestore.git(f"--git-dir={repo}", "cat-file", "-s", f"{commit}:{root}/index.json")
+        if not have or r.returncode or int(r.stdout.strip() or 0) > GLYPH_INDEX_MAX:
+            continue
+        r = codestore.git(f"--git-dir={repo}", "cat-file", "blob", f"{commit}:{root}/index.json", binary=True)
+        try:
+            rows = json.loads(r.stdout.decode("utf-8-sig")) if not r.returncode else []
+        except ValueError:
+            rows = []
+        for e in (rows.get("icons") if isinstance(rows, dict) else rows) or []:
+            if not isinstance(e, dict) or e.get("id") not in have or e["id"] in seen:
+                continue
+            name = str(e.get("name") or e.get("commonName") or "")
+            tags = [name, str(e.get("commonName") or "")]
+            for k in ("category", "subcategory"):
+                tags += [str(t) for t in (e.get(k) if isinstance(e.get(k), list) else [e.get(k)]) if t]
+            if all(w in " ".join(tags).lower() for w in q):
+                seen.add(e["id"])
+                (hits if all(w in name.lower() for w in q) else rest).append((e["id"], name))
+    return (hits + rest)[:limit]
+
+
+def glyph(state_dir, cfg_path, pack, gid):
+    """One svg of a catalog's glyph pack as text, or None: no such id, not a file, too big, not a plain id."""
+    if not GLYPH_ID.match(str(gid or "")):
+        return None
+    for repo, commit in _packs(state_dir, cfg_path):
+        obj = f"{commit}:glyphs/{pack}/{gid}.svg"
+        r = codestore.git(f"--git-dir={repo}", "cat-file", "-s", obj)
+        if r.returncode or int(r.stdout.strip() or 0) > ICON_MAX:
+            continue
+        r = codestore.git(f"--git-dir={repo}", "cat-file", "blob", obj, binary=True)
+        if not r.returncode:
+            return r.stdout.decode("utf-8", "replace")
+    return None
+
+
 def search(state_dir, cfg_path, words):
     """`hub marketplace search [words]` -> lines: entries of all readable catalogs that contain all the words (nothing —
     one line, NOTHING or NO_CATALOGS)."""

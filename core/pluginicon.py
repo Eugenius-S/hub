@@ -5,7 +5,8 @@ The deterministic half lives here: the glyph is cleaned of its own paint, placed
 the 32 px the page shows it at), moved toward the middle by its center of mass when it leans aside (a crescent, a
 paper plane), painted by the tile's filter; the color is the least used one among the
 installed plugins and stays in the manifest. Choosing the glyph by the plugin's meaning is the session's part (the
-hub-developer skill): without a glyph the hub's general one goes in.
+hub-developer skill): without a glyph the hub's general one goes in. The pack may come from a connected catalog
+(`--find`, `--pick`: core/marketplaces.glyph_find, glyph), which reads the index and the one chosen svg and shows nothing else.
 
 One glyph — one plugin: a glyph another installed plugin or any entry of the hub's catalogs already wears is refused
 (the general glyph excepted). Where a glyph came from is kept twice: `iconSource` in the manifest and `data-icon-source`
@@ -435,37 +436,50 @@ def others(state_dir, cfg_path):
     return out
 
 
-USAGE = "hub marketplace icon <folder> [--glyph <svg>] [--source icons8:forma-regular-filled/<id>] [--color N] [--redo]"
+USAGE = ("hub marketplace icon <folder> [--glyph <svg> --source icons8:forma-regular-filled/<id> | "
+         "--find \"<words>\" | --pick <id>] [--color N] [--redo]")
 
 
 def main(argv, state_dir=None, cfg_path=None):
-    """hub marketplace icon … -> exit code."""
-    from core import catalog, daemon
+    """hub marketplace icon … -> exit code. --find lists glyphs of the catalogs' pack, --pick takes one of them."""
+    from core import catalog, daemon, marketplaces
     state_dir = state_dir or daemon.default_state_dir()
     cfg_path = cfg_path or catalog.config_path(state_dir)
     args, opts = [], {}
     it = iter(argv)
     for a in it:
-        if a in ("--glyph", "--source", "--color"):
+        if a in ("--glyph", "--source", "--color", "--find", "--pick"):
             opts[a] = next(it, None)
         elif a == "--redo":
             opts[a] = True
         else:
             args.append(a)
-    if len(args) != 1 or None in opts.values() or ("--color" in opts and not str(opts["--color"]).isdigit()):
+    chosen = [k for k in ("--glyph", "--find", "--pick") if k in opts]
+    if (len(args) != 1 or None in opts.values() or ("--color" in opts and not str(opts["--color"]).isdigit())
+            or len(chosen) > 1 or ("--source" in opts and chosen != ["--glyph"])
+            or ("--find" in opts and not str(opts["--find"]).split())):
         print(USAGE)
         return 2
     try:
-        glyph = None
+        if "--find" in opts:
+            found = marketplaces.glyph_find(state_dir, cfg_path, PACK, str(opts["--find"]).split())
+            if not found:
+                print(i18n.t("core.pluginicon.find_none", words=opts["--find"], pack=PACK))
+                return 1
+            print("\n".join(f"{gid}  {name}" for gid, name in found))
+            return 0
+        glyph, source = None, opts.get("--source")
         if "--glyph" in opts:
             with open(os.path.expanduser(opts["--glyph"]), encoding="utf-8") as f:
                 glyph = f.read()
-        _, text = make(os.path.abspath(os.path.expanduser(args[0])), glyph=glyph, source=opts.get("--source"),
+        elif "--pick" in opts:
+            glyph = marketplaces.glyph(state_dir, cfg_path, PACK, opts["--pick"])
+            if glyph is None:
+                raise Bad(i18n.t("core.pluginicon.no_pick", id=opts["--pick"], pack=PACK))
+            source = f"icons8:{PACK}/{opts['--pick']}"
+        _, text = make(os.path.abspath(os.path.expanduser(args[0])), glyph=glyph, source=source,
                        color=opts.get("--color"), redo=bool(opts.get("--redo")), others=others(state_dir, cfg_path))
-    except OSError as e:
-        print(f"hub marketplace icon: {e}")
-        return 1
-    except Bad as e:
+    except (OSError, RuntimeError, Bad) as e:
         print(f"hub marketplace icon: {e}")
         return 1
     print(text)
