@@ -844,11 +844,10 @@ def shown_now(st, sess, tool, data, req=None):
 
     Only by a core that checks (core.started tools_self, the same release): an earlier core granted such a press, and
     its journal folds so — otherwise the page's reader, on the new code while hubd runs the old one, refuses in place
-    what the core accepted and keeps the card. A request with no id was made by an earlier core: the page that sent
-    its id gave it one by its own reader, it is the one shown (16.12)."""
+    what the core accepted and keeps the card (16.12)."""
     if not st.get("tools_self"):
         return
-    if data.get("rid") is not None and data["rid"] != (req or {}).get("rid") and not (req and req.get("rid") is None):
+    if data.get("rid") is not None and data["rid"] != (req or {}).get("rid"):
         raise Rejected("nothing waits for the owner")
     if data.get("fp") and data["fp"] != toolsuggest.fingerprint(st, tool):
         raise Rejected(SHOWN_CHANGED.format(tool=tool))

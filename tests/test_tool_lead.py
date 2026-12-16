@@ -432,15 +432,22 @@ class ShownByAnEarlierCore(Lead):
             self.assertEqual(acts, [])
         self.assertEqual(self.actions[mark:], [])
 
-    def test_a_current_core_takes_a_press_on_a_request_an_earlier_core_made(self):
-        self.ev("core.started", None, lead_tools=2, tools_self=1)   # the hub restarted on the core that checks
-        _, rid = self.card_up()
-        for r in self.st["sessions"]["maps"]["requests"]:
-            r.pop("rid", None)   # made before the restart: the page drew it with the id its own reader gave it
-        why, _ = self.press(rid=rid)
-        self.assertIsNone(why)
-        self.assertIn("conduit", self.st["sessions"]["maps"]["tools"])
-        self.assertEqual(self.cards(), [])
+    # guards: a core that checks keeps refusing a press on a card the owner did not see (they pass before this change too)
+
+    def test_a_current_core_refuses_a_stale_press_on_the_leads_card_that_replaced_it(self):
+        self.ev("core.started", None, lead_tools=2, tools_self=1)
+        self.raise_("maps-a")
+        self.assertIsNone(self.ev("tools.requested", "maps", tool="conduit", why="x", **by("maps")))
+        self.assertIsNone(self.ev("tools.granted", "maps", tool="conduit", **by("hub")))
+        rid = self.seq
+        self.assertIsNone(self.ev("tools.denied", "maps", tool="conduit", channel="web", owner=True))
+        # the executor asks, the hub grants: its lead's card, made without an id
+        self.assertIsNone(self.ev("tools.requested", "maps-a", tool="conduit", why="y", **by("maps-a")))
+        self.assertIsNone(self.ev("tools.granted", "maps-a", tool="conduit", **by("hub")))
+        self.assertEqual(self.cards(), [("maps", "conduit")])
+        why, _ = self.press(rid=rid)   # a page still showing the first card
+        self.assertIn("nothing waits", str(why))
+        self.assertNotIn("conduit", self.st["sessions"]["maps"]["tools"])
 
     def test_a_current_core_still_refuses_a_press_on_a_replaced_request(self):
         self.ev("core.started", None, lead_tools=2, tools_self=1)
