@@ -220,6 +220,35 @@ class SiteDemo(unittest.TestCase):
                     self.assertNotIn(other, self.page({"eval": "document.body.innerText"})[0]["eval"])
                 self.quiet()
 
+    def test_every_answer_to_apis_card_plays_its_own_branch(self):
+        # the first frame's card (api asks before it migrates production): each answer its own recorded branch
+        said = {scenes.API_ANSWERS[0]: "Done on production in 1.8 s", scenes.API_ANSWERS[1]: "Scheduled for 03:00",
+                scenes.API_ANSWERS[2]: "Staging again"}
+        for label, words in said.items():
+            with self.subTest(label):
+                self.open(scenes.OPENS[scenes.NORA], expect=scenes.API_QUESTION)
+                got = self.page(*scenes.answer(label), self.shows(words, WAIT))
+                self.assertTrue(got[-1]["until"], f"no branch of {label!r}")
+                text = self.page({"eval": "document.body.innerText"})[0]["eval"]
+                for other in set(said.values()) - {words}:
+                    self.assertNotIn(other, text)
+                self.quiet()
+
+    def test_no_company_or_tailnet_address_in_the_folder(self):
+        # a company build's own servers (its embed's addresses the open tree never names) and a tailnet's addresses
+        # stop the build (clean.check); the folder as built carries none of them, "Files" included
+        self.assertTrue(clean.check("see https://hub-connect.corp-sample.net/x", domains={"corp-sample.net"}))
+        tailnet = ".".join(map(str, (100, 101, 2, 3)))   # an address of RFC 6598, as a tailnet gives its machines
+        self.assertTrue(clean.addresses(f"open http://{tailnet}:8799/try/", set()))
+        self.assertEqual(clean.addresses("the docs at https://connect.example.com, 203.0.113.7", {"corp-sample.net"}),
+                         [])
+        domains = clean.company_domains()
+        for top, _, names in os.walk(self.out):
+            for name in names:
+                if name.endswith((".js", ".html", ".json", ".css")):
+                    with open(os.path.join(top, name), encoding="utf-8", errors="ignore") as f:
+                        self.assertEqual(clean.addresses(f.read(), domains), [], os.path.join(top, name))
+
     def own_text(self, where=""):
         """Steps of the visitor's own words in the open session's field, sent by Enter (in a frame of the stage: where)."""
         w = f"{where}." if where else ""
@@ -242,11 +271,14 @@ class SiteDemo(unittest.TestCase):
                         {"go": f"/try/?load={self.loads}{query}", "look": None, "feed": None},
                         {"until": f"!window.__before && !!window.__stage && !!{NORA}.__demo && !!{THEO}.__demo",
                          "ms": WAIT},
-                        # wide: her hub's chat with the card; a phone: her list (the card is in the hub's row)
+                        # wide: api's chat with its card; a phone: her list (the card is in api's row); then the
+                        # stage's "ready" (the pictures in sight decoded: the landing drops its poster on it)
                         {"until": f"{NORA}.document.body.innerText.includes(innerWidth < 1100 ? "
-                                  f"{json.dumps(scenes.DIRECTIONS[0][0])} : {json.dumps(scenes.QUESTION)})", "ms": WAIT},
+                                  f"{json.dumps(scenes.DIRECTIONS[0][0])} : {json.dumps(scenes.API_QUESTION)}) && "
+                                  "document.documentElement.dataset.ready === '1'", "ms": WAIT},
                         {"sleep": 1500})
-        self.assertTrue(got[-2]["until"], "Nora's hub did not show her card (on a phone: her list)")
+        self.assertTrue(got[-2]["until"], "Nora's hub did not show api's card (on a phone: her list), or the stage "
+                                          "did not say it is ready")
 
     def nora_shows(self, words):
         return {"until": f"{NORA}.document.body.innerText.includes({json.dumps(words)})", "ms": WAIT}
@@ -290,12 +322,20 @@ class SiteDemo(unittest.TestCase):
                     # wide: her hub's chat with the card, Theo's phone captioned in its status bar; a phone: her list
                     # (her specialists and directions) under an iPhone's status bar with the camera's island
                     self.assertEqual(island, width < 1100, "the camera's island: only on the whole screen of a phone")
-                    if width < 1100:
-                        for words in ("api", "docs", scenes.DIRECTIONS[0][0]):
-                            self.assertIn(words, feed)
+                    # the list as the landing's frame has it: the owner's four specialists and all three directions,
+                    # not the hub's own agents; the limits line under it
+                    lines = feed.split("\n")
+                    for words in ("api", "web", "infra", "docs", *[d[0] for d in scenes.DIRECTIONS]):
+                        self.assertIn(words, lines)
+                    for name in ("hub-dev", "agent-dev", "Liaison", "Hub Developer", "Agent Developer"):
+                        self.assertNotIn(name, lines)
+                    for share in ("42%", "28%"):
+                        self.assertIn(share, feed)
+                    if width < 1100:   # the Hub app's look: "Hub ▾" and ☰ at the top
+                        self.assertIn("app-switch", look)
                         continue
                     self.assertTrue(pill, "Theo's phone has no caption")
-                    for words in (scenes.QUESTION, "Theo approved", "Checkout, in one breath"):
+                    for words in (scenes.API_QUESTION, "not the bottleneck", *scenes.API_ANSWERS):
                         self.assertIn(words, feed)
 
     def test_a_shorter_headline_goes_to_theos_phone_and_his_answer_lands_at_noras(self):
@@ -304,6 +344,7 @@ class SiteDemo(unittest.TestCase):
         self.window = [1440, 900]
         self.addCleanup(setattr, self, "window", None)
         self.stage()
+        self.page({"eval": f"{NORA}.location.hash = '#/s/hub', 1"}, self.nora_shows(scenes.QUESTION))
         got = self.page(self.nora_answers(scenes.ANSWERS[1]),
                         {"until": f"!!{THEO}.document.querySelector('form.ask-card label.opt')", "ms": WAIT},
                         {"eval": f"{THEO}.document.body.innerText.includes({json.dumps(scenes.THEO_QUESTION)})"},
@@ -389,6 +430,7 @@ class SiteDemo(unittest.TestCase):
         # that restarts the hub: the stream drops, the page connects again, docs finishes, and the voice message is in
         # its feed once; the visitor's own text after it is refused (the recorded "accepted" is for those words only)
         self.stage()
+        self.page({"eval": f"{NORA}.location.hash = '#/s/hub', 1"}, self.nora_shows(scenes.QUESTION))
         got = self.page(*self.press_mic(NORA),
                         {"until": f"{NORA}.__demo.past('voice') && !{NORA}.__demo.playing", "ms": WAIT},
                         {"until": f"!!{NORA}.document.querySelector('main a[href=\"{scenes.RESTART_LINK}\"]')",

@@ -112,8 +112,37 @@
     }
   }
 
+  // ---- ready: the frames in sight have drawn their hub and decoded its pictures (the heads of the list are CSS
+  // backgrounds). The landing keeps its poster over the frame until then: on a slow line the page draws long before its
+  // pictures come, and empty squares would show. Said once, to the page the stage is in, and on <html> (data-ready)
+  let ready = "no";
+  async function pictures(d) {
+    const urls = new Set([...d.images].map((i) => i.currentSrc || i.src));
+    for (const el of d.querySelectorAll("body *")) {
+      for (const m of d.defaultView.getComputedStyle(el).backgroundImage.matchAll(/url\("?([^")]+)"?\)/g)) urls.add(m[1]);
+    }
+    await Promise.all([...urls].filter((u) => u && !u.startsWith("data:")).map((u) => {
+      const img = new Image();
+      img.src = u;
+      return img.decode().catch(() => {});   // a picture that does not come is not waited for
+    }));
+  }
+  function readiness() {
+    if (ready !== "no") return;
+    const shown = PHONE_ONLY ? ["theo"] : narrow.matches ? ["nora"] : ["nora", "theo"];
+    const docs = shown.map((f) => demo(f) && doc(f)?.querySelector(".srow, .ask-card, main .row") ? doc(f) : null);
+    if (docs.some((d) => !d)) return;
+    ready = "loading";
+    Promise.all(docs.map(pictures)).then(() => {
+      ready = "yes";
+      document.documentElement.dataset.ready = "1";
+      if (window.parent !== window) window.parent.postMessage({ hubDemo: "ready" }, "*");
+    });
+  }
+
   function tick() {
     if (laid !== narrow.matches) layout();   // a window resized with no event (a rotated phone, an emulator)
+    readiness();
     // Theo's phone beside the window keeps the frame's white bar (its caption plate shows on it)
     if (PHONE_ONLY) sbarColour($("screen-theo"), "theo");
     sbarColour($("screen-nora"), "nora");
@@ -133,15 +162,15 @@
   $("install").href = "https://github.com/icons8/hub#quick-start";
   $("github").textContent = t("sitedemo.github");
   $("github").href = "https://github.com/icons8/hub";
-  // Nora's hub opens on its own feed (the list beside it on a wide screen): the copy from Theo's hub and her card;
-  // Theo's phone opens where his hub's questions come. The phone alone holds Nora's hub on its list.
+  // Nora's hub opens on api's card (the list beside it on a wide screen), as the landing's frame shows it; Theo's phone
+  // opens where his hub's questions come. On a phone, and on the phone alone, Nora's hub is her list as the Hub app
+  // shows it (?app=1: "Hub ▾" and ☰ at the top, the player gives the page the app's User-Agent).
   const home = LANG === "en" ? "/" : `/${LANG}/`;
   if (PHONE_ONLY) {
     $("win-nora").hidden = true;
-    frames.theo.src = `${home}?frame=nora#/sessions`;
+    frames.theo.src = `${home}?frame=nora&app=1#/sessions`;
   } else {
-    // on a phone Nora's hub opens on its list, as the app does (its row says the hub waits for her)
-    frames.nora.src = `${home}?frame=nora#/${narrow.matches ? "sessions" : "s/hub"}`;
+    frames.nora.src = `${home}?frame=nora${narrow.matches ? "&app=1#/sessions" : "#/s/api"}`;
     frames.theo.src = `${home}theo/?frame=theo#/s/copy`;
   }
   addEventListener("resize", layout);

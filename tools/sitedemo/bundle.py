@@ -58,6 +58,16 @@ ABOUT = {"os": "macOS 26.1", "python": "3.12.8", "addresses": [], "repo": "/home
          "state": "/home/x/hub", "executable": "/home/x/hub/python/bin/python3"}
 
 
+def hidden(msg):
+    """A snapshot or a patch without the hub's own agents in its session list (scenes.HIDDEN: the landing's frame lists
+    the owner's agents only; their feeds stay, the bus still runs through the liaison)."""
+    from tools.sitedemo import scenes
+    if isinstance(msg, dict) and isinstance(msg.get("sessions"), list):
+        msg = {**msg, "sessions": [s for s in msg["sessions"]
+                                   if not (isinstance(s, dict) and s.get("name") in scenes.HIDDEN)]}
+    return msg
+
+
 def scene_of(entries, scene, state, work):
     """One scene of a pass: its stream (relative times), its other answers, the feeds at its end, the snapshot at its end."""
     from tools.sitedemo import clean
@@ -65,7 +75,7 @@ def scene_of(entries, scene, state, work):
     out = {"id": scene, "at": mine[0]["at"] if mine else None, "stream": [], "http": [], "timelines": {}}
     for e in mine:
         if "stream" in e:
-            msg = clean.snapshot(json.loads(clean.text(e["stream"], work)))
+            msg = hidden(clean.snapshot(json.loads(clean.text(e["stream"], work))))
             if "version" in msg:   # the stand's own version moves when its settings are written: the page would reload
                 msg["version"] = "demo"
             data = json.dumps(msg, ensure_ascii=False)
@@ -79,6 +89,8 @@ def scene_of(entries, scene, state, work):
             got = answer(e["resp"], work)
             if e["path"].split("?")[0] == "/api/about" and e["status"] == 200:
                 got = json.dumps({**json.loads(got), **ABOUT}, ensure_ascii=False)
+            elif e["path"].split("?")[0] == "/api/snapshot" and e["status"] == 200:
+                got = json.dumps(hidden(json.loads(got)), ensure_ascii=False)
             out["http"].append([e["method"], clean.text(e["path"], work), clean.text(e["body"], work), e["status"],
                                 e["type"], got])
     out["state"] = state
@@ -92,6 +104,17 @@ def pass_of(recording, work):
         got, state = scene_of(entries, scene, state, work)
         scenes.append(got)
     return {"choices": {s: k for s, k in recording["plan"] if k}, "scenes": scenes}
+
+
+def shared_look(passes):
+    """The visitor's own look (the scenes look-<hub>: no trigger, never played) only answers what the page reads off the
+    story — Settings, the other sections; every pass recorded the same, a megabyte each. Kept in the first pass only:
+    the player reads it there when the pass on screen has no answer (player.js recordedRaw)."""
+    for p in passes[1:]:
+        for s in p["scenes"]:
+            if s["id"].startswith("look-"):
+                s["stream"], s["http"] = [], []
+    return passes
 
 
 def first(recording, path, lang="en"):
@@ -140,8 +163,8 @@ def pack(recordings, hub, lang):
     i18n = json.loads(first(recordings[0], "/i18n.json", lang)["resp"])
     out = {"hub": hub, "lang": lang, "title": scenes.TITLES[hub], "version": version(), "i18n": clean.strings(i18n),
            "refusal": words(lang).get("sitedemo.refusal"), "storage": scenes.storage(),
-           "triggers": scenes.triggers(hub), "passes": [pass_of(r, r.get("work", "")) for r in recordings],
-           **({"agent": scenes.AGENTS_UA[hub]} if hub in scenes.AGENTS_UA else {}),
+           "triggers": scenes.triggers(hub), "passes": shared_look([pass_of(r, r.get("work", "")) for r in recordings]),
+           **({"agent": scenes.AGENTS_UA[hub]} if hub in scenes.AGENTS_UA else {}), "appAgent": scenes.APP_UA,
            **({"voice_text": scenes.VOICE[hub]} if hub in scenes.VOICE else {})}
     bad = clean.check(clean.pack_text(out))
     if bad:

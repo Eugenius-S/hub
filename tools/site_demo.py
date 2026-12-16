@@ -119,7 +119,7 @@ def serve(out, port=8795, host="127.0.0.1"):
 
 
 # name: (the stage's room in CSS pixels, taken at 2x; its address; the frame that must have drawn; what it must show)
-POSTERS = {"poster.png": ((1206, 576), "/try/?embed=1", "nora", "QUESTION"),
+POSTERS = {"poster.png": ((1206, 576), "/try/?embed=1", "nora", "API_QUESTION"),
            "poster-phone.png": ((296, 612), "/try/?embed=1&show=phone", "theo", "DIRECTION")}
 
 
@@ -136,12 +136,14 @@ def poster(out):
     browser = record.Browser(work)
     try:
         base = f"http://127.0.0.1:{srv.server_address[1]}/"
-        words = {"QUESTION": scenes.QUESTION, "DIRECTION": scenes.DIRECTIONS[0][0]}
+        words = {"API_QUESTION": scenes.API_QUESTION, "DIRECTION": scenes.DIRECTIONS[0][0]}
         for name, ((w, h), where, frame, shows) in POSTERS.items():
             win = f"document.getElementById('{frame}').contentWindow"
+            # the frame's words, then the stage's own "ready" (its pictures decoded: stage.js readiness)
             got = browser.steps(base, [{"size": [w, h], "dpr": 2}, {"go": where, "look": None, "feed": None},
                                        {"until": f"!!{win}.document && {win}.document.body.innerText.includes("
-                                                 f"{json.dumps(words[shows])})", "ms": 60000},
+                                                 f"{json.dumps(words[shows])}) && "
+                                                 "document.documentElement.dataset.ready === '1'", "ms": 60000},
                                        {"sleep": 2500}, {"shot": os.path.join(out, name)}])
             if not got[2].get("until"):
                 raise SystemExit(f"the stage did not draw its first frame for {name}")
