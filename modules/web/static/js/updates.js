@@ -589,18 +589,22 @@ function reportLine() {
   const hint = el("small", null, on ? t("web.updates.report_short") : t("web.updates.report_off"));
   const note = el("span", "hint set-note");
   box.addEventListener("change", async () => {
-    const want = box.checked;
+    const want = box.checked, was = reportSet;
     box.disabled = true;
+    // the press is kept from the moment it is made: a redraw while the answer is on its way (a plugin that loads
+    // late redraws the page once) draws the switch as pressed, not as the last check had it
+    reportSet = { on: want, at: Date.now() };
+    hint.textContent = want ? t("web.updates.report_short") : t("web.updates.report_off");
     const res = await post("/api/settings/set", { key: "update.report", value: want });
     box.disabled = false;
     if (res.error) {
+      reportSet = was;
       box.checked = !want;
+      hint.textContent = !want ? t("web.updates.report_short") : t("web.updates.report_off");
       note.textContent = String(res.error);
       return;
     }
-    reportSet = { on: want, at: Date.now() };
     note.textContent = "";
-    hint.textContent = want ? t("web.updates.report_short") : t("web.updates.report_off");
   });
   const txt = el("span");
   // what goes in a report is the person's to know: the whole list stays, one fold away

@@ -216,16 +216,26 @@ class ToolsTest(HubCase):
         # 30.09: a session asked for research@hub-skills; the request went to the journal but nobody told the hub
         self.put("session.requested", "a", cwd=self.project, session_id="sid-a")
         self.until(lambda: self.sess("a").get("state") == "idle")
-        self.put("tools.requested", "a", tool="jira@hub-skills", why="ticket", sender="a")
-        self.until(lambda: any(m["session"] == "hub" and "hub tools grant a jira@hub-skills" in m["text"]
+        # a risky one: the hub decides (a safe one the core grants itself — test_a_safe_request_is_the_cores)
+        self.put("tools.requested", "a", tool="stripe@hub-skills", why="ticket", sender="a")
+        self.until(lambda: any(m["session"] == "hub" and "hub tools grant a stripe@hub-skills" in m["text"]
                                for m in self.hub.state["messages"].values()))
-        told = [m for m in self.hub.state["messages"].values() if "jira@hub-skills" in m["text"]]
+        told = [m for m in self.hub.state["messages"].values() if "stripe@hub-skills" in m["text"]]
         self.assertEqual(len(told), 1)
         self.assertIn("ticket", told[0]["text"])
         # the hub asks for itself: it does not write to itself
         self.put("tools.requested", "hub", tool="stripe@hub-skills", why="invoice", sender="hub")
         self.until(lambda: self.sess("hub")["requests"])
-        self.assertFalse(any("stripe@hub-skills" in m["text"] for m in self.hub.state["messages"].values()))
+        self.assertEqual(len([m for m in self.hub.state["messages"].values() if "stripe@hub-skills" in m["text"]]), 1)
+
+    def test_a_safe_request_is_the_cores(self):
+        # spec d3716993: a safe tool on a session's own request — the core grants it, the hub's turn added nothing
+        self.put("session.requested", "a", cwd=self.project, session_id="sid-a")
+        self.until(lambda: self.sess("a").get("state") == "idle")
+        self.put("tools.requested", "a", tool="jira@hub-skills", why="ticket", sender="a")
+        self.until(lambda: "jira@hub-skills" in self.sess("a")["tools"])
+        self.assertFalse(any("jira@hub-skills" in m["text"] for m in self.hub.state["messages"].values()
+                             if m["session"] == "hub"))
 
     def test_risky_tool_waits_for_owner(self):
         self.put("session.requested", "a", cwd=self.project, session_id="sid-a")

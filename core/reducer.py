@@ -12,7 +12,7 @@ import traceback
 
 from core import (appcode, appwatch, askexpired, backbone, board, budget, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, delegations, deputies, deputyroute, enginenote, engines, executors, gitaccess, guards, hubrun, identity, journal, layout,
                   langdata, i18n, lessons, liaison, forms, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, parking, pathmap, profcap, questions, redact, refusals, repocard, restart, schedule, secretcard, secretfold, specmode, system,
-                  tools)
+                  tools, toolsuggest)
 from core.coretext import T
 from core.dispatch import NEXT, Chain
 from core.guards import checker
@@ -527,7 +527,7 @@ def _apply(st, ev, actions):
     out = APPLY.run(kind, st, ev, kind, data, actions, ctx)
     if out is NEXT:
         raise Rejected("unknown event type")
-    return out
+    return toolsuggest.follow(st, ev, actions, out)   # the hub's advice on tools it starts or ends (core/toolsuggest.py)
 
 
 @APPLY.on("timer.fired", "session.interrupt_requested", "host.error", prefix="critic.")
@@ -2279,17 +2279,15 @@ def _core_facts(st, ev, kind, data, actions, ctx):
             st["lead_tools"] = data["lead_tools"] if isinstance(data["lead_tools"], int) else 1
         else:
             st.pop("lead_tools", None)
-        # the session list's groups are the owner's (core/layout.set_layout): the same — by the core that wrote it
-        if data.get("owner_layout"):
-            st["owner_layout"] = True
-        else:
-            st.pop("owner_layout", None)
-        # the liaison's words of a message without --to (core/busstate._send_request): the same — by the core that wrote
-        # it; an earlier core sent such a message whole by --text-from, and its journal folds so
-        if data.get("bus_verbatim"):
-            st["bus_verbatim"] = True
-        else:
-            st.pop("bus_verbatim", None)
+        # the same — by the core that wrote it: the session list's groups are the owner's (core/layout.set_layout); the
+        # liaison's words of a message without --to (core/busstate._send_request: an earlier core sent such a message
+        # whole by --text-from, and its journal folds so); the hub's advice on tools and a safe tool on a session's own
+        # request granted by the core (core/toolsuggest.py, core/tools.py: spec d3716993)
+        for mark in ("owner_layout", "bus_verbatim", "tool_suggest", "tools_self"):
+            if data.get(mark):
+                st[mark] = True
+            else:
+                st.pop(mark, None)
         # the release of the app's code layer this core runs (core/daemon.started_data); none — a hub from git
         if isinstance(data.get("release"), str) and data["release"]:
             base = data.get("release_base")

@@ -2,7 +2,8 @@
 import { el, lookSig, placeNodes, SPIN } from "./dom.js";
 import { slotNodes } from "./ext.js";
 import { S, isRunner, renderPane, sessionName } from "./state.js";
-import { answered, askCard, permCard, specCard, toolCard } from "./cards.js";
+import { answered, askCard, permCard, specCard, toolCard, toolsCard } from "./cards.js";
+import { suggestBand } from "./toolsuggest.js";
 import { dictationIn } from "./dictate.js";
 import { needsOwner } from "./sidebar.js";
 import { numberDlg, STOPPABLE } from "./dialogs.js";
@@ -163,7 +164,10 @@ function aim(s, k) {
 }
 
 export function ownerCards(s) {
-  const want = [...needsOwner(s).map((r) => [`${s.name}:tool:${r.tool}`, () => toolCard(s, r)])];
+  // several tools of one session: one card (spec d3716993 §3.4); its key follows the set, so a new request redraws it
+  const tools = needsOwner(s);
+  const want = tools.length > 1 ? [[`${s.name}:tools:${tools.map((r) => `${r.tool}#${r.rid ?? ""}`).join(",")}`, () => toolsCard(s, tools)]]
+    : tools.map((r) => [`${s.name}:tool:${r.tool}`, () => toolCard(s, r)]);
   // a spec of its own or of its executor waits for the owner's "Accept" (core/specmode.py)
   for (const x of S.snap.sessions || []) {
     if (x.spec?.ready && (x.name === s.name || x.raised_by === s.name)) want.push([`${s.name}:spec:${x.spec.task}`, () => specCard(s, x)]);
@@ -246,7 +250,7 @@ export function refreshTodosAndStatus(dockEl, s) {
   // plugin slots above the input field (ext.js, "session.composer")
   let host = dockEl.querySelector(".slot-host.composer");
   if (!host) { host = el("div", "slot-host composer"); dockEl.querySelector(".dock-inner").prepend(host); }
-  placeNodes(host, slotNodes("session.composer", { session: s }));
+  placeNodes(host, [...suggestBand(s), ...slotNodes("session.composer", { session: s })]);   // the hub's advice first
   refreshStrip(dockEl.querySelector(".strip-host"), s);
   const box = dockEl.querySelector("form.composer");
   if (box) box.__composer.update(composerProps(s));   // hint, reply target, where it goes: from the fresh session

@@ -114,8 +114,34 @@ attaches to each session's next message only what it has not seen yet; the page 
   the last moment the phone was connected — the whole session list and the open chat — saying it is connecting, not
   "no connection", until the hub answers. The phone now keeps one connection to the hub for the page, so a page that
   reloads picks up where it was. Comes with the next app build and the hub's update.
+- "Files": every agent's files in one place — ☰ → "Files". What agents sent you, files they named in their answers or
+  wrote outside a git repository, and what you attached, grouped by agent (executors under their agent), with tabs by
+  type and their counts, a search, three orders, tiles or a list, previews and a line on why each file is there (the
+  agent's own words, or yours). A picture opens in the feed's viewer, a document in Files. Each chat has the same list
+  of its own files: its "More" menu → "Files" opens a panel on the right (over the chat on a phone). The files open
+  exactly as their feed rows do: nothing new is reachable from another device. The first opening gathers the history
+  in the background (about half a minute on a big hub). Off in Settings → Plugins ("Files"), or `"files": {"library":
+  false}` in hub.json. Plugin API 1.48: `hub.addSessionAction` (an item of a chat's "More" menu), a panel element that
+  opens itself comes to the front, and `GET /api/library` (EXTENDING.md). Needs `hub restart web`; reload the page —
+  thanks: @Eugenius-S
+- Tools of a session on the page. The hub now tells you when a session works without a tool it has: you named a skill or
+  a tool to the session ("do it by the design skill"), or the session reads a plugin's skill files from the disk instead
+  of having the plugin. A band over the session's input says what it suggests and why; "Connect" gives it (a risky one
+  shows first what will run, the second press gives it), "Not needed" stops that advice for the session. The new "Tools"
+  panel (the header button, "More" → "Tools", or "All tools" on the band) lists the session's skills and MCP servers
+  with switches to take one back, how often each was used in 7 days, and the hub's whole catalog with search to connect
+  more. Several risky tools one session asks for come as one card with "Connect all shown". A safe tool a session asks
+  for itself is now connected by the core at once, without a turn of the hub. A connect or an answer pressed on the page
+  holds only while what you were shown holds: if the tool's risk or what it runs changed meanwhile, the page asks you
+  again. Turn the advice off with `"tool_suggest": false` in hub.json. Takes effect after `hub restart` — thanks:
+  @ManyLattice (PR #180)
 
 ### For sessions
+- Need a skill, an MCP server or an access the hub has: `hub tools request <id> "<why>"` at once — the core asks the owner
+  itself, do not ask them with a card of your own first. A plugin's skill files read from the disk do not replace the
+  plugin (no MCP of it, and the owner does not see it connected), and a plugin for Claude Code or Codex comes only through
+  the hub (`hub tools request <entry>@<catalog>`), never `codex plugin add` or `claude plugin install`. A safe tool you
+  ask for is connected at once (restart with the same conversation).
 - Journal archives older than a week may lie compressed: `journal-archive/journal-<first>-<last>.jsonl.gz`. Search them
   with `zgrep`, `zcat` or `rg -z`; in Python list them with `journal.archives(state_dir)` (the same names as before)
   and open them with `core.archivefile.open_archive(path)`. A plain `glob("journal-*.jsonl")` and `grep` see only the

@@ -1,0 +1,10 @@
+{
+  "name": "tools",
+  "icon": "icon.svg",
+  "description": "“Tools” — a panel next to the open session: its skills and MCP servers with switches, how often each was used in 7 days, the hub's advice and the hub's catalog to connect more",
+  "why": "You give a session a tool or take it back in two presses on the page, and see what the hub advises it",
+  "version": "1.0.0",
+  "hub": "^1.44",
+  "web": "main.js",
+  "css": ["tools.css"]
+}

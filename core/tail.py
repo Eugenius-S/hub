@@ -40,6 +40,7 @@ class Tail:
         # on a big one) - from the core state file, so the page is in the hub language from the first request
         self.lang_state = i18n.saved_state(os.path.dirname(path) or ".") if lang else None
         self.on_rotate = on_rotate   # called (no arguments) when the journal is started anew: the archive is already there
+        self.rows = None   # called with [(session, feed row)] the reader made since the last read (Tail._feed)
         self.offset = 0
         self.hold = Hold()   # the journal's last line waits one read for its verdict
         self.changed = threading.Condition()
@@ -195,11 +196,31 @@ class Tail:
         same place would fold that part twice. Such a reader is dropped and the journal read again from the start. Any
         other error is not tried again (run ends with it): the reader keeps what it had."""
         try:
-            self.reader.feed_all(events, last="accepted")
+            self._fold(events, last="accepted")
         except SYSTEM:
             self.reader, self.offset, self.ready, self.fresh, self.hold = views.Reader(), 0, False, True, Hold()
             raise
         self.offset += took
+
+    def _fold(self, events, last=None):
+        """Fold events into the reader; the feed rows they made go to rows (the files library, core/library.py): the
+        reader keeps only a chat's last rows, a row it drops in a later read has been handed over. A row dropped inside
+        the same read is not — that happens only on a read from the journal's start (startup, a language change, a
+        reader dropped after a failed read), which the library's own read of the whole live journal covers, and the
+        library keeps a row it has once. New rows are those numbered past the reader's count before
+        (views.Reader.keys); a chat whose last row is older made none."""
+        before = self.reader.keys
+        self.reader.feed_all(events, last=last)
+        if self.rows is None or self.reader.keys == before:
+            return
+        made = []
+        for who, line in self.reader.timelines.items():
+            for row in reversed(line):
+                if row.get("k", 0) <= before:
+                    break
+                made.append((who, row))
+        if made:
+            self.rows(made)
 
     def _go_on(self, ino, now):
         """Rotation of the very file we were reading: read the archive on from our position and stand after what was carried
@@ -211,7 +232,7 @@ class Tail:
             return False
         events, at = got   # next comes the "rotate" snapshot: state as the core's, the feeds stay
         try:
-            self.reader.feed_all(events)
+            self._fold(events)
         except SYSTEM:   # broken half-way by the system: not folded twice — the new journal from its start, its snapshot
             return False
         self.offset = at

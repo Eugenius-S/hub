@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 if __name__ == "__main__":   # before the imports: output and files are UTF-8 under any locale
     import platforms
     platforms.current.utf8_mode([os.path.realpath(__file__)] + sys.argv[1:])
-from core import archivefile, board, catalog, coretext, cutout, forms, httpd, i18n, journal, limitresume, minihub, modelcall, modstate, owner, parking, pluginstyle, shown, spool, tools, views  # noqa: E402
+from core import archivefile, board, catalog, coretext, cutout, forms, httpd, i18n, journal, library, limitresume, minihub, modelcall, modstate, owner, parking, pluginstyle, shown, spool, tools, views  # noqa: E402
 import platforms  # noqa: E402
 from modules.voice import transcribe as voice  # noqa: E402
 from modules.jira import links as jira  # noqa: E402
@@ -34,7 +34,7 @@ from modules.scheduler.clock import read_status  # noqa: E402
 from core.daemon import default_state_dir  # noqa: E402
 from modules.tailnet import access  # noqa: E402
 from modules.web import attach  # noqa: E402
-from modules.web import apphello, pagecache, plainget, preload, refusallog, stream_feed  # noqa: E402
+from modules.web import apphello, pagecache, plainget, preload, refusallog, stream_feed, toolsweb  # noqa: E402 — toolsweb at start: a rollback keeps it
 from modules.web import stream_delta  # noqa: E402
 from modules.web.settings import reactions_on  # noqa: E402
 
@@ -197,6 +197,7 @@ class Web:
         self.view_lock, self._view = threading.Lock(), None   # shared snapshot build for event streams (stream_view)
         self.view_stalled = False   # its builder was not awaited within READ_WAIT: until it returns, streams build their own
         self.shown = shown.Index(state_dir)   # what /api/file serves — across the whole journal history (core/shown.py)
+        self.library = self.tail.rows = library.Library(state_dir)   # "Files" (core/library.py): the reader's rows go to it
         from core.history import History
         self.history = History(state_dir)  # the feed's past, loaded when scrolling up
         self.history.build_in_background()
@@ -1317,21 +1318,8 @@ class Web:
         if path == "/api/session/remove":   # a sleeping, parked or failed one; the core shuts down and removes a free worker
             return self.act_decided("session.remove_requested", name, {}, {s: "web.srv.remove_asleep_only"
                                                                            for s in ("starting", "idle", "busy", "dialog", "held")})
-        if path == "/api/tools/grant":   # Settings -> Plugins "Give to a session…": the owner's word, as hub tools grant
-            tool = body.get("tool")
-            if not isinstance(tool, str) or tool not in (snap.get("catalog") or {}):
-                return 409, self.t("web.srv.tool_not_in_catalog", tool=str(tool or ""))
-            code, out = self.put_decided("tools.granted", name, {"tool": tool})
-            return (code, {"ok": True, "text": self.t("web.srv.tool_granted", tool=tool, name=name)}) if out == "ok" \
-                else (code, out)
-        if path == "/api/tools":
-            tool, action = body.get("tool"), body.get("action")
-            waiting = [r for r in sessions[name].get("requests") or [] if r["tool"] == tool and r["state"] == "needs-owner"]
-            if action not in ("approve", "deny") or not waiting:
-                return 409, self.t("web.srv.request_decided")
-            self.put("tools.approved" if action == "approve" else "tools.denied", name,
-                     {"tool": tool, "reason": (body.get("reason") or "").strip() or None})
-            return 202, "ok"
+        if path in ("/api/tools", "/api/tools/grant", "/api/tools/revoke", "/api/tools/suggest"):   # toolsweb.py
+            return toolsweb.act(self, path, body, name, sessions, snap) or (404, self.t("web.srv.no_action"))
         if path in ("/api/question/dismiss", "/api/answer", "/api/permission"):
             return self.answer(path, body, name, sessions[name])
         return 404, self.t("web.srv.no_action")
@@ -3484,11 +3472,10 @@ class Web:
                     from modules.connect import web as connectweb
                     if connectweb.from_phone(self):
                         return self.send(200, json.dumps(connectweb.hello(web), ensure_ascii=False))
-                if self.path == "/api/connect":   # Settings -> General -> Phone (modules/connect/web.py)
-                    from modules.connect import web as connectweb
-                    return self.send(200, json.dumps(connectweb.status(web, self), ensure_ascii=False))
-                if self.path in plainget.PLAIN:   # signin, health, instances, secrets (modules/web/plainget.py)
+                if self.path in plainget.PLAIN:   # signin, health, connect, instances, secrets (modules/web/plainget.py)
                     return self.send(200, json.dumps(plainget.PLAIN[self.path](web, self), ensure_ascii=False))
+                if route := plainget.ROUTES.get(self.path.split("?")[0]):   # library: a query, its own status
+                    return self.send(*route(web, self))
                 if self.path in ("/", "/index.html"):
                     if self.headers.get("Accept-Language"):   # a person's browser; a probe of the port (hub instance) sends none
                         web.came(i18n.negotiate(self.headers["Accept-Language"]))
@@ -3830,8 +3817,8 @@ class Web:
                     except (RuntimeError, ValueError, OSError) as err:   # hub.json has the wrong shape, git does not run
                         got = {"catalogs": [], "entries": [], "error": str(err)[:300]}
                     # "Claude and Codex plugins": what the hub installed from the engines' catalogs, with what is inside;
-                    # grant — this server takes "Give to a session…" (/api/tools/grant)
-                    got["grant"] = True
+                    # grant — this server takes "Give to a session…" (/api/tools/grant); revoke — and /api/tools/revoke
+                    got["grant"] = got["revoke"] = True
                     try:
                         from core import engineplugins
                         got["engine"] = engineplugins.installed(catalog.read_settings(catalog.config_path(web.state_dir)))

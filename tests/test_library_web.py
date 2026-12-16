@@ -1,0 +1,286 @@
+"""GET /api/library (modules/web/library.py): the section "Files" and a chat's panel — which files a client sees (only
+the ways its feed row has), groups by agent, tabs with counts, search, sorts, and pages of one snapshot that neither
+repeat nor lose a tile while the library grows."""
+import tests  # noqa: F401 — do not see the machine's settings
+import http.client
+import json
+import os
+import tempfile
+import threading
+import unittest
+from unittest import mock
+
+import platforms
+from core import library
+from core.daemon import Hub
+from modules.web import library as weblib
+from tests.test_snapshot import NullHost
+
+OWNER = {"channel": "web", "owner": True}
+
+
+def in_process(lib):
+    """The background reads, here and at once (no separate processes in a test)."""
+    library.build_live(lib.state_dir, lib.token)
+    lib.live = library.read_live(lib.state_dir, lib.token)
+    lib.gen += 1
+
+
+class Api(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="library-web-")
+        self.addCleanup(platforms.current.rmtree, self.dir)
+        self.work = os.path.join(self.dir, "work")
+        os.makedirs(self.work)
+        self.hub = Hub(self.dir, NullHost(), registry_dir=self.dir)
+        self.hub.record("session.requested", "maps", {"session_id": "s-m", "cwd": self.work, **OWNER})
+        self.hub.record("session.started", "maps", {})
+        patcher = mock.patch.object(library.Library, "_start", in_process)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def file(self, rel, text="x"):
+        path = os.path.join(self.work, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        return path
+
+    def send(self, path, caption, who="maps"):
+        self.hub.record("owner.file", None, {"path": path, "caption": caption, "channel": "session", "sender": who,
+                                             "owner": False})
+
+    def say(self, text, who="maps"):
+        self.hub.record("session.said", who, {"text": text})
+
+    def serve(self):
+        from modules.web.server import Web
+        self.web = Web(self.dir)
+        server = self.web.serve(port=0)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.addCleanup(self.web.stop.set)
+        self.web.tail.poll()
+        port = server.server_address[1]
+
+        def get(path):
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+            c.request("GET", path, headers={"Host": f"127.0.0.1:{port}", "X-Hub": "1"})
+            r = c.getresponse()
+            body = r.read()
+            c.close()
+            return r.status, json.loads(body)
+        return get
+
+    def names(self, got):
+        return [t["name"] for t in got["items"]]
+
+    def test_the_section_lists_what_the_feeds_show(self):
+        report = self.file("report.pdf")
+        self.send(report, "Prices for the week")
+        plan = self.file("notes/plan.md")
+        self.say(f"The plan: {plan}")
+        self.say(f"Gone already: {os.path.join(self.work, 'gone.md')}")
+        get = self.serve()
+        code, got = get("/api/library")
+        self.assertEqual(code, 200)
+        self.assertEqual(sorted(self.names(got)), ["plan.md", "report.pdf"])
+        pdf = next(t for t in got["items"] if t["name"] == "report.pdf")
+        self.assertEqual((pdf["how"], pdf["caption"], pdf["kind"], pdf["agent"]), ("sent", "Prices for the week", "doc",
+                                                                                  "maps"))
+        self.assertEqual(got["counts"]["all"], 2)
+        self.assertEqual(got["counts"]["doc"], 2)
+
+    def test_written_code_of_a_branch_is_not_listed(self):
+        os.makedirs(os.path.join(self.work, "repo", ".git"))
+        code_file = self.file("repo/src/app.py")
+        loose = self.file("sandbox/load.csv")
+        other = self.file("repo/src/other.py")
+        self.say(f"Tile cache: {code_file}")   # named in words: listed
+        get = self.serve()
+        get("/api/library")   # asked once: the reader's rows are kept from now on
+        self.web.library.rows([   # what the page's reader hands over for finished Write steps
+            ("maps", {"seq": 90, "ts": 90, "kind": "tool", "id": "w1", "name": "Write", "status": "done",
+                      "input": {"file_path": loose}}),
+            ("maps", {"seq": 91, "ts": 91, "kind": "tool", "id": "w2", "name": "Write", "status": "done",
+                      "input": {"file_path": other}})])
+        _, got = get("/api/library")
+        self.assertEqual(sorted(self.names(got)), ["app.py", "load.csv"])
+
+    def test_an_executors_file_is_its_agents(self):
+        self.hub.record("session.requested", "maps-fix", {"session_id": "s-f", "cwd": self.work, "raised_by": "maps",
+                                                          "role": "executor", "executor": True, **OWNER})
+        self.hub.record("session.started", "maps-fix", {})
+        shot = self.file("cmp.png")
+        self.send(shot, "Before and after", who="maps-fix")
+        get = self.serve()
+        _, got = get("/api/library")
+        (t,) = got["items"]
+        self.assertEqual(t["agent"], "maps")
+        maps = next(a for a in got["groups"]["agents"] if a["name"] == "maps")
+        self.assertEqual((maps["n"], maps["executors"]), (1, 1))
+        _, only = get("/api/library?group=executors:maps")
+        self.assertEqual(self.names(only), ["cmp.png"])
+
+    def test_tabs_search_and_sort(self):
+        for name, cap in (("b.png", "the dark map"), ("a.csv", "load times"), ("c.md", "the plan")):
+            self.send(self.file(name), cap)
+        get = self.serve()
+        _, imgs = get("/api/library?type=image")
+        self.assertEqual(self.names(imgs), ["b.png"])
+        self.assertEqual(imgs["counts"]["all"], 3)   # counts are before the tab
+        _, found = get("/api/library?q=DARK")
+        self.assertEqual(self.names(found), ["b.png"])
+        _, by_name = get("/api/library?sort=name")
+        self.assertEqual(self.names(by_name), ["a.csv", "b.png", "c.md"])
+        _, newest = get("/api/library")
+        self.assertEqual(self.names(newest), ["c.md", "a.csv", "b.png"])
+
+    def test_a_chats_panel_has_only_that_chat(self):
+        self.hub.record("session.requested", "notes", {"session_id": "s-n", "cwd": self.work, **OWNER})
+        self.hub.record("session.started", "notes", {})
+        self.send(self.file("m.png"), "maps' file")
+        self.send(self.file("n.png"), "notes' file", who="notes")
+        get = self.serve()
+        _, got = get("/api/library?session=notes")
+        self.assertEqual(self.names(got), ["n.png"])
+        self.assertIsNone(got["groups"])
+
+    def test_pages_of_one_snapshot_neither_repeat_nor_lose(self):
+        for i in range(weblib.PAGE + 5):
+            self.send(self.file(f"f{i:03}.png"), f"file {i}")
+        get = self.serve()
+        _, first = get("/api/library")
+        self.assertTrue(first["more"])
+        self.send(self.file("late.png"), "came while paging")
+        self.web.tail.poll()
+        with mock.patch.object(weblib, "CHANGED_EVERY", 0):
+            _, second = get(f"/api/library?snap={first['snap']}&page=1")
+        names = self.names(first) + self.names(second)
+        self.assertEqual(len(names), weblib.PAGE + 5)
+        self.assertEqual(len(set(names)), len(names))
+        self.assertNotIn("late.png", names)
+        self.assertEqual(second["changed"], 1)
+
+    def test_other_filters_make_a_new_snapshot(self):
+        self.send(self.file("a.png"), "a picture")
+        self.send(self.file("b.md"), "a note")
+        get = self.serve()
+        _, first = get("/api/library")
+        _, imgs = get(f"/api/library?snap={first['snap']}&type=image")
+        self.assertEqual(self.names(imgs), ["a.png"])
+        self.assertNotEqual(imgs["snap"], first["snap"])
+
+    def test_counting_new_files_keeps_other_snapshots(self):
+        self.send(self.file("a.png"), "a picture")
+        get = self.serve()
+        snaps = [get(f"/api/library?q={q}")[1]["snap"] for q in ("a", "pic", "png", "x")]
+        self.send(self.file("b.png"), "another")
+        self.web.tail.poll()
+        with mock.patch.object(weblib, "CHANGED_EVERY", 0):
+            get(f"/api/library?snap={snaps[3]}&q=x")
+        self.assertLessEqual(set(snaps), set(weblib._snaps))   # the count's own snapshot is not kept
+
+    def test_a_page_of_a_gone_snapshot_says_expired(self):
+        self.send(self.file("a.png"), "a picture")
+        get = self.serve()
+        _, got = get("/api/library?snap=nosuch&page=2")
+        self.assertTrue(got["expired"])
+        self.assertEqual((got["page"], self.names(got)), (0, ["a.png"]))
+        self.assertNotIn(got["snap"], weblib._snaps)   # the page asks again without it: nothing is pushed out for it
+
+    def test_home_and_full_path_are_one_file(self):
+        plan = self.file("plan.md")
+        home = os.path.expanduser("~")
+        with mock.patch.dict(os.environ, {"HOME": self.work}):
+            self.say("The plan: ~/plan.md")
+            get = self.serve()
+            get("/api/library")
+            self.web.library.rows([("maps", {"seq": 99, "ts": 99, "kind": "tool", "id": "w", "name": "Write",
+                                             "status": "done", "input": {"file_path": plan}})])
+            _, got = get("/api/library")
+        self.assertNotEqual(home, self.work)
+        self.assertEqual(self.names(got), ["plan.md"])
+
+    def test_a_sent_copy_outlives_its_source_named_later(self):
+        src = self.file("r.md")
+        copy = os.path.join(self.dir, "attachments", "cd", "r.md")
+        os.makedirs(os.path.dirname(copy))
+        with open(copy, "w", encoding="utf-8") as f:
+            f.write("x")
+        self.hub.record("owner.file", None, {"path": copy, "source": src, "caption": "the report", "channel": "session",
+                                             "sender": "maps", "owner": False})
+        self.say(f"Still at {src}")
+        os.remove(src)
+        get = self.serve()
+        _, got = get("/api/library")
+        (t,) = got["items"]
+        self.assertEqual((t["name"], t.get("api")), ("r.md", copy))
+
+    def test_an_odd_page_number_is_page_zero(self):
+        self.send(self.file("a.png"), "a picture")
+        get = self.serve()
+        code, got = get("/api/library?page=%C2%B2")
+        self.assertEqual((code, got["page"]), (200, 0))
+
+    def test_off_by_the_setting(self):
+        get = self.serve()
+        with mock.patch.object(self.web, "config", return_value={"files": {"library": False}}):
+            code, got = get("/api/library")
+        self.assertEqual((code, got), (404, {"off": True}))
+
+    def test_other_routes_of_the_table_still_answer(self):
+        get = self.serve()
+        self.assertEqual(get("/api/instances")[0], 200)
+        self.assertEqual(get("/api/secrets")[0], 200)
+
+
+class Gate(unittest.TestCase):
+    """What a client off the machine sees: only what /api/file serves or "Files" opens in its project folders."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="library-gate-")
+        self.addCleanup(platforms.current.rmtree, self.dir)
+
+    def make(self, *parts):
+        path = os.path.join(self.dir, *parts)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("x")
+        return path
+
+    def gate(self, shown=(), projects=None):
+        web = mock.Mock(state_dir=self.dir)
+        web.config.return_value = {"projects": {"p": {"path": os.path.join(self.dir, "proj")}}} if projects is None else projects
+        web.own_file.side_effect = lambda p: p if p.startswith(os.path.join(self.dir, "attachments") + os.sep) else None
+        web.shown_file.side_effect = lambda p: p if p in shown else None
+        return weblib.Gate(web, local=False)
+
+    def test_an_attachment_is_served_by_the_page(self):
+        p = self.make("attachments", "ab", "shot.png")
+        self.assertEqual(self.gate().ways(p), {"api": p})
+
+    def test_a_file_in_a_project_opens_in_files(self):
+        p = self.make("proj", "docs", "plan.md")
+        self.assertEqual(self.gate().ways(p), {"files": True})
+
+    def test_a_file_outside_the_projects_and_not_shown_is_not_listed(self):
+        p = self.make("tmp", "notes.md")
+        self.assertEqual(self.gate().ways(p), {})
+
+    def test_a_shown_picture_outside_the_projects(self):
+        p = self.make("tmp", "x.png")
+        self.assertEqual(self.gate(shown={p}).ways(p), {"api": p})
+
+    def test_a_sent_copy_when_the_source_is_gone(self):
+        copy = self.make("attachments", "cd", "r.md")
+        self.assertEqual(self.gate().ways(os.path.join(self.dir, "proj", "r.md"), copy), {"api": copy})
+
+    def test_a_folder_is_not_a_file(self):
+        os.makedirs(os.path.join(self.dir, "proj", "box.d"))
+        self.assertEqual(self.gate().ways(os.path.join(self.dir, "proj", "box.d")), {})
+
+
+if __name__ == "__main__":
+    unittest.main()

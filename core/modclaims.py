@@ -26,14 +26,14 @@ FEATURE = re.compile(r"[a-z][a-z0-9_.-]{0,63}")
 CORE_PATHS = frozenset("/api/" + p for p in (
     "about", "accounts/probe", "app/hello", "app/restore", "app/undo", "accounts/use", "connect", "connect/direct", "connect/install",
     "connect/off", "connect/pair", "connect/revoke", "answer", "codex/add", "engines", "codex/login", "codex/logout", "away", "backlog", "bus/act", "bus/job", "bus/start", "dismiss", "feed", "feed/post", "file", "fyi/send", "health", "history", "history/files", "history/search", "hold", "inject", "instances",
-    "interrupt", "keyboards", "layout", "marketplaces", "marketplaces/icon", "mcp/callback", "mcp/dismiss", "mcp/link", "mcp/login", "mod", "module-model", "modules", "modules/toggle", "modules/enable", "modules/model", "modules/reset", "modules/forget", "owner/back", "page-key", "signin", "signout", "paths", "permission", "plugins/fix",
+    "interrupt", "keyboards", "layout", "library", "marketplaces", "marketplaces/icon", "mcp/callback", "mcp/dismiss", "mcp/link", "mcp/login", "mod", "module-model", "modules", "modules/toggle", "modules/enable", "modules/model", "modules/reset", "modules/forget", "owner/back", "page-key", "signin", "signout", "paths", "permission", "plugins/fix",
     "plugins/icon", "plugins/install", "plugins/remove", "plugins/review", "plugins/toggle", "plugins/update",
     "profile", "push/register", "question/dismiss", "queue/cancel", "react", "restart", "schedule", "secrets", "secrets/fill", "seen", "send",
     "send/receipt", "session/close", "session/compact", "session/effort", "session/fire", "session/icon", "session/kit", "session/model",
     "session/parallel", "session/reload", "session/remove", "session/resume", "session/role", "session/solo", "session/spec", "session/stop", "session/train", "settings/set", "spec",
     "setup", "setup/bundle", "setup/cancel", "setup/host", "setup/input", "setup/run",
     "settings/title", "snapshot", "stats", "stream", "subagent", "themes", "themes/art", "themes/file", "timeline",
-    "tools", "tools/grant", "update/check", "update/fix", "update/install", "update/local-edits", "update/rollback", "upload", "upload/raw", "usage", "voice", "voice/failed", "voice/local", "voice/raw"))
+    "tools", "tools/grant", "tools/revoke", "tools/suggest", "update/check", "update/fix", "update/install", "update/local-edits", "update/rollback", "upload", "upload/raw", "usage", "voice", "voice/failed", "voice/local", "voice/raw"))
 # the page compares these by string prefix: /api/flowers, /api/schedule/x are also its own
 CORE_PREFIXES = ("/api/flow", "/api/plugins/updates", "/api/plugins/search", "/api/schedule/", "/api/mod/", "/api/secrets/")
 # Core snapshot keys (core/views.py, Web.with_clock) — including those that are not always present; `_gone`, `_delta`

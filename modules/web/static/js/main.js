@@ -18,7 +18,7 @@ import { hubView, busNews } from "./hubs.js";
 import { jumpDown } from "./jumpdown.js";
 import { endHold, newest, stillHeld } from "./newhold.js";
 import { boardChoices, boardFrame, boardOpen, boardSwitch, markOpen } from "./boards.js";
-import { extView, extToolbar, extHide, extHold, extLoading, focusSearch, loadExtensions, registerBuiltIn, routeOf, slotNodes, viewBack } from "./ext.js";
+import { extView, extToolbar, extHide, extHold, extLoading, focusSearch, loadExtensions, registerBuiltIn, routeOf, sessionActions, slotNodes, viewBack } from "./ext.js";
 import { applySavedTheme, reconcileSavedTheme, themeFromLink } from "./themes.js";
 import { applySavedTextScale } from "./textscale.js";
 import { updatesView } from "./updates.js";
@@ -232,9 +232,11 @@ function head(s) {
     c.title = jobs.map((j) => `${j.when}: ${(j.prompt || j.command || "").replace(/\s+/g, " ").slice(0, 90)}`).join("\n");
     chips.push({ node: c, item: { label: text, title: c.title, onClick: () => { location.hash = c.getAttribute("href"); } } });
   }
-  // what the session loaded and used (#/kit/<session>, kit.js) — in "More"; what the core granted is shown there too
-  const tools = [{ item: { label: t("web.kit.open"), title: t("web.kit.open_hint"),
-    onClick: () => { location.hash = "#/kit/" + encodeURIComponent(s.name); } } }];
+  // "Tools" (the bundled plugin's panel, spec d3716993; off — "Skills and MCP") and what the session loaded and used
+  // (#/kit/<session>, kit.js) — in "More"; what the core granted is shown there too
+  const kit = () => { location.hash = "#/kit/" + encodeURIComponent(s.name); }, tools = [{ item: { label: t("web.tools.panel_title"),
+    onClick: () => dispatchEvent(new CustomEvent("hub-tools-open", { detail: s.name, cancelable: true })) && kit() } },
+    { item: { label: t("web.kit.open"), title: t("web.kit.open_hint"), onClick: kit } }];
   const shown = chips.slice(0, HEAD_CHIPS), more = [...chips.slice(HEAD_CHIPS), ...tools];
   if (shown.length) { const box = el("span", "chips"); box.append(...shown.map((x) => x.node)); sub.append(box); }   // the app: under the name, not beside it
   h.append(el("span", "spacer"));
@@ -280,7 +282,7 @@ function head(s) {
     if (asked) h.lastChild.disabled = true;
   } else stoppedExecutor(s);   // asleep: a woken one gets a working button at once
   // dangerous actions go into the "More" menu, not next to "Stop" with the same weight; chips that did not fit go there too
-  const menu = [...more.map((x) => x.item)];
+  const menu = [...sessionActions(s), ...more.map((x) => x.item)];   // plugins' items first (1.48: the panel "Files")
   // its turn was cut by a limit (core limit_cut): "Resume" continues it now, before the planned time; while the window is
   // still closed the core says so (409) and the session keeps waiting. A server without "session.resume" in its features
   // (older than API 1.36) has no such endpoint: no item. A second press while the first one is on its way posts nothing
@@ -667,8 +669,7 @@ setupSearch({
   items: feedList,
   top: (name) => { const live = S.snap.timelines[name] || []; const all = olderOf(name, live).concat(live); return all.length ? Math.min(...all.map((it) => it.seq)) : 1e12; },
   show: (name, it) => showRow(name, it),
-  excerpt: showExcerpt,
-  back: leaveExcerpt,
+  excerpt: showExcerpt, back: leaveExcerpt,
   inExcerpt: (name) => excerpt?.name === name,
   moved: (name) => release(name),   // the feed is scrolled to the find — do not hold the "Last read" line
 });
@@ -1328,7 +1329,7 @@ function renderSide(s) {
   $("app").classList.toggle("with-side", open);
   if (side.parentNode !== $("app")) $("app").append(side);
   // a panel whose plugin has its own button in the header (opener: false, 1.44) gets no "open" button from the core
-  const titled = live.filter((n) => n.dataset.opener !== "0");
+  const titled = live.filter((n) => n.dataset.opener !== "0" && n.dataset.behind !== "1");   // not one behind another (1.48)
   sideNow = { title: titled.length ? titled[0].dataset.title || t("web.main.panel") : "", open, name: s?.name, any: !!live.length };
   for (const g of Object.values(grips)) if (g.parentNode !== $("app")) $("app").append(g);
   grips.left.hidden = narrow.matches;

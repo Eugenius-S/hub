@@ -104,6 +104,8 @@ RECOGNISED = {
     "ru.words.lessons_none_claude": "7d96e8ad0641979a1ef8f14b851f84f07eaa66138191407a4eb5bf1fe166f2b0",
     "ru.words.lessons_word": "3b2062fc3de88934c1a6d2234ce947a86fa8a3cb8698af9b8e2bd9e1afa7013c",
     "ru.words.no_data": "af1fdd5ad0933d26277a7c0a862dba0fc0bb221ba3b44eac575d53c211e80c65",
+    # the words about tools near an entry's name: the hub's advice (core/toolsuggest.py, tests/test_toolsuggest.py)
+    "ru.words.tool_words": "fed407e1540e756a10dc97895f06d3fcdd389f32363f136268e90027421d8632",
     "ru.words.people_stems": "184d6d6afcdf7266cbd22056e502ecd97912515a14d1d3df82f199aa9c10b540",
     "ru.words.recap_examples": "233c15201a1b2eb46bc6e8f893b75d44024102d6c22a77723be4274287378985",
     "ru.words.recommended": "a6ed4bb06b3118dab64b9de1771c80193f95cdb0582155659db56a33c3d329e8",
@@ -111,6 +113,7 @@ RECOGNISED = {
     "ru.words.topic_label": "37e4f5d6e8de1c04635962dd7b2e15371ebb229b86df7a0809f07208d5dc40af",
     "ru.words.yes": "96e169334bb5796f47efd2441a68d9c1852bd1c5a01e95ccb69a7cdf6a87a1f9",
     "uk.words.people_stems": "1ef2a681430d9ae58299c61ed1588abaa3006b5d1021b1c71f8eed02219edb77",
+    "uk.words.tool_words": "f1fbcb196c43a3b17c0938fdea98f1ea43ca32793da7da71a2539716155780ec",
     "uk.words.gate": "d1aec5ea8c1bdde8279ff02c884ac1e33427f0466768add67ab8350e63f6ea7b",
     "uk.letters.own": "2eb789e987d2fad5fd3a907c8c277c21b0cbda50c01bfa2773ffe8be934ce6df",
     "uk.self_name.name": "612d9ef2fb363823bfe553311d933c1115ed2902be1610a0c6f9e7909a659d29",

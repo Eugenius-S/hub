@@ -4864,7 +4864,7 @@ class PageInChrome(test_web.WebTest):
                                  "document.querySelector('form.inputbox .pchip')?.textContent || '']"},
                         {"eval": "(window.__in.set({text: '', files: []}), JSON.stringify(window.__in.draft()))"},
                         {"eval": "JSON.stringify(Object.keys(window.__in).sort())"})
-        self.assertEqual(json.loads(got[3]["eval"]), [{"clock": 1, "composerTransport": 1, "composerLeading": 1, "views": 1, "viewToolbar": 1, "openSettings": 1, "receipt": 1, "banner": 1, "subgroups": 1, "dictate": 1, "sidebar": 1, "inputRecord": 1, "messageAt": 1, "viewBadge": 1, "themeOptions": 1, "viewSearch": 1, "cardAt": 1, "asidePanel": 1, "messageMenu": 1}, True])
+        self.assertEqual(json.loads(got[3]["eval"]), [{"clock": 1, "composerTransport": 1, "composerLeading": 1, "views": 1, "viewToolbar": 1, "openSettings": 1, "receipt": 1, "banner": 1, "subgroups": 1, "dictate": 1, "sidebar": 1, "inputRecord": 1, "messageAt": 1, "viewBadge": 1, "themeOptions": 1, "viewSearch": 1, "cardAt": 1, "asidePanel": 1, "messageMenu": 1, "sessionActions": 1}, True])
         self.assertEqual(got[8]["eval"], "In queue: will go later.")   # the plugin transport's phrase, as is
         bodies = json.loads(got[13]["eval"])
         self.assertEqual(len(bodies), 2)
@@ -4936,8 +4936,9 @@ class PageInChrome(test_web.WebTest):
         opened = json.loads(got[4]["eval"])
         self.assertEqual(opened[:3], ["menu", "true", "menu"])
         self.assertGreater(opened[3], 0)
-        self.assertEqual(opened[4], "menuitem")                       # focus is on the item
-        self.assertEqual(got[7]["eval"], "menuitem")                  # the arrow does not move focus out of the menu
+        items = ("menuitem", "menuitemcheckbox")   # the first item may be one with a check ("Files" of a chat, Plugin API 1.48)
+        self.assertIn(opened[4], items)                               # focus is on the item
+        self.assertIn(got[7]["eval"], items)                          # the arrow does not move focus out of the menu
         closed = json.loads(got[-1]["eval"])
         self.assertEqual((closed[1], closed[3], closed[5]), ("false", 0, True))   # Esc closed the menu and returned focus to the button
 
@@ -20241,7 +20242,8 @@ class PageInChrome(test_web.WebTest):
         self.ev("session.said", "maps", text="The map is ready")
         look = ("[document.querySelector('.side').hidden, document.querySelector('#app').classList.contains('with-side'),"
                 " !!document.querySelector('.side-toggle'), document.querySelector('.grip.right').hidden,"
-                " document.querySelector('.side').childElementCount]")
+                # the preinstalled "Files" and "Tools" keep an empty, hidden root there until their panel is opened
+                " [...document.querySelector('.side').children].filter((c) => !c.hidden).length]")
         url = f"http://127.0.0.1:{self.port}/#/s/maps"
         for width in (1400, 600):
             got = self.page({"shot": os.path.join(self.profile, f"s{width}.png"), "width": width, "height": 800}, {"go": url},
@@ -20606,7 +20608,8 @@ class PageInChrome(test_web.WebTest):
                             open_until("document.querySelector('.plugin-mp')"),
                             # a heading is the name and its count in a span
                             {"eval": "[...document.querySelectorAll('.plugin-group-head')].map((h) => h.firstChild.textContent + ' ' + h.querySelector('.sp-cnt').textContent)"},
-                            {"until": f"{row.format('owl')}.querySelector('.plugin-icon img')?.naturalWidth > 0", "ms": 5000},
+                            # in view first: the icon loads lazily, and the bundled plugins push the row down
+                            {"until": f"({row.format('owl')}.scrollIntoView(), {row.format('owl')}.querySelector('.plugin-icon img')?.naturalWidth > 0)", "ms": 5000},
                             {"eval": f"{row.format('owl')}.textContent.includes('Full access to the hub page')"},
                             {"eval": f"{row.format('fox')}.textContent.includes('Full access to the hub page')"},
                             {"eval": f"{row.format('notes')}.textContent.includes('hub marketplace install notes@shop')"},
@@ -20807,7 +20810,7 @@ class PageInChrome(test_web.WebTest):
                                      f"const l = {row}.querySelector('.plugin-part'); [l.getAttribute('aria-expanded'), l.classList.contains('clamp-1')]"},
                             {"errors": 1500})
         self.assertTrue(got[2]["until"], got[2])
-        self.assertEqual(got[3]["eval"], ["Installed 2", "Catalog", "Available to install 3", "Claude and Codex plugins 1", "Marketplaces 2"])
+        self.assertEqual(got[3]["eval"], ["Installed 4", "Catalog", "Available to install 3", "Claude and Codex plugins 1", "Marketplaces 2"])   # Files, Flow, Tools, Usage
         self.assertEqual(got[4]["eval"], "dusk,notes,owl")       # fox of zeta is not in the shared list
         self.assertFalse(got[5]["eval"])                          # one catalog left there: no catalog filter
         self.assertEqual(got[6]["eval"], "shop,zeta")             # the catalogs themselves stay at the bottom
@@ -22837,7 +22840,7 @@ class PageInChrome(test_web.WebTest):
                         {"until": "(" + item + ")?.getAttribute('aria-current') === 'true'"})
         same, glyph, sched, hover, names = got[0]["eval"]
         self.assertEqual([same, glyph, sched, hover], [True, True, True, True], got)
-        self.assertEqual(names, ["Settings", "Away…", "Schedule", "Flow", "Usage", "Board"])   # same order
+        self.assertEqual(names, ["Settings", "Away…", "Schedule", "Files", "Flow", "Usage", "Board"])   # same order
         self.assertTrue(got[-1]["until"], got)                   # the chosen kind is marked, on the same item
 
     def test_menu_items_follow_the_theme_icons(self):
@@ -22871,9 +22874,9 @@ class PageInChrome(test_web.WebTest):
         # how many items (schedule, kind) carry the theme's icon
         kits = "document.querySelectorAll('#nav-extra .srow.nav .glyph .kit-img').length"
         items = "[...document.querySelectorAll('#nav-extra .srow.nav')]"
-        same = "(() => { const n = " + items + "; return n.length === 6 && n.every((b, i) => b === window.__nav[i]); })()"
+        same = "(() => { const n = " + items + "; return n.length === 7 && n.every((b, i) => b === window.__nav[i]); })()"
         got = self.page({"local": {"hub.settingsTab": "theme"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
-                        {"wait": "Bricks"}, {"until": items + ".length === 6"},   # the plugin view, "Flow" and "Usage" arrive later
+                        {"wait": "Bricks"}, {"until": items + ".length === 7"},   # the plugin view, "Files", "Flow" and "Usage" arrive later
                         {"eval": kits}, {"eval": "(window.__nav = " + items + ", 1)"},
                         {"click": "Bricks"}, {"until": kits + " === 2"}, {"eval": kits}, {"eval": same},
                         {"click": "Classic"}, {"until": kits + " === 0"}, {"eval": kits}, {"eval": same})
@@ -23763,6 +23766,132 @@ class PageInChrome(test_web.WebTest):
         self.assertTrue(below and gap < 10, got)                                # the lead sits right under the title: no overlap, no drift
         self.assertEqual(got[-1]["errors"], [])
 
+    def test_files_is_a_menu_view_of_every_agents_files(self):
+        """"Files" (a preinstalled plugin, #/x/files): an item of the ☰ menu; its tiles are the files the feeds show — a
+        picture an agent sent, a document it named — with the counts of the tabs, the image tab filters; on a phone the
+        groups are a choice above the tiles and the column is gone."""
+        d = tempfile.mkdtemp(prefix="library-")
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)   # portable: a temp folder of two plain files
+        png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+        with open(os.path.join(d, "cmp.png"), "wb") as f:
+            f.write(png)
+        with open(os.path.join(d, "plan.md"), "w") as f:
+            f.write("# Plan\n")
+        self.ev("session.requested", "a", session_id="s-a", cwd=d)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("owner.file", None, path=os.path.join(d, "cmp.png"), caption="Before and after", channel="session",
+                owner=False, sender="a")
+        self.ev("session.said", "a", text=f"The plan: {os.path.join(d, 'plan.md')}")
+        self.settle()
+        names = "[...document.querySelectorAll('#nav-extra .srow.nav .nm')].map((n) => n.textContent)"
+        tiles = "[...document.querySelectorAll('.flib-grid > *')].map((t) => t.querySelector('.flib-name').textContent).sort()"
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/"}, {"until": f"{names}.includes('Files')"},
+                        {"go": f"http://127.0.0.1:{self.port}/#/x/files"},
+                        {"until": "document.querySelectorAll('.flib-grid > *').length === 2"}, {"eval": tiles},
+                        {"eval": "[...document.querySelectorAll('.flib-tab')].map((b) => b.textContent)"},
+                        {"eval": "([...document.querySelectorAll('.flib-tab')].find((b) => b.textContent.startsWith('Images')).click(), 1)"},
+                        {"until": "document.querySelectorAll('.flib-grid > *').length === 1"}, {"eval": tiles},
+                        {"eval": "document.querySelector('.flib-why')?.textContent"},
+                        {"eval": "(document.querySelector('.flib-grid > *').click(), 1)"},   # the viewer (from "Media")
+                        {"until": "!!document.querySelector('#flib-viewer .flib-vmedia')"},
+                        {"eval": "document.querySelector('#flib-viewer .flib-vn').textContent"},
+                        {"key": "Escape"}, {"until": "!document.querySelector('#flib-viewer')"},
+                        {"eval": "!!document.querySelector('#flib-viewer')"},
+                        {"size": [390, 844]}, {"go": f"http://127.0.0.1:{self.port}/#/x/files"},
+                        {"until": "document.querySelectorAll('.flib-grid > *').length === 2"},
+                        {"eval": "[getComputedStyle(document.querySelector('.flib-side')).display, getComputedStyle(document.querySelector('.flib-groups')).display, document.documentElement.scrollWidth <= innerWidth]"},
+                        {"errors": 300})
+        self.assertEqual(got[4]["eval"], ["cmp.png", "plan.md"], got)
+        self.assertEqual(got[5]["eval"], ["All2", "Images1", "Documents1"], got)
+        self.assertEqual(got[8]["eval"], ["cmp.png"], got)
+        self.assertEqual(got[9]["eval"], "Before and after", got)
+        self.assertEqual(got[12]["eval"], "1 of 1", got)                     # the viewer counts the list's pictures
+        self.assertEqual(got[15]["eval"], False, got)                        # Esc closed it
+        self.assertEqual(got[-2]["eval"], ["none", "flex", True], got)
+        self.assertEqual(got[-1]["errors"], [])
+
+    def test_the_files_of_a_chat_open_from_its_more_menu(self):
+        """A chat's "Files" panel: the first item of the chat's "More" menu opens it (no button of its own in the header);
+        it lists this chat's files only, the item shows it checked, × closes it and the panel is gone."""
+        d = tempfile.mkdtemp(prefix="library-")
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)   # portable: a temp folder of two plain files
+        for name in ("a.md", "b.md"):
+            with open(os.path.join(d, name), "w") as f:
+                f.write("x\n")
+        for s in ("a", "b"):
+            self.ev("session.requested", s, session_id="s-" + s, cwd=d)
+            self.ev("session.started", s, session_id="s-" + s)
+        self.ev("session.said", "a", text=f"Notes: {os.path.join(d, 'a.md')}")
+        self.ev("session.said", "b", text=f"Other notes: {os.path.join(d, 'b.md')}")
+        self.settle()
+        items = ("[...document.querySelectorAll('.head .menu [role^=menuitem]')].filter((b) => b.offsetParent)"   # what is seen
+                 ".map((b) => [b.textContent.trim(), b.getAttribute('aria-checked')])")
+        pick = "([...document.querySelectorAll('.head .menu [role^=menuitem]')].find((b) => b.textContent.trim() === 'Files').click(), 1)"
+        rows = "[...document.querySelectorAll('.side:not([hidden]) .flib-panel .flib-row .flib-name')].map((n) => n.textContent)"
+        loaded = "[...document.querySelectorAll('#nav-extra .srow.nav .nm')].some((n) => n.textContent === 'Files')"
+        got = self.page({"local": {"hub.files.panel": "0"}}, {"go": f"http://127.0.0.1:{self.port}/#/s/a"},
+                        {"until": f"!!document.querySelector('.head .menu-btn') && {loaded}", "ms": 15000},   # the plugin is in
+                        {"eval": "[!!document.querySelector('.side:not([hidden])'), (document.querySelector('.head .menu-btn').click(), 1)]"},
+                        {"until": "document.querySelectorAll('.head .menu [role^=menuitem]').length > 0"}, {"eval": items},
+                        {"eval": pick}, {"until": f"{rows}.length === 1", "ms": 15000}, {"eval": rows},
+                        {"eval": "(document.querySelector('.head .menu-btn').click(), 1)"},
+                        {"until": "document.querySelectorAll('.head .menu [role^=menuitem]').length > 0"}, {"eval": items},
+                        {"eval": "(document.querySelector('.flib-panel .flib-ptop .flib-ib').click(), 1)"},
+                        {"until": "!document.querySelector('.side:not([hidden]) .flib-panel')"},
+                        {"eval": "!!document.querySelector('.side:not([hidden])')"}, {"errors": 300})
+        self.assertEqual(got[3]["eval"][0], False, got)                                  # no panel before the item
+        self.assertEqual(got[5]["eval"][0][0], "Files", got)                             # the first item of the menu
+        self.assertEqual(got[8]["eval"], ["a.md"], got)                                  # this chat's files only
+        self.assertEqual(next(x for x in got[11]["eval"] if x[0] == "Files")[1], "true", got)   # checked while open
+        self.assertEqual(got[-2]["eval"], False, got)                                    # × closes it
+        self.assertEqual(got[-1]["errors"], [])
+
+    def test_files_and_another_plugins_panel_take_turns_in_front(self):
+        """Plugin API 1.48: a plugin with its own panel (opener: false, its button in the header) and "Files" do not stack
+        in one column. "Files" opened from the menu comes to the front, the plugin's panel steps behind; the plugin's own
+        button (ctx.open()) brings it back to the front; closing "Files" leaves the plugin's panel on the screen."""
+        from unittest import mock
+        path = os.path.join(self.state, "plug-side-media")
+        os.makedirs(path)
+        with open(os.path.join(path, "hub-plugin.json"), "w") as f:
+            json.dump({"name": "side-media", "description": "panel", "why": "w", "web": "main.js", "hub": "^1.44"}, f)
+        with open(os.path.join(path, "main.js"), "w") as f:
+            f.write("let ctx = null;\n"
+                    "export default function register(hub) {\n"
+                    "  hub.addSlot('session.aside', { id: 'probe', title: 'Media', opener: false,"
+                    " render(root, snap, c) { ctx = c; root.textContent = 'media panel'; } });\n"
+                    "  hub.addSlot('session.header', { id: 'btn', render(root) { if (root.firstChild) return;"
+                    " const b = document.createElement('button'); b.id = 'media-btn'; b.textContent = 'Media';"
+                    " b.onclick = () => ctx.open(); root.append(b); } });\n}\n")
+        cfg = os.path.join(self.state, "hub.json")
+        with open(cfg, "w") as f:
+            json.dump({"extensions": {"side-media": {"path": path, "web": "main.js"}}}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        self.settle()
+        seen = ("[...document.querySelectorAll('.side:not([hidden]) > .slot')].filter((n) => !n.hidden && getComputedStyle(n).display !== 'none')"
+                ".map((n) => n.dataset.plugin)")
+        pick = ("(document.querySelector('.head .menu-btn').click(), [...document.querySelectorAll('.head .menu [role^=menuitem]')]"
+                ".find((b) => b.textContent.trim() === 'Files').click(), 1)")
+        got = self.page({"local": {"hub.files.panel": "0"}}, {"go": f"http://127.0.0.1:{self.port}/#/s/a"},
+                        {"until": "!!document.getElementById('media-btn') && [...document.querySelectorAll('#nav-extra .srow.nav .nm')]"
+                                  ".some((n) => n.textContent === 'Files')", "ms": 15000},   # both plugins are in
+                        {"until": f"{seen}.length === 1"}, {"eval": seen},
+                        {"eval": pick}, {"until": f"{seen}.join() === 'files'"}, {"eval": seen},
+                        {"eval": "(document.getElementById('media-btn').click(), 1)"}, {"until": f"{seen}.join() === 'side-media'"},
+                        {"eval": seen},
+                        {"eval": pick}, {"until": f"{seen}.join() === 'files'"},
+                        {"eval": "(document.querySelector('.flib-panel .flib-ptop .flib-ib').click(), 1)"},
+                        {"until": f"{seen}.join() === 'side-media'"}, {"eval": seen}, {"errors": 300})
+        self.assertEqual(got[4]["eval"], ["side-media"], got)        # the plugin's panel alone
+        self.assertEqual(got[7]["eval"], ["files"], got)             # "Files" in front, not stacked
+        self.assertEqual(got[10]["eval"], ["side-media"], got)       # its own button brings the plugin back
+        self.assertEqual(got[-2]["eval"], ["side-media"], got)       # closing "Files" leaves the plugin's panel
+        self.assertEqual(got[-1]["errors"], [])
+
     def test_the_days_of_usage_keep_inside_their_columns_on_a_phone(self):
         """"Usage", spend by day: on a phone "yesterday" ran over "today" next to it, and at the largest text size the dates
         ran into each other. Across a narrow chart the seven labels are the weekdays, each inside its own column at every
@@ -24053,7 +24182,7 @@ class PageInChrome(test_web.WebTest):
                         {"eval": "(document.querySelector('main .menu-btn').click(), 1)"},
                         {"until": "!!document.querySelector('.menu-item')"}, {"eval": items})
         self.assertTrue(got[4]["until"], got)
-        self.assertEqual(got[5]["eval"], ["Skills and MCP", "Put to sleep"], got)   # no "Remove from the list"
+        self.assertEqual(got[5]["eval"], ["Files", "Tools", "Skills and MCP", "Put to sleep"], got)   # no "Remove from the list"
         # a parked session waiting for you (tool request) has no "Remove", like a sleeping one with a question: it would
         # vanish
         self.ev("session.requested", "c", session_id="s-c", cwd="/w", channel="cli", owner=True)
@@ -30273,7 +30402,7 @@ class Languages(PageInChrome):
             "Cmd", "Ctrl", "Tab", "Alt", "PR", "MR", "OK", "ID", "Wi", "Fi", "macOS", "Linux", "Windows", "iPhone",
             "Mac", "PWA", "HTTP", "HTTPS", "localhost", "tailnet", "Tailscale", "LAN", "Jira", "Teams", "SVG", "PNG",
             "UTC", "GMT", "AM", "PM", "zz", "alpha", "beta", "sid", "Handy", "Whisper", "Codex", "Anthropic",
-            "flow", "usage", "daily",
+            "flow", "usage", "files", "daily", "tools",   # the preinstalled plugins' names in Settings → Plugins
             # month names in dates (toLocaleString in English for the pseudo-language): the browser, not the catalog
             "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"}
 
@@ -33433,7 +33562,7 @@ class CleanTheme(PageInChrome):
         rest = {"row": True, "foot": False, "open": False, "sheet": False, "last": None, "order": None, "sign": None}
         # (under the line "Hubs" with the link sign, the owner's q778888, then "Settings")
         opened = {"row": True, "foot": False, "open": True, "sheet": True, "last": "conn",
-                  "order": ["flow", "schedule", "away", "usage", "app-hubs", "conn"], "sign": "link"}
+                  "order": ["flow", "schedule", "away", "usage", "files", "app-hubs", "conn"], "sign": "link"}
         self.assertEqual([json.loads(s["eval"]) for s in got if "eval" in s],
                          [dict(rest, focus="other"), dict(opened, focus="sheet"), dict(rest, focus="menu"),
                           dict(opened, focus="item"), dict(rest, focus="other")])

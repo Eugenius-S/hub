@@ -23,7 +23,7 @@ import tempfile
 import time
 
 import platforms
-from core import archivefile, flow, history, journal, redact, shown, usage, uses
+from core import archivefile, flow, history, journal, library, redact, shown, usage, uses
 
 # where there may be something to clean: the type is at the start of every journal line (`{"seq":...,"ts":...,"src":...,"type":...`);
 # the masked types are taken from the journal's list, so a type added there is cleaned here too
@@ -31,7 +31,7 @@ HINTS = tuple(f'"type":"{t}"'.encode() for t in (*journal.MASKED, "catalog.loade
                                                    "permission.requested", "watch.alert"))
 DONE = "scrub.done"
 # the page's parses and the "Spending" facts are taken from the archive before cleaning; .sessions.json (who from which event) stays valid
-PARSES = (history.CACHE, history.INDEX, shown.SIDE, usage.SIDECAR, uses.SIDE, flow.SIDE)
+PARSES = (history.CACHE, history.INDEX, shown.SIDE, usage.SIDECAR, uses.SIDE, flow.SIDE, library.SIDE)
 
 
 def _request(req):
@@ -316,7 +316,7 @@ def rotate_live(state_dir, ask, timeout=120.0, clock=time.monotonic, sleep=time.
     # file of a write that was cut off)
     for parsed in [os.path.join(state_dir, tail.CACHE), os.path.join(state_dir, tail.SESSION_CACHE),
                    os.path.join(state_dir, tail.FULL_CACHE), os.path.join(state_dir, tail.FULL_SESSION_CACHE),
-                   os.path.join(state_dir, reader_cache.STORE),
+                   os.path.join(state_dir, reader_cache.STORE), os.path.join(state_dir, library.LIVE),
                    *glob.glob(os.path.join(state_dir, "cache", ".web-reader.*")),
                    *glob.glob(os.path.join(state_dir, "cache", ".show.*"))]:   # hub show's, cut off (tail.cached)
         try:

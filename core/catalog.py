@@ -19,7 +19,7 @@ import threading
 import time
 
 import platforms
-from core import engines
+from core import engines, toolsuggest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CORE_PLUGINS = os.path.join(REPO, "plugins")
@@ -390,7 +390,7 @@ def build(cfg):
     for tid in cfg.get("base") or []:
         if tid in tools:
             tools[tid] = {**tools[tid], "base": True}
-    return tools
+    return toolsuggest.with_skills(tools)   # each plugin's skill names: what the hub's advice looks for (spec d3716993)
 
 
 def as_name_ok(name):

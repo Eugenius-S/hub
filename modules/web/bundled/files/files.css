@@ -1,0 +1,140 @@
+/* "Files" — the section (#/x/files) and a chat's panel. Colors and type are the page's tokens (css/tokens.css, the
+   themes set them; Clean — clean/palette.css): one set of rules for Classic and Clean, light and dark. Logical
+   properties: an rtl page mirrors. */
+.flib { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100%; }
+.flib-side { border-inline-end: 1px solid var(--border); padding: 14px 10px; display: flex; flex-direction: column;
+  gap: 2px; overflow: auto; }
+.flib-group { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px; border: 0;
+  border-radius: 10px; background: none; color: var(--foreground); font: inherit; text-align: start; cursor: pointer;
+  text-decoration: none; }
+.flib-group:hover { background: var(--muted); }
+.flib-group[aria-current="true"] { background: var(--muted-2); font-weight: 500; }
+.flib-group .icon { width: 16px; height: 16px; flex: none; color: var(--muted-foreground); }
+.flib-gname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flib-n { color: var(--muted-foreground); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.flib-sub { padding-inline-start: 36px; color: var(--muted-foreground); }
+.flib-h { margin: 14px 10px 4px; font-size: var(--text-xs); font-weight: 500; color: var(--muted-foreground); }
+.flib-main { min-width: 0; display: flex; flex-direction: column; }
+.flib-top { display: flex; align-items: center; gap: 10px; padding: 14px 20px 4px; flex-wrap: wrap; }
+.flib-title { margin: 0; font-size: var(--text-lg); font-weight: 600; flex: 1; }
+.flib-tools { display: flex; align-items: center; gap: 6px; }
+.flib-select { height: 32px; border-radius: 8px; border: 1px solid var(--border); background: var(--card, var(--background));
+  color: var(--foreground); font: inherit; padding: 0 8px; max-width: 100%; }
+.flib-groups, .flib-search { display: none; }
+.flib-ib { width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none;
+  color: var(--muted-foreground); cursor: pointer; }
+.flib-ib[aria-pressed="true"] { background: var(--muted-2); color: var(--foreground); }
+.flib-ib .icon { width: 18px; height: 18px; }
+.flib-tabs { display: flex; gap: 6px; padding: 8px 20px; overflow-x: auto; scrollbar-width: none; }
+.flib-tab { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 0; border-radius: 16px;
+  background: none; color: var(--muted-foreground); font: inherit; white-space: nowrap; cursor: pointer; }
+.flib-tab b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.flib-tab[aria-pressed="true"] { background: var(--muted-2); color: var(--foreground); }
+.flib-notes { display: flex; gap: 8px; align-items: center; padding: 0 20px; flex-wrap: wrap; }
+.flib-note { color: var(--muted-foreground); font-size: var(--text-sm); }
+.flib-pill { border: 0; border-radius: 16px; padding: 4px 12px; background: var(--primary); color: var(--primary-foreground);
+  font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.flib-body { padding: 8px 20px 24px; }
+.flib-more { height: 1px; }
+.flib-empty { padding: 48px 20px; text-align: center; color: var(--muted-foreground); }
+.flib-empty h3 { color: var(--foreground); margin: 0 0 6px; font-size: var(--text-base); }
+
+/* tiles: columns of their own height (a picture keeps its proportions) */
+.flib-grid { columns: 3 220px; column-gap: 12px; }
+.flib-tile { display: block; width: 100%; break-inside: avoid; margin: 0 0 12px; padding: 0; border: 1px solid var(--border);
+  border-radius: 14px; background: var(--card, var(--background)); color: var(--foreground); font: inherit;
+  text-align: start; overflow: hidden; cursor: pointer; }
+.flib-tile:hover, .flib-row:hover { border-color: var(--ring); }
+.flib-tile:focus-visible, .flib-row:focus-visible, .flib-group:focus-visible, .flib-tab:focus-visible {
+  outline: 2px solid var(--ring); outline-offset: 2px; }
+.flib-tile > .flib-img { display: block; width: 100%; height: auto; min-height: 60px; background: var(--muted); }
+.flib-tile > .flib-txt { display: flex; flex-direction: column; padding: 10px 12px 12px; gap: 4px; }
+.flib-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; min-width: 0; }
+.flib-head .flib-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.flib-badge { flex: none; width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center;
+  background: var(--muted); color: var(--muted-foreground); font-weight: 600; font-size: var(--text-xs); line-height: 1; font-family: var(--font-mono, ui-monospace, monospace); }
+.flib-badge[data-kind="doc"] { color: var(--primary); }
+.flib-badge[data-kind="table"] { color: var(--success); }
+.flib-badge[data-kind="media"] { color: var(--warning); }
+.flib-badge[data-kind="code"] { color: var(--hl-attr, var(--primary)); }
+.flib-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flib-why { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--text-sm);
+  color: var(--foreground); opacity: .85; overflow-wrap: anywhere; }
+.flib-folder { color: var(--muted-foreground); opacity: 1; font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--text-xs); }
+.flib-meta { display: flex; gap: 8px; color: var(--muted-foreground); font-size: var(--text-xs); min-width: 0; overflow: hidden;
+  white-space: nowrap; }
+.flib-agent { overflow: hidden; text-overflow: ellipsis; }
+.flib-how { flex: none; padding: 0 6px; border-radius: 6px; background: var(--muted); }
+
+/* the list: rows with a small preview */
+.flib-list { display: flex; flex-direction: column; gap: 2px; }
+.flib-row { display: block; width: 100%; padding: 0; border: 1px solid transparent; border-radius: 12px; background: none;
+  color: var(--foreground); font: inherit; text-align: start; cursor: pointer; }
+.flib-row .flib-head { padding: 6px 8px; }
+.flib-row .flib-img, .flib-row .flib-badge { width: 48px; height: 48px; flex: none; border-radius: 10px; object-fit: cover; }
+
+/* a chat's panel (session.aside): the list of the chat's files, or a document in the embedded "Files" window */
+.flib-panel { min-height: 0; display: flex; flex-direction: column; background: var(--background); }
+.flib-plist, .flib-pfile { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.flib-plist { overflow: auto; padding-bottom: 12px; }
+.flib-ptop { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 0 12px 0 16px;
+  border-bottom: 1px solid var(--border); flex: none; }
+.flib-pname { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flib-ptop .flib-n { flex: none; }
+.flib-ptools { display: flex; gap: 8px; padding: 10px 16px 0; }
+.flib-psearch { flex: 1; min-width: 0; height: 34px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--muted); color: var(--foreground); font: inherit; padding: 0 10px; }
+.flib-panel .flib-tabs { padding: 8px 16px 4px; }
+.flib-panel .flib-list { padding: 0 8px; }
+.flib-day { margin: 10px 8px 2px; font-size: var(--text-xs); font-weight: 500; color: var(--muted-foreground); }
+.flib-pfoot { display: flex; flex-direction: column; align-items: flex-start; }
+.flib-pmore { margin: 8px 16px 0; }
+.flib-panel .flib-note { padding: 16px; }
+.flib-pall { margin: 8px 16px 0; align-self: flex-start; border: 0; background: none; color: var(--primary); font: inherit;
+  cursor: pointer; padding: 6px 0; }
+.flib-frame { flex: 1; width: 100%; border: 0; min-height: 0; background: var(--background); }
+
+/* the viewer (viewer.js, from the "Media" plugin by Eugenius-S): pictures and videos large over the page */
+.flib-viewer { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center;
+  padding: 64px 72px 88px; background: rgb(0 0 0 / .86); }
+.flib-vmedia { max-width: 100%; max-height: 100%; width: auto; height: auto; display: block; border-radius: 12px;
+  background: #000; object-fit: contain; }
+.flib-vbtn { position: absolute; width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 10px;
+  background: var(--card, var(--background)); color: var(--foreground); cursor: pointer; text-decoration: none; }
+.flib-vbtn[disabled] { opacity: .4; cursor: default; }
+.flib-vbtn .icon { width: 18px; height: 18px; }
+.flib-vbtn:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.flib-vx { top: 16px; inset-inline-end: 16px; }
+.flib-vtab { top: 16px; inset-inline-end: 64px; }
+.flib-vprev { inset-inline-start: 16px; top: 50%; margin-top: -20px; }
+.flib-vnext { inset-inline-end: 16px; top: 50%; margin-top: -20px; }
+.flib-vnext .icon { transform: scaleX(-1); }
+[dir="rtl"] .flib-vprev .icon { transform: scaleX(-1); }
+[dir="rtl"] .flib-vnext .icon { transform: none; }
+.flib-vbar { position: absolute; bottom: 28px; inset-inline: 16px; display: flex; justify-content: center; gap: 12px;
+  color: #fff; font-size: var(--text-sm); min-width: 0; }
+.flib-vname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.flib-vn { flex: none; font-variant-numeric: tabular-nums; opacity: .8; }
+.flib-vmsg { width: min(440px, 100%); padding: 28px 24px; border-radius: 14px; background: var(--card, var(--background));
+  color: var(--foreground); display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.flib-vmsg b { font-weight: 500; }
+.flib-vact { color: var(--primary); }
+
+/* a phone (and a book fold): the groups are a choice above the tiles, the search field is the view's own */
+@media (max-width: 760px) {
+  .flib { grid-template-columns: minmax(0, 1fr); }
+  .flib-side { display: none; }
+  .flib-groups, .flib-search { display: flex; }
+  .flib-search { flex: 1 1 100%; order: 5; }
+  .flib-top { padding: 10px 14px 2px; }
+  .flib-tabs, .flib-notes { padding-inline: 14px; }
+  .flib-body { padding: 6px 14px 24px; }
+  .flib-grid { columns: 2 140px; column-gap: 10px; }
+  .flib-tile .flib-meta .flib-agent { display: none; }
+  .flib-meta { flex-wrap: wrap; row-gap: 2px; }
+  .flib-tile .flib-head .flib-badge { width: 32px; height: 32px; }
+  .flib-group, .flib-tab, .flib-ib { min-height: 44px; }
+  .flib-viewer { padding: 64px 0 88px; }
+  .flib-vmedia { border-radius: 0; }
+  .flib-vbtn { width: 44px; height: 44px; }
+}

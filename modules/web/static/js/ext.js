@@ -197,6 +197,23 @@ function routeParams(params) {
 const views = new Map();      // id -> {title, subtitle, render, root, ext}
 const settings = new Map();   // id -> {title, hint, render, root, ext}
 const slots = new Map();      // slot -> [{id, order, render, ext, roots: Map(key -> root)}]
+const sessionActs = [];       // the items plugins put at the top of a chat's "More" menu (1.48), in registration order
+const asideFront = new Map(); // session -> "<plugin>:<id>" of its session.aside element that opened itself last (1.48)
+
+// the plugins' items of a chat's "More" menu, as menu.js draws them; a failing one is left out and named in Settings
+export function sessionActions(s) {
+  const out = [];
+  for (const a of sessionActs) {
+    draw(a.ext, t("web.ext.session_action_failed"), () => {
+      const label = typeof a.label === "function" ? a.label(s) : a.label;
+      if (!label) return;
+      out.push({ label: String(label), ...(a.title ? { title: String(a.title) } : {}),
+        ...(typeof a.checked === "function" ? { checked: !!a.checked(s) } : {}),
+        onClick: () => draw(a.ext, t("web.ext.session_action_failed"), () => a.run(s)) });
+    });
+  }
+  return out;
+}
 const orders = [];            // [{ext, fn}] — row order in the list groups (1.10)
 const subgroupers = [];       // [{ext, fn}] — subgroups inside the list groups (1.31)
 const optionGroups = new Map();   // plugin -> {title, hint, options: [{key, label, hint, on}], n} — "Look", under the feed (1.12)
@@ -255,7 +272,7 @@ function problem(name, text, err) {
 const api = (name, base = `/ext/${name}/`, builtIn = false) => ({
   api: S.snap?.plugin_api || "1.1",
   // what the page can do (1.28): name → version; no name means no capability (on an old core the field itself is absent)
-  capabilities: Object.freeze({ clock: 1, composerTransport: 1, composerLeading: 1, views: 1, viewToolbar: 1, openSettings: 1, receipt: 1, banner: 1, subgroups: 1, dictate: 1, sidebar: 1, inputRecord: 1, messageAt: 1, viewBadge: 1, themeOptions: 1, viewSearch: 1, cardAt: 1, asidePanel: 1, messageMenu: 1 }),
+  capabilities: Object.freeze({ clock: 1, composerTransport: 1, composerLeading: 1, views: 1, viewToolbar: 1, openSettings: 1, receipt: 1, banner: 1, subgroups: 1, dictate: 1, sidebar: 1, inputRecord: 1, messageAt: 1, viewBadge: 1, themeOptions: 1, viewSearch: 1, cardAt: 1, asidePanel: 1, messageMenu: 1, sessionActions: 1 }),
   addView(v) {
     if (!ID.test(v.id || "")) return problem(name, t("web.ext.bad_view_id"));
     const previous = views.get(v.id);
@@ -331,6 +348,13 @@ const api = (name, base = `/ext/${name}/`, builtIn = false) => ({
   addCommand(cmd) {
     const bad = addCommand(name, cmd);
     if (bad) problem(name, bad);
+  },
+  // 1.48: an item at the top of a chat's "More" menu: { id, label, title?, checked?(session), run(session) }
+  addSessionAction(a) {
+    if (!ID.test(a?.id || "") || typeof a.run !== "function" || !(typeof a.label === "string" || typeof a.label === "function"))
+      return problem(name, t("web.ext.session_action_needs"));
+    const list = sessionActs.filter((x) => !(x.ext === name && x.id === a.id));
+    sessionActs.splice(0, sessionActs.length, ...list, { ...a, ext: name });
   },
   redraw,
   snapshot: () => S.snap,
@@ -579,20 +603,36 @@ export function subgroups(group, rows) {
 // nodes of a slot: each element has its own root (and each session has one for session slots); empty means an empty list
 export function slotNodes(slot, ctx = {}) {
   const key = ctx.session?.name || "";
-  return (slots.get(slot) || []).map((it) => {
+  const aside = slot === "session.aside";
+  const nodes = (slots.get(slot) || []).map((it) => {
     let root = it.roots.get(key);
     if (!root) {
       root = el(slot === "sidebar.session" ? "span" : "div", `slot slot-${slot.replaceAll(".", "-")}`);   // session.header.start -> slot-session-header-start
       root.dataset.plugin = it.ext;
       it.roots.set(key, root);
     }
+    const front = `${it.ext}:${it.id}`;
+    // 1.48: an element that opens the panel itself comes to its front (asideFront), the others step behind it
+    // only an actual opening moves the front: the panel was closed, this element stood behind another one, or it had
+    // nothing to show yet (a panel the plugin fills on opening)
+    const lift = () => {
+      if (!ctx.isOpen?.() || root.dataset.behind === "1" || !root.childNodes.length) asideFront.set(key, front);
+      ctx.open(); ctx.redraw?.();
+    };
+    const own = aside && ctx.open ? { ...ctx, open: lift } : ctx;
     draw(it.ext, t("web.ext.slot_failed", { slot }), () => {
-      it.render(root, S.snap, ctx);
-      if (it.title) root.dataset.title = typeof it.title === "function" ? it.title(S.snap, ctx) || "" : it.title;
+      it.render(root, S.snap, own);
+      if (it.title) root.dataset.title = typeof it.title === "function" ? it.title(S.snap, own) || "" : it.title;
     });
     if (it.opener === false) root.dataset.opener = "0"; else delete root.dataset.opener;   // session.aside, 1.44
+    root.dataset.front = front;
     return root;
   });
+  if (aside) {   // the front one hides the others while it has content; an empty front lets them show again
+    const lead = nodes.find((n) => n.dataset.front === asideFront.get(key) && n.childNodes.length);
+    for (const n of nodes) if (lead && n !== lead) n.dataset.behind = "1"; else delete n.dataset.behind;
+  }
+  return nodes;
 }
 
 // view items in the ☰ menu — the same nodes between snapshots (keyed by view id): a recreated item under the mouse

@@ -1,0 +1,126 @@
+"""The page of a session's tools in Chrome (spec d3716993): the band of the hub's advice over the input, "Connect" of a
+risky tool in two presses with what will run shown between them, "Not needed", the "Tools" panel of the bundled plugin
+and one card for several tools of one session. The journal of 16.12: the owner had to ask a session whether it connected
+the design skills; on 09.12 three cards for one executor came within a minute and a half."""
+import tests  # noqa: F401 — keep the machine's settings out
+import json
+import os
+import unittest
+
+from tests import test_web_e2e as E
+
+CATALOG = {"design@shop": {"kind": "plugin", "risk": ["code"], "path": "/home/x/shop/design", "plugin_name": "shop",
+                           "skills": ["shop-design", "ouch", "shop"], "runs": ["MCP shopmcp: npx shop-mcp"]},
+           "notes@kit": {"kind": "plugin", "risk": [], "path": "/home/x/kit/notes", "skills": ["notes-write"],
+                         "description": "Notes and docs"},
+           "conduit": {"kind": "mcp", "risk": ["owner-data", "prod"], "description": "Read the production data"},
+           "outline": {"kind": "mcp", "risk": ["owner-data"], "description": "The wiki"},
+           "core:hub-base": {"kind": "plugin", "risk": [], "base": True, "path": "/home/x/core/hub-base", "skills": ["hub"]}}
+BAND = "document.querySelectorAll('.suggest-band .suggest-row').length"
+SHOTS = os.environ.get("HUB_TEST_SHOTS")
+# the bundled plugin is up (its slot of the right panel): before it, "All tools" falls back to "Skills and MCP"
+PLUGIN = {"until": "!!document.querySelector('.slot-session-aside[data-plugin=tools]')", "ms": 8000}
+
+
+def tap(sel):
+    """A press on the element of a selector (cdp.mjs `click` takes a button's text)."""
+    return {"eval": f"(document.querySelector({json.dumps(sel)}).click(), 1)"}
+
+
+@unittest.skipUnless(E.READY, "Google Chrome and node are needed")
+class ToolsPage(E.PageInChrome):
+    def stand(self):
+        self.web.decide_wait = 0   # no hubd here: the press is a fact in the spool, the test reads it
+        self.ev("core.started", None, lead_tools=2, tool_suggest=1, tools_self=1)
+        self.j.append("catalog.loaded", None, {"tools": CATALOG})
+        self.ev("session.requested", "maps", session_id="s-maps", cwd="/home/x/maps", channel="cli", owner=True)
+        self.ev("session.started", "maps", session_id="s-maps")
+        self.ev("turn.started", "maps", marker=None, prompt_head="x")
+        self.ev("message.received", None, to="maps", text="do it properly, by the shop design skill", channel="web",
+                owner=True)
+
+    def url(self, frag="#/s/maps"):
+        return f"http://127.0.0.1:{self.port}/{frag}"
+
+    def test_the_band_offers_and_a_risky_tool_is_given_after_what_runs_is_shown(self):
+        self.stand()
+        got = self.page({"go": self.url()}, {"until": f"{BAND} === 1", "ms": 8000},
+                        {"eval": "document.querySelector('.suggest-row').textContent"},
+                        tap(".suggest-row .btn.primary"), {"until": "!!document.querySelector('.suggest-open')", "ms": 4000},
+                        {"eval": "document.querySelector('.suggest-open').textContent"})
+        self.assertIn("shop", got[2]["eval"])
+        self.assertIn("shop design", got[2]["eval"])            # the owner's words say why
+        self.assertIn("npx shop-mcp", got[-1]["eval"])          # what will run, before the second press
+        self.assertFalse([e for e in self.spooled() if e["type"] == "tools.granted"], "the first press gives nothing")
+        # a fresh page (the same address with only a hash keeps the old one, its row still open)
+        self.page({"go": "about:blank"}, {"go": self.url()}, {"until": f"{BAND} === 1", "ms": 8000}, tap(".suggest-row .btn.primary"),
+                  {"until": "!!document.querySelector('.suggest-open')", "ms": 4000}, tap(".suggest-row .btn.primary"),
+                  {"sleep": 800})
+        (fact,) = [e for e in self.spooled() if e["type"] == "tools.granted"]
+        self.assertEqual((fact["entity"], fact["data"]["tool"], fact["data"]["owner"]), ("maps", "design@shop", True))
+        self.assertEqual(fact["data"]["fp"], self.snap_catalog()["design@shop"]["fp"])
+
+    def test_not_needed_is_the_owners_word_to_the_core(self):
+        self.stand()
+        self.page({"go": self.url()}, {"until": f"{BAND} === 1", "ms": 8000},
+                  tap(".suggest-row .suggest-acts .btn:not(.primary):not(.quiet)"), {"sleep": 800})
+        (fact,) = [e for e in self.spooled() if e["type"] == "tools.suggest_dismissed"]
+        self.assertEqual((fact["entity"], fact["data"]["tool"]), ("maps", "design@shop"))
+
+    def test_the_panel_lists_the_advice_the_tools_and_the_catalog(self):
+        self.stand()
+        self.ev("tools.granted", "maps", tool="notes@kit", channel="cli", owner=True)
+        got = self.page({"size": [1440, 900]}, {"go": self.url()}, {"until": f"{BAND} === 1", "ms": 8000},
+                        PLUGIN, tap(".suggest-row .btn.quiet"), {"until": "!!document.querySelector('.tl .tl-row')", "ms": 8000},
+                        {"sleep": 500},
+                        {"eval": "[...document.querySelectorAll('.tl .tl-row')].map((r) => r.dataset.tool)"},
+                        {"eval": "[...document.querySelectorAll('.tl .tl-grp')].map((g) => g.textContent)"})
+        rows, groups = got[-2]["eval"], got[-1]["eval"]
+        self.assertEqual(rows[0], "design@shop")                 # the advice first
+        self.assertIn("notes@kit", rows)                          # connected, with a switch
+        self.assertIn("conduit", rows)                            # the catalog
+        self.assertIn("core:hub-base", rows)                      # every session has it, locked
+        self.assertEqual(len(groups), 3, groups)
+        if SHOTS:
+            for theme, tid in (("classic", "core:classic"), ("clean", "core:clean")):
+                for tone in ("light", "dark"):
+                    for w, h in ((1440, 900), (390, 844)):
+                        self.page({"size": [w, h]}, {"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": tid})}},
+                                  {"go": self.url()}, {"until": f"{BAND} === 1", "ms": 8000},
+                                  {"shot": os.path.join(SHOTS, f"tools-band-{theme}-{tone}-{w}.png"), "theme": tone,
+                                   "width": w, "height": h},
+                                  PLUGIN, tap(".suggest-row .btn.quiet"), {"until": "!!document.querySelector('.tl .tl-row')", "ms": 8000},
+                                  {"sleep": 600},
+                                  {"shot": os.path.join(SHOTS, f"tools-panel-{theme}-{tone}-{w}.png"), "theme": tone,
+                                   "width": w, "height": h})
+
+    def test_several_tools_of_one_session_are_one_card(self):
+        self.stand()
+        for tool in ("conduit", "outline"):
+            self.ev("tools.requested", "maps", tool=tool, why="count the users", channel="session", owner=False, sender="maps")
+            self.ev("tools.granted", "maps", tool=tool, channel="session", owner=False, sender="hub")
+        got = self.page({"go": self.url()}, {"until": "document.querySelectorAll('.tools-card .tools-card-row').length === 2", "ms": 8000},
+                        {"eval": "[document.querySelectorAll('.tools-card').length, document.querySelectorAll('form.card:not(.tools-card) h3').length]"},
+                        tap(".tools-card .tools-card-all .btn.primary"), {"sleep": 800})
+        self.assertEqual(got[2]["eval"], [1, 0])   # one card, not one per tool
+        facts = [e for e in self.spooled() if e["type"] == "tools.approved"]
+        self.assertEqual(sorted(e["data"]["tool"] for e in facts), ["conduit", "outline"])
+        self.assertTrue(all(isinstance(e["data"].get("rid"), int) and e["data"].get("fp") for e in facts), facts)
+        if SHOTS:
+            for theme, tid in (("classic", "core:classic"), ("clean", "core:clean")):
+                for w, h in ((1440, 900), (390, 844)):
+                    self.page({"size": [w, h]}, {"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": tid})}},
+                              {"go": self.url()}, {"until": "!!document.querySelector('.tools-card')", "ms": 8000}, {"sleep": 400},
+                              {"shot": os.path.join(SHOTS, f"tools-card-{theme}-{w}.png"), "width": w, "height": h})
+
+    def snap_catalog(self):
+        return json.loads(self.req("GET", "/api/snapshot")[1])["catalog"]
+
+
+def load_tests(loader, standard, pattern):
+    """Only its own tests: the class inherits the page's whole suite, which runs in tests.test_web_e2e."""
+    return unittest.TestSuite(ToolsPage(n) for n in ToolsPage.__dict__ if n.startswith("test"))
+
+
+if __name__ == "__main__":
+    unittest.main()

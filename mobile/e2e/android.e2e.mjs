@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import * as pixels from "./ink.mjs";
 import * as views from "./views.mjs";
 import * as grab from "./grabs.mjs";
+import { filesStep } from "./files.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const core = path.join(here, "..", "..");
@@ -323,7 +324,8 @@ test("a stream the network dropped without a word: the page says so, reconnects 
     fs.writeFileSync(path.join(tmp, "silent-streams"), String(Date.now()));   // the open stream goes silent, its connection stays
     execFileSync("python3", [path.join(here, "..", "test", "perf_seed.py"), path.join(tmp, "state"), "--add", "fresh-01"], { cwd: core });
     const t0 = Date.now();
-    await until("a new stream", () => streams() > before, 40000);
+    // (the app's keeper of the stream may hold a connection opened before the silence above was set: its own 45 s)
+    await until("a new stream", () => streams() > before, 75000);
     const took = Date.now() - t0;
     const dots = await until("live again", () => cdp(`127.0.0.1:${port}`, "window.__dots").then((d) => /ok|warn/.test(d.at(-1)) && d));
     console.log(`HUBE2E stale stream: a new one after ${took} ms, the light ${dots.join(" > ")}`);
@@ -487,7 +489,9 @@ test("started again with the hub out of reach: the hub as last seen, then live o
     assert.equal(kept.title, title);
     assert.ok(kept.rows > 0, `the list as it was: ${JSON.stringify(kept)}`);
     assert.notEqual(kept.s, "ok", "not said to be live");
-    assert.equal(kept.state, EARLIER_HUB ? null : "cached", "the page's own word");
+    // "cached" from the page's own copy; "kept" from the app's keeper of the stream (spec d3626933 §2.2)
+    if (EARLIER_HUB) assert.equal(kept.state, null, "an earlier hub's page has no word of its own");
+    else assert.ok(["cached", "kept"].includes(kept.state), `the page's own word: ${kept.state}`);
     await until("the loading screen gone", () => !/Loading the hub|Connecting|Getting the hub/.test(screen()), 15000);
     adb("reverse", `tcp:${hubPort}`, `tcp:${hubPort}`);   // the hub back
     await until("live", () => cdp(`127.0.0.1:${p2}`, "!document.documentElement.classList.contains('from-cache') && ['ok', 'warn'].includes(document.querySelector('#conn .dot')?.dataset.s)"), 90000);
@@ -781,6 +785,10 @@ test("Files open over the hub's page, back returns to the page as it was", { ski
   adb("shell", "input", "keyevent", "KEYCODE_BACK");
   await until("back in the list", () => cdp("localhost", "document.querySelector('h1')?.textContent"));
 });
+
+// "Files" in the app (files.mjs): the section fits the phone, a document opens in the Files sheet, a chat's panel opens
+test("Files: the section fits the window, a document opens in the Files sheet, a chat's panel from its menu", { skip, timeout: 180000 }, () =>
+  filesStep({ adb, cdp, until, sleep, screen, windowPage, relaunch, shots, devtools, tmp, core: HUB_CORE }));
 
 // a secret card (core/secretcard.py) in the hub's window: the value typed on the phone's keyboard into the card's field
 // goes into the stand's vault, and the journal, the page's log and the screen after the save hold no trace of it (no

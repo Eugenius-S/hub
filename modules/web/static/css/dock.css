@@ -551,3 +551,36 @@ a.card-ref { text-decoration: underline dotted 1px; text-underline-offset: 3px; 
 .away-who .chip { margin-inline-start: var(--space-2); }
 .away-nav[data-away="true"] .glyph { color: var(--warning); }
 .away-deps > .linkbtn { justify-self: start; margin-top: var(--space-1); }
+
+/* the band of the hub's advice over the input (js/toolsuggest.js, spec d3716993): a quiet plate of the theme, a row per
+   tool; on a narrow screen the buttons go under the text and "Connect" takes the width */
+.suggest-band { display: grid; gap: var(--space-2); margin-bottom: var(--space-2); }
+.suggest-row { display: flex; gap: var(--space-3); align-items: center; padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-lg); background: var(--muted); }   /* no border: it sits inside the input's own card */
+.suggest-text { flex: 1; min-width: 0; }
+.suggest-text p { margin: 0; overflow-wrap: anywhere; }
+.suggest-title { font-size: var(--text-sm); }
+.suggest-why { color: var(--muted-foreground); font-size: var(--text-xs); display: flex; flex-wrap: wrap; column-gap: var(--space-2); }
+.suggest-why > span + span::before { content: ""; display: inline-block; width: 3px; height: 3px; border-radius: 50%;
+  background: currentColor; opacity: .5; vertical-align: middle; margin-inline-end: var(--space-2); }
+.suggest-risk { color: var(--warning); }
+.suggest-open { margin-top: var(--space-2); font-size: var(--text-xs); display: grid; gap: 2px; }
+.suggest-note { margin-top: var(--space-1) !important; font-size: var(--text-xs); color: var(--muted-foreground); }
+.suggest-acts { display: flex; gap: var(--space-2); flex: none; }
+@media (max-width: 760px) {
+  .suggest-row { flex-wrap: wrap; }
+  .suggest-acts { width: 100%; }
+  .suggest-acts .primary { flex: 1; }
+}
+
+/* a plugin's header slot that draws nothing (the bundled Tools on a phone) takes no gap of the header's row */
+.slot-session-header:empty { display: none; }
+
+/* several tools of one session in one card (js/cards.js toolsCard) */
+.tools-card-row { display: flex; gap: var(--space-3); align-items: center; padding: var(--space-2) 0; border-bottom: 1px solid var(--border); }
+.tools-card-row.sent { opacity: .7; }
+.tools-card-what { flex: 1; min-width: 0; }
+.tools-card-what p { margin: 2px 0 0; overflow-wrap: anywhere; }
+.tools-card-risk { margin-inline-start: var(--space-2); font-size: var(--text-xs); color: var(--warning); }
+.tools-card-all { align-items: center; padding-top: var(--space-3); }
+@media (max-width: 760px) { .tools-card-row { flex-wrap: wrap; } }

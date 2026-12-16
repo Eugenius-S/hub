@@ -10,7 +10,7 @@ import time
 import unicodedata
 import uuid
 from core import appwatch, budget, coretext, corewrite, deputies, deputyroute, executors, flow, forms, hubrun, i18n, journal, minihub, modprompt, reducer, schedule, tools
-from core import langdata, limitresume, machines, mcpwatch, owner, parking, questions, refusals, secretfold, specmode, system
+from core import langdata, limitresume, machines, mcpwatch, owner, parking, questions, refusals, secretfold, specmode, system, toolsuggest
 # getattr: a process of v1.4.0 ("Files" during the update's self-check) imports this file with its own core.machines
 # in memory, without these names (tests/test_old_page_server)
 ENDED = getattr(machines, "ENDED", ("done", "archived"))
@@ -587,7 +587,7 @@ class Reader:
             if s["state"] == "removed":
                 continue  # deleted — not in the list or the timelines (like a closed tab)
             sessions.append({**{k: s.get(k) for k in ("name", "state", "since", "cwd", "mode", "session_id",
-                                                        "restarts", "kind", "tools", "requests",
+                                                        "restarts", "kind", "tools", "requests", "suggest",
                                                         "context",   # tokens in the conversation (the last model call)
                                                         "model",     # its own model (hub session model), otherwise none
                                                         "effort",    # its own reasoning level (hub session effort)
@@ -713,10 +713,8 @@ class Reader:
                               "fyi": bool(m.get("fyi"))}   # `hub send --fyi`: does not start a turn, rides with the next one
                     for m in st["messages"].values()}
         sessions.sort(key=lambda x: (x.get("kind") != "hub",))  # the hub always first
-        # runs: what of a plugin runs code — the owner's card names it (core/catalog._runs)
-        catalog = {k: {"description": v.get("description", ""), "risk": v.get("risk", []), "kind": v["kind"],
-                       **{f: v[f] for f in ("runs", "runs_more") if v.get(f)}}
-                   for k, v in st.get("catalog", {}).items()}
+        # runs: what of a plugin runs code — the owner's card names it (core/catalog._runs); the rest: page_catalog
+        catalog = toolsuggest.page_catalog(st)
         # only open tasks: "replied" ones (hundreds on a long-lived hub) are not read by the page or the clients
         board = [{k: d.get(k) for k in ("id", "session", "for", "state", "since", "words", "context", "spec")}
                  for d in st.get("delegations", {}).values() if d["state"] not in OFF_BOARD]

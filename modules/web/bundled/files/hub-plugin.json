@@ -1,0 +1,10 @@
+{
+  "name": "files",
+  "icon": "icon.svg",
+  "description": "“Files” — every agent's files in one place: what agents sent you, wrote and named in their answers, and what you attached; groups by agent, tabs by type with counts, search, previews and why each file is there",
+  "why": "A report, a screenshot or a table an agent made is found in two clicks, without scrolling through chats",
+  "version": "1.0.0",
+  "hub": "^1.48",
+  "web": "main.js",
+  "css": ["files.css"]
+}

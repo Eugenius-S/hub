@@ -59,9 +59,9 @@ hub shot <url> --widths 390,1440 --out x.png | hub shot --steps s.json   # a scr
 hub send-file <path>… "<caption>"               # files to the owner (several — one command) — to Telegram and the page; a screen capture from another tool (browser, simulator) — add --screenshot
 ```
 
-Need a browser — `hub tools request browser:<name> "<why>"` (name — in `hub tools list`; the hub gives such work to a
-session); don't start Chrome yourself or touch its profile. Risky tools (money, prod, outside sending, their mail) need
-their yes — the core asks them with a card, not you; meanwhile do what you can.
+Need a browser, skill or plugin the hub has — `hub tools request <id> "<why>"` (`hub tools list`; `browser:<name>`), not
+its SKILL.md read from the disk, not your own card, never `codex|claude plugin add`; don't start Chrome or touch its
+profile. Risky ones (money, prod, outside sending, their mail): the core asks the owner with a card; meanwhile do what you can.
 
 **A new repo — get acquainted first**. Before the first edit or command that changes anything: read its `CLAUDE.md` and
 `AGENTS.md` in full and what they point to (`docs/`, `.harness/`, README), `.claude/rules` and the project's skills

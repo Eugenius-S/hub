@@ -128,9 +128,14 @@ class LoopbackProxy(
 
     private fun serve(sock: Socket, port: Int) {
         sock.use { s ->
-            s.tcpNoDelay = true
-            val input = s.getInputStream().buffered()
-            val out = s.getOutputStream().buffered()
+            // closed by stop() between its accept and here (the window closing): nothing to serve — a throw on the pool's
+            // thread would end the app
+            val (input, out) = try {
+                s.tcpNoDelay = true
+                s.getInputStream().buffered() to s.getOutputStream().buffered()
+            } catch (e: IOException) {
+                return
+            }
             try {
                 while (open) {
                     val req = Http.read(input) ?: return

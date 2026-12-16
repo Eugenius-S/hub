@@ -119,25 +119,110 @@ function deliver(f, key, path, body, said, reopen, retry = true, cid0 = null) {
   if (cid0) kept(); else go();
 }
 
+// the card's line of what the tool is: its description, why it is asked for, the risk, what of it runs code (hooks,
+// servers, programs) — the owner decides on exactly that
+function toolHint(r, info) {
+  const risk = (info.risk || []).length ? t("web.cards.risk", { list: info.risk.map((x) => RISKS[x] || x).join(", ") }) : "";
+  const runs = (info.runs || []).length ? t("web.cards.runs", { list: [...info.runs, ...(info.runs_more ? [t("web.cards.runs_more", { count: info.runs_more })] : [])].join("; ") }) : "";
+  return [info.description, r.why ? t("web.cards.why", { why: r.why }) : "", risk, runs].filter(Boolean).join(", ");
+}
+
+// what the card shows still holds (the snapshot's fp of the entry): else it shows the new conditions and asks for a new
+// press, instead of sending the old ones for the core to refuse every time
+function stillShown(shown, r, repaint, err) {
+  const fresh = S.snap.catalog[r.tool] || {};
+  if (!shown.info.fp || !fresh.fp || fresh.fp === shown.info.fp) return true;
+  shown.info = fresh;
+  repaint();
+  err.textContent = t("web.cards.tools_changed");
+  return false;
+}
+
 export function toolCard(s, r) {
   const f = el("form", "card");
-  const info = S.snap.catalog[r.tool] || {};
-  const risk = (info.risk || []).length ? t("web.cards.risk", { list: info.risk.map((x) => RISKS[x] || x).join(", ") }) : "";
-  // what of the plugin runs code (hooks, servers, programs): the owner decides on exactly that
-  const runs = (info.runs || []).length ? t("web.cards.runs", { list: [...info.runs, ...(info.runs_more ? [t("web.cards.runs_more", { count: info.runs_more })] : [])].join("; ") }) : "";
+  const shown = { info: S.snap.catalog[r.tool] || {} };
   // the header has the same style as the question window's
   const head = el("div", "card-head");
   head.append(el("h3", null, t("web.cards.connect_title", { tool: r.tool })));
-  f.append(head, el("p", "hint", [info.description, r.why ? t("web.cards.why", { why: r.why }) : "", risk, runs].filter(Boolean).join(", ")));
+  const hint = el("p", "hint", toolHint(r, shown.info));
+  f.append(head, hint);
   const why = reasonInput(), err = errorLine(), btns = el("div", "btns");
   const yes = button("primary", "allow", t("web.cards.connect")), no = button("", "deny", t("web.cards.decline"));
   // the question was withdrawn — the card is frozen (dock.js freeze), deliver sends nothing from it
-  const act = (action, b) => deliver(f, `${s.name}:tool:${r.tool}`, "/api/tools",
-    { session: s.name, tool: r.tool, action, reason: why.value }, b.textContent, (e) => { err.textContent = e; }, false);
+  // what the owner was shown goes with the press: the core grants only while it holds (spec d3716993: core/tools.shown_now)
+  const act = (action, b) => (action === "deny" || stillShown(shown, r, () => { hint.textContent = toolHint(r, shown.info); }, err))
+    && deliver(f, `${s.name}:tool:${r.tool}`, "/api/tools",
+      { session: s.name, tool: r.tool, action, reason: why.value, ...shownOf(r, shown.info) }, b.textContent,
+      (e) => { err.textContent = e; }, false);
   yes.addEventListener("click", () => act("approve", yes));
   no.addEventListener("click", () => act("deny", no));
   btns.append(yes, no);
   f.append(why, err, btns);
+  return f;
+}
+
+// the request's id and the fingerprint of what the card showed (an older server gives neither: the press is as before)
+const shownOf = (r, info) => ({ ...(Number.isInteger(r.rid) ? { rid: r.rid } : {}), ...(info.fp ? { fp: info.fp } : {}) });
+
+// several tools one session waits on (spec d3716993 §3.4): one card, a row each with its own "Connect" and "Refuse", and
+// "Connect all shown" — exactly the rows on the screen: the core approves only what it still holds as shown, the answer
+// says how each one went
+export function toolsCard(s, reqs) {
+  const f = el("form", "card tools-card");
+  const head = el("div", "card-head");
+  head.append(el("h3", null, t("web.cards.tools_title", { name: sessionName(s.name), count: reqs.length })));
+  f.append(head);
+  const err = errorLine();
+  const rows = reqs.map((r) => {
+    const shown = { info: S.snap.catalog[r.tool] || {} };
+    const row = el("div", "tools-card-row");
+    const what = el("div", "tools-card-what");
+    const paint = () => {
+      const risk = (shown.info.risk || []).map((x) => RISKS[x] || x).join(", ");
+      what.replaceChildren(el("b", null, r.tool), ...(risk ? [el("span", "tools-card-risk", risk)] : []),
+        el("p", "hint", [shown.info.description, r.why ? t("web.cards.why", { why: r.why }) : "",
+          (shown.info.runs || []).length ? t("web.cards.runs", { list: shown.info.runs.join("; ") }) : ""].filter(Boolean).join(", ")));
+    };
+    paint();
+    const yes = button("primary", "allow", t("web.cards.connect")), no = button("", "deny", t("web.cards.decline"));
+    const done = (text) => { row.classList.add("sent"); yes.disabled = no.disabled = true; row.append(el("p", "sent-line", text)); };
+    // a refusal keeps the row open: the conditions it shows are fresh again for the next press
+    const refused = (text) => { err.textContent = text; shown.info = S.snap.catalog[r.tool] || shown.info; paint(); };
+    yes.addEventListener("click", async () => {
+      err.textContent = "";
+      if (!stillShown(shown, r, paint, err)) return;
+      const got = await post("/api/tools", { session: s.name, tool: r.tool, action: "approve", ...shownOf(r, shown.info) });
+      if (got.error) refused(got.error); else done(t("web.cards.tools_connected", { tool: r.tool }));
+    });
+    no.addEventListener("click", async () => {
+      const got = await post("/api/tools", { session: s.name, tool: r.tool, action: "deny" });
+      if (got.error) err.textContent = got.error; else done(t("web.cards.tools_refused", { tool: r.tool }));
+    });
+    const btns = el("div", "btns");
+    btns.append(yes, no);
+    row.append(what, btns);
+    Object.assign(row, { __done: done, __refused: refused, __shown: shown, __paint: paint, __open: () => !yes.disabled });
+    return row;
+  });
+  const all = button("primary", "allow", t("web.cards.tools_all")), btns = el("div", "btns tools-card-all");
+  all.addEventListener("click", async () => {
+    err.textContent = "";
+    const open = reqs.map((r, i) => [r, rows[i]]).filter(([, row]) => row.__open());
+    if (!open.length) { all.disabled = true; return; }   // every row is answered already
+    // every row as it is on the screen; one whose conditions changed shows the new ones and nothing is sent
+    if (!open.map(([r, row]) => stillShown(row.__shown, r, row.__paint, err)).every(Boolean)) return;
+    const items = open.map(([r, row]) => ({ tool: r.tool, ...shownOf(r, row.__shown.info) }));
+    const got = await post("/api/tools", { session: s.name, action: "approve", items });
+    const by = got.data?.items || {};
+    if (!Object.keys(by).length) { err.textContent = got.error || t("web.api.rejected"); return; }
+    reqs.forEach((r, i) => {
+      if (!(r.tool in by)) return;
+      if (by[r.tool] === "ok") rows[i].__done(t("web.cards.tools_connected", { tool: r.tool }));
+      else rows[i].__refused(`${r.tool}: ${by[r.tool]?.error ?? by[r.tool]}`);
+    });
+  });
+  btns.append(all, el("span", "hint", t("web.cards.tools_all_hint", { count: reqs.length })));
+  f.append(...rows, err, btns);
   return f;
 }
 

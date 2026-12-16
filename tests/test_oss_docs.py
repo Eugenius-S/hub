@@ -455,7 +455,8 @@ class Docs(unittest.TestCase):
                      "`hub.capabilities.cardAt === 1`", "`GET /api/history/files?",
                      "`hub.capabilities.asidePanel === 1`", "`roles_view`", "`POST /api/session/role`",
                      "`hub.addMessageAction({", "`hub.on(\"reaction\", fn)`", "`hub.capabilities.messageMenu === 1`",
-                     "`reactions.emojis`"):
+                     "`reactions.emojis`", "`hub.addSessionAction({", "`hub.capabilities.sessionActions === 1`",
+                     "`GET /api/library"):
             self.assertIn(name, text, f"EXTENDING.md: no {name} (Plugin API {version.PLUGIN_API})")
         for name in ("modules.model", "profile.use", "speech.say", "account.limits", '"stdin": true', '"bus.transport"',
                      "bus.offered", "codex.decide", "OPTIONAL_POINTS"):

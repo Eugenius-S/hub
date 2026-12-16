@@ -8,7 +8,7 @@ releases it and brings it up again via --resume with the new set (see reducer._t
 import re
 import time
 
-from core import coretext, forms, langdata
+from core import coretext, forms, langdata, toolsuggest
 from core.coretext import T
 from core.machines import SLEEP
 
@@ -613,24 +613,16 @@ def apply(st, ev, data, ctx=None):
     sess = st["sessions"].get(name)
     tool = data.get("tool")   # the full id if the short name is unambiguous — resolved by the reducer (tools.resolve)
     if kind == "tools.revoked" and sess:   # revoke a sleeping and a parked session too: nothing to attach, can remove
-        if (st["catalog"].get(tool) or {}).get("base"):   # otherwise the grant is gone but the session keeps the tool
-            raise Rejected(T("core.tools.base_revoke",
-                             "a base one — every session has it (hub.json base): remove it from base (live sessions lose "
-                             "it with the hub's restart), then revoke the one granted separately"))
-        if tool not in sess["tools"]:
-            raise Rejected("not attached")
-        sess["tools"].remove(tool)
-        sess["dirty"] = True
-        sess["respawn_now"] = True   # it takes a tool away: background work does not hold it (reducer._relaunch_waits)
-        sess["relaunch_typed"] = True   # nor a line typed and not begun (reducer._pump): not one more turn with it
-        revoke_down(st, sess, tool)
-        return
+        return _revoke(st, sess, tool)
+    if kind == "tools.suggest_dismissed":   # the owner's "Not needed" on the hub's advice (spec d3716993)
+        return toolsuggest.dismiss(st, ev, data)
     if not sess or sess["state"] == "removed" or (kind == "tools.requested" and sess["state"] not in LIVE):
         raise Rejected("no live session")
     # grant and "yes": checks without a process work in any state; "no live session" only where a live one is needed
     # (17.10: grant to a sleeping session with an already granted tool refused before closing the hanging request)
     live = sess["state"] in LIVE
-    info = st["catalog"].get(tool)
+    # its risk with what comes with it (`with`), from a core that says so (tools_self): an earlier journal folds as before
+    info = toolsuggest.info_of(st, tool)
     many = kind in ("tools.requested", "tools.granted") and info is None and ambiguous(st, sess, tool)
     if many:
         raise Rejected(many)
@@ -685,6 +677,8 @@ def apply(st, ev, data, ctx=None):
             return
         sess["requests"].append({"tool": tool, "why": data.get("why"), "state": "requested",
                                  "known": info is not None, "since": ts, "asked": True})
+        if _self_grant(st, sess, info, tool, ev, ctx):   # a safe one: the core gives it, no turn of the hub
+            return
         # the hub attaches, so tell it (30.09: the request sat in the journal, the hub did not learn about it)
         if ctx and sess.get("kind") != "hub":
             how = ASK_GRANT.format(name=name, tool=tool) if info is not None else ASK_UNKNOWN
@@ -700,6 +694,7 @@ def apply(st, ev, data, ctx=None):
             raise Rejected((live and down(st, sess, tool, grant=True)) or "already has it")
         if info.get("base"):   # every session has it anyway — no card for the owner (07.10)
             raise Rejected("already has it: base")
+        shown_now(st, sess, tool, data)   # the owner's press: the conditions he was shown still hold
         if asleep:
             if not from_owner(data):
                 words = owner_word(st, data, ts, cards=True, trainer=True, deputy=kind)
@@ -745,7 +740,7 @@ def apply(st, ev, data, ctx=None):
             if not req:
                 req = {"tool": tool, "why": data.get("why"), "state": "requested", "known": True, "since": ts}
                 sess["requests"].append(req)
-            req["state"], req["since"] = "needs-owner", ts  # the hub is for it, the owner decides
+            req["state"], req["since"], req["rid"] = "needs-owner", ts, ev["seq"]  # the hub is for it, the owner decides
             req["owner_card"] = True   # a card he decides: a session that names the tool hears when it closed (card_closed)
             # non-working hours (hub.json quiet_review): the card waits for the working morning (core/owner.py)
             hold = owner.review_hold(st, ts, [req.get("why")], [data.get("sender"), name])
@@ -784,6 +779,7 @@ def apply(st, ev, data, ctx=None):
             raise Rejected("only the owner approves")
         if not req or req["state"] != "needs-owner":
             raise Rejected("nothing waits for the owner")
+        shown_now(st, sess, tool, data, req)
         if tool in sess["tools"]:   # already has it: close the request, no second copy or re-bring-up (sleeping too)
             _close_had(req, ev)
             if ctx:
@@ -816,6 +812,51 @@ def apply(st, ev, data, ctx=None):
         deny_down(st, sess, tool, ev, data.get("reason"), ctx)
         return
     raise Rejected("unknown tools event")
+
+
+BASE_REVOKE = T("core.tools.base_revoke",
+                "a base one — every session has it (hub.json base): remove it from base (live sessions lose it with the "
+                "hub's restart), then revoke the one granted separately")
+SHOWN_CHANGED = T("core.tools.shown_changed",
+                  "the conditions of {tool} changed since they were shown (its risk, what it runs, what comes with it or "
+                  "who holds it): look at them again and press once more")
+
+
+def _revoke(st, sess, tool):
+    """tools.revoked: the tool goes from the session at once (its background work does not hold it), and from the
+    executors that got it from it."""
+    if (st["catalog"].get(tool) or {}).get("base"):   # otherwise the grant is gone but the session keeps the tool
+        raise Rejected(BASE_REVOKE)
+    if tool not in sess["tools"]:
+        raise Rejected("not attached")
+    sess["tools"].remove(tool)
+    sess["dirty"] = True
+    sess["respawn_now"] = True   # it takes a tool away: background work does not hold it (reducer._relaunch_waits)
+    sess["relaunch_typed"] = True   # nor a line typed and not begun (reducer._pump): not one more turn with it
+    revoke_down(st, sess, tool)
+
+
+def shown_now(st, sess, tool, data, req=None):
+    """A press of the owner on the page carries what he was shown (`fp`, and `rid` of the card's request): the core
+    grants only while that still holds (spec d3716993 §3.1) — a catalog read again, a risk raised, another holder of a
+    one-for-all tool, the request replaced by a new one: refused, the page shows the new conditions. A press without
+    them (an older page, the terminal, the hub) is as before."""
+    if data.get("rid") is not None and data["rid"] != (req or {}).get("rid"):
+        raise Rejected("nothing waits for the owner")
+    if data.get("fp") and data["fp"] != toolsuggest.fingerprint(st, tool):
+        raise Rejected(SHOWN_CHANGED.format(tool=tool))
+
+
+def _self_grant(st, sess, info, tool, ev, ctx):
+    """A session's own request of a safe tool (no risk with what comes with it, not one for all, in the catalog), from a
+    core that says so (core.started tools_self): the core grants it at once — any session may grant it to any other
+    anyway (spec d2548654 R7), the hub's turn added nothing. The rest goes to the hub as before."""
+    if not st.get("tools_self") or info is None or info.get("risk") or info.get("exclusive") or info.get("base"):
+        return False   # a base one every session has: not into its set (the hub's answer, as before)
+    req = sess["requests"][-1]
+    _grant(sess, req, tool, ev["ts"], st)
+    pass_down(st, sess, tool, ev, ctx)
+    return True
 
 
 def live(st, sess):

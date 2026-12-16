@@ -73,8 +73,10 @@ class StreamKeeper(
             stopped = true
             (lock as Object).notifyAll()   // a thread waiting between attempts ends now
             active.also { active = null }
-        }
-        c?.hub?.close?.invoke()
+        } ?: return
+        // on a thread of its own: the window stops its proxy on the main thread, and closing the hub's answer closes
+        // its TLS socket, which writes to the network (Android ends the app for that on the main thread)
+        Thread({ c.hub.close() }, "hub-keeper-close").apply { isDaemon = true }.start()
     }
 
     private fun restart() {

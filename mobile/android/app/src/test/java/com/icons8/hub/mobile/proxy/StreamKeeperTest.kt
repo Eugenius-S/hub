@@ -35,7 +35,12 @@ class StreamKeeperTest {
         val out = PipedOutputStream()
         val input = PipedInputStream(out, 1 shl 20)
         @Volatile var closed = false
-        fun hub() = StreamKeeper.Hub(code, if (code == 200) input else null, revoked) { closed = true; try { out.close(); input.close() } catch (e: IOException) {} }
+        @Volatile var closedOn: Thread? = null
+        fun hub() = StreamKeeper.Hub(code, if (code == 200) input else null, revoked) {
+            closedOn = Thread.currentThread()
+            closed = true
+            try { out.close(); input.close() } catch (e: IOException) {}
+        }
         fun say(event: String, data: String) { out.write("event: $event\ndata: $data\n\n".toByteArray()); out.flush() }
         fun end() = out.close()
     }
@@ -66,6 +71,22 @@ class StreamKeeperTest {
         assertEquals("kept", next(p)!![0])
         while (next(p)!![0] != "kept-end") { /* what was kept */ }
         return p
+    }
+
+    @Test fun stoppedFromTheWindowsThreadTheConnectionClosesOnAThreadOfItsOwn() {
+        // the full Android e2e: the window stops its proxy on the main thread, and closing the hub's answer there wrote to
+        // the TLS socket — Android ended the app (NetworkOnMainThreadException) at every window closed with the keeper on
+        val a = Line()
+        lines.put(a)
+        val p = follow()
+        a.say("snapshot", S1)
+        assertEquals(listOf("snapshot", S1), next(p))
+        keeper.stop()
+        var n = 0
+        while (!a.closed && n++ < 100) Thread.sleep(20)
+        assertTrue("the connection closed", a.closed)
+        assertTrue("not on the stopping thread", a.closedOn !== Thread.currentThread())
+        kept.stop()
     }
 
     @Test fun aPageFollowingGetsTheConnectionsFramesAndItsFailureEndsTheStream() {

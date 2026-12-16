@@ -20,7 +20,7 @@ platforms.current.nested_args()   # the Git Bash wrapper's switch is not for wha
 platforms.current.utf8_mode([os.path.realpath(__file__)] + sys.argv[1:])
 from core import perms  # noqa: E402
 perms.private()   # hub files are for its user only (core/perms.py)
-from core import journal, layout, minihub, parking, reducer, restart, spool, workspace  # noqa: E402
+from core import journal, layout, minihub, parking, reducer, restart, spool, toolsuggest, workspace  # noqa: E402
 from core.daemon import claude_command, default_state_dir  # noqa: E402
 
 STATE = default_state_dir()
@@ -3011,14 +3011,14 @@ def main(argv):
         seq = put("task.run_requested", name, {"task": " ".join(words), **({"repo": repo} if repo else {}),
                                                **({"board": link} if link else {}),
                                                **({"branch": branch} if branch else {}), **({"here": True} if here else {}),
-                                               **({"from_main": True} if from_main else {}),
-                                               **({"spec": spec} if spec else {}),
+                                               **({"from_main": True} if from_main else {}), **({"spec": spec} if spec else {}),
                                                **({"for": src} if src else {}), **({"tools": kit} if kit else {}),
                                                **pin, **({"typed": typed} if typed else {})})
         run = (current().get("runs") or {}).get(name) if seq and seq not in REJECTED else None
         if slug and not link and seq not in REJECTED:
             from core import board
             print(board.NO_CARD.format(slug=slug))
+        toolsuggest.say_brief(current(), ME, " ".join(words), kit, seq not in REJECTED)   # a tool the brief names (d3716993)
         if run and run.get("state") == "queued":   # not a refusal but a queue (owner decision 2026-10-04): shows why it waits
             from core import budget, executors
             st = current()
