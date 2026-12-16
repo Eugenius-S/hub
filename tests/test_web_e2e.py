@@ -5276,6 +5276,26 @@ class PageInChrome(test_web.WebTest):
         self.assertNotIn("becomes a mini-hub", got[2]["eval"])
         self.assertIn("uncommitted changes in the folder (git status: 3)", got[-1]["eval"])   # the mode is in the menu of the row under the field
 
+    def test_the_switches_under_advanced_look_like_the_ones_above_it(self):
+        # "Look": the ticks of a group behind its "Advanced" line (a fold, then a rows box) sat in plates of the older option
+        # card — a background and padding of their own, the text close to the plate's edge — while the ticks above it are plain
+        # rows between thin lines; the same row in the same place, in every theme
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        base = f"http://127.0.0.1:{self.port}/"
+        look = ("(() => { const fold = document.querySelector('.sp-group > details.sp-fold'); if (!fold) return 'no fold'; fold.open = true;"
+                " const lab = (n) => { const s = getComputedStyle(n), r = n.getBoundingClientRect(), t = n.querySelector('.sp-lb').getBoundingClientRect(),"
+                "  g = n.closest('.sp-group').getBoundingClientRect();"
+                "  return { bg: s.backgroundColor, pad: s.paddingLeft, border: s.borderLeftWidth + ' ' + s.borderTopWidth, radius: s.borderRadius, text: Math.round(t.left - g.left), right: Math.round(g.right - r.right) }; };"
+                " const top = document.querySelector('.sp-group > label.sp-tick'), deep = fold.querySelector('label.sp-tick');"
+                " return top && deep ? [lab(top), lab(deep)] : 'no ticks'; })()")
+        for theme in ("core:classic", "core:clean-dark", "core:clean-light"):
+            with self.subTest(theme=theme):
+                got = self.page({"local": {"hub.theme": json.dumps({"id": theme})}}, {"go": "about:blank"}, {"go": base + "#/settings/theme"},
+                                {"until": "!!document.querySelector('.sp-group > details.sp-fold')", "ms": 8000}, {"eval": look})
+                above, under = got[-1]["eval"]
+                self.assertEqual(under, above)
+
     def test_text_scale_is_set_in_the_theme_tab_and_kept(self):
         self.ev("session.requested", "a", session_id="s-a", cwd="/w")
         self.ev("session.started", "a", session_id="s-a")

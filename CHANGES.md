@@ -6,6 +6,9 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-16
+- Settings, "Look": the switches under "Advanced" look like the ones above it: plain rows between thin lines, the text
+  in line with the rest. Before, they sat in separate plates with a background and the text pressed to the plate's
+  edge. Reload the page after updating, no restart needed — thanks: @eniwito (PR #213)
 - A message no longer arrives twice when the hub's core stops at a bad moment (a crash, a power cut, a restart while
   Windows still held the message's file). The core now notes which waiting file each message came from and skips that
   file when it starts again; two sends of the same text still arrive as two messages. A file the disk failed to read

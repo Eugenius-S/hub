@@ -3110,7 +3110,7 @@ html.th-clean .set-page :is(label.opt, label.set-label, .update-report) > input[
 html.th-clean .set-page input[type="checkbox"].switch:disabled { opacity: 0.5; }
 /* the sections still built of the older parts read as rows too: no plates around the settings and checkboxes */
 html.th-clean .set-page .set-row:not(.set-agent .set-row) { padding: 12px 0; border: 0; border-bottom: 1px solid var(--c-line-soft); border-radius: 0; background: none; }
-html.th-clean .set-page :is(.feed-opts, .sp-group) > label.opt { border-bottom-color: var(--c-line-soft); }
+html.th-clean .set-page :is(.feed-opts, .sp-group, .sp-rows) > label.opt { border-bottom-color: var(--c-line-soft); }
 html.th-clean .set-page :is(h3.day, h4.set-sub) { padding-bottom: 8px; border-bottom: 1px solid var(--c-line); font: 600 calc(15px * var(--c-rel))/var(--c-lh) var(--font); }
 @media (max-width: 760px) {
   html.th-clean .setnav { padding: 4px 16px 32px; }
