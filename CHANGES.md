@@ -7,9 +7,9 @@ attaches to each session's next message only what it has not seen yet; the page 
 
 ## 2026-12-16
 - The hub's mark is the new logo everywhere it shows: the browser tab (with the red dot for unread), the installed page
-  (the home-screen and app icons), the Mac app and the Linux launcher. It replaces the old orange dots. The 16 px tab
-  icon is a simplified drawing of the mark. Reload the page (a tab may keep the old icon until it is reopened),
-  no restart needed.
+  (the home-screen and app icons), the Mac app and the Linux launcher. It replaces the old orange dots. Every icon is
+  the logo's own frame from the design file, taken as it is. Reload the page (a tab may keep the old icon until it is
+  reopened), no restart needed.
 
 ## 2026-12-15
 - The page in Chrome on Android: the keyboard no longer pushes the chat's header and the top of the feed off the screen.
