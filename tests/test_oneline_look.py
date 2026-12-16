@@ -101,8 +101,8 @@ class Picture(unittest.TestCase):
         self.assertNotIn("K", "".join(LOOK.LOGO_FRAMES) + LOOK.LOGO_DONE)
         self.assertNotIn("X", "".join(LOOK.LOGO_FRAMES) + LOOK.LOGO_DONE)
 
-    def test_the_sign_is_the_tab_icon_s_tile_and_white(self):
-        with open(os.path.join(ROOT, "modules", "web", "static", "favicon", "tab.svg"), encoding="utf-8") as f:
+    def test_the_sign_is_the_flat_tab_icon_s_tile_and_white(self):
+        with open(os.path.join(ROOT, "tools", "dev", "logo-source.svg"), encoding="utf-8") as f:
             svg = f.read().lower()
         self.assertIn("#%02x%02x%02x" % LOOK.LOGO_PALETTE["T"][0], svg)   # the tile is the svg's orange
         self.assertEqual(LOOK.LOGO_PALETTE["W"][0], (255, 255, 255))      # the dots are its white

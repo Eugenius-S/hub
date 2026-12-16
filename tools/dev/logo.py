@@ -1,4 +1,4 @@
-"""The installer's mark: the hub's sign (modules/web/static/favicon/tab.svg - an orange rounded tile and rays of white dots)
+"""The installer's mark: the hub's sign (tools/dev/logo-source.svg, the flat form of the tab icon - an orange rounded tile and rays of white dots)
 drawn in a terminal with half blocks, and its animation while the install works: the dots glow in a wave that runs from the
 centre outwards.
 
@@ -7,7 +7,7 @@ centre outwards.
   python3 tools/dev/logo.py --preview    print the frames, the finished sign and the failed one in 24-bit colour (see them with
                                          tools/dev/termshot.py; the recording needs CR LF)
   --source <file.svg>                    draw from another svg of the same make (a square viewBox, a rect for the tile, circles
-                                         for the dots); the default is the tab icon above
+                                         for the dots); the default is the file above
 
 The pictures are made here, once, and written into the two scripts as plain text between the marks `# logo:begin` and
 `# logo:end`: the person's machine has no Pillow and nothing is computed there. The colours of the tile and of the dots, and
@@ -20,7 +20,7 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-SOURCE = os.path.join(ROOT, "modules", "web", "static", "favicon", "tab.svg")
+SOURCE = os.path.join(ROOT, "tools", "dev", "logo-source.svg")
 SCRIPTS = (os.path.join("deploy", "oneline", "install.sh"), os.path.join("deploy", "oneline", "look.py"))
 W = H = 14
 FRAMES = 8

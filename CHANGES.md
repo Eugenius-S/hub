@@ -5,6 +5,12 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-16
+- The hub's mark is the new logo everywhere it shows: the browser tab (with the red dot for unread), the installed page
+  (the home-screen and app icons), the Mac app and the Linux launcher. It replaces the old orange dots. The 16 px tab
+  icon is a simplified drawing of the mark. Reload the page (a tab may keep the old icon until it is reopened),
+  no restart needed.
+
 ## 2026-12-15
 - The page in Chrome on Android: the keyboard no longer pushes the chat's header and the top of the feed off the screen.
   The page now shrinks above the keyboard, so the header stays, the feed keeps its last message in view and the input

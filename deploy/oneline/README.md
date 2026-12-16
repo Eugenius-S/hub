@@ -215,7 +215,7 @@ two scripts draw one screen instead of lines: five steps, `1/5 Check`, `2/5 Down
 `5/5 Start` (setup.py), each a line that stays with its time when it is finished; the step in progress is the last line of
 the screen — the download's has a bar, the megabytes and the speed (the size of the `.part` file, asked every 0.3 s while
 curl runs quietly) — and, with 256 colours and 20 lines, a picture above it: the hub's sign, the
-orange tile and the rays of white dots of the tab icon (`modules/web/static/favicon/tab.svg`), whose dots glow in a wave that runs from the centre outwards while the
+orange tile and the rays of white dots of the tab icon's flat form (`tools/dev/logo-source.svg`), whose dots glow in a wave that runs from the centre outwards while the
 work goes on (8 frames, drawn again 8 times a second: install.sh in the time of the download bar, in one write for the
 whole live part; setup.py by a thread of look.py), whole when it is done and a dimmed tile with the rays at the top dark when a step
 failed (the words beside it). That live part is taken off (`ESC[nA`, `ESC[J`) and drawn again whenever something is said above it, so a line, a
