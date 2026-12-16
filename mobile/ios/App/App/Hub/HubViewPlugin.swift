@@ -126,18 +126,14 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
                 return
             }
             #endif
-            for e in self.live.values {
-                e.proxy?.suspend()
-                e.window.unreachable()   // a page that dies now waits for the listeners (HubWindow.revive)
-                if let r = e.proxy?.resend { Self.deliverInBackground(r) }
-            }
+            for e in self.live.values { self.background(e) }
             #if DEBUG
-            if ProcessInfo.processInfo.environment["HUB_E2E_STEAL_PORTS"] == "1" { self.shown?.proxy?.stealWebPortForTest() }
             if let dir = ProcessInfo.processInfo.environment["HUB_E2E_KILL_PAGE"] { self.endPageForTest(dir) }
             #endif
         }
         c.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
+            self.foregrounds += 1   // a background's late close of the listeners is not done now (background())
             if self.live.isEmpty { NSLog("HubProxy foreground: no window open") }
             for e in Array(self.live.values) {
                 guard let p = e.proxy else { continue }
@@ -328,18 +324,46 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// On the way to the background: the outbox's waiting words go now, in the time iOS gives (about 30 s); what does not
-    /// get there goes when the app is back (spec d3626933 §2.4).
-    private static func deliverInBackground(_ r: OutboxSend) {
+    /// On the way to the background, in the time iOS gives: the page's last writes (its way out, spec d3626933 §2.3) still
+    /// reach its own proxy, at least `lastWrites`, and the outbox's waiting words go (§2.4; what does not get there goes
+    /// when the app is back) — then the proxy's listeners close (suspend) and the app may be frozen. Closed first while
+    /// the app is still awake, its page's requests went to whatever took the port meanwhile (the audit, 08.12: the stolen
+    /// port), and its last writes found no listener. Back in front before that: nothing closes (resume() makes them anew).
+    private func background(_ e: Live) {
+        guard let p = e.proxy else { return }
+        let epoch = foregrounds
         var task = UIBackgroundTaskIdentifier.invalid
-        let end = {
-            guard task != .invalid else { return }
-            UIApplication.shared.endBackgroundTask(task)
-            task = .invalid
+        var done = false
+        let finish = { [weak self] in
+            guard !done else { return }
+            done = true
+            if let self, self.foregrounds == epoch, e.proxy === p {
+                p.suspend()
+                e.window.unreachable()   // a page that dies now waits for the listeners (HubWindow.revive)
+                #if DEBUG
+                if ProcessInfo.processInfo.environment["HUB_E2E_STEAL_PORTS"] == "1", self.shown === e { p.stealWebPortForTest() }
+                #endif
+            }
+            if task != .invalid {
+                UIApplication.shared.endBackgroundTask(task)
+                task = .invalid
+            }
         }
-        task = UIApplication.shared.beginBackgroundTask(withName: "hub-outbox") { end() }
-        r.kick { DispatchQueue.main.async { end() } }
+        task = UIApplication.shared.beginBackgroundTask(withName: "hub-background") { finish() }   // its time is up: closed now
+        let group = DispatchGroup()
+        group.enter()
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.lastWrites) { group.leave() }
+        if let r = p.resend {
+            group.enter()
+            r.kick { group.leave() }
+        }
+        group.notify(queue: .main) { finish() }
     }
+
+    /// How long the page has for its writes on the way out before the listeners close.
+    static let lastWrites: TimeInterval = 1.5
+    /// The app's returns to the front: a background's close of the listeners set before the last one is not done.
+    private var foregrounds = 0
 
     /// The events of a proxy before its window's Live holds them: none come (the proxy is not started yet).
     private static let placeholder = Placeholder()
