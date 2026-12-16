@@ -24,23 +24,41 @@ def owned(here, state):
 
 
 def requested(state_dir, name, cwd=None):
-    """The folder fields of `hub session new`'s request: a named folder as it is ({"cwd": …}); none named — own()."""
-    return {"cwd": os.path.abspath(cwd)} if cwd else own(state_dir, name)
+    """The folder fields of `hub session new`'s request: none named, or the session's own one named (the hub carrying out
+    another session's request names the folder that request got: core.msg.new_session_ask) — own(); another named
+    folder as it is ({"cwd": …})."""
+    mine = os.path.join(state_dir, FOLDERS, name)
+    if cwd and os.path.normcase(os.path.realpath(cwd)) != os.path.normcase(os.path.realpath(mine)):
+        return {"cwd": os.path.abspath(cwd)}
+    return own(state_dir, name)
 
 
 def own(state_dir, name):
-    """The folder of a new session no folder was named for -> {"cwd": folder, "own_repo": True when it is git with a
-    commit now}: path(), made a repository with an empty first commit when it is new or empty (empty_repo); own_repo
-    makes the session a mini-hub from its first minute (core/minihub.born). One with files (a name used before) stays as
-    it is: its files go into a repository only on the owner's «Yes» of the card (core/repocard.py)."""
+    """The folder of a new session no folder was named for -> {"cwd": folder, "own_repo": True when it is a repository of
+    its own with a commit now}: path(), made a repository with an empty first commit when it is new or empty
+    (empty_repo); own_repo makes the session a mini-hub from its first minute (core/minihub.born). A folder inside
+    another repository is not its own repo (git would give the executors copies of that one). One with files and no git
+    (a name used before) stays as it is: its files go into a repository only on the owner's «Yes» of the card
+    (core/repocard.py)."""
     import subprocess
     from hosts import worktree
     d = os.path.abspath(path(state_dir, name))
     try:
-        repo = empty_repo(d) or worktree.folder(d)[0] == "ok"
+        repo = empty_repo(d) or worktree.folder(d)[0] == "ok" and worktree.same(worktree.top_of(d) or "", d)
     except (OSError, subprocess.SubprocessError, ValueError):   # git did not answer: the daemon's check will say
         repo = False
     return {"cwd": d, **({"own_repo": True} if repo else {})}
+
+
+def whose(cwd, state_dir, hub_cwd=None):
+    """Whose a folder that is not git is, for the daemon's folder check (session.folder): "hub" — the hub's own
+    (hosts/worktree.hub_folder: no card, ever), "own" — a session's own folder in workspaces (the card may ask: owner
+    16.12, q3765345), None — any other."""
+    from hosts import worktree
+    if worktree.hub_folder(cwd, state_dir, hub_cwd):
+        return "hub"
+    real = lambda p: os.path.normcase(os.path.realpath(p))   # noqa: E731
+    return "own" if cwd and state_dir and owned(real(cwd), real(state_dir)) else None
 
 
 def empty_repo(folder):
@@ -55,8 +73,9 @@ def empty_repo(folder):
     try:
         if os.listdir(folder):
             return False
+        os.mkdir(os.path.join(folder, ".git"))   # ours alone: a second command for the same name finds it and leaves it be
         quiet = tempfile.mkdtemp(prefix="hub-nohooks-")
-    except OSError:
+    except OSError:   # (FileExistsError among them)
         return False
     safe, wait = ("-c", "commit.gpgsign=false", "-c", "core.hooksPath=" + quiet), worktree.REPO_GIT_WAIT
     try:

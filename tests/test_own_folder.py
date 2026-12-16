@@ -23,7 +23,7 @@ class OwnFolder(unittest.TestCase):
         r = subprocess.run([sys.executable, HUB, "session", "new", *args], env=env, capture_output=True, text=True,
                            cwd=tempfile.mkdtemp(prefix="elsewhere-"))
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
-        (ev,) = [ev for _, ev in spool.take(os.path.join(self.state, "spool"))]
+        ev = [ev for _, ev in spool.take(os.path.join(self.state, "spool")) if ev["type"] == "session.requested"][-1]
         self.data = ev["data"]
         return ev["data"]["cwd"]
 
@@ -50,6 +50,25 @@ class OwnFolder(unittest.TestCase):
         cwd = self.new("notes", "--agent")
         self.assertNotIn("own_repo", self.data)
         self.assertFalse(os.path.exists(os.path.join(cwd, ".git")))            # the card asks the owner (core/repocard.py)
+
+    def test_the_hub_naming_the_own_folder_of_another_sessions_request_keeps_it_a_repository(self):
+        # a working session's `hub session new` becomes a message to the hub, which runs it with --cwd <its own folder>
+        first = self.new("notes", "--agent", me="maps")
+        self.assertTrue(self.data["own_repo"])
+        self.assertEqual(self.new("notes", "--agent", "--cwd", first), first)
+        self.assertTrue(self.data["own_repo"])
+
+    def test_an_own_folder_inside_another_repository_is_not_its_own_repo(self):
+        parent = tempfile.mkdtemp(prefix="outer-")
+        subprocess.run(["git", "-C", parent, "init", "-q"], check=True)
+        subprocess.run(["git", "-C", parent, "-c", "user.name=x", "-c", "user.email=x@example.test", "commit", "-q",
+                        "--allow-empty", "-m", "outer"], check=True)
+        state = os.path.join(parent, "state")
+        os.makedirs(os.path.join(state, "workspaces", "notes"))
+        with open(os.path.join(state, "workspaces", "notes", "old.md"), "w") as f:
+            f.write("x\n")
+        self.assertEqual(workspace.own(state, "notes"), {"cwd": os.path.join(state, "workspaces", "notes")})
+        self.assertFalse(workspace.empty_repo(os.path.join(state, "workspaces", "notes")))   # files: left as they are
 
     def test_a_named_folder_stays(self):
         repo = tempfile.mkdtemp(prefix="repo-")

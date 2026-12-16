@@ -792,6 +792,16 @@ class Flow(Tmp):
         self.h.check_folders()
         self.assertEqual(len(self.cards()), 1)                                  # not asked again on the next check
 
+    def test_a_journal_from_before_asks_nothing_new_when_the_hubs_folder_mark_goes(self):
+        # an earlier core's facts (no own_folder): the mark gone for another reason (the hub moved) — no card on a refold
+        folder = plain(self.tmp, "elsewhere-notes")
+        self.rec("session.requested", "notes", {"cwd": folder, "session_id": "s-n", "role": "agent", **OWNER})
+        for fact in ({"git": "none", "hub_folder": True}, {"git": "none"}):
+            self.rec("session.folder", "notes", {"channel": "core", **fact})
+            if fact.get("hub_folder"):
+                self.rec("session.parallel_set", "notes", {"n": 2, **OWNER})
+        self.assertEqual(self.cards(), [])
+
     def test_the_hubs_own_folders_are_offered_no_card(self):
         sandbox = plain(os.path.join(self.tmp, "state"), "sandbox")            # <state>/sandbox: other people's secret files
         for where, name in ((sandbox, "tool"), (self.home, "homebody"), (self.tmp, "wide")):

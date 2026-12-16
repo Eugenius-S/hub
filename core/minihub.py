@@ -47,7 +47,8 @@ AUTO = {"none": T("core.minihub.auto_none", "the folder is not git"),
         # the session moved to another folder: the core has not looked at it yet (session.folder is on its way)
         "unchecked": T("core.minihub.auto_unchecked", "the folder is not checked yet")}
 AUTO_OLD = langdata.legacy("solo_auto")
-# the same "none" in the hub's own folder (state, sandbox, workspaces, home: session.folder hub_folder) — the words a reader gets
+# the same "none" in the hub's own folder (state, sandbox, home — not a session's own one in workspaces: session.folder
+# hub_folder) — the words a reader gets
 AUTO_HUB = T("core.minihub.auto_hub", "the folder belongs to the hub itself")
 
 

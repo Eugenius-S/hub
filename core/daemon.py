@@ -1709,14 +1709,15 @@ class Hub:
             had = sess.get("folder_dirty")
             moved = dirty is not None and (isinstance(had, bool) or (had or 0) != dirty)
             # the hub's own folder (its state, its home) is never offered the card; the fact says so, and says it again
-            # when it changes (a session that was there before this field gets it at its next check)
-            own = git == "none" and worktree.hub_folder(sess.get("cwd"), *hub)
+            # when it changes (a session that was there before this field gets it at its next check); a session's own
+            # folder in workspaces says own_folder (core/workspace.whose: the card asks it once, core/repocard.known)
+            whose = workspace.whose(sess.get("cwd"), *hub) if git == "none" else None
             if minihub.AUTO.get(git) != sess.get("solo_auto") or sess.get("folder_error") or moved \
-                    or (git == "ok" and waits) or own != bool(sess.get("hub_folder")):
+                    or (git == "ok" and waits) or (whose == "hub") != bool(sess.get("hub_folder")):
                 # dirty is a field of the new core (a number or null — not counted); the old clean is not written
                 self.record("session.folder", name, {"channel": "core", "git": git,
                                                      **({"dirty": dirty} if git == "ok" else {}),
-                                                     **({"hub_folder": True} if own else {})})
+                                                     **({f"{whose}_folder": True} if whose else {})})
 
     def repo_make(self, action):
         """The owner's «Yes» (core/repocard.py): `git init` and a first commit of the folder's files (hosts/worktree.make_repo)

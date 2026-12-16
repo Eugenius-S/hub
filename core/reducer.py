@@ -2705,7 +2705,7 @@ def _cwd_set(st, ev, data, actions, name, kind, ts, sess, current):
             sess["has_history"] = True   # (and the process is left alone while the line is typed: _pump)
         for k in ("minihub_since", "folder_dirty", "folder_error"):   # the mini-hub is re-evaluated for the new folder
             sess.pop(k, None)                                           # (core/minihub.py)
-        for k in ("hub_folder", "repo_job", "repo_asked"):   # what the core knew of the old folder: the daemon looks
+        for k in ("hub_folder", "repo_job", "repo_asked", "own_repo"):   # what the core knew of the old folder: the daemon looks
             sess.pop(k, None)                                 # at this one at once
         if minihub.lead(sess):   # unchecked counts as solo until session.folder: no executor is raised into a folder the
             sess["solo_auto"] = minihub.AUTO["unchecked"]   # core has not looked at (a number the owner gave asks about it
