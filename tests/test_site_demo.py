@@ -402,14 +402,19 @@ class SiteDemo(unittest.TestCase):
                 linked = [r for r in rows if r["place"].startswith("row ") and other in r["place"]]
                 self.assertEqual(len(linked), 1, table)
                 self.assertGreater(len(rows), 12, table)
-            # the other hub's page: the thread with the words of both hubs, and its card's answer
+            # the other hub's page: the thread with the words of both hubs, and its card's answer (a thread of several
+            # messages shows its newest one: the visitor's "Show the whole thread" unfolds it)
+            unfold = (f"{where}.document.querySelectorAll('main .bus-ex-head[aria-expanded=\"false\"]')"
+                      ".forEach((b) => b.click()), ")
             got = self.page({"eval": f"{where}.location.hash = '#/hub/' + "
                                      f"{json.dumps(scenes.CONTACT[{NORA: scenes.NORA, THEO: scenes.THEO}[where]])}, 1"},
+                            {"until": f"!!{where}.document.querySelector('main .bus-ex')", "ms": WAIT},
+                            {"eval": unfold + "1"},
                             {"until": " && ".join(f"{where}.document.querySelector('main').innerText.includes("
                                                   f"{json.dumps(w)})" for w in (scenes.COPY_ASK[:30], "Theo approved this")),
                              "ms": WAIT},
                             {"eval": f"{where}.document.querySelector('main').innerText"})
-            self.assertTrue(got[1]["until"], got[-1]["eval"][:600])
+            self.assertTrue(got[-2]["until"], got[-1]["eval"][:600])
 
     def press_mic(self, where=""):
         """The visitor's tap on the microphone of the open session's field and "stop and send" after (the page listens
