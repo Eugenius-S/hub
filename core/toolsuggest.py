@@ -116,7 +116,9 @@ def fingerprint(st, tool):
     return hashlib.sha256(json.dumps(shown, sort_keys=True).encode()).hexdigest()[:16]
 
 
-PAGE_FIELDS = ("runs", "runs_more", "skills", "base", "exclusive", "only", "with")
+# `source`: where the entry comes from — "core", "config" (an MCP server of the settings), a skill set's name or a
+# module's: the "Tools" panel groups the catalog by it
+PAGE_FIELDS = ("runs", "runs_more", "skills", "base", "exclusive", "only", "with", "source")
 
 
 def page_catalog(st):

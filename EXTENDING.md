@@ -2465,7 +2465,8 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   takes: `grant: true`, `revoke: true` (no field: an older server, use the terminal command).
 - What the owner was shown (API 1.48): each catalog entry in `GET /api/snapshot` has `fp`, a fingerprint of its risk,
   what it runs, what comes with it (`with`) and who holds a one-for-all tool, plus `skills`, `base`, `exclusive`, `only`
-  and `with` where set; its `risk` and `runs` already include what comes with it. A grant (`fp`) and an answer on a tool
+  and `with` where set; its `risk` and `runs` already include what comes with it. `source` (API 1.49) says where the
+  entry comes from: `"core"`, `"config"` (an MCP server of hub.json), a skill set's name or a module's. A grant (`fp`) and an answer on a tool
   card (`POST /api/tools {session, tool, action, fp, rid}`, `rid` — the request's id in the session row's `requests`)
   hold only while that is still so: else 409 "the conditions changed". `POST /api/tools {session, action: "approve",
   items: [{tool, rid?, fp}]}` answers several cards of one session at once: 202 `{items: {tool: "ok" | refusal}}`.

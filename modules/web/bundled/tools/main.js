@@ -23,6 +23,12 @@ const note = new Map();      // session -> the last answer, in words
 const opened = new Map();    // session -> the id whose "what runs" is open
 const query = new Map();     // session -> the search
 
+// the plugin's own state changed: hub.redraw() draws only the session list, the panel redraws through its ctx
+function again(name) {
+  const ctx = asides.get(name);
+  if (ctx?.redraw) ctx.redraw(); else hub.redraw();
+}
+
 const theirs = () => (hub.snapshot()?.extensions || []).some((e) => /(^|:)agent-tools$/.test(e.name) && !e.disabled);
 const short = (id) => (id.startsWith("core:") ? id.slice(5) : id.split("@")[0]);
 
@@ -43,7 +49,7 @@ function loadKit(name) {
     .then((r) => (r.ok ? r.json() : null)).catch(() => null)
     .then((data) => {   // 503 — the hub still reads the journal after its start: ask again in a couple of seconds
       kits.set(name, { at: data ? Date.now() : Date.now() - FRESH + 2000, data: data || k?.data || null, pending: false });
-      hub.redraw();
+      again(name);
     });
 }
 
@@ -69,6 +75,39 @@ function usage(id, info, own) {
   return { count, last };
 }
 
+// --- what a row says it gives: the description's first sentence (two, when the first is short), without the owner's
+// service notes — a lead in capitals ("ONLY FOR …") and "risk: …" (the risk has its own label)
+const CAPS = /^\s*(?:[\p{Lu}\d][\p{Lu}\d-]+[\s,:]+){2,}/u;
+const SENTENCE = /(?<=[.!?])\s+(?=[\p{Lu}«"(])/u;
+const ABOUT_MIN = 40;
+const expanded = new Set();   // `${session}|${id}` whose whole description is open
+
+function clean(text) {
+  let t = String(text || "").replace(/\s*[([]?\brisk:[^)\].;]*[)\]]?[.;]?/giu, " ").replace(/\s+/g, " ").trim();
+  if (CAPS.test(t)) t = t.replace(/^.*?[.!?](?:\s+|$)/su, "");
+  return t;
+}
+
+function brief(text) {
+  const parts = clean(text).split(SENTENCE);
+  let out = parts[0] || "";
+  if (out.length < ABOUT_MIN && parts[1]) out += " " + parts[1];
+  return out;
+}
+
+// no description: what is inside it, not an empty line
+function fallback(c) {
+  if ((c.skills || []).length) return hub.t("web.tools.about_skills", { list: c.skills.slice(0, 4).join(", ") + (c.skills.length > 4 ? "…" : "") });
+  return c.kind === "mcp" ? hub.t("web.tools.about_mcp") : "";
+}
+
+// the groups of "Add": the hub's own (its plugins and modules), the services of the settings (MCP), then each skill
+// set in the settings' order. A server of an older core gives no `source`: an MCP id without ":" is the settings' one
+function groupOf(id, c) {
+  if (c.source === "config" || (!c.source && c.kind === "mcp" && !id.includes(":"))) return "svc";
+  return id.includes("@") ? "set:" + id.slice(id.indexOf("@") + 1) : "hub";
+}
+
 function model(s, catalog, kit) {
   const own = kit?.used?.own || {};
   const mine = new Set(s.tools || []);
@@ -78,7 +117,8 @@ function model(s, catalog, kit) {
   const row = (id) => {
     const c = catalog[id] || {};
     return { id, name: names[short(id)] > 1 ? id : short(id), kind: c.kind === "mcp" ? "mcp" : "skill", info: c,
-             about: c.description || "", ...usage(id, c, own) };
+             about: brief(c.description) || fallback(c), full: c.description || "", group: groupOf(id, c),
+             ...usage(id, c, own) };
   };
   const byName = (a, b) => a.name.localeCompare(b.name);
   const allowed = (c) => !c.only || c.only.includes(s.name);
@@ -87,12 +127,37 @@ function model(s, catalog, kit) {
     advice: (s.suggest || []).map((a) => ({ ...row(a.tool), advice: a })),
     granted: [...mine].map(row).sort((a, b) => b.count - a.count || byName(a, b)),
     base: rest.filter((r) => r.info.base).sort(byName),
-    add: rest.filter((r) => !r.info.base && !advised.has(r.id)).sort(byName),
+    add: rest.filter((r) => !r.info.base && !advised.has(r.id)),
     repo: (kit?.kit?.skills || []).filter((x) => x.source === "repo").length,
   };
 }
 
-const match = (r, q) => !q || [r.id, r.about, ...(r.info.skills || [])].join(" ").toLowerCase().includes(q.toLowerCase());
+// "Add" by group: the hub, the services, the sets of two plugins or more as the catalog lists them (the set's name is
+// the title, so a row says only the plugin's), then the one-plugin sets together, each row naming its set; within a
+// group by name
+function addGroups(rows) {
+  const sets = new Map();
+  for (const r of rows) if (r.group.startsWith("set:")) sets.set(r.group, (sets.get(r.group) || 0) + 1);
+  const home = (r) => (sets.get(r.group) === 1 ? "other" : r.group);
+  const order = ["hub", "svc", ...[...sets.keys()].filter((g) => sets.get(g) > 1), "other"];
+  return order.map((g) => ({ g, rows: rows.filter((r) => home(r) === g).map((r) => (g.startsWith("set:") ? { ...r, name: short(r.id) } : r))
+    .sort((a, b) => a.name.localeCompare(b.name)) })).filter((x) => x.rows.length);
+}
+
+function groupTitle(g) {
+  if (g === "hub") return hub.t("web.tools.grp_hub");
+  if (g === "svc") return hub.t("web.tools.grp_svc");
+  if (g === "other") return hub.t("web.tools.grp_other");
+  return hub.t("web.tools.grp_set", { name: g.slice(4) });
+}
+
+// the small line of a row in "Add": what kind among the hub's own, the set among the one-plugin ones
+function addMeta(g, r) {
+  if (g === "hub") return kindOf(r);
+  return g === "other" && r.group.startsWith("set:") ? hub.t("web.tools.from_set", { name: r.group.slice(4) }) : "";
+}
+
+const match = (r, q) => !q || [r.id, r.full, ...(r.info.skills || [])].join(" ").toLowerCase().includes(q.toLowerCase());
 
 // --- presses ----------------------------------------------------------------------------------------------------------
 function holderOf(id, me) {
@@ -101,35 +166,35 @@ function holderOf(id, me) {
 
 async function connect(s, r) {
   const key = `${s.name}|${r.id}`, careful = (r.info.risk || []).length > 0 || (r.info.exclusive && holderOf(r.id, s.name));
-  if (careful && opened.get(s.name) !== r.id) { opened.set(s.name, r.id); hub.redraw(); return; }
+  if (careful && opened.get(s.name) !== r.id) { opened.set(s.name, r.id); again(s.name); return; }
   opened.delete(s.name);
   busy.set(key, "on");
-  hub.redraw();
+  again(s.name);
   const got = await hub.post("/api/tools/grant", { session: s.name, tool: r.id, ...(r.info.fp ? { fp: r.info.fp } : {}) });
   if (got.error) busy.delete(key);
   note.set(s.name, got.error ? hub.t("web.tools.not_connected", { tool: r.name, why: got.error })
     : got.data?.text || hub.t("web.tools.restart_note"));
   kits.delete(s.name);
-  hub.redraw();
+  again(s.name);
 }
 
 async function disconnect(s, r) {
   const key = `${s.name}|${r.id}`;
   if (!(await revokeKnown())) {
     note.set(s.name, hub.t("web.tools.revoke_old", { cmd: `hub tools revoke ${s.name} ${r.id}` }));
-    hub.redraw();
+    again(s.name);
     return;
   }
   const kids = executorsWith(s, r.id);
-  if (kids.length && opened.get(s.name) !== `off:${r.id}`) { opened.set(s.name, `off:${r.id}`); hub.redraw(); return; }
+  if (kids.length && opened.get(s.name) !== `off:${r.id}`) { opened.set(s.name, `off:${r.id}`); again(s.name); return; }
   opened.delete(s.name);
   busy.set(key, "off");
-  hub.redraw();
+  again(s.name);
   const got = await hub.post("/api/tools/revoke", { session: s.name, tool: r.id });
   if (got.error) busy.delete(key);
   note.set(s.name, got.error ? hub.t("web.tools.not_disconnected", { tool: r.name, why: got.error }) : got.data?.text || "");
   kits.delete(s.name);
-  hub.redraw();
+  again(s.name);
 }
 
 const executorsWith = (s, id) => (hub.snapshot()?.sessions || [])
@@ -137,7 +202,7 @@ const executorsWith = (s, id) => (hub.snapshot()?.sessions || [])
 
 async function dismiss(s, r) {
   const got = await hub.post("/api/tools/suggest", { session: s.name, tool: r.id, action: "dismiss" });
-  if (got.error) { note.set(s.name, got.error); hub.redraw(); }
+  if (got.error) { note.set(s.name, got.error); again(s.name); }
 }
 
 // --- drawing ----------------------------------------------------------------------------------------------------------
@@ -180,7 +245,7 @@ function details(s, r) {
   yes.addEventListener("click", () => connect(s, r));
   const no = el("button", "btn", hub.t("web.tools.cancel"));
   no.type = "button";
-  no.addEventListener("click", () => { opened.delete(s.name); hub.redraw(); });
+  no.addEventListener("click", () => { opened.delete(s.name); again(s.name); });
   const b = el("div", "tl-btns");
   b.append(yes, no);
   d.append(b);
@@ -198,17 +263,39 @@ function sw(s, r, on, locked) {
   return b;
 }
 
+// what it gives, in two lines at most; "more" (next to the row's small line) opens the whole description as the owner
+// wrote it — offered when the description has more than the row shows: more sentences, or lines the clamp hides
+function aboutOf(s, r) {
+  const key = `${s.name}|${r.id}`, whole = expanded.has(key);
+  const p = el("span", "tl-about" + (whole ? " tl-whole" : ""), whole ? r.full : r.about);
+  if (!r.full) return [p, null];
+  const more = el("button", "tl-more", hub.t(whole ? "web.tools.less" : "web.tools.more"));
+  more.type = "button";
+  more.setAttribute("aria-expanded", String(whole));
+  more.addEventListener("click", () => { if (whole) expanded.delete(key); else expanded.add(key); again(s.name); });
+  if (!whole && r.full.replace(/\s+/g, " ").trim() === r.about) {   // the same text: only the clamp can hide some of it
+    requestAnimationFrame(() => { if (p.isConnected && p.scrollHeight <= p.clientHeight + 1) more.remove(); });
+  }
+  return [p, more];
+}
+
 function line(s, r, { on, locked, sub, add, idle }) {
   const st = busy.get(`${s.name}|${r.id}`);
   const row = el("div", "tl-row" + (st ? " tl-wait" : ""));
   row.dataset.tool = r.id;
-  row.title = r.about ? `${r.id}\n${r.about}` : r.id;
+  row.title = r.id;
   const n = el("div", "tl-n");
-  const b = el("b", null, r.name);
-  b.append(...riskTag(r));
-  const small = el("small", null, st ? hub.t(st === "on" ? "web.tools.connecting" : "web.tools.disconnecting") : sub);
-  if (!st && idle) small.classList.add("tl-idle");   // connected and not used in the period: a hint it may go
-  n.append(b, small);
+  const b = el("b");
+  b.append(el("span", "tl-name", r.name), ...riskTag(r));
+  const [about, more] = r.about ? aboutOf(s, r) : [null, null];
+  n.append(b, ...(about ? [about] : []));
+  const meta = st ? hub.t(st === "on" ? "web.tools.connecting" : "web.tools.disconnecting") : sub;
+  if (meta || more) {
+    const small = el("small", null, meta || "");
+    if (!st && idle) small.classList.add("tl-idle");   // connected and not used in the period: a hint it may go
+    if (more) small.append(...(meta ? [" "] : []), more);
+    n.append(small);
+  }
   row.append(n);
   if (add) {
     const go = el("button", "btn", hub.t("web.tools.connect"));
@@ -232,7 +319,7 @@ function offDetails(s, r) {
   yes.addEventListener("click", () => disconnect(s, r));
   const no = el("button", "btn quiet", hub.t("web.tools.cancel"));
   no.type = "button";
-  no.addEventListener("click", () => { opened.delete(s.name); hub.redraw(); });
+  no.addEventListener("click", () => { opened.delete(s.name); again(s.name); });
   const b = el("div", "tl-btns");
   b.append(yes, no);
   d.append(b);
@@ -266,7 +353,7 @@ function parts(root, name) {
   q.type = "search";
   q.placeholder = hub.t("web.tools.search");
   q.value = query.get(name) || "";
-  q.addEventListener("input", () => { query.set(name, q.value); hub.redraw(); });
+  q.addEventListener("input", () => { query.set(name, q.value); again(name); });
   fold.open = true;
   fold.append(sum, q, list);
   const box = el("div", "tl");
@@ -310,7 +397,8 @@ function render(root, snap, ctx) {
   const q = query.get(s.name) || "";
   p.sum.textContent = hub.t("web.tools.grp_add", { count: m.add.length });
   const found = m.add.filter((r) => match(r, q));
-  p.list.replaceChildren(...found.map((r) => line(s, r, { add: true, sub: [kindOf(r), r.about].filter(Boolean).join(", ") })),
+  p.list.replaceChildren(...addGroups(found).flatMap(({ g, rows }) => [el("div", "tl-grp tl-grp2", groupTitle(g)),
+    ...rows.map((r) => line(s, r, { add: true, sub: addMeta(g, r) }))]),
     ...(q && !found.length ? [el("div", "tl-sub", hub.t("web.tools.search_none", { query: q }))] : []));
   if (openNow.delete(s.name) && !ctx.isOpen()) ctx.open();
 }

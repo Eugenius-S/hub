@@ -224,6 +224,18 @@ class Suggest(unittest.TestCase):
         fp = toolsuggest.fingerprint(self.st, "design@shop")
         self.assertIsNone(self.ev("tools.granted", "maps", tool="design@shop", fp=fp, channel="web", owner=True))
 
+    def test_the_page_learns_where_each_entry_comes_from_and_no_server(self):
+        # owner 16.12: the "Tools" panel listed the hub's own, the services and every set in one alphabet — it groups by
+        # `source` now; what runs a server stays off the page
+        cat = catalog()
+        cat["conduit"].update(source="config", server={"command": "npx", "args": ["conduit-mcp"]})
+        cat["notes@kit"]["source"] = "kit"
+        self.ev("catalog.loaded", tools=cat)
+        got = toolsuggest.page_catalog(self.st)
+        self.assertEqual((got["conduit"]["source"], got["notes@kit"]["source"]), ("config", "kit"))
+        self.assertNotIn("server", got["conduit"])
+        self.assertNotIn("source", got["tg"])   # an entry without one: the page groups it by its id
+
     def test_an_approval_of_a_replaced_request_is_refused(self):
         self.assertIsNone(self.ev("tools.requested", "maps", tool="conduit", why="x", **by("maps")))
         self.assertIsNone(self.ev("tools.granted", "maps", tool="conduit", **by("hub")))
