@@ -5116,6 +5116,53 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual([(e["type"], e["data"].get("n")) for e in self.spooled() if e["type"].startswith("session.")],
                          [("session.parallel_set", 3)])
 
+    def test_solo_by_the_folder_names_the_way_out(self):
+        # 16.12 (q3765345): "solo" by the folder said "the choice below takes effect once the folder has git" — and for a
+        # folder the core called the hub's own nothing ever made it one. Now the menu names the way out: a number brings
+        # the card "Make it a repository"; the hub's own folder — a project folder (`hub session cwd`)
+        self.maps_agent(git="none")
+        opened = [{"go": f"http://127.0.0.1:{self.port}/#/s/maps"}, {"until": "!!document.querySelector('.stat-par')"},
+                  # (the same address does not reload the page: a menu left open stays open)
+                  {"eval": "(document.querySelector('.stat-par .menu') || document.querySelector('.stat-par .menu-btn').click(), 1)"},
+                  {"sleep": 300}]
+        text = {"eval": "document.querySelector('.stat-par .menu').textContent"}
+        got = self.page(*opened, text)
+        self.assertIn("A number of executors below asks you to make the folder a git repository", got[-1]["eval"])
+        self.assertNotIn("once the folder has git", got[-1]["eval"])
+        self.ev("session.folder", "maps", channel="core", git="none", hub_folder=True)
+        self.settle()
+        got = self.page({"eval": "location.reload(), 1"}, {"sleep": 1000}, *opened[1:],
+                        {"until": "document.querySelector('.stat-par .menu')?.textContent.includes('hub session cwd')", "ms": 8000},
+                        text)
+        self.assertIn("the folder belongs to the hub itself", got[-1]["eval"])
+        self.assertIn("hub session cwd maps <folder>", got[-1]["eval"])
+        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the open menu, Classic and Clean, ru, 390 and 1440
+        if shots:
+            cfg = tempfile.mkdtemp(prefix="solo-cfg-")
+            with open(os.path.join(cfg, "hub.json"), "w", encoding="utf-8") as f:
+                json.dump({"language": "ru"}, f)
+            with mock.patch.dict(os.environ, {"HUB_CONFIG_DIR": cfg, "HUB_CONFIG": os.path.join(cfg, "hub.json")}):
+                for case, hub_folder in (("card", False), ("hub", True), ("asked", False)):
+                    self.ev("session.folder", "maps", channel="core", git="none", **({"hub_folder": True} if hub_folder else {}))
+                    if case == "asked":   # the number given: the card "Make it a repository" in the chat (no hub here),
+                        # in the owner's language (the fold's: his words)
+                        words = "".join(map(chr, (0x0421, 0x043e, 0x0431, 0x0435, 0x0440, 0x0438, 0x0020, 0x043a, 0x0430,
+                                                  0x0440, 0x0442, 0x0443)))   # a Russian request, as code points
+                        self.ev("message.received", None, to="maps", text=words, channel="web", owner=True)
+                        self.ev("session.parallel_set", "maps", n=3, channel="web", owner=True)
+                    self.settle()
+                    for look in ("classic", "clean"):
+                        for width in (390, 1440):
+                            theme = ("localStorage.removeItem('hub.theme')" if look == "clean"   # a fresh browser's: Clean
+                                     else "localStorage.setItem('hub.theme', '{\"id\":\"core:classic\"}')")
+                            yes = json.dumps(i18n.tr("ru", "core.minihub.repo_yes"))
+                            steps = [{"until": f"document.body.innerText.includes({yes})", "ms": 8000}] \
+                                if case == "asked" else opened[1:]
+                            self.page({"size": [width, 800]}, {"go": "about:blank", "look": None},
+                                      {"go": f"http://127.0.0.1:{self.port}/#/s/maps", "look": None, "init": theme},
+                                      *steps, {"shot": os.path.join(shots, f"solo-{case}-{look}-{width}.png"),
+                                               "width": width, "height": 800})
+
     # the marks between the parts of the line under the field (a dot before a part, after the executors chip, the model and the
     # effort), read as drawn: [part, which side, text, color, opacity]. A part with no mark of its own still has one computed (the
     # tab of Clean draws none of them and a browser with no anchor positioning draws them all), and that is what is checked here

@@ -139,6 +139,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   new journal). On a phone it looked like scrolling into a dark void, then the chat came back from its top. The page
   now keeps the chat on screen while the hub reads its journal again and keeps your place in it. The phone app's
   connection also no longer drops while the hub is busy. Takes effect after `hub restart web`; the app needs no update
+- A specialist the hub creates without a folder now works with its executors from the first minute. Its own folder
+  starts as a git repository with an empty first commit, so each executor gets its own copy. Before, such a session
+  stayed "solo" for good: the number of executors you picked showed in the menu but did nothing. A live session in its
+  own folder that you gave a number of executors now gets the card "Make it a repository / Keep it solo" once; nothing
+  changes until you answer. The "solo" note under the chat says how to get executors. Takes effect after `hub restart`
 
 ### For sessions
 - Need a skill, an MCP server or an access the hub has: `hub tools request <id> "<why>"` at once — the core asks the owner
@@ -153,6 +158,9 @@ attaches to each session's next message only what it has not seen yet; the page 
 - `hub secret ask <name> --why "<what for>" [--site S] [--commands]`: a password or an API key you lack — the owner
   types it into a card, you get only the name in the core's message, then `hub secret fill`/`exec` as usual. Never ask
   for a value in chat or in a question form.
+- Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of
+  executors and answers the card, or moves you to a project folder (`hub session cwd <name> <folder>`). A session the
+  hub creates without a folder is a mini-hub from the start: hand the work to executors.
 
 ## 2026-12-15
 - The page in Chrome on Android: the keyboard no longer pushes the chat's header and the top of the feed off the screen.
