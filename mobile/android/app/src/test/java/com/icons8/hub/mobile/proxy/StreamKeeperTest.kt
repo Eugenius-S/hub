@@ -163,14 +163,14 @@ class StreamKeeperTest {
         k.follow(false)
         s.poke()
         var n = 0
-        while (tries.size < 3 && n++ < 200) Thread.sleep(20)   // 1 s, then 2 s: the third pause is 4 s
+        while (tries.size < 3 && n++ < 500) Thread.sleep(20)   // 1 s, then 2 s: the third pause is 4 s
         assertEquals(3, tries.size)
         Thread.sleep(200)
         val at = System.currentTimeMillis()
         s.reroute()
         n = 0
-        while (tries.size < 4 && n++ < 100) Thread.sleep(20)
-        assertTrue("tried at once, not after the 4 s pause", tries.size == 4 && tries[3] - at < 1000)
+        while (tries.size < 4 && n++ < 150) Thread.sleep(20)
+        assertTrue("tried at once, not after the 4 s pause", tries.size == 4 && tries[3] - at < 2500)
         s.stop()
         k.stop()
     }

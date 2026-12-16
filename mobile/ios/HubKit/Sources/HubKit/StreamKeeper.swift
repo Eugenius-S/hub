@@ -46,6 +46,7 @@ public final class StreamKeeper {
     private let sleep: ((TimeInterval) -> Void)?
     private let lock = NSCondition()
     private var nudged = false
+    private var resting = false
     private var active: Conn?
     private var running = false
     private var stopped = false
@@ -85,7 +86,8 @@ public final class StreamKeeper {
     public func reroute() {
         lock.lock()
         // no connection now (the thread waits between attempts): the new way is tried at once
-        if !stopped && active == nil { nudged = true; lock.broadcast() }
+        // (only a thread waiting now: a flag left set would cut a later pause short)
+        if !stopped && active == nil && resting { nudged = true; lock.broadcast() }
         let go = !stopped && active != nil
         lock.unlock()
         if go { run { self.beside() } }
@@ -199,7 +201,9 @@ public final class StreamKeeper {
         } else {   // ended early by reroute() (a new way: tried at once) or stop()
             lock.lock()
             let end = Date().addingTimeInterval(t)
+            resting = true
             while !nudged && !stopped && lock.wait(until: end) {}
+            resting = false
             nudged = false
             lock.unlock()
         }

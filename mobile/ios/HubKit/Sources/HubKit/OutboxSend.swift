@@ -42,13 +42,38 @@ public final class OutboxSend {
         self.clock = clock
     }
 
-    /// An entry stays waiting: it goes now, or at the end of the pause.
+    /// An entry stays waiting after a try the hub did not take (no answer, 5xx, 408, 429): it goes after the pause, by
+    /// itself — not at once, which would only double the try.
     public func waiting() {
+        _ = later()
+    }
+
+    /// The person's "send again": it goes now (or at the end of a pause under way).
+    public func again() {
         lock.lock()
         maybe = true
         lock.unlock()
         kick()
     }
+
+    /// The hub took a request of the page's (2xx, 4xx): it is there — the pause after the failures in a row starts over,
+    /// and what may wait goes now.
+    public func heard() {
+        lock.lock()
+        fails = 0
+        notBefore = 0
+        planned = false   // a kick set for a long pause's end: a later failure sets its own short one (that kick runs idle)
+        lock.unlock()
+        kick()
+    }
+
+    /// The window closed: no pass starts after this (one set for a pause's end runs idle).
+    public func stop() {
+        lock.lock()
+        stopped = true
+        lock.unlock()
+    }
+    private var stopped = false
 
     /// The hub answered: what waits goes, unless nothing may wait or a pass is on its way. `done` — the pass ended (or
     /// none was needed): iOS ends its background time with it.
@@ -56,6 +81,7 @@ public final class OutboxSend {
     /// pause's end (a quiet page asks the hub nothing more that would start it).
     public func kick(done: @escaping () -> Void = {}) {
         lock.lock()
+        if stopped { lock.unlock(); return done() }
         if busy {   // the pass on its way sends what waits: its end is this caller's too
             ends.append(done)
             lock.unlock()
@@ -106,6 +132,7 @@ public final class OutboxSend {
     /// The pass ends untaken: the next one after a pause growing with the failures in a row, set by itself.
     private func later() -> Bool {
         lock.lock()
+        if stopped { lock.unlock(); return false }
         maybe = true
         fails += 1
         let pause = Self.pause(fails)

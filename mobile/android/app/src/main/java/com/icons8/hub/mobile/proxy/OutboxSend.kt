@@ -33,9 +33,24 @@ class OutboxSend(
                                            // every request of the page meanwhile, each would start one)
     @Volatile private var fails = 0        // passes in a row the hub did not take
 
-    /** An entry stays waiting: it goes now, or at the end of the pause. */
+    /** An entry stays waiting after a try the hub did not take (no answer, 5xx, 408, 429): it goes after the pause, by
+     *  itself — not at once, which would only double the try. */
     fun waiting() {
+        later()
+    }
+
+    /** The person's "send again": it goes now (or at the end of a pause under way). */
+    fun again() {
         maybe = true
+        kick()
+    }
+
+    /** The hub took a request of the page's (2xx, 4xx): it is there — the pause after the failures in a row starts
+     *  over, and what may wait goes now. */
+    fun heard() {
+        fails = 0
+        notBefore = 0
+        planned.set(false)   // a kick set for a long pause's end: a later failure sets its own short one (that kick runs idle)
         kick()
     }
 

@@ -94,8 +94,14 @@ assert.deepEqual(sent.map((s) => [s.url, s.keepalive]), [['/__app/kv/hub.drafts'
         # same event (appcache's save of the feeds, the place) put its writes on a timer a killed page never sees fire
         self.js(r"""
 hide();
-m.put('feeds.abc', '{"rows":1}');                          // with the usual pause
+m.put('feeds.abc', '{"rows":1}');                          // with the usual pause, in a handler of the way out
 assert.deepEqual(sent.map((s) => [s.url, s.keepalive]), [['/__app/kv/feeds.abc', true]]);
+tick(0);                                                   // the way out's handlers ran: a page that stays hidden...
+await settle();
+m.put('feeds.abc', '{"rows":2}');
+assert.equal(sent.length, 1, '...writes with the pause again, not one write per change');
+tick(m.DELAY);
+assert.equal(sent.length, 2);
 document.visibilityState = 'visible';
 for (const fn of on.pagehide || []) fn();
 m.put('anchor', '{"key":"7out"}');

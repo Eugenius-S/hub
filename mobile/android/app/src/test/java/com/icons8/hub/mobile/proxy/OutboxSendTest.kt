@@ -99,6 +99,31 @@ class OutboxSendTest {
         assertEquals(OutboxSend.PAUSE_MS, OutboxSend.pause(1))   // taken: the next failure starts from the first pause
     }
 
+    @Test fun anUntakenTryWaitsItsPauseAndAnAnswerOfTheHubStartsThePauseOver() {
+        // review: waiting() sent the same words again at once (a 429 answered twice); and a pause grown in an outage
+        // stayed long after the hub was back
+        admit("gggggggg01", "first")
+        send.waiting()                                     // the page's try was not taken
+        assertEquals(emptyList<String>(), sent)            // not again at once
+        assertEquals(OutboxSend.PAUSE_MS, planned.single().first)
+        down = true
+        repeat(4) { val (ms, r) = planned.removeAt(0); clock += ms; r.run() }
+        assertEquals(OutboxSend.pause(5), planned.single().first)   // grown in the outage
+        down = false
+        send.heard()                                       // the hub took a request of the page's
+        assertEquals("answered", outbox.list().single().state)
+        admit("gggggggg02", "second")
+        down = true
+        send.waiting()
+        assertEquals(OutboxSend.PAUSE_MS, planned.last().first)   // from the first pause again
+        down = false
+        send.again()                                       // the person's "send again": not before the pause's end
+        assertEquals(1, sent.size)
+        clock += OutboxSend.PAUSE_MS
+        planned.removeAt(planned.size - 1).second.run()
+        assertEquals(2, sent.size)
+    }
+
     @Test fun aRefusalIsKeptForThePageAndTheRestGoOn() {
         admit("cccccccc01", "first"); clock++
         admit("cccccccc02", "second")

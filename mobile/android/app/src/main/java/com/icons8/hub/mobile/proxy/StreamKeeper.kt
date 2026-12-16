@@ -61,11 +61,15 @@ class StreamKeeper(
         synchronized(lock) {
             if (stopped) return
             // no connection now (the thread waits between attempts): the new way is tried at once
-            if (active == null) { nudged = true; (lock as Object).notifyAll(); return }
+            if (active == null) {   // (only a thread waiting now: a flag left set would cut a later pause short)
+                if (resting) { nudged = true; (lock as Object).notifyAll() }
+                return
+            }
         }
         run(Runnable { beside() })
     }
     private var nudged = false
+    private var resting = false
 
     /** The window closes or its data goes: the connection ends, nothing more is written (KeptStream.stop first). */
     fun stop() {
@@ -136,12 +140,17 @@ class StreamKeeper(
         if (s != null) s(ms)
         else synchronized(lock) {   // ended early by reroute() (a new way: tried at once) or stop()
             val end = System.currentTimeMillis() + ms
-            while (!nudged && !stopped) {
-                val left = end - System.currentTimeMillis()
-                if (left <= 0) break
-                (lock as Object).wait(left)
+            resting = true
+            try {
+                while (!nudged && !stopped) {
+                    val left = end - System.currentTimeMillis()
+                    if (left <= 0) break
+                    (lock as Object).wait(left)
+                }
+            } finally {
+                resting = false
+                nudged = false
             }
-            nudged = false
         }
         synchronized(lock) { !stopped }
     } catch (e: InterruptedException) { false }
