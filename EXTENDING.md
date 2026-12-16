@@ -1758,6 +1758,17 @@ icon…"), and the plugin is installed but looks unfinished. `web` is a page mod
 (`["python3", "main.py"]`), `themes` are themes, and `skills: true` means the repo is also a skill set
 (`.claude-plugin/marketplace.json`). At least one is required; the name is Latin letters, digits and hyphens.
 
+**An icon the hub makes.** `hub marketplace icon <folder> [--glyph <svg>] [--source <id>] [--color N] [--redo]` puts a
+glyph on the hub's plugin tile: a 256 tile with a gradient from one fixed palette of 15 colors (`core/pluginicons/`), the
+glyph cleaned of its own paint, scaled into a 146 frame (122 at most across) and moved toward the middle by its center of
+mass. It writes the svg the manifest's `icon` names (else `icon.svg`, or `app-icon.svg` when the plugin's `icon.svg` is
+another file) and three fields: `icon`, `iconColor` (the palette index: the least used one among the hub's plugins, then
+kept on every remake) and `iconSource` (`icons8:<pack>/<id>`, or `svg:<hash>` of the drawing), also written into the svg
+as `data-icon-source`. A glyph is worn by one plugin only: the command refuses a source an installed plugin or a catalog
+entry already wears ("taken"), except the shared glyph it puts without `--glyph`. An icon the author made stays; `--redo`
+remakes the hub's one. The Hub Developer skill picks the glyph (Icons8 MCP, pack `forma-regular-filled`, by what the
+plugin does).
+
 **Catalogs (marketplaces).** A catalog is a git repo with a `hub-marketplace.json` file in the root: a list of entries,
 each pinned to a commit (`sha`), so exactly that commit is installed, not whatever the author has now. The hub connects the
 official `agents-hub` catalog by itself; connect your own or someone else's with `hub marketplace add <owner/repo | git address | folder>` (someone else's catalog is someone else's code on your machine with your access). What they contain is

@@ -1129,6 +1129,7 @@ hub marketplace remove <catalog> [--uninstall] [--for mN|qN]
 hub marketplace install <entry>[@<catalog>] [--accept] [--despite-revoked] [--for mN|qN]
 hub marketplace uninstall <plugin> [--for mN|qN]
 hub marketplace validate <folder> [--strict]
+hub marketplace icon <folder> [--glyph <svg>] [--source icons8:forma-regular-filled/<id>] [--color N] [--redo]
 : plugin and module catalogs: add, find, install, update
 --ref R  the catalog's branch or commit
 --for mN|qN  the owner's word (from a hub session); install — one that names the entry (<entry>@<catalog> outside official catalogs)
@@ -1137,6 +1138,10 @@ hub marketplace validate <folder> [--strict]
 --uninstall  also remove what was installed from the catalog
 --auto  update daily (by itself)
 --strict  strict check of your own catalog
+--glyph <svg>  icon: the glyph (Icons8 Forma Filled Regular); without it — the hub's general glyph
+--source S  icon: where the glyph is from; one glyph — one plugin across installed plugins and catalogs
+--color N  icon: the tile color, 0–14 of the hub's palette; without it — the plugin's color, else the least used
+--redo  icon: replace the plugin's own icon
 @ anyone — add, update, remove, install, uninstall: owner, hub, agent-dev for catalogs and skill sets; hub plugins and modules — hub on the owner's word; remove, uninstall — his message to any session
 
 hub module add <git-url> [--ref R] [--subdir D] [--for mN|qN]

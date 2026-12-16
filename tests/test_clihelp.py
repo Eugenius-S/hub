@@ -46,7 +46,7 @@ ELSEWHERE = {
     "import": [("core/hubexport.py", ("main_import",))],
     "uninstall": [("core/uninstall.py", ("main",))],
     "instance": [("core/instancecli.py", ("main", "new", "show", "remove"))],
-    "marketplace": [("core/marketplace.py", ("main",))],
+    "marketplace": [("core/marketplace.py", ("main",)), ("core/pluginicon.py", ("main",))],
     "direction": [("modules/directions/direction.py", ("main", "board_cmd", "decide"))],
 }
 PASSED_ON = {"send-file": {"--title"}, "send-rich": {"--screenshot"}, "setup": {"--version"}, "attach": {"-t"}, "take": {"--permission-mode", "--resume", "--settings"}}
