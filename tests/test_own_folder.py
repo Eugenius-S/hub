@@ -24,6 +24,7 @@ class OwnFolder(unittest.TestCase):
                            cwd=tempfile.mkdtemp(prefix="elsewhere-"))
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         (ev,) = [ev for _, ev in spool.take(os.path.join(self.state, "spool"))]
+        self.data = ev["data"]
         return ev["data"]["cwd"]
 
     def test_without_a_folder_the_session_gets_its_own(self):
@@ -32,9 +33,29 @@ class OwnFolder(unittest.TestCase):
         self.assertTrue(os.path.isdir(cwd))
         self.assertEqual(workspace.path(self.state, "notes"), cwd)
 
+    def test_the_own_folder_is_born_a_repository_with_an_empty_first_commit(self):
+        # 16.12 (q3765345): a session born in its own folder without git was "solo" for good; now the folder is a repo
+        # with an empty first commit, and the request says so (own_repo: a mini-hub from the first minute)
+        cwd = self.new("notes", "--agent", "--about", "notes")
+        self.assertTrue(self.data["own_repo"])
+        git = lambda *a: subprocess.run(["git", "-C", cwd, *a], capture_output=True, text=True).stdout.strip()  # noqa: E731
+        self.assertEqual(git("rev-list", "--count", "HEAD"), "1")
+        self.assertEqual(git("ls-tree", "-r", "HEAD"), "")                    # nothing of the folder in it
+        self.assertEqual(git("status", "--short"), "")
+
+    def test_an_own_folder_with_files_gets_no_silent_commit(self):
+        old = workspace.path(self.state, "notes")
+        with open(os.path.join(old, "draft.md"), "w") as f:                    # a name used before
+            f.write("x\n")
+        cwd = self.new("notes", "--agent")
+        self.assertNotIn("own_repo", self.data)
+        self.assertFalse(os.path.exists(os.path.join(cwd, ".git")))            # the card asks the owner (core/repocard.py)
+
     def test_a_named_folder_stays(self):
         repo = tempfile.mkdtemp(prefix="repo-")
         self.assertEqual(self.new("maps", "--cwd", repo), repo)
+        self.assertNotIn("own_repo", self.data)
+        self.assertFalse(os.path.exists(os.path.join(repo, ".git")))
 
     def test_an_executor_without_a_repo_works_in_its_own_folder_too(self):
         from core.daemon import Hub
@@ -43,6 +64,55 @@ class OwnFolder(unittest.TestCase):
         self.assertEqual(h.executor_base({}, {}, "fix-notes"), os.path.join(self.state, "workspaces", "fix-notes"))
         self.assertEqual(h.executor_base({"repo": "/r"}, {}, "x"), "/r")
         self.assertEqual(h.executor_base({}, {"cwd": "/w"}, "x"), "/w")
+
+
+class Born(unittest.TestCase):
+    """A session in its own folder the command made a repository is a mini-hub from the first minute (core/minihub.born)."""
+
+    def setUp(self):
+        import types
+        from core.daemon import Hub
+        self.state = tempfile.mkdtemp(prefix="born-")
+        self.h = Hub(self.state, types.SimpleNamespace())
+        self.h.execute = lambda a: None
+        self.h.record("session.requested", "hub", {"cwd": tempfile.mkdtemp(), "session_id": "h", "kind": "hub"})
+        self.h.record("owner.settings", None, {"parallel": 3, "channel": "core"})
+
+    def raise_(self, name, **extra):
+        self.h.record("session.requested", name, {"cwd": os.path.join(self.state, "workspaces", name),
+                                                  "session_id": "s-" + name, "role": "agent", **extra})
+        return self.h.state["sessions"][name]
+
+    def test_own_repo_is_a_mini_hub_at_once_and_without_it_after_the_task(self):
+        self.assertTrue(self.raise_("launch", own_repo=True).get("minihub_since"))
+        self.assertFalse(self.raise_("plain").get("minihub_since"))
+
+    def test_a_folder_the_check_finds_not_git_takes_the_mark_back(self):
+        sess = self.raise_("launch", own_repo=True)
+        self.h.record("session.folder", "launch", {"channel": "core", "git": "none"})
+        self.assertFalse(sess.get("minihub_since"))
+        self.assertTrue(sess.get("solo_auto"))
+
+
+class HubFolder(unittest.TestCase):
+    """Which folders are the hub's own (no repository is ever made there) — and a session's own one is not."""
+
+    def test_the_boundary(self):
+        from hosts import worktree
+        state = os.path.realpath(tempfile.mkdtemp(prefix="hubf-"))
+        home = os.path.join(state, "hub-home")
+        for rel in ("workspaces/notes/sub", "sandbox/notes", "hub-home"):
+            os.makedirs(os.path.join(state, *rel.split("/")))
+        mine = lambda rel: worktree.hub_folder(os.path.join(state, *rel.split("/")) if rel else state, state, home)  # noqa: E731
+        self.assertFalse(mine("workspaces/notes"))                              # a session's own folder
+        self.assertFalse(mine("workspaces/notes/sub"))
+        self.assertTrue(mine("workspaces"))                                     # all of them together: the hub's
+        self.assertTrue(mine("sandbox/notes"))                                  # other people's secret files
+        self.assertTrue(mine("hub-home"))
+        self.assertTrue(mine(""))
+        self.assertTrue(worktree.hub_folder(os.path.dirname(state), state))     # a folder that holds the state
+        inner = os.path.join(state, "workspaces", "notes")
+        self.assertTrue(worktree.hub_folder(inner, state, inner))               # the hub session's own folder, wherever
 
 
 if __name__ == "__main__":

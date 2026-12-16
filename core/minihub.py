@@ -232,15 +232,26 @@ def born(st, sess):
     is a direction or specialist (the backlog or role may arrive after the bring-up too) and has not started work yet:
     no turn, no attempt to type — nothing to wait for. Working ones switch after the current task; one brought up in
     place of a busy specialist, in someone else's copy (--here) and on an existing branch (--branch) — likewise.
-    Journals from before the fix (a copy without commits) live as they did."""
+    Journals from before the fix (a copy without commits) live as they did. A session `hub session new` put in its own
+    folder, which the command made a repository with a commit (own_repo; owner 16.12, q3765345), is born a mini-hub
+    the same way: no core copy, its folder is the repo its executors get copies of; the daemon's folder check that
+    finds otherwise ("not git") makes it "solo" and takes the mark."""
     copy = sess.get("worktree")
-    if not isinstance(copy, dict) or copy.get("commits") is not True or copy.get("keep_branch") \
-            or sess.get("has_history") or sess.get("auto") or sess.get("here") or not want(st, sess):
+    ready = (copy.get("commits") is True and not copy.get("keep_branch")) if isinstance(copy, dict) \
+        else sess.get("own_repo") is True
+    if not ready or sess.get("has_history") or sess.get("auto") or sess.get("here") or not want(st, sess):
         return False
     # the task already went to the process (is being typed, or an attempt was made and it returned to the queue) —
     # work has started
     return not any(m["session"] == sess["name"] and (m["state"] == "typing" or m.get("attempt"))
                    for m in st["messages"].values())
+
+
+def mark_own_repo(sess, own):
+    """A new session's request said its own folder is a repository the command made (own_repo, core/workspace.own):
+    the mark born reads."""
+    if own is True:
+        sess["own_repo"] = True
 
 
 def alone(st, sess):
@@ -252,8 +263,9 @@ def alone(st, sess):
     why = solo(sess)
     if auto_code(why) == "empty":   # work in another repo (16.10): a first commit in its folder makes it a mini-hub
         return SOLO_EMPTY.format(name=sess["name"], why=why)
-    if why:
-        return SOLO.format(name=sess["name"], why=why)
+    if why:   # the way out named too (owner 16.12, q3765345: not "do it yourself" with no path)
+        way = {"none": SOLO_NONE, "hub": SOLO_HUB}.get(_folder_code(sess) if not sess.get("solo") else None, SOLO)
+        return way.format(name=sess["name"], why=why)
     if n == 0:
         return PARALLEL_ZERO
     return None
@@ -264,6 +276,43 @@ SOLO_EMPTY = T("core.minihub.solo_empty",
                "{name} works alone ({why}); it raises no executors — do it yourself; executors needed — a first commit "
                "in its folder (`git commit --allow-empty -m init`), then work in another repo — `hub task run … --repo "
                "<path>`")
+SOLO_NONE = T("core.minihub.solo_none",
+              "{name} works alone ({why}); it raises no executors — do it yourself; executors need the folder as a git "
+              "repository: when the owner gives {name} a number of executors, the hub asks him on a card to make it one")
+SOLO_HUB = T("core.minihub.solo_hub",
+             "{name} works alone ({why}); it raises no executors — do it yourself; executors need a project folder: the "
+             "owner or the hub moves {name} there — `hub session cwd {name} <folder>`")
+# the way out of "solo" by the folder, for the page (the row's solo_exit, after "Works solo: <why>")
+EXIT = {"none": T("core.minihub.exit_none", "A number of executors below asks you to make the folder a git repository"),
+        "hub": T("core.minihub.exit_hub",
+                 "Executors need a project folder: move the session there — hub session cwd {name} <folder>"),
+        "empty": T("core.minihub.exit_empty", "The choice below takes effect after a first commit in the folder")}
+
+
+def _folder_code(sess):
+    """The folder's reason for "solo" as a code: "hub" for the hub's own folder, else none/empty/gone/unchecked or None."""
+    code = auto_code((sess or {}).get("solo_auto"))
+    return "hub" if code == "none" and (sess or {}).get("hub_folder") else code
+
+
+def way_out(sess):
+    """What takes a session out of "solo" by its folder (the core's phrase; a human reads it through coretext.human), or
+    None: no such "solo", or nothing to say (the folder is gone or not checked yet)."""
+    phrase = EXIT.get(_folder_code(sess))
+    return phrase.format(name=sess["name"]) if phrase else None
+
+
+def folder_row(sess):
+    """The page's row fields of "solo" by the folder, in the reader's language (core/views.py): solo_auto — the folder's
+    reason, solo_exit — what takes the session out of it (a card on a number, a project folder); None for one that is not
+    a specialist or direction."""
+    from core import coretext
+    if not lead(sess):
+        return {"solo_auto": None, "solo_exit": None}
+    exit_ = way_out(sess)
+    return {"solo_auto": coretext.human(auto(sess)), "solo_exit": coretext.human(exit_) if exit_ else None}
+
+
 PARALLEL_ZERO = T("core.minihub.parallel_zero",
                   "parallelism 0 (\"Settings → General\"); specialists and directions have no executors — do it yourself")
 

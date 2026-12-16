@@ -90,6 +90,20 @@ def wanted(st, sess):
         and not sess.get("hub_folder") and not _open(st, sess)
 
 
+def known(sess, data):
+    """At a folder check (session.folder data), before the fold takes it in: the folder was asked about already — the card
+    is not asked again. "Not git" known before (its card asked, or none was to be asked), or a repository half made after
+    the owner's «Yes» (repo_job: a stopped hub's sweep takes the .git away after a check saw it). A folder the earlier
+    check called the hub's own (no card, ever) and that is the session's own now (hosts/worktree.hub_folder: its own folder
+    in workspaces, owner 16.12, q3765345) is a new question, unless the card was asked about it (repo_asked). A repository
+    there now drops repo_asked: one the owner removes later is a new question."""
+    was = minihub.auto_code(sess.get("solo_auto"))
+    if data.get("git") != "none":
+        sess.pop("repo_asked", None)
+    return (was == "none" and (not sess.get("hub_folder") or bool(sess.get("repo_asked")))) \
+        or (was == "empty" and bool(sess.get("repo_job")))
+
+
 def is_card(ask):
     """The ask is the card of this module."""
     return (ask.get("hubbus") or {}).get("kind") == KIND
@@ -134,6 +148,7 @@ def ask(st, ev, sess):
         "hubbus": {"kind": KIND, "labels": card["labels"], "session": sess["name"], "of": carrier["name"]}})
     questions.asked(st, ev, carrier, carrier["asks"][-1])
     sess["repo_ask"] = request_id
+    sess["repo_asked"] = True   # this folder was asked about: its answer stands while it stays "not git" (reducer session.folder)
 
 
 def withdraw(st, name):

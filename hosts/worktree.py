@@ -27,7 +27,7 @@ import tempfile
 import time
 
 import platforms
-from core import codestore, coretext, perms
+from core import codestore, coretext, perms, workspace
 from core.coretext import T
 
 # why there is no copy, what the cleanup did (to whoever raised the executor, the hub's notice) and the copy's checks
@@ -554,9 +554,10 @@ def _real(path):
 
 
 def hub_folder(cwd, state_dir, hub_cwd=None):
-    """The folder is the hub's own: inside the hub's state folder (its sandbox, workspaces, other people's secret files
-    there), the hub session's own folder, or a folder that holds either of them (a first commit of it would take the
-    hub's state in). The daemon tells the core (session.folder, hub_folder), and make_repo asks again."""
+    """The folder is the hub's own: inside the hub's state folder (its sandbox, other people's secret files there), the
+    hub session's own folder, or a folder that holds either of them (a first commit of it would take the hub's state in).
+    A session's own folder (<state>/workspaces/<name> and below: core/workspace.owned) is the session's, it may become a
+    repository (owner 16.12, q3765345). The daemon tells the core (session.folder, hub_folder), and make_repo asks again."""
     if not cwd:
         return False
     here = _real(cwd)
@@ -564,7 +565,7 @@ def hub_folder(cwd, state_dir, hub_cwd=None):
     for own, whole in ((state_dir, True), (hub_cwd, False)):   # the state folder with all below it, the hub's folder itself
         if own:
             mine = _real(own)
-            if (inside(here, mine) if whole else here == mine) or inside(mine, here):
+            if inside(mine, here) or (here == mine if not whole else inside(here, mine) and not workspace.owned(here, mine)):
                 return True
     return False
 
