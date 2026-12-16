@@ -1,17 +1,19 @@
-// The time of a message and the header's "idle" word are pale on a phone: 2:1 and 2.3:1 against what they stand on. On a phone
-// (max-width: 760px) both take their own tokens, one step darker (3:1 and better), and a computer keeps the values it had:
-// --c-meta is --c-t3 and --c-free-t is --c-free outside the phone's block. clean.css is read as text.
+// The time of a message is read: it is --c-t2 (4.5:1 and better on every plate it stands on, in light and in dark) at 13 px, on a
+// computer and on a phone alike; t3 gave it 2:1. The header's "idle" word is pale on a phone (2.3:1), so the phone's block gives it
+// its own token, one step darker. clean.css and palette.css are read as text.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
-const css = fs.readFileSync(path.join(import.meta.dirname, "..", "..", "modules", "web", "static", "clean", "clean.css"), "utf8").replace(/\r\n/g, "\n");   // a Windows checkout: CRLF
+const dir = path.join(import.meta.dirname, "..", "..", "modules", "web", "static", "clean");
+const css = fs.readFileSync(path.join(dir, "clean.css"), "utf8").replace(/\r\n/g, "\n");   // a Windows checkout: CRLF
 const phone = (() => {
-  const i = css.indexOf("@media (max-width: 760px) {\n  html.th-clean { --c-meta:");
-  assert.ok(i >= 0, "the phone's block of the two tokens");
+  const i = css.indexOf("@media (max-width: 760px) {\n  html.th-clean { --c-free-t:");
+  assert.ok(i >= 0, "the phone's block of the idle word");
   return css.slice(i, css.indexOf("\n}", i));
 })();
+const root = css.slice(css.indexOf("html.th-clean {"), css.indexOf("\n}", css.indexOf("html.th-clean {")));
 const rule = (sel) => {
   const out = [];
   for (let i = css.indexOf(sel + " {"); i >= 0; i = css.indexOf(sel + " {", i + 1)) out.push(css.slice(i, css.indexOf("}", i)));
@@ -25,13 +27,19 @@ const lum = (rgb) => {
 const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 const over = (fg, alpha, bg) => fg.map((v, i) => v * alpha + bg[i] * (1 - alpha));
 
-test("on a phone the time is 3:1 and better on every plate it stands on, in light and in dark", () => {
-  const m = /--c-meta: light-dark\(rgb\(0 0 0 \/ ([\d.]+)\), rgb\(255 255 255 \/ ([\d.]+)\)\)/.exec(phone);
-  assert.ok(m, "light black, dark white, both with an alpha");
-  const [whiteInk, blackInk] = [[255, 255, 255], [0, 0, 0]];
-  // light: the white card and your own bubble (5.5% black over it, the darkest plate); dark: black and the bubble (#2a2a2c)
-  for (const bg of [[255, 255, 255], [241, 241, 241]]) assert.ok(ratio(over(blackInk, +m[1], bg), bg) >= 3, `light over ${bg}`);
-  for (const bg of [[0, 0, 0], [42, 42, 44]]) assert.ok(ratio(over(whiteInk, +m[2], bg), bg) >= 3, `dark over ${bg}`);
+test("the time is --c-t2, the same on a computer and a phone, 4.5:1 and better on every plate in light and in dark", () => {
+  assert.match(root, /--c-meta: var\(--c-t2\);/);
+  assert.doesNotMatch(phone, /--c-meta/, "a phone does not set its own time colour");
+  const m = /--c-t2: light-dark\(rgb\(0 0 0 \/ ([\d.]+)\), rgb\(255 255 255 \/ ([\d.]+)\)\)/.exec(root);
+  assert.ok(m, "t2: light black, dark white, both with an alpha");
+  // light: the white card, the grey panel and your own bubble (5.5% black over white); dark: the card, the panel and the bubble
+  for (const bg of [[255, 255, 255], [241, 241, 243], [241, 241, 241]]) assert.ok(ratio(over([0, 0, 0], +m[1], bg), bg) >= 4.5, `light over ${bg}`);
+  for (const bg of [[28, 28, 31], [18, 18, 20], [42, 42, 44]]) assert.ok(ratio(over([255, 255, 255], +m[2], bg), bg) >= 4.5, `dark over ${bg}`);
+});
+
+test("the time of a message is 13 px, not 12", () => {
+  assert.match(rule("html.th-clean .row .meta"), /font: 400 var\(--c-fs-13\)/);
+  assert.match(rule("html.th-clean :is(.row.from > .b, .reply-box) > .meta"), /font: 400 var\(--c-fs-13\)/);
 });
 
 test("on a phone the idle word is #168a33 in light (3:1 on its plate) and the dark theme's green as it was", () => {
@@ -41,10 +49,9 @@ test("on a phone the idle word is #168a33 in light (3:1 on its plate) and the da
   assert.ok(ratio([0x16, 0x8a, 0x33], plate) >= 3);
 });
 
-test("a computer keeps what it had: outside the phone's block the tokens are --c-t3 and --c-free", () => {
-  const root = css.slice(css.indexOf("html.th-clean {"), css.indexOf("\n}", css.indexOf("html.th-clean {")));
-  assert.match(root, /--c-meta: var\(--c-t3\); --c-free-t: var\(--c-free\);/);
-  assert.match(root, /--c-t3: light-dark\(rgb\(0 0 0 \/ 0\.28\), rgb\(255 255 255 \/ 0\.30\)\)/, "--c-t3 itself is not changed");
+test("a computer keeps the idle word's colour, and --c-t3 itself is not changed", () => {
+  assert.match(root, /--c-free-t: var\(--c-free\);/);
+  assert.match(root, /--c-t3: light-dark\(rgb\(0 0 0 \/ 0\.28\), rgb\(255 255 255 \/ 0\.30\)\)/);
 });
 
 test("the time of a message and the idle word read the tokens; the unavailable keep --c-t3", () => {

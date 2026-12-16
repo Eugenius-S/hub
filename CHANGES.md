@@ -17,6 +17,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   the rest needs `hub restart web`
 
 ## 2026-12-16
+- Clean is easier to read. The time of a message, the group names and counts in the list and the section names of the
+  settings are 13 px instead of 12 and in the darker grey of the second line (4.5:1 against the background instead of
+  2:1); the chevron of a folded row and the executors badge are no longer half transparent; the orange dot on ☰ and the
+  orange limit in the light theme are darker, so they stand out on the grey panel. Settings → Look: the heading is in the
+  interface font, "Text size" is said once instead of twice, and the side column no longer says "Look" over the
+  one section "Look" (in every look). Reload the page, no restart needed.
 - A message no longer arrives twice when the hub's core stops at a bad moment (a crash, a power cut, a restart while
   Windows still held the message's file). The core now notes which waiting file each message came from and skips that
   file when it starts again; two sends of the same text still arrive as two messages. A file the disk failed to read

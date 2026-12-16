@@ -366,6 +366,8 @@ function sideNav(list, cur) {
     sec.setAttribute("role", "group");
     const head = el("p", "setnav-gt", t(key));
     head.id = `setnav-${g}`;
+    // a group of one section of the same name ("Look" over "Look") says it once: the heading stays only as the group's label
+    head.hidden = items.length === 1 && items[0].title === head.textContent;
     sec.setAttribute("aria-labelledby", head.id);
     sec.append(head, ...items.map((tab) => navItem(tab, cur)));
     return sec;

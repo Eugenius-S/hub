@@ -5333,7 +5333,7 @@ class PageInChrome(test_web.WebTest):
         wide = self.page({"go": base + "#/settings/theme/text-size"}, {"shot": os.path.join(self.state, "text-size-wide.png"), "width": 1280, "height": 800},
                          {"until": "!!document.querySelector('.text-scale')", "ms": 8000}, {"eval": state},
                          {"eval": "!!document.querySelector('.text-size-screen')"})
-        self.assertEqual(wide[3]["eval"][:2], ["block", "none"])                    # a wide screen keeps the group of three buttons
+        self.assertEqual(wide[3]["eval"][:3], ["block", "none", 1])                 # a wide screen keeps the group of three buttons, one "Text size"
         self.assertFalse(wide[4]["eval"])                                           # and has no screen of its own
 
     def test_a_row_of_the_steps_or_of_the_themes_keeps_the_focus_through_a_snapshot(self):
@@ -5406,7 +5406,8 @@ class PageInChrome(test_web.WebTest):
         side = ("[[...document.querySelectorAll('.setnav-gt')].map((g) => g.textContent),"
                 " [...document.querySelectorAll('.setnav-item')].map((b) => b.dataset.settingsTab),"
                 " getComputedStyle(document.querySelector('#list')).display, getComputedStyle(document.querySelector('.setnav')).display,"
-                " document.querySelector('.setnav-item[aria-current=page]')?.dataset.settingsTab, document.querySelector('.set-ph h1')?.textContent]")
+                " document.querySelector('.setnav-item[aria-current=page]')?.dataset.settingsTab, document.querySelector('.set-ph h1')?.textContent,"
+                " [...document.querySelectorAll('.setnav-gt')].filter((g) => g.hidden).map((g) => g.textContent)]")
         find = ("(() => { const i = document.querySelector('.setnav-find input'); i.focus(); i.value = 'plug'; i.dispatchEvent(new Event('input'));"
                 " return [...document.querySelectorAll('.setnav-item')].map((b) => b.dataset.settingsTab); })()")
         got = self.page({"go": base + "#/s/a"}, {"sleep": 1500}, {"eval": "location.hash = '#/settings/plugins'; 1"},
@@ -5418,8 +5419,9 @@ class PageInChrome(test_web.WebTest):
                         {"eval": "document.querySelector('[data-settings-tab=about]').focus(); 1"}, {"key": "Escape"},
                         {"until": "location.hash === '#/s/a' && !document.querySelector('#app').hasAttribute('data-settings')", "ms": 5000},   # the frame goes with the pane
                         {"eval": "[getComputedStyle(document.querySelector('#list')).display !== 'none', document.querySelector('#app').hasAttribute('data-settings')]"})
-        groups, items, listShown, navShown, current, title = got[4]["eval"]
+        groups, items, listShown, navShown, current, title, quiet = got[4]["eval"]
         self.assertEqual(groups, ["Hub", "Connections", "Extensions", "Look"])
+        self.assertEqual(quiet, ["Look"])                         # "Look" over the one section "Look" is not said twice
         self.assertEqual(items[:2], ["about", "general"])
         self.assertIn("plugins", items)
         self.assertEqual([listShown, navShown, current, title], ["none", "flex", "plugins", "Plugins"])
