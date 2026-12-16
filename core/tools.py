@@ -840,8 +840,15 @@ def shown_now(st, sess, tool, data, req=None):
     """A press of the owner on the page carries what he was shown (`fp`, and `rid` of the card's request): the core
     grants only while that still holds (spec d3716993 §3.1) — a catalog read again, a risk raised, another holder of a
     one-for-all tool, the request replaced by a new one: refused, the page shows the new conditions. A press without
-    them (an older page, the terminal, the hub) is as before."""
-    if data.get("rid") is not None and data["rid"] != (req or {}).get("rid"):
+    them (an older page, the terminal, the hub) is as before.
+
+    Only by a core that checks (core.started tools_self, the same release): an earlier core granted such a press, and
+    its journal folds so — otherwise the page's reader, on the new code while hubd runs the old one, refuses in place
+    what the core accepted and keeps the card. A request with no id was made by an earlier core: the page that sent
+    its id gave it one by its own reader, it is the one shown (16.12)."""
+    if not st.get("tools_self"):
+        return
+    if data.get("rid") is not None and data["rid"] != (req or {}).get("rid") and not (req and req.get("rid") is None):
         raise Rejected("nothing waits for the owner")
     if data.get("fp") and data["fp"] != toolsuggest.fingerprint(st, tool):
         raise Rejected(SHOWN_CHANGED.format(tool=tool))
