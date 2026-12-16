@@ -7665,7 +7665,6 @@
  "web.settings.sub_connect": "Motores das sessões, logins e contas",
  "web.settings.sub_general": "Nome, idioma e hora, permissões e os hubs deste computador",
  "web.settings.sub_hubs": "Conversas com os hubs de colegas",
- "web.settings.sub_look": "Tamanho do texto, tema, feed. Guardado neste navegador",
  "web.settings.sub_modules": "Os recursos embutidos do hub. Alguns funcionam sempre, o resto você liga",
  "web.settings.sub_plugins": "Ampliam a página do hub: visões, painéis, botões",
  "web.settings.sub_secrets": "Senhas e chaves de API. Os agentes as colocam em campos de formulários e comandos sem ver os valores",

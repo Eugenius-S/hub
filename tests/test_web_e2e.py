@@ -34222,8 +34222,9 @@ class CleanTheme(PageInChrome):
                 self.assertIn(f"/static/clean/{folder}/away.svg", got[-1]["eval"] or "", theme)
 
     def test_away_typed_in_the_field_is_answered_in_clean_too(self):
-        # Clean hides the hint under the field altogether: the answer to a typed command (/away) must still be there, and the
-        # header carries the mark of the away on a phone (see PageInChrome.test_away_typed_in_the_field_is_answered_where_it_was_typed)
+        # Clean hides the hint under the field altogether: the answer to a typed command (/away) must still be there. Unlike the
+        # classic look (PageInChrome.test_away_typed_in_the_field_is_answered_where_it_was_typed), Clean's header is the name
+        # alone at every width, as in the native apps: "Away" is said by the strip with "I'm back" over the list
         self.core_decides()
         shots = os.environ.get("HUB_TEST_SHOTS") or self.state
         type_ = lambda text: [{"eval": self.fn(self.TYPE, "#msg", text)}, {"eval": self.fn(self.KEY, "#msg", False)}]
@@ -34240,7 +34241,36 @@ class CleanTheme(PageInChrome):
                 seen = got[-1]["eval"]
                 self.assertTrue(seen["hintShown"], (width, theme, seen))
                 self.assertIn("you are away until /back", seen["hint"])
-                self.assertEqual(seen["chip"], width < 761, (width, theme, seen))
+                self.assertFalse(seen["chip"], (width, theme, seen))
+
+    HEAD_WORDS = ("(() => { const vis = (n) => !!n && getComputedStyle(n).display !== 'none' && n.getBoundingClientRect().width > 0; "
+                  "return [...document.querySelectorAll('main > .head :is(.pill, .chip)')].filter(vis).map((n) => n.textContent.trim()); })()")
+    LOOK_SUB = ("(() => { const ph = document.querySelector('.set-ph'); "
+                "return ph ? [ph.querySelector('h1')?.textContent, ph.querySelectorAll('p').length] : null; })()")
+
+    def test_the_header_is_the_name_alone_while_free_and_away(self):
+        # a review of the Clean look: "free" and "Away" next to the name, at 390 and 1440, said what the list and the strip
+        # already say. A free session's header is its name alone; a busy one still says "Working" (and one with executors at
+        # work keeps its "executors: N")
+        self.core_decides()
+        self.ev("owner.away", None, hours=1, channel="cli", owner=True)
+        for width in (390, 1440):
+            got = self.page({"go": "about:blank", "look": None}, {"size": [width, 844]}, self.go("#/s/hub"),
+                            {"until": "!!document.querySelector('main > .head .pill') && !document.getElementById('away').hidden", "ms": 6000},
+                            {"sleep": 300}, {"eval": "document.querySelector('main > .head .pill').dataset.s"}, {"eval": self.HEAD_WORDS})
+            self.assertEqual(got[-2]["eval"], "idle", width)
+            self.assertEqual(got[-1]["eval"], [], width)
+        self.ev("turn.started", "hub", marker=None)
+        got = self.page(self.go("#/s/hub"), {"until": "document.querySelector('main > .head .pill')?.dataset.s === 'busy'", "ms": 6000},
+                        {"eval": self.HEAD_WORDS})
+        self.assertEqual(len(got[-1]["eval"]), 1, got[-1]["eval"])   # "Working" stays
+
+    def test_look_has_no_line_under_its_title(self):
+        # "Text size, theme, feed. Kept in this browser" retold the screen under the title «Look»: the title alone
+        got = self.page(self.go("#/settings/theme"),
+                        {"until": "document.querySelector('.set-ph h1')?.textContent === " + json.dumps(i18n.t("web.settings.tab.look")), "ms": 6000},
+                        {"eval": self.LOOK_SUB})
+        self.assertEqual(got[-1]["eval"], [i18n.t("web.settings.tab.look"), 0])
 
     def test_the_working_dots_of_all_rows_turn_in_one_phase(self):
         # the dots of a row start when it becomes busy; with stepped frames rows that started apart showed different frames side
