@@ -8597,9 +8597,9 @@
  "mobile.shell.close": "Close",
  "sitedemo.nora": "Nora's hub",
  "sitedemo.nora_built": "Nora's hub · Hub {version}",
- "sitedemo.nora_frame": "Nora's hub, a live demo on invented data",
- "sitedemo.theo": "Theo's phone · Hub app",
- "sitedemo.theo_frame": "Theo's hub in the Hub app on his phone, a live demo on invented data",
+ "sitedemo.nora_frame": "Nora's hub, a live demo",
+ "sitedemo.theo": "Theo's phone",
+ "sitedemo.theo_frame": "Theo's hub in the Hub app on his phone, a live demo",
  "sitedemo.install": "Install Hub",
  "sitedemo.github": "GitHub",
  "sitedemo.refusal": "This is a demo: here the agents follow a script. Install Hub to talk to yours."

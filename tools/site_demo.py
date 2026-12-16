@@ -7,11 +7,16 @@ visitor's browser with no server — no API, no hub, nothing sent.
     python3 tools/site_demo.py serve <out> [port] [host]   # show a built folder on host:port (127.0.0.1:8795) and its
                                                           # "Files" (files/) on port+1, files only
 
+The folder holds poster.png and poster-phone.png too, at 2x: the stage's first frame as the landing's section holds it
+from 1100 px (the window and the phone), and a phone with Nora's hub for narrower screens (what a page shows before the
+demo itself is there).
+
 `build` runs stand hubs in temporary folders with an empty HOME (tools/sitedemo/stand.py), a headless Chrome through a
 recording proxy, and refuses to write a pack that carries this machine's names or the account pool
 (tools/sitedemo/clean.py). Needs node and headless Chrome (modules/testchrome)."""
 import functools
 import http.server
+import json
 import os
 import shutil
 import sys
@@ -55,6 +60,7 @@ def build(out=None, raw=None, origins=None):
                  for hub, got in recs.items() for lang in langs}
         bundle.write(out, packs, {(hub, lang): got[0] for hub, got in recs.items() for lang in langs})
         write_files(out, raw, recs, langs, origins)
+        poster(out)
     finally:
         if not keep:
             shutil.rmtree(raw, ignore_errors=True)
@@ -110,6 +116,41 @@ def serve(out, port=8795, host="127.0.0.1"):
     threading.Thread(target=side.serve_forever, daemon=True).start()
     print(f"http://{host}:{srv.server_address[1]}/try/  ({out}; Files on :{side.server_address[1]})", flush=True)
     srv.serve_forever()
+
+
+# name: (the stage's room in CSS pixels, taken at 2x; its address; the frame that must have drawn; what it must show)
+POSTERS = {"poster.png": ((1206, 576), "/try/?embed=1", "nora", "QUESTION"),
+           "poster-phone.png": ((296, 612), "/try/?embed=1&show=phone", "theo", "DIRECTION")}
+
+
+def poster(out):
+    """The first frame of the stage as pictures in the folder (poster.png: the window and the phone as the landing's
+    section from 1100 px holds them; poster-phone.png: a phone with Nora's hub, narrower), at 2x: what a page shows
+    before the demo itself is there. Taken from the folder as served, in a headless Chrome of its own."""
+    import threading
+    from tools.sitedemo import record, scenes
+    srv, side = servers(out, 0)
+    for s in (srv, side):
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+    work = tempfile.mkdtemp(prefix="site-demo-poster-")
+    browser = record.Browser(work)
+    try:
+        base = f"http://127.0.0.1:{srv.server_address[1]}/"
+        words = {"QUESTION": scenes.QUESTION, "DIRECTION": scenes.DIRECTIONS[0][0]}
+        for name, ((w, h), where, frame, shows) in POSTERS.items():
+            win = f"document.getElementById('{frame}').contentWindow"
+            got = browser.steps(base, [{"size": [w, h], "dpr": 2}, {"go": where, "look": None, "feed": None},
+                                       {"until": f"!!{win}.document && {win}.document.body.innerText.includes("
+                                                 f"{json.dumps(words[shows])})", "ms": 60000},
+                                       {"sleep": 2500}, {"shot": os.path.join(out, name)}])
+            if not got[2].get("until"):
+                raise SystemExit(f"the stage did not draw its first frame for {name}")
+    finally:
+        browser.stop()
+        srv.shutdown()
+        side.shutdown()
+        shutil.rmtree(work, ignore_errors=True)
+    return [os.path.join(out, n) for n in POSTERS]
 
 
 def main(argv):

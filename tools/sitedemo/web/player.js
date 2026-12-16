@@ -157,9 +157,20 @@
   // what a recorded action and the visitor's must share for the recorded answer to be theirs: the words sent and the
   // answer to a card (the client's own id differs on every send). Other words to these addresses were never sent in
   // the recording — the page gets the demo's refusal, not an "accepted" for text nobody will read
-  const SAME = { "/api/send": ["session", "text", "attachments"], "/api/answer": ["session", "request_id", "answers"] };
-  function sameBody(path, sent, recordedBody) {
-    const keys = SAME[path.split("?")[0]];
+  const SAME = { "/api/send": ["session", "text", "attachments"], "/api/answer": ["session", "request_id", "answers"],
+    "/api/bus/act": ["op", "name", "text", "files", "id", "code", "alias", "person", "mode", "on"] };
+  // the page's reads that go as a POST (its «Hubs»: the contacts, a contact's thread): answered as a GET is — the newest
+  // recording of the scenes played (the thread as it stands now), by the op and the contact only
+  // (and the step of a link job it polls while one is open: any body)
+  const READS = { "/api/bus/act": { ops: ["view", "people", "history"], keys: ["op", "name"] },
+    "/api/bus/job": { ops: null, keys: [] } };
+  function readOf(method, path, body) {
+    const r = READS[path.split("?")[0]];
+    if (method !== "POST" || !r) return null;
+    try { return !r.ops || r.ops.includes(JSON.parse(body || "{}").op) ? r : null; } catch { return null; }
+  }
+  function sameBody(path, sent, recordedBody, read = null) {
+    const keys = read ? read.keys : SAME[path.split("?")[0]];
     if (!keys) return true;
     try {
       const a = JSON.parse(sent || "{}"), b = JSON.parse(recordedBody || "{}");
@@ -173,13 +184,15 @@
     const upto = playing ?? pos;
     // the scenes played so far first (the newest answer wins); then any scene of the pass: a page the visitor opens
     // off the story (a section of Settings) was recorded in a scene of its own
-    const order = [...Array(Math.min(upto + (playing == null ? 1 : 0), scenes.length - 1) + 1).keys()].reverse();
+    const read = readOf(method, path, body);
+    // a read of the hubs' thread: the scene on screen first (the next one already holds what the story has not said yet)
+    const order = [...Array(Math.min(upto + (playing == null && !read ? 1 : 0), scenes.length - 1) + 1).keys()].reverse();
     // only a read: an action (POST) of a scene not played is the story's own, not an answer to the visitor's
-    if (method === "GET") for (let i = scenes.length - 1; i >= 0; i--) if (!order.includes(i)) order.push(i);
+    if (method === "GET" || read) for (let i = scenes.length - 1; i >= 0; i--) if (!order.includes(i)) order.push(i);
     for (const exact of [true, false]) {
       for (const i of order) {
         const hit = scenes[i].http.find(([m, p, sent]) => m === method && (exact ? p === path : p.split("?")[0] === bare)
-          && (method === "GET" || sameBody(p, body, sent)));
+          && (method === "GET" || sameBody(p, body, sent, read)));
         if (hit) return hit;
       }
     }
@@ -276,6 +289,8 @@
     if (url.pathname === "/api/voice" && method === "POST" && P.voice_text) return json({ text: P.voice_text });
     if (url.pathname === "/api/timeline" && method === "GET") return timeline(url.searchParams);
     if (url.pathname === "/api/paths" && method === "POST") return paths(body);
+    // Settings asks the hub to check itself again when the recorded check is old: taken, the recorded check stays
+    if (url.pathname === "/api/setup/run" && method === "POST" && /"step"\s*:\s*"doctor"/.test(body)) return json({ ok: true });
     if (url.pathname === "/api/restart" && method === "POST" && external("restart")) return json({ ok: true }, 202);
     const started = trigger(method, path, body);
     if (started) return started;

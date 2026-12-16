@@ -1,6 +1,6 @@
 {
   "name": "studio-tools",
-  "description": "Plugins a small team shares between its hubs (an invented catalog of the site demo)",
+  "description": "Plugins a small team shares between its hubs",
   "owner": {"name": "Theo's studio"},
   "hub": "^1.1",
   "plugins": [

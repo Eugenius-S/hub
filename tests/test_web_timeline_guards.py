@@ -39,16 +39,65 @@ const answer=async(index,body=data())=>{calls[index].resolve({ok:true,json:async
                                 cwd=ROOT, capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr[-4000:])
 
-    def test_new_epoch_never_adopts_old_rows_or_accepts_a_late_response(self):
+    def test_new_epoch_shows_old_rows_until_its_whole_feed_and_never_accepts_a_late_response(self):
+        # a restart of the page server (a new epoch) used to drop the open chat at once: it went empty under the
+        # reader ("Loading the feed…", a dark void on a phone while it scrolled) and was drawn anew from its top. The
+        # same conversation's rows now stay on the screen until the new run's whole feed replaces them; a late reply of
+        # the old run changes nothing, and the new run's feed is asked whole (since=0), never merged with the old rows
         self.js(r'''
 await (async()=>{const p=m.sync('sample');await answer(0);await p;})();
 assert.equal(m.loaded('sample'),true);
 S.snap.timeline_rev.sample=2;const old=m.sync('sample');const obsolete=data(2);
 S.snap={...S.snap,epoch:'two',timeline_rev:{sample:1},timelines:{}};m.adopt(S.snap);
-assert.equal(S.snap.timelines.sample,undefined);assert.equal(m.loaded('sample'),false);
+assert.equal(S.snap.timelines.sample[0].text,'synthetic-1');assert.equal(m.loaded('sample'),false);
 const current=m.sync('sample');await settle();assert.equal(calls.length,3);
-await answer(1,obsolete);await old;assert.equal(S.snap.timelines.sample,undefined);
-await answer(2,data(1));await current;assert.equal(S.snap.timelines.sample[0].text,'synthetic-1');
+const q=new URL(calls[2].url,'http://x').searchParams;assert.equal(q.get('since'),'0');
+await answer(1,obsolete);await old;assert.equal(S.snap.timelines.sample[0].text,'synthetic-1');assert.equal(m.loaded('sample'),false);
+await answer(2,data(1,{items:[{k:7,kind:'out',text:'run-two'}]}));await current;
+assert.deepEqual(S.snap.timelines.sample.map(it=>it.text),['run-two']);assert.equal(m.loaded('sample'),true);
+''')
+
+    def test_a_carried_feed_that_failed_waits_its_pause_and_keeps_the_rows_above_the_new_window(self):
+        self.js(r'''
+S.reading=()=>true;
+const row=(seq,k,text)=>({seq,k,kind:'out',text});
+await (async()=>{const p=m.sync('sample');await answer(0,data(1,{items:[1,2,3,4,5].map(i=>row(i,i,'old-'+i))}));await p;})();
+S.snap={...S.snap,epoch:'two',timeline_rev:{sample:1},timelines:{}};m.adopt(S.snap);
+// the whole feed of the new run fails: a pause before the next try (not one per snapshot), the old rows stay drawn
+let p=m.sync('sample');await settle();calls[1].reject(new Error('offline'));await p;
+assert.equal(m.failed('sample'),true);assert.ok(m.nextTry('sample')>now);
+m.sync('sample');await settle();assert.equal(calls.length,2);
+assert.deepEqual(S.snap.timelines.sample.map(it=>it.text),['old-1','old-2','old-3','old-4','old-5']);
+await tick(60000);await settle();assert.equal(calls.length,3);
+// it comes with only its last rows: the ones above them stay, numbered below them, in order
+await answer(2,data(1,{items:[row(4,40,'new-4'),row(5,41,'new-5'),row(6,42,'new-6')]}));await settle();
+const got=S.snap.timelines.sample;
+assert.deepEqual(got.map(it=>it.text),['old-1','old-2','old-3','new-4','new-5','new-6']);
+assert.deepEqual(got.map(it=>it.k),[39.25,39.5,39.75,40,41,42]);assert.equal(m.loaded('sample'),true);
+''')
+
+    def test_a_session_with_no_conversation_id_is_not_carried(self):
+        self.js(r'''
+S.snap={...S.snap,sessions:[{name:'sample'}]};
+await (async()=>{const p=m.sync('sample');await answer(0);await p;})();
+S.snap={...S.snap,epoch:'two',timeline_rev:{sample:1},timelines:{}};m.adopt(S.snap);
+assert.equal(S.snap.timelines.sample,undefined);
+''')
+
+    def test_a_kept_feed_of_an_earlier_run_is_drawn_and_asked_whole(self):
+        # the phone app's kept feeds (its first screen, its own store) seeded by a live snapshot of a newer page server
+        # run: the chat is drawn at once from them and asked whole; a feed of another conversation is not seeded
+        self.js(r'''
+const key=(epoch,sid)=>JSON.stringify([epoch,'sample',sid]);
+S.snap={...S.snap,epoch:'two',timeline_rev:{sample:5},timelines:{}};
+m.seedFeeds([{name:'sample',key:key('one','first'),epoch:'one',rev:9,items:[{k:3,kind:'out',text:'kept'}],older:true}],S.snap);
+assert.equal(S.snap.timelines.sample[0].text,'kept');assert.equal(m.loaded('sample'),false);
+const p=m.sync('sample');await settle();assert.equal(new URL(calls[0].url,'http://x').searchParams.get('since'),'0');
+await answer(0,data(5,{items:[{k:1,kind:'out',text:'whole'}]}));await p;
+assert.deepEqual(S.snap.timelines.sample.map(it=>it.text),['whole']);assert.equal(m.loaded('sample'),true);
+const s2={...S.snap,timelines:{}};
+m.seedFeeds([{name:'sample',key:key('one','other'),epoch:'one',rev:9,items:[{k:3,kind:'out',text:'not-this-talk'}]}],s2);
+assert.deepEqual(s2.timelines.sample.map(it=>it.text),['whole']);assert.equal(m.loaded('sample'),true);
 ''')
 
     def test_a_feed_that_arrives_ends_the_wait_of_its_plates_and_a_failed_one_does_not(self):
@@ -99,7 +148,8 @@ for(const invalid of [data(2,{epoch:'other'}),data(0),data(2,{items:null}),data(
  assert.equal(S.snap.timelines.sample[0].text,'synthetic-1');assert.equal(m.failed('sample'),true);
 }
 S.snap={...S.snap,epoch:'two'};m.adopt(S.snap);p=m.sync('sample');await answer(calls.length-1,data(2,{full:false}));await p;
-assert.equal(m.loaded('sample'),false);assert.equal(S.snap.timelines.sample,undefined);
+// the old run's rows stay drawn (carried over), the new run's rows are never merged into them
+assert.equal(m.loaded('sample'),false);assert.deepEqual(S.snap.timelines.sample.map(it=>it.text),['synthetic-1']);
 ''')
 
     def test_response_must_reach_captured_revision_but_not_a_later_snapshot(self):

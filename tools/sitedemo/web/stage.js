@@ -1,52 +1,80 @@
 // The stage of the site demo (spec d3646897 §3.6, the owner's decision of 16.12: no tour, as openbot.run): Nora's hub in
-// a large window, Theo's hub in the Hub app on his phone beside it on a wide screen; on a phone only Nora's. The visitor
-// goes where they like; the stage only carries the story between the two hubs (each frame plays its own recording,
-// window.__demo): Nora asked Theo for a shorter headline — his phone gets the card; Theo answered — Nora's hub gets the
-// answer over the bus. Theo answers by himself a few seconds after his card shows, unless the visitor taps it first
-// (on a phone the visitor does not see his window at all). Nothing is sent anywhere; the stage counts nothing.
+// a macOS window, Theo's hub in the Hub app on his phone beside it on a wide screen; narrower, Nora's hub on the whole
+// screen as on a phone. The visitor goes where they like; the stage only carries the story between the two hubs (each
+// frame plays its own recording, window.__demo): Nora asked Theo for a shorter headline — his phone gets the card; Theo
+// answered — Nora's hub gets the answer over the bus. Theo answers by himself a few seconds after his card shows, unless
+// the visitor taps it first (on a phone the visitor does not see his window at all). Nothing is sent anywhere; the stage
+// counts nothing. ?show=phone: only a phone holding Nora's hub (the landing's picture on a phone, the build's poster).
 (() => {
   "use strict";
   // the words: the sitedemo.* keys of the hub's catalogs (i18n/<lang>.json), put by the build into /demo/stage-text.js;
   // a language the build has no page for, or a key not translated yet, falls back to English
   const TEXT = window.__stageText || {};
-  const asked = new URLSearchParams(location.search).get("lang") || "en";
+  const query = new URLSearchParams(location.search);
+  const asked = query.get("lang") || "en";
   const LANG = TEXT[asked] && TEXT[asked].pages ? asked : "en";
   const t = (key, v = {}) => (TEXT[LANG]?.[key] ?? TEXT.en?.[key] ?? key).replace(/\{(\w+)\}/g, (_, k) => v[k] ?? "");
   const $ = (id) => document.getElementById(id);
+  const PHONE_ONLY = query.get("show") === "phone";
+  // opened by itself, not in the landing's frame (?embed=1: as in it — the posters are taken so)
+  const ALONE = window.top === window && !query.has("embed");
 
-  // ---- the windows: Nora's hub on a computer (large: it is the demo), Theo's phone smaller beside it
+  // ---- the windows. Sizes are the landing frame's at 1440, times k: the window and the phone 576 high, 50 apart; the
+  // window's bar 28, the phone 280 wide (a 268 screen in a 6 frame) with a 38 status bar
   const frames = { nora: $("nora"), theo: $("theo") };
-  const SIZE = { nora: [1120, 860], theo: [390, 800] };
-  const PHONE = 0.72;   // the phone's scale against Nora's window
-  const SBAR = 44;      // the phone's status bar over the page (the camera's place)
-  const BAR = 34;       // the window's title bar
+  const H = 576, BAR = 28, PHONE_W = 280, EDGE = 6, SBAR = 38, GAP = 50, SCREEN = PHONE_W - 2 * EDGE;
+  const NORA_H = 800;                   // Nora's page, logical: 800 high, as wide as the window lets it (1024 at least)
+  const NORA_MIN = 1024, NORA_MAX = 1360;
+  const THEO = [390, Math.round((H - 2 * EDGE - SBAR) * 390 / SCREEN)];   // Theo's page, logical: an iPhone's width
+  const FULL_K = 390 / SCREEN;          // the status bar on the whole screen of a phone: as an iPhone's
   const doc = (f) => { try { return frames[f].contentDocument; } catch { return null; } };
   const demo = (f) => { try { return frames[f].contentWindow.__demo || null; } catch { return null; } };
   const narrow = matchMedia("(max-width: 1099px)");
 
-  let laidNarrow = null;
+  // the status bars from their template: the caption of each phone (on the whole screen the island instead)
+  function statusBar(host, who, label) {
+    const bar = $("sbar-t").content.firstElementChild.cloneNode(true);
+    bar.querySelector(".pill img").src = `/demo/${who}.png`;
+    bar.querySelector(".pt").textContent = label;
+    host.prepend(bar);
+  }
+
+  let laid = null;
+  function place(name, w, h, k) {
+    const f = frames[name], clip = f.parentElement;
+    Object.assign(f.style, { width: `${w}px`, height: `${h}px`, transform: k === 1 ? "" : `scale(${k})` });
+    clip.style.width = `${w * k}px`;
+    clip.style.height = `${h * k}px`;
+  }
   function layout() {
-    laidNarrow = narrow.matches;
-    $("stage").dataset.show = narrow.matches ? "nora" : "both";
-    // around the windows: the stage's padding (60 above, under Install; 32 below) and the caption under each (30)
-    const AROUND = 60 + 32 + 30 + 4;
-    const [nw, nh] = SIZE.nora, [pw, ph] = SIZE.theo;
-    const s = Math.min(1, (innerWidth - 64 - 36 - 22 * PHONE) / (nw + pw * PHONE),
-                       (innerHeight - AROUND - BAR) / nh, (innerHeight - AROUND) / ((ph + SBAR) * PHONE + 22));
-    const scale = { nora: s, theo: s * PHONE };
-    $("sbar").style.height = narrow.matches ? "" : `${SBAR * scale.theo}px`;
-    for (const [name, f] of Object.entries(frames)) {
-      const clip = f.parentElement, win = $(`win-${name}`);
-      if (narrow.matches) {   // the page's own phone layout, full size: no scaling
-        f.style.width = f.style.height = f.style.transform = win.style.width = clip.style.width = clip.style.height = "";
-        continue;
-      }
-      const [w, h] = SIZE[name], k = scale[name];
-      Object.assign(f.style, { width: `${w}px`, height: `${h}px`, transform: `scale(${k})` });
-      clip.style.width = `${w * k}px`;
-      clip.style.height = `${h * k}px`;
-      win.style.width = name === "nora" ? `${w * k}px` : "";
+    const mode = PHONE_ONLY ? "phone" : narrow.matches ? "nora" : "both";
+    laid = narrow.matches;
+    const stage = $("stage");
+    stage.dataset.show = mode;
+    $("top").hidden = !(ALONE && mode === "both");
+    const pad = ALONE && mode === "both" ? 56 : 0, W = innerWidth - pad, Hv = innerHeight - pad;
+    if (mode === "nora") {   // the page's own phone layout, full size, under an iPhone's status bar
+      document.documentElement.style.setProperty("--k", FULL_K);
+      const top = SBAR * FULL_K;
+      place("nora", innerWidth, innerHeight - top, 1);
+      $("win-nora").style.width = "";
+      return;
     }
+    if (mode === "phone") {   // one phone holding Nora's hub, as large as the room lets it
+      const k = Math.min(Hv / H, W / PHONE_W) * 0.98;
+      document.documentElement.style.setProperty("--k", k);
+      place("theo", THEO[0], THEO[1], (SCREEN * k) / THEO[0]);
+      return;
+    }
+    // both: the height sets k, unless Nora's page would get narrower than NORA_MIN
+    // (2 px kept round the edge: the frames' hairlines and a rounding of the scale stay inside the room)
+    const k = Math.min((Hv - 2) / H, (W - 4) / (PHONE_W + GAP + NORA_MIN * (H - BAR) / NORA_H));
+    const s = ((H - BAR) * k) / NORA_H;   // Nora's page scale
+    const winW = Math.min(W - 4 - (PHONE_W + GAP) * k, NORA_MAX * s);
+    document.documentElement.style.setProperty("--k", k);
+    place("nora", winW / s, NORA_H, s);
+    $("win-nora").style.width = `${winW}px`;
+    place("theo", THEO[0], THEO[1], (SCREEN * k) / THEO[0]);
   }
 
   // ---- the story between the two hubs
@@ -54,7 +82,7 @@
   let theoAsked = 0;
   function bridge() {
     const nora = demo("nora"), theo = demo("theo");
-    if (!nora || !theo) return;
+    if (!nora || !theo || PHONE_ONLY) return;
     // Nora's answer to her hub's card reached Theo's hub (a shorter headline: his phone shows the card)
     if (nora.choice("card") && nora.past("card") && !nora.playing && !theo.past("card") && !theo.playing) {
       theo.play("card", nora.choice("card"));
@@ -73,8 +101,22 @@
     }
   }
 
+  // a phone's status bar in the colour of the page's top under it, as in the app (the list grey, a chat white)
+  function sbarColour(screen, f) {
+    const d = doc(f);
+    let n = d && d.elementFromPoint(8, 2);
+    while (n && n.nodeType === 1) {
+      const c = getComputedStyle(n).backgroundColor;
+      if (c && c !== "transparent" && !/rgba\(.*,\s*0\)$/.test(c)) { screen.style.setProperty("--sbar-bg", c); return; }
+      n = n.parentElement;
+    }
+  }
+
   function tick() {
-    if (laidNarrow !== narrow.matches) layout();   // a window resized with no event (a rotated phone, an emulator)
+    if (laid !== narrow.matches) layout();   // a window resized with no event (a rotated phone, an emulator)
+    // Theo's phone beside the window keeps the frame's white bar (its caption plate shows on it)
+    if (PHONE_ONLY) sbarColour($("screen-theo"), "theo");
+    sbarColour($("screen-nora"), "nora");
     bridge();
     setTimeout(tick, 250);
   }
@@ -83,23 +125,31 @@
   document.documentElement.lang = LANG;
   $("title-nora").textContent = t("sitedemo.nora");
   frames.nora.title = t("sitedemo.nora_frame");
-  frames.theo.title = t("sitedemo.theo_frame");
-  $("who-theo").textContent = t("sitedemo.theo");
+  frames.theo.title = PHONE_ONLY ? t("sitedemo.nora_frame") : t("sitedemo.theo_frame");
+  statusBar($("screen-nora"), "nora", t("sitedemo.nora"));
+  statusBar($("screen-theo"), PHONE_ONLY ? "nora" : "theo", PHONE_ONLY ? t("sitedemo.nora") : t("sitedemo.theo"));
+  $("screen-theo").classList.toggle("white", PHONE_ONLY);
   $("install").textContent = t("sitedemo.install");
   $("install").href = "https://github.com/icons8/hub#quick-start";
   $("github").textContent = t("sitedemo.github");
   $("github").href = "https://github.com/icons8/hub";
   // Nora's hub opens on its own feed (the list beside it on a wide screen): the copy from Theo's hub and her card;
-  // Theo's phone opens where his hub's questions come
+  // Theo's phone opens where his hub's questions come. The phone alone holds Nora's hub on its list.
   const home = LANG === "en" ? "/" : `/${LANG}/`;
-  frames.nora.src = `${home}?frame=nora#/s/hub`;
-  frames.theo.src = `${home}theo/?frame=theo#/s/copy`;
+  if (PHONE_ONLY) {
+    $("win-nora").hidden = true;
+    frames.theo.src = `${home}?frame=nora#/sessions`;
+  } else {
+    // on a phone Nora's hub opens on its list, as the app does (its row says the hub waits for her)
+    frames.nora.src = `${home}?frame=nora#/${narrow.matches ? "sessions" : "s/hub"}`;
+    frames.theo.src = `${home}theo/?frame=theo#/s/copy`;
+  }
   addEventListener("resize", layout);
   narrow.addEventListener("change", layout);
   frames.nora.addEventListener("load", () => {
-    try {   // the version of the hub the demo was built from, under its window
+    try {   // the version of the hub the demo was built from: the window's title says it on a hover
       const version = frames.nora.contentWindow.__demoPack?.version;
-      $("who-nora").textContent = version ? t("sitedemo.nora_built", { version }) : t("sitedemo.nora");
+      if (version) $("bar-nora").title = t("sitedemo.nora_built", { version });
     } catch { /* not readable yet */ }
   });
   layout();

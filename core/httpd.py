@@ -16,6 +16,7 @@ a drop of any request. Hence:
 - a silent connection (keep-alive of a departed phone, a write to a client that does not read) is closed after conn_timeout;
 - gone(): a long wait inside a request checks whether the client is still waiting (Gone — drop the request and close the socket)."""
 import io
+import select
 import selectors
 import socket
 import sys
@@ -149,7 +150,21 @@ def gone(sock):
     was = sock.gettimeout()
     try:
         sock.settimeout(0)
-        return sock.recv(1, socket.MSG_PEEK) == b""
+        try:
+            got = sock.recv(1, socket.MSG_PEEK)
+        except ValueError:
+            # a TLS socket (the phone's channel, modules/connect/link.py) takes no flags: it raised, and the request's
+            # thread died with it — the phone's stream ended whenever it waited for a snapshot being built (71 in a week).
+            # The connection under the TLS is looked at instead: its end (FIN) is the same end. A client that closes
+            # politely sends its close_notify first, and a peek sees that record, not the end behind it: where the system
+            # says "the peer closed" by itself (Linux POLLRDHUP), it is asked first
+            if hasattr(select, "POLLRDHUP"):
+                p = select.poll()
+                p.register(sock.fileno(), select.POLLRDHUP)
+                if p.poll(0):
+                    return True
+            got = socket.socket.recv(sock, 1, socket.MSG_PEEK)
+        return got == b""
     except (BlockingIOError, InterruptedError):
         return False
     except OSError:

@@ -60,8 +60,11 @@ class Relay:
     def __init__(self, folder):
         port = free_port()
         self.url = f"http://127.0.0.1:{port}"
+        # a hub's pace on this relay as on the load stand: a stand polls it at every step (a few times a second, no long
+        # poll), and a long scene spent the 120 a minute of a hub — 429 for the rest of the pass
         self.env = {**os.environ, "HUB_RELAY_DB": os.path.join(folder, "relay.sqlite3"), "HUB_RELAY_PORT": str(port),
-                    "HUB_RELAY_HOST": "127.0.0.1", "HUB_RELAY_URL": self.url, "PYTHONPATH": pylib()}
+                    "HUB_RELAY_HOST": "127.0.0.1", "HUB_RELAY_URL": self.url, "PYTHONPATH": pylib(),
+                    "HUB_RELAY_HUB_MINUTE": "100000", "HUB_RELAY_HUB_BURST": "100000"}
         self.proc = subprocess.Popen([sys.executable, SERVER, "serve"], env=self.env, stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT)
         line = self.proc.stdout.readline().decode()

@@ -306,6 +306,9 @@ def get(web, req):
     local = access.local(req.headers.get("Host"), req.client_address[0], headers=req.headers)
     q = _query(req.path)
     web.library.started()
+    # what is gathered, taken before the tiles: a part that comes in while they are made is not in them, and an answer
+    # saying "all gathered" with it missing stops the page asking again (it waits for the pill instead)
+    done, total, live = web.library.progress()
     snap = None
     if q["snap"]:
         with _lock:
@@ -319,7 +322,6 @@ def get(web, req):
     snap = snap or (_build if expired else _snapshot)(web, q, local, req.reading)
     snap["used"] = time.time()
     start = q["page"] * PAGE if snap["id"] == q["snap"] else 0
-    done, total, live = web.library.progress()
     body = {"snap": snap["id"], "page": start // PAGE, "expired": expired, "items": snap["files"][start:start + PAGE],
             "more": start + PAGE < len(snap["files"]), "counts": snap["counts"], "groups": snap["groups"],
             "changed": _changed(web, snap, req.reading) if q["snap"] else 0,

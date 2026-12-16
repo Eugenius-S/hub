@@ -28,7 +28,13 @@ async function inTheWindow(d, page) {
   const { adb, cdp, until, sleep, screen, shots } = d;
   await until("the page with its state", () => cdp(page, "['ok', 'warn'].includes(document.querySelector('#conn .dot')?.dataset.s)"));
   await cdp(page, "(location.hash = '#/x/files', 1)");
-  await until("two tiles", () => cdp(page, "document.querySelectorAll('.flib-grid > *').length === 2"), 30000);
+  await until("two tiles", () => cdp(page, "document.querySelectorAll('.flib-grid > *').length === 2"), 30000).catch(async (e) => {
+    // what the section showed and what the library answered, in the failure itself
+    const seen = await cdp(page, `(async () => ({ hash: location.hash, tiles: [...document.querySelectorAll('.flib-grid > *')].map((t) => t.textContent.trim().slice(0, 40)),
+      view: document.querySelector('.flib')?.textContent.trim().slice(0, 200),
+      api: await (await fetch('/api/library', { headers: { 'X-Hub': '1' } })).text().then((x) => x.slice(0, 600)) }))()`).catch((x) => String(x));
+    throw new Error(`${e.message}: ${JSON.stringify(seen)}`);
+  });
   assert.deepEqual(await cdp(page, "[getComputedStyle(document.querySelector('.flib-side')).display, document.documentElement.scrollWidth <= innerWidth]"),
     ["none", true], "the phone's section: no column of groups, nothing wider than the window");
   await shots("library-1-section");

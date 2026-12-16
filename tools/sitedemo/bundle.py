@@ -52,6 +52,12 @@ def answer(resp, work):
         return clean.scrub(resp)
 
 
+# "About" of a demo hub: the machine it says it runs on is Nora's invented one, not the stand's (its system, its
+# addresses on the networks, where its programs live)
+ABOUT = {"os": "macOS 26.1", "python": "3.12.8", "addresses": [], "repo": "/home/x/hub/code",
+         "state": "/home/x/hub", "executable": "/home/x/hub/python/bin/python3"}
+
+
 def scene_of(entries, scene, state, work):
     """One scene of a pass: its stream (relative times), its other answers, the feeds at its end, the snapshot at its end."""
     from tools.sitedemo import clean
@@ -70,8 +76,11 @@ def scene_of(entries, scene, state, work):
         elif "timelines" in e:
             out["timelines"] = clean.deep(json.loads(clean.text(json.dumps(e["timelines"], ensure_ascii=False), work)))
         elif e["path"].split("?")[0] not in ("/", "/index.html", "/i18n.json", "/api/stream", "/manifest.webmanifest"):
+            got = answer(e["resp"], work)
+            if e["path"].split("?")[0] == "/api/about" and e["status"] == 200:
+                got = json.dumps({**json.loads(got), **ABOUT}, ensure_ascii=False)
             out["http"].append([e["method"], clean.text(e["path"], work), clean.text(e["body"], work), e["status"],
-                                e["type"], answer(e["resp"], work)])
+                                e["type"], got])
     out["state"] = state
     return out, state
 
@@ -146,6 +155,8 @@ def page(recording, scripts, work="", lang="en"):
     html = clean.text(first(recording, "/", lang)["resp"], work)
     tags = "".join(f'<script src="{s}"></script>\n' for s in scripts)
     html = re.sub(r'(<meta charset="utf-8">\n?)', lambda m: m.group(1) + tags, html, count=1)
+    # the demo's own look over the page (the heads' gradients of the landing's frame), after the page's styles
+    html = html.replace("</head>", '<link rel="stylesheet" href="/demo/faces.css">\n</head>', 1)
     hashes = " ".join(f"'sha256-{base64.b64encode(hashlib.sha256(m.group(1).encode()).digest()).decode()}'"
                       for m in INLINE.finditer(html))
     meta = f'<meta http-equiv="Content-Security-Policy" content="{CSP.format(hashes=hashes)}">\n'

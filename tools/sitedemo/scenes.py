@@ -31,6 +31,14 @@ EXECUTORS = [
     ("launch-plan", "Write the launch plan and the changelog", "/work/docs",
      "Plan in `plans/checkout-launch.md`, changelog drafted: 10% → 50% → 100% over three days."),
 ]
+# the icons Nora gave her specialists (each one a head of Clean: faces.js FACES), and so their gradients (web/faces.css)
+ICONS = {"api": "🤖", "web": "🌙", "infra": "🐜", "docs": "🌊", "marketing": "🎨"}
+# Nora's directions (long sessions with a board, "Directions" in the list): (name, its topic, its folder, its last word)
+DIRECTIONS = [
+    ("checkout", "One-page checkout", "/work/shop-web", "One-page checkout: 6 of 9 steps done"),
+    ("catalog", "Catalog: filters and search", "/work/shop-web", "Size filters are ready for review"),
+    ("marketing", "Marketing pages and campaigns", "/work/docs", "Holiday sale banner is live"),
+]
 # the file each of them edited (the invented files of tools/sitedemo/files/nora)
 EDITS = {"checkout-ui": "src/checkout/Summary.tsx", "cart-speed": "migrations/0042_cart_shipping_idx.sql",
          "launch-plan": "plans/checkout-launch.md"}
@@ -130,6 +138,8 @@ def seed_nora():
     ev += _hub_session()
     for name, about, cwd in AGENTS[NORA]:
         ev += _session(name, about, cwd)
+        if name in ICONS:   # the owner gave them icons: Clean draws each its own head (the landing's frame: one per agent)
+            ev.append(("session.iconed", name, {"icon": ICONS[name], "channel": "cli", "owner": True}))
     ev.append(_owner_says("infra", "Rotate the staging certificates"))
     ev += _turn("infra", "Rotate the staging certificates", [("bash", "terraform plan -target=module.staging_certs")])
     ev.append(_owner_says("docs", "Draft the changelog for the new checkout"))
@@ -146,6 +156,13 @@ def seed_nora():
         ev += _executor(name, task, cwd)
         ev.append(_hub_says(name, task))
         ev += _turn(name, task, [("edit", f"{cwd}/{EDITS[name]}"), ("result", report)])
+    for name, topic, cwd, last in DIRECTIONS:
+        ev += _executor(name, topic, cwd)
+        ev.append(("task.backlog", None, {"slug": name, "session": name, "channel": "cli", "owner": True}))
+        if name in ICONS:
+            ev.append(("session.iconed", name, {"icon": ICONS[name], "channel": "cli", "owner": True}))
+        ev.append(_hub_says(name, topic))
+        ev += _turn(name, topic, [("result", last)])
     ev += [_gist("infra", "Rotating staging certificates")]
     return ev
 
@@ -173,8 +190,8 @@ def seed(hub, label):
 
 def sessions(hub):
     """The sessions of a hub whose feeds the player serves (the liaison is the core's own: it carries the bus)."""
-    return ["hub", "liaison"] + [name for name, _, _ in AGENTS[hub]] + \
-        ([name for name, _, _, _ in EXECUTORS] if hub == NORA else [])
+    return ["hub", "liaison", "hub-dev", "agent-dev"] + [name for name, _, _ in AGENTS[hub]] + \
+        ([name for name, _, _, _ in EXECUTORS + DIRECTIONS] if hub == NORA else [])
 
 
 # marks a session's row in the list (its text starts with the avatar, not the name), for a real click on it after
@@ -200,9 +217,12 @@ def answer(label):
 
 
 def storage():
-    """What the page's browser holds before the demo opens: Clean in its dark look (the demo's first screen), the hub's
-    "Enjoying Hub?" plates closed (they ask for a review of this hub, not of the demo)."""
-    return {"localStorage": {"hub.theme": '{"id":"core:clean-dark"}', "hub.star": "gone", "hub.review": "gone"}}
+    """What the page's browser holds before the demo opens: Clean in its light look whatever the visitor's system says
+    (the demo shows one look), the hub's "Enjoying Hub?" plates closed (they ask for a review of this hub, not of the
+    demo)."""
+    return {"localStorage": {"hub.theme": '{"id":"core:clean-light"}', "hub.star": "gone", "hub.review": "gone",
+                             # Clean's "Detailed session list": two lines and a head to a row, as the landing's frame
+                             "hub.opt.core:clean": '{"detail":true}'}}
 
 
 def triggers(hub=NORA):
@@ -278,6 +298,39 @@ def _system_up():
     return [("session.started", n, {"session_id": f"s-{n}"}) for n in ("hub-dev", "agent-dev", "liaison")]
 
 
+# a short piece of work of each session that has no part in the story, so that no feed a visitor opens is empty:
+# (session, the owner's words, its steps)
+SIDE_WORK = {
+    NORA: [("api", "Add the pay-later fields to the order API", [
+                ("edit", "/work/shop-api/orders/schema.py"), ("bash", "pytest tests/orders -q"),
+                ("result", "Orders carry `pay_later` and `due_date` now; 48 tests pass. The web app can read them.")]),
+           ("web", "The cart badge is cut off on Safari", [
+                ("edit", "/work/shop-web/src/cart/Badge.tsx"),
+                ("result", "Fixed: the badge kept a fixed width. It fits two digits on Safari and Chrome now.")]),
+           ("hub-dev", "Let my phone buzz when a deploy waits for my yes", [
+                ("result", "Done: a card that waits for your yes on a deploy comes to your phone at once "
+                           "(Settings → Phone).")]),
+           ("agent-dev", "We need an agent for the support inbox", [
+                ("result", "Profile of **support** is ready: it drafts answers from the shop's docs and asks you "
+                           "before anything is sent. 12 eval cases pass. Say the word and it joins the list.")])],
+    THEO: [("hub", "Tell me when Nora's hub writes", [
+                ("result", "I will: their words come to **copy** through the liaison, and every draft waits for your "
+                           "tap on the phone before it goes.")]),
+           ("hub-dev", "Put my hub on my phone", [
+                ("result", "Paired: your phone opens this hub from anywhere, cards come as notifications.")]),
+           ("agent-dev", "An agent that checks our copy for the client's tone", [
+                ("result", "Made **tone**: it reads a client's style guide and marks the lines that drift. Say the "
+                           "word and it joins the list.")])],
+}
+
+
+def _side_work(hub):
+    ev = []
+    for name, said, steps in SIDE_WORK[hub]:
+        ev += [_owner_says(name, said), *_turn(name, said, steps)]
+    return ev
+
+
 def _theo_asked(request_id, question, options):
     """copy asks Theo (his phone shows the card)."""
     return ("permission.requested", "copy", {"request_id": request_id, "tool": "AskUserQuestion", "interactive": True,
@@ -296,7 +349,7 @@ def prelude():
     Theo, Theo approved it on his phone, the draft came back over the bus and Nora's hub asks her. Items: (hub, events)
     or ("inbox", hub) — wait until that hub got something over the bus."""
     return [
-        (NORA, _system_up()), (THEO, _system_up()),
+        (NORA, _system_up()), (THEO, _system_up()), (NORA, _side_work(NORA)), (THEO, _side_work(THEO)),
         (NORA, [("turn.tool", "hub", {"id": "hub9", "name": "Bash", "input": {
                     "command": f'hub send liaison --to "{TITLES[THEO]}" "{COPY_ASK}"'}}),
                 ("turn.tool_result", "hub", {"id": "hub9", "text": "queued for the liaison", "error": False}),
@@ -398,19 +451,25 @@ def scenes():
             ("restart", NORA),
             (NORA, [("turn.tool_result", "docs", {"id": "docs1", "text": "ok", "error": False}),
                     *_turn_end("docs", "The changelog has the new checkout copy, credited to Theo's studio.")])])]},
-        # what a visitor may open on their own (no story): every session's feed (where the paths of its words lead is
-        # asked when it is open), Settings, the session list — what the page asks there is recorded
-        {"id": "settings", "page": NORA, "branches": [("", [
-            *[s for name in sessions(NORA) for s in ({"eval": f"location.hash = '#/s/{name}', 1"}, {"sleep": 2000})],
-            *[s for tab in SETTINGS_TABS for s in ({"eval": f"location.hash = '#/settings/{tab}', 1"}, {"sleep": 3000})],
-            {"eval": "location.hash = '#/sessions', 1"}, {"sleep": 1000},
-            {"eval": f"location.hash = '{OPENS[NORA][1:]}', 1"}, {"sleep": 1000}], [])]},
+        # what a visitor may open on their own (no story), on each hub's page: every session's feed (where the paths of
+        # its words lead is asked when it is open), Settings and the other sections, the linked hub's thread, the
+        # session list — what the page asks there is recorded
+        *[{"id": f"look-{hub}", "page": hub, "branches": [("", _look_around(hub), [])]} for hub in (NORA, THEO)],
     ]
 
 
-# the sections of Settings recorded for the visitor's own look: the phone paired through hub-connect is in General.
-# Not "About": it names the machine the stand runs on (its system, its programs' places)
-SETTINGS_TABS = ("general", "plugins", "accounts")
+# the sections of Settings and the other places recorded for the visitor's own look (the phone paired through
+# hub-connect is in General; "About" with the stand's places made neutral: tools/sitedemo/bundle.py)
+SETTINGS_TABS = ("about", "general", "accounts", "secrets", "hubs", "modules", "plugins", "theme")
+PLACES = ("#/x/usage", "#/x/files", "#/schedule", "#/flow", "#/updates")
+
+
+def _look_around(hub):
+    go = lambda where, ms: ({"eval": f"location.hash = '{where}', 1"}, {"sleep": ms})  # noqa: E731
+    return [*[s for name in sessions(hub) for s in go(f"#/s/{name}", 2000)],
+            *[s for tab in SETTINGS_TABS for s in go(f"#/settings/{tab}", 3000)],
+            *[s for where in PLACES for s in go(where, 3000)],
+            *go(f"#/hub/{CONTACT[hub]}", 3000), *go("#/sessions", 1000), *go(OPENS[hub][1:], 1000)]
 
 
 def _turn_end(name, text):

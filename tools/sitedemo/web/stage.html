@@ -3,33 +3,46 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>Hub · live demo</title>
 <link rel="stylesheet" href="/demo/stage.css">
 </head>
 <body>
-<!-- The stage of the site demo (tools/sitedemo): Nora's hub on a recording in a window, Theo's phone beside it on a wide
-     screen. No tour: the visitor goes where they like. The windows are frames of this same folder, so the stage carries
-     the story between the two hubs; nothing here talks to any server. -->
-<header class="top" id="top">
+<!-- The stage of the site demo (tools/sitedemo): Nora's hub on a recording in a macOS window, Theo's phone beside it on a
+     wide screen; narrower, Nora's hub on the whole screen as on a phone. No tour: the visitor goes where they like. The
+     windows are frames of this same folder, so the stage carries the story between the two hubs; nothing here talks to
+     any server. -->
+<header class="top" id="top" hidden>
   <a class="cta" id="install" target="_blank" rel="noopener"></a>
   <a class="link" id="github" target="_blank" rel="noopener"></a>
 </header>
+<!-- the status bar of a phone (the time, the camera's island or the caption pill, the signal, Wi-Fi and the battery):
+     a template, put into each phone screen by stage.js -->
+<template id="sbar-t">
+  <div class="sbar" aria-hidden="true">
+    <span class="clock">9:41</span>
+    <span class="mid"><span class="island"></span><span class="pill"><img alt=""><span class="pt"></span></span></span>
+    <span class="icons">
+      <svg viewBox="0 0 18 12" width="18" height="12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+      <svg viewBox="0 0 16 12" width="16" height="12"><path d="M8 2.6c2.2 0 4.2.8 5.7 2.2l1.2-1.3A10 10 0 0 0 8 .8 10 10 0 0 0 1.1 3.5l1.2 1.3A8.3 8.3 0 0 1 8 2.6Zm0 3.6c1.2 0 2.3.4 3.2 1.2l1.2-1.3A6.6 6.6 0 0 0 8 4.4c-1.7 0-3.2.6-4.4 1.7L4.8 7.4C5.7 6.6 6.8 6.2 8 6.2Zm0 3.6c.4 0 .8.1 1.1.4L8 11.4 6.9 10.2c.3-.3.7-.4 1.1-.4Z"/></svg>
+      <svg viewBox="0 0 27 13" width="27" height="13"><rect x=".5" y=".5" width="23" height="12" rx="3.8" fill="none" stroke="currentColor" opacity=".35"/><rect x="2" y="2" width="20" height="9" rx="2.5"/><path d="M25 4.5v4c.8-.3 1.3-1.1 1.3-2s-.5-1.7-1.3-2Z" opacity=".4"/></svg>
+    </span>
+  </div>
+</template>
 <div class="stage" id="stage">
   <div class="win" id="win-nora">
-    <div class="bar" aria-hidden="true"><i></i><i></i><i></i><span class="t" id="title-nora"></span></div>
+    <div class="bar" id="bar-nora"><i></i><i></i><i></i><span class="pill"><img src="/demo/nora.png" alt=""><span class="pt" id="title-nora"></span></span></div>
+    <div class="screen full" id="screen-nora"></div>
     <!-- allow-forms: the page answers a card by its form's submit event (handled on the page; form-action 'none' of its
          CSP keeps any form from going anywhere); popups: a file's link opens Nora's "Files" in a tab of its own, as
          the hub's page does (the demo's files/, its own player); no top navigation -->
     <div class="clip"><iframe id="nora" title="" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox" src="about:blank"></iframe></div>
-    <div class="who" id="who-nora"></div>
   </div>
   <div class="phone" id="win-theo">
-    <div class="body"><span class="island" aria-hidden="true"></span><div class="sbar" id="sbar" aria-hidden="true"></div>
+    <div class="screen" id="screen-theo">
       <div class="clip"><iframe id="theo" title="" sandbox="allow-scripts allow-same-origin allow-forms" src="about:blank"></iframe></div>
     </div>
-    <div class="who" id="who-theo"></div>
   </div>
 </div>
 <script src="/demo/stage-text.js"></script>

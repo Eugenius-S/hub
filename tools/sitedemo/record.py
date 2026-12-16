@@ -118,6 +118,26 @@ def timelines(port, sessions):
     return out
 
 
+# the reads of the page's «Hubs» (modules/web/busweb.py: POST, but they change nothing): the player answers them from the
+# newest scene played, as a feed — the thread of the two hubs as it stood at the end of each scene
+BUS_READS = ({"op": "view"}, {"op": "people"})
+
+
+def bus_reads(port):
+    """What the page's «Hubs» reads now, as recorded answers of the page's own requests: the contacts, the book of
+    people, each contact's history (its thread), the step of a link job it polls — [(path, body, status, answer)]."""
+    from tools.sitedemo import link
+    out = []
+    for body in BUS_READS:
+        status, got = link.ask(port, "/api/bus/act", body)
+        out.append(("/api/bus/act", body, status, got))
+    for c in next((got.get("contacts") or [] for _, body, _, got in out if body["op"] == "view"), []):
+        body = {"op": "history", "name": c["name"]}
+        out.append(("/api/bus/act", body, *link.ask(port, "/api/bus/act", body)))
+    out.append(("/api/bus/job", {}, *link.ask(port, "/api/bus/job", {})))
+    return out
+
+
 def localized(port, langs=("ru",)):
     """index.html and the page strings in other languages, as the stand's server renders them for such a browser (the
     story itself stays as recorded)."""
@@ -209,6 +229,9 @@ class Pass:
         time.sleep(0.5)
         for hub in self.hubs:
             self.recs[hub].add(timelines=timelines(self.stands[hub].port, scenes.sessions(hub)))
+            for path, body, status, got in bus_reads(self.stands[hub].port):
+                self.recs[hub].add(method="POST", path=path, body=json.dumps(body), status=status,
+                                   type="application/json", resp=json.dumps(got, ensure_ascii=False))
 
     def run(self, plan, files=False):
         """The scenes of the plan; `files` — and "Files" of the hubs that show them (one pass records them: they do not

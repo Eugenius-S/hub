@@ -135,6 +135,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   holds only while what you were shown holds: if the tool's risk or what it runs changed meanwhile, the page asks you
   again. Turn the advice off with `"tool_suggest": false` in hub.json. Takes effect after `hub restart` — thanks:
   @ManyLattice (PR #180)
+- An open chat no longer goes blank and jumps to its start when the hub's page restarts (an update, `hub restart`, a
+  new journal). On a phone it looked like scrolling into a dark void, then the chat came back from its top. The page
+  now keeps the chat on screen while the hub reads its journal again and keeps your place in it. The phone app's
+  connection also no longer drops while the hub is busy. Takes effect after `hub restart web`; the app needs no update
 
 ### For sessions
 - Need a skill, an MCP server or an access the hub has: `hub tools request <id> "<why>"` at once — the core asks the owner

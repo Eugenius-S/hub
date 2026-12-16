@@ -224,6 +224,25 @@ class Api(unittest.TestCase):
         code, got = get("/api/library?page=%C2%B2")
         self.assertEqual((code, got["page"]), (200, 0))
 
+    def test_a_live_read_ending_while_a_snapshot_is_made_is_not_said_gathered(self):
+        # the background read of the live journal came in between the snapshot's tiles and the answer (a slow machine):
+        # the answer's progress is of what its tiles hold — "all gathered" with none of them stopped the page asking
+        plan = self.file("plan.md")
+        self.say(f"The plan: {plan}")
+        get = self.serve()
+        tiles = weblib._tiles
+
+        def mid(web, *a):
+            made = tiles(web, *a)
+            if web.library.live is None:
+                in_process(web.library)
+            return made
+        with mock.patch.object(library.Library, "_start", lambda lib: None), mock.patch.object(weblib, "_tiles", mid):
+            code, got = get("/api/library")
+        self.assertEqual((code, self.names(got), got["progress"]["live"]), (200, [], False))
+        code, got = get("/api/library")
+        self.assertEqual((self.names(got), got["progress"]["live"]), (["plan.md"], True))
+
     def test_off_by_the_setting(self):
         get = self.serve()
         with mock.patch.object(self.web, "config", return_value={"files": {"library": False}}):

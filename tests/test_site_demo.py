@@ -12,6 +12,10 @@ from a folder of plain files. Built once from this tree, served as a static host
 - a task by voice and a restart from the link in the feed: the voice message is in docs's feed once;
 - a file's link opens Nora's "Files" on an address of its own: the invented folders, a comment thread, a picture — all
   from the recording, nothing on the network;
+- every place a visitor clicks (each row of the list, ☰, Settings, Flow, "More", the other hub's page — on Nora's hub and
+  on Theo's phone) shows something: no "Loading…" left, no empty feed, every request answered from the recording; the
+  other hub's page is the thread of the two hubs;
+- the demo is light only; the folder carries posters of the first frame (wide, phone);
 - the account pool is nowhere: not in the pack, not on the page (the owner keeps it out of the demo).
 
 A change to the page that the demo does not survive (a request the recording has no answer for, a selector of the
@@ -55,6 +59,83 @@ WIDER = ("JSON.stringify([innerWidth, [...document.querySelectorAll('body *')].f
          ".right)} ${e.getAttribute('style') || ''}`).slice(0, 6)])")
 INIT = ("window.__csp = []; document.addEventListener('securitypolicyviolation', "
         "(e) => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI))")
+# a walk over every place of a hub's page a visitor may click, on that page (a window of the stage, __WHERE__: run from
+# the stage, its CSP has no eval): each row of the list (sessions, executors, specialists, linked hubs, the items of ☰),
+# the extra addresses, then "More" of a feed and ☰ themselves. A place is bad when after a while it still says
+# "Loading…" or "Could not load", shows the demo's refusal (the visitor asked nothing), shows an empty feed, or a
+# request of it had no recorded answer. -> <window>.__walk
+WALK = """((win) => {
+  const document = win.document, location = win.location, __demo = win.__demo, KeyboardEvent = win.KeyboardEvent;
+  const W = window.__walk = { done: false, rows: [] };   // the stage's: the hub's window may load anew
+  const M = win.__demoPack.i18n.messages, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // the page's own words for "still loading" and "could not load" (up to a placeholder: long enough to be only that)
+  const pick = (re, least) => Object.entries(M).filter(([k]) => re.test(k)).map(([, v]) => String(v).split("{")[0].trim())
+    .filter((v) => v.length >= least);
+  const waiting = pick(/[._]loading$/, 5), failed = [...pick(/load_failed$|[._]failed$/, 14), M["web.main.feed_empty"]];
+  const main = () => (document.querySelector("main") || document.body).innerText.trim();
+  // a node on the screen that says only "Loading…" (not the words quoted in a text, as "What is new" quotes the changes)
+  const loading = () => [...(document.querySelector("main") || document.body).querySelectorAll("*")].some((n) =>
+    !n.children.length && n.checkVisibility() && waiting.some((w) => n.textContent.trim().startsWith(w)));   // a closed <details> holds it unseen
+  // a drawing is content too (Flow is a canvas with a few words over it)
+  const drawn = () => [...document.querySelectorAll("canvas")].some((c) => c.offsetParent && c.width * c.height > 40000);
+  const look = async (place, home) => {
+    const n0 = __demo.log.length;
+    let text = "", stuck = true;
+    for (let t = 0; t < 9000 && stuck; t += 250) {
+      await sleep(250);
+      text = main();
+      stuck = t < 1500 || loading();
+    }
+    const bad = [...(stuck ? ["still loading"] : []), ...(text.includes(__demo.refusal) ? ["the demo's refusal"] : []),
+      ...failed.filter((f) => f && text.includes(f)).map((f) => "says: " + f), ...(text.length < 40 && !drawn() ? ["empty"] : []),
+      ...__demo.log.slice(n0).filter((r) => r[2] >= 400).map((r) => r.join(" "))];
+    W.rows.push({ place, bad, text: text.slice(0, 90).replace(/\\n+/g, " | ") });
+    if (home) { location.hash = home; await sleep(500); }
+  };
+  (async () => {
+    try {
+      const home = location.hash;
+      // a row by its place in the list (its text moves: "working, 29 s"), named by its first words
+      const name = (r) => (r.querySelector(".nm") || r).textContent.replace(/\\s+/g, " ").trim().slice(0, 40);
+      // a link out of the page (the app's own "Hubs": hub-app:) is the app's, not the page's
+      const rows = () => [...document.querySelectorAll(".srow")].filter((r) => !/^[a-z-]+:/.test(r.getAttribute("href") || ""));
+      const count = rows().length;
+      for (let i = 0; i < count; i++) {
+        const r = rows()[i];
+        if (!r) { W.rows.push({ place: "row " + i, bad: ["gone from the list"], text: "" }); continue; }
+        const n = name(r);
+        r.click();
+        await look("row " + n, home);
+      }
+      for (const h of __EXTRA__) { location.hash = h; await look(h, home); }
+      location.hash = home;
+      await sleep(800);
+      const more = [...document.querySelectorAll("main button")].find((b) => b.innerText.trim() === M["web.menu.more"]);
+      if (more) {
+        more.click();
+        await sleep(600);
+        const items = [...document.querySelectorAll("[role=menu] [role^=menuitem]")].length;
+        W.rows.push({ place: "More", bad: items ? [] : ["no menu"], text: items + " items" });
+        document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      } else W.rows.push({ place: "More", bad: ["no button"], text: "" });
+      const nav = document.getElementById("navmenu");
+      if (nav) {
+        nav.click();
+        await sleep(600);
+        const box = document.getElementById("nav-extra");
+        W.rows.push({ place: "☰", bad: box && !box.hidden && box.children.length ? [] : ["no menu"],
+          text: box ? box.innerText.slice(0, 90).replace(/\\n+/g, " | ") : "" });
+        nav.click();
+      }
+    } catch (e) { W.error = String(e && e.stack || e); }
+    W.done = true;
+  })();
+  return 1;
+})(__WHERE__)"""
+# the places a visitor reaches by address or from Settings' own list (each hub's walk takes these after its rows)
+PLACES = ["#/settings/about", "#/settings/general", "#/settings/accounts", "#/settings/secrets", "#/settings/hubs",
+          "#/settings/modules", "#/settings/plugins", "#/settings/theme", "#/x/usage", "#/x/files", "#/schedule", "#/flow",
+          "#/updates", "#/sessions"]
 
 
 @unittest.skipUnless(READY, f"node and headless Chrome are needed; {testchrome.INSTALL}")
@@ -161,9 +242,11 @@ class SiteDemo(unittest.TestCase):
                         {"go": f"/try/?load={self.loads}{query}", "look": None, "feed": None},
                         {"until": f"!window.__before && !!window.__stage && !!{NORA}.__demo && !!{THEO}.__demo",
                          "ms": WAIT},
-                        {"until": f"{NORA}.document.body.innerText.includes({json.dumps(scenes.QUESTION)})", "ms": WAIT},
+                        # wide: her hub's chat with the card; a phone: her list (the card is in the hub's row)
+                        {"until": f"{NORA}.document.body.innerText.includes(innerWidth < 1100 ? "
+                                  f"{json.dumps(scenes.DIRECTIONS[0][0])} : {json.dumps(scenes.QUESTION)})", "ms": WAIT},
                         {"sleep": 1500})
-        self.assertTrue(got[-2]["until"], "Nora's hub did not show her card")
+        self.assertTrue(got[-2]["until"], "Nora's hub did not show her card (on a phone: her list)")
 
     def nora_shows(self, words):
         return {"until": f"{NORA}.document.body.innerText.includes({json.dumps(words)})", "ms": WAIT}
@@ -189,18 +272,29 @@ class SiteDemo(unittest.TestCase):
                                              "document.getElementById('install').href, "
                                              "!!document.querySelector('#tip, #veil, #end, #skip, #next'), "
                                              "getComputedStyle(document.getElementById('win-theo')).display, "
-                                             f"{NORA}.document.querySelector('main').innerText, "
+                                             f"{NORA}.document.body.innerText, "
                                              f"{NORA}.document.documentElement.className, "
-                                             f"{NORA}.document.documentElement.lang])"},
+                                             f"{NORA}.document.documentElement.lang, "
+                                             "document.querySelector('#screen-nora .island').checkVisibility(), "
+                                             "document.querySelector('#screen-theo .pt').textContent])"},
                                     {"eval": WIDER})
-                    tall, scroll, install, tour, theo, feed, look, page_lang = json.loads(got[1]["eval"])
+                    tall, scroll, install, tour, theo, feed, look, page_lang, island, pill = json.loads(got[1]["eval"])
                     self.assertLessEqual(scroll, width, got[2]["eval"])
                     self.assertLessEqual(tall, height, "the stage scrolls: the windows do not fit the screen")
                     self.assertEqual(install, "https://github.com/icons8/hub#quick-start")
                     self.assertFalse(tour, "the tour's elements are still on the stage")
                     self.assertEqual(theo == "none", width < 1100, theo)
-                    self.assertIn("th-clean-dark", look)
+                    self.assertIn("th-clean", look)
+                    self.assertNotIn("th-clean-dark", look, "the demo is light only")
                     self.assertEqual(page_lang, lang)
+                    # wide: her hub's chat with the card, Theo's phone captioned in its status bar; a phone: her list
+                    # (her specialists and directions) under an iPhone's status bar with the camera's island
+                    self.assertEqual(island, width < 1100, "the camera's island: only on the whole screen of a phone")
+                    if width < 1100:
+                        for words in ("api", "docs", scenes.DIRECTIONS[0][0]):
+                            self.assertIn(words, feed)
+                        continue
+                    self.assertTrue(pill, "Theo's phone has no caption")
                     for words in (scenes.QUESTION, "Theo approved", "Checkout, in one breath"):
                         self.assertIn(words, feed)
 
@@ -231,8 +325,50 @@ class SiteDemo(unittest.TestCase):
         self.window = [390, 844]
         self.addCleanup(setattr, self, "window", None)
         self.stage()
-        got = self.page(self.nora_answers(scenes.ANSWERS[1]), self.nora_shows("One tap to yours"))
+        # on a phone Nora's hub opens on its list: the visitor taps the hub's row (its chat holds the card)
+        got = self.page({"eval": f"{NORA}.location.hash = '#/s/hub', 1"}, self.nora_shows(scenes.QUESTION),
+                        self.nora_answers(scenes.ANSWERS[1]), self.nora_shows("One tap to yours"))
+        self.assertTrue(got[1]["until"], "Nora's card is not in her hub's chat")
         self.assertTrue(got[-1]["until"], "Theo's shorter headline did not come to Nora's hub")
+
+    def walk(self, where, extra):
+        """WALK in a window of the stage: [{place, bad, text}]."""
+        self.page({"eval": WALK.replace("__EXTRA__", json.dumps(extra)).replace("__WHERE__", where)})
+        # one run of the steps lasts at most 3 minutes (record.Browser): the walk is waited for in several
+        for _ in range(6):
+            if self.page({"until": "window.__walk.done", "ms": 120000})[0]["until"]:
+                break
+        else:
+            self.fail("the walk did not end")
+        walked = json.loads(self.page({"eval": "JSON.stringify(window.__walk)"})[0]["eval"])
+        self.assertNotIn("error", walked, walked.get("error"))
+        return walked["rows"]
+
+    def test_every_place_a_visitor_clicks_shows_something(self):
+        # every row of Nora's list (her sessions, specialists, executors, Theo's hub, the items of ☰), Settings and the
+        # other sections, "More" and ☰; then the same on Theo's phone: no "Loading…" left, no empty feed, no refusal the
+        # visitor did not ask for, every request answered from the recording. Theo's hub at Nora's (and Nora's at Theo's)
+        # is the thread of the two hubs: the copy asked, Theo's approval, the draft
+        self.window = [1440, 900]
+        self.addCleanup(setattr, self, "window", None)
+        self.stage()
+        for where, extra in ((NORA, PLACES), (THEO, ["#/settings/about", "#/settings/hubs", "#/flow"])):
+            rows = self.walk(where, extra)
+            with self.subTest(hub=where):
+                table = "\n".join(f"{'BAD' if r['bad'] else 'ok '} {r['place']}: {r['bad'] or r['text']}" for r in rows)
+                self.assertEqual([r for r in rows if r["bad"]], [], table)
+                other = scenes.TITLES[{NORA: scenes.THEO, THEO: scenes.NORA}[where]]
+                linked = [r for r in rows if r["place"].startswith("row ") and other in r["place"]]
+                self.assertEqual(len(linked), 1, table)
+                self.assertGreater(len(rows), 12, table)
+            # the other hub's page: the thread with the words of both hubs, and its card's answer
+            got = self.page({"eval": f"{where}.location.hash = '#/hub/' + "
+                                     f"{json.dumps(scenes.CONTACT[{NORA: scenes.NORA, THEO: scenes.THEO}[where]])}, 1"},
+                            {"until": " && ".join(f"{where}.document.querySelector('main').innerText.includes("
+                                                  f"{json.dumps(w)})" for w in (scenes.COPY_ASK[:30], "Theo approved this")),
+                             "ms": WAIT},
+                            {"eval": f"{where}.document.querySelector('main').innerText"})
+            self.assertTrue(got[1]["until"], got[-1]["eval"][:600])
 
     def press_mic(self, where=""):
         """The visitor's tap on the microphone of the open session's field and "stop and send" after (the page listens
@@ -335,6 +471,14 @@ class SiteDemo(unittest.TestCase):
         with open(os.path.join(self.out, "files", "demo", "files-en.js"), encoding="utf-8") as f:
             self.assertIsNone(clean.POOL.search(f.read()))
 
+    def test_the_posters_are_the_first_frame_wide_and_on_a_phone(self):
+        import struct
+        for name, ((w, h), *_) in site_demo.POSTERS.items():
+            with open(os.path.join(self.out, name), "rb") as f:
+                head = f.read(24)
+            self.assertEqual(head[:8], b"\x89PNG\r\n\x1a\n", name)
+            self.assertEqual(struct.unpack(">II", head[16:24]), (2 * w, 2 * h), name)
+
     def test_the_account_pool_is_nowhere(self):
         with open(os.path.join(self.out, "demo", "pack-nora-en.js"), encoding="utf-8") as f:
             pack = f.read()
@@ -342,6 +486,15 @@ class SiteDemo(unittest.TestCase):
         self.open("/#/settings/accounts", expect="Claude Code")
         text = self.page({"sleep": 1500}, {"eval": "document.body.innerText"})[-1]["eval"]
         self.assertIsNone(clean.POOL.search(text), text[:500])
+
+    def test_the_demo_never_calls_itself_made_up(self):
+        # the designer's word: no "invented data" mark anywhere a visitor reads (frame titles, catalog texts)
+        for name in sorted(os.listdir(os.path.join(self.out, "demo"))):
+            if name.endswith("-en.js") or name == "stage-text.js":
+                with open(os.path.join(self.out, "demo", name), encoding="utf-8") as f:
+                    # (the hub's own "What is new" may say "fictional" of a test's folder: the mark is of the data)
+                    self.assertNotRegex(f.read(), r"(?i)\b(invented|fictional|made[- ]up|fake) (data|catalog)\b"
+                                                  r"|\bon invented\b", name)
 
 
 if __name__ == "__main__":

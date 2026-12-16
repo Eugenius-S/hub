@@ -955,6 +955,58 @@ class PageInChrome(test_web.WebTest):
         got = self.page({"wait": "post-epoch"}, {"count": "pytest-alpha"}, {"count": "after-switch"})
         self.assertEqual([x["n"] for x in got[1:]], [1, 1])
 
+    def test_a_restart_of_the_page_keeps_the_open_chat_and_the_reading_place(self):
+        # a restart of the page server: the open chat went blank and came back drawn from its top — on a phone,
+        # scrolling into a dark void, then the chat at its start. The new server first sends its reader's empty hub
+        # (seq 0, no sessions: the journal not read yet), then a new run of the feed (another epoch). The page keeps
+        # the chat, its rows and the place in it through both
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        for i in range(40):
+            said = f"answer-{i:02d} " + "a long line of the answer to read. " * 8
+            self.ev("turn.started", "a", marker=f"m{i}")
+            self.ev("session.said", "a", text=said)
+            self.ev("turn.result", "a", text=said, is_error=False)
+        self.settle()
+        top = ("(() => { const f = document.querySelector('main .feed'); const b = f.getBoundingClientRect().top;"
+               " const n = [...f.querySelectorAll('[data-key]')].find((x) => x.getBoundingClientRect().top >= b);"
+               " return n ? [n.dataset.key, Math.round(n.getBoundingClientRect().top - b)] : null; })()")
+        chat = "[document.querySelector('main').dataset.for, document.querySelectorAll('main .feed [data-key]').length]"
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "answer-39"}, {"sleep": 1000},
+                        {"wheel": -120, "times": 25, "every": 30}, {"sleep": 1500}, {"eval": top}, {"eval": chat})
+        place, rows = got[5]["eval"], got[6]["eval"][1]
+        self.assertTrue(place and place[0] and rows >= 40, got[5:])
+        # the server goes; the new one has not read its journal yet: its reader is empty
+        self.server.shutdown()
+        self.server.server_close()
+        tail = self.web.tail
+        tail.reading.acquire()   # the first pass over the journal is held until the step below
+        try:
+            tail.reader, tail.offset = views.Reader(), 0
+            with tail.changed:
+                tail.snapshot = tail.reader.snapshot()
+                tail.changed.notify_all()
+            self.assertEqual((tail.snapshot["seq"], tail.snapshot["sessions"]), (0, []))
+            from modules.tailnet import access
+            for _ in range(50):   # the port may not be free yet (Chrome connections)
+                try:
+                    self.server = access.Server(("127.0.0.1", self.port), self.web.handler())
+                    break
+                except OSError:
+                    time.sleep(0.1)
+            threading.Thread(target=self.server.serve_forever, daemon=True).start()
+            self.addCleanup(self.server.server_close)
+            # the page reconnects (its pause after a drop is a second or two) and gets the empty hub
+            got = self.page({"sleep": 5000}, {"eval": chat}, {"eval": top})
+            self.assertEqual(got[1]["eval"], ["a", rows], "the open chat was dropped for the empty hub")
+            self.assertEqual(got[2]["eval"], place)
+        finally:
+            tail.reading.release()   # the journal is read: a new run of the feed (another epoch), asked whole
+        got = self.page({"until": "!!document.querySelector('main .feed [data-key]') && performance.now() > 0", "ms": 3000},
+                        {"sleep": 4000}, {"eval": chat}, {"eval": top})
+        self.assertEqual(got[2]["eval"], ["a", rows])
+        self.assertEqual(got[3]["eval"], place, "the reading place moved")
+
     def test_the_feed_does_not_reparse_its_messages_on_every_redraw(self):
         # a turn redraws the feed on every snapshot (about once a second): every redraw used to parse and sanitize
         # the same message texts again, and the sanitizer makes a new document per call: they piled up in a tab left
@@ -1301,7 +1353,7 @@ class PageInChrome(test_web.WebTest):
         "{ const Real = window.EventSource; window.__streams = [];"
         "  class Keeper extends EventTarget {"
         "    constructor(url) { super(); window.__streams.push(String(url)); if (!/[?&]kept=/.test(url)) return new Real(url);"
-        "      this.readyState = 0; const fresh = /kept=fresh/.test(url);"
+        "      this.readyState = 0; const fresh = /kept=fresh/.test(url); (window.__keepers ||= []).push(this);"
         "      const plan = JSON.parse(localStorage.getItem('test.keeper') || '{\"gen\":0,\"frames\":[],\"live\":false,\"hub\":false}');"
         "      const fire = (t, d) => { if (this.readyState !== 2) this.dispatchEvent(new MessageEvent(t, { data: d })); };"
         "      setTimeout(() => { if (this.readyState === 2) return; this.readyState = 1; this.onopen?.();"
@@ -1344,6 +1396,30 @@ class PageInChrome(test_web.WebTest):
         self.assertTrue(got[5]["until"] and got[-3]["until"], got)
         self.assertEqual(got[-2]["eval"], ["wait", None, 1], "connecting; no copy of its own; one stream, the keeper's")
         self.assertEqual(got[-1]["eval"], [], "no feed asked of a run that may be gone")
+
+    def test_the_phone_apps_keeper_holds_the_empty_hub_of_a_page_server_still_reading_its_journal(self):
+        # the keeper's live connection reached a page server that has just restarted: its first frame is the empty hub
+        # of a reader that has not read the journal yet (seq 0, no sessions). Taken, the open chat was dropped (the chat
+        # went dark under the finger, then came back from its top); it is held as any stream's, the chat stays
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", **self.OWNER)
+        self.ev("session.started", "a", session_id="s-a")
+        self.turn("a", "where is the lighthouse?", said="Kept answer about the lighthouse")
+        url = f"http://127.0.0.1:{self.port}/#/s/a"
+        chat = "[document.querySelector('main').dataset.for, !!document.querySelector('.feed')?.textContent.includes('Kept answer about the lighthouse')]"
+        empty = ("(() => { const s = JSON.parse(localStorage.getItem('test.kept'));"
+                 " localStorage.setItem('test.keeper', JSON.stringify({ gen: 5, live: true, hub: false,"
+                 " frames: [['snapshot', JSON.stringify({ ...s, seq: 0, sessions: [], epoch: 'restarted' })]] }));"
+                 " window.__keepers.at(-1).onerror(); return 1; })()")
+        got = self.page({"go": "about:blank"}, {"go": url, "init": self.APP_DATA}, {"wait": "Kept answer about the lighthouse", "ms": 15000},
+                        {"eval": self.TAKE_SNAPSHOT}, {"until": "!!localStorage.getItem('test.kept')", "ms": 8000},
+                        {"eval": self.keeper_plan(hub=True)}, {"go": "about:blank"}, {"go": url, "init": self.APP_DATA + self.KEEPER},
+                        {"until": "document.documentElement.dataset.hubState === 'ok' && (window.__keepers || []).length === 1", "ms": 10000},
+                        {"eval": chat}, {"eval": empty},
+                        {"until": "window.__keepers.length === 2 && window.__keepers[1].readyState === 1", "ms": 15000},
+                        {"sleep": 1500}, {"eval": chat})
+        self.assertTrue(got[8]["until"] and got[11]["until"], got)
+        self.assertEqual(got[9]["eval"], ["a", True])
+        self.assertEqual(got[-1]["eval"], ["a", True], "the open chat was dropped for the empty hub")
 
     def test_the_phone_apps_keeper_live_kept_broken_and_the_hub_after_it(self):
         self.ev("session.requested", "a", session_id="s-a", cwd="/w", **self.OWNER)
@@ -23808,6 +23884,55 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[12]["eval"], "1 of 1", got)                     # the viewer counts the list's pictures
         self.assertEqual(got[15]["eval"], False, got)                        # Esc closed it
         self.assertEqual(got[-2]["eval"], ["none", "flex", True], got)
+        self.assertEqual(got[-1]["errors"], [])
+
+    def test_files_opened_while_the_library_gathers_fill_in_by_themselves(self):
+        """The section opened while the live journal is still being read (a slow machine: its first answers hold no tiles
+        and say the library is gathering): the tiles come by themselves once the read is in, not behind the "new files"
+        pill — the next look is chosen by the first answer, not before it (the Android e2e under load, 16.12)."""
+        d = tempfile.mkdtemp(prefix="library-")
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)   # portable: a temp folder of one plain file
+        with open(os.path.join(d, "plan.md"), "w") as f:
+            f.write("# Plan\n")
+        self.ev("session.requested", "a", session_id="s-a", cwd=d)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("session.said", "a", text=f"The plan: {os.path.join(d, 'plan.md')}")
+        self.settle()
+        from core import library
+        from modules.web import library as weblib, plainget
+        start, answered, two = library.Library._start, [], threading.Event()
+
+        def late(lib):   # the background read starts once the section's two first answers (render, show) are out
+            if lib.running:
+                return
+            lib.running = True
+
+            def go():
+                two.wait(30)
+                lib.running = False
+                start(lib)
+            threading.Thread(target=go, daemon=True).start()
+
+        def slow(web, req):   # an answer after the view's show() (its next frame), as a phone's visible WebView has it
+            time.sleep(0.5)   # portable: the answer's own delay, the case under test — not a wait for a condition
+            got = weblib.get(web, req)
+            answered.append(req.path)
+            if len(answered) >= 2:
+                two.set()
+            return got
+        names = "[...document.querySelectorAll('#nav-extra .srow.nav .nm')].map((n) => n.textContent)"
+        with mock.patch.object(library.Library, "_start", late), mock.patch.dict(plainget.ROUTES, {"/api/library": slow}):
+            got = self.page({"size": [390, 844]}, {"go": f"http://127.0.0.1:{self.port}/#/"},   # a phone
+                            {"until": f"{names}.includes('Files')"}, {"eval": "(location.hash = '#/x/files', 1)"},
+                            {"until": "!!document.querySelector('.flib-note')", "ms": 10000},
+                            {"eval": "document.querySelectorAll('.flib-grid > *').length"},
+                            {"until": "document.querySelectorAll('.flib-grid > *').length === 1", "ms": 12000},
+                            {"eval": "[!!document.querySelector('.flib-note'), !!document.querySelector('.flib-pill')]"},
+                            {"errors": 300})
+        self.assertTrue(got[4]["until"], got)                         # first: the library says it is gathering
+        self.assertEqual(got[5]["eval"], 0, got)                      # with no tiles yet
+        self.assertTrue(got[6]["until"], got)                         # then its tile, by itself
+        self.assertEqual(got[7]["eval"], [False, False], got)         # gathered, and no pill to press
         self.assertEqual(got[-1]["errors"], [])
 
     def test_the_files_of_a_chat_open_from_its_more_menu(self):

@@ -34,7 +34,7 @@ async function fetchPage(page = 0) {
   nearEnd();
 }
 
-function reload() { items = []; data = data && { ...data, items: [], page: 0 }; fetchPage(0); }
+function reload() { items = []; data = data && { ...data, items: [], page: 0 }; return fetchPage(0); }
 
 // the end of the list is in view already (a short list, or it was reached while a request ran): the next page now
 function nearEnd() {
@@ -77,6 +77,12 @@ function tick() {
     else await peek();
     tick();
   }, fast ? GATHER_MS : PEEK_MS);
+}
+// opened: the first page, then the looks — chosen by its answer. Chosen before it, with nothing known yet, they were the
+// slow ones, and a library still gathering stayed empty behind the "new files" pill
+function begin() {
+  clearTimeout(timer);
+  reload().then(() => { if (root?.isConnected) tick(); });
 }
 
 function setQ(k, v) {
@@ -244,10 +250,10 @@ export default function register(h) {
           typed.node.classList.add("flib-search");
         }
         paint();
-        if (!data) { reload(); tick(); }   // opened by its address: the first draw comes without show()
+        if (!data) begin();   // opened by its address: the first draw comes without show()
       }
     },
-    show() { reload(); tick(); },
+    show() { begin(); },
     hide() { clearTimeout(timer); },
     open(r, params) {   // "All the agent's files" of a chat's panel: hub.go("files", { group: "agent:<name>" })
       if (typeof params?.group === "string" && params.group && params.group !== q.group) { q.group = params.group; q.type = "all"; reload(); }

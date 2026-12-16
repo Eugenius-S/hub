@@ -369,6 +369,41 @@ class Gone(unittest.TestCase):
         b.close()
         self.assertTrue(httpd.gone(a))
 
+    def test_tls_socket(self):
+        # the phone's channel serves the page over TLS (modules/connect/link.py): an SSLSocket takes no recv flags, and
+        # gone() raised ValueError — the stream's thread died while it waited for a snapshot being built
+        import ssl
+        a, b = self.pair()
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
+        t = ctx.wrap_socket(a, do_handshake_on_connect=False)   # no handshake needed: the flags are refused before it
+        self.addCleanup(t.close)
+        t.settimeout(7)
+        self.assertFalse(httpd.gone(t))
+        self.assertEqual(t.gettimeout(), 7)
+        b.sendall(b"\x17")
+        time.sleep(0.05)
+        self.assertFalse(httpd.gone(t))   # bytes on their way: the client is there
+        self.assertEqual(socket.socket.recv(t, 1), b"\x17")   # peeked, not consumed
+        b.close()
+        self.assertTrue(httpd.gone(t))
+
+    def test_tls_socket_closed_politely(self):
+        # a TLS client sends its close_notify, then its end: the record before the end hid it from a peek
+        import select
+        import ssl
+        if not hasattr(select, "POLLRDHUP"):
+            self.skipTest("the system says no 'peer closed' by itself (Linux only)")
+        a, b = self.pair()
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
+        t = ctx.wrap_socket(a, do_handshake_on_connect=False)
+        self.addCleanup(t.close)
+        b.sendall(b"\x15\x03\x03")   # a record on its way (an alert's head)
+        b.close()
+        time.sleep(0.05)
+        self.assertTrue(httpd.gone(t))
+
 
 if __name__ == "__main__":
     unittest.main()
