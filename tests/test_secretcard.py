@@ -225,10 +225,13 @@ class OwnersOwn(Card):
                                                                  self.st["delegations"])], [a["id"]])
         self.assertIn("hub secret ask gitlab-token", askexpired.question(a))
         self.assertIn("never with a form", askexpired.question(a))
+        old_key = f"q:notes:{a['request_id']}"
+        self.st["owner"]["reminders"][old_key] = 1   # a reminder of the stale card came due (owner.remind)
         self.assertIsNone(self.ev("secret.asked", "notes", ts=later, item="gitlab-token", why="again",
                                   **by("notes")))
         cards = [x for x in self.st["sessions"]["notes"]["asks"] if secretcard.is_card(x)]
         self.assertEqual([c["id"] for c in cards], [f"q{self.seq}"])
+        self.assertNotIn(old_key, self.st["owner"]["reminders"])   # the replaced card's reminder goes with it
 
 
 class Telegram(Card):

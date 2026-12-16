@@ -33,7 +33,7 @@ def act(web, path, body, name, sessions, snap):
 def give_or_take(web, path, name, tool, catalog, shown=None):
     """POST /api/tools/grant and /api/tools/revoke: the owner gives a session a tool or takes it back from the page
     (Settings -> Plugins "Give to a session…", the Tools panel, the band of the advice), as hub tools grant / revoke in
-    the terminal; the core decides (icons8/hub#180, @ManyLattice). shown — what the owner saw (fp), for a grant."""
+    the terminal; the core decides. shown — what the owner saw (fp), for a grant."""
     grant = path == "/api/tools/grant"
     if not isinstance(tool, str) or not tool:
         return 400, web.t("web.srv.tool_missing")

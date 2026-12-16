@@ -113,6 +113,7 @@ def asked(st, ev, data, ctx):
         raise Rejected(ALREADY.format(id=live[0]["id"], item=req["item"]))
     for a in mine:   # a stale one of this name (askexpired told the session to ask again): the new card takes its place
         sess["asks"].remove(a)
+        st["owner"]["reminders"].pop(f"q:{name}:{a['request_id']}", None)
     lang = i18n.state_lang(st) or i18n.SOURCE
     card = form(lang, name, req)
     did, _ = delegations.open_task(st, name)
