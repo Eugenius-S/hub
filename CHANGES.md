@@ -139,8 +139,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   short but the steps of the running turn follow it, the first press brings that answer to the top of the window and the
   button stays, now reading "To the end" with an arrow to a line; the second press goes to the very end, where the feed
   follows the new rows, and the button goes away. Before, the first press left the answer above the window for good
-  and the end was out of reach. An answer with nothing long after it, or one you already read inside, still goes to
-  the end in one press. Reload the page, no restart needed — thanks: @eniwito (PR #208)
+  and the end was out of reach. The same two presses for an answer taller than the window: the first opens it at its
+  start, "To the end" stays while you read. An answer with nothing long after it, or one you already read inside, still
+  goes to the end in one press. Reload the page, no restart needed — thanks: @eniwito (PR #208)
 
 ### For sessions
 - Need a skill, an MCP server or an access the hub has: `hub tools request <id> "<why>"` at once — the core asks the owner

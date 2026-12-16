@@ -8530,8 +8530,9 @@ class PageInChrome(test_web.WebTest):
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a", "init": init}, {"wait": "New result about the beacon", "ms": 15000},
                         {"until": "!!document.querySelector('.feed .row.newdiv')", "ms": 8000}, {"sleep": 600}, {"eval": self.FEED_END},
                         press, {"sleep": 400}, {"eval": self.FEED_END}, {"sleep": 1500}, {"eval": self.FEED_END},   # a snapshot comes in between
+                        {"eval": "document.querySelector('main .feed').scrollTop -= 60, 1"}, {"sleep": 300},   # a little up: "To the end" still leads to the end
                         press, {"sleep": 400}, {"eval": self.FEED_END})
-        before, first, later, second = (got[i]["eval"] for i in (4, 7, 9, 12))
+        before, first, later, second = (got[i]["eval"] for i in (4, 7, 9, 14))
         self.assertGreater(before["gap"], 100)                   # opened at the mark, the steps are below
         self.assertEqual(before["btn"]["label"], "Latest")
         self.assertEqual(before["btn"]["count"], "3")

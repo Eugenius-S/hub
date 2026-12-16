@@ -826,7 +826,8 @@ const jumper = jumpDown(() => {
   const fr = f.getBoundingClientRect(), top = last ? last.getBoundingClientRect().top - fr.top + f.scrollTop - 16 : null;   // 16 — --space-4
   // a reader who has already scrolled into that answer (its start is at or above the top of the window) is not thrown back up
   // to its first lines: on a phone a long answer is many screens, and the button that moved the wrong way "did not work"
-  const inside = top != null && top <= f.scrollTop + 8, toEnd = top == null || inside || f.scrollHeight - top <= f.clientHeight;
+  // the button said "To the end" (second): the end, wherever the reader has scrolled since
+  const inside = top != null && top <= f.scrollTop + 8, second = shownBtn[name] === 2, toEnd = second || top == null || inside || f.scrollHeight - top <= f.clientHeight;
   if (toEnd) {
     stickToEnd(f, name);
     setScroll(f, f.scrollHeight);
@@ -836,9 +837,8 @@ const jumper = jumpDown(() => {
     f.__pinned = false;
     setScroll(f, top);
   }
-  // the highlight is put on the row on the page: the next snapshot draws it anew (mergeFeed does not keep it), as the
-  // build draws "arrive" only while it lasts
-  if (last && !inside) { jump.arrive = last.dataset.key; jump.arriveAt = Date.now(); last.classList.add("arrive"); last.__built = null; }
+  // the highlight is put on the row on the page (not on the second press: it leaves the answer): the next snapshot draws it anew
+  if (last && !inside && !second) { jump.arrive = last.dataset.key; jump.arriveAt = Date.now(); last.classList.add("arrive"); last.__built = null; }
   if (m) m.ack = m.count;
   if (toEnd) delete shownBtn[name]; else shownBtn[name] = 2;   // pressed to the end: it has done its job; at the answer's start it stays, "to the end"
   syncNew(f, name);
@@ -865,7 +865,7 @@ function syncNew(f, name) {
   const line = m && f.querySelector(".row.newdiv");
   const big = !!line && f.scrollHeight - (line.getBoundingClientRect().top - f.getBoundingClientRect().top + f.scrollTop) > f.clientHeight;
   const show = !!m && m.shown && !atEnd && m.count >= 3 && big && n > 0;
-  if (show) shownBtn[name] = true;
+  if (show || (n > 0 && shownBtn[name] === 2)) shownBtn[name] = true;   // news after the first press: "Latest" with the number again
   if (show || (shownBtn[name] && f && !bottom && excerpt?.name !== name)) jumper.show(n, main, shownBtn[name] === 2);   // an excerpt has no button (above); it comes back with the feed
   else { if (!f) delete shownBtn[name]; jumper.hide(); }
 }

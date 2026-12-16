@@ -17,7 +17,8 @@ export function jumpDown(onJump) {
     // from the keyboard (with a mouse or a finger we do not move focus: on a phone it would raise the keyboard)
     const keyed = e.detail === 0 && document.activeElement === node;
     onJump();
-    if (keyed) document.querySelector(".dock textarea")?.focus({ preventScroll: true });   // the button goes away — and the focus with it
+    // the button goes away — and the focus with it; it stays ("To the end") — the focus stays on it for the second press
+    if (keyed && (!node.parentNode || node.classList.contains("leaving"))) document.querySelector(".dock textarea")?.focus({ preventScroll: true });
   });
   return {
     node,
