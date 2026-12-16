@@ -347,6 +347,13 @@ def next_color(taken, n):
     return counts.index(min(counts))
 
 
+def made(man):
+    """Is the manifest's icon a tile this module made (an svg with iconColor)? Such a tile carries its own smooth outline
+    and edge light, so the page shows it as is, with no box radius or frame of its own."""
+    c, icon = man.get("iconColor"), man.get("icon")
+    return isinstance(c, int) and not isinstance(c, bool) and isinstance(icon, str) and icon.lower().endswith(".svg")
+
+
 def make(folder, glyph=None, source=None, color=None, redo=False, others=()):
     """Write the plugin's icon.svg and its manifest fields -> (written, text). others: [(plugin name, iconSource,
     iconColor)] of the hub's other plugins and catalog entries. Raises Bad on a glyph it cannot place and Taken on one

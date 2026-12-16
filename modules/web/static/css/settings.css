@@ -426,6 +426,9 @@ main > .head.set-head { display: none; }
 /* a market icon is drawn for a 56px tile (its glyph box is 32px of it): smaller, the glyph and its shadows wash out */
 .set-page .plugin-row:not(.plugin-entry, .plugin-mp) { align-items: center; grid-template-columns: 56px minmax(0, 1fr) auto; }
 .set-page .plugin-row:not(.plugin-entry, .plugin-mp) .plugin-icon { width: 56px; height: 56px; border-radius: 12px; }
+/* a tile the hub made has its own smooth outline and edge light: the box's radius, frame and backing would cut them */
+.plugin-icon.tile, html.th-clean .plugin-icon.tile, html .set-page .plugin-row .plugin-icon.tile {
+  overflow: visible; border-radius: 0; outline: none; background: transparent; }
 .set-page .plugin-row:not(.plugin-entry, .plugin-mp) > .plugin-actions { flex-wrap: nowrap; align-items: center; max-width: none; }
 .plugin-sp { flex: none; width: 24px; }
 .plugin-menu > summary { flex: none; }

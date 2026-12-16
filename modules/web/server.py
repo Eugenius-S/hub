@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 if __name__ == "__main__":   # before the imports: output and files are UTF-8 under any locale
     import platforms
     platforms.current.utf8_mode([os.path.realpath(__file__)] + sys.argv[1:])
-from core import archivefile, board, catalog, coretext, cutout, forms, httpd, i18n, journal, library, limitresume, minihub, modelcall, modstate, owner, parking, pluginstyle, shown, spool, tools, views  # noqa: E402
+from core import archivefile, board, catalog, coretext, cutout, forms, httpd, i18n, journal, library, limitresume, minihub, modelcall, modstate, owner, parking, pluginicon, pluginstyle, shown, spool, tools, views  # noqa: E402
 import platforms  # noqa: E402
 from modules.voice import transcribe as voice  # noqa: E402
 from modules.jira import links as jira  # noqa: E402
@@ -2575,6 +2575,7 @@ class Web:
                         # the version is the one in the folder (the manifest); the install record may lag behind
                         "version": str(man.get("version") or ext.get("version") or ""),
                         "icon": f"/api/plugins/icon?name={name}" if icon else None, "missing": missing,
+                        "tile": bool(icon) and pluginicon.made(man),
                         "description": self.manifest_text(name, ext, man, "description", lang, 300),
                         "why": self.manifest_text(name, ext, man, "why", lang, 500),
                         "commit": (ext.get("commit") or "")[:7], "web": bool(ext.get("web")), "run": bool(ext.get("run")),
