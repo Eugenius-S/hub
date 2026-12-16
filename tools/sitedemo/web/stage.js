@@ -112,25 +112,53 @@
     }
   }
 
-  // ---- ready: the frames in sight have drawn their hub and decoded its pictures (the heads of the list are CSS
-  // backgrounds). The landing keeps its poster over the frame until then: on a slow line the page draws long before its
-  // pictures come, and empty squares would show. Said once, to the page the stage is in, and on <html> (data-ready)
+  // ---- ready: the frames in sight have drawn their hub in Clean and decoded its pictures. Clean draws the heads of the
+  // list in a row's ::before (--clean-face) and the tiles of directions as masks (--clean-ic), and puts them in after the
+  // rows are there (its own pass, faces.json, the role's head): the pictures are read from the elements and their ::before
+  // and ::after, backgrounds and masks, and read again after they are decoded, until no new one comes. The landing keeps
+  // its poster over the frame until then: on a slow line the page draws long before its pictures come, and empty squares
+  // would show. Said once, to the page the stage is in, and on <html> (data-ready)
   let ready = "no";
-  async function pictures(d) {
+  const URL_RE = /url\("?([^")]+)"?\)/g;
+  const PROPS = ["backgroundImage", "maskImage", "webkitMaskImage"];
+  const decoded = new Set();
+  function urlsOf(d) {
     const urls = new Set([...d.images].map((i) => i.currentSrc || i.src));
+    const view = d.defaultView, vw = view.innerWidth, vh = view.innerHeight;
     for (const el of d.querySelectorAll("body *")) {
-      for (const m of d.defaultView.getComputedStyle(el).backgroundImage.matchAll(/url\("?([^")]+)"?\)/g)) urls.add(m[1]);
+      const box = el.getBoundingClientRect();   // only what is drawn in the frame: a hidden menu's icons the page never fetches
+      if (!el.getClientRects().length || box.bottom < 0 || box.top > vh || box.right < 0 || box.left > vw) continue;
+      for (const pseudo of [null, "::before", "::after"]) {
+        const st = view.getComputedStyle(el, pseudo);
+        for (const p of PROPS) for (const m of String(st[p] || "").matchAll(URL_RE)) urls.add(m[1]);
+      }
     }
-    await Promise.all([...urls].filter((u) => u && !u.startsWith("data:")).map((u) => {
-      const img = new Image();
-      img.src = u;
-      return img.decode().catch(() => {});   // a picture that does not come is not waited for
-    }));
+    return [...urls].filter((u) => u && !u.startsWith("data:") && !u.includes("#"));
+  }
+  function decode(u) {
+    const img = new Image();
+    img.src = u;
+    return img.decode().catch(() => {}).then(() => decoded.add(u));   // a picture that does not come is not waited for
+  }
+  // every row of the list that Clean gives a picture has it (a head, the Hub's mark or a tile): until then Clean has not done its pass
+  const faced = (d) => d.documentElement.classList.contains("th-clean") &&
+    [...d.querySelectorAll("#list .srow[data-clean-k]")].every((r) => r.hasAttribute("data-clean-face") ||
+      r.style.getPropertyValue("--clean-face") || r.style.getPropertyValue("--clean-ic") || r.querySelector('.txt[data-clean-letter]:not([data-clean-letter=""])'));
+  async function pictures(d) {
+    await d.fonts?.ready;
+    for (let round = 0; round < 40; round++) {
+      const fresh = urlsOf(d).filter((u) => !decoded.has(u));
+      if (!fresh.length && faced(d)) return;
+      await Promise.all(fresh.map(decode));
+      await new Promise((r) => setTimeout(r, 250));   // Clean's next pass may bring a picture of its own (faces.json came)
+    }
   }
   function readiness() {
     if (ready !== "no") return;
     const shown = PHONE_ONLY ? ["theo"] : narrow.matches ? ["nora"] : ["nora", "theo"];
-    const docs = shown.map((f) => demo(f) && doc(f)?.querySelector(".srow, .ask-card, main .row") ? doc(f) : null);
+    // the hub is drawn: its rows are there and the phone's loading plates are gone
+    const drawn = (d) => d?.querySelector(".srow, .ask-card, main .row") && !d.querySelector("#sk-list, .sk-feed");
+    const docs = shown.map((f) => demo(f) && drawn(doc(f)) ? doc(f) : null);
     if (docs.some((d) => !d)) return;
     ready = "loading";
     Promise.all(docs.map(pictures)).then(() => {
