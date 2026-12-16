@@ -611,7 +611,8 @@ class Run:
         stolen = [l for l in lg.splitlines() if "stolen port got a connection" in l]
         self.check("port taken: the window stopped and nothing reached the taken port",
                    "HubProxy lost" in lg and "taken by another listener" in lg and not stolen,
-                   f"lost={'HubProxy lost' in lg} taken={'taken by another listener' in lg} to the taken port: {len(stolen)}")
+                   f"lost={'HubProxy lost' in lg} taken={'taken by another listener' in lg} to the taken port: {len(stolen)}"
+                   + "".join(f"\n  {line.split('got a connection', 1)[-1]}" for line in stolen[:8]))
         self.stale_streams()
         self.web_process_taken()
         self.kept_connections()
