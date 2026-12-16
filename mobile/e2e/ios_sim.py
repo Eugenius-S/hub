@@ -41,6 +41,11 @@ def free_port():
     return p
 
 
+def what_reached(stolen):
+    """What reached a port the window lost (the debug thief logs each connection's first line): the first few."""
+    return "".join(f"\n  {line.split('got a connection', 1)[-1]}" for line in stolen[:8])
+
+
 class Run:
     def __init__(self, out, log=print, keep=False, only=None, ui_timeout=300):
         self.out, self.log, self.keep = out, log, keep
@@ -612,7 +617,7 @@ class Run:
         self.check("port taken: the window stopped and nothing reached the taken port",
                    "HubProxy lost" in lg and "taken by another listener" in lg and not stolen,
                    f"lost={'HubProxy lost' in lg} taken={'taken by another listener' in lg} to the taken port: {len(stolen)}"
-                   + "".join(f"\n  {line.split('got a connection', 1)[-1]}" for line in stolen[:8]))
+                   + what_reached(stolen))
         self.stale_streams()
         self.web_process_taken()
         self.kept_connections()
