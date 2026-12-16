@@ -28,6 +28,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   once a second and every card with it, so the card under the mouse lost its hover colour and faded it in again. A card
   that did not change now stays as it is, and a changed one is rebuilt. Reload the page after the update, no restart
   needed — thanks: @eniwito (PR #196)
+- The session list on the left no longer slides by itself while you read it. When a session above the visible part
+  changed (a task finished and went to "Asleep or failed", a row came or left), everything below moved by that row's
+  height at every update, about once a second; now the row at the top edge stays where it was. Works in Clean and
+  Classic, and in browsers without scroll anchoring (Safari). Reload the page, no restart needed — thanks: @eniwito (PR #210)
 - In the session's model menu, the rows stay in place as you move between models with different numbers of effort
   levels. Previews work in an inactive window too. Longer lists scroll above "Default effort" and the restart
   note. Reload the page after updating — thanks: @Enwimo (PR #187)

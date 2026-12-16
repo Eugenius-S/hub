@@ -11,7 +11,7 @@ import { modelTitle } from "./modelpicker.js";
 import { hubsDue, hubsGroup } from "./hubs.js";
 import { clearSessionQuery, extNavs, ordered, searchHeld, sessionQuery, slotNodes, subgroups, syncSearch, viewQuery }
   from "./ext.js";
-import { claim, mergeInto, stand } from "./reconcile.js";
+import { claim, mergeInto, placeOf, putBack, stand } from "./reconcile.js";
 import { starCard } from "./starcard.js";
 import { onWaits, waitsShown } from "./tabs.js";
 import { isOpen, setOpen, foldDefault } from "./fold.js";
@@ -1028,11 +1028,11 @@ function buildList() {
   // the buttons give way to a line saying so
   // (nothing found — that line alone is the whole answer)
   if (!smart() && (!q || all.length)) nodes.push(q ? el("p", "hint g-tools-note", t("web.groups.search_off")) : tools);
-  const keep = list.scrollTop;
+  const spot = placeOf(list);
   // the group title field moves into the new heading (groups.js) — while a rename is in progress, the list is replaced
   // whole; otherwise rows whose markup didn't change stay the same nodes (reconcile.js: a click isn't lost on a redraw)
   if (renaming) { list.replaceChildren(...nodes); claim(list); } else mergeInto(list, nodes);
-  list.scrollTop = keep;
+  putBack(list, spot);
   autoLine();   // a line put in anew (another look, a rename) gets its text back
   attentionPill();
   awayStrip();
@@ -1041,7 +1041,7 @@ function buildList() {
   starCard();   // "Star on GitHub" over ☰ and the limits, after the hub's first answer
   placeNodes($("aside-foot"), [...slotNodes("sidebar.footer"), stateCounts()]);   // plugin nodes stay in place: a field in the footer keeps focus
   footEmpty();
-  if (list.scrollTop !== keep) list.scrollTop = keep;   // once more after the footer plugins: they may reorder the rows
+  putBack(list, spot);   // once more after the footer plugins: they may reorder the rows
 }
 
 // "Settings" and the sections (Schedule, Flow, plugin views, the sidebar.nav slot) sit behind the ☰ button in the search
