@@ -43,6 +43,7 @@ html.th-clean {
   --c-free: light-dark(#1fb141, #4cd46a); --c-free-bg: light-dark(rgb(31 177 65 / 0.10), rgb(76 212 106 / 0.16));   /* soft plates by alpha: not grey on a tinted background */
   --c-meta: var(--c-t2); --c-free-t: var(--c-free);   /* the time of a message: read, so t2 (4.6:1+ on every plate; t3 gave 2:1), the same on a computer and a phone; the "idle" word of the header: as above on a computer, darker on a phone (the block after this one) */
   --c-eco: light-dark(#876200, #ffd60a);   /* the "saving mode" yellow in the usage block: dark ochre on light (4.5:1+), bright yellow on dark */
+  --c-warn-text: light-dark(#ad4f00, var(--warning));   /* the 80–95% share as text on the grey side panel: 4.8:1 (--warning, made for dots, gives 3.9:1), 8.6:1 on dark */
   --c-warn-bar: light-dark(#d35d00, var(--warning));   /* the 80–95% orange of the usage block: an old --warning (#ec6e0e) gave 2.7:1 to the panel, this one 3.5:1 */
   --c-star: light-dark(#e5a100, #f2b33d);   /* the GitHub star's yellow: the star in the "Star on GitHub" card */
   --c-star-soft: light-dark(color-mix(in srgb, var(--c-star) 14%, transparent), color-mix(in srgb, var(--c-star) 16%, transparent));   /* its warm plate: 14% on light, 16% on dark */
@@ -272,7 +273,7 @@ html.th-clean .clean-lim .limname { color: var(--muted-foreground); }   /* the "
 /* percentage color by state, as in the native client (LimitsBlock.tone): normal — dark gray, 80–95% — orange, 95%+ and "not working" — red,
    saving — yellow; no blue or green. clean.js sets the state in data-tone */
 html.th-clean .clean-lim .limpct { font-weight: 500; color: var(--muted-foreground); }
-html.th-clean .clean-lim .limseg[data-tone="warn"] .limpct { color: var(--warning); }
+html.th-clean .clean-lim .limseg[data-tone="warn"] .limpct { color: var(--c-warn-text); }
 html.th-clean .clean-lim .limseg[data-tone="high"] .limpct { color: var(--destructive); }
 html.th-clean .clean-lim .limseg[data-tone="eco"] .limpct { color: var(--c-eco); }
 html.th-clean .clean-lim.limlink { cursor: pointer; }

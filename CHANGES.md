@@ -104,7 +104,8 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Clean is easier to read. The time of a message, the group names and counts in the list and the section names of the
   settings are 13 px instead of 12 and in the darker grey of the second line (4.5:1 against the background instead of
   2:1); the chevron of a folded row and the executors badge are no longer half transparent; the orange dot on ☰ and the
-  orange limit in the light theme are darker, so they stand out on the grey panel. Settings → Look: the heading is in the
+  orange 80–95% share of a usage limit in the light theme are darker, so they stand out on the grey panel (the share
+  reads at 4.8:1 instead of 3.9:1). Settings → Look: the heading is in the
   interface font, "Text size" is said once instead of twice, and the side column no longer says "Look" over the
   one section "Look" (in every look), and the line under its title that retold the screen is gone. A chat's header in
   Clean is the session's name alone while it is free: "idle" and "Away" are no longer next to the name ("Away" stays in
