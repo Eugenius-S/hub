@@ -83,6 +83,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   next move of the journal after the update's restart.
 - Three page tests wait for the state they check instead of a fixed moment, so they turn red less often by mistake on a
   loaded machine — thanks: @eniwito (PR #218)
+- The app's hub check with a problem no longer puts a red band over every screen. It is a card in Settings → About the
+  hub, with "Check again" and the way to fix it, and a red count beside "About the hub" in the side column. Problems that
+  hold the hub (Claude Code missing, not signed in) stay in the band. Reload the page, no restart needed — thanks:
+  @visualpharm (PR #216)
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of
