@@ -8,7 +8,8 @@ the hub makes"), you pick the glyph.
 - A tile drawn for 32 px: that is the size Settings → Plugins shows it at. The svg is 256 × 256; 8 svg units are 1 px.
 - The glyph sits in a 24 px frame in the middle of the tile (192 of 256), 4 px of tile around it; the core scales it in
   and centers it by its weight, you do not move it by hand.
-- The glyph is one Icons8 Forma Regular Filled icon, white; its own colors and strokes are dropped.
+- The glyph is one Icons8 Forma Regular Filled icon (`forma-regular-filled`), white; its own colors and strokes are
+  dropped. Only from this pack, a service's logo too: the command refuses any other `--source`.
 - The tile is one of the 15 colors of `core/pluginicons/palette.json`: a base with a gradient light at the top and the
   bottom. No other color, no second glyph, no text, no badge.
 - Shadow and edge light are drawn for 32 px: the core's tile has them, do not add your own.
@@ -20,8 +21,9 @@ the hub makes"), you pick the glyph.
 ## Making one
 
 1. Read what the plugin does (`description`, `why`, README). A plugin about a known service (Telegram, GitHub, Figma,
-   Slack and the like) wears that service's recognizable logo from the pack: search by the service's name. A metaphor
-   only when the pack has no such logo or the plugin is not about a service: name its job in 1–2 English words.
+   Slack and the like) wears that service's logo from the pack: search by the service's name. A metaphor from the same
+   pack only when it has no such logo or the plugin is not about a service: name its job in 1–2 English words. Never
+   another pack or style, an svg from the service's site, or a drawing of your own, even for a logo.
    Common ones: voice → microphone, schedule → calendar, terminal → console, stats → bar chart, cleanup → broom, images → magic wand,
    links → link, sound → speaker, mail → email, files → folder, quiet → moon, pin → pin.
 2. Icons8 MCP `search_icons` with platform `forma-regular-filled`. Look at several hits and take the one that says the

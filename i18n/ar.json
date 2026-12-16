@@ -3688,6 +3688,7 @@
  "core.pluginicon.bad_glyph": "ليس رمزًا يستطيع المركز وضعه: يلزم svg فيه viewBox وأشكال مملوءة (path وcircle وrect وpolygon)",
  "core.pluginicon.kept": "للإضافة أيقونتها الخاصة ({icon}): تُركت كما هي؛ ‎--redo يستبدلها",
  "core.pluginicon.no_manifest": "لا يوجد hub-plugin.json في {folder}",
+ "core.pluginicon.only_forma": "الرمز يؤخذ فقط من حزمة Icons8 {pack}: مرّر --source icons8:{pack}/<id>، وشعار الخدمة كذلك (إن لم يوجد شعار كهذا في الحزمة فاختر استعارة منها)",
  "core.pluginicon.taken": "الرمز {source} هو أيقونة {by} بالفعل: خذ المرشح التالي من بحثك",
  "core.pluginicon.written": "الأيقونة: {icon} (اللون {color}، الرمز {source})؛ في hub-plugin.json الحقول icon وiconColor وiconSource",
  "core.plugrights.app": "تطبيق ChatGPT (يربط حسابك في ChatGPT بخدمة)",

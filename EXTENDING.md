@@ -1763,8 +1763,10 @@ glyph on the hub's plugin tile: a 256 tile with a gradient from one fixed palett
 glyph cleaned of its own paint, scaled into a 192 frame (24 of the 32 px the page shows it at) and moved toward the middle by
 its center of mass. It writes the svg the manifest's `icon` names (else `icon.svg`, or `app-icon.svg` when the plugin's `icon.svg` is
 another file) and three fields: `icon`, `iconColor` (the palette index: the least used one among the hub's plugins, then
-kept on every remake) and `iconSource` (`icons8:<pack>/<id>`, or `svg:<hash>` of the drawing), also written into the svg
-as `data-icon-source`. A glyph is worn by one plugin only: the command refuses a source an installed plugin or a catalog
+kept on every remake) and `iconSource` (`icons8:forma-regular-filled/<id>`), also written into the svg
+as `data-icon-source`. The glyph is always one of Icons8 Forma Regular Filled, a service's logo too: no logo of the service
+in that pack — a metaphor from the same pack; another pack or style, an svg from a service's site, a drawing of your own —
+never. With `--glyph`, the command refuses any `--source` but `icons8:forma-regular-filled/<id>`. A glyph is worn by one plugin only: the command refuses a source an installed plugin or a catalog
 entry already wears ("taken"), except the shared glyph it puts without `--glyph`. An icon the author made stays; `--redo`
 remakes the hub's one (pass the same `--glyph` and `--source`, else it gets the shared glyph). The Hub Developer skill picks the glyph (Icons8 MCP, pack `forma-regular-filled`, by what the
 plugin does).

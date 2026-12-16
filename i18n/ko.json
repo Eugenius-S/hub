@@ -3538,6 +3538,7 @@
  "core.pluginicon.bad_glyph": "허브가 배치할 수 있는 글리프가 아닙니다: viewBox와 채워진 도형(path, circle, rect, polygon)이 있는 svg가 필요합니다",
  "core.pluginicon.kept": "플러그인에 자체 아이콘({icon})이 있습니다: 그대로 두었습니다. --redo로 교체합니다",
  "core.pluginicon.no_manifest": "{folder}에 hub-plugin.json이 없습니다",
+ "core.pluginicon.only_forma": "글리프는 Icons8 {pack} 팩에서만 가져옵니다: --source icons8:{pack}/<id>를 전달하세요. 서비스 로고도 마찬가지입니다(팩에 그 로고가 없으면 같은 팩의 은유를 사용)",
  "core.pluginicon.taken": "글리프 {source}는 이미 {by}의 아이콘입니다: 검색의 다음 후보를 사용하세요",
  "core.pluginicon.written": "아이콘: {icon} (색상 {color}, 글리프 {source}); hub-plugin.json에 icon, iconColor, iconSource가 있습니다",
  "core.plugrights.app": "ChatGPT 앱 (ChatGPT 계정을 서비스에 연결합니다)",

@@ -3590,6 +3590,7 @@
  "core.pluginicon.bad_glyph": "no es un glifo que el hub pueda colocar: un svg con viewBox y formas rellenas (path, circle, rect, polygon)",
  "core.pluginicon.kept": "el plugin tiene su propio icono ({icon}): se deja como está; --redo lo reemplaza",
  "core.pluginicon.no_manifest": "no hay hub-plugin.json en {folder}",
+ "core.pluginicon.only_forma": "el glifo sale solo del paquete Icons8 {pack}: pasa --source icons8:{pack}/<id>, también para el logo de un servicio (si el paquete no tiene ese logo: una metáfora del mismo paquete)",
  "core.pluginicon.taken": "el glifo {source} ya es el icono de {by}: toma el siguiente candidato de tu búsqueda",
  "core.pluginicon.written": "icono: {icon} (color {color}, glifo {source}); hub-plugin.json tiene icon, iconColor, iconSource",
  "core.plugrights.app": "una app de ChatGPT (conecta su cuenta de ChatGPT a un servicio)",

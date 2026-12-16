@@ -3568,6 +3568,7 @@
  "core.pluginicon.bad_glyph": "hub'ın yerleştirebileceği bir glif değil: viewBox'lı ve dolgulu şekilli bir svg gerekir (path, circle, rect, polygon)",
  "core.pluginicon.kept": "eklentinin kendi simgesi var ({icon}): olduğu gibi bırakıldı; --redo onu değiştirir",
  "core.pluginicon.no_manifest": "{folder} içinde hub-plugin.json yok",
+ "core.pluginicon.only_forma": "glif yalnızca Icons8 {pack} paketinden alınır: --source icons8:{pack}/<id> ver, bir hizmetin logosu için de (pakette böyle bir logo yoksa aynı paketten bir metafor)",
  "core.pluginicon.taken": "{source} glifi zaten {by} simgesi: aramanızdaki sonraki adayı alın",
  "core.pluginicon.written": "simge: {icon} (renk {color}, glif {source}); hub-plugin.json'da icon, iconColor, iconSource var",
  "core.plugrights.app": "bir ChatGPT uygulaması (ChatGPT hesabınızı bir hizmete bağlar)",

@@ -4640,6 +4640,7 @@
  "core.pluginicon.bad_glyph": "хаб не может поставить этот глиф: нужен svg с viewBox и залитыми фигурами (path, circle, rect, polygon)",
  "core.pluginicon.kept": "у плагина своя иконка ({icon}): оставлена как есть; --redo заменит её",
  "core.pluginicon.no_manifest": "в {folder} нет hub-plugin.json",
+ "core.pluginicon.only_forma": "глиф берётся только из набора Icons8 {pack}: передай --source icons8:{pack}/<id>, логотип сервиса тоже (нет такого логотипа в наборе: метафора из него)",
  "core.pluginicon.taken": "глиф {source} уже иконка у {by}: возьмите следующего кандидата из поиска",
  "core.pluginicon.written": "иконка: {icon} (цвет {color}, глиф {source}); в hub-plugin.json записаны icon, iconColor, iconSource",
  "core.plugrights.app": "приложение ChatGPT (подключает ваш аккаунт ChatGPT к сервису)",

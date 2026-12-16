@@ -3538,6 +3538,7 @@
  "core.pluginicon.bad_glyph": "不是中心能放置的图形：需要带 viewBox 和填充形状（path、circle、rect、polygon）的 svg",
  "core.pluginicon.kept": "插件有自己的图标（{icon}）：保持不变；--redo 会替换它",
  "core.pluginicon.no_manifest": "{folder} 中没有 hub-plugin.json",
+ "core.pluginicon.only_forma": "图标字形只取自 Icons8 {pack} 套件：传入 --source icons8:{pack}/<id>，服务的 logo 也一样（套件里没有该 logo 时，用同一套件里的隐喻）",
  "core.pluginicon.taken": "图形 {source} 已是 {by} 的图标：请用搜索结果中的下一个候选",
  "core.pluginicon.written": "图标：{icon}（颜色 {color}，图形 {source}）；hub-plugin.json 已写入 icon、iconColor、iconSource",
  "core.plugrights.app": "ChatGPT 应用（将您的 ChatGPT 账号连接到某项服务）",

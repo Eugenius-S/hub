@@ -161,11 +161,15 @@ class Make(Folder):
         # its own earlier icon (the same name: a catalog entry of this very plugin) is not a clash
         self.assertTrue(pluginicon.make(self.dir, glyph=SQUARE, source=SRC, others=[("weather", SRC, 3)])[0])
 
-    def test_the_same_drawing_without_a_source_is_the_same_glyph(self):
-        pluginicon.make(self.dir, glyph=SQUARE)
-        drawn = self.man()["iconSource"]
-        self.assertTrue(drawn.startswith("svg:"))
-        self.assertEqual(drawn, pluginicon.source_of(SQUARE.replace('fill="#000" ', "")))
+    def test_a_glyph_only_from_forma_regular_filled_is_placed(self):
+        for source in (None, "", "svg:0123456789ab", "icons8:ios-filled/abc123", "icons8:forma-regular-filled/", "https://example.com/logo.svg",
+                       "icons8:forma-regular-filled/abc/../x"):
+            with self.subTest(source=source):
+                with self.assertRaises(pluginicon.Bad) as got:
+                    pluginicon.make(self.dir, glyph=SQUARE, source=source)
+                self.assertIn("forma-regular-filled", str(got.exception))
+                self.assertFalse(os.path.exists(os.path.join(self.dir, "icon.svg")))
+        self.assertTrue(pluginicon.make(self.dir, glyph=SQUARE, source="icons8:forma-regular-filled/XGBmC4OAWVmG")[0])
 
     def test_not_a_glyph(self):
         for bad in ("", "<svg></svg>", '<svg viewBox="0 0 24 24"><text>x</text></svg>'):
@@ -220,6 +224,16 @@ class Command(Folder):
         code, _ = self.run_main([self.dir], {"extensions": self.installed("timer", "icons8:x/1", 0)})
         self.assertEqual(code, 0)
         self.assertEqual(self.man()["iconColor"], 1)
+
+    def test_a_glyph_from_another_pack_or_with_no_source_is_refused(self):
+        glyph = os.path.join(self.dir, "g.svg")
+        with open(glyph, "w") as f:
+            f.write(SQUARE)
+        for argv in ([self.dir, "--glyph", glyph], [self.dir, "--glyph", glyph, "--source", "icons8:ios-filled/abc123"]):
+            code, out = self.run_main(argv, {})
+            self.assertEqual(code, 1)
+            self.assertIn("forma-regular-filled", out)
+        self.assertNotIn("icon", self.man())
 
     def test_a_bad_call_prints_the_usage(self):
         code, out = self.run_main([self.dir, "--color", "red"], {})

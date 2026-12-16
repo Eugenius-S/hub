@@ -11,7 +11,6 @@ One glyph — one plugin: a glyph another installed plugin or any entry of the h
 (the general glyph excepted). Where a glyph came from is kept twice: `iconSource` in the manifest and `data-icon-source`
 on the svg itself, so a catalog's icon file tells it without the plugin's code.
 """
-import hashlib
 import json
 import math
 import os
@@ -26,6 +25,7 @@ FIELD, TILE = 192.0, 256.0                       # the glyph's frame (24 of 32),
 LEAN, KEEP, OVER = FIELD / 30, 1 / 3, FIELD / 24  # a center of mass further aside than LEAN keeps KEEP of the lean,
                                                   # moving the glyph at most OVER (1 px at 32) out of the frame
 MANIFEST, ICON, SPARE = "hub-plugin.json", "icon.svg", "app-icon.svg"
+FORMA = re.compile(rf"icons8:{PACK}/[\w-]+\Z")        # a glyph comes only from this pack, a service's logo too
 ATTR = re.compile(r'\bdata-icon-source="([^"]*)"')
 
 
@@ -315,11 +315,6 @@ def tile(glyph_svg, color, source):
     return out.replace("<svg ", f'<svg data-icon-source="{safe}" ', 1)
 
 
-def source_of(glyph_svg):
-    """A glyph with no named source: its cleaned outline's digest (the same drawing — the same source)."""
-    return "svg:" + hashlib.sha256(clean(glyph_svg)[0].encode()).hexdigest()[:12]
-
-
 def svg_source(data):
     """data-icon-source of an icon file (bytes or str), or None."""
     text = data.decode("utf-8", "replace") if isinstance(data, bytes) else str(data or "")
@@ -361,13 +356,15 @@ def make(folder, glyph=None, source=None, color=None, redo=False, others=()):
     """Write the plugin's icon.svg and its manifest fields -> (written, text). others: [(plugin name, iconSource,
     iconColor)] of the hub's other plugins and catalog entries. Raises Bad on a glyph it cannot place and Taken on one
     another plugin wears."""
+    if glyph is not None and not FORMA.match(source or ""):
+        raise Bad(i18n.t("core.pluginicon.only_forma", pack=PACK))
     path, man = _manifest(folder)
     name = man.get("name")
     have = man.get("icon")
     if not redo and isinstance(have, str) and have and os.path.isfile(os.path.join(folder, have)):
         return False, i18n.t("core.pluginicon.kept", icon=have)
     glyph_svg = glyph if glyph is not None else _data("default.svg")
-    source = source or (DEFAULT_SOURCE if glyph is None else source_of(glyph_svg))
+    source = source or DEFAULT_SOURCE
     others = [o for o in others if o[0] != name]
     if source != DEFAULT_SOURCE:
         worn = sorted({o[0] for o in others if o[1] == source})
