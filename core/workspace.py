@@ -19,7 +19,10 @@ def path(state_dir, name):
 def owned(here, state):
     """here (a real path inside the real state folder) is a session's own folder or below one: <state>/workspaces/<name>/…
     — the session's, not the hub's (hosts/worktree.hub_folder)."""
-    rel = os.path.relpath(here, state).split(os.sep)
+    try:
+        rel = os.path.relpath(here, state).split(os.sep)
+    except ValueError:   # another drive (Windows): not inside the state at all
+        return False
     return len(rel) >= 2 and rel[0] == os.path.normcase(FOLDERS) and rel[1] not in ("", os.curdir, os.pardir)
 
 
@@ -73,9 +76,13 @@ def empty_repo(folder):
     try:
         if os.listdir(folder):
             return False
-        os.mkdir(os.path.join(folder, ".git"))   # ours alone: a second command for the same name finds it and leaves it be
         quiet = tempfile.mkdtemp(prefix="hub-nohooks-")
+    except OSError:
+        return False
+    try:
+        os.mkdir(os.path.join(folder, ".git"))   # ours alone: a second command for the same name finds it and leaves it be
     except OSError:   # (FileExistsError among them)
+        platforms.current.rmtree(quiet)
         return False
     safe, wait = ("-c", "commit.gpgsign=false", "-c", "core.hooksPath=" + quiet), worktree.REPO_GIT_WAIT
     try:

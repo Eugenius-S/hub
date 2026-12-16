@@ -23,7 +23,10 @@ class OwnFolder(unittest.TestCase):
         r = subprocess.run([sys.executable, HUB, "session", "new", *args], env=env, capture_output=True, text=True,
                            cwd=tempfile.mkdtemp(prefix="elsewhere-"))
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
-        ev = [ev for _, ev in spool.take(os.path.join(self.state, "spool")) if ev["type"] == "session.requested"][-1]
+        # take() leaves the spool as it is: each command adds exactly one request to the ones before
+        evs = [ev for _, ev in spool.take(os.path.join(self.state, "spool")) if ev["type"] == "session.requested"]
+        self.assertEqual(len(evs), getattr(self, "count", 0) + 1)
+        self.count, ev = len(evs), evs[-1]
         self.data = ev["data"]
         return ev["data"]["cwd"]
 
@@ -132,6 +135,9 @@ class HubFolder(unittest.TestCase):
         self.assertTrue(worktree.hub_folder(os.path.dirname(state), state))     # a folder that holds the state
         inner = os.path.join(state, "workspaces", "notes")
         self.assertTrue(worktree.hub_folder(inner, state, inner))               # the hub session's own folder, wherever
+        from unittest import mock
+        with mock.patch.object(os.path, "relpath", side_effect=ValueError("path is on mount 'D:'")):   # Windows, another drive
+            self.assertIsNone(workspace.whose(os.path.join(os.path.dirname(state), "elsewhere"), state, home))
 
 
 if __name__ == "__main__":
