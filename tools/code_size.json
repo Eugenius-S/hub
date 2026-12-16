@@ -387,7 +387,7 @@
   "core/profcap.py::check": [36, 70],
   "core/profcap.py::pin": [16, 35],
   "core/profcap.py::pin_plan": [24, 32],
-  "core/profcap.py::restore": [21, 40],
+  "core/profcap.py::restore": [21, 34],
   "core/profiles.py::Builtin.collect": [16, 32],
   "core/profiles.py::Builtin.decide": [46, 60],
   "core/profiles.py::Builtin.no_token": [16, 12],

@@ -337,6 +337,66 @@ class ReviewCases(Folder):
         self.assertIn("marker", why)
         self.assertEqual(self.text(), now)
 
+    def evict_one(self, text, cap=2):
+        self.write(text)
+        self.assertEqual(self.check(cap=cap)["state"], "evicted")
+        gone = profcap.entries(self.text(profcap.EVICTED))
+        self.assertEqual(len(gone), 1)
+        return gone[0]
+
+    def test_a_lesson_restored_before_the_closing_marker_is_not_glued_to_it(self):
+        # restored right before `<!-- /specialists:local -->` with no blank line, the marker joined the item: its text
+        # no longer matched the entry, the entry never left the evicted file, and a second restore added a second copy
+        from core import agentbase
+        old = "- old lesson 01.10 " + "o" * 3000
+        e = self.evict_one(f"## K\n<!-- specialists:local -->\n\n{old}\n\n- last lesson\n<!-- /specialists:local -->\n")
+        self.assertEqual(e["text"], old)
+        self.assertEqual(profcap.restore(self.dir, e["id"], self.NOW + 10), (True, ""))
+        self.assertIn(old, agentbase.LOCAL.findall(self.text())[0])
+        self.assertEqual(self.check(cap=1000, now=self.NOW + 20)["state"], "under")
+        self.assertEqual(profcap.entries(self.text(profcap.EVICTED)), [])   # back in the file: the entry left
+        self.assertEqual(profcap.restore(self.dir, e["id"], self.NOW + 30)[0], False)
+        self.assertEqual(self.text().count(old), 1)
+
+    def test_a_package_line_is_restored_outside_the_block(self):
+        # only an item that was inside the block before it went out goes back into it: a package line put inside would
+        # be kept by `specialists update` as the agent's own and written again from the catalog — twice
+        from core import agentbase
+        recipe = "- recipe 01.10 " + "r" * 3000
+        e = self.evict_one(f"## K\n{recipe}\n\n<!-- specialists:local -->\n- last lesson\n<!-- /specialists:local -->\n")
+        self.assertTrue(profcap.restore(self.dir, e["id"], self.NOW + 10)[0])
+        now = self.text()
+        self.assertIn(recipe, now)
+        self.assertNotIn(recipe, agentbase.LOCAL.findall(now)[0])
+
+    def test_a_lesson_goes_back_into_a_block_that_is_not_last_in_its_section(self):
+        from core import agentbase
+        lesson = "- lesson A 01.10 " + "a" * 3000
+        e = self.evict_one(f"## K\n<!-- specialists:local -->\n{lesson}\n\n- lesson B\n<!-- /specialists:local -->\n\n"
+                           "- package line\n")
+        self.assertTrue(profcap.restore(self.dir, e["id"], self.NOW + 10)[0])
+        now = self.text()
+        self.assertIn(lesson, agentbase.LOCAL.findall(now)[0])
+        self.assertTrue(now.rstrip("\n").endswith("- package line"))
+        self.assertEqual(self.check(cap=1000, now=self.NOW + 20)["state"], "under")
+        self.assertEqual(profcap.entries(self.text(profcap.EVICTED)), [])
+
+    def test_an_entry_with_a_plain_comment_is_restored(self):
+        # an older core could move out a note with a comment over it; only a block marker or a comment left open is refused
+        self.write("## K\n- one\n")
+        with open(os.path.join(self.dir, profcap.EVICTED), "w", encoding="utf-8") as f:
+            f.write(profcap.EVICTED_HEAD + "\n## e0123456789ab · 2025-11-08 00:00 UTC · ## K\n"
+                    "<!-- source: wiki -->\nA paragraph from the wiki.\n")
+        self.assertEqual(profcap.restore(self.dir, "e0123456789ab", self.NOW), (True, ""))
+        self.assertIn("<!-- source: wiki -->\nA paragraph from the wiki.", self.text())
+        with open(os.path.join(self.dir, profcap.EVICTED), "a", encoding="utf-8") as f:
+            f.write("\n## e0123456789ac · 2025-11-08 00:00 UTC · ## K\n<!-- an open note\n")
+        self.assertFalse(profcap.restore(self.dir, "e0123456789ac", self.NOW)[0])
+
+    def test_a_lesson_that_mentions_a_comment_opener_in_code_may_go(self):
+        its = profcap.items("## K\n- use `<!--` to open a comment\n")
+        self.assertFalse(its[1]["fixed"])
+
     def test_a_version_or_a_decimal_is_not_a_date(self):
         for text in ("needs Python 3.12", "the suite takes 1.5 min", "claude 2.1.218",  # portable: text, not a runtime
                      "v1.10.5 is out"):
