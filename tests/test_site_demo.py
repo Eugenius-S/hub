@@ -344,9 +344,16 @@ class SiteDemo(unittest.TestCase):
                                                f"&& !{NORA}.getComputedStyle(a).backgroundImage.includes('/static/clean/a/'))"
                                                ".map((a) => a.parentElement.textContent))"})
                     self.assertEqual(json.loads(empty[0]["eval"]), [], "a head in the feed is an empty plate")
-                    # the clock stands on the first frame: "just now" does not grow old while the page stays open
-                    ticks = self.page({"eval": f"{NORA}.Date.now()"}, {"sleep": 2000}, {"eval": f"{NORA}.Date.now()"})
-                    self.assertEqual(ticks[0]["eval"], ticks[2]["eval"], "the demo's clock runs on the first frame")
+                    # the times shown do not grow old while the page stays open: the frame's clock 10 min on, the
+                    # page's own refresh of its times (every 30 s), and every time on the screen says what it said
+                    times = (f"JSON.stringify([...{NORA}.document.querySelectorAll('.ago[data-ts]')].map((n) => n.textContent)"
+                             f".concat([...{NORA}.document.querySelectorAll('#list .srow[data-clean-ago]')]"
+                             ".map((r) => r.dataset.cleanAgo)))")
+                    later = self.page({"eval": times},
+                                      {"eval": f"(({NORA}).Date.now = ((n) => () => n() + 600000)({NORA}.Date.now), 1)"},
+                                      {"sleep": 32000}, {"eval": times})
+                    self.assertTrue(json.loads(later[0]["eval"]), "no times on the first screen")
+                    self.assertEqual(later[0]["eval"], later[3]["eval"], "the times on the screen grew old")
 
     def test_a_shorter_headline_goes_to_theos_phone_and_his_answer_lands_at_noras(self):
         # Nora asks for a shorter headline: Theo's phone gets the card, the visitor taps his other answer there; his
