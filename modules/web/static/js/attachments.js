@@ -133,7 +133,11 @@ export function chipNodes(name, redraw) {
 // threshold of 20000 left every ordinary article or log a wall of text); what is typed or dictated is never folded. The
 // file goes the raw way like any other (no length limit of its own); its chip shows the start of the text in a small tile.
 const PASTE_CHARS = 3000, PASTE_LINES = 60;
-export const longPaste = (s) => s.length > PASTE_CHARS || s.trim().split("\n").length > PASTE_LINES;
+// A composer whose receiver takes text only up to a ceiling (the hub chat: the bus's text ceiling) passes `maxBytes`: such a
+// field folds only a paste over that many UTF-8 bytes, so a text the receiver still takes does not become a file it may refuse.
+export const longPaste = (s, maxBytes) => maxBytes
+  ? new TextEncoder().encode(s).length > maxBytes
+  : s.length > PASTE_CHARS || s.trim().split("\n").length > PASTE_LINES;
 export function pasteTile(name, text) {
   const used = (S.pending[name] || []).map((q) => Number((/^pasted-(\d+)\.txt$/.exec(q.name) || [])[1]) || 0);
   const f = new File([text], `pasted-${1 + Math.max(0, ...used)}.txt`, { type: "text/plain" });

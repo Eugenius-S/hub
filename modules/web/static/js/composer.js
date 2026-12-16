@@ -102,7 +102,7 @@ const uploaded = (key, only = null) => new Promise((done) => {
   tick();
 });
 
-// props: key (draft key), to, id, label, placeholder, hint, cls, hotkey, files (false — no attachments: no paperclip, paste or drop of files), reply {text, cancel}, leading() + leadingSig,
+// props: key (draft key), to, id, label, placeholder, hint, cls, hotkey, files (false — no attachments: no paperclip, paste or drop of files), foldAboveBytes (a paste folds into a text file only over this many UTF-8 bytes; without it — over 3000 characters or 60 lines), reply {text, cancel}, leading() + leadingSig,
 // body(words, files, aim?) → /api/send body, aim() → what a message is addressed with right now (a reply target, board
 // cards: a voice message takes it when "send" is pressed, see lock below), send(body) → receipt (a plugin's own transport, API 1.28; without it — sendMessage),
 // holdLinks (a hub bus link is held with send too: the words still reach a session),
@@ -599,7 +599,7 @@ export function buildComposer(props) {
     const files = o.files === false ? [] : droppedFiles(e.clipboardData);
     if (files.length) { e.preventDefault(); addFiles(key, files); return; }
     const text = o.files === false ? "" : e.clipboardData?.getData("text/plain") || "";
-    if (longPaste(text)) { e.preventDefault(); pasteTile(key, text); }
+    if (longPaste(text, o.foldAboveBytes)) { e.preventDefault(); pasteTile(key, text); }
   });
   form.addEventListener("submit", (e) => { e.preventDefault(); submit(); });
   // the field has its own highlight; the general one (the whole feed) is cleared so it neither doubles nor sticks after a drop

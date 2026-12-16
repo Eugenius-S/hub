@@ -27180,6 +27180,32 @@ class PageInChrome(test_web.WebTest):
                         {"until": "!!document.querySelector('.bus-dock form.composer')", "ms": 10000}, {"eval": drop})
         self.assertEqual(got[-1]["eval"], [True, True, 1])   # swallowed, and a file chip: it goes with the words (bus-files)
 
+    def test_a_paste_into_the_field_of_a_linked_hub_folds_only_over_the_bus_text_ceiling(self):
+        # a hub of an older core (or behind a relay without files) refuses a letter with a file but takes a text up to the
+        # bus's ceiling: in its chat a paste below the ceiling stays text, over it becomes a file; the session field keeps 3000/60
+        from core import busstate
+        self.assertIn(f"const BUS_TEXT_MAX = {busstate.AUTO_MAX};", (pathlib.Path(__file__).resolve().parent.parent / "modules/web/static/js/hubs.js").read_text("utf-8"))
+        init = self.feed_stand(rows=[])
+        paste = ("((text) => { const dt = new DataTransfer(); dt.setData('text/plain', text); "
+                 "return document.querySelector('.bus-dock textarea').dispatchEvent(new ClipboardEvent('paste', "
+                 "{clipboardData: dt, bubbles: true, cancelable: true})); })")
+        chips = "document.querySelectorAll('.bus-dock .pchip').length"
+        ceiling = busstate.AUTO_MAX
+        got = self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/hub/maps", "init": init},
+                        {"until": "!!document.querySelector('.bus-dock textarea')", "ms": 10000},
+                        {"eval": f"{paste}('x'.repeat(5000))"},                        # over 3000 characters, under the ceiling: still text
+                        {"eval": f"{paste}('a line\\n'.repeat(500))"},                  # far over 60 lines, under the ceiling: still text
+                        {"eval": f"{paste}('α'.repeat({ceiling // 2}))"},               # exactly the ceiling in bytes: text
+                        {"eval": chips},
+                        {"eval": f"{paste}('α'.repeat({ceiling // 2 + 1}))"},           # one byte over: a file
+                        {"until": f"{chips} === 1", "ms": 5000})
+        self.assertIs(got[3]["eval"], True)
+        self.assertIs(got[4]["eval"], True)
+        self.assertIs(got[5]["eval"], True)
+        self.assertEqual(got[6]["eval"], 0)
+        self.assertIs(got[7]["eval"], False)
+        self.assertTrue(got[8]["until"], got)
+
     def test_the_field_of_a_linked_hub_sends_as_a_word_to_the_hub_and_a_key_like_text_goes_on_the_second_enter(self):
         init = self.feed_stand(rows=[])
         type_ = ("(() => { const a = document.querySelector('.bus-dock textarea'); a.focus(); a.value = %s; "

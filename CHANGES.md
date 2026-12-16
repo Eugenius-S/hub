@@ -30,7 +30,8 @@ attaches to each session's next message only what it has not seen yet; the page 
 ## 2026-12-15
 - A long paste in the message field now becomes a text attachment (a small tile with the start of the text) from more
   than 3000 characters or 60 lines, not from 20000 characters or 400 lines: an ordinary article or log no longer lands in
-  the field as a wall of text. What you type or dictate is never folded, a shorter paste stays as it is. Reload the page,
+  the field as a wall of text. What you type or dictate is never folded, a shorter paste stays as it is. In a linked
+  hub's chat a paste stays text up to the bus chat's text limit (8 KB) and only a longer one becomes a file. Reload the page,
   no restart needed
 - The page in Chrome on Android: the keyboard no longer pushes the chat's header and the top of the feed off the screen.
   The page now shrinks above the keyboard, so the header stays, the feed keeps its last message in view and the input
