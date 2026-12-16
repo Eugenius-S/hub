@@ -12,6 +12,9 @@ the hub makes"), you pick the glyph.
    plugin's job best, not the first one; nothing fits — another word.
 3. `get_icon_svg` with its id into a file, then
    `hub marketplace icon <plugin folder> --glyph <file> --source icons8:forma-regular-filled/<id>`.
+   A service's logo: add `--color N`, the palette color nearest the brand's own (0 orange, 1 violet, 2 azure, 3 lime,
+   4 sky, 5 pink, 6 turquoise, 7 orchid, 8 indigo, 9 slate, 10 greige, 11 emerald, 12 coral, 13 pear, 14 sage; a blue
+   brand — 2, a black or dark one — 9); it wins over the hub's own pick. A monochrome brand — no `--color`.
 4. "taken": another plugin of this hub or of its catalogs wears that glyph — take the next candidate.
 5. No Icons8 MCP, or three searches found nothing that fits — `hub marketplace icon <plugin folder>`: the shared glyph.
 
