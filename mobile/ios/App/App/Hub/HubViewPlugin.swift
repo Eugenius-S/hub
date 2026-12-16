@@ -389,15 +389,16 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
     /// refusal is said by the page's own requests, as after signedIn. On the main thread.
     private func askAgain(_ e: Live, _ ask: UUID, until: Date) {
         guard let client = e.client, e.asking == ask, Date().addingTimeInterval(Self.againAfter) < until else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.againAfter) { [weak self] in
-            guard e.asking == ask else { return }
-            DispatchQueue.global(qos: .utility).async {
+        // the window held weakly, here and below: one that ended goes at once (its halted page with it — lost())
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.againAfter) { [weak self, weak e] in
+            guard let e, e.asking == ask else { return }
+            DispatchQueue.global(qos: .utility).async { [weak e] in
                 // an answer of the hub itself (not a status of something in front of a hub that is out: a 502)
                 let heard = (try? client.request("GET", "/api/app/hello")).flatMap {
                     try? Hello.read(status: $0.0, body: $0.1, appVersion: HubWindow.appVersion)
                 } != nil
                 DispatchQueue.main.async {
-                    guard let self, e.asking == ask else { return }
+                    guard let self, let e, e.asking == ask else { return }
                     if heard { e.limit.heard() } else { self.askAgain(e, ask, until: until) }
                 }
             }
@@ -424,8 +425,10 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
         let ask = UUID()
         e.asking = ask
         let until = Date().addingTimeInterval(Self.helloFor)
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.helloFor) { [weak self] in
-            guard let self, self.isLive(e), e.asking == ask else { return }
+        // the window held weakly: an ended one is not kept for the limit's 30 s — a page lost() halted would run on that
+        // long, and its requests go to whoever holds the port it lost (test4e)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.helloFor) { [weak self, weak e] in
+            guard let self, let e, self.isLive(e), e.asking == ask else { return }
             // (a failure the screen says already, a page that was on the screen, a hub that answered a hello asked again:
             // nothing — HelloLimit)
             let l: LoadingView = e.window.loading
