@@ -178,9 +178,9 @@ main > .head.set-head { display: none; }
 .set-page .inst-list { max-width: none; border: 0; border-radius: 0; background: none; }
 @media (max-width: 760px) {
   /* a phone: the switch stays on the right of the plugin's name, what it does is one cut line, as on a wide screen */
-  .set-page .plugin-row:not(.plugin-mp, .plugin-entry) { grid-template-columns: 32px minmax(0, 1fr) auto; }
+  .set-page .plugin-row:not(.plugin-mp, .plugin-entry) { grid-template-columns: 44px minmax(0, 1fr) auto; }
   .set-page .plugin-row:not(.plugin-mp, .plugin-entry) > .plugin-actions { grid-column: 3; grid-row: 1; max-width: 50vw; align-self: start; }
-  .set-page .plugin-row:not(.plugin-mp, .plugin-entry) .plugin-icon { width: 32px; height: 32px; }
+  .set-page .plugin-row:not(.plugin-mp, .plugin-entry) .plugin-icon { width: 44px; height: 44px; border-radius: 10px; }
   .set-page .plugin-row:not(.plugin-mp, .plugin-entry) > .plugin-actions { flex-wrap: nowrap; }
   .set-page .plugin-row:not(.plugin-mp, .plugin-entry) > .plugin-actions > .plugin-upd[data-bulk] { display: none; }   /* "Update all" on top does it; a review or a "risky" update stays on its row */
 }
@@ -423,8 +423,9 @@ main > .head.set-head { display: none; }
 .plugin-fold-body > .plugin-list > .plugin-row:last-child { border-bottom: 0; }
 .plugin-fold-body > .plugin-order { margin-bottom: var(--space-2); }
 .plugin-catalog-head { margin-top: var(--space-6, 24px); }
-.set-page .plugin-row:not(.plugin-entry, .plugin-mp) { align-items: center; grid-template-columns: 32px minmax(0, 1fr) auto; }
-.set-page .plugin-row:not(.plugin-entry, .plugin-mp) .plugin-icon { width: 32px; height: 32px; border-radius: 8px; }
+/* a market icon is drawn for a 56px tile (its glyph box is 32px of it): smaller, the glyph and its shadows wash out */
+.set-page .plugin-row:not(.plugin-entry, .plugin-mp) { align-items: center; grid-template-columns: 56px minmax(0, 1fr) auto; }
+.set-page .plugin-row:not(.plugin-entry, .plugin-mp) .plugin-icon { width: 56px; height: 56px; border-radius: 12px; }
 .set-page .plugin-row:not(.plugin-entry, .plugin-mp) > .plugin-actions { flex-wrap: nowrap; align-items: center; max-width: none; }
 .plugin-sp { flex: none; width: 24px; }
 .plugin-menu > summary { flex: none; }
