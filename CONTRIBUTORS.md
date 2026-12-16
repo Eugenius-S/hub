@@ -5,13 +5,13 @@ Created by Pavel Malai ([@flagman](https://github.com/flagman))
 With the pull requests, bug reports and ideas of, most first (a pull request counts once, however many
 changes thank it):
 
-- [@visualpharm](https://github.com/visualpharm): 200 pull requests, 5 reports and ideas
+- [@visualpharm](https://github.com/visualpharm): 203 pull requests, 5 reports and ideas
 - [@kalimullin](https://github.com/kalimullin): 164 pull requests, 5 reports and ideas
-- [@Eugenius-S](https://github.com/Eugenius-S): 96 pull requests
-- [@ManyLattice](https://github.com/ManyLattice): 63 pull requests, 5 reports and ideas
+- [@Eugenius-S](https://github.com/Eugenius-S): 98 pull requests, 1 report or idea
+- [@ManyLattice](https://github.com/ManyLattice): 64 pull requests, 5 reports and ideas
 - [@Serjiios](https://github.com/Serjiios): 45 pull requests, 3 reports and ideas
-- [@eniwito](https://github.com/eniwito): 40 pull requests, 1 report or idea
-- [@GreatMedivack](https://github.com/GreatMedivack): 4 pull requests, 27 reports and ideas
+- [@eniwito](https://github.com/eniwito): 42 pull requests, 1 report or idea
+- [@GreatMedivack](https://github.com/GreatMedivack): 4 pull requests, 29 reports and ideas
 - [@tolaysha](https://github.com/tolaysha): 25 pull requests
 - [@Enwimo](https://github.com/Enwimo): 16 pull requests, 2 reports and ideas
 - [@DeValar](https://github.com/DeValar): 17 pull requests
