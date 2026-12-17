@@ -2299,7 +2299,7 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   process started, `until` — when Claude Code stops waiting (`MCP_TIMEOUT`); `null` otherwise (the key is absent for a core
   before 1.41). The state and `status` stay `idle`, delivery is unchanged: a message typed meanwhile waits in its input. The
   page says "Waiting for MCP…" in the list, `hub status` has a line under the session.
-- Context windows and compaction (API 1.49). The snapshot's `settings` rows and `POST /api/settings/set` use the
+- Context windows and compaction (API 1.48). The snapshot's `settings` rows and `POST /api/settings/set` use the
   same keys as `hub.json`. Check for the rows before using them on an earlier server.
   - `codex.context_window` appears when Codex is enabled. Send `"default"` to remove the override, `"max"` to use
     each model's advertised maximum (its default if absent), or a whole number of tokens from the row's
