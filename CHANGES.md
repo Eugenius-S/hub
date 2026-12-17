@@ -51,11 +51,26 @@ attaches to each session's next message only what it has not seen yet; the page 
   place): move it back by hand, an opening marker before its lessons, a closing one after them. `CLAUDE.evicted.md`
   stays readable for the previous version if you roll back. Nothing to enable: update the hub
   — thanks: @Eugenius-S (PR #204)
+- A new plugin gets its icon from the hub: a tile in one of 15 fixed colors with a glyph that says what the plugin does,
+  in the same size and light as the other plugins' tiles in Settings → Plugins. The Hub Developer picks the glyph from
+  Icons8 (Forma Regular Filled) by the plugin's job, and only from that pack, a service's logo too; a hub without Icons8
+  gets a shared plugin glyph. No two plugins wear one glyph. The tile is drawn for the 32 px the page shows it at: a
+  white glyph with a smooth edge in a 24 px frame, shadow and light tuned for that size, shown without the page's own
+  corners and frame. An icon the author drew stays. By hand: `hub marketplace icon <plugin folder>`; or ask your Hub
+  Developer for a plugin's icon, it makes or remakes one. A hub with no Icons8 connection can take the glyph from the
+  icon pack of a connected catalog (`hub marketplace icon <plugin folder> --find "<words>"`, then `--pick <id>`): the
+  hub reads only the one glyph it picks, the pack itself is never shown or passed on. The page shows such a tile after
+  `hub restart web` — thanks: @Eugenius-S (PR #206)
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of
   executors and answers the card, or moves you to a project folder (`hub session cwd <name> <folder>`). A session the
   hub creates without a folder is a mini-hub from the start: hand the work to executors.
+- `hub marketplace icon <folder> [--glyph <svg>] [--source icons8:forma-regular-filled/<id>] [--color N] [--redo]`
+  makes a plugin's icon (EXTENDING.md, "An icon the hub makes"); the Hub Developer skill says how to pick the glyph.
+  No Icons8 MCP: `hub marketplace icon <folder> --find "<words>"` lists glyphs (id, name) of the pack a connected
+  catalog carries, `--pick <id>` takes one of them; no MCP and no pack — the shared glyph. Make or remake an icon when
+  the owner asks for a plugin's icon; only the finished tile goes into the plugin's repo, never the pack's files.
 
 ## 2026-12-16
 - A message no longer arrives twice when the hub's core stops at a bad moment (a crash, a power cut, a restart while

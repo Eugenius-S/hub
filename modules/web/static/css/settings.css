@@ -425,6 +425,9 @@ main > .head.set-head { display: none; }
 .plugin-catalog-head { margin-top: var(--space-6, 24px); }
 .set-page .plugin-row:not(.plugin-entry, .plugin-mp) { align-items: center; grid-template-columns: 32px minmax(0, 1fr) auto; }
 .set-page .plugin-row:not(.plugin-entry, .plugin-mp) .plugin-icon { width: 32px; height: 32px; border-radius: 8px; }
+/* a tile the hub made has its own smooth outline and edge light: the box's radius, frame and backing would cut them */
+.plugin-icon.tile, html.th-clean .plugin-icon.tile, html .set-page .plugin-row .plugin-icon.tile {
+  overflow: visible; border-radius: 0; outline: none; background: transparent; }
 .set-page .plugin-row:not(.plugin-entry, .plugin-mp) > .plugin-actions { flex-wrap: nowrap; align-items: center; max-width: none; }
 .plugin-sp { flex: none; width: 24px; }
 .plugin-menu > summary { flex: none; }

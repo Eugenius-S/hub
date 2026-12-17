@@ -845,7 +845,7 @@ def marketplace_cmd(rest):
     connected catalogs (core/marketplaces.py) and installation from them (core/mpinstall.py: plugins, modules through
     core/modsrc.py); validate checks your own catalog (core/marketplace.py)."""
     from core import catalog, i18n, marketplace, marketplaces, mpinstall
-    if rest[:1] == ["validate"]:
+    if rest[:1] in (["validate"], ["icon"]):   # icon: the hub makes a plugin's icon, anyone (core/pluginicon.py)
         sys.exit(marketplace.main(rest))
     sub, args = (rest[0] if rest else ""), list(rest[1:])
     word, args = value_of(args, "--for")
