@@ -398,6 +398,26 @@ class PerAgent(Daemon):
     on wake, the mid-turn window of the session's own process (claude and Codex) and the page all take it."""
     wake, first = OnWake.wake, OnWake.first
 
+    def test_group_threshold_for_idle_and_wake_but_a_name_still_wins(self):
+        self.h.load_catalog = lambda: None
+        self.h.config["compact_idle"] = {"main_min_tokens": 300000, "min_tokens_for": {"named": 220000}}
+        self.h.record("owner.settings", None, {"compact_main_min": 300000, "compact_min_for": {"named": 220000}})
+        for name in ("lead", "named", "another"):
+            self.h.record("session.requested", name, {"session_id": "s-" + name, "kind": "work", "role": "agent",
+                                                     "about": "docs", "cwd": "/w", **OWNER})
+            self.h.record("session.started", name, {})
+        for name in ("hub", "lead", "a", "named"):
+            self.turn(name, 250000)
+        self.now[0] += 31 * MIN
+        self.h.compact_idle()
+        self.assertCountEqual(self.compacted(), ["a", "named"])
+        self.wake("lead")
+        self.assertNotEqual(self.first(), "compact")
+        self.assertEqual(next(a for a in self.done if a.get("do") == "spawn").get("compact_main"), 300000)
+        self.turn("another", 300000)
+        self.wake("another")
+        self.assertEqual(self.first(), "compact")
+
     def test_idle_compaction_takes_the_agents_own_threshold(self):
         self.h.config["compact_idle"] = {"min_tokens_for": {"b": 400000}}
         self.turn("a", 250000)
@@ -460,6 +480,17 @@ class PerAgentHost(unittest.TestCase):
         self.assertEqual(hub.state["owner"]["compact_min_for"], {"b": 400000})
         self.assertEqual(hub.host.compact_for, {"b": 400000})
 
+    def test_group_threshold_can_be_removed_and_bad_values_do_not_reappear_on_replay(self):
+        import types
+        host = types.SimpleNamespace(env={})
+        hub = self.load(host, {"main_min_tokens": 300000})
+        self.assertEqual(hub.state["owner"].get("compact_main_min"), 300000)
+        hub = self.load(host, {"main_min_tokens": "310000"})
+        self.assertEqual(hub.state["owner"].get("compact_main_min"), 310000)
+        for bad in (None, "abc", -1, 0, True, 1.5, 10**80, []):
+            hub = self.load(host, {"main_min_tokens": bad})
+            self.assertNotIn("compact_main_min", hub.state["owner"])
+
     def test_a_threshold_under_one_token_is_none_and_writes_no_fact_on_every_reload(self):
         # 0.5 read as a number above zero, then cut to 0: the fact carried {"b": 0}, the reducer dropped it, and every
         # reload of the catalog (30 s) saw a difference and wrote owner.settings again
@@ -485,6 +516,8 @@ class PerAgentHost(unittest.TestCase):
             os.environ.pop(key, None)                                 # a test run from inside a hub session has one
             self.assertEqual(host._launch_env("b", None, None, []).get(key), "400000")
             self.assertEqual(host._launch_env("a", None, None, []).get(key), "200000")
+            self.assertEqual(host._launch_env("a", None, None, [], compact_main=300000).get(key), "300000")
+            self.assertEqual(host._launch_env("b", None, None, [], compact_main=300000).get(key), "400000")
             host.env = {}                                             # mid_turn off: no window for anyone
             self.assertIsNone(host._launch_env("b", None, None, []).get(key))
 

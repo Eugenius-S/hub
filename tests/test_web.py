@@ -412,6 +412,27 @@ class WebTest(unittest.TestCase):
         self.assertEqual(snap["context_limit"], 250000)
         self.assertEqual(snap["context_limit_for"], {"a": 400000})
 
+    def test_conversation_bar_uses_the_group_then_the_named_override(self):
+        self.web.models_of = lambda engine: []
+        for name, kind, role in (("hub", "hub", "worker"), ("one", "work", "agent"), ("two", "work", "agent"),
+                                 ("other", "work", "worker")):
+            self.j.append("session.requested", name, {"session_id": name, "cwd": "/w", "role": role, "kind": kind})
+        self.settle()
+        cfg = {"compact_idle": {"min_tokens": 210000, "main_min_tokens": 300000, "min_tokens_for": {"two": 240000}}}
+        with mock.patch.object(self.web, "config", lambda: cfg):
+            snap = self.snap()
+        self.assertEqual(snap["context_limit"], 210000)
+        self.assertEqual(snap["context_limit_for"], {"hub": 300000, "one": 300000, "two": 240000})
+
+    def test_codex_window_fallback_is_visible_until_the_next_successful_launch(self):
+        self.web.models_of = lambda engine: []
+        self.seed()
+        for flag in (True, False):
+            self.j.append("session.info", "a", {"model": "sample", **({"context_window_fallback": True} if flag else {})})
+            self.settle()
+            row = next(s for s in self.snap()["sessions"] if s["name"] == "a")
+            self.assertEqual(row["info"].get("context_window_fallback"), True if flag else None)
+
     def test_about_lists_the_hubs_own_addresses(self):
         # a client keeps them as fallbacks: the tailnet IP changes when Tailscale is reinstalled, the name does not
         self.assertEqual(json.loads(self.req("GET", "/api/about")[1])["addresses"], [])

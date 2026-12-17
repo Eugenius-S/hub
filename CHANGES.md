@@ -83,6 +83,21 @@ attaches to each session's next message only what it has not seen yet; the page 
   next move of the journal after the update's restart.
 - Three page tests wait for the state they check instead of a fixed moment, so they turn red less often by mistake on a
   loaded machine — thanks: @eniwito (PR #218)
+- On Windows without permission to create symbolic links, the Codex coordinator now gets the full hub instructions
+  and can read the introduction. Restart after updating. Reinstalling from a different folder or moving to the app
+  updates the hub's own files and keeps personal edits. The generated AGENTS.md stays out of exports — thanks: @Enwimo
+  (PR #188)
+- Settings → Advanced → Sessions now shows the usable Codex context and warns when automatic compaction can
+  happen before the chosen threshold. Keep the model default, use each model's maximum or enter at least
+  50,000 tokens. If the maximum is unavailable, the session starts with the model default and shows a warning.
+  The coordinator and specialists can share a separate threshold. Individual overrides still win. Restart the
+  hub after updating. Window changes apply on the next session start or resume. Defaults are unchanged
+  — thanks: @Enwimo (PR #189)
+- A short network outage at the hub's start no longer leaves the "Codex sign-in" problem band on the page for the rest of
+  the day. When Codex's app-server cannot reach the network (or says its workspace routing discovery failed), the check
+  now shows a warning instead of a failure; a real sign-in problem still fails. Takes effect after the update's restart
+  — thanks: @visualpharm (PR #214)
+- Twelve more page tests wait for the state they check, not a moment — thanks: @eniwito (PR #220)
 - Clean is easier to read. The group names and counts in the list and the section names of the settings are 13 px
   instead of 12, and a group's count is a plain number in the darker grey of the second line (4.6:1 instead of 1.8:1);
   the chevron of a folded row and the executors badge are no longer half transparent; the orange dot on ☰ and the

@@ -1135,6 +1135,7 @@ class PageInChrome(test_web.WebTest):
         # step that draws the list from the first snapshot: html[data-snap]. The test holds the snapshot event back
         self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
         self.ev("session.started", "a", session_id="s-a")
+        self.settle()   # the server has read both events: its first snapshot has the session (the reader polls every 0.3 s)
         hold = ("window.__held = []; window.__es = []; const E = window.EventSource; window.EventSource = class extends E {"
                 " constructor(...a) { super(...a); window.__es.push(this); }"
                 " addEventListener(type, f, ...a) { if (type !== 'snapshot') return super.addEventListener(type, f, ...a);"
@@ -3965,22 +3966,27 @@ class PageInChrome(test_web.WebTest):
                  " document.querySelectorAll('#list li.forks .srow').length]" % (tog, tog))
         query = lambda q: {"eval": "(() => { const f = document.getElementById('filter'); f.value = %s;"
                                    "f.dispatchEvent(new Event('input')); return 1; })()" % json.dumps(q)}
+        # each step waits for the state it makes (the filter and the redraws come later than the click, more so under load)
+        shut, open_, rows = ["false", False, 0], ["true", False, 3], "document.querySelectorAll('#list .srow').length"
+        is_ = lambda want: {"until": "JSON.stringify(%s) === %s" % (state, json.dumps(json.dumps(want, separators=(",", ":")))), "ms": 15000}
         for look in ("clean", "classic"):
             for how in ("mclick", "tap"):
                 with self.subTest(look=look, how=how):
                     go = {"go": f"http://127.0.0.1:{self.port}/#/", **({"look": None} if look == "clean" else {})}
-                    got = self.page({"go": "about:blank", "look": None}, go, {"until": f"!!document.querySelector('{tog}')"},
-                                    {"eval": state}, {how: tog}, {"sleep": 300}, {"eval": state}, {how: tog}, {"sleep": 300}, {"eval": state},
-                                    query("maps"), {"sleep": 300}, {"eval": state}, {how: tog}, {"sleep": 300}, {"eval": state},
-                                    query("maps-"), {"sleep": 300}, {"eval": state}, {how: tog}, {"sleep": 300}, {"eval": state},
-                                    query(""), {"sleep": 300}, {"eval": state})
+                    got = self.page({"go": "about:blank", "look": None}, go, {"until": f"!!document.querySelector('{tog}')", "ms": 15000},
+                                    is_(shut), {"eval": f"window.__rows = {rows}, 1"},
+                                    {"eval": state}, {how: tog}, is_(open_), {"eval": state}, {how: tog}, is_(shut), {"eval": state},
+                                    query("maps"), is_(open_), {"eval": state}, {how: tog}, is_(shut), {"eval": state},
+                                    query("maps-"), is_(open_), {"eval": state}, {how: tog}, is_(shut), {"eval": state},
+                                    # the query is gone: all the rows are back (what is waited for), and the badge keeps the saved state
+                                    query(""), {"until": f"{rows} === window.__rows", "ms": 15000}, {"eval": state})
                     self.assertEqual([g["eval"] for g in got if "eval" in g and isinstance(g["eval"], list)],
-                                     [["false", False, 0], ["true", False, 3], ["false", False, 0],   # no search: shut, open, shut
-                                      ["true", False, 3],       # searching: open for the match
-                                      ["false", False, 0],      # a click folds them (it did nothing)
-                                      ["true", False, 3],       # another query starts open again
-                                      ["false", False, 0],      # and the badge folds them again
-                                      ["false", False, 0]], (look, how, got))   # no search: the saved state, shut
+                                     [shut, open_, shut,   # no search: shut, open, shut
+                                      open_,       # searching: open for the match
+                                      shut,        # a click folds them (it did nothing)
+                                      open_,       # another query starts open again
+                                      shut,        # and the badge folds them again
+                                      shut], (look, how, got))   # no search: the saved state, shut
 
     def test_merging_a_reordered_list_moves_only_the_rows_that_moved(self):
         # PR #268 review: a row that moved down was carried by inserting before it all the rows it overtook; their nodes were
@@ -6116,7 +6122,9 @@ class PageInChrome(test_web.WebTest):
                                     "theme": "dark"}
         for width in (390, 1300):
             self.ev("owner.back", None, channel="cli", owner=True)
-            self.page({"go": url}, {"until": "!!document.querySelector('#msg')"}, shot("before", width), *type_("/away deputies"),
+            self.settle()   # the page opens on the state after "back": the server reads the journal every 0.3 s
+            # (a new page: the same address does not reload the one of the first width, whose strip would still show the old away)
+            self.page({"go": "about:blank"}, {"go": url}, {"until": "!!document.querySelector('#msg')"}, shot("before", width), *type_("/away deputies"),
                       {"until": "!!document.querySelector('.composer .cmd-answer')?.innerText", "ms": 6000})
             got = self.page({"until": "document.querySelector('.composer .cmd-answer')?.innerText.includes('away')", "ms": 6000},
                             {"until": "!document.getElementById('away').hidden", "ms": 6000},   # the snapshot with the away state
@@ -8671,12 +8679,19 @@ class PageInChrome(test_web.WebTest):
         self.five_am()
         self.settle()
         press = {"eval": "document.querySelector('main > .jumpnew').click(), 1"}
-        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a", "init": init}, {"wait": "New result about the beacon", "ms": 15000},
-                        {"until": "!!document.querySelector('.feed .row.newdiv')", "ms": 8000}, {"sleep": 600}, {"eval": self.FEED_END},
-                        press, {"sleep": 400}, {"eval": self.FEED_END}, {"sleep": 1500}, {"eval": self.FEED_END},   # a snapshot comes in between
-                        {"eval": "document.querySelector('main .feed').scrollTop -= 60, 1"}, {"sleep": 300},   # a little up: "To the end" still leads to the end
-                        press, {"sleep": 400}, {"eval": self.FEED_END})
-        before, first, later, second = (got[i]["eval"] for i in (4, 7, 9, 14))
+        fe = "(" + self.FEED_END + ")"
+        label = lambda text: f"{fe}.btn?.label === '{text}'"
+        # every wait is for the state itself, not for a time: the page at the mark with the button, the answer at the top, the end
+        got = self.page_until({"go": f"http://127.0.0.1:{self.port}/#/s/a", "init": init}, {"wait": "New result about the beacon", "ms": 15000},
+                              {"until": f"{label('Latest')} && {fe}.gap > 100", "ms": 8000}, {"eval": self.FEED_END},
+                              press, {"until": f"{label('To the end')} && 0 <= {fe}.answer && {fe}.answer < 40", "ms": 8000}, {"eval": self.FEED_END})
+        before, first = got[3]["eval"], got[6]["eval"]
+        self.tool("a", "snap-1", "snap-step")   # a snapshot with a new row: the feed is redrawn once more, the button must stay as it is
+        got = self.page_until({"until": "document.querySelector('main .feed').innerText.includes('snap-step')", "ms": 8000}, {"eval": self.FEED_END},
+                              {"eval": "document.querySelector('main .feed').scrollTop -= 60, 1"},   # a little up: "To the end" still leads to the end
+                              {"until": f"{label('To the end')} && {fe}.gap > 100", "ms": 8000},
+                              press, {"until": f"{fe}.gap < 5 && !{fe}.btn", "ms": 8000}, {"eval": self.FEED_END})
+        later, second = got[1]["eval"], got[6]["eval"]
         self.assertGreater(before["gap"], 100)                   # opened at the mark, the steps are below
         self.assertEqual(before["btn"]["label"], "Latest")
         self.assertEqual(before["btn"]["count"], "3")
@@ -8693,8 +8708,10 @@ class PageInChrome(test_web.WebTest):
         self.assertIsNone(second["btn"], "the button stayed at the end of the feed")
         for i in range(5):                                       # the session works on: rows come, the feed follows the end
             self.tool("a", f"later-{i}", f"later-step-{i}")
-        got = self.page({"sleep": 1300}, {"eval": self.FEED_END})
+        got = self.page({"until": f"document.querySelector('main .feed').innerText.includes('later-step-4') && {fe}.gap < 5", "ms": 8000},
+                        {"eval": self.FEED_END})
         self.assertLess(got[1]["eval"]["gap"], 5, got[1])
+        self.assertTrue(got[1]["eval"]["pinned"], got[1])
         self.assertIsNone(got[1]["eval"]["btn"])
 
     AT_END_SAID = "A new result about the beacon"
@@ -10091,6 +10108,10 @@ class PageInChrome(test_web.WebTest):
         env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
         env.start()
         self.addCleanup(env.stop)
+        import platforms
+        linux = mock.patch.object(platforms.current, "APP_OS", "linux")   # the case "as it is" is a Linux hub on any machine
+        linux.start()
+        self.addCleanup(linux.stop)
         s = keys.read(self.state)
         s.update(enabled=True, server="https://connect.example.test", direct=True, direct_ports={"web": 51234})
         s["devices"]["d" * 26] = {"name": "Pixel", "model": "Pixel 8", "os": "Android 15", "paired": 1764000000}
@@ -18172,7 +18193,9 @@ class PageInChrome(test_web.WebTest):
         self._two_sessions_page()
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/schedule/gamma"},
                         {"until": "document.readyState === 'complete' && document.querySelector('.sched-pick-in')?.value === 'gamma'", "ms": 15000},
-                        {"sleep": 700}, {"mclick": ".sched-pick-in"}, {"sleep": 200},
+                        {"sleep": 700}, {"mclick": ".sched-pick-in"},
+                        # both sessions must be in the list first: the jobs come a little after the field
+                        {"until": "document.querySelectorAll('.sched-pick-list button').length === 2", "ms": 15000},
                         {"eval": "(document.querySelector('.sched-pick-list button').focus(), 1)"}, {"sleep": 200},
                         {"eval": "[document.activeElement.closest('.sched-pick-list') ? 'in-list' : document.activeElement.tagName, document.querySelector('.sched-pick-list').hidden]"},
                         {"eval": "(document.body.focus(), document.activeElement.blur(), 1)"}, {"sleep": 200},
@@ -18333,7 +18356,10 @@ class PageInChrome(test_web.WebTest):
                         {"until": "document.readyState === 'complete' && document.querySelector('.sched-pick-in')?.value === 'alpha'", "ms": 15000},
                         {"sleep": 700}, {"mclick": ".sched-pick-in"},
                         {"eval": "(i => (i.value = 'alp', i.dispatchEvent(new Event('input', {bubbles: true})), 1))(document.querySelector('.sched-pick-in'))"},
-                        {"sleep": 200}, {"eval": "(document.querySelector('.sched-pick-list button').click(), 1)"}, {"sleep": 400},
+                        # the session's jobs come a little after the field: the list has its button once they are there
+                        {"until": "document.querySelectorAll('.sched-pick-list button').length > 0", "ms": 15000},
+                        {"eval": "(document.querySelector('.sched-pick-list button').click(), 1)"},
+                        {"until": "document.querySelector('.sched-pick-in').value === 'alpha' && document.querySelector('.sched-pick-list').hidden", "ms": 15000},
                         {"eval": "[location.hash, document.querySelector('.sched-pick-in').value, document.querySelector('.sched-pick-list').hidden]"})
         self.assertEqual(got[-1]["eval"], ["#/schedule/alpha", "alpha", True])
 
@@ -20806,7 +20832,9 @@ class PageInChrome(test_web.WebTest):
                         {"local": {"hub.leftFolded": "0", "hub.leftW": "0"}}, {"go": "about:blank", "look": None}, {"go": url, "look": None},
                         {"until": ready, "ms": 8000},
                         {"eval": f"({ptr}('pointerdown', 280), {ptr}('pointermove', 240), {ptr}('pointermove', 140))"}, {"sleep": 250}, {"eval": look},
-                        {"eval": "document.dispatchEvent(new PointerEvent('pointercancel', {bubbles: true, pointerId: 1})); 1"}, {"sleep": 250}, {"eval": look},
+                        {"eval": "document.dispatchEvent(new PointerEvent('pointercancel', {bubbles: true, pointerId: 1})); 1"},
+                        # the list gets its full colour back by a transition: the look is taken when it has run, not after a pause
+                        {"until": "getComputedStyle(document.querySelector('aside')).opacity === '1'", "ms": 8000}, {"eval": look},
                         {"eval": "document.querySelector('.grip.left').dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowLeft', shiftKey: true, bubbles: true})); 1"},
                         {"eval": "document.querySelector('.grip.left').dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowLeft', shiftKey: true, bubbles: true})); 1"},
                         {"sleep": 150}, {"eval": look}, {"eval": held}, {"eval": look})
@@ -23448,7 +23476,9 @@ class PageInChrome(test_web.WebTest):
                         {"eval": "document.querySelector('.update-report').textContent"},
                         {"eval": "String(document.querySelector('[data-act=update-report]').checked)"},
                         {"eval": "(document.querySelector('[data-act=update-report]').click(), 1)"},
-                        {"until": "((document.querySelector('.update-report small') || {}).textContent || '').startsWith('Off')"})
+                        # the line says "Off" at once; the switch is free again when the hub answered the save
+                        {"until": "((document.querySelector('.update-report small') || {}).textContent || '').startsWith('Off')"
+                                  " && !document.querySelector('[data-act=update-report]').disabled"})
         self.assertTrue(got[2]["until"], got)
         self.assertIn("the error with its paths", got[3]["eval"])
         self.assertEqual(got[4]["eval"], "true")
@@ -32280,7 +32310,9 @@ class CleanTheme(PageInChrome):
         "schedule": ("#/schedule", "#/sessions", "!!document.querySelector('main .head .btn.back')", "!!document.querySelector('#list .srow')", "list"),
         "updates": ("#/updates", "#/sessions", "!!document.querySelector('main .head .btn.back')", "!!document.querySelector('#list .srow')", "list"),
         "hub": ("#/hub/maps", "#/sessions", "!!document.querySelector('main .bus-dock textarea')", "!!document.querySelector('#list .srow')", "list"),
-        "kit": ("#/kit/a", "#/s/a", "!!document.querySelector('main .kit-head')", "!!document.querySelector('main .head .pill')", "session"),
+        # (the skills have come: their arrival redraws the view, and a redraw in the first moments of a pull takes the pull away)
+        "kit": ("#/kit/a", "#/s/a", "!!document.querySelector('main .kit-head') && !!document.querySelector('main .kit-notes')",
+                "!!document.querySelector('main .head .pill')", "session"),
         "plugin": ("#/x/bk", "#/sessions", "!!document.querySelector('main .bk-body')", "!!document.querySelector('#list .srow')", "list"),
         "plugin-from-chat": ("#/x/bk", "#/s/a", "!!document.querySelector('main .bk-body')", "!!document.querySelector('main .head .pill')", "session"),
     }
@@ -32521,22 +32553,24 @@ class CleanTheme(PageInChrome):
 
     def test_the_view_back_in_a_right_to_left_page_and_with_reduced_motion_and_by_the_button(self):
         view, back = "#/kit/a", "#/s/a"
+        # (the skills have come: their arrival redraws the view, and a redraw in the first moments of a pull takes the pull away)
+        loaded = "!!document.querySelector('main .kit-head') && !!document.querySelector('main .kit-notes')"
         # right to left: from the right edge, toward the start of the line
         swipe = [self.down(386, 300), {"move": [386 - 234, 300], "steps": 6}, {"sleep": 200}, {"eval": self.SB}, {"lift": 1},
                  {"until": f"location.hash === {json.dumps(back)} && !document.documentElement.classList.contains('sb') && !!document.querySelector('main .head .pill')", "ms": 8000}, {"eval": self.SB}]
         # (the finger goes down when the strip is under it: a view transition still running takes the touches)
-        got = self.back_page(view, {"until": "!!document.querySelector('main .kit-head') && !!document.elementFromPoint(386, 300)?.classList.contains('sb-edge')", "ms": 8000}, *swipe, rtl=True)
+        got = self.back_page(view, {"until": f"{loaded} && !!document.elementFromPoint(386, 300)?.classList.contains('sb-edge')", "ms": 8000}, *swipe, rtl=True)
         self.assertEqual((got[0]["ghost"], got[0]["ghosts"]), (-234, 1), got)
         self.assertEqual((got[1]["hash"], got[1]["view"], got[1]["ghosts"]), (back, "session", 0), got)
         # reduced motion: no copy, nothing moves, a pull past a few steps goes back at once
         swipe = [self.down(4, 300), {"move": [4 + 90, 300], "steps": 6}, {"sleep": 150}, {"eval": self.SB}, {"lift": 1},
                  {"until": f"location.hash === {json.dumps(back)} && !!document.querySelector('main .head .pill')", "ms": 8000}, {"eval": self.SB}]
-        got = self.back_page(view, {"until": "!!document.querySelector('main .kit-head') && !!document.elementFromPoint(4, 300)?.classList.contains('sb-edge')", "ms": 8000}, *swipe, reduce=True)
+        got = self.back_page(view, {"until": f"{loaded} && !!document.elementFromPoint(4, 300)?.classList.contains('sb-edge')", "ms": 8000}, *swipe, reduce=True)
         self.assertEqual((got[0]["sb"], got[0]["ghosts"], got[0]["main"], got[0]["hash"]), (False, 0, 0, view), got)
         self.assertEqual((got[1]["hash"], got[1]["view"], got[1]["sb"]), (back, "session", False), got)
         # the button of the view: the same motion, the chat drawn under the copy
         click = "document.querySelector('main .kit-head .btn.back').click(), 1"
-        got = self.back_page(view, {"until": "!!document.querySelector('main .kit-head')", "ms": 8000}, {"eval": click}, {"eval": self.SB},
+        got = self.back_page(view, {"until": loaded, "ms": 8000}, {"eval": click}, {"eval": self.SB},
                              {"until": f"location.hash === {json.dumps(back)} && !document.documentElement.classList.contains('sb') && !!document.querySelector('main .head .pill')", "ms": 8000},
                              {"eval": self.SB})
         self.assertTrue(got[1]["sb"] and got[1]["ghosts"] == 1, got)
@@ -34874,6 +34908,7 @@ class CleanTheme(PageInChrome):
         self.ev("session.gist", "maps-y", text="Handed in: the feed fix", channel="session", owner=False, sender="maps-y")
         self.ev("turn.stopped", "maps-y")
         self.core_decides()
+        self.settle()   # the server has read the events: the page's first snapshots show them all (the reader polls every 0.3 s)
         rows = ("JSON.stringify(Object.fromEntries([...document.querySelectorAll('#list .srow:not(.nav)')].map((r) => [[...r.querySelector('.nm').childNodes]"
                 ".filter((n) => n.nodeType === 3).map((n) => n.nodeValue.trim()).filter(Boolean).pop(), [r.querySelector(':scope > .txt').dataset.cleanPrev || '', r.querySelector('.lb').textContent.trim()]])))")
         got = self.page({"local": {"hub.opt.core:clean": '{"detail":true}'}}, self.go(),
@@ -35587,8 +35622,14 @@ class CleanTheme(PageInChrome):
                 " getComputedStyle(p).fontSize, 'cleanPause' in a.dataset, a.title]; })()")
         for where, s_state, marked in (("#/s/ask", "dialog", False), ("#/s/api", "idle", True)):
             with self.subTest(where=where):
-                it = self.page(self.go(where), {"wait": where[4:]}, {"sleep": 600}, {"eval": alien}, {"sleep": 600}, {"eval": seen},
-                               *([pic("clean-dialog", 1440)] if shots and not marked else []))[5]["eval"]
+                # the chat's head is drawn after the list's row (a session not opened yet loads its feed first): the foreign pill
+                # goes in once the head is there
+                head = self.page(self.go(where), {"until": f"document.querySelector('main > .head h2')?.textContent === '{where[4:]}'"
+                                                           " && !!document.querySelector('main > .head h2 + .pill')", "ms": 15000},
+                                 {"sleep": 600}, {"eval": alien}, {"sleep": 600}, {"eval": seen},
+                                 *([pic("clean-dialog", 1440)] if shots and not marked else []))
+                self.assertTrue(head[1]["until"], head)   # the head with its pill was there before the foreign pill went in
+                it = head[5]["eval"]
                 self.assertEqual(it[:2], [s_state, marked])
                 self.assertEqual(it[5:], [False, ""])                    # the plugin's pill: no mark, no tooltip
                 if not marked:
