@@ -34,10 +34,10 @@ def ran(st, job, data, ev, ctx):
     if code == 0:
         job.pop("fail_told", None)   # it works again: the next failure is told
         return
-    if not st.get(MARK) or code is None:
+    if not st.get(MARK) or code is None or job["state"] not in ("active", "paused"):   # a removed job asks for no fix
         return
     to, who = whom(st, job, ctx)
-    told = {"code": code, "to": to, "cmd": hashlib.sha1(job["command"].encode()).hexdigest()[:12]}
+    told = {"code": code, "to": to, "cmd": _cmd(job)}
     if not to or job.get("fail_told") == told:
         return
     how = HOW_TIMEOUT if code == "timeout" else HOW_EXIT.format(code=code)
@@ -48,6 +48,17 @@ def ran(st, job, data, ev, ctx):
     # a core text to a session goes into the journal: the language is explicit, the owner sees it in his from the marks
     if ctx["new_message"](st, f"m{ev['seq']}", to, text, ev["ts"], origin=forms.ORIGIN_CORE):
         job["fail_told"] = told
+
+
+def _cmd(job):
+    return hashlib.sha1(job["command"].encode()).hexdigest()[:12]
+
+
+def told(job, code):
+    """This failure of this command was told already: the clock sends no output, no message comes of it. A new reader
+    alone the clock does not know (whom needs the hub): that one's message comes without the last lines, with the log's path."""
+    seen = job.get("fail_told") or {}
+    return seen.get("code") == code and seen.get("cmd") == _cmd(job)
 
 
 def _here(sess):

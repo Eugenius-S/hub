@@ -725,7 +725,8 @@ def _ran(st, job, data, ev, ctx):
         data = {"slot": slot, "exit": 0}
         unknown = False
     job["ran_slot"], job["last_exit"], job["last_took"] = slot, data.get("exit"), data.get("took")
-    milestone_ran(st, job, data, ev, ctx)   # a milestone that told the owner nothing in this run
+    if slot == job["run_slot"]:   # an outlived run's notice went to the newer slot (milestone): it is not silent
+        milestone_ran(st, job, data, ev, ctx)   # a milestone that told the owner nothing in this run
     if unknown:   # no code: "the last run failed" on the page would be false
         job.pop("last_exit")
         job.pop("last_took")

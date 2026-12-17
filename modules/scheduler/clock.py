@@ -298,8 +298,8 @@ class Clock:
         longer piece before the cut (a key cut in half is no longer recognized). None when it did not fail, or when the
         core has told this failure already (fail_told): a command failing every minute does not fill the journal."""
         start = self.offsets.pop(jid, None)
-        told = (((st.get("schedule") or {}).get(jid) or {}).get("fail_told") or {}).get("code")
-        if code == 0 or start is None or told == code:
+        job = (st.get("schedule") or {}).get(jid) or {}
+        if code == 0 or start is None or job.get("command") and schedran.told(job, code):
             return None
         path = os.path.join(self.logs, f"{jid}.log")
         try:

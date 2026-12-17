@@ -582,7 +582,7 @@ def run_list(everyone):
     rows = []
     for r in sorted(hubrun.runs(st).values(), key=lambda r: r["ts"]):
         owner_of = (st["sessions"].get(r["session"]) or {}).get("raised_by")
-        if not (everyone or not ME or ME in (r["session"], owner_of)):
+        if not (everyone or not ME or ME in (r["session"], r.get("to"), owner_of)):   # to: a handed job's run (hubrun.reader)
             continue
         took = hubrun.took_text((r.get("ended_at") or time.time()) - (r.get("started_at") or r["ts"]))
         head = redact.mask_head(r["command"].strip().splitlines()[0], 60)   # a key in a command stays out of the list

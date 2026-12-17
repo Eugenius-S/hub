@@ -140,6 +140,45 @@ class GoneWritersRun(Case):
         run = self.st["hub_runs"][f"run{self.seq}"]
         self.assertEqual((run["session"], run.get("to")), ("maps-1", None))
 
+    def test_a_removed_job_starts_nothing(self):
+        # a leftover process of the job's command keeps HUB_SCHEDULE_JOB: the job removed, the gone writer gets no run
+        self.job()
+        self.ok("schedule.remove_requested", "queue", **by("maps"))
+        self.remove("maps-1")
+        self.assertIn("removed", str(self.run_from_job()))
+
+    def test_a_writer_removed_mid_run_hands_it_to_the_jobs_session(self):
+        self.job()
+        self.assertIsNone(self.run_from_job())   # the writer is live: its own run
+        rid = f"run{self.seq}"
+        self.ok("core.run_started", rid, how="unit", unit="u")
+        self.remove("maps-1")
+        run = self.st["hub_runs"][rid]
+        self.assertEqual((run["state"], run.get("to")), ("running", "maps"))
+        self.ok("core.run_ended", rid, reason="exit", code=0, took=40, tail="done\n", log="/l")
+        self.assertEqual(len([t for t in self.to("maps") if "hub run " + rid in t]), 1)
+
+    def test_a_writers_own_run_of_no_handed_job_stops_as_before(self):
+        self.job(session=None)
+        self.assertIsNone(self.run_from_job())
+        rid = f"run{self.seq}"
+        self.remove("maps-1")
+        self.assertEqual((self.st["hub_runs"][rid]["state"], self.st["hub_runs"][rid].get("to")), ("stopping", None))
+
+    def test_a_handed_target_that_goes_passes_it_to_its_raiser(self):
+        self.ok("task.run_requested", "maps-2", task="watch the queue", **by("maps"))
+        for type, entity, data in executors.events_for(self.st, "maps-2", self.st["runs"]["maps-2"],
+                                                       cwd="/maps/.claude/worktrees/maps-2", worktree=None):
+            self.ok(type, entity, **data)
+        self.ok("session.started", "maps-2")
+        self.job(session="maps-2")
+        self.remove("maps-1")
+        self.assertIsNone(self.run_from_job())
+        rid = f"run{self.seq}"
+        self.assertEqual(self.st["hub_runs"][rid]["to"], "maps-2")
+        self.remove("maps-2")
+        self.assertEqual((self.st["hub_runs"][rid]["state"], self.st["hub_runs"][rid]["to"]), ("queued", "maps"))
+
     def test_a_renamed_target_keeps_it(self):
         self.job()
         self.remove("maps-1")
@@ -229,6 +268,25 @@ class FailureTold(Case):
         self.ok("schedule.started", "queue", slot=second)
         self.ok("schedule.ran", "queue", slot=second, exit=0)
 
+    def test_an_outlived_milestone_run_that_told_the_owner_is_not_silent(self):
+        self.ok("schedule.set", "progress-x", every="1h", command="report.sh", **by("maps"))
+        first = self.st["schedule"]["progress-x"]["run_slot"]   # a new milestone runs at once
+        self.ok("schedule.started", "progress-x", slot=first)
+        self.st["schedule"]["progress-x"]["last_slot"] = first
+        self.ok("schedule.due", "progress-x", slot=10_000 + (self.seq + 1) * 10)
+        self.ok("owner.notify", None, text="build 3/5", **by("maps", schedule_job="progress-x"))
+        self.assertIsNone(self.ev("schedule.ran", "progress-x", slot=first, exit=0))
+        self.assertFalse([t for t in self.to("maps") if "progress-x" in t])
+
+    def test_a_removed_jobs_failure_is_not_told(self):
+        self.job()
+        self.ok("schedule.due", "queue", slot=10_000 + (self.seq + 1) * 10)
+        slot = self.st["schedule"]["queue"]["run_slot"]
+        self.ok("schedule.started", "queue", slot=slot)
+        self.ok("schedule.remove_requested", "queue", **by("maps"))
+        self.assertIsNone(self.ev("schedule.ran", "queue", slot=slot, exit=1))
+        self.assertFalse([t for t in self.to("maps") if "schedule queue" in t])
+
 
 class ClockTail(unittest.TestCase):
     def setUp(self):
@@ -259,11 +317,16 @@ class ClockTail(unittest.TestCase):
         self.write("--- run\n", mark=True)
         self.write("boom\n")
         self.assertIsNone(self.clock.failure("queue", 0, {}))
-        self.write("--- run\n", mark=True)
-        self.assertIsNone(self.clock.failure("queue", 1, {"schedule": {"queue": {"fail_told": {"code": 1}}}}))
+        job = {"command": "queue.sh"}
+        job["fail_told"] = {"code": 1, "to": "maps", "cmd": schedran._cmd(job)}
         self.write("--- run\n", mark=True)
         self.write("boom\n")
-        self.assertEqual(self.clock.failure("queue", 2, {"schedule": {"queue": {"fail_told": {"code": 1}}}}), "boom\n")
+        self.assertIsNone(self.clock.failure("queue", 1, {"schedule": {"queue": job}}))
+        for other in ({"code": 2}, {"command": "other.sh"}):   # another code, another command: told again, with output
+            self.write("--- run\n", mark=True)
+            self.write("boom\n")
+            self.assertEqual(self.clock.failure("queue", other.get("code", 1), {"schedule": {"queue": {**job, **other}}}),
+                             "boom\n")
 
 
 if __name__ == "__main__":
