@@ -130,6 +130,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   own messages, so "Delivered" and the order of old messages stay as they were (the phone app's kept feeds keep these
   records too; a plugin reads one with `hub.messageOf(id)`). On a copy of a long-lived hub's journal
   the first load went from 3.35 MB to 1.52 MB. Takes effect after the update's restart — thanks: @visualpharm (PR #221)
+- When a session writes to its own executor with `hub send --about`, the hub refuses a wrong task number before
+  sending and suggests numbers to try. The sender can correct the number and get the report without overwriting
+  a different task's reply. This also works for tasks still in progress or waiting for the owner. For a closed task
+  that can be reworked, named by its number or by its message, the hub suggests waking the executor on that task. If
+  the task closes after the send and before the executor reads it, the reply goes straight to the sender. Restart the
+  hub after updating. No setting is needed — thanks: @Enwimo (PR #190)
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of
