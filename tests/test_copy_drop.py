@@ -1067,6 +1067,15 @@ class Unfinished(unittest.TestCase):
         os.link(mine, os.path.join(self.repo, "model.bin"))   # repo's name holds the bytes on its own
         self.assertIsNone(worktree.unfinished(self.info))
 
+    def test_an_ignored_file_the_repo_reaches_through_a_linked_folder_is_not_the_repos_own(self):
+        os.makedirs(os.path.join(self.cwd, "data"))
+        with open(os.path.join(self.cwd, "data", "m.bin"), "w") as f:
+            f.write("weights\n")
+        with open(os.path.join(self.repo, ".git", "info", "exclude"), "a") as f:
+            f.write("*.bin\n")
+        os.symlink(os.path.join(self.cwd, "data"), os.path.join(self.repo, "data"))
+        self.assertIn("m.bin", worktree.unfinished(self.info) or "")
+
 
 if __name__ == "__main__":
     unittest.main()

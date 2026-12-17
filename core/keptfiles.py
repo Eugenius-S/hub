@@ -12,7 +12,8 @@ folder on their disk, cannot be moved, or hold a working copy of a repository (m
 repo, erasing it loses its work). A removal git refuses after the move puts the files back, never over a file made
 there meanwhile; one that cut the copy and left a shell leaves them in the folder. Nothing clears the folder by itself:
 the lead or the owner deletes it when the files are no longer needed (the low-disk notice lists <state>/kept among the
-biggest folders of the state); `hub uninstall --purge` takes it with the state, as the sessions' own folders."""
+biggest folders of the state); `hub uninstall --purge` takes it with the state, as the sessions' own folders. A repo's
+hub-kept is in neither: only the fact and the line name it."""
 import json
 import os
 import subprocess
@@ -32,7 +33,7 @@ NAMES = 3   # paths named in a reason
 # would pile up gigabytes in the folder
 REBUILT = worktree.JUNK | {".venv", "venv", ".tox", ".nox", ".eggs", ".terraform", ".ipynb_checkpoints", ".hypothesis",
                            "htmlcov", ".pnpm-store", "bower_components", ".angular", ".dart_tool", ".expo", "Pods",
-                           "DerivedData", ".bundle"}
+                           "DerivedData"}
 
 MOVED = T("core.keptfiles.moved", "the files git ignores in it ({names}) were moved to {path}")
 OTHER_DISK = T("core.keptfiles.other_disk", "{path} holds files git ignores ({names}), and neither the hub's state nor "
@@ -43,9 +44,8 @@ NESTED = T("core.keptfiles.nested", "{path} holds a working copy of a repository
            "— keeping the copy")
 FAILED = T("core.keptfiles.failed", "the removal of {path} failed ({error}) — keeping the copy")
 KEPT_NOTE = T("core.msg.worktree_kept", "The working copy of the removed session {name} is kept: {why}.")
-MOVED_NOTE = T("core.msg.worktree_moved", "The working copy of the removed session {name} was removed; the files git "
-               "ignores in it are in {path} (kept.json says where they were). Delete the folder when they are no longer "
-               "needed.")
+MOVED_NOTE = T("core.msg.worktree_moved", "The files git ignores in the working copy of the removed session {name} are "
+               "in {path} now (kept.json says where they were). Delete the folder when they are no longer needed.")
 
 
 def remove(info, state_dir, name, owner=None, foreign=None):
@@ -70,18 +70,18 @@ def field(why):
 
 
 def tell(st, ev, sess, data, ctx):
-    """The fold of session.worktree_removed: a kept copy — a line to the hub, as before; its ignored files moved aside — a
-    line to whoever raised the session (the hub when it is gone or was the raiser)."""
+    """The fold of session.worktree_removed: a kept copy — a line to the hub, as before (its reason names a folder of
+    moved files, if any); files moved aside — a line to whoever raised the session, whatever became of the copy (the
+    hub, when it is gone or was the raiser, has it in the reason or in this line)."""
     if not data.get("ok"):   # the work stayed on disk; the hub should know where (why_l10n: in the owner's language)
         ctx["notify"](ev, KEPT_NOTE.format(name=sess["name"], why=coretext.got(data, "why")))
-        return
     if not isinstance(data.get("kept_files"), str):
         return
     line = MOVED_NOTE.format(name=sess["name"], path=data["kept_files"])
     up = st["sessions"].get(sess.get("raised_by") or "") or {}
     if up and up.get("kind") != "hub" and up["state"] not in minihub.GONE:
         ctx["new_message"](st, f"m{ev['seq']}", up["name"], line, ev["ts"], origin=forms.ORIGIN_CORE)
-    else:
+    elif data.get("ok"):
         ctx["notify"](ev, line)
 
 
@@ -104,7 +104,7 @@ def _remove_moving(info, state_dir, name, owner, foreign):
         ok, why = _remove(info, owner, foreign)
     except Exception as e:   # noqa: BLE001 — the files go back first; the reason as the daemon would give it
         return False, FAILED.format(path=path, error=f"{type(e).__name__}: {e}") + _settle(path, dest, name, info, moved)
-    if ok or not os.path.lexists(os.path.join(path, ".git")):   # removed, or git cut the copy and left a shell:
+    if ok or not os.path.lexists(_here(path, ".git")):   # removed, or git cut the copy and left a shell (it had .git):
         _write_info(dest, name, info, moved, True)              # the files stay in the folder, not in the shell
         return ok, why + _said(dest, moved)
     return ok, why + _settle(path, dest, name, info, moved)
@@ -165,7 +165,7 @@ def _comes_back(repo, path, rel):
     """False — an ignored path that comes back by itself (the copy may lose it); None — it does not, to be moved; a
     reason — it holds a working copy of a repository: the copy stays."""
     parts = rel.rstrip("/").split("/")
-    if REBUILT & set(parts) or parts[-1].endswith(".egg-info"):
+    if REBUILT & set(parts) or any(p.endswith(".egg-info") for p in parts):
         return False
     if rel.endswith("/"):   # a folder whole: a clone of its own in it moves with it, a linked working copy cannot
         link = _linked_repo(os.path.join(path, rel.rstrip("/")))
@@ -177,11 +177,11 @@ def _comes_back(repo, path, rel):
 
 def _linked_repo(top):
     """The first folder under top that is a working copy of another repository (its .git is a file), or None. A clone
-    of its own (.git a folder) moves with everything in it; build junk is not entered (it goes with the copy anyway)."""
+    of its own (.git a folder) moves with everything in it. Build junk inside is entered too: the folder moves whole."""
     for d, dirs, names in os.walk(top):
         if ".git" in names:
             return d
-        dirs[:] = [x for x in dirs if x != ".git" and x not in worktree.JUNK]
+        dirs[:] = [x for x in dirs if x != ".git"]
     return None
 
 
@@ -284,9 +284,10 @@ def _read_info(dest):
 def _earlier(state_dir, name, info):
     """The folders of this session's copy a pass did not finish (done false: the hub stopped after the move), in the
     state's folder and in the repo's."""
-    common = worktree.common_dir(info["repo"]) if info.get("repo") and os.path.isdir(info["repo"]) else None
+    # the shared .git as _root found it (from the copy), or from the repo when the copy is gone
+    commons = {worktree.common_dir(p) for p in (info.get("path"), info.get("repo")) if p and os.path.isdir(p)} - {None}
     out = []
-    for root in [os.path.join(state_dir, FOLDER)] + ([os.path.join(common, REPO_FOLDER)] if common else []):
+    for root in [os.path.join(state_dir, FOLDER)] + [os.path.join(c, REPO_FOLDER) for c in sorted(commons)]:
         try:
             names = sorted(n for n in os.listdir(root) if n.startswith(f"{name}-"))
         except OSError:

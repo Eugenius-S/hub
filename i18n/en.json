@@ -3228,7 +3228,7 @@
  "core.msg.who_owner_head": "The owner",
  "core.msg.who_owner_of": "the owner",
  "core.msg.worktree_kept": "The working copy of the removed session {name} is kept: {why}.",
- "core.msg.worktree_moved": "The working copy of the removed session {name} was removed; the files git ignores in it are in {path} (kept.json says where they were). Delete the folder when they are no longer needed.",
+ "core.msg.worktree_moved": "The files git ignores in the working copy of the removed session {name} are in {path} now (kept.json says where they were). Delete the folder when they are no longer needed.",
  "core.msg.your_answer_head": "This is the user's answer to your question {id} («{question}»)",
  "core.oldlayout.nobody": "the hub runs on the former service layout (one service per part, without hub-up): nobody can carry out the restart. Move it to a single service: sh {installer}",
  "core.oldlayout.waiting": "the hub runs on the former service layout (one service per part, without hub-up): when the core is ready to restart, the installer will move it to a single service, agents-hub.service; the parts that do not exist without hub-up (update, watchdog) will start working too",

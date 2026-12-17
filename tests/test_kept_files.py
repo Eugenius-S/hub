@@ -232,6 +232,25 @@ class Kept(unittest.TestCase):
         kept = f["data"]["kept_files"]
         self.assertTrue(os.path.isfile(os.path.join(kept, keptfiles.FILES, "assets", "a.obj")))
         self.assertTrue(keptfiles._read_info(kept)["done"])
+        # the copy is not removed, its files moved all the same: whoever raised it hears where
+        lines = [m for m in self.h.state["messages"].values() if m["session"] == "maps" and kept in m["text"]]
+        self.assertEqual(len(lines), 1)
+
+    def test_a_working_copy_under_build_junk_in_an_ignored_folder_keeps_the_copy(self):
+        # the folder moves whole: a linked copy under its build/ would be cut from its repo too
+        x = self.raise_("maps-x")
+        path = x["worktree"]["path"]
+        with open(os.path.join(self.repo, ".gitignore"), "a") as f:
+            f.write("work/\n")
+        git(self.repo, "commit", "-q", "-am", "ignore work")
+        git(path, "merge", "-q", "--ff-only", "main")
+        self.put(path, "work/notes.txt", "n")
+        git(self.repo, "worktree", "add", "-q", os.path.join(path, "work", "build", "tool"), "-b", "tool")
+        self.removed("maps-x")
+        self.clean()
+        (f,) = self.facts("session.worktree_removed")
+        self.assertFalse(f["data"]["ok"], f)
+        self.assertTrue(os.path.isfile(os.path.join(path, "work", "notes.txt")))
 
     def test_a_working_copy_of_a_repository_among_the_ignored_files_keeps_the_copy(self):
         # .claude/worktrees inside a copy: moving it would cut those copies from their repo, erasing them loses their work
