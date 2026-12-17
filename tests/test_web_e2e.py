@@ -8671,12 +8671,19 @@ class PageInChrome(test_web.WebTest):
         self.five_am()
         self.settle()
         press = {"eval": "document.querySelector('main > .jumpnew').click(), 1"}
-        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a", "init": init}, {"wait": "New result about the beacon", "ms": 15000},
-                        {"until": "!!document.querySelector('.feed .row.newdiv')", "ms": 8000}, {"sleep": 600}, {"eval": self.FEED_END},
-                        press, {"sleep": 400}, {"eval": self.FEED_END}, {"sleep": 1500}, {"eval": self.FEED_END},   # a snapshot comes in between
-                        {"eval": "document.querySelector('main .feed').scrollTop -= 60, 1"}, {"sleep": 300},   # a little up: "To the end" still leads to the end
-                        press, {"sleep": 400}, {"eval": self.FEED_END})
-        before, first, later, second = (got[i]["eval"] for i in (4, 7, 9, 14))
+        fe = "(" + self.FEED_END + ")"
+        label = lambda text: f"{fe}.btn?.label === '{text}'"
+        # every wait is for the state itself, not for a time: the page at the mark with the button, the answer at the top, the end
+        got = self.page_until({"go": f"http://127.0.0.1:{self.port}/#/s/a", "init": init}, {"wait": "New result about the beacon", "ms": 15000},
+                              {"until": f"{label('Latest')} && {fe}.gap > 100", "ms": 8000}, {"eval": self.FEED_END},
+                              press, {"until": f"{label('To the end')} && 0 <= {fe}.answer && {fe}.answer < 40", "ms": 8000}, {"eval": self.FEED_END})
+        before, first = got[3]["eval"], got[6]["eval"]
+        self.tool("a", "snap-1", "snap-step")   # a snapshot with a new row: the feed is redrawn once more, the button must stay as it is
+        got = self.page_until({"until": "document.querySelector('main .feed').innerText.includes('snap-step')", "ms": 8000}, {"eval": self.FEED_END},
+                              {"eval": "document.querySelector('main .feed').scrollTop -= 60, 1"},   # a little up: "To the end" still leads to the end
+                              {"until": f"{label('To the end')} && {fe}.gap > 100", "ms": 8000},
+                              press, {"until": f"{fe}.gap < 5 && !{fe}.btn", "ms": 8000}, {"eval": self.FEED_END})
+        later, second = got[1]["eval"], got[6]["eval"]
         self.assertGreater(before["gap"], 100)                   # opened at the mark, the steps are below
         self.assertEqual(before["btn"]["label"], "Latest")
         self.assertEqual(before["btn"]["count"], "3")
@@ -8693,8 +8700,10 @@ class PageInChrome(test_web.WebTest):
         self.assertIsNone(second["btn"], "the button stayed at the end of the feed")
         for i in range(5):                                       # the session works on: rows come, the feed follows the end
             self.tool("a", f"later-{i}", f"later-step-{i}")
-        got = self.page({"sleep": 1300}, {"eval": self.FEED_END})
+        got = self.page({"until": f"document.querySelector('main .feed').innerText.includes('later-step-4') && {fe}.gap < 5", "ms": 8000},
+                        {"eval": self.FEED_END})
         self.assertLess(got[1]["eval"]["gap"], 5, got[1])
+        self.assertTrue(got[1]["eval"]["pinned"], got[1])
         self.assertIsNone(got[1]["eval"]["btn"])
 
     AT_END_SAID = "A new result about the beacon"
