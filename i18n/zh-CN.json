@@ -2927,6 +2927,13 @@
  "core.liaison.passed_thread": "它的会话串是 {thread}：与该 Hub 有多件事时，请在其中回复 — hub send liaison --to {contact} --thread {thread} \"…\"。",
  "core.liaison.whose_none": "未关联通讯录的 Hub（新联系人）",
  "core.liaison.whose_person": "所有者通讯录中联系人的 Hub：{name}",
+ "core.linkadd.changed": "{label} 在显示后已变更：请重新查看",
+ "core.linkadd.external_source": "{entry}：其代码位于 {source}；通过链接，Hub 只读取 GitHub 或其他 https 地址上的代码——请用 hub marketplace add 安装",
+ "core.linkadd.no_plugin": "该仓库中没有 Claude Code 或 Codex 插件",
+ "core.linkadd.no_repo": "无法打开仓库 {repo}：仓库不存在、为私有仓库，或 GitHub 未响应（{error}）",
+ "core.linkadd.not_github": "这不是 GitHub 仓库链接：请粘贴 https://github.com/<owner>/<repo>",
+ "core.linkadd.not_skillset": "{label} 不是 Claude Code 或 Codex 插件：Hub 的页面插件在“设置 → 插件”中安装，模块通过各自的命令安装",
+ "core.linkadd.other_branch": "目录 {name} 连接的是分支 {have}，而链接指向 {ref}：要从其他分支安装，请使用 hub marketplace add … --ref {ref}",
  "core.machines.answered_already": "此问题已被回答或撤回，无需回答",
  "core.machines.close_handoff": "已在休眠前交接——会自行休眠，无需重复",
  "core.machines.close_ready": "本轮次结束后即会休眠——无需重复",
@@ -7022,6 +7029,7 @@
  "web.plugins.engine_granted_none": "尚未提供给任何会话",
  "web.plugins.engine_mcp": "MCP 服务器 {count}",
  "web.plugins.engine_placeholder": "MCP 服务器 {server}：其设置中是占位符 {value} 而非登录数据，因此无法连接",
+ "web.plugins.engine_remove_from": "以下会话也将移除它：{names}",
  "web.plugins.engine_skills": "技能 {count}",
  "web.plugins.engine_title": "Claude 和 Codex 插件",
  "web.plugins.entries": {
@@ -7059,6 +7067,8 @@
  "web.plugins.lack_description": "功能说明",
  "web.plugins.lack_icon": "图标",
  "web.plugins.lack_why": "用途原因",
+ "web.plugins.link_install": "安装",
+ "web.plugins.link_look": "查看内容",
  "web.plugins.link_note": "通过链接添加的插件:{repo}。不在目录中 — 只有在检查其代码后才会安装",
  "web.plugins.load_failed": "目录加载失败:{error}",
  "web.plugins.loading": "正在加载目录…",
@@ -8135,6 +8145,71 @@
  "web.tools.kind_mcp": "MCP",
  "web.tools.kind_skills": "技能",
  "web.tools.less": "收起",
+ "web.tools.link_all": {
+  "other": "完整列表：{count} 项"
+ },
+ "web.tools.link_all_hide": "收起列表",
+ "web.tools.link_bad_request": "页面发送的请求不完整：请重新粘贴链接",
+ "web.tools.link_catalog": {
+  "other": "仓库中有 {count} 个插件"
+ },
+ "web.tools.link_changed": "插件在显示后已变更：已重新显示，请查看后再按一次",
+ "web.tools.link_codex": "Codex 会话只执行插件的部分钩子",
+ "web.tools.link_commit": "提交 {commit}",
+ "web.tools.link_granted": "已连接到此会话",
+ "web.tools.link_hook_tools": "工具：{tools}",
+ "web.tools.link_hooks": {
+  "other": "{count} 个钩子，触发于 {events}"
+ },
+ "web.tools.link_hub_plugin": "这是 Hub 的页面插件，不是会话工具。代码检查通过后，在“设置 → 插件”中安装",
+ "web.tools.link_install": "安装并连接",
+ "web.tools.link_install_to": "安装并连接到 {name}",
+ "web.tools.link_installed": "已安装",
+ "web.tools.link_installed_on": "已安装，已连接到 {names}",
+ "web.tools.link_installing": "正在安装…",
+ "web.tools.link_kids": "请求过它的执行者也会获得：{names}",
+ "web.tools.link_later": "已安装。Hub 尚未将 {tool} 读入目录：请稍后在下方列表中连接",
+ "web.tools.link_may_run": "插件可能运行：",
+ "web.tools.link_n_agents": {
+  "other": "{count} 个智能体"
+ },
+ "web.tools.link_n_commands": {
+  "other": "{count} 个命令"
+ },
+ "web.tools.link_n_mcp": {
+  "other": "{count} 个 MCP 服务器"
+ },
+ "web.tools.link_n_skills": {
+  "other": "{count} 个技能"
+ },
+ "web.tools.link_newer": "已安装 {old}，作者已有 {new}",
+ "web.tools.link_no_session": "没有会话 {name}",
+ "web.tools.link_none": "该仓库中没有 Claude Code 或 Codex 插件",
+ "web.tools.link_not_granted": "{tool} 已安装，但未连接",
+ "web.tools.link_open_plugins": "在插件中打开",
+ "web.tools.link_others": {
+  "other": "此处另有 {count} 个是 Hub 的页面插件或模块：请在“设置 → 插件”中安装"
+ },
+ "web.tools.link_programs": {
+  "other": "插件中有 {count} 个程序（{exts}）：由模型运行"
+ },
+ "web.tools.link_reading": "Hub 正在读取仓库：其中有什么、可能运行什么…",
+ "web.tools.link_restart": "重启 Hub 后才能通过链接安装",
+ "web.tools.link_retry": "重试",
+ "web.tools.link_servers": {
+  "other": "{count} 个 MCP 服务器：{names}"
+ },
+ "web.tools.link_skipped": {
+  "other": "已跳过 {count} 个：{why}"
+ },
+ "web.tools.link_taken_from": "已从以下会话移除：{names}",
+ "web.tools.link_text_only": "仅文本，不运行代码",
+ "web.tools.link_third_party": "第三方仓库：其代码未经任何人检查。会话将以您的权限运行",
+ "web.tools.link_update": "更新",
+ "web.tools.link_update_rights": "按这些权限更新",
+ "web.tools.link_update_too": "{names} 也会同时更新",
+ "web.tools.link_where": "代码来自 {where}",
+ "web.tools.link_wider": "请求的权限比以前多：",
  "web.tools.manifest_description": "“工具”——位于已打开会话旁的面板：显示其技能和 MCP 服务器及开关、各自 7 天内的使用次数、Hub 的建议，以及可连接更多工具的 Hub 目录",
  "web.tools.manifest_why": "在页面上点两下即可为会话添加或收回工具，并查看 Hub 给它的建议",
  "web.tools.mcp": "MCP 服务器",
@@ -8154,7 +8229,7 @@
  "web.tools.restart_note": "会话结束本轮次后生效：将以同一对话重启",
  "web.tools.revoke_old": "此 Hub 的页面服务器暂时无法收回工具（需重启后）；请在终端中运行：{cmd}",
  "web.tools.runs": "将运行：{list}",
- "web.tools.search": "在目录中查找：名称、描述、技能",
+ "web.tools.search_link": "在目录中查找或粘贴 GitHub 链接",
  "web.tools.search_none": "目录中没有与“{query}”相关的内容：Hub 可以在已连接的目录中查找，请在聊天中询问",
  "web.tools.skills": "技能 {list}",
  "web.tools.switch_off": "{tool}：断开",

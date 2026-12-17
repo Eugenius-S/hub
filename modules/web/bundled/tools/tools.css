@@ -45,3 +45,21 @@
 .tl-sw:disabled { opacity: .45; cursor: default; }
 .tl-q { width: 100%; box-sizing: border-box; margin: var(--space-2) 0 var(--space-1); padding: 6px 10px; border-radius: var(--radius);
   font: inherit; border: 1px solid var(--input); background: transparent; color: inherit; }
+/* a GitHub link in the search (link.js): the repo's plugins in one bordered block; on a narrow panel a row's button goes
+   under its text instead of squeezing it; the warning is in the text color (the warning color only marks it: contrast) */
+.tl-gh { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-2) var(--space-3);
+  margin: var(--space-2) 0 var(--space-3); }
+.tl-gh-src { font-size: var(--text-xs); color: var(--muted-foreground); overflow-wrap: anywhere; }
+.tl-gh .tl-item:last-of-type { border-bottom: 0; }
+.tl-gh .tl-row { flex-wrap: wrap; }
+.tl-gh .tl-n { flex: 1 1 200px; }
+.tl-gh-list { margin: 2px 0 0; padding-inline-start: 1.2em; font-size: var(--text-xs); }
+.tl-gh-list li { overflow-wrap: anywhere; }
+.tl-gh-warn { color: var(--foreground); border-inline-start: 3px solid var(--warning); padding-inline-start: var(--space-2); }
+.tl-gh .tl-open > .tl-more { justify-self: start; }
+.tl-gh-head { font-weight: 600; }
+.tl-gh-err { margin: var(--space-1) 0; font-size: var(--text-xs); color: var(--destructive); overflow-wrap: anywhere; }
+.tl-gh-wait { display: flex; gap: var(--space-2); align-items: center; font-size: var(--text-xs); color: var(--muted-foreground);
+  padding: var(--space-2) 0; }
+.tl-gh-wait .spin-dot { width: 12px; height: 12px; flex: none; }
+.tl-n small.tl-ok { color: var(--success); }

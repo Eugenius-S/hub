@@ -2953,6 +2953,13 @@
  "core.liaison.passed_thread": "इसका थ्रेड {thread} है: इस हब के साथ कई मामले हों तो इसी में जवाब दो — hub send liaison --to {contact} --thread {thread} \"…\"।",
  "core.liaison.whose_none": "संपर्क सूची से न जुड़ा हब (नया व्यक्ति)",
  "core.liaison.whose_person": "उपयोगकर्ता की संपर्क सूची के व्यक्ति का हब: {name}",
+ "core.linkadd.changed": "{label} दिखाए जाने के बाद से बदल गया है: इसे फिर से देखें",
+ "core.linkadd.external_source": "{entry}: इसका कोड {source} पर है; लिंक से हब केवल GitHub या किसी अन्य https पते से कोड पढ़ता है — इसे hub marketplace add से इंस्टॉल करें",
+ "core.linkadd.no_plugin": "रिपॉज़िटरी में Claude Code या Codex का कोई प्लगइन नहीं है",
+ "core.linkadd.no_repo": "रिपॉज़िटरी {repo} नहीं खुली: यह मौजूद नहीं है, निजी है, या GitHub ने जवाब नहीं दिया ({error})",
+ "core.linkadd.not_github": "यह GitHub रिपॉज़िटरी का लिंक नहीं है: https://github.com/<owner>/<repo> पेस्ट करें",
+ "core.linkadd.not_skillset": "{label} Claude Code या Codex का प्लगइन नहीं है: हब के पेज प्लगइन Settings → Plugins में इंस्टॉल होते हैं, मॉड्यूल अपने कमांड से",
+ "core.linkadd.other_branch": "कैटलॉग {name} ब्रांच {have} से जुड़ा है, और लिंक {ref} पर ले जाता है: दूसरी ब्रांच से hub marketplace add … --ref {ref} से इंस्टॉल करें",
  "core.machines.answered_already": "इस प्रश्न का जवाब पहले ही दिया जा चुका है या इसे हटा दिया गया है — जवाब देने की ज़रूरत नहीं",
  "core.machines.close_handoff": "सोने से पहले काम सौंप रहा है — यह अपने-आप निद्रा में चला जाएगा, दोहराने की ज़रूरत नहीं",
  "core.machines.close_ready": "इस टर्न के बाद यह वैसे भी निद्रा में चला जाएगा — दोहराने की ज़रूरत नहीं",
@@ -7123,6 +7130,7 @@
  "web.plugins.engine_granted_none": "अभी किसी सत्र को नहीं दिया गया",
  "web.plugins.engine_mcp": "MCP सर्वर {count}",
  "web.plugins.engine_placeholder": "MCP सर्वर {server}: इसकी सेटिंग्स में साइन-इन डेटा की जगह प्लेसहोल्डर {value} है, इसलिए यह कनेक्ट नहीं होगा",
+ "web.plugins.engine_remove_from": "सत्रों से भी हट जाएगा: {names}",
  "web.plugins.engine_skills": "स्किल {count}",
  "web.plugins.engine_title": "Claude और Codex प्लगइन",
  "web.plugins.entries": {
@@ -7162,6 +7170,8 @@
  "web.plugins.lack_description": "यह क्या करता है",
  "web.plugins.lack_icon": "आइकन",
  "web.plugins.lack_why": "क्यों",
+ "web.plugins.link_install": "इंस्टॉल करें",
+ "web.plugins.link_look": "अंदर क्या है",
  "web.plugins.link_note": "लिंक से प्लगइन: {repo}। कैटलॉग से नहीं — यह कोड की जाँच के बाद ही इंस्टॉल होता है",
  "web.plugins.load_failed": "कैटलॉग लोड नहीं हुआ: {error}",
  "web.plugins.loading": "कैटलॉग लोड हो रहा है…",
@@ -8265,6 +8275,82 @@
  "web.tools.kind_mcp": "MCP",
  "web.tools.kind_skills": "स्किल",
  "web.tools.less": "कम",
+ "web.tools.link_all": {
+  "one": "पूरी सूची: {count} आइटम",
+  "other": "पूरी सूची: {count} आइटम"
+ },
+ "web.tools.link_all_hide": "सूची छिपाएँ",
+ "web.tools.link_bad_request": "पेज ने अधूरा अनुरोध भेजा: लिंक फिर से पेस्ट करें",
+ "web.tools.link_catalog": {
+  "one": "रिपॉज़िटरी में {count} प्लगइन",
+  "other": "रिपॉज़िटरी में {count} प्लगइन"
+ },
+ "web.tools.link_changed": "प्लगइन दिखाए जाने के बाद से बदल गया है: यह फिर से है, देखें और एक बार और दबाएँ",
+ "web.tools.link_codex": "Codex सत्र प्लगइन के केवल कुछ हुक चलाता है",
+ "web.tools.link_commit": "कमिट {commit}",
+ "web.tools.link_granted": "इस सत्र से जुड़ा है",
+ "web.tools.link_hook_tools": "टूल: {tools}",
+ "web.tools.link_hooks": {
+  "one": "{events} पर {count} हुक",
+  "other": "{events} पर {count} हुक"
+ },
+ "web.tools.link_hub_plugin": "यह हब का पेज प्लगइन है, सत्र का टूल नहीं। इसका कोड जाँचने के बाद यह Settings → Plugins में इंस्टॉल होता है",
+ "web.tools.link_install": "इंस्टॉल करें और जोड़ें",
+ "web.tools.link_install_to": "इंस्टॉल करें और {name} से जोड़ें",
+ "web.tools.link_installed": "इंस्टॉल है",
+ "web.tools.link_installed_on": "इंस्टॉल है, {names} से जुड़ा है",
+ "web.tools.link_installing": "इंस्टॉल हो रहा है…",
+ "web.tools.link_kids": "इसके जिन निष्पादकों ने इसे माँगा था, उन्हें भी मिलेगा: {names}",
+ "web.tools.link_later": "इंस्टॉल हो गया। हब ने अभी {tool} को अपने कैटलॉग में नहीं पढ़ा है: एक मिनट में नीचे की सूची में इसे जोड़ें",
+ "web.tools.link_may_run": "प्लगइन ये चला सकता है:",
+ "web.tools.link_n_agents": {
+  "one": "{count} एजेंट",
+  "other": "{count} एजेंट"
+ },
+ "web.tools.link_n_commands": {
+  "one": "{count} कमांड",
+  "other": "{count} कमांड"
+ },
+ "web.tools.link_n_mcp": {
+  "one": "{count} MCP सर्वर",
+  "other": "{count} MCP सर्वर"
+ },
+ "web.tools.link_n_skills": {
+  "one": "{count} स्किल",
+  "other": "{count} स्किल"
+ },
+ "web.tools.link_newer": "इंस्टॉल है {old}, लेखक के पास {new}",
+ "web.tools.link_no_session": "{name} नाम का कोई सत्र नहीं है",
+ "web.tools.link_none": "रिपॉज़िटरी में Claude Code या Codex का कोई प्लगइन नहीं है",
+ "web.tools.link_not_granted": "{tool} इंस्टॉल है, पर जुड़ा नहीं है",
+ "web.tools.link_open_plugins": "प्लगइन में खोलें",
+ "web.tools.link_others": {
+  "one": "यहाँ {count} और हब का पेज प्लगइन या मॉड्यूल है: यह Settings → Plugins में इंस्टॉल होता है",
+  "other": "यहाँ {count} और हब के पेज प्लगइन या मॉड्यूल हैं: ये Settings → Plugins में इंस्टॉल होते हैं"
+ },
+ "web.tools.link_programs": {
+  "one": "प्लगइन में {count} प्रोग्राम ({exts}): मॉडल इसे चलाता है",
+  "other": "प्लगइन में {count} प्रोग्राम ({exts}): मॉडल इन्हें चलाता है"
+ },
+ "web.tools.link_reading": "हब रिपॉज़िटरी पढ़ रहा है: इसमें क्या है और यह क्या चला सकता है…",
+ "web.tools.link_restart": "लिंक से इंस्टॉल करना हब के पुनरारंभ के बाद काम करेगा",
+ "web.tools.link_retry": "फिर से कोशिश करें",
+ "web.tools.link_servers": {
+  "one": "{count} MCP सर्वर: {names}",
+  "other": "{count} MCP सर्वर: {names}"
+ },
+ "web.tools.link_skipped": {
+  "one": "{count} छोड़ा गया: {why}",
+  "other": "{count} छोड़े गए: {why}"
+ },
+ "web.tools.link_taken_from": "इनसे हटाया गया: {names}",
+ "web.tools.link_text_only": "केवल टेक्स्ट, कोई कोड नहीं चलाता",
+ "web.tools.link_third_party": "तृतीय-पक्ष रिपॉज़िटरी: इसका कोड किसी ने नहीं जाँचा है। सत्र आपकी पहुँच के साथ काम करता है",
+ "web.tools.link_update": "अपडेट करें",
+ "web.tools.link_update_rights": "इन अधिकारों के साथ अपडेट करें",
+ "web.tools.link_update_too": "{names} के लिए भी अपडेट होगा",
+ "web.tools.link_where": "कोड {where} से",
+ "web.tools.link_wider": "पहले से ज़्यादा माँगता है:",
  "web.tools.manifest_description": "“टूल” — खुले सत्र के बगल में एक पैनल: उसके स्किल और MCP सर्वर स्विच के साथ, 7 दिनों में हर एक कितनी बार इस्तेमाल हुआ, हब की सलाह और और जोड़ने के लिए हब का कैटलॉग",
  "web.tools.manifest_why": "पेज पर दो क्लिक में सत्र को टूल दें या वापस लें, और देखें कि हब उसे क्या सलाह देता है",
  "web.tools.mcp": "एक MCP सर्वर",
@@ -8286,7 +8372,7 @@
  "web.tools.restart_note": "सत्र का टर्न खत्म होने पर यह कनेक्ट होगा: उसी बातचीत के साथ पुनरारंभ",
  "web.tools.revoke_old": "इस हब का पेज सर्वर अभी टूल वापस नहीं ले सकता (उसके पुनरारंभ तक); टर्मिनल में: {cmd}",
  "web.tools.runs": "चलाएगा: {list}",
- "web.tools.search": "कैटलॉग में खोजें: नाम, विवरण, स्किल",
+ "web.tools.search_link": "कैटलॉग में खोजें या GitHub लिंक पेस्ट करें",
  "web.tools.search_none": "कैटलॉग में “{query}” के लिए कुछ नहीं मिला: हब कनेक्टेड कैटलॉग में देख सकता है, चैट में उससे पूछें",
  "web.tools.skills": "स्किल {list}",
  "web.tools.switch_off": "{tool}: डिस्कनेक्ट करें",

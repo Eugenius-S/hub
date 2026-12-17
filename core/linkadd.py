@@ -233,9 +233,10 @@ TOOL = re.compile(r"[A-Z][A-Za-z]+")
 def groups(runs):
     """What runs, by kind, for the screen -> [{kind, count, events?, tools?, commands?, names?, exts?}]: every pair is
     counted in exactly one group (the page's summary hides nothing; the full list is `runs`)."""
+    from core import plugrights
     by = {}
     for kind, what in runs:
-        g = by.setdefault(kind, {"kind": kind, "count": 0})
+        g = by.setdefault(kind, {"kind": kind, "label": plugrights.LABELS.get(kind, kind), "count": 0})
         g["count"] += 1
         for k, v in (_hook(what) if kind == "hook" else _script(what) if kind == "script" else _named(what)).items():
             g.setdefault(k, []).extend(v)
