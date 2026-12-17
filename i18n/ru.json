@@ -6029,6 +6029,7 @@
  "web.composer.cancel": "Отмена",
  "web.composer.commands": "Команды",
  "web.composer.commands_foot": "↑↓ выбрать, Tab или Enter дописать, Enter по полному имени — выполнить, Esc закрыть",
+ "web.composer.drop_recording": "Удалить запись",
  "web.composer.empty": "Напишите сообщение или прикрепите файл",
  "web.composer.hotkey_title": "Быстро перейти в поле ввода",
  "web.composer.message_to": "Сообщение {to}",

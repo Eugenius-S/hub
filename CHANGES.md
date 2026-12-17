@@ -98,6 +98,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   now shows a warning instead of a failure; a real sign-in problem still fails. Takes effect after the update's restart
   — thanks: @visualpharm (PR #214)
 - Twelve more page tests wait for the state they check, not a moment — thanks: @eniwito (PR #220)
+- A voice recording kept after a failed or interrupted transcription can now be deleted: "Delete the recording" sits
+  next to "Retry transcription" and "Download the recording" under the input field and under page fields with
+  dictation. Before, a recording kept over a page reload came back under the field on every reload for a day, with no
+  way to dismiss it
 - Removing an executor (`hub session remove`, or the `executors.remove_after_hours` term) no longer erases the files git
   ignores in its working copy together with it: data, models or assets the executor kept there move to
   `<state>/kept/<session>-<time>/files/` (a repo on another disk than the hub's state: the repo's `.git/hub-kept/`),

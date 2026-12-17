@@ -316,16 +316,31 @@ export async function transcribeRecording(rec, sendText, fillText) {
   release(cid);
 }
 
-// "Retry" and "Download" after the text about an untranscribed recording: the voice message and dictation into the page's
-// fields (dictate.js fieldMic)
-export function keptLinks({ retry, download }) {
+// "Retry", "Download" and "Delete" after the text about an untranscribed recording: the voice message and dictation into
+// the page's fields (dictate.js fieldMic). "Delete" lets the recording go with its line: without it a recording kept over
+// a reload came back under the field on every load for a day. No confirmation: "Download" is right next to it
+export function keptLinks({ retry, download, drop }) {
   const again = el("button", "linkbtn", t("web.composer.retry_transcribe"));
   again.type = "button";
   again.addEventListener("click", retry);
   const save = el("button", "linkbtn", t("web.composer.save_recording"));
   save.type = "button";
   save.addEventListener("click", download);
-  return [" ", again, " ", save];
+  if (!drop) return [" ", again, " ", save];
+  const gone = el("button", "linkbtn rec-drop", t("web.composer.drop_recording"));
+  gone.type = "button";
+  gone.addEventListener("click", drop);
+  return [" ", again, " ", save, " ", gone];
+}
+
+// "Delete" of a voice message's kept recording: out of the browser's store and off the screen
+export function dropRecording(key) {
+  const rec = failed[key];
+  if (!rec) return;
+  letGo(rec);
+  delete failed[key];
+  if (S.errors[key] === rec.error) S.errors[key] = "";
+  R.redraw();
 }
 
 export function retryDownload(rec) {
