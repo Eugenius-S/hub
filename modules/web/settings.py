@@ -8,7 +8,7 @@ sessions take effect from their next launch."""
 import re
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from core import admit, catalog, engines, i18n, minihub, modelrule
+from core import admit, catalog, codexwindow, engines, i18n, minihub, modelrule
 from core.catalog import EFFORTS
 
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,59}$")    # a model or voice name: not a command-line option, no spaces
@@ -359,7 +359,6 @@ def validate(key, value, lang=None, cfg=None):
     if kind == "num":
         return _number(key, value, limits, t)
     if key == "codex.context_window":
-        from core import codexwindow
         return codexwindow.validate(value, cfg, t)
     if not isinstance(value, str):
         return None, t("web.settings.err_string")
@@ -566,14 +565,12 @@ def snapshot_rows(web, cfg, watch, lang, admit_now, agents, now):
     listed = web.codex_models() if has_codex else None
     rows = view(cfg, watch, lang, admit_now, agents, [m["id"] for m in listed or []], now)
     if has_codex:
-        from core import codexwindow
         codexwindow.fill_row(rows, cfg, listed, web.state_dir)
     return rows
 
 
 def _row_value(cfg, key, raw, default):
     if key == "codex.context_window":
-        from core import codexwindow
         return codexwindow.choice(cfg)
     if key == "compact_idle.main_min_tokens":
         from core import parking
@@ -590,7 +587,7 @@ def _row_options(key, lang, admit_now, cfg):
     if key == "admit.mode":
         return {"names": admit_names(lang, admit_now)}
     if key == "codex.context_window":
-        from core import codexwindow, parking
+        from core import parking
         return {"names": {"default": i18n.tr(lang, "web.settings.codex_window_default"),
                           "max": i18n.tr(lang, "web.settings.codex_window_max"),
                           "manual": i18n.tr(lang, "web.settings.codex_window_manual")},

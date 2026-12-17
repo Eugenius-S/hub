@@ -24,7 +24,7 @@ import tempfile
 import threading
 import time
 
-from core import catalog, engines
+from core import catalog, codexwindow, engines
 
 WATCH_MODEL = "gpt-6-luna"   # owner decision q621320: the watcher, summaries and the core's model — gpt-6-luna
 WATCH_EFFORT = "low"
@@ -370,7 +370,6 @@ def take_command(state_dir, name, session_id, base=None, codex=None):
     thread = codexthreads.thread_of(state_dir, name, session_id)
     if not thread:
         return None
-    from core import codexwindow
     run_env = {**env(state_dir, base), "HUB_SESSION": name, "HUB_STATE_DIR": state_dir}
     command = [codex or binary()]
     window = codexwindow.choice(config(state_dir))

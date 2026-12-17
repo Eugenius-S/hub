@@ -38,6 +38,8 @@ import re
 import shutil
 import sys
 
+from core import codexwindow   # at the top: a running hubd must not look for it after the files roll back
+
 # settings of the hub's Codex sessions: CLAUDE.md of the folder (and of the hub's hub-home) are instructions, like AGENTS.md;
 # without the ChatGPT account's connectors (apps), plugins (the account's remote ones brought their skills into a
 # session, and the catalog is a 100 MB clone into the folder) and Codex memory — the hub gives a session its tools;
@@ -182,7 +184,7 @@ def user_skills_off(home):
 
 def app_server(command, state_dir, home, enabled, limit):
     """Build the launch, thread overrides and warning from the same window choice on start or resume."""
-    from core import catalog, codexcli, codexwindow
+    from core import catalog, codexcli
     window = codexwindow.choice(catalog.config_or_last(state_dir))
     extra = codexwindow.args(command, home, window)
     cmd = [*command, "app-server", *codexcli.args(state_dir, home), *args(enabled), *extra,
