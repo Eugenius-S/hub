@@ -32,7 +32,7 @@ import tarfile
 import time
 
 import platforms
-from core import pathmap
+from core import hubhome, pathmap
 
 FORMAT = 1
 CAP = 1 << 20              # an agent's working file over this stays out without --full (its profile never)
@@ -51,7 +51,6 @@ TAKEN = ("agents", "directions", "tasks", "specs", "comments", "moddata", "ext",
 TOP_FILES = ("journal.jsonl", "migrated")
 LOGINS = ("moddata/accounts",)   # a module's sign-ins: never in the open
 HOME = "hub-home"                # the hub session's folder: its files, not the rules links the install makes
-RULES = ("CLAUDE.md", "ONBOARDING.md")
 # this machine's: never archived, never put aside by an import
 MACHINE = ("code", "layers", "bin", "pylib", "claude-code", "browsers", "logs", "update", "npx-empty", "modules",
            "instance.json", HOME)
@@ -294,7 +293,7 @@ def plan_state(state, full=False):
             p.walk(folder, f"state/{name}")
     home = os.path.join(state, HOME)
     if os.path.isdir(home):
-        p.walk(home, f"state/{HOME}", skip=lambda rel: rel in RULES)
+        p.walk(home, f"state/{HOME}", skip=lambda rel: hubhome.skip_export(home, rel))
     for name in TOP_FILES[1:]:
         if os.path.isfile(os.path.join(state, name)):
             p.files.append((f"state/{name}", os.path.join(state, name)))

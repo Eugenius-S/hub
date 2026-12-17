@@ -22,7 +22,7 @@ SETTINGS = ("web.accounts.", "web.brief.", "web.bus.", "web.modinfo.", "web.modu
 # page files that build lines out of parts (no Settings code in them)
 PAGE_FILES = [
     "modules/web/static/js/" + f for f in (
-        "api.js", "attachments.js", "boards.js", "busthread.js", "cards.js", "dock.js", "feed.js", "feedsearch.js", "kit.js",
+        "api.js", "attachments.js", "boards.js", "busthread.js", "cards.js", "codexwindow.js", "dock.js", "feed.js", "feedsearch.js", "kit.js",
         "limits.js", "main.js", "markdown.js", "mcpwait.js", "schedule.js", "sidebar.js", "strip.js", "voice.js", "voicehelp.js")
 ] + [
     "modules/web/static/clean/rows.js", "modules/web/static/clean/usage.js", "modules/web/static/index.html",

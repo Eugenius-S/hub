@@ -14,10 +14,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path, PureWindowsPath
 from unittest import mock
 
 import platforms
 from core import zones
+from tests import winsafe
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SETUP = os.path.join(REPO, "deploy", "windows", "setup.py")
@@ -50,25 +52,366 @@ class Config(unittest.TestCase):
 
 
 class HubHome(unittest.TestCase):
-    def test_without_symlinks_the_files_point_to_the_repo(self):
-        # Windows without administrator rights and developer mode does not create symbolic links (06.10, test stand:
-        # hub-home was empty, so the hub session had neither its CLAUDE.md nor ONBOARDING.md). Then an @path import is
-        # used: the text always comes from the repo
+    def test_without_links_claude_keeps_its_import_and_the_tour_is_readable(self):
         state = tempfile.mkdtemp(prefix="win-home-")
+        self.addCleanup(platforms.current.rmtree, state)
         with mock.patch("os.symlink", side_effect=OSError("privilege not held")):
             setup()["hub_home"](REPO, state)
-        home = os.path.join(state, "hub-home")
-        for name in ("CLAUDE.md", "ONBOARDING.md"):
-            with open(os.path.join(home, name), encoding="utf-8") as f:
-                self.assertIn("@" + os.path.join(REPO, "hub-home", name).replace("\\", "/"), f.read())
+        home, source = Path(state) / "hub-home", Path(REPO) / "hub-home"
+        self.assertEqual((home / "CLAUDE.md").read_text(encoding="utf-8"),
+                         f"@{(source / 'CLAUDE.md').as_posix()}\n")
+        self.assertIn((source / "ONBOARDING.md").read_bytes(), (home / "ONBOARDING.md").read_bytes())
 
-    def test_rerun_replaces_old_files(self):
+    def test_rerun_keeps_the_same_rules_readable(self):
         state = tempfile.mkdtemp(prefix="win-home-")
+        self.addCleanup(platforms.current.rmtree, state)
         s = setup()
         s["hub_home"](REPO, state)
+        path = Path(state) / "hub-home" / "CLAUDE.md"
+        first = path.read_bytes()
         s["hub_home"](REPO, state)
-        with open(os.path.join(state, "hub-home", "CLAUDE.md"), encoding="utf-8") as f:
-            self.assertTrue(f.read())
+        self.assertTrue(first)
+        self.assertEqual(path.read_bytes(), first)
+
+
+class CodexHubHome(unittest.TestCase):
+    """Codex reads AGENTS.md first and takes a Claude @import literally."""
+    def setUp(self):
+        self.state = Path(tempfile.mkdtemp(prefix="hub state "))
+        self.addCleanup(platforms.current.rmtree, str(self.state))
+        self.repo = self.state / "git clone"
+        self.source = self.repo / "hub-home" / "CLAUDE.md"
+        self.source.parent.mkdir(parents=True)
+        self.source.write_bytes(b"# Hub\r\nFirst step\r\n")
+        self.guide = self.source.with_name("ONBOARDING.md")
+        self.guide.write_bytes(b"First tour\n")
+        self.home = self.state / "hub-home"
+        self.home.mkdir()
+        self.claude = self.home / "CLAUDE.md"
+        self.agents = self.home / "AGENTS.md"
+        self.tour = self.home / "ONBOARDING.md"
+
+    def install(self, repo=None, **options):
+        with mock.patch("os.symlink", side_effect=OSError("privilege not held")):
+            setup()["hub_home"](str(repo or self.repo), str(self.state), **options)
+
+    def restart(self, repo=None):
+        from hosts import codex, common
+        # A normal host start after an update, without starting Codex for hook trust.
+        with (mock.patch.object(platforms.current, "APP_OS", "windows"),
+              mock.patch.object(common, "REPO", str(repo or self.repo)),
+              mock.patch.object(codex.codex_rules, "prepare_home")):
+            codex.CodexHost(str(self.state), codex=("unused",))
+
+    def test_setup_and_reinstall_give_codex_the_full_document_once(self):
+        self.install()
+        self.assertTrue(self.agents.is_file())
+        first = self.agents.read_bytes()
+        self.assertEqual(first.count(self.source.read_bytes()), 1)
+        self.assertEqual(self.claude.read_text(encoding="utf-8"), f"@{self.source.as_posix()}\n")
+        self.install()
+        self.assertEqual(self.agents.read_bytes(), first)
+        self.source.write_bytes(b"Second step\n")
+        self.install()
+        self.assertIn(self.source.read_bytes(), self.agents.read_bytes())
+        self.assertNotIn(b"First step", self.agents.read_bytes())
+
+    def test_reinstall_from_another_repo_retargets_live_and_broken_imports(self):
+        for old in (self.repo, self.state / "removed clone"):
+            for path in (self.claude, self.tour):
+                path.write_bytes(f"@{old.as_posix()}/hub-home/{path.name}\r\n".encode("utf-8"))
+            new = self.state / "new clone"
+            source = new / "hub-home"
+            source.mkdir(parents=True, exist_ok=True)
+            (source / "CLAUDE.md").write_bytes(b"New rules\n")
+            (source / "ONBOARDING.md").write_bytes(b"New tour\n")
+            self.install(new)
+            self.assertEqual(self.claude.read_text(encoding="utf-8"), f"@{source.as_posix()}/CLAUDE.md\n")
+            self.assertIn(b"New rules\n", self.agents.read_bytes())
+            self.assertIn(b"New tour\n", self.tour.read_bytes())
+
+    def test_parent_steps_in_the_setup_path_do_not_make_the_import_personal(self):
+        self.install(self.repo / "hub-home" / "..")
+        self.assertEqual(self.claude.read_text(encoding="utf-8"), f"@{self.source.as_posix()}\n")
+        self.assertIn(self.source.read_bytes(), self.agents.read_bytes())
+        self.assertIn(self.guide.read_bytes(), self.tour.read_bytes())
+        self.source.write_bytes(b"Changed rules\n")
+        self.restart()
+        self.assertIn(b"Changed rules\n", self.agents.read_bytes())
+
+    def test_reinstall_retargets_a_link_and_a_dangling_link(self):
+        winsafe.symlink(self, self.state / "gone" / "hub-home" / "CLAUDE.md", self.claude)
+        winsafe.symlink(self, self.guide, self.tour)
+        new = self.state / "other repo"
+        shutil.copytree(self.source.parent, new / "hub-home")
+        setup()["hub_home"](str(new), str(self.state))
+        for path in (self.claude, self.tour):
+            self.assertTrue(path.is_symlink())
+            self.assertTrue(path.samefile(new / "hub-home" / path.name))
+        self.assertFalse(self.agents.exists())
+
+    def test_windows_drive_and_unc_link_targets_are_recognized_without_opening_them(self):
+        from core import hubhome
+        # A Windows file link need not be creatable here. Only its readlink result matters.
+        self.claude.write_bytes(b"Personal\n")
+        for raw, expected in (
+            (r"\\?\D:\old clone\hub-home\CLAUDE.md", r"D:\old clone\hub-home\CLAUDE.md"),
+            (r"\\?\UNC\server\share\hub-home\CLAUDE.md", r"\\server\share\hub-home\CLAUDE.md"),
+            (r"\\?\UNC\server\share\private\CLAUDE.md", None),
+        ):
+            with (self.subTest(raw=raw), mock.patch("os.readlink", return_value=raw),
+                  mock.patch.object(Path, "is_symlink", return_value=True)):
+                with (mock.patch.object(platforms.current, "APP_OS", "windows"),
+                      mock.patch.object(hubhome, "Path", PureWindowsPath)):
+                    want = ("link", PureWindowsPath(expected)) if expected else ("personal", None)
+                    self.assertEqual(hubhome._entry(self.claude), want)
+                with mock.patch.object(platforms.current, "APP_OS", "linux"):
+                    self.assertEqual(hubhome._link_target(self.claude), Path(raw))
+        self.install()
+        self.assertEqual(self.claude.read_bytes(), b"Personal\n")
+        self.assertFalse(self.agents.exists())
+
+    def test_only_a_whole_installer_import_counts(self):
+        for line in ("@relative/hub-home/CLAUDE.md\n", f"@{self.repo.as_posix()}/private/CLAUDE.md\n",
+                     f"@{self.repo.as_posix()}/other/../hub-home/CLAUDE.md\n", f"@{self.guide.as_posix()}\n",
+                     f"@{self.source.as_posix()}\n\n", "@other.md\n"):
+            self.claude.write_bytes(line.encode("utf-8"))
+            self.tour.write_bytes(b"My own tour\n")
+            self.install()
+            self.restart()
+            self.assertEqual(self.claude.read_bytes(), line.encode("utf-8"))
+            self.assertFalse(self.agents.exists())
+            self.assertEqual(self.tour.read_bytes(), b"My own tour\n")
+
+    def test_tour_from_an_old_import_updates_independently_of_personal_agents(self):
+        self.agents.write_bytes(b"Personal\n")
+        self.tour.write_bytes(f"@{self.guide.as_posix()}\n".encode("utf-8"))
+        self.restart()
+        self.assertIn(self.guide.read_bytes(), self.tour.read_bytes())
+        self.guide.write_bytes(b"Later tour\n")
+        self.restart()
+        self.assertIn(self.guide.read_bytes(), self.tour.read_bytes())
+        edited = self.tour.read_bytes().replace(b"Later", b"Personal")
+        self.tour.write_bytes(edited)
+        self.install()
+        self.restart()
+        self.assertEqual(self.tour.read_bytes(), edited)
+        self.assertEqual(self.agents.read_bytes(), b"Personal\n")
+
+    @staticmethod
+    def fake_service(cmd, **kw):
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    def app_move(self):
+        from core import appmove
+        cfg = self.state / "settings"
+        cfg.mkdir()
+        conf = cfg / "hub.json"
+        conf.write_text(json.dumps({"hub": {"cwd": str(self.home)}}), encoding="utf-8")
+        layer = self.state / "layers" / "2.0.0-open"
+        (layer / "hub-home").mkdir(parents=True)
+        (layer / "hub-home" / "CLAUDE.md").write_bytes(b"App rules\n")
+        (layer / "hub-home" / "ONBOARDING.md").write_bytes(b"App tour\n")
+        # The default hub-home belongs to setup. The move saves it for undo and handles other folders itself.
+        state, repo = str(self.state), str(self.repo)
+        unit = {"kind": "task", "id": "test", "path": str(self.state / "hub-up.cmd")}
+        with (mock.patch.object(appmove, "find", return_value={"repo": repo, "unit": unit}),
+              mock.patch.object(appmove, "edits_copy", return_value=None),
+              mock.patch.dict(os.environ, HUB_STATE_DIR=state, HUB_CONFIG_DIR=str(cfg))):
+            appmove.move(state, str(cfg), repo, str(self.state / "app"), "windows", layer=str(layer),
+                         run=self.fake_service, wait=lambda *a, **kw: [], stopper=lambda *a: True, say=lambda line: None)
+        self.install(self.state / "code", run=str(layer))
+        appmove.done(state)
+
+    def app_undo(self, state=None):
+        from core import appmove
+        rec = appmove.undo(str(state or self.state), run=self.fake_service, stopper=lambda *a: True)
+        self.assertEqual(rec["left"], [])
+
+    def test_app_move_and_undo_follow_the_clone_and_the_package(self):
+        self.install()
+        before = {p: p.read_bytes() for p in (self.claude, self.agents, self.tour)}
+        self.app_move()
+        self.assertIn(b"App rules\n", self.agents.read_bytes())
+        self.assertIn(b"App tour\n", self.tour.read_bytes())
+        self.app_undo()
+        self.assertEqual({p: p.read_bytes() for p in before}, before)
+
+    def test_undo_keeps_edits_made_after_the_move(self):
+        self.install()
+        self.app_move()
+        for path in (self.claude, self.agents, self.tour):
+            path.write_bytes(b"Edited after the move\n")
+        # A different spelling of the state folder must not bypass the ownership check.
+        self.app_undo(self.state / "bin" / "..")
+        for path in (self.claude, self.agents, self.tour):
+            self.assertEqual(path.read_bytes(), b"Edited after the move\n")
+
+    def test_a_failed_move_restores_only_the_files_setup_still_owns(self):
+        from core import appmove
+        self.install()
+        original = self.agents.read_bytes()
+
+        def fail(*args):
+            self.tour.write_bytes(b"Personal tour\n")
+            self.agents.unlink()
+            raise OSError("disk full")
+
+        with mock.patch.object(appmove, "rewrite_config", side_effect=fail), self.assertRaises(appmove.Refused):
+            self.app_move()
+        self.assertEqual(self.tour.read_bytes(), b"Personal tour\n")
+        self.assertEqual(self.agents.read_bytes(), original)
+        self.assertEqual(appmove.record(str(self.state))["status"], "failed")
+
+    def test_move_leaves_personal_files_out_of_the_restore_plan(self):
+        from core import appmove
+        self.install()
+        for path in (self.claude, self.agents, self.tour):
+            path.write_bytes(b"Personal\n")
+        paths = appmove.artefacts(str(self.state), str(self.state / "cfg"), None, "windows")
+        self.assertFalse(set(map(str, self.home.iterdir())).intersection(paths))
+
+    def test_only_windows_manages_local_copies_on_move_or_host_start(self):
+        from core import appmove
+        from hosts import common, streamjson
+        self.install()
+        before = {path: path.read_bytes() for path in (self.agents, self.tour)}
+        self.source.write_bytes(b"New release\n")
+        self.guide.write_bytes(b"New tour\n")
+        for system in ("mac", "linux"):
+            paths = appmove.artefacts(str(self.state), str(self.state / "cfg"), None, system)
+            self.assertIn(str(self.claude), paths)
+            self.assertIn(str(self.tour), paths)
+            self.assertNotIn(str(self.agents), paths)
+            with mock.patch.object(platforms.current, "APP_OS", system), mock.patch.object(common, "REPO", str(self.repo)):
+                streamjson.StreamHost(str(self.state))
+            self.assertEqual({path: path.read_bytes() for path in before}, before)
+
+    def test_export_skips_only_the_unedited_generated_agents_document(self):
+        from core import hubexport
+        self.install()
+        nested = self.home / "notes" / "AGENTS.md"
+        nested.parent.mkdir()
+        nested.write_bytes(self.agents.read_bytes())
+        for body in (self.agents.read_bytes(), self.agents.read_bytes() + b"Extra\n", b"Personal\n"):
+            self.agents.write_bytes(body)
+            for full in (False, True):
+                files = dict(hubexport.plan_state(str(self.state), full).files)
+                self.assertEqual("state/hub-home/AGENTS.md" in files, body != nested.read_bytes())
+                self.assertIn("state/hub-home/notes/AGENTS.md", files)
+
+    def test_start_upgrades_the_installers_import_and_tracks_git_updates(self):
+        original = f"@{self.source.as_posix()}\r\n".encode("utf-8")
+        self.claude.write_bytes(original)
+        self.restart()
+        self.assertTrue(self.agents.is_file())
+        self.assertIn(self.source.read_bytes(), self.agents.read_bytes())
+        self.source.write_bytes(b"Git update\n")
+        self.restart()
+        self.assertIn(self.source.read_bytes(), self.agents.read_bytes())
+        self.assertEqual(self.claude.read_bytes(), original)
+
+    def test_setup_reads_run_and_restart_follows_the_new_layer(self):
+        from core import appcode
+        # Setup.exe cannot enter the pointer. The running host sees the real layer path.
+        pointer = self.state / "code"
+        args = [SETUP, str(pointer), str(self.state), str(self.state / "hub.json"), "--run", str(self.repo)]
+        with (mock.patch("os.symlink", side_effect=OSError("privilege not held")),
+              mock.patch.object(sys, "argv", args), mock.patch.object(sys, "path", sys.path.copy()),
+              mock.patch.object(sys, "stdout")):
+            runpy.run_path(SETUP, run_name="__main__")
+        self.assertTrue(self.agents.is_file())
+        self.assertIn(self.source.read_bytes(), self.agents.read_bytes())
+        layer = self.state / "layers" / "2.0.0-open"
+        (layer / "hub-home").mkdir(parents=True)
+        (layer / appcode.MANIFEST).write_bytes(b"{}")
+        (layer / "hub-home" / "CLAUDE.md").write_bytes(b"Package update\n")
+        (layer / "hub-home" / "ONBOARDING.md").write_bytes(b"Package tour\n")
+        appcode.point(str(pointer), str(layer.parent), layer.name)
+        self.restart(layer)
+        self.assertIn(b"Package update\n", self.agents.read_bytes())
+        self.assertIn(b"Package tour\n", self.tour.read_bytes())
+        self.assertEqual(self.claude.read_text(encoding="utf-8"), f"@{pointer.as_posix()}/hub-home/CLAUDE.md\n")
+
+    def test_a_personal_agents_file_survives(self):
+        self.agents.write_bytes(b"Local rules\n")
+        self.install()
+        self.restart()
+        self.assertEqual(self.agents.read_bytes(), b"Local rules\n")
+
+    def test_an_edit_to_the_copy_survives(self):
+        self.install()
+        self.assertTrue(self.agents.is_file())
+        edited = self.agents.read_bytes().replace(b"First step", b"Personal step")
+        self.agents.write_bytes(edited)
+        self.source.write_bytes(b"New rules\n")
+        self.restart()
+        self.install()
+        self.assertEqual(self.agents.read_bytes(), edited)
+
+    def test_personal_claude_is_neither_replaced_nor_hidden(self):
+        self.install()
+        for personal in (b"Local rules\n", b"@other.md\n", self.claude.read_bytes() + b"Extra\n"):
+            self.claude.write_bytes(personal)
+            self.restart()
+            self.assertFalse(self.agents.exists())
+            self.install()
+            self.assertEqual(self.claude.read_bytes(), personal)
+            self.assertFalse(self.agents.exists())
+
+    def test_links_including_a_dangling_one_are_left_alone(self):
+        winsafe.symlink(self, self.source, self.claude)
+        winsafe.symlink(self, self.state / "missing", self.agents)
+        winsafe.symlink(self, self.state / "private" / "ONBOARDING.md", self.tour)
+        links = (self.claude, self.agents, self.tour)
+        targets = [p.readlink() for p in links]
+        self.install()
+        self.restart()
+        self.assertEqual([p.readlink() for p in links], targets)
+
+    def test_setup_and_restart_do_not_write_through_a_linked_home(self):
+        elsewhere = self.state / "other folder"
+        self.home.rename(elsewhere)
+        platforms.current.link_dir(str(elsewhere), str(self.home))
+        original = f"@{self.source.as_posix()}\n".encode("utf-8")
+        (elsewhere / "CLAUDE.md").write_bytes(original)
+        self.install()
+        self.restart()
+        self.assertEqual(list(elsewhere.iterdir()), [elsewhere / "CLAUDE.md"])
+        self.assertEqual(self.claude.read_bytes(), original)
+
+    def test_hard_links_are_not_replaced(self):
+        self.install()
+        self.assertTrue(self.agents.is_file())
+        for path in (self.claude, self.agents):
+            os.link(path, self.state / path.name)
+        self.source.write_bytes(b"Changed\n")
+        self.install()
+        self.restart()
+        for path in (self.claude, self.agents):
+            self.assertTrue(path.samefile(self.state / path.name))
+        self.assertIn(b"First step", self.agents.read_bytes())
+
+    def test_failed_replace_keeps_the_last_copy_and_the_next_start_retries(self):
+        self.install()
+        self.assertTrue(self.agents.is_file())
+        before = self.agents.read_bytes()
+        self.source.write_bytes(b"Changed\n")
+        replace = platforms.current.replace
+
+        def busy(src, dst):
+            if Path(dst) == self.agents:
+                raise PermissionError("busy")
+            return replace(src, dst)
+
+        with mock.patch.object(platforms.current, "replace", busy), mock.patch.object(sys, "stderr"):
+            self.guide.write_bytes(b"New tour\n")
+            self.install()
+            self.assertIn(b"New tour\n", self.tour.read_bytes())
+            self.restart()
+        self.assertEqual(self.agents.read_bytes(), before)
+        self.restart()
+        self.assertIn(self.source.read_bytes(), self.agents.read_bytes())
 
 
 class Scripts(unittest.TestCase):
