@@ -270,15 +270,16 @@ class Listing(unittest.TestCase):
         return [(x["sec"], x["src"]) for x in profcap.listing(folder)[1]]
 
     def test_every_item_the_cap_counts_is_listed(self):
-        # past the first "##" the cap counts (and may move out) every item, a "#" heading's and a paragraph that
-        # follows a comment line too; the head above it and an item of comments only are not the profile's items
+        # past the first "##" the cap counts every item, a "#" heading's and a paragraph that follows a comment line
+        # too; the head above it and an item of comments only are not the profile's items
         text = ("# Agent maps\n- the head\n\n## Knowledge\n- one\n\n<!-- a note -->\nA paragraph under the note.\n\n"
                 "<!-- only a note -->\n\n# Archive\n- two\n")
         free = [it["text"] for it in profcap.items(text) if not it["heading"] and not it["fixed"]]
         self.assertEqual(self.listed(text), [("Knowledge", "- one"),
                                              ("Knowledge", "<!-- a note -->\nA paragraph under the note."),
                                              ("Archive", "- two")])
-        self.assertEqual([src for _, src in self.listed(text)], [t for t in free if t != "<!-- only a note -->"])
+        # an item with a comment line stays where it is (moved out, it would take a block marker with it): listed, not free
+        self.assertEqual(free, ["- one", "- two"])
 
 
 if __name__ == "__main__":

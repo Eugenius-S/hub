@@ -6,6 +6,7 @@ puts one back. The check runs after an agent's turn, and an eviction waits while
 import tests  # noqa: F401 — keep the machine's settings out of the test
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -303,6 +304,145 @@ class ReviewCases(Folder):
         self.assertEqual(self.text().count(first["text"]), 1)
         self.check(cap=50, now=self.NOW + 40)
         self.assertNotIn(first["id"], {e["id"] for e in profcap.entries(self.text(profcap.EVICTED))})
+
+    def test_block_markers_stay_paired_and_a_restored_lesson_goes_back_inside_the_block(self):
+        # an eviction moved the line `<!-- specialists:local -->` out as an item of its own (and a lesson written right
+        # above the closing marker together with it): the pairs broke, and `specialists update` then keeps the wrong span
+        from core import agentbase
+        old = "".join(f"- local lesson {i} from {i + 1:02d}.10 " + "x" * 900 + "\n\n" for i in range(6))
+        text = ("# Agent maps\n\nIts own file.\n\n## Knowledge\n\n- package recipe " + "p" * 200 + "\n\n"
+                "<!-- specialists:local -->\n\n" + old + "- the last local lesson from 09.10 " + "z" * 900 + "\n"
+                "<!-- /specialists:local -->\n\n## Method\n\n<!-- specialists:local -->\n"
+                "- method lesson from 01.09 " + "m" * 900 + "\n<!-- /specialists:local -->\n")
+        self.write(text)
+        self.assertEqual(self.check(cap=4)["state"], "evicted")
+        now = self.text()
+        self.assertEqual(now.count("<!-- specialists:local -->"), 2)
+        self.assertEqual(now.count("<!-- /specialists:local -->"), 2)
+        self.assertEqual(len(agentbase.LOCAL.findall(now)), 2)
+        gone = profcap.entries(self.text(profcap.EVICTED))
+        self.assertTrue(gone)
+        self.assertFalse([e for e in gone if "specialists:local" in e["text"]])   # no marker went out
+        self.assertIn("the last local lesson", now)                                 # glued to the closing marker
+        self.assertIn("method lesson", now)                                         # between a marker pair
+        lesson = next(e for e in gone if e["section"] == "## Knowledge")
+        self.assertTrue(profcap.restore(self.dir, lesson["id"], self.NOW + 10)[0])
+        now = self.text()
+        block = agentbase.LOCAL.findall(now)[0]
+        self.assertIn(lesson["text"], block)                                        # inside its block, not after it
+        # a marker evicted by an older core is not put back in a wrong place: restore refuses it
+        with open(os.path.join(self.dir, profcap.EVICTED), "a", encoding="utf-8") as f:
+            f.write("\n## e0123456789ab · 2025-11-08 00:00 UTC · ## Method\n<!-- specialists:local -->\n")
+        ok, why = profcap.restore(self.dir, "e0123456789ab", self.NOW + 20)
+        self.assertFalse(ok)
+        self.assertIn("marker", why)
+        self.assertEqual(self.text(), now)
+
+    def evict_one(self, text, cap=2):
+        self.write(text)
+        self.assertEqual(self.check(cap=cap)["state"], "evicted")
+        gone = profcap.entries(self.text(profcap.EVICTED))
+        self.assertEqual(len(gone), 1)
+        return gone[0]
+
+    def test_a_lesson_restored_before_the_closing_marker_is_not_glued_to_it(self):
+        # restored right before `<!-- /specialists:local -->` with no blank line, the marker joined the item: its text
+        # no longer matched the entry, the entry never left the evicted file, and a second restore added a second copy
+        from core import agentbase
+        old = "- old lesson 01.10 " + "o" * 3000
+        e = self.evict_one(f"## K\n<!-- specialists:local -->\n\n{old}\n\n- last lesson\n<!-- /specialists:local -->\n")
+        self.assertEqual(e["text"], old)
+        self.assertEqual(profcap.restore(self.dir, e["id"], self.NOW + 10), (True, ""))
+        self.assertIn(old, agentbase.LOCAL.findall(self.text())[0])
+        self.assertEqual(self.check(cap=1000, now=self.NOW + 20)["state"], "under")
+        self.assertEqual(profcap.entries(self.text(profcap.EVICTED)), [])   # back in the file: the entry left
+        self.assertEqual(profcap.restore(self.dir, e["id"], self.NOW + 30)[0], False)
+        self.assertEqual(self.text().count(old), 1)
+
+    def test_a_package_line_is_restored_outside_the_block(self):
+        # only an item that was inside the block before it went out goes back into it: a package line put inside would
+        # be kept by `specialists update` as the agent's own and written again from the catalog — twice
+        from core import agentbase
+        recipe = "- recipe 01.10 " + "r" * 3000
+        e = self.evict_one(f"## K\n{recipe}\n\n<!-- specialists:local -->\n- last lesson\n<!-- /specialists:local -->\n")
+        self.assertTrue(profcap.restore(self.dir, e["id"], self.NOW + 10)[0])
+        now = self.text()
+        self.assertIn(recipe, now)
+        self.assertNotIn(recipe, agentbase.LOCAL.findall(now)[0])
+
+    def test_a_lesson_goes_back_into_a_block_that_is_not_last_in_its_section(self):
+        from core import agentbase
+        lesson = "- lesson A 01.10 " + "a" * 3000
+        e = self.evict_one(f"## K\n<!-- specialists:local -->\n{lesson}\n\n- lesson B\n<!-- /specialists:local -->\n\n"
+                           "- package line\n")
+        self.assertTrue(profcap.restore(self.dir, e["id"], self.NOW + 10)[0])
+        now = self.text()
+        self.assertIn(lesson, agentbase.LOCAL.findall(now)[0])
+        self.assertTrue(now.rstrip("\n").endswith("- package line"))
+        self.assertEqual(self.check(cap=1000, now=self.NOW + 20)["state"], "under")
+        self.assertEqual(profcap.entries(self.text(profcap.EVICTED)), [])
+
+    def test_an_entry_with_a_plain_comment_is_restored(self):
+        # an older core could move out a note with a comment over it; only a block marker or a comment left open is refused
+        self.write("## K\n- one\n")
+        with open(os.path.join(self.dir, profcap.EVICTED), "w", encoding="utf-8") as f:
+            f.write(profcap.EVICTED_HEAD + "\n## e0123456789ab · 2025-11-08 00:00 UTC · ## K\n"
+                    "<!-- source: wiki -->\nA paragraph from the wiki.\n")
+        self.assertEqual(profcap.restore(self.dir, "e0123456789ab", self.NOW), (True, ""))
+        self.assertIn("<!-- source: wiki -->\nA paragraph from the wiki.", self.text())
+        with open(os.path.join(self.dir, profcap.EVICTED), "a", encoding="utf-8") as f:
+            f.write("\n## e0123456789ac · 2025-11-08 00:00 UTC · ## K\n<!-- an open note\n")
+        self.assertFalse(profcap.restore(self.dir, "e0123456789ac", self.NOW)[0])
+
+    def test_a_lesson_that_mentions_a_comment_opener_in_code_may_go(self):
+        its = profcap.items("## K\n- use `<!--` to open a comment\n")
+        self.assertFalse(its[1]["fixed"])
+
+    def test_a_marker_at_the_end_of_a_text_line_stays_in_place(self):
+        # `specialists update` finds a marker anywhere in a line, so an item that ends with one is as fixed as a marker line
+        from core import agentbase
+        last = "- last 09.10 " + "z" * 1500 + " <!-- /specialists:local -->"
+        text = f"## K\n<!-- specialists:local -->\n- old 01.10 {'o' * 1500}\n\n{last}\n"
+        self.write(text)
+        self.assertEqual(self.check(cap=2)["state"], "evicted")
+        now = self.text()
+        self.assertIn(last, now)                                       # the item with the marker stayed, the marker with it
+        self.assertEqual(len(agentbase.LOCAL.findall(now)), 1)
+        self.assertEqual([e["text"][:5] for e in profcap.entries(self.text(profcap.EVICTED))], ["- old"])
+        its = profcap.items(text)
+        self.assertEqual([it["fixed"] for it in its if not it["heading"]], [True, False, True])
+        self.assertTrue(profcap.items("## K\n- a note <!--specialists:local-->\n")[1]["fixed"])
+        # an entry that holds one (an older core moved it out) is not put back: its pair is in the file
+        self.write("## K\n- one\n")
+        with open(os.path.join(self.dir, profcap.EVICTED), "w", encoding="utf-8") as f:
+            f.write(profcap.EVICTED_HEAD + "\n## e0123456789ab · 2025-11-08 00:00 UTC · ## K\n- a lesson <!-- /specialists:local -->\n")
+        ok, why = profcap.restore(self.dir, "e0123456789ab", self.NOW)
+        self.assertFalse(ok)
+        self.assertIn("marker", why)
+        self.assertEqual(self.text(), "## K\n- one\n")
+
+    def test_a_new_evicted_file_reads_the_same_for_an_earlier_core(self):
+        # a core before this one reads an entry heading with its ENTRY regex: the section field is the section, the
+        # block flag must not end up in it (else restore finds no section and the entry never matches the file again)
+        old_entry = re.compile(r"^## (e[0-9a-f]{12}(?:-\d+)?) · ([^·\n]+?) · ?(.*)$", re.M)   # core/profcap.py before the flag
+        lesson = "- old lesson 01.10 " + "o" * 3000
+        e = self.evict_one(f"## K\n<!-- specialists:local -->\n\n{lesson}\n\n- last lesson\n<!-- /specialists:local -->\n")
+        self.assertTrue(e["block"])
+        raw = self.text(profcap.EVICTED)
+        seen = old_entry.findall(raw)
+        self.assertEqual([(i, s) for i, _, s in seen], [(e["id"], "## K")])
+        self.assertEqual(raw.count(profcap.IN_BLOCK), 1)
+        # and ours reads it back whole
+        self.assertEqual((e["section"], e["text"]), ("## K", lesson))
+        self.assertEqual(profcap.render(profcap.entries(raw)), raw)
+
+    def test_a_marker_inside_a_code_example_does_not_open_a_block(self):
+        text = "## K\n\n```\n<!-- specialists:local -->\n```\n\n- tail\n"
+        lines = text.split("\n")
+        self.assertFalse(profcap._in_block(lines, lines.index("- tail")))
+        text = "## K\n<!-- specialists:local -->\n\n```\n<!-- /specialists:local -->\n```\n\n- tail\n"
+        lines = text.split("\n")
+        self.assertTrue(profcap._in_block(lines, lines.index("- tail")))
 
     def test_a_version_or_a_decimal_is_not_a_date(self):
         for text in ("needs Python 3.12", "the suite takes 1.5 min", "claude 2.1.218",  # portable: text, not a runtime
