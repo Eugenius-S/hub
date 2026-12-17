@@ -119,6 +119,15 @@ class Make(Folder):
         self.assertAlmostEqual(tx, 32.0, places=1)
         self.assertAlmostEqual(ty, 32.0, places=1)
 
+    def test_an_arc_whose_flags_run_into_a_decimal_point_is_read(self):
+        # "a10 10 0 10.0 20": flags 1 and 0, then .0 20 (svgo writes arcs so); "0.0" is not one flag
+        ring = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+                '<path d="M12 2a10 10 0 10.0 20 10 10 0 10.0-20z"/></svg>')
+        pluginicon.make(self.dir, glyph=ring, source=SRC)
+        tx, ty, _ = transform(self.svg())
+        self.assertAlmostEqual(tx, 32.0, places=1)
+        self.assertAlmostEqual(ty, 32.0, places=1)
+
     def test_the_effects_follow_the_soft_alpha_of_the_glyph_not_a_hard_edge(self):
         # an alpha scaled by 127 turns the glyph's antialiased edge into a binary one: the inner shadows and
         # strokes then run along a stair-stepped edge at 32 px
@@ -532,6 +541,28 @@ class Pack(Base):
             code, out = self.run_main(*argv)
             self.assertEqual(code, 2, argv)
             self.assertIn("--pick", out)
+
+    def test_an_index_that_is_not_a_list_of_rows_is_no_pack_not_a_crash(self):
+        # a catalog's file: a number or an unhashable id must not throw out of --find
+        for bad in ({"icons": 5}, True, [{"id": ["door11"], "name": "Door"}], [{"id": {"x": 1}}]):
+            self.src.commit(cat(owl()), {f"{PACK}/index.json": bad})
+            lines, ok = marketplaces.update(self.hub.state, self.hub.cfg_path, "shop")
+            self.assertTrue(ok, lines)
+            code, out = self.run_main("--find", "door")
+            self.assertEqual(code, 1, (bad, out))
+
+    def test_a_glyph_file_that_is_not_text_is_a_plain_refusal(self):
+        glyph = os.path.join(self.folder, "g.png")
+        with open(glyph, "wb") as f:
+            f.write(b"\x89PNG\r\n\x1a\n\xff\xfe")
+        code, out = self.run_main("--glyph", glyph, "--source", "icons8:forma-regular-filled/door11")
+        self.assertEqual(code, 1, out)
+        self.assertIn("hub marketplace icon", out)
+
+    def test_a_color_outside_the_palette_prints_the_usage(self):
+        n = len(pluginicon.palette())
+        self.assertEqual(self.run_main("--color", str(n))[0], 2)
+        self.assertEqual(self.run_main("--color", str(n - 1))[0], 0)
 
     def test_the_pack_is_not_shown_served_or_kept_anywhere_else(self):
         marketplaces.update(self.hub.state, self.hub.cfg_path, "shop")

@@ -152,7 +152,7 @@ class _Pen:
 def _split_flags(toks, i):
     """An arc's flags may run into what follows: "0 1015.5" = 0 1 0 15.5 (the tokens from i on are split in place)."""
     for f in (i + 3, i + 4):
-        if f < len(toks) and toks[f][:1] in ("0", "1") and len(toks[f]) > 1 and toks[f][1] not in ".eE":
+        if f < len(toks) and toks[f][:1] in ("0", "1") and len(toks[f]) > 1:   # a flag is one digit: "00.5" = 0 0.5
             toks[f:f + 1] = [toks[f][0], toks[f][1:]]
 
 
@@ -532,7 +532,8 @@ def _args(argv):
         else:
             args.append(a)
     chosen = [k for k in ("--glyph", "--find", "--pick") if k in opts]
-    if (len(args) != 1 or None in opts.values() or ("--color" in opts and not str(opts["--color"]).isdigit())
+    color = str(opts.get("--color", "0"))
+    if (len(args) != 1 or None in opts.values() or not color.isdecimal() or int(color) >= len(palette())
             or len(chosen) > 1 or ("--source" in opts and chosen != ["--glyph"])
             or ("--find" in opts and not str(opts["--find"]).split())):
         return None
@@ -581,7 +582,7 @@ def main(argv, state_dir=None, cfg_path=None):
         glyph, source = _glyph_of(state_dir, cfg_path, opts)
         _, text = make(os.path.abspath(os.path.expanduser(args[0])), glyph=glyph, source=source,
                        color=opts.get("--color"), redo=bool(opts.get("--redo")), others=others(state_dir, cfg_path))
-    except (OSError, RuntimeError, Bad) as e:
+    except (OSError, RuntimeError, ValueError) as e:   # ValueError: Bad, and a --glyph file that is not utf-8 text
         print(f"hub marketplace icon: {e}")
         return 1
     print(text)

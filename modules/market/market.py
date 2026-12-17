@@ -32,7 +32,12 @@ import time
 import urllib.request
 
 import platforms
-from core import catalog, i18n, net, pluginicon, plugrights, version  # noqa: F401 — net: go to the host directly, bypassing the machine proxy
+from core import catalog, i18n, net, plugrights, version  # noqa: F401 — net: go to the host directly, bypassing the machine proxy
+try:
+    from core.pluginicon import made as icon_made
+except ImportError:   # as pluginstyle below: the previous release's core has no such file — no tile flag
+    def icon_made(man):
+        return False
 try:
     from core import pluginstyle
 except ImportError:   # the previous release's page process imports this file from the new tree while its own core has no such file: no css field
@@ -126,7 +131,7 @@ def valid(man):
         return None
     # an icon, what it does and why: every plugin has them (owner decision 2026-10-03); if missing, the plugin installs but the catalog flags it
     missing = [k for k in ("icon", "description", "why") if not str(man.get(k) or "").strip()]
-    return {"name": man["name"], "icon": icon, "tile": pluginicon.made(man), "missing": missing, "description": str(man.get("description") or "")[:300],
+    return {"name": man["name"], "icon": icon, "tile": icon_made(man), "missing": missing, "description": str(man.get("description") or "")[:300],
             "why": str(man.get("why") or "")[:500], "web": web, "run": run,
             "themes": list(themes or []), "css": css, "skills": bool(man.get("skills")),
             "hub": str(man["hub"]) if man.get("hub") else None, "version": str(man.get("version") or "")[:20],

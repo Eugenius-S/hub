@@ -1075,12 +1075,18 @@ def _glyph_index(repo, commit, pack):
     if not have or r.returncode or int(r.stdout.strip() or 0) > GLYPH_INDEX_MAX:
         return []
     r = codestore.git(f"--git-dir={repo}", "cat-file", "blob", f"{commit}:{root}/index.json", binary=True)
+    return [e for e in _index_rows(r.stdout if not r.returncode else b"")
+            if isinstance(e.get("id"), str) and e["id"] in have]
+
+
+def _index_rows(raw):
+    """The rows (dicts) of a pack's index.json: a list, or {"icons": list}; a catalog's file — anything else is none."""
     try:
-        rows = json.loads(r.stdout.decode("utf-8-sig")) if not r.returncode else []
+        rows = json.loads(raw.decode("utf-8-sig"))
     except ValueError:
-        rows = []
-    return [e for e in (rows.get("icons") if isinstance(rows, dict) else rows) or []
-            if isinstance(e, dict) and e.get("id") in have]
+        return []
+    rows = rows.get("icons") if isinstance(rows, dict) else rows
+    return [e for e in rows if isinstance(e, dict)] if isinstance(rows, list) else []
 
 
 def _glyph_text(e):
