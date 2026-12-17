@@ -20,6 +20,7 @@ file, Telegram sends it with the card.
 import re
 
 from core import chain, i18n, redact
+from core.machines import ENDED
 
 MAX = 5        # links on one card: past that the helper's message is a report, not a result to look at
 KEEP = 5       # files kept per task and per session: as many as a card shows
@@ -143,11 +144,18 @@ def note_file(st, ev, data):
     rec = {"path": str(data["path"]), "name": re.split(r"[/\\]", str(src or data["path"]))[-1],
            **({"source": str(src)} if src else {}), "seq": ev["seq"], "ts": ev["ts"]}
     _keep(sess, rec)
-    if sess.get("state") in chain.BUSY:   # a task inserted with --now (also_tasks) is worked in the same turn
-        for did in (sess.get("delegation"), *sess.get("also_tasks", [])):
-            d = (st.get("delegations") or {}).get(did or "")
-            if d:
-                _keep(d, rec, "files")
+    for d in _tasks_now(st, sess):
+        _keep(d, rec, "files")
+
+
+def _tasks_now(st, sess):
+    """The tasks a session's file is for: those of its turn (a task inserted with --now, also_tasks, is worked in the
+    same turn); between turns (a background command of its sends it) its latest task, while that is open."""
+    dels = st.get("delegations") or {}
+    ids = (sess.get("delegation"), *sess.get("also_tasks", [])) if sess.get("state") in chain.BUSY else \
+        (sess.get("last_task") or sess.get("delegation"),)
+    got = [dels.get(did or "") for did in ids]
+    return [d for d in got if d and (sess.get("state") in chain.BUSY or d.get("state") not in ENDED)]
 
 
 def _keep(rec_of, rec, key="sent_files"):
@@ -156,15 +164,17 @@ def _keep(rec_of, rec, key="sent_files"):
     del kept[:-KEEP]
 
 
-def _task_of(st, m, lead):
+def _task_of(st, m, lead, since):
     """The task a helper's message reports on: its number (a reply to the task, `hub send --about`), else the helper's
-    latest task for the lead (`hub send lead "sent it as a file"` carries none; an executor has one)."""
+    latest task for the lead (`hub send lead "sent it as a file"` carries none; an executor has one) — one still open or
+    closed in this turn: a task finished last week is not what today's message is about."""
     did = m.get("task") or m.get("about")
     if did:
         return did
     who = m["from"]["name"]
     mine = [d for d in (st.get("delegations") or {}).values()
-            if d.get("session") == who and lead in (d.get("for_session"), d.get("by"))]
+            if d.get("session") == who and lead in (d.get("for_session"), d.get("by"))
+            and (d.get("state") not in ENDED or (d.get("since") or 0) >= since)]
     return max(mine, key=lambda d: d.get("created") or 0)["id"] if mine else None
 
 
@@ -174,7 +184,7 @@ def _files(st, name, sess, since, came, asked):
     out, seen = [], set()
     for f, who in _sent(st, name, sess, since, came):
         paths = [p for p in (f["path"], f.get("source")) if p]
-        key = _key(f["path"])
+        key = _key(f.get("source") or f["path"])   # sent again (a new copy each time): the newest one
         # a file with keys is not shown; one the question names is a link there already
         if key in seen or any(SECRET.search(p) or p.replace("\\", "/") in asked for p in paths):
             continue
@@ -187,7 +197,7 @@ def _files(st, name, sess, since, came, asked):
 def _sent(st, name, sess, since, came):
     """[(kept file, its sender)] of the tasks the helpers' messages of this turn report on and of name's own turn."""
     dels = st.get("delegations") or {}
-    tasks = {_task_of(st, m, name) for m in came} - {None}
+    tasks = {_task_of(st, m, name, since) for m in came} - {None}
     got = [(f, dels[did].get("session")) for did in tasks if did in dels for f in dels[did].get("files") or []]
     got += [(f, name) for f in sess.get("sent_files") or [] if (f.get("ts") or 0) >= since]
     return sorted(got, key=lambda x: x[0].get("seq") or 0, reverse=True)
@@ -211,8 +221,9 @@ def _made(row):
 
 def block(results):
     """The results as text under a card's question: a heading line and a line per link (`path` — the page and Telegram
-    make paths in code links; an address stays as it is). A sent file is its path too: a reminder carries it."""
+    make paths in code links; an address stays as it is). A sent file is its source, where "Files" opens it (the copy
+    in the attachments they do not serve over the tailnet), else its copy."""
     if not results:
         return ""
-    lines = [r["link"] if _url(r["link"]) else f"`{r['link']}`" for r in results]
+    lines = [r["link"] if _url(r["link"]) else f"`{r.get('source') or r['link']}`" for r in results]
     return "**" + i18n.t("web.cards.results") + "**\n" + "\n".join(lines)

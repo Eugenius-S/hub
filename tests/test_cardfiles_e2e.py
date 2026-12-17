@@ -28,7 +28,8 @@ class CardFilesPage(E.PageInChrome):
         att = os.path.join(self.state, "attachments")
         self.pdf = os.path.join(att, "a1", "Τιμές σετ.pdf")
         self.png = os.path.join(att, "a2", "after.png")
-        for p in (self.pdf, self.png):
+        self.mp4 = os.path.join(att, "a3", "demo.mp4")
+        for p in (self.pdf, self.png, self.mp4):
             os.makedirs(os.path.dirname(p))
             with open(p, "wb") as f:
                 f.write(b"%PDF-1.4\n" if p.endswith(".pdf") else b"\x89PNG\r\n\x1a\n")
@@ -43,6 +44,7 @@ class CardFilesPage(E.PageInChrome):
         self.ev("turn.started", "maps-pdf", marker=f"m{d['seq']}")
         self.ev("owner.file", None, path=self.pdf, source="/w/out/Τιμές σετ.pdf", caption=None, **S, sender="maps-pdf")
         self.ev("owner.file", None, path=self.png, caption=None, **S, sender="maps-pdf")
+        self.ev("owner.file", None, path=self.mp4, caption=None, **S, sender="maps-pdf")
         r = self.j.append("turn.result", "maps-pdf", {"text": "Sent the comparison as a file."})
         self.ev("turn.started", "maps", marker=f"m{r['seq']}x1")
         self.ev("permission.requested", "maps", request_id="r1", tool="AskUserQuestion", interactive=True, input=ASK)
@@ -59,16 +61,16 @@ class CardFilesPage(E.PageInChrome):
         for look in ("classic", "clean"):
             with self.subTest(look=look):
                 got = self.page({"go": "about:blank", "look": None}, self.go(look),
-                                {"until": "document.querySelectorAll('.card .ask-results li a').length === 2", "ms": 15000},
+                                {"until": "document.querySelectorAll('.card .ask-results li a').length === 3", "ms": 15000},
                                 {"eval": RESULTS})
                 self.assertTrue(got[2]["until"], got)
                 rows = json.loads(got[3]["eval"])
-                self.assertEqual([r["text"] for r in rows], ["after.png", "Τιμές σετ.pdf"])
-                # the picture opens from the page, the document its source in "Files" with the copy as the fallback
-                self.assertTrue(rows[0]["href"].startswith("/api/file?path="), rows)
-                q = parse_qs(urlparse(rows[1]["href"]).query)
+                self.assertEqual([r["text"] for r in rows], ["demo.mp4", "after.png", "Τιμές σετ.pdf"])
+                # a video and a picture open from the page, the document its source in "Files" with the copy as the fallback
+                self.assertTrue(all(r["href"].startswith("/api/file?path=") for r in rows[:2]), rows)
+                q = parse_qs(urlparse(rows[2]["href"]).query)
                 self.assertEqual((q["path"], q["alt"]), (["/w/out/Τιμές σετ.pdf"], [self.pdf]))
-        status, body = self.req("GET", rows[0]["href"])
+        status, body = self.req("GET", rows[1]["href"])
         self.assertEqual((status, body[:4]), (200, b"\x89PNG"))   # the picture's link opens it
 
     def test_shots(self):
@@ -87,10 +89,12 @@ class CardFilesPage(E.PageInChrome):
             for theme in ("light", "dark"):
                 for width in (390, 1440):
                     self.page({"go": "about:blank", "look": None}, self.go(look),
-                              {"until": "document.querySelectorAll('.card .ask-results li a').length === 2", "ms": 15000},
+                              {"until": "document.querySelectorAll('.card .ask-results li a').length === 3", "ms": 15000},
+                              {"eval": "(document.querySelector('.card .ask-results') || document.querySelector('.card fieldset'))"
+                                       ".scrollIntoView({block: 'center'}); 1"},
                               {"sleep": 800},
                               {"shot": os.path.join(shots, f"cardfiles-{look}-{theme}-{width}.png"), "theme": theme,
-                               "width": width, "height": 900})
+                               "width": width, "height": 1300 if width < 500 else 900})   # the phone's card whole
 
 
 def load_tests(loader, standard, pattern):

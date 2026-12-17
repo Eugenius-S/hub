@@ -321,11 +321,44 @@ class CardFiles(unittest.TestCase):
         self.assertNotIn("sent_files", self.st["sessions"]["lead"])
         self.assertFalse(any(d.get("files") for d in self.st["delegations"].values()))
 
-    def test_the_text_block_writes_a_file_as_its_path(self):
+    def test_the_text_block_writes_a_file_as_its_source(self):
+        # a reminder in Telegram links a path into "Files", which do not serve the attachments over the tailnet
+        self.work()
+        self.send("writer", **PRICE)
+        self.send("writer", f"{ATT}/a2/plan.md")   # no source: its copy
+        self.lead_turn(self.report())
+        self.assertEqual(cardresults.block(self.rows()).splitlines()[1:], [f"`{ATT}/a2/plan.md`", f"`{PRICE['source']}`"])
+
+    def test_a_file_sent_between_turns_is_the_open_tasks(self):
+        # a background command of the executor sends it after its turn ended, then it tells the lead
+        self.work()
+        self.ev("turn.result", "writer", text="working on it, the comparison is on its way")
+        self.lead_turn(f"m{self.seq}x1")
+        self.ev("turn.result", "lead", text="waiting")
+        self.send("writer", **PRICE)
+        m = self.ev("message.received", None, to="lead", text="Sent the comparison as a file.", channel="session",
+                    owner=False, sender="writer")
+        self.lead_turn(f"m{m}")
+        self.assertEqual([r["link"] for r in self.rows()], [PRICE["path"]])
+
+    def test_a_message_with_no_number_does_not_bring_a_closed_tasks_files(self):
+        # a task of last week, done: a word of the same helper today is about something else
         self.work()
         self.send("writer", **PRICE)
         self.lead_turn(self.report())
-        self.assertEqual(cardresults.block(self.rows()).splitlines()[1:], [f"`{PRICE['path']}`"])
+        self.ev("delegation.done", f"d{self.task}", channel="session", owner=False, sender="lead")
+        self.ev("turn.result", "lead", text="closed it")
+        m = self.ev("message.received", None, to="lead", text="Which branch should I take?", channel="session",
+                    owner=False, sender="writer")
+        self.lead_turn(f"m{m}")
+        self.assertEqual(self.rows(), [])
+
+    def test_a_file_sent_again_is_one_row_the_newest(self):
+        self.work()
+        self.send("writer", f"{ATT}/j1/sets.pdf", source="/Users/x/proj/sets.pdf")
+        self.send("writer", f"{ATT}/j2/sets.pdf", source="/Users/x/proj/sets.pdf")   # fixed and sent again
+        self.lead_turn(self.report())
+        self.assertEqual([r["link"] for r in self.rows()], [f"{ATT}/j2/sets.pdf"])
 
     def test_the_kept_files_are_not_in_the_pages_snapshot(self):
         self.work()

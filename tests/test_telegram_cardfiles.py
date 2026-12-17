@@ -25,12 +25,14 @@ class CardFiles(unittest.TestCase):
             f.write(body)
         return path
 
-    def card_after(self, *paths):
-        """maps gives maps-pdf a task; maps-pdf sends the owner `paths` and hands the task in; maps asks the card."""
+    def card_after(self, *paths, sent=False, later=0):
+        """maps gives maps-pdf a task; maps-pdf sends the owner `paths` (`sent`: the bot sends them to the chat then,
+        telegram.page_results) and hands the task in; `later` s on, maps asks the card."""
+        self.bot.page_results = lambda: sent
         for n in ("maps", "maps-pdf"):
             self.j.append("session.requested", n, {"cwd": f"/{n}", "session_id": n})
             self.j.append("session.started", n, {"session_id": n})
-        m = self.j.append("message.received", None, {"to": "maps", "text": "pick a set", "channel": "telegram", "owner": True})
+        m = self.j.append("message.received", None, {"to": "maps", "text": "pick a set", "channel": "web", "owner": True})
         self.j.append("turn.started", "maps", {"marker": f"m{m['seq']}"})
         d = self.j.append("delegation.created", None, {"session": "maps-pdf", "for_session": "maps", "context": "compare",
                                                       **S, "sender": "maps"})
@@ -41,6 +43,8 @@ class CardFiles(unittest.TestCase):
         r = self.j.append("turn.result", "maps-pdf", {"text": "Sent the comparison as a file."})
         self.j.append("turn.started", "maps", {"marker": f"m{r['seq']}x1"})
         self.bot.tick()
+        now = self.bot.clock()
+        self.bot.clock = lambda: now + later
         start = len(self.fake.calls)
         self.j.append("permission.requested", "maps", {"request_id": "r1", "tool": "AskUserQuestion", "interactive": True,
                                                        "input": ASK})
@@ -48,6 +52,7 @@ class CardFiles(unittest.TestCase):
         return self.fake.calls[start:]
 
     def test_the_file_comes_as_a_document_right_before_the_question(self):
+        # the chain began on the page and the owner is there: the file itself did not go to Telegram
         pdf = self.file("sets.pdf")
         calls = self.card_after(pdf)
         kinds = [(m, b) for m, b in calls if m in ("sendDocument", "sendMessage")]
@@ -57,6 +62,18 @@ class CardFiles(unittest.TestCase):
         self.assertTrue(ask and ask[0] > docs[0], kinds)
         # sent as a document, not repeated as a path in the question's text
         self.assertNotIn("sets.pdf", next(b for m, b in kinds if m == "sendMessage" and "Which set" in b.get("text", ""))["text"])
+
+    def test_a_file_the_bot_has_just_sent_is_not_sent_again(self):
+        # the file went to the chat when it was sent, right above the card
+        pdf = self.file("sets.pdf")
+        calls = self.card_after(pdf, sent=True)
+        self.assertFalse([b for m, b in calls if m == "sendDocument"], calls)
+        self.assertEqual(len([b for m, b in self.fake.calls if m == "sendDocument"]), 1)
+
+    def test_a_file_sent_long_before_the_card_comes_again(self):
+        pdf = self.file("sets.pdf")
+        calls = self.card_after(pdf, sent=True, later=3600)
+        self.assertEqual(len([b for m, b in calls if m == "sendDocument" and "📎".encode() in b["raw"]]), 1, calls)
 
     def test_a_file_that_is_gone_stays_its_path_in_the_text(self):
         pdf = self.file("gone.pdf")

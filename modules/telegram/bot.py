@@ -615,7 +615,7 @@ class Bot:
         """A file — straight into the chat: a video as a player, an image as a photo, the rest as a document (up to 50 MB — the bot limit). A file
         that does not go through at all — a line into the chat with the path. -> the number of its message, or None."""
         try:
-            return self.send_file_once(path, caption)
+            return cardfiles.upload(self, path, caption)   # remembered: a card does not send it again (cardfiles.py)
         except TgError as e:
             if not getattr(e, "gave_up", False):
                 raise

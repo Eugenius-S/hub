@@ -12,7 +12,7 @@ import { fileFaceEl, openAskBox, reportFrame } from "./askbox.js";
 import { addFiles, chipNodes, droppedFiles, pickFiles } from "./attachments.js";
 import { boxes } from "./boxes.js";
 import { secretField } from "./secretcard.js";
-import { IMAGE, sentFileLink } from "./sentfile.js";
+import { IMAGE, VIDEO, sentFileLink } from "./sentfile.js";
 
 function reasonInput() {
   const why = el("input");
@@ -282,8 +282,9 @@ const askResults = (results, s) => {
   list.querySelectorAll("li").forEach((li, i) => {
     const r = results[i];
     if (!r?.file) return;
-    const a = sentFileLink({ path: r.link, source: r.source, image: IMAGE.test(r.name || r.link) }, r.from || s.name);
-    a.textContent = r.name || r.link;
+    const name = r.name || r.link;
+    const a = sentFileLink({ path: r.link, source: r.source, image: IMAGE.test(name), video: VIDEO.test(name) }, r.from || s.name);
+    a.textContent = name;
     a.title ||= r.source || r.link;
     li.replaceChildren(a);
   });
