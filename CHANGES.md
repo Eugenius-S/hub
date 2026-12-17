@@ -185,6 +185,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   nowhere in the card, a plural too ("three merge requests", not "three MRs"); explained once, it may repeat. The
   inner workings go in their words, not as a list of names. The main thing that may worry the owner goes in a sentence
   or two of its own before the options, not inside one of them.
+- The skills line now also covers a task that asks you to use a skill, and an audit or a review a skill describes: open
+  the fitting one before your first fetch, check or edit, and run a recipe the task gives (a curl, a script) within its
+  steps. Before, a brief saying "use the plugin's skills where they fit" next to "check the pages with curl" was read as
+  "later": in the check the skill came before the first curl or edit in 4 of 10 runs, now in 15 of 15; a task that only
+  names a skill (not to run it, to compare two) still opens none. Applies to sessions started or reloaded after the
+  update (`hub session reload`).
 
 ## 2026-12-16
 - A message no longer arrives twice when the hub's core stops at a bad moment (a crash, a power cut, a restart while

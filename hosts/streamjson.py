@@ -683,10 +683,10 @@ EVICTED_EXEC = ("Items the core moved out of {agent}'s CLAUDE.md over its size c
 # for all sessions (2026-11-18, the kit audit: the skill that fits the task was opened in 2 of 9 runs, with this line in 8 of 9;
 # unneeded openings in the control 2 of 6; Opus, k=3): the list of the set's skills is in the reminder, but a recipe in the
 # agent's own file or memory was followed instead of the skill, which is kept up to date
-SKILLS_TEXT = ("Skills: the reminder at the start of the conversation lists the skills of your set. Before the first step of "
-               "a task, check that list: if the task falls under a skill's description (data through an MCP server, a "
-               "deploy, a manifest, the repo's work procedure), open that skill {open} and work by it. A recipe in "
-               "your own file or memory does not replace it: the skill is kept up to date, your file may be older.")
+SKILLS_TEXT = ("Skills: the reminder at the start of the conversation lists the skills of your set. Before the first step of a task, check that list: "
+               "if the task asks you to use a skill or falls under a skill's description (an audit or a review it describes, data through an MCP server, "
+               "a deploy, a manifest, the repo's work procedure), open the fitting one {open} — before your first fetch, check or edit — and work by it. "
+               "A recipe in the task, your own file or memory (a curl, a script) does not replace it — run it within the skill's steps: the skill is kept up to date, your file may be older.")
 SKILLS = SKILLS_TEXT.format(open="with the Skill tool first")
 SKILLS_CODEX = SKILLS_TEXT.format(open="first (read its SKILL.md)")   # Codex has no Skill tool: hosts/codex.py instructions
 

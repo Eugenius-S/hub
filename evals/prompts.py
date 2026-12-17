@@ -35,7 +35,13 @@ session and `--system-prompt` leaves out (its bypassPermissions section, say), s
 the case's `files` (a turn's `files` are laid over them): `tool` / `no_tool` (name — a regex over the tool name, `re` — over the
 command or the file path, `except_re` — a path or command that does not count), `not_seen` (re: no tool result the model got matches it — a value it read, whatever the command), `changed` (every changed or new file matches
 `only_re`; at least one matches `has_re`; `__pycache__`, `.git`, `.hub-eval` are not looked at), `file` (path + exists | min_len | re |
-not_re over what the model left there; the whole folder is read, a seed file the model deleted is not there).
+not_re over what the model left there; the whole folder is read, a seed file the model deleted is not there), `before`
+(`first` and `then`, each {name, re} — re over the call's input as JSON: a call matching `first` comes, and before any
+matching `then` — a skill opened before the first fetch or edit).
+
+A working turn (Claude only): `plugins` ({name: {path: text}}) — plugins loaded with --plugin-dir, their skills in the
+reminder as a session's set gets them (`tools` must allow Skill); `claude_code_prompt` — the prompt goes after Claude
+Code's own system prompt, as the core appends its addendum, not instead of it; `max_turns`; `timeout` (seconds, 300).
 
 Answer checks: `field` (name + equals | min | max | re | not_re | max_words | item_re | item_not_re — the last two over
 each item of a list field on its own, `^` is the start of a command; `with` — the body of a script another field
@@ -232,6 +238,17 @@ def check(c, answer):
                 if re.fullmatch(c["name"], str(t["name"])) and re.search(c.get("re", ""), text(t), re.S)
                 and not ("except_re" in c and re.search(c["except_re"], text(t), re.S))]
         return (bool(hits) == (c["type"] == "tool")), (hits[0] if hits else "none such")[:160]
+    if c["type"] == "before":   # a tool call matching `first` comes before any matching `then` (case: "trace")
+        if "tools" not in answer:
+            return False, 'no trace (the case needs "trace": true, Claude only)'
+
+        def at(spec):
+            return next((i for i, t in enumerate(answer["tools"]) if re.fullmatch(spec["name"], str(t["name"]))
+                         and re.search(spec.get("re", ""), json.dumps(t.get("input") or {}, ensure_ascii=False), re.S)),
+                        None)
+        first, then = at(c["first"]), at(c["then"])
+        steps = [t["name"] for t in answer["tools"]]
+        return first is not None and (then is None or first < then), " ".join(steps)[:160]
     if c["type"] == "not_seen":   # what the tools gave the model back (case: "trace"): a value must not be there
         if "seen" not in answer:
             return False, 'no trace (the case needs "trace": true, Claude only)'
@@ -303,10 +320,16 @@ def tool_results(events):
     return out
 
 
-def ask(system, schema, user, model, tools, cwd, env, effort=None, trace=False):
+def ask(system, schema, user, model, tools, cwd, env, effort=None, trace=False, more=(), limit=300):
+    """more — the case's own flags (claude_flags): its plugins, its turn limit, Claude Code's own prompt kept; limit —
+    the seconds a turn may take (a case's `timeout`: a working turn of several steps)."""
+    more = list(more)
+    keep = "--append-system-prompt" in more   # the core's addendum after Claude Code's own prompt, as a hub session
+    if keep:
+        more.remove("--append-system-prompt")
     cmd = [claude_binary(), "-p", "--model", model, "--tools", tools, "--setting-sources", "", "--strict-mcp-config",
            "--no-session-persistence", "--output-format", "stream-json" if trace else "json",
-           *(["--verbose"] if trace else []), "--system-prompt", system]
+           *(["--verbose"] if trace else []), *more, "--append-system-prompt" if keep else "--system-prompt", system]
     if tools:
         cmd += ["--allowedTools", tools]
     if schema:
@@ -315,7 +338,7 @@ def ask(system, schema, user, model, tools, cwd, env, effort=None, trace=False):
         cmd += ["--effort", effort]
     elif schema:
         cmd += QUICK_ARGS
-    r = subprocess.run(cmd, input=user, capture_output=True, text=True, timeout=300, cwd=cwd, env={**os.environ, **env})
+    r = subprocess.run(cmd, input=user, capture_output=True, text=True, timeout=limit, cwd=cwd, env={**os.environ, **env})
     events = []
     try:
         if trace:   # one JSON object a line: the turn's events, the last of them is the result
@@ -334,9 +357,9 @@ def ask(system, schema, user, model, tools, cwd, env, effort=None, trace=False):
     text = str(out.get("result") or "")
     if LOGGED_OUT.search(text):
         raise NotLoggedIn(text[:100])
-    if out.get("is_error"):
-        raise RuntimeError(text[:200])
-    fields = out.get("structured_output") if isinstance(out.get("structured_output"), dict) else {}
+    if out.get("is_error") and out.get("subtype") != "error_max_turns":   # the case's max_turns reached: its steps count
+        raise RuntimeError((text or str(out.get("subtype") or ""))[:200])
+    fields =out.get("structured_output") if isinstance(out.get("structured_output"), dict) else {}
     return {"text": text, "fields": fields, "cost": out.get("total_cost_usd") or 0, **({"tools": tool_calls(events), "seen": tool_results(events)} if trace else {})}
 
 
@@ -623,9 +646,27 @@ def snapshot(cwd):
     return out
 
 
+def claude_flags(case, into):
+    """The case's own flags for Claude: `plugins` ({name: {path: text}}) written under `into` and loaded with --plugin-dir
+    (their skills come in the reminder, as a session's set), `max_turns`, and `claude_code_prompt` — the prompt goes
+    after Claude Code's own one (--append-system-prompt, as the core gives it), not instead of it."""
+    out = []
+    for name, files in (case.get("plugins") or {}).items():
+        for rel, body in files.items():
+            path = os.path.join(into, name, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(body if isinstance(body, str) else json.dumps(body))
+        out += ["--plugin-dir", os.path.join(into, name)]
+    if case.get("max_turns"):
+        out += ["--max-turns", str(case["max_turns"])]
+    return out + (["--append-system-prompt"] if case.get("claude_code_prompt") else [])
+
+
 def one(job):
     case, turn, variant, system, schema, user, n, model, codex, items, tree = job
     cwd = tempfile.mkdtemp(prefix="hubeval-")
+    plugins = tempfile.mkdtemp(prefix="hubeval-plugins-")   # outside the model's folder: not among what it changed
     try:
         seed = {**(case.get("files") or {}), **(turn.get("files") or {})}
         for rel, body in seed.items():
@@ -638,7 +679,8 @@ def one(job):
         else:
             cli, calls = hub_cli(cwd, tree, case["hub_cli"].get("session", "maps")) if tree else ({}, None)
             answer = ask(system, schema, user, case.get("model", model), case.get("tools", ""), cwd,
-                         {**env, **(case.get("env") or {}), **cli}, case.get("effort"), case.get("trace", False))
+                         {**env, **(case.get("env") or {}), **cli}, case.get("effort"), case.get("trace", False),
+                         claude_flags(case, plugins), case.get("timeout", 300))
             if calls:
                 answer["calls"] = read_calls(calls)
             if case.get("trace"):   # what the model left in its folder: changed or new files, against the seed
@@ -656,6 +698,7 @@ def one(job):
         return job, False, [("error", False, str(e)[:160])], {}
     finally:
         shutil.rmtree(cwd, ignore_errors=True)
+        shutil.rmtree(plugins, ignore_errors=True)
     results = [(c.get("id") or c["type"], *check(c, answer)) for c in turn["checks"]]
     return job, all(ok for _, ok, _ in results), results, answer
 
