@@ -3,9 +3,15 @@
     <out>/index.html              the page as the stand's server rendered it (en), the player first in <head>
     <out>/ru/index.html           the same in Russian (when recorded)
     <out>/static/…, /static/v/<ver>/…, /vendor/…, /vendor/v/<ver>/…   the page's own files of this tree
-    <out>/demo/pack-<hub>-<lang>.js   the recording: window.__demoPack (a script, so it is there before the page's code)
-    <out>/demo/player.js, files-player.js, stage.js, stage.css, stage-text.js
-    <out>/try/index.html          the stage: Nora's hub, Theo's phone beside it on a wide screen
+    <out>/demo/v/<build>/         the build's own files, a new address with every build (a server keeps them for good):
+        pack-<hub>-<lang>.js      the opening of the recording: window.__demoPack (a script, so it is there before the
+                                  page's code) — the scenes the page opens on; the rest named by address (split)
+        rest-<hub>-<lang>.json    every pass of the recording whole, its repeated parts once (packed)
+        i18n-<hub>-<lang>.json    the page strings (the player answers the page's /i18n.json with them)
+        player.js, stage.js, stage.css, stage-text.js, faces.css, the pictures
+    <out>/demo/player.js, files-player.js, stage.js, …   the same under plain names (the folder's "Files" uses its own)
+    <out>/try/index.html          the stage: Nora's hub, Theo's phone beside it on a wide screen; it names the build's
+                                  files, and the stage asks the hubs' pages with the build (?v=<build>)
 
 The CSP is in index.html itself (a <meta>), with the hashes of the page's inline scripts: the folder needs no server
 settings to keep the page from reaching anything but its own files."""
@@ -172,14 +178,17 @@ def pack(recordings, hub, lang):
     return out
 
 
-def page(recording, scripts, work="", lang="en"):
+def page(recording, scripts, work="", lang="en", faces="/demo/faces.css"):
     """index.html of the recording with the player's scripts first and the CSP with the hashes of its inline scripts."""
     from tools.sitedemo import clean
     html = clean.text(first(recording, "/", lang)["resp"], work)
     tags = "".join(f'<script src="{s}"></script>\n' for s in scripts)
     html = re.sub(r'(<meta charset="utf-8">\n?)', lambda m: m.group(1) + tags, html, count=1)
+    # the page's strings come from the player (it fetches the build's file at once): the page's own preload of
+    # /i18n.json would fetch a file the demo does not have
+    html = re.sub(r'<link rel="preload" href="/i18n\.json[^"]*"[^>]*>\n?', "", html)
     # the demo's own look over the page (the heads' gradients of the landing's frame), after the page's styles
-    html = html.replace("</head>", '<link rel="stylesheet" href="/demo/faces.css">\n</head>', 1)
+    html = html.replace("</head>", f'<link rel="stylesheet" href="{faces}">\n</head>', 1)
     hashes = " ".join(f"'sha256-{base64.b64encode(hashlib.sha256(m.group(1).encode()).digest()).decode()}'"
                       for m in INLINE.finditer(html))
     meta = f'<meta http-equiv="Content-Security-Policy" content="{CSP.format(hashes=hashes)}">\n'
@@ -207,29 +216,74 @@ def where_of(out, hub, lang):
     return os.path.join(out, *([] if lang == "en" else [lang]), *([] if hub == scenes.NORA else [hub]))
 
 
+def build_id(texts, ver):
+    """The build's name: of what its files are made of (the packs, the demo's own files, the page's version), so the
+    same build is the same address and any change a new one."""
+    h = hashlib.sha256(ver.encode())
+    for name in sorted(os.listdir(WEB)):
+        with open(os.path.join(WEB, name), "rb") as f:
+            h.update(name.encode() + b"\0" + f.read())
+    for key in sorted(texts):
+        h.update(repr(key).encode() + b"\0" + texts[key].encode())
+    return h.hexdigest()[:12]
+
+
+def own_files(out, build, ver, langs):
+    """The demo's own files under plain names and under /demo/v/<build>/; the stage names the build's. The stage's font
+    is the page's own versioned file (one download for both)."""
+    v = os.path.join(out, "demo", "v", build)
+    os.makedirs(v, exist_ok=True)
+    os.makedirs(os.path.join(out, "try"), exist_ok=True)
+    for name in os.listdir(WEB):
+        with open(os.path.join(WEB, name), "rb") as f:
+            data = f.read()
+        if name == "stage.html":
+            with open(os.path.join(out, "try", "index.html"), "wb") as f:
+                f.write(data.replace(b'"/demo/', f'"/demo/v/{build}/'.encode()))
+            continue
+        shutil.copy(os.path.join(WEB, name), os.path.join(out, "demo", name))
+        if name == "stage.css":
+            data = data.replace(b'url("/static/clean/', f'url("/static/v/{ver}/clean/'.encode())
+        with open(os.path.join(v, name), "wb") as f:
+            f.write(data)
+    text = stage_text(langs)
+    for where in (os.path.join(out, "demo"), v):
+        with open(os.path.join(where, "stage-text.js"), "w", encoding="utf-8") as f:
+            f.write(text)
+    return v
+
+
 def write(out, packs, pages):
     """The whole folder: packs {(hub, lang): pack}, pages {(hub, lang): the recording whose index.html it is}; the
-    stage at /try/."""
+    stage at /try/. Each pack goes in two parts and its strings apart (packing.split, packing.packed)."""
+    from tools.sitedemo import packing
     os.makedirs(os.path.join(out, "demo"), exist_ok=True)
-    os.makedirs(os.path.join(out, "try"), exist_ok=True)
-    files(out)
-    for name in os.listdir(WEB):
-        if name == "stage.html":
-            shutil.copy(os.path.join(WEB, name), os.path.join(out, "try", "index.html"))
-        else:
-            shutil.copy(os.path.join(WEB, name), os.path.join(out, "demo", name))
+    ver = files(out)
+    dump = lambda v: json.dumps(v, ensure_ascii=False, separators=(",", ":"))   # noqa: E731
+    texts = {key: dump(p) for key, p in packs.items()}
+    build = build_id(texts, ver)
+    v = own_files(out, build, ver, sorted({lang for _, lang in pages}))
+    base = f"/demo/v/{build}"
     for (hub, lang), p in packs.items():
-        with open(os.path.join(out, "demo", f"pack-{hub}-{lang}.js"), "w", encoding="utf-8") as f:
-            f.write("window.__demoPack = " + json.dumps(p, ensure_ascii=False, separators=(",", ":")) + ";\n")
-        if lang == "en":   # index.html announces /i18n.json in <head>; the player answers the page's own request
-            with open(os.path.join(out, "i18n.json"), "w", encoding="utf-8") as f:
-                json.dump(p["i18n"], f, ensure_ascii=False, separators=(",", ":"))
-    with open(os.path.join(out, "demo", "stage-text.js"), "w", encoding="utf-8") as f:
-        f.write(stage_text(sorted({lang for _, lang in pages})))
+        opening, passes = packing.split(p)
+        rest = packing.packed(passes)
+        if not packing.same(passes, rest):
+            raise SystemExit(f"the packed recording of {hub} ({lang}) does not unpack to itself")
+        # the strings named by what they hold: both hubs' pages of a language read one file (one download)
+        strings = dump(p["i18n"])
+        i18n = f"i18n-{lang}-{hashlib.sha256(strings.encode()).hexdigest()[:8]}.json"
+        opening = {**opening, "rest": f"{base}/rest-{hub}-{lang}.json", "i18n_url": f"{base}/{i18n}"}
+        with open(os.path.join(v, f"pack-{hub}-{lang}.js"), "w", encoding="utf-8") as f:
+            f.write("window.__demoPack = " + dump(opening) + ";\n")
+        with open(os.path.join(v, f"rest-{hub}-{lang}.json"), "w", encoding="utf-8") as f:
+            f.write(dump(rest))
+        with open(os.path.join(v, i18n), "w", encoding="utf-8") as f:
+            f.write(strings)
     for (hub, lang), rec in pages.items():
         where = where_of(out, hub, lang)
         os.makedirs(where, exist_ok=True)
-        html = page(rec, [f"/demo/pack-{hub}-{lang}.js", "/demo/player.js"], rec.get("work", ""), lang)
+        html = page(rec, [f"{base}/pack-{hub}-{lang}.js", f"{base}/player.js"], rec.get("work", ""), lang,
+                    faces=f"{base}/faces.css")
         with open(os.path.join(where, "index.html"), "w", encoding="utf-8") as f:
             f.write(html)
         man = first(rec, "/manifest.webmanifest")

@@ -7,6 +7,12 @@
 // recorded in it (whole sections), the other answers, the feeds of every session at its end and the snapshot at its end.
 // A scene with a trigger (the page's request that starts it, e.g. an answer to a card) plays when the page sends that
 // request; the branch is the one whose key the request names, else the first.
+//
+// The pack comes in two parts (bundle.split): the script in <head> holds the opening — the scenes the page opens on, of
+// the first pass, the other scenes as their ids only — and names the rest (P.rest: every pass whole, its repeated parts
+// once, bundle.packed) and the page strings (P.i18n_url). The rest is fetched after the page has loaded, or at once when
+// the page asks what only it holds; until then the page's reads are answered from the opening when it has their exact
+// answer, and anything else waits for the rest.
 (() => {
   "use strict";
   const P = window.__demoPack;
@@ -87,8 +93,38 @@
   new MutationObserver(stillTimes).observe(document, { subtree: true, childList: true, characterData: true,
     attributes: true, attributeFilter: ["data-clean-ago", "data-ts"] });
 
+  // ---- the rest of the pack and the page strings, from files of the build (the folder's own address: connect-src 'self')
+  let passes = P.passes, complete = !P.rest, resting = null;
+  // {t, b} back to the passes: {"$r": i} is the i-th part of t (itself packed so), {"$j": v} a JSON text of v
+  function unpacked({ t, b }) {
+    const done = new Map();
+    const out = (v) => {
+      if (Array.isArray(v)) return v.map(out);
+      if (!v || typeof v !== "object") return v;
+      const keys = Object.keys(v);
+      if (keys.length === 1 && keys[0] === "$r") {
+        if (!done.has(v.$r)) done.set(v.$r, out(t[v.$r]));
+        return done.get(v.$r);
+      }
+      if (keys.length === 1 && keys[0] === "$j") return JSON.stringify(out(v.$j));
+      const o = {};
+      for (const k of keys) o[k] = out(v[k]);
+      return o;
+    };
+    return out(b);
+  }
+  function rest() {
+    if (complete) return Promise.resolve();
+    resting ||= realFetch(P.rest).then((r) => r.json()).then((d) => { passes = unpacked(d); complete = true; pathsKnown = null; })
+      .catch(() => { resting = null; return new Promise((r) => setTimeout(r, 2000)).then(rest); });   // a drop: once more
+    return resting;
+  }
+  addEventListener("load", () => setTimeout(rest, 0));   // after the first frame: the page's own files went first
+  const strings = P.i18n ? Promise.resolve(P.i18n)
+    : realFetch(P.i18n_url).then((r) => r.json()).then((d) => (P.i18n = d));   // the tests read P.i18n
+
   // ---- where the story is
-  const passes = P.passes, triggers = P.triggers || {};
+  const triggers = P.triggers || {};
   const ids = passes[0].scenes.map((s) => s.id);
   let pass = 0;
   // before the first scene with a trigger everything is already there: the page opens on the state after them
@@ -200,7 +236,9 @@
     } catch { return false; }
   }
 
-  function recordedRaw(method, path, body = "") {
+  // early: the opening only (the rest not here yet) — an exact answer of the scenes played or nothing (a looser answer
+  // of the opening may lose to an exact one of the rest)
+  function recordedRaw(method, path, body = "", early = false) {
     const bare = path.split("?")[0];
     const scenes = passes[pass].scenes;
     const upto = playing ?? pos;
@@ -214,12 +252,13 @@
     const find = (list) => list.find(([m, p, sent]) => m === method && (exact ? p === path : p.split("?")[0] === bare)
       && (method === "GET" || sameBody(p, body, sent, read)));
     let exact;
-    for (exact of [true, false]) {
+    for (exact of early ? [true] : [true, false]) {
       for (const i of order) {
         const hit = find(scenes[i].http);
         if (hit) return hit;
       }
     }
+    if (early) return null;
     // the visitor's own look is kept in the first pass only (bundle.shared_look): a read nothing of this pass answers
     if (pass && (method === "GET" || read)) {
       for (exact of [true, false]) {
@@ -234,11 +273,12 @@
 
   // a feed as the page asks it (static/js/timeline.js): the rows changed after `since`, of the snapshot's epoch, up to
   // the revision the snapshot names — rows the stream has not "reached" yet stay out until it does
-  function timeline(q) {
+  function timeline(q, early = false) {
     const name = q.get("session"), since = Number(q.get("since") || 0), epoch = live.epoch;
     const scenes = passes[pass].scenes;
     let full = null;
     for (let i = Math.max(playing ?? pos, pos); i >= 0 && !full; i--) full = scenes[i].timelines?.[name] || null;
+    if (!full && early) return null;
     if (!full) return json({ error: "no such session" }, 404);
     const want = (live.timeline_rev || {})[name] ?? full.rev;
     const upto = full.items.filter((r) => (r.rev || 0) <= want);
@@ -299,6 +339,7 @@
   // a scene started from outside the page's requests: the other hub's scene led to it (the stage), or the visitor's
   // link "restart the hub" in the feed; `key` is the branch the visitor chose there
   function external(id, key) {
+    if (!complete) { rest(); return false; }   // the stage asks again on its next look
     const target = ids.indexOf(id);
     if (target <= pos || !triggers[id]?.external || playing != null) return false;
     catchUp(target);
@@ -312,12 +353,22 @@
     if (!a) return;
     e.preventDefault();
     e.stopPropagation();
-    external("restart");
+    rest().then(() => external("restart"));
   }, true);
+
+  // what the opening answers by itself (the rest not here yet): the strings, a feed of the scenes played, a read with
+  // its exact recorded answer; null — the rest is needed
+  function early(method, url, body) {
+    if (url.pathname === "/i18n.json") return strings.then((d) => json(d));
+    if (url.pathname === "/api/timeline" && method === "GET") return timeline(url.searchParams, true);
+    if (method !== "GET" && !readOf(method, url.pathname + url.search, body)) return null;
+    const hit = recordedRaw(method, url.pathname + url.search, body, true);
+    return hit ? new Response(hit[5], { status: hit[3], headers: { "Content-Type": hit[4] || "application/json" } }) : null;
+  }
 
   function respond(method, url, body) {
     const path = url.pathname + url.search;
-    if (url.pathname === "/i18n.json") return json(P.i18n);
+    if (url.pathname === "/i18n.json") return strings.then((d) => json(d));
     // the recognizer of a voice message: the words of the story (the microphone gave silence: nothing was listened to)
     if (url.pathname === "/api/voice" && method === "POST" && P.voice_text) return json({ text: P.voice_text });
     if (url.pathname === "/api/timeline" && method === "GET") return timeline(url.searchParams);
@@ -333,8 +384,13 @@
   }
 
   const log = [];   // what the page asked and what it got: for the tests (a request the pack has no answer for)
-  function answer(method, url, body) {
-    const r = respond(method, url, body);
+  async function answer(method, url, body) {
+    let r = complete ? null : early(method, url, body);
+    if (!r) {
+      await rest();
+      r = respond(method, url, body);
+    }
+    r = await r;
     log.push([method, url.pathname + url.search, r.status]);
     return r;
   }

@@ -16,6 +16,12 @@
   const t = (key, v = {}) => (TEXT[LANG]?.[key] ?? TEXT.en?.[key] ?? key).replace(/\{(\w+)\}/g, (_, k) => v[k] ?? "");
   const $ = (id) => document.getElementById(id);
   const PHONE_ONLY = query.get("show") === "phone";
+  // the build's own files live under /demo/v/<build>/ (a new address with every build, cached for good): the pictures
+  // next to this script, and the hubs' pages asked with the same build in their address (v=), so a page and its
+  // recording never come from two builds
+  const HERE = document.currentScript?.src || location.href;
+  const BUILD = (new URL(HERE).pathname.match(/\/demo\/v\/([^/]+)\//) || [])[1] || "";
+  const built = (q) => (BUILD ? `${q}&v=${BUILD}` : q);
   // opened by itself, not in the landing's frame (?embed=1: as in it — the posters are taken so)
   const ALONE = window.top === window && !query.has("embed");
 
@@ -34,7 +40,7 @@
   // the status bars from their template: the caption of each phone (on the whole screen the island instead)
   function statusBar(host, who, label) {
     const bar = $("sbar-t").content.firstElementChild.cloneNode(true);
-    bar.querySelector(".pill img").src = `/demo/${who}.png`;
+    bar.querySelector(".pill img").src = new URL(`${who}.png`, HERE).href;
     bar.querySelector(".pt").textContent = label;
     host.prepend(bar);
   }
@@ -80,9 +86,17 @@
   // ---- the story between the two hubs
   const AUTO_MS = { narrow: 4000, wide: 9000 };   // Theo answers by himself after this (the visitor may tap first)
   let theoAsked = 0;
+  // Theo's hub: at once beside Nora's window; on a phone (his window not shown) only once Nora has answered her card,
+  // the moment his phone takes the story — nothing of his loads before, while the visitor waits for Nora's hub
+  function theoNow() {
+    if (frames.theo.getAttribute("src") !== "about:blank") return;
+    frames.theo.src = `${LANG === "en" ? "/" : `/${LANG}/`}theo/${built("?frame=theo")}#/s/copy`;
+  }
   function bridge() {
     const nora = demo("nora"), theo = demo("theo");
-    if (!nora || !theo || PHONE_ONLY) return;
+    if (PHONE_ONLY) return;
+    if (nora && !theo && nora.choice("card") && nora.past("card")) theoNow();
+    if (!nora || !theo) return;
     // Nora's answer to her hub's card reached Theo's hub (a shorter headline: his phone shows the card)
     if (nora.choice("card") && nora.past("card") && !nora.playing && !theo.past("card") && !theo.playing) {
       theo.play("card", nora.choice("card"));
@@ -140,10 +154,14 @@
     img.src = u;
     return img.decode().catch(() => {}).then(() => decoded.add(u));   // a picture that does not come is not waited for
   }
-  // every row of the list that Clean gives a picture has it (a head, the Hub's mark or a tile): until then Clean has not done its pass
+  // every row of the list has what Clean draws for it: a head, the Hub's mark, a direction's icon or its compass tile,
+  // or a letter. Until then Clean has not done its pass (a session's emoji waits for faces.json to become a head). A
+  // direction without an emoji of its own has no picture of its own by design — the compass tile (data-clean-tile, a
+  // mask of clean.css, decoded below with the rest): it never holds the stage
   const faced = (d) => d.documentElement.classList.contains("th-clean") &&
     [...d.querySelectorAll("#list .srow[data-clean-k]")].every((r) => r.hasAttribute("data-clean-face") ||
-      r.style.getPropertyValue("--clean-face") || r.style.getPropertyValue("--clean-ic") || r.querySelector('.txt[data-clean-letter]:not([data-clean-letter=""])'));
+      r.hasAttribute("data-clean-tile") || r.style.getPropertyValue("--clean-face") || r.style.getPropertyValue("--clean-ic") ||
+      r.querySelector('.txt[data-clean-letter]:not([data-clean-letter=""])'));
   async function pictures(d) {
     await d.fonts?.ready;
     for (let round = 0; round < 40; round++) {
@@ -196,13 +214,13 @@
   const home = LANG === "en" ? "/" : `/${LANG}/`;
   if (PHONE_ONLY) {
     $("win-nora").hidden = true;
-    frames.theo.src = `${home}?frame=nora&app=1#/sessions`;
+    frames.theo.src = `${home}${built("?frame=nora&app=1")}#/sessions`;
   } else {
-    frames.nora.src = `${home}?frame=nora${narrow.matches ? "&app=1#/sessions" : "#/s/api"}`;
-    frames.theo.src = `${home}theo/?frame=theo#/s/copy`;
+    frames.nora.src = `${home}${built(`?frame=nora${narrow.matches ? "&app=1" : ""}`)}${narrow.matches ? "#/sessions" : "#/s/api"}`;
+    if (!narrow.matches) theoNow();   // on a phone Theo's hub is not shown: it comes when the story needs it (bridge)
   }
   addEventListener("resize", layout);
-  narrow.addEventListener("change", layout);
+  narrow.addEventListener("change", () => { layout(); if (!narrow.matches && !PHONE_ONLY) theoNow(); });
   frames.nora.addEventListener("load", () => {
     try {   // the version of the hub the demo was built from: the window's title says it on a hover
       const version = frames.nora.contentWindow.__demoPack?.version;

@@ -263,14 +263,15 @@ class SiteDemo(unittest.TestCase):
         self.assertTrue(self.page(self.shows("This is a demo"))[-1]["until"], "no refusal in the demo's words")
         self.quiet()
 
-    def stage(self, query=""):
-        """A fresh load of the stage (/try/) with both hubs' windows ready."""
+    def stage(self, query="", init=""):
+        """A fresh load of the stage (/try/) with its hubs' windows ready (on a phone Nora's only: Theo's hub comes
+        when the story needs it)."""
         SiteDemo.loads += 1
         # the mark on the page before: "go" returns before the next page is there (cdp.mjs)
         got = self.page({"eval": "window.__before = 1"},
-                        {"go": f"/try/?load={self.loads}{query}", "look": None, "feed": None},
-                        {"until": f"!window.__before && !!window.__stage && !!{NORA}.__demo && !!{THEO}.__demo",
-                         "ms": WAIT},
+                        {"go": f"/try/?load={self.loads}{query}", "look": None, "feed": None, "init": init},
+                        {"until": f"!window.__before && !!window.__stage && !!{NORA}.__demo && "
+                                  f"(innerWidth < 1100 || !!{THEO}.__demo)", "ms": WAIT},
                         # wide: api's chat with its card; a phone: her list (the card is in api's row); then the
                         # stage's "ready" (the pictures in sight decoded: the landing drops its poster on it)
                         {"until": f"{NORA}.document.body.innerText.includes(innerWidth < 1100 ? "
@@ -388,6 +389,48 @@ class SiteDemo(unittest.TestCase):
                         self.nora_answers(scenes.ANSWERS[1]), self.nora_shows("One tap to yours"))
         self.assertTrue(got[1]["until"], "Nora's card is not in her hub's chat")
         self.assertTrue(got[-1]["until"], "Theo's shorter headline did not come to Nora's hub")
+
+    # the stage's own clock (the stage only, not its frames): when Nora's hub has its rows, when the stage says it is ready
+    MARKS = ("if (window.top === window) { window.__marks = {}; const t = setInterval(() => { try { "
+             "const d = document.getElementById('nora').contentDocument; if (!__marks.drawn && d && "
+             "d.querySelector('.srow, main .row') && !d.querySelector('#sk-list, .sk-feed')) "
+             "__marks.drawn = performance.now(); } catch {} if (document.documentElement.dataset.ready === '1') { "
+             "__marks.ready = performance.now(); clearInterval(t); } }, 50); }")
+
+    def test_the_stage_is_ready_as_soon_as_its_hubs_are_drawn(self):
+        # a direction with no emoji of its own has no picture of its own (Clean's compass tile): it once kept the
+        # stage from "ready" for the whole 10 s of its pictures' wait, the landing's poster over a demo long drawn
+        for width, height in ((1440, 900), (390, 844)):
+            with self.subTest(width=width):
+                self.window = [width, height]
+                self.addCleanup(setattr, self, "window", None)
+                self.stage(init=self.MARKS)
+                tile, marks = json.loads(self.page({"eval": f"JSON.stringify([!!{NORA}.document.querySelector("
+                                                            "'#list .srow[data-clean-k=dir][data-clean-tile]'), "
+                                                            "window.__marks])"})[0]["eval"])
+                self.assertTrue(tile, "no direction drawn as a tile: the case is not on the screen")
+                self.assertLess(marks["ready"] - marks["drawn"], 3000, marks)
+
+    def test_on_a_phone_only_noras_hub_loads_and_the_builds_files_have_their_own_address(self):
+        # a phone shows Nora's hub alone: Theo's hub is not fetched while the visitor waits for hers. The demo's own
+        # files and the hubs' pages carry the build in their address (a server keeps them for good)
+        self.window = [390, 844]
+        self.addCleanup(setattr, self, "window", None)
+        self.stage()
+        theo, nora, files = json.loads(self.page(
+            {"until": f"{NORA}.performance.getEntriesByType('resource').some((e) => e.name.includes('/rest-'))",
+             "ms": WAIT},
+            {"eval": "JSON.stringify([document.getElementById('theo').getAttribute('src'), "
+                     "document.getElementById('nora').src, [...performance.getEntriesByType('resource'), "
+                     f"...{NORA}.performance.getEntriesByType('resource')].map((e) => new URL(e.name).pathname)])"})
+            [-1]["eval"])
+        self.assertEqual(theo, "about:blank")
+        self.assertFalse([p for p in files if p.startswith(("/theo/", "/ru/theo/"))], files)
+        (build,) = os.listdir(os.path.join(self.out, "demo", "v"))
+        self.assertIn(f"v={build}", nora)
+        own = [p for p in files if p.startswith("/demo/")]
+        self.assertTrue(own and all(p.startswith(f"/demo/v/{build}/") for p in own), own)
+        self.assertNotIn("/i18n.json", files, "the page's plain strings file is fetched: the build has its own")
 
     def walk(self, where, extra):
         """WALK in a window of the stage: [{place, bad, text}]."""
@@ -543,22 +586,75 @@ class SiteDemo(unittest.TestCase):
             self.assertEqual(head[:8], b"\x89PNG\r\n\x1a\n", name)
             self.assertEqual(struct.unpack(">II", head[16:24]), (2 * w, 2 * h), name)
 
+    def own(self, *ends):
+        """The build's own files ending so (/demo/v/<build>/), with their text."""
+        (build,) = os.listdir(os.path.join(self.out, "demo", "v"))
+        where = os.path.join(self.out, "demo", "v", build)
+        for name in sorted(os.listdir(where)):
+            if name.endswith(ends):
+                with open(os.path.join(where, name), encoding="utf-8") as f:
+                    yield name, f.read()
+
     def test_the_account_pool_is_nowhere(self):
-        with open(os.path.join(self.out, "demo", "pack-nora-en.js"), encoding="utf-8") as f:
-            pack = f.read()
-        self.assertIsNone(clean.POOL.search(pack))
+        packs = dict(self.own(".js", ".json"))
+        self.assertTrue({"pack-nora-en.js", "rest-nora-en.json"} <= set(packs), sorted(packs))
+        for name, text in packs.items():
+            self.assertIsNone(clean.POOL.search(text), name)
         self.open("/#/settings/accounts", expect="Claude Code")
         text = self.page({"sleep": 1500}, {"eval": "document.body.innerText"})[-1]["eval"]
         self.assertIsNone(clean.POOL.search(text), text[:500])
 
     def test_the_demo_never_calls_itself_made_up(self):
         # the designer's word: no "invented data" mark anywhere a visitor reads (frame titles, catalog texts)
-        for name in sorted(os.listdir(os.path.join(self.out, "demo"))):
-            if name.endswith("-en.js") or name == "stage-text.js":
-                with open(os.path.join(self.out, "demo", name), encoding="utf-8") as f:
-                    # (the hub's own "What is new" may say "fictional" of a test's folder: the mark is of the data)
-                    self.assertNotRegex(f.read(), r"(?i)\b(invented|fictional|made[- ]up|fake) (data|catalog)\b"
-                                                  r"|\bon invented\b", name)
+        texts = [(n, t) for n, t in self.own(".js", ".json")
+                 if "-en." in n or n.startswith("i18n-en-") or n == "stage-text.js"]
+        self.assertTrue(any(n.startswith("rest-") for n, _ in texts) and any(n.startswith("i18n-en") for n, _ in texts))
+        for name, text in texts:
+            # (the hub's own "What is new" may say "fictional" of a test's folder: the mark is of the data)
+            self.assertNotRegex(text, r"(?i)\b(invented|fictional|made[- ]up|fake) (data|catalog)\b"
+                                      r"|\bon invented\b", name)
+
+
+class Packing(unittest.TestCase):
+    """The recording in two parts (tools/sitedemo/packing.py): no browser needed."""
+
+    @staticmethod
+    def scene(name, snap):
+        return {"id": name, "at": 1.5, "stream": [[0.1, "snapshot", json.dumps(snap)], [0.2, "patch", "{\"a\": 1}"]],
+                "http": [["GET", "/api/x", "", 200, "application/json", json.dumps(snap)],
+                         ["GET", "/raw", "", 200, "text/plain", "plain words"]],
+                "timelines": {"s1": {"rev": 3, "items": [snap]}}, "state": snap}
+
+    def test_repeated_parts_go_once_and_come_back_whole(self):
+        from tools.sitedemo import packing
+        snap = {"sessions": [{"name": f"s{i}", "text": "a word or two " * 8} for i in range(6)]}
+        scenes_ = [self.scene(f"x{i}", {**snap, "n": i}) for i in range(5)]
+        passes = [{"choices": {}, "scenes": scenes_}, {"choices": {"x2": "b"}, "scenes": scenes_}]
+        got = packing.packed(passes)
+        self.assertTrue(packing.same(passes, got))
+        self.assertLess(len(json.dumps(got)), len(json.dumps(passes)) / 8)
+
+    def test_a_recorded_object_like_a_reference_is_refused(self):
+        from tools.sitedemo import packing
+        for odd in ({"$r": 1}, {"$j": [1]}):
+            with self.subTest(odd=odd), self.assertRaises(SystemExit):
+                packing.packed([{"choices": {}, "scenes": [{**self.scene("a", {}), "state": {"x": [odd]}}]}])
+
+    def test_the_opening_holds_the_scenes_the_page_opens_on(self):
+        from tools.sitedemo import packing
+        snap = {"sessions": []}
+        pack = {"hub": "n", "i18n": {"messages": {}}, "triggers": {"c": {"method": "POST"}},
+                "passes": [{"choices": {}, "scenes": [self.scene(x, snap) for x in "abcd"]},
+                           {"choices": {"c": "y"}, "scenes": [self.scene(x, snap) for x in "abcd"]}]}
+        opening, passes = packing.split(pack)
+        self.assertIs(passes, pack["passes"])
+        self.assertNotIn("i18n", opening)
+        first, second = opening["passes"]
+        # the page opens on the scene before the first with a trigger (b): a and b whole, the rest their ids only
+        self.assertEqual(first["scenes"][:2], pack["passes"][0]["scenes"][:2])
+        for s in first["scenes"][2:] + second["scenes"]:
+            self.assertEqual(s, {"id": s["id"], "at": 1.5, "stream": [], "http": [], "timelines": {}})
+        self.assertEqual(second["choices"], {"c": "y"})
 
 
 if __name__ == "__main__":
