@@ -382,9 +382,12 @@ def decide(st, names, switch_at, now, economy_at=None, renewable=(), until_limit
 
 
 def _read(acc, name):
-    """The core has a reading of the account's current token (its generation, accounts: refresh)."""
+    """The core has a reading of the account's current token (its generation, accounts: refresh) that the mode counts:
+    not the active command account's while all busy is told by its next fresh token (core/poolbusy.py) — the next one
+    is another account, the queue is not held on this one's share either."""
     first = (acc.get("first_seen") or {}).get(name)
-    return bool(first) and first.get("gen") == ((acc.get("refreshed") or {}).get(name) or 0)
+    return bool(first) and first.get("gen") == ((acc.get("refreshed") or {}).get(name) or 0) \
+        and not (name == acc.get("active") and poolbusy.retry(acc))
 
 
 def forecast(state_dir, account_state, name, window, now, engine=None):

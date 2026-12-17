@@ -29,6 +29,17 @@ def until(acc):
     return retry(acc) or ((acc or {}).get("exhausted") or {}).get("until")
 
 
+def ends(acc, active, refusal, read):
+    """When a turn the limit cut on the active account may go on (core/limitresume.held): the refusal's reset, and once
+    the active token's limits are read, the account's block and the episode's end — or, told by the command's next fresh
+    token, that one alone (the refusal and the block are the busy token's, the next one is another account)."""
+    if not read:
+        return list(refusal)
+    at = retry(acc)
+    return [at] if at else [*refusal, ((acc or {}).get("blocked") or {}).get(active),
+                            ((acc or {}).get("exhausted") or {}).get("until")]
+
+
 def block(acc, name, renewable):
     """The "busy until" mark of a pool account as the executors' queue counts it (core/budget.decide): the active
     command account's while the episode is told by its next fresh token does not hold the queue — the command hands
@@ -63,32 +74,50 @@ def _said(acc):
     return ((acc.get("exhausted") or acc.get("released") or {}).get("until")) or 0
 
 
+def _quiet(was, said, until, nxt, now):
+    """The fact belongs to the episode said already: a later reset (a gateway's next token), or the next fresh token's
+    time of one told by it. Not quiet: an earlier reset; the command stopping in an episode told by its next token (a
+    stand now); its fresh tokens again after a stand (told by the next one again, the queue goes on)."""
+    if said <= now:
+        return False
+    return not was.get("stood") if nxt else until >= said and not was.get("retry")
+
+
+def _record(until, nxt, was, data, now):
+    """The episode's record: until when, and told by the next fresh token (retry) or said as a stand of its command
+    (stood: since when — a fresh token after it tells it by the next one again, accounts.decide)."""
+    if nxt:
+        return {"until": until, "retry": nxt}
+    stood = now if data.get("stand") else was.get("stood")
+    return {"until": until, **({"stood": stood} if stood else {})}
+
+
 def fold(acc, data, now, claude=True):
     """account.exhausted into the pool record acc: (catalog key, time) of the notice for the hub, or None — the same
     episode, said already. The episode a fresh token nobody read was released from (reducer: released) and read at the
     limit since is the same one. retry is only the Claude pool's (accounts.decide); the Codex pool has its own text."""
-    was = acc.get("exhausted") or {}
+    was = acc.get("exhausted") or acc.get("released") or {}
     said = _said(acc)
     until = data.get("until") or 0
     nxt = _next(data, now) if claude else None
-    told = {"retry": nxt} if nxt else {}
     acc.pop("waiting", None)
     acc.pop("released", None)
-    if said > now and (nxt or until >= said and not was.get("retry")):
-        # the same episode: a later reset (a gateway's next token) or the next fresh token's time — the earliest reset
-        # holds, said already
-        acc["exhausted"] = {"until": min(until, said) if until else said, **told}
+    if _quiet(was, said, until, nxt, now):   # the earliest reset holds, said already
+        acc["exhausted"] = _record(min(until, said) if until else said, nxt, was, data, now)
         return None
     until = min(until, said) if said > now and until else until   # told by the token until now: the earliest reset
-    acc["exhausted"] = {"until": until, **told}
+    acc["exhausted"] = _record(until, nxt, was, data, now)
     return ("core.account.exhausted_retry", nxt) if nxt else (key(acc, until), until)
 
 
 def kept(acc, data, now):
-    """The episode's record across a fresh token taken at the limit while all are busy (reducer: account.switched
-    refresh): one told by the next fresh token names the one after this (accounts.decide: retry)."""
+    """The episode's record across a fresh token taken while all are busy (reducer: account.switched refresh, or a try
+    of another command account): one told by the next fresh token names the one after this (accounts.decide: retry);
+    a move with none is not told by it any more (the other account's try holds until its limits)."""
     was, nxt = acc.get("exhausted"), _next(data, now)
-    return {**was, "retry": nxt} if was and was.get("retry") and nxt else was
+    if not (was and was.get("retry")):
+        return was
+    return {**was, "retry": nxt} if nxt else {k: v for k, v in was.items() if k != "retry"}
 
 
 def released(data, until, block, now):

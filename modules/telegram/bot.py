@@ -2964,7 +2964,7 @@ class Bot:
         acc = st.get("account") or {}
         if st["sessions"][name].get("limit_cut") and acc.get("active"):
             waiting, cut = acc.get("waiting") or {}, st["sessions"][name]["limit_cut"]
-            until, why = max(((acc.get("exhausted") or {}).get("until") or 0, "account.exhausted"),
+            until, why = max((poolbusy.until(acc) or 0, "account.exhausted"),   # told by a command's next token: then
                              ((waiting.get("account") == acc["active"] == cut.get("account") and waiting.get("until"))
                               or 0, "account.waiting"))
             if not to:   # no one's message: the core continues it by itself — nothing is lost, nothing to say
