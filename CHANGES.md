@@ -41,6 +41,16 @@ attaches to each session's next message only what it has not seen yet; the page 
   number of the hub's advice beside it. Plugins' buttons in the header now stand on one line with the core's ones (in
   Clean they sat a few pixels higher). In "More" every item starts at one edge: "Files" no longer stands indented;
   while a tick is shown (the "Files" panel is open), every item keeps its column. Reload the page, no restart needed
+- The size cap of an agent's profile no longer breaks the agent's own lessons of a catalog specialist. Over the cap,
+  the core could move the line `<!-- specialists:local -->` (or a lesson glued to it) out into `CLAUDE.evicted.md`;
+  the markers then stood unpaired, and the next `specialists update` could wipe the agent's own lessons or keep the
+  wrong part of the file. Now a block marker, an item that holds one anywhere (also at the end of a text line) and an
+  item with a line of comments only always stay in place; the lessons between the markers still move out oldest
+  first, and `hub profile restore` puts one back inside its block (a package line goes back outside it, where it
+  was). A marker an earlier version already moved out is not put back by `restore` (it would land in the wrong
+  place): move it back by hand, an opening marker before its lessons, a closing one after them. `CLAUDE.evicted.md`
+  stays readable for the previous version if you roll back. Nothing to enable: update the hub
+  — thanks: @Eugenius-S (PR #204)
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of
