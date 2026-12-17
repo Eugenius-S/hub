@@ -2001,7 +2001,7 @@ def _updates_and_start_facts(st, ev, kind, data, actions, ctx):
         path = str(data.get("path") or "")
         if not is_abs_path(path):
             raise Rejected(T("core.reducer.file_path", "a full path to the file is needed"))
-        return
+        return cardresults.note_file(st, ev, data)   # a card of the work it was sent for carries it (core/cardresults.py)
     return NEXT
 
 

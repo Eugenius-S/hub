@@ -45,7 +45,7 @@ from core.daemon import default_state_dir  # noqa: E402
 from core.hold import Hold  # noqa: E402
 from modules.jira import links as jira  # noqa: E402
 from modules.tailnet import access  # noqa: E402
-from modules.telegram import business, corecards, digest, fmt, hubs, mermaid, rich  # noqa: E402
+from modules.telegram import business, cardfiles, corecards, digest, fmt, hubs, mermaid, rich  # noqa: E402
 from modules.voice import speech  # noqa: E402
 from modules.web import attach  # noqa: E402
 from modules.voice import transcribe as voice  # noqa: E402
@@ -615,7 +615,7 @@ class Bot:
         """A file — straight into the chat: a video as a player, an image as a photo, the rest as a document (up to 50 MB — the bot limit). A file
         that does not go through at all — a line into the chat with the path. -> the number of its message, or None."""
         try:
-            return self.send_file_once(path, caption)
+            return cardfiles.upload(self, path, caption)   # remembered: a card does not send it again (cardfiles.py)
         except TgError as e:
             if not getattr(e, "gave_up", False):
                 raise
@@ -3074,8 +3074,9 @@ class Bot:
             # uses, so the edit with the descriptions keeps the links the first message had (a path in `code` too)
             cwd = (self.reader.state["sessions"].get(name) or {}).get("cwd")
             files = self.files_url()
-            # the work it asks about (core/cardresults.py): under the first question, paths as links into "Files"
-            got = self.core_results(name, rid)
+            # the work it asks about (core/cardresults.py): its files as documents first (cardfiles.py), the rest under
+            # the first question, paths as links into "Files"
+            got = cardfiles.send(self, self.core_results(name, rid))
             for qi, q in enumerate(qs):
                 said = q.get("question", "") + ("\n\n" + cardresults.block(got) if got and qi == 0 else "")
                 ask["labels"][str(qi)] = [o.get("label", "") for o in q.get("options") or []]

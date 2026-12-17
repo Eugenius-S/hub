@@ -72,6 +72,15 @@ attaches to each session's next message only what it has not seen yet; the page 
   there, or with `hub marketplace uninstall`, takes it from every session that had it first, so a later install of the
   same plugin does not come back to them unasked; a catalog connected by a link for that one plugin goes with it.
   Needs `hub restart`
+- A card that asks you about work now carries the files sent to you for that work. When an executor sends you a PDF or a
+  picture (`hub send-file`) and its lead then asks you about it in a card, the file is in the card's "Result" block,
+  under its name: a click opens it as it opens from the feed. Before, the card asked "which one?" and the file was
+  somewhere in the executor's chat. The files a session itself sent you in the same turn are there too (the before and
+  after pictures of a "merge?" card). In Telegram the files come right above the question (a picture as a photo, a
+  video as a player), unless the bot sent them to the chat in the last 10 minutes. Only the files of the tasks reported
+  on in that turn count, at most 5 (the files and addresses the report names stay as before), and not the ones a
+  schedule job sent; a name in any alphabet or with spaces opens too, two files of one name show their folder. Needs
+  `hub restart`
 - The line "the files git ignores in the removed executor's copy are in <folder> now" no longer wakes the session that
   raised the executor: it comes with that session's next message. Takes effect after the update's restart
 
