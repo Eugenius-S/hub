@@ -3471,7 +3471,7 @@ class Web:
                     from modules.connect import web as connectweb
                     if connectweb.from_phone(self):
                         return self.send(200, json.dumps(connectweb.hello(web), ensure_ascii=False))
-                if self.path in plainget.PLAIN:   # signin, health, connect, instances, secrets (modules/web/plainget.py)
+                if self.path in plainget.PLAIN:   # signin, health, connect, instances, secrets, schedule/ended (modules/web/plainget.py)
                     return self.send(200, json.dumps(plainget.PLAIN[self.path](web, self), ensure_ascii=False))
                 if route := plainget.ROUTES.get(self.path.split("?")[0]):   # library: a query, its own status
                     return self.send(*route(web, self))
@@ -3660,16 +3660,13 @@ class Web:
                             return self.send(400, self.err(self.t("web.srv.err_files_ext")))
                         pattern = views.file_pattern(exts)
                         keep = lambda it: views.file_line(it, pattern)  # noqa: E731
-                    from core.history import names
-                    with self.reading():
-                        live = list(web.tail.reader.timelines.get(name) or [])
-                        known = names(web.tail.reader.state, name)
+                    live, known, held = plainget.past_rows(web, self, name)   # one hold of the reader's lock
                     if "after" in q:   # a window around a search hit: rows newer than after
                         page = web.history.newer(name, query_number(q, "after", 0), n, live, keep=keep, names=known)
                     else:
                         page = web.history.older(name, before, n, live, build=False, keep=keep, names=known)
                     if isinstance(page.get("items"), list):
-                        page = {**page, "items": attach.sized(page["items"], web.shown.servable_many)}   # the pictures' sizes, as in /api/timeline
+                        page = plainget.past_page(web, page, held)   # the pictures' sizes and the messages' records
                     return self.send(200, json.dumps({**page, "files": True} if files else page, ensure_ascii=False))
                 if self.path.startswith("/api/history/search?"):  # text search in the feed's past (older than what is loaded)
                     q = parse_qs(urlparse(self.path).query)
