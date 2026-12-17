@@ -107,7 +107,7 @@ class LoopbackProxy(
                 pool.execute { try { serve(c, s.localPort) } finally { clients.remove(c) } }
             }
         }
-        resend?.kick()   // the window opens: what an earlier run left waiting goes (or waits for the hub's next answer)
+        resend?.kick()   // the window opens: what an earlier run left waiting goes (an untaken try sets its own next one)
     }
 
     /** The way to the hub changed: the keeper's connection moves to it with no break of the page's stream. */
@@ -248,7 +248,7 @@ class LoopbackProxy(
             else -> AppRoutes.answer(data, outbox, req.method, req.target, req.body, req.header("X-Hub") != null,
                 AppRoutes.order(req.header(AppRoutes.ORDER)))
         }
-        if (a.status == 200 && req.method == "POST") resend?.waiting()   // "send again": it goes at the hub's next answer
+        if (a.status == 200 && req.method == "POST") resend?.again()   // the person's "send again": it goes now
         return writeApp(a, req, out)
     }
 
@@ -303,6 +303,7 @@ class LoopbackProxy(
             val a = Answer.reply(port == webPort, req.method, req.target, to.kept, r.code, r.header("Content-Type")) {
                 r.peekBody(4096).string()
             }
+            if (a.signedIn) data?.reopen()   // signed in again: the page's store takes values again (wiped at the sign-out)
             if (a.signedIn && open) events.signedIn()
             if (a.revoked && open) events.revoked()
             val down = rules.downstreamHeaders(r.headers.map { it.first to it.second })
@@ -313,7 +314,8 @@ class LoopbackProxy(
                 data?.wipe()
             }
             if (kept != null) return answered(kept, r, h, req, out)
-            resend?.kick()   // the hub answers: what waits in the outbox goes
+            // the hub answers: what waits in the outbox goes — and one it took says the way is there (the pause starts over)
+            if (r.code < 500 && r.code != 408 && r.code != 429) resend?.heard() else resend?.kick()
             // the document or the strings: whole (a copy for the next start), or the copy goes (a refusal, a sign-in)
             if (a.copy == Answer.CopyAct.KEEP && keepCopy(to.kept!!, r, down, h, lang, out)) return req.keepAlive
             if (a.copy != Answer.CopyAct.NONE) store!!.remove(to.kept!!)
@@ -328,9 +330,15 @@ class LoopbackProxy(
                          out: java.io.OutputStream): Boolean {
         val body = OutboxSend.answerOf(r)
         val o = outbox!!
-        if (r.code >= 500 || r.code == 408 || r.code == 429) { o.settle(kept.id, r.code, body); resend?.waiting() }
-        else o.drop(kept.id)
-        resend?.kick()   // the hub answers: what else waits goes (after this entry's own outcome)
+        if (r.code >= 500 || r.code == 408 || r.code == 429) {
+            // the hub did not take it (a relay's 502 for a hub that is out): the phone sends it again — the page is told
+            // "kept", as with no answer, not the hub's status (it would give the words back, and they would come twice)
+            o.settle(kept.id, r.code, body)
+            resend?.waiting()
+            return writeApp(AppRoutes.kept(kept), req, out)
+        }
+        o.drop(kept.id)
+        resend?.heard()   // the hub took it: what else waits goes (after this entry's own outcome), the pause starts over
         Http.writeHead(out, r.code, r.message, h + ("Content-Length" to body.size.toString()))
         out.write(body)
         out.flush()

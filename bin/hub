@@ -845,7 +845,7 @@ def marketplace_cmd(rest):
     connected catalogs (core/marketplaces.py) and installation from them (core/mpinstall.py: plugins, modules through
     core/modsrc.py); validate checks your own catalog (core/marketplace.py)."""
     from core import catalog, i18n, marketplace, marketplaces, mpinstall
-    if rest[:1] == ["validate"]:
+    if rest[:1] in (["validate"], ["icon"]):   # icon: the hub makes a plugin's icon, anyone (core/pluginicon.py)
         sys.exit(marketplace.main(rest))
     sub, args = (rest[0] if rest else ""), list(rest[1:])
     word, args = value_of(args, "--for")
@@ -2107,10 +2107,11 @@ def main(argv):
                 sys.exit(str(coretext.human(codex_rules.MODE_UNKNOWN.format(mode=opts["--mode"]))))
         agent = "--agent" in args
         args = [a for a in args if a != "--agent"]
-        # no folder named: the session's own folder, not a shared one (core/workspace.py, owner decision 2026-10-08)
-        cwd = opts.get("--cwd") or workspace.path(STATE, rest[1])
+        # no folder named: the session's own folder, not a shared one (core/workspace.py, owner decision 2026-10-08), a
+        # repository from the start (own_repo: a mini-hub from the first minute, core/minihub.born)
+        folder = workspace.requested(STATE, rest[1], opts.get("--cwd"))
         # from a working session this is a request to the hub (the core turns it into a message to the hub with the task)
-        put("session.requested", rest[1], {"cwd": os.path.abspath(cwd), "session_id": str(uuid.uuid4()),
+        put("session.requested", rest[1], {**folder, "session_id": str(uuid.uuid4()),
                                            "mode": opts.get("--mode"), "task": " ".join(args) or None,
                                            # the core types it to the session (reducer._first_task); without the mark,
                                            # as an older command wrote it, a refold makes no message

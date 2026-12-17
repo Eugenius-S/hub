@@ -1,10 +1,11 @@
 """The story of the site demo (spec d3646897 §3.6): Nora runs a shop and launches a new checkout; Theo's studio writes the
 copy for it. Each has a hub and agents of their own. Every name, path and address here is invented.
 
-The visitor opens Nora's hub with the work done: her hub gave the launch to three executors and reported with a table
-and a diagram; the copy came from Theo's hub over the bus (Theo approved it on his phone), and her hub asks her whether
-to ship it. Everything after that is the visitor's: the answer to that card (a shorter headline goes back to Theo's
-phone), a task by voice, a restart of the hub.
+The visitor opens Nora's hub on api, which found the slow cart query and asks before it migrates production (the
+landing's frame). Her hub gave the launch to three executors and reported with a table and a diagram; the copy came
+from Theo's hub over the bus (Theo approved it on his phone), and her hub asks her whether to ship it. Everything after
+that is the visitor's: the answers to those cards (a shorter headline goes back to Theo's phone), a task by voice, a
+restart of the hub.
 
 A scene is what the visitor does on the page (`do`, steps of tests/e2e/cdp.mjs) and what the agents do after it
 (`after`, events the stand records into its core). A scene with branches is recorded once per branch, each from the
@@ -32,7 +33,7 @@ EXECUTORS = [
      "Plan in `plans/checkout-launch.md`, changelog drafted: 10% → 50% → 100% over three days."),
 ]
 # the icons Nora gave her specialists (each one a head of Clean: faces.js FACES), and so their gradients (web/faces.css)
-ICONS = {"api": "🤖", "web": "🌙", "infra": "🐜", "docs": "🌊", "marketing": "🎨"}
+ICONS = {"api": "🤖", "web": "🌙", "infra": "🐜", "docs": "🌊", "catalog": "📋", "marketing": "🎨"}
 # Nora's directions (long sessions with a board, "Directions" in the list): (name, its topic, its folder, its last word)
 DIRECTIONS = [
     ("checkout", "One-page checkout", "/work/shop-web", "One-page checkout: 6 of 9 steps done"),
@@ -42,6 +43,21 @@ DIRECTIONS = [
 # the file each of them edited (the invented files of tools/sitedemo/files/nora)
 EDITS = {"checkout-ui": "src/checkout/Summary.tsx", "cart-speed": "migrations/0042_cart_shipping_idx.sql",
          "launch-plan": "plans/checkout-launch.md"}
+
+# api's card, the first thing the visitor sees (the landing's frame): it found the slow query, the index is ready,
+# production waits for Nora's yes; each answer plays its own branch
+API_ASK = "Check the cart API. Is it what slows checkout down?"
+API_FOUND = ("`GET /cart` p95 is 212 ms, not the bottleneck. One slow query on `/cart/shipping` (640 ms): an index "
+             "fixes it.")
+API_QUESTION = "Run the index migration on production now?"
+API_ANSWERS = ("Yes, now", "Tonight at 03:00", "No, staging first")
+MIGRATION = "/work/shop-api/migrations/0042_cart_shipping_idx.sql"
+# the limits line at the bottom of the list (the landing's frame: "5 h 42%  week 28%"); no reset time — the recording
+# plays at any hour, and a window past its reset reads 0%
+LIMITS = {"status": "allowed", "windows": {"five_hour": {"used": 0.42}, "seven_day": {"used": 0.28}}}
+# the hub's own agents a real hub always has (Hub Developer, Agent Developer, the liaison): the demo keeps them out of
+# the session list, as the landing's frame shows the list (the liaison still carries the bus)
+HIDDEN = ("hub-dev", "agent-dev", "liaison")
 
 # the hub's card: the copy came from Theo's hub, ship it?
 QUESTION = "Put Theo's copy on the new checkout?"
@@ -163,7 +179,7 @@ def seed_nora():
             ev.append(("session.iconed", name, {"icon": ICONS[name], "channel": "cli", "owner": True}))
         ev.append(_hub_says(name, topic))
         ev += _turn(name, topic, [("result", last)])
-    ev += [_gist("infra", "Rotating staging certificates")]
+    ev += [_gist("infra", "Rotating staging certificates"), ("account.limits", None, LIMITS)]
     return ev
 
 
@@ -190,7 +206,7 @@ def seed(hub, label):
 
 def sessions(hub):
     """The sessions of a hub whose feeds the player serves (the liaison is the core's own: it carries the bus)."""
-    return ["hub", "liaison", "hub-dev", "agent-dev"] + [name for name, _, _ in AGENTS[hub]] + \
+    return ["hub", "liaison"] + [name for name, _, _ in AGENTS[hub]] + \
         ([name for name, _, _, _ in EXECUTORS + DIRECTIONS] if hub == NORA else [])
 
 
@@ -231,7 +247,8 @@ def triggers(hub=NORA):
     it, the visitor's link "restart the hub" in the feed; `outage`: the hub is away for a moment first); a scene not
     named here has no story of its own (its answers are served as the page asks). The visitor may do them in any
     order: a scene passed by is caught up first."""
-    return {NORA: {"card": {"method": "POST", "path": "/api/answer", "session": "hub"},
+    return {NORA: {"api-card": {"method": "POST", "path": "/api/answer", "session": "api"},
+                   "card": {"method": "POST", "path": "/api/answer", "session": "hub"},
                    "theo-card": {"external": True},
                    "voice": {"method": "POST", "path": "/api/send", "session": "hub", "has": VOICE_TEXT},
                    "restart": {"external": True, "outage": True, "path": "/api/restart"}},
@@ -306,29 +323,54 @@ SIDE_WORK = {
                 ("result", "Orders carry `pay_later` and `due_date` now; 48 tests pass. The web app can read them.")]),
            ("web", "The cart badge is cut off on Safari", [
                 ("edit", "/work/shop-web/src/cart/Badge.tsx"),
-                ("result", "Fixed: the badge kept a fixed width. It fits two digits on Safari and Chrome now.")]),
-           ("hub-dev", "Let my phone buzz when a deploy waits for my yes", [
-                ("result", "Done: a card that waits for your yes on a deploy comes to your phone at once "
-                           "(Settings → Phone).")]),
-           ("agent-dev", "We need an agent for the support inbox", [
-                ("result", "Profile of **support** is ready: it drafts answers from the shop's docs and asks you "
-                           "before anything is sent. 12 eval cases pass. Say the word and it joins the list.")])],
+                ("result", "Fixed: the badge kept a fixed width. It fits two digits on Safari and Chrome now.")])],
     THEO: [("hub", "Tell me when Nora's hub writes", [
                 ("result", "I will: their words come to **copy** through the liaison, and every draft waits for your "
-                           "tap on the phone before it goes.")]),
-           ("hub-dev", "Put my hub on my phone", [
-                ("result", "Paired: your phone opens this hub from anywhere, cards come as notifications.")]),
-           ("agent-dev", "An agent that checks our copy for the client's tone", [
-                ("result", "Made **tone**: it reads a client's style guide and marks the lines that drift. Say the "
-                           "word and it joins the list.")])],
+                           "tap on the phone before it goes.")])],
 }
+# work still going when the visitor comes (the list says "working"): (session, the owner's words, its first step)
+GOING = {NORA: [("web", "Profile the checkout page on a mid-range phone",
+                 ("bash", "npx lighthouse /checkout --preset=perf"))]}
 
 
 def _side_work(hub):
     ev = []
     for name, said, steps in SIDE_WORK[hub]:
         ev += [_owner_says(name, said), *_turn(name, said, steps)]
+    for name, said, step in GOING.get(hub, []):
+        ev += [_owner_says(name, said), *_turn(name, said, [step])]
     return ev
+
+
+def _api_asks():
+    """Nora asked api about the cart; it found the slow query and asks before it touches production. A question card
+    does not hold the turn (core/machines.py, detach_question): the turn ends, the card waits, her answer comes as the
+    next message (AFTER_API)."""
+    return [_owner_says("api", API_ASK),
+            *_turn("api", API_ASK, [("bash", "k6 run load/cart.js --duration 2m"), ("result", API_FOUND)]),
+            ("permission.requested", "api", {"request_id": "a1", "tool": "AskUserQuestion", "interactive": True,
+                                             "input": {"questions": [{"question": API_QUESTION, "header": "Prod",
+                                                                      "options": [
+                {"label": API_ANSWERS[0], "description": "Takes ~2 s, no downtime"},
+                {"label": API_ANSWERS[1], "description": "When the shop is quiet"},
+                {"label": API_ANSWERS[2], "description": "One more run on staging before prod"}]}]}})]
+
+
+# what follows each answer to api's card (one recording per branch)
+def _api_goes_on(command, words):
+    """api's turn on Nora's answer: one command, its words."""
+    return [(NORA, _turn("api", API_QUESTION, [("bash", command), ("result", words)]))]
+
+
+AFTER_API = {
+    API_ANSWERS[0]: _api_goes_on(f"psql $PROD_DB -f {MIGRATION}",
+                                 "Done on production in 1.8 s, no downtime: `/cart/shipping` p95 is **640 → 38 ms**."),
+    API_ANSWERS[1]: _api_goes_on(f'hub schedule add --at 03:00 --session api "Run {MIGRATION} on production"',
+                                 "Scheduled for 03:00 tonight. You'll have the timings in the morning."),
+    API_ANSWERS[2]: _api_goes_on(f"psql $STAGING_DB -f {MIGRATION} && k6 run load/cart.js --duration 2m",
+                                 "Staging again: p95 **38 ms**, no errors under load. I'll ask once more before "
+                                 "production."),
+}
 
 
 def _theo_asked(request_id, question, options):
@@ -373,6 +415,7 @@ def prelude():
                                                                           "options": [
                     {"label": ANSWERS[0], "description": "checkout-ui puts it on the checkout behind the flag"},
                     {"label": ANSWERS[1], "description": "Theo gets the request on his phone"}]}]}})]),
+        (NORA, _api_asks()),
     ]
 
 
@@ -430,14 +473,20 @@ def scenes():
     a story only after that branch (another pass records it empty)."""
     return [
         {"id": "load", "page": NORA,
-         "branches": [("", [{"go": OPENS[NORA], "look": None, "feed": None}, {"wait": "Theo", "ms": 15000}], [])]},
+         "branches": [("", [{"go": OPENS[NORA], "look": None, "feed": None}, {"wait": API_QUESTION, "ms": 15000}],
+                       [])]},
+        {"id": "api-card", "page": NORA,
+         "branches": [(a, [*answer(a), {"gone": "waiting for your answer", "ms": 10000}], AFTER_API[a])
+                      for a in API_ANSWERS]},
         {"id": "card", "page": NORA,
-         "branches": [(a, [*answer(a), {"gone": "waiting for your answer", "ms": 10000}], AFTER_CARD[a])
+         # (the pane's view transition runs a moment after the jump: a click into it hits the page, not the card)
+         "branches": [(a, [{"eval": f"location.hash = '{HUB_PAGE[1:]}', 1"}, {"wait": QUESTION, "ms": 15000},
+                           {"sleep": 1500}, *answer(a), {"gone": "waiting for your answer", "ms": 10000}], AFTER_CARD[a])
                       for a in ANSWERS]},
         {"id": "theo-card", "page": THEO, "needs": ("card", ANSWERS[1]),
          "branches": [(a, [*answer(a), {"gone": "waiting for your answer", "ms": 10000}], AFTER_THEO[a])
                       for a in THEO_ANSWERS]},
-        {"id": "voice", "page": NORA, "branches": [("", [{"go": OPENS[NORA], "look": None, "feed": None},
+        {"id": "voice", "page": NORA, "branches": [("", [{"go": HUB_PAGE, "look": None, "feed": None},
                                                          *_voice_sent()], [
             (NORA, [*_turn("hub", VOICE_TEXT, [
                         ("bash", f'hub send docs "{VOICE_TEXT}"'),
@@ -479,7 +528,8 @@ def _turn_end(name, text):
 
 # Nora's own phone, paired with her hub through a hub-connect server (Settings → General → Phone): what the core's
 # connect.json holds after a pairing; the server's address is a reserved example one, the stand never reaches it
-PHONE = {NORA: {"server": "https://connect.example.com",
+CONNECT = "https://connect.example.com"   # every demo hub's server, set as an owner sets one: not the build's own
+PHONE = {NORA: {"server": CONNECT,
                 "device": {"id": "d-nora-iphone", "name": "Nora's iPhone", "model": "iPhone 16", "os": "iOS 19"}}}
 # a catalog of plugins the hub is connected to (Settings → Plugins): an invented one in tools/sitedemo/catalog
 CATALOG = {NORA: "catalog"}
@@ -504,9 +554,12 @@ def comment_thread(hub):
                 ("edit", f"/work/{c['root']}/{c['path']}"), ("result", got["reply"])]))]
 
 
-# the first page each hub's browser opens: Nora's hub (its feed, the list beside it), Theo's phone (the session the
-# card is in)
-OPENS = {NORA: "/#/s/hub", THEO: "/#/s/copy"}
+# the first page each hub's browser opens: Nora's api with its card (the list beside it, the landing's frame), Theo's
+# phone (the session the card is in)
+OPENS = {NORA: "/#/s/api", THEO: "/#/s/copy"}
+# Nora's hub session: the copy from Theo's hub, her card, the report
+HUB_PAGE = "/#/s/hub"
 # a hub seen from the Hub app on a phone: the app's User-Agent (static/js/first-paint.js reads it)
-AGENTS_UA = {THEO: ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
-                    "Mobile/15E148 AgentsHub/1.0 (iOS) AgentsHubSwitch/1")}
+APP_UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+          "Mobile/15E148 AgentsHub/1.0 (iOS) AgentsHubSwitch/1")
+AGENTS_UA = {THEO: APP_UA}

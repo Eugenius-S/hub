@@ -15,10 +15,82 @@ attaches to each session's next message only what it has not seen yet; the page 
   ones already shown. On Linux and Windows picture tiles now come as small copies made by the ffmpeg voice already
   uses (four times less to load on a phone); without ffmpeg the pictures come whole, as before. Reload the page;
   the rest needs `hub restart web`
+- "To the latest" under a feed no longer stops half way in a session that is still working. When the last new answer is
+  short but the steps of the running turn follow it, the first press brings that answer to the top of the window and the
+  button stays, now reading "To the end" with an arrow to a line; the second press goes to the very end, where the feed
+  follows the new rows, and the button goes away. Before, the first press left the answer above the window for good
+  and the end was out of reach. The same two presses for an answer taller than the window: the first opens it at its
+  start, "To the end" stays while you read. An answer with nothing long after it, or one you already read inside, still
+  goes to the end in one press. Reload the page, no restart needed — thanks: @eniwito (PR #208)
+- The "Tools" panel is in order: the catalog to connect comes in groups — built into the hub, services and data (MCP),
+  then skills by their catalog (one-plugin catalogs together as "Other skills") — and each row says in a line or two
+  what the tool gives, without the service notes of its description (a lead in capitals, "risk: …"); "more" opens the
+  whole description, a tool with none lists its skills. Connected and shared tools show what they give too, and a
+  long risk label wraps instead of being cut. A press in the panel ("Connect" of a risky tool, "Cancel", "more") now
+  shows at once, not with the next update of the page. Plugin API 1.48: a catalog entry's `source`. Needs
+  `hub restart web`; reload the page
+- Settings, "Look": the switches under "Advanced" look like the ones above it: plain rows between thin lines, the text
+  in line with the rest. Before, they sat in separate plates with a background and the text pressed to the plate's
+  edge. Reload the page after updating, no restart needed — thanks: @eniwito (PR #213)
+- A specialist the hub creates without a folder now works with its executors from the first minute. Its own folder
+  starts as a git repository with an empty first commit, so each executor gets its own copy. Before, such a session
+  stayed "solo" for good: the number of executors you picked showed in the menu but did nothing. A live session in its
+  own folder that you gave a number of executors now gets the card "Make it a repository / Keep it solo" once; nothing
+  changes until you answer. The "solo" note under the chat says how to get executors. Takes effect after `hub restart`
+- A chat's header is tidier: "Tools" is no longer a button of its own there, it is in "More" next to "Files", with the
+  number of the hub's advice beside it. Plugins' buttons in the header now stand on one line with the core's ones (in
+  Clean they sat a few pixels higher). In "More" every item starts at one edge: "Files" no longer stands indented;
+  while a tick is shown (the "Files" panel is open), every item keeps its column. Reload the page, no restart needed
+- The size cap of an agent's profile no longer breaks the agent's own lessons of a catalog specialist. Over the cap,
+  the core could move the line `<!-- specialists:local -->` (or a lesson glued to it) out into `CLAUDE.evicted.md`;
+  the markers then stood unpaired, and the next `specialists update` could wipe the agent's own lessons or keep the
+  wrong part of the file. Now a block marker, an item that holds one anywhere (also at the end of a text line) and an
+  item with a line of comments only always stay in place; the lessons between the markers still move out oldest
+  first, and `hub profile restore` puts one back inside its block (a package line goes back outside it, where it
+  was). A marker an earlier version already moved out is not put back by `restore` (it would land in the wrong
+  place): move it back by hand, an opening marker before its lessons, a closing one after them. `CLAUDE.evicted.md`
+  stays readable for the previous version if you roll back. Nothing to enable: update the hub
+  — thanks: @Eugenius-S (PR #204)
+- A new plugin gets its icon from the hub: a tile in one of 15 fixed colors with a glyph that says what the plugin does,
+  in the same size and light as the other plugins' tiles in Settings → Plugins. The Hub Developer picks the glyph from
+  Icons8 (Forma Regular Filled) by the plugin's job, and only from that pack, a service's logo too; a hub without Icons8
+  gets a shared plugin glyph. No two plugins wear one glyph. The tile is drawn for the 32 px the page shows it at: a
+  white glyph with a smooth edge in a 24 px frame, shadow and light tuned for that size, shown without the page's own
+  corners and frame. An icon the author drew stays. By hand: `hub marketplace icon <plugin folder>`; or ask your Hub
+  Developer for a plugin's icon, it makes or remakes one. A hub with no Icons8 connection can take the glyph from the
+  icon pack of a connected catalog (`hub marketplace icon <plugin folder> --find "<words>"`, then `--pick <id>`): the
+  hub reads only the one glyph it picks, the pack itself is never shown or passed on. The page shows such a tile after
+  `hub restart web` — thanks: @Eugenius-S (PR #206)
+- The session list on the left no longer slides by itself while you read it. When a session above the visible part
+  changed (a task finished and went to "Asleep or failed", a row came or left), everything below moved by that row's
+  height at every update, about once a second; now the row at the top edge stays where it was. Works in Clean and
+  Classic, and in browsers without scroll anchoring (Safari). Reload the page, no restart needed — thanks: @eniwito (PR #210)
+- Decision cards now say exactly what they are about. Before, sessions were told to leave out the names of services,
+  tasks and merge requests, so a card said "the template new apps start from" and you had to ask "which one?". Now the
+  thing you decide on comes by its real name (a service, a repository, a task, a merge request, with a link if there
+  is one) right next to what it is in plain words, and the first sentence still says what happened in plain words. A
+  name you write yourself in your messages (a developer's own service or task names) comes as is; one you never used
+  comes with its explanation. Takes effect after the update's restart
 - A hub with hundreds of sessions spends less processor time on each event: the step that types queued messages now
   passes a free or busy session with nothing to type and no pending relaunch, compaction or rename in one check. On a
   copy of a real journal (53 thousand events, 500 sessions) that step made 4% of its former compaction checks, and the
   core reached the same state. Takes effect after the update's restart — thanks: @visualpharm (PR #219)
+
+### For sessions
+- Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of
+  executors and answers the card, or moves you to a project folder (`hub session cwd <name> <folder>`). A session the
+  hub creates without a folder is a mini-hub from the start: hand the work to executors.
+- `hub marketplace icon <folder> [--glyph <svg>] [--source icons8:forma-regular-filled/<id>] [--color N] [--redo]`
+  makes a plugin's icon (EXTENDING.md, "An icon the hub makes"); the Hub Developer skill says how to pick the glyph.
+  No Icons8 MCP: `hub marketplace icon <folder> --find "<words>"` lists glyphs (id, name) of the pack a connected
+  catalog carries, `--pick <id>` takes one of them; no MCP and no pack — the shared glyph. Make or remake an icon when
+  the owner asks for a plugin's icon; only the finished tile goes into the plugin's repo, never the pack's files.
+- A card to the owner names the object of the decision by its real name (service, repo, file, account, key, task,
+  merge request; a link only if you have it) next to what it is in plain words, never a made-up paraphrase. The first
+  sentence keeps no internal numbers; a name, number or abbreviation the owner never wrote themselves stands bare
+  nowhere in the card, a plural too ("three merge requests", not "three MRs"); explained once, it may repeat. The
+  inner workings go in their words, not as a list of names. The main thing that may worry the owner goes in a sentence
+  or two of its own before the options, not inside one of them.
 
 ## 2026-12-16
 - A message no longer arrives twice when the hub's core stops at a bad moment (a crash, a power cut, a restart while

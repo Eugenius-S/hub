@@ -19,6 +19,12 @@ class Manifest(test_market.Market):
         self.assertIsNone(market.valid({"name": "x", "web": "main.js", "icon": "icon.exe"}))
         self.assertEqual(market.valid({"name": "x", "web": "main.js"})["missing"], ["icon", "description", "why"])
 
+    def test_a_tile_the_hub_made_is_marked_so_the_page_does_not_clip_its_own_shape(self):
+        # the hub's tile (hub marketplace icon) has its own smooth outline and edge light: a box radius cuts them
+        self.assertTrue(market.valid({"name": "x", "web": "main.js", "icon": "icon.svg", "iconColor": 3})["tile"])
+        self.assertFalse(market.valid({"name": "x", "web": "main.js", "icon": "icon.svg"})["tile"])
+        self.assertFalse(market.valid({"name": "x", "web": "main.js", "icon": "icon.png", "iconColor": 3})["tile"])
+
     def test_a_plugin_by_link_gives_the_icon_address_in_the_authors_repo_at_the_reviewed_commit(self):
         self.repo("bob", "hub-plugin-owl", {"name": "owl", "web": "main.js", "icon": "owl.svg", "description": "d",
                                             "why": "w"}, {"main.js": "", "owl.svg": "<svg/>"})
@@ -44,6 +50,7 @@ class Served(test_web.WebTest):
         self.seed()
         (p,) = [x for x in json.loads(self.req("GET", "/api/snapshot")[1])["plugins"] if not x["bundled"]]
         self.assertEqual(p["icon"], "/api/plugins/icon?name=bob:owl")
+        self.assertFalse(p["tile"])   # no iconColor: the author's own picture, the page frames it
         code, body = self.req("GET", "/api/plugins/icon?name=bob:owl")
         self.assertEqual((code, body[:4]), (200, b"<svg"))
         self.assertEqual(self.req("GET", "/api/plugins/icon?name=nobody")[0], 404)

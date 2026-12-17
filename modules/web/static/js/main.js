@@ -233,9 +233,10 @@ function head(s) {
     chips.push({ node: c, item: { label: text, title: c.title, onClick: () => { location.hash = c.getAttribute("href"); } } });
   }
   // "Tools" (the bundled plugin's panel, spec d3716993; off — "Skills and MCP") and what the session loaded and used
-  // (#/kit/<session>, kit.js) — in "More"; what the core granted is shown there too
+  // (#/kit/<session>, kit.js) — in "More" (no button in the header), with the number of the hub's advice beside
+  // "Tools"; what the core granted is shown there too
   const kit = () => { location.hash = "#/kit/" + encodeURIComponent(s.name); }, tools = [{ item: { label: t("web.tools.panel_title"),
-    onClick: () => dispatchEvent(new CustomEvent("hub-tools-open", { detail: s.name, cancelable: true })) && kit() } },
+    mark: String((s.suggest || []).length || ""), onClick: () => dispatchEvent(new CustomEvent("hub-tools-open", { detail: s.name, cancelable: true })) && kit() } },
     { item: { label: t("web.kit.open"), title: t("web.kit.open_hint"), onClick: kit } }];
   const shown = chips.slice(0, HEAD_CHIPS), more = [...chips.slice(HEAD_CHIPS), ...tools];
   if (shown.length) { const box = el("span", "chips"); box.append(...shown.map((x) => x.node)); sub.append(box); }   // the app: under the name, not beside it
@@ -826,8 +827,9 @@ const jumper = jumpDown(() => {
   const fr = f.getBoundingClientRect(), top = last ? last.getBoundingClientRect().top - fr.top + f.scrollTop - 16 : null;   // 16 — --space-4
   // a reader who has already scrolled into that answer (its start is at or above the top of the window) is not thrown back up
   // to its first lines: on a phone a long answer is many screens, and the button that moved the wrong way "did not work"
-  const inside = top != null && top <= f.scrollTop + 8;
-  if (top == null || inside || f.scrollHeight - top <= f.clientHeight) {
+  // the button said "To the end" (second): the end, wherever the reader has scrolled since
+  const inside = top != null && top <= f.scrollTop + 8, second = shownBtn[name] === 2, toEnd = second || top == null || inside || f.scrollHeight - top <= f.clientHeight;
+  if (toEnd) {
     stickToEnd(f, name);
     setScroll(f, f.scrollHeight);
   } else {
@@ -836,11 +838,10 @@ const jumper = jumpDown(() => {
     f.__pinned = false;
     setScroll(f, top);
   }
-  // the highlight is put on the row on the page: the next snapshot draws it anew (mergeFeed does not keep it), as the
-  // build draws "arrive" only while it lasts
-  if (last && !inside) { jump.arrive = last.dataset.key; jump.arriveAt = Date.now(); last.classList.add("arrive"); last.__built = null; }
+  // the highlight is put on the row on the page (not on the second press: it leaves the answer): the next snapshot draws it anew
+  if (last && !inside && !second) { jump.arrive = last.dataset.key; jump.arriveAt = Date.now(); last.classList.add("arrive"); last.__built = null; }
   if (m) m.ack = m.count;
-  delete shownBtn[name];   // pressed: it has done its job; the next one comes with the news that follows
+  if (toEnd) delete shownBtn[name]; else shownBtn[name] = 2;   // pressed to the end: it has done its job; at the answer's start it stays, "to the end"
   syncNew(f, name);
 });
 const newBtn = jumper.node;
@@ -865,8 +866,8 @@ function syncNew(f, name) {
   const line = m && f.querySelector(".row.newdiv");
   const big = !!line && f.scrollHeight - (line.getBoundingClientRect().top - f.getBoundingClientRect().top + f.scrollTop) > f.clientHeight;
   const show = !!m && m.shown && !atEnd && m.count >= 3 && big && n > 0;
-  if (show) shownBtn[name] = true;
-  if (show || (shownBtn[name] && f && !bottom && excerpt?.name !== name)) jumper.show(n, main);   // an excerpt has no button (above); it comes back with the feed
+  if (show || (n > 0 && shownBtn[name] === 2)) shownBtn[name] = true;   // news after the first press: "Latest" with the number again
+  if (show || (shownBtn[name] && f && !bottom && excerpt?.name !== name)) jumper.show(n, main, shownBtn[name] === 2);   // an excerpt has no button (above); it comes back with the feed
   else { if (!f) delete shownBtn[name]; jumper.hide(); }
 }
 

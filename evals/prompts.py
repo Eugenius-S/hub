@@ -39,7 +39,8 @@ not_re over what the model left there; the whole folder is read, a seed file the
 
 Answer checks: `field` (name + equals | min | max | re | not_re | max_words | item_re | item_not_re — the last two over
 each item of a list field on its own, `^` is the start of a command; `with` — the body of a script another field
-writes by a heredoc, read too when the field runs it) — over the JSON, `said` / `not_said` (re) —
+writes by a heredoc, read too when the field runs it; `repeat_re` — a name it finds is judged at its first mention only, a
+later one is "…") — over the JSON, `said` / `not_said` (re) —
 over the text and the JSON strings, `any_of`; with `hub_cli` — `call` (re | not_re over the first `hub` call that is
 not help, words joined as typed), `any_call` (re: some call that is not help matches), `no_call` (re: no call matches), `help_calls` (max). A missing field is a failure. A run without a claude login is n/a, not a pass.
 A claude login is required (CLAUDE_CODE_OAUTH_TOKEN or ~/.claude); EVAL_CLAUDE — another executable.
@@ -190,6 +191,20 @@ def is_help(argv):
     return not argv or argv[0] == "help" or any(a in HELP_WORDS for a in argv)
 
 
+def first_mentions(pattern, value):
+    """A text field with each name `pattern` finds kept at its first mention only (a later one becomes "…"): a card may
+    repeat a number it explained once, the check judges the first. Without a pattern, or not a text — as is."""
+    if not pattern or not isinstance(value, str):
+        return value
+    seen = set()
+
+    def once(m):
+        first = m.group(0) not in seen
+        seen.add(m.group(0))
+        return m.group(0) if first else "…"
+    return re.sub(pattern, once, value)
+
+
 def check(c, answer):
     """→ (passed, note). answer: {"text": the model's text, "fields": its JSON or {}, "calls": argv of `hub` calls}."""
     fields = answer.get("fields") or {}
@@ -241,7 +256,7 @@ def check(c, answer):
     if c["type"] == "field":
         if c["name"] not in fields:
             return False, f"no field {c['name']}"
-        v = fields[c["name"]]
+        v = first_mentions(c.get("repeat_re"), fields[c["name"]])
         # a list (commands): each item on its own — a command is judged from its start, not by words inside its argument
         items = [str(x) for x in v] if isinstance(v, list) else [str(v)]
         if c.get("with"):   # the field plus what it runs of the other one (a script or a variable that one defines)

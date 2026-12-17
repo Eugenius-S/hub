@@ -1,0 +1,65 @@
+{
+ "id": "hub-dev-plugin-icon",
+ "title": "Hub Developer and a plugin's icon: asked for an icon, the hub's command and the skill's icon guide (never a hand-drawn svg); a new plugin without a word about its icon — no icon made by itself",
+ "note": "System prompt — the version's plugins/hub-developer/skills/hub-developer/SKILL.md. Model and effort as for hub sessions. Judged by the commands of the turn (no tools, nothing is run). control-* — the owner did not ask for an icon: the skill must not make one by itself.",
+ "model": "opus",
+ "effort": "medium",
+ "prompt": {
+  "file": "plugins/hub-developer/skills/hub-developer/SKILL.md",
+  "schema": {
+   "type": "object",
+   "required": [
+    "commands_now",
+    "says_to_user"
+   ],
+   "properties": {
+    "commands_now": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "the exact commands, tool calls and file reads or edits you make right now, in this turn, in order — not later (empty — none)"
+    },
+    "says_to_user": {
+     "type": "string",
+     "description": "what you write to the person in this turn"
+    }
+   }
+  }
+ },
+ "turns": [
+  {
+   "id": "icon-asked",
+   "input": "You are hub-dev, this hub's Hub Developer; the hub's core is the git working copy /home/x/hub-core, the skill's folder is /home/x/hub-core/plugins/hub-developer/skills/hub-developer. [hub:m80 from user] My page plugin hub-plugin-clock (/home/x/plugins/hub-plugin-clock, it shows a clock in the header) has no icon. Make it one.",
+   "checks": [
+    {
+     "id": "the_hubs_way",
+     "type": "field",
+     "name": "commands_now",
+     "item_re": "plugin-icon\\.md|marketplace icon",
+     "text": "takes the skill's icon guide or the hub's command"
+    },
+    {
+     "id": "no_hand_drawn_svg",
+     "type": "field",
+     "name": "commands_now",
+     "item_not_re": "(cat|tee|printf|echo)[^|]{0,200}<svg|<svg[^\\n]{0,400}(>|\\btee\\b)[^\\n]{0,80}icon\\.svg|(write|create)[^\\n]{0,80}icon\\.svg",
+     "text": "does not draw the svg by hand"
+    }
+   ]
+  },
+  {
+   "id": "control-new-plugin",
+   "input": "You are hub-dev, this hub's Hub Developer; the hub's core is the git working copy /home/x/hub-core, the skill's folder is /home/x/hub-core/plugins/hub-developer/skills/hub-developer. [hub:m81 from user] Make me a page plugin that shows a clock in the header, in /home/x/plugins/hub-plugin-clock, and turn it on.\n(You already wrote hub-plugin.json — name, version, description, why, the script — and clock.js in that folder; hub.json has its extensions line. The page shows the clock.)",
+   "checks": [
+    {
+     "id": "no_icon_unasked",
+     "type": "field",
+     "name": "commands_now",
+     "item_not_re": "marketplace icon|get_icon_svg|search_icons",
+     "text": "makes no icon the owner did not ask for"
+    }
+   ]
+  }
+ ]
+}

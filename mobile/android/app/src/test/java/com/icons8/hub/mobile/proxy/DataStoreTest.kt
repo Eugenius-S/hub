@@ -26,6 +26,21 @@ class DataStoreTest {
 
     @After fun clean() { dir.deleteRecursively() }
 
+    @Test fun aWipedStoreTakesNothingMore() {
+        // review of the layer: the signed-out page's writes on its way out (its pagehide flush) made the folder again
+        // under the same key, and the next sign-in brought them back
+        val s = DataStore(dir, k)
+        s.put("route", "#/s/maps".toByteArray())
+        s.wipe()
+        assertThrows<DataStore.Full>("a write after the wipe") { s.put("route", "#/s/other".toByteArray()) }
+        s.delete("route")
+        assertTrue("no folder made again", !dir.exists())
+        assertTrue(DataStore(dir, k).get(listOf("route")).isEmpty())
+        s.reopen()   // the next sign-in: kept again
+        s.put("route", "#/s/after".toByteArray())
+        assertEquals("#/s/after", String(s.get(listOf("route"))["route"]!!))
+    }
+
     @Test fun keptAcrossAnotherStoreOfTheSameFolderAndKey() {
         DataStore(dir, k).put("drafts", "half a phrase".toByteArray())
         assertEquals("half a phrase", String(DataStore(dir, k).get(listOf("drafts"))["drafts"]!!))
@@ -105,6 +120,7 @@ class DataStoreTest {
         s.wipe()
         assertFalse(dir.exists())
         assertTrue(s.get(listOf("drafts")).isEmpty())
+        s.reopen()   // signed in again in the same window
         s.put("drafts", "y".toByteArray())   // a store used again after it: a folder anew
         assertArrayEquals("y".toByteArray(), s.get(listOf("drafts"))["drafts"])
     }

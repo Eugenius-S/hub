@@ -172,15 +172,16 @@ final class StreamKeeperTests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.3)
         a.say("patch", "p1")
         XCTAssertEqual(next(p), ["patch", "p1"], "the page goes on")
-        var last: [String]?
-        while let x = next(first, wait: 0) { last = x }
-        XCTAssertEqual(last, ["end"])
+        // the page that followed before any connection was live waits on: a failed attempt ends no waiting page
+        var got: [[String]] = []
+        while let x = next(first, wait: 0) { got.append(x) }
+        XCTAssertFalse(got.contains(["end"]))
     }
 
     func testARevokedPhoneIsSaidAndAFrameTooBigTurnsTheKeeperOff() {
         _ = line(Line(status: 403, revoked: true))
-        let p = follow()
-        XCTAssertEqual(next(p), ["end"])
+        _ = follow()
+        for _ in 0..<100 where revoked == 0 { Thread.sleep(forTimeInterval: 0.05) }
         XCTAssertGreaterThanOrEqual(revoked, 1)
         let big = line()
         _ = follow()

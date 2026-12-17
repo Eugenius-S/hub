@@ -17,6 +17,21 @@ final class DataStoreTests: XCTestCase {
 
     func value(_ s: DataStore, _ name: String) -> Data? { s.get([name]).first { $0.0 == name }?.1 }
 
+    func testAWipedStoreTakesNothingMore() throws {
+        // review of the layer: the signed-out page's writes on its way out (its pagehide flush) made the folder again
+        // under the same key, and the next sign-in brought them back
+        let s = DataStore(dir: dir, key: key)
+        try s.put("route", Data("#/s/maps".utf8))
+        s.wipe()
+        XCTAssertThrowsError(try s.put("route", Data("#/s/other".utf8))) { XCTAssertEqual($0 as? DataStore.Failure, .full) }
+        try s.delete("route")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.path), "no folder made again")
+        XCTAssertNil(value(DataStore(dir: dir, key: key), "route"))
+        s.reopen()   // the next sign-in: kept again
+        try s.put("route", Data("#/s/after".utf8))
+        XCTAssertEqual(value(s, "route"), Data("#/s/after".utf8))
+    }
+
     func testKeptAcrossAnotherStoreOfTheSameFolderAndKey() throws {
         try DataStore(dir: dir, key: key).put("drafts", Data("half a phrase".utf8))
         XCTAssertEqual(value(DataStore(dir: dir, key: key), "drafts"), Data("half a phrase".utf8))
@@ -96,6 +111,7 @@ final class DataStoreTests: XCTestCase {
         s.wipe()
         XCTAssertFalse(FileManager.default.fileExists(atPath: dir.path))
         XCTAssertTrue(s.get(["drafts"]).isEmpty)
+        s.reopen()   // signed in again in the same window
         try s.put("drafts", Data("y".utf8))   // a store used again after it: a folder anew
         XCTAssertEqual(value(s, "drafts"), Data("y".utf8))
     }

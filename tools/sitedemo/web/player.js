@@ -16,9 +16,11 @@
   const DEMO_REFUSAL = P.refusal || "This is a demo: here the agents follow a script. Install Hub to talk to yours.";
 
   // ---- a hub seen from the phone app: the page looks as the Hub app shows it (first-paint.js reads the User-Agent:
-  // html.in-app app-switch; sidebar.js finds the app's channel for the row of hubs) — nothing of the page changes
-  if (P.agent) {
-    try { Object.defineProperty(navigator, "userAgent", { get: () => P.agent, configurable: true }); } catch { /* as it is */ }
+  // html.in-app app-switch; sidebar.js finds the app's channel for the row of hubs) — nothing of the page changes.
+  // Nora's hub on the stage's phone (?app=1) is seen so too: its list under "Hub ▾" and ☰ at the top, as the app has it
+  const agent = P.agent || (new URLSearchParams(location.search).has("app") ? P.appAgent : null);
+  if (agent) {
+    try { Object.defineProperty(navigator, "userAgent", { get: () => agent, configurable: true }); } catch { /* as it is */ }
     window.hubSwitch = { postMessage() {} };
   }
 
@@ -56,7 +58,8 @@
     try { Object.defineProperty(window, name, { value: mem, configurable: true }); } catch { /* the page keeps the real one */ }
   }
 
-  // ---- the clock: "now" on the page is the recording's time plus the time since the scene began
+  // ---- the clock: "now" on the page is the recording's time plus the time since the scene began. It runs: the page's
+  // own waits and retries count on it (a clock that stands leaves a feed "Loading…" for good)
   let offset = 0;
   const anchor = (at) => { if (at) offset = at * 1000 - RealDate.now(); };
   class DemoDate extends RealDate {
@@ -64,6 +67,25 @@
     static now() { return RealDate.now() + offset; }
   }
   window.Date = DemoDate;
+
+  // ---- the times on the screen stay as they came: a visitor who keeps the page open sees "just now" stay "just now",
+  // not "4 min ago" (the page refreshes them by itself every 30 s). A message's time (.ago) keeps the words it first had
+  // for its moment (data-ts); a row of the list keeps its time (data-clean-ago, Clean) while the row says the same
+  const said = new Map();
+  const keep = (key, now, put) => {
+    if (!said.has(key)) said.set(key, now);
+    else if (said.get(key) !== now) put(said.get(key));
+  };
+  function stillTimes() {
+    for (const n of document.querySelectorAll(".ago[data-ts]")) {
+      keep(`ago ${n.dataset.ts} ${n.parentElement?.className || ""}`, n.textContent, (v) => { n.textContent = v; });
+    }
+    for (const r of document.querySelectorAll("#list .srow[data-clean-ago]")) {
+      keep(`row ${r.textContent}`, r.dataset.cleanAgo, (v) => { r.dataset.cleanAgo = v; });
+    }
+  }
+  new MutationObserver(stillTimes).observe(document, { subtree: true, childList: true, characterData: true,
+    attributes: true, attributeFilter: ["data-clean-ago", "data-ts"] });
 
   // ---- where the story is
   const passes = P.passes, triggers = P.triggers || {};
@@ -189,11 +211,22 @@
     const order = [...Array(Math.min(upto + (playing == null && !read ? 1 : 0), scenes.length - 1) + 1).keys()].reverse();
     // only a read: an action (POST) of a scene not played is the story's own, not an answer to the visitor's
     if (method === "GET" || read) for (let i = scenes.length - 1; i >= 0; i--) if (!order.includes(i)) order.push(i);
-    for (const exact of [true, false]) {
+    const find = (list) => list.find(([m, p, sent]) => m === method && (exact ? p === path : p.split("?")[0] === bare)
+      && (method === "GET" || sameBody(p, body, sent, read)));
+    let exact;
+    for (exact of [true, false]) {
       for (const i of order) {
-        const hit = scenes[i].http.find(([m, p, sent]) => m === method && (exact ? p === path : p.split("?")[0] === bare)
-          && (method === "GET" || sameBody(p, body, sent, read)));
+        const hit = find(scenes[i].http);
         if (hit) return hit;
+      }
+    }
+    // the visitor's own look is kept in the first pass only (bundle.shared_look): a read nothing of this pass answers
+    if (pass && (method === "GET" || read)) {
+      for (exact of [true, false]) {
+        for (const s of passes[0].scenes) {
+          const hit = s.id.startsWith("look-") && find(s.http);
+          if (hit) return hit;
+        }
       }
     }
     return null;

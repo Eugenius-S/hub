@@ -60,6 +60,7 @@ public final class DataStore {
         defer { lock.unlock() }
         guard Self.valid(name) else { throw Failure.badName }
         guard value.count <= Self.valueMax else { throw Failure.tooBig }
+        guard !wiped else { throw Failure.full }   // wiped (a sign-out): nothing is kept again in this window
         if late(name, order) { return }
         let others = kept().filter { $0 != name }.reduce(0) { $0 + max(0, size(file($1)) - Self.overhead) }
         guard others + value.count <= Self.totalMax else { throw Failure.full }
@@ -78,7 +79,7 @@ public final class DataStore {
         lock.lock()
         defer { lock.unlock() }
         guard Self.valid(name) else { throw Failure.badName }
-        if late(name, order) { return }
+        if wiped || late(name, order) { return }
         do {
             try FileManager.default.removeItem(at: file(name))
             syncDir()
@@ -92,11 +93,22 @@ public final class DataStore {
     /// forgetting takes it with them.
     public func frames() -> FrameStore { FrameStore(dir: dir.appendingPathComponent("stream"), key: key) }
 
-    /// Every value of the hub (its key is the caller's to drop first).
+    /// Every value of the hub (its key is the caller's to drop first). The store takes nothing more until reopen() (the
+    /// next sign-in): a write the signed-out page still sends on its way out (its pagehide flush, the outbox's pass) does
+    /// not make the folder again under the same key, to come back after the next sign-in.
     public func wipe() {
         lock.lock()
         defer { lock.unlock() }
+        wiped = true
         try? FileManager.default.removeItem(at: dir)
+    }
+    private var wiped = false
+
+    /// Signed in again in the same window: the store takes values again, in a folder anew.
+    public func reopen() {
+        lock.lock()
+        defer { lock.unlock() }
+        wiped = false
     }
 
     private func kept() -> [String] {

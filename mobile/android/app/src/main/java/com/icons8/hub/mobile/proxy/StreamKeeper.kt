@@ -22,7 +22,8 @@ class StreamKeeper(
     private val onSnapshot: () -> Unit,
     /** the hub no longer knows this phone */
     private val onRevoked: () -> Unit,
-    private val sleep: (Long) -> Unit = Thread::sleep,
+    /** the pause between attempts (tests); null — a wait reroute() ends early */
+    private val sleep: ((Long) -> Unit)? = null,
 ) {
     /** One answer of the hub to the stream's request: its status, its body (null when it has none), its JSON reason. */
     class Hub(val code: Int, val body: InputStream?, val revoked: Boolean, val close: () -> Unit)
@@ -57,14 +58,24 @@ class StreamKeeper(
 
     /** The way to the hub changed (home, the service): a connection on the new way beside, taking over at its snapshot. */
     fun reroute() {
-        synchronized(lock) { if (stopped || active == null) return }
+        synchronized(lock) {
+            if (stopped) return
+            // no connection now (the thread waits between attempts): the new way is tried at once
+            if (active == null) {   // (only a thread waiting now: a flag left set would cut a later pause short)
+                if (resting) { nudged = true; (lock as Object).notifyAll() }
+                return
+            }
+        }
         run(Runnable { beside() })
     }
+    private var nudged = false
+    private var resting = false
 
     /** The window closes or its data goes: the connection ends, nothing more is written (KeptStream.stop first). */
     fun stop() {
         val c = synchronized(lock) {
             stopped = true
+            (lock as Object).notifyAll()   // a thread waiting between attempts ends now
             active.also { active = null }
         } ?: return
         // on a thread of its own: the window stops its proxy on the main thread, and closing the hub's answer closes
@@ -124,7 +135,25 @@ class StreamKeeper(
     }
 
     /** A pause; false — the window closed meanwhile (its pool's threads are interrupted): the thread ends. */
-    private fun rest(ms: Long): Boolean = try { sleep(ms); synchronized(lock) { !stopped } } catch (e: InterruptedException) { false }
+    private fun rest(ms: Long): Boolean = try {
+        val s = sleep
+        if (s != null) s(ms)
+        else synchronized(lock) {   // ended early by reroute() (a new way: tried at once) or stop()
+            val end = System.currentTimeMillis() + ms
+            resting = true
+            try {
+                while (!nudged && !stopped) {
+                    val left = end - System.currentTimeMillis()
+                    if (left <= 0) break
+                    (lock as Object).wait(left)
+                }
+            } finally {
+                resting = false
+                nudged = false
+            }
+        }
+        synchronized(lock) { !stopped }
+    } catch (e: InterruptedException) { false }
 
     private fun connect(): Conn? {
         // any failure to open is a failed attempt (OkHttp's own exceptions too): the thread lives on and tries again
@@ -172,7 +201,10 @@ class StreamKeeper(
         val c = connect() ?: return
         val took = java.util.concurrent.atomic.AtomicBoolean(false)
         // not taken over within REROUTE_MS — closed, stopped meanwhile or not (its thread would wait on it for good)
-        run(Runnable { try { sleep(REROUTE_MS) } catch (e: InterruptedException) { /* the window closed */ }; if (!took.get()) c.hub.close() })
+        run(Runnable {
+            try { (sleep ?: Thread::sleep)(REROUTE_MS) } catch (e: InterruptedException) { /* the window closed */ }
+            if (!took.get()) c.hub.close()
+        })
         val buf = ByteArray(BUF)
         try {
             while (true) {

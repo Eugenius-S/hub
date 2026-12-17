@@ -100,11 +100,11 @@ function icon(p) {
   const key = `${src} ${p.commit || p.version || ""}`, n = iconUses.get(key) || 0, list = icons.get(key) || [];
   iconUses.set(key, n + 1);
   if (!list[n]) {
-    const box = el("div", "plugin-icon"), img = el("img");
+    const box = el("div", p.tile ? "plugin-icon tile" : "plugin-icon"), img = el("img");   // tile: the hub's own shape, not clipped
     img.alt = "";
     img.loading = "lazy";
     img.src = src;
-    img.addEventListener("error", () => { img.remove(); letterIcon(box, p); }, { once: true });
+    img.addEventListener("error", () => { img.remove(); box.classList.remove("tile"); letterIcon(box, p); }, { once: true });
     box.append(img);
     list[n] = box;
   }

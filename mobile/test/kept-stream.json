@@ -1,9 +1,11 @@
 {
-  "about": "The keeper of the hub's stream (spec d3626933 §2.2): one run of steps against an empty FrameStore and a clock that starts at 0 ms. up: a frame of the connection the keeper holds (a snapshot begins a generation). down: that connection ended. follow: a page follows (fresh: it could not apply what was kept) — want null when the keeper is off. drain: what a page got since the last drain, each [event, data], [\"end\"] when its stream ended. wanted: whether the keeper wants its connection (a page follows, or did within 10 s). new: whether it asks for a new connection (asked once). Checked by HubKit (KeptStreamTests.swift) and Android (KeptStreamTest.kt).",
+  "about": "The keeper of the hub's stream (spec d3626933 §2.2): one run of steps against an empty FrameStore and a clock that starts at 0 ms. up: a frame of the connection the keeper holds (a snapshot begins a generation). down: that connection ended (or an attempt failed: with no live connection the pages waiting for a snapshot stay). follow: a page follows (fresh: it could not apply what was kept) — want null when the keeper is off. drain: what a page got since the last drain, each [event, data], [\"end\"] when its stream ended. wanted: whether the keeper wants its connection (a page follows, or did within 10 s). new: whether it asks for a new connection (asked once). Checked by HubKit (KeptStreamTests.swift) and Android (KeptStreamTest.kt).",
   "steps": [
     {"do": "wanted", "want": false},
     {"do": "follow", "who": "a", "fresh": false},
     {"do": "drain", "who": "a", "want": [["kept", "{\"gen\":0}"], ["kept-end", "{\"live\":false}"]]},
+    {"do": "down"},
+    {"do": "drain", "who": "a", "want": []},
     {"do": "wanted", "want": true},
     {"do": "new", "want": false},
     {"do": "up", "event": "snapshot", "data": "S1"},

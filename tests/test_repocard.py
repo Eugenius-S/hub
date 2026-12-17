@@ -757,6 +757,51 @@ class Flow(Tmp):
         self.settle()
         self.assertEqual(git(folder, "rev-list", "--count", "HEAD"), "1")
 
+    def test_a_sessions_own_folder_in_workspaces_is_asked_the_card_and_a_yes_makes_it_a_mini_hub(self):
+        # 16.12 (q3765345): a specialist the hub raised with no folder lived in <state>/workspaces/<name> without git; the
+        # owner gave it 3 executors and it stayed "solo" for good — no card ("the hub's own folder"), its `hub task run
+        # --repo` refused with "do it yourself"
+        folder = plain(os.path.join(self.tmp, "state", "workspaces"), "launch", files=("spec.md", "cdp.mjs"))
+        self.session(folder, "launch")
+        self.assertNotIn("hub_folder", self.sess("launch"))                    # the session's own, not the hub's
+        self.rec("session.parallel_set", "launch", {"n": 3, **OWNER})
+        self.assertEqual(len(self.cards()), 1)
+        self.press("yes")
+        self.settle()
+        self.assertEqual(git(folder, "rev-list", "--count", "HEAD"), "1")
+        self.assertEqual(sorted(git(folder, "ls-files").split("\n")), ["cdp.mjs", "spec.md"])
+        self.assertNotIn("solo_auto", self.sess("launch"))
+        self.assertTrue(minihub.want(self.h.state, self.sess("launch")))
+
+    def test_a_live_session_the_old_core_marked_the_hubs_is_asked_the_card_once(self):
+        # what the earlier core recorded for such a session (hub_folder, a number already set): the new folder check
+        # finds the folder the session's own — the card is asked once, nothing is done without the owner's «Yes»
+        folder = plain(os.path.join(self.tmp, "state", "workspaces"), "orders", files=("notes.md",))
+        self.rec("session.requested", "orders", {"cwd": folder, "session_id": "s-o", "role": "agent", **OWNER})
+        self.rec("session.started", "orders", {})
+        self.rec("session.folder", "orders", {"channel": "core", "git": "none", "hub_folder": True}, src="core")
+        self.rec("session.parallel_set", "orders", {"n": 5, **OWNER})
+        self.assertEqual(self.cards(), [])                                      # (as the earlier core had it)
+        self.assertIn("hub session cwd orders", minihub.alone(self.h.state, self.sess("orders")))
+        self.h.check_folders()
+        self.assertEqual(len(self.cards()), 1)
+        self.assertNotIn("hub_folder", self.sess("orders"))
+        self.assertFalse(os.path.exists(os.path.join(folder, ".git")))          # asked, not done
+        self.assertIn("card", minihub.alone(self.h.state, self.sess("orders")))   # the refusal names the way out
+        self.h.folders_at = {}
+        self.h.check_folders()
+        self.assertEqual(len(self.cards()), 1)                                  # not asked again on the next check
+
+    def test_a_journal_from_before_asks_nothing_new_when_the_hubs_folder_mark_goes(self):
+        # an earlier core's facts (no own_folder): the mark gone for another reason (the hub moved) — no card on a refold
+        folder = plain(self.tmp, "elsewhere-notes")
+        self.rec("session.requested", "notes", {"cwd": folder, "session_id": "s-n", "role": "agent", **OWNER})
+        for fact in ({"git": "none", "hub_folder": True}, {"git": "none"}):
+            self.rec("session.folder", "notes", {"channel": "core", **fact})
+            if fact.get("hub_folder"):
+                self.rec("session.parallel_set", "notes", {"n": 2, **OWNER})
+        self.assertEqual(self.cards(), [])
+
     def test_the_hubs_own_folders_are_offered_no_card(self):
         sandbox = plain(os.path.join(self.tmp, "state"), "sandbox")            # <state>/sandbox: other people's secret files
         for where, name in ((sandbox, "tool"), (self.home, "homebody"), (self.tmp, "wide")):

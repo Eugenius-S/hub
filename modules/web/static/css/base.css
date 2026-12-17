@@ -231,9 +231,12 @@ main > .head h2, .head h2, .day, .sched-title, .tw-top h2 { font-family: var(--f
   color: var(--foreground); font: var(--text-sm)/1.4 var(--font); text-align: start; cursor: pointer; }
 .menu-item:hover { background: var(--accent); }
 .menu-item:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-/* check item (menuitemcheckbox): room for the mark is always reserved, the mark shows when on */
-.menu-item.check::before { content: ""; display: inline-block; width: 1.2em; }
-.menu-item.check[aria-checked="true"]::before { content: "✓"; }
+/* check item (menuitemcheckbox): while a tick is seen in the menu (menu.js .ticks), every item keeps room for it — one
+   left edge; with no tick none does (an unticked "Files" stood indented among plain items) */
+.menu.ticks .menu-item::before { content: ""; display: inline-block; width: 1.2em; vertical-align: top; }
+/* a wrapped label keeps the edge on its second line; the item's own display stays (hidden items stay hidden) */
+.menu.ticks .menu-item:not(.two) > .menu-label { display: inline-block; max-width: calc(100% - 1.2em); vertical-align: top; }
+.menu.ticks .menu-item[aria-checked="true"]::before { content: "✓"; }
 .menu-item[aria-disabled="true"] { color: var(--muted-foreground); cursor: not-allowed; }
 .menu-item[aria-disabled="true"]:hover { background: none; }
 .menu-text { padding: 6px var(--space-3); color: var(--muted-foreground); font-size: var(--text-xs); }
@@ -244,9 +247,9 @@ main > .head h2, .head h2, .day, .sched-title, .tw-top h2 { font-family: var(--f
 .menu-sep { height: 1px; margin: var(--space-1) 0; background: var(--border); }
 /* an item with a second line (a model's description) or an own list (its levels): the tick in its own column, the
    lines beside it; the own list beside the list, or in its place on a narrow screen (menu.js) */
-.menu-item.two { display: grid; grid-template-columns: auto 1fr; column-gap: 0; align-items: baseline; padding-block: 5px; }
+.menu-item.two { display: grid; grid-template-columns: 1fr; column-gap: 0; align-items: baseline; padding-block: 5px; }
 .menu-item.two::before { grid-row: 1 / span 2; }
-.menu-item.two:not(.check) { grid-template-columns: 1fr; }
+.menu.ticks .menu-item.two { grid-template-columns: auto 1fr; }
 .menu-label { min-width: 0; }
 .menu-mark { margin-inline-start: 6px; color: var(--muted-foreground); font-size: var(--text-xs); }
 .menu-note { grid-column: -2; min-width: 0; overflow: hidden; color: var(--muted-foreground); font-size: var(--text-xs); line-height: 1.35;

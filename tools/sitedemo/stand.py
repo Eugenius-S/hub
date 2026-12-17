@@ -183,8 +183,14 @@ class Stand:
     def phone(self, spec):
         """A phone paired with this hub through a hub-connect server, as the pairing leaves it: the device in
         connect.json (the settings folder) and the page's line to the server "online" (connect-status-page.json, what
-        the page process's link writes). The stand runs no link: nothing goes to the server."""
+        the page process's link writes). The stand runs no link: nothing goes to the server. A hub with no phone gets
+        the invented server too, as its owner sets one (`hub remote connect server`): a company build's own address (its
+        embed) is not for the public demo."""
+        from tools.sitedemo import scenes
         if not spec:
+            with open(os.path.join(self.config, "connect.json"), "w", encoding="utf-8") as f:
+                json.dump({"server": scenes.CONNECT}, f)
+            os.chmod(os.path.join(self.config, "connect.json"), 0o600)
             return
         now = time.time()
         dev = spec["device"]

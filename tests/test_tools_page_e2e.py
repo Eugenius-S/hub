@@ -16,6 +16,15 @@ CATALOG = {"design@shop": {"kind": "plugin", "risk": ["code"], "path": "/home/x/
            "conduit": {"kind": "mcp", "risk": ["owner-data", "prod"], "description": "Read the production data"},
            "outline": {"kind": "mcp", "risk": ["owner-data"], "description": "The wiki"},
            "core:hub-base": {"kind": "plugin", "risk": [], "base": True, "path": "/home/x/core/hub-base", "skills": ["hub"]}}
+# where each entry comes from (`source`): the hub's own, the settings' MCP, a set of two plugins and a one-plugin set
+GROUPED = {"core:planner": {"kind": "plugin", "risk": [], "source": "core", "description": "Plans a big task in slices."},
+           "browser:agents": {"kind": "mcp", "risk": [], "source": "browser", "description": "The agents' Chrome"},
+           "tracker": {"kind": "mcp", "risk": ["owner-data"], "source": "config",
+                       "description": "ONLY FOR THE TRACKER AGENT; the others ask it. Reads and files the team's tickets (risk: owner-data)."},
+           "tiles@shop": {"kind": "plugin", "risk": ["code"], "source": "shop", "runs": ["MCP tiles: npx tiles-mcp"],
+                          "description": "Map tiles."},
+           "routes@shop": {"kind": "plugin", "risk": [], "source": "shop", "description": "Routes between two points on the map."},
+           "notes@kit": {"kind": "plugin", "risk": [], "source": "kit", "skills": ["notes-write"]}}
 BAND = "document.querySelectorAll('.suggest-band .suggest-row').length"
 SHOTS = os.environ.get("HUB_TEST_SHOTS")
 # the bundled plugin is up (its slot of the right panel): before it, "All tools" falls back to "Skills and MCP"
@@ -80,7 +89,7 @@ class ToolsPage(E.PageInChrome):
         self.assertIn("notes@kit", rows)                          # connected, with a switch
         self.assertIn("conduit", rows)                            # the catalog
         self.assertIn("core:hub-base", rows)                      # every session has it, locked
-        self.assertEqual(len(groups), 3, groups)
+        self.assertEqual(groups, ["The hub suggests", "Connected", "Every session has", "Services and data (MCP)"])
         if SHOTS:
             for theme, tid in (("classic", "core:classic"), ("clean", "core:clean")):
                 for tone in ("light", "dark"):
@@ -93,6 +102,40 @@ class ToolsPage(E.PageInChrome):
                                   {"sleep": 600},
                                   {"shot": os.path.join(SHOTS, f"tools-panel-{theme}-{tone}-{w}.png"), "theme": tone,
                                    "width": w, "height": h})
+
+    def test_the_catalog_comes_in_groups_each_row_saying_what_it_gives(self):
+        # owner 16.12: "the tools in the panel are lined up so it is unclear — order them and give them descriptions".
+        # The catalog came as one alphabet of ids, a description whole (18 lines of one) with the owner's service notes
+        self.web.decide_wait = 0
+        self.ev("core.started", None, lead_tools=2, tool_suggest=1, tools_self=1)
+        self.j.append("catalog.loaded", None, {"tools": GROUPED})
+        self.ev("session.requested", "maps", session_id="s-maps", cwd="/home/x/maps", channel="cli", owner=True)
+        self.ev("session.started", "maps", session_id="s-maps")
+        row = "document.querySelector('.tl-row[data-tool=\"%s\"]')"
+        got = self.page({"size": [1440, 900]}, {"go": "about:blank"}, {"go": self.url()}, PLUGIN,
+                        {"eval": "(dispatchEvent(new CustomEvent('hub-tools-open', {detail: 'maps', cancelable: true})), 1)"},
+                        {"until": "!!document.querySelector('.tl .tl-row')", "ms": 8000}, {"sleep": 400},
+                        {"eval": "[...document.querySelectorAll('.tl-add .tl-grp2')].map((g) => g.textContent)"},
+                        {"eval": "[...document.querySelectorAll('.tl-add .tl-row')].map((r) => r.dataset.tool)"},
+                        {"eval": f"[{row % 'tracker'}.querySelector('.tl-about').textContent,"
+                                 f" {row % 'notes@kit'}.querySelector('.tl-about').textContent,"
+                                 f" {row % 'notes@kit'}.querySelector('small').textContent,"
+                                 f" {row % 'tiles@shop'}.querySelector('.tl-name').textContent]"},
+                        # "more" opens the whole description at once, not with the next snapshot
+                        {"eval": f"({row % 'tracker'}.querySelector('.tl-more').click(), 1)"},
+                        {"until": f"({row % 'tracker'}?.querySelector('.tl-whole')?.textContent || '').includes('ONLY FOR')", "ms": 1500},
+                        # so does a risky one's "what runs" before it is given
+                        {"eval": f"({row % 'tiles@shop'}.querySelector('.btn').click(), 1)"},
+                        {"until": "(document.querySelector('.tl-open')?.textContent || '').includes('npx tiles-mcp')", "ms": 1500},
+                        {"eval": "[document.querySelector('.tl').scrollWidth, document.querySelector('.tl').clientWidth]"})
+        self.assertEqual(got[7]["eval"], ["Built into the hub", "Services and data (MCP)", "Skills from the catalog shop", "Other skills"])
+        self.assertEqual(got[8]["eval"], ["browser:agents", "core:planner", "tracker", "routes@shop", "tiles@shop", "notes@kit"])
+        about, fallback, meta, name = got[9]["eval"]
+        self.assertEqual(about, "Reads and files the team's tickets")   # no lead in capitals, no "risk:"
+        self.assertEqual((fallback, meta, name), ("Skills: notes-write", "from the catalog kit", "tiles"))
+        self.assertTrue(got[11]["until"], got)
+        self.assertTrue(got[13]["until"], got)
+        self.assertEqual(got[14]["eval"][0], got[14]["eval"][1])
 
     def test_several_tools_of_one_session_are_one_card(self):
         self.stand()
@@ -112,6 +155,31 @@ class ToolsPage(E.PageInChrome):
                     self.page({"size": [w, h]}, {"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": tid})}},
                               {"go": self.url()}, {"until": "!!document.querySelector('.tools-card')", "ms": 8000}, {"sleep": 400},
                               {"shot": os.path.join(SHOTS, f"tools-card-{theme}-{w}.png"), "width": w, "height": h})
+
+    def test_tools_are_an_item_of_more_with_one_left_edge_for_every_item(self):
+        """The owner (17.12): "Tools" stood in the header as a plated button beside the plugins' plain ones, and in "More"
+        the unticked "Files" stood indented among the core's items. "Tools" is in "More" only, with the number of the
+        advice; with no tick seen every item starts at one edge, with "Files" ticked every item keeps the tick's column."""
+        self.stand()
+        seen = ("[...document.querySelectorAll('main > .head .menu .menu-item')].filter((b) => b.getClientRects().length)"
+                ".map((b) => [b.querySelector('.menu-label').firstChild.textContent,"
+                " Math.round(b.querySelector('.menu-label').getBoundingClientRect().left - b.closest('.menu').getBoundingClientRect().left),"
+                " b.querySelector('.menu-mark')?.textContent || ''])")
+        more = {"eval": "(document.querySelector('main > .head .menu-btn').click(), 1)"}
+        got = self.page({"size": [1440, 900]}, {"local": {"hub.files.panel": "0"}}, {"go": self.url()}, PLUGIN, {"sleep": 400},
+                        {"eval": "[...document.querySelectorAll('main > .head button')].filter((b) => b.getClientRects().length)"
+                                 ".map((b) => b.textContent.trim())"},
+                        more, {"until": "!!document.querySelector('main > .head .menu')"}, {"sleep": 100}, {"eval": seen},
+                        {"eval": "([...document.querySelectorAll('main > .head .menu .menu-item')].find((b) => b.textContent === 'Files')"
+                                 ".click(), 1)"}, {"sleep": 600}, more,
+                        {"until": "!!document.querySelector('main > .head .menu')"}, {"sleep": 100}, {"eval": seen})
+        self.assertFalse([b for b in got[5]["eval"] if b.startswith("Tools")], got[5])   # no button in the header
+        closed, ticked = got[9]["eval"], got[-1]["eval"]
+        self.assertEqual([x[0] for x in closed][:3], ["Files", "Tools", "Skills and MCP"], closed)
+        self.assertEqual(closed[1][2], "1", closed)                     # the advice's number beside "Tools"
+        self.assertEqual(len({x[1] for x in closed}), 1, closed)        # one left edge, "Files" unticked
+        self.assertEqual(len({x[1] for x in ticked}), 1, ticked)        # one left edge, "Files" ticked
+        self.assertGreater(ticked[0][1], closed[0][1], (closed, ticked))   # the tick's column for all of them
 
     def snap_catalog(self):
         return json.loads(self.req("GET", "/api/snapshot")[1])["catalog"]

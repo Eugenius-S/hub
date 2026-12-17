@@ -2705,8 +2705,8 @@ def _cwd_set(st, ev, data, actions, name, kind, ts, sess, current):
             sess["has_history"] = True   # (and the process is left alone while the line is typed: _pump)
         for k in ("minihub_since", "folder_dirty", "folder_error"):   # the mini-hub is re-evaluated for the new folder
             sess.pop(k, None)                                           # (core/minihub.py)
-        sess.pop("hub_folder", None)   # what the core knew of the old folder: the daemon looks at this one at once
-        sess.pop("repo_job", None)
+        for k in ("hub_folder", "repo_job", "repo_asked", "own_repo"):   # what the core knew of the old folder: the daemon looks
+            sess.pop(k, None)                                 # at this one at once
         if minihub.lead(sess):   # unchecked counts as solo until session.folder: no executor is raised into a folder the
             sess["solo_auto"] = minihub.AUTO["unchecked"]   # core has not looked at (a number the owner gave asks about it
         else:                                               # if it is not git)
@@ -2880,10 +2880,7 @@ def _folder(st, ev, data, actions, name, kind, ts, sess, current):
             return
         sess.pop("folder_error", None)
         before = _modes(st)
-        # the card was asked about this folder already, or its repository is half made and the owner said yes (repo_job:
-        # a stopped hub's sweep takes the .git away after a check saw it); a repository the owner removed is a new question
-        was = minihub.auto_code(sess.get("solo_auto"))
-        known = was == "none" or (was == "empty" and bool(sess.get("repo_job")))
+        known = repocard.known(sess, data)   # the card was asked about this folder already (core/repocard.py)
         if data.get("git") != "empty":
             sess.pop("repo_job", None)
         auto = minihub.AUTO.get(data.get("git"))
@@ -3312,7 +3309,7 @@ def _session_requested(st, ev, data, name, kind, ts, sess, current):
         else:   # any other session under the old name (not revive) is new: a clean slate in the layout
             layout.forget(st, name, ev["seq"])
         if not data.get("revive"):   # a direction with a task in the core's copy right away: a mini-hub from the first launch
-            _born(st, sess, ev["seq"])
+            _born(st, sess, ev["seq"], own=data.get("own_repo"))   # (or one in its own folder the command made a repo)
         back = data.get("revive") and old.get("session_id") == data.get("session_id") and old.get("engine")
         if back:   # its conversation is on the engine it had
             sess["engine"] = old["engine"]
@@ -4741,10 +4738,11 @@ def _drop_runs(st, ev, name, why, k=0):
     return len(by_task)
 
 
-def _born(st, sess, seq, mark=True):
+def _born(st, sess, seq, mark=True, own=None):
     """A mini-hub from the first launch (core/minihub.born): one rule for every place: the minihub_since mark (mark
     means set it if absent; without mark only for one already born a mini-hub) and its not yet typed task in its own
-    words (executors.born_brief)."""
+    words (executors.born_brief). own — the request's own_repo (its own folder made a repository by the command)."""
+    minihub.mark_own_repo(sess, own)
     if not minihub.born(st, sess) or not (sess.get("minihub_since") or mark):
         return
     if not sess.get("minihub_since"):
