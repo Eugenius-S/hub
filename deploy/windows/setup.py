@@ -25,6 +25,7 @@ import ntpath
 import os
 import re
 import sys
+from pathlib import Path
 
 HELD = "stopped"   # core/restart.HELD: `hub stop` / `hub off` left the hub stopped; `hub on` and install.ps1 lift it
 
@@ -153,22 +154,12 @@ def instance_lines(state, config):
     return "".join(f'set "{k}={v}"\r\n' for k, v in names.items() if v)
 
 
-def hub_home(repo, state):
-    """CLAUDE.md and ONBOARDING.md of the hub session — from the repo, fresh after every update. A symbolic link on Windows
-    needs administrator rights or developer mode; without them — a file with an @path import (Claude Code reads the
-    imported file itself), not a copy that would go stale with the first update."""
-    home = os.path.join(state, "hub-home")
-    for d in (home, os.path.join(state, "logs"), os.path.join(state, "bin")):
+def hub_home(repo, state, run=None):
+    """Install the coordinator's documents and create the launcher's folders."""
+    from core import hubhome
+    for d in (os.path.join(state, "logs"), os.path.join(state, "bin")):
         os.makedirs(d, exist_ok=True)
-    for name in ("CLAUDE.md", "ONBOARDING.md"):
-        src, dst = os.path.join(repo, "hub-home", name), os.path.join(home, name)
-        if os.path.lexists(dst):
-            os.remove(dst)
-        try:
-            os.symlink(src, dst)
-        except OSError:
-            with open(dst, "w", encoding="utf-8") as f:
-                f.write(f"@{src.replace(os.sep, '/')}\n")
+    hubhome.install(repo, state, run)
 
 
 def scripts(repo, state, python, encoding=None, app=None, instance=None, config=None, shell=False, environ=None):
@@ -275,7 +266,8 @@ if __name__ == "__main__":
     repo, state, cfg = argv[0:3]
     rest = dict(zip(argv[3::2], argv[4::2]))   # --app <folder> and/or --instance <name> (both: the one-line install's)
     app, instance = rest.get("--app"), rest.get("--instance")
-    hub_home(repo, state)
+    sys.path.insert(0, str(Path(__file__).absolute().parents[2]))   # this setup's code, also under -I
+    hub_home(repo, state, run)
     if write_config(cfg, state, app, instance, run or repo):
         print("hub.json: written", file=sys.stderr)
     elif app and refresh_config(cfg, run or repo, app):

@@ -128,6 +128,65 @@ def min_tokens_for(section):
     return {str(k): int(n) for k, v in own.items() if (n := number(v, None)) is not None and int(n) > 0}
 
 
+def main_min(section):
+    """Optional threshold for the coordinator and specialists. Missing or invalid means inherit min_tokens."""
+    n = number(section.get("main_min_tokens"), None)
+    return n if type(n) is int and 0 < n < 2**53 else None
+
+
+def compact_settings(section, owner):
+    """Fields of owner.settings. Send an optional threshold only when set or being cleared."""
+    data = {"compact_wake": section.get("on_wake") is not False,
+            "compact_min": compact_min(section.get("min_tokens")) or COMPACT_MIN_TOKENS}
+    for key, value in (("compact_min_for", min_tokens_for(section)), ("compact_main_min", main_min(section))):
+        if value or owner.get(key):
+            data[key] = value
+    return data
+
+
+def apply_overrides(owner, data):
+    """Replay named and group thresholds. An absent key leaves the previous setting alone."""
+    for key, parse, setting in (("compact_min_for", min_tokens_for, "min_tokens_for"),
+                                ("compact_main_min", main_min, "main_min_tokens")):
+        if key in data:
+            value = parse({setting: data[key]})
+            if value:
+                owner[key] = value
+            else:
+                owner.pop(key, None)
+
+
+def main_role(sess):
+    return sess.get("kind") == "hub" or sess.get("role") == "agent"
+
+
+def spawn_limits(st, sess):
+    """The host still checks for a named override first, and applies its engine's mid-turn switch."""
+    main = ((st or {}).get("owner") or {}).get("compact_main_min")
+    return {"compact_main": main} if main and main_role(sess) else {}
+
+
+def context_limits(cfg, sessions):
+    """The session bars use the same named, group and shared thresholds as compaction."""
+    section = compact_section(cfg)
+    limits = min_tokens_for(section)
+    if main := main_min(section):
+        for session in sessions:
+            if main_role(session):
+                limits.setdefault(session["name"], main)
+    return {"context_limit": compact_min(section.get("min_tokens")) or COMPACT_MIN_TOKENS,
+            **({"context_limit_for": limits} if limits else {})}
+
+
+def override(name, main, overrides):
+    """A session's named threshold wins over its group threshold."""
+    return (overrides or {}).get(name) or main
+
+
+def threshold(sess, shared, main, overrides):
+    return override(sess.get("name"), main if main_role(sess) else None, overrides) or shared
+
+
 def compactable(st, sess, now, cfg=None):
     """Compact a long conversation while the cache is warm (owner decision 2026-10-08): free for after_minutes but less than
     an hour, the conversation longer than min_tokens (its agent's own: min_tokens_for), no compaction since the last
@@ -136,7 +195,7 @@ def compactable(st, sess, now, cfg=None):
     after = number(cfg.get("after_minutes", COMPACT_AFTER_MINUTES), COMPACT_AFTER_MINUTES)
     if not after or after <= 0 or sess["state"] != "idle" or sess.get("compact") or sess.get("idle_compacted"):
         return False
-    least = min_tokens_for(cfg).get(sess.get("name")) or compact_min(cfg.get("min_tokens", COMPACT_MIN_TOKENS))
+    least = threshold(sess, compact_min(cfg.get("min_tokens")), main_min(cfg), min_tokens_for(cfg))
     if (sess.get("context") or 0) < least:
         return False
     if (sess.get("context") or 0) >= LONG_TIMES * least:

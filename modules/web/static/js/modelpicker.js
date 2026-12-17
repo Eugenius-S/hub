@@ -9,6 +9,7 @@ import { banner, post } from "./api.js";
 import { t } from "./i18n.js";
 import { el } from "./dom.js";
 import { engineLabel, shortEngine, twoEngines } from "./engines.js";
+import { windowInfo } from "./codexwindow.js";
 
 const changing = new Set();   // "model|effort" + the session whose change is still waiting for the core's answer: a second choice is not sent
 
@@ -130,6 +131,9 @@ export function modelControl(s) {
   const title = (id) => id === own && own !== "default" ? label : modelTitle(id);
   const groups = S.snap?.commands?.groups;
   const items = groups ? grouped(s, groups, ids, title) : ids.map((id) => modelItem(s, id, title(id)));
+  const fallback = engineOf(s, own) === "codex" && s.info?.context_window_fallback;
+  const warning = fallback ? t("web.settings.codex_window_fallback") : "";
+  if (warning) items.unshift({ text: warning, cls: "mod-note" });
   if (isRunner(s)) items.unshift({ text: t("web.dock.model_executor_note") }, { sep: true });
   // a hub with two engines: the button says which engine the session runs on (the list of sessions does not)
   const eng = twoEngines() ? shortEngine(engineOf(s, own)) : "";
@@ -144,6 +148,15 @@ export function modelControl(s) {
     ...(level ? [" ", el("span", "mod-level", level)] : []));
   b.disabled = changing.has("model" + s.name);
   b.title = t("web.dock.model_change");
+  if (engineOf(s, own) === "codex") {
+    const limit = S.snap?.context_limit_for?.[s.name] || S.snap?.context_limit;
+    const info = windowInfo(S.snap, now, limit, fallback);
+    if (warning) {
+      b.append(el("span", null, " ⚠"));
+      b.setAttribute("aria-description", warning);
+    }
+    b.title = [b.title, warning, info?.text, info?.warning].filter(Boolean).join("\n");
+  }
   b.setAttribute("aria-label", t("web.dock.model_aria", { model: [cap(label), level].filter(Boolean).join(" ") }));
   return m;
 }
