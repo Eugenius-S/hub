@@ -25,7 +25,8 @@ UMASK_ENV = "HUB_USER_UMASK"
 KEEP_ENV = "HUB_PERMS_KEEP"   # perms.keep: hub processes run with the user's umask (set by hub-up)
 RECORD = "perms-before.jsonl"
 # the state folder holds session work: its files keep the user's permissions (the closed state folder above them is enough)
-SKIP = ("workspaces", "worktrees")   # worktrees: executors' copies of repos in synced folders (hosts/worktree.OUTSIDE)
+SKIP = ("workspaces", "worktrees", "kept")   # worktrees: executors' copies of repos in synced folders
+# (hosts/worktree.OUTSIDE); kept: the files git ignores of removed executors' copies (core/keptfiles.FOLDER)
 # the private files of the settings folder (close_keys): the bus's signing and exchange keys, the relay's key, the vault
 # key, then the files `hub export` treats as secrets (core/hubexport.SECRET_CONFIG)
 KEYS = (os.path.join("bus", "key"), os.path.join("bus", "enc.key"), os.path.join("bus-relay", "key"), "secrets.key",

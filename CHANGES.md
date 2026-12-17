@@ -112,6 +112,15 @@ attaches to each session's next message only what it has not seen yet; the page 
   next to "Retry transcription" and "Download the recording" under the input field and under page fields with
   dictation. Before, a recording kept over a page reload came back under the field on every reload for a day, with no
   way to dismiss it
+- Removing an executor (`hub session remove`, or the `executors.remove_after_hours` term) no longer erases the files git
+  ignores in its working copy together with it: data, models or assets the executor kept there move to
+  `<state>/kept/<session>-<time>/files/` (a repo on another disk than the hub's state: the repo's `.git/hub-kept/`),
+  with `kept.json` saying where they came from, and whoever raised the executor gets a line with the folder. Build junk
+  and environments an install makes again (`node_modules`, `.venv`…) and the repo's own copies (`.env`) still go with
+  the copy. Nothing deletes the folder by itself: delete it when the files are no longer needed. A copy holding a working
+  copy of another repository among its ignored files is kept, as one with uncommitted changes is. The drop of a sleeping
+  executor's finished copy no longer takes a nested clone's ignored file, or a file the main checkout only links to, for
+  one the repo still holds. Takes effect after the update's restart
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of
