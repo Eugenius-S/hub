@@ -674,8 +674,9 @@ html.th-clean .row.mine > .b .react-add { display: none; }
 
 /* the group header carries the count of its sessions only with the "Counts in the list" option (the class is set by clean.js) */
 html.th-clean:not(.th-clean-counts) .gcount { display: none; }
-/* with the option, a group's count: a plain number in t2 next to the name (t3 on a 5% plate gave 1.8:1; t2 on that plate on the grey panel 4.49:1, without it 4.6:1+) */
-html.th-clean .gcount { height: calc(16px * var(--c-rel)); min-width: 0; padding: 0 4px; border-radius: 4px; background: none;
+/* with the option, a group's count: a plain number in t2 next to the name (t3 on a 5% plate gave 1.8:1; t2 on that plate on the grey panel 4.49:1, without it 4.6:1+);
+   no plate, so no inner padding: the gap to the name is the row's 6 px, as in the header */
+html.th-clean .gcount { height: calc(16px * var(--c-rel)); min-width: 0; padding: 0; border-radius: 4px; background: none;
   font: 400 var(--c-fs-13)/var(--c-lh-s) var(--font); color: var(--c-t2); }
 
 /* ---- the core banner ("Hub updated…", "No connection…") — the first row of the chat card, above the header, with its own --c-badge backing
@@ -3088,8 +3089,10 @@ html.th-clean .set-page { max-width: 720px; padding: 40px 0 64px; font: 400 var(
 html.th-clean .set-ph { margin: 0 0 24px; }
 html.th-clean .set-ph h1 { font: 700 calc(24px * var(--c-rel))/calc(32px * var(--c-rel)) "Clean Lora", var(--font); letter-spacing: -0.2px; color: var(--c-t1); }
 html.th-clean .set-ph p { margin-top: 4px; color: var(--c-t2); }
-/* Look has no line under its title (its rows say what it is about), and "Text size" is said by its row, not a second time by a heading over it */
-html.th-clean .set-ph[data-tab="theme"] p, html.th-clean .sp-group.text-scale > .sp-gh { display: none; }
+/* Look's subtitle is only its short line, "Kept in this browser" (its rows say what it is about; nowhere else says the
+   text size and the feed are this browser's), and "Text size" is said by its row, not a second time by a heading over it */
+html.th-clean .set-ph[data-tab="theme"] p:not(.set-kept), html.th-clean .sp-group.text-scale > .sp-gh { display: none; }
+html.th-clean .set-ph[data-tab="theme"] p.set-kept { display: block !important; }   /* over base.css [hidden] */
 html.th-clean .sp-alert { gap: 12px; margin: 0 0 32px; padding: 12px 12px 12px 16px; border-radius: 12px; background: var(--c-alert-tint); }
 html.th-clean .sp-alert + .sp-alert { margin-top: -24px; }
 html.th-clean .sp-aic, html.th-clean .sp-aic .icon.kit-img[data-clean-mask] { color: var(--c-alert); }

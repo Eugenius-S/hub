@@ -20,7 +20,7 @@ attaches to each session's next message only what it has not seen yet; the page 
   the chevron of a folded row and the executors badge are no longer half transparent; the orange dot on ☰ and the
   orange 80–95% share of a usage limit in the light theme are darker, so they stand out on the grey panel (the share
   reads at 4.8:1 instead of 3.9:1). Settings → Look: "Text size" is said once instead of twice, the side column no
-  longer says "Look" over the one section "Look", and the line under its title that retold the screen is gone. A
+  longer says "Look" over the one section "Look", and the line under its title says only "Kept in this browser". A
   chat's header no longer says "idle" next to the name of a free session, in the app on a phone too (a working, waiting
   or stopped session still says so, and so does a free one with another line, such as "executor queued (1)" or "waits for
   you: spec"). All of it is Clean only: Classic looks as before. Reload the page, no restart needed.

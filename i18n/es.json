@@ -7706,6 +7706,7 @@
  "web.settings.sub_general": "Nombre, idioma y hora, permisos y los hubs de este ordenador",
  "web.settings.sub_hubs": "Correspondencia con los hubs de colegas",
  "web.settings.sub_look": "Tamaño del texto, tema, cronología. Se guarda en este navegador",
+ "web.settings.sub_look_kept": "Se guarda en este navegador",
  "web.settings.sub_modules": "Las capacidades integradas del hub. Algunas funcionan siempre, el resto las activas tú",
  "web.settings.sub_plugins": "Amplían la página del hub: vistas, paneles, botones",
  "web.settings.sub_secrets": "Contraseñas y claves de API. Los agentes las ponen en campos de formularios y comandos sin ver los valores",

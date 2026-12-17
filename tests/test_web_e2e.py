@@ -34260,7 +34260,7 @@ class CleanTheme(PageInChrome):
     HEAD_WORDS = ("(() => { const vis = (n) => !!n && getComputedStyle(n).display !== 'none' && n.getBoundingClientRect().width > 0; "
                   "return [...document.querySelectorAll('main > .head :is(.pill, .chip)')].filter(vis).map((n) => n.textContent.trim()); })()")
     LOOK_SUB = ("(() => { const ph = document.querySelector('.set-ph'); const vis = (n) => n.getClientRects().length > 0; "
-                "return ph ? [ph.querySelector('h1')?.textContent, [...ph.querySelectorAll('p')].filter(vis).length,"
+                "return ph ? [ph.querySelector('h1')?.textContent, [...ph.querySelectorAll('p')].filter(vis).map((x) => x.textContent),"
                 " [...document.querySelectorAll('.setnav-gt')].filter(vis).map((g) => g.textContent),"
                 " [...document.querySelectorAll('.text-scale .sp-gh')].filter(vis).length, document.querySelectorAll('.text-scale .sp-gh').length] : null; })()")
 
@@ -34325,16 +34325,20 @@ class CleanTheme(PageInChrome):
         self.assertEqual(got[5]["eval"][0::2], ["idle", False], got[5]["eval"])
 
     def test_look_has_no_line_under_its_title(self):
-        # "Text size, theme, feed. Kept in this browser" retold the screen under the title «Look»: the title alone. The side
-        # column's group "Look" over its one section "Look", and "Text size" over the row "Text size", said it twice. Only in
-        # Clean: the classic look keeps all three (the core still draws them, the theme hides them)
-        look = i18n.t("web.settings.tab.look")
-        got = self.page({"go": "about:blank", "look": None}, {"size": [1280, 800]}, self.go("#/settings/theme"),
-                        {"until": "document.querySelector('.set-ph h1')?.textContent === " + json.dumps(look) + " && !!document.querySelector('.text-scale')", "ms": 6000},
-                        {"eval": self.LOOK_SUB})
+        # "Text size, theme, feed. Kept in this browser" retold the screen under the title «Look»: only its short line stays,
+        # "Kept in this browser" — nowhere else says that the text size and the feed are this browser's. The side column's
+        # group "Look" over its one section "Look", and "Text size" over the row "Text size", said it twice. Only in Clean:
+        # the classic look keeps all three and its whole subtitle (the core still draws them, the theme hides them)
+        look, kept, full = (i18n.t(k) for k in ("web.settings.tab.look", "web.settings.sub_look_kept", "web.settings.sub_look"))
+        opened = ({"size": [1280, 800]}, self.go("#/settings/theme"),
+                  {"until": "document.querySelector('.set-ph h1')?.textContent === " + json.dumps(look) + " && !!document.querySelector('.text-scale')", "ms": 6000},
+                  {"eval": self.LOOK_SUB})
+        got = self.page({"go": "about:blank", "look": None}, *opened)
         title, subs, groups, scaleHeads, scaleHeadsInPage = got[-1]["eval"]
-        self.assertEqual([title, subs, scaleHeads, scaleHeadsInPage], [look, 0, 0, 1])
+        self.assertEqual([title, subs, scaleHeads, scaleHeadsInPage], [look, [kept], 0, 1])
         self.assertEqual(groups, ["Hub", "Connections", "Extensions"])
+        got = self.page({"go": "about:blank"}, {"local": {"hub.theme": '{"id":"core:classic"}'}}, *opened)
+        self.assertEqual(got[-1]["eval"][1], [full])   # Classic: the whole subtitle, the short line hidden
 
     def test_the_working_dots_of_all_rows_turn_in_one_phase(self):
         # the dots of a row start when it becomes busy; with stepped frames rows that started apart showed different frames side
