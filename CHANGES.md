@@ -61,6 +61,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   icon pack of a connected catalog (`hub marketplace icon <plugin folder> --find "<words>"`, then `--pick <id>`): the
   hub reads only the one glyph it picks, the pack itself is never shown or passed on. The page shows such a tile after
   `hub restart web` — thanks: @Eugenius-S (PR #206)
+- The session list on the left no longer slides by itself while you read it. When a session above the visible part
+  changed (a task finished and went to "Asleep or failed", a row came or left), everything below moved by that row's
+  height at every update, about once a second; now the row at the top edge stays where it was. Works in Clean and
+  Classic, and in browsers without scroll anchoring (Safari). Reload the page, no restart needed — thanks: @eniwito (PR #210)
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of

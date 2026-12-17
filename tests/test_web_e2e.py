@@ -12654,8 +12654,8 @@ class PageInChrome(test_web.WebTest):
 
     def test_the_session_list_keeps_its_scroll_past_a_footer_plugin(self):
         # sidebar.footer plugins are drawn after the list and may reorder its rows: one that takes the rows out and puts
-        # them back in another order, reading layout in between, makes the list briefly short and the browser clips the
-        # scroll; the list scroll was restored before the footer
+        # them back sorted, on every draw and reading layout in between, makes the list briefly short and the browser clips
+        # the scroll; the list scroll was restored before the footer
         from unittest import mock
         path = os.path.join(self.state, "plug-foot")
         os.makedirs(path)
@@ -12675,22 +12675,189 @@ class PageInChrome(test_web.WebTest):
                     "    const ul = [...document.querySelectorAll('#list ul')].sort((a, b) => b.children.length - a.children.length)[0];\n"
                     "    const rows = [...ul.children];\n"
                     "    ul.replaceChildren(); void ul.offsetHeight;\n"
-                    "    ul.append(...rows.reverse()); } });\n}\n")
+                    "    ul.append(...rows.sort((a, b) => (a.dataset.s < b.dataset.s) - (a.dataset.s > b.dataset.s))); } });\n}\n")
         self.ev("session.requested", "hub", session_id="s-h", cwd="/h", kind="hub", channel="cli", owner=True)
         self.ev("session.started", "hub", session_id="s-h")
         for i in range(60):
             self.ev("session.requested", f"w{i:02d}", session_id=f"s-{i}", cwd="/w")
             self.ev("session.started", f"w{i:02d}", session_id=f"s-{i}")
         bottom = "(() => { const l = document.getElementById('list'); l.scrollTop = l.scrollHeight; return l.scrollTop; })()"
-        redraw = ("(() => { window.__reorder = true; try { window.__m.render(); } finally { window.__reorder = false; } "
-                  "return document.getElementById('list').scrollTop; })()")
-        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/"}, {"errors": 1500},
+        redraw = ("(() => { window.__m.render(); return document.getElementById('list').scrollTop; })()")
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/", "init": "window.__reorder = true;"}, {"errors": 1500},
                         {"until": "document.getElementById('aside-foot').textContent.includes('footer')", "ms": 8000},
                         {"eval": self.PREP}, {"sleep": 300}, {"eval": bottom}, {"eval": redraw})
         self.assertEqual(got[1]["errors"], [])
         at, after = got[-2]["eval"], got[-1]["eval"]
         self.assertGreater(at, 200, got)
         self.assertEqual(after, at, got)
+
+    def long_list(self):
+        """60 task sessions and one asleep (open): a list that scrolls."""
+        self.ev("session.requested", "hub", session_id="s-h", cwd="/h", kind="hub", channel="cli", owner=True)
+        self.ev("session.started", "hub", session_id="s-h")
+        self.ev("session.requested", "old", session_id="s-o", cwd="/w")
+        self.ev("session.started", "old", session_id="s-o")
+        self.ev("session.close_requested", "old", retire=False)
+        self.ev("session.exited", "old", why="sleep")
+        for i in range(60):
+            self.ev("session.requested", f"w{i:02d}", session_id=f"s-{i}", cwd="/w", executor=True, raised_by="hub",
+                    about=f"task {i}")
+            self.ev("session.started", f"w{i:02d}", session_id=f"s-{i}")
+
+    def scrolled_list(self, theme, init="", options=None):
+        """The page on the sleeping session with the list scrolled down by 1100 px, as a person leaves it."""
+        local = {"hub.theme": json.dumps({"id": theme})}
+        if options:
+            local["hub.opt." + theme] = json.dumps(options)
+        got = self.page({"local": local}, {"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/s/old", "init": init},
+                        {"until": "document.querySelectorAll('#list li[data-s]').length > 55", "ms": 8000}, {"sleep": 1500},
+                        {"eval": "(() => { const l = document.getElementById('list'); l.scrollTop = 1100; return l.scrollTop; })()"},
+                        {"sleep": 300})
+        self.assertEqual(got[-2]["eval"], 1100, got)   # the list is long enough to be scrolled by that much
+
+    ROWS_IN_VIEW = ("(() => { const l = document.getElementById('list'), box = l.getBoundingClientRect(); "
+                    "return [l.scrollTop, [...l.querySelectorAll('li[data-s]')].map((r) => [r.dataset.s, Math.round(r.getBoundingClientRect().top - box.top)])"
+                    ".filter(([, y]) => y > -60 && y < l.clientHeight)]; })()")   # the rows at the edge and under it, by their place
+
+    def list_drift_after_a_row_above_leaves(self, theme, init=""):
+        """A task above the visible part ends and goes away to "Asleep or failed". Returns where the row w30 stood in the list
+        before and after, px from the list's top edge."""
+        self.long_list()
+        place = ("(() => { const l = document.getElementById('list'), r = document.querySelector('#list li[data-s=w30]'); "
+                 "return r ? Math.round(r.getBoundingClientRect().top - l.getBoundingClientRect().top) : null; })()")
+        self.scrolled_list(theme, init)
+        if init:   # the page says it is a browser with no scroll anchoring, and the list itself keeps none either
+            self.assertEqual(self.page({"eval": "getComputedStyle(document.getElementById('list')).overflowAnchor"})[-1]["eval"], "none")
+        before = self.page({"eval": place})[-1]["eval"]
+        self.ev("session.close_requested", "w02", retire=True)
+        self.ev("session.exited", "w02", why="sleep")
+        after = self.page({"until": "!document.querySelector('#list li[data-s=w02]')", "ms": 6000}, {"sleep": 1600},
+                          {"eval": place})
+        self.assertTrue(after[0]["until"], after)
+        return before, after[-1]["eval"]
+
+    def test_the_session_list_does_not_slide_when_a_row_above_it_leaves(self):
+        # owner: the list on the left, scrolled down, scrolls itself and drifts away. The list keeps its scrollTop as a number
+        # across a redraw (sidebar.js buildList), so a row that left above the visible part moves everything below it up by
+        # its height under the person's eyes; the browser's own scroll anchoring would have held the place
+        before, after = self.list_drift_after_a_row_above_leaves("core:clean")
+        self.assertEqual(after, before)
+
+    def test_the_session_list_does_not_slide_when_a_row_above_it_leaves_classic(self):
+        before, after = self.list_drift_after_a_row_above_leaves("core:classic")
+        self.assertEqual(after, before)
+
+    def test_the_session_list_does_not_slide_when_a_row_above_it_leaves_in_safari(self):
+        # Safari has no scroll anchoring: the browser does not carry the view along, the page must put the place back itself
+        before, after = self.list_drift_after_a_row_above_leaves(
+            "core:clean", self.SAFARI + "document.addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); "
+            "s.textContent = '#list { overflow-anchor: none }'; document.head.append(s); });")
+        self.assertEqual(after, before)
+
+    def test_the_session_list_does_not_follow_the_row_at_its_edge_that_rises_by_the_last_message(self):
+        # PR review: Clean's "Sort by last message" lifts a chat that got a message to the top of its group. The list followed
+        # that one row (the place of the row at the edge), the rows the person was reading went out of view, and Clean's own hold
+        # (holdView) had nothing to do. The rows under the edge row stay where they were
+        self.long_list()
+        self.scrolled_list("core:clean", options={"recent": True})
+        edge = self.page({"eval": self.ROWS_IN_VIEW})[-1]["eval"]
+        rows = [r for r in edge[1] if r[1] >= 0]
+        self.assertGreater(len(rows), 5, edge)
+        self.ev("turn.started", edge[1][0][0], marker=None)   # the row at the edge starts a turn: it rises to the top
+        self.page({"until": f"document.querySelector('#list li[data-s={edge[1][0][0]}]').getBoundingClientRect().top < "
+                            "document.getElementById('list').getBoundingClientRect().top - 300", "ms": 8000}, {"sleep": 1600})
+        after = self.page({"eval": self.ROWS_IN_VIEW})[-1]["eval"]
+        self.assertEqual(after[0], edge[0], (edge, after))
+        self.assertEqual([r for r in after[1] if r[0] in dict(rows)], rows, (edge, after))
+
+    def test_the_place_in_a_list_stays_when_rows_come_or_a_row_is_hidden_under_the_first_row_in_view(self):
+        # PR review (second round): rows that appear under the first row in view (executors, "N more", a new task) move what is
+        # below them, not the view; a remembered row that a theme hid during the redraw (height 0) has no place to vote with
+        came = self.probe_place("for (let i = 0; i < 40; i++) ul.append(row('s', i));",
+                                "const at20 = ul.querySelector('li[data-s=r20]'); for (let i = 0; i < 5; i++) at20.after(row('s', 'new' + i));")
+        self.assertEqual(came[2], 810, came)
+        hidden = self.probe_place("for (let i = 0; i < 40; i++) ul.append(row('s', i));",
+                                  "ul.querySelector('li[data-s=r20]').style.display = 'none'; ul.querySelector('li[data-s=r3]').remove();")
+        self.assertEqual(hidden[1], hidden[0], hidden)   # the rows under the hidden one keep their place (r3 above left too)
+
+    def test_a_folded_group_opened_near_the_top_of_a_scrolled_list_stays_where_it_was(self):
+        # PR review (second round): the list followed the shift most of the rows in view share, and what opens in the middle of
+        # the view moves all the rows under it by its height: the list scrolled away by the height of the group just opened.
+        # The browser's anchoring holds the first row in view, and so does the page now
+        self.ev("session.requested", "hub", session_id="s-h", cwd="/h", kind="hub", channel="cli", owner=True)
+        self.ev("session.started", "hub", session_id="s-h")
+        for i in range(30):
+            self.ev("session.requested", f"a{i:02d}", session_id=f"s-a{i}", cwd="/w", channel="cli", owner=True, role="agent", about=f"agent {i}")
+            self.ev("session.started", f"a{i:02d}", session_id=f"s-a{i}")
+        for i in range(30):
+            self.ev("session.requested", f"w{i:02d}", session_id=f"s-{i}", cwd="/w", executor=True, raised_by="hub", about=f"task {i}")
+            self.ev("session.started", f"w{i:02d}", session_id=f"s-{i}")
+        head = '#list [data-g="agents"] .sgroup-h'
+        place = ("(() => { const l = document.getElementById('list'), h = document.querySelector('%s'); "
+                 "return [l.scrollTop, Math.round(h.getBoundingClientRect().top - l.getBoundingClientRect().top), "
+                 "h.getAttribute('aria-expanded'), l.scrollHeight - l.clientHeight]; })()" % head)
+        for look in ("core:clean", "core:classic"):
+            with self.subTest(look=look):
+                got = self.page({"local": {"hub.theme": json.dumps({"id": look}), "hub.closedGroups": '["agents"]'}}, {"go": "about:blank"},
+                                {"go": f"http://127.0.0.1:{self.port}/#/s/hub"}, {"until": f"!!document.querySelector('{head}')", "ms": 8000},
+                                {"sleep": 1500}, {"eval": "(() => { document.getElementById('list').scrollTop = 8; return 1; })()"},
+                                {"sleep": 300}, {"eval": place}, {"mclick": head}, {"sleep": 1500}, {"eval": place},
+                                {"mclick": head}, {"sleep": 1500}, {"eval": place})
+                before, after, again = got[-7]["eval"], got[-4]["eval"], got[-1]["eval"]
+                self.assertEqual((before[0], before[2]), (8, "false"), got)   # scrolled a little, the group folded
+                self.assertGreater(after[3], 1000, got)                       # opened: the list is far longer
+                self.assertEqual((after[0], after[1], after[2]), (before[0], before[1], "true"), got)
+                self.assertEqual(again, before, got)                          # folded again: where it was at the start
+
+    def probe_place(self, rows, change):
+        """The list's place (reconcile.js placeOf/putBack) on a list of our own in the page: `rows` builds ul (40 rows of 40 px, the
+        list scrolled to 810), `change` is what the redraw does; rows 22 and 23 are watched. Returns [where they stood, where
+        they stand, the scroll]."""
+        script = ("(async () => { window.__probe = await (async () => {"
+                  "const { placeOf, putBack } = await import('/static/js/reconcile.js');"
+                  "const l = document.createElement('div'); l.id = 'probe';"
+                  "l.style.cssText = 'position:fixed;top:0;left:0;width:200px;height:300px;overflow:auto;overflow-anchor:none;z-index:99';"
+                  "const ul = document.createElement('ul'); ul.style.cssText = 'list-style:none;margin:0;padding:0'; l.append(ul);"
+                  "const row = (k, i) => { const li = document.createElement('li'); li.dataset[k] = 'r' + i; li.style.height = '40px'; return li; };"
+                  + rows + "document.body.append(l); l.scrollTop = 810;"
+                  "const at = (n) => Math.round(l.querySelector(`li[data-s=r${n}], li[data-f=r${n}]`).getBoundingClientRect().top - l.getBoundingClientRect().top);"
+                  "const was = [at(22), at(23)], spot = placeOf(l);" + change + "putBack(l, spot);"
+                  "const out = [was, [at(22), at(23)], l.scrollTop]; l.remove(); return out; })().catch((e) => String(e.stack || e)); })(), 1")
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/"}, {"until": "!!document.getElementById('list')", "ms": 10000},
+                        {"eval": script}, {"until": "!!window.__probe", "ms": 10000}, {"eval": "window.__probe"})[-1]
+        self.assertIsInstance(got.get("eval"), list, got)
+        return got["eval"]
+
+    def test_the_place_in_a_list_follows_the_shift_most_rows_share_not_one_row_that_changed_its_order(self):
+        # PR review: a row at the top edge that changes its own place (re-sorted by rank, lifted by a message) is not the list's
+        # shift. Here the row at the edge goes to the end of the list and a row above the edge leaves: what the person reads
+        # (the rows under the edge) moves up by both rows' height, and the place keeps them where they were
+        got = self.probe_place("for (let i = 0; i < 40; i++) ul.append(row('s', i));",
+                               "ul.append(ul.querySelector('li[data-s=r20]')); ul.querySelector('li[data-s=r3]').remove();")
+        self.assertEqual(got[1], got[0], got)
+        self.assertEqual(got[2], 810 - 80, got)
+
+    def test_the_place_in_a_list_is_not_taken_from_rows_that_moved_by_themselves_in_any_way(self):
+        # PR review (third round): rows that changed their order by themselves are the ones outside the longest run of rows that
+        # kept it, not a pair of neighbours with unlike shifts. The three ways a pair gives a wrong place; every one is what
+        # the browser's anchoring and the old number never moved
+        plain = "for (let i = 0; i < 40; i++) ul.append(row('s', i));"
+        at = lambda r: f"ul.querySelector('li[data-s=r{r}]')"
+        with self.subTest("two neighbouring rows re-sorted as a block: their shifts are equal and the pair passed (810 -> 1300)"):
+            block = self.probe_place(plain, f"ul.append({at(20)}, {at(21)});")
+            self.assertEqual(block[2], 730, block)   # the first row in view that stayed is r22: two rows left it above
+            self.assertEqual(block[1], block[0], block)
+        with self.subTest("only two rows in view (tall rows), the second re-sorted: the last one seen was the one that moved (810 -> 4810)"):
+            tall = self.probe_place("for (let i = 0; i < 40; i++) { const li = row('s', i); li.style.height = '200px'; ul.append(li); }",
+                                    f"{at(25)}.after({at(5)});")
+            self.assertEqual(tall[2], 810, tall)
+        with self.subTest("a re-sort and a new row in one redraw: the new row made the pair look like rows that came (810 -> 210)"):
+            both = self.probe_place(plain, f"{at(5)}.before({at(20)}); {at(10)}.after(row('s', 'new'));")
+            self.assertEqual(both[2], 850, both)     # r21 stays in place; the new row is above it
+            self.assertEqual(both[1], both[0], both)
+        with self.subTest("every remembered row moved by itself: nothing to hold on to, the list keeps its number, not the last row's shift"):
+            every = self.probe_place(plain, "for (let n = 20; n < 25; n++) ul.append(ul.querySelector(`li[data-s=r${n}]`));")
+            self.assertEqual(every[2], 810, every)
 
     def test_session_head_is_compact(self):
         # owner complaint: where does such a wild design come from, why is so much space taken at the top? — the board, two
