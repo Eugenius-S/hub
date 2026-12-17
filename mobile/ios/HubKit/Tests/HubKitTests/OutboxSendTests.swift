@@ -71,9 +71,35 @@ final class OutboxSendTests: XCTestCase {
         XCTAssertEqual(sent.count, 1)
         XCTAssertEqual(planned.count, 1, "one kick set for the pause's end, however many came")
         XCTAssertEqual(planned.first?.0, OutboxSend.pauseMs)
+        // the second untaken pass in a row doubled the pause: the kick at the first one's end sets the rest
         clock += OutboxSend.pauseMs
+        planned.removeFirst().1()
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertEqual(planned.count, 1)
+        clock += planned[0].0
         planned.removeFirst().1()   // the pause ends: it goes with no other answer of the hub
         XCTAssertEqual(outbox.list().map(\.state), ["answered", "answered"])
+    }
+
+    func testAQuietPageGetsItsWordsSentByThemselvesWithAPauseThatGrows() {
+        // review of the layer: an untaken try waited for some other answer of the hub — a quiet page, its stream kept by
+        // the app's keeper, asks none, and the words went stale with the hub there all along
+        admit("ffffffff01", "quiet")
+        down = true
+        send.waiting()   // the page's try failed: kept, waiting
+        XCTAssertEqual(planned.map(\.0), [OutboxSend.pauseMs])
+        for want: Int64 in [6000, 12000, 24000, 48000, 60000, 60000] {
+            let (ms, work) = planned.removeFirst()
+            clock += ms
+            work()   // by itself: no other request to the hub
+            XCTAssertEqual(planned.map(\.0), [want])
+        }
+        down = false
+        let (ms, work) = planned.removeFirst()
+        clock += ms
+        work()
+        XCTAssertEqual(outbox.list().map(\.state), ["answered"])
+        XCTAssertTrue(planned.isEmpty)
     }
 
     func testTheBackgroundTimeOfAKickDuringAPassEndsWithThatPass() {

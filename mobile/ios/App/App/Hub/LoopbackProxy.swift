@@ -286,7 +286,13 @@ final class LoopbackProxy {
             while true {
                 let c = accept(fd, nil, nil)
                 if c < 0 { return }
-                NSLog("HubE2E stolen port got a connection")
+                // what came, by its first line (which of the window's requests reached a port it lost)
+                var tv = timeval(tv_sec: 1, tv_usec: 0)
+                setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+                var b = [UInt8](repeating: 0, count: 160)
+                let n = recv(c, &b, b.count, 0)
+                let first = n > 0 ? String(decoding: b[0..<n], as: UTF8.self).split(separator: "\r\n").first.map(String.init) ?? "" : ""
+                NSLog("HubE2E stolen port got a connection: %@", first)
                 Darwin.close(c)
             }
         }
@@ -377,11 +383,12 @@ final class LoopbackProxy {
                 }
             }
         }
-        resend?.kick()   // the window opens: what an earlier run left waiting goes (or waits for the hub's next answer)
+        resend?.kick()   // the window opens: what an earlier run left waiting goes (an untaken try sets its own next one)
     }
 
     func stop() {
         keptStream?.stop()   // no frame is written after this (a forgetting wipes the folder next)
+        resend?.stop()   // the closed window sends nothing more: the next window's outbox pass does it
         lock.lock()
         open = false
         let all = clients
@@ -527,7 +534,7 @@ final class LoopbackProxy {
             a = AppRoutes.answer(data, outbox, method: req.method, target: req.target, body: req.body,
                                  marked: req.header("X-Hub") != nil, order: AppRoutes.order(req.header(AppRoutes.orderHeader)))
         }
-        if a.status == 200, req.method == "POST" { resend?.waiting() }   // "send again": it goes at the hub's next answer
+        if a.status == 200, req.method == "POST" { resend?.again() }   // the person's "send again": it goes now
         return try writeApp(a, req, to: s)
     }
 
@@ -688,6 +695,7 @@ final class LoopbackProxy {
         client.keep(answer, files: files, target: req.target)
         let a = ProxyAnswer.reply(web: !files, method: req.method, target: req.target, kept: kept, status: answer.status,
                                   contentType: answer.header("Content-Type"))
+        if a.signedIn { data?.reopen() }   // signed in again: the page's store takes values again (wiped at the sign-out)
         if a.signedIn, isOpen { events?.signedIn() }
         if ProxyAnswer.signedOut(web: !files, method: req.method, target: req.target, status: answer.status) {
             keptStream?.stop()   // first: a late frame of the keeper makes no folder again
@@ -698,7 +706,8 @@ final class LoopbackProxy {
             k?.stop()
             data?.wipe()   // "Sign out": what the phone keeps of this hub's page — its data, stream and outbox — goes with it
         }
-        resend?.kick()   // the hub answers: what waits in the outbox goes
+        // the hub answers: what waits in the outbox goes — and one it took says the way is there (the pause starts over)
+        if answer.status < 500 && answer.status != 408 && answer.status != 429 { resend?.heard() } else { resend?.kick() }
         let body = try BodyReader(hubReader, head: answer, method: req.method)
         if a.refusal {
             let text = try body.all(limit: 64 * 1024)
@@ -778,12 +787,15 @@ final class LoopbackProxy {
         // the page reads its outcome from this answer right here, so the entry goes (one the hub did not take — 5xx,
         // 408, 429 — stays waiting for the outbox's next pass)
         if answer.status >= 500 || answer.status == 408 || answer.status == 429 {
+            // the hub did not take it (a relay's 502 for a hub that is out): the phone sends it again — the page is told
+            // "kept", as with no answer, not the hub's status (it would give the words back, and they would come twice)
             _ = outbox?.settle(entry.id, status: answer.status, answer: text)
             resend?.waiting()
-        } else {
-            _ = outbox?.drop(entry.id)
+            keep = body.reusable
+            return try writeApp(AppRoutes.kept(entry), req, to: s)
         }
-        resend?.kick()
+        _ = outbox?.drop(entry.id)
+        resend?.heard()   // the hub took it: what else waits goes (after this entry's own outcome), the pause starts over
         var h = rules.downstreamHeaders(answer.headers)
         h.append(("Content-Length", String(text.count)))
         h.append(("Connection", req.keepAlive ? "keep-alive" : "close"))

@@ -865,6 +865,9 @@ test("the page measured in Android WebView", { skip: skip || (!PERF && "HUB_E2E_
 });
 
 test("a push is shown in the hub's words, a replay is not, closed takes it away, a tap opens the question", { skip, timeout: 120000 }, async () => {
+  // a clean start of the app first: after the many windows, kills and restarts of the tests before, the tap's window
+  // sometimes stayed in a navigation that never ended (a long run only: none of those tests alone does it)
+  await relaunch();
   adb("shell", "input", "keyevent", "KEYCODE_HOME");
   const h = seal("question", "q12", "Ship the tile cache to the CDN?");
   push(h);

@@ -46,6 +46,7 @@ class DataStore(private val dir: File, private val key: SecretKey) {
     fun put(name: String, value: ByteArray, order: Long = 0) = synchronized(lock) {
         if (!NAME.matches(name)) throw BadName()
         if (value.size > VALUE_MAX) throw TooBig()
+        if (wiped) throw Full()   // wiped (a sign-out): nothing is kept again in this window — the page's late writes go
         if (late(name, order)) return@synchronized
         val others = kept().filter { it != name }.sumOf { maxOf(0L, file(it).length() - OVERHEAD) }
         if (others + value.size > TOTAL_MAX) throw Full()
@@ -56,7 +57,7 @@ class DataStore(private val dir: File, private val key: SecretKey) {
 
     fun delete(name: String, order: Long = 0) = synchronized(lock) {
         if (!NAME.matches(name)) throw BadName()
-        if (late(name, order)) return@synchronized
+        if (wiped || late(name, order)) return@synchronized
         val f = file(name)
         if (f.delete()) syncDir() else if (f.exists()) throw java.io.IOException("not deleted")   // still there: say so
         if (order > 0) orders[name] = order
@@ -66,8 +67,17 @@ class DataStore(private val dir: File, private val key: SecretKey) {
      *  forgetting takes it with them. */
     fun frames() = FrameStore(File(dir, "stream"), key)
 
-    /** Every value of the hub (its key is the caller's to drop first). */
-    fun wipe() = synchronized(lock) { dir.deleteRecursively() }
+    /** Every value of the hub (its key is the caller's to drop first). The store takes nothing more until reopen() (the
+     *  next sign-in): a write the signed-out page still sends on its way out (its pagehide flush, the outbox's pass) does
+     *  not make the folder again under the same key, to come back after the next sign-in. */
+    fun wipe() = synchronized(lock) {
+        wiped = true
+        dir.deleteRecursively()
+    }
+    private var wiped = false
+
+    /** Signed in again in the same window: the store takes values again, in a folder anew. */
+    fun reopen() = synchronized(lock) { wiped = false }
 
     private fun kept(): List<String> =
         dir.listFiles()?.map { it.name }?.filter { it.endsWith(EXT) }?.map { it.dropLast(EXT.length) }?.filter { NAME.matches(it) }?.sorted()

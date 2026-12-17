@@ -68,9 +68,60 @@ class OutboxSendTest {
         assertEquals(1, sent.size)
         assertEquals(1, planned.size)                      // one kick set for the pause's end, however many came
         assertEquals(OutboxSend.PAUSE_MS, planned[0].first)
+        // the second untaken pass in a row doubled the pause: the kick at the first one's end sets the rest
         clock += OutboxSend.PAUSE_MS
+        planned.removeAt(0).second.run()
+        assertEquals(1, sent.size)
+        clock += planned.single().first
         planned.removeAt(0).second.run()                   // the pause ends: it goes with no other answer of the hub
         assertEquals(listOf("answered", "answered"), outbox.list().map { it.state })
+    }
+
+    @Test fun aQuietPageGetsItsWordsSentByThemselvesWithAPauseThatGrows() {
+        // review of the layer: an untaken try waited for some other answer of the hub — a quiet page, its stream kept by
+        // the app's keeper, asks none, and the words went stale with the hub there all along
+        admit("eeeeeeee01", "quiet")
+        down = true
+        send.waiting()                                     // the page's try failed: kept, waiting
+        assertEquals(OutboxSend.PAUSE_MS, planned.single().first)
+        for (want in listOf(6000L, 12000L, 24000L, 48000L, 60000L, 60000L)) {
+            val (ms, r) = planned.removeAt(0)
+            clock += ms
+            r.run()                                        // by itself: no other request to the hub
+            assertEquals(want, planned.single().first)
+        }
+        down = false
+        val (ms, r) = planned.removeAt(0)
+        clock += ms
+        r.run()
+        assertEquals("answered", outbox.list().single().state)
+        assertTrue(planned.isEmpty())
+        assertEquals(OutboxSend.PAUSE_MS, OutboxSend.pause(1))   // taken: the next failure starts from the first pause
+    }
+
+    @Test fun anUntakenTryWaitsItsPauseAndAnAnswerOfTheHubStartsThePauseOver() {
+        // review: waiting() sent the same words again at once (a 429 answered twice); and a pause grown in an outage
+        // stayed long after the hub was back
+        admit("gggggggg01", "first")
+        send.waiting()                                     // the page's try was not taken
+        assertEquals(emptyList<String>(), sent)            // not again at once
+        assertEquals(OutboxSend.PAUSE_MS, planned.single().first)
+        down = true
+        repeat(4) { val (ms, r) = planned.removeAt(0); clock += ms; r.run() }
+        assertEquals(OutboxSend.pause(5), planned.single().first)   // grown in the outage
+        down = false
+        send.heard()                                       // the hub took a request of the page's
+        assertEquals("answered", outbox.list().single().state)
+        admit("gggggggg02", "second")
+        down = true
+        send.waiting()
+        assertEquals(OutboxSend.PAUSE_MS, planned.last().first)   // from the first pause again
+        down = false
+        send.again()                                       // the person's "send again": not before the pause's end
+        assertEquals(1, sent.size)
+        clock += OutboxSend.PAUSE_MS
+        planned.removeAt(planned.size - 1).second.run()
+        assertEquals(2, sent.size)
     }
 
     @Test fun aRefusalIsKeptForThePageAndTheRestGoOn() {

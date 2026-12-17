@@ -42,8 +42,11 @@ public final class StreamKeeper {
     private let run: (@escaping () -> Void) -> Void
     private let onSnapshot: () -> Void
     private let onRevoked: () -> Void
-    private let sleep: (TimeInterval) -> Void
-    private let lock = NSLock()
+    /// the pause between attempts (tests); nil — a wait reroute() and stop() end early
+    private let sleep: ((TimeInterval) -> Void)?
+    private let lock = NSCondition()
+    private var nudged = false
+    private var resting = false
     private var active: Conn?
     private var running = false
     private var stopped = false
@@ -51,7 +54,7 @@ public final class StreamKeeper {
 
     public init(kept: KeptStream, open: @escaping () throws -> Hub, run: @escaping (@escaping () -> Void) -> Void,
                 onSnapshot: @escaping () -> Void, onRevoked: @escaping () -> Void,
-                sleep: @escaping (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) }) {
+                sleep: ((TimeInterval) -> Void)? = nil) {
         self.kept = kept
         self.open = open
         self.run = run
@@ -82,6 +85,9 @@ public final class StreamKeeper {
     /// The way to the hub changed (home, the service): a connection on the new way beside, taking over at its snapshot.
     public func reroute() {
         lock.lock()
+        // no connection now (the thread waits between attempts): the new way is tried at once
+        // (only a thread waiting now: a flag left set would cut a later pause short)
+        if !stopped && active == nil && resting { nudged = true; lock.broadcast() }
         let go = !stopped && active != nil
         lock.unlock()
         if go { run { self.beside() } }
@@ -92,6 +98,7 @@ public final class StreamKeeper {
     public func stop() {
         lock.lock()
         stopped = true
+        lock.broadcast()   // a thread waiting between attempts ends now
         let c = active
         active = nil
         lock.unlock()
@@ -189,7 +196,17 @@ public final class StreamKeeper {
 
     /// A pause; false — the keeper was stopped meanwhile: the thread ends.
     private func rest(_ t: TimeInterval) -> Bool {
-        sleep(t)
+        if let sleep {
+            sleep(t)
+        } else {   // ended early by reroute() (a new way: tried at once) or stop()
+            lock.lock()
+            let end = Date().addingTimeInterval(t)
+            resting = true
+            while !nudged && !stopped && lock.wait(until: end) {}
+            resting = false
+            nudged = false
+            lock.unlock()
+        }
         lock.lock()
         defer { lock.unlock() }
         return !stopped
@@ -245,7 +262,7 @@ public final class StreamKeeper {
         let took = NSLock()
         var done = false
         run {
-            self.sleep(Self.rerouteFor)
+            (self.sleep ?? { Thread.sleep(forTimeInterval: $0) })(Self.rerouteFor)
             took.lock()
             let close = !done
             took.unlock()

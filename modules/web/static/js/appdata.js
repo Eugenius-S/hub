@@ -28,6 +28,9 @@ let carried = 0;             // keepalive bytes on their way: the browser's budg
 
 const size = (s) => (s == null ? 0 : new TextEncoder().encode(s).length);
 const away = () => leaving || document.visibilityState === "hidden";
+// the handlers of the way out run now (visibilitychange to hidden, pagehide): ends once they all ran (a timer of 0)
+let outNow = false;
+const going = () => { outNow = true; setTimeout(() => { outNow = false; }, 0); };
 
 // the kept values of these names ("feeds.*" — every value under "feeds."): {name: text}; {} when there is no store
 export async function load(names) {
@@ -48,7 +51,10 @@ export function put(name, text, delay = DELAY) {
   if (!on) return;
   waiting.set(name, text ?? null);
   tries.delete(name);
-  if (!delay) return void flush(away());
+  // a write in the handlers of the page's way out goes at once: a later handler of the same event (appcache's save of the
+  // feeds, the place) would wait on a timer that a page killed in the background never sees fire. A page that stays
+  // hidden afterwards writes with the pause again (one write a name, not one per change)
+  if (!delay || outNow) return void flush(away());
   later(delay);
 }
 
@@ -129,9 +135,9 @@ if (on) {
   // (these come first: this module is loaded before the ones that write through it, so their last writes on the way
   // out already see the page leaving)
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") flush(true);
+    if (document.visibilityState === "hidden") { going(); flush(true); }
     else if (waiting.size) later(0);   // back in front: what the way out held back goes now
   });
-  addEventListener("pagehide", () => { leaving = true; flush(true); });
+  addEventListener("pagehide", () => { leaving = true; going(); flush(true); });
   addEventListener("pageshow", () => { leaving = false; if (waiting.size) later(0); });
 }
