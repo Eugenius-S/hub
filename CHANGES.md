@@ -157,6 +157,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   new journal). On a phone it looked like scrolling into a dark void, then the chat came back from its top. The page
   now keeps the chat on screen while the hub reads its journal again and keeps your place in it. The phone app's
   connection also no longer drops while the hub is busy. Takes effect after `hub restart web`; the app needs no update
+- The "Tools" panel is in order: the catalog to connect comes in groups — built into the hub, services and data (MCP),
+  then skills by their catalog (one-plugin catalogs together as "Other skills") — and each row says in a line or two
+  what the tool gives, without the service notes of its description (a lead in capitals, "risk: …"); "more" opens the
+  whole description, a tool with none lists its skills. Connected and shared tools show what they give too, and a
+  long risk label wraps instead of being cut. A press in the panel ("Connect" of a risky tool, "Cancel", "more") now
+  shows at once, not with the next update of the page. Plugin API 1.49: a catalog entry's `source`. Needs
+  `hub restart web`; reload the page
 
 ### For sessions
 - Need a skill, an MCP server or an access the hub has: `hub tools request <id> "<why>"` at once — the core asks the owner
