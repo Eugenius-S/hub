@@ -1,0 +1,17 @@
+[
+  {"name": "orange", "base": "#ff7d20", "top": "#ffee87", "bottom": "#ffcced"},
+  {"name": "violet", "base": "#8f63f4", "top": "#b3d3ff", "bottom": "#ff96d9"},
+  {"name": "azure", "base": "#189eff", "top": "#dff7fe", "bottom": "#81eeb4"},
+  {"name": "lime", "base": "#63d400", "top": "#fff8cc", "bottom": "#9bf0ff"},
+  {"name": "sky", "base": "#0097bf", "top": "#bcf8fb", "bottom": "#b8d7ff"},
+  {"name": "pink", "base": "#eb5a9d", "top": "#fee0ff", "bottom": "#ffbce8"},
+  {"name": "turquoise", "base": "#28c3b3", "top": "#cef7d8", "bottom": "#73e8fe"},
+  {"name": "orchid", "base": "#c762de", "top": "#eae8ff", "bottom": ["#ffbd97", "#ffbee1"]},
+  {"name": "indigo", "base": "#6880f8", "top": "#dceeff", "bottom": "#ddc9ff"},
+  {"name": "slate", "base": "#707d87", "top": ["#534e66", "#d1eecf"], "bottom": ["#95c4ee", "#8987eb"]},
+  {"name": "greige", "base": "#817b7d", "top": ["#534e66", "#eee3cf"], "bottom": ["#c895ee", "#8987eb"]},
+  {"name": "emerald", "base": "#0ac378", "top": "#e2f2ce", "bottom": "#81eadd"},
+  {"name": "coral", "base": "#f96457", "top": "#fee8d6", "bottom": "#fec3c3"},
+  {"name": "pear", "base": "#a3c711", "top": "#fcf4be", "bottom": "#9defee"},
+  {"name": "sage", "base": "#75857a", "top": ["#534e66", "#ebf3d5"], "bottom": ["#b9ddb1", "#8987eb"]}
+]

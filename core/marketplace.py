@@ -640,7 +640,10 @@ def fetch_code(store, src, name=None):
 # --- CLI for the catalog's CI -------------------------------------------------------------------------------------------
 
 def main(argv):
-    """python3 -m core.marketplace validate <folder> [--strict] -> exit code."""
+    """python3 -m core.marketplace validate <folder> [--strict] | icon … -> exit code."""
+    if argv[:1] == ["icon"]:
+        from core import pluginicon
+        return pluginicon.main(argv[1:])
     args = [a for a in argv if a != "--strict"]
     if len(args) != 2 or args[0] != "validate":
         print("hub marketplace validate <folder> [--strict]   check a catalog (hub-marketplace.json) before publishing",

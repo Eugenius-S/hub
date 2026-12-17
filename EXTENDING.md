@@ -1758,6 +1758,29 @@ icon…"), and the plugin is installed but looks unfinished. `web` is a page mod
 (`["python3", "main.py"]`), `themes` are themes, and `skills: true` means the repo is also a skill set
 (`.claude-plugin/marketplace.json`). At least one is required; the name is Latin letters, digits and hyphens.
 
+**An icon the hub makes.** `hub marketplace icon <folder> [--glyph <svg>] [--source <id>] [--color N] [--redo]` puts a
+glyph on the hub's plugin tile: a 256 tile with a gradient from one fixed palette of 15 colors (`core/pluginicons/`), the
+glyph cleaned of its own paint, scaled into a 192 frame (24 of the 32 px the page shows it at) and moved toward the middle by
+its center of mass. It writes the svg the manifest's `icon` names (else `icon.svg`, or `app-icon.svg` when the plugin's `icon.svg` is
+another file) and three fields: `icon`, `iconColor` (the palette index: the least used one among the hub's plugins, then
+kept on every remake) and `iconSource` (`icons8:forma-regular-filled/<id>`), also written into the svg
+as `data-icon-source`. The glyph is always one of Icons8 Forma Regular Filled, a service's logo too: no logo of the service
+in that pack — a metaphor from the same pack; another pack or style, an svg from a service's site, a drawing of your own —
+never. With `--glyph`, the command refuses any `--source` but `icons8:forma-regular-filled/<id>`. A glyph is worn by one plugin only: the command refuses a source an installed plugin or a catalog
+entry already wears ("taken"), except the shared glyph it puts without `--glyph`. An icon the author made stays; `--redo`
+remakes the hub's one (pass the same `--glyph` and `--source`, else it gets the shared glyph). The Hub Developer skill picks the glyph (Icons8 MCP, pack `forma-regular-filled`, by what the
+plugin does). Without the MCP a connected catalog may carry the pack itself: `glyphs/forma-regular-filled/index.json`
+(entries with `id`, `name`, `commonName`, `category`, `subcategory`) and `<id>.svg` next to it. `hub marketplace icon <folder> --find "<words>"`
+lists up to 10 glyphs of the catalogs' packs that fit and have their svg here (id and name); `--pick <id>` takes that svg
+as the glyph (the source is `icons8:forma-regular-filled/<id>`, then as with `--glyph`; an id with no svg is refused).
+The pack is licensed: the core reads the index and one chosen svg from the catalog's clone, and the page, the API, the
+exchange between hubs and the export never serve or copy the pack. A plugin's repo carries only its finished tile
+(`icon.svg` with one glyph), never the pack's svg files or `index.json`. Order: the MCP, else the catalog's pack, else the shared glyph.
+The tile is drawn for 32 px: the glyph is white, its frame is 24 px with 4 px of tile around it, the shadow and edge
+light are tuned for that size and follow the glyph's soft (antialiased) edge, never a hard 0/1 alpha; a bigger icon is the same tile scaled up, not a redraw. Settings → Plugins shows a tile
+the hub made (an svg with `iconColor` in the manifest: the `tile` flag of its row) as it is, with no
+radius, frame or backing of its own. Check a new icon at 32 and 64 px on a light and a dark background.
+
 **Catalogs (marketplaces).** A catalog is a git repo with a `hub-marketplace.json` file in the root: a list of entries,
 each pinned to a commit (`sha`), so exactly that commit is installed, not whatever the author has now. The hub connects the
 official `agents-hub` catalog by itself; connect your own or someone else's with `hub marketplace add <owner/repo | git address | folder>` (someone else's catalog is someone else's code on your machine with your access). What they contain is

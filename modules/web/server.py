@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 if __name__ == "__main__":   # before the imports: output and files are UTF-8 under any locale
     import platforms
     platforms.current.utf8_mode([os.path.realpath(__file__)] + sys.argv[1:])
-from core import archivefile, board, catalog, coretext, cutout, forms, httpd, i18n, journal, library, limitresume, minihub, modelcall, modstate, owner, parking, pluginstyle, shown, spool, tools, views  # noqa: E402
+from core import archivefile, board, catalog, coretext, cutout, forms, httpd, i18n, journal, library, limitresume, minihub, modelcall, modstate, owner, parking, pluginicon, pluginstyle, shown, spool, tools, views  # noqa: E402
 import platforms  # noqa: E402
 from modules.voice import transcribe as voice  # noqa: E402
 from modules.jira import links as jira  # noqa: E402
@@ -2560,21 +2560,15 @@ class Web:
                 continue
             path = os.path.expanduser(str(ext.get("path") or ""))
             st, why = compat(ext.get("hub")) if ext.get("source") else ("ok", "")  # an own one — no version check
-            man = {}
-            try:  # what it does and why — from the plugin manifest in its folder
-                with open(os.path.join(path, "hub-plugin.json"), encoding="utf-8") as f:
-                    man = json.load(f) if path else {}
-            except (OSError, ValueError):
-                pass
-            man = man if isinstance(man, dict) else {}
-            icon = man.get("icon")
-            icon = icon if isinstance(icon, str) and self.plugin_icon_path(name) else None
-            missing = [k for k in ("icon", "description", "why") if not str(man.get(k) or "").strip()] \
-                if ext.get("source") else []  # an own extension — no catalog requirements
+            man = self.plugin_manifest(path)   # what it does and why — from the plugin manifest in its folder
+            icon = isinstance(man.get("icon"), str) and self.plugin_icon_path(name)
+            # an own extension — no catalog requirements
+            missing = [k for k in ("icon", "description", "why") if not str(man.get(k) or "").strip()] if ext.get("source") else []
             out.append({"name": name, "source": ext.get("source"), "bundled": bool(ext.get("bundled")),
                         # the version is the one in the folder (the manifest); the install record may lag behind
                         "version": str(man.get("version") or ext.get("version") or ""),
                         "icon": f"/api/plugins/icon?name={name}" if icon else None, "missing": missing,
+                        "tile": bool(icon) and pluginicon.made(man),
                         "description": self.manifest_text(name, ext, man, "description", lang, 300),
                         "why": self.manifest_text(name, ext, man, "why", lang, 500),
                         "commit": (ext.get("commit") or "")[:7], "web": bool(ext.get("web")), "run": bool(ext.get("run")),
@@ -2587,6 +2581,15 @@ class Web:
                         "exits": exits.get(f"ext:{name}"),
                         **({"market": ext["market"]} if isinstance(ext.get("market"), str) else {})})
         return out
+
+    def plugin_manifest(self, path):
+        """The hub-plugin.json of a plugin's folder; {} when there is none or it is not an object."""
+        try:
+            with open(os.path.join(path, "hub-plugin.json"), encoding="utf-8") as f:
+                man = json.load(f) if path else {}
+        except (OSError, ValueError):
+            return {}
+        return man if isinstance(man, dict) else {}
 
     def plugin_exits(self):
         """Plugin processes in a crash loop, as hub-up keeps them in hub-up.json: {"ext:<name>": {code, count, at}};

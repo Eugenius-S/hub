@@ -150,6 +150,17 @@ attaches to each session's next message only what it has not seen yet; the page 
   new journal). On a phone it looked like scrolling into a dark void, then the chat came back from its top. The page
   now keeps the chat on screen while the hub reads its journal again and keeps your place in it. The phone app's
   connection also no longer drops while the hub is busy. Takes effect after `hub restart web`; the app needs no update
+- A new plugin gets its icon from the hub: a tile in one of 15 fixed colors with a glyph that says what the plugin does,
+  in the same size and light as the other plugins' tiles in Settings → Plugins. The Hub Developer picks the glyph from
+  Icons8 (Forma Regular Filled) by the plugin's job, and only from that pack, a service's logo too; a hub without Icons8
+  gets a shared plugin glyph. No two plugins wear one glyph. The tile is drawn for the 32 px the page shows it at: a white glyph in a 24 px frame, shadow and light tuned
+  for that size, shown without the page's own corners and frame; the glyph's edge is smooth (its inner shadows and light
+  follow the glyph's soft edge, not a hard stair-stepped one). To get it on an older icon: `hub marketplace icon <plugin folder> --redo`.
+  An icon the author drew stays. By hand:
+  `hub marketplace icon <plugin folder>`; or ask your Hub Developer for a plugin's icon, it makes or remakes one.
+  A hub with no Icons8 connection can take the glyph from the icon pack of
+  a connected catalog (`hub marketplace icon <plugin folder> --find "<words>"`, then `--pick <id>`): the hub reads only
+  the one glyph it picks, the pack itself is never shown or passed on.
 
 ### For sessions
 - Need a skill, an MCP server or an access the hub has: `hub tools request <id> "<why>"` at once — the core asks the owner
@@ -164,6 +175,11 @@ attaches to each session's next message only what it has not seen yet; the page 
 - `hub secret ask <name> --why "<what for>" [--site S] [--commands]`: a password or an API key you lack — the owner
   types it into a card, you get only the name in the core's message, then `hub secret fill`/`exec` as usual. Never ask
   for a value in chat or in a question form.
+- `hub marketplace icon <folder> [--glyph <svg>] [--source icons8:forma-regular-filled/<id>] [--color N] [--redo]`
+  makes a plugin's icon (EXTENDING.md, "An icon the hub makes"); the Hub Developer skill says how to pick the glyph.
+  No Icons8 MCP: `hub marketplace icon <folder> --find "<words>"` lists glyphs (id, name) of the pack a connected
+  catalog carries, `--pick <id>` takes one of them; no MCP and no pack — the shared glyph. Make or remake an icon when
+  the owner asks for a plugin's icon; only the finished tile goes into the plugin's repo, never the pack's files.
 
 ## 2026-12-15
 - The page in Chrome on Android: the keyboard no longer pushes the chat's header and the top of the feed off the screen.

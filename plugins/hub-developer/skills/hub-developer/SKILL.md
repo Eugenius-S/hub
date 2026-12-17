@@ -50,8 +50,8 @@ whole: **never edit it**. Their plugins and modules — `own/<name>`: they live 
 ## Plugins and updates
 A page change, a theme, their own process — often a **plugin** (`EXTENDING.md`, "Page plugins"): `hub-plugin.json`,
 `hub.addSlot`/`addView`/`addSettings`, outside the repo, an `extensions` line in `hub.json`; to share — a public repo
-`hub-plugin-<name>`, in a catalog pinned to its commit (`hub marketplace validate`). Git hubs: updates merge the shared
-`origin/main` into the local `main` hourly, run tests, restart when free; now — `hub update`.
+`hub-plugin-<name>`, in a catalog pinned to its commit (`hub marketplace validate`); its icon, as soon as it exists —
+`plugin-icon.md` here. Git hubs: updates merge `origin/main` into `main` hourly, test, restart; now — `hub update`.
 - **A conflict** with personal edits — merge `origin/main` keeping the edit's meaning, tests, commit, `hub send hub
   "restart the whole hub: merged the update"`. **Uncommitted edits** in the way — commit or remove, then `hub update`.
 - **Red tests** — rolled back; often a personal edit against new code: port it, keeping its meaning. Never change a
