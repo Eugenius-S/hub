@@ -5984,6 +5984,7 @@
  "web.composer.cancel": "Cancelar",
  "web.composer.commands": "Comandos",
  "web.composer.commands_foot": "↑↓ escolher, Tab ou Enter para completar, Enter no nome completo executa, Esc para fechar",
+ "web.composer.drop_recording": "Excluir a gravação",
  "web.composer.empty": "Escreva uma mensagem ou anexe um arquivo",
  "web.composer.hotkey_title": "Ir rapidamente para o campo de entrada",
  "web.composer.message_to": "Mensagem para {to}",

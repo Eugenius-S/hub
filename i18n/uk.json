@@ -6087,6 +6087,7 @@
  "web.composer.cancel": "Скасувати",
  "web.composer.commands": "Команди",
  "web.composer.commands_foot": "↑↓ вибрати, Tab або Enter — доповнити, Enter на повній назві — виконати, Esc — закрити",
+ "web.composer.drop_recording": "Видалити запис",
  "web.composer.empty": "Напишіть повідомлення або прикріпіть файл",
  "web.composer.hotkey_title": "Швидко перейти до поля вводу",
  "web.composer.message_to": "Повідомлення для {to}",

@@ -5913,6 +5913,7 @@
  "web.composer.cancel": "취소",
  "web.composer.commands": "명령",
  "web.composer.commands_foot": "↑↓ 선택, Tab 또는 Enter로 완성, 전체 이름에서 Enter를 누르면 실행, Esc로 닫기",
+ "web.composer.drop_recording": "녹음 삭제",
  "web.composer.empty": "메시지를 작성하거나 파일을 첨부해 주세요",
  "web.composer.hotkey_title": "입력란으로 바로 이동",
  "web.composer.message_to": "{to}에게 메시지",

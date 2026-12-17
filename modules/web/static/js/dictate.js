@@ -74,8 +74,11 @@ export function dictateButton(field, opts = {}, fail = (what, err) => console.wa
   // tell the owner: kept is the recording this very text is about (not transcribed, kept for a retry), said — the
   // transcription that was not inserted; "Retry" while another recording runs does nothing: recognition would take over
   // the shared recording and its view
+  // "Delete" only in the page's own fields (show): a plugin's onError keeps the two it was given. The recording lives in
+  // this closure only: clearing the line lets it go
   const tell = (text, kept = null, said = "") => {
-    const actions = kept ? { retry: () => { if (!R.recording()) again(kept); }, download: () => retryDownload(kept) } : null;
+    const actions = kept ? { retry: () => { if (!R.recording()) again(kept); }, download: () => retryDownload(kept),
+      ...(show ? { drop: () => { report(""); R.redraw(); } } : {}) } : null;
     if (show) show(text, actions, said);
     else if (text) call("onError", text, actions || {});
   };

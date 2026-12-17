@@ -5885,6 +5885,7 @@
  "web.composer.cancel": "Cancel",
  "web.composer.commands": "Commands",
  "web.composer.commands_foot": "↑↓ choose, Tab or Enter to complete, Enter on the full name runs it, Esc to close",
+ "web.composer.drop_recording": "Delete the recording",
  "web.composer.empty": "Write a message or attach a file",
  "web.composer.hotkey_title": "Quickly jump to the input",
  "web.composer.message_to": "Message {to}",

@@ -5971,6 +5971,7 @@
  "web.composer.cancel": "İptal",
  "web.composer.commands": "Komutlar",
  "web.composer.commands_foot": "↑↓ seç, Tab veya Enter ile tamamla, tam adda Enter çalıştırır, Esc ile kapat",
+ "web.composer.drop_recording": "Kaydı sil",
  "web.composer.empty": "Bir mesaj yazın ya da dosya ekleyin",
  "web.composer.hotkey_title": "Girdi alanına hızlıca geç",
  "web.composer.message_to": "{to} için mesaj",

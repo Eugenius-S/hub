@@ -5971,6 +5971,7 @@
  "web.composer.cancel": "रद्द करें",
  "web.composer.commands": "कमांड",
  "web.composer.commands_foot": "↑↓ चुनें, Tab या Enter — पूरा करें, पूरे नाम पर Enter — चलाएँ, Esc — बंद करें",
+ "web.composer.drop_recording": "रिकॉर्डिंग हटाएं",
  "web.composer.empty": "संदेश लिखें या फ़ाइल संलग्न करें",
  "web.composer.hotkey_title": "इनपुट पर तुरंत जाएँ",
  "web.composer.message_to": "{to} को संदेश",
