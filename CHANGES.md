@@ -124,6 +124,12 @@ attaches to each session's next message only what it has not seen yet; the page 
 - A bundled plugin "components", off by default: a catalog of the page's controls (buttons, badges, switches, menus,
   empty and alert states) in light and dark, for plugin authors; turn it on in Settings → Plugins — thanks: @kalimullin
   (PR #223)
+- The page opens faster on a hub that has run for months: its first load no longer carries every finished schedule job
+  and the delivery record of every message ever sent. It carries the newest 30 finished jobs and 400 delivered
+  messages; the schedule fetches the rest of the finished list when it is shown, and a feed brings the records of its
+  own messages, so "Delivered" and the order of old messages stay as they were (the phone app's kept feeds keep these
+  records too; a plugin reads one with `hub.messageOf(id)`). On a copy of a long-lived hub's journal
+  the first load went from 3.35 MB to 1.52 MB. Takes effect after the update's restart — thanks: @visualpharm (PR #221)
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of
