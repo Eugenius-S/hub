@@ -463,6 +463,9 @@ class SiteDemo(unittest.TestCase):
                 for chat, words in said.items():
                     self.assertTrue(words.endswith(here if chat == "hub" else nxt), f"{chat}: {words}")
                 self.assertTrue(self.reply_in(THEO, "copy").endswith(end))
+                # his phone's field folds back to its one row once the hub has answered (it opened for the words)
+                self.assertTrue(self.page({"until": f"!!{THEO}.document.querySelector('.dock-inner.clean-rest')",
+                                           "ms": 5000})[0]["until"], "Theo's field stayed open after the hub's answer")
                 theo, gap = json.loads(self.page({"eval": (
                     f"(() => {{ const b = {NORA}.document.querySelector('.hubth-m.in .hubth-by > b'); "
                     f"return JSON.stringify([{THEO}.document.querySelector('main').innerText, b && "

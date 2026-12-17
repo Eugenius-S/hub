@@ -297,10 +297,16 @@
       addOwn(name, name === hub ? { ts, kind: "out", text: words } : { ts, kind: "reply", from: hub, again: true, text: words });
       chips.add(name);
       chip();
-      // the field lets go once the hub has answered: on a phone a focused field opens its second row (executors, the
-      // model) and keeps it while focused, so the chat would jump by that row under the answer; the demo asks no more words
-      const typed = document.activeElement;
-      if (typed?.matches?.("main form.composer textarea") && !typed.closest(".ask-card") && !typed.value.trim()) typed.blur();
+      // the field lets go once the hub has answered: on a phone a field being written in opens its second row (executors,
+      // the model) and keeps it, so the chat would jump by that row under the answer; the demo asks no more words. The
+      // page redraws the field when the words go: the focus may be gone already without the field having been left, and a
+      // window not in front gets no focus events at all (the phone theme then still counts it as written in) — it is told
+      // so, as a blur in front would (twice is harmless: the theme looks where the focus is)
+      const field = document.querySelector("main form.composer:not(.ask-card form) textarea");
+      if (field && !field.value.trim()) {
+        if (document.activeElement === field) field.blur();
+        if (!field.closest("form")?.contains(document.activeElement)) field.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+      }
     }, 900);
     return json({ ok: true, receipt: "accepted", seq: mine.seq, id: mine.id }, 202);
   }
