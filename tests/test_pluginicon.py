@@ -237,6 +237,112 @@ class Sanitize(Folder):
         self.assertTrue(pluginicon.outline(body))
 
 
+class Links(Folder):
+    """A plugin's folder comes from someone else's repo: a link in it must not lead the hub's write out of the folder."""
+
+    def setUp(self):
+        super().setUp()
+        self.out = tempfile.mkdtemp()
+        self.addCleanup(platforms.current.rmtree, self.out)
+        self.outer = os.path.join(self.out, "keep.txt")
+        with open(self.outer, "w", encoding="utf-8") as f:
+            f.write("α")
+
+    def link(self, target, at):
+        try:
+            os.symlink(target, at, target_is_directory=os.path.isdir(target))
+        except (OSError, NotImplementedError):
+            self.skipTest("this system cannot make a symlink here")
+
+    def outside_untouched(self):
+        with open(self.outer, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "α")
+        self.assertEqual(os.listdir(self.out), ["keep.txt"])
+
+    def test_an_icon_svg_that_links_outside_is_refused_and_nothing_outside_changes(self):
+        self.link(self.outer, os.path.join(self.dir, "icon.svg"))
+        self.write({**self.man(), "icon": "icon.svg"})
+        before = self.man()
+        with self.assertRaises(pluginicon.Bad) as caught:
+            pluginicon.make(self.dir, glyph=SQUARE, source=SRC, redo=True)
+        self.assertIn("link", str(caught.exception))
+        self.outside_untouched()
+        self.assertEqual(self.man(), before)
+
+    def test_an_icon_svg_the_manifest_names_that_links_inside_the_folder_is_refused_too(self):
+        with open(os.path.join(self.dir, "real.svg"), "w", encoding="utf-8") as f:
+            f.write("<svg/>")
+        self.link(os.path.join(self.dir, "real.svg"), os.path.join(self.dir, "icon.svg"))
+        self.write({**self.man(), "icon": "icon.svg"})
+        with self.assertRaises(pluginicon.Bad):
+            pluginicon.make(self.dir, glyph=SQUARE, source=SRC, redo=True)
+        with open(os.path.join(self.dir, "real.svg"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), "<svg/>")
+
+    def test_the_spare_icon_that_links_outside_is_refused_too(self):
+        with open(os.path.join(self.dir, "icon.svg"), "w", encoding="utf-8") as f:
+            f.write("<svg/>")
+        self.link(self.outer, os.path.join(self.dir, "app-icon.svg"))
+        with self.assertRaises(pluginicon.Bad):
+            pluginicon.make(self.dir, glyph=SQUARE, source=SRC)
+        self.outside_untouched()
+
+    def test_a_manifest_that_links_outside_is_refused_and_no_icon_is_left_behind(self):
+        outer = os.path.join(self.out, "hub-plugin.json")
+        os.replace(os.path.join(self.dir, "hub-plugin.json"), outer)
+        self.link(outer, os.path.join(self.dir, "hub-plugin.json"))
+        with open(outer, encoding="utf-8") as f:
+            before = f.read()
+        with self.assertRaises(pluginicon.Bad):
+            pluginicon.make(self.dir, glyph=SQUARE, source=SRC)
+        with open(outer, encoding="utf-8") as f:
+            self.assertEqual(f.read(), before)
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "icon.svg")))
+
+    def test_a_folder_on_the_way_that_links_outside_is_refused(self):
+        self.link(self.out, os.path.join(self.dir, "art"))
+        with self.assertRaises(pluginicon.Bad) as caught:
+            pluginicon._write_inside(self.dir, "art/icon.svg", "<svg/>")
+        self.assertIn("link", str(caught.exception))
+        self.outside_untouched()
+
+    def test_a_target_whose_real_path_leaves_the_folder_is_refused(self):
+        with self.assertRaises(pluginicon.Bad) as caught:
+            pluginicon._write_inside(self.dir, "../" + os.path.basename(self.out) + "/icon.svg", "<svg/>")
+        self.assertIn(self.dir, str(caught.exception))
+        self.outside_untouched()
+
+    def test_a_folder_named_like_the_plugins_with_a_longer_name_is_not_inside_it(self):
+        twin = self.dir + "-twin"
+        os.makedirs(twin)
+        self.addCleanup(platforms.current.rmtree, twin)
+        with self.assertRaises(pluginicon.Bad):
+            pluginicon._write_inside(self.dir, "../" + os.path.basename(twin) + "/icon.svg", "<svg/>")
+        self.assertEqual(os.listdir(twin), [])
+
+    def test_the_command_says_why_and_exits_with_an_error(self):
+        self.link(self.outer, os.path.join(self.dir, "icon.svg"))
+        self.write({**self.man(), "icon": "icon.svg"})
+        out = io.StringIO()
+        with mock.patch("core.pluginicon.others", return_value=[]), redirect_stdout(out):
+            code = pluginicon.main([self.dir, "--glyph", self.glyph_file(), "--source", SRC, "--redo"], self.dir, os.path.join(self.dir, "hub.json"))
+        self.assertEqual(code, 1)
+        self.assertIn("is a link", out.getvalue())
+        self.outside_untouched()
+
+    def glyph_file(self):
+        path = os.path.join(self.dir, "glyph.svg")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(SQUARE)
+        return path
+
+    def test_a_plain_write_goes_through_a_temporary_file_and_leaves_none_behind(self):
+        pluginicon._write_inside(self.dir, "icon.svg", "<svg/>")
+        pluginicon._write_inside(self.dir, "icon.svg", "<svg id='2'/>")
+        self.assertEqual(self.svg(), "<svg id='2'/>")
+        self.assertEqual(sorted(os.listdir(self.dir)), ["hub-plugin.json", "icon.svg"])
+
+
 class Command(Folder):
     """hub marketplace icon <folder>: the others are the installed plugins and the icons of the hub's catalogs."""
 
@@ -265,7 +371,7 @@ class Command(Folder):
         glyph = os.path.join(self.dir, "g.svg")
         with open(glyph, "w") as f:
             f.write(SQUARE)
-        code, out = self.run_main([self.dir, "--glyph", glyph, "--source", SRC],
+        code, out = self.run_main([self.dir, "--glyph", glyph, "--source", SRC, "--redo"],
                                   {"extensions": self.installed("timer", SRC, 0)})
         self.assertEqual(code, 1)
         self.assertIn("timer", out)
@@ -275,7 +381,7 @@ class Command(Folder):
         with open(glyph, "w") as f:
             f.write(SQUARE)
         theirs = pluginicon.tile(SQUARE, 1, SRC).encode()
-        code, out = self.run_main([self.dir, "--glyph", glyph, "--source", SRC], {},
+        code, out = self.run_main([self.dir, "--glyph", glyph, "--source", SRC, "--redo"], {},
                                   catalogs={"agents-hub": {"pomodoro": theirs}})
         self.assertEqual(code, 1)
         self.assertIn("pomodoro", out)

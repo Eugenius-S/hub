@@ -16,6 +16,8 @@ import json
 import math
 import os
 import re
+import shutil
+import tempfile
 
 from core import i18n
 
@@ -388,7 +390,7 @@ def make(folder, glyph=None, source=None, color=None, redo=False, others=()):
     another plugin wears."""
     if glyph is not None and not FORMA.match(source or ""):
         raise Bad(i18n.t("core.pluginicon.only_forma", pack=PACK))
-    path, man = _manifest(folder)
+    _, man = _manifest(folder)
     name = man.get("name")
     have = man.get("icon")
     if not redo and isinstance(have, str) and have and os.path.isfile(os.path.join(folder, have)):
@@ -402,10 +404,12 @@ def make(folder, glyph=None, source=None, color=None, redo=False, others=()):
             raise Taken(i18n.t("core.pluginicon.taken", source=source, by=", ".join(worn)))
     color = _color(man.get("iconColor"), color, [o[2] for o in others])
     target = _target(folder, have)
-    with open(os.path.join(folder, target), "w", encoding="utf-8", newline="\n") as f:
-        f.write(tile(glyph_svg, color, source))
+    svg = tile(glyph_svg, color, source)
+    _check_inside(folder, target)     # both checks before the first write: a refusal leaves the folder as it was
+    _check_inside(folder, MANIFEST)
+    _write_inside(folder, target, svg)
     man.update(icon=target, iconColor=color, iconSource=source)
-    _write_manifest(path, man)
+    _write_manifest(folder, man)
     return True, i18n.t("core.pluginicon.written", icon=os.path.join(folder, target),
                         color=palette()[color]["name"], source=source)
 
@@ -428,12 +432,43 @@ def _target(folder, have):
     return ICON if not os.path.exists(os.path.join(folder, ICON)) else SPARE
 
 
-def _write_manifest(path, man):
+def _check_inside(folder, rel):
+    """The file folder/rel is safe to write: no part of its way (the file itself too) is a link, and the real path is
+    inside the plugin's real folder. A plugin comes from someone else's repo: a link there must not lead a write out."""
+    root = os.path.realpath(folder)
+    here = folder
+    for part in rel.replace("\\", "/").split("/"):
+        here = os.path.join(here, part)
+        if os.path.islink(here):
+            raise Bad(i18n.t("core.pluginicon.link", path=here))
+    real = os.path.realpath(os.path.join(folder, rel))
+    if not real.startswith(root.rstrip(os.sep) + os.sep):
+        raise Bad(i18n.t("core.pluginicon.outside", path=os.path.join(folder, rel), folder=root))
+
+
+def _write_inside(folder, rel, text):
+    """Text into folder/rel through a temporary file of the same folder and os.replace (the target is never opened)."""
+    _check_inside(folder, rel)
+    path = os.path.join(folder, rel)
+    fd, tmp = tempfile.mkstemp(prefix=".icon-", dir=os.path.dirname(path))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        os.chmod(tmp, 0o644)
+        if os.path.exists(path):
+            shutil.copymode(path, tmp)
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
+
+
+def _write_manifest(folder, man):
     """The manifest back in its own indent."""
-    with open(path, encoding="utf-8") as f:
+    with open(os.path.join(folder, MANIFEST), encoding="utf-8") as f:
         indent = re.search(r"\n([ \t]+)\"", f.read())
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
-        f.write(json.dumps(man, ensure_ascii=False, indent=indent.group(1) if indent else 2) + "\n")
+    _write_inside(folder, MANIFEST, json.dumps(man, ensure_ascii=False, indent=indent.group(1) if indent else 2) + "\n")
 
 
 class Taken(Bad):
