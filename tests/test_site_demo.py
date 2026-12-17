@@ -405,11 +405,12 @@ class SiteDemo(unittest.TestCase):
         self.page({"eval": f"{NORA}.location.hash = '#/s/hub', 1"}, self.nora_shows(scenes.QUESTION))
         # the card comes in the middle of its scene: a tap before that scene ends waits for it, never "Answer not sent"
         got = self.page(self.nora_answers(scenes.ANSWERS[1]),
-                        {"until": f"!!{THEO}.document.querySelector('form.ask-card label.opt') && {THEO}.__demo.playing != null",
-                         "ms": WAIT},
+                        {"until": f"[...{THEO}.document.querySelectorAll('form.ask-card label.opt')].some((o) => "
+                                  f"o.checkVisibility() && o.innerText.trim().startsWith({json.dumps(scenes.THEO_ANSWERS[1])})) "
+                                  f"&& {THEO}.__demo.playing != null", "ms": WAIT},
                         {"eval": f"{THEO}.document.body.innerText.includes({json.dumps(scenes.THEO_QUESTION)})"},
                         {"eval": f"[...{THEO}.document.querySelectorAll('form.ask-card label.opt')].find((o) => "
-                                 f"o.innerText.startsWith({json.dumps(scenes.THEO_ANSWERS[1])})).click(), 1"},
+                                 f"o.innerText.trim().startsWith({json.dumps(scenes.THEO_ANSWERS[1])})).click(), 1"},
                         {"until": f"{NORA}.__demo.past('theo-card') && !{NORA}.__demo.playing", "ms": WAIT},
                         self.nora_shows("Theo answered with"),
                         {"eval": f"JSON.stringify([{THEO}.document.body.innerText.includes('Answer not sent'), "
