@@ -154,6 +154,14 @@ attaches to each session's next message only what it has not seen yet; the page 
   a newer one no longer waits in your list; before, only the hub or you could remove it. It can withdraw only its own
   cards (the core refuses any other), and still cannot run other `hub question` commands. Needs `hub restart` —
   thanks: @tolaysha (PR #225)
+- The app's hub check with a problem no longer puts a red band over every screen. It is a card in Settings → About the
+  hub, with "Check again" and the way to fix it, and a red count beside "About the hub" in the side column (on a hub from
+  git too, from any section). Off Settings, ☰ and its "Settings" item turn yellow and say "the hub check found a
+  problem" (or "the hub check did not finish" when it timed out; About the hub then says so and why, not "All checks
+  are fine"), and lead to About the hub. Problems that hold the hub (Claude Code missing, not signed in) stay in the
+  band. A check in another language than the page's is run again in About the hub, not on every screen. Restart the
+  hub's page server (`hub restart web`) for the count on a hub from git; reload the page for the rest
+  — thanks: @visualpharm (PR #216)
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of
