@@ -15,6 +15,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   ones already shown. On Linux and Windows picture tiles now come as small copies made by the ffmpeg voice already
   uses (four times less to load on a phone); without ffmpeg the pictures come whole, as before. Reload the page;
   the rest needs `hub restart web`
+- A hub with hundreds of sessions spends less processor time on each event: the step that types queued messages now
+  passes a free or busy session with nothing to type and no pending relaunch, compaction or rename in one check. On a
+  copy of a real journal (53 thousand events, 500 sessions) that step made 4% of its former compaction checks, and the
+  core reached the same state. Takes effect after the update's restart.
 
 ## 2026-12-16
 - A message no longer arrives twice when the hub's core stops at a bad moment (a crash, a power cut, a restart while
