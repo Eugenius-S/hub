@@ -11,7 +11,7 @@ from core import askexpired, busstate, chain, coretext, forms, langdata, liaison
 from core.coretext import T
 from core.guards import checker
 from core.machines import DELEGATION, ENDED, decide
-from core import tools
+from core import taskcarry, tools
 from core.tools import Rejected
 
 HANDED_IN = ("replied", "done", "archived")   # task states of one whose executor reported (or the task is closed)
@@ -558,21 +558,7 @@ def on_turn(st, name, marker, head=None, fresh=True, now=None, also=None, ended=
     sess = st["sessions"][name]
     _read_reminder(st, sess, marker)
     msg = st["messages"].get(marker or "") or {}
-    plain = marker and not forms.is_core(msg) and not any(msg.get(k) for k in ("for_delegation", "task", "delegation"))
-    if (fresh or plain) and not sess.get("delegation") and sess.get("service_held"):
-        # the tasks a service turn set aside (below) are the session's again: a new turn, or a plain message inserted
-        # mid-turn (one naming a task makes the turn that task's, below). Kept aside until then, a late second result
-        # of the service turn does not answer them either; an urgent task inserted mid-turn holds the turn, so they
-        # wait for the next one, not dropped. One closed or handed in meanwhile is not taken back
-        held = sess.pop("service_held")
-        held = [did for did in ([held] if isinstance(held, str) else held)   # a single id: the PR's first version
-                if (st["delegations"].get(did) or {}).get("session") == name
-                and st["delegations"][did]["state"] in ("working", "waiting-owner", "spec")]
-        if held:
-            sess["delegation"] = held[0]
-            rest = [did for did in held[1:] if did not in sess.get("also_tasks", [])]
-            if rest:
-                sess.setdefault("also_tasks", []).extend(rest)
+    taskcarry.resume(st, sess, marker, msg, fresh, _service(msg))
     if fresh:   # a new turn: askers of an earlier one that ended without a result are not waiting on this one
         sess["sent_in_turn"] = []   # whom the session wrote to in this turn: the core does not forward their result (on_result)
         sess.pop("sent_chars", None)   # and its longest message to each (got_result)
@@ -596,15 +582,17 @@ def on_turn(st, name, marker, head=None, fresh=True, now=None, also=None, ended=
         m = st["messages"].get(mid) or {}
         if m.get("session") == name and m.get("state") == "delivered" and mid in (also or ()):
             _expect_answer(st, sess, m, fresh)
-    if fresh and (sess.get("delegation") or sess.get("also_tasks")) and _service(msg) \
+    did = msg.get("for_delegation")
+    if fresh and (sess.get("delegation") or sess.get("also_tasks") or sess.get("run_held")) \
             and all(_service(st["messages"].get(m) or {}) for m in also or () if isinstance(m, str)):
-        # a task carried from an earlier turn (it ended with no text) and a turn started by a core note about another
-        # session's hand-in ("an executor handed in, record the lessons"): its reply is about the note, not the task's
-        # result (journal 13.11: "Already recorded. —" closed the owner's task and went to the hub as REPLIED). The
-        # task waits for the next turn, and so does an urgent one carried with it. Not if the turn took other lines
-        # too (also): they may be about the task
-        sess["service_held"] = [did for did in (sess.pop("delegation", None), *sess.pop("also_tasks", [])) if did]
-        return
+        if taskcarry.run_turn(msg):
+            # Route the command through the usual task and background-end handling below.
+            did = taskcarry.for_run(st, sess, msg)
+        elif _service(msg) and (sess.get("delegation") or sess.get("also_tasks")):
+            # A hand-in note about another session is no reply to this one's task. If the
+            # turn took other lines too (also), they may be about the task.
+            sess["service_held"] = [d for d in (sess.pop("delegation", None), *sess.pop("also_tasks", [])) if d]
+            return
     cur = st["delegations"].get(sess.get("delegation") or "")
     if msg.get("injected") and msg.get("delegation") and cur and cur["id"] != msg["delegation"] \
             and cur["session"] == name and cur["state"] in ("working", "waiting-owner", "replied", "stopped", "spec"):
@@ -616,7 +604,6 @@ def on_turn(st, name, marker, head=None, fresh=True, now=None, also=None, ended=
         return
     if not forms.is_core(msg):  # a core service message ("finish CLAUDE.md") does not change what the session works on
         sess["last_task"] = None
-    did = msg.get("for_delegation")   # the owner's answer to a question on a delegation: the turn of that delegation
     if did and cur and cur["id"] != did and cur["state"] in ("working", "waiting-owner", "spec"):
         # the answer was inserted mid-turn of another delegation: the turn stays its (2026-10-04: the analysis
         # result and the next question went to the owner under the message about a migration, since the answer to
@@ -749,12 +736,11 @@ ASK_WINDOW = 24 * 3600   # an answer later than this after the question is a let
 
 
 def forget(sess, did=None):
-    """The executor's open questions of task did (all of them, did None) end: the task closed, the executor left."""
-    asked = (sess or {}).get("questions") or {}
-    for who in [w for w in asked if did is None or asked[w]["task"] == did]:
-        del asked[who]
-    if not asked and sess:
-        sess.pop("questions", None)
+    """Drop the closed task's holds and questions, or all of them when the executor leaves."""
+    taskcarry.forget(sess, did)
+    asked = (sess or {}).pop("questions", None) or {}
+    if did is not None and (left := {who: q for who, q in asked.items() if q["task"] != did}):
+        sess["questions"] = left
 
 
 def asked_back(st, sess, data):
@@ -1166,12 +1152,7 @@ def _answered(st, sess, did, ev, data, ctx, aside=False):
     if data.get("is_error") or (later and not text):
         return None if later else move(st, d, "_errored", ev, ctx)
     if not text:
-        # an empty result is not a reply (hub, 2026-10-01: after "Connected" the turn ended idle and counted as
-        # REPLIED); the delegation stays in work, the session's next turn is again on it
-        if sess.get("delegation"):
-            sess.setdefault("also_tasks", []).append(d["id"])
-        else:
-            sess["delegation"] = d["id"]
+        taskcarry.empty_result(st, sess, d["id"])
         return
     if later and sess.get("monitor_turn"):
         # a monitor event: hold the last result until quiet (MONITOR_HOLD); if it wrote to the assigner itself, it

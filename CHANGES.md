@@ -136,6 +136,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   that can be reworked, named by its number or by its message, the hub suggests waking the executor on that task. If
   the task closes after the send and before the executor reads it, the reply goes straight to the sender. Restart the
   hub after updating. No setting is needed — thanks: @Enwimo (PR #190)
+- A late `hub run` result no longer answers an unrelated task whose last turn ended without text. The command's
+  outcome goes to the task that started it, and a reply that task holds for its background work keeps waiting for
+  that work; the other tasks resume in order. A reminder or an owner's answer resumes just the task it names. Restart
+  the hub after updating. No setting is needed — thanks: @Enwimo (PR #198)
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of
