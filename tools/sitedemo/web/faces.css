@@ -31,5 +31,12 @@ html.th-clean :is(.byline .av, .row > .g > .clean-av, .chip-glyph, .gi-m):is([st
   line-height: 20px; text-align: start; cursor: pointer; }
 .demo-next:hover { background: var(--c-fill-2, #e6e6e9); }
 .demo-next:focus-visible { outline: 2px solid var(--c-t1, #1c1c1e); outline-offset: 2px; }
-/* the landing's dialog: its close button (40 px, 16 from the right) sits beside the field, not over it */
-html[data-demo-x] main form.composer:not(.ask-card form) { margin-inline-end: 52px; }
+/* the landing's dialog: its close button (44 px, 16 from the right, 24 from the bottom above the phone's own bottom
+   strip, up to 34 more — the frame does not know that strip) sits beside the field, not over it; the list scrolls on
+   past it, so its last row's time and dot end above the button */
+html[data-demo-x] main form.composer:not(.ask-card form) { margin-inline-end: 56px; }
+html[data-demo-x] #list { padding-bottom: 118px; }
+/* the phone app's chat head: the name's capsule shows the character of the list's row (clean.js puts it, data-clean-av)
+   also for a session whose icon is an emoji, as the Hub's is — the emoji under it is not seen */
+html.th-clean.in-app main > .head > .head-name .head-av[data-clean-av]:not(.kit-img) { font-size: 0; color: transparent;
+  background: var(--clean-av) center / cover var(--c-head-bg); }

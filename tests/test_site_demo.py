@@ -272,6 +272,13 @@ class SiteDemo(unittest.TestCase):
         feed, links, chip, errors = json.loads(got[-1]["eval"])
         self.assertIn("hello there", feed)
         self.assertNotIn("This is a demo", feed)
+        # docs has no open card: the answer points to Files and the other chats
+        self.assertIn("Open Files, or answer a card in another chat", feed)
+        # the owner's comment on the plan as the owner wrote it, without the core's words to the session under it
+        self.assertIn(scenes.FILES[scenes.NORA]["comment"]["text"], feed)
+        for tail in clean.TAILS:
+            self.assertNotIn(tail.split(":")[0].strip(), feed)
+        self.assertNotIn("Do not start work wider than this file", feed)
         self.assertIn("https://github.com/icons8/hub#quick-start", links)
         self.assertIsNone(chip, "docs has no recorded message to offer")
         self.assertEqual(errors, [])
@@ -285,6 +292,7 @@ class SiteDemo(unittest.TestCase):
                         {"eval": "JSON.stringify([!!document.getElementById('demo-next'), "
                                  "__demo.log.filter((r) => r[1] === '/api/send').map((r) => r[2])])"})
         self.assertEqual(json.loads(got[-4]["eval"])[2], scenes.VOICE_TEXT)
+        self.assertIn("Answer the card below, or open Files", json.loads(got[-4]["eval"])[0])   # its card is open
         self.assertTrue(got[-2]["until"], "the chip did not play the Hub's recorded next message")
         self.assertEqual(json.loads(got[-1]["eval"]), [False, [202, 202]])
         self.quiet()
@@ -470,15 +478,32 @@ class SiteDemo(unittest.TestCase):
         self.window = [390, 844]
         self.addCleanup(setattr, self, "window", None)
         SiteDemo.loads += 1
-        theo, nora, files = json.loads(self.page(
+        # ... and the diagrams' library (the Hub's report under the list asks it) only once the visitor opens a feed
+        mermaid = (f"{NORA}.performance.getEntriesByType('resource')"
+                   ".some((e) => e.name.includes('mermaid.min.js'))")
+        got = self.page(
             {"go": f"/try/?load={self.loads}", "look": None, "feed": None},
             {"until": "document.documentElement.dataset.ready === '1'", "ms": WAIT},
             {"until": f"{NORA}.performance.getEntriesByType('resource').some((e) => e.name.includes('/rest-'))",
              "ms": WAIT},
+            {"sleep": 2000},
             {"eval": "JSON.stringify([document.getElementById('theo').getAttribute('src'), "
                      "document.getElementById('nora').src, [...performance.getEntriesByType('resource'), "
-                     f"...{NORA}.performance.getEntriesByType('resource')].map((e) => new URL(e.name).pathname)])"})
-            [-1]["eval"])
+                     f"...{NORA}.performance.getEntriesByType('resource')].map((e) => new URL(e.name).pathname)])"},
+            {"eval": f"{NORA}.location.hash = '#/s/hub', 1"},
+            {"until": mermaid, "ms": WAIT},
+            # the Hub's chat head shows the Hub's mark as its row in the list does, not the emoji under it
+            {"until": f"!!{NORA}.document.querySelector('main > .head .head-av[data-clean-av]')", "ms": WAIT},
+            {"eval": f"(() => {{ const a = {NORA}.document.querySelector('main > .head .head-av'), "
+                     f"s = a && {NORA}.getComputedStyle(a); return JSON.stringify(s ? [s.fontSize, s.backgroundImage] "
+                     ": [null, null]); })()"})
+        theo, nora, files = json.loads(got[-5]["eval"])
+        self.assertFalse([p for p in files if p.endswith("mermaid.min.js")], "the list alone fetched the diagrams' library")
+        self.assertTrue(got[-3]["until"], "the opened feed did not get the diagrams' library")
+        self.assertIn("eval", got[-1], got[-3:])
+        size, picture = json.loads(got[-1]["eval"])
+        self.assertEqual(size, "0px")
+        self.assertIn("/a/hub.png", picture)
         self.assertEqual(theo, "about:blank")
         self.assertFalse([p for p in files if p.startswith(("/theo/", "/ru/theo/"))], files)
         (build,) = os.listdir(os.path.join(self.out, "demo", "v"))

@@ -128,16 +128,25 @@
   addEventListener("load", () => setTimeout(rest, 0));   // after the first frame: the page's own files went first
   // the diagrams' library (1.1 MB) after the rest too: the page asks it as soon as a feed with a diagram is drawn, even one
   // not on the screen (the Hub's report under a phone's list), and a script put in while the page loads holds its load
-  // event (and the rest with it). Its address is given when the rest is here (or gone): the script then loads as asked
+  // event (and the rest with it). Its address is given when the rest is here (or gone): the script then loads as asked.
+  // On the stage's phone (?app=1) the list hides every feed while the page is a phone's (up to 760 px, main.js): the
+  // library waits until the visitor opens one, so a phone that only looks at the list never downloads it; the frame
+  // wider (a tablet, a phone on its side) shows a feed beside the list and gets it at once
   const scriptSrc = Object.getOwnPropertyDescriptor(HTMLScriptElement.prototype, "src");
   const held = [];
   let settled = false;
-  const settle = () => { settled = true; held.splice(0).forEach((go) => go()); };
+  const phonePage = matchMedia("(max-width: 760px)");
+  const listOnly = () => !!agent && phonePage.matches && /^(#\/?|#\/sessions\/?)?$/.test(location.hash);
+  const release = () => { if (settled && !listOnly()) held.splice(0).forEach((go) => go()); };
+  const settle = () => { settled = true; release(); };
+  addEventListener("hashchange", release);
+  phonePage.addEventListener("change", release);
   Object.defineProperty(HTMLScriptElement.prototype, "src", {
     configurable: true, get() { return scriptSrc.get.call(this); },
     set(v) {
-      if (settled || !/\/vendor\/(v\/[^/]+\/)?mermaid\.min\.js$/.test(String(v))) return scriptSrc.set.call(this, v);
+      if (!/\/vendor\/(v\/[^/]+\/)?mermaid\.min\.js$/.test(String(v))) return scriptSrc.set.call(this, v);
       held.push(() => scriptSrc.set.call(this, v));
+      release();
     },
   });
   if (complete) settled = true;   // a pack with no rest: nothing to wait for
@@ -253,10 +262,14 @@
     try { sent = JSON.parse(body || "{}"); } catch { return null; }
     const name = typeof sent.session === "string" ? sent.session : "", text = String(sent.text || "").trim();
     if (!name || !text) return null;
+    // the chat's open card is pinned under its feed: the answer points to it; a chat with none — to Files and the others.
+    // Read as the words are sent, from the chat on screen (its head names it; the hash may be the list's, #/sessions)
+    const card = document.querySelector("main > .head h2")?.title === name && !!document.querySelector("main .ask-card");
     const mine = addOwn(name, { ts: Date.now() / 1000, kind: "in", text, attachments: [], channel: "web", sender: null,
       from: { kind: "owner" } });
     setTimeout(() => {
-      const hub = mainName(), words = `${P.script_reply}\n\n[${P.install}](${INSTALL})`, ts = Date.now() / 1000;
+      const said = (card ? P.script_reply : P.script_reply_free) || P.script_reply;
+      const hub = mainName(), words = `${said}\n\n[${P.install}](${INSTALL})`, ts = Date.now() / 1000;
       // in the hub's own chat its answer; in another chat the hub's reply there (by its name, markdown, never folded into
       // "Brief"'s group of messages between sessions as words with a sender would be)
       addOwn(name, name === hub ? { ts, kind: "out", text: words } : { ts, kind: "reply", from: hub, again: true, text: words });

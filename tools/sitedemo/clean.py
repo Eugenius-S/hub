@@ -3,6 +3,7 @@
 - the account pool: the owner keeps it out of the demo whole — the `pool` field of the engines, the pool's own sections
   of the snapshot and every page string about it;
 - the stand's own places: its temporary folders and its local addresses;
+- the core's words to a session under the owner's comment on a file (the visitor sees the comment as written);
 - this machine's names (the OS user, the host, the live hub's name, the git name) and the forms publishing refuses —
   the same check as the README shots (tools/dev/readme_demo.py); anything found stops the build."""
 import json
@@ -32,10 +33,30 @@ def scrub(s):
     return " ".join(kept).rstrip(",;: ")
 
 
+def _session_tails():
+    """What the core adds after the owner's comment on a file for the session to read (modules/files/server.py FIRST and
+    AGAIN: where the turn's result shows, the comment's scope) — in English, as the session reads it."""
+    with open(os.path.join(ROOT, "i18n", "en.json"), encoding="utf-8") as f:
+        en = json.load(f)
+    return tuple(en[k].split("{text}", 1)[1] for k in ("core.files.comment", "core.files.reply"))
+
+
+TAILS = _session_tails()
+
+
+def spoken(s):
+    """The owner's comment on a file as the owner wrote it: the core's words to the session after it are not the story."""
+    for tail in TAILS:
+        i = s.find(tail)
+        if i >= 0:
+            return s[:i]
+    return s
+
+
 def deep(value):
     """Every text inside a value scrubbed; keys named after the pool dropped."""
     if isinstance(value, str):
-        return scrub(value)
+        return spoken(scrub(value))
     if isinstance(value, list):
         return [deep(v) for v in value]
     if isinstance(value, dict):
