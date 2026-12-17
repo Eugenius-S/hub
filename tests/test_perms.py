@@ -701,6 +701,7 @@ class CloseKeys(unittest.TestCase):
         self.assertFalse(posix.close_private(os.path.join(top, "none")))
         self.assertFalse(posix.close_private(top))   # a folder is not a key
         os.mkfifo(os.path.join(top, "fifo"), 0o644)
+        os.chmod(os.path.join(top, "fifo"), 0o644)   # the umask cuts mkfifo's mode (077 leaves 0600)
         self.assertFalse(posix.close_private(os.path.join(top, "fifo")))
         self.assertEqual(mode(os.path.join(top, "fifo")), 0o644)
 
