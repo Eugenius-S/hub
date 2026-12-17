@@ -2510,6 +2510,30 @@ class TokenCompatTest(unittest.TestCase):
         self.assertIn("--zinc-9", self.root)
         self.assertNotRegex(self.css, r"--n-[1-9]\b")   # the current scale used to be called --n-1…--n-9: avoid confusion with the old one
 
+    def test_the_design_system_names_are_added_and_every_alias_resolves(self):
+        # the scale of the design system sits next to --space-1…9 and --radius-*, which stay (OLD_GEOMETRY above); the duration
+        # roles and the semantic colors only name what the page already has, so each alias must end in a defined value
+        px = lambda name: int(self.root[name][:-2])
+        for step, size in (("050", 2), ("150", 6), ("250", 10), ("500", 20), ("900", 40), ("4000", 160)):
+            self.assertEqual(px(f"--space-{step}"), size, step)
+        for step, size in (("100", 4), ("300", 12), ("600", 24)):
+            self.assertEqual(px(f"--space-negative-{step}"), -size, step)
+        for step, size in (("50", 2), ("250", 10), ("400", 16)):
+            self.assertEqual(px(f"--radius-{step}"), size, step)
+        self.assertEqual(self.root["--radius-full"], "9999px")
+        for role, old in (("hover", "dur-hover"), ("press", "dur-fast"), ("toggle", "dur-fast"), ("popover", "dur-fast"),
+                          ("modal", "dur-dialog"), ("exit", "dur-pane"), ("move", "dur")):
+            self.assertEqual(self.root[f"--duration-{role}"], f"var(--{old})", role)
+        aliases = [n for n in self.root if re.match(r"--(background|text|icon|border)-(base|neutral|primary|positive|warning|danger)-", n)]
+        self.assertGreaterEqual(len(aliases), 20)
+        for name in aliases:
+            seen, at = [], name
+            while at.startswith("--") and re.fullmatch(r"var\(--[\w-]+\)", self.root.get(at, "")):
+                self.assertNotIn(at, seen, f"{name}: a loop")
+                seen.append(at)
+                at = self.root[at][4:-1]
+            self.assertTrue(at in self.root, f"{name} ends at {at}, which tokens.css does not define")
+
     def test_every_used_token_is_defined(self):
         root = os.path.join(os.path.dirname(__file__), "..", "modules", "web")
         known = set(self.root) | set(re.findall(r"(--[\w-]+)\s*:", self.css))
