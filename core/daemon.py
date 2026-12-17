@@ -2758,22 +2758,22 @@ class Hub:
         owner = machine["owner"]
         foreign = (lambda path: self.foreign_in(machine, path)) if owner else None
         held = set()   # repos whose lock another hub held past the wait: their other copies — next run, no new wait
-        cwds = False   # the processes' folders (lsof): once per pass, only when there is a copy to drop
+        box = {}   # the processes' folders (lsof): asked once per pass, only for a copy to drop or a kept one looked at again
         for name, since, info, *drop in todo:
             if self.stopping:
                 return   # the ones not cleaned — again on the next run (cleaned is not recorded)
             if drop:
-                if cwds is False:
-                    cwds = worktree.cwd_folders()
-                self._drop(name, since, info, drop[0], owner, foreign, cwds, held)
+                self._drop(name, since, info, drop[0], owner, foreign, keptcopies.folders(box), held)
                 continue
             target = worktree.lock_target(info.get("repo"), owner)
             if target in held:
                 continue
+            keptcopies.warm(box, info)
             try:
                 with worktree.repo_lock(target, worktree.COPY_TIMEOUT):
-                    # its files git ignores go aside first, into <state>/kept (core/keptfiles.py)
-                    ok, why = keptfiles.remove(info, self.state_dir, name, owner=owner, foreign=foreign)
+                    # a kept copy waits while a program works in it; its files git ignores go aside first, into
+                    # <state>/kept (core/keptcopies.py, core/keptfiles.py)
+                    ok, why = keptcopies.remove(info, box, self.state_dir, name, owner, foreign)
             except TimeoutError:
                 print(f"hubd: the copy of {name} waits for git of another hub in its repo — next run", flush=True)
                 held.add(target)
