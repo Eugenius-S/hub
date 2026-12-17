@@ -29,6 +29,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   long risk label wraps instead of being cut. A press in the panel ("Connect" of a risky tool, "Cancel", "more") now
   shows at once, not with the next update of the page. Plugin API 1.48: a catalog entry's `source`. Needs
   `hub restart web`; reload the page
+- Settings, "Look": the switches under "Advanced" look like the ones above it: plain rows between thin lines, the text
+  in line with the rest. Before, they sat in separate plates with a background and the text pressed to the plate's
+  edge. Reload the page after updating, no restart needed — thanks: @eniwito (PR #213)
 
 ## 2026-12-16
 - A message no longer arrives twice when the hub's core stops at a bad moment (a crash, a power cut, a restart while

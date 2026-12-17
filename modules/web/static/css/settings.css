@@ -118,12 +118,12 @@ main > .head.set-head { display: none; }
 /* the sections that are not built of rows yet keep their parts; inside the page they read as rows too: the switches and
    the checkboxes of a group are lines with the switch on the right */
 .set-page .feed-opts { max-width: none; gap: 0; }
-.set-page .feed-opts > label.opt, .set-page .sp-group > label.opt { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) 0;
+.set-page :is(.feed-opts, .sp-group, .sp-rows) > label.opt { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) 0;
   border: 0; border-bottom: 1px solid var(--muted-2, var(--border)); border-radius: 0; background: none; }
-.set-page :is(.feed-opts, .sp-group) > label.opt > input[type="checkbox"] { order: 2; margin: 0; }
-.set-page :is(.feed-opts, .sp-group) > label.opt > :not(input) { flex: 1; min-width: 0; }
+.set-page :is(.feed-opts, .sp-group, .sp-rows) > label.opt > input[type="checkbox"] { order: 2; margin: 0; }
+.set-page :is(.feed-opts, .sp-group, .sp-rows) > label.opt > :not(input) { flex: 1; min-width: 0; }
 @media (hover: hover) and (pointer: fine) {
-  .set-page :is(.feed-opts, .sp-group) > label.opt:hover { background: none; }
+  .set-page :is(.feed-opts, .sp-group, .sp-rows) > label.opt:hover { background: none; }
 }
 .set-page .sp-group > :is(.le-backup, .app-code, .app-move) { padding: var(--space-3) 0; border-bottom: 1px solid var(--muted-2, var(--border)); }
 .set-page .sp-group > :is(.le-backup, .app-code, .app-move) p { margin: 0; }
