@@ -12,7 +12,9 @@ EXTENDING.md "An icon the hub makes"), you pick the glyph.
   dropped. Only from this pack, a service's logo too: the command refuses any other `--source`.
 - The tile is one of the 15 colors of `core/pluginicons/palette.json`: a base with a gradient light at the top and the
   bottom. No other color, no second glyph, no text, no badge.
-- Shadow and edge light are drawn for 32 px: the core's tile has them, do not add your own.
+- Shadow and edge light are drawn for 32 px: the core's tile has them, do not add your own. An icon comes only from the
+  generator, never drawn by hand: its effects are built from the glyph's soft alpha (no scaling of the alpha to a hard
+  0/1 edge, no `127` in a `feColorMatrix` on `SourceAlpha`), so the edge stays smooth; the glyph is 24 of 32 px.
 - The page draws such a tile as it is, without its own radius, frame or backing (the `tile` flag: an svg the hub made,
   with `iconColor` in the manifest), so its outline and light are not cut off.
 - Bigger than 32 (a catalog card, a store page) only by scaling the same 32 px tile; do not redraw it with a thinner glyph or

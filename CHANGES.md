@@ -143,7 +143,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   in the same size and light as the other plugins' tiles in Settings → Plugins. The Hub Developer picks the glyph from
   Icons8 (Forma Regular Filled) by the plugin's job, and only from that pack, a service's logo too; a hub without Icons8
   gets a shared plugin glyph. No two plugins wear one glyph. The tile is drawn for the 32 px the page shows it at: a white glyph in a 24 px frame, shadow and light tuned
-  for that size, shown without the page's own corners and frame. An icon the author drew stays. By hand:
+  for that size, shown without the page's own corners and frame; the glyph's edge is smooth (its inner shadows and light
+  follow the glyph's soft edge, not a hard stair-stepped one). To get it on an older icon: `hub marketplace icon <plugin folder> --redo`.
+  An icon the author drew stays. By hand:
   `hub marketplace icon <plugin folder>`; or ask your Hub Developer for a plugin's icon, it makes or remakes one.
   A hub with no Icons8 connection can take the glyph from the icon pack of
   a connected catalog (`hub marketplace icon <plugin folder> --find "<words>"`, then `--pick <id>`): the hub reads only

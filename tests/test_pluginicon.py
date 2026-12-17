@@ -119,6 +119,17 @@ class Make(Folder):
         self.assertAlmostEqual(tx, 32.0, places=1)
         self.assertAlmostEqual(ty, 32.0, places=1)
 
+    def test_the_effects_follow_the_soft_alpha_of_the_glyph_not_a_hard_edge(self):
+        # an alpha scaled by 127 turns the glyph's antialiased edge into a binary one: the inner shadows and
+        # strokes then run along a stair-stepped edge at 32 px
+        pluginicon.make(self.dir, glyph=SQUARE, source=SRC)
+        for text in (self.svg(), pluginicon._data("tile.svg"), pluginicon._data("default.svg")):
+            text = text.decode() if isinstance(text, bytes) else text
+            for m in re.finditer(r'<feColorMatrix[^>]*in="SourceAlpha"[^>]*values="([^"]*)"', text):
+                values = [float(v) for v in m.group(1).split()]
+                self.assertEqual(len(values), 20)
+                self.assertLessEqual(values[18], 1.0, m.group(0))
+
     def test_without_a_glyph_the_general_one(self):
         pluginicon.make(self.dir)
         self.assertEqual(self.man()["iconSource"], pluginicon.DEFAULT_SOURCE)

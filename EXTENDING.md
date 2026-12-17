@@ -1777,7 +1777,7 @@ The pack is licensed: the core reads the index and one chosen svg from the catal
 exchange between hubs and the export never serve or copy the pack. A plugin's repo carries only its finished tile
 (`icon.svg` with one glyph), never the pack's svg files or `index.json`. Order: the MCP, else the catalog's pack, else the shared glyph.
 The tile is drawn for 32 px: the glyph is white, its frame is 24 px with 4 px of tile around it, the shadow and edge
-light are tuned for that size; a bigger icon is the same tile scaled up, not a redraw. Settings → Plugins shows a tile
+light are tuned for that size and follow the glyph's soft (antialiased) edge, never a hard 0/1 alpha; a bigger icon is the same tile scaled up, not a redraw. Settings → Plugins shows a tile
 the hub made (an svg with `iconColor` in the manifest: the `tile` flag of its row) as it is, with no
 radius, frame or backing of its own. Check a new icon at 32 and 64 px on a light and a dark background.
 
