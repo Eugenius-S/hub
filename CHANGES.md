@@ -15,6 +15,20 @@ attaches to each session's next message only what it has not seen yet; the page 
   ones already shown. On Linux and Windows picture tiles now come as small copies made by the ffmpeg voice already
   uses (four times less to load on a phone); without ffmpeg the pictures come whole, as before. Reload the page;
   the rest needs `hub restart web`
+- Decision cards now say exactly what they are about. Before, sessions were told to leave out the names of services,
+  tasks and merge requests, so a card said "the template new apps start from" and you had to ask "which one?". Now the
+  thing you decide on comes by its real name (a service, a repository, a task, a merge request, with a link if there
+  is one) right next to what it is in plain words, and the first sentence still says what happened in plain words. A
+  name you write yourself in your messages (a developer's own service or task names) comes as is; one you never used
+  comes with its explanation. Takes effect after the update's restart
+
+### For sessions
+- A card to the owner names the object of the decision by its real name (service, repo, file, account, key, task,
+  merge request; a link only if you have it) next to what it is in plain words, never a made-up paraphrase. The first
+  sentence keeps no internal numbers; a name, number or abbreviation the owner never wrote themselves stands bare
+  nowhere in the card, a plural too ("three merge requests", not "three MRs"); explained once, it may repeat. The
+  inner workings go in their words, not as a list of names. The main thing that may worry the owner goes in a sentence
+  or two of its own before the options, not inside one of them.
 
 ## 2026-12-16
 - A message no longer arrives twice when the hub's core stops at a bad moment (a crash, a power cut, a restart while
