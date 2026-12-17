@@ -41,7 +41,7 @@ html.th-clean {
   --c-alert-tint: light-dark(rgb(201 42 42 / 0.07), rgb(207 58 58 / 0.07));   /* the header of a "waits for you" card */
   --c-alert-soft: light-dark(rgb(201 42 42 / 0.12), rgb(207 58 58 / 0.20)); --c-alert-soft-hover: light-dark(rgb(201 42 42 / 0.18), rgb(207 58 58 / 0.28));   /* Danger and red badges: a soft red plate, red text */
   --c-free: light-dark(#1fb141, #4cd46a); --c-free-bg: light-dark(rgb(31 177 65 / 0.10), rgb(76 212 106 / 0.16));   /* soft plates by alpha: not grey on a tinted background */
-  --c-meta: var(--c-t2); --c-free-t: var(--c-free);   /* the time of a message: read, so t2 (4.6:1+ on every plate; t3 gave 2:1), the same on a computer and a phone; the "idle" word of the header: as above on a computer, darker on a phone (the block after this one) */
+  --c-meta: var(--c-t3); --c-free-t: var(--c-free);   /* the time of a message and the "idle" word of the header: as the two above on a computer, darker on a phone (the block after this one) */
   --c-eco: light-dark(#876200, #ffd60a);   /* the "saving mode" yellow in the usage block: dark ochre on light (4.5:1+), bright yellow on dark */
   --c-warn-text: light-dark(#ad4f00, var(--warning));   /* the 80–95% share as text on the grey side panel: 4.8:1 (--warning, made for dots, gives 3.9:1), 8.6:1 on dark */
   --c-warn-bar: light-dark(#d35d00, var(--warning));   /* the 80–95% orange of the usage block: an old --warning (#ec6e0e) gave 2.7:1 to the panel, this one 3.5:1 */
@@ -64,9 +64,11 @@ html.th-clean {
   --shadow-plate: none;
   --shadow-lift: 0 2px 4px light-dark(#18181b0a, #0000004d), 0 8px 20px -8px light-dark(#18181b1f, #00000080);
 }
-/* a phone is read outside, in the sun: the header's "idle" 3.6:1 on its plate in light (#168a33), in dark --c-free as it was (6.4:1+) */
+/* a phone is read outside, in the sun: the time of a message 3:1 and better on every plate it stands on (light .43 black: 3.15 over the
+   white card, 3.10 over your own bubble, which is 5.5% black; dark .42 white: 4.04 over black, 3.81 over the bubble), the header's
+   "idle" 3.6:1 on its plate in light (#168a33), in dark --c-free as it was (6.4:1+). Slightly darker, not t2: the time stays quiet */
 @media (max-width: 760px) {
-  html.th-clean { --c-free-t: light-dark(#168a33, #4cd46a); }
+  html.th-clean { --c-meta: light-dark(rgb(0 0 0 / 0.43), rgb(255 255 255 / 0.42)); --c-free-t: light-dark(#168a33, #4cd46a); }
 }
 html.th-clean body { font-variant-numeric: normal; letter-spacing: 0; }
 html.th-clean .app { --left-w: var(--saved-left-w, 272px); --gap: 8px; }
@@ -724,6 +726,8 @@ html.th-clean main > .head .chip.sched .chip-glyph { display: inline-block; widt
 /* a paused job: a soft yellow backing, the words and the clock in the "working" color (the core's .warn is a Classic border) */
 html.th-clean main > .head .chip.sched.warn { background: var(--c-busy-bg); color: var(--c-busy); box-shadow: none; border: 0; }
 html.th-clean main > .head .chip.sched.warn .chip-glyph { color: inherit; }
+html.th-clean main > .head > .chip.away, html.th-clean main > .head .head-sub > .chip.away { background: var(--c-busy-bg); color: var(--c-busy); white-space: nowrap; flex: none; }   /* the mark of an away on a phone (the list with its strip is a screen away); in the app under the name */
+@media (min-width: 761px) { html.th-clean main > .head > .chip.away, html.th-clean main > .head .head-sub > .chip.away { display: none; } }
 /* "Away" is said once, by the strip with "I'm back" over the list: the header is the name alone, at any width */
 html.th-clean main > .head > .chip.away, html.th-clean main > .head .head-sub > .chip.away { display: none; }
 @media (hover: hover) and (pointer: fine) {
@@ -984,7 +988,7 @@ html.th-clean :is(.byline .av, .row > .g > .clean-av)[data-clean-dir] { display:
 html.th-clean :is(.byline .av, .row > .g > .clean-av)[data-clean-dir]::before { content: ""; width: 20px; height: 20px; background: var(--c-t2);
   -webkit-mask: var(--clean-ic, url("compass.svg")) center / contain no-repeat; mask: var(--clean-ic, url("compass.svg")) center / contain no-repeat; }   /* --clean-ic: the icon of the direction's emoji (clean.js putTile) */
 html.th-clean .byline:is([data-clean="core"], [data-clean-owner]) > b::first-letter { text-transform: uppercase; }   /* "Core" and "Owner", like "Hub" and "Schedule" */
-html.th-clean .row .meta { font: 400 var(--c-fs-13)/var(--c-lh-s) var(--font); letter-spacing: 0; color: var(--c-meta); }
+html.th-clean .row .meta { font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); letter-spacing: 0; color: var(--c-meta); }
 html.th-clean .row.out > .b:has(> .byline) > .meta { align-self: center; }
 /* "Reply" — one place and one look for all messages: a quiet 24 button with a 16 icon on the right of the name line, on hover
    over the message and from the keyboard; no backing or shadow, a backing only under the cursor (like the buttons above a message in Slack).
@@ -1017,7 +1021,7 @@ html.th-clean .row > .b:has(> .reply-btn) > .byline .av { inset-inline-start: ca
    (with the 8 column gap: 28 for "Reply", 56 with "Reaction"), so the time still stands right after the name */
 html.th-clean .row.out > .b:has(> .byline):has(> .reply-btn) { grid-template-columns: minmax(0, auto) minmax(auto, 1fr) 20px; }
 html.th-clean .row.out > .b:has(> .byline):has(> .reply-btn ~ .react-add) { grid-template-columns: minmax(0, auto) minmax(auto, 1fr) 20px 20px; }
-html.th-clean .row > .b > .reply-box > .meta:has(> .reply-btn) { position: relative; max-width: calc(var(--measure) * 14 / 13);   /* ch of its own 13 px */ padding-inline-end: 28px; box-sizing: border-box; }   /* a reply to you: the box is as wide as the feed, its name line as wide as the text (68 characters of 14) */
+html.th-clean .row > .b > .reply-box > .meta:has(> .reply-btn) { position: relative; max-width: calc(var(--measure) * 14 / 12); padding-inline-end: 28px; box-sizing: border-box; }   /* a reply to you: the box is as wide as the feed, its name line as wide as the text (68 characters of 14) */
 html.th-clean .row > .b > .reply-btn ~ .react-add { position: absolute; z-index: 2; top: -2px; inset-inline-end: 28px; width: 24px; height: 24px; margin: 0; padding: 0;
   display: flex; align-items: center; justify-content: center; box-sizing: border-box; border: 0; border-radius: 8px; font-size: 0; color: var(--c-t2);
   background: none; box-shadow: none; opacity: 0; transition: opacity 120ms ease; }
@@ -1140,7 +1144,7 @@ html.th-clean .row.out.err > .g::before { content: ""; width: 16px; height: 16px
 html.th-clean .row.from { grid-template-columns: 32px minmax(0, 1fr); }
 html.th-clean .row.from > .g { display: block; }
 html.th-clean .row.from > .b { border-inline-start: 0; padding-inline-start: 0; }
-html.th-clean :is(.row.from > .b, .reply-box) > .meta { margin-bottom: 2px; font: 400 var(--c-fs-13)/var(--c-lh) var(--font); color: var(--c-meta); }
+html.th-clean :is(.row.from > .b, .reply-box) > .meta { margin-bottom: 2px; font: 400 var(--c-fs-s)/var(--c-lh) var(--font); color: var(--c-meta); }
 html.th-clean .row.from > .b > .meta > .byline { font: 500 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); vertical-align: top; }
 /* "hub-dev replied to your message" in the hub's feed: the avatar of the session that replied instead of ●, no green edge */
 html.th-clean .reply-box { border-inline-start: 0; padding-inline-start: 0; gap: 0; }
@@ -3070,7 +3074,9 @@ html.th-clean .setnav-find input::placeholder { color: var(--c-t3); }
 html.th-clean .setnav-find:focus-within { outline: 0; box-shadow: 0 0 0 2px var(--c-ring); }
 html.th-clean .setnav-groups { gap: 0; margin: 0; }
 html.th-clean .setnav-group { gap: 2px; margin-top: 16px; }
-html.th-clean .setnav-gt { padding: 0 8px 6px; font: 400 var(--c-fs-13)/var(--c-lh-s) var(--font); color: var(--c-t2); }
+html.th-clean .setnav-gt { padding: 0 8px 6px; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
+html.th-clean .setnav-gt { font-size: var(--c-fs-13); }   /* a grey label is read: 13 px */
+html.th-clean .setnav-gt[data-same] { display: none; }   /* a group of one section of the same name ("Look" over "Look") says it once */
 html.th-clean .setnav-item { height: calc(36px * var(--c-rel)); min-height: 0; gap: 10px; padding: 0 8px; border-radius: 8px; color: var(--c-t1);
   font: 400 var(--c-fs)/var(--c-lh) var(--font); }
 html.th-clean .setnav-item .kit-img, html.th-clean .setnav-item .icon { color: var(--c-t2); }
@@ -3083,8 +3089,10 @@ html.th-clean :is(.setnav-back, .setnav-item):focus-visible { outline: 0; box-sh
 }
 html.th-clean .set-page { max-width: 720px; padding: 40px 0 64px; font: 400 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
 html.th-clean .set-ph { margin: 0 0 24px; }
-html.th-clean .set-ph h1 { font: 600 calc(24px * var(--c-rel))/calc(32px * var(--c-rel)) var(--font); letter-spacing: -0.2px; color: var(--c-t1); }
+html.th-clean .set-ph h1 { font: 700 calc(24px * var(--c-rel))/calc(32px * var(--c-rel)) "Clean Lora", var(--font); letter-spacing: -0.2px; color: var(--c-t1); }
 html.th-clean .set-ph p { margin-top: 4px; color: var(--c-t2); }
+/* Look has no line under its title (its rows say what it is about), and "Text size" is said by its row, not a second time by a heading over it */
+html.th-clean .set-ph[data-tab="theme"] p, html.th-clean .sp-group.text-scale > .sp-gh { display: none; }
 html.th-clean .sp-alert { gap: 12px; margin: 0 0 32px; padding: 12px 12px 12px 16px; border-radius: 12px; background: var(--c-alert-tint); }
 html.th-clean .sp-alert + .sp-alert { margin-top: -24px; }
 html.th-clean .sp-aic, html.th-clean .sp-aic .icon.kit-img[data-clean-mask] { color: var(--c-alert); }
@@ -3232,7 +3240,8 @@ html.th-clean .set-page .theme-row, html.th-clean .set-page .theme-row[aria-chec
 html.th-clean .set-page .theme-row .preview { width: calc(44px * var(--c-rel)); height: calc(32px * var(--c-rel)); box-shadow: inset 0 0 0 1px var(--c-line); outline: 0; }
 html.th-clean .theme-row .lb { font: 400 calc(13px * var(--c-rel))/calc(18px * var(--c-rel)) var(--font); color: var(--c-t2); }
 html.th-clean .theme-row .lb.warn { color: var(--c-busy); }
-html.th-clean .theme-badge { background: var(--c-badge); color: var(--c-t1); font: 500 var(--c-fs-13)/var(--c-lh-s) var(--font); }
+html.th-clean .theme-badge { background: var(--c-badge); color: var(--c-t2); font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); }
+html.th-clean .theme-badge { color: var(--c-t1); font-size: var(--c-fs-13); }   /* on its 10% plate t2 is under 4.5:1 */
 html.th-clean .theme-radio { box-shadow: inset 0 0 0 1.5px var(--c-line-strong); }
 html.th-clean .theme-row[aria-checked="true"] .theme-radio { box-shadow: inset 0 0 0 5px var(--c-ink); }
 html.th-clean .set-page .theme-row:focus-visible { outline: 2px solid var(--c-ring); }
@@ -3573,9 +3582,12 @@ html.th-clean.th-clean-detail .clean-ago-probe { position: absolute; visibility:
   html.th-clean.th-clean-detail #list .srow .tag:not(.soft)[data-n]::after { font-size: var(--c-fs-s); line-height: 1; }
   /* the header of a group: 44, the chevron, the name, the number of chats, "…" at the end in a 44 touch */
   html.th-clean.th-clean-detail #list .sgroup-hw { display: flex; align-items: center; position: relative; min-height: 44px; padding-inline: 8px 0; }
-  html.th-clean.th-clean-detail #list .sgroup-h { flex: 1 1 auto; box-sizing: border-box; height: 44px; padding: 0 52px 0 4px; gap: 8px; font: 500 var(--c-fs-13)/var(--c-lh-s) var(--font); color: var(--c-t2); }
+  html.th-clean.th-clean-detail #list .sgroup-h { flex: 1 1 auto; box-sizing: border-box; height: 44px; padding: 0 52px 0 4px; gap: 8px; font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
   html.th-clean.th-clean-detail #list .sgroup-h .chev { display: inline-block; width: 16px; height: 16px; -webkit-mask-size: 16px; mask-size: 16px; }
-  html.th-clean.th-clean-detail #list .sgroup-h .gcount { display: inline; height: auto; padding: 0; background: none; font: 400 var(--c-fs-13)/var(--c-lh-s) var(--font); color: var(--c-t2); }
+  html.th-clean.th-clean-detail #list .sgroup-h .gcount { display: inline; height: auto; padding: 0; background: none; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t3); }
+  /* the group's name and count are read: 13 px, the count in t2 (t3 gave 2:1) */
+  html.th-clean.th-clean-detail #list .sgroup-h { font-size: var(--c-fs-13); }
+  html.th-clean.th-clean-detail #list .sgroup-h .gcount { font-size: var(--c-fs-13); color: var(--c-t2); }
   html.th-clean.th-clean-detail #list .gmore { top: 0; inset-inline-end: 4px; width: 44px; height: 44px; }
   /* the executors: a 20 plate with the number and the chevron on the second line, at the right edge, under the time; a 44 × 44 touch (12 more above and below) */
   html.th-clean.th-clean-detail #list li.has-forks > .fork-toggle { position: absolute; top: auto; bottom: 10px; transform: none; inset-inline-end: 8px; box-sizing: border-box;

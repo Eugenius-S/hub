@@ -7525,6 +7525,7 @@
  "web.settings.sub_connect": "会话的引擎、登录与账号",
  "web.settings.sub_general": "名称、语言和时间、权限，以及这台电脑上的 Hub",
  "web.settings.sub_hubs": "与同事的 Hub 通信",
+ "web.settings.sub_look": "文字大小、主题、消息流。保存在此浏览器中",
  "web.settings.sub_modules": "Hub 的内置功能。一部分始终运行，其余由你开启",
  "web.settings.sub_plugins": "扩展 Hub 的页面：视图、面板、按钮",
  "web.settings.sub_secrets": "密码和 API 密钥。代理会把它们填入表单和命令，而看不到具体的值",
