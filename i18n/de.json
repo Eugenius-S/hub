@@ -6707,6 +6707,7 @@
  "web.main.grip_right_hint": "Ziehen, um die Bereichsbreite zu ändern; zum Rand ziehen zum Schließen; klicken zum Schließen oder Öffnen",
  "web.main.history_start": "Anfang des Verlaufs",
  "web.main.jump_aria": "Zur neuesten Antwort, neu: {n}",
+ "web.main.jump_end": "Zum Ende",
  "web.main.jump_latest": "Neueste",
  "web.main.jump_live": "Neu: {n}",
  "web.main.loading": "Lädt…",

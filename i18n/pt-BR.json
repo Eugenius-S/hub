@@ -6726,6 +6726,7 @@
  "web.main.grip_right_hint": "Arraste para mudar a largura do painel; até a borda para fechar; clique para fechar ou abrir",
  "web.main.history_start": "Início do histórico",
  "web.main.jump_aria": "Para a última resposta, novas: {n}",
+ "web.main.jump_end": "Até o fim",
  "web.main.jump_latest": "Mais recente",
  "web.main.jump_live": "Novas: {n}",
  "web.main.loading": "Carregando…",

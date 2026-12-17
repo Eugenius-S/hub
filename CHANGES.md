@@ -15,6 +15,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   ones already shown. On Linux and Windows picture tiles now come as small copies made by the ffmpeg voice already
   uses (four times less to load on a phone); without ffmpeg the pictures come whole, as before. Reload the page;
   the rest needs `hub restart web`
+- "To the latest" under a feed no longer stops half way in a session that is still working. When the last new answer is
+  short but the steps of the running turn follow it, the first press brings that answer to the top of the window and the
+  button stays, now reading "To the end" with an arrow to a line; the second press goes to the very end, where the feed
+  follows the new rows, and the button goes away. Before, the first press left the answer above the window for good
+  and the end was out of reach. The same two presses for an answer taller than the window: the first opens it at its
+  start, "To the end" stays while you read. An answer with nothing long after it, or one you already read inside, still
+  goes to the end in one press. Reload the page, no restart needed — thanks: @eniwito (PR #208)
 
 ## 2026-12-16
 - A message no longer arrives twice when the hub's core stops at a bad moment (a crash, a power cut, a restart while

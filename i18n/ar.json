@@ -7075,6 +7075,7 @@
  "web.main.grip_right_hint": "اسحب لتغيير عرض اللوحة؛ إلى الحافة للإغلاق؛ انقر للإغلاق أو الفتح",
  "web.main.history_start": "بداية السجل",
  "web.main.jump_aria": "إلى آخر رد، الجديد: {n}",
+ "web.main.jump_end": "إلى النهاية",
  "web.main.jump_latest": "الأحدث",
  "web.main.jump_live": "جديد: {n}",
  "web.main.loading": "جارٍ التحميل…",
