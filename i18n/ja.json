@@ -4872,6 +4872,7 @@
  "sitedemo.nora": "ノラのハブ",
  "sitedemo.nora_built": "ノラのハブ · Hub {version}",
  "sitedemo.nora_frame": "ノラのハブ（ライブデモ）",
+ "sitedemo.script_reply": "このデモはシナリオどおりに進みます。上のカードに答えるか、「ファイル」を開いてください。",
  "sitedemo.refusal": "これはデモです。ここのエージェントはシナリオどおりに動きます。ご自身のエージェントと話すには Hub をインストールしてください。",
  "sitedemo.theo": "テオのスマホ",
  "sitedemo.theo_frame": "テオのスマホの Hub アプリに表示されたハブ（ライブデモ）",

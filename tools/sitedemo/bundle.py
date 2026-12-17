@@ -170,6 +170,8 @@ def pack(recordings, hub, lang):
     i18n = json.loads(first(recordings[0], "/i18n.json", lang)["resp"])
     out = {"hub": hub, "lang": lang, "title": scenes.TITLES[hub], "version": version(), "i18n": clean.strings(i18n),
            "refusal": words(lang).get("sitedemo.refusal"), "storage": scenes.storage(),
+           # the hub's answer to the visitor's own words (player.js ownWords) and its link
+           "script_reply": words(lang).get("sitedemo.script_reply"), "install": words(lang).get("sitedemo.install"),
            "triggers": scenes.triggers(hub), "passes": shared_look([pass_of(r, r.get("work", "")) for r in recordings]),
            **({"agent": scenes.AGENTS_UA[hub]} if hub in scenes.AGENTS_UA else {}), "appAgent": scenes.APP_UA,
            **({"voice_text": scenes.VOICE[hub]} if hub in scenes.VOICE else {})}

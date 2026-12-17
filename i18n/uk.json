@@ -5007,6 +5007,7 @@
  "sitedemo.nora": "Хаб Нори",
  "sitedemo.nora_built": "Хаб Нори · Hub {version}",
  "sitedemo.nora_frame": "Хаб Нори, живе демо",
+ "sitedemo.script_reply": "Це демо йде за сценарієм. Дайте відповідь на картку вище або відкрийте «Файли».",
  "sitedemo.refusal": "Це демо: тут агенти діють за сценарієм. Установіть Hub, щоб говорити зі своїми.",
  "sitedemo.theo": "Телефон Тео",
  "sitedemo.theo_frame": "Хаб Тео в застосунку Hub на його телефоні, живе демо",

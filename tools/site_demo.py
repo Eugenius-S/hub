@@ -118,9 +118,13 @@ def serve(out, port=8795, host="127.0.0.1"):
     srv.serve_forever()
 
 
-# name: (the stage's room in CSS pixels, taken at 2x; its address; the frame that must have drawn; what it must show)
+# name: (the stage's room in CSS pixels, taken at 2x; its address; the frame that must have drawn; what it must show).
+# No frame: the loading skeleton alone (the landing's picture until the stage itself is on the screen) — the window and
+# the phone, and the whole screen of a phone (the landing's dialog)
 POSTERS = {"poster.png": ((1206, 576), "/try/?embed=1", "nora", "API_QUESTION"),
-           "poster-phone.png": ((296, 612), "/try/?embed=1&show=phone", "theo", "DIRECTION")}
+           "poster-phone.png": ((296, 612), "/try/?embed=1&show=phone", "theo", "DIRECTION"),
+           "poster-loading.png": ((1206, 576), "/try/?embed=1&hold=skeleton", None, None),
+           "poster-loading-phone.png": ((390, 844), "/try/?embed=1&hold=skeleton", None, None)}
 
 
 def poster(out):
@@ -141,12 +145,15 @@ def poster(out):
         words = {"API_QUESTION": scenes.API_QUESTION, "DIRECTION": scenes.DIRECTIONS[0][0]}
         for name, ((w, h), where, frame, shows) in POSTERS.items():
             win = f"document.getElementById('{frame}').contentWindow"
-            # the frame's words, then the stage's own "ready" (its pictures decoded: stage.js readiness)
+            # the frame's words, then the stage's own "ready" (its pictures decoded: stage.js readiness); the skeleton
+            # alone — the stage's "shell", the band stopped where it starts (a picture has no motion)
+            until = ("document.documentElement.dataset.shell === '1' && (document.querySelectorAll('.sk .shine')"
+                     ".forEach((b) => { b.style.display = 'none'; }), true)" if not frame else
+                     f"!!{win}.document && {win}.document.body.innerText.includes({json.dumps(words[shows])}) && "
+                     "document.documentElement.dataset.ready === '1'")
             got = browser.steps(base, [{"size": [w, h], "dpr": 2}, {"go": where, "look": None, "feed": None},
-                                       {"until": f"!!{win}.document && {win}.document.body.innerText.includes("
-                                                 f"{json.dumps(words[shows])}) && "
-                                                 "document.documentElement.dataset.ready === '1'", "ms": 60000},
-                                       {"sleep": 2500}, {"shot": os.path.join(out, name)}])
+                                       {"until": until, "ms": 60000},
+                                       {"sleep": 2500 if frame else 500}, {"shot": os.path.join(out, name)}])
             if not got[2].get("until"):
                 raise SystemExit(f"the stage did not draw its first frame for {name}")
     finally:

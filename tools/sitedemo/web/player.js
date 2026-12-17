@@ -20,6 +20,8 @@
   const RealDate = Date, realFetch = window.fetch.bind(window), RealES = window.EventSource;
   // what the page says when the visitor sends words of their own (the pack carries it in the page's language)
   const DEMO_REFUSAL = P.refusal || "This is a demo: here the agents follow a script. Install Hub to talk to yours.";
+  // the landing's dialog (x=1, stage.js): its close button sits at the bottom right over the page (faces.css)
+  if (new URLSearchParams(location.search).get("x") === "1") document.documentElement.dataset.demoX = "1";
 
   // ---- a hub seen from the phone app: the page looks as the Hub app shows it (first-paint.js reads the User-Agent:
   // html.in-app app-switch; sidebar.js finds the app's channel for the row of hubs) — nothing of the page changes.
@@ -120,10 +122,25 @@
   function rest() {
     if (complete || lost) return Promise.resolve();
     resting ||= file(P.rest).then((d) => { passes = unpacked(d); complete = true; pathsKnown = null; })
-      .catch(() => { lost = true; });
+      .catch(() => { lost = true; }).then(() => setTimeout(settle, 0));   // the diagrams' library may go now (below)
     return resting;
   }
   addEventListener("load", () => setTimeout(rest, 0));   // after the first frame: the page's own files went first
+  // the diagrams' library (1.1 MB) after the rest too: the page asks it as soon as a feed with a diagram is drawn, even one
+  // not on the screen (the Hub's report under a phone's list), and a script put in while the page loads holds its load
+  // event (and the rest with it). Its address is given when the rest is here (or gone): the script then loads as asked
+  const scriptSrc = Object.getOwnPropertyDescriptor(HTMLScriptElement.prototype, "src");
+  const held = [];
+  let settled = false;
+  const settle = () => { settled = true; held.splice(0).forEach((go) => go()); };
+  Object.defineProperty(HTMLScriptElement.prototype, "src", {
+    configurable: true, get() { return scriptSrc.get.call(this); },
+    set(v) {
+      if (settled || !/\/vendor\/(v\/[^/]+\/)?mermaid\.min\.js$/.test(String(v))) return scriptSrc.set.call(this, v);
+      held.push(() => scriptSrc.set.call(this, v));
+    },
+  });
+  if (complete) settled = true;   // a pack with no rest: nothing to wait for
   let strings = null;
   const stringsOf = () => (strings ||= P.i18n ? Promise.resolve(P.i18n)
     : file(P.i18n_url).then((d) => (P.i18n = d), (e) => { strings = null; throw e; }));   // the tests read P.i18n
@@ -193,6 +210,100 @@
 
   // ---- answers
   const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json" } });
+
+  // ---- the visitor's own words (the approved state "Own message", 17.12): taken as sent — a row of the chat as the hub
+  // writes an owner's message — and the hub answers in the demo's words with a link to install Hub: nothing red. The
+  // chat's next recorded message, when it has one, then waits over the field as a chip that plays it. The rows go in
+  // between the recorded ones (fractional k, seq, rev): what the story says next still comes after them
+  const own = new Map();   // session -> the rows the visitor's words added
+  const INSTALL = "https://github.com/icons8/hub#quick-start";
+  const mainName = () => (live.sessions || []).find((s) => s && s.kind === "hub")?.name || "hub";
+  function feedEnd(name) {   // the last row of a session's feed on screen now: its k, seq and rev
+    const scenes = passes[pass].scenes;
+    let full = null;
+    for (let i = Math.max(playing ?? pos, pos); i >= 0 && !full; i--) full = scenes[i].timelines?.[name] || null;
+    const want = (live.timeline_rev || {})[name] ?? full?.rev ?? 0;
+    const rows = [...(full?.items || []), ...(own.get(name) || [])].filter((r) => (r.rev || 0) <= want);
+    const top = (f) => Math.max(0, ...rows.map(f).filter(Number.isFinite));
+    return { k: top((r) => r.k), seq: top((r) => r.seq), rev: Math.max(want, top((r) => r.rev)) };
+  }
+  function addOwn(name, row) {
+    const end = feedEnd(name), next = (v) => Math.round((v + 0.01) * 1000) / 1000, seq = next(live.seq || 0);
+    const r = { ...row, k: next(end.k), seq: next(end.seq), rev: next(end.rev) };
+    if (r.kind === "in") r.id = `m${r.seq}`;
+    own.set(name, [...(own.get(name) || []), r]);
+    live = { ...live, seq, timeline_rev: { ...(live.timeline_rev || {}), [name]: r.rev } };
+    emit("patch", JSON.stringify({ seq, timeline_rev: live.timeline_rev }));
+    return r;
+  }
+  function ownWords(body) {
+    let sent;
+    try { sent = JSON.parse(body || "{}"); } catch { return null; }
+    const name = typeof sent.session === "string" ? sent.session : "", text = String(sent.text || "").trim();
+    if (!name || !text) return null;
+    const mine = addOwn(name, { ts: Date.now() / 1000, kind: "in", text, attachments: [], channel: "web", sender: null,
+      from: { kind: "owner" } });
+    setTimeout(() => {
+      const hub = mainName(), words = `${P.script_reply}\n\n[${P.install}](${INSTALL})`, ts = Date.now() / 1000;
+      // in the hub's own chat its answer; in another chat the hub's reply there (by its name, markdown, never folded into
+      // "Brief"'s group of messages between sessions as words with a sender would be)
+      addOwn(name, name === hub ? { ts, kind: "out", text: words } : { ts, kind: "reply", from: hub, again: true, text: words });
+      chips.add(name);
+      chip();
+    }, 900);
+    return json({ ok: true, receipt: "accepted", seq: mine.seq, id: mine.id }, 202);
+  }
+
+  // the chat's next step: the next recorded message to this session (a scene a send of these words starts, not played
+  // yet); none — no chip. A tap sends those words: the scene plays as recorded
+  const chips = new Set();   // the chats where the visitor wrote their own words
+  const nextStep = (name) => {
+    const i = ids.findIndex((id, n) => n > pos && triggers[id]?.path === "/api/send" && triggers[id].session === name && triggers[id].has);
+    return i < 0 ? null : triggers[ids[i]].has;
+  };
+  const openChat = () => decodeURIComponent((location.hash.match(/^#\/s\/([^/?#]+)/) || [])[1] || "");
+  function chip() {
+    const name = openChat(), words = chips.has(name) && playing == null ? nextStep(name) : null;
+    // the last of the chat's feed, right over its field (the field floats over the feed on a phone: the feed leaves room)
+    const feed = document.querySelector("main .feed .feed-inner");
+    let c = document.getElementById("demo-next");
+    if (!words || !feed) { c?.remove(); return; }
+    if (c && c.dataset.words === words && c.parentElement === feed && !c.nextElementSibling) return;
+    c?.remove();
+    c = document.createElement("button");
+    Object.assign(c, { type: "button", id: "demo-next", className: "demo-next", textContent: words });
+    c.dataset.words = words;
+    c.addEventListener("click", () => {
+      chips.delete(name);
+      c.remove();
+      window.fetch("/api/send", { method: "POST", headers: { "Content-Type": "application/json", "X-Hub": "1" },
+        body: JSON.stringify({ session: name, text: words }) });
+    });
+    feed.append(c);
+  }
+  // the hub's reply in another chat as Clean draws a session's reply: its face in the left column, its name in bold (Clean
+  // finds the replier by the first word, a session's name — the Hub's is shown by its label)
+  function dress() {
+    const face = document.querySelector("#list .srow[data-clean-k='hub']")?.style.getPropertyValue("--clean-face")
+      || 'url("/static/clean/a/hub.png")';
+    for (const rows of own.values()) for (const r of rows) {
+      if (r.kind !== "reply") continue;
+      const row = document.querySelector(`main .row[data-key="${r.seq}reply"]`), g = row?.querySelector(":scope > .g");
+      if (!g || g.querySelector(".clean-av")) continue;
+      const av = document.createElement("span");
+      av.className = "clean-av";
+      av.dataset.cleanAv = face;
+      av.style.setProperty("--clean-av", face);
+      g.replaceChildren(av);
+      const first = row.querySelector(".reply-box > .meta")?.firstChild, m = first?.nodeType === 3 && /^([^,\s]+)([\s\S]*)$/.exec(first.nodeValue);
+      if (m) first.replaceWith(Object.assign(document.createElement("b"), { className: "clean-who", textContent: m[1] }), document.createTextNode(m[2]));
+    }
+  }
+  let chipFrame = 0;
+  new MutationObserver(() => {
+    if ((chips.size || own.size) && !chipFrame) chipFrame = requestAnimationFrame(() => { chipFrame = 0; dress(); chip(); });
+  }).observe(document, { subtree: true, childList: true });
+  addEventListener("hashchange", () => chip());
 
   // where the paths of the agents' words lead (static/js/markdown.js asks a batch of them): each path by what any
   // recording answered for it — the batches of a play differ from the recorded ones
@@ -287,7 +398,7 @@
     if (!full && early) return null;
     if (!full) return json({ error: "no such session" }, 404);
     const want = (live.timeline_rev || {})[name] ?? full.rev;
-    const upto = full.items.filter((r) => (r.rev || 0) <= want);
+    const upto = [...full.items, ...(own.get(name) || [])].filter((r) => (r.rev || 0) <= want).sort((a, b) => a.k - b.k);
     const whole = q.get("epoch") !== epoch || !since;
     const items = whole ? upto : upto.filter((r) => (r.rev || 0) > since);
     return json({ ...full, epoch, rev: Math.max(want, since), full: whole, items });
@@ -386,6 +497,7 @@
     if (started) return started;
     const got = recorded(method, path, body);
     if (got) return got;
+    if (method === "POST" && url.pathname === "/api/send") return ownWords(body) || json({ error: DEMO_REFUSAL, code: "demo" }, 403);
     return method === "GET" ? json({}, 404) : json({ error: DEMO_REFUSAL, code: "demo" }, 403);
   }
 

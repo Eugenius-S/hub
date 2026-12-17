@@ -257,10 +257,36 @@ class SiteDemo(unittest.TestCase):
                          "t.value = 'hello there'; t.dispatchEvent(new Event('input', {bubbles: true})); "
                          "t.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true})); return 1; })()"}]
 
-    def test_the_visitors_own_text_is_refused_in_the_demos_words(self):
+    def test_the_visitors_own_words_go_in_as_sent_and_the_hub_answers_in_the_script(self):
+        # the approved state "Own message": the words in the chat as sent, the hub's answer in the demo's words with a
+        # link to install Hub, nothing red; a chat with a recorded next message offers it as a chip, one without — none
+        reply = "This demo follows a script"
+        state = ("JSON.stringify([document.querySelector('main').innerText, "
+                 "[...document.querySelectorAll('main a[href]')].map((a) => a.href), "
+                 "document.getElementById('demo-next')?.textContent ?? null, "
+                 "[...document.querySelectorAll('main .composer .err, main .composer [role=alert]')].map((n) => n.innerText)"
+                 ".filter(Boolean)])")
         self.open("/#/s/docs")
-        self.page(*self.own_text())
-        self.assertTrue(self.page(self.shows("This is a demo"))[-1]["until"], "no refusal in the demo's words")
+        got = self.page(*self.own_text(), self.shows(reply), {"sleep": 800}, {"eval": state})
+        self.assertTrue(got[-3]["until"], "the hub did not answer the visitor's own words")
+        feed, links, chip, errors = json.loads(got[-1]["eval"])
+        self.assertIn("hello there", feed)
+        self.assertNotIn("This is a demo", feed)
+        self.assertIn("https://github.com/icons8/hub#quick-start", links)
+        self.assertIsNone(chip, "docs has no recorded message to offer")
+        self.assertEqual(errors, [])
+        self.quiet()
+        # the Hub's chat: its recorded next message (the changelog) as a chip; a tap plays that scene as recorded
+        self.open("/#/s/hub")
+        got = self.page(*self.own_text(), self.shows(reply),
+                        {"until": "!!document.getElementById('demo-next')", "ms": WAIT}, {"eval": state},
+                        {"eval": "document.getElementById('demo-next').click(), 1"},
+                        {"until": "__demo.past('voice') && !__demo.playing", "ms": WAIT},
+                        {"eval": "JSON.stringify([!!document.getElementById('demo-next'), "
+                                 "__demo.log.filter((r) => r[1] === '/api/send').map((r) => r[2])])"})
+        self.assertEqual(json.loads(got[-4]["eval"])[2], scenes.VOICE_TEXT)
+        self.assertTrue(got[-2]["until"], "the chip did not play the Hub's recorded next message")
+        self.assertEqual(json.loads(got[-1]["eval"]), [False, [202, 202]])
         self.quiet()
 
     def stage(self, query="", init=""):
@@ -411,13 +437,42 @@ class SiteDemo(unittest.TestCase):
                 self.assertTrue(tile, "no direction drawn as a tile: the case is not on the screen")
                 self.assertLess(marks["ready"] - marks["drawn"], 3000, marks)
 
+    def test_the_skeleton_holds_each_window_until_the_stage_is_ready(self):
+        # the approved state "Loading": grey plates in the page's layout over each frame (the window's list and chat,
+        # Theo's chat; on a phone Nora's list), taking the clicks; said to the landing ("shell"); gone once ready
+        look = ("JSON.stringify([document.documentElement.dataset.shell || '', [...document.querySelectorAll('.sk')]"
+                ".map((s) => [s.dataset.kind, s.querySelectorAll('i').length, getComputedStyle(s).opacity, "
+                "getComputedStyle(s).pointerEvents]), ['nora', 'theo'].map((f) => document.getElementById(f)"
+                ".getAttribute('src')), (() => { const r = document.getElementById('nora').getBoundingClientRect(); "
+                "return !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('.sk'); })()])")
+        for (width, height), kinds in (((1440, 900), ["desk", "chat"]), ((390, 844), ["list"])):
+            with self.subTest(width=width):
+                self.window = [width, height]
+                self.addCleanup(setattr, self, "window", None)
+                SiteDemo.loads += 1
+                got = self.page({"go": f"/try/?load={self.loads}&embed=1&hold=skeleton", "look": None, "feed": None},
+                                {"until": "document.documentElement.dataset.shell === '1'", "ms": WAIT}, {"eval": look})
+                shell, plates, srcs, covered = json.loads(got[-1]["eval"])
+                self.assertEqual(shell, "1")
+                self.assertEqual([p[0] for p in plates], kinds)
+                self.assertTrue(all(p[1] > 10 and p[2] == "1" and p[3] == "auto" for p in plates), plates)
+                self.assertEqual(srcs, ["about:blank", "about:blank"], "a hub loaded under the skeleton alone")
+                self.assertTrue(covered, "a click in Nora's window goes past the skeleton")
+                self.stage()
+                plates = json.loads(self.page({"sleep": 600}, {"eval": look})[-1]["eval"])[1]
+                self.assertTrue(all(p[2] == "0" and p[3] == "none" for p in plates), plates)
+
     def test_on_a_phone_only_noras_hub_loads_and_the_builds_files_have_their_own_address(self):
         # a phone shows Nora's hub alone: Theo's hub is not fetched while the visitor waits for hers. The demo's own
         # files and the hubs' pages carry the build in their address (a server keeps them for good)
+        # one run of the steps: between two runs the browser's window is its own size again — wide, and a stage turned
+        # wide loads Theo's hub as it should
         self.window = [390, 844]
         self.addCleanup(setattr, self, "window", None)
-        self.stage()
+        SiteDemo.loads += 1
         theo, nora, files = json.loads(self.page(
+            {"go": f"/try/?load={self.loads}", "look": None, "feed": None},
+            {"until": "document.documentElement.dataset.ready === '1'", "ms": WAIT},
             {"until": f"{NORA}.performance.getEntriesByType('resource').some((e) => e.name.includes('/rest-'))",
              "ms": WAIT},
             {"eval": "JSON.stringify([document.getElementById('theo').getAttribute('src'), "
@@ -493,7 +548,8 @@ class SiteDemo(unittest.TestCase):
     def test_a_voice_task_survives_the_hubs_restart_once(self):
         # the microphone in the hub's field gives silence, the player the story's words; the hub's answer has the link
         # that restarts the hub: the stream drops, the page connects again, docs finishes, and the voice message is in
-        # its feed once; the visitor's own text after it is refused (the recorded "accepted" is for those words only)
+        # its feed once; the visitor's own text after it goes in as their own and the hub answers in the demo's words
+        # (the recorded "accepted" is for those words only)
         self.stage()
         self.page({"eval": f"{NORA}.location.hash = '#/s/hub', 1"}, self.nora_shows(scenes.QUESTION))
         got = self.page(*self.press_mic(NORA),
@@ -516,9 +572,9 @@ class SiteDemo(unittest.TestCase):
         got = self.page(*self.own_text(NORA),
                         {"until": f"{NORA}.__demo.log.filter((r) => r[1] === '/api/send').length >= 2", "ms": WAIT},
                         {"eval": f"JSON.stringify({NORA}.__demo.log.filter((r) => r[1] === '/api/send'))"},
-                        self.nora_shows("This is a demo"))
-        self.assertEqual([r[2] for r in json.loads(got[-2]["eval"])], [202, 403], got[-2]["eval"])
-        self.assertTrue(got[-1]["until"], "no refusal in the demo's words after the voice message")
+                        self.nora_shows("This demo follows a script"))
+        self.assertEqual([r[2] for r in json.loads(got[-2]["eval"])], [202, 202], got[-2]["eval"])
+        self.assertTrue(got[-1]["until"], "no answer in the demo's words after the voice message")
 
     def test_the_phone_and_the_catalog_are_live_off_the_story(self):
         # Settings opened on the visitor's own: Nora's phone paired through hub-connect, the catalog's plugins

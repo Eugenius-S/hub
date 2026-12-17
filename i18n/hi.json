@@ -4917,6 +4917,7 @@
  "sitedemo.nora": "नोरा का हब",
  "sitedemo.nora_built": "नोरा का हब · Hub {version}",
  "sitedemo.nora_frame": "नोरा का हब, लाइव डेमो",
+ "sitedemo.script_reply": "यह डेमो एक स्क्रिप्ट पर चलता है। ऊपर के कार्ड का जवाब दें या «फ़ाइलें» खोलें।",
  "sitedemo.refusal": "यह डेमो है: यहाँ एजेंट स्क्रिप्ट पर चलते हैं। अपने एजेंटों से बात करने के लिए Hub इंस्टॉल करें।",
  "sitedemo.theo": "थियो का फ़ोन",
  "sitedemo.theo_frame": "थियो के फ़ोन पर Hub ऐप में उनका हब, लाइव डेमो",

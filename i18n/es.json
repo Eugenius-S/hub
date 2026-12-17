@@ -4946,6 +4946,7 @@
  "sitedemo.nora": "Hub de Nora",
  "sitedemo.nora_built": "Hub de Nora · Hub {version}",
  "sitedemo.nora_frame": "Hub de Nora, una demo en vivo",
+ "sitedemo.script_reply": "Esta demo sigue un guion. Responda la tarjeta de arriba o abra «Archivos».",
  "sitedemo.refusal": "Esto es una demo: aquí los agentes siguen un guion. Instale Hub para hablar con los suyos.",
  "sitedemo.theo": "Móvil de Theo",
  "sitedemo.theo_frame": "El hub de Theo en la app Hub de su móvil, una demo en vivo",

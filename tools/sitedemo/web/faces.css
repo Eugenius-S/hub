@@ -24,3 +24,12 @@ html.th-clean :is(.byline .av, .row > .g > .clean-av, .chip-glyph, .gi-m):is([st
   html.th-clean.th-clean-av #list .srow[data-clean-k="agent"] { --av-r: 50% !important; }
   html.th-clean :is(.byline .av, .row > .g > .clean-av)[data-clean-av] { border-radius: 50%; }
 }
+/* the chip of the chat's next step over the field (player.js chip, the state "Own message"): a plain pill of the page's
+   fill, the words as the story has them; a tap sends them */
+.demo-next { display: block; box-sizing: border-box; width: fit-content; max-width: 100%; margin: 4px 0 12px; padding: 8px 16px; border: 0;
+  border-radius: 20px; background: var(--c-fill, #f0f0f2); color: var(--c-t1, #1c1c1e); font: inherit; font-size: 15px;
+  line-height: 20px; text-align: start; cursor: pointer; }
+.demo-next:hover { background: var(--c-fill-2, #e6e6e9); }
+.demo-next:focus-visible { outline: 2px solid var(--c-t1, #1c1c1e); outline-offset: 2px; }
+/* the landing's dialog: its close button (40 px, 16 from the right) sits beside the field, not over it */
+html[data-demo-x] main form.composer:not(.ask-card form) { margin-inline-end: 52px; }
