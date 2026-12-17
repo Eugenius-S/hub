@@ -8,8 +8,10 @@ sessions take effect from their next launch."""
 import re
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from core import admit, catalog, codexwindow, engines, i18n, minihub, modelrule
+from core import admit, codexwindow, engines, i18n, minihub, modelrule
 from core.catalog import EFFORTS
+from modules.web import modelsettings
+from modules.web.modelsettings import codex_choices, listed_model, listed_of
 
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,59}$")    # a model or voice name: not a command-line option, no spaces
 BRANCH = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,79}$")  # a git branch: does not start with "-" (otherwise it would be a git option)
@@ -45,6 +47,8 @@ S = [
     # model and effort are fallbacks (the hub picks them per task): under "Advanced", not among the main settings
     ("model", "hub", "enum", "", SESSIONS, True, "model", True, ["", "opus", "sonnet", "haiku", "fable"]),
     ("effort", "hub", "enum", "medium", SESSIONS, True, "effort", True, ["low", "medium", "high", "xhigh", "max"]),
+    ("codex.model", "hub", "enum", "", SESSIONS, True, "codex_model", True, []),
+    ("codex.effort", "hub", "enum", "", SESSIONS, True, "codex_effort", True, []),
     ("park_after_hours", "hub", "num", 2, SESSIONS, False, "park_after_hours", True, (0, 168)),
     # after an answer to a card in the owner's own words the session asks no new card in that turn (core/reducer.
     # card_after_words); off by default: a session may ask the next card at once; the core reads it on the fly
@@ -192,6 +196,8 @@ def texts(lang):
         "admit_mode": (t("web.settings.admit_mode"), t("web.settings.admit_mode_hint")),
         "model": (t("web.settings.model"), t("web.settings.model_hint")),
         "effort": (t("web.settings.effort"), t("web.settings.effort_hint")),
+        "codex_model": (t("web.settings.session_codex_model"), t("web.settings.session_codex_hint")),
+        "codex_effort": (t("web.settings.session_codex_effort"), t("web.settings.session_codex_fit")),
         "park_after_hours": (t("web.settings.park_after_hours"), t("web.settings.park_after_hours_hint")),
         "no_card_after_words": (t("web.settings.no_card_after_words"), t("web.settings.no_card_after_words_hint")),
         "compact_on_wake": (t("web.settings.compact_on_wake"), t("web.settings.compact_on_wake_hint")),
@@ -369,17 +375,8 @@ def validate(key, value, lang=None, cfg=None):
     if m and m.group(3) == "model":   # one engine's pair: a model of that engine the hub has, or none
         return (value, None) if modelrule.model_ok(value, cfg, m.group(1)) else \
             (None, t("web.settings.err_engine_model", engine=engines.label(m.group(1))))
-    if kind == "enum" and listed_model(key, cfg):
-        return (value, None) if modelrule.model_ok(value, cfg) else (None, t("web.settings.cx_e_codex_model"))
-    if kind == "enum" and key.endswith(".model") and key.startswith("executors.") and catalog.known_model(value):
-        return value, None   # and a full claude-… id (core/modelrule.pair accepts it)
-    if kind == "enum" and key.endswith(".effort") and key.startswith("executors.") and catalog.effort_formed(value):
-        # a level of the engines' lists (Codex's ultra too, d3193556)
-        return (value, None) if known_level(value) else \
-            (None, t("web.settings.err_choice", choices=", ".join(v or t("web.settings.default") for v in limits)))
     if kind == "enum":
-        return (value, None) if value in limits else \
-            (None, t("web.settings.err_choice", choices=", ".join(v or t("web.settings.default") for v in limits)))
+        return modelsettings.validate_choice(key, value, limits, cfg, t)
     if kind == "title":
         title = " ".join(value.split())
         return (title, None) if 1 <= len(title) <= 40 else (None, t("web.settings.err_title"))
@@ -424,7 +421,7 @@ def drop(cfg, parts):
 def put(cfg, path, value):
     """Write into cfg by a dotted path; an empty model removes the key (Claude Code's default), and so does an empty
     half of an agent's pair. Returns the previous value."""
-    if value == "" and (path == "model" or AGENT_KEY.match(path)):
+    if value == "" and (path in modelsettings.CLEAR_ON_EMPTY or AGENT_KEY.match(path)):
         return drop(cfg, _parts(path))
     if (path, value) in (("codex.context_window", "default"), ("compact_idle.main_min_tokens", "")):
         return drop(cfg, _parts(path))
@@ -464,40 +461,6 @@ def admit_names(lang, now):
         i18n.tr(lang, "web.settings.admit_auto_flag")
     return {"auto": auto, "flag": i18n.tr(lang, "web.settings.admit_flag"),
             "refuse": i18n.tr(lang, "web.settings.admit_refuse")}
-
-
-def listed_model(key, cfg):
-    """An executor model row on a hub entirely on Codex: it offers the Codex models (codex_choices)."""
-    return modelrule.codex_only(cfg) and key.startswith("executors.") and key.endswith(".model")
-
-
-def listed_of(engine):
-    """(models, levels) of an engine for the executor rows, as the engine lists them (core/modellist, d3193556): Claude
-    Code's models only those the fold takes (catalog.known_model); before its list — its families (modelrule.MODELS);
-    the levels — every one a listed model takes (the core's before the list)."""
-    from core import modellist, runtime
-    state = runtime.state_dir()
-    got = (modellist.read(state, engine)[0] if state else None) or []
-    order = lambda e: (modellist.ORDER.index(e) if e in modellist.ORDER else len(modellist.ORDER), e)   # noqa: E731
-    levels = sorted({e for m in got for e in m["efforts"]}, key=order) or list(EFFORTS)
-    if engine == engines.CODEX:
-        return [f"codex/{m['id']}" for m in got], levels
-    return [m["id"] for m in got if catalog.known_model(m["id"])] or list(modelrule.MODELS), levels
-
-
-def known_level(value):
-    """An executor's level: empty (none of its own) or one a listed model of either engine takes."""
-    from core import modellist, runtime
-    state = runtime.state_dir()
-    return value == "" or value in (modellist.known_levels(state) if state else EFFORTS)
-
-
-def codex_choices(cfg, row, codex_models):
-    """Codex (experimental): the choices of an executor model row on a hub entirely on Codex — its Codex models
-    (core/codexcli.models), not Claude's; any other row or hub — its own."""
-    if not listed_model(row[0], cfg):
-        return row[8]
-    return [""] + [f"codex/{m}" for m in codex_models or []]
 
 
 def agent_rows(cfg, agents, lang, group, codex_models=None, two=()):
@@ -614,7 +577,7 @@ def view(cfg, watch, lang=None, admit_now=None, agents=(), codex_models=None, en
             continue
         if len(row) > 9 and row[9]:   # the module toggle is on the Modules tab
             continue
-        if key in ("model", "effort") and modelrule.codex_only(cfg):
+        if modelsettings.hidden(key, cfg, allowed):
             continue
         on = GROUP_ON.get(row[4])
         if on and not (lambda v: KEYS[on][3] if v is None else v)(_get(cfg, on)):
@@ -638,14 +601,7 @@ def view(cfg, watch, lang=None, admit_now=None, agents=(), codex_models=None, en
         value = _row_value(cfg, key, raw, default)
         if kind == "boolnot":   # the watchdog stores "off" — the page shows "on"
             value = not bool(raw)
-        listed = codex_choices(cfg, row, codex_models) if kind == "enum" else row[8]
-        if kind == "enum" and key.startswith("executors."):   # the engine's own lists (d3193556)
-            engine = engines.CODEX if modelrule.codex_only(cfg) else engines.CLAUDE
-            if key.endswith(".effort"):
-                listed = [""] + listed_of(engine)[1]
-            elif not listed_model(key, cfg):
-                listed = [""] + listed_of(engine)[0]
-        choices = listed if kind != "enum" or value in listed or not isinstance(value, str) else listed + [value]
+        value, choices = modelsettings.choices(cfg, row, value, codex_models)
         out.append({"key": key, "kind": "bool" if kind == "boolnot" else kind, "value": value,
                     "group": groups[row[4]], "advanced": row[5], "place": place(key, row[4]),
                     "label": rows[row[6]][0], "hint": rows[row[6]][1],

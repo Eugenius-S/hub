@@ -145,6 +145,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   iPhone just "iPhone", so that name gives way to the model's; a name of your own ("Work phone") stays and the model
   goes beside it. The same words are in the Telegram messages, the "Phone paired" notice and `hub remote connect`.
   Reload the page; the rest needs `hub restart web telegram` — thanks: @eniwito (PR #224)
+- Settings → Advanced → Sessions now lets you set the shared Codex model and effort independently. A session
+  reads each default on its next start or resume. New native subagents, full history forks included, inherit
+  missing values from their immediate parent when the local thread index is available. If you name a model, it
+  inherits the effort only when the last Codex model list the hub has confirms support; an open Settings page is
+  not needed for that. Restart the hub after updating — thanks: @Enwimo (PR #192)
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of

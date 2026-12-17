@@ -7661,6 +7661,10 @@
   "one": "{count} task",
   "other": "{count} tasks"
  },
+ "web.settings.session_codex_model": "Codex session model",
+ "web.settings.session_codex_hint": "Applies on the next start or resume unless the session has its own model",
+ "web.settings.session_codex_effort": "Codex session effort",
+ "web.settings.session_codex_fit": "Sessions without their own effort use this level on the next start. The hub fits it to the model",
  "web.settings.sidebar_roles": "List by roles: agents and tasks",
  "web.settings.sidebar_roles_hint": "Shelves Team, Directions and Sessions; an executor is a task under its agent, and nobody is asleep on the screen. The data stay the same: turn it off and the list is as before",
  "web.sidebar.app_hubs": "Hubs",

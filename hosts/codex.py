@@ -67,8 +67,8 @@ import uuid
 
 import platforms
 from core import codexcli, codexthreads, i18n, perms
-from hosts import (codex_cmds, codex_items, codex_liaison, codex_life, codex_limits, codex_mcp, codex_rules,
-                   codex_set)
+from hosts import (codex_cmds, codex_defaults, codex_items, codex_liaison, codex_life, codex_limits, codex_mcp,
+                   codex_rules, codex_set)
 from hosts.codex_items import TOOL_NAMES, answer as _answer, tool as _tool, tool_result as _tool_result  # noqa: F401
 from hosts.codex_set import CONFIG, KEEP_TABLES, write_config  # noqa: F401 — their place is codex_set
 from hosts.common import existing_cwd
@@ -355,14 +355,7 @@ class CodexHost(StreamHost):
         return home, account
 
     def pick(self, model, effort):
-        """(model, effort) of Codex for a launch: codex/<model> — that one; on a hub on Codex any other (sonnet, opus — the
-        executor pairs of --work, the settings' model) — the hub's model: those are Claude names Codex does not know; the
-        session's own effort (hub session effort, the page, an executor pair) holds, otherwise the hub's."""
-        if is_codex(model):
-            return model[len(PREFIX):], effort or self.default_effort
-        if self.all_sessions:
-            return self.default_model, effort or self.default_effort
-        return None, effort
+        return codex_defaults.pick(self, model, effort)
 
     # --- the Codex thread at the host: core session id -> thread id ---------------------------------------------------
     # (core/codexthreads: the map's one reader and its format)
