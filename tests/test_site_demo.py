@@ -622,7 +622,8 @@ class Packing(unittest.TestCase):
     def scene(name, snap):
         return {"id": name, "at": 1.5, "stream": [[0.1, "snapshot", json.dumps(snap)], [0.2, "patch", "{\"a\": 1}"]],
                 "http": [["GET", "/api/x", "", 200, "application/json", json.dumps(snap)],
-                         ["GET", "/raw", "", 200, "text/plain", "plain words"]],
+                         ["GET", "/raw", "", 200, "text/plain", "plain words"],
+                         ["GET", "/api/icon", "", 200, "image/svg+xml", "<svg/>"]],
                 "timelines": {"s1": {"rev": 3, "items": [snap]}}, "state": snap}
 
     def test_repeated_parts_go_once_and_come_back_whole(self):
@@ -650,11 +651,30 @@ class Packing(unittest.TestCase):
         self.assertIs(passes, pack["passes"])
         self.assertNotIn("i18n", opening)
         first, second = opening["passes"]
-        # the page opens on the scene before the first with a trigger (b): a and b whole, the rest their ids only
+        # the page opens on the scene before the first with a trigger (b): a and b whole; c (a read looks there
+        # first) with its answers; the rest their ids and their pictures only
         self.assertEqual(first["scenes"][:2], pack["passes"][0]["scenes"][:2])
-        for s in first["scenes"][2:] + second["scenes"]:
-            self.assertEqual(s, {"id": s["id"], "at": 1.5, "stream": [], "http": [], "timelines": {}})
+        self.assertEqual(first["scenes"][2], {"id": "c", "at": 1.5, "stream": [], "timelines": {},
+                                              "http": pack["passes"][0]["scenes"][2]["http"]})
+        for s in first["scenes"][3:] + second["scenes"]:
+            self.assertEqual(s, {"id": s["id"], "at": 1.5, "stream": [], "timelines": {},
+                                 "http": [["GET", "/api/icon", "", 200, "image/svg+xml", "<svg/>"]]})
         self.assertEqual(second["choices"], {"c": "y"})
+
+    def test_only_json_answers_are_read_and_a_json_text_like_a_reference_is_refused(self):
+        from tools.sitedemo import packing
+        scene = self.scene("a", {"x": 1})
+        scene["http"] += [["GET", "/raw2", "", 200, "text/plain", "{\"10\": 1.0, \"a\": 2}"],
+                          ["GET", "/api/n", "", 200, "application/json", "{\"v\": NaN}"]]
+        got = packing.packed([{"choices": {}, "scenes": [scene]}])
+        flat = packing.unpacked(got)[0]["scenes"][0]["http"]
+        self.assertEqual(flat[-2][5], "{\"10\": 1.0, \"a\": 2}")   # not JSON by its type: as recorded
+        self.assertEqual(flat[-1][5], "{\"v\": NaN}")             # no strict JSON: as recorded
+        self.assertEqual(flat[0][5], {"$j": {"x": 1}})
+        odd = self.scene("b", {"x": 1})
+        odd["stream"].append([0.3, "patch", "{\"k\": {\"$r\": 0}}"])
+        with self.assertRaises(SystemExit):
+            packing.packed([{"choices": {}, "scenes": [odd]}])
 
 
 if __name__ == "__main__":

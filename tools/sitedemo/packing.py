@@ -30,21 +30,36 @@ def opening_at(pack):
 
 
 def split(pack):
-    """(the opening, the passes whole): see the module's docstring."""
+    """(the opening, the passes whole): see the module's docstring. A scene the opening holds by its id keeps what the
+    page may ask of it before the rest comes, so the page gets the answer it would get from the whole pack: the next
+    scene of the first pass its answers whole (a read looks there first, player.js recordedRaw), every scene its
+    recorded pictures (an <img> of /api/… is answered once, as it is set)."""
     pos = opening_at(pack)
-    stub = lambda s: {"id": s["id"], "at": s["at"], "stream": [], "http": [], "timelines": {}}   # noqa: E731
-    passes = [{"choices": p.get("choices", {}),
-               "scenes": [s if n == 0 and i <= pos else stub(s) for i, s in enumerate(p["scenes"])]}
+
+    def stub(s, http):
+        return {"id": s["id"], "at": s["at"], "stream": [], "http": http, "timelines": {}}
+
+    def scene(n, i, s):
+        if n == 0 and i <= pos:
+            return s
+        whole = n == 0 and i == pos + 1
+        return stub(s, [h for h in s.get("http", []) if whole or "svg" in (h[4] or "")])
+    passes = [{"choices": p.get("choices", {}), "scenes": [scene(n, i, s) for i, s in enumerate(p["scenes"])]}
               for n, p in enumerate(pack["passes"])]
     opening = {k: v for k, v in pack.items() if k not in ("passes", "i18n")}
     return {**opening, "passes": passes}, pack["passes"]
 
 
 def _texts(passes):
-    """The passes with their recorded JSON texts as values ({"$j": v}): stream messages and JSON answers."""
+    """The passes with their recorded JSON texts as values ({"$j": v}): stream messages and answers of a JSON type —
+    the page reads them as JSON, so the spacing JSON.stringify gives them back is theirs too. A text of another type,
+    or one strict JSON would not take (NaN, Infinity), stays as it is."""
+    def strict(c):
+        raise ValueError(c)
+
     def value(text):
         try:
-            v = json.loads(text)
+            v = json.loads(text, parse_constant=strict)
         except (ValueError, TypeError):
             return text
         return {JSONTEXT: v} if isinstance(v, (dict, list)) else text
@@ -54,7 +69,7 @@ def _texts(passes):
         for s in p["scenes"]:
             s = dict(s)
             s["stream"] = [[t, e, value(d)] for t, e, d in s.get("stream", [])]
-            s["http"] = [[*h[:5], value(h[5])] for h in s.get("http", [])]
+            s["http"] = [[*h[:5], value(h[5]) if "json" in (h[4] or "") else h[5]] for h in s.get("http", [])]
             scenes.append(s)
         out.append({**p, "scenes": scenes})
     return out
@@ -71,9 +86,11 @@ def _marked(v):
 
 def packed(passes):
     """{"t": the shared parts, "b": the passes with references}: see the module's docstring."""
-    if _marked(passes):
-        raise SystemExit('the recording holds an object {"$r": …} or {"$j": …}: it cannot be packed')
     root = _texts(passes)
+    texts = [v[JSONTEXT] for p in root for s in p["scenes"]
+             for v in [m for _, _, m in s["stream"]] + [h[5] for h in s["http"]] if isinstance(v, dict)]
+    if _marked(passes) or _marked(texts):   # the JSON texts read too: an object of a recorded answer may look so
+        raise SystemExit('the recording holds an object {"$r": …} or {"$j": …}: it cannot be packed')
     counts = {}
 
     def count(v):   # -> its compact JSON; every part of MIN or more counted by it

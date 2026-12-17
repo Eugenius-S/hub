@@ -8,9 +8,9 @@
 // A scene with a trigger (the page's request that starts it, e.g. an answer to a card) plays when the page sends that
 // request; the branch is the one whose key the request names, else the first.
 //
-// The pack comes in two parts (bundle.split): the script in <head> holds the opening — the scenes the page opens on, of
-// the first pass, the other scenes as their ids only — and names the rest (P.rest: every pass whole, its repeated parts
-// once, bundle.packed) and the page strings (P.i18n_url). The rest is fetched after the page has loaded, or at once when
+// The pack comes in two parts (tools/sitedemo/packing.py, split): the script in <head> holds the opening — the scenes the
+// page opens on, of the first pass, the other scenes as their ids (and what the page may read of them first) — and
+// names the rest (P.rest: every pass whole, its repeated parts once, packing.packed) and the page strings (P.i18n_url). The rest is fetched after the page has loaded, or at once when
 // the page asks what only it holds; until then the page's reads are answered from the opening when it has their exact
 // answer, and anything else waits for the rest.
 (() => {
@@ -113,15 +113,21 @@
     };
     return out(b);
   }
+  // a file of the build, as JSON: a drop or a bad answer is asked again a few times, a second apart and more
+  const file = (url, tries = 5) => realFetch(url).then((r) => { if (!r.ok) throw new Error(`${r.status} ${url}`); return r.json(); })
+    .catch((e) => (tries > 1 ? new Promise((ok) => setTimeout(ok, 1000 * (6 - tries))).then(() => file(url, tries - 1)) : Promise.reject(e)));
+  let lost = false;   // the rest never came: what needs it is answered as a page with no answer, not left waiting
   function rest() {
-    if (complete) return Promise.resolve();
-    resting ||= realFetch(P.rest).then((r) => r.json()).then((d) => { passes = unpacked(d); complete = true; pathsKnown = null; })
-      .catch(() => { resting = null; return new Promise((r) => setTimeout(r, 2000)).then(rest); });   // a drop: once more
+    if (complete || lost) return Promise.resolve();
+    resting ||= file(P.rest).then((d) => { passes = unpacked(d); complete = true; pathsKnown = null; })
+      .catch(() => { lost = true; });
     return resting;
   }
   addEventListener("load", () => setTimeout(rest, 0));   // after the first frame: the page's own files went first
-  const strings = P.i18n ? Promise.resolve(P.i18n)
-    : realFetch(P.i18n_url).then((r) => r.json()).then((d) => (P.i18n = d));   // the tests read P.i18n
+  let strings = null;
+  const stringsOf = () => (strings ||= P.i18n ? Promise.resolve(P.i18n)
+    : file(P.i18n_url).then((d) => (P.i18n = d), (e) => { strings = null; throw e; }));   // the tests read P.i18n
+  stringsOf().catch(() => {});   // asked at once: the page asks them first
 
   // ---- where the story is
   const triggers = P.triggers || {};
@@ -359,7 +365,7 @@
   // what the opening answers by itself (the rest not here yet): the strings, a feed of the scenes played, a read with
   // its exact recorded answer; null — the rest is needed
   function early(method, url, body) {
-    if (url.pathname === "/i18n.json") return strings.then((d) => json(d));
+    if (url.pathname === "/i18n.json") return stringsOf().then((d) => json(d), () => json({}, 503));
     if (url.pathname === "/api/timeline" && method === "GET") return timeline(url.searchParams, true);
     if (method !== "GET" && !readOf(method, url.pathname + url.search, body)) return null;
     const hit = recordedRaw(method, url.pathname + url.search, body, true);
@@ -368,7 +374,7 @@
 
   function respond(method, url, body) {
     const path = url.pathname + url.search;
-    if (url.pathname === "/i18n.json") return strings.then((d) => json(d));
+    if (url.pathname === "/i18n.json") return stringsOf().then((d) => json(d), () => json({}, 503));
     // the recognizer of a voice message: the words of the story (the microphone gave silence: nothing was listened to)
     if (url.pathname === "/api/voice" && method === "POST" && P.voice_text) return json({ text: P.voice_text });
     if (url.pathname === "/api/timeline" && method === "GET") return timeline(url.searchParams);
@@ -388,7 +394,8 @@
     let r = complete ? null : early(method, url, body);
     if (!r) {
       await rest();
-      r = respond(method, url, body);
+      r = complete ? respond(method, url, body)
+        : method === "GET" ? json({}, 404) : json({ error: DEMO_REFUSAL, code: "demo" }, 403);   // the rest never came
     }
     r = await r;
     log.push([method, url.pathname + url.search, r.status]);

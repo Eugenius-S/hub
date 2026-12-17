@@ -7,7 +7,8 @@
         pack-<hub>-<lang>.js      the opening of the recording: window.__demoPack (a script, so it is there before the
                                   page's code) — the scenes the page opens on; the rest named by address (split)
         rest-<hub>-<lang>.json    every pass of the recording whole, its repeated parts once (packed)
-        i18n-<hub>-<lang>.json    the page strings (the player answers the page's /i18n.json with them)
+        i18n-<lang>-<hash>.json   the page strings, named by what they hold (one file for both hubs' pages of a
+                                  language; the player answers the page's /i18n.json with them)
         player.js, stage.js, stage.css, stage-text.js, faces.css, the pictures
     <out>/demo/player.js, files-player.js, stage.js, …   the same under plain names (the folder's "Files" uses its own)
     <out>/try/index.html          the stage: Nora's hub, Theo's phone beside it on a wide screen; it names the build's
@@ -223,7 +224,7 @@ def build_id(texts, ver):
     for name in sorted(os.listdir(WEB)):
         with open(os.path.join(WEB, name), "rb") as f:
             h.update(name.encode() + b"\0" + f.read())
-    for key in sorted(texts):
+    for key in sorted(texts, key=repr):
         h.update(repr(key).encode() + b"\0" + texts[key].encode())
     return h.hexdigest()[:12]
 
@@ -246,7 +247,7 @@ def own_files(out, build, ver, langs):
             data = data.replace(b'url("/static/clean/', f'url("/static/v/{ver}/clean/'.encode())
         with open(os.path.join(v, name), "wb") as f:
             f.write(data)
-    text = stage_text(langs)
+    text = stage_text(langs)   # (in the build's name: build_id)
     for where in (os.path.join(out, "demo"), v):
         with open(os.path.join(where, "stage-text.js"), "w", encoding="utf-8") as f:
             f.write(text)
@@ -260,9 +261,11 @@ def write(out, packs, pages):
     os.makedirs(os.path.join(out, "demo"), exist_ok=True)
     ver = files(out)
     dump = lambda v: json.dumps(v, ensure_ascii=False, separators=(",", ":"))   # noqa: E731
-    texts = {key: dump(p) for key, p in packs.items()}
+    langs = sorted({lang for _, lang in pages})
+    # everything the build's files are made of: the packs, the stage's words (stage-text.js), the page's version
+    texts = {**{key: dump(p) for key, p in packs.items()}, "stage-text": stage_text(langs)}
     build = build_id(texts, ver)
-    v = own_files(out, build, ver, sorted({lang for _, lang in pages}))
+    v = own_files(out, build, ver, langs)
     base = f"/demo/v/{build}"
     for (hub, lang), p in packs.items():
         opening, passes = packing.split(p)
