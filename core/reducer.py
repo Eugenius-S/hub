@@ -11,7 +11,7 @@ import re
 import traceback
 
 from core import (appcode, appwatch, askexpired, backbone, board, budget, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, delegations, deputies, deputyroute, enginenote, engines, executors, gitaccess, guards, hubrun, identity, journal, layout,
-                  langdata, i18n, lessons, liaison, forms, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, parking, pathmap, profcap, questions, redact, refusals, repocard, restart, schedule, secretcard, secretfold, specmode, system,
+                  keptfiles, langdata, i18n, lessons, liaison, forms, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, parking, pathmap, profcap, questions, redact, refusals, repocard, restart, schedule, secretcard, secretfold, specmode, system,
                   tools, toolsuggest)
 from core.coretext import T
 from core.dispatch import NEXT, Chain
@@ -1529,9 +1529,7 @@ def _session_upkeep(st, ev, kind, data, actions, ctx):
         if not sess or not sess.get("worktree"):
             raise Rejected(T("core.reducer.no_worktree", "no working copy"))
         sess["worktree"].update(cleaned=True, cleanup=data.get("why"))
-        if not data.get("ok"):  # the work stayed on disk; the hub should know where (why_l10n: in the owner's language)
-            ctx["notify"](ev, T("core.msg.worktree_kept", "The working copy of the removed session {name} is kept: {why}.")
-                          .format(name=sess["name"], why=coretext.got(data, "why")))
+        keptfiles.tell(st, ev, sess, data, ctx)   # kept — to the hub; its ignored files moved aside — to its raiser
         return
     if kind == "session.worktree_dropped":  # hubd dropped (or kept) the finished copy of a handed-in executor (copies_to_drop)
         sess = st["sessions"].get(ev.get("entity"))
