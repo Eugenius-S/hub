@@ -589,12 +589,7 @@ def _owner_settings(st, ev, kind, data, actions, ctx):
         for k in ("compact_wake", "compact_min", "executors"):
             if k in data:
                 st["owner"][k] = data[k]
-        if "compact_min_for" in data:   # one agent's own threshold (hub.json compact_idle.min_tokens_for, 2026-12-02)
-            own = parking.min_tokens_for({"min_tokens_for": data["compact_min_for"]})
-            if own:
-                st["owner"]["compact_min_for"] = own
-            else:
-                st["owner"].pop("compact_min_for", None)
+        parking.apply_overrides(st["owner"], data)
         if "parallel" in data:   # the first such event is the boundary of the new rules (core/minihub.py)
             st["owner"]["parallel"] = minihub.parallel_of(data["parallel"])
         if "drop_tools" in data:   # tools an agent's executors do not inherit (hub.json executors.agents.<agent>.drop_tools)
@@ -5195,9 +5190,9 @@ def _compact_on_wake(st, sess):
     asked = sess.pop("compact_wake", None)   # compaction was requested while it slept
     if asked:
         sess["compact"] = asked
-    elif own.get("compact_wake", True) and (sess.get("context") or 0) >= (
-            (own.get("compact_min_for") or {}).get(sess.get("name"))   # its agent's own (compact_idle.min_tokens_for)
-            or parking.compact_min(own.get("compact_min")) or parking.COMPACT_MIN_TOKENS):
+    elif own.get("compact_wake", True) and (sess.get("context") or 0) >= parking.threshold(
+            sess, parking.compact_min(own.get("compact_min")) or parking.COMPACT_MIN_TOKENS,
+            own.get("compact_main_min"), own.get("compact_min_for")):
         sess["compact"] = True
 
 
@@ -5254,7 +5249,7 @@ def spawn_action(sess, delay=False, st=None):
               # --session-id: a session with no turns fails on --resume with "No conversation found" (found on the VM 29.09, demo)
               "resume": bool(sess.get("has_history")), "cwd": sess["cwd"], "mode": sess.get("mode"),
               "tools": list(sess.get("tools") or []), "project": sess.get("project") or "all",
-              "kind": sess.get("kind") or "work"}
+              "kind": sess.get("kind") or "work", **parking.spawn_limits(st, sess)}
     if minihub.runner(sess) and sess.get("raised_by") and \
             ((st or {}).get("sessions", {}).get(sess["raised_by"]) or {}).get("role") == "agent":
         action["executor_of"] = sess["raised_by"]   # a specialist's executor: knows it is not the specialist itself

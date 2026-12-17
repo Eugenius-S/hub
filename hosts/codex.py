@@ -469,7 +469,7 @@ class CodexHost(StreamHost):
     def spawn(self, name, session_id, resume=False, cwd=None, mode=None, tools=(), project="all", kind="work",
               profile=None, about=None, agents=(), effort=None, model=None, executor_of=None, lang=None,
               minihub=False, uncommitted=None, bus=None, ui_lang=None, liaison=False, account=None, home=None,
-              hub_account=None, spec=None, spec_boss=False, critic=False, thread_map_late=False, **_):
+              hub_account=None, spec=None, spec_boss=False, critic=False, thread_map_late=False, compact_main=None, **_):
         codex_liaison.check(liaison, name=name, kind=kind)
         if critic:   # a critic (core/critic.py) reads only: Codex's read-only sandbox, never asking, its own profile
             mode = "dontAsk"
@@ -504,9 +504,8 @@ class CodexHost(StreamHost):
                        state_dir=self.state_dir, agent_file=agent_file, liaison=bool(liaison), critic=bool(critic),
                        sources=codex_set.setting_sources(flags), home=where)
         enabled = codex_rules.features(FEATURES + tuple(codex_items.features(**session)), **session)
-        cmd = self.codex + ["app-server", *codexcli.args(self.state_dir, where), *codex_set.args(enabled),
-                            *codex_set.compact_args(self.compact_limit_of(name)),
-                            *[x for f in enabled for x in ("--enable", f)]]
+        cmd, window, info = codex_set.app_server(self.codex, self.state_dir, where, enabled,
+                                                 self.compact_limit_of(name, compact_main))
         err = open(os.path.join(self.logs, f"{name}.stderr.log"), "a")
         # session files in projects get the user's umask, not the hub's closed one (core/perms.py)
         popen = subprocess.Popen(platforms.current.below_hub(cmd), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -516,6 +515,7 @@ class CodexHost(StreamHost):
         err.close()
         platforms.current.oom_first(popen.pid, OOM_SESSION)
         proc = CodexProcess(popen, session_id, resume=bool(thread))
+        proc.info.update(info)
         proc.host = self   # the slices' seams that need the host's settings (codex_rules: permissions.auto_allow)
         proc.model, proc.effort = self.pick(model, effort)
         proc.state_dir = self.state_dir   # the hub's folder: a slice's own files of the session (codex_items: subagents)
@@ -532,7 +532,7 @@ class CodexHost(StreamHost):
         proc.write({"method": "initialized"})
         proc.call("skills/extraRoots/set", {"extraRoots": roots})
         # the core's bypassPermissions is Codex's "never ask" without a sandbox (the hub's sessions work like that anyway)
-        config = codex_set.thread_config(mcp, env, **extra)
+        config = {**codex_set.thread_config(mcp, env, **extra), **window}
         params = {"cwd": cwd, "approvalPolicy": "never", "sandbox": "danger-full-access",
                   "developerInstructions": text, **({"model": proc.model} if proc.model else {}),
                   **({"config": config} if config else {})}
@@ -729,8 +729,8 @@ class CodexHost(StreamHost):
             proc.thread = (res.get("thread") or {}).get("id")
             self._remember(name, proc.session_id, proc.thread)
             info = {"host": "codex", "model": res.get("model"), "mode": "bypassPermissions", "cwd": res.get("cwd"),
-                    "effort": proc.effort, "version": proc.info.get("version"), "mcp": [], "plugins": [], "builtins": [],
-                    "backbone": []}
+                    "effort": proc.effort, "version": None, "mcp": [], "plugins": [], "builtins": [],
+                    "backbone": [], **proc.info}
             for more in seams("info"):
                 info.update(more(proc))
             proc.session_info = info   # the core replaces info whole: a slice changing a field later starts from it

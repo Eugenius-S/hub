@@ -23,7 +23,7 @@ import time
 import platforms
 from core import backbone as _backbone
 from core import execprofile, forms, journal, lessons, ownclaude, profcap
-from core import catalog, coretext, kit, perms, redact
+from core import catalog, coretext, kit, parking, perms, redact
 from core.catalog import MCP_TIMEOUT, user_env
 from core.coretext import T
 from hosts.common import LOST_NOTE, Trees, carry_transcript, existing_cwd, prepare_stream_home, resume_lost, resume_on_disk, write_hook_settings
@@ -1366,11 +1366,10 @@ class StreamHost(Trees):
                 "HUB_REAL_CLAUDE": os.path.abspath(real) if os.sep in real else real,
                 **({"HUB_NESTED_DENY": json.dumps(list(deny), ensure_ascii=False)} if deny else {})}
 
-    def compact_limit_of(self, name):
-        """A Codex session's own compaction limit: its agent's threshold (compact_for) while the hub's limit is on
-        (compact_limit, None when compact_idle.mid_turn is false), else the hub's."""
+    def compact_limit_of(self, name, main=None):
+        """A Codex session's named, group or shared limit, unless compact_idle.mid_turn is false."""
         limit = getattr(self, "compact_limit", None)
-        return ((self.compact_for or {}).get(name) or limit) if limit else None
+        return (parking.override(name, main, self.compact_for) or limit) if limit else None
 
     def agent_file(self, profile, name, about=None, lang=None):
         """The agent's own CLAUDE.md at the core (not in the repo: different sessions and people work in one repo). If absent, a template in
@@ -1385,7 +1384,7 @@ class StreamHost(Trees):
                 f.write(agent_template(i18n.human(cfg, None, default=lang), name=name, about=about, path=path))
         return path
 
-    def launch_env(self, name, account=None, agent_file=None, args=None, info=None, gateway=None):
+    def launch_env(self, name, account=None, agent_file=None, args=None, info=None, gateway=None, compact_main=None):
         """The environment of a session's claude: the owner's sign-in and network, the hub's variables; account is this profile's sign-in
         (core/profiles: a pool in the core's tree or a sign-in module), HUB_ACCOUNT is its name (the secret is only in the process
         environment). If it is not in the pool, the default sign-in. Core modules with the launch.env point (core/modlaunch.py)
@@ -1398,7 +1397,7 @@ class StreamHost(Trees):
         without = modlaunch.missing(self.modules, added) if self.modules else []   # before the login rule (missing)
         token = self.own_profiles().token(account, session=name) if account else None   # the profile's sign-in: one question
         while True:
-            env = self._launch_env(name, account, agent_file, added, token)
+            env = self._launch_env(name, account, agent_file, added, token, compact_main)
             got = modlaunch.login(env, added) if added else None
             if not got:
                 break
@@ -1498,7 +1497,7 @@ class StreamHost(Trees):
         """What of the owner's Claude Code settings env this host's sessions get (catalog.user_env): claude — all of it."""
         return user_env()
 
-    def _launch_env(self, name, account, agent_file, added, token=None):
+    def _launch_env(self, name, account, agent_file, added, token=None, compact_main=None):
         from core import modlaunch
         env = {"MCP_TIMEOUT": MCP_TIMEOUT, **platforms.current.owner_env(os.environ), **self.user_env(), "HUB_SESSION": name,
                "HUB_STATE_DIR": self.state_dir, **self.session_env(), **self.env,
@@ -1509,8 +1508,8 @@ class StreamHost(Trees):
                "PYTHON_BASIC_REPL": "1"}
         # the mid-turn window (compact_idle.mid_turn, hubd puts the shared one into self.env): an agent with its own
         # threshold (compact_idle.min_tokens_for) gets it in its own process only
-        if self.env.get("CLAUDE_CODE_AUTO_COMPACT_WINDOW") and (self.compact_for or {}).get(name):
-            env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = str(self.compact_for[name])
+        if self.env.get("CLAUDE_CODE_AUTO_COMPACT_WINDOW") and (limit := parking.override(name, compact_main, self.compact_for)):
+            env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = str(limit)
         for _, add in added:   # before the core's removals: the module's own internal HUB_* are closed to it anyway
             modlaunch.apply(env, add.get("env"))
         env.pop("HUB_ACCOUNT", None)
@@ -1532,7 +1531,7 @@ class StreamHost(Trees):
               profile=None, about=None, agents=(), effort=None, model=None, executor_of=None,
               account=None, lang=None, account_gen=None, minihub=False, uncommitted=None, bus=None, gateway=None,
               ui_lang=None, liaison=False, spec=None, spec_boss=False, resume_at=None, back_model=None, critic=False,
-              critic_dirs=(), **_):
+              critic_dirs=(), compact_main=None, **_):
         if self.alive(name):
             return "already running"
         if name in self.procs:
@@ -1561,7 +1560,7 @@ class StreamHost(Trees):
         extra = []
         env = self.launch_env(name, account=account, agent_file=agent_file, args=extra,
                               info={"cwd": cwd, "kind": kind, "model": model, "account": account, "agent": profile,
-                                    "resume": bool(resume)}, gateway=gateway)
+                                    "resume": bool(resume)}, gateway=gateway, compact_main=compact_main)
         if self.ask_login is not None and self.ask_login() and not self.signed_in(env, cwd):
             raise NoLogin(f"Claude Code has no sign-in — {name} starts after the sign-in")
         if critic:   # a critic (core/critic.py): its own short line — reading only; no tools, MCP or modules' flags

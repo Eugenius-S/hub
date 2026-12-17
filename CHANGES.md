@@ -87,6 +87,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   and can read the introduction. Restart after updating. Reinstalling from a different folder or moving to the app
   updates the hub's own files and keeps personal edits. The generated AGENTS.md stays out of exports — thanks: @Enwimo
   (PR #188)
+- Settings → Advanced → Sessions now shows the usable Codex context and warns when automatic compaction can
+  happen before the chosen threshold. Keep the model default, use each model's maximum or enter at least
+  50,000 tokens. If the maximum is unavailable, the session starts with the model default and shows a warning.
+  The coordinator and specialists can share a separate threshold. Individual overrides still win. Restart the
+  hub after updating. Window changes apply on the next session start or resume. Defaults are unchanged
+  — thanks: @Enwimo (PR #189)
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of

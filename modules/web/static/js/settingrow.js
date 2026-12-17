@@ -5,6 +5,7 @@ import { post } from "./api.js";
 import { S } from "./state.js";
 import { t } from "./i18n.js";
 import { keepOpen } from "./keepopen.js";
+import { windowInfo } from "./codexwindow.js";
 
 // saves one setting and says how it went in the note next to the field
 async function saveSetting(note, key, value) {
@@ -43,10 +44,43 @@ export function agentRow(model, effort) {
   return { node: row, setModel: m.set, setEffort: e.set };
 }
 
+// A manual window is a token count. Choosing Manual only reveals the input, without saving a made-up size.
+function windowRow(r, note, save) {
+  const row = el("div", "set-row"), label = el("span", "set-label", r.label), info = el("small");
+  label.append(el("small", null, r.hint), info);
+  const controls = el("span", "set-window"), mode = el("select"), count = el("input");
+  mode.setAttribute("aria-label", r.label);
+  for (const c of r.choices) {
+    const option = el("option", null, r.names?.[c] || c);
+    option.value = c;
+    mode.append(option);
+  }
+  count.type = "number";
+  count.min = String(r.min ?? 50000);
+  count.max = String(Number.MAX_SAFE_INTEGER);
+  count.setAttribute("aria-label", t("web.settings.codex_window_tokens"));
+  mode.addEventListener("change", () => {
+    count.hidden = mode.value !== "manual";
+    if (count.hidden) return save(mode.value);
+    count.focus();
+  });
+  count.addEventListener("change", () => save(Number(count.value)));
+  controls.append(mode, count);
+  row.append(label, controls, note);
+  return { node: row, set(value) {
+    info.textContent = windowInfo(S.snap, null, S.snap?.context_limit)?.text || "";
+    if (document.activeElement === count || document.activeElement === mode) return;
+    count.hidden = typeof value !== "number";
+    mode.value = count.hidden ? value : "manual";
+    count.value = count.hidden ? "" : value;
+  } };
+}
+
 // shown: the text next to the control, the label by default (the aria-label stays the label)
 export function settingRow(r, shown = r.label) {
   const note = el("span", "hint set-note");
   const save = (value) => saveSetting(note, r.key, value);
+  if (r.key === "codex.context_window") return windowRow(r, note, save);
   let control, set;
   if (r.kind === "bool") {
     const l = el("label", "opt");
@@ -86,7 +120,17 @@ export function settingRow(r, shown = r.label) {
       input.type = r.kind === "num" ? "number" : "text";
       if (r.kind === "num") { input.min = r.min; input.max = r.max; }
       if (r.kind === "title") input.maxLength = 40;
-      input.addEventListener("change", () => save(r.kind === "num" ? Number(input.value) : input.value));
+      const group = r.key === "compact_idle.main_min_tokens";
+      input.addEventListener("change", () => save(r.kind === "num" && !(group && input.value === "") ? Number(input.value) : input.value));
+      if (group || r.key === "compact_idle.min_tokens") {
+        const warning = el("small", "set-window-warning");
+        txt.append(warning);
+        set = v => {
+          if (document.activeElement !== input) input.value = v ?? "";
+          if (group) input.placeholder = S.snap?.context_limit || "";
+          warning.textContent = v ? windowInfo(S.snap, null, v)?.warning || "" : "";
+        };
+      }
     }
     input.setAttribute("aria-label", r.label);
     if (input.tagName === "SELECT") input.translate = false;   // the values are the hub's own (model names, effort levels, zones): not for the browser's page translation
