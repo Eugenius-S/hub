@@ -69,7 +69,8 @@ SANDBOX = "sandbox"   # the folder of the project a hub from a package starts wi
 NOT_NEEDED = ("cache", "sessions", "spool", "backup", "journal-archive", "sandbox", "market", "workspaces", "secrets",
               "bus", "telegram", "net", "net-inbox", "modrun", "jobs", "locks", "gateway", "mcp-login", "page-local",
               "setup", "proof", "voice-failed", "stats", "attachments", "removed-tools",
-              "worktrees")   # executors' copies of repos in synced folders: an import brings executors without them
+              "worktrees",   # executors' copies of repos in synced folders: an import brings executors without them
+              "kept")   # the files git ignores of removed executors' copies (core/keptfiles.FOLDER): gigabytes, as copies
 CONFIG_FILES = ("contacts.json", "stats-id")
 CONFIG_DIRS = ("themes",)
 SECRET_CONFIG = ("accounts.json", "telegram.json")
