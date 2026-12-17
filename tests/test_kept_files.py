@@ -275,6 +275,7 @@ class Kept(unittest.TestCase):
         self.h.retire_executors()
         self.assertEqual(self.h.state["sessions"][name]["state"], "removed")
 
+    @unittest.skipIf(os.name == "nt", "links need the right to make them on Windows")
     def test_an_ignored_kept_json_of_the_copy_and_its_link_out_stay_whole(self):
         # the note of the folder lies beside files/, never over a path of the copy
         x = self.raise_("maps-x")
@@ -287,7 +288,7 @@ class Kept(unittest.TestCase):
         outside = os.path.join(self.tmp, "outside.json")
         with open(outside, "w") as f:
             f.write("outside")
-        os.symlink(outside, os.path.join(path, "link.json"))
+        os.symlink(outside, os.path.join(path, "link.json"))   # portable: skipped on Windows above
         self.removed("maps-x")
         self.clean()
         (f,) = self.facts("session.worktree_removed")
