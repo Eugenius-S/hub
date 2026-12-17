@@ -130,6 +130,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   own messages, so "Delivered" and the order of old messages stay as they were (the phone app's kept feeds keep these
   records too; a plugin reads one with `hub.messageOf(id)`). On a copy of a long-lived hub's journal
   the first load went from 3.35 MB to 1.52 MB. Takes effect after the update's restart — thanks: @visualpharm (PR #221)
+- Settings → Advanced → Sessions now lets you set the shared Codex model and effort independently. A session
+  reads each default on its next start or resume. New native subagents, full history forks included, inherit
+  missing values from their immediate parent when the local thread index is available. If you name a model, it
+  inherits the effort only when the last Codex model list the hub has confirms support; an open Settings page is
+  not needed for that. Restart the hub after updating — thanks: @Enwimo (PR #192)
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of
