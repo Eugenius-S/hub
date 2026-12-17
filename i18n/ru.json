@@ -2877,7 +2877,7 @@
  "core.keptfiles.moved": "файлы, которые git игнорирует ({names}), перенесены в {path}",
  "core.keptfiles.nested": "в {path} среди файлов, которые git игнорирует, лежит рабочая копия репозитория ({file}) — копию оставляю",
  "core.keptfiles.not_moved": "файлы, которые git игнорирует в {path}, не удалось перенести ({error}) — копию оставляю",
- "core.keptfiles.other_disk": "в {path} есть файлы, которые git игнорирует ({names}), а состояние хаба на другом диске — копию оставляю",
+ "core.keptfiles.other_disk": "в {path} есть файлы, которые git игнорирует ({names}), а ни состояния хаба, ни .git репозитория на её диске нет, переносить некуда — копию оставляю",
  "core.layout.bad_id": "у группы id — латиница, цифры, дефис, до 40 знаков",
  "core.layout.bad_title": "у группы название — 1–{max} знаков",
  "core.layout.objects": "place и order — объекты",

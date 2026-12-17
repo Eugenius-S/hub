@@ -2835,7 +2835,7 @@
  "core.keptfiles.moved": "the files git ignores in it ({names}) were moved to {path}",
  "core.keptfiles.nested": "{path} holds a working copy of a repository among the files git ignores ({file}) — keeping the copy",
  "core.keptfiles.not_moved": "the files git ignores in {path} could not be moved aside ({error}) — keeping the copy",
- "core.keptfiles.other_disk": "{path} holds files git ignores ({names}) and the hub's state is on another disk — keeping the copy",
+ "core.keptfiles.other_disk": "{path} holds files git ignores ({names}), and neither the hub's state nor the repo's .git is on its disk to move them to — keeping the copy",
  "core.layout.bad_id": "a group id is Latin letters, digits, hyphen, up to 40 characters",
  "core.layout.bad_title": "a group title is 1–{max} characters",
  "core.layout.objects": "place and order are objects",

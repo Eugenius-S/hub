@@ -1,16 +1,18 @@
 """The files git ignores in the working copy of a removed executor (the remove_after_hours term, `hub session remove`):
 `git worktree remove` erases them with the copy, and they may be the only copy of data, models or assets a session laid
 next to its code (other copies link to them). Before the removal they move to <state>/kept/<session>-<time>/files/
-under the same relative paths — `os.replace`, one disk, nothing is copied — and kept.json next to files/ says where they
-came from (written before the first move: a hub stopped in the middle leaves a folder that names its copy, and the next
-pass reports it). The fact session.worktree_removed names the folder (kept_files) and whoever raised the session gets
-a line. What comes back by itself goes with the copy as before: build junk (hosts/worktree.JUNK), the repo's own ignored
-files (.env from .worktreeinclude: the same bytes in the main checkout), its CLAUDE.local.md. The copy stays where it
-is (the reason says why) when it has changes or untracked files (as before), its ignored files are on another disk than
-the state, cannot be moved, or hold a working copy of a repository (moving it would cut that copy from its repo,
-erasing it loses its work). A removal git refuses after the move puts the files back, never over a file made there
-meanwhile. Nothing clears the folder by itself: the lead or the owner deletes it when the files are no longer needed
-(the low-disk notice lists it among the biggest folders of the state)."""
+under the same relative paths — `os.replace`, one disk, nothing is copied (a repo on another disk than the state: into
+<the repo's shared .git>/hub-kept/ instead) — and kept.json next to files/ says where they came from (written before
+the first move: a hub stopped in the middle leaves a folder that names its copy, and the next pass reports it). The
+fact session.worktree_removed names the folder (kept_files) and whoever raised the session gets a line. What comes
+back by itself goes with the copy as before: build junk and environments an install makes again (REBUILT), the repo's
+own ignored files (.env from .worktreeinclude: the same bytes in the main checkout), its CLAUDE.local.md. The copy
+stays where it is (the reason says why) when it has changes or untracked files (as before), its ignored files have no
+folder on their disk, cannot be moved, or hold a working copy of a repository (moving it would cut that copy from its
+repo, erasing it loses its work). A removal git refuses after the move puts the files back, never over a file made
+there meanwhile; one that cut the copy and left a shell leaves them in the folder. Nothing clears the folder by itself:
+the lead or the owner deletes it when the files are no longer needed (the low-disk notice lists <state>/kept among the
+biggest folders of the state); `hub uninstall --purge` takes it with the state, as the sessions' own folders."""
 import json
 import os
 import subprocess
@@ -22,13 +24,19 @@ from core.coretext import T
 from hosts import worktree
 
 FOLDER = "kept"   # <state>/kept: walkers of the state leave it alone (perms.SKIP, supportbundle.SKIP_LIST, hubexport)
+REPO_FOLDER = "hub-kept"   # <the repo's shared .git>/hub-kept: a copy on another disk than the state
 FILES = "files"   # <state>/kept/<session>-<time>/files: the copy's paths; kept.json beside it, never among them
 INFO = "kept.json"   # the session, its copy, its branch, when, which paths, whether the removal finished
 NAMES = 3   # paths named in a reason
+# besides the build junk (hosts/worktree.JUNK): environments and caches an install or a run makes again — moved, they
+# would pile up gigabytes in the folder
+REBUILT = worktree.JUNK | {".venv", "venv", ".tox", ".nox", ".eggs", ".terraform", ".ipynb_checkpoints", ".hypothesis",
+                           "htmlcov", ".pnpm-store", "bower_components", ".angular", ".dart_tool", ".expo", "Pods",
+                           "DerivedData", ".bundle"}
 
 MOVED = T("core.keptfiles.moved", "the files git ignores in it ({names}) were moved to {path}")
-OTHER_DISK = T("core.keptfiles.other_disk", "{path} holds files git ignores ({names}) and the hub's state is on another "
-               "disk — keeping the copy")
+OTHER_DISK = T("core.keptfiles.other_disk", "{path} holds files git ignores ({names}), and neither the hub's state nor "
+               "the repo's .git is on its disk to move them to — keeping the copy")
 NOT_MOVED = T("core.keptfiles.not_moved", "the files git ignores in {path} could not be moved aside ({error}) — "
               "keeping the copy")
 NESTED = T("core.keptfiles.nested", "{path} holds a working copy of a repository among the files git ignores ({file}) "
@@ -44,8 +52,8 @@ def remove(info, state_dir, name, owner=None, foreign=None):
     """hosts/worktree.remove of a removed session's copy, its ignored files first moved aside (the module's note).
     -> (whether it is removed — None: later, as remove, what was done); a reason naming a folder that holds moved
     files (MOVED) gives it to the fact (field)."""
-    earlier = _earlier(state_dir, name, info.get("path"))   # moved by a pass a stopped hub did not finish
-    ok, why = _remove_moving(info, state_dir, name, owner, foreign)
+    earlier = _earlier(state_dir, name, info)   # moved by a pass a stopped hub did not finish
+    ok, why = _remove_moving(info, state_dir, name, owner, foreign)   # this pass's folder first: field takes it
     for dest in earlier:
         if ok or not os.path.isdir(info.get("path") or ""):
             _finish(dest)
@@ -54,10 +62,11 @@ def remove(info, state_dir, name, owner=None, foreign=None):
 
 
 def field(why):
-    """{"kept_files": folder} when the reason of remove names one (the last), else {} (the fact's new field)."""
+    """{"kept_files": folder} when the reason of remove names one (the first: this pass's), else {} (the fact's new
+    field)."""
     found = [args["path"] for _start, _length, key, args in getattr(why, "spans", ())
              if key == MOVED.key and isinstance(args, dict) and isinstance(args.get("path"), str)]
-    return {"kept_files": found[-1]} if found else {}
+    return {"kept_files": found[0]} if found else {}
 
 
 def tell(st, ev, sess, data, ctx):
@@ -83,21 +92,30 @@ def _remove_moving(info, state_dir, name, owner, foreign):
     if not found:
         return _remove(info, owner, foreign)
     path = info["path"]
-    if not _same_disk(path, state_dir):
+    root = _root(state_dir, path)
+    if not root:
         return False, OTHER_DISK.format(path=path, names=_names(found))
-    dest = _folder(state_dir, name)
+    dest = _folder(root, name)
     _write_info(dest, name, info, found, False)
     moved, error = _move(path, dest, found)
     if error:
-        return False, NOT_MOVED.format(path=path, error=error) + _said(dest, _back(path, dest, moved))
+        return False, NOT_MOVED.format(path=path, error=error) + _settle(path, dest, name, info, moved)
     try:
         ok, why = _remove(info, owner, foreign)
     except Exception as e:   # noqa: BLE001 — the files go back first; the reason as the daemon would give it
-        return False, FAILED.format(path=path, error=f"{type(e).__name__}: {e}") + _said(dest, _back(path, dest, moved))
-    if ok:
-        _write_info(dest, name, info, moved, True)
+        return False, FAILED.format(path=path, error=f"{type(e).__name__}: {e}") + _settle(path, dest, name, info, moved)
+    if ok or not os.path.lexists(os.path.join(path, ".git")):   # removed, or git cut the copy and left a shell:
+        _write_info(dest, name, info, moved, True)              # the files stay in the folder, not in the shell
         return ok, why + _said(dest, moved)
-    return ok, why + _said(dest, _back(path, dest, moved))
+    return ok, why + _settle(path, dest, name, info, moved)
+
+
+def _settle(path, dest, name, info, moved):
+    """The moved paths back into the copy that stays; the ones that cannot go back stay in dest, its pass done."""
+    left = _back(path, dest, moved)
+    if left:
+        _write_info(dest, name, info, left, True)
+    return _said(dest, left)
 
 
 def _remove(info, owner, foreign):
@@ -146,7 +164,8 @@ def _to_move(repo, path, out):
 def _comes_back(repo, path, rel):
     """False — an ignored path that comes back by itself (the copy may lose it); None — it does not, to be moved; a
     reason — it holds a working copy of a repository: the copy stays."""
-    if worktree.JUNK & set(rel.rstrip("/").split("/")):
+    parts = rel.rstrip("/").split("/")
+    if REBUILT & set(parts) or parts[-1].endswith(".egg-info"):
         return False
     if rel.endswith("/"):   # a folder whole: a clone of its own in it moves with it, a linked working copy cannot
         link = _linked_repo(os.path.join(path, rel.rstrip("/")))
@@ -158,24 +177,33 @@ def _comes_back(repo, path, rel):
 
 def _linked_repo(top):
     """The first folder under top that is a working copy of another repository (its .git is a file), or None. A clone
-    of its own (.git a folder) moves with everything in it."""
+    of its own (.git a folder) moves with everything in it; build junk is not entered (it goes with the copy anyway)."""
     for d, dirs, names in os.walk(top):
         if ".git" in names:
             return d
-        dirs[:] = [x for x in dirs if x != ".git"]
+        dirs[:] = [x for x in dirs if x != ".git" and x not in worktree.JUNK]
     return None
 
 
-def _same_disk(path, state_dir):
+def _same_disk(path, other):
     try:
-        return os.stat(path).st_dev == os.stat(state_dir).st_dev
+        return os.stat(path).st_dev == os.stat(other).st_dev
     except OSError:
         return False
 
 
-def _folder(state_dir, name):
-    """A new folder <state>/kept/<session>-<time> (-2, -3… when taken)."""
-    base = os.path.join(state_dir, FOLDER, f"{name}-{time.strftime('%Y%m%d-%H%M%S')}")
+def _root(state_dir, path):
+    """Where the folders go: <state>/kept on the copy's disk, else <the repo's shared .git>/hub-kept when that is on it
+    (a repo on another disk than the state), else None — the copy stays."""
+    if _same_disk(path, state_dir):
+        return os.path.join(state_dir, FOLDER)
+    common = worktree.common_dir(path)
+    return os.path.join(common, REPO_FOLDER) if common and _same_disk(path, common) else None
+
+
+def _folder(root, name):
+    """A new folder <root>/<session>-<time> (-2, -3… when taken)."""
+    base = os.path.join(root, f"{name}-{time.strftime('%Y%m%d-%H%M%S')}")
     os.makedirs(os.path.dirname(base), exist_ok=True)
     dest, n = base, 1
     while True:
@@ -253,17 +281,21 @@ def _read_info(dest):
     return data if isinstance(data, dict) else None
 
 
-def _earlier(state_dir, name, path):
-    """The folders of this session's copy a pass did not finish (done false: the hub stopped after the move)."""
-    root, out = os.path.join(state_dir, FOLDER), []
-    try:
-        names = sorted(n for n in os.listdir(root) if n.startswith(f"{name}-"))
-    except OSError:
-        return out
-    for n in names:
-        data = _read_info(os.path.join(root, n))
-        if data and data.get("session") == name and data.get("from") == path and data.get("done") is False:
-            out.append(os.path.join(root, n))
+def _earlier(state_dir, name, info):
+    """The folders of this session's copy a pass did not finish (done false: the hub stopped after the move), in the
+    state's folder and in the repo's."""
+    common = worktree.common_dir(info["repo"]) if info.get("repo") and os.path.isdir(info["repo"]) else None
+    out = []
+    for root in [os.path.join(state_dir, FOLDER)] + ([os.path.join(common, REPO_FOLDER)] if common else []):
+        try:
+            names = sorted(n for n in os.listdir(root) if n.startswith(f"{name}-"))
+        except OSError:
+            continue
+        for n in names:
+            data = _read_info(os.path.join(root, n))
+            if data and data.get("session") == name and data.get("from") == info.get("path") \
+                    and data.get("done") is False:
+                out.append(os.path.join(root, n))
     return out
 
 

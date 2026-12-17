@@ -167,7 +167,7 @@ class Kept(unittest.TestCase):
         self.assertEqual(os.listdir(os.path.join(self.state, keptfiles.FOLDER)) if os.path.isdir(
             os.path.join(self.state, keptfiles.FOLDER)) else [], [])
 
-    def test_ignored_files_on_another_disk_than_the_state_keep_the_copy(self):
+    def test_ignored_files_with_no_folder_on_their_disk_keep_the_copy(self):
         # moving across disks is a copy of gigabytes: the copy stays where it is, the reason says why
         x = self.raise_("maps-x")
         path = x["worktree"]["path"]
@@ -180,6 +180,58 @@ class Kept(unittest.TestCase):
         self.assertFalse(f["data"]["ok"], f)
         self.assertIn("assets/", f["data"]["why"])
         self.assertTrue(os.path.isfile(os.path.join(path, "assets", "a.obj")))
+
+    def test_a_repo_on_another_disk_than_the_state_keeps_the_files_in_its_git_folder(self):
+        # a repo on an external drive: its copies would never go; the repo's own .git is on their disk
+        x = self.raise_("maps-x")
+        path = x["worktree"]["path"]
+        self.put(path, "assets/a.obj", "obj")
+        self.removed("maps-x")
+        real = keptfiles._same_disk
+        with mock.patch.object(keptfiles, "_same_disk", lambda a, b: b != self.state and real(a, b)):
+            self.clean()
+        (f,) = self.facts("session.worktree_removed")
+        self.assertTrue(f["data"]["ok"], f)
+        kept = f["data"]["kept_files"]
+        self.assertEqual(os.path.dirname(kept), os.path.join(self.repo, ".git", keptfiles.REPO_FOLDER))
+        with open(os.path.join(kept, keptfiles.FILES, "assets", "a.obj")) as fh:
+            self.assertEqual(fh.read(), "obj")
+        self.assertEqual(git(self.repo, "status", "--porcelain"), "")   # the main checkout stays clean
+
+    def test_environments_an_install_makes_again_go_with_the_copy(self):
+        x = self.raise_("maps-x")
+        path = x["worktree"]["path"]
+        with open(os.path.join(self.repo, ".gitignore"), "a") as f:
+            f.write(".venv/\n*.egg-info/\n")
+        git(self.repo, "commit", "-q", "-am", "ignore envs")
+        git(path, "merge", "-q", "--ff-only", "main")
+        self.put(path, ".venv/lib/x.py", "x")
+        self.put(path, "pkg.egg-info/PKG-INFO", "x")
+        self.removed("maps-x")
+        self.clean()
+        (f,) = self.facts("session.worktree_removed")
+        self.assertTrue(f["data"]["ok"], f)
+        self.assertNotIn("kept_files", f["data"])
+
+    def test_a_copy_git_cut_to_a_shell_leaves_the_files_in_the_folder_not_in_the_shell(self):
+        # Windows: git erased the copy and its .git, a program holds the root: back in the shell they would keep it
+        # for good (a folder without .git holding files is not erased)
+        x = self.raise_("maps-x")
+        path = x["worktree"]["path"]
+        self.put(path, "assets/a.obj", "obj")
+        self.removed("maps-x")
+
+        def cut(info, **kw):
+            for name in (".git", "a.txt", ".gitignore"):
+                os.remove(os.path.join(path, name))
+            return False, "the folder stays"
+        with mock.patch.object(worktree, "remove", cut):
+            self.clean()
+        (f,) = self.facts("session.worktree_removed")
+        self.assertFalse(os.path.exists(os.path.join(path, "assets")))
+        kept = f["data"]["kept_files"]
+        self.assertTrue(os.path.isfile(os.path.join(kept, keptfiles.FILES, "assets", "a.obj")))
+        self.assertTrue(keptfiles._read_info(kept)["done"])
 
     def test_a_working_copy_of_a_repository_among_the_ignored_files_keeps_the_copy(self):
         # .claude/worktrees inside a copy: moving it would cut those copies from their repo, erasing them loses their work
@@ -283,7 +335,7 @@ class Kept(unittest.TestCase):
         self.put(path, "assets/a.obj", "obj")
         self.removed("maps-x")
         found = keptfiles._ignored(x["worktree"], None, None)
-        dest = keptfiles._folder(self.state, "maps-x")
+        dest = keptfiles._folder(keptfiles._root(self.state, path), "maps-x")
         keptfiles._write_info(dest, "maps-x", x["worktree"], found, False)
         keptfiles._move(path, dest, found)
         self.clean()

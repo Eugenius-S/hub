@@ -1747,8 +1747,8 @@ def _same_as_repo(repo, path, rel):
     try:
         if os.path.islink(mine):
             return os.path.islink(theirs) and os.readlink(mine) == os.readlink(theirs)
-        # the repo's file a link to the copy's (samefile): no second holder of the bytes
-        if not os.path.isfile(mine) or os.path.islink(mine) or not os.path.isfile(theirs) or os.path.samefile(mine, theirs):
+        # the repo's file a symlink to the copy's: no second holder of the bytes (a hard link is one)
+        if not os.path.isfile(mine) or os.path.islink(mine) or not os.path.isfile(theirs) or os.path.islink(theirs) and os.path.samefile(mine, theirs):
             return False
         size = os.path.getsize(mine)
         if size > SAME_MAX or size != os.path.getsize(theirs) and not rel.endswith(".json"):

@@ -1063,6 +1063,9 @@ class Unfinished(unittest.TestCase):
             f.write("model.bin\n")
         os.symlink(mine, os.path.join(self.repo, "model.bin"))
         self.assertIn("model.bin", worktree.unfinished(self.info) or "")
+        os.remove(os.path.join(self.repo, "model.bin"))   # a hard link (a hook links .env into each copy): the
+        os.link(mine, os.path.join(self.repo, "model.bin"))   # repo's name holds the bytes on its own
+        self.assertIsNone(worktree.unfinished(self.info))
 
 
 if __name__ == "__main__":
