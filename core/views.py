@@ -327,7 +327,7 @@ class Reader:
             elif why == "rotate" and self.carried:
                 self._trim_carried(self.carried)
                 self.carried = None
-            self.state = reducer.restore(event)  # timelines stay, the state comes from the snapshot
+            self.state = journal.restored(event)  # timelines stay, the state comes from the snapshot
             self._shelve()
             self._drop_strays()
             return

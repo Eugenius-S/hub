@@ -75,6 +75,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   passes a free or busy session with nothing to type and no pending relaunch, compaction or rename in one check. On a
   copy of a real journal (53 thousand events, 500 sessions) that step made 4% of its former compaction checks, and the
   core reached the same state. Takes effect after the update's restart — thanks: @visualpharm (PR #219)
+- After the journal moved to a new file and the page restarted, a session's chat no longer misses messages, questions,
+  answers and service lines in its middle. The new file starts from an old picture of the hub (as old as the quietest
+  session's last lines), and the page refused the lines of every session that picture did not have yet: on a busy
+  hub more than half of the missing lines were these. Lines that came from other sessions' events (an executor's result, a
+  schedule, the bus) can still be missing in the chat of a session that has been quiet for long. Takes effect from the
+  next move of the journal after the update's restart.
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of
