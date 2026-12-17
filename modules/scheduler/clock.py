@@ -16,7 +16,7 @@ import uuid
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO)
 import platforms  # noqa: E402
-from core import catalog, lock, perms, profiles, schedule, spool  # noqa: E402
+from core import catalog, lock, perms, profiles, redact, schedran, schedule, spool  # noqa: E402
 from core.daemon import ALIVE, default_state_dir  # noqa: E402
 from core.tail import Tail  # noqa: E402
 
@@ -50,6 +50,7 @@ class Clock:
         self.running = {}  # job id -> (process, slot, start on the awake clock, pre-check output file or None for a command, check)
         self.starting = {}  # job id -> (slot, when): schedule.started was sent by this life of the clock — launch as it gets recorded
         self.told = {}  # job id -> slot whose "outcome unknown" this life has reported: not repeated while the core does not record it
+        self.offsets = {}  # job id -> where the running command's output begins in its log (after this run's head line)
         self.logs = os.path.join(state_dir, "logs", "schedule")
         for n in os.listdir(self.logs) if os.path.isdir(self.logs) else []:
             if n.endswith(".check"):   # output of pre-checks from the previous life of the clock: their result will not arrive, they will run again
@@ -243,6 +244,7 @@ class Clock:
         with open(os.path.join(self.logs, f"{job['id']}.log"), "a") as log:
             log.write(f"--- {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
             log.flush()
+            self.offsets[job["id"]] = log.tell()   # this run's output only: the one before need not end with a line break
             # the user's command: its files get the user's umask, not the hub's closed one (core/perms.py)
             args, shell, env = self.shell(job["command"], env)
             proc = subprocess.Popen(args, shell=shell, env=env, stdout=log, stderr=subprocess.STDOUT,
@@ -278,7 +280,8 @@ class Clock:
             self.limits.pop(jid, None)
             data = {"slot": slot, "exit": code, "took": round(work, 1)}
             if out is None:
-                self.put("schedule.ran", jid, data, (jid, "ran", slot), now)
+                tail = self.failure(jid, code, st)
+                self.put("schedule.ran", jid, {**data, "out": tail} if tail else data, (jid, "ran", slot), now)
                 continue
             if code != 0:   # "nothing new" — without output: the journal does not collect quiet ticks
                 data["out"] = self.output(jid, slot, out, code)
@@ -289,6 +292,23 @@ class Clock:
             if ((st.get("schedule") or {}).get(jid) or {}).get("check") != check:
                 continue   # the check was changed or removed while it ran: the result is not about this job — the next turn will decide by the slot
             self.put("schedule.due", jid, data, (jid, slot), now)
+
+    def failure(self, jid, code, st):
+        """The last lines of a failed command's output in this run, for the core's message (core/schedran.py): masked over a
+        longer piece before the cut (a key cut in half is no longer recognized). None when it did not fail, or when the
+        core has told this failure already (fail_told): a command failing every minute does not fill the journal."""
+        start = self.offsets.pop(jid, None)
+        job = (st.get("schedule") or {}).get(jid) or {}
+        if code == 0 or start is None or job.get("command") and schedran.told(job, code):
+            return None
+        path = os.path.join(self.logs, f"{jid}.log")
+        try:
+            with open(path, "rb") as f:
+                f.seek(max(start, os.path.getsize(path) - (schedran.OUT + redact.SPAN) * 4))
+                text = f.read().decode("utf-8", "replace")
+        except OSError:
+            return None
+        return redact.mask(text[-(schedran.OUT + redact.SPAN):])[-schedran.OUT:] or None
 
     def output(self, jid, slot, path, code):
         """The full pre-check output goes into the job text; longer than CHECK_OUT — the beginning and where the full one is.

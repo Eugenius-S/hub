@@ -23,7 +23,7 @@ import hashlib
 import re
 from core.zones import zone
 
-from core import chain, coretext, forms, hubrun, langdata
+from core import chain, coretext, forms, hubrun, langdata, schedran
 from core.coretext import T
 from core.guards import _sender_is_hub, checker, may_edit_job
 from core.machines import FACTS, SCHEDULE, decide
@@ -700,24 +700,7 @@ def move(st, job, event, ev, data, ctx):
                 raise Rejected(RUN_UNEXPECTED)
             job["started_slot"] = data["slot"]
         elif act == "ran":
-            if not job.get("command") or data.get("slot") != job.get("run_slot") or job.get("ran_slot") == data["slot"]:
-                raise Rejected(RUN_UNEXPECTED)
-            unknown = data.get("exit") == "unknown"
-            if unknown and job.get("restart_slot") == data["slot"]:   # the command restarted the hub and the clock with it
-                data = {"slot": data["slot"], "exit": 0}
-                unknown = False
-            job["ran_slot"], job["last_exit"], job["last_took"] = data["slot"], data.get("exit"), data.get("took")
-            milestone_ran(st, job, data, ev, ctx)   # a milestone that told the owner nothing in this run
-            if unknown:   # no code: "the last run failed" on the page would be false
-                job.pop("last_exit")
-                job.pop("last_took")
-            hub = ctx["hub"](st) if unknown and job["state"] != "removed" else None
-            if hub:
-                # a core text to a session goes into the journal: the language is explicit, not the process
-                # language (as in orphan)
-                at = _local(data["slot"], tz).strftime("%d.%m %H:%M")
-                ctx["new_message"](st, f"m{ev['seq']}", hub, RAN_UNKNOWN.format(id=job["id"], at=at, command=job["command"]),
-                                   ev["ts"], origin=forms.ORIGIN_SCHEDULE, schedule=job["id"])
+            _ran(st, job, data, ev, ctx)
         elif act == "ended" and _told_term(job):
             _term_note(st, job, ev, ctx, ended=True)
         elif act == "retarget":
@@ -726,6 +709,37 @@ def move(st, job, event, ev, data, ctx):
                 raise Rejected(T("core.schedule.retarget_to", "whom to hand it to: session"))
             job["session"] = target
             coretext.put(job, "paused_why", None)
+
+
+def _ran(st, job, data, ev, ctx):
+    """schedule.ran: the clock's outcome of a command's run. The run of the slot the core marked (run_slot) — or of the
+    slot the clock started (started_slot) while a newer one was already marked: the clock reports a newer slot as due
+    while the command still runs (a long one, a 15-minute timeout against `every 5m`), and its outcome was refused, so a
+    long failing command was never heard of. A failure is told once (core/schedran.py)."""
+    slot = data.get("slot")
+    if not job.get("command") or slot not in (job.get("run_slot"), job.get("started_slot")) or slot is None \
+            or job.get("ran_slot") == slot:
+        raise Rejected(RUN_UNEXPECTED)
+    unknown = data.get("exit") == "unknown"
+    if unknown and job.get("restart_slot") == slot:   # the command restarted the hub and the clock with it
+        data = {"slot": slot, "exit": 0}
+        unknown = False
+    job["ran_slot"], job["last_exit"], job["last_took"] = slot, data.get("exit"), data.get("took")
+    # a milestone that told the owner nothing in this run; an outlived run's notice was recorded against the newer slot
+    # (milestone: note_slot is the run_slot of its time) — that run was not silent
+    if slot == job["run_slot"] or (job.get("note_slot") or 0) < slot:
+        milestone_ran(st, job, data, ev, ctx)
+    if unknown:   # no code: "the last run failed" on the page would be false
+        job.pop("last_exit")
+        job.pop("last_took")
+    elif not is_milestone(job):   # a milestone's silence is told by milestone_ran
+        schedran.ran(st, job, data, ev, ctx)
+    hub = ctx["hub"](st) if unknown and job["state"] != "removed" else None
+    if hub:
+        # a core text to a session goes into the journal: the language is explicit, not the process language (as in orphan)
+        at = _local(slot, st["owner"]["tz"]).strftime("%d.%m %H:%M")
+        ctx["new_message"](st, f"m{ev['seq']}", hub, RAN_UNKNOWN.format(id=job["id"], at=at, command=job["command"]),
+                           ev["ts"], origin=forms.ORIGIN_SCHEDULE, schedule=job["id"])
 
 
 # --- the term of a recurring job: whoever set it hears of it (owner decision 2026-10-30) ---------------------------

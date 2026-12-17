@@ -169,6 +169,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   `hub support-bundle` command is removed. When a hub misbehaves, run `hub doctor` and describe what you see; a zip
   made earlier in the state folder's `support/` stays until you delete it. The page drops the button after the
   update's restart
+- A schedule command job no longer fails in silence. When its command ends with an error or runs out of time, the
+  session the job is for (or whoever raised it, if it is gone; otherwise the hub) gets one message with the job, the
+  code and the last lines of its output; the same failure again is not repeated until the command succeeds. And a job
+  an executor set and handed to its lead keeps working after the executor is removed: its `hub run` used to be refused
+  ("nobody would read the result"), now it runs and its outcome comes to the lead — still with the executor's rights,
+  not the lead's. A long command whose next slot came while it ran now has its outcome recorded too. Takes effect after
+  the update's restart
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of

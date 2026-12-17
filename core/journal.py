@@ -23,6 +23,7 @@ REJECTED = coretext.T("core.journal.rejected", "rejected")   # a refusal without
 # by hubd: it keeps the input as is for the answer (Hub.hold_input)
 MASKED = ("turn.tool", "turn.tool_result", "session.background", "session.background_output",
           "core.run_ended",   # the last lines of a `hub run` (core/hubrun.py) may carry a token, as tool output does
+          "schedule.ran",   # and of a failed schedule command (core/schedran.py; the clock masks them before the cut too)
           # the start of a turn: Claude Code's notification about a background command quotes the command; the hook
           # masks it before the cut (hooks/hub_hook.translate: a key across the cut keeps no tail), here the cut text
           # is masked again for any other writer and for `hub journal scrub`

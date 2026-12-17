@@ -54,10 +54,54 @@ HOW = {"exit": T("core.hubrun.how_exit", "exit {code}"),
                         "is not possible here now; tell the hub")}
 LEFTOVER = T("core.hubrun.leftover", " What it started may still run: its process group could not be checked.")
 STOPPED_BY_CORE = T("core.hubrun.by_core", "the core")
+FOR_JOB = T("core.hubrun.for_job", "It ran for schedule job {job}; session {voice}, which wrote its command, is gone, "
+            "and the outcome comes to you (hub schedule list --full shows whose the job is).")
 
 
 def runs(st):
     return st.get("hub_runs") or {}
+
+
+def reader(run):
+    """Who reads the run's outcome: its session, or the session a gone one's schedule job is handed to (to, _handed)."""
+    return run.get("to") or run["session"]
+
+
+def _handed(st, name, data):
+    """A run asked for from the command of the session's own schedule job, not removed (schedule.from_own_job), names the job
+    ({"job": id}). A session that went (GONE: an executor removed or handed in) gets it run when the job is handed to a
+    live session (the job's session, `hub schedule retarget`): its outcome comes to that session ({"to": it}); otherwise
+    it is refused as before. The job's command kept running after its writer went and only its `hub run` was refused: a
+    daily job of a removed executor failed three days with nobody told (journal 15-17.12). The run still speaks as the
+    writer (session: its HUB_SESSION, its limits; an older core rolled back to runs it as the writer, or stops it as
+    gone) — never with the target's gates; the target's sleep, closing and own limits are not held by it (live_of)."""
+    from core import schedule
+    if data.get("sender") != name or not schedule.from_own_job(st, data):
+        return {}
+    jid = data["schedule_job"]
+    if st["schedule"][jid]["state"] == "removed":   # a removed job's leftover process asks for nothing
+        return {}
+    if (st["sessions"].get(name) or {}).get("state") not in GONE:
+        return {"job": jid}
+    to = _heir(st, jid, name)
+    return {"to": to, "job": jid} if to else {}
+
+
+def _heir(st, jid, *gone):
+    """The live session job jid is handed to, when it is none of the gone names (and the job is not removed) — or None."""
+    job = (st.get("schedule") or {}).get(jid or "") or {}
+    to = job.get("session") or ""
+    if job.get("state") in (None, "removed") or to in gone or (st["sessions"].get(to) or {}).get("state") in (None, *GONE):
+        return None
+    return to
+
+
+def rename(st, old, new):
+    """A renamed session's runs go on and report to the new name (reducer._rename)."""
+    for run in runs(st).values():
+        for k in ("session", "to"):
+            if run.get(k) == old:
+                run[k] = new
 
 
 def live_of(st, name):
@@ -85,7 +129,7 @@ def _may_run(st, run, data):
     sess = st["sessions"].get(name)
     if sess is None:
         return NO_SESSION.format(name=name)
-    if sess["state"] in GONE:
+    if sess["state"] in GONE and not run.get("to"):
         return SESSION_GONE.format(name=name, state=sess["state"])
     if sess.get("mode") not in MODES:
         return MODE.format(mode=sess.get("mode"))
@@ -102,7 +146,7 @@ def _may_stop(st, run, data):
         return None
     sender = data.get("sender") if data.get("channel") == "session" else None
     sess = st["sessions"].get(run["session"]) or {}
-    if sender and sender in (run["session"], sess.get("raised_by")):
+    if sender and sender in (run["session"], run.get("to"), sess.get("raised_by")):
         return None
     return STOP_WHO
 
@@ -133,7 +177,7 @@ def apply(st, ev, data, ctx):
         name = ev.get("entity")
         if not isinstance(name, str):
             raise Rejected(NO_SESSION.format(name=name))
-        run = {"id": f"run{ev['seq']}", "session": name, "state": RUN["initial"]}
+        run = {"id": f"run{ev['seq']}", "session": name, "state": RUN["initial"], **_handed(st, name, data)}
     else:
         run = runs(st).get(ev.get("entity") or "")
         if run is None:
@@ -142,13 +186,7 @@ def apply(st, ev, data, ctx):
     if to is None:
         raise Rejected(why)
     if "save" in todo:
-        command, cwd, until = _valid(data, ev["ts"])
-        sess = st["sessions"][run["session"]]
-        run.update(command=command, cwd=cwd, until_at=until, ts=ev["ts"], **ctx["chain"](sess))
-        if sess.get("state") == "busy" and sess.get("turn_seq"):
-            # the turn that started it and that turn's task: its outcome may go into it while both hold (_ended)
-            run.update(turn=sess["turn_seq"], **({"task": sess["delegation"]} if sess.get("delegation") else {}))
-        st.setdefault("hub_runs", {})[run["id"]] = run
+        _save(st, run, data, ev, ctx)
     run["state"], run["since"] = to, ev["ts"]
     if "started" in todo:
         for k in ("how", "unit", "pgid", "born", "boot"):
@@ -159,6 +197,18 @@ def apply(st, ev, data, ctx):
         run["stop_by"] = _who(st, data)
     if "ended" in todo:
         _ended(st, ev, run, data, ctx)
+
+
+def _save(st, run, data, ev, ctx):
+    command, cwd, until = _valid(data, ev["ts"])
+    sess = st["sessions"][run["session"]]
+    # a handed job's run is no turn of anyone's: neither the gone writer's last chain nor the target's
+    own = not run.get("to")
+    run.update(command=command, cwd=cwd, until_at=until, ts=ev["ts"], **(ctx["chain"](sess) if own else {}))
+    if own and sess.get("state") == "busy" and sess.get("turn_seq"):
+        # the turn that started it and that turn's task: its outcome may go into it while both hold (_ended)
+        run.update(turn=sess["turn_seq"], **({"task": sess["delegation"]} if sess.get("delegation") else {}))
+    st.setdefault("hub_runs", {})[run["id"]] = run
 
 
 def _who(st, data):
@@ -172,11 +222,11 @@ def _ended(st, ev, run, data, ctx):
         if data.get(k) is not None:
             run[k] = data[k]
     run["ended_at"] = ev["ts"]
-    sess = st["sessions"].get(run["session"])
+    sess = st["sessions"].get(reader(run))
     if sess is not None and sess["state"] not in GONE and not run.get("quiet"):
         # hub_run: which run it is the outcome of — a compaction's end puts a held one into its turn, an executor's stop
         # passes them on to its raiser in one note (reducer._runs_into_turn, _stopped_runs)
-        msg = ctx["new_message"](st, f"m{ev['seq']}", run["session"], outcome(run, data, ev["ts"]), ev["ts"],
+        msg = ctx["new_message"](st, f"m{ev['seq']}", reader(run), outcome(run, data, ev["ts"]), ev["ts"],
                                  origin=forms.ORIGIN_CORE, cause=forms.RUN, hub_run=run["id"], **_chain_now(st, run))
         if msg and ctx.get("insert"):
             ctx["insert"](msg, run)
@@ -213,6 +263,8 @@ def outcome(run, data, ts):
                         command=head, log=data.get("log") or "-")
     if data.get("leftover") == "unknown":
         text = coretext.join(text, LEFTOVER)
+    if run.get("to"):
+        text = coretext.join(text, " ", FOR_JOB.format(job=run.get("job") or "?", voice=run["session"]))
     tail = data.get("tail")
     if isinstance(tail, str) and tail.strip():
         text = coretext.join(text, "\n", LAST_LINES, "\n```\n", tail.rstrip("\n").replace("```", "'''"), "\n```")
@@ -229,18 +281,40 @@ def _prune(st, name):
 def follow(st, ev):
     """After every event: the runs of a session that went (GONE: an executor stopped, closed, removed, failed for good)
     or is no longer listed stop — nobody would read their outcome, and no message comes. An asleep or parked session
-    keeps them: the outcome wakes it. Nothing to do without live runs."""
+    keeps them: the outcome wakes it. A run of a job (not removed) handed to a live session goes on for it instead
+    (_next_reader), outside the gone one's turn chain. Nothing to do without live runs."""
     if not st.get("hub_runs"):
         return
     for run in st["hub_runs"].values():
         if run["state"] not in ("queued", "running"):
             continue
-        sess = st["sessions"].get(run["session"])
+        sess = st["sessions"].get(reader(run))   # a handed job's run: its target (its writer is gone from the start)
         if sess is None or sess["state"] in GONE:
+            to = _next_reader(st, run, sess)
+            if to:
+                for k in ("root", "re", "for_delegation", "turn", "task"):   # no turn of the new reader's (_save)
+                    run.pop(k, None)
+                run["to"] = to
+                continue
             run.update(state="stopping", since=ev["ts"], stop_by="core", quiet=True)
 
 
+def _next_reader(st, run, sess):
+    """Who reads a job's run whose reader went (sess: its record): the live session the job is handed to (its writer
+    removed mid-run: the job is that session's work now); a run already handed whose target went (an executor too) —
+    whoever raised the target, while it is there. None — it stops as any run of a gone session. A run of no job (an
+    older core's too) has none."""
+    to = _heir(st, run.get("job"), run["session"], reader(run))
+    up = (sess or {}).get("raised_by") or ""
+    if to is None and run.get("to") and up not in (run["session"], reader(run)) \
+            and (st["sessions"].get(up) or {}).get("state") not in (None, *GONE):
+        to = up
+    return to
+
+
 def rows(st, name):
-    """The session's live runs as rows of its background (core/views.py, the page and `hub show`)."""
+    """The live runs whose outcome the session reads, as rows of its background (core/views.py, the page and `hub show`):
+    its own and a gone writer's runs of jobs handed to it (reader)."""
+    mine = sorted((r for r in runs(st).values() if reader(r) == name and r["state"] in LIVE), key=lambda r: r["ts"])
     return [{"id": r["id"], "kind": "run", "title": "hub run: " + redact.mask_head(r["command"].strip().splitlines()[0], 80),
-             "since": r.get("started_at") or r["ts"], "until_at": r["until_at"]} for r in live_of(st, name)]
+             "since": r.get("started_at") or r["ts"], "until_at": r["until_at"]} for r in mine]
