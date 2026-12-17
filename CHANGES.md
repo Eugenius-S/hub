@@ -130,6 +130,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   own messages, so "Delivered" and the order of old messages stay as they were (the phone app's kept feeds keep these
   records too; a plugin reads one with `hub.messageOf(id)`). On a copy of a long-lived hub's journal
   the first load went from 3.35 MB to 1.52 MB. Takes effect after the update's restart — thanks: @visualpharm (PR #221)
+- A late `hub run` result no longer answers an unrelated task whose last turn ended without text. The command's
+  outcome goes to the task that started it, and a reply that task holds for its background work keeps waiting for
+  that work; the other tasks resume in order. A reminder or an owner's answer resumes just the task it names. Restart
+  the hub after updating. No setting is needed — thanks: @Enwimo (PR #198)
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of
