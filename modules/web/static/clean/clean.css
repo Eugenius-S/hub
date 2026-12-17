@@ -728,8 +728,6 @@ html.th-clean main > .head .chip.sched.warn { background: var(--c-busy-bg); colo
 html.th-clean main > .head .chip.sched.warn .chip-glyph { color: inherit; }
 html.th-clean main > .head > .chip.away, html.th-clean main > .head .head-sub > .chip.away { background: var(--c-busy-bg); color: var(--c-busy); white-space: nowrap; flex: none; }   /* the mark of an away on a phone (the list with its strip is a screen away); in the app under the name */
 @media (min-width: 761px) { html.th-clean main > .head > .chip.away, html.th-clean main > .head .head-sub > .chip.away { display: none; } }
-/* "Away" is said once, by the strip with "I'm back" over the list: the header is the name alone, at any width */
-html.th-clean main > .head > .chip.away, html.th-clean main > .head .head-sub > .chip.away { display: none; }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean main > .head .chip.sched.warn:hover { background: color-mix(in srgb, var(--c-busy-bg), var(--c-busy) 8%); }
 }
