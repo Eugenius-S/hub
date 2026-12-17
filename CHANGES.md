@@ -84,9 +84,11 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Three page tests wait for the state they check instead of a fixed moment, so they turn red less often by mistake on a
   loaded machine — thanks: @eniwito (PR #218)
 - The app's hub check with a problem no longer puts a red band over every screen. It is a card in Settings → About the
-  hub, with "Check again" and the way to fix it, and a red count beside "About the hub" in the side column. Problems that
-  hold the hub (Claude Code missing, not signed in) stay in the band. Reload the page, no restart needed — thanks:
-  @visualpharm (PR #216)
+  hub, with "Check again" and the way to fix it, and a red count beside "About the hub" in the side column (on a hub from
+  git too, from any section). Off Settings, ☰ and its "Settings" item turn yellow and say "the hub check found a
+  problem", and lead to About the hub. Problems that hold the hub (Claude Code missing, not signed in) stay in the band.
+  Restart the hub's page server (`hub restart web`) for the count on a hub from git; reload the page for the rest —
+  thanks: @visualpharm (PR #216)
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of
