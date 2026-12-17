@@ -16,11 +16,13 @@ def _num(x):
     return isinstance(x, (int, float)) and not isinstance(x, bool)
 
 
-def retry(acc):
+def retry(acc, now=None):
     """When the active command account's next fresh token comes, if the "none free" episode is told by it; else None.
-    A time just past is the token being taken (the command runs up to a minute): still the same story."""
-    at = ((acc or {}).get("exhausted") or {}).get("retry")
-    return at if _num(at) else None
+    A time just past is the token being taken (the command runs up to a minute): still the same story. now — only while
+    the episode holds (its reset not passed: the core is about to end it)."""
+    ex = (acc or {}).get("exhausted") or {}
+    at = ex.get("retry")
+    return at if _num(at) and (now is None or (ex.get("until") or 0) > now) else None
 
 
 def until(acc):
@@ -29,23 +31,31 @@ def until(acc):
     return retry(acc) or ((acc or {}).get("exhausted") or {}).get("until")
 
 
-def ends(acc, active, refusal, read):
+def goes_on(acc, now):
+    """The queue comes up on the active command account while all busy is not over (core/budget.decide: released): a
+    fresh token nobody read was released, or the episode is told by the next fresh token — not "the limit has reset"
+    for the hub, the card stays until a known reserve ends it."""
+    return bool((acc or {}).get("released") or retry(acc, now))
+
+
+def ends(acc, active, refusal, read, now):
     """When a turn the limit cut on the active account may go on (core/limitresume.held): the refusal's reset, and once
     the active token's limits are read, the account's block and the episode's end — or, told by the command's next fresh
-    token, that one alone (the refusal and the block are the busy token's, the next one is another account)."""
+    token, that one alone (the refusal and the block are the busy token's, the next one is another account); once its
+    time is past and the token not taken yet, the busy token's again (a turn sent now would be refused)."""
     if not read:
         return list(refusal)
-    at = retry(acc)
-    return [at] if at else [*refusal, ((acc or {}).get("blocked") or {}).get(active),
+    at = retry(acc, now)
+    return [at] if at and at > now else [*refusal, ((acc or {}).get("blocked") or {}).get(active),
                             ((acc or {}).get("exhausted") or {}).get("until")]
 
 
-def block(acc, name, renewable):
+def block(acc, name, renewable, now):
     """The "busy until" mark of a pool account as the executors' queue counts it (core/budget.decide): the active
     command account's while the episode is told by its next fresh token does not hold the queue — the command hands
     out another account then (a gateway at the end of one account's week gave four at 90% in a row, the queue stood
     on the owner's word until that first one's reset, days), and a gateway's share is not counted anyway."""
-    if name in renewable and name == (acc or {}).get("active") and retry(acc):
+    if name in renewable and name == (acc or {}).get("active") and retry(acc, now):
         return 0
     return ((acc or {}).get("blocked") or {}).get(name) or 0
 
@@ -124,5 +134,6 @@ def released(data, until, block, now):
     """The record of an episode whose fresh token nobody read (reducer: account.switched unread): until when it was said,
     the account's own block, and — told by the next fresh token — that it goes on so when the queue reads it at the
     limit (accounts.decide)."""
-    nxt = _next(data, now)
-    return {"until": until, **({"block": block} if block else {}), **({"retry": nxt} if nxt else {})}
+    nxt, stood = _next(data, now), data.get("stood")
+    return {"until": until, **({"block": block} if block else {}), **({"retry": nxt} if nxt else {}),
+            **({"stood": stood} if _num(stood) else {})}

@@ -135,9 +135,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   sessions wait until <that account's weekly reset>; the owner adds another account", `hub accounts` showed it busy
   until that reset, and new executors waited for your word until then, though sessions kept working and the hub takes
   the next token by itself half an hour later. Now the hub says the issued account is busy and when it takes a new
-  token; `hub accounts`, `hub accounts use`, Telegram's status and Settings → Accounts name that time, and the queue
-  of executors is not held. Further busy tokens in a row are quiet. When the command gives no token or the same one
-  again, it is "none free, sessions wait until the reset", as before. Takes effect after `hub restart`
+  token; `hub accounts`, `hub accounts use`, Telegram's status and Settings → Accounts name that time, a turn the
+  limit cut goes on then, and the queue of executors is not held. Further busy tokens in a row are quiet. When the
+  command gives no token or the same one, it is "none free, sessions wait until the reset", as before; once it gives
+  fresh tokens again, the hub says so and goes by the next token again. Takes effect after `hub restart`
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of

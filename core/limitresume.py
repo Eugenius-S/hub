@@ -103,7 +103,7 @@ def held(st, sess, now):
         # a fresh token by command (refresh_at) not read yet: taken while all are busy, the pool holds the busy mark and
         # "all busy" until its limits (accounts.decide), but its end is not known, and the turn is what reads it
         read = not (acc.get("refresh_at") or {}).get(active) or bool((acc.get("seen") or {}).get(active))
-        ends = [*poolbusy.ends(acc, active, ends, read), waiting.get("until") if waiting.get("account") == active else None]
+        ends = [*poolbusy.ends(acc, active, ends, read, now), waiting.get("until") if waiting.get("account") == active else None]
     else:
         ends.append(cut.get("resets"))
     grace = 0 if codex is not None else RESET_GRACE   # the Codex clock has none (reducer._codex_cut_due)
