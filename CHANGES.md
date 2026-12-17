@@ -130,6 +130,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   own messages, so "Delivered" and the order of old messages stay as they were (the phone app's kept feeds keep these
   records too; a plugin reads one with `hub.messageOf(id)`). On a copy of a long-lived hub's journal
   the first load went from 3.35 MB to 1.52 MB. Takes effect after the update's restart — thanks: @visualpharm (PR #221)
+- A schedule command job no longer fails in silence. When its command ends with an error or runs out of time, the
+  session the job is for (or whoever raised it, if it is gone; otherwise the hub) gets one message with the job, the
+  code and the last lines of its output; the same failure again is not repeated until the command succeeds. And a job
+  an executor set and handed to its lead keeps working after the executor is removed: its `hub run` used to be refused
+  ("nobody would read the result"), now it runs and its outcome comes to the lead — still with the executor's rights,
+  not the lead's. A long command whose next slot came while it ran now has its outcome recorded too. Takes effect after
+  the update's restart
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of

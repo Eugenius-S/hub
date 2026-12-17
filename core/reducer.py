@@ -11,7 +11,7 @@ import re
 import traceback
 
 from core import (appcode, appwatch, askexpired, backbone, board, budget, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, delegations, deputies, deputyroute, enginenote, engines, executors, gitaccess, guards, hubrun, identity, journal, layout,
-                  keptfiles, langdata, i18n, lessons, liaison, forms, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, parking, pathmap, profcap, questions, redact, refusals, repocard, restart, schedule, secretcard, secretfold, specmode, system,
+                  keptfiles, langdata, i18n, lessons, liaison, forms, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, parking, pathmap, profcap, questions, redact, refusals, repocard, restart, schedran, schedule, secretcard, secretfold, specmode, system,
                   tools, toolsuggest)
 from core.coretext import T
 from core.dispatch import NEXT, Chain
@@ -2275,8 +2275,9 @@ def _core_facts(st, ev, kind, data, actions, ctx):
         # the same — by the core that wrote it: the session list's groups are the owner's (core/layout.set_layout); the
         # liaison's words of a message without --to (core/busstate._send_request: an earlier core sent such a message
         # whole by --text-from, and its journal folds so); the hub's advice on tools and a safe tool on a session's own
-        # request granted by the core (core/toolsuggest.py, core/tools.py: spec d3716993)
-        for mark in ("owner_layout", "bus_verbatim", "tool_suggest", "tools_self"):
+        # request granted by the core (core/toolsuggest.py, core/tools.py: spec d3716993); a command job's failure told
+        # (core/schedran.py)
+        for mark in ("owner_layout", "bus_verbatim", "tool_suggest", "tools_self", schedran.MARK):
             if data.get(mark):
                 st[mark] = True
             else:
@@ -4528,9 +4529,7 @@ def _rename(st, ev, data, actions):
         for k in ("session", "for_session", "by"):
             if d.get(k) == old:
                 d[k] = new
-    for run in (st.get("hub_runs") or {}).values():   # its `hub run` commands go on and report to the new name
-        if run.get("session") == old:
-            run["session"] = new
+    hubrun.rename(st, old, new)   # its `hub run` commands go on and report to the new name
     for job in st.get("schedule", {}).values():  # a schedule entry is the job itself: for whom (session) and who set it (by)
         for k in ("session", "by"):
             if job.get(k) == old:
