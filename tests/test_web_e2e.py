@@ -34306,9 +34306,11 @@ class CleanTheme(PageInChrome):
         for width in (390, 1440):
             got = self.page({"go": "about:blank", "look": None}, {"size": [width, 844]}, self.go("#/s/maps-1"),
                             {"until": f"(document.querySelector('main > .head .pill')?.textContent || '').includes('spec {did}')", "ms": 6000},
-                            {"eval": self.HEAD_PILL})
+                            {"eval": self.HEAD_PILL}, self.go("#/s/hub"),
+                            {"until": "location.hash === '#/s/hub' && (document.querySelector('main > .head h2')?.textContent || '').includes('Hub')", "ms": 6000}, {"eval": self.HEAD_PILL})
             self.assertTrue(got[3]["until"], (width, got))
             self.assertTrue(got[4]["eval"][2], (width, got[4]["eval"]))
+            self.assertEqual(got[-1]["eval"][0::2], ["idle", False], width)   # while the free hub's plain "idle" goes
 
     def test_in_the_phone_app_a_free_session_has_no_idle_word(self):
         # the same review: in the app on a phone the chat's header puts its pill in .head-sub, and a heavier rule of the app
