@@ -93,6 +93,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   The coordinator and specialists can share a separate threshold. Individual overrides still win. Restart the
   hub after updating. Window changes apply on the next session start or resume. Defaults are unchanged
   — thanks: @Enwimo (PR #189)
+- A short network outage at the hub's start no longer leaves the "Codex sign-in" problem band on the page for the rest of
+  the day. When Codex's app-server cannot reach the network (or says its workspace routing discovery failed), the check
+  now shows a warning instead of a failure; a real sign-in problem still fails. Takes effect after the update's restart
+  — thanks: @visualpharm (PR #214)
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of
