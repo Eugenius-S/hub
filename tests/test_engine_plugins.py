@@ -96,15 +96,18 @@ class Installed(unittest.TestCase):
         return {"name": catalog, "entry": entry, "plugin": True, "market": catalog, "commit": "c" * 40,
                 "path": path or os.path.join(self.root, "maps"), "source": "acme/plugins", **more}
 
-    def test_only_what_came_from_the_engines_catalogs_by_key(self):
+    def test_every_plugin_of_claude_or_codex_by_key_from_any_catalog(self):
+        # a plugin by a GitHub link comes from a catalog of its own (spec d3825777): it has a row to give, update and
+        # remove it from, as one from the engines' own catalogs
         cfg = {"marketplaces": {"owlcorp": {"source": "https://example.test/o.git", "builtin": True}},
-               "sets": [self.rec("openai-curated"), self.rec("shop"),                  # the hub's catalog: not here
+               "sets": [self.rec("openai-curated"), self.rec("shop"),                  # any catalog: here too
                         self.rec("owlcorp", entry="tiles"),                            # marked built-in in hub.json
-                        {"name": "my-skills", "path": self.root},                       # a whole skill set
+                        {"name": "my-skills", "path": self.root},                       # a whole skill set: not here
                         self.rec("claude-plugins-official", entry="gone", path=os.path.join(self.root, "nowhere")),
-                        "a typo", {**self.rec("openai-curated", entry=""), "entry": ""}]}
+                        "a typo", {**self.rec("openai-curated", entry=""), "entry": ""}, {**self.rec(""), "market": None}]}
         got = engineplugins.installed(cfg)
-        self.assertEqual([x["key"] for x in got], ["gone@claude-plugins-official", "maps@openai-curated", "tiles@owlcorp"])
+        self.assertEqual([x["key"] for x in got],
+                         ["gone@claude-plugins-official", "maps@openai-curated", "maps@shop", "tiles@owlcorp"])
         maps = got[1]
         self.assertEqual((maps["catalog"], maps["entry"], maps["version"], maps["missing"], maps["counts"]),
                          ("openai-curated", "maps", "ccccccc", False, {"skills": 2, "commands": 2, "mcp": 2}))

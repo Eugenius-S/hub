@@ -63,6 +63,29 @@ class NeedsConsent(Error):
         self.wider, self.shown = wider, shown if shown is not None else [plugrights.shown(w) for w in wider]
 
 
+class Changed(Error):
+    """What the owner was shown is not what would be installed now (the page's install by link, core/linkadd): the code
+    commit or the whole rights list differ. Nothing is written; the page reads the entry again."""
+
+
+def skillset_rights(root, name):
+    """(rights, runs) of a plugin of a Claude Code or Codex catalog in its folder: what an install approves (`approved`:
+    its own rights, what runs with the scripts sealed by their contents, plus the skills) and what runs. One function
+    for the install and for the page's look before it (core/linkadd), so both count the same."""
+    own = plugrights._plugin(root, name, {})
+    runs = plugrights.runs(root, name, rights=own)
+    rights = [list(r) for r in sorted({("skills", "")} | own | {tuple(r) for r in plugrights.runs(
+        root, name, sealed=True, rights=own)})]
+    return rights, runs
+
+
+def rights_hash(rights):
+    """A short hash of the whole rights list (every line in full, scripts with their contents): the owner's consent on
+    the page is bound to it, not to the few lines a screen shows."""
+    import hashlib
+    return hashlib.sha256(json.dumps(rights, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:32]
+
+
 class Held(Error):
     """An unattended update (install(was=...), the hub's catalog pass) left to the owner, nothing written. why:
     "changed" — the installed record is gone or changed since the pass read it (the owner uninstalled it meanwhile);
@@ -424,7 +447,7 @@ def install(state_dir, cfg_path, text, accept=False, despite_revoked=False, via=
 
 
 
-def _skillset(state_dir, cfg_path, n, m, e, src, label, accept, official, via, events, preview, was=None):
+def _skillset(state_dir, cfg_path, n, m, e, src, label, accept, official, via, events, preview, was=None, shown=None):
     """A skill set entry (a plugin of a Claude Code or Codex catalog) -> lines. Its folder only goes into the storage
     (marketplace.fetch_code name) and into `sets` as one plugin: {name: <catalog>, entry, plugin: true, path, source,
     subdir, commit, market, market_source, market_ref, approved}; the session gets it as <entry>@<catalog> — the same
@@ -445,12 +468,10 @@ def _skillset(state_dir, cfg_path, n, m, e, src, label, accept, official, via, e
             store.cleanup(catalog.read_settings(cfg_path), url)
         raise why
 
-    own = plugrights._plugin(root, e["name"], {})
-    runs = plugrights.runs(root, e["name"], rights=own)
     # what runs is approved too (scripts sealed with their contents, apps — kinds for skill set entries only): an update
     # that adds or rewrites a script of a plugin granted to sessions would reach them without the owner
-    rights = [list(r) for r in sorted({("skills", "")} | own | {tuple(r) for r in plugrights.runs(
-        root, e["name"], sealed=True, rights=own)})]
+    rights, runs = skillset_rights(root, e["name"])
+    accept = _seen(rights, shown, label, give_up) or accept   # the page's install: exactly the rights the owner saw
     if preview:
         with store.busy():
             store.cleanup(catalog.read_settings(cfg_path), url)
@@ -502,6 +523,36 @@ def _skillset(state_dir, cfg_path, n, m, e, src, label, accept, official, via, e
                  i18n.t("core.mpinstall.note_text_only"))
     notes.append(i18n.t("core.mpinstall.note_grant", tool=tool))
     return [head] + [f"  {x}" for x in notes]
+
+
+def _seen(rights, shown, label, give_up):
+    """The page's install by link (install_shown): True — the rights are those the owner saw, his press is the consent
+    to them, the new ones of an update included; other rights — Changed through give_up (the download goes). None
+    shown (the command, the hub's pass) — False: as before."""
+    if shown is None:
+        return False
+    if rights_hash(rights) != shown:
+        give_up(Changed(i18n.t("core.linkadd.changed", label=label)))
+    return True
+
+
+def install_shown(state_dir, cfg_path, text, at, code, rights, via="web", events=None, restart=None):
+    """A plugin of Claude Code or Codex exactly as the page showed it (core/linkadd) -> lines: the catalog at `at`, the
+    entry's code at `code` (an entry the catalog does not pin is pinned to it, not to the author's head), and its whole
+    rights list hashing to `rights` (rights_hash). Anything else — Changed before hub.json is written. Only a skill set
+    entry: a page plugin of the hub and a module go their own ways. restart — not used by a skill set (nothing runs)."""
+    n, m, cat, e = find(state_dir, cfg_path, text)
+    label = f"{e['name']}@{n}"
+    if e["type"] != "skillset":
+        raise Error(i18n.t("core.linkadd.not_skillset", label=label))
+    if e.get("revoked"):
+        raise Error(i18n.t("core.mpinstall.err_revoked", label=label, why=e["revoked"]))
+    src = marketplace.source_of(m["source"], m["commit"], e)
+    if m.get("commit") != at or src.get("sha", code) != code:
+        raise Changed(i18n.t("core.linkadd.changed", label=label))
+    official = bool(m.get("official")) and marketplaces.is_official(m.get("source"))
+    return _skillset(state_dir, cfg_path, n, m, e, {**src, "sha": code}, label, False, official, via, events, False,
+                     shown=rights)
 
 
 def _module(state_dir, cfg_path, n, m, e, accept, official):

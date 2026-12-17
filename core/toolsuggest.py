@@ -111,8 +111,14 @@ def fingerprint(st, tool):
     tool. The snapshot gives it with the catalog entry, the page sends it back with the press, and the core compares it
     at the fold (tools.shown_now)."""
     info = with_risk(st, (st.get("catalog") or {}).get(tool)) or {}
+    return shown_fp(info, holder(st, tool) if info.get("exclusive") else None)
+
+
+def shown_fp(info, holder=None):
+    """fingerprint of a catalog entry as shown -> 16 hex: also what the page's look at a plugin by link gives before it
+    is in the catalog (core/linkadd), so the core's check at the grant compares the same thing."""
     shown = {"risk": sorted(info.get("risk") or []), "runs": list(info.get("runs") or []),
-             "with": sorted(info.get("with") or []), "holder": holder(st, tool) if info.get("exclusive") else None}
+             "with": sorted(info.get("with") or []), "holder": holder}
     return hashlib.sha256(json.dumps(shown, sort_keys=True).encode()).hexdigest()[:16]
 
 

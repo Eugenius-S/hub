@@ -35,6 +35,7 @@ from core.daemon import default_state_dir  # noqa: E402
 from modules.tailnet import access  # noqa: E402
 from modules.web import attach  # noqa: E402
 from modules.web import apphello, pagecache, plainget, preload, refusallog, stream_feed, toolsweb  # noqa: E402 — toolsweb at start: a rollback keeps it
+from modules.web import linkweb  # noqa: E402 — a plugin by a GitHub link (spec d3825777)
 from modules.web import stream_delta  # noqa: E402
 from modules.web.settings import reactions_on  # noqa: E402
 
@@ -871,12 +872,12 @@ class Web:
         ready = self.tail.ready   # before the snapshot: if the catch-up finishes between the two, the snapshot is still empty while "ready" is already true
         snap = self.tail.snapshot
         sessions = {s["name"]: s for s in snap["sessions"]}
-        if path == "/api/bus/act":   # Settings -> Hubs, a contact's page: the owner's quick actions and views (busweb.py)
-            return self.bus.act(body)
-        if path == "/api/bus/start":   # "Link with a hub" / "Link" after a pasted link: a job with steps
-            return self.bus.start(body)
-        if path == "/api/bus/job":   # the job's steps and outcome (the made link only here)
-            return self.bus.job_view(body)
+        # Settings -> Hubs (busweb.py): a contact's quick actions, "Link with a hub" (a job with steps), the job's outcome;
+        # a plugin by a GitHub link (linkweb.py): look, install and give
+        route = {"/api/bus/act": self.bus.act, "/api/bus/start": self.bus.start, "/api/bus/job": self.bus.job_view,
+                 **dict.fromkeys(linkweb.PATHS, lambda b: linkweb.act(self, path, b))}.get(path)
+        if route:
+            return route(body)
         if path == "/api/push/register":  # phone client: the device token for notifications (modules/web/push.py)
             if not self.push.settings():
                 return 409, self.t("web.srv.push_off")
@@ -2707,7 +2708,7 @@ class Web:
                     return 200, {"ok": True, "at": m["commit"], "preview": mpinstall.install(
                         self.state_dir, cfg_path, arg, preview=True)}
             if what == "remove":
-                lines = mpinstall.uninstall(self.state_dir, cfg_path, arg, events=events, restart=restart)
+                lines = linkweb.remove(self, cfg_path, arg, events=events, restart=restart)
             else:
                 lines = mpinstall.install(self.state_dir, cfg_path, self.from_catalog(arg) if what == "update" else arg,
                                           accept=accept, via="web", events=events, restart=restart, at=at)
@@ -3814,7 +3815,7 @@ class Web:
                         got = {"catalogs": [], "entries": [], "error": str(err)[:300]}
                     # "Claude and Codex plugins": what the hub installed from the engines' catalogs, with what is inside;
                     # grant — this server takes "Give to a session…" (/api/tools/grant); revoke — and /api/tools/revoke
-                    got["grant"] = got["revoke"] = True
+                    got["grant"] = got["revoke"] = got["link"] = True   # link: /api/tools/link and /api/tools/add
                     try:
                         from core import engineplugins
                         got["engine"] = engineplugins.installed(catalog.read_settings(catalog.config_path(web.state_dir)))
