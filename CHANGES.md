@@ -81,6 +81,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   hub more than half of the missing lines were these. Lines that came from other sessions' events (an executor's result, a
   schedule, the bus) can still be missing in the chat of a session that has been quiet for long. Takes effect from the
   next move of the journal after the update's restart.
+- Three page tests wait for the state they check instead of a fixed moment, so they turn red less often by mistake on a
+  loaded machine — thanks: @eniwito (PR #218)
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of
