@@ -21,9 +21,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   orange 80–95% share of a usage limit in the light theme are darker, so they stand out on the grey panel (the share
   reads at 4.8:1 instead of 3.9:1). Settings → Look: "Text size" is said once instead of twice, the side column no
   longer says "Look" over the one section "Look", and the line under its title that retold the screen is gone. A
-  chat's header is the session's name alone while it is free: "idle" and "Away" are no longer next to the name ("Away"
-  stays in the strip with "I'm back" over the list; a working, waiting or stopped session still says so). All of it is
-  Clean only: Classic looks as before. Reload the page, no restart needed.
+  chat's header no longer says "idle" next to the name of a free session (a working, waiting or stopped session still
+  says so). All of it is Clean only: Classic looks as before. Reload the page, no restart needed.
 
 ## 2026-12-16
 - A message no longer arrives twice when the hub's core stops at a bad moment (a crash, a power cut, a restart while
