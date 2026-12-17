@@ -40,10 +40,16 @@ PASTE = {"eval": "(() => { const q = document.querySelector('.tl-q'); q.focus();
 READ = "(document.querySelector('.tl-gh')?.textContent || '')"
 
 
-def ru(key, **kw):
-    """The page's words in the tests' browser language (Russian, test_web_e2e)."""
+# the stand's language, named in its hub.json: the first link of core/i18n.py human. Without it the page's language
+# turned on a race — a core.started with no i18n mark makes a hub from before languages (Russian, reducer), and a page
+# loaded before the tail folded it was in the tests' HUB_LANG (English)
+LANG = "ru"
+
+
+def say(key, **kw):
+    """The page's words in the stand's language."""
     from core import i18n
-    return i18n.tr("ru", key, **kw)
+    return i18n.tr(LANG, key, **kw)
 
 
 @unittest.skipUnless(E.READY, "Google Chrome and node are needed")
@@ -52,7 +58,7 @@ class ToolsLink(E.PageInChrome):
         super().setUp()
         cfg = os.path.join(self.state, "hub.json")   # this test's own hub.json: the install writes into it
         with open(cfg, "w") as f:
-            json.dump({}, f)
+            json.dump({"language": LANG}, f)
         env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
         env.start()
         self.addCleanup(env.stop)
@@ -62,7 +68,7 @@ class ToolsLink(E.PageInChrome):
             patch.start()
             self.addCleanup(patch.stop)
         self.web.decide_wait = 0   # no hubd here: the press is a fact in the spool, the test reads it
-        self.ev("core.started", None, lead_tools=2, tool_suggest=1, tools_self=1)
+        self.ev("core.started", None, i18n=1, lead_tools=2, tool_suggest=1, tools_self=1)
         self.j.append("catalog.loaded", None, {"tools": CATALOG})
         self.ev("session.requested", "maps", session_id="s-maps", cwd="/home/x/maps", channel="cli", owner=True)
         self.ev("session.started", "maps", session_id="s-maps")
@@ -90,13 +96,13 @@ class ToolsLink(E.PageInChrome):
                           {"eval": "[document.querySelector('.tl').scrollWidth, document.querySelector('.tl').clientWidth]"})
         self.assertTrue(got[7]["until"], got)
         text = got[8]["eval"]
-        # the page speaks the browser's language here (Russian, test_web_e2e); the hook's script counts among the programs
-        for words in ("seo", ru("web.dom.risk_code"), ru("web.tools.link_n_skills", count=2), ru("web.tools.link_n_agents", count=1),
-                      ru("web.tools.link_hooks", count=1, events="PreToolUse"), "node guard.js",
-                      ru("web.tools.link_programs", count=3, exts="js, py, sh"), ru("web.tools.link_third_party"),
-                      ru("web.tools.link_install_to", name="maps")):
+        # the page speaks the stand's language; the hook's script counts among the programs
+        for words in ("seo", say("web.dom.risk_code"), say("web.tools.link_n_skills", count=2), say("web.tools.link_n_agents", count=1),
+                      say("web.tools.link_hooks", count=1, events="PreToolUse"), "node guard.js",
+                      say("web.tools.link_programs", count=3, exts="js, py, sh"), say("web.tools.link_third_party"),
+                      say("web.tools.link_install_to", name="maps")):
             self.assertIn(words, text)
-        self.assertEqual(got[9]["eval"], ru("web.tools.search_link"))
+        self.assertEqual(got[9]["eval"], say("web.tools.search_link"))
         self.assertEqual(got[10]["eval"][0], got[10]["eval"][1])          # nothing wider than the panel
         self.assertFalse([e for e in self.spooled() if e["type"] == "tools.granted"], "a look gives nothing")
         self.assertFalse((catalog.read_settings(catalog.config_path(self.state)).get("marketplaces") or {}), "nor installs")
@@ -125,7 +131,7 @@ class ToolsLink(E.PageInChrome):
                         {"eval": "([...document.querySelectorAll('.plugin-link .btn.primary')][0].click(), 1)"},
                         {"until": "(document.querySelector('.plugin-link')?.textContent || '').includes('seo@seo')", "ms": 15000})
         self.assertTrue(got[5]["until"], got)
-        self.assertIn(ru("web.tools.link_may_run"), got[6]["eval"])
+        self.assertIn(say("web.tools.link_may_run"), got[6]["eval"])
         self.assertTrue(got[8]["until"], got)
         cfg = catalog.read_settings(catalog.config_path(self.state))
         self.assertEqual([s["entry"] for s in cfg.get("sets") or [] if s.get("plugin")], ["seo"])
