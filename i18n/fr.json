@@ -4934,6 +4934,7 @@
  "sitedemo.nora_built": "Le hub de Nora · Hub {version}",
  "sitedemo.nora_frame": "Le hub de Nora, une démo en direct",
  "sitedemo.script_reply": "Cette démo suit un scénario. Répondez à la carte ci-dessous ou ouvrez « Fichiers ».",
+ "sitedemo.script_reply_end": "Cette démo suit un scénario, et il est arrivé à sa fin. Ouvrez « Fichiers » ou installez Hub pour lancer le vôtre.",
  "sitedemo.script_reply_free": "Cette démo suit un scénario. Ouvrez « Fichiers » ou répondez à une carte dans un autre chat.",
  "sitedemo.refusal": "Ceci est une démo : ici, les agents suivent un scénario. Installez Hub pour parler aux vôtres.",
  "sitedemo.theo": "Téléphone de Theo",

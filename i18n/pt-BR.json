@@ -4923,6 +4923,7 @@
  "sitedemo.nora_built": "Hub da Nora · Hub {version}",
  "sitedemo.nora_frame": "Hub da Nora, uma demo ao vivo",
  "sitedemo.script_reply": "Esta demo segue um roteiro. Responda ao cartão abaixo ou abra «Arquivos».",
+ "sitedemo.script_reply_end": "Esta demo segue um roteiro, e ele chegou ao fim. Abra «Arquivos» ou instale o Hub para rodar o seu.",
  "sitedemo.script_reply_free": "Esta demo segue um roteiro. Abra «Arquivos» ou responda a um cartão em outro chat.",
  "sitedemo.refusal": "Isto é uma demo: aqui os agentes seguem um roteiro. Instale o Hub para conversar com os seus.",
  "sitedemo.theo": "Celular do Theo",

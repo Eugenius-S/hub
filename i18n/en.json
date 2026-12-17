@@ -8650,6 +8650,7 @@
  "sitedemo.install": "Install Hub",
  "sitedemo.github": "GitHub",
  "sitedemo.script_reply": "This demo follows a script. Answer the card below, or open Files.",
+ "sitedemo.script_reply_end": "This demo follows a script, and it has played to the end. Open Files, or install Hub to run your own.",
  "sitedemo.script_reply_free": "This demo follows a script. Open Files, or answer a card in another chat.",
  "sitedemo.refusal": "This is a demo: here the agents follow a script. Install Hub to talk to yours."
 }

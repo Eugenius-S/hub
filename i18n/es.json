@@ -4947,6 +4947,7 @@
  "sitedemo.nora_built": "Hub de Nora · Hub {version}",
  "sitedemo.nora_frame": "Hub de Nora, una demo en vivo",
  "sitedemo.script_reply": "Esta demo sigue un guion. Responda la tarjeta de abajo o abra «Archivos».",
+ "sitedemo.script_reply_end": "Esta demo sigue un guion y ya ha llegado al final. Abra «Archivos» o instale Hub para tener el suyo.",
  "sitedemo.script_reply_free": "Esta demo sigue un guion. Abra «Archivos» o responda una tarjeta en otro chat.",
  "sitedemo.refusal": "Esto es una demo: aquí los agentes siguen un guion. Instale Hub para hablar con los suyos.",
  "sitedemo.theo": "Móvil de Theo",

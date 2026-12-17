@@ -257,6 +257,7 @@
     emit("patch", JSON.stringify({ seq, timeline_rev: live.timeline_rev }));
     return r;
   }
+  const ended = () => playing == null && !ids.some((id, i) => i > pos && triggers[id]);
   function ownWords(body) {
     let sent;
     try { sent = JSON.parse(body || "{}"); } catch { return null; }
@@ -268,7 +269,8 @@
     const mine = addOwn(name, { ts: Date.now() / 1000, kind: "in", text, attachments: [], channel: "web", sender: null,
       from: { kind: "owner" } });
     setTimeout(() => {
-      const said = (card ? P.script_reply : P.script_reply_free) || P.script_reply;
+      // the story played to the end (no scene ahead starts, none plays): nothing left to answer — Files or Hub itself
+      const said = (card ? P.script_reply : ended() ? P.script_reply_end : P.script_reply_free) || P.script_reply;
       const hub = mainName(), words = `${said}\n\n[${P.install}](${INSTALL})`, ts = Date.now() / 1000;
       // in the hub's own chat its answer; in another chat the hub's reply there (by its name, markdown, never folded into
       // "Brief"'s group of messages between sessions as words with a sender would be)

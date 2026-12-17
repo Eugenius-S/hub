@@ -4918,6 +4918,7 @@
  "sitedemo.nora_built": "Noras Hub · Hub {version}",
  "sitedemo.nora_frame": "Noras Hub, eine Live-Demo",
  "sitedemo.script_reply": "Diese Demo folgt einem Skript. Beantworten Sie die Karte unten oder öffnen Sie „Dateien“.",
+ "sitedemo.script_reply_end": "Diese Demo folgt einem Skript, und es ist zu Ende gespielt. Öffnen Sie „Dateien“ oder installieren Sie Hub, um Ihren eigenen zu starten.",
  "sitedemo.script_reply_free": "Diese Demo folgt einem Skript. Öffnen Sie „Dateien“ oder beantworten Sie eine Karte in einem anderen Chat.",
  "sitedemo.refusal": "Das ist eine Demo: Hier folgen die Agenten einem Skript. Installieren Sie Hub, um mit Ihren eigenen zu sprechen.",
  "sitedemo.theo": "Theos Handy",

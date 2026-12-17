@@ -597,9 +597,14 @@ class SiteDemo(unittest.TestCase):
         got = self.page(*self.own_text(NORA),
                         {"until": f"{NORA}.__demo.log.filter((r) => r[1] === '/api/send').length >= 2", "ms": WAIT},
                         {"eval": f"JSON.stringify({NORA}.__demo.log.filter((r) => r[1] === '/api/send'))"},
-                        self.nora_shows("This demo follows a script"))
-        self.assertEqual([r[2] for r in json.loads(got[-2]["eval"])], [202, 202], got[-2]["eval"])
-        self.assertTrue(got[-1]["until"], "no answer in the demo's words after the voice message")
+                        self.nora_shows("This demo follows a script"),
+                        {"eval": f"{NORA}.document.querySelector('main').innerText"})
+        self.assertEqual([r[2] for r in json.loads(got[-3]["eval"])], [202, 202], got[-3]["eval"])
+        self.assertTrue(got[-2]["until"], "no answer in the demo's words after the voice message")
+        # the restart was the story's last scene: the answer points to no card — Files, or Hub itself
+        feed = got[-1]["eval"]
+        self.assertIn("it has played to the end. Open Files, or install Hub to run your own.", feed)
+        self.assertNotIn("answer a card in another chat", feed)
 
     def test_the_phone_and_the_catalog_are_live_off_the_story(self):
         # Settings opened on the visitor's own: Nora's phone paired through hub-connect, the catalog's plugins

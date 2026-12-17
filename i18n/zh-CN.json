@@ -4873,6 +4873,7 @@
  "sitedemo.nora_built": "Nora 的 Hub · Hub {version}",
  "sitedemo.nora_frame": "Nora 的 Hub，在线演示",
  "sitedemo.script_reply": "此演示按脚本进行。请回答下方的卡片，或打开「文件」。",
+ "sitedemo.script_reply_end": "此演示按脚本进行，现已播放完毕。请打开「文件」，或安装 Hub 运行你自己的。",
  "sitedemo.script_reply_free": "此演示按脚本进行。请打开「文件」，或回答其他聊天中的卡片。",
  "sitedemo.refusal": "这是演示：这里的智能体按脚本运行。安装 Hub，与您自己的智能体对话。",
  "sitedemo.theo": "Theo 的手机",
