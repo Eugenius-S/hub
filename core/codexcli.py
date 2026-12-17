@@ -59,6 +59,22 @@ def active_home(state_dir):
     return home_of(state_dir)
 
 
+def version(state_dir):
+    """`codex --version` of the codex the hub spawns, asked with the hub's CODEX_HOME (created first — codex refuses a
+    missing one; without it even --version writes into the personal ~/.codex): its first line, or "- (…)" when it
+    failed («Setup», modules/setup)."""
+    from core import codexmodel, redact
+    from hosts.codex import codex_bin
+    try:
+        _prepare(state_dir)
+        r = subprocess.run([codex_bin(), "--version"], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", stdin=subprocess.DEVNULL, timeout=60, env=codexmodel.env(state_dir))
+    except (OSError, subprocess.SubprocessError) as e:
+        return f"- ({type(e).__name__})"
+    said = ((r.stdout or "") + (r.stderr or "")).strip()
+    return redact.mask(said.splitlines()[0][:200]) if said else f"- (exit {r.returncode})"
+
+
 def _prepare(state_dir, home=None):
     """The hub's Codex folder (or the given one — the evals' sign-in) with the core's settings (the sign-in as a file in
     it) — also before hubd's first start."""

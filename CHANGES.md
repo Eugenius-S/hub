@@ -165,6 +165,10 @@ attaches to each session's next message only what it has not seen yet; the page 
 - A file an executor sends you (`hub send-file`) now also shows in the chat of the session that raised it, marked
   "<executor> sent you": before, a file from an executor the hub raised lay only in the executor's own chat, while you
   were talking to the hub. The executor's chat keeps it too. Takes effect after the update's restart
+- "A file for support" is gone: the hub check card in Settings → About the hub keeps only "Check again", and the
+  `hub support-bundle` command is removed. When a hub misbehaves, run `hub doctor` and describe what you see; a zip
+  made earlier in the state folder's `support/` stays until you delete it. The page drops the button after the
+  update's restart
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of

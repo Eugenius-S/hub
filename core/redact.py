@@ -149,9 +149,25 @@ def _secret_key(name):
 
 
 def secret_key(name):
-    """Whether a settings key or variable names a secret (the same rule as the mask of assignments): `hub
-    support-bundle` masks such values of hub.json."""
+    """Whether a settings key or variable names a secret (the same rule as the mask of assignments): `hub export`
+    cuts such values of hub.json (core/hubexport.cut_settings)."""
     return _secret_key(name)
+
+
+SECRET_PARTS = ("env", "headers")   # whole sections of hub.json: MCP servers' keys and tokens
+
+
+def secret_setting(name, value=None):
+    """A key-like settings name; a plural one (api_tokens, passwords) only over a list or an object — a number under
+    max_tokens is a limit, not a key."""
+    name = str(name)
+    return secret_key(name) or isinstance(value, (list, dict)) and name.lower().endswith("s") \
+        and secret_key(name[:-1])
+
+
+def secret_flag(item):
+    """`--token`, `--api-key`, `-password`: the next item of a command line is a secret."""
+    return isinstance(item, str) and item.startswith("-") and bool(secret_setting(item.lstrip("-").replace("-", "_")))
 
 
 def _assignments(text):

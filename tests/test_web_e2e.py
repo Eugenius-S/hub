@@ -305,7 +305,7 @@ class PageInChrome(test_web.WebTest):
                              {"eval": "[...document.querySelectorAll('.su-item[data-id=doctor] button')][0].click(), 1"},
                              {"sleep": 500}, items=items, ran=ran)
         self.assertEqual(got[4]["eval"], ["chrome", "team", "doctor"], got)
-        self.assertEqual(len(got[5]["eval"]), 2, got)             # «Check again» and «A file for support»
+        self.assertEqual(len(got[5]["eval"]), 1, got)             # «Check again», the only button
         self.assertIn("90% full", got[6]["eval"])
         self.assertEqual(ran, ["doctor"])
 

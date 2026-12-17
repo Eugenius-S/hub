@@ -369,10 +369,9 @@ class Kept(unittest.TestCase):
 class Inventories(unittest.TestCase):
     def test_the_kept_folder_is_out_of_the_state_folders_inventories(self):
         # perms.tighten would walk gigabytes on each start and close the files' modes, `hub export` would measure and
-        # --full archive them, the support bundle would list them
-        from core import hubexport, perms, supportbundle
-        for name, skip in (("perms.SKIP", perms.SKIP), ("hubexport.NOT_NEEDED", hubexport.NOT_NEEDED),
-                           ("supportbundle.SKIP_LIST", supportbundle.SKIP_LIST)):
+        # --full archive them
+        from core import hubexport, perms
+        for name, skip in (("perms.SKIP", perms.SKIP), ("hubexport.NOT_NEEDED", hubexport.NOT_NEEDED)):
             self.assertIn(keptfiles.FOLDER, skip, name)
 
 
