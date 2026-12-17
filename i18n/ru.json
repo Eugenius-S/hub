@@ -4505,6 +4505,7 @@
  "core.reducer.seen_who": "прочитано — слово владельца",
  "core.reducer.send_gone": "сессия {name} {what} {when}: сообщение не доставить. Вернуть её с разговором — hub session revive {name} (хаб/владелец); кто есть — hub status",
  "core.reducer.send_own_sleeper": "исполнитель {name} сдал задачу и спит: сообщение его не будит и от вас только вернётся к вам же. Дать работу — hub session wake {name} --about {task} \"<что сделать>\"",
+ "core.reducer.send_about": "У {name} нет задачи с таким номером, которую вы можете продолжить. Попробуйте hub send {name} --about <{ids}> \"<текст>\"",
  "core.reducer.send_no_session": "нет сессии {name}: кто есть — hub status; хабу — hub send hub",
  "core.reducer.shown_who": "показывает вопрос сессии в своём чате хаб",
  "core.reducer.slash_ends": "/{cmd} обрывает сессию — вводит только владелец",

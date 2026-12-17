@@ -12,7 +12,7 @@ import traceback
 
 from core import (appcode, appwatch, askexpired, backbone, board, budget, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, delegations, deputies, deputyroute, enginenote, engines, executors, gitaccess, guards, hubrun, identity, journal, layout,
                   keptfiles, langdata, i18n, lessons, liaison, forms, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, parking, pathmap, profcap, questions, redact, refusals, repocard, restart, schedule, secretcard, secretfold, specmode, system,
-                  tools, toolsuggest)
+                  taskabout, tools, toolsuggest)
 from core.coretext import T
 from core.dispatch import NEXT, Chain
 from core.guards import checker
@@ -2255,8 +2255,8 @@ def _core_facts(st, ev, kind, data, actions, ctx):
                           "made": str(data.get("made") or "")[:40]}
         return
     if kind == "core.started":
-        st["started"] = ev["ts"]  # since when the core runs, for "About" (03.10: uptime)
-        st["started_seq"] = ev["seq"]   # and by which event: is the core on pre-update code? (core/restart.behind)
+        st["started"], st["started_seq"] = ev["ts"], ev["seq"]   # uptime in "About" and core/restart.behind
+        taskabout.started(st, data.get("task_about"))
         if "ui_lang_default" not in st:
             # the interface language with no setting (core/i18n.py human): a hub whose history began before languages
             # stays Russian; a start without the i18n mark is a previous core, with the mark and no history a new hub
@@ -5791,21 +5791,7 @@ def _received(st, ev, data, actions=None, queued=None):
         if data.get("card") and not any(a["id"] == data["card"] and owner.before(a, word["created"], named=True)
                                         for a in owner.open_asks(tgt, ev["ts"])):
             raise Rejected(CARD_NOT_OPEN.format(card=data["card"], name=name, word=word["id"]))
-    # an addition to an assignment (`hub send <agent> --about <dN|mN>`, the hub on 03.10: an addition went to someone
-    # other than who did the task) goes to the session that holds the assignment: the addressee's executor
-    about = str(data.get("about") or "").strip()
-    task = next((d for d in st["delegations"].values() if about and about in (d["id"], d.get("for"), d.get("message"))
-                 and d["state"] != "done"), None) if name else None
-    if task:
-        data = {**data, "about_task": task["id"]}
-        holder = st["sessions"].get(task["session"]) or {}
-        # to whoever holds the task: the addressee's executor (analysis 05.10: an addition to an auto-executor's task went
-        # to the specialist)
-        mine = holder.get("raised_by") == name
-        if task["session"] != name and mine and holder.get("state") not in ("removed", "closed", "failed") \
-                and not executors.dormant(holder):
-            name = task["session"]
-        origin += f", an addition to task {task['id']}"
+    name, origin, about_fields = taskabout.route(st, data, name, origin)
     if tools.from_owner(data) and name and name == _hub(st) and not (data.get("quote") or data.get("reply_to")) \
             and first_word(st):  # a reply to an answer: the conversation is already going
         # the owner's very first message to the hub is an introduction (owner decision 2026-10-02: onboard on the first greeting);
@@ -5839,7 +5825,7 @@ def _received(st, ev, data, actions=None, queued=None):
                          if data.get("channel") == "session" and not data.get("schedule_job")
                          and chain.turn_scheduled(st, data.get("sender")) else {}),
                       **({"sender": data["sender"]} if data.get("channel") == "session" and data.get("sender") else {}),
-                      **({"about": data["about_task"]} if data.get("about_task") else {}),
+                      **about_fields,
                       # a page button writes on the owner's behalf ("Install" in "About", "Repair plugin"): an action,
                       # not an answer to a card or form (09.10: "Install the hub update" closed a "Send the PR?" card)
                       **({"action": True} if tools.from_owner(data) and data.get("action") is True else {}),

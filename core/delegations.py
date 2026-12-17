@@ -7,7 +7,7 @@ task is the answer to the owner's message, and `REPLIED` for the hub; a turn wit
 """
 import re
 
-from core import askexpired, busstate, chain, coretext, forms, langdata, liaison, minihub, owner, specmode
+from core import askexpired, busstate, chain, coretext, forms, langdata, liaison, minihub, owner, specmode, taskabout
 from core.coretext import T
 from core.guards import checker
 from core.machines import DELEGATION, ENDED, decide
@@ -658,8 +658,7 @@ def on_turn(st, name, marker, head=None, fresh=True, now=None, also=None, ended=
         # its owner (2026-10-14: the result of an unrelated turn went to that task's owner)
         sess["delegation"] = up["id"]
     _asked_neighbour(st, sess, msg, also, now)
-    if not sess.get("delegation"):
-        _followup(st, sess, msg)
+    taskabout.followup(st, sess, msg, fresh, _followup)
     # Claude Code glued a queued letter after a background's end notice into one turn (hooks/hub_hook.py): the turn is
     # the letter's, and the task of that background gets its result too, as when the notice comes mid-turn
     if ended:
@@ -733,9 +732,7 @@ def _asked_neighbour(st, sess, msg, also=(), now=None):
     read += [m for m in st["messages"].values() if m.get("with") in ids and m["session"] == sess["name"]]
     for who in [w for w in asked if now is not None and now - asked[w]["ts"] > ASK_WINDOW]:
         del asked[who]   # unanswered too long
-    for who in dict.fromkeys(_letter_from(m) for m in read):   # in the order read, not a set's: replays agree
-        if who not in asked:
-            continue
+    for who in taskabout.answers(st, read, asked):
         entry = asked.pop(who)
         d = st["delegations"].get(entry["task"])
         if sess.get("role") == "executor" and d and d["state"] in ("working", "replied", "stopped"):
@@ -969,7 +966,7 @@ def relay_targets(st, sess, data):
     The liaison's turn also answers those whose words it did not carry out (liaison_targets)."""
     if sess.get("delegation") or sess.get("also_tasks") or data.get("is_error"):
         return []
-    return _turn_answers(st, sess, data)
+    return taskabout.relay_targets(st, sess, data, _turn_answers)
 
 
 def _turn_answers(st, sess, data):
