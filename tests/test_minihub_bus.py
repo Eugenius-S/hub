@@ -167,6 +167,19 @@ class Bus(Base):
         r.feed_all(self.events)
         self.assertEqual([x["path"] for x in r.timelines["hub"] if x["kind"] == "file"], ["/w/out/report.pdf", "/w/out/a.csv"])
 
+    def test_a_file_of_a_hub_executors_subtask_reaches_the_hubs_feed(self):
+        # an executor of the hub raised its own executor: the owner talks to the hub, so the file goes up the chain
+        self.minihub(3)
+        self.run_task("hub-x", who="hub")
+        self.start("hub-x")
+        self.run_task("hub-x-sub", who="hub-x")
+        self.start("hub-x-sub")
+        self.ev("owner.file", None, path="/w/out/c.pdf", caption=None, **by("hub-x-sub"))
+        r = views.Reader()
+        r.feed_all(self.events)
+        rows = {n: [x.get("by") for x in line if x["kind"] == "file"] for n, line in r.timelines.items()}
+        self.assertEqual({n: v for n, v in rows.items() if v}, {"hub-x-sub": [None], "hub-x": ["hub-x-sub"], "hub": ["hub-x-sub"]})
+
     def test_a_file_of_a_removed_raisers_executor_stays_its_own(self):
         self.minihub(3)
         self.ev("session.requested", "maps", cwd="/m", session_id="s-maps", **WEB)

@@ -5,9 +5,9 @@ mark. A screenshot is visible on the page and to plugins, not only in Telegram (
   taken before the tail, in which a session born later does not exist (10-22: the file went to the hub's feed, the owner
   saw nothing). From outside a session — into the hub's feed.
 - A mini-hub's executor (the bus, core/minihub) — into the mini-hub's feed only: the owner talks only to it (10-22).
-- Any other executor — its own feed and the feed of the session that raised it, while that one is there (17.12: the hub
-  raised an executor, it sent a PDF, and the owner talking to the hub saw nothing). Its own chat stays: off the bus the
-  owner's words reach it directly.
+- Any other executor — its own feed and the feeds of the sessions that raised it, up to the first one that is not an
+  executor, while they are there (17.12: the hub raised an executor, it sent a PDF, and the owner talking to the hub
+  saw nothing). Its own chat stays: off the bus the owner's words reach it directly.
 - A schedule job's file (20.11: a sleeping session's job — no turn, no mark, the file lay in a feed nobody opens) is the
   owner's news like `hub notify` from a job: the hub's feed has it too.
 
@@ -17,14 +17,18 @@ import re
 from core import minihub
 
 
-def raiser(st, name):
-    """Whose feed also gets the file of executor `name` off the bus: the session that raised it, while it is there.
+def raisers(st, name):
+    """Whose feeds also get the file of executor `name` off the bus: the session that raised it, while it is there, and
+    up the chain while that one is an executor too (an executor's subtask: the owner talks to the session at its top).
     A direction raised by `hub task run` (with a backlog) is not an executor (minihub.runner)."""
-    sess = st["sessions"].get(name) or {}
-    up = st["sessions"].get(sess.get("raised_by") or "") or {}
-    if minihub.runner(sess) and up and up["state"] not in minihub.GONE:
-        return up["name"]
-    return None
+    out, sess = [], st["sessions"].get(name) or {}
+    while minihub.runner(sess) and len(out) < 8:
+        up = st["sessions"].get(sess.get("raised_by") or "") or {}
+        if not up or up["state"] in minihub.GONE or up["name"] in out or up["name"] == name:
+            break
+        out.append(up["name"])
+        sess = up
+    return out
 
 
 def rows(st, data, base, hub, image, video):
@@ -39,7 +43,7 @@ def rows(st, data, base, hub, image, video):
            "image": bool(image.search(path)), "video": bool(video.search(path)),
            **({"source": str(data["source"])} if data.get("source") else {})}
     items = [(who, {**row, **({"by": sent} if sent != who else {})})]
-    also = [raiser(st, sent)] if who == sent else []
+    also = raisers(st, sent) if who == sent else []
     if data.get("schedule_job") and own:
         also.append(hub)
     for feed in dict.fromkeys(also):
