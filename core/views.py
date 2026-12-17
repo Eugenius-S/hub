@@ -9,7 +9,7 @@ import re
 import time
 import unicodedata
 import uuid
-from core import appwatch, budget, coretext, corewrite, deputies, deputyroute, executors, flow, forms, hubrun, i18n, journal, minihub, modprompt, reducer, schedule, tools
+from core import appwatch, budget, coretext, corewrite, deputies, deputyroute, executors, filerows, flow, forms, hubrun, i18n, journal, minihub, modprompt, reducer, schedule, tools
 from core import langdata, limitresume, machines, mcpwatch, owner, parking, questions, refusals, secretfold, snapcut, specmode, system, toolsuggest
 # getattr: a process of v1.4.0 ("Files" during the update's self-check) imports this file with its own core.machines
 # in memory, without these names (tests/test_old_page_server)
@@ -1341,28 +1341,8 @@ def _items(st, ev):
     if kind == "owner.notify":  # a monitor wrote to the owner — into the hub timeline
         return [(_hub_name(st), {**base, "kind": "notify", "title": data.get("title") or data.get("source") or i18n.t("core.views.monitor"),
                                  "text": data.get("text", ""), "urgent": bool(data.get("urgent"))})]
-    if kind == "owner.file":  # hub send-file — a file to the owner into the timeline of whoever sent it: a screenshot is visible on the page
-        # and to plugins, not only in Telegram (owner decision 2026-10-06)
-        path = str(data.get("path") or "")
-        # from a session — by its name, not by state: after a journal rotation the tail lands on a snapshot taken before the tail, in which
-        # a session born later does not exist — the file went to the hub timeline (10-22: the owner saw nothing)
-        own = data.get("channel") == "session" and data.get("sender")
-        who = data["sender"] if own or data.get("sender") in st["sessions"] else _hub_name(st)
-        # a mini-hub's executor — into the mini-hub's timeline: the owner talks only to it (the bus, core/minihub), 10-22
-        sent = who
-        who = minihub.hub_of(st, st["sessions"].get(who)) or who
-        row = {**base, "kind": "file", "path": path, "caption": data.get("caption"),
-               # a copy in attachments (hub send-file) — under the name the session gave it
-               "name": re.split(r"[/\\]", str(data.get("source") or path))[-1],
-               "image": bool(IMAGE.search(path)), "video": bool(VIDEO.search(path)),
-               **({"source": str(data["source"])} if data.get("source") else {})}
-        items = [(who, {**row, **({"by": sent} if sent != who else {})})]   # whose file — the mini-hub timeline shows it is the executor's
-        # a file from a schedule job's command (20.11: a sleeping session's job — no turn, no mark, the file lay in a feed
-        # nobody opens): the owner's news like `hub notify` from a job — the hub timeline has it too, "sent you by" whom
-        hub = _hub_name(st)
-        if data.get("schedule_job") and own and who != hub:
-            items.append((hub, {**row, "by": sent}))
-        return items
+    if kind == "owner.file":  # hub send-file — a file to the owner: whose feeds show it (core/filerows)
+        return filerows.rows(st, data, base, _hub_name(st), IMAGE, VIDEO)
     if kind == "owner.away":
         o = st.get("owner", {})
         until = o.get("until")

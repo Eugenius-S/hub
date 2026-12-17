@@ -162,6 +162,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   band. A check in another language than the page's is run again in About the hub, not on every screen. Restart the
   hub's page server (`hub restart web`) for the count on a hub from git; reload the page for the rest
   — thanks: @visualpharm (PR #216)
+- A file an executor sends you (`hub send-file`) now also shows in the chat of the session that raised it, marked
+  "<executor> sent you": before, a file from an executor the hub raised lay only in the executor's own chat, while you
+  were talking to the hub. The executor's chat keeps it too. Takes effect after the update's restart
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of

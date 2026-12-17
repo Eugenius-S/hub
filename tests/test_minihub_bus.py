@@ -139,17 +139,58 @@ class Bus(Base):
         # 22.10: the owner talks only to the mini-hub, but an executor's file (hub send-file) landed in the executor's feed
         self.raised()
         self.ev("owner.file", None, path="/w/shots/map.png", caption="looks like this", **by("notes-ci"))
-        self.run_task("hub-x", who="hub")                                   # a hub executor is outside the bus, its file stays its own
-        self.start("hub-x")
-        self.ev("owner.file", None, path="/w/shots/list.png", caption=None, **by("hub-x"))
         r = views.Reader()
         r.feed_all(self.events)
         files = {n: [x["path"] for x in line if x["kind"] == "file"] for n, line in r.timelines.items()}
         self.assertEqual(files.get("notes"), ["/w/shots/map.png"])
         self.assertFalse(files.get("notes-ci"))                              # not in both
         self.assertEqual([x.get("by") for x in r.timelines["notes"] if x["kind"] == "file"], ["notes-ci"])
-        self.assertNotIn("by", [x for x in r.timelines["hub-x"] if x["kind"] == "file"][0])
-        self.assertEqual(files.get("hub-x"), ["/w/shots/list.png"])
+        self.assertFalse(files.get("hub"))
+
+    def test_a_file_of_a_hub_executor_is_in_its_own_feed_and_the_hubs(self):
+        # 17.12: the hub raised an executor, it sent a PDF (hub send-file) and the hub told the owner "the PDF is yours" —
+        # but the file lay only in the executor's feed, and the owner talks to the hub: "I don't see the PDF in the chat
+        # at all". Outside the bus the executor's own chat stays live (the owner's words reach it directly), so the file
+        # is a row of both feeds, the raiser's one marked whose it is
+        self.minihub(3)
+        self.run_task("hub-x", who="hub")
+        self.start("hub-x")
+        self.ev("owner.file", None, path="/w/out/report.pdf", caption="the report", **by("hub-x"))
+        r = views.Reader()
+        r.feed_all(self.events)
+        rows = {n: [x for x in line if x["kind"] == "file"] for n, line in r.timelines.items()}
+        self.assertEqual([(x["path"], x.get("by")) for x in rows.get("hub") or []], [("/w/out/report.pdf", "hub-x")])
+        self.assertEqual([(x["path"], x.get("by")) for x in rows.get("hub-x") or []], [("/w/out/report.pdf", None)])
+        self.assertEqual(sum(len(v) for v in rows.values()), 2)              # no third row anywhere
+        self.ev("owner.file", None, path="/w/out/a.csv", caption=None, schedule_job="monthly", **by("hub-x"))
+        r = views.Reader()                                                   # a job's file: the hub row is one, not two
+        r.feed_all(self.events)
+        self.assertEqual([x["path"] for x in r.timelines["hub"] if x["kind"] == "file"], ["/w/out/report.pdf", "/w/out/a.csv"])
+
+    def test_a_file_of_a_hub_executors_subtask_reaches_the_hubs_feed(self):
+        # an executor of the hub raised its own executor: the owner talks to the hub, so the file goes up the chain
+        self.minihub(3)
+        self.run_task("hub-x", who="hub")
+        self.start("hub-x")
+        self.run_task("hub-x-sub", who="hub-x")
+        self.start("hub-x-sub")
+        self.ev("owner.file", None, path="/w/out/c.pdf", caption=None, **by("hub-x-sub"))
+        r = views.Reader()
+        r.feed_all(self.events)
+        rows = {n: [x.get("by") for x in line if x["kind"] == "file"] for n, line in r.timelines.items()}
+        self.assertEqual({n: v for n, v in rows.items() if v}, {"hub-x-sub": [None], "hub-x": ["hub-x-sub"], "hub": ["hub-x-sub"]})
+
+    def test_a_file_of_a_removed_raisers_executor_stays_its_own(self):
+        self.minihub(3)
+        self.ev("session.requested", "maps", cwd="/m", session_id="s-maps", **WEB)
+        self.run_task("maps-x", who="maps")
+        self.start("maps-x")
+        self.st["sessions"]["maps"]["state"] = "removed"
+        self.ev("owner.file", None, path="/w/out/b.pdf", caption=None, **by("maps-x"))
+        r = views.Reader()
+        r.state = self.st
+        r.feed(self.events[-1])
+        self.assertEqual([n for n, line in r.timelines.items() if any(x["kind"] == "file" for x in line)], ["maps-x"])
 
     def test_a_file_of_an_executors_schedule_job_is_in_both_feeds(self):
         # PR #743: a job's file is news for the hub feed as `hub notify` from a job is; the mini-hub's feed keeps its row too
