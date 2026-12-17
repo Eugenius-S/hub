@@ -116,7 +116,12 @@
     if (sk.dataset.key === key) return;
     sk.dataset.key = key;
     sk.dataset.kind = kind;
-    sk.replaceChildren(...SKELETON[kind](w, h).map(([x, y, pw, ph, r, tone]) => {
+    // a phone's plates are drawn for a 390 page: a wider one (a tablet, a narrow window) moves those on the right with
+    // its edge and stretches those across the middle
+    const wider = kind === "desk" ? 0 : w - 390;
+    const fit = ([x, y, pw, ph, r, tone]) => (x >= 195 ? [x + wider, y, pw, ph, r, tone] : x + pw > 195
+      ? [x, y, Math.max(8, pw + wider), ph, r, tone] : [x, y, pw, ph, r, tone]);
+    sk.replaceChildren(...SKELETON[kind](w, h).map(fit).map(([x, y, pw, ph, r, tone]) => {
       const p = document.createElement("i");
       if (tone) p.className = tone;
       Object.assign(p.style, { left: `${x}px`, top: `${y}px`, width: `${pw}px`, height: `${ph}px`, borderRadius: `${r}px` });

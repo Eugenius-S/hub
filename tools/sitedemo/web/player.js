@@ -160,13 +160,16 @@
   // a hub whose story has a voice message has the microphone on (the stand has no recognizer: its words come from
   // the pack, below)
   // ... and its "Files" where the demo's "Files" are (files/ of the folder: the next port, or the build's address)
+  // ... and a feed the visitor wrote in keeps their rows: its revision never goes below theirs (ownWords)
   const shaped = (type, data) => {
     const voice = P.voice_text && (type === "snapshot" || data.includes('"voice"'));
     const files = type === "snapshot" || data.includes('"files_port"');
-    if (!voice && !files) return data;
+    const mine = own.size && data.includes('"timeline_rev"');
+    if (!voice && !files && !mine) return data;
     const msg = JSON.parse(data);
     if (voice) msg.voice = true;
     if (files) msg.files_port = FILES_PORT;
+    if (mine && msg.timeline_rev) for (const name of own.keys()) msg.timeline_rev[name] = revOf(name, msg.timeline_rev[name] ?? 0, msg);
     return JSON.stringify(msg);
   };
   const emit = (type, data) => { const d = shaped(type, data); for (const l of listeners) l(type, d); };
@@ -218,17 +221,26 @@
   const own = new Map();   // session -> the rows the visitor's words added
   const INSTALL = "https://github.com/icons8/hub#quick-start";
   const mainName = () => (live.sessions || []).find((s) => s && s.kind === "hub")?.name || "hub";
+  // a feed's revision as the page is told it: the story's, never below the visitor's own rows in it (a scene's end, a
+  // branch or the restart put the recorded one back — their rows would drop out)
+  const ownTop = (name, f = (r) => r.rev) => Math.max(0, ...(own.get(name) || []).map(f));
+  function revOf(name, recorded, state = live) {
+    const v = recorded ?? (state.timeline_rev || {})[name] ?? 0;
+    return Math.max(v, ownTop(name));
+  }
   function feedEnd(name) {   // the last row of a session's feed on screen now: its k, seq and rev
     const scenes = passes[pass].scenes;
     let full = null;
     for (let i = Math.max(playing ?? pos, pos); i >= 0 && !full; i--) full = scenes[i].timelines?.[name] || null;
-    const want = (live.timeline_rev || {})[name] ?? full?.rev ?? 0;
+    const want = revOf(name, (live.timeline_rev || {})[name] ?? full?.rev ?? 0);
     const rows = [...(full?.items || []), ...(own.get(name) || [])].filter((r) => (r.rev || 0) <= want);
     const top = (f) => Math.max(0, ...rows.map(f).filter(Number.isFinite));
-    return { k: top((r) => r.k), seq: top((r) => r.seq), rev: Math.max(want, top((r) => r.rev)) };
+    return { k: top((r) => r.k), seq: top((r) => r.seq), rev: want };
   }
   function addOwn(name, row) {
-    const end = feedEnd(name), next = (v) => Math.round((v + 0.01) * 1000) / 1000, seq = next(live.seq || 0);
+    // halfway to the next whole number: the story's own rows (whole numbers) stay after the visitor's, however many
+    const next = (v) => v + (Math.floor(v) + 1 - v) / 2;
+    const end = feedEnd(name), seq = next(Math.max(live.seq || 0, ...[...own.values()].flat().map((r) => r.seq)));
     const r = { ...row, k: next(end.k), seq: next(end.seq), rev: next(end.rev) };
     if (r.kind === "in") r.id = `m${r.seq}`;
     own.set(name, [...(own.get(name) || []), r]);
@@ -265,22 +277,30 @@
   function chip() {
     const name = openChat(), words = chips.has(name) && playing == null ? nextStep(name) : null;
     // the last of the chat's feed, right over its field (the field floats over the feed on a phone: the feed leaves room)
+    // one node for the same words: the page rebuilds its feed (it drops what it did not build) and the chip goes back in
+    // as it was — a press across a redraw still lands, its focus stays
     const feed = document.querySelector("main .feed .feed-inner");
-    let c = document.getElementById("demo-next");
-    if (!words || !feed) { c?.remove(); return; }
-    if (c && c.dataset.words === words && c.parentElement === feed && !c.nextElementSibling) return;
-    c?.remove();
-    c = document.createElement("button");
-    Object.assign(c, { type: "button", id: "demo-next", className: "demo-next", textContent: words });
-    c.dataset.words = words;
-    c.addEventListener("click", () => {
-      chips.delete(name);
-      c.remove();
-      window.fetch("/api/send", { method: "POST", headers: { "Content-Type": "application/json", "X-Hub": "1" },
-        body: JSON.stringify({ session: name, text: words }) });
-    });
-    feed.append(c);
+    if (!words || !feed) { chipNode?.remove(); return; }
+    if (!chipNode || chipNode.dataset.words !== words || chipNode.dataset.chat !== name) {
+      chipNode?.remove();
+      const c = chipNode = document.createElement("button");
+      Object.assign(c, { type: "button", id: "demo-next", className: "demo-next", textContent: words });
+      Object.assign(c.dataset, { words, chat: name });
+      c.addEventListener("click", () => {
+        chips.delete(name);
+        c.remove();
+        chipNode = null;
+        window.fetch("/api/send", { method: "POST", headers: { "Content-Type": "application/json", "X-Hub": "1" },
+          body: JSON.stringify({ session: name, text: words }) });
+      });
+    }
+    if (chipNode.parentElement !== feed || chipNode.nextElementSibling) {
+      const had = document.activeElement === chipNode;
+      feed.append(chipNode);
+      if (had) chipNode.focus();
+    }
   }
+  let chipNode = null;
   // the hub's reply in another chat as Clean draws a session's reply: its face in the left column, its name in bold (Clean
   // finds the replier by the first word, a session's name — the Hub's is shown by its label)
   function dress() {
@@ -397,7 +417,7 @@
     for (let i = Math.max(playing ?? pos, pos); i >= 0 && !full; i--) full = scenes[i].timelines?.[name] || null;
     if (!full && early) return null;
     if (!full) return json({ error: "no such session" }, 404);
-    const want = (live.timeline_rev || {})[name] ?? full.rev;
+    const want = revOf(name, (live.timeline_rev || {})[name] ?? full.rev);
     const upto = [...full.items, ...(own.get(name) || [])].filter((r) => (r.rev || 0) <= want).sort((a, b) => a.k - b.k);
     const whole = q.get("epoch") !== epoch || !since;
     const items = whole ? upto : upto.filter((r) => (r.rev || 0) > since);
