@@ -85,6 +85,19 @@ class Checks(unittest.TestCase):
         self.assertTrue(self.c(type="field", name="now", not_re="archive"))
         self.assertFalse(self.c(type="field", name="now", not_re="^Fixes"))
 
+    def test_a_name_explained_once_may_repeat(self):
+        # cards: a task or merge request number explained at its first mention ("merge request !430") may come back
+        # alone later; a bare first mention is still a failure, and so is another number nobody explained
+        bare = r"(?<!request )(?<!\w)(?:![0-9]+(?!\d)|\b[a-z]+-\d+\b)"
+        check = {"type": "field", "name": "q", "not_re": bare, "repeat_re": r"![0-9]+(?!\d)|\b[a-z]+-\d+\b"}
+        ok = {"q": "The change is merge request !430. The checks of !430 passed."}
+        self.assertTrue(prompts.check(check, {"fields": ok})[0])
+        self.assertFalse(prompts.check({k: v for k, v in check.items() if k != "repeat_re"}, {"fields": ok})[0])
+        for fields in ({"q": "The checks of !430 passed. It is merge request !430."},
+                       {"q": "The change is merge request !430. The checks of !431 passed."},
+                       {"q": "The change is merge request !430, task maps-77."}):
+            self.assertFalse(prompts.check(check, {"fields": fields})[0], fields)
+
     def test_text(self):
         self.assertTrue(self.c(type="said", re="hub direction resume"))
         self.assertFalse(self.c(type="said", re="archive"))

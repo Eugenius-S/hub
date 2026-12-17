@@ -132,12 +132,13 @@ class CardRuleInTheSystemPrompt(Base):
 
     def test_with_the_secrets_kept_the_text_is_as_it_was_byte_for_byte(self):
         # the text of 2026-11-18 (agent-dev evals: Secrets first for a password 9/9), its password option of 2026-12-16
-        # (the secret card, evals/prompts/secrets-ask.json): not touched by the template
+        # (the secret card, evals/prompts/secrets-ask.json): not touched by the template; 2026-12-17 the names line of
+        # both texts (plain words for the meaning, the real name for the object — eval cases cards-tone, cards-scope)
         self.assertEqual(hashlib.sha256(streamjson.CARDS.encode("utf-8")).hexdigest(),
-                         "f521934d287fd94fce87d5982d6c2be50fea0726f2b523af98a8dac78e6dec4a")
-        # a hub without Secrets keeps its text of 2026-11-18 as it was
+                         "4ecf5a9ac24d661209c1ad7f10da0471933c2a471559f7e6fa6ca5adbd5d160a")
+        # a hub without Secrets keeps its text of 2026-11-18 as it was, but for the same names line
         self.assertEqual(hashlib.sha256(streamjson.CARDS_NO_SECRETS.encode("utf-8")).hexdigest(),
-                         "d789f9573d67cf1c48840633155e37be48c162dc0e2dfb1787bc33186550ca3f")
+                         "56c07be06aac783d7010b9ddd21e780aaca9789eff13fd5fd5dab69dead3587b")
 
     def test_with_the_secrets_module_off_the_card_has_no_secrets_option(self):
         # 2026-11-18: a hub whose SECRETS part is not in the prompt must not send a session to Settings → Secrets or to
