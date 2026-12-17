@@ -11,7 +11,7 @@ import re
 import traceback
 
 from core import (appcode, appwatch, askexpired, backbone, board, budget, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, delegations, deputies, deputyroute, enginenote, engines, executors, gitaccess, guards, hubrun, identity, journal, layout,
-                  keptfiles, langdata, i18n, lessons, liaison, forms, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, parking, pathmap, profcap, questions, redact, refusals, repocard, restart, schedran, schedule, secretcard, secretfold, specmode, system,
+                  keptfiles, langdata, i18n, lessons, liaison, forms, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, parking, pathmap, poolbusy, profcap, questions, redact, refusals, repocard, restart, schedran, schedule, secretcard, secretfold, specmode, system,
                   taskabout, tools, toolsuggest)
 from core.coretext import T
 from core.dispatch import NEXT, Chain
@@ -7957,20 +7957,11 @@ def _account(st, ev, data, ctx):
         acc["exhausted"] = None   # one of two: waiting for the active one's reset, or all busy
         acc.pop("released", None)
         return
-    if kind == "account.exhausted":
-        # all busy, said until then; or the episode a fresh token nobody read was released from (unread below) and the
-        # queue has read it at the limit since: the same episode
-        said = (acc.get("exhausted") or acc.get("released") or {}).get("until") or 0
-        until = data.get("until") or 0
-        acc.pop("waiting", None)
-        acc.pop("released", None)
-        if said > now and until >= said:
-            # the same episode, a later reset (a gateway's next token): the earliest one holds, said already
-            acc["exhausted"] = {"until": said}
-            return
-        acc["exhausted"] = {"until": until}
-        notify(ev, say(_exhausted_key(acc, until) if engine == "claude" else "core.account.exhausted",
-                       why=why_of() or say("core.account.limit"), at=at(until or now)))
+    if kind == "account.exhausted":   # all busy: said once per episode (core/poolbusy.py)
+        told = poolbusy.fold(acc, data, now, engine == "claude")
+        if told:
+            notify(ev, say(told[0] if engine == "claude" else "core.account.exhausted",
+                           why=why_of() or say("core.account.limit"), at=at(told[1] or now)))
         return
     was, to = acc.get("active"), data.get("to")
     pinned = bool(data.get("manual") or (data.get("refresh") or data.get("free")) and acc.get("pinned"))   # the same one: it holds
@@ -7985,7 +7976,8 @@ def _account(st, ev, data, ctx):
     # ended the episode — the economy over, none free, the pool card)
     trying = bool(data.get("all_busy") and to and to != was and said > now)
     episode = (data.get("refresh") and was == to or trying) and said > now
-    acc.update(active=to, since=now, exhausted=acc["exhausted"] if episode else None, pinned=pinned, forced=forced)
+    acc.update(active=to, since=now, exhausted=poolbusy.kept(acc, data, now) if episode else None, pinned=pinned,
+               forced=forced)
     if trying:
         blocked[to] = max(blocked.get(to) or 0, said)
         acc.setdefault("refresh_at", dict(acc.get("refreshed") or {}))[to] = now   # the next try is counted from this one
@@ -7994,7 +7986,7 @@ def _account(st, ev, data, ctx):
         # still this episode (accounts.decide: busy again until the account's own earliest reset, block, not said
         # again); the next fresh token no sooner than REFRESH_EXHAUSTED from here, and it is this episode too; any
         # other switch ends it
-        acc["released"] = {"until": said, **({"block": blocked[to]} if blocked.get(to) else {})}
+        acc["released"] = poolbusy.released(data, said, blocked.get(to), now)
         acc.setdefault("refresh_at", dict(acc.get("refreshed") or {}))[to] = now
     elif not (data.get("refresh") and was == to):
         acc.pop("released", None)
@@ -8256,19 +8248,6 @@ def _account_token(st, ev, data):
 
 ACCOUNT_NO_TOKEN_FIELDS = T("core.reducer.account_no_token_fields",
                             "account.no_token — by the core, with the account name and either at and until or got")
-
-
-def _exhausted_key(acc, until):
-    """The text of "all busy" by what holds the active account: its token command giving nothing is the issuer not
-    answering, a refused sign-in (until is its own recheck) is a retry, not a reset; a limit stays the nearest reset."""
-    seen = (acc.get("seen") or {}).get(acc.get("active")) or {}
-    kind = seen.get("type")
-    own = ((seen.get("windows") or {}).get(kind) or {}).get("resets")   # the time its own cause gives; another's is a reset
-    if kind == "no_token" and own == until:
-        return "core.account.exhausted_issuer"
-    if kind == "auth" and own == until:
-        return "core.account.exhausted_auth"
-    return "core.account.exhausted"
 
 
 def _account_no_token(st, ev, data):

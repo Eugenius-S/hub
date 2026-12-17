@@ -24900,6 +24900,39 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[3]["eval"], [[True, True, mail], [True, True, None]], got)
         self.assertEqual(got[-1]["eval"], [True, True], got)   # no wider than 16em and cut with an ellipsis
 
+    @cut.needs("profile")
+    def test_all_busy_told_by_the_commands_next_token_names_that_time(self):
+        """A pool's "none free" while its command still hands out fresh tokens (core/poolbusy.py): the band of Settings →
+        Accounts says the issued account is busy and when a new token comes, not "sessions wait for the reset <its
+        weekly reset>"; a stand (no retry) keeps the old band."""
+        from modules.accounts import accounts
+        accounts.save({"accounts": [{"name": "conduit", "command": ["get-token"], "token": "sk-ant-oat01-x"}],
+                       "switch_at": 0.9})
+        self.addCleanup(os.remove, accounts.path())
+        now = time.time()
+        week, nxt = now + 4 * 86400, now + 1800
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("account.switched", None, to="conduit", restart=False, why="test", channel="core")
+        self.ev("account.exhausted", None, until=week, retry=nxt, blocked={"conduit": week}, why="conduit: week 90%",
+                channel="core")
+        band = "document.querySelector('.ac .sp-alert .sp-atl')?.textContent || ''"
+        shots = os.environ.get("HUB_TEST_SHOTS")
+        got = self.page({"local": {"hub.settingsTab": "accounts"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings/accounts"},
+                        {"wait": "conduit"}, {"eval": band},
+                        *([{"shot": os.path.join(self.state, "pool-retry.png"), "width": 900, "height": 600}] if shots else []))
+        if shots:   # a picture of the band for the review (the browser writes only into the stand's folder)
+            import shutil
+            shutil.copy(os.path.join(self.state, "pool-retry.png"), shots)
+        en = lambda key: i18n.tr("en", key, when="")   # noqa: E731 - the page of this stand speaks English
+        self.assertTrue(got[3]["eval"].startswith(en("web.accounts.pool_retry").strip()), got)
+        self.assertNotIn(en("web.accounts.pool_exhausted").strip(), got[3]["eval"])
+        self.ev("account.exhausted", None, until=week, why="conduit: the same token", channel="core")   # a stand now
+        self.settle()
+        got = self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/settings/accounts"},
+                        {"wait": "conduit"}, {"eval": band})
+        self.assertTrue(got[3]["eval"].startswith(en("web.accounts.pool_exhausted").strip()), got)
+
     def account_cards_fit(self):
         """The pool of four accounts (a busy one, a current one, emails of a usual length, a week reset on another day): at the
         width of a tablet, a wide window and a phone, in Classic and Clean, nothing of a card is cut by its edge or hangs out

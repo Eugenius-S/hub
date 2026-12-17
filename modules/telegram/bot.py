@@ -40,7 +40,7 @@ import traceback
 import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-from core import busstate, cardresults, catalog, chain, coretext, delegations, forms, i18n, identity, minihub, net, news, owner, reducer, shown, specmode, spool, tools, views  # noqa: E402
+from core import busstate, cardresults, catalog, chain, coretext, delegations, forms, i18n, identity, minihub, net, news, owner, poolbusy, reducer, shown, specmode, spool, tools, views  # noqa: E402
 from core.daemon import default_state_dir  # noqa: E402
 from core.hold import Hold  # noqa: E402
 from modules.jira import links as jira  # noqa: E402
@@ -1814,7 +1814,7 @@ class Bot:
                          else i18n.t("telegram.status_away_back"))
         if ((acc.get("exhausted") or {}).get("until") or 0) > now:
             lines.append(i18n.t("telegram.status_accounts_busy",
-                                at=owner._local(acc["exhausted"]["until"], tz).strftime("%d.%m %H:%M")))
+                                at=owner._local(poolbusy.until(acc), tz).strftime("%d.%m %H:%M")))
         return "\n".join(lines)
 
     def start_voice(self, m, media, cfg, told=False):
@@ -2964,7 +2964,7 @@ class Bot:
         acc = st.get("account") or {}
         if st["sessions"][name].get("limit_cut") and acc.get("active"):
             waiting, cut = acc.get("waiting") or {}, st["sessions"][name]["limit_cut"]
-            until, why = max(((acc.get("exhausted") or {}).get("until") or 0, "account.exhausted"),
+            until, why = max((poolbusy.until(acc) or 0, "account.exhausted"),   # told by a command's next token: then
                              ((waiting.get("account") == acc["active"] == cut.get("account") and waiting.get("until"))
                               or 0, "account.waiting"))
             if not to:   # no one's message: the core continues it by itself — nothing is lost, nothing to say
