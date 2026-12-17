@@ -403,29 +403,47 @@ class SiteDemo(unittest.TestCase):
         self.addCleanup(setattr, self, "window", None)
         self.stage()
         self.page({"eval": f"{NORA}.location.hash = '#/s/hub', 1"}, self.nora_shows(scenes.QUESTION))
-        # the card comes in the middle of its scene: a tap before that scene ends waits for it, never "Answer not sent"
         got = self.page(self.nora_answers(scenes.ANSWERS[1]),
-                        {"until": f"[...{THEO}.document.querySelectorAll('form.ask-card label.opt')].some((o) => "
-                                  f"o.checkVisibility() && o.innerText.trim().startsWith({json.dumps(scenes.THEO_ANSWERS[1])})) "
-                                  f"&& {THEO}.__demo.playing != null", "ms": WAIT},
+                        {"until": f"!!{THEO}.document.querySelector('form.ask-card label.opt')", "ms": WAIT},
                         {"eval": f"{THEO}.document.body.innerText.includes({json.dumps(scenes.THEO_QUESTION)})"},
                         {"eval": f"[...{THEO}.document.querySelectorAll('form.ask-card label.opt')].find((o) => "
                                  f"o.innerText.trim().startsWith({json.dumps(scenes.THEO_ANSWERS[1])})).click(), 1"},
                         {"until": f"{NORA}.__demo.past('theo-card') && !{NORA}.__demo.playing", "ms": WAIT},
-                        self.nora_shows("Theo answered with"),
-                        {"eval": f"JSON.stringify([{THEO}.document.body.innerText.includes('Answer not sent'), "
-                                 f"{THEO}.__demo.log.filter((r) => r[1] === '/api/answer').map((r) => r[2])])"})
-        self.assertTrue(got[1]["until"], "Theo's phone did not get the card while its scene plays")
+                        self.nora_shows("Theo answered with"))
+        self.assertTrue(got[1]["until"], "Theo's phone did not get the card")
         self.assertTrue(got[2]["eval"], "Theo's card is not the shorter headline's")
-        self.assertTrue(got[-2]["until"], "Nora's hub did not get Theo's answer")
-        refused, codes = json.loads(got[-1]["eval"])
-        self.assertFalse(refused)
-        self.assertTrue(codes and all(c < 400 for c in codes), codes)
+        self.assertTrue(got[-1]["until"], "Nora's hub did not get Theo's answer")
         feed = self.page({"eval": f"{NORA}.document.querySelector('main').innerText"})[0]["eval"]
         self.assertNotIn("One tap to yours", feed)
         self.assertEqual(json.loads(self.page({"eval": f"JSON.stringify([{NORA}.__demo.choice('theo-card'), "
                                                        f"{THEO}.__demo.choice('theo-card')])"})[0]["eval"]),
                          [scenes.THEO_ANSWERS[1]] * 2)
+
+    def test_a_card_answered_while_another_scene_plays_waits_for_it(self):
+        # a card answered before the scene on screen ends (Nora answers api's card, then at once the Hub's while api
+        # still works; Theo's card may come in the middle of its scene the same way): the answer waits for that scene's
+        # end and plays its own branch — never "Answer not sent"
+        self.window = [1440, 900]
+        self.addCleanup(setattr, self, "window", None)
+        self.stage()
+        got = self.page({"eval": f"{NORA}.location.hash = '#/s/api', 1"}, self.nora_shows(scenes.API_QUESTION),
+                        self.nora_answers(scenes.API_ANSWERS[0]),
+                        {"until": f"{NORA}.__demo.playing === 'api-card'", "ms": WAIT},
+                        {"eval": f"{NORA}.location.hash = '#/s/hub', 1"},
+                        {"until": f"[...{NORA}.document.querySelectorAll('form.ask-card label.opt')].some((o) => o.checkVisibility())",
+                         "ms": WAIT},
+                        {"eval": f"{NORA}.__demo.playing"},
+                        self.nora_answers(scenes.ANSWERS[0]),
+                        {"until": f"{NORA}.__demo.past('card') && !{NORA}.__demo.playing", "ms": WAIT},
+                        {"eval": f"JSON.stringify([{NORA}.document.body.innerText.includes('Answer not sent'), "
+                                 f"{NORA}.__demo.log.filter((r) => r[1] === '/api/answer').map((r) => r[2]), "
+                                 f"{NORA}.__demo.choice('card')])"})
+        self.assertFalse([g for g in got if g.get("until") is False], got)
+        self.assertEqual(got[6]["eval"], "api-card", "api's scene ended before the Hub's card was answered")
+        refused, codes, chosen = json.loads(got[-1]["eval"])
+        self.assertFalse(refused)
+        self.assertTrue(len(codes) == 2 and all(c < 400 for c in codes), codes)
+        self.assertEqual(chosen, scenes.ANSWERS[0])
 
     def test_own_words_while_a_scene_starts_get_their_answer_under_them(self):
         # the visitor writes in api while Theo's answer is on its way to Nora's hub: her scene of it starts between the
