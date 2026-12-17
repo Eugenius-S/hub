@@ -603,8 +603,12 @@ class Move(Base):
     def test_a_failure_midway_whose_files_did_not_all_go_back_names_them(self):
         self.unit()
         real = appmove.restore
+
+        def partial_restore(saved, into, windows_state):
+            return real(saved, into, windows_state) + ["/x: gone"]
+
         with mock.patch.object(appmove, "rewrite_config", side_effect=OSError("disk full")), \
-                mock.patch.object(appmove, "restore", side_effect=lambda saved, into: real(saved, into) + ["/x: gone"]):
+                mock.patch.object(appmove, "restore", side_effect=partial_restore):
             with self.assertRaises(appmove.Refused) as cm:
                 self.move("linux", self.deb())
         self.assertIn("/x: gone", str(cm.exception))

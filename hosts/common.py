@@ -6,6 +6,7 @@ import shutil
 import sys
 
 import platforms
+from core import hubhome
 
 HOOK_EVENTS = ("SessionStart", "UserPromptSubmit", "Stop", "SessionEnd")
 # processes by pattern (2026-10-05: `pkill -f x -u <name>` on macOS killed everything with the user name in its command
@@ -21,6 +22,13 @@ HOOK_EVENTS = ("SessionStart", "UserPromptSubmit", "Stop", "SessionEnd")
 # powershell/cmd script line the hook examines whole
 DENY = [f"Bash({path}{tool}:*)" for tool in ("pkill", "killall") for path in ("", "/usr/bin/", "/bin/")]
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def prepare_stream_home(state_dir):
+    """Claude and Codex both read the coordinator's introduction. Refresh it and the rules on host start."""
+    if platforms.current.APP_OS == "windows":
+        hubhome.refresh(state_dir, REPO)
+    return write_hook_settings(os.path.join(state_dir, "hooks-settings.json"))
 
 
 def write_hook_settings(path, python=None, liaison=False, spec=False, critic=False):

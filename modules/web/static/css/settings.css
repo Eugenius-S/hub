@@ -247,6 +247,9 @@ main > .head.set-head { display: none; }
 .set-page .set-label small::first-letter { text-transform: uppercase; }
 .set-page .set-row:not(.set-agent .set-row) :is(input, select) { flex: none; min-width: 0; }
 .set-page .set-row:not(.set-agent .set-row) select { max-width: 50%; }
+.set-page .set-window { display: grid; gap: var(--space-2); justify-items: end; min-width: 0; }
+.set-page .set-row:not(.set-agent .set-row) .set-window select { max-width: 100%; }
+.set-page .set-row .set-label small.set-window-warning { color: var(--foreground); font-weight: 600; }
 .set-page .instances > .inst-hint { margin: var(--space-2) 0; }
 .set-page .inst-list { padding: 0; }
 .set-page .inst-wait .inst-list { min-height: calc(var(--space-3) * 2 + 37px); }   /* the room of one hub row while the list is on its way */

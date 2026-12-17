@@ -33,6 +33,8 @@ import subprocess
 import sys
 import time
 
+from core import hubhome
+
 DIR = "app-move"
 RECORD = "record.json"
 STAY = "stay.json"
@@ -48,7 +50,6 @@ DEB = "/opt/agents-hub"   # the .deb's folder (tools/package/deb): its programs,
 BREW = ("/opt/homebrew/", "/usr/local/Cellar/", "/usr/local/opt/")   # and Linuxbrew: a path through /.linuxbrew/
 COMMANDS = ("hub", "hub-telegram")
 LAYER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # this release's code: what <state>/code will hold
-RULES = ("CLAUDE.md", "ONBOARDING.md")   # the hub session's rules: links in its folder to the code's hub-home
 ONELINE_ENV = ".agents-hub-shell.json"   # the mark of an environment of the one-line install (deploy/oneline/unpack.py)
 # variables of a service that put the hub's settings elsewhere (or may: an environment file, a line not understood):
 # such a hub is not offered — the move reads and the app's hub uses the standard settings folder. One exception: an
@@ -320,7 +321,7 @@ def artefacts(state, cfg, unit, osname=None, home_dir=None, name=None):
     osname = _os(osname)
     h = home_dir or home()
     paths = [os.path.join(cfg, "state-dir"),
-             os.path.join(state, "hub-home", "CLAUDE.md"), os.path.join(state, "hub-home", "ONBOARDING.md"),
+             *hubhome.move_paths(state, osname),
              os.path.join(state, "app.json"), os.path.join(state, "app"),
              # the one-line install's mark (core/uninstall MARK): after an undo the hub is the clone's again
              os.path.join(state, "layers", "oneline.json")]
@@ -385,12 +386,12 @@ def _remove(path):
         platforms.current.rmtree(path)
 
 
-def restore(saved, into):
+def restore(saved, into, windows_state=None):
     """Every saved path back as it was; -> the paths that did not go back (with why)."""
     left = []
     for item in saved:
         path = item.get("path")
-        if not isinstance(path, str):
+        if not hubhome.can_move(path, windows_state):
             continue
         try:
             kind = item.get("kind")
@@ -415,6 +416,12 @@ def restore(saved, into):
         except (OSError, KeyError, TypeError) as e:
             left.append(f"{path}: {e}")
     return left
+
+
+def _restore_saved(state, rec, osname):
+    """A failed move and a later undo restore the same files, with the same ownership check."""
+    into = os.path.join(folder(state), rec.get("into") or "saved")
+    return restore(rec.get("saved") or [], into, state if osname == "windows" else None)
 
 
 # --- hub.json: the programs the app gives ---
@@ -485,7 +492,7 @@ def rules_links(conf, state, repo, layer=LAYER):
     if os.path.realpath(cwd) == os.path.realpath(os.path.join(state, "hub-home")):
         return []
     out = []
-    for name in RULES:
+    for name in hubhome.RULES:
         link = os.path.join(cwd, name)
         if not os.path.islink(link):
             continue
@@ -816,7 +823,7 @@ def move(state, cfg, repo, app, osname=None, run=subprocess.run, say=print, wait
         _write(os.path.join(folder(state), RECORD), rec)
     except BaseException as e:
         placed, left = bring_back(rec)
-        left += restore(rec["saved"], into)
+        left += _restore_saved(state, rec, osname)
         try:
             unrewrite_config(conf, rec["was"], rec.get("moved"))
         except Exception as again:  # noqa: BLE001 — said in the record; the copy hub.json.bak-app holds it
@@ -1033,7 +1040,7 @@ def undo(state, failed=False, osname=None, run=subprocess.run, now=time.time, st
     if not stopper(state, app_unit, osname, run):
         raise Refused(i18n_t("core.appmove.not_stopped"))
     placed, left = bring_back(rec)   # first: the files that come back may be inside it
-    left += restore(rec.get("saved") or [], os.path.join(folder(state), rec.get("into") or "saved"))
+    left += _restore_saved(state, rec, osname)
     conf = rec.get("config_path")
     if isinstance(conf, str) and os.path.isfile(conf):
         copy = f"{conf}.bak-undo-{int(now())}"   # as it was on the app: an edit made there is never lost

@@ -1507,14 +1507,9 @@ class Hub:
         known, self.settings_known = self.settings_known, True
         tz = self.config.get("timezone") or "UTC"
         ci = parking.compact_section(self.config)
-        want = {"timezone": tz, "compact_wake": ci.get("on_wake") is not False,
-                "compact_min": parking.compact_min(ci.get("min_tokens")) or parking.COMPACT_MIN_TOKENS}
         own = self.state.get("owner", {})
-        # one agent's own threshold (compact_idle.min_tokens_for, 2026-12-02): only if set, or set before — the
-        # journal of a hub without it stays as it was
-        compact_for = parking.min_tokens_for(ci)
-        if compact_for or own.get("compact_min_for"):
-            want["compact_min_for"] = compact_for
+        want = {"timezone": tz, **parking.compact_settings(ci, own)}
+        compact_for = want.get("compact_min_for", {})
         # non-working hours (hub.json quiet_review, core/owner.py): off - no field, the journal stays as it was
         review = self.review_setting()
         if review or self.state.get("owner", {}).get("review"):
@@ -1560,10 +1555,10 @@ class Hub:
                 own.get("executors") or {}, own.get("parallel"), budget.gate(self.state), own.get("mcp_confirm") or [],
                 own.get("drop_tools") or {}, owner.review_of(own.get("review")), bool(own.get("mcp_reconnect_hold")),
                 own.get("compact_min_for") or {}, bool(own.get("until_limit")), own.get("keep_work") is not False,
-                bool(own.get("no_card_after_words"))) != \
+                bool(own.get("no_card_after_words")), own.get("compact_main_min")) != \
                 (days, tz, want["compact_wake"], want["compact_min"], caps, want["parallel"], want["budget_gate"],
                  want["mcp_confirm"], drops, owner.review_of(want.get("quiet_review")), hold, compact_for, until, keep,
-                 words):
+                 words, want.get("compact_main_min")):
             self.record("owner.settings", data=want)
         env = getattr(self.host, "env", None)
         if isinstance(env, dict):   # applies from the next session start
