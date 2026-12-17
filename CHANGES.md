@@ -72,6 +72,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   there, or with `hub marketplace uninstall`, takes it from every session that had it first, so a later install of the
   same plugin does not come back to them unasked; a catalog connected by a link for that one plugin goes with it.
   Needs `hub restart`
+- The line "the files git ignores in the removed executor's copy are in <folder> now" no longer wakes the session that
+  raised the executor: it comes with that session's next message. Takes effect after the update's restart
 
 ### For sessions
 - The skills line now also covers a task that asks you to use a skill, and an audit or a review a skill describes: open
