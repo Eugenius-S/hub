@@ -555,6 +555,17 @@ def session_of(e):
         return d.get("to")
     if e["type"] == "delegation.created":
         return d.get("session")
+    if e["type"] in ("owner.file", "owner.decided") and not e.get("entity"):
+        # no entity: views puts the row into the feed of the sender (a file or a decision from a session); without this
+        # the event fell out of every session's tail at a rotation
+        s = d.get("sender")
+        if isinstance(s, str) and s and (e["type"] == "owner.decided" or d.get("channel") == "session"):
+            return s
+    if e["type"] in ("owner.decided_revoked", "bus.direct_requested") and not e.get("entity"):
+        # the same: views puts the row into the feed of the session that withdrew the decision / wrote to the own hub
+        s = d.get("sender")
+        if isinstance(s, str) and s:
+            return s
     return e.get("entity")
 
 
@@ -616,6 +627,33 @@ def restored(event):
     return reducer.restore(event)
 
 
+def sessions_of(e):
+    """Every session whose feed views puts a row of this event into, as far as the event itself tells: session_of, and
+    the setter of a task (delegation.created — "task to X" goes into data.sender's feed too). For the rotation's tail."""
+    first = session_of(e)
+    out = [first] if first else []
+    if e["type"] == "delegation.created":
+        s = (e.get("data") or {}).get("sender")
+        if isinstance(s, str) and s and s not in out:
+            out.append(s)
+    return out
+
+
+def session_shares(body, sessions, per_session):
+    """Numbers of the last per_session events of every live session's feed in body: the rotation carries them into the
+    new journal's tail, so the feed does not go empty. An event counts in the share of every session it shows in."""
+    by = {}
+    steps = agent_steps(body)   # 13.10: a session waited for an agent — its 200 last events were agent steps, the feed went empty
+    for e in body:
+        if e["seq"] in steps:
+            continue
+        for name in sessions_of(e):
+            # not for a removed one: they are the majority in the state, and the tail grew with each (10.10: 112 of 140, 16 MB of 21)
+            if name in sessions and sessions[name].get("state") != "removed":
+                by.setdefault(name, []).append(e["seq"])
+    return {seq for seqs in by.values() for seq in seqs[-per_session:]}
+
+
 def agent_steps(events):
     """Numbers of the helper agent's step events (text, call, call result): they do not go into the session feed."""
     steps, ids = set(), set()
@@ -675,18 +713,7 @@ def rotate(state_dir, state, keep=None, per_session=None, scrub=False, compact_p
     body = [e for e in source if e["type"] != "core.snapshot"]
     chosen = {e["seq"] for e in body[-keep:]} if keep else set()
     if per_session:
-        by = {}
-        sessions = state.get("sessions", {})
-        steps = agent_steps(body)   # 13.10: a session waited for an agent — its 200 last events were agent steps, the feed went empty
-        for e in body:
-            name = session_of(e)
-            if e["seq"] in steps:
-                continue
-            # not for a removed one: they are the majority in the state, and the tail grew with each (10.10: 112 of 140, 16 MB of 21)
-            if name in sessions and sessions[name].get("state") != "removed":
-                by.setdefault(name, []).append(e["seq"])
-        for seqs in by.values():
-            chosen.update(seqs[-per_session:])
+        chosen.update(session_shares(body, state.get("sessions", {}), per_session))
     carried = [e for e in body if e["seq"] in chosen]
     archive_dir = os.path.join(state_dir, ARCHIVE)
     os.makedirs(archive_dir, exist_ok=True)

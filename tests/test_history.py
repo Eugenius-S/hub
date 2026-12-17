@@ -67,6 +67,28 @@ class History(unittest.TestCase):
         self.assertEqual(everything, [f"errand {i}" for i in range(53)])   # no gaps and no repeats
         self.assertTrue(any(n.endswith(history.CACHE) for n in os.listdir(os.path.join(self.dir, journal.ARCHIVE))))
 
+    def test_a_file_the_rotation_dropped_from_the_tail_comes_back_from_the_archive(self):
+        def turns(n):
+            for i in range(n):
+                self.hub.record("message.received", None, {"to": "a", "text": f"errand {i}", **OWNER})
+                self.hub.record("turn.started", "a", {"marker": f"m{self.hub.state['seq']}"})
+                self.hub.record("turn.result", "a", {"text": f"result {i}"})
+                self.hub.record("turn.stopped", "a", {})
+        turns(3)
+        self.hub.record("owner.file", None, {"path": "/tmp/shot.png", "caption": "x", "channel": "session", "sender": "a"})
+        turns(3)
+        # a rotation as the old session_of made it: the file has no entity, so it is not in anyone's tail
+        old = lambda e: (e.get("data") or {}).get("to") if e["type"] == "message.received" else e.get("entity")  # noqa: E731
+        with mock.patch.object(journal, "session_of", old):
+            journal.rotate(self.dir, self.hub.state, keep=1, per_session=100)
+        live = self.live().timelines["a"]
+        self.assertNotIn("/tmp/shot.png", [it.get("path") for it in live])
+        h = history.History(self.dir)
+        h.build_all()
+        back = h.lost("a", live, keep=views.shown_line)
+        self.assertEqual([it.get("path") for it in back], ["/tmp/shot.png"])
+        self.assertEqual(h.lost("a", live + back, keep=views.shown_line), [])   # once
+
     def test_an_old_line_of_a_quiet_executor_does_not_hide_the_hours_before_it(self):
         # rotation carries over the last events of each session; the old result of a long-asleep executor landed in the
         # delegator's feed as the first line, and the past was loaded only from before it — everything between it and

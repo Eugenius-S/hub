@@ -67,6 +67,102 @@ class Rotate(unittest.TestCase):
         again.record("message.received", None, {"to": "a", "text": "after", **OWNER})
         self.assertEqual(reducer.replay(journal.read(self.path))["seq"], events[-1]["seq"] + 1)
 
+    def test_a_file_a_session_sent_to_the_owner_survives_a_rotation_in_its_timeline(self):
+        hub = self.hub()
+        self.fill(hub, 2)
+        hub.record("owner.file", None, {"path": "/tmp/shot.png", "caption": "shot", "channel": "session", "sender": "a"})
+        self.fill_more(hub, 3)
+        hub.snapshot("stop")
+        archived = journal.rotate(self.dir, reducer.replay(journal.read(self.path)), keep=1, per_session=100)
+        self.assertTrue(archived)
+        r = views.Reader()
+        for e in journal.read(self.path):
+            r.feed(e)
+        self.assertIn("/tmp/shot.png", [it.get("path") for it in r.timelines["a"]])
+
+    def rotated_timelines(self, hub, per_session):
+        hub.snapshot("stop")
+        self.assertTrue(journal.rotate(self.dir, reducer.replay(journal.read(self.path)), keep=1, per_session=per_session))
+        r = views.Reader()
+        for e in journal.read(self.path):
+            r.feed(e)
+        return r.timelines
+
+    def second(self, hub):
+        hub.record("session.requested", "b", {"session_id": "s-b", "cwd": "/w", **OWNER})
+        hub.record("session.started", "b", {})
+
+    def test_a_decision_a_session_withdrew_survives_a_rotation_in_its_timeline(self):
+        # views puts owner.decided_revoked (no entity) into the feed of data.sender: session_of must name it, or the
+        # row fell out of every session's tail at a rotation
+        hub = self.hub()
+        self.fill(hub, 2)
+        hub.record("owner.decided", None, {"text": "cache on disk · simpler", "sender": "a"})
+        hub.record("owner.decided_revoked", None, {"seq": self.last("owner.decided"), "sender": "a"})
+        revoked = self.last("owner.decided_revoked")
+        self.fill_more(hub, 3)
+        self.assertIn(revoked, [it["seq"] for it in self.rotated_timelines(hub, 100)["a"]])
+
+    def test_a_sessions_direct_words_to_an_own_hub_survive_a_rotation_in_its_timeline(self):
+        from core import busstate
+        hub = self.hub()
+        self.fill(hub, 2)
+        hub.state["bus"] = busstate.empty()   # an own hub as a verified contact (as tests/test_feed_direct.py), kept by a snapshot
+        hub.state["bus"].update(enabled=True, crypto_ready=True, me={"fp": "hb1-me", "label": "Hub"})
+        hub.state["bus"]["contacts"]["home"] = {"fp": "hb1-abcdefghijklmnopqrstuvwxyz", "label": "Home hub",
+                                                "status": "known", "verified": True,
+                                                "person": {"id": "c0000a0b1", "name": "Pat Lee"}}
+        hub.snapshot("bus")
+        hub.record("bus.direct_requested", None, {"contact": "home", "text": "hello there", "via": "local",
+                                                  "channel": "session", "owner": False, "sender": "a"})
+        sent = self.last("bus.direct_requested")
+        self.fill_more(hub, 3)
+        # 13 = the words and the 12 events after them: the tail starts after the snapshot that knows the contact
+        rows = [it for it in self.rotated_timelines(hub, 13).get("a", []) if it.get("kind") == "bus"]
+        self.assertEqual([sent], [it["seq"] for it in rows])
+
+    def test_a_task_set_by_a_session_keeps_its_row_in_the_setters_timeline_after_a_rotation(self):
+        # delegation.created: one row to the executor (data.session), one to the setter (data.sender); the executor's
+        # later events push the event out of its own share, the setter's share must still carry it
+        hub = self.hub()
+        self.fill(hub, 1)
+        self.second(hub)
+        hub.record("delegation.created", None, {"session": "a", "text": "do it", "sender": "b"})
+        made = self.last("delegation.created")
+        self.fill_more(hub, 4)
+        timelines = self.rotated_timelines(hub, 3)
+        self.assertIn(made, [it["seq"] for it in timelines.get("b", []) if it.get("kind") == "sys"])
+
+    def test_every_session_keeps_the_same_timeline_rows_through_a_rotation(self):
+        # a replay of one journal before and after a rotation that keeps each live session's share: every row of every
+        # session's feed is still there, rows a session made without an entity too
+        hub = self.hub()
+        self.fill(hub, 2)
+        self.second(hub)
+        hub.record("owner.file", None, {"path": "/tmp/shot.png", "caption": "shot", "channel": "session", "sender": "a"})
+        hub.record("owner.decided", None, {"text": "cache on disk · simpler", "sender": "b"})
+        hub.record("owner.decided_revoked", None, {"seq": self.last("owner.decided"), "sender": "b"})
+        hub.record("delegation.created", None, {"session": "a", "text": "do it", "sender": "b"})
+        self.fill_more(hub, 3)
+        hub.snapshot("stop")
+        r = views.Reader()
+        for e in journal.read(self.path):
+            r.feed(e)
+        rows = lambda t: {k: [it["seq"] for it in v] for k, v in t.items() if k in ("a", "b")}  # noqa: E731
+        before = rows(r.timelines)
+        after = rows(self.rotated_timelines(hub, 100))
+        self.assertEqual(before, after)   # old code: a 8 rows -> 7 (the file), b 4 -> 2 (the withdrawn decision, the task)
+
+    def last(self, kind):
+        return max(e["seq"] for e in journal.read(self.path) if e["type"] == kind)
+
+    def fill_more(self, hub, n):
+        for i in range(n):
+            hub.record("message.received", None, {"to": "a", "text": f"more {i}", **OWNER})
+            hub.record("turn.started", "a", {"marker": f"n{hub.state['seq']}"})
+            hub.record("turn.result", "a", {"text": f"again {i}"})
+            hub.record("turn.stopped", "a", {})
+
     def test_rotation_that_did_not_replace_the_journal_can_be_repeated(self):
         # PR #18 review: the archive is a hard link, then the journal is replaced; the replacement failed (Windows:
         # a reader has the journal open), so an archive with the same name exists and every next start crashed in

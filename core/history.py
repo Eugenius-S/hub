@@ -266,6 +266,47 @@ class History:
             page.sort(key=lambda it: it.get("seq", 0))
         return {"items": page[-n:], "more": more or len(page) > n, "building": False}
 
+    def timeline(self, reader, reading, session, since, epoch, keep):
+        """/api/timeline: reader.timeline (read under the reading() lock), and on a full answer the rows a rotation
+        dropped from the tail, back from the parsed archives in their place (lost)."""
+        with reading():
+            out = reader.timeline(session, since, epoch)
+            live = list(reader.timelines.get(session) or []) if out["full"] else []
+            known = names(reader.state, session) if live else []
+        if not live or not out["items"]:
+            return out
+        floor = out["items"][0].get("seq", 0)
+        back = [it for it in self.lost(session, live, keep=keep, names=known) if it.get("seq", 0) >= floor]
+        return {**out, "items": sorted(out["items"] + back, key=lambda it: it.get("seq", 0))} if back else out
+
+    def lost(self, session, live, keep=None, names=None):
+        """Rows of the session that the journal's rotation carry dropped but the archive parse has, and whose events lie
+        inside the live feed's span (a file the session sent to the owner fell out of the tail before session_of knew
+        it: a hole in the middle of the live feed, which scrolling up never reaches). In order; only from parsed
+        archives (nothing is parsed here). A parse of the archive is cached, so a repeat is a read of the file."""
+        keep = keep or (lambda it: True)
+        low = min((it.get("seq", 0) for it in live), default=0)
+        if not low:
+            return []
+        seen, found = {_key(it) for it in live}, []
+        for name in self.archives():
+            if journal.archive_last(name) < low:
+                break   # archives go from new to old: this one and the older ones end before the live feed starts
+            index = self.indexed(name)
+            if index is not None:
+                found += self._lost_in(name, index, names or [session], low, keep, seen)
+        return sorted(found, key=lambda it: it.get("seq", 0))
+
+    def _lost_in(self, name, index, who, low, keep, seen):
+        """lost: the rows of one parsed archive for the names in who, newer than low, not yet in seen (seen grows)."""
+        found = []
+        for one in who:
+            for it in (self.items(name, one, index) or ()) if one in index else ():
+                if it.get("seq", 0) > low and keep(it) and _key(it) not in seen:
+                    seen.add(_key(it))
+                    found.append(it)
+        return found
+
     def newer(self, session, after, n, live, keep=None, names=None):
         """Up to n feed records of the session newer than after (event number), in order: a window around what search
         found (together with older). Archives go from old to new, while the next one may give a row earlier than the
