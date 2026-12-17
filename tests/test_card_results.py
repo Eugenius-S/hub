@@ -173,5 +173,170 @@ class CardResults(unittest.TestCase):
         self.assertNotIn("results", ask)
 
 
+ATT = "/Users/x/.hub-core/attachments"
+PRICE = {"path": f"{ATT}/a1/price.pdf", "source": "/Users/x/proj/price.pdf"}
+
+
+class CardFiles(unittest.TestCase):
+    """A file the session's helper sent the owner (hub send-file, owner.file) is on the card too.
+
+    The case: an executor sent the owner a PDF with `hub send-file` and told its lead "sent it as a file",
+    with no path; the lead asked "which set to order?" in a card, and the owner searched the chat for the PDF. The core
+    keeps what a session sends the owner on the task of its turn (and on the session); a card carries the files of the
+    tasks its helpers reported on in this turn and the files the session itself sent in this turn."""
+
+    def setUp(self):
+        self.st, self.seq = reducer.empty(), 0
+        for n, kind in (("hub", "hub"), ("lead", "work"), ("writer", "work"), ("other", "work"), ("spec", "work")):
+            self.ev("session.requested", n, cwd="/w", session_id=f"s-{n}", kind=kind, **OWNER)
+            self.ev("session.started", n)
+        m = self.ev("message.received", None, to="lead", text="compare the prices", **OWNER)
+        self.ev("turn.started", "lead", marker=f"m{m}")
+        self.task = self.give("writer")
+        self.ev("turn.result", "lead", text="gave it to the writer")
+
+    ev = CardResults.ev
+    card = CardResults.card
+
+    def give(self, who, lead="lead"):
+        """A task of lead's for who: its message id is the task's (delegations: d["message"])."""
+        return self.ev("delegation.created", None, session=who, for_session=lead, context="compare the prices",
+                       channel="session", owner=False, sender=lead)
+
+    def work(self, who="writer", task=None):
+        self.ev("turn.started", who, marker=f"m{task or self.task}")
+
+    def send(self, who, path, source=None, **extra):
+        self.ev("owner.file", None, path=path, caption=None, **({"source": source} if source else {}),
+                channel="session", owner=False, sender=who, **extra)
+
+    def report(self, text="Sent the comparison as a file.", who="writer"):
+        """who ends its turn: the core hands its result to the task's lead as "reply to task" (task=dN)."""
+        seq = self.ev("turn.result", who, text=text)
+        return f"m{seq}x1"
+
+    def lead_turn(self, mid):
+        self.ev("turn.started", "lead", marker=mid)
+
+    def rows(self, q=ACCEPT, rid="r1"):
+        self.card(q, rid)
+        (ask,) = [a for a in self.st["sessions"]["lead"]["asks"] if a["request_id"] == rid]
+        return ask.get("results") or []
+
+    def test_a_file_sent_for_the_task_is_on_the_card(self):
+        self.work()
+        self.send("writer", **PRICE)
+        self.lead_turn(self.report())
+        self.assertEqual(self.rows(), [{"link": PRICE["path"], "from": "writer", "file": True, "name": "price.pdf",
+                                        "source": PRICE["source"]}])
+
+    def test_a_report_by_hub_send_without_the_task_brings_it_too(self):
+        # `hub send lead "sent it as a file"` carries no task number: the helper's latest task for this lead is the one
+        self.work()
+        self.send("writer", **PRICE)
+        m = self.ev("message.received", None, to="lead", text="Sent the comparison as a file.", channel="session",
+                    owner=False, sender="writer")
+        self.lead_turn(f"m{m}")
+        self.assertEqual([r["link"] for r in self.rows()], [PRICE["path"]])
+
+    def test_the_path_the_report_names_is_one_row(self):
+        self.work()
+        self.send("writer", **PRICE)
+        self.lead_turn(self.report(f"The comparison: `{PRICE['source']}`, prices https://example.com/prices"))
+        self.assertEqual([(r["link"], r.get("file")) for r in self.rows()],
+                         [(PRICE["path"], True), ("https://example.com/prices", None)])
+
+    def test_files_come_first_and_five_at_most(self):
+        self.work()
+        for i in range(5):
+            self.send("writer", f"{ATT}/b{i}/part-{i}.pdf")
+        self.lead_turn(self.report("Also `/Users/x/proj/notes.md` and https://example.com/prices"))
+        self.assertEqual([r["link"] for r in self.rows()], [f"{ATT}/b{i}/part-{i}.pdf" for i in range(4, -1, -1)])
+
+    def test_another_leads_task_neither_shows_nor_pushes_it_out(self):
+        # a specialist reports d-A to the lead, then sends five files for another lead's task before the lead asks
+        mine, theirs = self.give("spec"), self.give("spec", lead="other")
+        self.work("spec", mine)
+        self.send("spec", f"{ATT}/c1/mine.pdf")
+        to_lead = self.report(who="spec")
+        self.work("spec", theirs)
+        for i in range(5):
+            self.send("spec", f"{ATT}/d{i}/theirs-{i}.pdf")
+        self.report(who="spec")   # to the other lead
+        self.lead_turn(to_lead)
+        self.assertEqual([r["link"] for r in self.rows()], [f"{ATT}/c1/mine.pdf"])
+
+    def test_a_schedule_jobs_file_is_not_the_tasks(self):
+        self.work()
+        self.send("writer", f"{ATT}/e1/daily.pdf", schedule_job="daily")
+        self.lead_turn(self.report())
+        self.assertEqual(self.rows(), [])
+
+    def test_a_file_of_a_report_in_an_earlier_turn_is_not(self):
+        self.work()
+        self.send("writer", **PRICE)
+        self.lead_turn(self.report())
+        self.ev("turn.result", "lead", text="the comparison is in")
+        m = self.ev("message.received", None, to="lead", text="and the budget?", **OWNER)
+        self.lead_turn(f"m{m}")
+        self.assertEqual(self.rows(), [])
+
+    def test_the_sessions_own_files_of_this_turn_are_on_its_card(self):
+        # "pictures before the question": the before|after shots it sent are on its "merge?" card; last turn's are not
+        self.send("lead", f"{ATT}/f0/old.png")
+        self.ev("turn.result", "lead", text="done")
+        m = self.ev("message.received", None, to="lead", text="show me", **OWNER)
+        self.lead_turn(f"m{m}")
+        self.send("lead", f"{ATT}/f1/before.png")
+        self.send("lead", f"{ATT}/f2/after.png")
+        self.assertEqual([(r["link"], r["from"]) for r in self.rows()],
+                         [(f"{ATT}/f2/after.png", "lead"), (f"{ATT}/f1/before.png", "lead")])
+
+    def test_a_file_the_question_names_is_not_repeated(self):
+        self.work()
+        self.send("writer", **PRICE)
+        self.lead_turn(self.report())
+        q = {"questions": [{"question": f"Order by `{PRICE['source']}`?", "options": [{"label": "Yes"}, {"label": "No"}]}]}
+        self.assertEqual(self.rows(q), [])
+
+    def test_a_name_in_any_script_with_spaces_and_no_extension_is_kept(self):
+        # not read from text: a file the core knows is a file whatever its name; next to it a folder from the text is
+        # where the helper worked, not a result
+        self.work()
+        names = ("Πίνακας τιμών.pdf", "Makefile")
+        for i, n in enumerate(names):
+            self.send("writer", f"{ATT}/g{i}/{n}")
+        self.lead_turn(self.report("Worked in `/Users/x/proj/work`."))
+        self.assertEqual([r["name"] for r in self.rows()], list(reversed(names)))
+
+    def test_files_with_keys_are_not_shown(self):
+        self.work()
+        for i, n in enumerate((".env", "deploy.key", "credentials.json", "report.pdf")):
+            self.send("writer", f"{ATT}/h{i}/{n}")
+        self.lead_turn(self.report())
+        self.assertEqual([r["name"] for r in self.rows()], ["report.pdf"])
+
+    def test_the_owners_own_file_is_kept_nowhere(self):
+        self.ev("owner.file", None, path=f"{ATT}/i1/mine.pdf", channel="cli", owner=True)
+        self.assertNotIn("sent_files", self.st["sessions"]["lead"])
+        self.assertFalse(any(d.get("files") for d in self.st["delegations"].values()))
+
+    def test_the_text_block_writes_a_file_as_its_path(self):
+        self.work()
+        self.send("writer", **PRICE)
+        self.lead_turn(self.report())
+        self.assertEqual(cardresults.block(self.rows()).splitlines()[1:], [f"`{PRICE['path']}`"])
+
+    def test_the_kept_files_are_not_in_the_pages_snapshot(self):
+        self.work()
+        self.send("writer", **PRICE)
+        rd = views.Reader()
+        rd.state = self.st
+        snap = rd.snapshot(now=self.seq + 1000)
+        self.assertFalse(any("sent_files" in s for s in snap["sessions"]))
+        self.assertFalse(any("files" in d for d in snap["delegations"]))
+        self.assertEqual(self.st["sessions"]["writer"]["sent_files"][0]["path"], PRICE["path"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -10,12 +10,19 @@ asked, the files and addresses from what the session's helpers sent it in this t
 the owner) and a web address; what the question itself names is left out, and so are patterns, commands, files with
 keys and addresses inside a cluster: they are not something to open. A key in an address is masked (the block goes to
 Telegram). The page and Telegram show them under the question as links.
+
+A file a helper sent the owner (`hub send-file`, owner.file) is a result too, with no path in its words ("sent it as a
+file"): the core keeps what a session sends on the task of its turn (and on the session itself,
+note_file), and a card carries the files of the tasks its helpers reported on in this turn and the files the session
+itself sent in this turn — first, as {"file": true, "name"}: the page links it by its name the way the feed links a sent
+file, Telegram sends it with the card.
 """
 import re
 
-from core import i18n, redact
+from core import chain, i18n, redact
 
 MAX = 5        # links on one card: past that the helper's message is a report, not a result to look at
+KEEP = 5       # files kept per task and per session: as many as a card shows
 TEXT = 20000   # the beginning of one message is read
 LINK = 2000    # one link, masked (redact.mask_head)
 
@@ -97,20 +104,93 @@ def of_card(st, name, questions):
             if m.get("session") == name and m.get("state") == "delivered" and (m.get("delivered_at") or 0) >= since
             and (m.get("from") or {}).get("kind") == "session" and (m.get("from") or {}).get("name") in helpers]
     came.sort(key=lambda m: m.get("delivered_at") or 0, reverse=True)
-    out, seen = [], set()
+    asked = asked.replace("\\", "/")
+    out = _files(st, name, sess, since, came, asked)
+    out += _said(came, asked, {_key(p) for r in out for p in (r["link"], r.get("source")) if p})
+    # a folder next to files is where the helper worked ("D:/work", "~/tmp"), the files are what it made
+    if any(_made(r) for r in out):
+        out = [r for r in out if _made(r)]
+    return out[:MAX]
+
+
+def _said(came, asked, seen):
+    """The files and addresses written in the helpers' messages, once each; not one the question names or a sent file's
+    source (its row is there already)."""
+    out = []
     for m in came:
         for link in links(m.get("text")):
             bare = link.replace("\\", "/").rstrip("/")   # a folder with its trailing slash and without is one result
             key = bare.lower()
-            if key in seen or bare in asked.replace("\\", "/"):
+            if key in seen or bare in asked:
                 continue
             seen.add(key)
             # sessions' messages to each other are not masked, and the block goes to Telegram: a key in an address
             out.append({"link": redact.mask_head(link, LINK), "from": m["from"]["name"]})
-    # a folder next to files is where the helper worked ("D:/work", "~/tmp"), the files are what it made
-    if any(_made(r["link"]) for r in out):
-        out = [r for r in out if _made(r["link"])]
-    return out[:MAX]
+    return out
+
+
+def _key(path):
+    return path.replace("\\", "/").rstrip("/").lower()
+
+
+def note_file(st, ev, data):
+    """owner.file from a session: kept on the task(s) its turn works on and on the session, the newest KEEP each. Not a
+    schedule job's file (`schedule_job`: not from the turn, as with `hub send`), not the owner's or a module's."""
+    sess = (st.get("sessions") or {}).get(data.get("sender") or "")
+    if data.get("channel") != "session" or not sess or data.get("schedule_job"):
+        return
+    src = data.get("source")
+    rec = {"path": str(data["path"]), "name": re.split(r"[/\\]", str(src or data["path"]))[-1],
+           **({"source": str(src)} if src else {}), "seq": ev["seq"], "ts": ev["ts"]}
+    _keep(sess, rec)
+    if sess.get("state") in chain.BUSY:   # a task inserted with --now (also_tasks) is worked in the same turn
+        for did in (sess.get("delegation"), *sess.get("also_tasks", [])):
+            d = (st.get("delegations") or {}).get(did or "")
+            if d:
+                _keep(d, rec, "files")
+
+
+def _keep(rec_of, rec, key="sent_files"):
+    kept = rec_of.setdefault(key, [])
+    kept.append(dict(rec))
+    del kept[:-KEEP]
+
+
+def _task_of(st, m, lead):
+    """The task a helper's message reports on: its number (a reply to the task, `hub send --about`), else the helper's
+    latest task for the lead (`hub send lead "sent it as a file"` carries none; an executor has one)."""
+    did = m.get("task") or m.get("about")
+    if did:
+        return did
+    who = m["from"]["name"]
+    mine = [d for d in (st.get("delegations") or {}).values()
+            if d.get("session") == who and lead in (d.get("for_session"), d.get("by"))]
+    return max(mine, key=lambda d: d.get("created") or 0)["id"] if mine else None
+
+
+def _files(st, name, sess, since, came, asked):
+    """The files sent to the owner for this card, newest first: those of the tasks its helpers reported on in this turn,
+    and its own of this turn."""
+    out, seen = [], set()
+    for f, who in _sent(st, name, sess, since, came):
+        paths = [p for p in (f["path"], f.get("source")) if p]
+        key = _key(f["path"])
+        # a file with keys is not shown; one the question names is a link there already
+        if key in seen or any(SECRET.search(p) or p.replace("\\", "/") in asked for p in paths):
+            continue
+        seen.add(key)
+        out.append({"link": f["path"], "from": who, "file": True, "name": f["name"],
+                    **({"source": f["source"]} if f.get("source") else {})})
+    return out
+
+
+def _sent(st, name, sess, since, came):
+    """[(kept file, its sender)] of the tasks the helpers' messages of this turn report on and of name's own turn."""
+    dels = st.get("delegations") or {}
+    tasks = {_task_of(st, m, name) for m in came} - {None}
+    got = [(f, dels[did].get("session")) for did in tasks if did in dels for f in dels[did].get("files") or []]
+    got += [(f, name) for f in sess.get("sent_files") or [] if (f.get("ts") or 0) >= since]
+    return sorted(got, key=lambda x: x[0].get("seq") or 0, reverse=True)
 
 
 def _url(link):
@@ -120,9 +200,10 @@ def _url(link):
     return link.startswith(("http://", "https://"))
 
 
-def _made(link):
-    """A file (a name with an extension) or a web address: something to open, not a folder."""
-    if _url(link):
+def _made(row):
+    """A sent file, a file (a name with an extension) or a web address: something to open, not a folder."""
+    link = row["link"]
+    if row.get("file") or _url(link):
         return True
     last = re.split(r"[\\/]", link.rstrip("\\/"))[-1]
     return "." in last.strip(".")
@@ -130,7 +211,7 @@ def _made(link):
 
 def block(results):
     """The results as text under a card's question: a heading line and a line per link (`path` — the page and Telegram
-    make paths in code links; an address stays as it is)."""
+    make paths in code links; an address stays as it is). A sent file is its path too: a reminder carries it."""
     if not results:
         return ""
     lines = [r["link"] if _url(r["link"]) else f"`{r['link']}`" for r in results]
