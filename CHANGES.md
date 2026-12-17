@@ -81,6 +81,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   hub more than half of the missing lines were these. Lines that came from other sessions' events (an executor's result, a
   schedule, the bus) can still be missing in the chat of a session that has been quiet for long. Takes effect from the
   next move of the journal after the update's restart.
+- A short network outage at the hub's start no longer leaves the "Codex sign-in" problem band on the page for the rest of
+  the day. When Codex's app-server cannot reach the network (or says its workspace routing discovery failed), the check
+  now shows a warning instead of a failure; a real sign-in problem still fails. Takes effect after the update's restart
+  — thanks: @visualpharm (PR #214)
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of
@@ -99,9 +103,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   or two of its own before the options, not inside one of them.
 
 ## 2026-12-16
-- A short network outage at the hub's start no longer leaves the "Codex sign-in" problem band on the page for the rest of
-  the day. When Codex's app-server cannot reach the network (or says its workspace routing discovery failed), the check
-  now shows a warning instead of a failure; a real sign-in problem still fails. Takes effect after the update's restart.
 - A message no longer arrives twice when the hub's core stops at a bad moment (a crash, a power cut, a restart while
   Windows still held the message's file). The core now notes which waiting file each message came from and skips that
   file when it starts again; two sends of the same text still arrive as two messages. A file the disk failed to read
