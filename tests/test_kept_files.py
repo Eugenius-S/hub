@@ -166,6 +166,31 @@ class Kept(unittest.TestCase):
         self.assertNotIn("kept_files", f["data"])
         self.assertTrue(os.path.isfile(os.path.join(path, "assets", "a.obj")))
 
+    def test_a_kept_copy_whose_changes_got_committed_goes_on_a_later_look_with_its_ignored_files_moved(self):
+        # a kept copy is looked at again (core/keptcopies.py): its ignored files go aside then, the hub hears of the
+        # keep once
+        x = self.raise_("maps-x")
+        path = x["worktree"]["path"]
+        self.put(path, "assets/a.obj", "obj")
+        self.put(path, "a.txt", "changed\n")
+        self.removed("maps-x")
+        self.clean()
+        self.assertTrue(os.path.isfile(os.path.join(path, "assets", "a.obj")))
+        git(path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-am", "the change")
+        self.now += HOUR - 60
+        self.clean()   # not within the hour
+        self.assertEqual(len(self.facts("session.worktree_removed")), 1)
+        self.now += 120
+        self.clean()
+        first, again = self.facts("session.worktree_removed")
+        self.assertFalse(first["data"]["ok"], first)
+        self.assertTrue(again["data"]["ok"], again)
+        self.assertFalse(os.path.exists(path))
+        with open(os.path.join(again["data"]["kept_files"], keptfiles.FILES, "assets", "a.obj")) as fh:
+            self.assertEqual(fh.read(), "obj")
+        kept = [m for m in self.h.state["messages"].values() if "is kept" in (m.get("text") or "")]
+        self.assertEqual(len(kept), 1, [m["text"] for m in kept])
+
     def test_a_copy_git_keeps_after_the_move_gets_its_files_back(self):
         # remove refused after the files went aside (here: commits only HEAD holds) — they come back to the copy
         x = self.raise_("maps-x")
@@ -383,6 +408,23 @@ class Kept(unittest.TestCase):
         self.assertEqual(f["data"]["kept_files"], dest)
         self.assertTrue(keptfiles._read_info(dest)["done"])
         self.assertTrue(os.path.isfile(os.path.join(dest, keptfiles.FILES, "assets", "a.obj")))
+
+
+class Tell(unittest.TestCase):
+    def test_a_later_look_that_keeps_the_copy_again_is_silent(self):
+        # a folder a stopped pass left (kept.json done false) is named in the reason of every look while the copy stays
+        said, sent = [], []
+        ctx = {"notify": lambda ev, text: said.append(text), "new_message": lambda *a, **kw: sent.append(a)}
+        st = {"sessions": {"maps": {"name": "maps", "state": "idle"}}}
+        sess, ev = {"name": "maps-x", "raised_by": "maps"}, {"seq": 7, "ts": 1.0}
+        for _ in range(3):
+            keptfiles.tell(st, ev, sess, {"ok": False, "why": "dirty", "kept_files": "/s/kept/maps-x-1"}, ctx,
+                           first=False)
+        self.assertEqual((said, sent), ([], []))
+        keptfiles.tell(st, ev, sess, {"ok": False, "why": "dirty", "kept_files": "/s/kept/maps-x-1"}, ctx)
+        self.assertEqual(len(said), 1)
+        self.assertIn("is kept", said[0])
+        self.assertEqual(len(sent), 1)   # the raiser hears where the files are, once
 
 
 class Inventories(unittest.TestCase):
