@@ -45,11 +45,14 @@ TAILS = _session_tails()
 
 
 def spoken(s):
-    """The owner's comment on a file as the owner wrote it: the core's words to the session after it are not the story."""
+    """The owner's comment on a file as the owner wrote it: the core's words to the session after it are not the story,
+    and the file's path in the core's line above the words is plain text (the owner's words are not markdown: its
+    backticks would show as they are); the words themselves stay as written."""
     for tail in TAILS:
         i = s.find(tail)
         if i >= 0:
-            return s[:i]
+            head, sep, words = s[:i].partition("\n\n")
+            return re.sub(r"`([^`\n]+)`", r"\1", head) + sep + words
     return s
 
 

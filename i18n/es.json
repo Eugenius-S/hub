@@ -4949,6 +4949,8 @@
  "sitedemo.script_reply": "Esta demo sigue un guion. Responda la tarjeta de abajo o abra «Archivos».",
  "sitedemo.script_reply_end": "Esta demo sigue un guion y ya ha llegado al final. Abra «Archivos» o instale Hub para tener el suyo.",
  "sitedemo.script_reply_free": "Esta demo sigue un guion. Abra «Archivos» o responda una tarjeta en otro chat.",
+ "sitedemo.script_reply_next": "Esta demo sigue un guion. Abra «Archivos» o dé el siguiente paso en el chat del propio Hub.",
+ "sitedemo.script_reply_next_here": "Esta demo sigue un guion. Toque su siguiente paso abajo o abra «Archivos».",
  "sitedemo.refusal": "Esto es una demo: aquí los agentes siguen un guion. Instale Hub para hablar con los suyos.",
  "sitedemo.theo": "Móvil de Theo",
  "sitedemo.theo_frame": "El hub de Theo en la app Hub de su móvil, una demo en vivo",

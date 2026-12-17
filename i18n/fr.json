@@ -4936,6 +4936,8 @@
  "sitedemo.script_reply": "Cette démo suit un scénario. Répondez à la carte ci-dessous ou ouvrez « Fichiers ».",
  "sitedemo.script_reply_end": "Cette démo suit un scénario, et il est arrivé à sa fin. Ouvrez « Fichiers » ou installez Hub pour lancer le vôtre.",
  "sitedemo.script_reply_free": "Cette démo suit un scénario. Ouvrez « Fichiers » ou répondez à une carte dans un autre chat.",
+ "sitedemo.script_reply_next": "Cette démo suit un scénario. Ouvrez « Fichiers » ou passez à l’étape suivante dans le chat de Hub lui-même.",
+ "sitedemo.script_reply_next_here": "Cette démo suit un scénario. Touchez l’étape suivante ci-dessous ou ouvrez « Fichiers ».",
  "sitedemo.refusal": "Ceci est une démo : ici, les agents suivent un scénario. Installez Hub pour parler aux vôtres.",
  "sitedemo.theo": "Téléphone de Theo",
  "sitedemo.theo_frame": "Le hub de Theo dans l'app Hub sur son téléphone, une démo en direct",

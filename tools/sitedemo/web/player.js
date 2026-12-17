@@ -257,7 +257,21 @@
     emit("patch", JSON.stringify({ seq, timeline_rev: live.timeline_rev }));
     return r;
   }
-  const ended = () => playing == null && !ids.some((id, i) => i > pos && triggers[id]);
+  // an open card: a session of this hub waits for the owner's answer (the snapshot's `pending`); on the stage (/try/,
+  // the same origin) the other hub's player says the same of its own, so a card on Theo's phone counts at Nora's
+  const cardsOpen = () => (live.sessions || []).some((s) => (s?.pending || []).length > 0);
+  const peers = () => {
+    try {
+      return [...window.parent.document.querySelectorAll("iframe")].map((f) => f.contentWindow)
+        .filter((w) => w && w !== window && w.__demo).map((w) => w.__demo);
+    } catch { return []; }
+  };
+  const cardsElsewhere = () => peers().some((d) => d.cardsOpen?.());
+  // a scene playing here or on the other hub: what comes of it is not on the screen yet
+  const busy = () => playing != null || peers().some((d) => d.playing != null);
+  // a scene ahead the visitor starts from a feed (the restart link): the story is not over while it is there; the other
+  // hub's scenes it starts itself (its own steps) do not count here
+  const linkAhead = () => ids.some((id, n) => n > Math.max(pos, playing ?? -1) && triggers[id]?.outage);
   function ownWords(body) {
     let sent;
     try { sent = JSON.parse(body || "{}"); } catch { return null; }
@@ -269,14 +283,24 @@
     const mine = addOwn(name, { ts: Date.now() / 1000, kind: "in", text, attachments: [], channel: "web", sender: null,
       from: { kind: "owner" } });
     setTimeout(() => {
-      // the story played to the end (no scene ahead starts, none plays): nothing left to answer — Files or Hub itself
-      const said = (card ? P.script_reply : ended() ? P.script_reply_end : P.script_reply_free) || P.script_reply;
+      // what the answer points to: the card below; a card in another chat or on the other hub; with no card anywhere, the
+      // story's next step (the chip: below in this chat, else in the Hub's own chat — which then offers it); a step the
+      // visitor takes in a feed (the restart link) or a scene still playing here or on the other hub — the same; with
+      // none — the end: Files or Hub
+      const here = nextStep(name), later = !here && (anyNextStep() || linkAhead() || busy());
+      if (later) chips.add(mainName());
+      const said = (card ? P.script_reply : cardsOpen() || cardsElsewhere() ? P.script_reply_free
+        : here ? P.script_reply_next_here : later ? P.script_reply_next : P.script_reply_end) || P.script_reply;
       const hub = mainName(), words = `${said}\n\n[${P.install}](${INSTALL})`, ts = Date.now() / 1000;
       // in the hub's own chat its answer; in another chat the hub's reply there (by its name, markdown, never folded into
       // "Brief"'s group of messages between sessions as words with a sender would be)
       addOwn(name, name === hub ? { ts, kind: "out", text: words } : { ts, kind: "reply", from: hub, again: true, text: words });
       chips.add(name);
       chip();
+      // the field lets go once the hub has answered: on a phone a focused field opens its second row (executors, the
+      // model) and keeps it while focused, so the chat would jump by that row under the answer; the demo asks no more words
+      const typed = document.activeElement;
+      if (typed?.matches?.("main form.composer textarea") && !typed.closest(".ask-card") && !typed.value.trim()) typed.blur();
     }, 900);
     return json({ ok: true, receipt: "accepted", seq: mine.seq, id: mine.id }, 202);
   }
@@ -284,10 +308,14 @@
   // the chat's next step: the next recorded message to this session (a scene a send of these words starts, not played
   // yet); none — no chip. A tap sends those words: the scene plays as recorded
   const chips = new Set();   // the chats where the visitor wrote their own words
+  // a step still to take: after the scene on screen and after the one playing (its words are already sent)
+  const stepAt = (n, name) => n > Math.max(pos, playing ?? -1) && triggers[ids[n]]?.path === "/api/send" && !!triggers[ids[n]].has
+    && (name === undefined || triggers[ids[n]].session === name);
   const nextStep = (name) => {
-    const i = ids.findIndex((id, n) => n > pos && triggers[id]?.path === "/api/send" && triggers[id].session === name && triggers[id].has);
+    const i = ids.findIndex((id, n) => stepAt(n, name));
     return i < 0 ? null : triggers[ids[i]].has;
   };
+  const anyNextStep = () => ids.some((id, n) => stepAt(n));
   const openChat = () => decodeURIComponent((location.hash.match(/^#\/s\/([^/?#]+)/) || [])[1] || "");
   function chip() {
     const name = openChat(), words = chips.has(name) && playing == null ? nextStep(name) : null;
@@ -331,7 +359,9 @@
       av.style.setProperty("--clean-av", face);
       g.replaceChildren(av);
       const first = row.querySelector(".reply-box > .meta")?.firstChild, m = first?.nodeType === 3 && /^([^,\s]+)([\s\S]*)$/.exec(first.nodeValue);
-      if (m) first.replaceWith(Object.assign(document.createElement("b"), { className: "clean-who", textContent: m[1] }), document.createTextNode(m[2]));
+      // the name and the time as the Hub's own chat writes them ("Hub just now"), not a session's reply ("Hub, just now")
+      if (m) first.replaceWith(Object.assign(document.createElement("b"), { className: "clean-who", textContent: m[1] }),
+        document.createTextNode(m[2].replace(/^,\s*/, " ")));
     }
   }
   let chipFrame = 0;
@@ -657,6 +687,7 @@
     choice: (id) => choices(pass)[id],
     past: (id) => ids.includes(id) && ids.indexOf(id) <= pos,
     play: external,
+    cardsOpen,
     log,
     refusal: DEMO_REFUSAL,
   };

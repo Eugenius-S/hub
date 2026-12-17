@@ -4920,6 +4920,8 @@
  "sitedemo.script_reply": "Bu demo bir senaryoyu izliyor. Aşağıdaki kartı yanıtlayın ya da «Dosyalar»ı açın.",
  "sitedemo.script_reply_end": "Bu demo bir senaryoyu izliyor ve sonuna kadar oynandı. «Dosyalar»ı açın ya da kendinizinkini çalıştırmak için Hub'ı kurun.",
  "sitedemo.script_reply_free": "Bu demo bir senaryoyu izliyor. «Dosyalar»ı açın ya da başka bir sohbetteki kartı yanıtlayın.",
+ "sitedemo.script_reply_next": "Bu demo bir senaryoyu izliyor. «Dosyalar»ı açın ya da sonraki adımı Hub'ın kendi sohbetinde atın.",
+ "sitedemo.script_reply_next_here": "Bu demo bir senaryoyu izliyor. Aşağıdaki sonraki adıma dokunun ya da «Dosyalar»ı açın.",
  "sitedemo.refusal": "Bu bir demo: burada ajanlar bir senaryoyu izliyor. Kendi ajanlarınızla konuşmak için Hub'ı kurun.",
  "sitedemo.theo": "Theo'nun telefonu",
  "sitedemo.theo_frame": "Theo'nun telefonundaki Hub uygulamasında hub'ı, canlı demo",

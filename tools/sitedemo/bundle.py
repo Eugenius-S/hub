@@ -110,7 +110,39 @@ def pass_of(recording, work):
     for scene, _ in recording["plan"]:
         got, state = scene_of(entries, scene, state, work)
         scenes.append(got)
-    return {"choices": {s: k for s, k in recording["plan"] if k}, "scenes": scenes}
+    return settled({"choices": {s: k for s, k in recording["plan"] if k}, "scenes": scenes})
+
+
+DELIVERED = {"state": "delivered", "label": "delivered"}
+
+
+def settled(one):
+    """A pass without words stuck "on their way": a message still being handed to its session when the story ends (the
+    stand's session took no turn on it, e.g. the answer to a card) shows as delivered in every scene of the pass — the
+    page would keep "Sending <the core's words>" over the field for good. One handed over within the story keeps its
+    moment of "Sending"."""
+    story = [s for s in one["scenes"] if not s["id"].startswith("look-")]
+    end = (story[-1]["state"] if story else {}).get("messages") or {}
+    stuck = {k for k, m in end.items() if isinstance(m, dict) and m.get("state") == "typing"}
+    if not stuck:
+        return one
+
+    def fix(msg):
+        got = msg.get("messages") if isinstance(msg, dict) else None
+        if isinstance(got, dict) and stuck & set(got):
+            # the label as the core wrote it for a delivered message (its language), else the English one
+            said = next((m.get("label") for m in got.values() if isinstance(m, dict) and m.get("state") == "delivered"),
+                        DELIVERED["label"])
+            done = {**DELIVERED, "label": said}
+            msg["messages"] = {k: ({**m, **done} if k in stuck and isinstance(m, dict) else m) for k, m in got.items()}
+        return msg
+
+    for s in one["scenes"]:
+        s["stream"] = [[t, ev, json.dumps(fix(json.loads(data)), ensure_ascii=False)] for t, ev, data in s["stream"]]
+        s["state"] = fix(s["state"])
+        s["http"] = [[*row[:5], json.dumps(fix(json.loads(row[5])), ensure_ascii=False)]
+                     if row[1].split("?")[0] == "/api/snapshot" and row[3] == 200 else row for row in s["http"]]
+    return one
 
 
 def shared_look(passes):
@@ -174,6 +206,8 @@ def pack(recordings, hub, lang):
            "script_reply": words(lang).get("sitedemo.script_reply"), "install": words(lang).get("sitedemo.install"),
            "script_reply_free": words(lang).get("sitedemo.script_reply_free"),
            "script_reply_end": words(lang).get("sitedemo.script_reply_end"),
+           "script_reply_next": words(lang).get("sitedemo.script_reply_next"),
+           "script_reply_next_here": words(lang).get("sitedemo.script_reply_next_here"),
            "triggers": scenes.triggers(hub), "passes": shared_look([pass_of(r, r.get("work", "")) for r in recordings]),
            **({"agent": scenes.AGENTS_UA[hub]} if hub in scenes.AGENTS_UA else {}), "appAgent": scenes.APP_UA,
            **({"voice_text": scenes.VOICE[hub]} if hub in scenes.VOICE else {})}

@@ -36,6 +36,14 @@ html.th-clean :is(.byline .av, .row > .g > .clean-av, .chip-glyph, .gi-m):is([st
    past it, so its last row's time and dot end above the button */
 html[data-demo-x] main form.composer:not(.ask-card form) { margin-inline-end: 56px; }
 html[data-demo-x] #list { padding-bottom: 118px; }
+/* ... and the list's rows keep their right column (the time, the status dot, "…") clear of it wherever they scroll: the
+   button covers the frame's last 60 px at the bottom right */
+html[data-demo-x] #list > :is(section, .g-tools) { margin-inline-end: 44px !important; }   /* over the theme's own -12: ends at 326 */
+/* the phone app's chat head is glass capsules over the feed, with the feed's colour fading out under them (clean.css):
+   a frame has no status bar of the phone's own over it, so the edge of the feed scrolled under the head showed between
+   the stage's status bar and the capsules — in the demo the colour stays whole down to the capsules' bottom, then fades */
+:root.th-clean.in-app main > .head:has(> .head-name)::before {
+  background: linear-gradient(to bottom, var(--c-glass-fade) 70%, transparent); }
 /* the phone app's chat head: the name's capsule shows the character of the list's row (clean.js puts it, data-clean-av)
    also for a session whose icon is an emoji, as the Hub's is — the emoji under it is not seen */
 html.th-clean.in-app main > .head > .head-name .head-av[data-clean-av]:not(.kit-img) { font-size: 0; color: transparent;
