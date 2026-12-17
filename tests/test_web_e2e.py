@@ -21274,7 +21274,10 @@ class PageInChrome(test_web.WebTest):
         from modules.market import market
         self.ev("session.requested", "a", session_id="s-a", cwd="/w")
         staged = {"repo": "carol/owl", "name": "owl", "commit": "c0ffee1234", "path": "/tmp/x", "state": "checking"}
+        # the link is read first (core/linkadd): a page plugin of the hub keeps the way through a check
+        look = {"kind": "hub-plugin", "repo": "carol/owl", "ref": "main", "at": "c" * 40}
         with mock.patch.object(market.Market, "search", return_value=[]), \
+                mock.patch("core.linkadd.peek", return_value=look), \
                 mock.patch.object(market.Market, "stage", return_value=staged) as stage:
             got = self.page({"local": {"hub.settingsTab": "plugins"}},
                             {"go": f"http://127.0.0.1:{self.port}/#/settings"}, {"wait": "Available to install"},

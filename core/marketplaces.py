@@ -238,7 +238,7 @@ def _clean(m):
     (hub.json is edited by hand: a typo brings down neither a command nor hub-up)."""
     if not isinstance(m, dict):
         return {}
-    out = {k: m[k] for k in ("source", "ref", "commit", "error", "pending") if isinstance(m.get(k), str) and m[k]}
+    out = {k: m[k] for k in ("source", "ref", "commit", "error", "pending", "via") if isinstance(m.get(k), str) and m[k]}
     out.update({k: m[k] for k in ("updated", "tried") if isinstance(m.get(k), (int, float))
                 and not isinstance(m[k], bool) and 0 <= m[k] < YEAR_3000})
     for flag in ("official", "builtin"):
@@ -431,9 +431,15 @@ def _summary(cat, hint=True):
                   name=cat["name"])
 
 
-def add(state_dir, cfg_path, text, ref=None, now=None, restart=None, notify=None, events=None):
+class Moved(RuntimeError):
+    """add(expect=…): the catalog's commit is not the one the owner looked at (core/linkadd) — nothing is connected."""
+
+
+def add(state_dir, cfg_path, text, ref=None, now=None, restart=None, notify=None, events=None, expect=None, via=None):
     """`hub marketplace add <source> [--ref R]` -> lines for the owner. If the same source is already connected —
-    update it; if the catalog name is taken by another source — a refusal."""
+    update it; if the catalog name is taken by another source — a refusal. expect — the commit the owner was shown (the
+    page's install by link): a new catalog at another commit is not connected (Moved, its clone removed) — checked before
+    hub.json is written; via — how it was connected ("link": the page's install by link, core/linkadd), in its record."""
     now = time.time() if now is None else now
     url = url_of(text)
     mps = _catalogs(catalog.read_settings(cfg_path))
@@ -450,22 +456,39 @@ def add(state_dir, cfg_path, text, ref=None, now=None, restart=None, notify=None
     name, commit = got["name"], got["commit"]
     bound = builtin_of(name) if name != OFFICIAL_NAME else None   # the team's name too: only from its own source
     try:
-        if bound and not same(bound, url):   # a built-in name from another source: it would stand in for the real one
-            raise RuntimeError(i18n.t("core.marketplaces.builtin_name", name=name, source=codestore.shown(bound)))
+        _admit(name, url, bound, commit, expect)
         _record(cfg_path, name, url, {"source": url, **({"ref": ref} if ref else {}), "commit": commit,
                                       "updated": now, **({"official": True} if official else {}),
-                                      **({"builtin": True} if bound and not official else {})},
+                                      **({"builtin": True} if bound and not official else {}), **_via(via)},
                 drop=("error", "pending", "tried"), create=True, unremove=official or bool(bound))
     except RuntimeError:
-        with marketplace._busy(state_dir):   # we just put the clone under this name — the source in hub.json is another
-            if same(marketplace._origin(marketplace._repo(state_dir, name)), url):
-                codestore.remove(marketplace.catalog_dir(state_dir, name))
+        _drop_clone(state_dir, name, url)   # we just put the clone under this name — the source in hub.json is another
         raise
     lines = [i18n.t("core.marketplaces.added", name=name, source=codestore.shown(url), commit=commit[:12],
                     summary=_summary(got["catalog"]))]
     if not official:
         lines.append(i18n.t("core.marketplaces.foreign_code"))
     return lines + [i18n.t("core.marketplaces.whats_in", name=name)]
+
+
+def _admit(name, url, bound, commit, expect):
+    """A new catalog may be connected: a built-in name only from its own source (it would stand in for the real one),
+    and at the commit the owner was shown when the page asks for one (expect)."""
+    if bound and not same(bound, url):
+        raise RuntimeError(i18n.t("core.marketplaces.builtin_name", name=name, source=codestore.shown(bound)))
+    if expect is not None and commit != expect:
+        raise Moved(i18n.t("core.linkadd.changed", label=name))
+
+
+def _via(via):
+    return {"via": via} if via else {}
+
+
+def _drop_clone(state_dir, name, url):
+    """The clone just put under this name goes, if it is this source's (another source in hub.json keeps its own)."""
+    with marketplace._busy(state_dir):
+        if same(marketplace._origin(marketplace._repo(state_dir, name)), url):
+            codestore.remove(marketplace.catalog_dir(state_dir, name))
 
 
 def adopt(state_dir, cfg_path, now, **hooks):

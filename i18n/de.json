@@ -2958,6 +2958,13 @@
  "core.liaison.passed_thread": "Sein Thread ist {thread}: Bei mehreren Angelegenheiten mit diesem Hub antworte darin — hub send liaison --to {contact} --thread {thread} \"…\".",
  "core.liaison.whose_none": "ein Hub ohne Bezug zum Adressbuch (eine neue Person)",
  "core.liaison.whose_person": "der Hub einer Person aus dem Adressbuch des Inhabers: {name}",
+ "core.linkadd.changed": "{label} hat sich seit der Anzeige geändert: Sehen Sie es sich noch einmal an",
+ "core.linkadd.external_source": "{entry}: Der Code liegt unter {source}; per Link liest der Hub Code nur von GitHub oder einer anderen https-Adresse – installieren Sie es mit hub marketplace add",
+ "core.linkadd.no_plugin": "Das Repository enthält kein Plugin für Claude Code oder Codex",
+ "core.linkadd.no_repo": "Das Repository {repo} ließ sich nicht öffnen: Es existiert nicht, ist privat, oder GitHub hat nicht geantwortet ({error})",
+ "core.linkadd.not_github": "Kein Link zu einem GitHub-Repository: Fügen Sie https://github.com/<owner>/<repo> ein",
+ "core.linkadd.not_skillset": "{label} ist kein Plugin für Claude Code oder Codex: Seiten-Plugins des Hubs werden unter Einstellungen → Plugins installiert, Module mit ihrem Befehl",
+ "core.linkadd.other_branch": "Der Katalog {name} ist aus dem Branch {have} verbunden, der Link führt aber zu {ref}: Installieren Sie aus einem anderen Branch mit hub marketplace add … --ref {ref}",
  "core.machines.answered_already": "diese Frage ist bereits beantwortet oder zurückgezogen – keine Antwort nötig",
  "core.machines.close_handoff": "übergibt bereits vor dem Schlafen – schläft von selbst ein, keine Wiederholung nötig",
  "core.machines.close_ready": "schläft bereits nach diesem Durchlauf ein – keine Wiederholung nötig",
@@ -7132,6 +7139,7 @@
  "web.plugins.engine_granted_none": "Noch keiner Sitzung gegeben",
  "web.plugins.engine_mcp": "MCP-Server {count}",
  "web.plugins.engine_placeholder": "MCP-Server {server}: Die Einstellungen enthalten statt der Anmeldedaten den Platzhalter {value}, daher kann er sich nicht verbinden",
+ "web.plugins.engine_remove_from": "Auch Sitzungen verlieren es: {names}",
  "web.plugins.engine_skills": "Skills {count}",
  "web.plugins.engine_title": "Claude- und Codex-Plugins",
  "web.plugins.entries": {
@@ -7171,6 +7179,8 @@
  "web.plugins.lack_description": "was es tut",
  "web.plugins.lack_icon": "ein Symbol",
  "web.plugins.lack_why": "warum",
+ "web.plugins.link_install": "Installieren",
+ "web.plugins.link_look": "Was ist drin",
  "web.plugins.link_note": "Plugin per Link: {repo}. Nicht aus dem Katalog — es wird erst nach einer Prüfung seines Codes installiert",
  "web.plugins.load_failed": "Der Katalog wurde nicht geladen: {error}",
  "web.plugins.loading": "Katalog wird geladen…",
@@ -8286,6 +8296,82 @@
  "web.tools.kind_mcp": "MCP",
  "web.tools.kind_skills": "Skills",
  "web.tools.less": "weniger",
+ "web.tools.link_all": {
+  "one": "Die ganze Liste: {count} Eintrag",
+  "other": "Die ganze Liste: {count} Einträge"
+ },
+ "web.tools.link_all_hide": "Liste ausblenden",
+ "web.tools.link_bad_request": "Die Seite hat eine unvollständige Anfrage gesendet: Fügen Sie den Link erneut ein",
+ "web.tools.link_catalog": {
+  "one": "{count} Plugin im Repository",
+  "other": "{count} Plugins im Repository"
+ },
+ "web.tools.link_changed": "Das Plugin hat sich seit der Anzeige geändert: Hier ist es erneut – prüfen Sie es und klicken Sie noch einmal",
+ "web.tools.link_codex": "Eine Codex-Sitzung führt nur einen Teil der Hooks eines Plugins aus",
+ "web.tools.link_commit": "Commit {commit}",
+ "web.tools.link_granted": "mit dieser Sitzung verbunden",
+ "web.tools.link_hook_tools": "Tools: {tools}",
+ "web.tools.link_hooks": {
+  "one": "{count} Hook auf {events}",
+  "other": "{count} Hooks auf {events}"
+ },
+ "web.tools.link_hub_plugin": "Dies ist ein Seiten-Plugin des Hubs, kein Sitzungstool. Es wird nach Prüfung seines Codes unter Einstellungen → Plugins installiert",
+ "web.tools.link_install": "Installieren und verbinden",
+ "web.tools.link_install_to": "Installieren und mit {name} verbinden",
+ "web.tools.link_installed": "installiert",
+ "web.tools.link_installed_on": "installiert, verbunden mit {names}",
+ "web.tools.link_installing": "Wird installiert…",
+ "web.tools.link_kids": "Ihre Executors, die es angefordert haben, erhalten es auch: {names}",
+ "web.tools.link_later": "Installiert. Der Hub hat {tool} noch nicht in seinen Katalog eingelesen: Verbinden Sie es in einer Minute in der Liste unten",
+ "web.tools.link_may_run": "Das Plugin kann ausführen:",
+ "web.tools.link_n_agents": {
+  "one": "{count} Agent",
+  "other": "{count} Agenten"
+ },
+ "web.tools.link_n_commands": {
+  "one": "{count} Befehl",
+  "other": "{count} Befehle"
+ },
+ "web.tools.link_n_mcp": {
+  "one": "{count} MCP-Server",
+  "other": "{count} MCP-Server"
+ },
+ "web.tools.link_n_skills": {
+  "one": "{count} Skill",
+  "other": "{count} Skills"
+ },
+ "web.tools.link_newer": "installiert: {old}, beim Autor: {new}",
+ "web.tools.link_no_session": "Es gibt keine Sitzung {name}",
+ "web.tools.link_none": "Das Repository enthält kein Plugin für Claude Code oder Codex",
+ "web.tools.link_not_granted": "{tool} ist installiert, aber nicht verbunden",
+ "web.tools.link_open_plugins": "In Plugins öffnen",
+ "web.tools.link_others": {
+  "one": "{count} weiterer Eintrag hier ist ein Seiten-Plugin oder Modul des Hubs: Es wird unter Einstellungen → Plugins installiert",
+  "other": "{count} weitere Einträge hier sind Seiten-Plugins oder Module des Hubs: Sie werden unter Einstellungen → Plugins installiert"
+ },
+ "web.tools.link_programs": {
+  "one": "{count} Programm im Plugin ({exts}): Das Modell führt es aus",
+  "other": "{count} Programme im Plugin ({exts}): Das Modell führt sie aus"
+ },
+ "web.tools.link_reading": "Der Hub liest das Repository: was es enthält und was es ausführen kann…",
+ "web.tools.link_restart": "Installieren per Link funktioniert nach einem Neustart des Hubs",
+ "web.tools.link_retry": "Erneut versuchen",
+ "web.tools.link_servers": {
+  "one": "{count} MCP-Server: {names}",
+  "other": "{count} MCP-Server: {names}"
+ },
+ "web.tools.link_skipped": {
+  "one": "{count} übersprungen: {why}",
+  "other": "{count} übersprungen: {why}"
+ },
+ "web.tools.link_taken_from": "Entfernt bei: {names}",
+ "web.tools.link_text_only": "nur Text, führt keinen Code aus",
+ "web.tools.link_third_party": "Ein Repository von Dritten: Niemand hat den Code geprüft. Die Sitzung arbeitet mit Ihren Zugriffsrechten",
+ "web.tools.link_update": "Aktualisieren",
+ "web.tools.link_update_rights": "Mit diesen Rechten aktualisieren",
+ "web.tools.link_update_too": "Wird auch für {names} aktualisiert",
+ "web.tools.link_where": "Code aus {where}",
+ "web.tools.link_wider": "Fordert mehr als bisher an:",
  "web.tools.manifest_description": "„Tools“ – ein Panel neben der geöffneten Sitzung: ihre Skills und MCP-Server mit Schaltern, wie oft jedes in 7 Tagen genutzt wurde, die Empfehlungen des Hubs und der Katalog des Hubs, um weitere anzubinden",
  "web.tools.manifest_why": "Sie geben einer Sitzung ein Tool oder nehmen es ihr mit zwei Klicks auf der Seite wieder weg – und sehen, was der Hub ihr empfiehlt",
  "web.tools.mcp": "ein MCP-Server",
@@ -8307,7 +8393,7 @@
  "web.tools.restart_note": "Wird verbunden, wenn die Sitzung ihren Durchlauf beendet: ein Neustart mit demselben Gespräch",
  "web.tools.revoke_old": "Der Seitenserver dieses Hubs kann noch kein Tool entfernen (bis zu seinem Neustart); im Terminal: {cmd}",
  "web.tools.runs": "Startet: {list}",
- "web.tools.search": "Im Katalog suchen: Name, Beschreibung, Skill",
+ "web.tools.search_link": "Im Katalog suchen oder GitHub-Link einfügen",
  "web.tools.search_none": "Nichts im Katalog zu „{query}“: Der Hub kann in den verbundenen Katalogen suchen – fragen Sie ihn im Chat",
  "web.tools.skills": "Skills {list}",
  "web.tools.switch_off": "{tool}: trennen",

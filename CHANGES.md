@@ -6,6 +6,17 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-17
+- A plugin of Claude Code or Codex by its GitHub link, right from the "Tools" panel: paste the link into the panel's
+  search and the hub reads the repository by itself (nothing is installed by that) and shows what the plugin holds and
+  what it may run — hooks with their events, MCP servers, programs, by kind, the whole list one press away — and marks
+  a third-party repository nobody checked. One press "Install and connect to <session>" installs exactly what was shown
+  and gives it to that session; if the author changed it meanwhile, the hub shows it again and waits for a new press. A
+  repository of several plugins lists them, each one read when you choose it. Settings → Plugins takes the same link
+  and installs without a session; a page plugin of the hub still goes through its code check there. Such plugins, from
+  any catalog, are now listed in "Claude and Codex plugins" with "Update" when the catalog has a newer one. Removing one
+  there, or with `hub marketplace uninstall`, takes it from every session that had it first, so a later install of the
+  same plugin does not come back to them unasked; a catalog connected by a link for that one plugin goes with it.
+  Needs `hub restart`
 - "Files" now has a visible way out: × at the right of its header (on a phone, "←" before the title), or Esc. Each
   goes back to the chat or list you opened "Files" from. A file's line no longer breaks off where the agent named a
   path ("the draft is in"): a path inside the words now shows as the file's name ("the draft is in draft.md"); older

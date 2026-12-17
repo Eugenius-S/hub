@@ -9,7 +9,14 @@
 // too — named before). With agent-tools on (the team's plugin of the same panel), its panel stays the one: this one draws
 // nothing, and "More" → "Tools" and "All tools" fall back to "Skills and MCP". The model of the tools and their uses
 // comes from agent-tools (@ManyLattice, MIT — LICENSE-agent-tools).
-let hub = null, canRevoke = null;
+// A GitHub link in the search of "Add" (link.js): the block of that repo's plugins takes the list's place; one press
+// installs a plugin of Claude Code or Codex exactly as shown and connects it to this session.
+import { createLink, isLink } from "./link.js";
+
+let hub = null, canRevoke = null, link = null;
+const linked = new Map();    // session -> tools a link's press connected: in "Connected" (connecting) until the snapshot has them
+const pasted = new Set();    // sessions whose field just got a paste: its link is read at once
+const fields = new Map();    // session -> its search field (emptied after a link's press)
 const el = (...a) => hub.el(...a);
 const FRESH = 30000;
 const DAYS = 7;
@@ -110,7 +117,7 @@ function groupOf(id, c) {
 
 function model(s, catalog, kit) {
   const own = kit?.used?.own || {};
-  const mine = new Set(s.tools || []);
+  const mine = new Set([...(s.tools || []), ...(linked.get(s.name) || [])].filter((id) => id in catalog || (s.tools || []).includes(id)));
   const advised = new Set((s.suggest || []).map((a) => a.tool));
   const names = {};
   for (const id of Object.keys(catalog)) names[short(id)] = (names[short(id)] || 0) + 1;
@@ -351,15 +358,21 @@ function parts(root, name) {
   const top = el("div", "tl-top"), fold = el("details", "tl-add"), sum = el("summary"), list = el("div");
   const q = el("input", "tl-q");
   q.type = "search";
-  q.placeholder = hub.t("web.tools.search");
+  q.placeholder = hub.t("web.tools.search_link");
+  q.setAttribute("aria-label", hub.t("web.tools.search_link"));
   q.value = query.get(name) || "";
-  q.addEventListener("input", () => { query.set(name, q.value); again(name); });
+  q.addEventListener("input", (e) => {
+    if (e.inputType === "insertFromPaste") pasted.add(name);
+    query.set(name, q.value);
+    again(name);
+  });
   fold.open = true;
   fold.append(sum, q, list);
   const box = el("div", "tl");
   box.append(top, fold);
   root.replaceChildren(box);
-  root._tl = { name, top, sum, list };
+  root._tl = { name, top, sum, list, q };
+  fields.set(name, q);
   return root._tl;
 }
 
@@ -374,6 +387,7 @@ function render(root, snap, ctx) {
     const [n, id] = key.split("|");
     if (n === s.name && (s.tools || []).includes(id) === (st === "on")) busy.delete(key);
   }
+  for (const id of linked.get(s.name) || []) if ((s.tools || []).includes(id)) linked.get(s.name).delete(id);
   const m = model(s, snap.catalog || {}, kit);
   const p = parts(root, s.name);
   const head = el("div", "tl-head");
@@ -396,6 +410,11 @@ function render(root, snap, ctx) {
     ...(m.repo ? [el("div", "tl-sub", hub.t("web.tools.repo", { count: m.repo }))] : []));
   const q = query.get(s.name) || "";
   p.sum.textContent = hub.t("web.tools.grp_add", { count: m.add.length });
+  if (isLink(q)) {   // a GitHub link: its repo's plugins in place of the list (link.js)
+    p.list.replaceChildren(link.view(s, q, pasted.delete(s.name)));
+    if (openNow.delete(s.name) && !ctx.isOpen()) ctx.open();
+    return;
+  }
   const found = m.add.filter((r) => match(r, q));
   p.list.replaceChildren(...addGroups(found).flatMap(({ g, rows }) => [el("div", "tl-grp tl-grp2", groupTitle(g)),
     ...rows.map((r) => line(s, r, { add: true, sub: addMeta(g, r) }))]),
@@ -411,8 +430,33 @@ function open(name) {
   if (ctx) { ctx.open(); ctx.redraw?.(); } else hub.redraw();
 }
 
+// the hooks link.js works through: the panel's field, note, "connecting" mark and its own "Connect" of a catalog row
+function linkHooks() {
+  const clear = (s) => {
+    query.delete(s.name);
+    const field = fields.get(s.name);
+    if (field) field.value = "";
+  };
+  const say = (s, text) => { if (text) note.set(s.name, text); else note.delete(s.name); };
+  const pending = (s, tool) => {
+    if (!linked.has(s.name)) linked.set(s.name, new Set());
+    linked.get(s.name).add(tool);
+    busy.set(`${s.name}|${tool}`, "on");
+    kits.delete(s.name);
+    again(s.name);
+  };
+  const connectId = (s, id) => {
+    const m = model(s, hub.snapshot()?.catalog || {}, kits.get(s.name)?.data || null);
+    const r = [...m.add, ...m.advice].find((x) => x.id === id);
+    clear(s);
+    if (r) connect(s, r); else again(s.name);
+  };
+  return { again, clear, say, pending, connect: connectId };
+}
+
 export default function register(h) {
   hub = h;
+  link = createLink(hub, linkHooks());
   hub.addStyle("tools.css");
   hub.addSlot("session.aside", { id: "tools", title: hub.t("web.tools.panel_title"), opener: false, render });
   // "More" → "Tools" and the band's "All tools" (js/toolsuggest.js): taken here, so the page does not fall back to

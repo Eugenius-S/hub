@@ -2958,6 +2958,13 @@
  "core.liaison.passed_thread": "İleti dizisi: {thread}. Bu hub'la birden fazla konu varsa bunda yanıtla — hub send liaison --to {contact} --thread {thread} \"…\".",
  "core.liaison.whose_none": "kişi rehberine bağlı olmayan bir hub (yeni biri)",
  "core.liaison.whose_person": "sahibin kişi rehberindeki birinin hub'ı: {name}",
+ "core.linkadd.changed": "{label} gösterildikten sonra değişti: lütfen yeniden bakın",
+ "core.linkadd.external_source": "{entry}: kodu {source} adresinde; hub bağlantıyla yalnızca GitHub'dan veya başka bir https adresinden kod okur — hub marketplace add ile kurun",
+ "core.linkadd.no_plugin": "Depoda Claude Code veya Codex eklentisi yok",
+ "core.linkadd.no_repo": "{repo} deposu açılamadı: mevcut değil, gizli ya da GitHub yanıt vermedi ({error})",
+ "core.linkadd.not_github": "Bu bir GitHub deposu bağlantısı değil: https://github.com/<owner>/<repo> yapıştırın",
+ "core.linkadd.not_skillset": "{label} bir Claude Code veya Codex eklentisi değil: hub'ın sayfa eklentileri Ayarlar → Eklentiler'den, modüller kendi komutlarıyla kurulur",
+ "core.linkadd.other_branch": "{name} kataloğu {have} dalından bağlı, bağlantı ise {ref} dalını gösteriyor: başka bir daldan kurmak için hub marketplace add … --ref {ref}",
  "core.machines.answered_already": "bu soru zaten yanıtlandı ya da geri çekildi — yanıtlamaya gerek yok",
  "core.machines.close_handoff": "uykudan önce devir zaten yapılıyor — kendiliğinden uykuya geçecek, tekrarlamaya gerek yok",
  "core.machines.close_ready": "bu turdan sonra zaten uykuya geçecek — tekrarlamaya gerek yok",
@@ -7132,6 +7139,7 @@
  "web.plugins.engine_granted_none": "Henüz hiçbir oturuma verilmedi",
  "web.plugins.engine_mcp": "MCP sunucuları {count}",
  "web.plugins.engine_placeholder": "MCP sunucusu {server}: ayarlarında giriş bilgileri yerine {value} yer tutucusu var, bu yüzden bağlanmayacak",
+ "web.plugins.engine_remove_from": "Oturumlardan da kaldırılır: {names}",
  "web.plugins.engine_skills": "Beceriler {count}",
  "web.plugins.engine_title": "Claude ve Codex eklentileri",
  "web.plugins.entries": {
@@ -7171,6 +7179,8 @@
  "web.plugins.lack_description": "ne işe yaradığı",
  "web.plugins.lack_icon": "bir simge",
  "web.plugins.lack_why": "neden gerektiği",
+ "web.plugins.link_install": "Kur",
+ "web.plugins.link_look": "İçinde ne var",
  "web.plugins.link_note": "Bağlantıyla gelen eklenti: {repo}. Katalogda yok; yalnızca kodu denetlendikten sonra kurulur",
  "web.plugins.load_failed": "Katalog yüklenemedi: {error}",
  "web.plugins.loading": "Katalog yükleniyor…",
@@ -8286,6 +8296,82 @@
  "web.tools.kind_mcp": "MCP",
  "web.tools.kind_skills": "beceriler",
  "web.tools.less": "daha az",
+ "web.tools.link_all": {
+  "one": "Tüm liste: {count} öğe",
+  "other": "Tüm liste: {count} öğe"
+ },
+ "web.tools.link_all_hide": "Listeyi gizle",
+ "web.tools.link_bad_request": "Sayfa eksik bir istek gönderdi: bağlantıyı yeniden yapıştırın",
+ "web.tools.link_catalog": {
+  "one": "Depoda {count} eklenti",
+  "other": "Depoda {count} eklenti"
+ },
+ "web.tools.link_changed": "Eklenti gösterildikten sonra değişti: işte yeniden, bakın ve tekrar basın",
+ "web.tools.link_codex": "Codex oturumu eklentinin hook'larının yalnızca bir kısmını çalıştırır",
+ "web.tools.link_commit": "commit {commit}",
+ "web.tools.link_granted": "bu oturuma bağlı",
+ "web.tools.link_hook_tools": "araçlar: {tools}",
+ "web.tools.link_hooks": {
+  "one": "{events} üzerinde {count} hook",
+  "other": "{events} üzerinde {count} hook"
+ },
+ "web.tools.link_hub_plugin": "Bu, hub'ın bir sayfa eklentisi, oturum aracı değil. Kodu kontrol edildikten sonra Ayarlar → Eklentiler'den kurulur",
+ "web.tools.link_install": "Kur ve bağla",
+ "web.tools.link_install_to": "Kur ve {name} oturumuna bağla",
+ "web.tools.link_installed": "kurulu",
+ "web.tools.link_installed_on": "kurulu, bağlı olduğu oturumlar: {names}",
+ "web.tools.link_installing": "Kuruluyor…",
+ "web.tools.link_kids": "Bunu isteyen yürütücüleri de alır: {names}",
+ "web.tools.link_later": "Kuruldu. Hub {tool} eklentisini henüz kataloğuna okumadı: bir dakika sonra aşağıdaki listeden bağlayın",
+ "web.tools.link_may_run": "Eklenti şunları çalıştırabilir:",
+ "web.tools.link_n_agents": {
+  "one": "{count} ajan",
+  "other": "{count} ajan"
+ },
+ "web.tools.link_n_commands": {
+  "one": "{count} komut",
+  "other": "{count} komut"
+ },
+ "web.tools.link_n_mcp": {
+  "one": "{count} MCP sunucusu",
+  "other": "{count} MCP sunucusu"
+ },
+ "web.tools.link_n_skills": {
+  "one": "{count} beceri",
+  "other": "{count} beceri"
+ },
+ "web.tools.link_newer": "kurulu {old}, yazarda {new}",
+ "web.tools.link_no_session": "{name} adlı oturum yok",
+ "web.tools.link_none": "Depoda Claude Code veya Codex eklentisi yok",
+ "web.tools.link_not_granted": "{tool} kuruldu ama bağlanmadı",
+ "web.tools.link_open_plugins": "Eklentiler'de aç",
+ "web.tools.link_others": {
+  "one": "Buradaki {count} öğe daha hub'ın sayfa eklentisi veya modülü: Ayarlar → Eklentiler'den kurulur",
+  "other": "Buradaki {count} öğe daha hub'ın sayfa eklentisi veya modülü: Ayarlar → Eklentiler'den kurulur"
+ },
+ "web.tools.link_programs": {
+  "one": "Eklentide {count} program ({exts}): model bunu çalıştırır",
+  "other": "Eklentide {count} program ({exts}): model bunları çalıştırır"
+ },
+ "web.tools.link_reading": "Hub depoyu okuyor: içinde ne var ve neyi çalıştırabilir…",
+ "web.tools.link_restart": "Bağlantıyla kurulum hub yeniden başlatıldıktan sonra çalışır",
+ "web.tools.link_retry": "Tekrar dene",
+ "web.tools.link_servers": {
+  "one": "{count} MCP sunucusu: {names}",
+  "other": "{count} MCP sunucusu: {names}"
+ },
+ "web.tools.link_skipped": {
+  "one": "Atlanan: {count} — {why}",
+  "other": "Atlanan: {count} — {why}"
+ },
+ "web.tools.link_taken_from": "Kaldırıldığı oturumlar: {names}",
+ "web.tools.link_text_only": "yalnızca metin, kod çalıştırmaz",
+ "web.tools.link_third_party": "Üçüncü taraf deposu: kodunu kimse kontrol etmedi. Oturum sizin erişim haklarınızla çalışır",
+ "web.tools.link_update": "Güncelle",
+ "web.tools.link_update_rights": "Bu haklarla güncelle",
+ "web.tools.link_update_too": "{names} için de güncellenir",
+ "web.tools.link_where": "Kod kaynağı: {where}",
+ "web.tools.link_wider": "Öncekinden fazlasını istiyor:",
  "web.tools.manifest_description": "“Araçlar” — açık oturumun yanındaki panel: oturumun becerileri ve MCP sunucuları anahtarlarıyla, her birinin 7 günde ne sıklıkla kullanıldığı, hub'ın önerileri ve daha fazlasını bağlamak için hub kataloğu",
  "web.tools.manifest_why": "Bir oturuma sayfada iki tıklamayla araç verir ya da geri alırsınız ve hub'ın ona ne önerdiğini görürsünüz",
  "web.tools.mcp": "bir MCP sunucusu",
@@ -8307,7 +8393,7 @@
  "web.tools.restart_note": "Oturum turunu bitirince bağlanır: aynı konuşmayla yeniden başlatma",
  "web.tools.revoke_old": "Bu hub'ın sayfa sunucusu henüz araç geri alamıyor (yeniden başlatılana kadar); terminalde: {cmd}",
  "web.tools.runs": "Çalıştıracak: {list}",
- "web.tools.search": "Katalogda ara: ad, açıklama, beceri",
+ "web.tools.search_link": "Katalogda bulun veya GitHub bağlantısı yapıştırın",
  "web.tools.search_none": "Katalogda “{query}” için sonuç yok: hub bağlı kataloglarda arayabilir, sohbette ona sorun",
  "web.tools.skills": "beceriler {list}",
  "web.tools.switch_off": "{tool}: bağlantıyı kes",

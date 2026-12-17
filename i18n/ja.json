@@ -2932,6 +2932,13 @@
  "core.liaison.passed_thread": "スレッドは {thread} だ。このハブと複数の案件があるなら、そこで返答して — hub send liaison --to {contact} --thread {thread} \"…\"。",
  "core.liaison.whose_none": "連絡先に紐付いていないハブ(新しい相手)",
  "core.liaison.whose_person": "オーナーの連絡先にある人のハブ: {name}",
+ "core.linkadd.changed": "{label} は表示後に変更されました。もう一度確認してください",
+ "core.linkadd.external_source": "{entry}: コードは {source} にあります。リンクからハブが読み込めるのは GitHub か他の https アドレスのコードだけです。hub marketplace add でインストールしてください",
+ "core.linkadd.no_plugin": "リポジトリに Claude Code または Codex のプラグインがありません",
+ "core.linkadd.no_repo": "リポジトリ {repo} を開けませんでした。存在しないか、非公開か、GitHub が応答しませんでした（{error}）",
+ "core.linkadd.not_github": "GitHub リポジトリのリンクではありません。https://github.com/<owner>/<repo> を貼り付けてください",
+ "core.linkadd.not_skillset": "{label} は Claude Code や Codex のプラグインではありません。ハブのページプラグインは「設定 → プラグイン」で、モジュールは専用のコマンドでインストールします",
+ "core.linkadd.other_branch": "カタログ {name} はブランチ {have} から接続されていますが、リンク先は {ref} です。別のブランチからは hub marketplace add … --ref {ref} でインストールしてください",
  "core.machines.answered_already": "この質問はすでに回答済みか取り下げられています — 回答は不要です",
  "core.machines.close_handoff": "すでにスリープ前の引き継ぎ中です。自動でスリープするので、繰り返す必要はありません",
  "core.machines.close_ready": "このターンの後にスリープします。繰り返す必要はありません",
@@ -7031,6 +7038,7 @@
  "web.plugins.engine_granted_none": "まだどのセッションにも付与されていません",
  "web.plugins.engine_mcp": "MCP サーバー {count}",
  "web.plugins.engine_placeholder": "MCP サーバー {server}: 設定にサインイン情報ではなくプレースホルダー {value} が入っているため、接続できません",
+ "web.plugins.engine_remove_from": "セッションからも外れます: {names}",
  "web.plugins.engine_skills": "スキル {count}",
  "web.plugins.engine_title": "Claude と Codex のプラグイン",
  "web.plugins.entries": {
@@ -7068,6 +7076,8 @@
  "web.plugins.lack_description": "機能の説明",
  "web.plugins.lack_icon": "アイコン",
  "web.plugins.lack_why": "理由",
+ "web.plugins.link_install": "インストール",
+ "web.plugins.link_look": "中身を見る",
  "web.plugins.link_note": "リンク経由のプラグイン：{repo}。カタログに含まれないため、コードをチェックしてからでないとインストールされません",
  "web.plugins.load_failed": "カタログを読み込めませんでした：{error}",
  "web.plugins.loading": "カタログを読み込み中…",
@@ -8156,6 +8166,71 @@
  "web.tools.kind_mcp": "MCP",
  "web.tools.kind_skills": "スキル",
  "web.tools.less": "閉じる",
+ "web.tools.link_all": {
+  "other": "全リスト: {count} 件"
+ },
+ "web.tools.link_all_hide": "リストを閉じる",
+ "web.tools.link_bad_request": "ページから不完全なリクエストが送られました。リンクをもう一度貼り付けてください",
+ "web.tools.link_catalog": {
+  "other": "リポジトリ内のプラグイン: {count} 件"
+ },
+ "web.tools.link_changed": "プラグインは表示後に変更されました。改めて表示したので、確認してもう一度押してください",
+ "web.tools.link_codex": "Codex セッションはプラグインのフックの一部しか実行しません",
+ "web.tools.link_commit": "コミット {commit}",
+ "web.tools.link_granted": "このセッションに接続済み",
+ "web.tools.link_hook_tools": "ツール: {tools}",
+ "web.tools.link_hooks": {
+  "other": "{events} のフック {count} 個"
+ },
+ "web.tools.link_hub_plugin": "これはセッションのツールではなく、ハブのページプラグインです。コードの確認後に「設定 → プラグイン」でインストールします",
+ "web.tools.link_install": "インストールして接続",
+ "web.tools.link_install_to": "インストールして {name} に接続",
+ "web.tools.link_installed": "インストール済み",
+ "web.tools.link_installed_on": "インストール済み、{names} に接続中",
+ "web.tools.link_installing": "インストール中…",
+ "web.tools.link_kids": "これを求めた配下の実行役にも付与されます: {names}",
+ "web.tools.link_later": "インストールしました。ハブはまだ {tool} をカタログに読み込んでいません。1分ほどしてから下の一覧で接続してください",
+ "web.tools.link_may_run": "このプラグインが実行できるもの:",
+ "web.tools.link_n_agents": {
+  "other": "エージェント {count} 個"
+ },
+ "web.tools.link_n_commands": {
+  "other": "コマンド {count} 個"
+ },
+ "web.tools.link_n_mcp": {
+  "other": "MCP サーバー {count} 個"
+ },
+ "web.tools.link_n_skills": {
+  "other": "スキル {count} 個"
+ },
+ "web.tools.link_newer": "インストール済み {old}、作者の最新版 {new}",
+ "web.tools.link_no_session": "セッション {name} はありません",
+ "web.tools.link_none": "リポジトリに Claude Code または Codex のプラグインがありません",
+ "web.tools.link_not_granted": "{tool} はインストール済みですが、未接続です",
+ "web.tools.link_open_plugins": "プラグインで開く",
+ "web.tools.link_others": {
+  "other": "ほかに {count} 件はハブのページプラグインまたはモジュールです。「設定 → プラグイン」でインストールします"
+ },
+ "web.tools.link_programs": {
+  "other": "プラグイン内のプログラム {count} 個（{exts}）: モデルが実行します"
+ },
+ "web.tools.link_reading": "ハブがリポジトリを読み込んでいます: 中身と実行できるもの…",
+ "web.tools.link_restart": "リンクからのインストールはハブの再起動後に使えます",
+ "web.tools.link_retry": "再試行",
+ "web.tools.link_servers": {
+  "other": "MCP サーバー {count} 個: {names}"
+ },
+ "web.tools.link_skipped": {
+  "other": "{count} 件をスキップ: {why}"
+ },
+ "web.tools.link_taken_from": "外したセッション: {names}",
+ "web.tools.link_text_only": "テキストのみ、コードは実行しません",
+ "web.tools.link_third_party": "サードパーティのリポジトリです。コードは誰も確認していません。セッションはあなたの権限で動作します",
+ "web.tools.link_update": "更新",
+ "web.tools.link_update_rights": "この権限で更新",
+ "web.tools.link_update_too": "{names} でも更新されます",
+ "web.tools.link_where": "コードの取得元: {where}",
+ "web.tools.link_wider": "以前より多くの権限を求めています:",
  "web.tools.manifest_description": "「ツール」— 開いているセッションの横に出るパネル：スキルと MCP サーバーをスイッチで切り替え、7日間の使用回数、ハブのおすすめ、さらに接続できるハブのカタログを表示します",
  "web.tools.manifest_why": "ページ上の2回の操作でセッションにツールを与えたり外したりでき、ハブのおすすめも確認できます",
  "web.tools.mcp": "MCP サーバー",
@@ -8175,7 +8250,7 @@
  "web.tools.restart_note": "セッションがターンを終えると接続されます（同じ会話のまま再起動します）",
  "web.tools.revoke_old": "このハブのページサーバーはまだツールを外せません（再起動するまで）。ターミナルで実行してください：{cmd}",
  "web.tools.runs": "実行するもの：{list}",
- "web.tools.search": "カタログを検索：名前、説明、スキル",
+ "web.tools.search_link": "カタログで検索、または GitHub のリンクを貼り付け",
  "web.tools.search_none": "カタログに「{query}」は見つかりません。ハブは接続済みのカタログを探せるので、チャットで頼んでください",
  "web.tools.skills": "スキル {list}",
  "web.tools.switch_off": "{tool}：切断",

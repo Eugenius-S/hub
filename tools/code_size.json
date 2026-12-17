@@ -223,7 +223,6 @@
   "core/embed.py::fits": [16, 9],
   "core/embed.py::problems": [34, 53],
   "core/engineplugins.py::contents": [24, 24],
-  "core/engineplugins.py::installed": [16, 24],
   "core/envs.py::busy": [18, 26],
   "core/envs.py::prune": [23, 37],
   "core/execprofile.py::_items": [19, 22],
