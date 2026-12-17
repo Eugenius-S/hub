@@ -22,7 +22,7 @@ import re
 from core import chain, i18n, redact
 from core.machines import ENDED
 
-MAX = 5        # links on one card: past that the helper's message is a report, not a result to look at
+MAX = 5        # links of each kind on one card (sent files, links in the words): past that it is a report, not a result
 KEEP = 5       # files kept per task and per session: as many as a card shows
 TEXT = 20000   # the beginning of one message is read
 LINK = 2000    # one link, masked (redact.mask_head)
@@ -106,17 +106,17 @@ def of_card(st, name, questions):
             and (m.get("from") or {}).get("kind") == "session" and (m.get("from") or {}).get("name") in helpers]
     came.sort(key=lambda m: m.get("delivered_at") or 0, reverse=True)
     asked = asked.replace("\\", "/")
-    out = _files(st, name, sess, since, came, asked)
-    out += _said(came, asked, {_key(p) for r in out for p in (r["link"], r.get("source")) if p})
-    # a folder next to files is where the helper worked ("D:/work", "~/tmp"), the files are what it made
-    if any(_made(r) for r in out):
-        out = [r for r in out if _made(r)]
-    return out[:MAX]
+    files = _files(st, name, sess, since, came, asked)[:MAX]
+    said = _said(came, asked, files)
+    # the sent files do not push out what the report names (a review's report.md behind its five screenshots): each
+    # its own MAX, as the words alone had before
+    return files + said[:MAX]
 
 
-def _said(came, asked, seen):
+def _said(came, asked, files):
     """The files and addresses written in the helpers' messages, once each; not one the question names or a sent file's
     source (its row is there already)."""
+    seen = {_key(p) for r in files for p in (r["link"], r.get("source")) if p}
     out = []
     for m in came:
         for link in links(m.get("text")):
@@ -127,6 +127,9 @@ def _said(came, asked, seen):
             seen.add(key)
             # sessions' messages to each other are not masked, and the block goes to Telegram: a key in an address
             out.append({"link": redact.mask_head(link, LINK), "from": m["from"]["name"]})
+    # a folder next to files (sent ones too) is where the helper worked ("D:/work", "~/tmp"), the files are what it made
+    if files or any(_made(r) for r in out):
+        out = [r for r in out if _made(r)]
     return out
 
 
@@ -193,7 +196,16 @@ def _files(st, name, sess, since, came, asked):
         seen.add(key)
         out.append({"link": f["path"], "from": who, "file": True, "name": f["name"],
                     **({"source": f["source"]} if f.get("source") else {})})
-    return out
+    return _named_apart(out)
+
+
+def _named_apart(rows):
+    """Two files of one name (before/clean-390.png, after/clean-390.png): each named with its folder."""
+    names = [r["name"] for r in rows]
+    for r in rows:
+        if names.count(r["name"]) > 1 and r.get("source"):
+            r["name"] = "/".join(re.split(r"[\\/]", r["source"].rstrip("\\/"))[-2:])
+    return rows
 
 
 def _sent(st, name, sess, since, came):
@@ -213,9 +225,9 @@ def _url(link):
 
 
 def _made(row):
-    """A sent file, a file (a name with an extension) or a web address: something to open, not a folder."""
+    """A file (a name with an extension) or a web address: something to open, not a folder."""
     link = row["link"]
-    if row.get("file") or _url(link):
+    if _url(link):
         return True
     last = re.split(r"[\\/]", link.rstrip("\\/"))[-1]
     return "." in last.strip(".")

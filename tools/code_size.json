@@ -131,7 +131,7 @@
   "core/busstate.py::reply_thread": [17, 10],
   "core/busstate.py::transport_view": [43, 29],
   "core/busstate.py::view": [16, 22],
-  "core/cardresults.py::of_card": [28, 19],
+  "core/cardresults.py::of_card": [21, 17],
   "core/catalog.py::_declared": [18, 51],
   "core/catalog.py::_set_of": [29, 33],
   "core/catalog.py::build": [21, 34],

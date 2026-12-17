@@ -246,12 +246,28 @@ class CardFiles(unittest.TestCase):
         self.assertEqual([(r["link"], r.get("file")) for r in self.rows()],
                          [(PRICE["path"], True), ("https://example.com/prices", None)])
 
-    def test_files_come_first_and_five_at_most(self):
+    def test_files_come_first_five_at_most_and_push_out_no_link_of_the_report(self):
+        # a review handed in its report.md and five screenshots: the report stays on the card (a week's fold: it was lost)
         self.work()
-        for i in range(5):
-            self.send("writer", f"{ATT}/b{i}/part-{i}.pdf")
-        self.lead_turn(self.report("Also `/Users/x/proj/notes.md` and https://example.com/prices"))
-        self.assertEqual([r["link"] for r in self.rows()], [f"{ATT}/b{i}/part-{i}.pdf" for i in range(4, -1, -1)])
+        for i in range(6):
+            self.send("writer", f"{ATT}/b{i}/part-{i}.png")
+        self.lead_turn(self.report("The report `/Users/x/proj/report.md` and https://example.com/prices"))
+        self.assertEqual([r["link"] for r in self.rows()], [f"{ATT}/b{i}/part-{i}.png" for i in range(5, 0, -1)]
+                         + ["/Users/x/proj/report.md", "https://example.com/prices"])
+
+    def test_a_folder_in_the_report_next_to_a_sent_file_is_left_out(self):
+        # the report names the screenshot (now its sent row) and the folder it worked in: as with files in its words
+        self.work()
+        self.send("writer", **PRICE)
+        self.lead_turn(self.report(f"Done: `{PRICE['source']}`, worked in `/Users/x/proj/`."))
+        self.assertEqual([r["link"] for r in self.rows()], [PRICE["path"]])
+
+    def test_two_files_of_one_name_are_named_with_their_folder(self):
+        self.work()
+        self.send("writer", f"{ATT}/m1/clean-390.png", source="/Users/x/shots/before/clean-390.png")
+        self.send("writer", f"{ATT}/m2/clean-390.png", source="/Users/x/shots/after/clean-390.png")
+        self.lead_turn(self.report())
+        self.assertEqual([r["name"] for r in self.rows()], ["after/clean-390.png", "before/clean-390.png"])
 
     def test_another_leads_task_neither_shows_nor_pushes_it_out(self):
         # a specialist reports d-A to the lead, then sends five files for another lead's task before the lead asks
@@ -300,13 +316,12 @@ class CardFiles(unittest.TestCase):
         self.assertEqual(self.rows(q), [])
 
     def test_a_name_in_any_script_with_spaces_and_no_extension_is_kept(self):
-        # not read from text: a file the core knows is a file whatever its name; next to it a folder from the text is
-        # where the helper worked, not a result
+        # not read from text: a file the core knows is a file whatever its name
         self.work()
         names = ("Πίνακας τιμών.pdf", "Makefile")
         for i, n in enumerate(names):
             self.send("writer", f"{ATT}/g{i}/{n}")
-        self.lead_turn(self.report("Worked in `/Users/x/proj/work`."))
+        self.lead_turn(self.report())
         self.assertEqual([r["name"] for r in self.rows()], list(reversed(names)))
 
     def test_files_with_keys_are_not_shown(self):
