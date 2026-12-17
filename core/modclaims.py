@@ -31,7 +31,7 @@ CORE_PATHS = frozenset("/api/" + p for p in (
     "profile", "push/register", "question/dismiss", "queue/cancel", "react", "restart", "schedule", "secrets", "secrets/fill", "seen", "send",
     "send/receipt", "session/close", "session/compact", "session/effort", "session/fire", "session/icon", "session/kit", "session/model",
     "session/parallel", "session/reload", "session/remove", "session/resume", "session/role", "session/solo", "session/spec", "session/stop", "session/train", "settings/set", "spec",
-    "setup", "setup/bundle", "setup/cancel", "setup/host", "setup/input", "setup/run",
+    "setup", "setup/cancel", "setup/host", "setup/input", "setup/run",
     "settings/title", "snapshot", "stats", "stream", "subagent", "themes", "themes/art", "themes/file", "timeline",
     "tools", "tools/grant", "tools/revoke", "tools/suggest", "update/check", "update/fix", "update/install", "update/local-edits", "update/rollback", "upload", "upload/raw", "usage", "voice", "voice/failed", "voice/local", "voice/raw"))
 # the page compares these by string prefix: /api/flowers, /api/schedule/x are also its own

@@ -232,10 +232,9 @@ class Copies(unittest.TestCase):
 
     def test_the_outside_copies_are_out_of_the_state_folders_inventories(self):
         # review of PR #110, point 6: perms.tighten walked every copy on each start, `hub export` measured them as an
-        # unknown folder (and --full archived them with their .env), the support bundle listed them
-        from core import hubexport, perms, supportbundle
-        for name, skip in (("perms.SKIP", perms.SKIP), ("hubexport.NOT_NEEDED", hubexport.NOT_NEEDED),
-                           ("supportbundle.SKIP_LIST", supportbundle.SKIP_LIST)):
+        # unknown folder (and --full archived them with their .env)
+        from core import hubexport, perms
+        for name, skip in (("perms.SKIP", perms.SKIP), ("hubexport.NOT_NEEDED", hubexport.NOT_NEEDED)):
             self.assertIn(worktree.OUTSIDE, skip, name)
 
     def test_an_outside_copy_gets_the_repos_ignored_claude_local_md(self):

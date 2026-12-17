@@ -1033,11 +1033,6 @@ hub import --undo
 @ terminal
 $ hub import /Volumes/Backup/hub.tar.gz
 
-hub support-bundle [--out <file>]
-: (owner) a zip for support, without keys; sends nothing
---out F  where to write it
-@ terminal
-
 hub uninstall [--purge] [--keep-copies] [--yes] [--dry-run]
 : (owner) remove the hub: stop it, remove the service and the commands
 --purge  the data too (with confirmation)

@@ -2,7 +2,7 @@
 need the codex program and the hub's Codex sign-in (<state>/codex-home), not Claude Code: the checklist and the band
 ask for those two, never install Claude Code and never start claude; the codex probes run with the hub's CODEX_HOME
 (without it even `codex --version` writes into the personal ~/.codex). A Claude hub keeps its checklist as in main and
-never starts codex. The file for support names the codex version on a Codex hub."""
+never starts codex."""
 import tests  # noqa: F401 — keep the machine's settings out (~/.config/hub-core), see tests/__init__.py
 import io
 import json
@@ -11,12 +11,11 @@ import shutil
 import tempfile
 import time
 import unittest
-import zipfile
 from contextlib import redirect_stdout
 from unittest import mock
 
 import platforms
-from core import i18n, supportbundle
+from core import i18n
 from modules.setup import setup
 from tests.fakes import exe
 
@@ -235,24 +234,12 @@ class ClaudeHubAsMain(Base):
         self.assertFalse(os.path.isdir(os.path.join(self.state, "codex-home")))
 
 
-class SupportBundle(Base):
-    def test_a_codex_hub_names_the_codex_version_taken_with_its_own_folder(self):
-        self.sign_in()
-        token = "tok-" + "q" * 30
-        with open(os.path.join(self.state, "codex-home", "auth.json"), "w") as f:
-            json.dump({"tokens": {"refresh_token": token}}, f)
-        _, data = supportbundle.build(self.state, claude=[self.claude], doctor_text="ok\n")
-        z = zipfile.ZipFile(io.BytesIO(data))
-        self.assertEqual(json.loads(z.read("versions.json"))["codex"], "codex-cli 0.162.1")
-        self.assertEqual([r["home"] for r in self.codex_runs()], [os.path.join(self.state, "codex-home")])
-        self.assertNotIn(token.encode(), data)
-
-    def test_a_claude_hub_starts_no_codex(self):
-        self.config({})
-        _, data = supportbundle.build(self.state, claude=[self.claude], doctor_text="ok\n")
-        z = zipfile.ZipFile(io.BytesIO(data))
-        self.assertNotIn("codex", json.loads(z.read("versions.json")))
-        self.assertEqual(self.codex_runs(), [])
+class CodexVersion(Base):
+    def test_the_version_is_asked_with_the_hubs_own_codex_folder(self):
+        self.assertEqual(self.make().codex_version(), "0.162.1")
+        asked = [r["home"] for r in self.codex_runs() if r["argv"] == ["--version"]]
+        self.assertEqual(asked, [os.path.join(self.state, "codex-home")])
+        self.assertTrue(os.path.isfile(os.path.join(self.state, "codex-home", "config.toml")))
 
 
 if __name__ == "__main__":

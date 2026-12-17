@@ -3507,11 +3507,6 @@ def main(argv):
         if ME or OUTSIDER:   # it stops the hub: from a session it would stop itself mid-way
             sys.exit(i18n.t("cli.import.owner_only"))
         sys.exit(hubexport.main_import(rest, STATE, catalog.config_dir(), stop=import_stop, start=import_start))
-    elif cmd == "support-bundle":   # a zip for support, masked, sent nowhere (core/supportbundle.py)
-        from core import i18n, supportbundle
-        if ME or OUTSIDER:
-            sys.exit(i18n.t("cli.bundle.owner_only"))
-        sys.exit(supportbundle.main(rest, STATE))
     elif cmd == "uninstall":   # take the hub off the machine; the data only with --purge (core/uninstall.py)
         from core import catalog, i18n, uninstall
         if ME or OUTSIDER:

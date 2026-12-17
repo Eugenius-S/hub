@@ -106,28 +106,6 @@ async function give(step, text) {
   load();
 }
 
-// «A file for support»: a POST from the page (another site cannot start it with a link), the zip saved by the browser
-async function bundle(btn) {
-  btn.disabled = true;
-  btn.textContent = t("web.setup.bundle_making");
-  try {
-    const r = await fetch("/api/setup/bundle", { method: "POST", headers: { "Content-Type": "application/json", "X-Hub": "1" }, body: "{}" });
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || String(r.status));
-    const name = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") || "")?.[1] || "hub-support.zip";
-    const a = el("a");
-    a.href = URL.createObjectURL(await r.blob());
-    a.download = name;
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    btn.textContent = t("web.setup.bundle");
-  } catch (e) {   // no answer at all: the page's own words, not the browser's «Failed to fetch»
-    btn.textContent = t("web.setup.bundle_failed", { error: e instanceof TypeError ? t("web.api.no_answer") : e.message });
-  }
-  btn.disabled = false;
-}
-
 const item = (id) => (st?.items || []).find((i) => i.id === id);
 
 // ---- the band (app spec §4a): one line for everything the setup and the update do -------------------------------
@@ -655,12 +633,11 @@ function doctorRow(it) {
     }
     if (it.state === "failed" && !rows.length) body.push(failure(it.job));
   }
-  const acts = el("div", "su-acts");
-  if (it.state !== "running") acts.append(button(t("web.setup.doctor_again"), () => run("doctor")));
-  const file = button(t("web.setup.bundle"), () => bundle(file), "btn small quiet");
-  file.title = t("web.setup.bundle_hint");
-  acts.append(file);
-  body.push(acts);
+  if (it.state !== "running") {
+    const acts = el("div", "su-acts");
+    acts.append(button(t("web.setup.doctor_again"), () => run("doctor")));
+    body.push(acts);
+  }
   return row("doctor", t("web.setup.doctor"), it.state === "todo" ? "unchecked" : it.state, body);
 }
 
@@ -670,7 +647,7 @@ function paint() {
 }
 
 // Settings → About the hub: a card for each thing that is not done — the agents' browser that is not there, the team's
-// modules that are not connected, a hub check with remarks (with «Check again» and «A file for support»). All done —
+// modules that are not connected, a hub check with remarks (with «Check again»). All done —
 // nothing. What holds the hub (Claude Code, the sign-in) is in the band, on every page
 function paintAbout() {
   if (aboutNode?.isConnected) fillAbout();

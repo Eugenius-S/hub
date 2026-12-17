@@ -2832,7 +2832,7 @@ html.th-clean .stats-peek pre { border-color: var(--c-line); border-radius: 8px;
   font: 400 var(--c-fs-s)/calc(18px * var(--c-rel)) var(--font-mono); }
 html.th-clean .module-card[data-state="bad"] .module-state { color: var(--destructive); }
 
-/* ---- quiet buttons inside settings cards ("More", "Refresh", "Go", "Change contact", "File for support"…) — no side padding: the text
+/* ---- quiet buttons inside settings cards ("More", "Refresh", "Go", "Change contact"…) — no side padding: the text
    stands on the card's grid like the text next to it; under the cursor the text is darker, no plate (there is no room for one) ---- */
 html.th-clean :is(.module-card, .plugin-row, .ac-card, .su-item, .bus-panel, .inst-row, .inst-job, .upd)
   .btn.quiet:not(.round, .back, .card-x, .module-toggle, .bus-acts > *, .plugin-actions > :nth-child(1 of .btn.quiet:not(.danger))) {

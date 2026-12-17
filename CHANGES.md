@@ -130,6 +130,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   own messages, so "Delivered" and the order of old messages stay as they were (the phone app's kept feeds keep these
   records too; a plugin reads one with `hub.messageOf(id)`). On a copy of a long-lived hub's journal
   the first load went from 3.35 MB to 1.52 MB. Takes effect after the update's restart — thanks: @visualpharm (PR #221)
+- "A file for support" is gone: the hub check card in Settings → About the hub keeps only "Check again", and the
+  `hub support-bundle` command is removed. When a hub misbehaves, run `hub doctor` and describe what you see; a zip
+  made earlier in the state folder's `support/` stays until you delete it. The page drops the button after the
+  update's restart
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of

@@ -41,7 +41,6 @@ ELSEWHERE = {
     "secret": [("modules/secrets/cli.py", ("main", "parse", "parse_add")), ("modules/secrets/askcli.py", ("parse",))],
     "remote": [("modules/cloudflare/cli.py", ("parser", "main")), ("modules/cloudflare/setup.py", ("parser", "main"))],
     "setup": [("core/ownclaude.py", ("main",))],
-    "support-bundle": [("core/supportbundle.py", ("main",))],
     "export": [("core/hubexport.py", ("main_export",))],
     "import": [("core/hubexport.py", ("main_import",))],
     "uninstall": [("core/uninstall.py", ("main",))],
@@ -633,8 +632,7 @@ class WhoMay(unittest.TestCase):
     def test_terminal_only_commands_refuse_a_session(self):
         # bin/hub itself refuses them in a session: the help names the terminal as the place
         h = clihelp.load()
-        for key, args in (("stop", ["stop"]), ("migrate", ["migrate", "--dry"]), ("uninstall", ["uninstall", "--dry-run"]),
-                          ("support-bundle", ["support-bundle"])):
+        for key, args in (("stop", ["stop"]), ("migrate", ["migrate", "--dry"]), ("uninstall", ["uninstall", "--dry-run"])):
             self.assertIn("terminal", h.find(key.split())[0].roles(), key)
             r, evs = run_hub(*args, env={"HUB_SESSION": "maps"})
             self.assertNotEqual(r.returncode, 0, key)

@@ -367,6 +367,19 @@ class LabelInWords(unittest.TestCase):
         self.assertEqual(redact.mask(f"{word}: Ab12cd34;rm x"), f"{word}: {redact.MASK};rm x")
 
 
+class SecretSettings(unittest.TestCase):
+    def test_a_plural_name_is_a_secret_over_a_list_not_over_a_number(self):
+        # `hub export` cuts hub.json by these names (core/hubexport.cut_settings)
+        self.assertTrue(redact.secret_setting("api_tokens", ["one", "two"]))
+        self.assertFalse(redact.secret_setting("max_tokens", 4096))
+        self.assertTrue(redact.secret_setting("pin_secret", 1))
+        self.assertFalse(redact.secret_setting("title", "my hub"))
+
+    def test_a_key_like_flag_hides_the_next_item(self):
+        self.assertEqual([redact.secret_flag(x) for x in ("--api-key", "-password", "--port", "serve", 5)],
+                         [True, True, False, False, False])
+
+
 class PublicCatalogMasked(unittest.TestCase):
     def test_a_key_in_the_server_args_is_masked(self):
         # env and headers are removed entirely; a key in the server command's args is masked

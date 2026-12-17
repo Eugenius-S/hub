@@ -20,7 +20,7 @@ import zipfile
 from unittest import mock
 
 import platforms
-from core import codestore, ghauth, redact, runtime, supportbundle, uninstall
+from core import codestore, ghauth, runtime, uninstall
 from modules.browser import browsers
 from modules.setup import auto, chrome, job, setup
 from modules.testchrome import chrome as testchrome
@@ -671,42 +671,6 @@ class DoctorLanguage(Base):
         self.assertEqual(rows[1][:3], ["fail", login, "no"])
 
 
-class SupportBundle(Base):
-    def test_masked_and_without_the_journal(self):
-        key = "sk-ant-" + "q" * 40
-        os.makedirs(os.path.join(self.state, "logs"))
-        with open(os.path.join(self.state, "logs", "hub-up.log"), "w") as f:
-            f.write("".join(f"line {i}\n" for i in range(3000)) + f"ANTHROPIC_API_KEY={key}\n")
-        with open(os.path.join(self.state, "journal.jsonl"), "w") as f:
-            f.write('{"type":"message.received","data":{"text":"private words"}}\n')
-        cfg = os.path.join(self.tmp, "hub.json")
-        with open(cfg, "w") as f:
-            json.dump({"title": "my hub", "telegram": {"token": "123:" + "z" * 35}, "api_tokens": ["plain-one", "plain-two"],
-                       "mcp": {"args": ["--port", "1", "--api-key", "plain-three", "--secret=plain-four", "serve"]},
-                       "max_tokens": 4096, "pin_secret": 1,
-                       "tools": {"x": {"server": {"command": "npx", "env": {"API": "visible-looking"}}}}}, f)
-        with mock.patch.dict(os.environ, {"HUB_CONFIG": cfg}):
-            name, data = supportbundle.build(self.state, claude=[self.claude], doctor_text="ok doctor\n")
-        z = zipfile.ZipFile(io.BytesIO(data))
-        names = set(z.namelist())
-        self.assertTrue(name.startswith("hub-support-") and name.endswith(".zip"))
-        self.assertEqual(names, {"versions.json", "doctor.txt", "logs/hub-up.log", "hub.json", "state-files.txt"})
-        log = z.read("logs/hub-up.log").decode()
-        self.assertEqual(len(log.splitlines()), supportbundle.LOG_LINES)
-        self.assertNotIn(key, log)
-        self.assertIn(redact.MASK, log)
-        hub = json.loads(z.read("hub.json"))
-        self.assertEqual((hub["title"], hub["telegram"]["token"], hub["tools"]["x"]["server"]["env"]["API"]),
-                         ("my hub", redact.MASK, redact.MASK))
-        self.assertIn("journal.jsonl", z.read("state-files.txt").decode())
-        self.assertNotIn(b"private words", data)
-        self.assertEqual(hub["api_tokens"], redact.MASK)
-        self.assertEqual(hub["mcp"]["args"], ["--port", "1", "--api-key", redact.MASK, "--secret=" + redact.MASK, "serve"])
-        self.assertEqual((hub["max_tokens"], hub["pin_secret"]), (4096, redact.MASK))
-        self.assertNotIn(b"plain-", data)
-        self.assertEqual(json.loads(z.read("versions.json"))["claude"], "2.1.309 (Claude Code)")
-
-
 @unittest.skipUnless(POSIX, "the service layouts of macOS and Linux")
 class Uninstall(Base):
     def wrapper(self, name, text):
@@ -1111,17 +1075,6 @@ class PageRoutes(Base):
         self.assertEqual(code, 409)
         self.assertTrue(json.loads(body)["error"])
         self.assertIn("setup", self.w.snap()["features"])
-
-    def test_the_file_for_support_only_by_a_post_from_the_page(self):
-        with mock.patch.object(supportbundle, "doctor", lambda state: "ok\n"), \
-                mock.patch.object(supportbundle, "versions", lambda state, claude=None: {"hub": {}}):
-            code, data = self.w.req("POST", "/api/setup/bundle", {})
-            self.assertEqual(code, 200)
-            self.assertIn("doctor.txt", zipfile.ZipFile(io.BytesIO(data)).namelist())
-            code, _ = self.w.req("POST", "/api/setup/bundle", {}, headers={"X-Hub": ""})
-            self.assertEqual(code, 403)
-            code, data = self.w.req("GET", "/api/setup/bundle")
-            self.assertNotIn(b"doctor.txt", data)
 
 
 if __name__ == "__main__":

@@ -149,8 +149,8 @@ class Setup:
         def probe():
             if not self.codex_program():
                 return None
-            from core import supportbundle   # with the hub's CODEX_HOME, not the personal ~/.codex
-            line = supportbundle.codex_version(self.state_dir) or ""
+            from core import codexcli   # with the hub's CODEX_HOME, not the personal ~/.codex
+            line = codexcli.version(self.state_dir) or ""
             m = None if line.startswith("- (") else re.search(r"\d+\.\d+\.\d+", line)   # "- (…)": it failed
             return m.group(0) if m else None
         return self._cached("codex_version", VERSION_TTL, probe)
