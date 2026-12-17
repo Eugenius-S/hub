@@ -34,7 +34,7 @@ def ran(st, job, data, ev, ctx):
     if code == 0:
         job.pop("fail_told", None)   # it works again: the next failure is told
         return
-    if not st.get(MARK) or code is None or job["state"] not in ("active", "paused"):   # a removed job asks for no fix
+    if not st.get(MARK) or code is None or job["state"] == "removed":   # a removed job asks for no fix
         return
     to, who = whom(st, job, ctx)
     told = {"code": code, "to": to, "cmd": _cmd(job)}

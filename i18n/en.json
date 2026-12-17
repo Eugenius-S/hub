@@ -1557,7 +1557,7 @@
  "core.hubrun.bad_until": "the term of a run is from 1 minute to 24 hours (--until 90m, 6h, 24h or 18:30)",
  "core.hubrun.by_core": "the core",
  "core.hubrun.ended": "hub run {id} ended: {how} after {took} ({command}). Log: {log}",
- "core.hubrun.for_job": "It ran for schedule job {job}, which is handed to you: session {voice}, which wrote its command, is gone, so the outcome comes to you.",
+ "core.hubrun.for_job": "It ran for schedule job {job}; session {voice}, which wrote its command, is gone, and the outcome comes to you (hub schedule list --full shows whose the job is).",
  "core.hubrun.how_exit": "exit {code}",
  "core.hubrun.how_lost": "lost without a result (the machine restarted, or its process was killed)",
  "core.hubrun.how_not_started": "not started: {error} — a run that must outlive a hub restart is not possible here now; tell the hub",

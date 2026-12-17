@@ -152,9 +152,11 @@ class GoneWritersRun(Case):
         self.assertIsNone(self.run_from_job())   # the writer is live: its own run
         rid = f"run{self.seq}"
         self.ok("core.run_started", rid, how="unit", unit="u")
+        self.st["hub_runs"][rid].update(root="m7", turn=12)   # started in a turn of the writer's
         self.remove("maps-1")
         run = self.st["hub_runs"][rid]
         self.assertEqual((run["state"], run.get("to")), ("running", "maps"))
+        self.assertEqual([k for k in ("root", "turn") if k in run], [])   # the gone writer's chain stays behind
         self.ok("core.run_ended", rid, reason="exit", code=0, took=40, tail="done\n", log="/l")
         self.assertEqual(len([t for t in self.to("maps") if "hub run " + rid in t]), 1)
 
@@ -277,6 +279,15 @@ class FailureTold(Case):
         self.ok("owner.notify", None, text="build 3/5", **by("maps", schedule_job="progress-x"))
         self.assertIsNone(self.ev("schedule.ran", "progress-x", slot=first, exit=0))
         self.assertFalse([t for t in self.to("maps") if "progress-x" in t])
+
+    def test_an_outlived_milestone_run_that_told_nothing_is_silent(self):
+        self.ok("schedule.set", "progress-x", every="1h", command="report.sh", **by("maps"))
+        first = self.st["schedule"]["progress-x"]["run_slot"]
+        self.ok("schedule.started", "progress-x", slot=first)
+        self.st["schedule"]["progress-x"]["last_slot"] = first
+        self.ok("schedule.due", "progress-x", slot=10_000 + (self.seq + 1) * 10)
+        self.assertIsNone(self.ev("schedule.ran", "progress-x", slot=first, exit="timeout"))
+        self.assertEqual(self.st["schedule"]["progress-x"]["note_none"], 1)
 
     def test_a_removed_jobs_failure_is_not_told(self):
         self.job()

@@ -54,8 +54,8 @@ HOW = {"exit": T("core.hubrun.how_exit", "exit {code}"),
                         "is not possible here now; tell the hub")}
 LEFTOVER = T("core.hubrun.leftover", " What it started may still run: its process group could not be checked.")
 STOPPED_BY_CORE = T("core.hubrun.by_core", "the core")
-FOR_JOB = T("core.hubrun.for_job", "It ran for schedule job {job}, which is handed to you: session {voice}, which wrote "
-            "its command, is gone, so the outcome comes to you.")
+FOR_JOB = T("core.hubrun.for_job", "It ran for schedule job {job}; session {voice}, which wrote its command, is gone, "
+            "and the outcome comes to you (hub schedule list --full shows whose the job is).")
 
 
 def runs(st):
@@ -68,7 +68,7 @@ def reader(run):
 
 
 def _handed(st, name, data):
-    """A run asked for from the command of the session's own live schedule job (schedule.from_own_job) names the job
+    """A run asked for from the command of the session's own schedule job, not removed (schedule.from_own_job), names the job
     ({"job": id}). A session that went (GONE: an executor removed or handed in) gets it run when the job is handed to a
     live session (the job's session, `hub schedule retarget`): its outcome comes to that session ({"to": it}); otherwise
     it is refused as before. The job's command kept running after its writer went and only its `hub run` was refused: a
@@ -79,7 +79,7 @@ def _handed(st, name, data):
     if data.get("sender") != name or not schedule.from_own_job(st, data):
         return {}
     jid = data["schedule_job"]
-    if st["schedule"][jid]["state"] not in ("active", "paused"):   # a removed job's leftover process asks for nothing
+    if st["schedule"][jid]["state"] == "removed":   # a removed job's leftover process asks for nothing
         return {}
     if (st["sessions"].get(name) or {}).get("state") not in GONE:
         return {"job": jid}
@@ -88,10 +88,10 @@ def _handed(st, name, data):
 
 
 def _heir(st, jid, *gone):
-    """The live session job jid is handed to, when it is none of the gone names (and the job is live) — or None."""
+    """The live session job jid is handed to, when it is none of the gone names (and the job is not removed) — or None."""
     job = (st.get("schedule") or {}).get(jid or "") or {}
     to = job.get("session") or ""
-    if job.get("state") not in ("active", "paused") or to in gone or (st["sessions"].get(to) or {}).get("state") in (None, *GONE):
+    if job.get("state") in (None, "removed") or to in gone or (st["sessions"].get(to) or {}).get("state") in (None, *GONE):
         return None
     return to
 
@@ -281,8 +281,8 @@ def _prune(st, name):
 def follow(st, ev):
     """After every event: the runs of a session that went (GONE: an executor stopped, closed, removed, failed for good)
     or is no longer listed stop — nobody would read their outcome, and no message comes. An asleep or parked session
-    keeps them: the outcome wakes it. A run of a live job handed to a live session goes on for it instead (_next_reader).
-    Nothing to do without live runs."""
+    keeps them: the outcome wakes it. A run of a job (not removed) handed to a live session goes on for it instead
+    (_next_reader), outside the gone one's turn chain. Nothing to do without live runs."""
     if not st.get("hub_runs"):
         return
     for run in st["hub_runs"].values():
@@ -292,6 +292,8 @@ def follow(st, ev):
         if sess is None or sess["state"] in GONE:
             to = _next_reader(st, run, sess)
             if to:
+                for k in ("root", "re", "for_delegation", "turn", "task"):   # no turn of the new reader's (_save)
+                    run.pop(k, None)
                 run["to"] = to
                 continue
             run.update(state="stopping", since=ev["ts"], stop_by="core", quiet=True)
