@@ -353,6 +353,32 @@ class CardFiles(unittest.TestCase):
         self.lead_turn(f"m{m}")
         self.assertEqual(self.rows(), [])
 
+    def test_a_task_closed_after_the_message_was_written_still_counts(self):
+        # the helper's "sent it as a file" waited for the lead's turn, the owner closed the task from the page meanwhile
+        self.work()
+        self.send("writer", **PRICE)
+        self.ev("turn.result", "writer", text="—")
+        m = self.ev("message.received", None, to="lead", text="Sent the comparison as a file.", channel="session",
+                    owner=False, sender="writer")
+        self.ev("delegation.done", f"d{self.task}", **OWNER)
+        self.lead_turn(f"m{m}")
+        self.assertEqual([r["link"] for r in self.rows()], [PRICE["path"]])
+
+    def test_an_older_open_task_does_not_stand_in_for_the_newest_closed_one(self):
+        self.work()
+        self.send("writer", f"{ATT}/k1/old.pdf")   # the first task: handed in, never closed
+        self.lead_turn(self.report())
+        self.ev("turn.result", "lead", text="ok")
+        newer = self.give("writer")
+        self.work(task=newer)
+        self.lead_turn(self.report("done"))
+        self.ev("delegation.done", f"d{newer}", channel="session", owner=False, sender="lead")
+        self.ev("turn.result", "lead", text="closed it")
+        m = self.ev("message.received", None, to="lead", text="Which branch should I take?", channel="session",
+                    owner=False, sender="writer")
+        self.lead_turn(f"m{m}")
+        self.assertEqual(self.rows(), [])
+
     def test_a_file_sent_again_is_one_row_the_newest(self):
         self.work()
         self.send("writer", f"{ATT}/j1/sets.pdf", source="/Users/x/proj/sets.pdf")

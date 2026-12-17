@@ -152,10 +152,11 @@ def _tasks_now(st, sess):
     """The tasks a session's file is for: those of its turn (a task inserted with --now, also_tasks, is worked in the
     same turn); between turns (a background command of its sends it) its latest task, while that is open."""
     dels = st.get("delegations") or {}
-    ids = (sess.get("delegation"), *sess.get("also_tasks", [])) if sess.get("state") in chain.BUSY else \
-        (sess.get("last_task") or sess.get("delegation"),)
+    busy = sess.get("state") in chain.BUSY
+    ids = (sess.get("delegation"), *sess.get("also_tasks", [])) if busy else (sess.get("last_task") or sess.get("delegation"),)
     got = [dels.get(did or "") for did in ids]
-    return [d for d in got if d and (sess.get("state") in chain.BUSY or d.get("state") not in ENDED)]
+    # between turns a task not closed: an interim reply ("replied", "the render is on its way") is followed by its file
+    return [d for d in got if d and (busy or d.get("state") not in ENDED)]
 
 
 def _keep(rec_of, rec, key="sent_files"):
@@ -164,18 +165,19 @@ def _keep(rec_of, rec, key="sent_files"):
     del kept[:-KEEP]
 
 
-def _task_of(st, m, lead, since):
+def _task_of(st, m, lead):
     """The task a helper's message reports on: its number (a reply to the task, `hub send --about`), else the helper's
-    latest task for the lead (`hub send lead "sent it as a file"` carries none; an executor has one) — one still open or
-    closed in this turn: a task finished last week is not what today's message is about."""
+    latest task for the lead (`hub send lead "sent it as a file"` carries none; an executor has one) — if it is still
+    open or was closed after the message was written: a task finished last week is not what today's message is about,
+    and an older one is not either."""
     did = m.get("task") or m.get("about")
     if did:
         return did
     who = m["from"]["name"]
     mine = [d for d in (st.get("delegations") or {}).values()
-            if d.get("session") == who and lead in (d.get("for_session"), d.get("by"))
-            and (d.get("state") not in ENDED or (d.get("since") or 0) >= since)]
-    return max(mine, key=lambda d: d.get("created") or 0)["id"] if mine else None
+            if d.get("session") == who and lead in (d.get("for_session"), d.get("by"))]
+    d = max(mine, key=lambda d: d.get("created") or 0) if mine else None
+    return d["id"] if d and (d.get("state") not in ENDED or (d.get("since") or 0) >= (m.get("created") or 0)) else None
 
 
 def _files(st, name, sess, since, came, asked):
@@ -197,7 +199,7 @@ def _files(st, name, sess, since, came, asked):
 def _sent(st, name, sess, since, came):
     """[(kept file, its sender)] of the tasks the helpers' messages of this turn report on and of name's own turn."""
     dels = st.get("delegations") or {}
-    tasks = {_task_of(st, m, name, since) for m in came} - {None}
+    tasks = {_task_of(st, m, name) for m in came} - {None}
     got = [(f, dels[did].get("session")) for did in tasks if did in dels for f in dels[did].get("files") or []]
     got += [(f, name) for f in sess.get("sent_files") or [] if (f.get("ts") or 0) >= since]
     return sorted(got, key=lambda x: x[0].get("seq") or 0, reverse=True)

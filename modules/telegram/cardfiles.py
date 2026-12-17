@@ -5,9 +5,11 @@ up the chat — or not there at all, when the chain began on the page (telegram.
 "Files" service over the tailnet does not serve the attachments folder. So the bot sends the file with the card, as it
 sends an option's picture (bot.option_previews). Only what the page's /api/file would serve (the same index); a file
 that is gone stays a path in the card's text. One the bot sent a moment ago (the before and after pictures a session
-sends right before its "merge?" card) is still on the screen above: it is not sent again."""
+sends right before its "merge?" card) is still on the screen above, in the same chat and topic: it is not sent again."""
+import json
 import os
 
+import platforms
 from modules.telegram import rich
 
 FRESH = 600   # s: a file the bot sent this recently is still right above the card
@@ -20,7 +22,7 @@ def upload(bot, path, caption):
     # gone, over the limit or no chat: nothing went (the number of the message is not always given back)
     if bot.chat() is not None and os.path.isfile(path) and os.path.getsize(path) <= rich.UPLOAD_MAX:
         out = bot.st.setdefault("files_out", {})
-        out[os.path.realpath(path)] = bot.clock()
+        out[_key(bot, path)] = bot.clock()
         for old in sorted(out, key=out.get)[:-KEPT]:
             del out[old]
     return ref
@@ -33,6 +35,12 @@ def send(bot, results):
         real = bot.shown_index().servable(r["link"]) if r.get("file") else None
         if real is None:
             rest.append(r)
-        elif bot.clock() - out.get(os.path.realpath(real), float("-inf")) >= FRESH:
+        elif bot.clock() - out.get(_key(bot, real), float("-inf")) >= FRESH:
             bot.send_file(real, caption=f"📎 {r.get('from') or ''}: {r.get('name') or ''}")
     return rest or None
+
+
+def _key(bot, path):
+    """The file where it went: the chat and the topic of the message being sent (a group's topic is its session's), and
+    the path as /api/file names it (the same form on every system)."""
+    return json.dumps([bot.where(), os.path.realpath(platforms.current.page_path(path))])
