@@ -15,7 +15,7 @@ import os
 import time
 
 from core import i18n
-from modules.connect import keys
+from modules.connect import keys, models
 
 
 def _status_of(state_dir, role):
@@ -52,7 +52,7 @@ def status(state_dir):
     devs = s["devices"]
     out.append(i18n.t("connect.cli.devices", count=len(devs)))
     for dev, d in sorted(devs.items(), key=lambda kv: kv[1].get("paired", 0)):
-        out.append(f"  {dev}  {d.get('name') or '?'} · {d.get('model') or '?'} · {d.get('os') or '?'}")
+        out.append(f"  {dev}  {models.label(d, dev)}")
     return 0, "\n".join(out)
 
 

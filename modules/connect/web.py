@@ -20,7 +20,7 @@ import sys
 import time
 import urllib.parse
 
-from modules.connect import keys
+from modules.connect import keys, models
 from modules.connect.link import PEER
 
 MOBILE_MIN = None    # the oldest phone app this hub's code works with; None — any app with hello v1
@@ -126,7 +126,8 @@ def status(web, handler=None):
     paths = link.paths() if link is not None else {}
     me = str(handler.client_address[0])[len(PEER):] if handler is not None and from_phone(handler) else None
     devices = [{"id": d, "name": v.get("name") or "", "model": v.get("model") or "", "os": v.get("os") or "",
-                "paired": v.get("paired"), "last": v.get("last"), "path": paths.get(d), "me": d == me}
+                "paired": v.get("paired"), "last": v.get("last"), "path": paths.get(d), "me": d == me,
+                **models.describe(v, d)}   # title, model_name: what the row says (an older page server sends neither)
                for d, v in s["devices"].items()]
     devices.sort(key=lambda d: d.get("paired") or 0)
     # available: anything to show — on, a device, a server known; none of them (most hubs) — no "Phone" section

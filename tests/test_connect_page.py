@@ -176,6 +176,21 @@ class Page(unittest.TestCase):
         c.close()
         self.assertFalse(r.status == 200 and b'"mobile_min"' in body)
 
+    def test_the_list_of_phones_carries_the_title_and_the_models_name_for_each_row(self):
+        # the server says what a row reads (modules/connect/models.py), the page only shows it: iOS names every iPhone
+        # "iPhone" and sends "iPhone18,3", which read as an iOS version
+        from modules.connect import keys
+        s = keys.read(self.state)
+        s["devices"]["i" * 26] = {"name": "iPhone", "model": "iPhone18,3", "os": "iOS 27.2.1", "paired": 2}
+        s["devices"]["j" * 26] = {"name": "Work phone", "model": "iPhone18,3", "os": "iOS 27.2.1", "paired": 3}
+        s["devices"]["k" * 26] = {"name": "iPhone", "model": "iPhone99,1", "os": "iOS 40", "paired": 4}
+        keys.write(self.state, s)
+        status, st = self.local("GET", "/api/connect")
+        self.assertEqual(status, 200)
+        self.assertEqual([(d["title"], d["model_name"], d["model"]) for d in st["devices"]],
+                         [("Pixel", "Pixel 8", "Pixel 8"), ("iPhone 17", "", "iPhone18,3"),
+                          ("Work phone", "iPhone 17", "iPhone18,3"), ("iPhone99,1", "", "iPhone99,1")])
+
     def test_section_pair_revoke_off(self):
         status, st = self.local("GET", "/api/connect")
         self.assertEqual(status, 200)

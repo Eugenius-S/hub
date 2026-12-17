@@ -73,6 +73,8 @@ main > .head.set-head { display: none; }
 :is(.phone, .phone-devs) .sp-row { flex-wrap: wrap; row-gap: var(--space-2); }
 :is(.phone, .phone-devs) .sp-l { flex: 1 1 16em; }
 :is(.phone, .phone-devs) .sp-r { flex: 0 0 auto; max-width: 100%; }
+/* a paired phone's line: a pale dot between its parts (phone.js), in the color of the line */
+.phone-dev-h > span + span::before { content: "·"; opacity: 0.5; margin-inline: 0.35em; }
 /* About: the update check is a row of its group — the name over the check's line, its buttons on the right, the notes under them */
 .about .upd-check.about-updates { display: grid; grid-template-columns: minmax(min(14em, 50%), 1fr) minmax(0, auto); column-gap: var(--space-4); row-gap: 2px; align-items: center;
   padding: var(--space-3) 0; border-bottom: 1px solid var(--muted-2, var(--border)); }

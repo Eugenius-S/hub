@@ -33,7 +33,7 @@ class ConnectInTelegram(unittest.TestCase):
         keys.write(self.state, s)
 
     def paired(self, src="web", dev="d" * 26):
-        self.j.append("owner.notify", None, {"id": f"connect-{dev}", "title": "Phone paired: Pixel 8, Android 15",
+        self.j.append("owner.notify", None, {"id": f"connect-{dev}", "title": "Phone paired: Pixel · Pixel 8 · Android 15",
                                              "text": "If it was not you, unpair it now", "urgent": False,
                                              "connect": {"kind": "paired", "device": dev}}, src=src)
         self.bot.tick()
@@ -50,10 +50,31 @@ class ConnectInTelegram(unittest.TestCase):
         rows = json.loads(rows) if isinstance(rows, str) else rows
         return [b for row in rows.get("inline_keyboard") or [] for b in row]
 
+    def test_an_iphone_is_named_by_its_model_everywhere_in_telegram_without_the_comma_of_its_id(self):
+        # iOS names every iPhone "iPhone" and sends "iPhone18,3": the title is "iPhone 17", an own name stays (modules/connect/models.py)
+        s = self.keys.read(self.state)
+        s["devices"] = {"d" * 26: {"name": "iPhone", "model": "iPhone18,3", "os": "iOS 27.2.1", "paired": 1},
+                        "e" * 26: {"name": "Work phone", "model": "iPhone18,3", "os": "iOS 27.2.1", "paired": 2}}
+        self.keys.write(self.state, s)
+        self.paired()
+        sent = self.fake.sent()[-1]
+        self.assertIn("iPhone 17 · iOS 27.2.1", sent["text"])
+        self.assertNotIn("18,3", sent["text"])
+        self.fake.updates = [self.msg("/devices", 60)]
+        self.bot.poll(timeout=0)
+        sent = self.fake.sent()[-1]
+        self.assertIn("• iPhone 17 · iOS 27.2.1", sent["text"])
+        self.assertIn("• Work phone · iPhone 17 · iOS 27.2.1", sent["text"])
+        self.assertNotIn("18,3", sent["text"])
+        self.assertEqual([b["text"] for b in self.buttons(sent)],
+                         ["Unpair: iPhone 17 · iOS 27.2.1", "Unpair: Work phone · iPhone 17 · iOS 27.2.1"])
+        self.press(61, self.buttons(sent)[0]["callback_data"])
+        self.assertIn("Unpaired: iPhone 17 · iOS 27.2.1", self.fake.sent("answerCallbackQuery")[-1]["text"])
+
     def test_a_pairing_comes_with_unpair_and_the_press_unpairs(self):
         self.paired()
         sent = self.fake.sent()[-1]
-        self.assertIn("Phone paired: Pixel 8, Android 15", sent["text"])
+        self.assertIn("Phone paired: Pixel · Pixel 8 · Android 15", sent["text"])
         b = self.buttons(sent)
         self.assertEqual([x["text"] for x in b], ["Unpair"])
         menu = self.fake.sent("setMyCommands")[-1]                      # set at the start without it: now with it
@@ -61,7 +82,7 @@ class ConnectInTelegram(unittest.TestCase):
         self.press(40, b[0]["callback_data"])
         self.assertNotIn("d" * 26, self.keys.read(self.state)["devices"])
         note = self.fake.sent("answerCallbackQuery")[-1]["text"]
-        self.assertIn("Unpaired: Pixel 8, Android 15", note)
+        self.assertIn("Unpaired: Pixel · Pixel 8 · Android 15", note)
         self.press(41, b[0]["callback_data"])                          # pressed again
         self.assertEqual(self.fake.sent("answerCallbackQuery")[-1]["text"], "Already unpaired")
 
@@ -69,8 +90,8 @@ class ConnectInTelegram(unittest.TestCase):
         self.fake.updates = [self.msg("/devices", 50)]
         self.bot.poll(timeout=0)
         sent = self.fake.sent()[-1]
-        self.assertIn("iPhone 16, iOS 18.2", sent["text"])
-        self.assertIn("Pixel 8, Android 15", sent["text"])
+        self.assertIn("iPhone 16 · iOS 18.2", sent["text"])
+        self.assertIn("Pixel 8 · Android 15", sent["text"])
         self.assertEqual(len(self.buttons(sent)), 2)
         s = self.keys.read(self.state)
         s["enabled"] = False

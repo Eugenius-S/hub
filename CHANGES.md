@@ -140,6 +140,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   outcome goes to the task that started it, and a reply that task holds for its background work keeps waiting for
   that work; the other tasks resume in order. A reminder or an owner's answer resumes just the task it names. Restart
   the hub after updating. No setting is needed — thanks: @Enwimo (PR #198)
+- Settings → General → Phone: a paired iPhone is named by its model ("iPhone 17"), not by the id it sends ("iPhone18,3",
+  which read as an iOS version), and the line under the name has no repeats: "iOS 27.2.1 · paired …". iOS names every
+  iPhone just "iPhone", so that name gives way to the model's; a name of your own ("Work phone") stays and the model
+  goes beside it. The same words are in the Telegram messages, the "Phone paired" notice and `hub remote connect`.
+  Reload the page; the rest needs `hub restart web telegram` — thanks: @eniwito (PR #224)
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of
