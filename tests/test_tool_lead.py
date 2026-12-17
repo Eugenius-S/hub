@@ -388,5 +388,75 @@ class Lead(unittest.TestCase):
         self.assertTrue(self.to("hub", mark))
 
 
+class ShownByAnEarlierCore(Lead):
+    """The journal of 16.12: hubd ran the core of the day before (no check of what the owner was shown), the page's server
+    had just been restarted on the new one. An executor asked for conduit, its lead asked the hub, the hub granted it — a
+    card for the owner. The page sent his press with the card's request id; hubd granted. The page's reader had taken the
+    state from hubd's file — a request without an id, made by the earlier core — and folded the press by its own rules:
+    "nothing waits for the owner", in place, on a fact the core accepted. Its snapshot kept the card and the band "waits
+    for you"; every press after that the core refused, and the card stayed until hubd's file passed the press."""
+
+    def card_up(self):
+        a = self.raise_("maps-a")
+        self.assertIsNone(self.ev("tools.requested", "maps-a", tool="conduit", why="check the stage", **by("maps-a")))
+        self.assertIsNone(self.ev("tools.requested", "maps", tool="conduit", why="for maps-a", **by("maps")))
+        self.assertIsNone(self.ev("tools.granted", "maps", tool="conduit", **by("hub")))
+        self.assertEqual(self.cards(), [("maps", "conduit")])
+        return a, self.seq
+
+    def press(self, known=None, **shown):
+        from core import toolsuggest
+        self.seq += 1
+        self.st, acts, why = reducer.reduce(self.st, {
+            "seq": self.seq, "ts": 1000 + self.seq, "type": "tools.approved", "entity": "maps",
+            "data": {"tool": "conduit", "fp": toolsuggest.fingerprint(self.st, "conduit"), **shown,
+                     "channel": "web", "owner": True}}, known)
+        return why, acts
+
+    def test_a_press_the_earlier_core_accepted_closes_the_card_in_the_pages_reader(self):
+        a, rid = self.card_up()
+        for r in self.st["sessions"]["maps"]["requests"]:
+            r.pop("rid", None)   # the state as the earlier core wrote it into its file: its requests have no id
+        why, _ = self.press(known="accepted", rid=rid)
+        self.assertIsNone(why)
+        self.assertIn("conduit", self.st["sessions"]["maps"]["tools"])
+        self.assertIn("conduit", a["tools"])
+        self.assertEqual(self.reqs("maps"), [("conduit", "granted", None)])
+        self.assertEqual(self.reqs("maps-a"), [("conduit", "granted", "maps")])
+        self.assertEqual(self.cards(), [])
+        # the press again, on a card a page still showed: refused, no bring-up of either session
+        mark = len(self.actions)
+        for _ in range(3):
+            why, acts = self.press()
+            self.assertIn("nothing waits", str(why))
+            self.assertEqual(acts, [])
+        self.assertEqual(self.actions[mark:], [])
+
+    # a core that checks keeps refusing a press on a card the owner did not see: a lead's card has no id, so a request
+    # without one is no sign of an earlier core
+
+    def test_a_current_core_refuses_a_stale_press_on_the_leads_card_that_replaced_it(self):
+        self.ev("core.started", None, lead_tools=2, tools_self=1)
+        self.raise_("maps-a")
+        self.assertIsNone(self.ev("tools.requested", "maps", tool="conduit", why="x", **by("maps")))
+        self.assertIsNone(self.ev("tools.granted", "maps", tool="conduit", **by("hub")))
+        rid = self.seq
+        self.assertIsNone(self.ev("tools.denied", "maps", tool="conduit", channel="web", owner=True))
+        # the executor asks, the hub grants: its lead's card, made without an id
+        self.assertIsNone(self.ev("tools.requested", "maps-a", tool="conduit", why="y", **by("maps-a")))
+        self.assertIsNone(self.ev("tools.granted", "maps-a", tool="conduit", **by("hub")))
+        self.assertEqual(self.cards(), [("maps", "conduit")])
+        why, _ = self.press(rid=rid)   # a page still showing the first card
+        self.assertIn("nothing waits", str(why))
+        self.assertNotIn("conduit", self.st["sessions"]["maps"]["tools"])
+
+    def test_a_current_core_still_refuses_a_press_on_a_replaced_request(self):
+        self.ev("core.started", None, lead_tools=2, tools_self=1)
+        _, rid = self.card_up()
+        why, _ = self.press(rid=rid - 1)
+        self.assertIn("nothing waits", str(why))
+        self.assertEqual(self.cards(), [("maps", "conduit")])
+
+
 if __name__ == "__main__":
     unittest.main()
