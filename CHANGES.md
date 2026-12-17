@@ -83,6 +83,7 @@ attaches to each session's next message only what it has not seen yet; the page 
   next move of the journal after the update's restart.
 - Three page tests wait for the state they check instead of a fixed moment, so they turn red less often by mistake on a
   loaded machine — thanks: @eniwito (PR #218)
+- Twelve more page tests wait for the state they check, not a moment — thanks: @eniwito (PR #220)
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of
