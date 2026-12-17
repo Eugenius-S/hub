@@ -1065,6 +1065,33 @@ def _packs(state_dir, cfg_path):
     return out
 
 
+def _glyph_index(repo, commit, pack):
+    """The rows of one clone's pack index that have their svg in the clone: [dict]; [] when the clone has no such pack, its
+    index is too big or is not json."""
+    root = f"glyphs/{pack}"
+    r = codestore.git(f"--git-dir={repo}", "ls-tree", "--name-only", commit, root + "/")
+    have = {os.path.basename(x)[:-4] for x in r.stdout.splitlines() if x.endswith(".svg")} if not r.returncode else set()
+    r = codestore.git(f"--git-dir={repo}", "cat-file", "-s", f"{commit}:{root}/index.json")
+    if not have or r.returncode or int(r.stdout.strip() or 0) > GLYPH_INDEX_MAX:
+        return []
+    r = codestore.git(f"--git-dir={repo}", "cat-file", "blob", f"{commit}:{root}/index.json", binary=True)
+    try:
+        rows = json.loads(r.stdout.decode("utf-8-sig")) if not r.returncode else []
+    except ValueError:
+        rows = []
+    return [e for e in (rows.get("icons") if isinstance(rows, dict) else rows) or []
+            if isinstance(e, dict) and e.get("id") in have]
+
+
+def _glyph_text(e):
+    """(name, the lowercase text a search matches) of one index row: its name, common name, category and subcategory."""
+    name = str(e.get("name") or e.get("commonName") or "")
+    tags = [name, str(e.get("commonName") or "")]
+    for k in ("category", "subcategory"):
+        tags += [str(t) for t in (e.get(k) if isinstance(e.get(k), list) else [e.get(k)]) if t]
+    return name, " ".join(tags).lower()
+
+
 def glyph_find(state_dir, cfg_path, pack, words, limit=10):
     """The icon pack a catalog may carry (`glyphs/<pack>/index.json` and `<id>.svg` next to it): [(id, name)] of the
     entries whose name or tags hold every word and whose svg is in the clone, the name's hits first, at most limit. Reads
@@ -1072,25 +1099,11 @@ def glyph_find(state_dir, cfg_path, pack, words, limit=10):
     q = [w.lower() for w in words]
     seen, hits, rest = set(), [], []
     for repo, commit in _packs(state_dir, cfg_path):
-        root = f"glyphs/{pack}"
-        r = codestore.git(f"--git-dir={repo}", "ls-tree", "--name-only", commit, root + "/")
-        have = {os.path.basename(x)[:-4] for x in r.stdout.splitlines() if x.endswith(".svg")} if not r.returncode else set()
-        r = codestore.git(f"--git-dir={repo}", "cat-file", "-s", f"{commit}:{root}/index.json")
-        if not have or r.returncode or int(r.stdout.strip() or 0) > GLYPH_INDEX_MAX:
-            continue
-        r = codestore.git(f"--git-dir={repo}", "cat-file", "blob", f"{commit}:{root}/index.json", binary=True)
-        try:
-            rows = json.loads(r.stdout.decode("utf-8-sig")) if not r.returncode else []
-        except ValueError:
-            rows = []
-        for e in (rows.get("icons") if isinstance(rows, dict) else rows) or []:
-            if not isinstance(e, dict) or e.get("id") not in have or e["id"] in seen:
+        for e in _glyph_index(repo, commit, pack):
+            if e["id"] in seen:
                 continue
-            name = str(e.get("name") or e.get("commonName") or "")
-            tags = [name, str(e.get("commonName") or "")]
-            for k in ("category", "subcategory"):
-                tags += [str(t) for t in (e.get(k) if isinstance(e.get(k), list) else [e.get(k)]) if t]
-            if all(w in " ".join(tags).lower() for w in q):
+            name, text = _glyph_text(e)
+            if all(w in text for w in q):
                 seen.add(e["id"])
                 (hits if all(w in name.lower() for w in q) else rest).append((e["id"], name))
     return (hits + rest)[:limit]

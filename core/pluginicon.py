@@ -149,6 +149,13 @@ class _Pen:
         self.x, self.y, self.ctrl = end[0], end[1], None
 
 
+def _split_flags(toks, i):
+    """An arc's flags may run into what follows: "0 1015.5" = 0 1 0 15.5 (the tokens from i on are split in place)."""
+    for f in (i + 3, i + 4):
+        if f < len(toks) and toks[f][:1] in ("0", "1") and len(toks[f]) > 1 and toks[f][1] not in ".eE":
+            toks[f:f + 1] = [toks[f][0], toks[f][1:]]
+
+
 def polygons(d):
     """Closed polygons of SVG path data (every subpath closes for filling)."""
     toks, pen, i = _TOK.findall(d or ""), _Pen(), 0
@@ -160,9 +167,8 @@ def polygons(d):
         else:
             break
         n = _ARGS[cmd.lower()]
-        for f in (i + 3, i + 4) if cmd in "aA" else ():   # an arc's flags may run into what follows: "0 1015.5" = 0 1 0 15.5
-            if f < len(toks) and toks[f][:1] in ("0", "1") and len(toks[f]) > 1 and toks[f][1] not in ".eE":
-                toks[f:f + 1] = [toks[f][0], toks[f][1:]]
+        if cmd in "aA":
+            _split_flags(toks, i)
         v = toks[i:i + n]
         if len(v) < n or any(t.isalpha() for t in v):
             break
@@ -303,16 +309,22 @@ def clean(svg):
         raise Bad(i18n.t("core.pluginicon.bad_glyph")) from None
     if _local(root.tag) != "svg":
         raise Bad(i18n.t("core.pluginicon.bad_glyph"))
+    nums = _viewbox(root)
+    body = "".join(_rebuild(c) for c in root)
+    if not outline(body):
+        raise Bad(i18n.t("core.pluginicon.bad_glyph"))
+    return body, nums
+
+
+def _viewbox(root):
+    """(x, y, w, h) of the svg root's viewBox, else of its width and height; Bad when there is neither."""
     nums = [float(v) for v in _NUM.findall(root.get("viewBox") or "")]
     if len(nums) != 4:
         w, h = (_NUM.match(root.get(k) or "") for k in ("width", "height"))
         nums = [0.0, 0.0, float(w.group(0)), float(h.group(0))] if w and h else []
     if len(nums) != 4 or nums[2] <= 0 or nums[3] <= 0:
         raise Bad(i18n.t("core.pluginicon.bad_glyph"))
-    body = "".join(_rebuild(c) for c in root)
-    if not outline(body):
-        raise Bad(i18n.t("core.pluginicon.bad_glyph"))
-    return body, tuple(nums)
+    return tuple(nums)
 
 
 def place(body, vb):
@@ -398,10 +410,7 @@ def make(folder, glyph=None, source=None, color=None, redo=False, others=()):
     glyph_svg = glyph if glyph is not None else _data("default.svg")
     source = source or DEFAULT_SOURCE
     others = [o for o in others if o[0] != name]
-    if source != DEFAULT_SOURCE:
-        worn = sorted({o[0] for o in others if o[1] == source})
-        if worn:
-            raise Taken(i18n.t("core.pluginicon.taken", source=source, by=", ".join(worn)))
+    _check_free(source, others)
     color = _color(man.get("iconColor"), color, [o[2] for o in others])
     target = _target(folder, have)
     svg = tile(glyph_svg, color, source)
@@ -412,6 +421,13 @@ def make(folder, glyph=None, source=None, color=None, redo=False, others=()):
     _write_manifest(folder, man)
     return True, i18n.t("core.pluginicon.written", icon=os.path.join(folder, target),
                         color=palette()[color]["name"], source=source)
+
+
+def _check_free(source, others):
+    """Taken when another plugin (others: [(name, iconSource, iconColor)]) wears the glyph; the general one may be worn by many."""
+    worn = sorted({o[0] for o in others if o[1] == source}) if source != DEFAULT_SOURCE else []
+    if worn:
+        raise Taken(i18n.t("core.pluginicon.taken", source=source, by=", ".join(worn)))
 
 
 def _color(kept, asked, taken):
@@ -504,11 +520,8 @@ USAGE = ("hub marketplace icon <folder> [--glyph <svg> --source icons8:forma-reg
          "--find \"<words>\" | --pick <id>] [--color N] [--redo]")
 
 
-def main(argv, state_dir=None, cfg_path=None):
-    """hub marketplace icon … -> exit code. --find lists glyphs of the catalogs' pack, --pick takes one of them."""
-    from core import catalog, daemon, marketplaces
-    state_dir = state_dir or daemon.default_state_dir()
-    cfg_path = cfg_path or catalog.config_path(state_dir)
+def _args(argv):
+    """(folder arguments, options) of a command line, or None when it is not a valid call."""
     args, opts = [], {}
     it = iter(argv)
     for a in it:
@@ -522,25 +535,50 @@ def main(argv, state_dir=None, cfg_path=None):
     if (len(args) != 1 or None in opts.values() or ("--color" in opts and not str(opts["--color"]).isdigit())
             or len(chosen) > 1 or ("--source" in opts and chosen != ["--glyph"])
             or ("--find" in opts and not str(opts["--find"]).split())):
+        return None
+    return args, opts
+
+
+def _find(state_dir, cfg_path, words):
+    """--find: the pack's glyphs that fit the words, printed -> exit code."""
+    from core import marketplaces
+    found = marketplaces.glyph_find(state_dir, cfg_path, PACK, str(words).split())
+    if not found:
+        print(i18n.t("core.pluginicon.find_none", words=words, pack=PACK))
+        return 1
+    print("\n".join(f"{gid}  {name}" for gid, name in found))
+    return 0
+
+
+def _glyph_of(state_dir, cfg_path, opts):
+    """(glyph svg or None, source) of --glyph (a file) or --pick (a glyph of the catalogs' pack)."""
+    from core import marketplaces
+    glyph, source = None, opts.get("--source")
+    if "--glyph" in opts:
+        with open(os.path.expanduser(opts["--glyph"]), encoding="utf-8") as f:
+            glyph = f.read()
+    elif "--pick" in opts:
+        glyph = marketplaces.glyph(state_dir, cfg_path, PACK, opts["--pick"])
+        if glyph is None:
+            raise Bad(i18n.t("core.pluginicon.no_pick", id=opts["--pick"], pack=PACK))
+        source = f"icons8:{PACK}/{opts['--pick']}"
+    return glyph, source
+
+
+def main(argv, state_dir=None, cfg_path=None):
+    """hub marketplace icon … -> exit code. --find lists glyphs of the catalogs' pack, --pick takes one of them."""
+    from core import catalog, daemon
+    state_dir = state_dir or daemon.default_state_dir()
+    cfg_path = cfg_path or catalog.config_path(state_dir)
+    parsed = _args(argv)
+    if parsed is None:
         print(USAGE)
         return 2
+    args, opts = parsed
     try:
         if "--find" in opts:
-            found = marketplaces.glyph_find(state_dir, cfg_path, PACK, str(opts["--find"]).split())
-            if not found:
-                print(i18n.t("core.pluginicon.find_none", words=opts["--find"], pack=PACK))
-                return 1
-            print("\n".join(f"{gid}  {name}" for gid, name in found))
-            return 0
-        glyph, source = None, opts.get("--source")
-        if "--glyph" in opts:
-            with open(os.path.expanduser(opts["--glyph"]), encoding="utf-8") as f:
-                glyph = f.read()
-        elif "--pick" in opts:
-            glyph = marketplaces.glyph(state_dir, cfg_path, PACK, opts["--pick"])
-            if glyph is None:
-                raise Bad(i18n.t("core.pluginicon.no_pick", id=opts["--pick"], pack=PACK))
-            source = f"icons8:{PACK}/{opts['--pick']}"
+            return _find(state_dir, cfg_path, opts["--find"])
+        glyph, source = _glyph_of(state_dir, cfg_path, opts)
         _, text = make(os.path.abspath(os.path.expanduser(args[0])), glyph=glyph, source=source,
                        color=opts.get("--color"), redo=bool(opts.get("--redo")), others=others(state_dir, cfg_path))
     except (OSError, RuntimeError, Bad) as e:
