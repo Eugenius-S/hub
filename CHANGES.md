@@ -130,6 +130,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   own messages, so "Delivered" and the order of old messages stay as they were (the phone app's kept feeds keep these
   records too; a plugin reads one with `hub.messageOf(id)`). On a copy of a long-lived hub's journal
   the first load went from 3.35 MB to 1.52 MB. Takes effect after the update's restart — thanks: @visualpharm (PR #221)
+- A file an executor sends you (`hub send-file`) now also shows in the chat of the session that raised it, marked
+  "<executor> sent you": before, a file from an executor the hub raised lay only in the executor's own chat, while you
+  were talking to the hub. The executor's chat keeps it too. Takes effect after the update's restart
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of

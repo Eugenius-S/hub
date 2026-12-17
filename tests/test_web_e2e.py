@@ -31258,6 +31258,45 @@ class RussianOwner(Languages):
         self.assertIn(", " + i18n.tr("ru", "web.sidebar.bg_helpers", count=1) + ", ", got[-1]["eval"][0])
         self.assertNotEqual(i18n.tr("ru", "web.sidebar.bg_helpers", count=3), i18n.tr("en", "web.sidebar.bg_helpers", count=3))
 
+    def test_a_hub_executors_file_is_a_row_of_the_hubs_feed(self):
+        # 17.12: the hub raised an executor, the executor sent a PDF (hub send-file), the hub said "the PDF is yours" — and
+        # the owner, talking to the hub: "I don't see the PDF in the chat at all". The file is a row of the hub's feed too,
+        # marked whose it is, live and after a reload (/api/snapshot), once
+        pdf = os.path.join(self.state, "out", "report.pdf")
+        os.makedirs(os.path.dirname(pdf), exist_ok=True)
+        with open(pdf, "wb") as f:
+            f.write(b"%PDF-1.4\n%%EOF\n")
+        self.ev("session.requested", "hub", session_id="s-h", cwd="/h", kind="hub", channel="cli", owner=True)
+        self.ev("session.started", "hub", session_id="s-h")
+        self.ev("session.requested", "hub-report", session_id="s-r", cwd="/w", executor=True, raised_by="hub",
+                about="the monthly report")
+        self.ev("session.started", "hub-report", session_id="s-r")
+        self.settle()
+        by = i18n.tr("ru", "web.feed.sent_you_by", **{"from": "hub-report"})
+        rows = ("[...document.querySelectorAll('.feed .row')].filter((r) => r.textContent.includes('report.pdf'))"
+                ".map((r) => r.textContent.includes(" + json.dumps(by) + "))")
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/hub"}, {"sleep": 800})
+        self.ev("owner.file", None, path=pdf, caption="the report for the month", channel="session", owner=False,
+                sender="hub-report")
+        self.settle()
+        got = self.page({"until": "document.querySelector('.feed').innerText.includes('report.pdf')", "ms": 8000},
+                        {"eval": rows}, {"eval": "location.reload(), 1"}, {"sleep": 1000},
+                        {"until": "document.querySelector('.feed')?.innerText.includes('report.pdf')", "ms": 8000},
+                        {"eval": rows}, {"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/s/hub-report"},
+                        {"until": "document.querySelector('.feed')?.innerText.includes('report.pdf')", "ms": 8000},
+                        {"eval": rows})
+        self.assertTrue(got[0]["until"] and got[4]["until"] and got[8]["until"], got)
+        self.assertEqual((got[1]["eval"], got[5]["eval"]), ([True], [True]))   # live and after a reload: one row, "by" whom
+        self.assertEqual(got[9]["eval"], [False])                             # the executor's own chat: its row, no "by"
+        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the hub's feed, Classic and Clean, ru, 1440
+        for look in (("classic", "clean") if shots else ()):
+            theme = ("localStorage.removeItem('hub.theme')" if look == "clean"
+                     else "localStorage.setItem('hub.theme', '{\"id\":\"core:classic\"}')")
+            self.page({"size": [1440, 800]}, {"go": "about:blank", "look": None},
+                      {"go": f"http://127.0.0.1:{self.port}/#/s/hub", "look": None, "init": theme},
+                      {"until": "document.querySelector('.feed')?.innerText.includes('hub-report')", "ms": 8000}, {"sleep": 500},
+                      {"shot": os.path.join(shots, f"filefeed-{look}-1440.png"), "width": 1440, "height": 800})
+
     @cut.needs("profile")
     def test_account_cards_fit_their_width_in_russian(self):
         """The same cards in Russian (longer words: a weekday, day and month in the reset line, "busy until …")."""
