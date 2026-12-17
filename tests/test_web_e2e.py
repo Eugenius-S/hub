@@ -21426,7 +21426,7 @@ class PageInChrome(test_web.WebTest):
                                      f"const l = {row}.querySelector('.plugin-part'); [l.getAttribute('aria-expanded'), l.classList.contains('clamp-1')]"},
                             {"errors": 1500})
         self.assertTrue(got[2]["until"], got[2])
-        self.assertEqual(got[3]["eval"], ["Installed 4", "Catalog", "Available to install 3", "Claude and Codex plugins 1", "Marketplaces 2"])   # Files, Flow, Tools, Usage
+        self.assertEqual(got[3]["eval"], ["Installed 5", "Catalog", "Available to install 3", "Claude and Codex plugins 1", "Marketplaces 2"])   # Components, Files, Flow, Tools, Usage
         self.assertEqual(got[4]["eval"], "dusk,notes,owl")       # fox of zeta is not in the shared list
         self.assertFalse(got[5]["eval"])                          # one catalog left there: no catalog filter
         self.assertEqual(got[6]["eval"], "shop,zeta")             # the catalogs themselves stay at the bottom
