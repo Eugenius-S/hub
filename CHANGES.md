@@ -87,6 +87,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   sleep, after a crash or after its removal, once or more) keeps the rows of its life before that in its chat (its
   turns, notes, the removal) when they are in the part the rotation kept. Before, those rows were missing from the
   middle of the chat. Takes effect after the update's restart, from the next rotation; no setting is needed
+- The working copy of a removed executor that the hub kept (a session started with `--here` still worked in it, or it
+  held uncommitted changes) no longer stays on disk for good. The hub looks at it again an hour later, then less and
+  less often, at most once a day, and removes it once nobody works in it and its work is committed — with the same
+  checks as before, so no work is lost, and the files git ignores in it move to `<state>/kept` first, as on any
+  removal. Copies kept by an earlier version are looked at again too: the first hour after the update frees the disk
+  they held. The hub hears about a kept copy once, as before, not on every look. Takes effect after the update's
+  restart — thanks: @tolaysha (PR #226)
 
 ### For sessions
 - The skills line now also covers a task that asks you to use a skill, and an audit or a review a skill describes: open

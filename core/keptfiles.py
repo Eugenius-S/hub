@@ -70,11 +70,12 @@ def field(why):
     return {"kept_files": found[0]} if found else {}
 
 
-def tell(st, ev, sess, data, ctx):
-    """The fold of session.worktree_removed: a kept copy — a line to the hub, as before (its reason names a folder of
-    moved files, if any); files moved aside — a line to whoever raised the session, whatever became of the copy (the
-    hub, when it is gone or was the raiser, has it in the reason or in this line)."""
-    if not data.get("ok"):   # the work stayed on disk; the hub should know where (why_l10n: in the owner's language)
+def tell(st, ev, sess, data, ctx, first=True):
+    """The fold of session.worktree_removed: a copy kept the first time (first: executors.worktree_result; a later look
+    that keeps it again is silent) — a line to the hub, as before (its reason names a folder of moved files, if any);
+    files moved aside — a line to whoever raised the session, whatever became of the copy (the hub, when it is gone or
+    was the raiser, has it in the reason or in this line)."""
+    if not data.get("ok") and first:   # the work stayed on disk; the hub should know where (why_l10n: the owner's language)
         ctx["notify"](ev, KEPT_NOTE.format(name=sess["name"], why=coretext.got(data, "why")))
     if not isinstance(data.get("kept_files"), str):
         return

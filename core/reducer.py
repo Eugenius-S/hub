@@ -1529,8 +1529,8 @@ def _session_upkeep(st, ev, kind, data, actions, ctx):
         sess = st["sessions"].get(ev.get("entity"))
         if not sess or not sess.get("worktree"):
             raise Rejected(T("core.reducer.no_worktree", "no working copy"))
-        sess["worktree"].update(cleaned=True, cleanup=data.get("why"))
-        keptfiles.tell(st, ev, sess, data, ctx)   # kept — to the hub; its ignored files moved aside — to its raiser
+        first = executors.worktree_result(sess["worktree"], data.get("ok"), data.get("why"), ev["ts"])   # kept: again later
+        keptfiles.tell(st, ev, sess, data, ctx, first)   # kept — to the hub once; ignored files moved aside — to its raiser
         return
     if kind == "session.worktree_dropped":  # hubd dropped (or kept) the finished copy of a handed-in executor (copies_to_drop)
         sess = st["sessions"].get(ev.get("entity"))
