@@ -9,8 +9,8 @@
 // a hub entirely on Codex has `codex` and `codex_login` instead of Claude Code
 // and its sign-in; the sign-in is Codex's device code (POST /api/codex/login, as "Settings → Codex").
 import { el, OWN } from "./dom.js";
-import { post, connect, nextTryAt } from "./api.js";
-import { S } from "./state.js";
+import { account, post, connect, nextTryAt } from "./api.js";
+import { S, render } from "./state.js";
 import { t, lang } from "./i18n.js";
 import { copyText } from "./markdown.js";
 
@@ -36,9 +36,10 @@ addEventListener("hub-update-pressed", () => { quickUntil = Date.now() + 15 * 60
 addEventListener("hub-link", paintBand);
 
 export const setupOn = () => !!S.snap?.features?.includes("setup");
-// the app (app spec §4a): its steps run by themselves (modules/setup/auto.py) and the band is their only view: what
-// holds the hub, then a failure with its reason and "Retry", then progress (the update's too). A hub from git has the
-// band for what holds it (Claude Code, the sign-in) and its steps are the person's buttons
+// the app (app spec §4a): its steps run by themselves (modules/setup/auto.py) and the band says what holds the hub, then
+// a failure of the update or of the agents' browser with its reason and "Retry", then progress (the update's too); a
+// hub check with remarks is a card in "About the hub" (checkWarn). A hub from git has the band for what holds it
+// (Claude Code, the sign-in) and its steps are the person's buttons
 export const appOn = () => setupOn() && !!S.snap?.features?.includes("setup.app");
 
 async function load() {
@@ -59,10 +60,12 @@ async function load() {
     for (const step of st.auto) run(step);
   }
   const doc = item("doctor");   // «Hub check» runs by itself when About opens and the last one is old (§6.1),
-  // and when its rows are words of another language than this page's (a fresh hub checked itself in the machine's)
+  // and when its rows are words of another language than this page's (a fresh hub checked itself in the machine's) — in
+  // About or in the app, as before: the short status of a hub from git carries the check only for the red count, and
+  // a real check on every screen of two pages of different languages would run on each load
   if (doc && doc.state !== "running") {
     if (full && doc.stale && !doctorDone) { doctorDone = true; run("doctor"); }
-    else if (otherLang(doc) && !langAsked) { langAsked = Date.now(); run("doctor"); }
+    else if ((full || appOn()) && otherLang(doc) && !langAsked) { langAsked = Date.now(); run("doctor"); }
   }
   paint();
   // a step runs (About shows its card, the band its progress), the app: a step waits for the network, or "Update" was
@@ -80,8 +83,14 @@ export function renderSetup() {
 // the check's rows are text of the language it ran in (job.lang; older checks name none — taken as they are)
 const otherLang = (doc) => !!doc?.job?.lang && doc.job.lang !== lang;
 // not shown: a check of another language while this page's is being asked (a page of another language next to this
-// one may ask it back: after LANG_WAIT it is shown as it is)
-const hiddenCheck = (doc) => otherLang(doc) && (!langAsked || Date.now() - langAsked < LANG_WAIT);
+// one may ask it back: after LANG_WAIT it is shown as it is); not asked (a hub from git off About) — shown as it is
+const hiddenCheck = (doc) => otherLang(doc) && !!langAsked && Date.now() - langAsked < LANG_WAIT;
+// a hub check that failed: one more for the red count beside «About the hub», where its card is (a check of another
+// language waits for its run in this page's, as before)
+export function checkWarn() {
+  const doc = item("doctor");
+  return doc && doc.state === "fail" && !hiddenCheck(doc) ? 1 : 0;
+}
 
 async function run(step) {
   pressedUntil = Date.now() + 15000;
@@ -264,7 +273,8 @@ export function appBand(status, snap) {
   if (c && c.state !== "ok") return forGit(claudeBand(c, waits, !!s.steps_running));
   if (l && !["ok", "unknown", "wait"].includes(l.state)) return forGit(loginBand(l));
   if (!appOn()) return null;   // a hub from git: the band is for what holds the hub; the rest is in "About the hub"
-  // 2. a failure: the update's, the agents' browser, the hub check
+  // 2. a failure: the update's, the agents' browser. A hub check with remarks is not here: it is a card in Settings → About
+  // the hub with the red count beside the section (checkWarn), not a band over every screen
   if (check.layer && ["broken", "bad-archive"].includes(check.result))
     return { kind: "update_failed", level: "fail", text: t("web.setup.app_update_broken", { version: check.version || "?" }),
       why: check.error || "", acts: [{ label: t("web.setup.again"), update: true, primary: true }] };
@@ -281,10 +291,6 @@ export function appBand(status, snap) {
       { label: t("web.setup.later"), hide: libs }] };
   if (ch && ch.state === "failed" && !ch.system) return { kind: "chrome_failed", level: "fail", text: t("web.setup.app_chrome_failed"),
     why: reason(ch.job), acts: [{ label: t("web.setup.again"), run: "chrome", primary: true }] };
-  const d = items.doctor, bad = (d?.rows || []).find((r) => r[0] === "fail");
-  if (d && d.state === "fail" && !hiddenCheck(d)) return { kind: "doctor", level: "fail",
-    text: bad ? t("web.setup.app_doctor_bad", { what: bad[1] }) : t("web.setup.app_doctor_failed"), why: bad?.[2] || reason(d.job),
-    acts: [{ label: t("web.setup.again"), run: "doctor", primary: true }, { label: t("web.setup.app_more"), about: true }] };
   // 3. progress: the layer's download, the restart it waits for, the agents' browser
   const u = s?.update;
   if (u) {
@@ -387,7 +393,6 @@ function act(a) {
   b.addEventListener("click", () => {
     if (a.retry) return connect();
     if (a.run) return a.open ? runOpening(a.run) : run(a.run);
-    if (a.about) return dispatchEvent(new CustomEvent("hub-open-settings", { detail: "about", cancelable: true }));
     if (a.post) {
       const kind = setupBar.dataset.kind;
       mine.band = { busy: true, kind };
@@ -667,6 +672,21 @@ function doctorRow(it) {
 function paint() {
   paintBand();
   paintAbout();
+  paintCheck();
+}
+
+// a failed hub check is said off "About the hub" too: the red count beside the section and the mark on ☰ (api.js
+// account()) are drawn again as soon as it changes ("Check again", a new result), not at the next snapshot
+// S.checkFailed is the note's key: a check that did not finish (timed out, its process gone: no rows) is not a problem it found
+let checkSaid = "";
+function paintCheck() {
+  const doc = item("doctor");
+  const failed = !setupOn() || !checkWarn() ? ""
+    : (doc.rows || []).some((r) => r[0] === "fail") ? "web.api.note_check" : "web.api.note_check_unfinished";
+  if (failed === checkSaid) return;
+  checkSaid = S.checkFailed = failed;
+  account();
+  if (S.selected === ":settings") render();
 }
 
 // Settings → About the hub: a card for each thing that is not done — the agents' browser that is not there, the team's

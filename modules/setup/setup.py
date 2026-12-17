@@ -55,6 +55,11 @@ def _run(argv, timeout=30):
     return r
 
 
+def _no_rows(j):
+    """The hub check's job without its rows: they go once, as the item's own "rows"."""
+    return {k: v for k, v in j.items() if k != "rows"} if j else j
+
+
 def is_app(repo=REPO):
     """The code is an app's (its PACKAGED says format "app", core/packaged.py): no wizard, the steps run by themselves."""
     import json
@@ -445,8 +450,9 @@ class Setup:
         level = "running" if state == "running" else "todo" if not j else \
             "fail" if any(r[0] == "fail" for r in rows) or (state == "failed" and not rows) else \
             "warn" if any(r[0] == "warn" for r in rows) else "ok"
+        # the rows go once, as "rows" (a hub not ready yet asks the short status every 2 s): not again inside "job"
         return {"id": "doctor", "state": level, "rows": rows, "ts": (j or {}).get("ts"),
-                "stale": not j or self.clock() - ((j or {}).get("ts") or 0) > DOCTOR_FRESH, "job": j}
+                "stale": not j or self.clock() - ((j or {}).get("ts") or 0) > DOCTOR_FRESH, "job": _no_rows(j)}
 
     def has_screen(self, local):
         """Whether the machine of a local request has a screen (None for a request from elsewhere): systemd and loginctl
@@ -454,9 +460,10 @@ class Setup:
         return bool(self._cached("screen", 60, self.screen)) if local else None
 
     def status(self, local=False, full=True, working=False):
-        """{ready, blocking, local, items, auto}: full=False — only what the band needs (claude and login); working —
-        sessions of the hub answered lately (item_login). An app hub (app spec §4a) always gives the whole list — its
-        band is the only view of the setup — with app: true, the layer's download (update) and the steps auto.py waits
+        """{ready, blocking, local, items, auto}: full=False — what the page needs off «About the hub»: claude and login
+        for the band, the hub check's last result for the red count beside the section and the mark on ☰ (it reads a
+        file, it runs nothing); working — sessions of the hub answered lately (item_login). An app hub (app spec §4a)
+        always gives the whole list with app: true, the layer's download (update) and the steps auto.py waits
         to repeat (waits); auto stays empty there: auto.py starts the steps, not the page."""
         from core import engines
         cfg = self.cfg()
@@ -473,7 +480,7 @@ class Setup:
             team = self.item_team(cfg)
             if team:
                 items.append(team)
-            items.append(self.item_doctor())
+        items.append(self.item_doctor())
         required = CODEX_REQUIRED if codex else REQUIRED
         blocking = [i["id"] for i in items if i["id"] in required and i["state"] not in ("ok", "unknown")]
         # «Claude Code downloads by itself» (§6 step 7): a new hub — no claude program at all, no session ever answered,
