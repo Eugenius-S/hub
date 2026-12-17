@@ -148,8 +148,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   or two of its own before the options, not inside one of them.
 - A session's feed keeps its rows when the journal rotates: a file or a decision the session sent, a decision it
   withdrew, its words to your own hub, and the "task to X" row of a task it set no longer vanish from its feed after
-  the core moves the old journal to the archive. Rows an earlier rotation already dropped come back from the archive
-  when the feed loads. Takes effect after the update's restart.
+  the core moves the old journal to the archive, and the files and tasks routed into a feed no longer push the
+  session's own last rows out of it. Rows an earlier rotation already dropped come back from the archive when the
+  feed loads, in their journal order among the live rows. When the kept rows have to start over (the hub's language
+  or the row format changed), the feeds read as before this change until the next rotation, and `hub doctor` says so
+  in a "feed rows" line. Takes effect after the update's restart.
 
 ## 2026-12-16
 - A message no longer arrives twice when the hub's core stops at a bad moment (a crash, a power cut, a restart while

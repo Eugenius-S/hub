@@ -275,9 +275,9 @@ class History:
             known = names(reader.state, session) if live else []
         if not live or not out["items"]:
             return out
-        floor = out["items"][0].get("seq", 0)
-        back = [it for it in self.lost(session, live, keep=keep, names=known) if it.get("seq", 0) >= floor]
-        return {**out, "items": sorted(out["items"] + back, key=lambda it: it.get("seq", 0))} if back else out
+        floor = out["items"][0].get("seq", 0)   # only between the served rows: not down to the live feed's oldest row
+        back = self.lost(session, [it for it in live if it.get("seq", 0) >= floor], keep=keep, names=known)
+        return {**out, "items": placed(out["items"], back)} if back else out
 
     def lost(self, session, live, keep=None, names=None):
         """Rows of the session that the journal's rotation carry dropped but the archive parse has, and whose events lie
@@ -301,8 +301,11 @@ class History:
         """lost: the rows of one parsed archive for the names in who, newer than low, not yet in seen (seen grows)."""
         found = []
         for one in who:
-            for it in (self.items(name, one, index) or ()) if one in index else ():
-                if it.get("seq", 0) > low and keep(it) and _key(it) not in seen:
+            # from the newest back, only down to low: a feed's rows go in the journal's order
+            for it in reversed((self.items(name, one, index) or ()) if one in index else ()):
+                if it.get("seq", 0) <= low:
+                    break
+                if keep(it) and _key(it) not in seen:
                     seen.add(_key(it))
                     found.append(it)
         return found
@@ -427,6 +430,23 @@ def names(state, session):
         out += [k[4:] for k, v in (state.get("aliases") or {}).items()
                 if k.startswith("was:") and v == name and k[4:] not in out and k[4:] not in state.get("sessions", {})]
     return out
+
+
+def placed(served, back):
+    """served (the live reader's rows, ordered by its key k) with rows back from an archive put between them by the
+    event number. An archive row's k is its parse's own: the page orders a feed by k (timeline.js merge), so each one
+    gets a k between its live neighbours' — copies, the parse's cache stays as it is."""
+    seqs = [it.get("seq", 0) for it in served]
+    groups = {}
+    for it in sorted(back, key=lambda it: it.get("seq", 0)):
+        groups.setdefault(bisect.bisect_right(seqs, it.get("seq", 0)), []).append(it)
+    out = list(served)
+    for at, group in groups.items():
+        low = served[at - 1]["k"] if at else served[0]["k"] - 1
+        high = served[at]["k"] if at < len(served) else low + 1
+        step = (high - low) / (len(group) + 1)
+        out += [{**it, "k": low + step * (i + 1)} for i, it in enumerate(group)]
+    return sorted(out, key=lambda it: it["k"])
 
 
 def _key(item):

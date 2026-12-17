@@ -13,12 +13,15 @@ import time
 import unittest
 from unittest import mock
 
+import platforms
 from core import journal, reducer, views
 from core.tail import Tail
 from tests.test_snapshot import NullHost
 from core.daemon import Hub
 
 OWNER = {"channel": "web", "owner": True}
+# the "rotate-start" fields feed routes add (core/routes.HEAD; spelled out, so the file loads on a core without them)
+ROUTES_HEAD = ("starts", "rows", "lo", "full", "alone", "renames", "lang", "parse")
 
 
 class Rotate(unittest.TestCase):
@@ -106,18 +109,19 @@ class Rotate(unittest.TestCase):
     def test_a_sessions_direct_words_to_an_own_hub_survive_a_rotation_in_its_timeline(self):
         from core import busstate
         hub = self.hub()
-        self.fill(hub, 2)
         hub.state["bus"] = busstate.empty()   # an own hub as a verified contact (as tests/test_feed_direct.py), kept by a snapshot
         hub.state["bus"].update(enabled=True, crypto_ready=True, me={"fp": "hb1-me", "label": "Hub"})
         hub.state["bus"]["contacts"]["home"] = {"fp": "hb1-abcdefghijklmnopqrstuvwxyz", "label": "Home hub",
                                                 "status": "known", "verified": True,
                                                 "person": {"id": "c0000a0b1", "name": "Pat Lee"}}
-        hub.snapshot("bus")
+        hub.snapshot("bus")   # before the session's share starts: the carry's base state knows the contact
+        self.fill(hub, 2)
         hub.record("bus.direct_requested", None, {"contact": "home", "text": "hello there", "via": "local",
                                                   "channel": "session", "owner": False, "sender": "a"})
         sent = self.last("bus.direct_requested")
         self.fill_more(hub, 3)
-        # 13 = the words and the 12 events after them: the tail starts after the snapshot that knows the contact
+        # 13 = the session's own event before the words and the 12 after them: the words are not its own event
+        # (no entity, data.sender) — the feed routing carries them, as they lie after the share's start
         rows = [it for it in self.rotated_timelines(hub, 13).get("a", []) if it.get("kind") == "bus"]
         self.assertEqual([sent], [it["seq"] for it in rows])
 
@@ -950,6 +954,262 @@ class Rotate(unittest.TestCase):
         self.assertIn("old order", [it.get("text") for it in r.timelines.get("quiet", [])])
         self.assertEqual(again.state["sessions"].keys(), hub.state["sessions"].keys())
         self.assertEqual(len(os.listdir(os.path.join(self.dir, journal.ARCHIVE))), 2)   # both journals are in the archive
+
+
+def own_events(e):
+    """The events a session's share counted before rows routed to a feed were carried too: the message to it, the
+    task to it, its own events."""
+    d = e.get("data") or {}
+    if e["type"] == "message.received":
+        return d.get("to")
+    if e["type"] == "delegation.created":
+        return d.get("session")
+    return e.get("entity")
+
+
+class Routed(unittest.TestCase):
+    """A rotation carries every row a live feed shows after its start, whoever's event made it (the feed routing of
+    views.Reader), and a session's share still counts only its own events."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="rotate-")
+        self.path = os.path.join(self.dir, "journal.jsonl")
+        self.addCleanup(platforms.current.rmtree, self.dir)
+
+    def rotated(self, events, state, per_session):
+        with open(self.path, "w", encoding="utf-8") as f:
+            f.writelines(json.dumps(e) + "\n" for e in events)
+        before = views.Reader()
+        before.feed_all(events)
+        self.assertTrue(journal.rotate(self.dir, state, keep=1, per_session=per_session))
+        after = views.Reader()
+        after.feed_all(journal.read(self.path))
+        rows = lambda r, name: [it["seq"] for it in r.timelines.get(name, [])]  # noqa: E731
+        return {name: (rows(before, name), rows(after, name)) for name in state["sessions"]}
+
+    def test_every_live_feed_keeps_its_rows_after_its_start_through_a_rotation(self):
+        # review: a mini-hub executor's file shows in the mini-hub's feed, a decision the owner withdrew from the
+        # terminal in the feed of the session that made it, "task for X" in the setter's feed — none was the event's
+        # own session (session_of), so the rotation dropped the row or the feed's start was cut after it
+        from tests import test_minihub_bus as bus
+        h = bus.Base("raised")
+        h.setUp()
+        h.raised()                                                         # docs set notes a task; notes raised notes-ci
+        task = next(e["seq"] for e in h.events if e["type"] == "delegation.created")   # docs -> notes
+        h.ev("turn.started", "api-x", marker=None)
+        h.ev("turn.result", "api-x", text="kept")
+        h.ev("owner.decided", None, text="cache on disk", **bus.by("api-x"))
+        decided = h.seq
+        h.ev("turn.result", "notes", text="on it")
+        h.ev("owner.file", None, path="/tmp/shot.png", caption="x", **bus.by("notes-ci"))
+        sent = h.seq
+        h.ev("owner.decided_revoked", None, seq=decided, channel="cli", owner=True)   # from the terminal: no sender
+        revoked = h.seq
+        h.ev("turn.stopped", "api-x")
+        h.ev("message.received", None, to="docs", text="go on", **bus.OWNER)
+        for i in range(4):                                                 # the executor's own share moves past the file
+            h.ev("turn.tool", "notes-ci", id=f"t{i}", name="Bash", input={"command": "ls"})
+        h.ev("turn.stopped", "notes")
+        h.ev("turn.started", "hub", marker=None)   # the hub's share is recent too: the pre-tail state knows every session
+        h.ev("turn.stopped", "hub")
+        feeds = self.rotated(h.events, h.st, per_session=2)
+        for name, (before, after) in feeds.items():
+            self.assertTrue(after or not before, name)
+            self.assertEqual(after, [s for s in before if s >= after[0]] if after else [], name)
+        self.assertIn(sent, feeds["notes"][1])
+        self.assertIn(revoked, feeds["api-x"][1])
+        self.assertIn(task, feeds["docs"][1])
+
+    def test_a_sessions_share_counts_only_its_own_events(self):
+        # review: rows routed to a feed (files, decisions, tasks) counted in the share of 200 too — a week of files
+        # pushed 91 of the session's own rows out of the live feed into the history; they are carried on top of it
+        hub = Hub(self.dir, NullHost(), registry_dir=self.dir)
+        hub.record("session.requested", "a", {"session_id": "s-a", "cwd": "/w", **OWNER})
+        hub.record("session.started", "a", {})
+        for i in range(6):
+            hub.record("message.received", None, {"to": "a", "text": f"errand {i}", **OWNER})
+            hub.record("owner.file", None, {"path": f"/tmp/{i}.png", "caption": "x", "channel": "session",
+                                            "owner": False, "sender": "a"})
+        hub.snapshot("stop")
+        journal.rotate(self.dir, reducer.replay(journal.read(self.path)), keep=1, per_session=4)
+        carried = journal.read(self.path)[1:-1]
+        self.assertEqual(len([e for e in carried if own_events(e) == "a"]), 4)
+        # the files after its last own event left behind (lo): the one just before its share is no hole in the feed
+        self.assertEqual(len([e for e in carried if e["type"] == "owner.file"]), 5)
+
+
+class Routes(unittest.TestCase):
+    """hubd knows, as it folds, where each row goes (review of the rotation's routing): a row routed into another
+    session's feed survives restarts and rotations, its feed keeps a continuous history, and the row reads the same on
+    the shortened journal."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="rotate-")
+        self.path = os.path.join(self.dir, "journal.jsonl")
+        self.addCleanup(platforms.current.rmtree, self.dir)
+
+    def hub(self):
+        return Hub(self.dir, NullHost(), registry_dir=self.dir)
+
+    def cold(self):
+        r = views.Reader()
+        r.feed_all(journal.read(self.path))
+        return r
+
+    def notes(self, r, name="hub"):
+        return [it["text"] for it in r.timelines.get(name, []) if it.get("kind") == "notify"]
+
+    def quiet_hub(self):
+        hub = self.hub()
+        hub.record("session.requested", "hub", {"session_id": "s-h", "cwd": "/h", "kind": "hub", **OWNER})
+        hub.record("session.started", "hub", {})
+        hub.record("owner.notify", None, {"title": "maps", "text": "tiles ready", "channel": "plugin", "owner": False,
+                                          "sender": "core"})   # a row in the quiet hub's feed, not its own event
+        hub.record("message.received", None, {"to": "hub", "text": "thanks", **OWNER})
+        return hub
+
+    def busy(self, hub, n):
+        hub.record("session.requested", "a", {"session_id": "s-a", "cwd": "/w", **OWNER})
+        hub.record("session.started", "a", {})
+        for i in range(n):
+            hub.record("turn.started", "a", {"marker": None})
+            hub.record("turn.stopped", "a", {})
+
+    @mock.patch.object(journal, "PER_SESSION", 5)
+    @mock.patch.object(journal, "KEEP", 3)
+    def test_a_routed_row_of_a_quiet_feed_survives_restarts_and_two_rotations(self):
+        for saved in (True, False):
+            with self.subTest(state_file=saved):
+                self.setUp()
+                hub = self.quiet_hub()
+                self.busy(hub, 20)
+                hub.save_state()
+                if not saved:
+                    os.unlink(os.path.join(self.dir, journal.STATE_FILE))
+                for _ in range(2):   # restart, rotation (state.json is gone after it), restart again
+                    hub = self.hub()
+                    hub.rotate(hub.state)
+                    self.busy(hub, 5)
+                self.assertEqual(self.notes(self.cold()), ["tiles ready"])
+
+    @mock.patch.object(journal, "PER_SESSION", 5)
+    @mock.patch.object(journal, "KEEP", 3)
+    def test_a_routed_row_survives_the_rotation_hubd_makes_at_start(self):
+        hub = self.quiet_hub()
+        self.busy(hub, 20)
+        hub.save_state()
+        with mock.patch.object(Hub, "too_big", lambda self, size: True):
+            self.hub()                            # over the threshold already: rotated at start, before the usual load
+        with mock.patch.object(Hub, "too_big", lambda self, size: True):
+            self.hub()                            # and once more
+        self.assertEqual(self.notes(self.cold()), ["tiles ready"])
+
+    def test_a_feeds_rows_before_its_first_own_event_are_kept_and_not_repeated(self):
+        # review: notify #2 into the hub's feed, the hub's own words #3, another session from #4, the common tail from
+        # #4 — before the rotation the hub's feed was [2, 3], after it [3]: its start came from its first own event
+        hub = self.quiet_hub()
+        self.busy(hub, 3)
+        before = self.cold()
+        self.assertTrue(journal.rotate(self.dir, hub.state, keep=3, per_session=5))
+        after = self.cold()
+        rows = lambda r: [it["seq"] for it in r.timelines.get("hub", [])]  # noqa: E731
+        self.assertEqual(rows(after), rows(before))
+        self.assertEqual(self.notes(after), ["tiles ready"])
+
+    def hub_with_a_note_between_its_own_words(self):
+        """The hub's own words #a, a note into its feed, its own words #b, #c, #d — the share of 2 is #c, #d: #b is the
+        hub's own row that is not carried, between the note and the share."""
+        hub = self.hub()
+        hub.record("session.requested", "hub", {"session_id": "s-h", "cwd": "/h", "kind": "hub", **OWNER})
+        hub.record("session.started", "hub", {})
+        hub.record("message.received", None, {"to": "hub", "text": "a", **OWNER})
+        hub.record("owner.notify", None, {"title": "maps", "text": "tiles ready", "channel": "plugin", "owner": False,
+                                          "sender": "core"})
+        for text in "bcd":
+            hub.record("message.received", None, {"to": "hub", "text": text, **OWNER})
+        return hub
+
+    def assert_no_hole(self, before, after, name="hub"):
+        """What the feed shows after the rotation is all it showed before from its first row on: the page's "older"
+        loads only rows older than the first shown one (history.older, seq < before), so a row missing inside is lost."""
+        rows = lambda r: [it["seq"] for it in r.timelines.get(name, [])]  # noqa: E731
+        self.assertTrue(rows(after))
+        self.assertEqual(rows(after), [s for s in rows(before) if s >= rows(after)[0]])
+
+    @mock.patch.object(journal, "PER_SESSION", 2)
+    @mock.patch.object(journal, "KEEP", 1)
+    def test_a_kept_row_below_the_share_does_not_leave_a_hole_through_two_rotations(self):
+        # review v4, blocker 1: a kept foreign row below the share's start, the feed's own row #b between them not
+        # carried — the cold feed showed the note, #c, #d and #b was lost: older loads only rows below the note
+        hub = self.hub_with_a_note_between_its_own_words()
+        self.busy(hub, 4)
+        before = self.cold()
+        for _ in range(2):
+            hub = self.hub()
+            hub.rotate(hub.state)
+            self.assert_no_hole(before, self.cold())
+
+    @mock.patch.object(journal, "PER_SESSION", 2)
+    @mock.patch.object(journal, "KEEP", 50)
+    def test_a_feed_inside_the_common_tail_keeps_its_own_rows_below_the_share(self):
+        # review v4, blocker 1: the share's start lies inside the common tail — the own rows between the tail's start
+        # and the share are carried and shown, as on main, together with the kept note
+        hub = self.hub_with_a_note_between_its_own_words()
+        self.busy(hub, 4)
+        before = self.cold()
+        self.assertTrue(journal.rotate(self.dir, hub.state, keep=journal.KEEP, per_session=journal.PER_SESSION))
+        after = self.cold()
+        self.assert_no_hole(before, after)
+        self.assertEqual([it["seq"] for it in after.timelines["hub"]], [it["seq"] for it in before.timelines["hub"]])
+
+    def as_an_old_core(self):
+        """The journal as the core before feed routes reads it: the rotation's snapshot without anything feed routes
+        add (a rollback after the rotation) — that core starts a feed at its first carried own event."""
+        path = os.path.join(self.dir, "old.jsonl")
+        with open(path, "w", encoding="utf-8") as f:
+            for e in journal.read(self.path):
+                if e["type"] == "core.snapshot" and (e.get("data") or {}).get("why") == "rotate-start":
+                    e = {**e, "data": {k: v for k, v in e["data"].items() if k not in ROUTES_HEAD}}
+                f.write(json.dumps(e) + "\n")
+        r = views.Reader()
+        r.feed_all(journal.read(path))
+        return r
+
+    def busy_b(self, hub):
+        hub.record("session.requested", "b", {"session_id": "s-b", "cwd": "/b", **OWNER})
+        hub.record("session.started", "b", {})
+        for text in "123":
+            hub.record("message.received", None, {"to": "b", "text": text, **OWNER})
+
+    @mock.patch.object(journal, "PER_SESSION", 2)
+    @mock.patch.object(journal, "KEEP", 1)
+    def test_a_rolled_back_core_reads_the_rotation_without_a_hole(self):
+        # review v4, blocker 2: a task for "a" is a's own event and a row in the setter's feed. Carried only for that row,
+        # it lowered a's feed on the old core to the task, over a's own words #x, #y that were not carried
+        hub = self.hub()
+        for name, sid in (("hub", "s-h"), ("a", "s-a")):
+            hub.record("session.requested", name, {"session_id": sid, "cwd": "/" + name, **OWNER})
+            hub.record("session.started", name, {})
+        hub.record("message.received", None, {"to": "hub", "text": "map it", **OWNER})
+        first = max(hub.state["messages"], key=lambda m: hub.state["messages"][m]["created"])
+        hub.record("delegation.created", None, {"session": "a", "for": first, "context": "map", **OWNER})
+        for text in "xyzw":   # a's share of 2 is #z, #w
+            hub.record("message.received", None, {"to": "a", "text": text, **OWNER})
+        self.busy_b(hub)   # the common tail holds none of a's rows: a's feed starts at its share
+        before = self.cold()
+        whose = {e["seq"]: journal.session_of(e) for e in journal.read(self.path)}
+        self.assertTrue(journal.rotate(self.dir, hub.state, keep=journal.KEEP, per_session=journal.PER_SESSION))
+        new, old = self.cold(), self.as_an_old_core()
+        for name in ("hub", "a"):
+            with self.subTest(core="new", feed=name):
+                self.assert_no_hole(before, new, name)
+            with self.subTest(core="old", feed=name):
+                # the old core reads as main does: a foreign row of an event not carried may be missing there, as on
+                # main; the feed's own rows from its first shown one on are all there
+                shown = [it["seq"] for it in old.timelines.get(name, [])]
+                own = [it["seq"] for it in before.timelines.get(name, []) if whose.get(it["seq"]) == name]
+                self.assertTrue(shown)
+                self.assertEqual([s for s in shown if whose.get(s) == name], [s for s in own if s >= shown[0]])
 
 
 if __name__ == "__main__":

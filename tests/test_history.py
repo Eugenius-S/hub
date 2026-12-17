@@ -77,10 +77,9 @@ class History(unittest.TestCase):
         turns(3)
         self.hub.record("owner.file", None, {"path": "/tmp/shot.png", "caption": "x", "channel": "session", "sender": "a"})
         turns(3)
-        # a rotation as the old session_of made it: the file has no entity, so it is not in anyone's tail
-        old = lambda e: (e.get("data") or {}).get("to") if e["type"] == "message.received" else e.get("entity")  # noqa: E731
-        with mock.patch.object(journal, "session_of", old):
-            journal.rotate(self.dir, self.hub.state, keep=1, per_session=100)
+        # a rotation as the old code made it, without the rows routed to a feed: the file has no entity, so it is not
+        # in anyone's tail
+        journal.rotate(self.dir, self.hub.state, keep=1, per_session=100, feeds={})   # no feed routes kept
         live = self.live().timelines["a"]
         self.assertNotIn("/tmp/shot.png", [it.get("path") for it in live])
         h = history.History(self.dir)
@@ -88,6 +87,81 @@ class History(unittest.TestCase):
         back = h.lost("a", live, keep=views.shown_line)
         self.assertEqual([it.get("path") for it in back], ["/tmp/shot.png"])
         self.assertEqual(h.lost("a", live + back, keep=views.shown_line), [])   # once
+
+    def test_rows_back_from_the_archive_keep_the_journal_order_on_the_page_after_a_live_update(self):
+        # review: a row back from the archive carried the k of the archive's parse, while the page's merge() orders the
+        # feed by the live reader's k — after the first live update the feed was shuffled
+        import contextlib
+        from tests import test_web_timeline_guards as guards
+        if not guards.NODE:
+            self.skipTest(guards.NODE_WHY or "Node is required")
+
+        def turns(n):
+            for i in range(n):
+                self.hub.record("message.received", None, {"to": "a", "text": f"errand {i}", **OWNER})
+                self.hub.record("turn.started", "a", {"marker": f"m{self.hub.state['seq']}"})
+                self.hub.record("turn.result", "a", {"text": f"result {i}"})
+                self.hub.record("turn.stopped", "a", {})
+        turns(3)
+        # another session's rows before the file, more than the rotation carries: the archive's parse numbers them all,
+        # the live reader only the carried ones, so the file's k from the archive is far above the k of the rows after it
+        self.hub.record("session.requested", "b", {"session_id": "s-b", "cwd": "/w", **OWNER})
+        self.hub.record("session.started", "b", {})
+        for i in range(60):
+            self.hub.record("message.received", None, {"to": "b", "text": f"other {i}", **OWNER})
+        self.hub.record("owner.file", None, {"path": "/tmp/shot.png", "caption": "x", "channel": "session", "sender": "a"})
+        turns(3)
+        journal.rotate(self.dir, self.hub.state, keep=1, per_session=30, feeds={})   # the file is not carried
+        reader = self.live()
+        h = history.History(self.dir)
+        h.build_all()
+        whole = h.timeline(reader, contextlib.nullcontext, "a", 0, None, views.shown_line)
+        self.assertIn("/tmp/shot.png", [it.get("path") for it in whole["items"]])
+        self.hub = Hub(self.dir, NullHost(), registry_dir=self.dir)
+        self.hub.record("message.received", None, {"to": "a", "text": "one more", **OWNER})
+        for e in journal.read(os.path.join(self.dir, "journal.jsonl")):
+            if e["seq"] > self.hub.state["seq"] - 1:
+                reader.feed(e)
+        delta = h.timeline(reader, contextlib.nullcontext, "a", whole["rev"], whole["epoch"], views.shown_line)
+        self.assertFalse(delta["full"])
+        self.assertTrue(delta["items"])
+        body = (f"S.snap.epoch={json.dumps(whole['epoch'])};S.snap.timeline_rev.sample={whole['rev']};"
+                f"let p=m.sync('sample');await answer(0,{json.dumps(whole)});await p;"
+                f"S.snap.timeline_rev.sample={delta['rev']};p=m.sync('sample');await answer(1,{json.dumps(delta)});await p;"
+                "const seqs=S.snap.timelines.sample.map(it=>it.seq);"
+                "assert.deepEqual(seqs,[...seqs].sort((a,b)=>a-b));"
+                "assert.ok(S.snap.timelines.sample.some(it=>it.path==='/tmp/shot.png'));")
+        guards.TimelineGuards.js(self, body)
+
+    def test_the_feed_answer_reads_the_archive_only_down_to_its_first_served_row(self):
+        # review: the search for rows a rotation dropped went down to the live feed's oldest row, while the answer
+        # serves only its last rows — every answer read the whole archived feed (7.4 ms median, 66 ms at most)
+        import contextlib
+
+        def turns(n):
+            for i in range(n):
+                self.hub.record("message.received", None, {"to": "a", "text": f"errand {i}", **OWNER})
+                self.hub.record("turn.started", "a", {"marker": f"m{self.hub.state['seq']}"})
+                self.hub.record("turn.result", "a", {"text": f"result {i}"})
+                self.hub.record("turn.stopped", "a", {})
+        turns(20)
+        self.hub.record("owner.file", None, {"path": "/tmp/shot.png", "caption": "x", "channel": "session", "sender": "a"})
+        turns(3)
+        journal.rotate(self.dir, self.hub.state, keep=1, per_session=200, feeds={})   # the file is not carried
+        reader = self.live()
+        h = history.History(self.dir)
+        h.build_all()
+        seen = []
+
+        def keep(it):
+            seen.append(it.get("seq", 0))
+            return views.shown_line(it)
+        with mock.patch.object(views, "SNAPSHOT_TAIL", 6):
+            out = h.timeline(reader, contextlib.nullcontext, "a", 0, None, keep)
+        floor = out["items"][0]["seq"]
+        self.assertIn("/tmp/shot.png", [it.get("path") for it in out["items"]])
+        self.assertEqual([s for s in seen if s < floor], [])
+        self.assertLessEqual(len(seen), 8)
 
     def test_an_old_line_of_a_quiet_executor_does_not_hide_the_hours_before_it(self):
         # rotation carries over the last events of each session; the old result of a long-asleep executor landed in the
@@ -256,8 +330,8 @@ class History(unittest.TestCase):
             with open(path + history.INDEX, "w", encoding="utf-8") as f:
                 json.dump(index, f)
         h = history.History(self.dir)
-        self.assertEqual(self.texts(live.timelines["a"]), ["errand 19"])
-        before, archived = live.timelines["a"][0]["seq"], [f"errand {i} (earlier)" for i in range(19)]
+        self.assertEqual(self.texts(live.timelines["a"]), ["errand 18", "errand 19"])   # its share of 2, no hole
+        before, archived = live.timelines["a"][0]["seq"], [f"errand {i} (earlier)" for i in range(18)]
         self.assertFalse(h.ready())
         with mock.patch.object(h, "build_in_background") as build:
             page = h.older("a", before, 1000, live.timelines["a"], build=False)
@@ -266,7 +340,7 @@ class History(unittest.TestCase):
             build.assert_called_once()   # and the parse of this version is made in the background
             page = h.newer("a", 0, 1000, live.timelines["a"])
             self.assertFalse(page["building"])
-            self.assertEqual(self.texts(page["items"]), archived + ["errand 19 (earlier)"])   # carried: archive first
+            self.assertEqual(self.texts(page["items"]), archived + ["errand 18 (earlier)", "errand 19 (earlier)"])   # carried: archive first
         got = history.search(self.dir, ["a"], "errand 3", 10 ** 12)
         self.assertTrue(got["done"])
         self.assertEqual([x["snippet"] for x in got["hits"]], ["errand 3 (earlier)"])
@@ -279,7 +353,7 @@ class History(unittest.TestCase):
             self.assertEqual((page["items"], page["building"]), ([], True))
         h._build_outside()
         page = h.older("a", before, 1000, live.timelines["a"], build=False)   # the pointer read before is not used
-        self.assertEqual(self.texts(page["items"]), [f"errand {i}" for i in range(19)])
+        self.assertEqual(self.texts(page["items"]), [f"errand {i}" for i in range(18)])
         self.assertTrue(h.ready())
 
     def test_a_broken_parse_is_a_gap_not_endless_building(self):

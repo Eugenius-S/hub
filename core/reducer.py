@@ -11,7 +11,7 @@ import re
 import traceback
 
 from core import (appcode, appwatch, askexpired, backbone, board, budget, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, delegations, deputies, deputyroute, enginenote, engines, executors, gitaccess, guards, hubrun, identity, journal, layout,
-                  keptfiles, langdata, i18n, lessons, liaison, forms, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, parking, pathmap, profcap, questions, redact, refusals, repocard, restart, schedule, secretcard, secretfold, specmode, system,
+                  keptfiles, langdata, i18n, lessons, liaison, forms, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, parking, pathmap, profcap, questions, redact, refusals, repocard, restart, routes, schedule, secretcard, secretfold, specmode, system,
                   tools, toolsuggest)
 from core.coretext import T
 from core.dispatch import NEXT, Chain
@@ -273,17 +273,18 @@ def verdicts(events, last=None):
             yield e, "rejected" if rejected else "accepted"
 
 
-def fold(state, events):
-    """Fold a batch of journal events (readers only: hubd folds its own events itself, via Hub.fold)."""
+def fold(state, events, feeds=None):
+    """Fold a batch of journal events (readers, and hubd loading its state - feeds: the box of its feed routes,
+    core/routes.py; hubd folds its own events itself, via Hub.fold)."""
     for e, known in verdicts(events):
         if e["type"] == "core.snapshot" and (e.get("data") or {}).get("state"):
-            state = restore(e)
+            state = restore(e, feeds)
         else:
-            state, _, _ = reduce(state, e, known)
+            state, _, _ = routes.reduced(reduce, state, e, known, feeds)
     return state
 
 
-def replay(events):
+def replay(events, feeds=None):
     """State from the journal: from the last snapshot, then events by the current code.
 
     hubd writes a snapshot on stop (and every SNAPSHOT_EVERY events, no more often than the events since weigh one —
@@ -293,16 +294,17 @@ def replay(events):
     state = empty()
     for i in range(len(events) - 1, -1, -1):
         if events[i]["type"] == "core.snapshot" and (events[i].get("data") or {}).get("state"):
-            state, start = restore(events[i]), i + 1
+            state, start = restore(events[i], feeds), i + 1
             break
     if start and "decisions" not in events[start - 1]["data"]["state"]:   # a snapshot of a core without `decided list`
         backfill_decisions(state, events[:start])
-    return fold(state, events[start:])
+    return fold(state, events[start:], feeds)
 
 
-def restore(snapshot_event):
+def restore(snapshot_event, feeds=None):
     state = {**empty(), **copy.deepcopy(snapshot_event["data"]["state"])}
     state["seq"] = snapshot_event["seq"]
+    routes.taken(feeds, snapshot_event["data"])
     return loaded(state)
 
 

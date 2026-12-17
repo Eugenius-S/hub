@@ -83,6 +83,9 @@ def clean(event):
         new = {**data, "state": state} if state is not None else data
         live = clean_state({"sessions": data["live"]}) if isinstance(data.get("live"), dict) else None
         new = {**new, "live": live["sessions"]} if live is not None else new   # sessions a rotation carries (journal.carry_live)
+        # the feed routes are rows made of events as they were (core/routes.py): not cleaned field by field — gone, a
+        # fold from this snapshot keeps them anew
+        new = {k: v for k, v in new.items() if k != "routes"}
     elif kind == "permission.requested":
         new = _request(data)
     elif kind in journal.MASKED or kind == "watch.alert":   # a watchdog alert quotes the background output
