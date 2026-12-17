@@ -248,6 +248,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   for a value in chat or in a question form.
 
 ## 2026-12-15
+- Settings → Advanced → Sessions now shows the usable Codex context and warns when automatic compaction can
+  happen before the chosen threshold. Keep the model default, use each model's maximum or enter at least
+  50,000 tokens. If the maximum is unavailable, the session starts with the model default and shows a warning.
+  The coordinator and specialists can share a separate threshold. Individual overrides still win. Restart the
+  hub after updating. Window changes apply on the next session start or resume. Defaults are unchanged.
 - The page in Chrome on Android: the keyboard no longer pushes the chat's header and the top of the feed off the screen.
   The page now shrinks above the keyboard, so the header stays, the feed keeps its last message in view and the input
   sits right on the keyboard. Desktop browsers, Safari and the phone app look as before. Reload the page, no restart

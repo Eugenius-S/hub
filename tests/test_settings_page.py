@@ -256,6 +256,44 @@ class Endpoint(unittest.TestCase):
         with open(os.path.join(self.tmp, "watch.json")) as f:
             self.assertEqual(json.load(f), {"off": True})
 
+    def test_context_and_thresholds_round_trip_independently(self):
+        from pathlib import Path
+        key, group = "codex.context_window", "compact_idle.main_min_tokens"
+        cfg = {"host": "codex", "codex": {"model": "sample"}, "compact_idle": {
+            "min_tokens": 260000, "min_tokens_for": {"lead": 225000}, "mid_turn": False}}
+        Path(self.cfg).write_text(json.dumps(cfg), encoding="utf-8")
+        self.h.web.models_of = lambda engine: [{"id": "sample", "default": True, "efforts": ["high"]}]
+        path = Path(self.h.web.state_dir) / "codex-home" / "models_cache.json"
+        path.parent.mkdir(exist_ok=True)
+        numbers = {"context_window": 100000, "max_context_window": 200000,
+                   "effective_context_window_percent": 95, "auto_compact_token_limit": 75000}
+        path.write_text(json.dumps({"models": [{"slug": "sample", "base_instructions": "private", **numbers},
+                                                {"slug": "other", "hidden": True, **numbers}]}), encoding="utf-8")
+        def save(k, v):
+            return self.h.req("POST", "/api/settings/set", {"key": k, "value": v})[0]
+        def rows():
+            return {r["key"]: r for r in self.h.web.settings_view(self.saved(), "en")}
+        self.assertIn(key, rows())
+        self.assertEqual(rows()[key]["windows"], {"sample": numbers})
+        self.assertFalse(rows()[key]["mid_turn"])
+        self.assertEqual(rows()[key]["model"], "sample")
+        for k in (key, group):
+            for bad in (None, "abc", 0, -1, 200, 49999, True, 100000.5, "100000", [], {}, 2**53):
+                self.assertEqual(save(k, bad), 400, (k, bad))
+        self.assertEqual(self.saved(), cfg)
+        self.assertEqual(rows()[key]["min"], 50000)
+        self.assertEqual(save(group, 310000), 200)
+        for value in (1050000, "max", "default", 50000, "default"):
+            self.assertEqual(save(key, value), 200)
+            self.assertEqual(rows()[key]["value"], value)
+            self.assertEqual(self.saved()["compact_idle"], {**cfg["compact_idle"], "main_min_tokens": 310000})
+        self.assertEqual(save(group, ""), 200)
+        self.assertEqual(self.saved(), cfg)
+        path.write_text("invalid", encoding="utf-8")
+        self.assertEqual(rows()[key]["windows"], {})
+        self.assertNotIn(key, [r["key"] for r in settings.view({}, {})])
+        self.assertIsNotNone(settings.validate(key, "max", cfg={})[1])
+
     def test_the_pair_of_an_agent_is_saved_and_listed_in_the_snapshot(self):
         # the agents of the hub (role agent) and the hub itself get a pair row; a worker or an executor does not
         for name, role, kind in (("maps", "agent", None), ("docs", "agent", None), ("w", "worker", None), ("hub", "worker", "hub")):

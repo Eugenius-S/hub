@@ -2015,9 +2015,7 @@ class Web:
                 "upload": {"raw": "/api/upload/raw", "max_bytes": self.upload_max(cfg), "max_inline": MAX_FILE,
                            "bus_max_bytes": attach.bus_max_bytes(cfg)},   # a file for another hub (spec bus-files)
                 # the threshold after which an idle conversation is compacted (core/parking): the page shows progress toward it
-                "context_limit": parking.compact_min(parking.compact_section(cfg).get("min_tokens")) or parking.COMPACT_MIN_TOKENS,
-                # an agent's own threshold (compact_idle.min_tokens_for): its bar counts toward it
-                **({"context_limit_for": own} if (own := parking.min_tokens_for(parking.compact_section(cfg))) else {}),
+                **parking.context_limits(cfg, snap.get("sessions") or ()),
                 "extensions": [{"name": e["name"], "main": e["main"], **({"css": e["css"]} if e["css"] else {})}
                                for e in self.extensions() if e["main"]] + plugins,
                 "plugins": self.plugins(lang), "plugin_api": PLUGIN_API, **self.accounts(), **self.codex_view(cfg),
@@ -2049,10 +2047,9 @@ class Web:
         return getattr(self, "_bus_list", None)
 
     def settings_view(self, cfg, lang):
-        from core import modelrule, packaged
+        from core import admit, packaged
         from modules.web import settings
         from modules.watch import watch
-        from core import admit
         # the mailbox check mode now (core/admit.py) — from the core state the page reads, not a snapshot key
         state = self.tail.reader.state
         # the hub and its agents each get a pair row for their executors (executors.agents.<name>)
@@ -2065,8 +2062,7 @@ class Web:
                 continue
         agents = getattr(self, "_agents", [])   # busy three times in a row: the last list, the rows do not vanish
         now = Web.hub_engines(self, cfg)   # a hub with two engines: a group of executor pairs per engine
-        listed = self.codex_models() if modelrule.codex_only(cfg) or "codex" in now[1] and len(now[1]) > 1 else None
-        rows = settings.view(cfg, watch.config(), lang, admit.mode(state), agents, [m["id"] for m in listed or []], now)
+        rows = settings.snapshot_rows(self, cfg, watch.config(), lang, admit.mode(state), agents, now)
         data = packaged.info()
         if data is not None:   # a packaged hub: updates come as a new package, the app's — by its own button; not from here
             for r in rows:

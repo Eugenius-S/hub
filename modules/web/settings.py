@@ -51,7 +51,9 @@ S = [
     ("no_card_after_words", "hub", "bool", False, SESSIONS, False, "no_card_after_words", True, None),
     ("compact_idle.on_wake", "hub", "bool", True, SESSIONS, False, "compact_on_wake", True, None),
     ("compact_idle.after_minutes", "hub", "num", 30, SESSIONS, True, "compact_after_minutes", True, (0, 1440)),
-    ("compact_idle.min_tokens", "hub", "num", 200000, SESSIONS, True, "compact_min_tokens", False, (50000, 1000000)),
+    ("codex.context_window", "hub", "enum", "default", SESSIONS, True, "codex_window", True, ["default", "max", "manual"]),
+    ("compact_idle.main_min_tokens", "hub", "num", "", SESSIONS, True, "compact_main", True, (50000, 1000000)),
+    ("compact_idle.min_tokens", "hub", "num", 200000, SESSIONS, True, "compact_min_tokens", True, (50000, 1000000)),
     ("executors.remove_after_hours", "hub", "num", 0, SESSIONS, True, "executors_remove_after", True, (0, 720)),
     # the size cap of an agent's own CLAUDE.md (core/profcap.py): over it the core moves the oldest unpinned items out
     ("agents.profile_max_kb", "hub", "num", 250, SESSIONS, True, "profile_max_kb", True, (0, 4096)),
@@ -149,7 +151,8 @@ _AT = next(i for i, row in enumerate(S) if row[4] == EXECUTORS)   # the main kno
 S[_AT:_AT] = [("executors.parallel", "hub", "num", minihub.DEFAULT, EXECUTORS, False, "executors_parallel_scope", True,
                (0, 20))]
 # whole numbers only: there is no such thing as 2.5 executors; the updater hands its limit to tools/test.py as a whole number
-WHOLE = {"executors.parallel", "executors.max_live", "update.tests_timeout", "agents.profile_max_kb", "question_links_days"}
+WHOLE = {"executors.parallel", "executors.max_live", "update.tests_timeout", "agents.profile_max_kb", "question_links_days",
+         "compact_idle.main_min_tokens"}
 KEYS = {row[0] if row[1] == "hub" else f"watch.{row[0]}": row for row in S}
 # the pair of one agent's executors (core/modelrule.own): the agents are not known in advance, so these keys are taken by
 # shape; the name is a session name (core/reducer.NAME)
@@ -193,7 +196,9 @@ def texts(lang):
         "no_card_after_words": (t("web.settings.no_card_after_words"), t("web.settings.no_card_after_words_hint")),
         "compact_on_wake": (t("web.settings.compact_on_wake"), t("web.settings.compact_on_wake_hint")),
         "compact_after_minutes": (t("web.settings.compact_after_minutes"), t("web.settings.compact_after_minutes_hint")),
-        "compact_min_tokens": (t("web.settings.compact_min_tokens"), ""),
+        "codex_window": (t("web.settings.codex_window"), t("web.settings.codex_window_hint")),
+        "compact_main": (t("web.settings.compact_main"), t("web.settings.compact_main_hint")),
+        "compact_min_tokens": (t("web.settings.compact_min_tokens"), t("web.settings.compact_shared_hint")),
         "executors_remove_after": (t("web.settings.executors_remove_after"),
                                    t("web.settings.executors_remove_after_hint")),
         "profile_max_kb": (t("web.settings.profile_max_kb"), t("web.settings.profile_max_kb_hint")),
@@ -328,6 +333,17 @@ def reactions_on(cfg):
     return _get(cfg, "reactions.enabled") is True
 
 
+def _number(key, value, limits, t):
+    if key == "compact_idle.main_min_tokens" and value == "":
+        return value, None
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not limits[0] <= value <= limits[1] \
+            or key in WHOLE and value != int(value):
+        if key in WHOLE:
+            return None, t("web.settings.err_whole_number", min=limits[0], max=limits[1])
+        return None, t("web.settings.err_number", min=limits[0], max=limits[1])
+    return int(value) if key in WHOLE else value, None
+
+
 def validate(key, value, lang=None, cfg=None):
     """(value, None) or (None, what is wrong — in the language lang, or without it in the process language, core/i18n.py
     current). A key missing from the allowlist is refused whatever its type. cfg — the hub's settings: on a hub entirely
@@ -341,12 +357,10 @@ def validate(key, value, lang=None, cfg=None):
     if kind in ("bool", "boolnot"):
         return (value, None) if isinstance(value, bool) else (None, t("web.settings.err_bool"))
     if kind == "num":
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not limits[0] <= value <= limits[1] \
-                or key in WHOLE and value != int(value):
-            if key in WHOLE:
-                return None, t("web.settings.err_whole_number", min=limits[0], max=limits[1])
-            return None, t("web.settings.err_number", min=limits[0], max=limits[1])
-        return int(value) if key in WHOLE else value, None
+        return _number(key, value, limits, t)
+    if key == "codex.context_window":
+        from core import codexwindow
+        return codexwindow.validate(value, cfg, t)
     if not isinstance(value, str):
         return None, t("web.settings.err_string")
     if AGENT_KEY.match(key) and key.endswith(".model") and len(engines.enabled(cfg or {})[1]) > 1:
@@ -413,13 +427,10 @@ def put(cfg, path, value):
     half of an agent's pair. Returns the previous value."""
     if value == "" and (path == "model" or AGENT_KEY.match(path)):
         return drop(cfg, _parts(path))
+    if (path, value) in (("codex.context_window", "default"), ("compact_idle.main_min_tokens", "")):
+        return drop(cfg, _parts(path))
     every = cfg.get("executors")
-    legacy = LEGACY_PAIR.match(path)
-    under = every.get(modelrule.legacy_engine(cfg)) if isinstance(every, dict) else None
-    if legacy and ("engines" in cfg or isinstance(under, dict) and isinstance(under.get(legacy.group(1)), dict)):
-        # the pairs live under their engine (hub engines, «Settings → Accounts» moved them): a pair row without an engine
-        # writes there — a pair without an engine next to it would hide the engine's other half (modelrule._setting)
-        path = f"executors.{modelrule.legacy_engine(cfg)}.{legacy.group(1)}.{legacy.group(2)}"
+    path = _pair_path(cfg, path, every)
     parts = _parts(path)
     m = ENGINE_KEY.match(path)
     if m and isinstance(every, dict) and m.group(1) == modelrule.legacy_engine(cfg) and isinstance(every.get(m.group(2)), dict):
@@ -436,6 +447,16 @@ def put(cfg, path, value):
     old = box.get(parts[-1])
     box[parts[-1]] = value
     return old
+
+
+def _pair_path(cfg, path, every):
+    legacy = LEGACY_PAIR.match(path)
+    under = every.get(modelrule.legacy_engine(cfg)) if isinstance(every, dict) else None
+    if legacy and ("engines" in cfg or isinstance(under, dict) and isinstance(under.get(legacy.group(1)), dict)):
+        # the pairs live under their engine (hub engines, «Settings → Accounts» moved them): a pair row without an engine
+        # writes there — a pair without an engine next to it would hide the engine's other half (modelrule._setting)
+        return f"executors.{modelrule.legacy_engine(cfg)}.{legacy.group(1)}.{legacy.group(2)}"
+    return path
 
 
 def admit_names(lang, now):
@@ -539,6 +560,44 @@ def engine_view(cfg, key, engine, lang, codex_models=None):
             "choices": choices if value in choices else choices + [value]}
 
 
+def snapshot_rows(web, cfg, watch, lang, admit_now, agents, now):
+    """Include the active account's window data only on a hub with Codex."""
+    has_codex = engines.CODEX in now[1]
+    listed = web.codex_models() if has_codex else None
+    rows = view(cfg, watch, lang, admit_now, agents, [m["id"] for m in listed or []], now)
+    if has_codex:
+        from core import codexwindow
+        codexwindow.fill_row(rows, cfg, listed, web.state_dir)
+    return rows
+
+
+def _row_value(cfg, key, raw, default):
+    if key == "codex.context_window":
+        from core import codexwindow
+        return codexwindow.choice(cfg)
+    if key == "compact_idle.main_min_tokens":
+        from core import parking
+        return parking.main_min(parking.compact_section(cfg)) or ""
+    value = default if raw is None else raw
+    if listed_model(key, cfg) and not modelrule.model_ok(value, cfg):   # a Claude model left on a Codex hub
+        return default
+    return value
+
+
+def _row_options(key, lang, admit_now, cfg):
+    if key == "language":
+        return {"names": {"": i18n.tr(lang, "web.settings.language_auto"), **i18n.SELF}}
+    if key == "admit.mode":
+        return {"names": admit_names(lang, admit_now)}
+    if key == "codex.context_window":
+        from core import codexwindow, parking
+        return {"names": {"default": i18n.tr(lang, "web.settings.codex_window_default"),
+                          "max": i18n.tr(lang, "web.settings.codex_window_max"),
+                          "manual": i18n.tr(lang, "web.settings.codex_window_manual")},
+                "min": codexwindow.MIN_WINDOW, "mid_turn": parking.compact_section(cfg).get("mid_turn") is not False}
+    return {}
+
+
 def view(cfg, watch, lang=None, admit_now=None, agents=(), codex_models=None, engines_now=None):
     """Rows for the page: the current value (the default if absent from the file), the group, whether under the fold;
     the label, hint and group name are in the language lang (or without it in the process language, core/i18n.py
@@ -554,6 +613,8 @@ def view(cfg, watch, lang=None, admit_now=None, agents=(), codex_models=None, en
     two = allowed if len(allowed) > 1 else ()
     out = []
     for key, row in KEYS.items():
+        if key == "codex.context_window" and engines.CODEX not in allowed:
+            continue
         if len(row) > 9 and row[9]:   # the module toggle is on the Modules tab
             continue
         if key in ("model", "effort") and modelrule.codex_only(cfg):
@@ -577,9 +638,7 @@ def view(cfg, watch, lang=None, admit_now=None, agents=(), codex_models=None, en
         raw = _get(watch if where == "watch" else cfg, row[0])
         if pair and raw is None:   # pairs moved under their engine (hub engines, «Settings → Accounts»): the one in effect
             raw = modelrule._setting(cfg, work[1]).get(work[2])
-        value = default if raw is None else raw
-        if listed_model(key, cfg) and not modelrule.model_ok(value, cfg):   # a Claude model left on a Codex hub
-            value = default
+        value = _row_value(cfg, key, raw, default)
         if kind == "boolnot":   # the watchdog stores "off" — the page shows "on"
             value = not bool(raw)
         listed = codex_choices(cfg, row, codex_models) if kind == "enum" else row[8]
@@ -594,7 +653,6 @@ def view(cfg, watch, lang=None, admit_now=None, agents=(), codex_models=None, en
                     "group": groups[row[4]], "advanced": row[5], "place": place(key, row[4]),
                     "label": rows[row[6]][0], "hint": rows[row[6]][1],
                     **({"choices": choices} if kind == "enum" else {}),
-                    **({"names": {"": i18n.tr(lang, "web.settings.language_auto"), **i18n.SELF}} if key == "language" else {}),
-                    **({"names": admit_names(lang, admit_now)} if key == "admit.mode" else {}),
+                    **_row_options(key, lang, admit_now, cfg),
                     **({"min": row[8][0], "max": row[8][1]} if kind == "num" else {})})
     return out + agent_rows(cfg, agents, lang, groups[EXECUTORS], codex_models, two)

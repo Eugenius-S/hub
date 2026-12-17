@@ -180,6 +180,18 @@ def user_skills_off(home):
     return [{"path": p, "enabled": False} for p in skill_files(root)]
 
 
+def app_server(command, state_dir, home, enabled, limit):
+    """Build the launch, thread overrides and warning from the same window choice on start or resume."""
+    from core import catalog, codexcli, codexwindow
+    window = codexwindow.choice(catalog.config_or_last(state_dir))
+    extra = codexwindow.args(command, home, window)
+    cmd = [*command, "app-server", *codexcli.args(state_dir, home), *args(enabled), *extra,
+           *compact_args(limit), *[x for f in enabled for x in ("--enable", f)]]
+    config = {"model_context_window": window} if codexwindow.manual(window) else {}
+    info = {"context_window_fallback": True} if window == "max" and not extra else {}
+    return cmd, config, info
+
+
 def args(enabled=()):
     """The isolation pins on the session's app-server command line (PINNED); a feature the session turns on itself
     (`--enable`, a slice's own decision) is not pinned off."""

@@ -54,6 +54,7 @@ ZONES = (
                  "core/scrub.py", "core/pathmap.py", "core/archivefile.py", "core/archivepass.py",
                  "core/journalcli.py")),   # the record of facts and the state folded from it
     ("prompts", ("plugins/", "hosts/streamjson.py", "core/minihub.py", "core/modprompt.py", "core/execprofile.py",
+                 "core/codexwindow.py",   # the maximum-window catalog copies each model's base_instructions
                  "core/profcap.py", "core/enginenote.py", "hub-home/")),   # what every session (or every executor) reads
     ("tests", ("tests/",)),   # a test of the release edited or deleted, or what the tests read (fakes, replays, helpers)
 )

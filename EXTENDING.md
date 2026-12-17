@@ -2299,6 +2299,35 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   process started, `until` — when Claude Code stops waiting (`MCP_TIMEOUT`); `null` otherwise (the key is absent for a core
   before 1.41). The state and `status` stay `idle`, delivery is unchanged: a message typed meanwhile waits in its input. The
   page says "Waiting for MCP…" in the list, `hub status` has a line under the session.
+- Context windows and compaction (API 1.49). The snapshot's `settings` rows and `POST /api/settings/set` use the
+  same keys as `hub.json`. Check for the rows before using them on an earlier server.
+  - `codex.context_window` appears when Codex is enabled. Send `"default"` to remove the override, `"max"` to use
+    each model's advertised maximum (its default if absent), or a whole number of tokens from the row's
+    `min` (50,000) up to 2^53 − 1. The page's Manual option sends a number. A smaller value in a hand-edited
+    file uses the model default. The stored request survives a model switch. Codex caps it where
+    the model lists a maximum. Applies on start and resume, including `hub take` on a Codex hub.
+    Maximum mode uses a separate local catalog from the account cache or the CLI's bundled models on a cold
+    start. The installed CLI checks the candidate with `features list` in an isolated folder before the
+    app-server gets it. This catches valid JSON that lacks fields the CLI requires. The lookup and check
+    share a three-second timeout. Successful checks are cached by CLI and the contents of the `models` list.
+    A refresh of `fetched_at` or `etag` alone reuses the result. If the catalog is unreadable,
+    rejected or cannot be written, the launch uses the model default and warns.
+    The snapshot's session `info.context_window_fallback` is true on such a launch. A successful launch
+    omits the field. The saved choice stays at maximum, so the next start or resume tries again.
+  - The row's `model` is the configured or listed default, `mid_turn` says whether the hub passes the threshold
+    to Codex and `windows` maps visible model IDs to available numeric fields from the active account
+    (`context_window`, `max_context_window`, `effective_context_window_percent`, `auto_compact_token_limit`).
+    These are estimates for the next launch. Treat missing data as unknown. The usable size includes the reserve
+    deduction. Automatic compaction starts at the lower of 90% of the full window and the hub threshold
+    (the model's own limit instead when `compact_idle.mid_turn` is false). Settings shows the shared limit.
+    The session's model button uses its own threshold and warns if the last launch used the default window.
+  - `compact_idle.main_min_tokens` sets the coordinator and specialist threshold. The page accepts whole numbers
+    from 50,000 to 1,000,000 or `""` to inherit `compact_idle.min_tokens`. Other sessions inherit the shared
+    value directly. A named `compact_idle.min_tokens_for` entry wins over both. This applies to idle and wake
+    compaction and, where enabled, mid-turn limits on the next launch. The `owner.settings` fact carries
+    `compact_main_min` when configured and null on removal. The snapshot's `context_limit_for` includes the
+    group members' limits. Fall back to `context_limit` for names without an entry.
+    See the [rendered settings example](media/settings/codex-window.png) with synthetic values.
 - A conversation being compacted (API 1.40): a session row in the snapshot has `compacting` — the time (seconds) the compaction
   began — for as long as the conversation is being compacted, by the core's `/compact` or by Claude Code itself at its
   threshold; the key is absent otherwise (and for a core before 1.40). `status` is `working` for a free session then. The page
