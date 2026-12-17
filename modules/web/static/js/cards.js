@@ -278,7 +278,7 @@ function rich(text, s) {
 const askResults = (results, s) => {
   const box = el("div", "ask-results");
   box.append(el("div", "ask-results-head", t("web.cards.results")));
-  const list = rich(results.map((r) => (r.file ? "- ·" : /^https?:\/\//.test(r.link) ? `- ${r.link}` : `- \`${r.link}\``)).join("\n"), s);
+  const list = rich(results.map((r) => (r.file ? "- file" : /^https?:\/\//.test(r.link) ? `- ${r.link}` : `- \`${r.link}\``)).join("\n"), s);
   list.querySelectorAll("li").forEach((li, i) => {
     const r = results[i];
     if (!r?.file) return;
