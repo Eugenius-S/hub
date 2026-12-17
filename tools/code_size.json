@@ -661,7 +661,6 @@
   "modules/coach/coach.py::_sessions": [65, 80],
   "modules/coach/coach.py::analyze": [54, 62],
   "modules/connect/cli.py::main": [16, 20],
-  "modules/connect/cli.py::status": [16, 28],
   "modules/connect/direct.py::Direct.tick": [17, 20],
   "modules/connect/keys.py::pair": [21, 35],
   "modules/connect/link.py::pump": [30, 63],

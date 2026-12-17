@@ -10054,6 +10054,89 @@ class PageInChrome(test_web.WebTest):
                     self.page({"shot": os.path.join(shots, f"no-card-after-words-{state}-{look}-{theme}.png"), **size,
                                "clip": got[-1]["eval"], "scale": 2})
 
+    def test_settings_phone_row_is_the_name_or_the_model_and_its_line_has_no_repeats_and_no_commas(self):
+        # "iPhone18,3, iOS 27.2.1, paired …" read as an iOS version: the model id has a comma of its own, so the parts of the
+        # line under the phone's name are told apart by " · "
+        from unittest import mock
+        try:
+            from modules.connect import keys
+            keys.lib(self.state)
+        except Exception:  # noqa: BLE001 — no cryptography library here
+            self.skipTest("no cryptography library")
+        cfg = os.path.join(self.state, "hub.json")
+        with open(cfg, "w") as f:
+            json.dump({}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        s = keys.read(self.state)
+        s.update(enabled=True, server="https://connect.example.test")
+        # iOS gives every iPhone the name "iPhone": then the model's name is the title and nothing repeats under it; a name
+        # of the owner's own stays the title with the model under it; a model out of the table is shown as it came
+        phones = [("iPhone", "iPhone18,3", "iOS 27.2.1"), ("Work phone", "iPhone18,3", "iOS 27.2.1"),
+                  ("iPhone18,3", "iPhone18,3", "iOS 27.2.1"), ("iPad", "iPhone18,4", "iOS 27.2.1"), ("", "iPhone18,1", "iOS 27.2.1"),
+                  ("Pixel", "Pixel 8", "Android 15"), ("Pixel 8", "Pixel 8", "Android 15"),
+                  ("iPhone", "iPhone99,1", "iOS 40"), ("Next", "iPhone99,1", "iOS 40")]
+        for i, (name, model, os_) in enumerate(phones):
+            s["devices"][chr(97 + i) * 26] = {"name": name, "model": model, "os": os_, "paired": 1764000000 + i}
+        keys.write(self.state, s)
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        got = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                        {"until": f"document.querySelectorAll('.phone-dev .sp-h').length == {len(phones)}", "ms": 10000},
+                        {"eval": "[...document.querySelectorAll('.phone-dev')].map((r) => "
+                                 "[r.querySelector('.sp-lb').firstChild.textContent, r.querySelector('.sp-h').textContent])"},
+                        {"errors": 500})
+        self.assertTrue(got[2]["until"])
+        rows = [(title, hint.split(" · ")[:-1]) for title, hint in got[3]["eval"]]   # the date is the last part
+        self.assertEqual(rows, [
+            ("iPhone 17", ["iOS 27.2.1"]),                     # the generic name "iPhone": the model, said once
+            ("Work phone", ["iPhone 17", "iOS 27.2.1"]),       # the owner's own name, the model under it
+            ("iPhone 17", ["iOS 27.2.1"]),                     # the name is the raw id
+            ("iPhone Air", ["iOS 27.2.1"]),                    # "iPad" on an iPhone: still a generic name
+            ("iPhone 17 Pro", ["iOS 27.2.1"]),                 # no name at all
+            ("Pixel", ["Pixel 8", "Android 15"]),
+            ("Pixel 8", ["Android 15"]),                       # the name is the model's: not twice
+            ("iPhone99,1", ["iOS 40"]),                        # a newer iPhone: its id, as it came, once
+            ("Next", ["iPhone99,1", "iOS 40"])], got[3]["eval"])
+        self.assertFalse([hint for _, hint in got[3]["eval"] if "iOS 27.2.1," in hint])   # nothing is left joined by ", "
+        self.assertEqual(got[-1]["errors"], [])
+
+    def test_settings_phone_rows_of_a_page_server_not_yet_restarted_read_as_before_and_without_error(self):
+        # the page's JS is new at once, the page server's answer is old until its restart: /api/connect has no title and
+        # no model_name — the row is the name and the model as they came, nothing breaks
+        from unittest import mock
+        try:
+            from modules.connect import keys
+            keys.lib(self.state)
+        except Exception:  # noqa: BLE001 — no cryptography library here
+            self.skipTest("no cryptography library")
+        cfg = os.path.join(self.state, "hub.json")
+        with open(cfg, "w") as f:
+            json.dump({}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        s = keys.read(self.state)
+        s.update(enabled=True, server="https://connect.example.test")
+        s["devices"]["d" * 26] = {"name": "iPhone", "model": "iPhone18,3", "os": "iOS 27.2.1", "paired": 1764000000}
+        keys.write(self.state, s)
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        old = ("const f = window.fetch; window.fetch = async (u, ...a) => { const r = await f(u, ...a);"
+               " if (!String(u).includes('/api/connect')) return r; const j = await r.clone().json();"
+               " (j.devices || []).forEach((d) => { delete d.title; delete d.model_name; });"
+               " return new Response(JSON.stringify(j), { status: r.status, headers: r.headers }); };")
+        got = self.page({"local": {"hub.settingsTab": "general"}}, {"go": "about:blank"},
+                        {"go": f"http://127.0.0.1:{self.port}/#/settings", "init": old},
+                        {"until": "!!document.querySelector('.phone-dev .sp-h')", "ms": 10000},
+                        {"eval": "[document.querySelector('.phone-dev .sp-lb').firstChild.textContent,"
+                                 " document.querySelector('.phone-dev .sp-h').textContent]"},
+                        {"errors": 500})
+        self.assertTrue(got[3]["until"])
+        title, hint = got[4]["eval"]
+        self.assertEqual(title, "iPhone")
+        self.assertEqual(hint.split(" · ")[:2], ["iPhone18,3", "iOS 27.2.1"], hint)
+        self.assertEqual(got[-1]["errors"], [])
+
     def test_settings_phone_pairs_with_a_qr_and_lists_the_phones(self):
         # hub-connect (spec d3121692 §4.4): Settings -> General -> Phone; "Pair a phone" shows the QR of a one-time code
         from unittest import mock

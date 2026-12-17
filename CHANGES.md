@@ -130,6 +130,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   own messages, so "Delivered" and the order of old messages stay as they were (the phone app's kept feeds keep these
   records too; a plugin reads one with `hub.messageOf(id)`). On a copy of a long-lived hub's journal
   the first load went from 3.35 MB to 1.52 MB. Takes effect after the update's restart — thanks: @visualpharm (PR #221)
+- Settings → General → Phone: a paired iPhone is named by its model ("iPhone 17"), not by the id it sends ("iPhone18,3",
+  which read as an iOS version), and the line under the name has no repeats: "iOS 27.2.1 · paired …". iOS names every
+  iPhone just "iPhone", so that name gives way to the model's; a name of your own ("Work phone") stays and the model
+  goes beside it. The same words are in the Telegram messages, the "Phone paired" notice and `hub remote connect`.
+  Reload the page; the rest needs `hub restart web telegram` — thanks: @eniwito (PR #224)
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of

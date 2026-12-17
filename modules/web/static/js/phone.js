@@ -136,10 +136,12 @@ function directRows() {
 }
 
 function deviceRow(d) {
-  const name = d.name || d.model || d.id.slice(0, 8);
+  // the server says the title and the model's name (modules/connect/models.py); a page server not yet restarted sends
+  // neither: the row reads as it did, the name and the model as they came
+  const name = d.title ?? (d.name || d.model || d.id.slice(0, 8)), model = d.model_name ?? d.model;
   const path = d.path === "direct" ? t("web.connect.path_direct") : d.path === "relay" ? t("web.connect.path_relay") : "";
-  const hint = [d.me ? t("web.connect.this_device") : "", path, d.model, d.os,
-    d.paired ? t("web.connect.paired_at", { date: when(d.paired) }) : ""].filter(Boolean).join(", ");
+  const hint = [d.me ? t("web.connect.this_device") : "", path, model, d.os,
+    d.paired ? t("web.connect.paired_at", { date: when(d.paired) }) : ""].filter(Boolean).join(" · ");   // not ", ": a model id has a comma of its own (iPhone18,3)
   return row({ label: name, hint, cls: "phone-dev",
     actions: [rowButton(t("web.connect.revoke"), () => confirmDlg(t("web.connect.revoke"), t("web.connect.revoke_confirm", { name }),
       t("web.connect.revoke"), () => act("/api/connect/revoke", { device: d.id })), "quiet")] });
