@@ -130,6 +130,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   own messages, so "Delivered" and the order of old messages stay as they were (the phone app's kept feeds keep these
   records too; a plugin reads one with `hub.messageOf(id)`). On a copy of a long-lived hub's journal
   the first load went from 3.35 MB to 1.52 MB. Takes effect after the update's restart — thanks: @visualpharm (PR #221)
+- A card that asks you about work now carries the files sent to you for that work. When an executor sends you a PDF or a
+  picture (`hub send-file`) and its lead then asks you about it in a card, the file is in the card's "Result" block,
+  under its name: a click opens it as it opens from the feed. Before, the card asked "which one?" and the file was
+  somewhere in the executor's chat. The files a session itself sent you in the same turn are there too (the before and
+  after pictures of a "merge?" card). In Telegram the files come as documents right above the question. Only the files
+  of the tasks reported on in that turn count, at most 5, and not the ones a schedule job sent; a name in any alphabet
+  or with spaces opens too. Needs `hub restart`
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of

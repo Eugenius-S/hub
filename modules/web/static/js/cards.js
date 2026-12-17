@@ -12,6 +12,7 @@ import { fileFaceEl, openAskBox, reportFrame } from "./askbox.js";
 import { addFiles, chipNodes, droppedFiles, pickFiles } from "./attachments.js";
 import { boxes } from "./boxes.js";
 import { secretField } from "./secretcard.js";
+import { IMAGE, sentFileLink } from "./sentfile.js";
 
 function reasonInput() {
   const why = el("input");
@@ -271,11 +272,22 @@ function rich(text, s) {
   return linkAll(md(text), s.cwd, [], s.name, S.snap.jira, S.snap.sessions.map((x) => x.name));
 }
 
-// the results under a card's question: a path in code is a link to the file (as in a session's message), an address — to it
+// the results under a card's question: a path in code is a link to the file (as in a session's message), an address — to it;
+// a file sent to the owner (`file`) is its name, a link built from its path the way the feed's file row opens it
+// (sentfile.js), not read out of text: a name in any script or with spaces opens too
 const askResults = (results, s) => {
   const box = el("div", "ask-results");
   box.append(el("div", "ask-results-head", t("web.cards.results")));
-  box.append(rich(results.map((r) => (/^https?:\/\//.test(r.link) ? `- ${r.link}` : `- \`${r.link}\``)).join("\n"), s));
+  const list = rich(results.map((r) => (r.file ? "- ·" : /^https?:\/\//.test(r.link) ? `- ${r.link}` : `- \`${r.link}\``)).join("\n"), s);
+  list.querySelectorAll("li").forEach((li, i) => {
+    const r = results[i];
+    if (!r?.file) return;
+    const a = sentFileLink({ path: r.link, source: r.source, image: IMAGE.test(r.name || r.link) }, r.from || s.name);
+    a.textContent = r.name || r.link;
+    a.title ||= r.source || r.link;
+    li.replaceChildren(a);
+  });
+  box.append(list);
   return box;
 };
 
