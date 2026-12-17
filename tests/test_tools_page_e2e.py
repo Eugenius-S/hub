@@ -113,6 +113,31 @@ class ToolsPage(E.PageInChrome):
                               {"go": self.url()}, {"until": "!!document.querySelector('.tools-card')", "ms": 8000}, {"sleep": 400},
                               {"shot": os.path.join(SHOTS, f"tools-card-{theme}-{w}.png"), "width": w, "height": h})
 
+    def test_tools_are_an_item_of_more_with_one_left_edge_for_every_item(self):
+        """The owner (17.12): "Tools" stood in the header as a plated button beside the plugins' plain ones, and in "More"
+        the unticked "Files" stood indented among the core's items. "Tools" is in "More" only, with the number of the
+        advice; with no tick seen every item starts at one edge, with "Files" ticked every item keeps the tick's column."""
+        self.stand()
+        seen = ("[...document.querySelectorAll('main > .head .menu .menu-item')].filter((b) => b.getClientRects().length)"
+                ".map((b) => [b.querySelector('.menu-label').firstChild.textContent,"
+                " Math.round(b.querySelector('.menu-label').getBoundingClientRect().left - b.closest('.menu').getBoundingClientRect().left),"
+                " b.querySelector('.menu-mark')?.textContent || ''])")
+        more = {"eval": "(document.querySelector('main > .head .menu-btn').click(), 1)"}
+        got = self.page({"size": [1440, 900]}, {"local": {"hub.files.panel": "0"}}, {"go": self.url()}, PLUGIN, {"sleep": 400},
+                        {"eval": "[...document.querySelectorAll('main > .head button')].filter((b) => b.getClientRects().length)"
+                                 ".map((b) => b.textContent.trim())"},
+                        more, {"until": "!!document.querySelector('main > .head .menu')"}, {"sleep": 100}, {"eval": seen},
+                        {"eval": "([...document.querySelectorAll('main > .head .menu .menu-item')].find((b) => b.textContent === 'Files')"
+                                 ".click(), 1)"}, {"sleep": 600}, more,
+                        {"until": "!!document.querySelector('main > .head .menu')"}, {"sleep": 100}, {"eval": seen})
+        self.assertFalse([b for b in got[5]["eval"] if b.startswith("Tools")], got[5])   # no button in the header
+        closed, ticked = got[9]["eval"], got[-1]["eval"]
+        self.assertEqual([x[0] for x in closed][:3], ["Files", "Tools", "Skills and MCP"], closed)
+        self.assertEqual(closed[1][2], "1", closed)                     # the advice's number beside "Tools"
+        self.assertEqual(len({x[1] for x in closed}), 1, closed)        # one left edge, "Files" unticked
+        self.assertEqual(len({x[1] for x in ticked}), 1, ticked)        # one left edge, "Files" ticked
+        self.assertGreater(ticked[0][1], closed[0][1], (closed, ticked))   # the tick's column for all of them
+
     def snap_catalog(self):
         return json.loads(self.req("GET", "/api/snapshot")[1])["catalog"]
 

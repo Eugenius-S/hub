@@ -241,6 +241,9 @@ export function moreMenu(key, items, label = t("web.menu.more"), { up = false, f
   // the menu is aligned to the button's right edge; if the button wrapped to the start of the line and there is no room
   // on the left, open it to the right of the button (in a narrow window the menu went under the side panel and its items were clipped)
   requestAnimationFrame(() => {
+    // one left edge for every item: the column of the tick only while a tick is seen, then for all of them (a plugin's
+    // "Files" beside the core's plain items had a gap of its own); the head's switches hidden on a wide screen do not count
+    menu.classList.toggle("ticks", [...menu.querySelectorAll('.menu-item[aria-checked="true"]')].some((b) => b.getClientRects().length));
     const pane = wrap.closest("main") || document.body;
     const m = menu.isConnected && menu.getBoundingClientRect(), p = pane.getBoundingClientRect();
     // a right-to-left page aligns it to the button's left edge (inset-inline-end): there the overflow is on the right

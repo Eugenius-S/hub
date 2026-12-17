@@ -233,9 +233,10 @@ function head(s) {
     chips.push({ node: c, item: { label: text, title: c.title, onClick: () => { location.hash = c.getAttribute("href"); } } });
   }
   // "Tools" (the bundled plugin's panel, spec d3716993; off — "Skills and MCP") and what the session loaded and used
-  // (#/kit/<session>, kit.js) — in "More"; what the core granted is shown there too
+  // (#/kit/<session>, kit.js) — in "More" (no button in the header), with the number of the hub's advice beside
+  // "Tools"; what the core granted is shown there too
   const kit = () => { location.hash = "#/kit/" + encodeURIComponent(s.name); }, tools = [{ item: { label: t("web.tools.panel_title"),
-    onClick: () => dispatchEvent(new CustomEvent("hub-tools-open", { detail: s.name, cancelable: true })) && kit() } },
+    mark: String((s.suggest || []).length || ""), onClick: () => dispatchEvent(new CustomEvent("hub-tools-open", { detail: s.name, cancelable: true })) && kit() } },
     { item: { label: t("web.kit.open"), title: t("web.kit.open_hint"), onClick: kit } }];
   const shown = chips.slice(0, HEAD_CHIPS), more = [...chips.slice(HEAD_CHIPS), ...tools];
   if (shown.length) { const box = el("span", "chips"); box.append(...shown.map((x) => x.node)); sub.append(box); }   // the app: under the name, not beside it
