@@ -64,7 +64,7 @@ export function createLink(hub, { again, clear, say, pending, connect }) {
 
   // what runs, by kind: every right of the whole list is in one of these lines
   function group(g) {
-    if (g.kind === "hook") {
+    if (g.kind === "hook" && (g.events || []).length) {   // hooks of a skill's front matter: by their files, below
       const tail = [(g.tools || []).length ? t("web.tools.link_hook_tools", { tools: g.tools.join(", ") }) : "",
         (g.commands || []).length ? g.commands.join("; ") : ""].filter(Boolean).join(" — ");
       return t("web.tools.link_hooks", { count: g.count, events: (g.events || []).join(", ") }) + (tail ? ` — ${tail}` : "");
@@ -178,8 +178,9 @@ export function createLink(hub, { again, clear, say, pending, connect }) {
     if (open && !read && !single) {   // the chosen plugin of many: being read, or its read failed (why, and again)
       const own = looks.get(key(s.name, link, r.name));
       if (!own) load(s, link, r.name);
-      if (own?.error) {
-        box.append(el("p", "tl-gh-err", own.error),
+      const gone = own?.data && !(own.data.entries || []).some((x) => x.name === r.name);   // the repo no longer has it
+      if (own?.error || gone) {
+        box.append(el("p", "tl-gh-err", own.error || own.data.why || t("web.tools.link_none")),
           button(t("web.tools.link_retry"), "btn", () => { looks.delete(key(s.name, link, r.name)); load(s, link, r.name); again(s.name); }));
       } else box.append(wait());
       return box;

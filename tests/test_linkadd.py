@@ -306,7 +306,26 @@ class Review(Base):
                               ["hook", 'seo: skills/x/SKILL.md {"command": "sh"}']])
         kinds = {g["kind"]: g for g in got}
         self.assertEqual(kinds["mcp"]["names"], ["github", "linear"])
-        self.assertEqual((kinds["hook"]["count"], kinds["hook"].get("events")), (1, None))
+        self.assertEqual((kinds["hook"]["count"], kinds["hook"].get("events"), kinds["hook"]["names"]),
+                         (1, None, ["skills/x/SKILL.md"]))
+
+    def test_any_failure_after_connecting_takes_the_catalog_off_unless_something_is_installed_from_it(self):
+        self.repo("acme/kit", KIT)
+        got = self.peek("https://github.com/acme/kit", entry="pdf")
+        with mock.patch.object(mpinstall, "install_shown", side_effect=KeyError("pinned")):
+            with self.assertRaises(KeyError):
+                self.install("https://github.com/acme/kit", got["entries"][0], got["at"])
+        self.assertNotIn("kit", self.hub.cfg().get("marketplaces") or {})
+        # a second press of the same repo used the catalog meanwhile: the first one's failure leaves it
+        self.install("https://github.com/acme/kit", got["entries"][0], got["at"])
+        linkadd._undo(self.hub.state, self.hub.cfg_path, self.repos["acme/kit"], {})
+        self.assertIn("kit", self.hub.cfg()["marketplaces"])
+
+    def test_a_built_in_name_from_another_source_is_refused_at_the_look(self):
+        self.repo("acme/kit", KIT)
+        with mock.patch.object(marketplaces, "builtin_of", lambda n: "https://github.com/real/kit.git" if n == "kit" else None):
+            with self.assertRaises(linkadd.Refused):
+                self.peek("https://github.com/acme/kit")
 
 
 class Lone(Base):

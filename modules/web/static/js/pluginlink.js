@@ -34,7 +34,7 @@ function list(items) {
 }
 
 function group(g) {
-  if (g.kind === "hook") return t("web.tools.link_hooks", { count: g.count, events: (g.events || []).join(", ") });
+  if (g.kind === "hook" && (g.events || []).length) return t("web.tools.link_hooks", { count: g.count, events: g.events.join(", ") });
   if (g.kind === "script") return t("web.tools.link_programs", { count: g.count, exts: (g.exts || []).join(", ") });
   if (g.kind === "mcp") return t("web.tools.link_servers", { count: g.count, names: (g.names || []).join(", ") });
   return `${g.label || g.kind} (${g.count}): ${(g.names || []).join(", ")}`;
@@ -100,14 +100,16 @@ export function linkView(link, legacy, done, refresh, server) {
     const [part, act] = entry(link, one || data, (one?.entries || []).find((x) => x.name === row.name) || row, many);
     const bar = el("div", "plugin-actions");
     const k = `${link}|${row.name}`;
-    const failed = looks.get(k)?.error;
+    const own = looks.get(k);   // its look failed, or the repo no longer has it
+    const failed = own?.error || (own?.data && !(own.data.entries || []).some((x) => x.name === row.name) &&
+      (own.data.why || t("web.tools.link_none")));
     if (failed) {   // its look failed: why, and once more
       part.append(el("p", "plugin-warn", `⚠ ${failed}`));
       bar.append(again(k, () => load(link, row.name)));
     } else if (act === "look") {
       const b = el("button", "btn small", t("web.plugins.link_look"));
       b.type = "button";
-      b.disabled = looks.has(k);
+      b.disabled = !!own?.pending;
       b.addEventListener("click", () => { load(link, row.name); redraw(); });
       bar.append(b);
     } else if (act === "install") {

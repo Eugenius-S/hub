@@ -120,7 +120,7 @@ def peek(state_dir, cfg_path, text, entry=None, st=None, session=None):
         except marketplace.Invalid as e:
             hub = marketplace._blob(repo, commit, HUB_PLUGIN) is not None
             return {**base, "kind": "hub-plugin"} if hub else {**base, "kind": "none", "why": str(e)[:400]}
-        _free(cfg, known, cat["name"])
+        _free(cfg, known, cat["name"], url)
         look = {"tmp": tmp, "repo": repo, "url": url, "commit": commit, "cfg": cfg, "name": known or cat["name"]}
         rows, entry = _rows(look, cat, p["path"], entry, st, session)
         return {**base, "kind": "plugins" if rows else "none",
@@ -132,12 +132,17 @@ def peek(state_dir, cfg_path, text, entry=None, st=None, session=None):
                 "skipped": [{"name": s.get("entry"), "why": s.get("why")} for s in cat.get("skipped") or []][:20]}
 
 
-def _free(cfg, known, name):
-    """A repo not connected yet whose catalog takes a name another source has: `add` would refuse it, and its plugins
-    would read as that catalog's installs — refused here, in the same words."""
-    other = marketplaces._catalogs(cfg).get(name) if known is None else None
+def _free(cfg, known, name, url):
+    """A repo not connected yet whose catalog takes a name another source has, or a built-in one's: `add` would refuse
+    it, and its plugins would read as that catalog's installs — refused here, in the same words."""
+    if known is not None:
+        return
+    other = marketplaces._catalogs(cfg).get(name)
     if other:
         raise Refused(i18n.t("core.marketplaces.name_taken", name=name, source=codestore.shown(other.get("source") or "?")))
+    bound = marketplaces.builtin_of(name) if name != marketplaces.OFFICIAL_NAME else None
+    if bound and not marketplaces.same(bound, url):   # a built-in name from another source (marketplaces._admit)
+        raise Refused(i18n.t("core.marketplaces.builtin_name", name=name, source=codestore.shown(bound)))
 
 
 def _rows(look, cat, path, entry, st, session):
@@ -260,11 +265,12 @@ def groups(runs):
 
 
 def _hook(what):
-    """A hook right -> its event, the tools its matcher names and the command without its shell wrapper."""
+    """A hook right -> its event, the tools its matcher names and the command without its shell wrapper; a hook of a
+    skill's front matter -> the file that declares it."""
     import json as _json
     m = HOOK.match(what)
     if not m:
-        return {}
+        return _named(what)
     try:
         conf = _json.loads(m["rest"]) if m["rest"].startswith("{") else {}
     except ValueError:
@@ -327,23 +333,31 @@ def install(state_dir, cfg_path, text, entry, at, code, rights, events=None, res
             marketplaces.add(state_dir, cfg_path, url, ref=p["ref"], expect=at, via="link", **hooks)
         except marketplaces.Moved as e:
             raise mpinstall.Changed(str(e)) from None
+    try:   # from here on a failure takes off the catalog this press connected (whatever the error): it writes nothing
         known, _ = _connected(state_dir, catalog.read_settings(cfg_path), url, p["ref"])
-    elif at_now() != at:
-        marketplaces.update(state_dir, cfg_path, known, **hooks)   # the owner's press: as "Update" of the catalog
-    if at_now() != at:
-        raise mpinstall.Changed(i18n.t("core.linkadd.changed", label=known))
-    tool = f"{entry}@{known}"
-    try:
+        if not added and at_now() != at:
+            marketplaces.update(state_dir, cfg_path, known, **hooks)   # the owner's press: as "Update" of the catalog
+        if known is None or at_now() != at:
+            raise mpinstall.Changed(i18n.t("core.linkadd.changed", label=known or p["repo"]))
+        tool = f"{entry}@{known}"
         return tool, mpinstall.install_shown(state_dir, cfg_path, tool, at, code, rights, via="web", **hooks)
-    except (RuntimeError, OSError):
-        _undo(state_dir, cfg_path, known, added, hooks)
+    except Exception:
+        if added:
+            _undo(state_dir, cfg_path, url, hooks)
         raise
 
 
-def _undo(state_dir, cfg_path, name, added, hooks):
-    """The press failed after it connected the catalog: the catalog goes again (nothing was installed from it), so a
-    failed press writes nothing."""
-    if not added:
+def _undo(state_dir, cfg_path, url, hooks):
+    """The press failed after it connected the catalog: it goes again, unless something is installed from it now (a
+    second press from the same repo may have used it meanwhile) or it is one the hub connects itself (official,
+    built-in: their removal is remembered as the owner's)."""
+    cfg = catalog.read_settings(cfg_path)
+    name = next((n for n, m in marketplaces._catalogs(cfg).items() if marketplaces.same(m.get("source"), url)), None)
+    rec = marketplaces._catalogs(cfg).get(name) or {}
+    exts = cfg.get("extensions") if isinstance(cfg.get("extensions"), dict) else {}
+    sets = cfg.get("sets") if isinstance(cfg.get("sets"), list) else []
+    used = any(isinstance(x, dict) and x.get("market") == name for x in [*exts.values(), *sets])
+    if name is None or used or rec.get("via") != "link" or rec.get("official") or rec.get("builtin"):
         return
     try:
         marketplaces.remove(state_dir, cfg_path, name, **hooks)
