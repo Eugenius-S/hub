@@ -22,7 +22,7 @@ import platforms
 from core import admit, appwatch, askexpired, board, budget, busd, busstate, catalog, codexslot, configwatch, coretext, corewrite, cutout, delegations, engines, executors, forms, i18n, journal, limitresume, lock, mcplogin, \
     mcpwatch, minihub, modrun, modstate, modules, news, oldlayout, owner, parking, profcap, profiles, providers, redact, reducer, repocard, restart, specmode, spool, \
     statemark, system, taskrec, workspace, zones
-from core import archivepass, machines, ownclaude, questions, runjobs
+from core import archivepass, keptfiles, machines, ownclaude, questions, runjobs
 from core.machines import LIVE
 # getattr: a process of v1.4.0 (the stats report, the watchdog) may import this file during the update's self-check with
 # its own core.machines in memory, without SLEEP (tests/test_old_page_server)
@@ -2500,7 +2500,7 @@ class Hub:
             if sess.get("state") == "removed" and sess.get("since") == since and wt.get("path") == path \
                     and not wt.get("cleaned"):
                 # why with the marks of its phrases (why_l10n): the note about a kept copy reads in the owner's language
-                self.record("session.worktree_removed", name, coretext.put({"ok": ok}, "why", why))
+                self.record("session.worktree_removed", name, coretext.put({"ok": ok, **keptfiles.field(why)}, "why", why))
         if freed:
             self.tell_low_disk(freed)
         if alive:
@@ -2770,8 +2770,8 @@ class Hub:
                 continue
             try:
                 with worktree.repo_lock(target, worktree.COPY_TIMEOUT):
-                    # a hub alone on the machine: the call as before M2 (no new arguments)
-                    ok, why = worktree.remove(info, owner=owner, foreign=foreign) if owner else worktree.remove(info)
+                    # its files git ignores go aside first, into <state>/kept (core/keptfiles.py)
+                    ok, why = keptfiles.remove(info, self.state_dir, name, owner=owner, foreign=foreign)
             except TimeoutError:
                 print(f"hubd: the copy of {name} waits for git of another hub in its repo — next run", flush=True)
                 held.add(target)
