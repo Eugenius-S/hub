@@ -19,7 +19,7 @@
   --primary-foreground: #ffffff;
   --ring: #c9c9d0;
   --destructive: #c92a2a;
-  --warning: #ec6e0e;
+  --warning: #c45a00;   /* the ☰ dot and the 6 px status dots on the grey side panel (#f1f1f3): 3.9:1, #ec6e0e gave 2.7:1 */
   --success: #1fb141;
   --code: #27272a;
   --hl-attr: #6d4fd6;

@@ -366,6 +366,8 @@ function sideNav(list, cur) {
     sec.setAttribute("role", "group");
     const head = el("p", "setnav-gt", t(key));
     head.id = `setnav-${g}`;
+    // a group of one section of the same name ("Look" over "Look"): a theme may say it once (Clean hides the heading)
+    if (items.length === 1 && items[0].title === head.textContent) head.dataset.same = "";
     sec.setAttribute("aria-labelledby", head.id);
     sec.append(head, ...items.map((tab) => navItem(tab, cur)));
     return sec;
@@ -457,8 +459,11 @@ export function settingsView() {
   const node = cur.node || (cur.keep ? (keep[cur.id] ||= cur.make()) : cur.make());
   if (cur.keep && cur.refresh) cur.refresh(node);   // the tab keeps its fields (focus, typed text), values come from the snapshot
   const ph = el("header", "set-ph");
+  ph.dataset.tab = cur.id;   // a theme may style a section's heading (Clean hides Look's subtitle)
   const sub = SUBTITLE[cur.id]?.() || cur.hint;
   ph.append(el("h1", null, cur.title), ...(sub ? [el("p", null, sub)] : []));
+  // Look's short line: that its settings belong to this browser (a theme may show it instead of the whole subtitle)
+  if (cur.id === "theme") { const kept = el("p", "set-kept", t("web.settings.sub_look_kept")); kept.hidden = true; ph.append(kept); }
   // above every section: the red band about own edits of the core
   placeNodes(inner, [ph, localEditsBand(), node].filter(Boolean));
   placeNodes(f, [inner]);
