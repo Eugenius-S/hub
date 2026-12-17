@@ -128,6 +128,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   copy of another repository among its ignored files is kept, as one with uncommitted changes is. The drop of a sleeping
   executor's finished copy no longer takes a nested clone's ignored file, or a file the main checkout only links to, for
   one the repo still holds. Takes effect after the update's restart
+- A bundled plugin "components", off by default: a catalog of the page's controls (buttons, badges, switches, menus,
+  empty and alert states) in light and dark, for plugin authors; turn it on in Settings → Plugins — thanks: @kalimullin
+  (PR #223)
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of
