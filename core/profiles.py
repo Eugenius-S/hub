@@ -925,10 +925,14 @@ def model_env(env, account, state_dir=None):
 
 def all_busy_note(st, at, now):
     """The line `hub accounts use` adds when the core has found the whole pool busy (account.exhausted, still in force):
-    until when, and that an account can be added. None otherwise. at — time in the owner's zone."""
+    until when, and that an account can be added; told by a command's next fresh token — when that one comes. None
+    otherwise. at — time in the owner's zone."""
     until = ((st.get("account") or {}).get("exhausted") or {}).get("until")
     if isinstance(until, (int, float)) and not isinstance(until, bool) and until > now:
-        return i18n.t("cli.accounts.use_all_busy", time=at(until))
+        from core import poolbusy
+        retry = poolbusy.retry(st.get("account"))   # told by the command's next fresh token: no stand, nothing to add
+        return i18n.t("cli.accounts.use_retry", time=at(retry)) if retry else i18n.t("cli.accounts.use_all_busy",
+                                                                                      time=at(until))
     return None
 
 

@@ -25,7 +25,7 @@ withdrawn (core/reducer.py, owner.settings).
 """
 import os
 
-from core import coretext, forms, i18n
+from core import coretext, forms, i18n, poolbusy
 from core.coretext import T
 
 ECONOMY_AT = 0.85   # the default economy threshold (budget.economy_at in hub.json)
@@ -331,7 +331,7 @@ def decide(st, names, switch_at, now, economy_at=None, renewable=(), until_limit
         e = s = 1.0
     acc = st.get("account") or {}
     if names:
-        rows = [(n, (acc.get("seen") or {}).get(n), (acc.get("blocked") or {}).get(n) or 0) for n in names]
+        rows = [(n, (acc.get("seen") or {}).get(n), poolbusy.block(acc, n, renewable)) for n in names]
     else:
         rows = [(None, st.get("limits") or None, 0)]
     b = st.get("budget") or {}

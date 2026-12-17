@@ -130,6 +130,14 @@ attaches to each session's next message only what it has not seen yet; the page 
   own messages, so "Delivered" and the order of old messages stay as they were (the phone app's kept feeds keep these
   records too; a plugin reads one with `hub.messageOf(id)`). On a copy of a long-lived hub's journal
   the first load went from 3.35 MB to 1.52 MB. Takes effect after the update's restart — thanks: @visualpharm (PR #221)
+- An account whose token comes from a command (an organization gateway that hands out another account on every call)
+  no longer stops the hub for days when one token it gave is near its weekly limit. Before, the hub said "none free,
+  sessions wait until <that account's weekly reset>; the owner adds another account", `hub accounts` showed it busy
+  until that reset, and new executors waited for your word until then, though sessions kept working and the hub takes
+  the next token by itself half an hour later. Now the hub says the issued account is busy and when it takes a new
+  token; `hub accounts`, `hub accounts use`, Telegram's status and Settings → Accounts name that time, and the queue
+  of executors is not held. Further busy tokens in a row are quiet. When the command gives no token or the same one
+  again, it is "none free, sessions wait until the reset", as before. Takes effect after `hub restart`
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of
