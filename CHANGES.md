@@ -156,11 +156,12 @@ attaches to each session's next message only what it has not seen yet; the page 
 - The size cap of an agent's profile no longer breaks the agent's own lessons of a catalog specialist. Over the cap,
   the core could move the line `<!-- specialists:local -->` (or a lesson glued to it) out into `CLAUDE.evicted.md`;
   the markers then stood unpaired, and the next `specialists update` could wipe the agent's own lessons or keep the
-  wrong part of the file. Now a block marker, and an item that holds one, always stays in place; the lessons between
-  the markers still move out oldest first, and `hub profile restore` puts one back inside its block (a package line
-  goes back outside it, where it was). A marker an
-  earlier version already moved out is not put back by `restore` (it would land in the wrong place): move it back by
-  hand, an opening marker before its lessons, a closing one after them. Nothing to enable: update the hub
+  wrong part of the file. Now a block marker, and an item that holds one anywhere (also at the end of a text line),
+  always stays in place; the lessons between the markers still move out oldest first, and `hub profile restore` puts
+  one back inside its block (a package line goes back outside it, where it was). A marker an earlier version already
+  moved out is not put back by `restore` (it would land in the wrong place): move it back by hand, an opening marker
+  before its lessons, a closing one after them. `CLAUDE.evicted.md` stays readable for the previous version if you
+  roll back. Nothing to enable: update the hub
 
 ## 2026-12-15
 - The page in Chrome on Android: the keyboard no longer pushes the chat's header and the top of the feed off the screen.

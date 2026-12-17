@@ -6,6 +6,7 @@ puts one back. The check runs after an agent's turn, and an eviction waits while
 import tests  # noqa: F401 — keep the machine's settings out of the test
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -396,6 +397,52 @@ class ReviewCases(Folder):
     def test_a_lesson_that_mentions_a_comment_opener_in_code_may_go(self):
         its = profcap.items("## K\n- use `<!--` to open a comment\n")
         self.assertFalse(its[1]["fixed"])
+
+    def test_a_marker_at_the_end_of_a_text_line_stays_in_place(self):
+        # `specialists update` finds a marker anywhere in a line, so an item that ends with one is as fixed as a marker line
+        from core import agentbase
+        last = "- last 09.10 " + "z" * 1500 + " <!-- /specialists:local -->"
+        text = f"## K\n<!-- specialists:local -->\n- old 01.10 {'o' * 1500}\n\n{last}\n"
+        self.write(text)
+        self.assertEqual(self.check(cap=2)["state"], "evicted")
+        now = self.text()
+        self.assertIn(last, now)                                       # the item with the marker stayed, the marker with it
+        self.assertEqual(len(agentbase.LOCAL.findall(now)), 1)
+        self.assertEqual([e["text"][:5] for e in profcap.entries(self.text(profcap.EVICTED))], ["- old"])
+        its = profcap.items(text)
+        self.assertEqual([it["fixed"] for it in its if not it["heading"]], [True, False, True])
+        self.assertTrue(profcap.items("## K\n- a note <!--specialists:local-->\n")[1]["fixed"])
+        # an entry that holds one (an older core moved it out) is not put back: its pair is in the file
+        self.write("## K\n- one\n")
+        with open(os.path.join(self.dir, profcap.EVICTED), "w", encoding="utf-8") as f:
+            f.write(profcap.EVICTED_HEAD + "\n## e0123456789ab · 2025-11-08 00:00 UTC · ## K\n- a lesson <!-- /specialists:local -->\n")
+        ok, why = profcap.restore(self.dir, "e0123456789ab", self.NOW)
+        self.assertFalse(ok)
+        self.assertIn("marker", why)
+        self.assertEqual(self.text(), "## K\n- one\n")
+
+    def test_a_new_evicted_file_reads_the_same_for_an_earlier_core(self):
+        # a core before this one reads an entry heading with its ENTRY regex: the section field is the section, the
+        # block flag must not end up in it (else restore finds no section and the entry never matches the file again)
+        old_entry = re.compile(r"^## (e[0-9a-f]{12}(?:-\d+)?) · ([^·\n]+?) · ?(.*)$", re.M)   # core/profcap.py before the flag
+        lesson = "- old lesson 01.10 " + "o" * 3000
+        e = self.evict_one(f"## K\n<!-- specialists:local -->\n\n{lesson}\n\n- last lesson\n<!-- /specialists:local -->\n")
+        self.assertTrue(e["block"])
+        raw = self.text(profcap.EVICTED)
+        seen = old_entry.findall(raw)
+        self.assertEqual([(i, s) for i, _, s in seen], [(e["id"], "## K")])
+        self.assertEqual(raw.count(profcap.IN_BLOCK), 1)
+        # and ours reads it back whole
+        self.assertEqual((e["section"], e["text"]), ("## K", lesson))
+        self.assertEqual(profcap.render(profcap.entries(raw)), raw)
+
+    def test_a_marker_inside_a_code_example_does_not_open_a_block(self):
+        text = "## K\n\n```\n<!-- specialists:local -->\n```\n\n- tail\n"
+        lines = text.split("\n")
+        self.assertFalse(profcap._in_block(lines, lines.index("- tail")))
+        text = "## K\n<!-- specialists:local -->\n\n```\n<!-- /specialists:local -->\n```\n\n- tail\n"
+        lines = text.split("\n")
+        self.assertTrue(profcap._in_block(lines, lines.index("- tail")))
 
     def test_a_version_or_a_decimal_is_not_a_date(self):
         for text in ("needs Python 3.12", "the suite takes 1.5 min", "claude 2.1.218",  # portable: text, not a runtime

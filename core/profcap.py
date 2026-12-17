@@ -39,8 +39,10 @@ LIST_MARK = re.compile(r"^(\s*(?:[-*+]|\d+[.)])[ \t]+)")
 HEAD_MARK = re.compile(r"^(\s{0,3}#{1,6}[ \t]+)")
 COMMENTS = re.compile(r"<!--.*?-->", re.S)   # what listing() leaves out of an item to see if anything else is there
 CODE_SPAN = re.compile(r"`[^`\n]*`")
-LOCAL_MARK = re.compile(r"^\s*<!--\s*(/?)specialists:local\s*-->\s*$")   # the agent's own lines of a catalog specialist
-IN_BLOCK = " · specialists:local"   # an entry's heading ends so when the item went out from inside that block
+LOCAL_MARK = re.compile(r"<!--\s*(/?)specialists:local\s*-->")   # a block marker of a catalog specialist, anywhere in a line
+# the flag "went out from inside a block" lives in the date field of an entry's heading: an earlier core reads that
+# field as free text and leaves it alone (its section field, where a suffix would be misread, stays as it was)
+IN_BLOCK = ", in a specialists:local block"
 # a date in an item: YYYY-MM-DD or DD.MM[.YY[YY]] with two-digit day and month; a version (3.12, 2.1.218) or a decimal
 # (1.5) is not one
 # (an ISO date may run on into a time: 2025-10-03T12:00); a one-digit day or month (6.11) is not read — so is "3.12"
@@ -100,7 +102,8 @@ def listing(folder):
     src, ts}]) — the items from the first "##" (or deeper) heading on as items() splits them: h the sha1 of src, sec the heading
     without "#" and the pin, pin as items() says, src the item's text with its lines as written, ts when the core first
     saw it (CLAUDE.ages.json) or None. The head above the first such heading and an item of comments only (<!-- … -->,
-    block markers) are left out; past the first "##" every item the cap counts is listed, a "#" heading's too. The
+    block markers) are left out; every other item past the first "##" is listed (pinned and fixed ones too, an item with
+    a comment or a block marker among them: fixed items are never moved out), a "#" heading's too. The
     same text has the same h, under any heading. No file — (0, []). Reads only: no file of the folder is written."""
     try:
         with open(os.path.join(folder, AGENT), "rb") as f:
@@ -151,18 +154,29 @@ def _open_comment(text):
 
 
 def _marker(block):
-    """An item with a block marker line or a comment never closed in it: never moved out (whole or in part), so the
+    """An item with a block marker anywhere in it (as `specialists update` finds one: on a line of its own or at the end
+    of a text line), a line of comments only, or a comment never closed: never moved out (whole or in part), so the
     marker pairs that `specialists update` reads stay where they are; the lines between them are items of their own."""
-    return any(_comment_line(ln) for ln in block) or _open_comment("\n".join(block))
+    text = "\n".join(block)
+    return bool(LOCAL_MARK.search(text)) or any(_comment_line(ln) for ln in block) or _open_comment(text)
 
 
 def _in_block(lines, a):
-    """The line `a` stands between a `<!-- specialists:local -->` and its closing marker."""
-    for ln in reversed(lines[:a]):
-        m = LOCAL_MARK.match(ln)
+    """The line `a` stands between a `<!-- specialists:local -->` and its closing marker; a marker inside a fenced code
+    example is text, not a marker."""
+    inside, fence = False, ""
+    for ln in lines[:a]:
+        if fence:
+            fence = "" if ln.strip().startswith(fence[0]) and len(ln.strip()) >= len(fence) \
+                and not ln.strip().strip(fence[0]) else fence
+            continue
+        m = execprofile.OPEN.match(ln)
         if m:
-            return not m.group(1)
-    return False
+            fence = m.group(1)
+            continue
+        for mark in LOCAL_MARK.finditer(ln):
+            inside = not mark.group(1)
+    return inside
 
 
 def item_id(section, text):
@@ -221,21 +235,20 @@ def _stamp(now):
 
 # --- the evicted file ----------------------------------------------------------------------------------------------
 def entries(text):
-    """CLAUDE.evicted.md -> [{id, when, section, text, block (it went out from inside a specialists:local block)}] in
-    file order."""
+    """CLAUDE.evicted.md -> [{id, when, section, text, block (it went out from inside a specialists:local block: the
+    date field ends with IN_BLOCK)}] in file order."""
     out, hits = [], list(ENTRY.finditer(text or ""))
     for i, m in enumerate(hits):
         end = hits[i + 1].start() if i + 1 < len(hits) else len(text)
-        section = " " + m.group(3).strip()
-        block = section.endswith(IN_BLOCK)
-        out.append({"id": m.group(1), "when": m.group(2).strip(),
-                    "section": (section[:-len(IN_BLOCK)] if block else section).strip(),
-                    "text": text[m.end():end].strip("\n"), "block": block})
+        when = m.group(2).strip()
+        block = when.endswith(IN_BLOCK)
+        out.append({"id": m.group(1), "when": when[:-len(IN_BLOCK)].strip() if block else when,
+                    "section": m.group(3).strip(), "text": text[m.end():end].strip("\n"), "block": block})
     return out
 
 
 def render(found):
-    return EVICTED_HEAD + "".join(f"\n## {e['id']} · {e['when']} · {e['section']}{IN_BLOCK if e.get('block') else ''}\n"
+    return EVICTED_HEAD + "".join(f"\n## {e['id']} · {e['when']}{IN_BLOCK if e.get('block') else ''} · {e['section']}\n"
                                   f"{e['text']}\n" for e in found)
 
 
@@ -428,7 +441,7 @@ def restore(folder, eid, now):
     text = _read(path) or ""
     lines = text.split("\n")
     its = items(text)
-    if any(LOCAL_MARK.match(ln) for ln in hit["text"].split("\n")) or _open_comment(hit["text"]):
+    if LOCAL_MARK.search(hit["text"]) or _open_comment(hit["text"]):
         return False, "a block marker: put it back by hand, its pair is in CLAUDE.md"   # moved out by an older core
     if _key(hit["section"], hit["text"]) in {_key(it["section"], it["text"]) for it in its}:
         _recount(folder, item_id(hit["section"], hit["text"]), now)
@@ -462,9 +475,14 @@ def _restore_at(its, lines, hit):
                 if nxt["heading"]:
                     break
                 end = nxt["b"]
-            close = [j for j in range(it["b"], end) if hit.get("block") and LOCAL_MARK.match(lines[j])
-                     and LOCAL_MARK.match(lines[j]).group(1)]
-            return close[-1] if close else end
+            close = [j for j in range(it["b"], end) if hit.get("block")
+                     and any(m.group(1) for m in LOCAL_MARK.finditer(lines[j]))]
+            if not close:
+                return end
+            # a closing marker at the end of a text line belongs to that item: the lesson goes in before the item
+            if _comment_line(lines[close[-1]]):
+                return close[-1]
+            return next((x["a"] for x in its if x["a"] <= close[-1] < x["b"] and not x["heading"]), close[-1])
     return None
 
 
