@@ -37,6 +37,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   stayed "solo" for good: the number of executors you picked showed in the menu but did nothing. A live session in its
   own folder that you gave a number of executors now gets the card "Make it a repository / Keep it solo" once; nothing
   changes until you answer. The "solo" note under the chat says how to get executors. Takes effect after `hub restart`
+- A chat's header is tidier: "Tools" is no longer a button of its own there, it is in "More" next to "Files", with the
+  number of the hub's advice beside it. Plugins' buttons in the header now stand on one line with the core's ones (in
+  Clean they sat a few pixels higher). In "More" every item starts at one edge: "Files" no longer stands indented;
+  while a tick is shown (the "Files" panel is open), every item keeps its column. Reload the page, no restart needed
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of

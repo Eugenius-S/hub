@@ -573,7 +573,9 @@ a.card-ref { text-decoration: underline dotted 1px; text-underline-offset: 3px; 
   .suggest-acts .primary { flex: 1; }
 }
 
-/* a plugin's header slot that draws nothing (the bundled Tools on a phone) takes no gap of the header's row */
+/* a plugin's header slot that draws nothing takes no gap of the header's row; one that draws a button stands on the
+   row's middle as the core's buttons do (a block wrapper set an inline button on a text line: 3 px above "More") */
+.slot-session-header { display: flex; align-items: center; gap: var(--space-2); }
 .slot-session-header:empty { display: none; }
 
 /* several tools of one session in one card (js/cards.js toolsCard) */

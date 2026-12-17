@@ -1,7 +1,8 @@
 // "Tools" (spec d3716993 §3.2): a panel next to the open session — the hub's advice, the session's skills and MCP with
 // switches and how often each was used in 7 days, the tools every session has, and the hub's catalog with search to
-// connect more. A bundled plugin, on by default; it draws nothing until asked: the button in the session header (with
-// the number of the hub's advice), "More" → "Tools", "All tools" on the band of the advice (the event hub-tools-open).
+// connect more. A bundled plugin, on by default; it draws nothing until asked: "More" → "Tools" (with the number of the
+// hub's advice; no button of its own in the header, as "Files"), "All tools" on the band of the advice (the event
+// hub-tools-open).
 // Connect: POST /api/tools/grant — a safe tool at once; a risky one, or a one-for-all tool another session holds, first
 // opens what will run and from whom it goes, the second press gives it; the press carries the catalog entry's `fp`, so
 // the core grants only while what was shown holds. Off: POST /api/tools/revoke (a lead's tool goes from its executors
@@ -13,7 +14,6 @@ const el = (...a) => hub.el(...a);
 const FRESH = 30000;
 const DAYS = 7;
 const GONE = ["asleep", "parked", "retired", "removed", "closed", "failed"];
-const NARROW = matchMedia("(max-width: 760px)");   // the page's own narrow screen (main.js narrowQuery)
 const want = new Set();      // sessions whose panel was asked for
 const openNow = new Set();   // asked just now: the next draw opens the right panel once (closed by other means — stays closed)
 const asides = new Map();    // session -> the panel's ctx of its last draw (open() from a trigger)
@@ -403,19 +403,6 @@ function render(root, snap, ctx) {
   if (openNow.delete(s.name) && !ctx.isOpen()) ctx.open();
 }
 
-// the header button: a session's tools, with the number of the hub's advice; agent-tools has its own opener
-function headerButton(root, snap, ctx) {
-  const s = ctx.session;
-  // a phone's header has no room (an empty slot takes no gap there): "More" → "Tools"
-  if (!s || theirs() || NARROW.matches) { root.replaceChildren(); return; }
-  const n = (s.suggest || []).length;
-  const b = el("button", "btn quiet tl-open-btn", hub.t("web.tools.panel_title"));
-  b.type = "button";
-  if (n) b.append(el("span", "tl-badge", String(n)));
-  b.addEventListener("click", () => open(s.name));
-  root.replaceChildren(b);
-}
-
 function open(name) {
   want.add(name);
   const ctx = asides.get(name);
@@ -428,7 +415,6 @@ export default function register(h) {
   hub = h;
   hub.addStyle("tools.css");
   hub.addSlot("session.aside", { id: "tools", title: hub.t("web.tools.panel_title"), opener: false, render });
-  hub.addSlot("session.header", { id: "tools-open", render: headerButton });
   // "More" → "Tools" and the band's "All tools" (js/toolsuggest.js): taken here, so the page does not fall back to
   // "Skills and MCP"
   // With agent-tools on, the page goes on to "Skills and MCP" (its panel has its own button in the header)
