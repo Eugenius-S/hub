@@ -7177,7 +7177,7 @@ class PageInChrome(test_web.WebTest):
             got = self.page(*self.vp_spoken(hang=False),
                             {"until": f"(window.__stored === 1) || ({stored}, false)", "ms": 8000},
                             {"eval": "location.reload(), 1"}, {"sleep": 1000},
-                            {"until": "!!document.querySelector('#msg')", "ms": 8000}, {"until": f"{links} === 2", "ms": 15000},
+                            {"until": "!!document.querySelector('#msg')", "ms": 8000}, {"until": f"{links} === 3", "ms": 15000},
                             {"eval": self.VP_FAKES},
                             {"eval": "document.querySelector('.composer .error-text .linkbtn').click(), 1"},
                             {"until": "window.__voice === 1", "ms": 5000}, {"eval": "window.__go({text: 'kept words'}), 1"},
@@ -7185,6 +7185,36 @@ class PageInChrome(test_web.WebTest):
         self.assertTrue(got[-7]["until"], "no Retry/Download for the recording after the reload")
         self.assertTrue(got[-2]["until"], "Retry did not send it")
         self.assertEqual(got[-1]["eval"], [f"🎤 {i18n.t('web.voice.head')}: kept words"])
+
+    VP_IDB_COUNT = staticmethod(lambda name: (
+        "(() => { const r = indexedDB.open('hub.voice'); r.onsuccess = () => { const q = r.result.transaction('recordings')"
+        f".objectStore('recordings').count(); q.onsuccess = () => {{ window.{name} = q.result; r.result.close(); }}; }}; }})(), 1"))
+
+    def test_a_voice_message_kept_after_a_reload_can_be_deleted_and_does_not_come_back(self):
+        # owner report: "the page reloaded while the voice message was recognized, the recording is kept" stayed under the
+        # field after every reload for a day (the red cross is an icon, not a button), even after the owner had sent something
+        # else. "Delete the recording" next to "Retry" and "Download" lets it go: the line is gone and the next reload is clean
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        links = "document.querySelectorAll('.composer .error-text .linkbtn').length"
+        with mock.patch.dict(os.environ, {"VOICE_CMD": "true"}):
+            got = self.page(*self.vp_spoken(hang=False),
+                            {"until": f"(window.__stored === 1) || ({self.VP_IDB_COUNT('__stored')}, false)", "ms": 8000},
+                            {"eval": "location.reload(), 1"}, {"sleep": 1000},
+                            {"until": "!!document.querySelector('#msg')", "ms": 8000}, {"until": f"{links} === 3", "ms": 15000},
+                            {"eval": "[...document.querySelectorAll('.composer .error-text .linkbtn')].map((b) => b.textContent)"},
+                            {"eval": "document.querySelector('.composer .error-text .rec-drop').click(), 1"},
+                            {"until": f"{self.VP_LINE} === ''", "ms": 5000},
+                            {"until": f"(window.__left === 0) || ({self.VP_IDB_COUNT('__left')}, false)", "ms": 8000},
+                            {"eval": "location.reload(), 1"}, {"sleep": 1000},
+                            {"until": "!!document.querySelector('#msg')", "ms": 8000}, {"sleep": 2000},
+                            {"eval": f"[{self.VP_LINE}, {links}]"})
+        self.assertTrue(got[-10]["until"], "no Retry/Download/Delete for the recording after the reload")
+        self.assertEqual(got[-9]["eval"], [i18n.t("web.composer.retry_transcribe"), i18n.t("web.composer.save_recording"),
+                                           i18n.t("web.composer.drop_recording")])
+        self.assertTrue(got[-7]["until"], "Delete did not take the line away")
+        self.assertTrue(got[-6]["until"], "Delete left the recording in the browser")
+        self.assertEqual(got[-1]["eval"], ["", 0], "the deleted recording came back after the next reload")
 
     def test_a_recording_ended_with_done_whose_tab_reloaded_goes_into_the_field_on_retry(self):
         # review: a recording ended with "Done" (its words go into the field, nothing is sent) was kept without that, so its
@@ -7201,7 +7231,7 @@ class PageInChrome(test_web.WebTest):
                             {"eval": "document.querySelector('.recstrip .rec-done').click(), 1"}, {"until": "window.__voice === 1", "ms": 5000},
                             {"until": f"(window.__stored === 1) || ({stored}, false)", "ms": 8000},
                             {"eval": "location.reload(), 1"}, {"sleep": 1000},
-                            {"until": "!!document.querySelector('#msg')", "ms": 8000}, {"until": f"{links} === 2", "ms": 15000},
+                            {"until": "!!document.querySelector('#msg')", "ms": 8000}, {"until": f"{links} === 3", "ms": 15000},
                             {"eval": self.VP_FAKES},
                             {"eval": "document.querySelector('.composer .error-text .linkbtn').click(), 1"},
                             {"until": "window.__voice === 1", "ms": 5000}, {"eval": "window.__go({text: 'kept words'}), 1"},
@@ -7788,9 +7818,9 @@ class PageInChrome(test_web.WebTest):
         with mock.patch.dict(os.environ, {"VOICE_CMD": "true"}):
             got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"},
                             {"until": "!!document.querySelector('form.composer .btn.round.mic')"}, {"eval": fail},
-                            {"until": f"{btns}.length == 2", "ms": 15000}, {"eval": btns},
+                            {"until": f"{btns}.length == 3", "ms": 15000}, {"eval": btns},
                             {"eval": "document.querySelector('.error-text').firstChild.textContent"})
-        self.assertEqual(got[-2]["eval"], ["Retry transcription", "Download the recording"])
+        self.assertEqual(got[-2]["eval"], ["Retry transcription", "Download the recording", "Delete the recording"])
         # next to the "could not transcribe" line: a short reason from the hub (ffmpeg not found…), without a path
         shown = got[-1]["eval"]
         self.assertRegex(shown, r"^The hub couldn't transcribe the voice message — the recording is saved, you can play it back: [^/]+$")
@@ -7811,7 +7841,7 @@ class PageInChrome(test_web.WebTest):
         with mock.patch.dict(os.environ, {"VOICE_CMD": "true"}):
             got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"},
                             {"until": "!!document.querySelector('form.composer .btn.round.mic')"}, {"eval": old}, {"eval": fail},
-                            {"until": f"{btns}.length == 2", "ms": 15000},
+                            {"until": f"{btns}.length == 3", "ms": 15000},
                             {"eval": "document.querySelector('.error-text').firstChild.textContent"})
         self.assertTrue(got[-2]["until"])
         self.assertEqual(got[-1]["eval"], "The hub couldn't transcribe the voice message — the recording is saved, you can play it back")
@@ -7833,7 +7863,7 @@ class PageInChrome(test_web.WebTest):
             got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"},
                             {"until": "!!document.querySelector('form.composer .btn.round.mic')"},
                             # 1. the recording was not transcribed (engine failure): the offers are in place
-                            {"eval": fail}, {"until": f"{btns}.length == 2", "ms": 15000},
+                            {"eval": fail}, {"until": f"{btns}.length == 3", "ms": 15000},
                             # 2. the next recording has no speech: an error with the server's words, no buttons
                             {"eval": silent}, {"until": f"{text}.includes('No speech in the recording')", "ms": 5000},
                             {"eval": btns})
@@ -8020,7 +8050,7 @@ class PageInChrome(test_web.WebTest):
                 "(t) => window.__sent.push(t), (t) => window.__filled.push(t))); 1")
         btns = "[...document.querySelectorAll('.error-text button')].map((b) => b.textContent)"
         got = self.named({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": f"!!document.querySelector('{self.MIC}')"},
-                         {"eval": stub}, ("kept", {"until": f"{btns}.length == 2", "ms": 8000}),
+                         {"eval": stub}, ("kept", {"until": f"{btns}.length == 3", "ms": 8000}),
                          {"eval": "document.querySelector('.error-text button').click(), 1"},
                          ("filled", {"until": "window.__filled.length == 1", "ms": 5000}), ("end", {"eval": "[window.__sent, window.__filled]"}))
         self.assertTrue(got["kept"]["until"] and got["filled"]["until"], got)
@@ -8279,7 +8309,7 @@ class PageInChrome(test_web.WebTest):
                         {"eval": self.VT_TYPE("hello world", 11)}, {"until": sh(self.VT_DICT), "ms": 3000},
                         {"eval": self.dz_click(self.VT_DICT)}, {"until": self.dz_rec(self.VT_DICT), "ms": 4000},
                         {"eval": self.dz_click(self.VT_DICT)},
-                        {"until": f"{links}.length == 2", "ms": 6000},
+                        {"until": f"{links}.length == 3", "ms": 6000},
                         {"eval": f"[{err}, {links}, document.querySelector('{self.VT_TA}').value, {sh(self.VT_DICT)}]"},
                         {"eval": "(document.querySelector('form.composer .error-text .linkbtn').click(), 1)"},
                         {"until": f"document.querySelector('{self.VT_TA}').value.includes('good world')", "ms": 6000},
@@ -8288,9 +8318,44 @@ class PageInChrome(test_web.WebTest):
         self.assertTrue(all(g["until"] for g in got if "until" in g), got)
         shown = got[10]["eval"]
         self.assertIn("transcription failed", shown[0])
-        self.assertEqual(shown[1:], [["Retry transcription", "Download the recording"], "hello world", True])
+        self.assertEqual(shown[1:], [["Retry transcription", "Download the recording", "Delete the recording"], "hello world", True])
         self.assertEqual(got[13]["eval"], ["", "hello world good world"])
         self.assertNotIn("/api/send", json.loads(got[-1]["eval"]))
+
+    def test_a_failed_dictation_can_be_deleted_from_the_field_and_from_a_page_field(self):
+        # "Delete the recording" under a failed dictation: the line goes away, the typed text stays, nothing is transcribed or
+        # sent; the same under a page field of its own (the card's answer)
+        self._voicetext_page()
+        self.ev("permission.requested", "a", request_id="r1", tool="AskUserQuestion", interactive=True, input={
+            "questions": [{"question": "Which format?", "options": [{"label": "PDF"}, {"label": "Table"}]}]})
+        sh = self.VT_SHOWN
+        err = "[...document.querySelectorAll('form.composer .error-text')].map((n) => n.textContent).join('|')"
+        links = "[...document.querySelectorAll('form.composer .error-text .linkbtn')].map((b) => b.textContent)"
+        mic, note = ".ask-card .other-row .dictate.mini", ".ask-card .dictate-note"
+        fail = "(window.__voice.push({status: 502, body: {error: 'transcription failed'}}), 1)"
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"errors": 1500},
+                        {"until": sh(self.VT_MIC), "ms": 9000}, {"eval": self.DICTATE_STUB}, {"eval": fail},
+                        {"eval": self.VT_TYPE("hello world", 11)}, {"until": sh(self.VT_DICT), "ms": 3000},
+                        {"eval": self.dz_click(self.VT_DICT)}, {"until": self.dz_rec(self.VT_DICT), "ms": 4000},
+                        {"eval": self.dz_click(self.VT_DICT)},
+                        {"until": f"{links}.length == 3", "ms": 6000},
+                        {"eval": "(document.querySelector('form.composer .error-text .rec-drop').click(), 1)"},
+                        {"until": f"{err} === ''", "ms": 4000},
+                        {"eval": f"[{err}, document.querySelector('{self.VT_TA}').value]"},
+                        # the card's own answer field
+                        {"eval": fail}, {"until": sh(mic), "ms": 4000},
+                        {"eval": self.dz_click(mic)}, {"until": self.dz_rec(mic), "ms": 4000}, {"eval": self.dz_click(mic)},
+                        {"until": f"!!document.querySelector('{note} .rec-drop')", "ms": 5000},
+                        {"eval": f"(document.querySelector('{note} .rec-drop').click(), 1)"},
+                        {"until": f"document.querySelector('{note}').textContent === ''", "ms": 4000},
+                        {"eval": f"[document.querySelector('{note}').textContent, 'keep' in document.querySelector('{note}').dataset]"},
+                        {"eval": "JSON.stringify(window.__posts)"})
+        self.assertTrue(all(g["until"] for g in got if "until" in g), got)
+        self.assertEqual(got[13]["eval"], ["", "hello world"])
+        self.assertEqual(got[-2]["eval"], ["", False])
+        posts = json.loads(got[-1]["eval"])
+        self.assertEqual(posts.count("/api/voice"), 2)
+        self.assertFalse({"/api/answer", "/api/send", "/api/permission"} & set(posts))   # nothing was sent
 
     def test_a_double_click_on_the_dictation_microphone_and_a_reload_do_not_lose_or_stick(self):
         # a click that comes before the microphone has opened cancels it (as everywhere); a double click on "stop" does not
@@ -27226,9 +27291,9 @@ class PageInChrome(test_web.WebTest):
                         {"eval": f"[{links(fsnote)}, document.querySelector('{fs}').value]"},
                         {"eval": "JSON.stringify(window.__posts)"})
         self.assertTrue(all(g["until"] for g in got if "until" in g), got)
-        self.assertEqual(got[11]["eval"], ["transcription failed", ["Retry transcription", "Download the recording"], ""])
+        self.assertEqual(got[11]["eval"], ["transcription failed", ["Retry transcription", "Download the recording", "Delete the recording"], ""])
         self.assertEqual(got[14]["eval"], "")
-        self.assertEqual(got[22]["eval"], [["Retry transcription", "Download the recording"], ""])
+        self.assertEqual(got[22]["eval"], [["Retry transcription", "Download the recording", "Delete the recording"], ""])
         posts = json.loads(got[-1]["eval"])
         self.assertEqual(posts.count("/api/voice"), 3)
         self.assertFalse({"/api/answer", "/api/send", "/api/permission"} & set(posts))   # nothing was sent
@@ -27355,8 +27420,8 @@ class PageInChrome(test_web.WebTest):
                         {"until": f"document.querySelector('{fs}').value === 'good world'", "ms": 5000},
                         {"eval": "[document.querySelector('#banner').classList.contains('on'), document.querySelector('#banner').textContent]"})
         self.assertTrue(all(g["until"] for g in got if "until" in g), got)
-        self.assertEqual(got[15]["eval"], ["transcription failed", ["Retry transcription", "Download the recording"]])
-        self.assertEqual(got[17]["eval"], [True, 2])
+        self.assertEqual(got[15]["eval"], ["transcription failed", ["Retry transcription", "Download the recording", "Delete the recording"]])
+        self.assertEqual(got[17]["eval"], [True, 3])
         self.assertEqual(got[20]["eval"], "")
         self.assertEqual(got[-1]["eval"], [False, ""])
 

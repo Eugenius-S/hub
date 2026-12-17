@@ -5911,6 +5911,7 @@
  "web.composer.cancel": "取消",
  "web.composer.commands": "命令",
  "web.composer.commands_foot": "↑↓ 选择, Tab 或 Enter 补全, 在完整名称上按 Enter 执行, Esc 关闭",
+ "web.composer.drop_recording": "删除录音",
  "web.composer.empty": "请输入消息或添加附件",
  "web.composer.hotkey_title": "快速跳转到输入框",
  "web.composer.message_to": "发消息给 {to}",

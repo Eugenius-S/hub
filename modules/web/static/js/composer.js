@@ -8,7 +8,7 @@ import { S, renderPane, sessionName } from "./state.js";
 import { awaitDecision, newClientId, receiptOf, sendMessage } from "./api.js";
 import { hold as holdLock, isKept, keep, orphan, sending, unsent } from "./drafts.js";
 import { addFiles, chipNodes, droppedFiles, longPaste, pasteTile, pickFiles, withoutMark } from "./attachments.js";
-import { actionButton, failedDictation, failedRecording, keptLinks, recording, recStrip, retryDownload, transcribeRecording, voiceMode } from "./voice.js";
+import { actionButton, dropRecording, failedDictation, failedRecording, keptLinks, recording, recStrip, retryDownload, transcribeRecording, voiceMode } from "./voice.js";
 import { boxes } from "./boxes.js";
 import { resolve, run as runCommand, suggest } from "./commands.js";
 import { t } from "./i18n.js";
@@ -316,6 +316,7 @@ export function buildComposer(props) {
         // a recording kept from before a reload (voice.js) has no sendText or fillText of its own: this field's
         retry: () => { if (!recording()) transcribeRecording(lost, (!lost.insert && lock()) || lost.sendText || ((text) => submit(text)), lost.fillText || fillText); },
         download: () => retryDownload(lost),
+        drop: () => dropRecording(key),
       }));
     }
     const redo = S.errors[key] && failedDictation(key);   // the same for a dictation into the field

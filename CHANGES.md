@@ -108,6 +108,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   or stopped session still says so, and so does a free one with another line, such as "executor queued (1)" or "waits for
   you: spec"). All of it is Clean only: Classic looks as before. Reload the page, no restart needed
   — thanks: @visualpharm (PR #215)
+- A voice recording kept after a failed or interrupted transcription can now be deleted: "Delete the recording" sits
+  next to "Retry transcription" and "Download the recording" under the input field and under page fields with
+  dictation. Before, a recording kept over a page reload came back under the field on every reload for a day, with no
+  way to dismiss it
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of

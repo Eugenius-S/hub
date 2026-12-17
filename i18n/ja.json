@@ -5911,6 +5911,7 @@
  "web.composer.cancel": "キャンセル",
  "web.composer.commands": "コマンド",
  "web.composer.commands_foot": "↑↓ 選択, Tab または Enter で補完, 完全な名前で Enter を押すと実行, Esc で閉じる",
+ "web.composer.drop_recording": "録音を削除",
  "web.composer.empty": "メッセージを入力するか、ファイルを添付してください",
  "web.composer.hotkey_title": "入力欄にすばやく移動",
  "web.composer.message_to": "{to} へのメッセージ",
