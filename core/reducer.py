@@ -994,7 +994,7 @@ def _cards(st, ev, kind, data, actions, ctx):
             raise Rejected(NO_OPEN_QUESTION)
         who = data.get("sender")
         is_hub = (st["sessions"].get(who or "") or {}).get("kind") == "hub"
-        if not (tools.from_owner(data) or who == sess["name"] or is_hub):
+        if not (tools.from_owner(data) or liaison.asker_withdraws(st, ask, who, sess["name"]) or is_hub):
             raise Rejected(T("core.reducer.withdraw_who",
                              "the session that asked, the hub or the owner withdraws a question"))
         if busstate.card_answered(st, ev, data, sess, actions):

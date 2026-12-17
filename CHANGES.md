@@ -150,6 +150,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   missing values from their immediate parent when the local thread index is available. If you name a model, it
   inherits the effort only when the last Codex model list the hub has confirms support; an open Settings page is
   not needed for that. Restart the hub after updating — thanks: @Enwimo (PR #192)
+- The bus liaison can now take back its own question card: `hub question withdraw qN "why"`. A card it replaced with
+  a newer one no longer waits in your list; before, only the hub or you could remove it. It can withdraw only its own
+  cards (the core refuses any other), and still cannot run other `hub question` commands. Needs `hub restart` —
+  thanks: @tolaysha (PR #225)
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of
