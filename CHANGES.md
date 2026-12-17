@@ -15,18 +15,17 @@ attaches to each session's next message only what it has not seen yet; the page 
   ones already shown. On Linux and Windows picture tiles now come as small copies made by the ffmpeg voice already
   uses (four times less to load on a phone); without ffmpeg the pictures come whole, as before. Reload the page;
   the rest needs `hub restart web`
+- Clean is easier to read. The group names and counts in the list and the section names of the settings are 13 px
+  instead of 12, and a group's count is a plain number in the darker grey of the second line (4.6:1 instead of 1.8:1);
+  the chevron of a folded row and the executors badge are no longer half transparent; the orange dot on ☰ and the
+  orange 80–95% share of a usage limit in the light theme are darker, so they stand out on the grey panel (the share
+  reads at 4.8:1 instead of 3.9:1). Settings → Look: "Text size" is said once instead of twice, the side column no
+  longer says "Look" over the one section "Look", and the line under its title that retold the screen is gone. A
+  chat's header is the session's name alone while it is free: "idle" and "Away" are no longer next to the name ("Away"
+  stays in the strip with "I'm back" over the list; a working, waiting or stopped session still says so). All of it is
+  Clean only: Classic looks as before. Reload the page, no restart needed.
 
 ## 2026-12-16
-- Clean is easier to read. The time of a message, the group names and counts in the list and the section names of the
-  settings are 13 px instead of 12 and in the darker grey of the second line (4.5:1 against the background instead of
-  2:1); the chevron of a folded row and the executors badge are no longer half transparent; the orange dot on ☰ and the
-  orange 80–95% share of a usage limit in the light theme are darker, so they stand out on the grey panel (the share
-  reads at 4.8:1 instead of 3.9:1). Settings → Look: the heading is in the
-  interface font, "Text size" is said once instead of twice, and the side column no longer says "Look" over the
-  one section "Look" (in every look), and the line under its title that retold the screen is gone. A chat's header in
-  Clean is the session's name alone while it is free: "idle" and "Away" are no longer next to the name ("Away" stays in
-  the strip with "I'm back" over the list; a working, waiting or stopped session still says so). Reload the page, no
-  restart needed.
 - A message no longer arrives twice when the hub's core stops at a bad moment (a crash, a power cut, a restart while
   Windows still held the message's file). The core now notes which waiting file each message came from and skips that
   file when it starts again; two sends of the same text still arrive as two messages. A file the disk failed to read
