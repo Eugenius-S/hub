@@ -1240,6 +1240,7 @@ class PageInChrome(test_web.WebTest):
         # step that draws the list from the first snapshot: html[data-snap]. The test holds the snapshot event back
         self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
         self.ev("session.started", "a", session_id="s-a")
+        self.settle()   # the server has read both events: its first snapshot has the session (the reader polls every 0.3 s)
         hold = ("window.__held = []; window.__es = []; const E = window.EventSource; window.EventSource = class extends E {"
                 " constructor(...a) { super(...a); window.__es.push(this); }"
                 " addEventListener(type, f, ...a) { if (type !== 'snapshot') return super.addEventListener(type, f, ...a);"
@@ -4070,22 +4071,27 @@ class PageInChrome(test_web.WebTest):
                  " document.querySelectorAll('#list li.forks .srow').length]" % (tog, tog))
         query = lambda q: {"eval": "(() => { const f = document.getElementById('filter'); f.value = %s;"
                                    "f.dispatchEvent(new Event('input')); return 1; })()" % json.dumps(q)}
+        # each step waits for the state it makes (the filter and the redraws come later than the click, more so under load)
+        shut, open_, rows = ["false", False, 0], ["true", False, 3], "document.querySelectorAll('#list .srow').length"
+        is_ = lambda want: {"until": "JSON.stringify(%s) === %s" % (state, json.dumps(json.dumps(want, separators=(",", ":")))), "ms": 15000}
         for look in ("clean", "classic"):
             for how in ("mclick", "tap"):
                 with self.subTest(look=look, how=how):
                     go = {"go": f"http://127.0.0.1:{self.port}/#/", **({"look": None} if look == "clean" else {})}
-                    got = self.page({"go": "about:blank", "look": None}, go, {"until": f"!!document.querySelector('{tog}')"},
-                                    {"eval": state}, {how: tog}, {"sleep": 300}, {"eval": state}, {how: tog}, {"sleep": 300}, {"eval": state},
-                                    query("maps"), {"sleep": 300}, {"eval": state}, {how: tog}, {"sleep": 300}, {"eval": state},
-                                    query("maps-"), {"sleep": 300}, {"eval": state}, {how: tog}, {"sleep": 300}, {"eval": state},
-                                    query(""), {"sleep": 300}, {"eval": state})
+                    got = self.page({"go": "about:blank", "look": None}, go, {"until": f"!!document.querySelector('{tog}')", "ms": 15000},
+                                    is_(shut), {"eval": f"window.__rows = {rows}, 1"},
+                                    {"eval": state}, {how: tog}, is_(open_), {"eval": state}, {how: tog}, is_(shut), {"eval": state},
+                                    query("maps"), is_(open_), {"eval": state}, {how: tog}, is_(shut), {"eval": state},
+                                    query("maps-"), is_(open_), {"eval": state}, {how: tog}, is_(shut), {"eval": state},
+                                    # the query is gone: all the rows are back (what is waited for), and the badge keeps the saved state
+                                    query(""), {"until": f"{rows} === window.__rows", "ms": 15000}, {"eval": state})
                     self.assertEqual([g["eval"] for g in got if "eval" in g and isinstance(g["eval"], list)],
-                                     [["false", False, 0], ["true", False, 3], ["false", False, 0],   # no search: shut, open, shut
-                                      ["true", False, 3],       # searching: open for the match
-                                      ["false", False, 0],      # a click folds them (it did nothing)
-                                      ["true", False, 3],       # another query starts open again
-                                      ["false", False, 0],      # and the badge folds them again
-                                      ["false", False, 0]], (look, how, got))   # no search: the saved state, shut
+                                     [shut, open_, shut,   # no search: shut, open, shut
+                                      open_,       # searching: open for the match
+                                      shut,        # a click folds them (it did nothing)
+                                      open_,       # another query starts open again
+                                      shut,        # and the badge folds them again
+                                      shut], (look, how, got))   # no search: the saved state, shut
 
     def test_merging_a_reordered_list_moves_only_the_rows_that_moved(self):
         # PR #268 review: a row that moved down was carried by inserting before it all the rows it overtook; their nodes were
@@ -6221,7 +6227,9 @@ class PageInChrome(test_web.WebTest):
                                     "theme": "dark"}
         for width in (390, 1300):
             self.ev("owner.back", None, channel="cli", owner=True)
-            self.page({"go": url}, {"until": "!!document.querySelector('#msg')"}, shot("before", width), *type_("/away deputies"),
+            self.settle()   # the page opens on the state after "back": the server reads the journal every 0.3 s
+            # (a new page: the same address does not reload the one of the first width, whose strip would still show the old away)
+            self.page({"go": "about:blank"}, {"go": url}, {"until": "!!document.querySelector('#msg')"}, shot("before", width), *type_("/away deputies"),
                       {"until": "!!document.querySelector('.composer .cmd-answer')?.innerText", "ms": 6000})
             got = self.page({"until": "document.querySelector('.composer .cmd-answer')?.innerText.includes('away')", "ms": 6000},
                             {"until": "!document.getElementById('away').hidden", "ms": 6000},   # the snapshot with the away state
@@ -7274,7 +7282,7 @@ class PageInChrome(test_web.WebTest):
             got = self.page(*self.vp_spoken(hang=False),
                             {"until": f"(window.__stored === 1) || ({stored}, false)", "ms": 8000},
                             {"eval": "location.reload(), 1"}, {"sleep": 1000},
-                            {"until": "!!document.querySelector('#msg')", "ms": 8000}, {"until": f"{links} === 2", "ms": 15000},
+                            {"until": "!!document.querySelector('#msg')", "ms": 8000}, {"until": f"{links} === 3", "ms": 15000},
                             {"eval": self.VP_FAKES},
                             {"eval": "document.querySelector('.composer .error-text .linkbtn').click(), 1"},
                             {"until": "window.__voice === 1", "ms": 5000}, {"eval": "window.__go({text: 'kept words'}), 1"},
@@ -7282,6 +7290,36 @@ class PageInChrome(test_web.WebTest):
         self.assertTrue(got[-7]["until"], "no Retry/Download for the recording after the reload")
         self.assertTrue(got[-2]["until"], "Retry did not send it")
         self.assertEqual(got[-1]["eval"], [f"🎤 {i18n.t('web.voice.head')}: kept words"])
+
+    VP_IDB_COUNT = staticmethod(lambda name: (
+        "(() => { const r = indexedDB.open('hub.voice'); r.onsuccess = () => { const q = r.result.transaction('recordings')"
+        f".objectStore('recordings').count(); q.onsuccess = () => {{ window.{name} = q.result; r.result.close(); }}; }}; }})(), 1"))
+
+    def test_a_voice_message_kept_after_a_reload_can_be_deleted_and_does_not_come_back(self):
+        # owner report: "the page reloaded while the voice message was recognized, the recording is kept" stayed under the
+        # field after every reload for a day (the red cross is an icon, not a button), even after the owner had sent something
+        # else. "Delete the recording" next to "Retry" and "Download" lets it go: the line is gone and the next reload is clean
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        links = "document.querySelectorAll('.composer .error-text .linkbtn').length"
+        with mock.patch.dict(os.environ, {"VOICE_CMD": "true"}):
+            got = self.page(*self.vp_spoken(hang=False),
+                            {"until": f"(window.__stored === 1) || ({self.VP_IDB_COUNT('__stored')}, false)", "ms": 8000},
+                            {"eval": "location.reload(), 1"}, {"sleep": 1000},
+                            {"until": "!!document.querySelector('#msg')", "ms": 8000}, {"until": f"{links} === 3", "ms": 15000},
+                            {"eval": "[...document.querySelectorAll('.composer .error-text .linkbtn')].map((b) => b.textContent)"},
+                            {"eval": "document.querySelector('.composer .error-text .rec-drop').click(), 1"},
+                            {"until": f"{self.VP_LINE} === ''", "ms": 5000},
+                            {"until": f"(window.__left === 0) || ({self.VP_IDB_COUNT('__left')}, false)", "ms": 8000},
+                            {"eval": "location.reload(), 1"}, {"sleep": 1000},
+                            {"until": "!!document.querySelector('#msg')", "ms": 8000}, {"sleep": 2000},
+                            {"eval": f"[{self.VP_LINE}, {links}]"})
+        self.assertTrue(got[-10]["until"], "no Retry/Download/Delete for the recording after the reload")
+        self.assertEqual(got[-9]["eval"], [i18n.t("web.composer.retry_transcribe"), i18n.t("web.composer.save_recording"),
+                                           i18n.t("web.composer.drop_recording")])
+        self.assertTrue(got[-7]["until"], "Delete did not take the line away")
+        self.assertTrue(got[-6]["until"], "Delete left the recording in the browser")
+        self.assertEqual(got[-1]["eval"], ["", 0], "the deleted recording came back after the next reload")
 
     def test_a_recording_ended_with_done_whose_tab_reloaded_goes_into_the_field_on_retry(self):
         # review: a recording ended with "Done" (its words go into the field, nothing is sent) was kept without that, so its
@@ -7298,7 +7336,7 @@ class PageInChrome(test_web.WebTest):
                             {"eval": "document.querySelector('.recstrip .rec-done').click(), 1"}, {"until": "window.__voice === 1", "ms": 5000},
                             {"until": f"(window.__stored === 1) || ({stored}, false)", "ms": 8000},
                             {"eval": "location.reload(), 1"}, {"sleep": 1000},
-                            {"until": "!!document.querySelector('#msg')", "ms": 8000}, {"until": f"{links} === 2", "ms": 15000},
+                            {"until": "!!document.querySelector('#msg')", "ms": 8000}, {"until": f"{links} === 3", "ms": 15000},
                             {"eval": self.VP_FAKES},
                             {"eval": "document.querySelector('.composer .error-text .linkbtn').click(), 1"},
                             {"until": "window.__voice === 1", "ms": 5000}, {"eval": "window.__go({text: 'kept words'}), 1"},
@@ -7885,9 +7923,9 @@ class PageInChrome(test_web.WebTest):
         with mock.patch.dict(os.environ, {"VOICE_CMD": "true"}):
             got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"},
                             {"until": "!!document.querySelector('form.composer .btn.round.mic')"}, {"eval": fail},
-                            {"until": f"{btns}.length == 2", "ms": 15000}, {"eval": btns},
+                            {"until": f"{btns}.length == 3", "ms": 15000}, {"eval": btns},
                             {"eval": "document.querySelector('.error-text').firstChild.textContent"})
-        self.assertEqual(got[-2]["eval"], ["Retry transcription", "Download the recording"])
+        self.assertEqual(got[-2]["eval"], ["Retry transcription", "Download the recording", "Delete the recording"])
         # next to the "could not transcribe" line: a short reason from the hub (ffmpeg not found…), without a path
         shown = got[-1]["eval"]
         self.assertRegex(shown, r"^The hub couldn't transcribe the voice message — the recording is saved, you can play it back: [^/]+$")
@@ -7908,7 +7946,7 @@ class PageInChrome(test_web.WebTest):
         with mock.patch.dict(os.environ, {"VOICE_CMD": "true"}):
             got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"},
                             {"until": "!!document.querySelector('form.composer .btn.round.mic')"}, {"eval": old}, {"eval": fail},
-                            {"until": f"{btns}.length == 2", "ms": 15000},
+                            {"until": f"{btns}.length == 3", "ms": 15000},
                             {"eval": "document.querySelector('.error-text').firstChild.textContent"})
         self.assertTrue(got[-2]["until"])
         self.assertEqual(got[-1]["eval"], "The hub couldn't transcribe the voice message — the recording is saved, you can play it back")
@@ -7930,7 +7968,7 @@ class PageInChrome(test_web.WebTest):
             got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"},
                             {"until": "!!document.querySelector('form.composer .btn.round.mic')"},
                             # 1. the recording was not transcribed (engine failure): the offers are in place
-                            {"eval": fail}, {"until": f"{btns}.length == 2", "ms": 15000},
+                            {"eval": fail}, {"until": f"{btns}.length == 3", "ms": 15000},
                             # 2. the next recording has no speech: an error with the server's words, no buttons
                             {"eval": silent}, {"until": f"{text}.includes('No speech in the recording')", "ms": 5000},
                             {"eval": btns})
@@ -8117,7 +8155,7 @@ class PageInChrome(test_web.WebTest):
                 "(t) => window.__sent.push(t), (t) => window.__filled.push(t))); 1")
         btns = "[...document.querySelectorAll('.error-text button')].map((b) => b.textContent)"
         got = self.named({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": f"!!document.querySelector('{self.MIC}')"},
-                         {"eval": stub}, ("kept", {"until": f"{btns}.length == 2", "ms": 8000}),
+                         {"eval": stub}, ("kept", {"until": f"{btns}.length == 3", "ms": 8000}),
                          {"eval": "document.querySelector('.error-text button').click(), 1"},
                          ("filled", {"until": "window.__filled.length == 1", "ms": 5000}), ("end", {"eval": "[window.__sent, window.__filled]"}))
         self.assertTrue(got["kept"]["until"] and got["filled"]["until"], got)
@@ -8376,7 +8414,7 @@ class PageInChrome(test_web.WebTest):
                         {"eval": self.VT_TYPE("hello world", 11)}, {"until": sh(self.VT_DICT), "ms": 3000},
                         {"eval": self.dz_click(self.VT_DICT)}, {"until": self.dz_rec(self.VT_DICT), "ms": 4000},
                         {"eval": self.dz_click(self.VT_DICT)},
-                        {"until": f"{links}.length == 2", "ms": 6000},
+                        {"until": f"{links}.length == 3", "ms": 6000},
                         {"eval": f"[{err}, {links}, document.querySelector('{self.VT_TA}').value, {sh(self.VT_DICT)}]"},
                         {"eval": "(document.querySelector('form.composer .error-text .linkbtn').click(), 1)"},
                         {"until": f"document.querySelector('{self.VT_TA}').value.includes('good world')", "ms": 6000},
@@ -8385,9 +8423,44 @@ class PageInChrome(test_web.WebTest):
         self.assertTrue(all(g["until"] for g in got if "until" in g), got)
         shown = got[10]["eval"]
         self.assertIn("transcription failed", shown[0])
-        self.assertEqual(shown[1:], [["Retry transcription", "Download the recording"], "hello world", True])
+        self.assertEqual(shown[1:], [["Retry transcription", "Download the recording", "Delete the recording"], "hello world", True])
         self.assertEqual(got[13]["eval"], ["", "hello world good world"])
         self.assertNotIn("/api/send", json.loads(got[-1]["eval"]))
+
+    def test_a_failed_dictation_can_be_deleted_from_the_field_and_from_a_page_field(self):
+        # "Delete the recording" under a failed dictation: the line goes away, the typed text stays, nothing is transcribed or
+        # sent; the same under a page field of its own (the card's answer)
+        self._voicetext_page()
+        self.ev("permission.requested", "a", request_id="r1", tool="AskUserQuestion", interactive=True, input={
+            "questions": [{"question": "Which format?", "options": [{"label": "PDF"}, {"label": "Table"}]}]})
+        sh = self.VT_SHOWN
+        err = "[...document.querySelectorAll('form.composer .error-text')].map((n) => n.textContent).join('|')"
+        links = "[...document.querySelectorAll('form.composer .error-text .linkbtn')].map((b) => b.textContent)"
+        mic, note = ".ask-card .other-row .dictate.mini", ".ask-card .dictate-note"
+        fail = "(window.__voice.push({status: 502, body: {error: 'transcription failed'}}), 1)"
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"errors": 1500},
+                        {"until": sh(self.VT_MIC), "ms": 9000}, {"eval": self.DICTATE_STUB}, {"eval": fail},
+                        {"eval": self.VT_TYPE("hello world", 11)}, {"until": sh(self.VT_DICT), "ms": 3000},
+                        {"eval": self.dz_click(self.VT_DICT)}, {"until": self.dz_rec(self.VT_DICT), "ms": 4000},
+                        {"eval": self.dz_click(self.VT_DICT)},
+                        {"until": f"{links}.length == 3", "ms": 6000},
+                        {"eval": "(document.querySelector('form.composer .error-text .rec-drop').click(), 1)"},
+                        {"until": f"{err} === ''", "ms": 4000},
+                        {"eval": f"[{err}, document.querySelector('{self.VT_TA}').value]"},
+                        # the card's own answer field
+                        {"eval": fail}, {"until": sh(mic), "ms": 4000},
+                        {"eval": self.dz_click(mic)}, {"until": self.dz_rec(mic), "ms": 4000}, {"eval": self.dz_click(mic)},
+                        {"until": f"!!document.querySelector('{note} .rec-drop')", "ms": 5000},
+                        {"eval": f"(document.querySelector('{note} .rec-drop').click(), 1)"},
+                        {"until": f"document.querySelector('{note}').textContent === ''", "ms": 4000},
+                        {"eval": f"[document.querySelector('{note}').textContent, 'keep' in document.querySelector('{note}').dataset]"},
+                        {"eval": "JSON.stringify(window.__posts)"})
+        self.assertTrue(all(g["until"] for g in got if "until" in g), got)
+        self.assertEqual(got[13]["eval"], ["", "hello world"])
+        self.assertEqual(got[-2]["eval"], ["", False])
+        posts = json.loads(got[-1]["eval"])
+        self.assertEqual(posts.count("/api/voice"), 2)
+        self.assertFalse({"/api/answer", "/api/send", "/api/permission"} & set(posts))   # nothing was sent
 
     def test_a_double_click_on_the_dictation_microphone_and_a_reload_do_not_lose_or_stick(self):
         # a click that comes before the microphone has opened cancels it (as everywhere); a double click on "stop" does not
@@ -8776,12 +8849,19 @@ class PageInChrome(test_web.WebTest):
         self.five_am()
         self.settle()
         press = {"eval": "document.querySelector('main > .jumpnew').click(), 1"}
-        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a", "init": init}, {"wait": "New result about the beacon", "ms": 15000},
-                        {"until": "!!document.querySelector('.feed .row.newdiv')", "ms": 8000}, {"sleep": 600}, {"eval": self.FEED_END},
-                        press, {"sleep": 400}, {"eval": self.FEED_END}, {"sleep": 1500}, {"eval": self.FEED_END},   # a snapshot comes in between
-                        {"eval": "document.querySelector('main .feed').scrollTop -= 60, 1"}, {"sleep": 300},   # a little up: "To the end" still leads to the end
-                        press, {"sleep": 400}, {"eval": self.FEED_END})
-        before, first, later, second = (got[i]["eval"] for i in (4, 7, 9, 14))
+        fe = "(" + self.FEED_END + ")"
+        label = lambda text: f"{fe}.btn?.label === '{text}'"
+        # every wait is for the state itself, not for a time: the page at the mark with the button, the answer at the top, the end
+        got = self.page_until({"go": f"http://127.0.0.1:{self.port}/#/s/a", "init": init}, {"wait": "New result about the beacon", "ms": 15000},
+                              {"until": f"{label('Latest')} && {fe}.gap > 100", "ms": 8000}, {"eval": self.FEED_END},
+                              press, {"until": f"{label('To the end')} && 0 <= {fe}.answer && {fe}.answer < 40", "ms": 8000}, {"eval": self.FEED_END})
+        before, first = got[3]["eval"], got[6]["eval"]
+        self.tool("a", "snap-1", "snap-step")   # a snapshot with a new row: the feed is redrawn once more, the button must stay as it is
+        got = self.page_until({"until": "document.querySelector('main .feed').innerText.includes('snap-step')", "ms": 8000}, {"eval": self.FEED_END},
+                              {"eval": "document.querySelector('main .feed').scrollTop -= 60, 1"},   # a little up: "To the end" still leads to the end
+                              {"until": f"{label('To the end')} && {fe}.gap > 100", "ms": 8000},
+                              press, {"until": f"{fe}.gap < 5 && !{fe}.btn", "ms": 8000}, {"eval": self.FEED_END})
+        later, second = got[1]["eval"], got[6]["eval"]
         self.assertGreater(before["gap"], 100)                   # opened at the mark, the steps are below
         self.assertEqual(before["btn"]["label"], "Latest")
         self.assertEqual(before["btn"]["count"], "3")
@@ -8798,8 +8878,10 @@ class PageInChrome(test_web.WebTest):
         self.assertIsNone(second["btn"], "the button stayed at the end of the feed")
         for i in range(5):                                       # the session works on: rows come, the feed follows the end
             self.tool("a", f"later-{i}", f"later-step-{i}")
-        got = self.page({"sleep": 1300}, {"eval": self.FEED_END})
+        got = self.page({"until": f"document.querySelector('main .feed').innerText.includes('later-step-4') && {fe}.gap < 5", "ms": 8000},
+                        {"eval": self.FEED_END})
         self.assertLess(got[1]["eval"]["gap"], 5, got[1])
+        self.assertTrue(got[1]["eval"]["pinned"], got[1])
         self.assertIsNone(got[1]["eval"]["btn"])
 
     AT_END_SAID = "A new result about the beacon"
@@ -10196,6 +10278,10 @@ class PageInChrome(test_web.WebTest):
         env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
         env.start()
         self.addCleanup(env.stop)
+        import platforms
+        linux = mock.patch.object(platforms.current, "APP_OS", "linux")   # the case "as it is" is a Linux hub on any machine
+        linux.start()
+        self.addCleanup(linux.stop)
         s = keys.read(self.state)
         s.update(enabled=True, server="https://connect.example.test", direct=True, direct_ports={"web": 51234})
         s["devices"]["d" * 26] = {"name": "Pixel", "model": "Pixel 8", "os": "Android 15", "paired": 1764000000}
@@ -14556,6 +14642,23 @@ class PageInChrome(test_web.WebTest):
         self.ev("delegation.created", None, session="maps-europe", for_session="maps", context="Europe", **maps)
         self.ev("session.started", "maps-europe", session_id="s-e")
 
+    def minihub_queued_only(self):
+        """Mini-hub atlas (parallelism 1) assigned a hub task to two executors and no executor session of it has started:
+        atlas is free, the core's line for it "executors: 1 working, 1 queued", the page counts no crew at work (idle)."""
+        self.ev("session.requested", "atlas", session_id="s-a", cwd="/a", role="agent", about="Atlas", channel="cli", owner=True)
+        self.ev("session.started", "atlas", session_id="s-a")
+        self.ev("owner.settings", None, timezone="UTC", parallel=1, channel="core")
+        self.ev("session.folder", "atlas", channel="core", git="ok", clean=True)
+        self.ev("session.started", "atlas", session_id="s-a")
+        hub, atlas = ({"channel": "session", "owner": False, "sender": n} for n in ("hub", "atlas"))
+        task = self.j.append("delegation.created", None, {"session": "atlas", "for_session": "hub", "context": "reports",
+                                                           **hub})
+        self.ev("turn.started", "atlas", marker=f"m{task['seq']}")
+        for n in ("atlas-europe", "atlas-africa"):
+            self.ev("task.run_requested", n, task=f"report {n}", **atlas)
+        self.ev("turn.result", "atlas", text="assigned to two")
+        self.ev("turn.stopped", "atlas")
+
     def test_a_queued_executor_of_a_minihub_is_a_pale_row_under_it(self):
         # owner decision: the one waiting in the queue is a pale line under the mini-hub, and the mini-hub's status is
         # "executors: N working, K queued" (in the page's language) in the header and in the list,
@@ -18260,7 +18363,9 @@ class PageInChrome(test_web.WebTest):
         self._two_sessions_page()
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/schedule/gamma"},
                         {"until": "document.readyState === 'complete' && document.querySelector('.sched-pick-in')?.value === 'gamma'", "ms": 15000},
-                        {"sleep": 700}, {"mclick": ".sched-pick-in"}, {"sleep": 200},
+                        {"sleep": 700}, {"mclick": ".sched-pick-in"},
+                        # both sessions must be in the list first: the jobs come a little after the field
+                        {"until": "document.querySelectorAll('.sched-pick-list button').length === 2", "ms": 15000},
                         {"eval": "(document.querySelector('.sched-pick-list button').focus(), 1)"}, {"sleep": 200},
                         {"eval": "[document.activeElement.closest('.sched-pick-list') ? 'in-list' : document.activeElement.tagName, document.querySelector('.sched-pick-list').hidden]"},
                         {"eval": "(document.body.focus(), document.activeElement.blur(), 1)"}, {"sleep": 200},
@@ -18421,7 +18526,10 @@ class PageInChrome(test_web.WebTest):
                         {"until": "document.readyState === 'complete' && document.querySelector('.sched-pick-in')?.value === 'alpha'", "ms": 15000},
                         {"sleep": 700}, {"mclick": ".sched-pick-in"},
                         {"eval": "(i => (i.value = 'alp', i.dispatchEvent(new Event('input', {bubbles: true})), 1))(document.querySelector('.sched-pick-in'))"},
-                        {"sleep": 200}, {"eval": "(document.querySelector('.sched-pick-list button').click(), 1)"}, {"sleep": 400},
+                        # the session's jobs come a little after the field: the list has its button once they are there
+                        {"until": "document.querySelectorAll('.sched-pick-list button').length > 0", "ms": 15000},
+                        {"eval": "(document.querySelector('.sched-pick-list button').click(), 1)"},
+                        {"until": "document.querySelector('.sched-pick-in').value === 'alpha' && document.querySelector('.sched-pick-list').hidden", "ms": 15000},
                         {"eval": "[location.hash, document.querySelector('.sched-pick-in').value, document.querySelector('.sched-pick-list').hidden]"})
         self.assertEqual(got[-1]["eval"], ["#/schedule/alpha", "alpha", True])
 
@@ -20894,7 +21002,9 @@ class PageInChrome(test_web.WebTest):
                         {"local": {"hub.leftFolded": "0", "hub.leftW": "0"}}, {"go": "about:blank", "look": None}, {"go": url, "look": None},
                         {"until": ready, "ms": 8000},
                         {"eval": f"({ptr}('pointerdown', 280), {ptr}('pointermove', 240), {ptr}('pointermove', 140))"}, {"sleep": 250}, {"eval": look},
-                        {"eval": "document.dispatchEvent(new PointerEvent('pointercancel', {bubbles: true, pointerId: 1})); 1"}, {"sleep": 250}, {"eval": look},
+                        {"eval": "document.dispatchEvent(new PointerEvent('pointercancel', {bubbles: true, pointerId: 1})); 1"},
+                        # the list gets its full colour back by a transition: the look is taken when it has run, not after a pause
+                        {"until": "getComputedStyle(document.querySelector('aside')).opacity === '1'", "ms": 8000}, {"eval": look},
                         {"eval": "document.querySelector('.grip.left').dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowLeft', shiftKey: true, bubbles: true})); 1"},
                         {"eval": "document.querySelector('.grip.left').dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowLeft', shiftKey: true, bubbles: true})); 1"},
                         {"sleep": 150}, {"eval": look}, {"eval": held}, {"eval": look})
@@ -23536,7 +23646,9 @@ class PageInChrome(test_web.WebTest):
                         {"eval": "document.querySelector('.update-report').textContent"},
                         {"eval": "String(document.querySelector('[data-act=update-report]').checked)"},
                         {"eval": "(document.querySelector('[data-act=update-report]').click(), 1)"},
-                        {"until": "((document.querySelector('.update-report small') || {}).textContent || '').startsWith('Off')"})
+                        # the line says "Off" at once; the switch is free again when the hub answered the save
+                        {"until": "((document.querySelector('.update-report small') || {}).textContent || '').startsWith('Off')"
+                                  " && !document.querySelector('[data-act=update-report]').disabled"})
         self.assertTrue(got[2]["until"], got)
         self.assertIn("the error with its paths", got[3]["eval"])
         self.assertEqual(got[4]["eval"], "true")
@@ -27284,9 +27396,9 @@ class PageInChrome(test_web.WebTest):
                         {"eval": f"[{links(fsnote)}, document.querySelector('{fs}').value]"},
                         {"eval": "JSON.stringify(window.__posts)"})
         self.assertTrue(all(g["until"] for g in got if "until" in g), got)
-        self.assertEqual(got[11]["eval"], ["transcription failed", ["Retry transcription", "Download the recording"], ""])
+        self.assertEqual(got[11]["eval"], ["transcription failed", ["Retry transcription", "Download the recording", "Delete the recording"], ""])
         self.assertEqual(got[14]["eval"], "")
-        self.assertEqual(got[22]["eval"], [["Retry transcription", "Download the recording"], ""])
+        self.assertEqual(got[22]["eval"], [["Retry transcription", "Download the recording", "Delete the recording"], ""])
         posts = json.loads(got[-1]["eval"])
         self.assertEqual(posts.count("/api/voice"), 3)
         self.assertFalse({"/api/answer", "/api/send", "/api/permission"} & set(posts))   # nothing was sent
@@ -27413,8 +27525,8 @@ class PageInChrome(test_web.WebTest):
                         {"until": f"document.querySelector('{fs}').value === 'good world'", "ms": 5000},
                         {"eval": "[document.querySelector('#banner').classList.contains('on'), document.querySelector('#banner').textContent]"})
         self.assertTrue(all(g["until"] for g in got if "until" in g), got)
-        self.assertEqual(got[15]["eval"], ["transcription failed", ["Retry transcription", "Download the recording"]])
-        self.assertEqual(got[17]["eval"], [True, 2])
+        self.assertEqual(got[15]["eval"], ["transcription failed", ["Retry transcription", "Download the recording", "Delete the recording"]])
+        self.assertEqual(got[17]["eval"], [True, 3])
         self.assertEqual(got[20]["eval"], "")
         self.assertEqual(got[-1]["eval"], [False, ""])
 
@@ -32368,7 +32480,9 @@ class CleanTheme(PageInChrome):
         "schedule": ("#/schedule", "#/sessions", "!!document.querySelector('main .head .btn.back')", "!!document.querySelector('#list .srow')", "list"),
         "updates": ("#/updates", "#/sessions", "!!document.querySelector('main .head .btn.back')", "!!document.querySelector('#list .srow')", "list"),
         "hub": ("#/hub/maps", "#/sessions", "!!document.querySelector('main .bus-dock textarea')", "!!document.querySelector('#list .srow')", "list"),
-        "kit": ("#/kit/a", "#/s/a", "!!document.querySelector('main .kit-head')", "!!document.querySelector('main .head .pill')", "session"),
+        # (the skills have come: their arrival redraws the view, and a redraw in the first moments of a pull takes the pull away)
+        "kit": ("#/kit/a", "#/s/a", "!!document.querySelector('main .kit-head') && !!document.querySelector('main .kit-notes')",
+                "!!document.querySelector('main .head .pill')", "session"),
         "plugin": ("#/x/bk", "#/sessions", "!!document.querySelector('main .bk-body')", "!!document.querySelector('#list .srow')", "list"),
         "plugin-from-chat": ("#/x/bk", "#/s/a", "!!document.querySelector('main .bk-body')", "!!document.querySelector('main .head .pill')", "session"),
     }
@@ -32609,22 +32723,24 @@ class CleanTheme(PageInChrome):
 
     def test_the_view_back_in_a_right_to_left_page_and_with_reduced_motion_and_by_the_button(self):
         view, back = "#/kit/a", "#/s/a"
+        # (the skills have come: their arrival redraws the view, and a redraw in the first moments of a pull takes the pull away)
+        loaded = "!!document.querySelector('main .kit-head') && !!document.querySelector('main .kit-notes')"
         # right to left: from the right edge, toward the start of the line
         swipe = [self.down(386, 300), {"move": [386 - 234, 300], "steps": 6}, {"sleep": 200}, {"eval": self.SB}, {"lift": 1},
                  {"until": f"location.hash === {json.dumps(back)} && !document.documentElement.classList.contains('sb') && !!document.querySelector('main .head .pill')", "ms": 8000}, {"eval": self.SB}]
         # (the finger goes down when the strip is under it: a view transition still running takes the touches)
-        got = self.back_page(view, {"until": "!!document.querySelector('main .kit-head') && !!document.elementFromPoint(386, 300)?.classList.contains('sb-edge')", "ms": 8000}, *swipe, rtl=True)
+        got = self.back_page(view, {"until": f"{loaded} && !!document.elementFromPoint(386, 300)?.classList.contains('sb-edge')", "ms": 8000}, *swipe, rtl=True)
         self.assertEqual((got[0]["ghost"], got[0]["ghosts"]), (-234, 1), got)
         self.assertEqual((got[1]["hash"], got[1]["view"], got[1]["ghosts"]), (back, "session", 0), got)
         # reduced motion: no copy, nothing moves, a pull past a few steps goes back at once
         swipe = [self.down(4, 300), {"move": [4 + 90, 300], "steps": 6}, {"sleep": 150}, {"eval": self.SB}, {"lift": 1},
                  {"until": f"location.hash === {json.dumps(back)} && !!document.querySelector('main .head .pill')", "ms": 8000}, {"eval": self.SB}]
-        got = self.back_page(view, {"until": "!!document.querySelector('main .kit-head') && !!document.elementFromPoint(4, 300)?.classList.contains('sb-edge')", "ms": 8000}, *swipe, reduce=True)
+        got = self.back_page(view, {"until": f"{loaded} && !!document.elementFromPoint(4, 300)?.classList.contains('sb-edge')", "ms": 8000}, *swipe, reduce=True)
         self.assertEqual((got[0]["sb"], got[0]["ghosts"], got[0]["main"], got[0]["hash"]), (False, 0, 0, view), got)
         self.assertEqual((got[1]["hash"], got[1]["view"], got[1]["sb"]), (back, "session", False), got)
         # the button of the view: the same motion, the chat drawn under the copy
         click = "document.querySelector('main .kit-head .btn.back').click(), 1"
-        got = self.back_page(view, {"until": "!!document.querySelector('main .kit-head')", "ms": 8000}, {"eval": click}, {"eval": self.SB},
+        got = self.back_page(view, {"until": loaded, "ms": 8000}, {"eval": click}, {"eval": self.SB},
                              {"until": f"location.hash === {json.dumps(back)} && !document.documentElement.classList.contains('sb') && !!document.querySelector('main .head .pill')", "ms": 8000},
                              {"eval": self.SB})
         self.assertTrue(got[1]["sb"] and got[1]["ghosts"] == 1, got)
@@ -34640,6 +34756,89 @@ class CleanTheme(PageInChrome):
                 self.assertIn("you are away until /back", seen["hint"])
                 self.assertEqual(seen["chip"], width < 761, (width, theme, seen))
 
+    HEAD_WORDS = ("(() => { const vis = (n) => !!n && getComputedStyle(n).display !== 'none' && n.getBoundingClientRect().width > 0; "
+                  "return [...document.querySelectorAll('main > .head :is(.pill, .chip)')].filter(vis).map((n) => n.textContent.trim()); })()")
+    LOOK_SUB = ("(() => { const ph = document.querySelector('.set-ph'); const vis = (n) => n.getClientRects().length > 0; "
+                "return ph ? [ph.querySelector('h1')?.textContent, [...ph.querySelectorAll('p')].filter(vis).map((x) => x.textContent),"
+                " [...document.querySelectorAll('.setnav-gt')].filter(vis).map((g) => g.textContent),"
+                " [...document.querySelectorAll('.text-scale .sp-gh')].filter(vis).length, document.querySelectorAll('.text-scale .sp-gh').length] : null; })()")
+
+    def test_the_header_has_no_free_pill(self):
+        # a review of the Clean look: "free" next to the name, at 390 and 1440, said what the list already says. A free
+        # session's header has no "idle" pill; a busy one still says "Working" (and one with executors at work keeps its
+        # "executors: N"). The away mark stays as it was: on a phone only (test_away_typed_in_the_field_is_answered_in_clean_too)
+        self.core_decides()
+        self.ev("owner.away", None, hours=1, channel="cli", owner=True)
+        for width in (390, 1440):
+            got = self.page({"go": "about:blank", "look": None}, {"size": [width, 844]}, self.go("#/s/hub"),
+                            {"until": "!!document.querySelector('main > .head .pill') && !document.getElementById('away').hidden", "ms": 6000},
+                            {"sleep": 300}, {"eval": "document.querySelector('main > .head .pill').dataset.s"}, {"eval": self.HEAD_WORDS})
+            self.assertEqual(got[-2]["eval"], "idle", width)
+            self.assertEqual(got[-1]["eval"], ["Away"] if width < 761 else [], width)
+        self.ev("turn.started", "hub", marker=None)
+        got = self.page(self.go("#/s/hub"), {"until": "document.querySelector('main > .head .pill')?.dataset.s === 'busy'", "ms": 6000},
+                        {"eval": self.HEAD_WORDS})
+        self.assertEqual(len(got[-1]["eval"]), 1, got[-1]["eval"])   # "Working" stays
+
+    # the header's pill: its state, its text and whether it is seen
+    HEAD_PILL = ("(() => { const p = document.querySelector('main > .head .pill'); return p && [p.dataset.s, p.textContent.trim(),"
+                 " getComputedStyle(p).display !== 'none' && p.getBoundingClientRect().width > 0]; })()")
+
+    def test_a_free_session_whose_core_line_says_more_keeps_its_pill(self):
+        # review of the Clean header: the rule that hid "idle" hid every pill of data-s="idle", and the core puts other lines
+        # there for a free session — a mini-hub whose executor is queued ("executor queued (1)") and one whose spec waits for
+        # the owner ("waits for you: spec dN"). Those stay; only the plain state word goes
+        self.minihub_queued_only()   # atlas is free, its line "executors: 1 working, 1 queued"
+        for width in (390, 1440):
+            got = self.page({"go": "about:blank", "look": None}, {"size": [width, 844]}, self.go("#/s/atlas"),
+                            {"until": "(document.querySelector('main > .head .pill')?.textContent || '').includes('queued')", "ms": 6000},
+                            {"eval": self.HEAD_PILL}, self.go("#/s/hub"),
+                            {"until": "location.hash === '#/s/hub' && (document.querySelector('main > .head h2')?.textContent || '').includes('Hub')", "ms": 6000}, {"eval": self.HEAD_PILL})
+            self.assertTrue(got[3]["until"], (width, got))
+            state, text, seen = got[4]["eval"]
+            self.assertEqual((state, seen), ("idle", True), (width, text))
+            self.assertEqual(got[-1]["eval"][0::2], ["idle", False], width)
+
+    def test_a_free_session_waiting_with_its_spec_keeps_its_pill(self):
+        # the same review: "waits for you: spec dN" is the core's line of a session whose spec is ready
+        did = self.spec_ready()
+        for width in (390, 1440):
+            got = self.page({"go": "about:blank", "look": None}, {"size": [width, 844]}, self.go("#/s/maps-1"),
+                            {"until": f"(document.querySelector('main > .head .pill')?.textContent || '').includes('spec {did}')", "ms": 6000},
+                            {"eval": self.HEAD_PILL}, self.go("#/s/hub"),
+                            {"until": "location.hash === '#/s/hub' && (document.querySelector('main > .head h2')?.textContent || '').includes('Hub')", "ms": 6000}, {"eval": self.HEAD_PILL})
+            self.assertTrue(got[3]["until"], (width, got))
+            self.assertTrue(got[4]["eval"][2], (width, got[4]["eval"]))
+            self.assertEqual(got[-1]["eval"][0::2], ["idle", False], width)   # while the free hub's plain "idle" goes
+
+    def test_in_the_phone_app_a_free_session_has_no_idle_word(self):
+        # the same review: in the app on a phone the chat's header puts its pill in .head-sub, and a heavier rule of the app
+        # showed it again — the "idle" word the browser no longer shows
+        self.ev("session.requested", "hub", session_id="s-h", cwd="/h", kind="hub", channel="cli", owner=True)
+        self.ev("session.started", "hub", session_id="s-h")
+        got = self.page({"size": [390, 844]}, {"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
+                        {"go": f"http://127.0.0.1:{self.port}/#/s/hub", "look": None, "init": self.AS_APP},
+                        {"until": "document.documentElement.classList.contains('in-app') && !!document.querySelector('main > .head .head-sub .pill')", "ms": 8000},
+                        {"eval": self.HEAD_PILL})
+        self.assertTrue(got[4]["until"], got)
+        self.assertEqual(got[5]["eval"][0::2], ["idle", False], got[5]["eval"])
+
+    def test_look_has_no_line_under_its_title(self):
+        # "Text size, theme, feed. Kept in this browser" retold the screen under the title «Look»: only its short line stays,
+        # "Kept in this browser" — nowhere else says that the text size and the feed are this browser's. The side column's
+        # group "Look" over its one section "Look", and "Text size" over the row "Text size", said it twice. Only in Clean:
+        # the classic look keeps all three and its whole subtitle (the core still draws them, the theme hides them)
+        look, kept, full = (i18n.t(k) for k in ("web.settings.tab.look", "web.settings.sub_look_kept", "web.settings.sub_look"))
+        opened = ({"size": [1280, 800]}, self.go("#/settings/theme"),
+                  {"until": "document.querySelector('.set-ph h1')?.textContent === " + json.dumps(look) + " && !!document.querySelector('.text-scale')", "ms": 6000},
+                  {"eval": self.LOOK_SUB})
+        got = self.page({"go": "about:blank", "look": None}, *opened)
+        title, subs, groups, scaleHeads, scaleHeadsInPage = got[-1]["eval"]
+        self.assertEqual([title, subs, scaleHeads, scaleHeadsInPage], [look, [kept], 0, 1])
+        self.assertEqual(groups, ["Hub", "Connections", "Extensions"])
+        got = self.page({"go": "about:blank"}, {"local": {"hub.theme": '{"id":"core:classic"}'}}, *opened)
+        self.assertEqual(got[-1]["eval"][1], [full])   # Classic: the whole subtitle, the short line hidden
+
     def test_the_working_dots_of_all_rows_turn_in_one_phase(self):
         # the dots of a row start when it becomes busy; with stepped frames rows that started apart showed different frames side
         # by side. The page puts every such animation on the document's clock (startTime 0): the same frame in every row
@@ -34879,6 +35078,7 @@ class CleanTheme(PageInChrome):
         self.ev("session.gist", "maps-y", text="Handed in: the feed fix", channel="session", owner=False, sender="maps-y")
         self.ev("turn.stopped", "maps-y")
         self.core_decides()
+        self.settle()   # the server has read the events: the page's first snapshots show them all (the reader polls every 0.3 s)
         rows = ("JSON.stringify(Object.fromEntries([...document.querySelectorAll('#list .srow:not(.nav)')].map((r) => [[...r.querySelector('.nm').childNodes]"
                 ".filter((n) => n.nodeType === 3).map((n) => n.nodeValue.trim()).filter(Boolean).pop(), [r.querySelector(':scope > .txt').dataset.cleanPrev || '', r.querySelector('.lb').textContent.trim()]])))")
         got = self.page({"local": {"hub.opt.core:clean": '{"detail":true}'}}, self.go(),
@@ -35592,8 +35792,14 @@ class CleanTheme(PageInChrome):
                 " getComputedStyle(p).fontSize, 'cleanPause' in a.dataset, a.title]; })()")
         for where, s_state, marked in (("#/s/ask", "dialog", False), ("#/s/api", "idle", True)):
             with self.subTest(where=where):
-                it = self.page(self.go(where), {"wait": where[4:]}, {"sleep": 600}, {"eval": alien}, {"sleep": 600}, {"eval": seen},
-                               *([pic("clean-dialog", 1440)] if shots and not marked else []))[5]["eval"]
+                # the chat's head is drawn after the list's row (a session not opened yet loads its feed first): the foreign pill
+                # goes in once the head is there
+                head = self.page(self.go(where), {"until": f"document.querySelector('main > .head h2')?.textContent === '{where[4:]}'"
+                                                           " && !!document.querySelector('main > .head h2 + .pill')", "ms": 15000},
+                                 {"sleep": 600}, {"eval": alien}, {"sleep": 600}, {"eval": seen},
+                                 *([pic("clean-dialog", 1440)] if shots and not marked else []))
+                self.assertTrue(head[1]["until"], head)   # the head with its pill was there before the foreign pill went in
+                it = head[5]["eval"]
                 self.assertEqual(it[:2], [s_state, marked])
                 self.assertEqual(it[5:], [False, ""])                    # the plugin's pill: no mark, no tooltip
                 if not marked:

@@ -1047,6 +1047,36 @@ class Unfinished(unittest.TestCase):
         git(clone, "push", "-q", remote, "main")
         git(clone, "fetch", "-q", remote, "+refs/heads/*:refs/remotes/origin/*")
         self.assertIsNone(worktree.unfinished(self.info))
+        # a file the clone ignores is its only holder: compared with itself it was taken for the repo's own copy
+        with open(os.path.join(clone, ".git", "info", "exclude"), "a") as f:
+            f.write("model.bin\n")
+        with open(os.path.join(clone, "model.bin"), "w") as f:
+            f.write("weights\n")
+        self.assertIn("model.bin", worktree.unfinished(self.info) or "")
+
+    @unittest.skipIf(os.name == "nt", "links need the right to make them on Windows")
+    def test_an_ignored_file_the_repo_only_links_to_is_not_the_repos_own(self):
+        # the main checkout's .data is a link to the copy's file: "the repo holds the same bytes" read the copy itself
+        mine = os.path.join(self.cwd, "model.bin")
+        with open(mine, "w") as f:
+            f.write("weights\n")
+        with open(os.path.join(self.repo, ".git", "info", "exclude"), "a") as f:
+            f.write("model.bin\n")
+        os.symlink(mine, os.path.join(self.repo, "model.bin"))   # portable: skipped on Windows above
+        self.assertIn("model.bin", worktree.unfinished(self.info) or "")
+        os.remove(os.path.join(self.repo, "model.bin"))   # a hard link (a hook links .env into each copy): the
+        os.link(mine, os.path.join(self.repo, "model.bin"))   # repo's name holds the bytes on its own
+        self.assertIsNone(worktree.unfinished(self.info))
+
+    @unittest.skipIf(os.name == "nt", "links need the right to make them on Windows")
+    def test_an_ignored_file_the_repo_reaches_through_a_linked_folder_is_not_the_repos_own(self):
+        os.makedirs(os.path.join(self.cwd, "data"))
+        with open(os.path.join(self.cwd, "data", "m.bin"), "w") as f:
+            f.write("weights\n")
+        with open(os.path.join(self.repo, ".git", "info", "exclude"), "a") as f:
+            f.write("*.bin\n")
+        os.symlink(os.path.join(self.cwd, "data"), os.path.join(self.repo, "data"))   # portable: skipped on Windows above
+        self.assertIn("m.bin", worktree.unfinished(self.info) or "")
 
 
 if __name__ == "__main__":

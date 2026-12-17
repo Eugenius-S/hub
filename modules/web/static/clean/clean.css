@@ -43,7 +43,8 @@ html.th-clean {
   --c-free: light-dark(#1fb141, #4cd46a); --c-free-bg: light-dark(rgb(31 177 65 / 0.10), rgb(76 212 106 / 0.16));   /* soft plates by alpha: not grey on a tinted background */
   --c-meta: var(--c-t3); --c-free-t: var(--c-free);   /* the time of a message and the "idle" word of the header: as the two above on a computer, darker on a phone (the block after this one) */
   --c-eco: light-dark(#876200, #ffd60a);   /* the "saving mode" yellow in the usage block: dark ochre on light (4.5:1+), bright yellow on dark */
-  --c-warn-bar: light-dark(#d35d00, var(--warning));   /* the 80–95% orange of the usage block: on light --warning (#ec6e0e) gives 2.7:1 to the panel, this one 3.5:1 */
+  --c-warn-text: light-dark(#ad4f00, var(--warning));   /* the 80–95% share as text on the grey side panel: 4.8:1 (--warning, made for dots, gives 3.9:1), 8.6:1 on dark */
+  --c-warn-bar: var(--warning);   /* the 80–95% orange of the usage block: the same orange as the ☰ dot (3.9:1 to the panel) */
   --c-star: light-dark(#e5a100, #f2b33d);   /* the GitHub star's yellow: the star in the "Star on GitHub" card */
   --c-star-soft: light-dark(color-mix(in srgb, var(--c-star) 14%, transparent), color-mix(in srgb, var(--c-star) 16%, transparent));   /* its warm plate: 14% on light, 16% on dark */
   --c-secondary-on-tint: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.08)); --c-secondary-on-tint-hover: light-dark(rgb(0 0 0 / 0.14), rgb(255 255 255 / 0.14));
@@ -274,7 +275,7 @@ html.th-clean .clean-lim .limname { color: var(--muted-foreground); }   /* the "
 /* percentage color by state, as in the native client (LimitsBlock.tone): normal — dark gray, 80–95% — orange, 95%+ and "not working" — red,
    saving — yellow; no blue or green. clean.js sets the state in data-tone */
 html.th-clean .clean-lim .limpct { font-weight: 500; color: var(--muted-foreground); }
-html.th-clean .clean-lim .limseg[data-tone="warn"] .limpct { color: var(--warning); }
+html.th-clean .clean-lim .limseg[data-tone="warn"] .limpct { color: var(--c-warn-text); }
 html.th-clean .clean-lim .limseg[data-tone="high"] .limpct { color: var(--destructive); }
 html.th-clean .clean-lim .limseg[data-tone="eco"] .limpct { color: var(--c-eco); }
 html.th-clean .clean-lim.limlink { cursor: pointer; }
@@ -317,7 +318,7 @@ html.th-clean .cu-track { position: relative; display: block; height: 5px; borde
 html.th-clean .cu-fill { position: absolute; inset-inline-start: 0; top: 0; bottom: 0; min-width: 5px; border-radius: inherit; background: var(--muted-foreground); }
 html.th-clean .cu-fill.old { opacity: 0.4; }
 /* colour by state, as LimitsBlock.tone in the native app (clean.js sets data-tone): not working or 95%+ — red, 80–95% — orange
-   (a shade darker on light: --warning gives 2.7:1 to the panel, this 3.5:1), the rest — grey, in economy yellow */
+   (--warning: 3.9:1 to the panel), the rest — grey, in economy yellow */
 html.th-clean [data-tone="warn"] .cu-fill { background: var(--c-warn-bar); }
 html.th-clean [data-tone="high"] .cu-fill { background: var(--destructive); }
 html.th-clean [data-tone="eco"] .cu-fill { background: var(--c-eco); }
@@ -504,7 +505,8 @@ html.th-clean .srow .tag:not(.soft)[data-n] { font-size: 0; }
 html.th-clean .srow .tag:not(.soft)[data-n]::after { content: attr(data-n); font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); font-variant-numeric: tabular-nums; }
 html.th-clean li.has-forks > .srow > .tag:not(.soft) { margin-inline-end: -6px; }   /* 6 before the executors badge, not 12 */
 html.th-clean .srow.blocked { box-shadow: none; }
-/* executors "›" — a 16 r4 badge at 10% with .4 opacity (the core puts it over the row; its space is held by
+/* executors "›" — a 16 r4 badge on the 5% fill with the Schedule's chevron colour (--muted-foreground), opaque (at .4 opacity the sign
+   gave 2.3:1 on light, under the 3:1 of a control's sign; now 5.3:1+), a 24 × 24 press area around it (the core puts it over the row; its space is held by
    an invisible twin ::after): to its right — the status 12 apart, and with no status — the row edge. No number of executors by
    default — a decorative count (the tooltip and the open list tell how many); the twin is empty, 4 + 12 = the badge without a digit.
    No dots in the badge either: "waiting" and "new" are told by its color (below) */
@@ -513,18 +515,19 @@ html.th-clean li.has-forks > .srow::after { content: ""; visibility: hidden; mar
 html.th-clean.th-clean-counts li.has-forks > .srow::after { content: attr(data-clean-fw); }   /* with "Counts in the list" the twin carries the number: "252 ›" */
 html.th-clean:not(.th-clean-counts) .fork-toggle .n { display: none; }
 html.th-clean li.has-forks > .fork-toggle { top: calc(var(--clean-row-h) / 2); }   /* the core puts it on the middle of a name line of the page's own text size; Clean's row has its own height, so at the larger text sizes the counter stood lower than the name */
-html.th-clean .fork-toggle { inset-inline-end: 8px; height: calc(16px * var(--c-rel)); min-height: 0; padding: 0 2px 0 4px; gap: 0; border: 0; border-radius: 4px; background: var(--c-badge);
-  box-shadow: none; opacity: .4; font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t1); }
+html.th-clean .fork-toggle { inset-inline-end: 8px; height: calc(16px * var(--c-rel)); min-height: 0; padding: 0 2px 0 4px; gap: 0; border: 0; border-radius: 4px;
+  box-shadow: none; background: var(--c-fill); font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--muted-foreground); }
+html.th-clean .fork-toggle::after { content: ""; position: absolute; inset: -4px; }
 html.th-clean li.has-forks:has(> .srow > :is(.dot, .glyph:is([data-s="busy"], [data-s="starting"], [data-s="failed"], [data-s="held"], [data-s="asleep"], [data-s="closed"], [data-s="absent"], [data-s="queued"]))) > .fork-toggle { inset-inline-end: 36px; }
 html.th-clean .fork-toggle:is(:focus-visible, [aria-expanded="true"]),
-html.th-clean .fork-toggle:has(.fdot.wants) { opacity: 1; border: 0; }
+html.th-clean .fork-toggle:has(.fdot.wants) { border: 0; background: var(--c-badge); color: var(--c-t1); }
 @media (hover: hover) and (pointer: fine) {
-  html.th-clean .fork-toggle:is(:hover) { opacity: 1; border: 0; }
+  html.th-clean .fork-toggle:is(:hover) { border: 0; background: var(--c-badge); color: var(--c-t1); }
 }
 /* waiting for you — a soft red plate and a red chevron; something new — the badge at full strength, a dark chevron */
 html.th-clean .fork-toggle .fdot { display: none; }
-html.th-clean .fork-toggle:is(.wants, :has(.fdot.wants)) { opacity: 1; background: var(--c-alert-soft); color: var(--destructive); }
-html.th-clean .fork-toggle:has(.fdot:not(.wants)) { opacity: 1; color: var(--c-t1); }
+html.th-clean .fork-toggle:is(.wants, :has(.fdot.wants)) { background: var(--c-alert-soft); color: var(--destructive); }
+html.th-clean .fork-toggle:has(.fdot:not(.wants)) { background: var(--c-badge); color: var(--c-t1); }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean .fork-toggle:is(.wants, :has(.fdot.wants)):hover { background: var(--c-alert-soft-hover); }
 }
@@ -596,10 +599,10 @@ html.th-clean.th-clean-detail #list .srow[data-clean-d]:not([data-clean-two])[ar
 html.th-clean :is(.fork-toggle, .sgroup-h) .fdot.wants { width: 3px; height: 3px; background: var(--c-alert); }
 html.th-clean .sgroup-h .fdot { width: 3px; height: 3px; margin: 0; background: var(--foreground); }
 html.th-clean .forks > ul { border-inline-start: 0; margin-inline-start: 12px; }
-/* group header: 24, name 12/16 in t2 (28% gave 2:1), the counter — a badge with .4 opacity; chevron and "…" on hover */
+/* group header: 24, name 13 in t2 (28% gave 2:1), the count a plain number in t2 beside it; chevron and "…" on hover */
 html.th-clean .sgroup + .sgroup, html.th-clean .sgroup-hw { margin-top: 0; }
 html.th-clean .sgroup { margin-bottom: 24px; }
-html.th-clean .sgroup-h { height: calc(24px * var(--c-rel)); margin: 0; padding: 4px 4px 4px 8px; gap: 6px; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
+html.th-clean .sgroup-h { height: calc(24px * var(--c-rel)); margin: 0; padding: 4px 4px 4px 8px; gap: 6px; font: 400 var(--c-fs-13)/var(--c-lh-s) var(--font); color: var(--c-t2); }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean .sgroup-h:hover { color: var(--c-t2); }
 }
@@ -671,9 +674,10 @@ html.th-clean .row.mine > .b .react-add { display: none; }
 
 /* the group header carries the count of its sessions only with the "Counts in the list" option (the class is set by clean.js) */
 html.th-clean:not(.th-clean-counts) .gcount { display: none; }
-/* with the option it is a quiet 16 badge: a gray plate, the digit in the header's color */
-html.th-clean .gcount { height: calc(16px * var(--c-rel)); min-width: 0; padding: 0 4px; border-radius: 4px; background: var(--c-fill);
-  font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t3); }
+/* with the option, a group's count: a plain number in t2 next to the name (t3 on a 5% plate gave 1.8:1; t2 on that plate on the grey panel 4.49:1, without it 4.6:1+);
+   no plate, so no inner padding: the gap to the name is the row's 6 px, as in the header */
+html.th-clean .gcount { height: calc(16px * var(--c-rel)); min-width: 0; padding: 0; border-radius: 4px; background: none;
+  font: 400 var(--c-fs-13)/var(--c-lh-s) var(--font); color: var(--c-t2); }
 
 /* ---- the core banner ("Hub updated…", "No connection…") — the first row of the chat card, above the header, with its own --c-badge backing
    (not the window background and not the white card); the top corners match the window, otherwise the core's rectangular fill cuts the rounding ---- */
@@ -689,6 +693,10 @@ html.th-clean main > .head :is(.pill, .chip) { height: calc(16px * var(--c-rel))
   border-radius: 4px; font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); box-shadow: none; white-space: nowrap; }
 html.th-clean main > .head .pill { color: var(--c-t2); background: var(--c-fill); }   /* sleeping, closed — Neutral Subtle */
 html.th-clean main > .head .pill:is([data-s="idle"], .idle, .free) { color: var(--c-free-t); background: var(--c-free-bg); }
+/* free is the usual case: the header is the name alone, and a pill appears only when something happens (working, waits
+   for you, stopped, paused). The task of an executor keeps its word (roles.js sets data-task), and so does a free session
+   whose core line says something else ("executor queued", "waits for you: spec", data-crew from label_crew) */
+html.th-clean main > .head .pill[data-s="idle"]:not([data-task], [data-clean-pause], [data-crew]) { display: none; }
 html.th-clean main > .head .pill:is([data-s="busy"], [data-s="starting"]) { color: var(--c-busy); background: var(--c-busy-bg); }
 html.th-clean main > .head .pill:is([data-s="dialog"], [data-s="failed"]) { color: #fff; background: var(--c-alert); }
 /* paused by a limit — "Paused" instead of "idle" (clean.js pauseMarks); Neutral Subtle, as sleeping: it neither works nor is free.
@@ -1286,7 +1294,9 @@ html.th-clean .chat-head .byline { gap: 12px; }
 
 html.th-clean .chat-head .byline { color: var(--c-t2); }
 html.th-clean .chat-head .byline b { font: 500 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t2); }
-html.th-clean .chat-chev { width: 12px; opacity: .4; color: var(--c-t1); }
+/* the folded row's chevron is the Schedule's (--muted-foreground), opaque: at .4 of t1 it gave 1.8–2.5:1 on light and 2.3–3.3:1 on
+   dark, under the 3:1 of a control's sign; now 5.5:1+ on both. The press target is the whole row (48 high) */
+html.th-clean .chat-chev { width: 12px; color: var(--muted-foreground); }
 /* expanded in place, like "Show more" in Slack: the same dotted-border block, the preview row goes away, the messages themselves
    take its place; collapse — a chevron in the top right corner of the block (the same core button, the "Collapse" label — clean.js).
    It is a corner button like "Reply": 24, a 16 icon, the plate on hover only; its center is where the folded row's chevron was (18 from the edge)
@@ -3063,7 +3073,8 @@ html.th-clean .setnav-find input::placeholder { color: var(--c-t3); }
 html.th-clean .setnav-find:focus-within { outline: 0; box-shadow: 0 0 0 2px var(--c-ring); }
 html.th-clean .setnav-groups { gap: 0; margin: 0; }
 html.th-clean .setnav-group { gap: 2px; margin-top: 16px; }
-html.th-clean .setnav-gt { padding: 0 8px 6px; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
+html.th-clean .setnav-gt { padding: 0 8px 6px; font: 400 var(--c-fs-13)/var(--c-lh-s) var(--font); color: var(--c-t2); }   /* a grey label is read: 13 px */
+html.th-clean .setnav-gt[data-same] { display: none; }   /* a group of one section of the same name ("Look" over "Look") says it once */
 html.th-clean .setnav-item { height: calc(36px * var(--c-rel)); min-height: 0; gap: 10px; padding: 0 8px; border-radius: 8px; color: var(--c-t1);
   font: 400 var(--c-fs)/var(--c-lh) var(--font); }
 html.th-clean .setnav-item .kit-img, html.th-clean .setnav-item .icon { color: var(--c-t2); }
@@ -3078,6 +3089,10 @@ html.th-clean .set-page { max-width: 720px; padding: 40px 0 64px; font: 400 var(
 html.th-clean .set-ph { margin: 0 0 24px; }
 html.th-clean .set-ph h1 { font: 700 calc(24px * var(--c-rel))/calc(32px * var(--c-rel)) "Clean Lora", var(--font); letter-spacing: -0.2px; color: var(--c-t1); }
 html.th-clean .set-ph p { margin-top: 4px; color: var(--c-t2); }
+/* Look's subtitle is only its short line, "Kept in this browser" (its rows say what it is about; nowhere else says the
+   text size and the feed are this browser's), and "Text size" is said by its row, not a second time by a heading over it */
+html.th-clean .set-ph[data-tab="theme"] p:not(.set-kept), html.th-clean .sp-group.text-scale > .sp-gh { display: none; }
+html.th-clean .set-ph[data-tab="theme"] p.set-kept { display: block !important; }   /* over base.css [hidden] */
 html.th-clean .sp-alert { gap: 12px; margin: 0 0 32px; padding: 12px 12px 12px 16px; border-radius: 12px; background: var(--c-alert-tint); }
 html.th-clean .sp-alert + .sp-alert { margin-top: -24px; }
 html.th-clean .sp-aic, html.th-clean .sp-aic .icon.kit-img[data-clean-mask] { color: var(--c-alert); }
@@ -3225,7 +3240,7 @@ html.th-clean .set-page .theme-row, html.th-clean .set-page .theme-row[aria-chec
 html.th-clean .set-page .theme-row .preview { width: calc(44px * var(--c-rel)); height: calc(32px * var(--c-rel)); box-shadow: inset 0 0 0 1px var(--c-line); outline: 0; }
 html.th-clean .theme-row .lb { font: 400 calc(13px * var(--c-rel))/calc(18px * var(--c-rel)) var(--font); color: var(--c-t2); }
 html.th-clean .theme-row .lb.warn { color: var(--c-busy); }
-html.th-clean .theme-badge { background: var(--c-badge); color: var(--c-t2); font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); }
+html.th-clean .theme-badge { background: var(--c-badge); color: var(--c-t1); font: 500 var(--c-fs-13)/var(--c-lh-s) var(--font); }   /* on its 10% plate t2 is under 4.5:1 */
 html.th-clean .theme-radio { box-shadow: inset 0 0 0 1.5px var(--c-line-strong); }
 html.th-clean .theme-row[aria-checked="true"] .theme-radio { box-shadow: inset 0 0 0 5px var(--c-ink); }
 html.th-clean .set-page .theme-row:focus-visible { outline: 2px solid var(--c-ring); }
@@ -3492,6 +3507,7 @@ html.th-clean.hub-roles #list .srow.more-done > .txt { display: block; font: 400
   html.th-clean.in-app main > .head > .head-name > h2 { font: 600 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: 0; }
   html.th-clean.in-app main > .head > .head-name > .head-sub > :is(.pill, .chip:not(.clean-bg)) { display: inline-block; height: auto; max-width: none; padding: 0 5px;
     font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); }
+  html.th-clean.in-app main > .head > .head-name > .head-sub > .pill[data-s="idle"]:not([data-task], [data-clean-pause], [data-crew]) { display: none; }   /* here too a free session's header is its name alone */
   html.th-clean.in-app main > .head:has(> .head-name) > :is(.btn.back, .fs-lupa) { width: 44px; height: 44px; }
   html.th-clean.in-app main > .head:has(> .head-name) > .btn:not(.quiet, .stop-exec, .back) { margin-inline: 8px 4px; }   /* "Stop" while a turn runs: off the name and the magnifier */
   html.th-clean.in-app main > .head:has(> .head-name) > .btn.back::before { width: 24px; height: 24px; -webkit-mask-size: 24px; mask-size: 24px; }
@@ -3566,9 +3582,9 @@ html.th-clean.th-clean-detail .clean-ago-probe { position: absolute; visibility:
   html.th-clean.th-clean-detail #list .srow .tag:not(.soft)[data-n]::after { font-size: var(--c-fs-s); line-height: 1; }
   /* the header of a group: 44, the chevron, the name, the number of chats, "…" at the end in a 44 touch */
   html.th-clean.th-clean-detail #list .sgroup-hw { display: flex; align-items: center; position: relative; min-height: 44px; padding-inline: 8px 0; }
-  html.th-clean.th-clean-detail #list .sgroup-h { flex: 1 1 auto; box-sizing: border-box; height: 44px; padding: 0 52px 0 4px; gap: 8px; font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
+  html.th-clean.th-clean-detail #list .sgroup-h { flex: 1 1 auto; box-sizing: border-box; height: 44px; padding: 0 52px 0 4px; gap: 8px; font: 500 var(--c-fs-13)/var(--c-lh-s) var(--font); color: var(--c-t2); }   /* the group's name and count are read: 13 px, the count in t2 (t3 gave 2:1) */
   html.th-clean.th-clean-detail #list .sgroup-h .chev { display: inline-block; width: 16px; height: 16px; -webkit-mask-size: 16px; mask-size: 16px; }
-  html.th-clean.th-clean-detail #list .sgroup-h .gcount { display: inline; height: auto; padding: 0; background: none; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t3); }
+  html.th-clean.th-clean-detail #list .sgroup-h .gcount { display: inline; height: auto; padding: 0; background: none; font: 400 var(--c-fs-13)/var(--c-lh-s) var(--font); color: var(--c-t2); }
   html.th-clean.th-clean-detail #list .gmore { top: 0; inset-inline-end: 4px; width: 44px; height: 44px; }
   /* the executors: a 20 plate with the number and the chevron on the second line, at the right edge, under the time; a 44 × 44 touch (12 more above and below) */
   html.th-clean.th-clean-detail #list li.has-forks > .fork-toggle { position: absolute; top: auto; bottom: 10px; transform: none; inset-inline-end: 8px; box-sizing: border-box;

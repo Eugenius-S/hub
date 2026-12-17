@@ -104,6 +104,30 @@ attaches to each session's next message only what it has not seen yet; the page 
   hub (Claude Code missing, not signed in) stay in the band. A check in another language than the page's is run again
   in About the hub, not on every screen. Restart the hub's page server (`hub restart web`) for the count on a hub from
   git; reload the page for the rest — thanks: @visualpharm (PR #216)
+- Twelve more page tests wait for the state they check, not a moment — thanks: @eniwito (PR #220)
+- Clean is easier to read. The group names and counts in the list and the section names of the settings are 13 px
+  instead of 12, and a group's count is a plain number in the darker grey of the second line (4.6:1 instead of 1.8:1);
+  the chevron of a folded row and the executors badge are no longer half transparent; the orange dot on ☰ and the
+  orange 80–95% share of a usage limit in the light theme are darker, so they stand out on the grey panel (the share
+  reads at 4.8:1 instead of 2.7:1). Settings → Look: "Text size" is said once instead of twice, the side column no
+  longer says "Look" over the one section "Look", and the line under its title says only "Kept in this browser". A
+  chat's header no longer says "idle" next to the name of a free session, in the app on a phone too (a working, waiting
+  or stopped session still says so, and so does a free one with another line, such as "executor queued (1)" or "waits for
+  you: spec"). All of it is Clean only: Classic looks as before. Reload the page, no restart needed
+  — thanks: @visualpharm (PR #215)
+- A voice recording kept after a failed or interrupted transcription can now be deleted: "Delete the recording" sits
+  next to "Retry transcription" and "Download the recording" under the input field and under page fields with
+  dictation. Before, a recording kept over a page reload came back under the field on every reload for a day, with no
+  way to dismiss it
+- Removing an executor (`hub session remove`, or the `executors.remove_after_hours` term) no longer erases the files git
+  ignores in its working copy together with it: data, models or assets the executor kept there move to
+  `<state>/kept/<session>-<time>/files/` (a repo on another disk than the hub's state: the repo's `.git/hub-kept/`),
+  with `kept.json` saying where they came from, and whoever raised the executor gets a line with the folder. Build junk
+  and environments an install makes again (`node_modules`, `.venv`…) and the repo's own copies (`.env`) still go with
+  the copy. Nothing deletes the folder by itself: delete it when the files are no longer needed. A copy holding a working
+  copy of another repository among its ignored files is kept, as one with uncommitted changes is. The drop of a sleeping
+  executor's finished copy no longer takes a nested clone's ignored file, or a file the main checkout only links to, for
+  one the repo still holds. Takes effect after the update's restart
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of
