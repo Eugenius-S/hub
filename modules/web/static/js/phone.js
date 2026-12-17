@@ -140,8 +140,11 @@ function deviceRow(d) {
   // neither: the row reads as it did, the name and the model as they came
   const name = d.title ?? (d.name || d.model || d.id.slice(0, 8)), model = d.model_name ?? d.model;
   const path = d.path === "direct" ? t("web.connect.path_direct") : d.path === "relay" ? t("web.connect.path_relay") : "";
-  const hint = [d.me ? t("web.connect.this_device") : "", path, model, d.os,
-    d.paired ? t("web.connect.paired_at", { date: when(d.paired) }) : ""].filter(Boolean).join(" · ");   // not ", ": a model id has a comma of its own (iPhone18,3)
+  // the parts are told apart by a dot CSS draws between them (settings.css), not by ", ": a model id has a comma of
+  // its own (iPhone18,3); a "·" typed into the text is not a separator of the page's lines
+  const hint = el("span", "sp-h phone-dev-h");
+  hint.append(...[d.me ? t("web.connect.this_device") : "", path, model, d.os,
+    d.paired ? t("web.connect.paired_at", { date: when(d.paired) }) : ""].filter(Boolean).map((part) => el("span", "", part)));
   return row({ label: name, hint, cls: "phone-dev",
     actions: [rowButton(t("web.connect.revoke"), () => confirmDlg(t("web.connect.revoke"), t("web.connect.revoke_confirm", { name }),
       t("web.connect.revoke"), () => act("/api/connect/revoke", { device: d.id })), "quiet")] });

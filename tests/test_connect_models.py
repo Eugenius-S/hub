@@ -16,7 +16,7 @@ DEV = "d" * 26
 
 class Describe(unittest.TestCase):
     def test_a_generic_name_gives_way_to_the_models_name_and_nothing_repeats(self):
-        for name in ("iPhone", "iphone", " iPad ", "", "iPhone18,3", "iPhone 17"):
+        for name in ("iPhone", "iphone", " iPad ", "", "iPhone18,3", "iphone18,3", "iPhone 17"):
             with self.subTest(name=name):
                 self.assertEqual(models.describe({"name": name, "model": "iPhone18,3", "os": "iOS 27.2.1"}),
                                  {"title": "iPhone 17", "model_name": ""})
@@ -36,6 +36,9 @@ class Describe(unittest.TestCase):
     def test_a_device_that_said_nothing_is_its_id(self):
         self.assertEqual(models.describe({}, DEV), {"title": "d" * 8, "model_name": ""})
         self.assertEqual(models.label({}, DEV), "d" * 8)
+
+    def test_a_phone_that_sent_no_model_keeps_its_name(self):
+        self.assertEqual(models.describe({"name": "iPhone", "os": "iOS 27.2.1"}, DEV), {"title": "iPhone", "model_name": ""})
 
     def test_a_line_is_the_title_the_model_if_the_title_is_a_name_and_the_system_joined_by_dots(self):
         self.assertEqual(models.label({"name": "iPhone", "model": "iPhone18,3", "os": "iOS 27.2.1"}), "iPhone 17 · iOS 27.2.1")

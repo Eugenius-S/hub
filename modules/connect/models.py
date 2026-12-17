@@ -34,8 +34,8 @@ def describe(d, dev=""):
     model = d.get("model") or ""
     name = (d.get("name") or "").strip()
     shown = model_name(model)
-    if not name or GENERIC.match(name) or name == model or name.lower() == shown.lower():
-        return {"title": shown or dev[:8], "model_name": ""}
+    if not name or GENERIC.match(name) or name.lower() in (model.lower(), shown.lower()):
+        return {"title": shown or name or dev[:8], "model_name": ""}   # no model at all: the name as it came
     return {"title": name, "model_name": shown}
 
 

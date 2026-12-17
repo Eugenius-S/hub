@@ -10084,10 +10084,15 @@ class PageInChrome(test_web.WebTest):
         got = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
                         {"until": f"document.querySelectorAll('.phone-dev .sp-h').length == {len(phones)}", "ms": 10000},
                         {"eval": "[...document.querySelectorAll('.phone-dev')].map((r) => "
-                                 "[r.querySelector('.sp-lb').firstChild.textContent, r.querySelector('.sp-h').textContent])"},
+                                 "[r.querySelector('.sp-lb').firstChild.textContent, "
+                                 "[...r.querySelectorAll('.sp-h > span')].map((s) => s.textContent)])"},
+                        # the dot between the parts is drawn by CSS, not typed into the text
+                        {"eval": "[...document.querySelectorAll('.phone-dev .sp-h > span')].map((s) => "
+                                 "[s.previousElementSibling ? 1 : 0, getComputedStyle(s, '::before').content])"},
                         {"errors": 500})
         self.assertTrue(got[2]["until"])
-        rows = [(title, hint.split(" · ")[:-1]) for title, hint in got[3]["eval"]]   # the date is the last part
+        self.assertEqual({tuple(x) for x in got[4]["eval"]}, {(0, "none"), (1, '"·"')}, got[4]["eval"])
+        rows = [(title, parts[:-1]) for title, parts in got[3]["eval"]]   # the date is the last part
         self.assertEqual(rows, [
             ("iPhone 17", ["iOS 27.2.1"]),                     # the generic name "iPhone": the model, said once
             ("Work phone", ["iPhone 17", "iOS 27.2.1"]),       # the owner's own name, the model under it
@@ -10098,7 +10103,7 @@ class PageInChrome(test_web.WebTest):
             ("Pixel 8", ["Android 15"]),                       # the name is the model's: not twice
             ("iPhone99,1", ["iOS 40"]),                        # a newer iPhone: its id, as it came, once
             ("Next", ["iPhone99,1", "iOS 40"])], got[3]["eval"])
-        self.assertFalse([hint for _, hint in got[3]["eval"] if "iOS 27.2.1," in hint])   # nothing is left joined by ", "
+        self.assertFalse([p for _, parts in got[3]["eval"] for p in parts if "·" in p or "iOS 27.2.1," in p])   # nothing joined in the text
         self.assertEqual(got[-1]["errors"], [])
 
     def test_settings_phone_rows_of_a_page_server_not_yet_restarted_read_as_before_and_without_error(self):
@@ -10129,12 +10134,12 @@ class PageInChrome(test_web.WebTest):
                         {"go": f"http://127.0.0.1:{self.port}/#/settings", "init": old},
                         {"until": "!!document.querySelector('.phone-dev .sp-h')", "ms": 10000},
                         {"eval": "[document.querySelector('.phone-dev .sp-lb').firstChild.textContent,"
-                                 " document.querySelector('.phone-dev .sp-h').textContent]"},
+                                 " [...document.querySelectorAll('.phone-dev .sp-h > span')].map((s) => s.textContent)]"},
                         {"errors": 500})
         self.assertTrue(got[3]["until"])
         title, hint = got[4]["eval"]
         self.assertEqual(title, "iPhone")
-        self.assertEqual(hint.split(" · ")[:2], ["iPhone18,3", "iOS 27.2.1"], hint)
+        self.assertEqual(hint[:2], ["iPhone18,3", "iOS 27.2.1"], hint)
         self.assertEqual(got[-1]["errors"], [])
 
     def test_settings_phone_pairs_with_a_qr_and_lists_the_phones(self):
