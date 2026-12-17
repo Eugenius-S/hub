@@ -1047,6 +1047,22 @@ class Unfinished(unittest.TestCase):
         git(clone, "push", "-q", remote, "main")
         git(clone, "fetch", "-q", remote, "+refs/heads/*:refs/remotes/origin/*")
         self.assertIsNone(worktree.unfinished(self.info))
+        # a file the clone ignores is its only holder: compared with itself it was taken for the repo's own copy
+        with open(os.path.join(clone, ".git", "info", "exclude"), "a") as f:
+            f.write("model.bin\n")
+        with open(os.path.join(clone, "model.bin"), "w") as f:
+            f.write("weights\n")
+        self.assertIn("model.bin", worktree.unfinished(self.info) or "")
+
+    def test_an_ignored_file_the_repo_only_links_to_is_not_the_repos_own(self):
+        # the main checkout's .data is a link to the copy's file: "the repo holds the same bytes" read the copy itself
+        mine = os.path.join(self.cwd, "model.bin")
+        with open(mine, "w") as f:
+            f.write("weights\n")
+        with open(os.path.join(self.repo, ".git", "info", "exclude"), "a") as f:
+            f.write("model.bin\n")
+        os.symlink(mine, os.path.join(self.repo, "model.bin"))
+        self.assertIn("model.bin", worktree.unfinished(self.info) or "")
 
 
 if __name__ == "__main__":

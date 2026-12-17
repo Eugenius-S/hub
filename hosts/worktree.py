@@ -1747,7 +1747,8 @@ def _same_as_repo(repo, path, rel):
     try:
         if os.path.islink(mine):
             return os.path.islink(theirs) and os.readlink(mine) == os.readlink(theirs)
-        if not os.path.isfile(mine) or os.path.islink(mine) or not os.path.isfile(theirs):
+        # the repo's file a link to the copy's (samefile): no second holder of the bytes
+        if not os.path.isfile(mine) or os.path.islink(mine) or not os.path.isfile(theirs) or os.path.samefile(mine, theirs):
             return False
         size = os.path.getsize(mine)
         if size > SAME_MAX or size != os.path.getsize(theirs) and not rel.endswith(".json"):
@@ -1817,9 +1818,8 @@ def unfinished(info, clone=False, nested=False):
                 continue
             if why:
                 return why
-        if what == "!!" and _same_as_repo(repo, path, rel):
-            continue
-        if what == "!!" and _own_local_md(repo, path, rel):
+        # a clone's own ignored file has no second holder: compared with itself it would always be "the repo's"
+        if what == "!!" and not clone and (_same_as_repo(repo, path, rel) or _own_local_md(repo, path, rel)):
             continue
         return KEPT_DIRTY.format(path=path) if what == "??" else DROP_IGNORED.format(path=path, file=rel)
     return None
