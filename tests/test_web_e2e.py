@@ -14165,6 +14165,23 @@ class PageInChrome(test_web.WebTest):
         self.ev("delegation.created", None, session="maps-europe", for_session="maps", context="Europe", **maps)
         self.ev("session.started", "maps-europe", session_id="s-e")
 
+    def minihub_queued_only(self):
+        """Mini-hub atlas (parallelism 1) assigned a hub task to two executors and no executor session of it has started:
+        atlas is free, the core's line for it "executors: 1 working, 1 queued", the page counts no crew at work (idle)."""
+        self.ev("session.requested", "atlas", session_id="s-a", cwd="/a", role="agent", about="Atlas", channel="cli", owner=True)
+        self.ev("session.started", "atlas", session_id="s-a")
+        self.ev("owner.settings", None, timezone="UTC", parallel=1, channel="core")
+        self.ev("session.folder", "atlas", channel="core", git="ok", clean=True)
+        self.ev("session.started", "atlas", session_id="s-a")
+        hub, atlas = ({"channel": "session", "owner": False, "sender": n} for n in ("hub", "atlas"))
+        task = self.j.append("delegation.created", None, {"session": "atlas", "for_session": "hub", "context": "reports",
+                                                           **hub})
+        self.ev("turn.started", "atlas", marker=f"m{task['seq']}")
+        for n in ("atlas-europe", "atlas-africa"):
+            self.ev("task.run_requested", n, task=f"report {n}", **atlas)
+        self.ev("turn.result", "atlas", text="assigned to two")
+        self.ev("turn.stopped", "atlas")
+
     def test_a_queued_executor_of_a_minihub_is_a_pale_row_under_it(self):
         # owner decision: the one waiting in the queue is a pale line under the mini-hub, and the mini-hub's status is
         # "executors: N working, K queued" (in the page's language) in the header and in the list,
@@ -34263,6 +34280,47 @@ class CleanTheme(PageInChrome):
         got = self.page(self.go("#/s/hub"), {"until": "document.querySelector('main > .head .pill')?.dataset.s === 'busy'", "ms": 6000},
                         {"eval": self.HEAD_WORDS})
         self.assertEqual(len(got[-1]["eval"]), 1, got[-1]["eval"])   # "Working" stays
+
+    # the header's pill: its state, its text and whether it is seen
+    HEAD_PILL = ("(() => { const p = document.querySelector('main > .head .pill'); return p && [p.dataset.s, p.textContent.trim(),"
+                 " getComputedStyle(p).display !== 'none' && p.getBoundingClientRect().width > 0]; })()")
+
+    def test_a_free_session_whose_core_line_says_more_keeps_its_pill(self):
+        # review of the Clean header: the rule that hid "idle" hid every pill of data-s="idle", and the core puts other lines
+        # there for a free session — a mini-hub whose executor is queued ("executor queued (1)") and one whose spec waits for
+        # the owner ("waits for you: spec dN"). Those stay; only the plain state word goes
+        self.minihub_queued_only()   # atlas is free, its line "executors: 1 working, 1 queued"
+        for width in (390, 1440):
+            got = self.page({"go": "about:blank", "look": None}, {"size": [width, 844]}, self.go("#/s/atlas"),
+                            {"until": "(document.querySelector('main > .head .pill')?.textContent || '').includes('queued')", "ms": 6000},
+                            {"eval": self.HEAD_PILL}, self.go("#/s/hub"),
+                            {"until": "location.hash === '#/s/hub' && (document.querySelector('main > .head h2')?.textContent || '').includes('Hub')", "ms": 6000}, {"eval": self.HEAD_PILL})
+            self.assertTrue(got[3]["until"], (width, got))
+            state, text, seen = got[4]["eval"]
+            self.assertEqual((state, seen), ("idle", True), (width, text))
+            self.assertEqual(got[-1]["eval"][0::2], ["idle", False], width)
+
+    def test_a_free_session_waiting_with_its_spec_keeps_its_pill(self):
+        # the same review: "waits for you: spec dN" is the core's line of a session whose spec is ready
+        did = self.spec_ready()
+        for width in (390, 1440):
+            got = self.page({"go": "about:blank", "look": None}, {"size": [width, 844]}, self.go("#/s/maps-1"),
+                            {"until": f"(document.querySelector('main > .head .pill')?.textContent || '').includes('spec {did}')", "ms": 6000},
+                            {"eval": self.HEAD_PILL})
+            self.assertTrue(got[3]["until"], (width, got))
+            self.assertTrue(got[4]["eval"][2], (width, got[4]["eval"]))
+
+    def test_in_the_phone_app_a_free_session_has_no_idle_word(self):
+        # the same review: in the app on a phone the chat's header puts its pill in .head-sub, and a heavier rule of the app
+        # showed it again — the "idle" word the browser no longer shows
+        self.ev("session.requested", "hub", session_id="s-h", cwd="/h", kind="hub", channel="cli", owner=True)
+        self.ev("session.started", "hub", session_id="s-h")
+        got = self.page({"size": [390, 844]}, {"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
+                        {"go": f"http://127.0.0.1:{self.port}/#/s/hub", "look": None, "init": self.AS_APP},
+                        {"until": "document.documentElement.classList.contains('in-app') && !!document.querySelector('main > .head .head-sub .pill')", "ms": 8000},
+                        {"eval": self.HEAD_PILL})
+        self.assertTrue(got[4]["until"], got)
+        self.assertEqual(got[5]["eval"][0::2], ["idle", False], got[5]["eval"])
 
     def test_look_has_no_line_under_its_title(self):
         # "Text size, theme, feed. Kept in this browser" retold the screen under the title «Look»: the title alone. The side

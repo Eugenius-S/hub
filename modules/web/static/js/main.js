@@ -150,7 +150,8 @@ function head(s) {
   // idle while its executors work — shown in the "working" color; a mini-hub already writes "waiting for executors · N" (core)
   const crewN = crewOf(s).length;
   const pill = el("span", "pill", (labelOf(s) || "") + crewNote(s, crewN));
-  pill.dataset.s = crewN ? "busy" : s.state;
+  // data-crew: the core's line is not the plain state word ("executor queued", "waits for you: spec"), Clean keeps it
+  Object.assign(pill.dataset, { s: crewN ? "busy" : s.state }, s.label_crew ? { crew: "" } : null);
   if (s.stopped && s.state === "asleep") {   // stopped at once (owner, hub): not "handed in", and not an error
     pill.textContent = s.stopped.by === "owner" ? t("web.main.stopped_you", { at: dayTime(s.stopped.ts) })
       : t("web.main.stopped_by", { name: sessionName(s.stopped.by), at: dayTime(s.stopped.ts) });
