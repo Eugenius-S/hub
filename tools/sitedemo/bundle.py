@@ -208,6 +208,7 @@ def pack(recordings, hub, lang):
            "script_reply_end": words(lang).get("sitedemo.script_reply_end"),
            "script_reply_next": words(lang).get("sitedemo.script_reply_next"),
            "script_reply_next_here": words(lang).get("sitedemo.script_reply_next_here"),
+           "script_reply_next_above": words(lang).get("sitedemo.script_reply_next_above"),
            "triggers": scenes.triggers(hub), "passes": shared_look([pass_of(r, r.get("work", "")) for r in recordings]),
            **({"agent": scenes.AGENTS_UA[hub]} if hub in scenes.AGENTS_UA else {}), "appAgent": scenes.APP_UA,
            **({"voice_text": scenes.VOICE[hub]} if hub in scenes.VOICE else {})}

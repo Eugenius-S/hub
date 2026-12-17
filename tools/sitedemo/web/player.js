@@ -244,13 +244,16 @@
     const want = revOf(name, (live.timeline_rev || {})[name] ?? full?.rev ?? 0);
     const rows = [...(full?.items || []), ...(own.get(name) || [])].filter((r) => (r.rev || 0) <= want);
     const top = (f) => Math.max(0, ...rows.map(f).filter(Number.isFinite));
-    return { k: top((r) => r.k), seq: top((r) => r.seq), rev: want };
+    return { k: top((r) => r.k), seq: top((r) => r.seq), rev: want, ts: top((r) => r.ts) };
   }
   function addOwn(name, row) {
     // halfway to the next whole number: the story's own rows (whole numbers) stay after the visitor's, however many
     const next = (v) => v + (Math.floor(v) + 1 - v) / 2;
     const end = feedEnd(name), seq = next(Math.max(live.seq || 0, ...[...own.values()].flat().map((r) => r.seq)));
-    const r = { ...row, k: next(end.k), seq: next(end.seq), rev: next(end.rev) };
+    // ... and never before the feed's last row in time: the page lays a feed out by time (main.js feedList), and a scene
+    // that starts between the words and the answer sets the clock to its own recording (anchor) — the answer would go
+    // above the words it answers
+    const r = { ...row, k: next(end.k), seq: next(end.seq), rev: next(end.rev), ts: Math.max(row.ts, end.ts + 0.001) };
     if (r.kind === "in") r.id = `m${r.seq}`;
     own.set(name, [...(own.get(name) || []), r]);
     live = { ...live, seq, timeline_rev: { ...(live.timeline_rev || {}), [name]: r.rev } };
@@ -279,18 +282,24 @@
     if (!name || !text) return null;
     // the chat's open card is pinned under its feed: the answer points to it; a chat with none — to Files and the others.
     // Read as the words are sent, from the chat on screen (its head names it; the hash may be the list's, #/sessions)
-    const card = document.querySelector("main > .head h2")?.title === name && !!document.querySelector("main .ask-card");
+    const onScreen = document.querySelector("main > .head h2")?.title === name;
+    const card = onScreen && !!document.querySelector("main .ask-card");
+    // ... and the restart link already in the feed above the words (it comes below them while its scene still plays)
+    const linkAbove = onScreen && !!document.querySelector('main a[href="#demo-restart"]');
     const mine = addOwn(name, { ts: Date.now() / 1000, kind: "in", text, attachments: [], channel: "web", sender: null,
       from: { kind: "owner" } });
     setTimeout(() => {
       // what the answer points to: the card below; a card in another chat or on the other hub; with no card anywhere, the
       // story's next step (the chip: below in this chat, else in the Hub's own chat — which then offers it); a step the
       // visitor takes in a feed (the restart link) or a scene still playing here or on the other hub — the same; with
-      // none — the end: Files or Hub
-      const here = nextStep(name), later = !here && (anyNextStep() || linkAhead() || busy());
+      // none — the end: Files or Hub. In the Hub's own chat the step is here: the link above, or what comes below
+      const here = nextStep(name), link = linkAhead(), later = !here && (anyNextStep() || link || busy());
       if (later) chips.add(mainName());
+      const inHub = name === mainName();
       const said = (card ? P.script_reply : cardsOpen() || cardsElsewhere() ? P.script_reply_free
-        : here ? P.script_reply_next_here : later ? P.script_reply_next : P.script_reply_end) || P.script_reply;
+        : here ? P.script_reply_next_here
+        : later && inHub ? (link && linkAbove ? P.script_reply_next_above : P.script_reply_next_here)
+        : later ? P.script_reply_next : P.script_reply_end) || P.script_reply;
       const hub = mainName(), words = `${said}\n\n[${P.install}](${INSTALL})`, ts = Date.now() / 1000;
       // in the hub's own chat its answer; in another chat the hub's reply there (by its name, markdown, never folded into
       // "Brief"'s group of messages between sessions as words with a sender would be)
@@ -370,9 +379,18 @@
         document.createTextNode(m[2].replace(/^,\s*/, " ")));
     }
   }
+  // the restart link once the restart has played: the page draws it anew with the feed
+  function spent() {
+    if (!document.documentElement.dataset.demoRestarted) return;
+    for (const a of document.querySelectorAll('a[href="#demo-restart"]:not([tabindex])')) {
+      a.tabIndex = -1;
+      a.setAttribute("aria-disabled", "true");
+    }
+  }
   let chipFrame = 0;
   new MutationObserver(() => {
-    if ((chips.size || own.size) && !chipFrame) chipFrame = requestAnimationFrame(() => { chipFrame = 0; dress(); chip(); });
+    if ((chips.size || own.size || document.documentElement.dataset.demoRestarted) && !chipFrame)
+      chipFrame = requestAnimationFrame(() => { chipFrame = 0; dress(); chip(); spent(); });
   }).observe(document, { subtree: true, childList: true });
   addEventListener("hashchange", () => chip());
 
@@ -509,6 +527,9 @@
     // the full snapshot the restarted hub sent) plays
     down = true;
     playing = next;
+    // the link that started it has done its part: plain words from now on (faces.css), out of the keyboard's way too
+    document.documentElement.dataset.demoRestarted = "1";
+    spent();
     for (const l of [...listeners]) l("error", "");
     setTimeout(() => { down = false; play(next); }, 2600);
   }

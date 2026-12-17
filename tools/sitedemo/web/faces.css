@@ -48,3 +48,7 @@ html[data-demo-x] #list > :is(section, .g-tools) { margin-inline-end: 44px !impo
    also for a session whose icon is an emoji, as the Hub's is — the emoji under it is not seen */
 html.th-clean.in-app main > .head > .head-name .head-av[data-clean-av]:not(.kit-img) { font-size: 0; color: transparent;
   background: var(--clean-av) center / cover var(--c-head-bg); }
+/* the restart link of the Hub's answer once the restart has played (player.js marks the page): plain words, nothing to
+   press — a link that does nothing reads as broken */
+html[data-demo-restarted] a[href="#demo-restart"] { color: inherit !important; text-decoration: none !important;
+  border-bottom: 0 !important; background: none !important; pointer-events: none; cursor: inherit; }

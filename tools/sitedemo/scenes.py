@@ -491,7 +491,7 @@ def scenes():
             (NORA, [*_turn("hub", VOICE_TEXT, [
                         ("bash", f'hub send docs "{VOICE_TEXT}"'),
                         ("result", f"Gave it to **docs**: the changelog entry is on its way. Hubs restart for updates, "
-                                   f"often in the middle of work: [restart this hub now]({RESTART_LINK}) — docs "
+                                   f"often in the middle of work: [restart this hub now]({RESTART_LINK}), and docs "
                                    f"carries on where it was.")]),
                     _hub_says("docs", VOICE_TEXT),
                     ("turn.started", "docs", {"prompt_head": VOICE_TEXT, "marker": "@next"}),

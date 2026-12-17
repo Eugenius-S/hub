@@ -3170,7 +3170,7 @@ class PageInChrome(test_web.WebTest):
         self.assertTrue(got[3]["until"], got)                # the card stood still: the tap did not miss
         self.assertTrue(got[6]["until"])                     # collapsed without waiting for the server
         self.assertLess(got[6]["until"], 2500)
-        self.assertEqual(got[7]["eval"], {"sent": True, "line": "Your answer: Yes — sending…", "err": "", "live": 0})
+        self.assertEqual(got[7]["eval"], {"sent": True, "line": "Your answer: Yes, sending…", "err": "", "live": 0})
         self.assertTrue(got[8]["until"])                     # the receipt arrived: the core (absent here) did not record it, so "queued"
         sent = self.spooled_answers()
         self.assertEqual([d.get("answers") for d in sent], [{"Only one?": "Yes"}])
