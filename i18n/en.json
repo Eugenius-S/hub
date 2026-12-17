@@ -4419,6 +4419,7 @@
  "core.reducer.seen_who": "\"read\" is the owner's word",
  "core.reducer.send_gone": "session {name} {what} on {when}: the message cannot be delivered. To bring it back with its conversation — hub session revive {name} (the hub/the owner); who is there — hub status",
  "core.reducer.send_own_sleeper": "executor {name} has handed in and is asleep: a message does not wake it, and from you it would only come back to you. To give it work — hub session wake {name} --about {task} \"<what to do>\"",
+ "core.reducer.send_about": "That number does not match a task you can continue with {name}. Try hub send {name} --about <{ids}> \"<text>\"",
  "core.reducer.send_no_session": "no session {name}: who is there — hub status; to the hub — hub send hub",
  "core.reducer.shown_who": "the hub shows a session's question in its own chat",
  "core.reducer.slash_ends": "/{cmd} ends the session — only the owner types it",

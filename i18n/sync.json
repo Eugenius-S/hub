@@ -71623,6 +71623,7 @@
   "core.reducer.rush_by_hub": "7e18270d96ca",
   "core.reducer.scrub_who": "fb96da4c2ad4",
   "core.reducer.seen_who": "29ff293e86ea",
+  "core.reducer.send_about": "9b55edae6f8a",
   "core.reducer.send_gone": "0b81b46e098b",
   "core.reducer.send_no_session": "49ec673cd6cf",
   "core.reducer.send_own_sleeper": "60fae4df8f8c",

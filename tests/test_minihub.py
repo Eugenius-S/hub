@@ -764,6 +764,425 @@ class With(Delegating):
         self.assertIn("notes-ci", notes[0]["text"])
 
 
+class About(Delegating):
+    """The raiser writes to an idle executor after its first reply."""
+
+    def setUp(self):
+        from core.daemon import Hub
+        super().setUp()
+        self.ev("core.started", **Hub.started_data(mock.Mock(host=None, app_release=lambda: None)))
+        self.assertIsNone(self.run_task("notes-ci"))
+        self.run_id = f"d{self.seq}"   # the number printed for task.run_requested is not the task number
+        self.start("notes-ci")
+        task, report = self.executor_done("notes-ci", "first report")
+        self.first = self.st["delegations"][task["id"]]
+        self.turn("notes", report, "received")
+
+    def send(self, to="notes-ci", **extra):
+        self.assertIsNone(self.ev("message.received", to=to, text="check again", **by("notes"), **extra))
+        mid = f"m{self.seq}"
+        m = self.st["messages"][mid]
+        self.assertEqual((m["session"], m["state"]), ("notes-ci", "typing"))
+        return mid
+
+    def refused(self, about):
+        before = self.st
+        self.actions.clear()
+        why = self.ev("message.received", to="notes-ci", about=about, text="check again", **by("notes"))
+        self.assertIsNotNone(why)
+        self.assertEqual(self.actions, [])   # no typing, no task note
+        for key in ("messages", "delegations", "sessions"):
+            self.assertEqual(self.st[key], before[key])
+        return why
+
+    def test_run_number_is_refused_then_corrected_send_replies_once_without_waiting(self):
+        did = self.first["id"]
+        self.assertIn(f"hub send notes-ci --about <{did}>", self.refused(self.run_id))
+        since = self.seq
+        self.turn("notes-ci", self.send(about=did), "build verified")
+        self.assertEqual([(m.get("task"), m["text"].splitlines()[0]) for m in self.to("notes", since)],
+                         [(did, "build verified")])
+        self.assertEqual([a["delegation"] for a in self.actions if a["do"] == "task_note"], [did])
+
+    def test_unknown_about_does_not_answer_an_open_question_on_the_task(self):
+        self.ev("turn.started", "notes-ci", marker=None)
+        self.ev("message.received", to="notes", text="which build?", **by("notes-ci"))
+        self.ev("session.waiting", "notes-ci", text="answer from notes", **by("notes-ci"))
+        self.ev("turn.result", "notes-ci", text="waiting for the build number")
+        self.ev("turn.stopped", "notes-ci")
+        self.assertIn(self.first["id"], self.refused("m9999"))
+        self.turn("notes-ci", self.send(), "build verified")
+        self.assertNotIn("questions", self.st["sessions"]["notes-ci"])
+        self.assertEqual(self.st["delegations"][self.first["id"]]["reply"], "build verified")
+
+    def test_about_another_sessions_task_does_not_replace_either_reply(self):
+        self.assertIsNone(self.ev("delegation.created", session="docs", for_session="notes", context="other",
+                                  **by("notes")))
+        other = f"d{self.seq}"
+        self.assertIn(self.first["id"], self.refused(other))
+        self.assertIsNone(self.st["delegations"][other]["reply"])
+        self.assertEqual(self.to("docs")[-1]["state"], "typing")
+
+    def test_wrong_setter_on_the_same_executor_is_not_suggested(self):
+        self.assertIsNone(self.ev("delegation.created", session="notes-ci", for_session="docs", context="other",
+                                  **by("docs")))
+        other = f"d{self.seq}"
+        message = f"m{self.seq}"
+        self.turn("notes-ci", message, "other report")
+        self.assertIn(f'--about <{self.first["id"]}>', self.refused(other))
+        self.assertIsNone(self.ev("delegation.done", other, **by("docs")))
+        self.assertIn(f'hub send notes-ci --about <{self.first["id"]}>', self.refused(message))
+
+    def test_closed_task_needs_a_wake_and_is_not_suggested_for_send(self):
+        did = self.first["id"]
+        self.assertIsNone(self.ev("delegation.done", did, **by("notes")))
+        handoff = f"m{self.seq}"
+        self.assertIn(f"hub session wake notes-ci --about <{did}>", self.refused(did))
+        self.assertIsNone(self.ev("message.received", to="notes-ci", text="again", wake=True, about=did, **by("notes")))
+        wake = f"m{self.seq}"
+        self.assertEqual(self.st["messages"][wake]["state"], "queued")
+        self.turn("notes-ci", handoff, "HANDOFF-DONE")
+        self.assertEqual(self.st["messages"][wake]["state"], "typing")
+        self.turn("notes-ci", wake, "reworked")
+        self.assertEqual(self.st["delegations"][did]["reply"], "reworked")
+
+    def test_closed_number_suggests_only_its_own_wake_while_another_task_is_open(self):
+        did = self.first["id"]
+        other = self.carried_task()
+        self.assertIsNone(self.ev("delegation.done", did, **by("notes")))
+        for about in (did, self.first["message"]):
+            with self.subTest(about=about):
+                why = self.refused(about)
+                self.assertIn(f"hub session wake notes-ci --about <{did}>", why)
+                self.assertNotIn(other, why)
+        self.assertIn(f"hub send notes-ci --about <{other}>", self.refused(self.run_id))
+
+    def test_owner_message_suggests_the_closed_task_until_an_open_task_shares_it(self):
+        self.assertIsNone(self.ev("message.received", to="notes", text="check the build", **OWNER))
+        word = f"m{self.seq}"
+        task = {"session": "notes-ci", "for_session": "notes", "for": word, **by("notes")}
+        self.assertIsNone(self.ev("delegation.created", **task))
+        closed = f"d{self.seq}"
+        self.turn("notes-ci", f"m{self.seq}", "initial report")
+        self.carried_task()   # unrelated work keeps the executor awake when this task closes
+        self.assertIsNone(self.ev("delegation.done", closed, **by("notes")))
+        self.assertIn(f"hub session wake notes-ci --about <{closed}>", self.refused(word))
+
+        self.assertIsNone(self.ev("delegation.created", **task))
+        active = f"d{self.seq}"
+        self.turn("notes-ci", f"m{self.seq}", "")
+        since = self.seq
+        mid = self.send(about=word)
+        self.assertEqual(self.st["messages"][mid]["about"], active)
+        self.turn("notes-ci", mid, "build verified")
+        self.assertEqual([m.get("task") for m in self.to("notes", since)], [active])
+        self.assertEqual(self.st["delegations"][closed]["reply"], "initial report")
+
+    def test_closed_after_send_replies_once_to_the_sender_without_reopening(self):
+        did = self.first["id"]
+        mid = self.send(about=did)
+        self.assertIsNone(self.ev("delegation.done", did, **by("notes")))
+        closed = self.st["delegations"][did]
+        since = self.seq
+        self.actions.clear()
+        self.turn("notes-ci", mid, "build verified")
+        self.turn("notes-ci", None, "unrelated notice")
+        self.assertEqual([(m.get("task"), m["text"]) for m in self.to("notes", since)], [(None, "build verified")])
+        self.assertEqual(self.st["delegations"][did], closed)
+        self.assertFalse(any(a["do"] == "task_note" and a["delegation"] == did for a in self.actions))
+
+    def test_closed_after_send_keeps_another_setters_empty_turn_for_later(self):
+        self.assertIsNone(self.ev("delegation.created", session="notes-ci", for_session="docs", context="package",
+                                  **by("docs")))
+        other = f"d{self.seq}"
+        self.turn("notes-ci", f"m{self.seq}", "")
+        mid = self.send(about=self.first["message"])
+        self.assertIsNone(self.ev("delegation.done", self.first["id"], **by("notes")))
+        since = self.seq
+        self.turn("notes-ci", mid, "private build report")
+        self.assertEqual(self.to("docs", since), [])
+        self.assertEqual(self.st["delegations"][other]["state"], "working")
+        self.turn("notes-ci", None, "package ready")
+        self.assertEqual([m["text"] for m in self.to("notes", since)], ["private build report"])
+        self.assertEqual([(m.get("task"), m["text"].splitlines()[0]) for m in self.to("docs", since)],
+                         [(other, "package ready")])
+
+    def test_an_insertion_does_not_put_the_closed_letters_reply_on_a_carried_task(self):
+        other = self.carried_task()
+        mid = self.send(about=self.first["id"])
+        self.assertIsNone(self.ev("delegation.done", self.first["id"], **by("notes")))
+        self.ev("turn.started", "notes-ci", marker=mid)
+        self.assertIsNone(self.ev("message.received", to="notes-ci", text="one more detail", now=True, **by("hub")))
+        inserted = f"m{self.seq}"
+        self.assertTrue(self.st["messages"][inserted].get("injected"))
+        since = self.seq
+        self.turn("notes-ci", inserted, "build verified")
+        self.turn("notes-ci", None, "package ready")
+        self.assertEqual([(m.get("task"), m["text"].splitlines()[0]) for m in self.to("notes", since)],
+                         [(None, "build verified"), (other, "package ready")])
+
+    def test_a_neighbour_and_a_specialist_keep_their_ordinary_mail(self):
+        for to, sender in (("notes-ci", "docs"), ("api-x", "notes")):
+            self.assertIsNone(self.ev("message.received", to=to, about="d9999", text="question", **by(sender)))
+            self.assertEqual(self.st["messages"][f"m{self.seq}"]["session"], to)
+
+    def test_executor_with_no_tasks_gets_no_unusable_numbers(self):
+        self.ev("session.requested", "other", cwd="/w", session_id="s-other", executor=True, raised_by="notes")
+        self.ev("session.started", "other")
+        why = self.ev("message.received", to="other", text="again", about=self.first["id"], **by("notes"))
+        self.assertIn("hub task run", why or "")
+        self.assertNotIn(self.first["id"], why)
+        self.assertEqual(self.to("other"), [])
+
+    def test_working_task_without_a_hold_gets_its_reply(self):
+        self.ev("delegation.created", session="notes-ci", for_session="notes", context="build", **by("notes"))
+        did = f"d{self.seq}"
+        self.turn("notes-ci", f"m{self.seq}", "")
+        self.ev("delegation.created", session="notes-ci", for_session="notes", context="check", **by("notes"))
+        self.turn("notes-ci", f"m{self.seq}", "check complete")
+        self.assertEqual(self.st["delegations"][did]["state"], "working")
+        self.assertNotIn("bg_held", self.st["delegations"][did])
+        since = self.seq
+        self.turn("notes-ci", self.send(about=did), "build ready")
+        self.assertEqual([(m["task"], m["text"].splitlines()[0]) for m in self.to("notes", since)],
+                         [(did, "build ready")])
+
+    def test_waiting_owner_keeps_its_question_until_the_owner_answers(self):
+        self.ev("delegation.created", session="notes-ci", for_session="notes", context="build", **by("notes"))
+        did = f"d{self.seq}"
+        self.ev("turn.started", "notes-ci", marker=f"m{self.seq}")
+        self.ev("permission.requested", "notes-ci", request_id="r", tool="AskUserQuestion", interactive=True,
+                input={"questions": [{"question": "Which build?"}]})
+        self.ev("turn.result", "notes-ci", text="asked")
+        self.ev("turn.stopped", "notes-ci")
+        self.assertEqual(self.st["delegations"][did]["state"], "waiting-owner")
+        self.ev("turn.started", "notes-ci", marker=self.send(about=did))
+        self.assertEqual(self.st["sessions"]["notes-ci"].get("delegation"), did)
+        self.ev("turn.result", "notes-ci", text="still waiting")
+        self.ev("turn.stopped", "notes-ci")
+        self.assertEqual(self.st["delegations"][did]["state"], "waiting-owner")
+        since = self.seq
+        self.ev("permission.answered", "notes-ci", request_id="r", behavior="allow",
+                answers={"Which build?": "release"}, **OWNER)
+        (answer,) = [m for m in self.to("notes-ci", since) if m.get("for_delegation") == did]
+        self.turn("notes-ci", answer["id"], "release verified")
+        self.assertEqual([m.get("task") for m in self.to("notes", since)], [did])
+
+    def test_owner_message_keeps_its_original_result_address(self):
+        self.ev("message.received", to="notes", text="check the build", **OWNER)
+        word = f"m{self.seq}"
+        self.ev("delegation.created", session="notes-ci", context="build", **{"for": word}, **by("notes"))
+        did = f"d{self.seq}"
+        self.turn("notes-ci", f"m{self.seq}", "initial result")
+        self.turn("notes-ci", self.send(about=word), "updated result")
+        self.assertEqual(self.st["delegations"][did]["reply"], "updated result")
+        self.assertEqual(self.st["delegations"][self.first["id"]]["reply"], "first report")
+
+    def test_a_task_set_for_another_session_still_reports_to_that_session(self):
+        self.ev("delegation.created", session="notes-ci", for_session="docs", context="build", **by("notes"))
+        did = f"d{self.seq}"
+        self.turn("notes-ci", f"m{self.seq}", "first build")
+        since = self.seq
+        self.turn("notes-ci", self.send(to="notes", about=did), "second build")
+        self.assertEqual([m.get("task") for m in self.to("docs", since)], [did])
+        self.assertEqual(self.to("notes", since), [])
+
+    def test_hint_lists_only_the_three_latest_eligible_tasks_and_keeps_the_queue(self):
+        ids = []
+        for job in ("build", "check", "package"):
+            self.ev("delegation.created", session="notes-ci", for_session="notes", context=job, **by("notes"))
+            ids.append(f"d{self.seq}")
+        self.assertIn(f'--about <{"|".join(ids)}>', self.refused("d9999"))
+
+    def carried_task(self):
+        self.ev("delegation.created", session="notes-ci", for_session="notes", context="package", **by("notes"))
+        did = f"d{self.seq}"
+        self.turn("notes-ci", f"m{self.seq}", "")
+        self.assertEqual(self.st["sessions"]["notes-ci"]["delegation"], did)
+        return did
+
+    def check_separate_turns(self, other):
+        first = self.first["id"]
+        since = self.seq
+        self.turn("notes-ci", self.send(about=first), "build verified")
+        self.assertEqual([m.get("task") for m in self.to("notes", since)], [first])
+        self.assertEqual(self.st["delegations"][other]["state"], "working")
+        self.turn("notes-ci", None, "package ready")
+        self.assertEqual([m.get("task") for m in self.to("notes", since)], [first, other])
+        self.assertEqual(self.st["delegations"][first]["reply"], "build verified")
+        self.assertEqual(self.st["delegations"][other]["reply"], "package ready")
+
+    def test_explicit_followup_leaves_the_task_of_an_empty_turn_for_later(self):
+        self.check_separate_turns(self.carried_task())
+
+    def test_letter_on_the_already_carried_task_does_not_claim_a_later_unmarked_turn(self):
+        task = self.carried_task()
+        since = self.seq
+        self.turn("notes-ci", self.send(about=task), "package ready")
+        self.turn("notes-ci", None, "unrelated notice")
+        self.assertEqual([(m.get("task"), m["text"].splitlines()[0]) for m in self.to("notes", since)],
+                         [(task, "package ready")])
+        self.assertEqual(self.st["delegations"][task]["reply"], "package ready")
+
+    def test_explicit_followup_does_not_answer_the_task_set_aside_by_a_service_turn(self):
+        other = self.carried_task()
+        self.ev("message.received", to="notes-ci", text="an update", fyi=True, **by("docs"))
+        self.assertIsNone(self.ev("message.fyi_now", "notes-ci", **OWNER))
+        self.turn("notes-ci", f"m{self.seq}", "received")
+        self.assertEqual(self.st["sessions"]["notes-ci"]["service_held"], [other])
+        self.assertIn(other, self.refused("d9999"))
+        self.check_separate_turns(other)
+
+    def test_later_versions_check_the_number_until_a_rollback(self):
+        self.ev("core.started", task_about=3)
+        self.assertIn(self.first["id"], self.refused(self.run_id))
+        # A core without the rule updates started_seq but keeps unknown fields in its snapshot.
+        snapshot = reducer.copy_state(self.st)
+        snapshot["started_seq"] = self.seq + 1
+        self.ev("core.snapshot", state=snapshot)
+        self.st = reducer.restore(self.events[-1])
+        self.turn("notes-ci", self.send(about=self.run_id), "old reply")
+        self.assertEqual(reducer.replay(self.events)["delegations"][self.first["id"]]["reply"], "old reply")
+
+    def test_shared_owner_message_picks_the_addressees_task(self):
+        self.assertIsNone(self.run_task("notes-a"))
+        self.start("notes-a")
+        self.executor_done("notes-a")
+        self.ev("message.received", to="notes", text="check the build", **OWNER)
+        word = f"m{self.seq}"
+        ids = []
+        for name in ("notes-a", "notes-ci"):
+            self.assertIsNone(self.ev("delegation.created", session=name, context="build", **{"for": word}, **by("notes")))
+            ids.append(f"d{self.seq}")
+            self.turn(name, f"m{self.seq}", f"report from {name}")
+        since = self.seq
+        mid = self.send(about=word)
+        self.assertEqual(self.st["messages"][mid]["about"], ids[1])
+        self.turn("notes-ci", mid, "verified")
+        self.assertEqual(self.to("notes-a", since), [])
+        self.assertEqual([self.st["delegations"][i]["reply"] for i in ids], ["report from notes-a", "verified"])
+
+    def ask_raiser(self):
+        self.ev("turn.started", "notes-ci", marker=None)
+        self.ev("message.received", to="notes", text="which build?", **by("notes-ci"))
+        self.ev("turn.result", "notes-ci", text="waiting for the build number")
+        self.ev("turn.stopped", "notes-ci")
+        # A task from a different sender leaves the question to the raiser open.
+        self.assertIsNone(self.ev("delegation.created", session="notes-ci", for_session="notes", context="package",
+                                  **by("docs")))
+        other = f"d{self.seq}"
+        self.turn("notes-ci", f"m{self.seq}", "packaged")
+        self.assertEqual(self.st["sessions"]["notes-ci"]["questions"]["notes"]["task"], self.first["id"])
+        return other
+
+    def test_plain_answer_read_with_a_named_letter_from_the_same_sender_counts(self):
+        other = self.ask_raiser()
+        since = self.seq
+        head = self.send(about=other)
+        self.assertIsNone(self.ev("message.received", to="notes-ci", text="build 9", **by("notes")))
+        answer = f"m{self.seq}"
+        self.ev("turn.started", "notes-ci", marker=head, also=[answer])
+        self.assertEqual([self.st["messages"][m]["state"] for m in (head, answer)], ["delivered", "delivered"])
+        self.assertNotIn("questions", self.st["sessions"]["notes-ci"])
+        self.ev("turn.result", "notes-ci", text="package verified")
+        self.ev("turn.stopped", "notes-ci")
+        self.assertEqual([m.get("task") for m in self.to("notes", since)], [other])
+
+    def test_named_rider_alone_does_not_consume_a_different_tasks_question(self):
+        other = self.ask_raiser()
+        self.ev("message.received", to="notes-ci", text="hello", **by("docs"))
+        head = f"m{self.seq}"
+        self.ev("message.received", to="notes-ci", text="check package", about=other, **by("notes"))
+        self.ev("turn.started", "notes-ci", marker=head, also=[f"m{self.seq}"])
+        self.ev("turn.result", "notes-ci", text="hello")
+        self.ev("turn.stopped", "notes-ci")
+        since = self.seq
+        self.turn("notes-ci", self.send(), "build verified")
+        self.assertEqual([m.get("task") for m in self.to("notes", since)], [self.first["id"]])
+
+    def test_wake_does_not_move_a_carried_reply_behind_a_running_background(self):
+        self.ev("delegation.created", session="notes-ci", for_session="notes", context="build", **by("notes"))
+        build = f"d{self.seq}"
+        self.ev("turn.started", "notes-ci", marker=f"m{self.seq}")
+        self.ev("session.background", "notes-ci", id="build", kind="bash", title="build")
+        self.ev("turn.result", "notes-ci", text="building")
+        self.ev("turn.stopped", "notes-ci")
+        package = self.carried_task()
+        since = self.seq
+        self.turn("notes-ci", self.send(wake=True, about=build), "package ready")
+        self.assertEqual([m.get("task") for m in self.to("notes", since)], [package])
+        self.assertEqual(self.st["delegations"][build]["bg_held"]["reply"], "building")
+        self.ev("turn.started", "notes-ci", marker=None, notice={"ended": ["build"]})
+        self.ev("turn.result", "notes-ci", text="built")
+        self.ev("turn.stopped", "notes-ci")
+        self.assertEqual([m.get("task") for m in self.to("notes", since)], [package, build])
+        self.assertEqual(self.st["delegations"][build]["reply"], "building\n\nbuilt")
+
+    def test_wake_replies_to_a_waiting_raiser_before_the_build_finishes(self):
+        # A working task without a held line. Another task took the empty turn's place.
+        self.ev("session.requested", "builder", cwd="/w", session_id="s-builder", executor=True, raised_by="notes")
+        self.ev("session.started", "builder")
+        self.ev("delegation.created", session="builder", for_session="notes", context="build", **by("notes"))
+        build = f"d{self.seq}"
+        self.ev("turn.started", "builder", marker=f"m{self.seq}")
+        self.ev("session.background", "builder", id="build", kind="bash", title="build")
+        self.ev("turn.result", "builder", text="")
+        self.ev("turn.stopped", "builder")
+        self.ev("delegation.created", session="builder", for_session="docs", context="other", **by("docs"))
+        self.turn("builder", f"m{self.seq}", "other report")
+        since = self.seq
+        self.assertIsNone(self.ev("message.received", to="builder", wake=True, about=build, text="status?", **by("notes")))
+        wake = f"m{self.seq}"
+        self.assertIsNone(self.ev("session.waiting", "notes", text="status from builder", **by("notes")))
+        status = "the build is still running"
+        self.turn("builder", wake, status)
+        self.assertEqual([m["text"] for m in self.to("notes", since)], [status])
+        self.assertNotIn("bg_held", self.st["delegations"][build])
+        self.ev("turn.started", "builder", marker=None, notice={"ended": ["build"]})
+        self.ev("turn.result", "builder", text="built")
+        self.ev("turn.stopped", "builder")
+        self.assertEqual([m.get("task") for m in self.to("notes", since)], [None, build])
+        self.assertEqual(self.st["delegations"][build]["reply"], "built")
+        self.assertEqual(self.to("docs", since), [])
+
+    def test_task_and_message_numbers_select_the_earlier_task_and_plain_send_the_latest(self):
+        self.assertIsNone(self.ev("delegation.created", session="notes-ci", for_session="notes", context="more",
+                                  **by("notes")))
+        latest = f"d{self.seq}"
+        self.turn("notes-ci", f"m{self.seq}", "second report")
+        first = self.first["id"]
+        for args, want in (({"about": first}, first), ({"to": "notes", "about": self.first["message"]}, first),
+                           ({}, latest), ({"wake": True, "about": first}, first),
+                           ({"wake": True, "about": ""}, latest)):   # a queued wake without a number
+            mid = self.send(**args)
+            since = self.seq
+            self.turn("notes-ci", mid, "more detail")
+            self.assertEqual([m.get("task") for m in self.to("notes", since)], [want])
+
+    def test_about_selects_the_named_background_hold_even_if_another_is_newer(self):
+        held = []
+        for job in ("build", "check"):
+            self.assertIsNone(self.ev("delegation.created", session="notes-ci", for_session="notes", context=job,
+                                      **by("notes")))
+            held.append(f"d{self.seq}")
+            self.ev("turn.started", "notes-ci", marker=f"m{self.seq}")
+            self.ev("session.background", "notes-ci", id=job, kind="bash", title=job)
+            self.ev("turn.result", "notes-ci", text=job)
+            self.ev("turn.stopped", "notes-ci")
+        mid = self.send(about=held[0])
+        self.ev("turn.started", "notes-ci", marker=mid)
+        self.ev("session.background", "notes-ci", tasks=[])
+        self.ev("turn.result", "notes-ci", text="finished")
+        self.assertEqual(self.st["delegations"][held[0]]["reply"], "build\n\nfinished")
+        self.assertEqual(self.st["delegations"][held[1]]["bg_held"]["reply"], "check")
+
+    def test_earlier_core_replays_the_reply_it_actually_sent(self):
+        self.ev("core.started")   # rolled back
+        mid = self.send(about="d9999")
+        self.turn("notes-ci", mid, "earlier reply")
+        self.assertEqual(reducer.replay(self.events)["delegations"][self.first["id"]]["reply"], "earlier reply")
+
+
 class Wake(Delegating):
     """A mini-hub wakes its executor that has handed in, to rework its own task (until now only the hub and the owner
     could): through the caps; its result is again a reply to the mini-hub, and the mini-hub's task is again "with the
