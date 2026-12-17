@@ -844,10 +844,15 @@ class PageInChrome(test_web.WebTest):
             time.sleep(0.2)
         self.assertEqual(got(), [["rec"], []])
 
+    # the page took its first snapshot, so it knows the version it was loaded with: the connection dot goes on when the
+    # stream opens, before that snapshot — a snapshot built after the version is patched made "new" the page's own
+    # version, and the tab never reloaded
+    FIRST_SNAP = "document.documentElement.dataset.snap === '1'"
+
     def test_a_tab_holding_a_recording_does_not_reload_itself_on_a_new_version(self):
         # a new page version reloads the tab by itself, which would cut a recording on it: while the tab holds
         # (data-hub-hold, voice), only a banner, as with typed text; once it releases, the reload happens
-        self.page({"go": f"http://127.0.0.1:{self.port}/#/"}, {"until": "!!document.querySelector('#conn .dot[data-s=ok]')"},
+        self.page({"go": f"http://127.0.0.1:{self.port}/#/"}, {"until": self.FIRST_SNAP},
                   {"eval": "document.documentElement.setAttribute('data-hub-hold', ''), window.__kept = 1"})
         with mock.patch.object(self.web, "version", lambda: "new"):
             self.ev("owner.away", None, hours=1, channel="cli", owner=True)
@@ -862,7 +867,7 @@ class PageInChrome(test_web.WebTest):
 
     def _update_while(self, prep):
         # open the page, run `prep` in it (sets window.__kept), announce a new page version, report [__kept, banner]
-        self.page({"go": f"http://127.0.0.1:{self.port}/#/"}, {"until": "!!document.querySelector('#conn .dot[data-s=ok]')"},
+        self.page({"go": f"http://127.0.0.1:{self.port}/#/"}, {"until": self.FIRST_SNAP},
                   {"eval": prep + "; window.__kept = 1"})
         with mock.patch.object(self.web, "version", lambda: "new"):
             self.ev("owner.away", None, hours=1, channel="cli", owner=True)
@@ -876,7 +881,7 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got, [1, True], "text in an input: the tab reloaded or showed no banner")
 
     def test_a_field_the_page_filled_in_itself_does_not_hold_the_tab(self):
-        self.page({"go": f"http://127.0.0.1:{self.port}/#/"}, {"until": "!!document.querySelector('#conn .dot[data-s=ok]')"},
+        self.page({"go": f"http://127.0.0.1:{self.port}/#/"}, {"until": self.FIRST_SNAP},
                   {"eval": "(() => { const i = document.createElement('input'); i.value = 'from settings'; "
                            "document.body.append(i); window.__kept = 1; })()"})
         with mock.patch.object(self.web, "version", lambda: "new"):
