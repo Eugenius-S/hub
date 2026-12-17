@@ -558,6 +558,64 @@ def session_of(e):
     return e.get("entity")
 
 
+def carry_live(base, state, carried, st_of=lambda s: s, source=()):
+    """The "live" field of the "rotate-start" snapshot: the live sessions of state that the carry's base (the state at
+    its first event) lacks - or holds removed, an earlier one of the name - and whose birth is not carried, under the
+    name the carry first knows them by (a carried rename moves the record from that name: added under the new one, it
+    would refuse the rename, "the name is taken"; one the base holds under the former name is not added); a birth or a
+    rename the core refused (core.rejected in source) counts for nothing. Idle and free of what held it at the
+    rotation (a question, background, a pending rename), otherwise as the core holds them now. A session quiet for
+    weeks keeps its last events, so the base is that old (17.12: seq 99584 of 3.7 million, 14 sessions of 241): the
+    feed reader (views.Reader) refused every carried event of the rest - "no such session" - or gave it no row, and a
+    page restarted after a rotation lost messages, questions and answers inside the feeds. Idle: in the end state
+    (retired, asleep, closed) the reader would refuse their carried turns, or send the messages to a retired executor
+    to whoever raised it. A field of its own, not the base: the base stays the real state (the next rotation's base is
+    folded from it, and hubd folds from the "rotate" snapshot), and the reader adds them when it starts the carry."""
+    born, first = _births(carried, source)
+    there = base.get("sessions") or {}
+    live = {}
+    for name, rec in (state.get("sessions") or {}).items():
+        at = first.get(name, name)
+        if rec.get("state") != "removed" and name not in born and (there.get(at) or {}).get("state") in (None, "removed"):
+            live[at] = {**{k: v for k, v in rec.items() if k not in NOW_ONLY}, "name": at, "state": "idle", "pending": []}
+    return {"live": st_of({"sessions": live})["sessions"]} if live else {}
+
+
+NOW_ONLY = ("background", "rename_to", "attention")   # of a record at the rotation: carry_live leaves them out
+
+
+def _births(carried, source):
+    """(the names whose session's birth is carried - under the name it bears after the carried renames, {a name: the
+    name the carry first knows that session by - through its carried renames}); what the core refused (core.rejected
+    in source) counts for nothing."""
+    refused = {(e.get("data") or {}).get("of") for e in source if e["type"] == "core.rejected"}
+    born, first = set(), {}
+    for e in carried:
+        if e["seq"] in refused:
+            continue
+        old = e.get("entity")
+        if e["type"] == "session.requested":
+            born.add(old)
+        elif e["type"] == "session.renamed" and old in born:   # the born one moves: its former name is free again
+            born.discard(old)
+            born.add((e.get("data") or {}).get("to"))
+        elif e["type"] == "session.renamed":
+            first[(e.get("data") or {}).get("to")] = first.pop(old, old)
+    return born, first
+
+
+def restored(event):
+    """The state of a snapshot for a feed reader (views.Reader): a "rotate-start" one with its live sessions (carry_live)
+    - read as the snapshot's own records (reducer.restore: the form of the current core)."""
+    from core import reducer
+    data = event.get("data") or {}
+    live = data.get("live") if data.get("why") == "rotate-start" else None
+    if isinstance(live, dict):
+        sessions = {**(data["state"].get("sessions") or {}), **live}
+        event = {**event, "data": {**data, "state": {**data["state"], "sessions": sessions}}}
+    return reducer.restore(event)
+
+
 def agent_steps(events):
     """Numbers of the helper agent's step events (text, call, call result): they do not go into the session feed."""
     steps, ids = set(), set()
@@ -645,7 +703,7 @@ def rotate(state_dir, state, keep=None, per_session=None, scrub=False, compact_p
                                                     **({"compact": True} if compact_previous else {}),
                                                     "per_session": per_session,
                                                     "from": body[-keep:][0]["seq"] if keep and body else None,
-                                                    "state": clean(st_of(before))}}))
+                                                    **carry_live(before, state, carried, st_of, source), "state": clean(st_of(before))}}))
             for e in carried:
                 f.write(_line(ev_of(e)))
         f.write(_line({"seq": events[-1]["seq"] + 1, "ts": round(time.time(), 3), "src": "core", "type": "core.snapshot",

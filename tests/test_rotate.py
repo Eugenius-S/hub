@@ -486,6 +486,176 @@ class Rotate(unittest.TestCase):
         r.feed_all(journal.read(self.path))
         self.assertIn("old order", [it.get("text") for it in r.timelines.get("quiet", [])])
 
+    def talk(self, hub, name, n, word="task"):
+        for i in range(n):
+            hub.record("message.received", None, {"to": name, "text": f"{word} {i}", **OWNER})
+            hub.record("turn.started", name, {"marker": f"m{hub.state['seq']}"})
+            hub.record("turn.result", name, {"text": f"{word} result {i}"})
+            hub.record("turn.stopped", name, {})
+
+    def quiet_first(self, hub):
+        """A session quiet since long ago: its carried events keep the carry's base (the state before them) that old."""
+        hub.record("session.requested", "quiet", {"session_id": "s-q", "cwd": "/w", **OWNER})
+        hub.record("session.started", "quiet", {})
+        hub.record("message.received", None, {"to": "quiet", "text": "old order", **OWNER})
+
+    def carry_of(self, hub, keep=10, per_session=20, all_but=None):
+        """"b" holds the common tail, then the rotation: the new journal and the feeds a page restarted on it reads.
+        all_but — the common tail is all the journal but its first all_but events."""
+        hub.record("session.requested", "b", {"session_id": "s-b", "cwd": "/w", **OWNER})
+        hub.record("session.started", "b", {})
+        self.talk(hub, "b", 10, "b task")
+        if all_but is not None:
+            keep = len(journal.read(self.path)) - all_but
+        journal.rotate(self.dir, hub.state, keep=keep, per_session=per_session)
+        carried = journal.read(self.path)
+        r = views.Reader()
+        r.feed_all(carried)
+        return carried, r
+
+    def asked(self, r, name):
+        return [it.get("text") for it in r.timelines.get(name, []) if it.get("kind") == "in"]
+
+    def test_a_session_born_after_the_carry_base_keeps_its_rows(self):
+        # 17.12: a page restarted after a rotation lost messages, questions and answers inside the feeds. A session
+        # quiet for weeks keeps its last events, so the carry's base state is that old; a session born later, whose
+        # birth is not carried, was unknown to it — the feed reader refused its carried events ("no session a")
+        hub = self.hub()
+        self.quiet_first(hub)
+        self.fill(hub, 30)                                   # "a" is born after the base, talks a lot and goes to sleep
+        hub.record("session.ended", "a", {"reason": "prompt_input_exit"})
+        self.assertEqual(hub.state["sessions"]["a"]["state"], "asleep")
+        carried, r = self.carry_of(hub, per_session=21)
+        self.assertEqual((carried[1]["type"], carried[1]["entity"]), ("session.requested", "quiet"))   # the base: before it
+        self.assertNotIn("session.requested", [e["type"] for e in carried if e.get("entity") == "a"])
+        self.assertNotIn("a", carried[0]["data"]["state"]["sessions"])   # the base stays the real state
+        self.assertEqual(carried[0]["data"]["live"]["a"]["state"], "idle")   # its turns fold as when it worked
+        self.assertNotIn("quiet", carried[0]["data"]["live"])
+        self.assertEqual(self.asked(r, "a"), [f"task {i}" for i in range(25, 30)])   # the 20 events carried for it
+        self.assertIn("old order", [it.get("text") for it in r.timelines.get("quiet", [])])
+        self.assertEqual(r.state["sessions"]["a"]["state"], "asleep")   # from the "rotate" snapshot on, the core's state
+        self.assertEqual(reducer.replay(carried)["sessions"].keys(), hub.state["sessions"].keys())
+
+    def test_a_session_renamed_after_the_carry_base_keeps_its_rows_under_the_new_name(self):
+        # in the base under its former name: a carried rename moves it, so it is not added under the new name (the
+        # rename would be refused, "the name is taken"); a rename not carried leaves the base's record aside
+        for rename_carried in (False, True):
+            with self.subTest(rename_carried=rename_carried):
+                self.tearDown()
+                self.setUp()
+                hub = self.hub()
+                hub.record("session.requested", "x", {"session_id": "s-x", "cwd": "/w", **OWNER})
+                hub.record("session.started", "x", {})
+                self.quiet_first(hub)
+                hub.record("session.renamed", "x", {"to": "y", **OWNER})
+                self.assertEqual(sorted(hub.state["sessions"]), ["quiet", "y"])
+                self.talk(hub, "y", 30)
+                # the whole journal but the birth of "x" carried, or the tail of "b" alone
+                carried, r = self.carry_of(hub, all_but=2 if rename_carried else None)
+                self.assertEqual(sorted(carried[0]["data"]["state"]["sessions"]), ["x"])
+                self.assertEqual("y" in (carried[0]["data"].get("live") or {}), not rename_carried)
+                self.assertEqual(self.asked(r, "y")[-5:], [f"task {i}" for i in range(25, 30)])
+                self.assertNotIn("x", r.timelines)
+
+    def test_a_session_born_after_the_base_and_renamed_in_the_carry_keeps_its_rows(self):
+        # neither its birth nor its former name is in the reader's state: it comes under the name the carry first knows
+        hub = self.hub()
+        self.quiet_first(hub)
+        hub.record("session.requested", "x", {"session_id": "s-x", "cwd": "/w", **OWNER})
+        hub.record("session.started", "x", {})
+        hub.record("session.renamed", "x", {"to": "y", **OWNER})
+        before = journal.read(self.path)
+        before = before[:[e["type"] for e in before].index("session.renamed")]
+        self.talk(hub, "y", 30)
+        carried, r = self.carry_of(hub, all_but=len(before))   # from the rename on
+        self.assertIn("session.renamed", [e["type"] for e in carried if e.get("entity") == "x"])
+        self.assertNotIn("session.requested", [e["type"] for e in carried if e.get("entity") == "x"])
+        self.assertEqual(sorted(carried[0]["data"]["live"]), ["x"])
+        self.assertEqual(self.asked(r, "y")[-5:], [f"task {i}" for i in range(25, 30)])
+        self.assertNotIn("x", r.timelines)
+
+    def test_a_carried_rename_folds_though_the_session_holds_a_question_at_the_rotation(self):
+        # what holds a session at the rotation (a card, background) is not its state when its carried events begin:
+        # an idle record with a question refuses the rename ("the session has a question")
+        hub = self.hub()
+        self.quiet_first(hub)
+        hub.record("session.requested", "x", {"session_id": "s-x", "cwd": "/w", **OWNER})
+        hub.record("session.started", "x", {})
+        hub.record("session.renamed", "x", {"to": "y", **OWNER})
+        before = journal.read(self.path)
+        before = before[:[e["type"] for e in before].index("session.renamed")]
+        self.talk(hub, "y", 30)
+        hub.record("message.received", None, {"to": "y", "text": "last", **OWNER})
+        hub.record("turn.started", "y", {"marker": f"m{hub.state['seq']}"})
+        hub.record("permission.requested", "y", {"request_id": "r1", "tool": "Bash", "input": {"command": "ls"}})
+        self.assertTrue(hub.state["sessions"]["y"]["pending"])
+        carried, r = self.carry_of(hub, all_but=len(before))
+        self.assertEqual(carried[0]["data"]["live"]["x"]["pending"], [])
+        self.assertIn("last", self.asked(r, "y"))
+        self.assertNotIn("x", r.timelines)
+
+    def test_a_name_born_again_after_a_carried_rename_does_not_stand_for_the_renamed_session(self):
+        hub = self.hub()
+        self.quiet_first(hub)
+        hub.record("session.requested", "x", {"session_id": "s-x", "cwd": "/w", **OWNER})
+        hub.record("session.started", "x", {})
+        hub.record("session.renamed", "x", {"to": "y", **OWNER})
+        before = journal.read(self.path)
+        before = before[:[e["type"] for e in before].index("session.renamed")]
+        hub.record("session.requested", "x", {"session_id": "s-x2", "cwd": "/w", **OWNER})   # another session, the old name
+        hub.record("session.started", "x", {})
+        self.talk(hub, "x", 30, "new x")   # its share of the carry no longer reaches the first one's birth
+        self.talk(hub, "y", 30)
+        carried, r = self.carry_of(hub, all_but=len(before))
+        self.assertEqual([e["data"]["session_id"] for e in carried if e["type"] == "session.requested"
+                          and e.get("entity") == "x"], ["s-x2"])
+        self.assertIn("x", carried[0]["data"]["live"])
+        self.assertEqual(carried[0]["data"]["live"]["x"]["session_id"], "s-x")
+        self.assertEqual(self.asked(r, "y")[-5:], [f"task {i}" for i in range(25, 30)])
+        self.assertEqual(r.state["sessions"]["x"]["session_id"], "s-x2")
+
+    def test_a_refused_birth_in_the_carry_does_not_stand_for_the_session(self):
+        hub = self.hub()
+        self.quiet_first(hub)
+        self.fill(hub, 30)
+        hub.record("session.requested", "a", {"session_id": "s-other", "cwd": "/w", **OWNER})   # the name is taken
+        self.assertEqual(hub.state["sessions"]["a"]["session_id"], "s-a")
+        carried, r = self.carry_of(hub, per_session=21)
+        self.assertIn("session.requested", [e["type"] for e in carried if e.get("entity") == "a"])
+        self.assertIn("a", carried[0]["data"]["live"])
+        self.assertEqual(self.asked(r, "a"), [f"task {i}" for i in range(26, 30)])   # with the refusal, 21 events
+
+    def test_a_session_whose_name_a_removed_one_held_in_the_base_keeps_its_rows(self):
+        hub = self.hub()
+        hub.record("session.requested", "a", {"session_id": "s-old", "cwd": "/w", **OWNER})
+        hub.record("session.started", "a", {})
+        hub.record("session.ended", "a", {"reason": "prompt_input_exit"})
+        hub.record("session.remove_requested", "a", OWNER)
+        self.quiet_first(hub)
+        self.fill(hub, 30)                                   # a new "a", born after the base
+        carried, r = self.carry_of(hub)
+        self.assertEqual(carried[0]["data"]["state"]["sessions"]["a"]["state"], "removed")
+        self.assertEqual(carried[0]["data"]["live"]["a"]["session_id"], "s-a")
+        self.assertEqual(self.asked(r, "a"), [f"task {i}" for i in range(25, 30)])
+
+    def test_the_sessions_added_to_the_carry_do_not_pile_up_in_later_bases(self):
+        # the next rotation's base is folded from this journal's: the added sessions are not in it, a session removed
+        # since is not added again
+        hub = self.hub()
+        self.quiet_first(hub)
+        self.fill(hub, 30)
+        carried, _ = self.carry_of(hub)
+        self.assertIn("a", carried[0]["data"]["live"])
+        hub = self.hub()
+        hub.record("session.ended", "a", {"reason": "prompt_input_exit"})
+        hub.record("session.remove_requested", "a", OWNER)
+        self.assertEqual(hub.state["sessions"]["a"]["state"], "removed")
+        self.talk(hub, "b", 10, "later")
+        journal.rotate(self.dir, hub.state, keep=10, per_session=20)
+        again = journal.read(self.path)[0]["data"]
+        self.assertNotIn("a", again["state"]["sessions"])
+        self.assertNotIn("a", again.get("live") or {})
+
     def agent_steps(self, hub, n):
         """A session waits for a helper agent: its steps go to the journal but not to the session timeline."""
         for i in range(n):

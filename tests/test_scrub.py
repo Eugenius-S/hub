@@ -146,6 +146,16 @@ class Archives(unittest.TestCase):
         self.assertEqual(cleaned[7]["data"]["input"], ask)
         self.assertTrue(cleaned[9]["data"]["state"]["sessions"]["w1"]["pending"][0]["masked"])
 
+    def test_the_sessions_a_rotation_carries_beside_its_base_are_cleaned(self):
+        # the "rotate-start" snapshot holds whole session records in "live" too (journal.carry_live)
+        pending = [{"request_id": "r9", "tool": "Bash", "input": {"command": f"GH={GH} make"}, "since": 1.0}]
+        snap = ev(10, "core.snapshot", why="rotate-start", archive="journal-1-9.jsonl", state={"seq": 9, "sessions": {}},
+                  live={"w1": {"name": "w1", "state": "idle", "pending": pending}})
+        cleaned = scrub.clean(snap)
+        self.assertEqual(secrets(json.dumps(cleaned, ensure_ascii=False)), [])
+        self.assertTrue(cleaned["data"]["live"]["w1"]["pending"][0]["masked"])
+        self.assertIsNone(scrub.clean(cleaned))
+
     def test_the_start_of_a_turn_is_cleaned(self):
         # an earlier hook put the start of a turn into the journal as written: a notification about a background
         # command with a token in it

@@ -81,6 +81,8 @@ def clean(event):
     elif kind == "core.snapshot":
         state = clean_state(data.get("state"))
         new = {**data, "state": state} if state is not None else data
+        live = clean_state({"sessions": data["live"]}) if isinstance(data.get("live"), dict) else None
+        new = {**new, "live": live["sessions"]} if live is not None else new   # sessions a rotation carries (journal.carry_live)
     elif kind == "permission.requested":
         new = _request(data)
     elif kind in journal.MASKED or kind == "watch.alert":   # a watchdog alert quotes the background output
