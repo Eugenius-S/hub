@@ -24,7 +24,7 @@ import tempfile
 import threading
 import time
 
-from core import catalog, engines
+from core import catalog, codexwindow, engines
 
 WATCH_MODEL = "gpt-6-luna"   # owner decision q621320: the watcher, summaries and the core's model — gpt-6-luna
 WATCH_EFFORT = "low"
@@ -351,6 +351,18 @@ def run(cmd, text, prompt, schema, model, effort, timeout, run_env, cwd=None, de
             p.kill()
 
 
+def take_or_exit(state_dir, name, session_id):
+    """The CLI returns control to the hub in its finally block even on a failed handoff."""
+    from core import i18n
+    try:
+        command = take_command(state_dir, name, session_id)
+    except (OSError, ValueError) as e:
+        sys.exit(str(e))
+    if not command:
+        sys.exit(i18n.t(NO_THREAD, name=name))
+    return command
+
+
 def take_command(state_dir, name, session_id, base=None, codex=None):
     """`hub take` on a hub on Codex: (command, environment) — `codex resume <thread>` in the hub's Codex folder, without
     questions and a sandbox, as the session runs at the core; this session has no thread — None."""
@@ -359,4 +371,9 @@ def take_command(state_dir, name, session_id, base=None, codex=None):
     if not thread:
         return None
     run_env = {**env(state_dir, base), "HUB_SESSION": name, "HUB_STATE_DIR": state_dir}
-    return [codex or binary(), "resume", "--dangerously-bypass-approvals-and-sandbox", thread], run_env
+    command = [codex or binary()]
+    window = codexwindow.choice(config(state_dir))
+    args = codexwindow.args(command, run_env["CODEX_HOME"], window)
+    if codexwindow.manual(window):
+        args += ["-c", f"model_context_window={window}"]
+    return [*command, "resume", *args, "--dangerously-bypass-approvals-and-sandbox", thread], run_env
