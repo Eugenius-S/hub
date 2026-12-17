@@ -7700,6 +7700,7 @@
  "web.settings.sub_connect": "Moteurs des sessions, connexions et comptes",
  "web.settings.sub_general": "Nom, langue et heure, autorisations et hubs de cet ordinateur",
  "web.settings.sub_hubs": "Échanges avec les hubs de collègues",
+ "web.settings.sub_look": "Taille du texte, thème, fil. Conservé dans ce navigateur",
  "web.settings.sub_modules": "Les capacités intégrées du hub. Certaines tournent toujours, vous activez les autres",
  "web.settings.sub_plugins": "Ils étendent la page du hub : vues, panneaux, boutons",
  "web.settings.sub_secrets": "Mots de passe et clés d'API. Les agents les placent dans les champs de formulaires et les commandes sans voir les valeurs",

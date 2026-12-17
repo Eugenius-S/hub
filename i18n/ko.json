@@ -7542,6 +7542,7 @@
  "web.settings.sub_connect": "세션의 엔진, 로그인, 계정",
  "web.settings.sub_general": "이름, 언어와 시간, 권한, 이 컴퓨터의 허브",
  "web.settings.sub_hubs": "동료 허브와의 대화",
+ "web.settings.sub_look": "글자 크기, 테마, 피드. 이 브라우저에 저장됩니다",
  "web.settings.sub_modules": "허브에 내장된 기능. 일부는 항상 동작하고 나머지는 직접 켭니다",
  "web.settings.sub_plugins": "허브 페이지를 확장합니다: 보기, 패널, 버튼",
  "web.settings.sub_secrets": "비밀번호와 API 키. 에이전트는 값을 보지 않고 양식 입력란과 명령에 넣습니다",

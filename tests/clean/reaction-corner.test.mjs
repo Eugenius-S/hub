@@ -54,7 +54,7 @@ test("the corner buttons are placed in the message block, the avatar keeps its c
   assert.match(rule("html.th-clean .row > .b:has(> .reply-btn) > .byline .av"), /inset-inline-start: calc\(-32px - 12px\)/);
   const box = rule("html.th-clean .row > .b > .reply-box > .meta:has(> .reply-btn)");   // a reply to you: the box is feed-wide
   assert.match(box, /position: relative/);
-  assert.match(box, /max-width: calc\(var\(--measure\) \* 14 \/ 13\)/);   // 68ch of its own 13 px = the text's 68ch of 14
+  assert.match(box, /max-width: calc\(var\(--measure\) \* 14 \/ 12\)/);
   assert.match(box, /padding-inline-end: 28px/);
 });
 

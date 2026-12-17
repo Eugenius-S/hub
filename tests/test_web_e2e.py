@@ -5400,7 +5400,7 @@ class PageInChrome(test_web.WebTest):
         wide = self.page({"go": base + "#/settings/theme/text-size"}, {"shot": os.path.join(self.state, "text-size-wide.png"), "width": 1280, "height": 800},
                          {"until": "!!document.querySelector('.text-scale')", "ms": 8000}, {"eval": state},
                          {"eval": "!!document.querySelector('.text-size-screen')"})
-        self.assertEqual(wide[3]["eval"][:3], ["block", "none", 1])                 # a wide screen keeps the group of three buttons, one "Text size"
+        self.assertEqual(wide[3]["eval"][:2], ["block", "none"])                    # a wide screen keeps the group of three buttons
         self.assertFalse(wide[4]["eval"])                                           # and has no screen of its own
 
     def test_a_row_of_the_steps_or_of_the_themes_keeps_the_focus_through_a_snapshot(self):
@@ -5473,8 +5473,7 @@ class PageInChrome(test_web.WebTest):
         side = ("[[...document.querySelectorAll('.setnav-gt')].map((g) => g.textContent),"
                 " [...document.querySelectorAll('.setnav-item')].map((b) => b.dataset.settingsTab),"
                 " getComputedStyle(document.querySelector('#list')).display, getComputedStyle(document.querySelector('.setnav')).display,"
-                " document.querySelector('.setnav-item[aria-current=page]')?.dataset.settingsTab, document.querySelector('.set-ph h1')?.textContent,"
-                " [...document.querySelectorAll('.setnav-gt')].filter((g) => g.hidden).map((g) => g.textContent)]")
+                " document.querySelector('.setnav-item[aria-current=page]')?.dataset.settingsTab, document.querySelector('.set-ph h1')?.textContent]")
         find = ("(() => { const i = document.querySelector('.setnav-find input'); i.focus(); i.value = 'plug'; i.dispatchEvent(new Event('input'));"
                 " return [...document.querySelectorAll('.setnav-item')].map((b) => b.dataset.settingsTab); })()")
         got = self.page({"go": base + "#/s/a"}, {"sleep": 1500}, {"eval": "location.hash = '#/settings/plugins'; 1"},
@@ -5486,9 +5485,8 @@ class PageInChrome(test_web.WebTest):
                         {"eval": "document.querySelector('[data-settings-tab=about]').focus(); 1"}, {"key": "Escape"},
                         {"until": "location.hash === '#/s/a' && !document.querySelector('#app').hasAttribute('data-settings')", "ms": 5000},   # the frame goes with the pane
                         {"eval": "[getComputedStyle(document.querySelector('#list')).display !== 'none', document.querySelector('#app').hasAttribute('data-settings')]"})
-        groups, items, listShown, navShown, current, title, quiet = got[4]["eval"]
+        groups, items, listShown, navShown, current, title = got[4]["eval"]
         self.assertEqual(groups, ["Hub", "Connections", "Extensions", "Look"])
-        self.assertEqual(quiet, ["Look"])                         # "Look" over the one section "Look" is not said twice
         self.assertEqual(items[:2], ["about", "general"])
         self.assertIn("plugins", items)
         self.assertEqual([listShown, navShown, current, title], ["none", "flex", "plugins", "Plugins"])
@@ -34540,8 +34538,10 @@ class CleanTheme(PageInChrome):
 
     HEAD_WORDS = ("(() => { const vis = (n) => !!n && getComputedStyle(n).display !== 'none' && n.getBoundingClientRect().width > 0; "
                   "return [...document.querySelectorAll('main > .head :is(.pill, .chip)')].filter(vis).map((n) => n.textContent.trim()); })()")
-    LOOK_SUB = ("(() => { const ph = document.querySelector('.set-ph'); "
-                "return ph ? [ph.querySelector('h1')?.textContent, ph.querySelectorAll('p').length] : null; })()")
+    LOOK_SUB = ("(() => { const ph = document.querySelector('.set-ph'); const vis = (n) => n.getClientRects().length > 0; "
+                "return ph ? [ph.querySelector('h1')?.textContent, [...ph.querySelectorAll('p')].filter(vis).length,"
+                " [...document.querySelectorAll('.setnav-gt')].filter(vis).map((g) => g.textContent),"
+                " [...document.querySelectorAll('.text-scale .sp-gh')].filter(vis).length, document.querySelectorAll('.text-scale .sp-gh').length] : null; })()")
 
     def test_the_header_is_the_name_alone_while_free_and_away(self):
         # a review of the Clean look: "free" and "Away" next to the name, at 390 and 1440, said what the list and the strip
@@ -34561,11 +34561,16 @@ class CleanTheme(PageInChrome):
         self.assertEqual(len(got[-1]["eval"]), 1, got[-1]["eval"])   # "Working" stays
 
     def test_look_has_no_line_under_its_title(self):
-        # "Text size, theme, feed. Kept in this browser" retold the screen under the title «Look»: the title alone
-        got = self.page(self.go("#/settings/theme"),
-                        {"until": "document.querySelector('.set-ph h1')?.textContent === " + json.dumps(i18n.t("web.settings.tab.look")), "ms": 6000},
+        # "Text size, theme, feed. Kept in this browser" retold the screen under the title «Look»: the title alone. The side
+        # column's group "Look" over its one section "Look", and "Text size" over the row "Text size", said it twice. Only in
+        # Clean: the classic look keeps all three (the core still draws them, the theme hides them)
+        look = i18n.t("web.settings.tab.look")
+        got = self.page({"go": "about:blank", "look": None}, {"size": [1280, 800]}, self.go("#/settings/theme"),
+                        {"until": "document.querySelector('.set-ph h1')?.textContent === " + json.dumps(look) + " && !!document.querySelector('.text-scale')", "ms": 6000},
                         {"eval": self.LOOK_SUB})
-        self.assertEqual(got[-1]["eval"], [i18n.t("web.settings.tab.look"), 0])
+        title, subs, groups, scaleHeads, scaleHeadsInPage = got[-1]["eval"]
+        self.assertEqual([title, subs, scaleHeads, scaleHeadsInPage], [look, 0, 0, 1])
+        self.assertEqual(groups, ["Hub", "Connections", "Extensions"])
 
     def test_the_working_dots_of_all_rows_turn_in_one_phase(self):
         # the dots of a row start when it becomes busy; with stepped frames rows that started apart showed different frames side

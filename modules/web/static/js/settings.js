@@ -72,8 +72,8 @@ const SUBTITLE = {
   about: () => t("web.settings.sub_about"), general: () => t("web.settings.sub_general"),
   accounts: () => t(S.snap?.engines ? "web.settings.sub_connect" : "web.settings.sub_accounts"),
   codex: () => t("web.settings.sub_codex"), secrets: () => t("web.settings.sub_secrets"), hubs: () => t("web.settings.sub_hubs"),
-  modules: () => t("web.settings.sub_modules"), plugins: () => t("web.settings.sub_plugins"),
-};   // «Look» has none: its rows say what it is about
+  modules: () => t("web.settings.sub_modules"), plugins: () => t("web.settings.sub_plugins"), theme: () => t("web.settings.sub_look"),
+};
 const tabs = () => [...builtinTabs(), ...settingsTabs()];
 // the browser and the check come first, before the facts and «What's new»: on the app they are what the person comes here for
 const withSetup = (about) => { about.prepend(appSetupSection()); return about; };
@@ -366,8 +366,8 @@ function sideNav(list, cur) {
     sec.setAttribute("role", "group");
     const head = el("p", "setnav-gt", t(key));
     head.id = `setnav-${g}`;
-    // a group of one section of the same name ("Look" over "Look") says it once: the heading stays only as the group's label
-    head.hidden = items.length === 1 && items[0].title === head.textContent;
+    // a group of one section of the same name ("Look" over "Look"): a theme may say it once (Clean hides the heading)
+    if (items.length === 1 && items[0].title === head.textContent) head.dataset.same = "";
     sec.setAttribute("aria-labelledby", head.id);
     sec.append(head, ...items.map((tab) => navItem(tab, cur)));
     return sec;
@@ -459,6 +459,7 @@ export function settingsView() {
   const node = cur.node || (cur.keep ? (keep[cur.id] ||= cur.make()) : cur.make());
   if (cur.keep && cur.refresh) cur.refresh(node);   // the tab keeps its fields (focus, typed text), values come from the snapshot
   const ph = el("header", "set-ph");
+  ph.dataset.tab = cur.id;   // a theme may style a section's heading (Clean hides Look's subtitle)
   const sub = SUBTITLE[cur.id]?.() || cur.hint;
   ph.append(el("h1", null, cur.title), ...(sub ? [el("p", null, sub)] : []));
   // above every section: the red band about own edits of the core

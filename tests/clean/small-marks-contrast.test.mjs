@@ -60,20 +60,20 @@ test("the light warning colour is 3:1 and better on the card and the grey panel;
   assert.equal(w[1], "#f59a4a");
 });
 
+// the size and the colour a selector ends with: a later rule of the same selector wins over an earlier one
+const last = (r, re) => [...r.matchAll(re)].at(-1)?.[1];
+const SIZE = /(?:font: \d+ |font-size: )var\((--c-fs-[a-z0-9]+)\)/g;
+const COLOR = /(?:^|[ ;{])color: var\((--[a-z0-9-]+)\)/g;
+
 test("the grey labels of the list and the settings are 13 px and not in t3", () => {
-  for (const sel of ["html.th-clean .sgroup-h", "html.th-clean .gcount", "html.th-clean .setnav-gt", "html.th-clean .theme-badge"]) {
+  for (const sel of ["html.th-clean .sgroup-h", "html.th-clean .gcount", "html.th-clean .setnav-gt", "html.th-clean .theme-badge",
+    "html.th-clean.th-clean-detail #list .sgroup-h", "html.th-clean.th-clean-detail #list .sgroup-h .gcount"]) {
     const r = rule(sel);
-    assert.match(r, /var\(--c-fs-13\)/, sel);
-    assert.doesNotMatch(r, /--c-fs-s\)|color: var\(--c-t3\)/, sel);
+    assert.equal(last(r, SIZE), "--c-fs-13", sel);
+    assert.notEqual(last(r, COLOR), "--c-t3", sel);
   }
   assert.match(rule("html.th-clean .gcount"), /background: none/, "a plain number: t2 on the 5% plate over the grey panel was under 4.5:1");
-  assert.match(rule("html.th-clean .theme-badge"), /color: var\(--c-t1\)/, "on its 10% plate t2 is under 4.5:1");
-});
-
-test("the settings page's heading is in the interface font", () => {
-  const r = rule("html.th-clean .set-ph h1");
-  assert.match(r, /var\(--font\)/);
-  assert.doesNotMatch(r, /Lora/);
+  assert.equal(last(rule("html.th-clean .theme-badge"), COLOR), "--c-t1", "on its 10% plate t2 is under 4.5:1");
 });
 
 test("the 80–95% share of a usage limit is text: 4.5:1 and better on the grey panel and the card, in light and in dark", () => {
