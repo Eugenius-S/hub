@@ -844,10 +844,15 @@ class PageInChrome(test_web.WebTest):
             time.sleep(0.2)
         self.assertEqual(got(), [["rec"], []])
 
+    # the page took its first snapshot, so it knows the version it was loaded with: the connection dot goes on when the
+    # stream opens, before that snapshot — a snapshot built after the version is patched made "new" the page's own
+    # version, and the tab never reloaded
+    FIRST_SNAP = "document.documentElement.dataset.snap === '1'"
+
     def test_a_tab_holding_a_recording_does_not_reload_itself_on_a_new_version(self):
         # a new page version reloads the tab by itself, which would cut a recording on it: while the tab holds
         # (data-hub-hold, voice), only a banner, as with typed text; once it releases, the reload happens
-        self.page({"go": f"http://127.0.0.1:{self.port}/#/"}, {"until": "!!document.querySelector('#conn .dot[data-s=ok]')"},
+        self.page({"go": f"http://127.0.0.1:{self.port}/#/"}, {"until": self.FIRST_SNAP},
                   {"eval": "document.documentElement.setAttribute('data-hub-hold', ''), window.__kept = 1"})
         with mock.patch.object(self.web, "version", lambda: "new"):
             self.ev("owner.away", None, hours=1, channel="cli", owner=True)
@@ -862,7 +867,7 @@ class PageInChrome(test_web.WebTest):
 
     def _update_while(self, prep):
         # open the page, run `prep` in it (sets window.__kept), announce a new page version, report [__kept, banner]
-        self.page({"go": f"http://127.0.0.1:{self.port}/#/"}, {"until": "!!document.querySelector('#conn .dot[data-s=ok]')"},
+        self.page({"go": f"http://127.0.0.1:{self.port}/#/"}, {"until": self.FIRST_SNAP},
                   {"eval": prep + "; window.__kept = 1"})
         with mock.patch.object(self.web, "version", lambda: "new"):
             self.ev("owner.away", None, hours=1, channel="cli", owner=True)
@@ -876,7 +881,7 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got, [1, True], "text in an input: the tab reloaded or showed no banner")
 
     def test_a_field_the_page_filled_in_itself_does_not_hold_the_tab(self):
-        self.page({"go": f"http://127.0.0.1:{self.port}/#/"}, {"until": "!!document.querySelector('#conn .dot[data-s=ok]')"},
+        self.page({"go": f"http://127.0.0.1:{self.port}/#/"}, {"until": self.FIRST_SNAP},
                   {"eval": "(() => { const i = document.createElement('input'); i.value = 'from settings'; "
                            "document.body.append(i); window.__kept = 1; })()"})
         with mock.patch.object(self.web, "version", lambda: "new"):
@@ -21421,7 +21426,7 @@ class PageInChrome(test_web.WebTest):
                                      f"const l = {row}.querySelector('.plugin-part'); [l.getAttribute('aria-expanded'), l.classList.contains('clamp-1')]"},
                             {"errors": 1500})
         self.assertTrue(got[2]["until"], got[2])
-        self.assertEqual(got[3]["eval"], ["Installed 4", "Catalog", "Available to install 3", "Claude and Codex plugins 1", "Marketplaces 2"])   # Files, Flow, Tools, Usage
+        self.assertEqual(got[3]["eval"], ["Installed 5", "Catalog", "Available to install 3", "Claude and Codex plugins 1", "Marketplaces 2"])   # Components, Files, Flow, Tools, Usage
         self.assertEqual(got[4]["eval"], "dusk,notes,owl")       # fox of zeta is not in the shared list
         self.assertFalse(got[5]["eval"])                          # one catalog left there: no catalog filter
         self.assertEqual(got[6]["eval"], "shop,zeta")             # the catalogs themselves stay at the bottom
@@ -31105,7 +31110,7 @@ class Languages(PageInChrome):
             "Cmd", "Ctrl", "Tab", "Alt", "PR", "MR", "OK", "ID", "Wi", "Fi", "macOS", "Linux", "Windows", "iPhone",
             "Mac", "PWA", "HTTP", "HTTPS", "localhost", "tailnet", "Tailscale", "LAN", "Jira", "Teams", "SVG", "PNG",
             "UTC", "GMT", "AM", "PM", "zz", "alpha", "beta", "sid", "Handy", "Whisper", "Codex", "Anthropic",
-            "flow", "usage", "files", "daily", "tools",   # the preinstalled plugins' names in Settings → Plugins
+            "flow", "usage", "files", "daily", "tools", "components",   # the preinstalled plugins' names in Settings → Plugins
             # month names in dates (toLocaleString in English for the pseudo-language): the browser, not the catalog
             "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"}
 
