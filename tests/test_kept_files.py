@@ -118,6 +118,25 @@ class Kept(unittest.TestCase):
         lines = [m for m in self.h.state["messages"].values() if m["session"] == "maps" and kept in m["text"]]
         self.assertEqual(len(lines), 1, [m["text"] for m in self.h.state["messages"].values()])
 
+    def test_the_line_about_moved_files_does_not_wake_whoever_raised_the_executor(self):
+        # 17.12: every removal of an executor's copy woke its lead for a line that asks nothing of it — an "FYI" now:
+        # it rides with the lead's next message
+        x = self.raise_("maps-x")
+        self.put(x["worktree"]["path"], "assets/base/face.obj", "v 0 0 0\n")
+        self.handed_in("maps-x", 7)
+        self.h.record("turn.stopped", "maps", {"result": "done"})
+        before = self.h.state["sessions"]["maps"]["state"]
+        self.assertIn(before, ("waiting", "parked"))
+        self.h.retire_executors()
+        self.clean()
+        (f,) = self.facts("session.worktree_removed")
+        lines = [m for m in self.h.state["messages"].values()
+                 if m["session"] == "maps" and f["data"]["kept_files"] in m["text"]]
+        self.assertEqual(len(lines), 1, [m["text"] for m in self.h.state["messages"].values()])
+        self.assertTrue(lines[0].get("fyi"), lines[0])
+        self.assertEqual(lines[0]["state"], "aside", lines[0])
+        self.assertEqual(self.h.state["sessions"]["maps"]["state"], before)
+
     def test_a_copy_with_nothing_but_build_junk_goes_as_before_with_no_archive(self):
         x = self.raise_("maps-x")
         path = x["worktree"]["path"]
