@@ -871,6 +871,26 @@ from the `voice_reply` section itself.
 - `{error}` is shown to the owner as a quiet line after the text (`telegram.speech_failed`); silence shows nothing.
 - Each reply is called in the background, one at a time: the next waits until the module finishes the previous one.
 
+### Codex session defaults
+
+On hubs with Codex, Settings → Advanced → Sessions exposes the existing `hub.json` keys `codex.model`
+and `codex.effort` as ordinary enum rows. Use the existing `POST /api/settings/set` with the row's key and
+one of its choices. The model value is the bare model id. The effort choices cover the levels of the listed
+models. An empty value clears that default alone. An older server omits the rows.
+
+On each start or resume the Codex host reads the current defaults. A session's explicit model or effort wins
+independently. The usual effort fitting still applies. Editing a default leaves running processes alone.
+
+When a native Codex subagent starts, the PreToolUse hook fills missing model and effort arguments from the
+calling thread. This applies both to a fresh start (`fork_turns: "none"`) and to a full history fork
+(`"all"`, an omitted `fork_turns` or a legacy turn count such as `"3"`). The hook preserves the history
+selection, role and explicit arguments. Codex still applies the role's own settings.
+
+If the call names a model, the hook adds the parent's effort only when the last local Codex model list
+includes that level for that model. The hook uses the list even when the page is due to refresh it and
+never starts a refresh itself. A missing or damaged list, an unknown model or an unsupported level leaves
+that call unchanged. Follow-ups and calls without a readable, compatible local thread index pass through unchanged.
+
 ### Codex accounts: a Codex pool module (Module API 2.10, experiment)
 
 On a hub with the Codex host (hub.json `"host": "codex"`, or `HUB_CODEX=1`), several Codex accounts can serve the Codex

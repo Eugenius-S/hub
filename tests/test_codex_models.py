@@ -145,6 +145,15 @@ class Listing(Temp):
             f.write('{"ts": 1, "models": [{"id": "-x"}, "y"]}')
         self.assertEqual(codexcli.models(self.state), (None, None))
 
+    def test_a_broken_timestamp_cannot_confirm_a_model_level(self):
+        import json
+        from core import codexcli, modellist
+        for ts in ("NaN", "Infinity", 10**400):
+            with self.subTest(ts=ts):
+                with open(codexcli.models_path(self.state), "w", encoding="utf-8") as f:
+                    json.dump({"ts": ts, "models": [{"id": "gpt-a", "efforts": ["high"]}]}, f)
+                self.assertIsNone(modellist.levels_of(self.state, "codex", "gpt-a"))
+
     @unittest.skipIf(os.name == "nt", "the fake's wrapper is sh")
     def test_through_the_app_server(self):
         import json

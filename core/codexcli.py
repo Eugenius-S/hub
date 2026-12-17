@@ -9,6 +9,7 @@ same way with a background process (`python3 core/codexcli.py wait <state folder
 <folder>/codex-login/info.json, the result to result.json.
 """
 import json
+import math
 import os
 import queue
 import re
@@ -445,8 +446,9 @@ def models(state_dir):
         with open(models_path(state_dir), encoding="utf-8") as f:
             got = json.load(f)
         listed = [m for m in map(_back, got["models"]) if m]
-        return (listed, float(got["ts"])) if listed else (None, None)
-    except (OSError, ValueError, KeyError, TypeError):
+        ts = float(got["ts"])
+        return (listed, ts) if listed and math.isfinite(ts) else (None, None)
+    except (OSError, ValueError, KeyError, TypeError, OverflowError):
         return None, None
 
 
