@@ -5,6 +5,17 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-18
+- A card that asks you about work now carries the files sent to you for that work. When an executor sends you a PDF or a
+  picture (`hub send-file`) and its lead then asks you about it in a card, the file is in the card's "Result" block,
+  under its name: a click opens it as it opens from the feed. Before, the card asked "which one?" and the file was
+  somewhere in the executor's chat. The files a session itself sent you in the same turn are there too (the before and
+  after pictures of a "merge?" card). In Telegram the files come right above the question (a picture as a photo, a
+  video as a player), unless the bot sent them to the chat in the last 10 minutes. Only the files of the tasks reported
+  on in that turn count, at most 5 (the files and addresses the report names stay as before), and not the ones a
+  schedule job sent; a name in any alphabet or with spaces opens too, two files of one name show their folder. Needs
+  `hub restart`
+
 ## 2026-12-17
 - "Files" now has a visible way out: × at the right of its header (on a phone, "←" before the title), or Esc. Each
   goes back to the chat or list you opened "Files" from. A file's line no longer breaks off where the agent named a
@@ -130,15 +141,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   own messages, so "Delivered" and the order of old messages stay as they were (the phone app's kept feeds keep these
   records too; a plugin reads one with `hub.messageOf(id)`). On a copy of a long-lived hub's journal
   the first load went from 3.35 MB to 1.52 MB. Takes effect after the update's restart — thanks: @visualpharm (PR #221)
-- A card that asks you about work now carries the files sent to you for that work. When an executor sends you a PDF or a
-  picture (`hub send-file`) and its lead then asks you about it in a card, the file is in the card's "Result" block,
-  under its name: a click opens it as it opens from the feed. Before, the card asked "which one?" and the file was
-  somewhere in the executor's chat. The files a session itself sent you in the same turn are there too (the before and
-  after pictures of a "merge?" card). In Telegram the files come right above the question (a picture as a photo, a
-  video as a player), unless the bot sent them to the chat in the last 10 minutes. Only the files of the tasks reported
-  on in that turn count, at most 5 (the files and addresses the report names stay as before), and not the ones a
-  schedule job sent; a name in any alphabet or with spaces opens too, two files of one name show their folder. Needs
-  `hub restart`
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of
