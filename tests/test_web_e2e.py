@@ -14690,7 +14690,7 @@ class PageInChrome(test_web.WebTest):
                 " return a ? getComputedStyle(a).backgroundImage : null; })()")
         row = "(document.querySelector('#list .srow[data-clean-k=hub]')?.style.getPropertyValue('--clean-face') || '')"
         got = self.page({"go": "about:blank", "look": None}, {"go": f"http://127.0.0.1:{self.port}/#/s/zz-hub", "look": None}, {"wait": "Hub answer"},
-                        {"until": f"!!{row}"}, {"eval": feed}, {"eval": row})
+                        {"until": f"!!{row}"}, {"until": f"({feed} || '').includes('/clean/a/hub.png')"}, {"eval": feed}, {"eval": row})
         face, listed = got[-2]["eval"], got[-1]["eval"]
         self.assertIn("/clean/a/hub.png", listed, got)
         self.assertIn("/clean/a/hub.png", face, got)
@@ -29305,7 +29305,10 @@ class PageInChrome(test_web.WebTest):
         for look in ("clean", "classic"):
             with self.subTest(look=look):
                 go = {"go": f"http://127.0.0.1:{self.port}/#/", **({"look": None} if look == "clean" else {})}
-                got = self.page({"go": "about:blank", "look": None}, go, {"until": f"{rows}.length === 16"},
+                # the hubs come before the sessions: wheeling to the end of a list that grows after it (the two sessions
+                # under the heading) stops at the end the list had then
+                got = self.page({"go": "about:blank", "look": None}, go,
+                                {"until": f"{rows}.length === 16 && document.querySelectorAll('#list li[data-s]').length === 2"},
                                 {"wheel": 400, "times": 12, "on": "#list [data-sec=hubs] li[data-hub]:nth-child(2)"},
                                 {"sleep": 300}, {"eval": edge})
                 self.assertEqual(got[-1]["eval"], [True, True], (look, got))
@@ -29534,6 +29537,12 @@ class PageInChrome(test_web.WebTest):
         "if (cs.display === 'none' || cs.visibility === 'hidden' || !e.getClientRects().length || !parseFloat(cs.fontSize)) continue; "
         "out[path(e)] = parseFloat(cs.fontSize); } return out; })()")
 
+    # The view is drawn: more than a handful of text nodes, and the same ones for 400 ms (a fixed sleep measured a page of a loaded
+    # machine half drawn: five nodes, or a node that was there for the first measure and gone at the second)
+    TEXT_SETTLED = ("(() => { const k = Object.keys(%s), key = k.join('|'), now = Date.now(), w = window.__settled; "
+                    "if (!w || w.key !== key) { window.__settled = {key, since: now}; return false; } "
+                    "return k.length > 6 && now - w.since >= 400; })()" % TEXT_SIZES)
+
     def test_large_text_is_larger_in_every_view_of_both_looks(self):
         # owner complaint with a screenshot: "Text size" (Settings → Look) "does not work across the hub". The default look,
         # Clean, drew its fonts in fixed pixels — only the earlier look (Classic, the one the plugin themes lie over) followed
@@ -29558,7 +29567,7 @@ class PageInChrome(test_web.WebTest):
         for look, opts in (("Clean", {"look": None}), ("Classic", {})):
             for name, hash_, settings, click in views:
                 steps = [{"go": "about:blank", **opts}, *([tab(settings)] if settings else []),
-                         {"go": f"http://127.0.0.1:{self.port}/{hash_}", **opts}, {"sleep": 1000}]
+                         {"go": f"http://127.0.0.1:{self.port}/{hash_}", **opts}, {"until": self.TEXT_SETTLED, "ms": 10000}]
                 if click:
                     steps += [{"eval": "(() => { const b = document.querySelector(%s); if (b) b.click(); return !!b; })()" % json.dumps(click)},
                               {"sleep": 400}, {"eval": "document.querySelectorAll('.menu, .gpop').length"}]
