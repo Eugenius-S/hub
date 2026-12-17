@@ -26,7 +26,7 @@ from core import execprofile, forms, journal, lessons, ownclaude, profcap
 from core import catalog, coretext, kit, perms, redact
 from core.catalog import MCP_TIMEOUT, user_env
 from core.coretext import T
-from hosts.common import LOST_NOTE, Trees, carry_transcript, existing_cwd, resume_lost, resume_on_disk, write_hook_settings
+from hosts.common import LOST_NOTE, Trees, carry_transcript, existing_cwd, prepare_stream_home, resume_lost, resume_on_disk, write_hook_settings
 
 NESTED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "nested")   # the claude wrapper for sessions
 NESTED_SHIM = runpy.run_path(os.path.join(NESTED, "claude"))
@@ -784,7 +784,7 @@ class StreamHost(Trees):
         self.claude = list(claude)
         self.env = dict(env or {})
         self.default_mode = default_mode
-        self.settings = write_hook_settings(os.path.join(state_dir, "hooks-settings.json"))
+        self.settings = prepare_stream_home(state_dir)
         self.logs = os.path.join(state_dir, "logs")
         os.makedirs(self.logs, exist_ok=True)
         self.procs = {}

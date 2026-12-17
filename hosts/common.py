@@ -23,6 +23,14 @@ DENY = [f"Bash({path}{tool}:*)" for tool in ("pkill", "killall") for path in (""
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+def prepare_stream_home(state_dir):
+    """Claude and Codex both read the coordinator's introduction. Refresh it and the rules on host start."""
+    if platforms.current.APP_OS == "windows":
+        from core import hubhome
+        hubhome.refresh(state_dir, REPO)
+    return write_hook_settings(os.path.join(state_dir, "hooks-settings.json"))
+
+
 def write_hook_settings(path, python=None, liaison=False, spec=False, critic=False):
     """The core's hooks for four moments, the DENY ban and a refusal with a hint (hooks/deny_hint.py), nothing else.
     Python is the same as the core's (there is no `python3` on Windows). liaison — the settings of the bus's liaison
