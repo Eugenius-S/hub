@@ -35515,10 +35515,12 @@ class CleanTheme(PageInChrome):
             with self.subTest(where=where):
                 # the chat's head is drawn after the list's row (a session not opened yet loads its feed first): the foreign pill
                 # goes in once the head is there
-                it = self.page(self.go(where), {"until": f"document.querySelector('main > .head h2')?.textContent === '{where[5:]}'"
-                                                         " && !!document.querySelector('main > .head h2 + .pill')", "ms": 15000},
-                               {"sleep": 600}, {"eval": alien}, {"sleep": 600}, {"eval": seen},
-                               *([pic("clean-dialog", 1440)] if shots and not marked else []))[5]["eval"]
+                head = self.page(self.go(where), {"until": f"document.querySelector('main > .head h2')?.textContent === '{where[4:]}'"
+                                                           " && !!document.querySelector('main > .head h2 + .pill')", "ms": 15000},
+                                 {"sleep": 600}, {"eval": alien}, {"sleep": 600}, {"eval": seen},
+                                 *([pic("clean-dialog", 1440)] if shots and not marked else []))
+                self.assertTrue(head[1]["until"], head)   # the head with its pill was there before the foreign pill went in
+                it = head[5]["eval"]
                 self.assertEqual(it[:2], [s_state, marked])
                 self.assertEqual(it[5:], [False, ""])                    # the plugin's pill: no mark, no tooltip
                 if not marked:
