@@ -32,6 +32,16 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Settings, "Look": the switches under "Advanced" look like the ones above it: plain rows between thin lines, the text
   in line with the rest. Before, they sat in separate plates with a background and the text pressed to the plate's
   edge. Reload the page after updating, no restart needed — thanks: @eniwito (PR #213)
+- A specialist the hub creates without a folder now works with its executors from the first minute. Its own folder
+  starts as a git repository with an empty first commit, so each executor gets its own copy. Before, such a session
+  stayed "solo" for good: the number of executors you picked showed in the menu but did nothing. A live session in its
+  own folder that you gave a number of executors now gets the card "Make it a repository / Keep it solo" once; nothing
+  changes until you answer. The "solo" note under the chat says how to get executors. Takes effect after `hub restart`
+
+### For sessions
+- Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of
+  executors and answers the card, or moves you to a project folder (`hub session cwd <name> <folder>`). A session the
+  hub creates without a folder is a mini-hub from the start: hand the work to executors.
 
 ## 2026-12-16
 - A message no longer arrives twice when the hub's core stops at a bad moment (a crash, a power cut, a restart while

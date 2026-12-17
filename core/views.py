@@ -665,9 +665,9 @@ class Reader:
                              # automatic "solo" — the folder is not git or has no commits (core/minihub.py)
                              "minihub": minihub.on(st, s), "minihub_pending": minihub.pending(st, s, taken),
                              "minihub_dirty": minihub.dirty(st, s),   # uncommitted changes in the mini-hub's folder
-                             # solo_auto: the folder's reason (the core's phrase) in the reader's language
-                             "solo": bool(s.get("solo")),
-                             "solo_auto": coretext.human(minihub.auto(s)) if minihub.lead(s) else None,
+                             # solo_auto: the folder's reason (the core's phrase) in the reader's language, solo_exit:
+                             # what takes it out of that "solo" (a card on a number, a project folder) — the page names it
+                             "solo": bool(s.get("solo")), **minihub.folder_row(s),
                              # its own number of executors (0 — "solo", None — the shared parallelism) and how many places
                              # its live executors take — by the same rule as the cap (executors.live_of)
                              "parallel": minihub.own(s) if minihub.lead(s) else None,

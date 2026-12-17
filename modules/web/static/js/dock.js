@@ -323,7 +323,8 @@ function parallelChip(s) {
   const solo = !!s.solo_auto || n === 0;
   const count = live ? t("web.dock.par_count", { live, n }) : String(n);
   const set = async (v) => { const r = await post("/api/session/parallel", { session: s.name, n: v }); if (r.error) banner(r.error); };
-  const mode = s.solo_auto ? t("web.dock.par_solo_auto", { why: s.solo_auto })
+  // the way out of that "solo" (solo_exit, the core's words: a card on a number, a project folder); an older core has none
+  const mode = s.solo_auto ? (s.solo_exit ? t("web.dock.par_solo_auto_exit", { why: s.solo_auto, exit: s.solo_exit }) : t("web.dock.par_solo_auto", { why: s.solo_auto }))
     : n === 0 ? t("web.dock.par_solo")
     : s.minihub ? t("web.dock.par_minihub", { count: n, dirty: s.minihub_dirty ? `; ${s.minihub_dirty}` : "" })
     : s.minihub_pending ? t("web.dock.par_pending", { why: s.minihub_pending }) : t("web.dock.par_upto", { count: n });

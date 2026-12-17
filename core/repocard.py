@@ -21,7 +21,8 @@ as the bus cards do), and the card has buttons only.
 Never offered: for the liaison and a hub (they are no mini-hubs), for a folder git cannot read (folder_error), for a
 repo without commits (a first commit is the owner's), for a folder inside a repository (git sees that repo, there
 is nothing to make: the executors get copies of it, as always), and for the hub's own folders (hub_folder, the
-daemon's fact: the state folder with its sandbox and workspaces, the hub session's home). The folder is checked once more
+daemon's fact: the state folder with its sandbox, the hub session's home; a session's own folder in workspaces is the
+session's, owner 16.12, q3765345). The folder is checked once more
 when the core makes the repository, with the same refusals, and a nested repository (a gitlink would take its place)
 and a size limit (hosts/worktree.REPO_FILES, REPO_BYTES) added. The first commit leaves out SKIP and what the scan finds
 (a few words on the card, not the patterns): the folder's own .gitignore cannot take them back — the index is checked
@@ -90,6 +91,21 @@ def wanted(st, sess):
         and not sess.get("hub_folder") and not _open(st, sess)
 
 
+def known(sess, data):
+    """At a folder check (session.folder data), before the fold takes it in: the folder was asked about already — the card
+    is not asked again. "Not git" known before (its card asked, or none was to be asked), or a repository half made after
+    the owner's «Yes» (repo_job: a stopped hub's sweep takes the .git away after a check saw it). A folder the earlier
+    check called the hub's own (no card, ever) that the daemon now calls the session's own (own_folder: its own folder in
+    workspaces, core/workspace.whose; owner 16.12, q3765345) is a new question, unless the card was asked about it
+    (repo_asked); a journal from before (no own_folder) folds as it lived. A repository there now drops repo_asked: one
+    the owner removes later is a new question."""
+    was = minihub.auto_code(sess.get("solo_auto"))
+    if data.get("git") != "none":
+        sess.pop("repo_asked", None)
+    fresh = data.get("own_folder") is True and sess.get("hub_folder") and not sess.get("repo_asked")
+    return (was == "none" and not fresh) or (was == "empty" and bool(sess.get("repo_job")))
+
+
 def is_card(ask):
     """The ask is the card of this module."""
     return (ask.get("hubbus") or {}).get("kind") == KIND
@@ -134,6 +150,7 @@ def ask(st, ev, sess):
         "hubbus": {"kind": KIND, "labels": card["labels"], "session": sess["name"], "of": carrier["name"]}})
     questions.asked(st, ev, carrier, carrier["asks"][-1])
     sess["repo_ask"] = request_id
+    sess["repo_asked"] = True   # this folder was asked about: its answer stands while it stays "not git" (reducer session.folder)
 
 
 def withdraw(st, name):
