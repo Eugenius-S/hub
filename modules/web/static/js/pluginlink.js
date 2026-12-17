@@ -72,6 +72,14 @@ function entry(link, data, r, many) {
   return [box, r.code === undefined && many ? "look" : r.installed && !r.newer ? "" : "install"];
 }
 
+// "Try again" after a failed look: the answer is forgotten and asked anew
+function again(k, retry) {
+  const b = el("button", "btn small", t("web.tools.link_retry"));
+  b.type = "button";
+  b.addEventListener("click", () => { looks.delete(k); retry(); redraw(); });
+  return b;
+}
+
 // the block for a pasted link (the field's text: a `tree/<branch>/<folder>` tail names a plugin); legacy() — the
 // earlier "check and install" block (a page plugin of the hub, an older server); done — the catalog lists are fetched
 // again after an install
@@ -82,7 +90,7 @@ export function linkView(link, legacy, done, refresh, server) {
   const lk = looks.get(`${link}|`);
   const box = el("div", "plugin-link");
   if (!lk || lk.pending) { box.append(el("p", null, t("web.tools.link_reading"))); return box; }
-  if (lk.error) { box.append(el("p", "plugin-warn", lk.error)); return box; }
+  if (lk.error) { box.append(el("p", "plugin-warn", `⚠ ${lk.error}`), again(`${link}|`, () => load(link))); return box; }
   const data = lk.data;
   if (data.kind === "hub-plugin") return legacy();
   if (data.kind !== "plugins") { box.append(el("p", "plugin-warn", data.why || "")); return box; }
@@ -92,7 +100,11 @@ export function linkView(link, legacy, done, refresh, server) {
     const [part, act] = entry(link, one || data, (one?.entries || []).find((x) => x.name === row.name) || row, many);
     const bar = el("div", "plugin-actions");
     const k = `${link}|${row.name}`;
-    if (act === "look") {
+    const failed = looks.get(k)?.error;
+    if (failed) {   // its look failed: why, and once more
+      part.append(el("p", "plugin-warn", `⚠ ${failed}`));
+      bar.append(again(k, () => load(link, row.name)));
+    } else if (act === "look") {
       const b = el("button", "btn small", t("web.plugins.link_look"));
       b.type = "button";
       b.disabled = looks.has(k);

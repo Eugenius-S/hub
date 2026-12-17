@@ -120,6 +120,7 @@ def peek(state_dir, cfg_path, text, entry=None, st=None, session=None):
         except marketplace.Invalid as e:
             hub = marketplace._blob(repo, commit, HUB_PLUGIN) is not None
             return {**base, "kind": "hub-plugin"} if hub else {**base, "kind": "none", "why": str(e)[:400]}
+        _free(cfg, known, cat["name"])
         look = {"tmp": tmp, "repo": repo, "url": url, "commit": commit, "cfg": cfg, "name": known or cat["name"]}
         rows, entry = _rows(look, cat, p["path"], entry, st, session)
         return {**base, "kind": "plugins" if rows else "none",
@@ -129,6 +130,14 @@ def peek(state_dir, cfg_path, text, entry=None, st=None, session=None):
                 "open": entry if any(r["name"] == entry for r in rows) else None,
                 "entries": rows, "others": len(cat["entries"]) - len(rows),
                 "skipped": [{"name": s.get("entry"), "why": s.get("why")} for s in cat.get("skipped") or []][:20]}
+
+
+def _free(cfg, known, name):
+    """A repo not connected yet whose catalog takes a name another source has: `add` would refuse it, and its plugins
+    would read as that catalog's installs — refused here, in the same words."""
+    other = marketplaces._catalogs(cfg).get(name) if known is None else None
+    if other:
+        raise Refused(i18n.t("core.marketplaces.name_taken", name=name, source=codestore.shown(other.get("source") or "?")))
 
 
 def _rows(look, cat, path, entry, st, session):
@@ -186,7 +195,9 @@ def _look(look, e):
     code, root = _code(look, e)
     rights, runs = mpinstall.skillset_rights(root, e["name"])
     got = engineplugins.contents(root)
-    risk = ["code"] if runs else []
+    have = _installed(look["cfg"], look["name"], e["name"])
+    # as the core's catalog has it (catalog._one_plugin): what runs, and the owner's risk words an update keeps
+    risk = sorted(({"code"} if runs else set()) | set(catalog.set_risk(have) if have else []))
     out = {"code": code, "rights": mpinstall.rights_hash(rights), "runs": [_full(r) for r in runs], "groups": groups(runs),
            "risk": risk, "fp": toolsuggest.shown_fp({"risk": risk, "runs": [_shown(r) for r in runs][:catalog.RUNS_SHOWN]}),
            "description": got["description"] or e.get("description") or "",
@@ -195,7 +206,6 @@ def _look(look, e):
            "skills": got["skills"][:SHOWN], "commands": got["commands"][:SHOWN], "mcp": got["mcp"][:SHOWN]}
     if e["source"]["kind"] != "path":
         out["where"] = f"{_row(look['cfg'], look['name'], e)['where']}@{code[:12]}"
-    have = _installed(look["cfg"], look["name"], e["name"])
     if have:
         from core import plugrights
         approved = have.get("approved") if isinstance(have.get("approved"), list) else None
@@ -226,7 +236,9 @@ def _agents(root):
         return 0
 
 
-HOOK = re.compile(r"[^:]+: (?P<event>[A-Za-z]+)(?: \[(?P<matcher>[^\]]*)\])? ?(?P<rest>.*)", re.S)
+# "<plugin>: <Event> [<matcher>] {json}"; a hook of a skill's front matter names its SKILL.md instead of an event — no
+# event word is read from it
+HOOK = re.compile(r"[^:]+: (?P<event>[A-Za-z]+)(?= \[| \{|$)(?: \[(?P<matcher>[^\]]*)\])? ?(?P<rest>.*)", re.S)
 TOOL = re.compile(r"[A-Z][A-Za-z]+")
 
 
@@ -269,16 +281,16 @@ def _script(what):
 
 
 def _named(what):
-    return {"names": [what.split(":", 1)[-1].strip().split(" ", 1)[0][:80]]}
+    """"<plugin>: <name>: {json}" or "<plugin>: <name> …" -> the name."""
+    return {"names": [what.split(":", 1)[-1].strip().split(" ", 1)[0].rstrip(":")[:80]]}
 
 
 def _who(st, tool, session):
     """Who has the plugin now, whether this session does, and its executors that asked for it (they get it with it)."""
     if not st:
         return {"holders": [], "granted": False, "kids": []}
-    from core.minihub import GONE
-    sessions = st.get("sessions") or {}
-    holders = sorted(n for n, s in sessions.items() if tool in (s.get("tools") or []) and s.get("state") not in GONE)
+    sessions = st.get("sessions") or {}   # a closed one keeps its set: an update reaches it too
+    holders = sorted(n for n, s in sessions.items() if tool in (s.get("tools") or []) and s.get("state") != "removed")
     return {"holders": [h for h in holders if h != session], "granted": session in holders,
             "kids": _kids(st, sessions.get(session or ""), tool)}
 
@@ -309,7 +321,8 @@ def install(state_dir, cfg_path, text, entry, at, code, rights, events=None, res
     known, _ = _connected(state_dir, catalog.read_settings(cfg_path), url, p["ref"])
     hooks = {"restart": restart, "events": events}
     at_now = lambda: (marketplaces._catalogs(catalog.read_settings(cfg_path)).get(known) or {}).get("commit")  # noqa: E731
-    if known is None:
+    added = known is None
+    if added:
         try:
             marketplaces.add(state_dir, cfg_path, url, ref=p["ref"], expect=at, via="link", **hooks)
         except marketplaces.Moved as e:
@@ -320,7 +333,22 @@ def install(state_dir, cfg_path, text, entry, at, code, rights, events=None, res
     if at_now() != at:
         raise mpinstall.Changed(i18n.t("core.linkadd.changed", label=known))
     tool = f"{entry}@{known}"
-    return tool, mpinstall.install_shown(state_dir, cfg_path, tool, at, code, rights, via="web", **hooks)
+    try:
+        return tool, mpinstall.install_shown(state_dir, cfg_path, tool, at, code, rights, via="web", **hooks)
+    except (RuntimeError, OSError):
+        _undo(state_dir, cfg_path, known, added, hooks)
+        raise
+
+
+def _undo(state_dir, cfg_path, name, added, hooks):
+    """The press failed after it connected the catalog: the catalog goes again (nothing was installed from it), so a
+    failed press writes nothing."""
+    if not added:
+        return
+    try:
+        marketplaces.remove(state_dir, cfg_path, name, **hooks)
+    except (RuntimeError, OSError):
+        pass
 
 
 def take_from_all(st, cfg_path, name, put):
@@ -331,9 +359,8 @@ def take_from_all(st, cfg_path, name, put):
         key = mpinstall._find_installed(catalog.read_settings(cfg_path), name)[0]
     except (mpinstall.Error, RuntimeError, KeyError, TypeError):
         return []
-    from core.minihub import GONE
-    names = sorted(n for n, s in ((st or {}).get("sessions") or {}).items()
-                   if key in (s.get("tools") or []) and s.get("state") not in GONE)
+    names = sorted(n for n, s in ((st or {}).get("sessions") or {}).items()   # a closed one keeps its set too
+                   if key in (s.get("tools") or []) and s.get("state") != "removed")
     for n in names:
         put("tools.revoked", n, {"tool": key})
     return [i18n.t("web.tools.link_taken_from", names=", ".join(names))] if names else []

@@ -251,6 +251,64 @@ class Press(Base):
             self.peek("https://github.com/acme/kit/tree/dev/plugins/pdf")
 
 
+class Review(Base):
+    """What the review of this change found."""
+
+    def test_the_owners_risk_words_are_in_the_fingerprint_of_an_update(self):
+        # `hub tools risk` words stay on the record an update writes; the core's catalog adds them to the risk
+        src = self.repo("alice/seo", SEO)
+        got = self.peek("https://github.com/alice/seo")
+        self.install("https://github.com/alice/seo", got["entries"][0], got["at"])
+        cfg = self.hub.cfg()
+        cfg["sets"] = [{**s, "risk": ["external"]} if s.get("plugin") else s for s in cfg["sets"]]
+        with open(self.hub.cfg_path, "w", encoding="utf-8") as f:
+            json.dump(cfg, f)
+        src.commit({"skills/audit/scripts/check.py": "print(3)\n"})
+        look = self.peek("https://github.com/alice/seo")
+        row = look["entries"][0]
+        self.assertEqual(row["risk"], ["code", "external"])
+        self.install("https://github.com/alice/seo", row, look["at"])
+        catalog._runs_cache.clear()
+        built = catalog.build({**catalog.DEFAULTS, **self.hub.cfg(), "base": []})
+        self.assertEqual(toolsuggest.fingerprint({"catalog": built, "sessions": {}}, "seo@seo"), row["fp"])
+
+    def test_a_press_that_fails_after_connecting_the_catalog_leaves_it_unconnected(self):
+        self.repo("alice/seo", SEO)
+        got = self.peek("https://github.com/alice/seo")
+        with mock.patch.object(mpinstall, "install_shown", side_effect=mpinstall.Changed("moved")):
+            with self.assertRaises(mpinstall.Changed):
+                self.install("https://github.com/alice/seo", got["entries"][0], got["at"])
+        self.assertNotIn("seo", self.hub.cfg().get("marketplaces") or {})
+        self.assertFalse(os.path.isdir(marketplace.catalog_dir(self.hub.state, "seo")))
+
+    def test_a_repo_whose_catalog_name_another_source_has_is_refused(self):
+        other = self.repo("bob/seo", SEO)
+        marketplaces.add(self.hub.state, self.hub.cfg_path, other.bare)
+        self.repo("alice/seo", SEO)
+        self.repos["alice/seo"] = Source(self, SEO).bare   # the same catalog name from another source
+        with self.assertRaises(linkadd.Refused) as e:
+            self.peek("https://github.com/alice/seo")
+        self.assertIn("seo", str(e.exception))
+
+    def test_removing_takes_it_from_closed_sessions_too_and_not_from_removed_ones(self):
+        self.repo("alice/seo", SEO)
+        got = self.peek("https://github.com/alice/seo")
+        self.install("https://github.com/alice/seo", got["entries"][0], got["at"])
+        st = {"sessions": {n: {"state": state, "tools": ["seo@seo"]} for n, state in
+                           (("a", "idle"), ("b", "closed"), ("c", "failed"), ("d", "removed"))}}
+        put = []
+        lines = linkadd.take_from_all(st, self.hub.cfg_path, "seo@seo", lambda *a: put.append(a))
+        self.assertEqual([p[1] for p in put], ["a", "b", "c"])
+        self.assertTrue(lines)
+
+    def test_what_runs_is_named_without_a_stray_colon_or_a_folder_for_an_event(self):
+        got = linkadd.groups([["mcp", 'seo: github: {"command": "npx"}'], ["mcp", "seo: linear: {}"],
+                              ["hook", 'seo: skills/x/SKILL.md {"command": "sh"}']])
+        kinds = {g["kind"]: g for g in got}
+        self.assertEqual(kinds["mcp"]["names"], ["github", "linear"])
+        self.assertEqual((kinds["hook"]["count"], kinds["hook"].get("events")), (1, None))
+
+
 class Lone(Base):
     def test_a_one_plugin_catalog_of_the_link_goes_with_its_plugin_and_others_stay(self):
         self.repo("alice/seo", SEO)
@@ -375,8 +433,20 @@ class Served(test_web.WebTest):
         self.assertEqual(([s for s in cfg.get("sets") or [] if s.get("plugin")], cfg.get("marketplaces") or {}), ([], {}))
 
 
+    def test_remove_while_the_reader_is_busy_removes_nothing(self):
+        # who has it is not known then: removing anyway would leave it in their sets, to come back with an install
+        self.core_decides()
+        got = self.look(session="a")
+        with mock.patch("modules.web.linkweb._arrived", side_effect=self.arrive):
+            self.assertEqual(self.press(got, session="a")[0], 200)
+        with mock.patch("modules.web.linkweb._state", return_value=None):
+            code, _ = self.req("POST", "/api/plugins/remove", {"name": "seo@seo"})
+        self.assertEqual(code, 400)
+        self.assertEqual([s["entry"] for s in catalog.read_settings(self.cfg).get("sets") or [] if s.get("plugin")], ["seo"])
+
+
 def load_tests(loader, standard, pattern):
     suite = unittest.TestSuite()   # Served is a WebTest: only its own tests, not the ones it inherits
-    for cls in (Parse, Look, Press, Lone, Served):
+    for cls in (Parse, Look, Press, Review, Lone, Served):
         suite.addTests(cls(n) for n in cls.__dict__ if n.startswith("test"))
     return suite

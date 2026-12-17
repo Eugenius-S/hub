@@ -13,6 +13,7 @@
 
 Both are page POSTs like the others: X-Hub, this machine, the tailnet or the page's password (server do_POST); there is
 no hub command for them, a session does not call them."""
+import copy
 import os
 import re
 import time
@@ -31,9 +32,10 @@ def act(web, path, body):
     return _look(web, body) if path == "/api/tools/link" else _add(web, body)
 
 
-def _state(web):
-    """The core's state as the page server reads it (under its lock, the journal's tail read first); None — busy."""
-    got = web.tail.peek(lambda r: r.state, 2, poll=True)
+def _state(web, fn=copy.deepcopy):
+    """fn(the core's state) as the page server reads it — under its lock, the journal's tail read first; the live state
+    never leaves the lock (other requests and the tail change it): a copy by default. None — the reader is busy."""
+    got = web.tail.peek(lambda r: fn(r.state), 2, poll=True)
     return None if got is web.tail.BUSY else got
 
 
@@ -107,8 +109,7 @@ def _give(web, name, tool, code, fp, said):
     fingerprint shown (tools.shown_now) — another one: installed, not given."""
     if not _arrived(web, tool, code):
         return 202, {"ok": True, "tool": tool, "granted": False, "text": web.t("web.tools.link_later", tool=tool)}
-    got = _state(web) or {}
-    if tool in ((got.get("sessions") or {}).get(name) or {}).get("tools", []):
+    if _state(web, lambda st: tool in (((st.get("sessions") or {}).get(name) or {}).get("tools") or [])):
         return 200, {"ok": True, "tool": tool, "granted": True, "text": said}
     snap = web.tail.snapshot or {}
     _, out = toolsweb.give_or_take(web, "/api/tools/grant", name, tool, snap.get("catalog") or {}, {"fp": fp})
@@ -123,9 +124,8 @@ def _arrived(web, tool, code):
     commit), within WAIT seconds; hubd reads hub.json again as soon as it changes."""
     end = time.monotonic() + WAIT
     while True:
-        got = _state(web) or {}
-        info = (got.get("catalog") or {}).get(tool) or {}
-        if code in str(info.get("path") or "") and tool in ((web.tail.snapshot or {}).get("catalog") or {}):
+        path = _state(web, lambda st: str(((st.get("catalog") or {}).get(tool) or {}).get("path") or ""))
+        if path and code in path and tool in ((web.tail.snapshot or {}).get("catalog") or {}):
             return True
         if time.monotonic() >= end:
             return False
@@ -141,7 +141,10 @@ def remove(web, cfg_path, key, events=None, restart=None):
     sets = cfg.get("sets") if isinstance(cfg.get("sets"), list) else []
     rec = next((s for s in sets if isinstance(s, dict) and s.get("plugin") is True and s.get("name")
                 and marketplaces.set_key(s) == key), None)
-    taken = linkadd.take_from_all(_state(web), cfg_path, key, web.put_decided) if rec else []
+    st = _state(web) if rec else {}
+    if st is None:   # who has it is not known now: nothing is removed, or the sessions would keep it
+        raise RuntimeError(web.t("web.srv.err_reader_busy"))
+    taken = linkadd.take_from_all(st, cfg_path, key, web.put_decided) if rec else []
     lines = mpinstall.uninstall(web.state_dir, cfg_path, key, events=events, restart=restart) + taken
     if rec and isinstance(rec.get("market"), str):
         lines += linkadd.lone(web.state_dir, cfg_path, rec["market"], events=events, restart=restart)

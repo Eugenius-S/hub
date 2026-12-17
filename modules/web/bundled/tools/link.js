@@ -22,9 +22,16 @@ export function createLink(hub, { again, clear, say, pending, connect }) {
   const pressed = new Map();  // `${session}|${entry}` -> true while the press is in flight
   const due = new Map();      // session -> {link}: a typed link waits SETTLE before it is read
   let server = null;          // the page server takes the link points (null — not known yet)
+  let asking = false;
 
-  fetch("/api/marketplaces", { cache: "no-store" }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}))
-    .then((j) => { server = j.link === true; });
+  // asked the first time a link is in the field, not on every page load (the answer reads every catalog); a failed
+  // answer stays "not known" and is asked again, an answer without `link` is an older server
+  function ask(name) {
+    if (server !== null || asking) return;
+    asking = true;
+    fetch("/api/marketplaces", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+      .then((j) => { asking = false; if (j) { server = j.link === true; again(name); } });
+  }
 
   const key = (s, link, entry) => `${s}|${link.trim()}|${entry || ""}`;
 
@@ -131,6 +138,7 @@ export function createLink(hub, { again, clear, say, pending, connect }) {
     if (got.data?.changed) {   // the core refused: what was shown is no longer there — read it again, a new press is needed
       say(s, t("web.tools.link_changed"));
       for (const x of [...looks.keys()]) if (x.startsWith(`${s.name}|`)) looks.delete(x);
+      if (opened.get(s.name) === r.name) load(s, link, r.name);   // the chosen one of many is read again too
     } else say(s, got.data?.text || got.error || "");
     again(s.name);
   }
@@ -167,7 +175,15 @@ export function createLink(hub, { again, clear, say, pending, connect }) {
       line.append(button(t("web.tools.connect"), "btn", () => connect(s, r.tool)));
       return box;
     }
-    if (open && !read) { line.append(button(t("web.tools.link_installing"), "btn", () => {}, true)); return box; }
+    if (open && !read && !single) {   // the chosen plugin of many: being read, or its read failed (why, and again)
+      const own = looks.get(key(s.name, link, r.name));
+      if (!own) load(s, link, r.name);
+      if (own?.error) {
+        box.append(el("p", "tl-gh-err", own.error),
+          button(t("web.tools.link_retry"), "btn", () => { looks.delete(key(s.name, link, r.name)); load(s, link, r.name); again(s.name); }));
+      } else box.append(wait());
+      return box;
+    }
     line.append(button(single ? pressLabel(s, r) : t("web.tools.link_install"), single ? "btn primary" : "btn", () => {
       if (read && !(r.risk || []).length) { press(s, link, data, r); return; }
       opened.set(s.name, r.name);
@@ -187,12 +203,14 @@ export function createLink(hub, { again, clear, say, pending, connect }) {
     });
   }
 
+  function wait() {
+    const w = el("div", "tl-gh-wait");
+    w.append(el("span", "spin-dot"), t("web.tools.link_reading"));
+    return w;
+  }
+
   function body(s, link, lk) {
-    if (!lk || lk.pending) {
-      const w = el("div", "tl-gh-wait");
-      w.append(el("span", "spin-dot"), t("web.tools.link_reading"));
-      return [w];
-    }
+    if (!lk || lk.pending) return [wait()];
     if (lk.error) return [el("p", "tl-gh-err", lk.error), button(t("web.tools.link_retry"), "btn", () => {
       looks.delete(key(s.name, link)); load(s, link); again(s.name);
     })];
@@ -222,6 +240,7 @@ export function createLink(hub, { again, clear, say, pending, connect }) {
     const src = [repo, data?.at ? t("web.tools.link_commit", { commit: data.at.slice(0, 7) }) : "",
       data?.entries?.length > 1 ? t("web.tools.link_catalog", { count: data.entries.length }) : ""].filter(Boolean).join(", ");
     box.append(el("div", "tl-gh-src", src));
+    ask(s.name);
     if (server === false) { box.append(el("p", "tl-gh-err", t("web.tools.link_restart"))); return box; }
     if (!lk) want(s, link, pasted);   // not known yet whether the server takes it: an older one answers in words
     box.append(...body(s, link, lk));
