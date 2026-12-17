@@ -15,6 +15,16 @@ attaches to each session's next message only what it has not seen yet; the page 
   ones already shown. On Linux and Windows picture tiles now come as small copies made by the ffmpeg voice already
   uses (four times less to load on a phone); without ffmpeg the pictures come whole, as before. Reload the page;
   the rest needs `hub restart web`
+- The size cap of an agent's profile no longer breaks the agent's own lessons of a catalog specialist. Over the cap,
+  the core could move the line `<!-- specialists:local -->` (or a lesson glued to it) out into `CLAUDE.evicted.md`;
+  the markers then stood unpaired, and the next `specialists update` could wipe the agent's own lessons or keep the
+  wrong part of the file. Now a block marker, an item that holds one anywhere (also at the end of a text line) and an
+  item with a line of comments only always stay in place; the lessons between the markers still move out oldest
+  first, and `hub profile restore` puts one back inside its block (a package line goes back outside it, where it
+  was). A marker an earlier version already moved out is not put back by `restore` (it would land in the wrong
+  place): move it back by hand, an opening marker before its lessons, a closing one after them. `CLAUDE.evicted.md`
+  stays readable for the previous version if you roll back. Nothing to enable: update the hub
+  — thanks: @Eugenius-S (PR #204)
 
 ## 2026-12-16
 - A message no longer arrives twice when the hub's core stops at a bad moment (a crash, a power cut, a restart while
@@ -164,15 +174,6 @@ attaches to each session's next message only what it has not seen yet; the page 
 - `hub secret ask <name> --why "<what for>" [--site S] [--commands]`: a password or an API key you lack — the owner
   types it into a card, you get only the name in the core's message, then `hub secret fill`/`exec` as usual. Never ask
   for a value in chat or in a question form.
-- The size cap of an agent's profile no longer breaks the agent's own lessons of a catalog specialist. Over the cap,
-  the core could move the line `<!-- specialists:local -->` (or a lesson glued to it) out into `CLAUDE.evicted.md`;
-  the markers then stood unpaired, and the next `specialists update` could wipe the agent's own lessons or keep the
-  wrong part of the file. Now a block marker, and an item that holds one anywhere (also at the end of a text line),
-  always stays in place; the lessons between the markers still move out oldest first, and `hub profile restore` puts
-  one back inside its block (a package line goes back outside it, where it was). A marker an earlier version already
-  moved out is not put back by `restore` (it would land in the wrong place): move it back by hand, an opening marker
-  before its lessons, a closing one after them. `CLAUDE.evicted.md` stays readable for the previous version if you
-  roll back. Nothing to enable: update the hub
 
 ## 2026-12-15
 - The page in Chrome on Android: the keyboard no longer pushes the chat's header and the top of the feed off the screen.
