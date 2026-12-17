@@ -7664,6 +7664,7 @@
  "web.settings.sub_general": "Name, Sprache und Zeit, Berechtigungen und die Hubs auf diesem Computer",
  "web.settings.sub_hubs": "Schriftverkehr mit den Hubs von Kollegen",
  "web.settings.sub_look": "Textgröße, Design, Feed. Wird in diesem Browser gespeichert",
+ "web.settings.sub_look_kept": "In diesem Browser gespeichert",
  "web.settings.sub_modules": "Die eingebauten Fähigkeiten des Hubs. Einiges läuft immer, den Rest schalten Sie ein",
  "web.settings.sub_plugins": "Sie erweitern die Seite des Hubs: Ansichten, Panels, Knöpfe",
  "web.settings.sub_secrets": "Passwörter und API-Schlüssel. Agenten setzen sie in Formularfelder und Befehle ein, ohne die Werte zu sehen",

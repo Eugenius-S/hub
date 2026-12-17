@@ -45,15 +45,17 @@ test("the executors badge has no dots: waiting is a soft red plate, new is the b
   const wants = rules("html.th-clean .fork-toggle:is(.wants, :has(.fdot.wants))");
   assert.match(wants, /background: var\(--c-alert-soft\)/);
   assert.match(wants, /color: var\(--destructive\)/);
-  assert.match(rules("html.th-clean .fork-toggle:has(.fdot:not(.wants))"), /opacity: 1/);
+  assert.match(rules("html.th-clean .fork-toggle:has(.fdot:not(.wants))"), /background: var\(--c-badge\); color: var\(--c-t1\)/);
   assert.match(css, /@media \(hover: hover\) and \(pointer: fine\) \{\n  html\.th-clean \.fork-toggle:is\(\.wants, :has\(\.fdot\.wants\)\):hover \{ background: var\(--c-alert-soft-hover\); \}/);
 });
 
-test("the group count (with the option) is a quiet gray badge", () => {
+test("the group count (with the option) is a quiet number in t2", () => {
   const g = rules("html.th-clean .gcount");
-  assert.match(g, /background: var\(--c-fill\)/);
-  assert.match(g, /color: var\(--c-t3\)/);
+  assert.match(g, /background: none/);
+  assert.match(g, /color: var\(--c-t2\)/);
   assert.doesNotMatch(g, /opacity/);
+  // no plate, no inner padding: 0 4px left a 10 px gap to the name against the header's 6 px
+  assert.match(g, /padding: 0;/);
 });
 
 test("the \"reply?\" tag is a quiet badge with a cross that takes it off", () => {
