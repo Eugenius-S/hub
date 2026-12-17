@@ -21,7 +21,7 @@ PLAIN = {
     "core/modrun.py", "core/modsrc.py", "core/modstate.py", "core/modules.py", "core/news.py", "core/nolookup.py",
     "core/oldlayout.py", "core/owner.py", "core/packaged.py", "core/parking.py", "core/pluginicon.py", "core/pluginicons/default.svg", "core/pluginicons/palette.json", "core/pluginicons/tile.svg", "core/pluginstyle.py", "core/questions.py", "core/reader_cache.py",
     "core/refusals.py", "core/restart.py", "core/runtime.py", "core/schedule.py", "core/shortcut.py", "core/shown.py", "core/snapcut.py", "core/spool.py", "core/statemark.py",
-    "core/subagents.py", "core/system.py", "core/tail.py", "core/taskrec.py", "core/uninstall.py", "core/usage.py", "core/uses.py",
+    "core/subagents.py", "core/system.py", "core/tail.py", "core/taskcarry.py", "core/taskrec.py", "core/uninstall.py", "core/usage.py", "core/uses.py",
     "core/version.py", "core/views.py", "core/workspace.py", "core/zones.py", "hosts/__init__.py", "hosts/codex.py",
     "hosts/codex_cmds.py", "hosts/codex_items.py", "hosts/codex_life.py", "hosts/codex_limits.py",
     "hosts/codex_set.py", "hosts/tmux.py", "hosts/worktree.py", "modules/files/__init__.py",

@@ -19,6 +19,7 @@ from core.guards import checker
 from core.machines import (CLOSING, COMMAND_CONFIRM_SECONDS, CONFIRM_SECONDS, DELEGATION, ENDED, FACTS, GAVE_UP,
                            HUB_MAX_DELAY, LIVE, MAX_ATTEMPTS, MAX_RESTARTS, MESSAGE, OWNER, SESSION, SLEEP, decide,
                            refusal, step)
+from core import taskcarry
 from core.tools import Rejected
 
 ABS_PATH = re.compile(r"^(?:[/\\]|[A-Za-z]:[/\\])")
@@ -3386,7 +3387,7 @@ def _session_started(st, ev, data, actions, name, kind, ts, sess):
                                     LIMIT_CUT_CODEX_POOL if limit.get("engine") == "codex" else LIMIT_CUT, ts,
                                     origin=forms.ORIGIN_CORE, cause=forms.LIMIT,
                                     **({"root": sess["turn_root"]} if sess.get("turn_root") else {}))
-            go.update({k: limit[k] for k in ("re", "for_delegation") if limit.get(k)})
+            go.update(taskcarry.cut_fields(limit))
             cut, resumes = go, True
         if cut and resumes:   # a continuation of a cut turn: taking it returns to the turn what the cut turn had taken (_take)
             sess["resume"] = cut["id"]
@@ -7890,20 +7891,17 @@ def _codex(st, ev, data, ctx):
 
 
 def _continues(st, marker, task):
-    """What continues a turn cut by a limit or by the process leaving (a restart): an assignment (for_delegation) or
-    an owner message (re)."""
-    if task:
-        return {"for_delegation": task}
+    """Keep the cut turn's address and whether it was reporting a command.
+    Only the original outcome carries hub_run (delivery and stop accounting)."""
     msg = st["messages"].get(marker or "") or {}
-    re_ = msg["id"] if msg.get("from_owner") else msg.get("re")
-    return {"re": re_} if re_ else {}
+    return {**taskcarry.address(msg, task), **({"run_continuation": True} if taskcarry.run_turn(msg) else {})}
 
 
 def _run_chain(st, sess):
-    """What the outcome of a `hub run` continues: the chain of the turn that started it (core/chain.py) and its matter —
-    an assignment or the owner's message, as a turn cut by a restart is continued (_continues)."""
+    """A new command inherits the starting turn's chain and address, even when started during a continuation."""
+    msg = st["messages"].get(_head(sess) or "") or {}
     return {**({"root": sess["turn_root"]} if sess.get("turn_root") else {}),
-            **_continues(st, _head(sess), sess.get("delegation"))}
+            **taskcarry.address(msg, sess.get("delegation"))}
 
 
 def _cut_resets(st, ts):
@@ -8431,7 +8429,7 @@ def _continue_cut(st, ev, sess, text=LIMIT_CUT_SEAMLESS, mark="limit_cut"):
     go = new_message(st, f"m{ev['seq']}x5-{sess['name']}", sess["name"], text, ev["ts"], origin=forms.ORIGIN_CORE,
                      cause=forms.NETWORK if mark == "net_cut" else forms.LIMIT,
                      **({"root": sess["turn_root"]} if sess.get("turn_root") else {}))
-    go.update({k: limit[k] for k in ("re", "for_delegation") if limit.get(k)})
+    go.update(taskcarry.cut_fields(limit))
     sess["resume"] = go["id"]
 
 
@@ -8580,7 +8578,7 @@ def _core_wake(st, ev, sess, did, cut, text=LIMIT_RESET):
     delegations.trail(st, did, delegations.BY_CORE, (TRAIL_WOKEN_POOL if _woken_elsewhere(text) else TRAIL_WOKEN_RESET).format(name=name))
     go = new_message(st, f"m{ev['seq']}x5-{name}", name, text, ev["ts"], origin=forms.ORIGIN_CORE, cause=forms.LIMIT,
                      **({"root": sess["turn_root"]} if sess.get("turn_root") else {}))
-    go.update({k: cut[k] for k in ("re", "for_delegation") if cut.get(k)})
+    go.update(taskcarry.cut_fields(cut))
     delegations.continued(st, name, go["id"], ev, did)
     sess["resume"] = go["id"]
 
