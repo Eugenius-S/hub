@@ -83,6 +83,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   next move of the journal after the update's restart.
 - Three page tests wait for the state they check instead of a fixed moment, so they turn red less often by mistake on a
   loaded machine — thanks: @eniwito (PR #218)
+- On Windows without permission to create symbolic links, the Codex coordinator now gets the full hub instructions
+  and can read the introduction. Restart after updating. Reinstalling from a different folder or moving to the app
+  updates the hub's own files and keeps personal edits. The generated AGENTS.md stays out of exports — thanks: @Enwimo
+  (PR #188)
 
 ### For sessions
 - Without a git folder you raise no executors, and the refusal now says the way out: the owner gives you a number of
