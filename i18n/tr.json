@@ -7660,6 +7660,7 @@
  "web.settings.sub_general": "Ad, dil ve saat, izinler ve bu bilgisayardaki hub'lar",
  "web.settings.sub_hubs": "Meslektaşların hub'larıyla yazışma",
  "web.settings.sub_look": "Metin boyutu, tema, akış. Bu tarayıcıda saklanır",
+ "web.settings.sub_look_kept": "Bu tarayıcıda saklanır",
  "web.settings.sub_modules": "Hub'ın yerleşik özellikleri. Bazıları hep çalışır, kalanını siz açarsınız",
  "web.settings.sub_plugins": "Hub'ın sayfasını genişletir: görünümler, paneller, düğmeler",
  "web.settings.sub_secrets": "Parolalar ve API anahtarları. Aracılar bunları değerleri görmeden form alanlarına ve komutlara yerleştirir",

@@ -54,6 +54,8 @@ test("the group count (with the option) is a quiet number in t2", () => {
   assert.match(g, /background: none/);
   assert.match(g, /color: var\(--c-t2\)/);
   assert.doesNotMatch(g, /opacity/);
+  // no plate, no inner padding: 0 4px left a 10 px gap to the name against the header's 6 px
+  assert.match(g, /padding: 0;/);
 });
 
 test("the \"reply?\" tag is a quiet badge with a cross that takes it off", () => {

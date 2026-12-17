@@ -7543,6 +7543,7 @@
  "web.settings.sub_general": "名前、言語と時刻、許可、このコンピューターのハブ",
  "web.settings.sub_hubs": "同僚のハブとのやり取り",
  "web.settings.sub_look": "文字サイズ、テーマ、フィード。このブラウザに保存されます",
+ "web.settings.sub_look_kept": "このブラウザに保存されます",
  "web.settings.sub_modules": "ハブに組み込まれた機能。常に動くものと、自分でオンにするものがあります",
  "web.settings.sub_plugins": "ハブのページを拡張します：ビュー、パネル、ボタン",
  "web.settings.sub_secrets": "パスワードと API キー。エージェントは値を見ずにフォームの欄やコマンドに入れます",

@@ -462,6 +462,8 @@ export function settingsView() {
   ph.dataset.tab = cur.id;   // a theme may style a section's heading (Clean hides Look's subtitle)
   const sub = SUBTITLE[cur.id]?.() || cur.hint;
   ph.append(el("h1", null, cur.title), ...(sub ? [el("p", null, sub)] : []));
+  // Look's short line: that its settings belong to this browser (a theme may show it instead of the whole subtitle)
+  if (cur.id === "theme") { const kept = el("p", "set-kept", t("web.settings.sub_look_kept")); kept.hidden = true; ph.append(kept); }
   // above every section: the red band about own edits of the core
   placeNodes(inner, [ph, localEditsBand(), node].filter(Boolean));
   placeNodes(f, [inner]);
