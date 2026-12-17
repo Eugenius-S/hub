@@ -403,16 +403,23 @@ class SiteDemo(unittest.TestCase):
         self.addCleanup(setattr, self, "window", None)
         self.stage()
         self.page({"eval": f"{NORA}.location.hash = '#/s/hub', 1"}, self.nora_shows(scenes.QUESTION))
+        # the card comes in the middle of its scene: a tap before that scene ends waits for it, never "Answer not sent"
         got = self.page(self.nora_answers(scenes.ANSWERS[1]),
-                        {"until": f"!!{THEO}.document.querySelector('form.ask-card label.opt')", "ms": WAIT},
+                        {"until": f"!!{THEO}.document.querySelector('form.ask-card label.opt') && {THEO}.__demo.playing != null",
+                         "ms": WAIT},
                         {"eval": f"{THEO}.document.body.innerText.includes({json.dumps(scenes.THEO_QUESTION)})"},
                         {"eval": f"[...{THEO}.document.querySelectorAll('form.ask-card label.opt')].find((o) => "
                                  f"o.innerText.startsWith({json.dumps(scenes.THEO_ANSWERS[1])})).click(), 1"},
                         {"until": f"{NORA}.__demo.past('theo-card') && !{NORA}.__demo.playing", "ms": WAIT},
-                        self.nora_shows("Theo answered with"))
-        self.assertTrue(got[1]["until"], "Theo's phone did not get the card")
+                        self.nora_shows("Theo answered with"),
+                        {"eval": f"JSON.stringify([{THEO}.document.body.innerText.includes('Answer not sent'), "
+                                 f"{THEO}.__demo.log.filter((r) => r[1] === '/api/answer').map((r) => r[2])])"})
+        self.assertTrue(got[1]["until"], "Theo's phone did not get the card while its scene plays")
         self.assertTrue(got[2]["eval"], "Theo's card is not the shorter headline's")
-        self.assertTrue(got[-1]["until"], "Nora's hub did not get Theo's answer")
+        self.assertTrue(got[-2]["until"], "Nora's hub did not get Theo's answer")
+        refused, codes = json.loads(got[-1]["eval"])
+        self.assertFalse(refused)
+        self.assertTrue(codes and all(c < 400 for c in codes), codes)
         feed = self.page({"eval": f"{NORA}.document.querySelector('main').innerText"})[0]["eval"]
         self.assertNotIn("One tap to yours", feed)
         self.assertEqual(json.loads(self.page({"eval": f"JSON.stringify([{NORA}.__demo.choice('theo-card'), "

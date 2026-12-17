@@ -507,6 +507,12 @@
 
   // the scenes before `target` the visitor passed by (a card left unanswered): the recording holds whole sections, so a
   // later scene carries what the earlier ones did — caught up at once, on the branch of this pass, without animation
+  // the scene playing now has ended (resolves at once when none plays)
+  const idle = () => new Promise((done) => {
+    const look = () => (playing == null ? done() : setTimeout(look, 100));
+    look();
+  });
+
   function catchUp(target) {
     if (target <= pos + 1) return;
     pos = target - 1;
@@ -585,6 +591,9 @@
     // Settings asks the hub to check itself again when the recorded check is old: taken, the recorded check stays
     if (url.pathname === "/api/setup/run" && method === "POST" && /"step"\s*:\s*"doctor"/.test(body)) return json({ ok: true });
     if (url.pathname === "/api/restart" && method === "POST" && external("restart")) return json({ ok: true }, 202);
+    // a step of a later scene taken while one still plays (a card that came mid-scene, tapped before its scene ends):
+    // it waits for that scene's end and then starts its own, as the hub takes an answer after the turn: never refused
+    if (playing != null && triggered(method, path, body) > playing) return idle().then(() => respond(method, url, body));
     const started = trigger(method, path, body);
     if (started) return started;
     const got = recorded(method, path, body);
