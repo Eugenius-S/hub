@@ -6,6 +6,7 @@ import shutil
 import sys
 
 import platforms
+from core import hubhome
 
 HOOK_EVENTS = ("SessionStart", "UserPromptSubmit", "Stop", "SessionEnd")
 # processes by pattern (2026-10-05: `pkill -f x -u <name>` on macOS killed everything with the user name in its command
@@ -26,7 +27,6 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def prepare_stream_home(state_dir):
     """Claude and Codex both read the coordinator's introduction. Refresh it and the rules on host start."""
     if platforms.current.APP_OS == "windows":
-        from core import hubhome
         hubhome.refresh(state_dir, REPO)
     return write_hook_settings(os.path.join(state_dir, "hooks-settings.json"))
 
