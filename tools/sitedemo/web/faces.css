@@ -4,10 +4,12 @@
    by its picture, as clean.css names the plates. */
 html.th-clean { --demo-api: linear-gradient(180deg, #ffd27a, #ff9f0a); --demo-web: linear-gradient(180deg, #a8efb4, #34c759);
   --demo-infra: linear-gradient(180deg, #ffa3a3, #ff5a52); --demo-docs: linear-gradient(180deg, #9cc4ff, #4a8bf5); }
-html.th-clean [style*="/a/clay-coral-beanie.png"] { --demo-plate: var(--demo-api); }
-html.th-clean [style*="/a/clay-forest-sweatband.png"] { --demo-plate: var(--demo-web); }
-html.th-clean [style*="/a/clay-cherry-sailor.png"] { --demo-plate: var(--demo-infra); }
-html.th-clean [style*="/a/clay-slate-bow.png"] { --demo-plate: var(--demo-docs); }
+/* --demo-face: the head itself, for a node that has it as its own background-image (a byline of the feed: kit-img) and no
+   --clean-av; the rule below repaints the whole background, so without it the plate would stay empty */
+html.th-clean [style*="/a/clay-coral-beanie.png"] { --demo-plate: var(--demo-api); --demo-face: url("/static/clean/a/clay-coral-beanie.png"); }
+html.th-clean [style*="/a/clay-forest-sweatband.png"] { --demo-plate: var(--demo-web); --demo-face: url("/static/clean/a/clay-forest-sweatband.png"); }
+html.th-clean [style*="/a/clay-cherry-sailor.png"] { --demo-plate: var(--demo-infra); --demo-face: url("/static/clean/a/clay-cherry-sailor.png"); }
+html.th-clean [style*="/a/clay-slate-bow.png"] { --demo-plate: var(--demo-docs); --demo-face: url("/static/clean/a/clay-slate-bow.png"); }
 /* the list */
 html.th-clean.th-clean-av #list .srow:is([style*="/a/clay-coral-beanie.png"], [style*="/a/clay-forest-sweatband.png"],
   [style*="/a/clay-cherry-sailor.png"], [style*="/a/clay-slate-bow.png"]) > .txt::before {
@@ -15,7 +17,7 @@ html.th-clean.th-clean-av #list .srow:is([style*="/a/clay-coral-beanie.png"], [s
 /* the feed and the chips: the head on its gradient */
 html.th-clean :is(.byline .av, .row > .g > .clean-av, .chip-glyph, .gi-m):is([style*="/a/clay-coral-beanie.png"],
   [style*="/a/clay-forest-sweatband.png"], [style*="/a/clay-cherry-sailor.png"], [style*="/a/clay-slate-bow.png"]) {
-  background: var(--clean-av) center / cover, var(--demo-plate) !important; }
+  background: var(--clean-av, var(--demo-face)) center / cover, var(--demo-plate) !important; }
 /* a phone: round heads */
 @media (max-width: 700px) {
   /* (clean.css comes after this file: the theme's sheet is put in when the theme starts) */

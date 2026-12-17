@@ -53,7 +53,9 @@ body { background: #fff; color: #16161a; overflow: hidden;
 /* (the frame is padding, not a border: Chrome rounds a border down to whole pixels, 6 * k became 5) */
 .phone { position: relative; flex: none; background: var(--shell); padding: calc(6px * var(--k));
          border-radius: calc(44px * var(--k)); box-shadow: 0 0 0 1px rgba(0, 0, 0, .04); }
-.screen { position: relative; background: #fff; border-radius: calc(38px * var(--k)); overflow: hidden; }
+/* the frame's second ring: a hairline round the screen, inside the shell (#e3e3e5 in the frame at 390) */
+.screen { position: relative; background: #fff; border-radius: calc(38px * var(--k)); overflow: hidden;
+          box-shadow: 0 0 0 calc(1px * var(--k)) #e3e3e5; }
 .sbar { position: relative; display: flex; align-items: center; height: calc(38px * var(--k)); color: #000; }
 .sbar .clock { position: absolute; left: calc(34px * var(--k)); top: calc(10px * var(--k)); font-weight: 600;
                font-size: calc(12.5px * var(--k)); line-height: calc(16px * var(--k)); letter-spacing: -0.01em; }

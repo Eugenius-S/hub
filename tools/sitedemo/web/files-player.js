@@ -114,6 +114,25 @@
   const port = Number(location.port || (location.protocol === "https:" ? 443 : 80));
   const HUB = F.origins?.hub || `${location.protocol}//${location.hostname}:${port - 1}`;
   document.documentElement.dataset.hubPort = String(port - 1);
+  // the page builds its links to the hub from that port (files.js: "Hub", a session's page): on a site the address the
+  // build was given goes into the link itself, so its hover and a new tab show it, not this host's port - 1 (":442")
+  const PORT_HUB = `${location.protocol}//${location.hostname}:${port - 1}`;
+  const toHub = (a) => {
+    const href = a.getAttribute("href") || "";
+    if (HUB === PORT_HUB || !href.startsWith(`${PORT_HUB}/`)) return;
+    const rest = href.slice(PORT_HUB.length);
+    setAttr.call(a, "href", HUB + (rest === "/" ? home(F.lang) : rest));
+  };
+  new MutationObserver((changes) => {
+    for (const c of changes) {
+      if (c.type === "attributes") { if (c.target.matches?.("a[href]")) toHub(c.target); continue; }
+      for (const n of c.addedNodes) {
+        if (n.nodeType !== 1) continue;
+        if (n.matches("a[href]")) toHub(n);
+        n.querySelectorAll("a[href]").forEach(toHub);
+      }
+    }
+  }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["href"] });
   addEventListener("click", (e) => {
     const a = e.target.closest?.("a[href]");
     if (!a) return;

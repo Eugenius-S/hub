@@ -112,8 +112,65 @@
     }
   }
 
+  // ---- ready: the frames in sight have drawn their hub in Clean and decoded its pictures. Clean draws the heads of the
+  // list in a row's ::before (--clean-face) and the tiles of directions as masks (--clean-ic), and puts them in after the
+  // rows are there (its own pass, faces.json, the role's head): the pictures are read from the elements and their ::before
+  // and ::after, backgrounds and masks, and read again after they are decoded, until no new one comes. The landing keeps
+  // its poster over the frame until then: on a slow line the page draws long before its pictures come, and empty squares
+  // would show. Said once, to the page the stage is in, and on <html> (data-ready)
+  let ready = "no";
+  const URL_RE = /url\("?([^")]+)"?\)/g;
+  const PROPS = ["backgroundImage", "maskImage", "webkitMaskImage"];
+  const decoded = new Set();
+  function urlsOf(d) {
+    const urls = new Set([...d.images].map((i) => i.currentSrc || i.src));
+    const view = d.defaultView, vw = view.innerWidth, vh = view.innerHeight;
+    for (const el of d.querySelectorAll("body *")) {
+      const box = el.getBoundingClientRect();   // only what is drawn in the frame: a hidden menu's icons the page never fetches
+      if (!el.getClientRects().length || box.bottom < 0 || box.top > vh || box.right < 0 || box.left > vw) continue;
+      for (const pseudo of [null, "::before", "::after"]) {
+        const st = view.getComputedStyle(el, pseudo);
+        for (const p of PROPS) for (const m of String(st[p] || "").matchAll(URL_RE)) urls.add(m[1]);
+      }
+    }
+    return [...urls].filter((u) => u && !u.startsWith("data:") && !u.includes("#"));
+  }
+  function decode(u) {
+    const img = new Image();
+    img.src = u;
+    return img.decode().catch(() => {}).then(() => decoded.add(u));   // a picture that does not come is not waited for
+  }
+  // every row of the list that Clean gives a picture has it (a head, the Hub's mark or a tile): until then Clean has not done its pass
+  const faced = (d) => d.documentElement.classList.contains("th-clean") &&
+    [...d.querySelectorAll("#list .srow[data-clean-k]")].every((r) => r.hasAttribute("data-clean-face") ||
+      r.style.getPropertyValue("--clean-face") || r.style.getPropertyValue("--clean-ic") || r.querySelector('.txt[data-clean-letter]:not([data-clean-letter=""])'));
+  async function pictures(d) {
+    await d.fonts?.ready;
+    for (let round = 0; round < 40; round++) {
+      const fresh = urlsOf(d).filter((u) => !decoded.has(u));
+      if (!fresh.length && faced(d)) return;
+      await Promise.all(fresh.map(decode));
+      await new Promise((r) => setTimeout(r, 250));   // Clean's next pass may bring a picture of its own (faces.json came)
+    }
+  }
+  function readiness() {
+    if (ready !== "no") return;
+    const shown = PHONE_ONLY ? ["theo"] : narrow.matches ? ["nora"] : ["nora", "theo"];
+    // the hub is drawn: its rows are there and the phone's loading plates are gone
+    const drawn = (d) => d?.querySelector(".srow, .ask-card, main .row") && !d.querySelector("#sk-list, .sk-feed");
+    const docs = shown.map((f) => demo(f) && drawn(doc(f)) ? doc(f) : null);
+    if (docs.some((d) => !d)) return;
+    ready = "loading";
+    Promise.all(docs.map(pictures)).then(() => {
+      ready = "yes";
+      document.documentElement.dataset.ready = "1";
+      if (window.parent !== window) window.parent.postMessage({ hubDemo: "ready" }, "*");
+    });
+  }
+
   function tick() {
     if (laid !== narrow.matches) layout();   // a window resized with no event (a rotated phone, an emulator)
+    readiness();
     // Theo's phone beside the window keeps the frame's white bar (its caption plate shows on it)
     if (PHONE_ONLY) sbarColour($("screen-theo"), "theo");
     sbarColour($("screen-nora"), "nora");
@@ -133,15 +190,15 @@
   $("install").href = "https://github.com/icons8/hub#quick-start";
   $("github").textContent = t("sitedemo.github");
   $("github").href = "https://github.com/icons8/hub";
-  // Nora's hub opens on its own feed (the list beside it on a wide screen): the copy from Theo's hub and her card;
-  // Theo's phone opens where his hub's questions come. The phone alone holds Nora's hub on its list.
+  // Nora's hub opens on api's card (the list beside it on a wide screen), as the landing's frame shows it; Theo's phone
+  // opens where his hub's questions come. On a phone, and on the phone alone, Nora's hub is her list as the Hub app
+  // shows it (?app=1: "Hub ▾" and ☰ at the top, the player gives the page the app's User-Agent).
   const home = LANG === "en" ? "/" : `/${LANG}/`;
   if (PHONE_ONLY) {
     $("win-nora").hidden = true;
-    frames.theo.src = `${home}?frame=nora#/sessions`;
+    frames.theo.src = `${home}?frame=nora&app=1#/sessions`;
   } else {
-    // on a phone Nora's hub opens on its list, as the app does (its row says the hub waits for her)
-    frames.nora.src = `${home}?frame=nora#/${narrow.matches ? "sessions" : "s/hub"}`;
+    frames.nora.src = `${home}?frame=nora${narrow.matches ? "&app=1#/sessions" : "#/s/api"}`;
     frames.theo.src = `${home}theo/?frame=theo#/s/copy`;
   }
   addEventListener("resize", layout);

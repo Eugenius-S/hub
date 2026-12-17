@@ -85,8 +85,38 @@ def text(s, work):
     return LOCAL.sub("", s)
 
 
-def check(blob):
-    """The names of this machine and the forms publishing refuses, found in the pack's text; [] — clean."""
+URL = re.compile(r"https?://([a-z0-9-]+(?:\.[a-z0-9-]+)+)", re.I)
+RESERVED = ("example", "test", "invalid", "localhost", "local")
+# a tailnet's addresses (the shared address space of RFC 6598): a machine of this team, never the demo's
+TAILNET = re.compile(r"(?<![\d.])100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}(?![\d])")
+
+
+def company_domains():
+    """The company's own domains: those of the addresses in a build's embed (embed/<name>/, the build's servers: its
+    hub-connect, its statistics) that the open tree never names. Read from the embed itself — no company address is
+    written here; no embed (the open tree) — none."""
+    import subprocess
+    found = set()
+    for top, dirs, names in os.walk(os.path.join(ROOT, "embed")):
+        dirs[:] = [d for d in dirs if d != ".git"]
+        for name in names:
+            try:
+                with open(os.path.join(top, name), encoding="utf-8", errors="ignore") as f:
+                    found |= {h.lower() for h in URL.findall(f.read())}
+            except OSError:
+                continue
+    if not found:
+        return set()
+    tree = subprocess.run(["git", "grep", "-ohIE", r"https?://[a-zA-Z0-9.-]+"], cwd=ROOT, capture_output=True,
+                          text=True).stdout
+    domain = lambda h: ".".join(h.split(".")[-2:])   # noqa: E731
+    public = {domain(h.lower()) for h in URL.findall(tree)}
+    return {domain(h) for h in found if domain(h) not in public and h.split(".")[-1] not in RESERVED}
+
+
+def check(blob, domains=None):
+    """The names of this machine, the forms publishing refuses, the company's own addresses (company_domains) and a
+    tailnet's, found in the pack's text; [] — clean."""
     from readme_demo import FLEET_WORDS, forbidden, live_names
     # the product's own folder names (`~/.hub-core`, `~/.config/hub-core` in the page's help texts) are not a name of
     # this machine even when its hub is called so
@@ -94,6 +124,18 @@ def check(blob):
     found = forbidden(blob, names)
     if POOL.search(blob):
         found.append(f"the account pool: {POOL.search(blob).group(0)!r}")
+    return found + addresses(blob, company_domains() if domains is None else domains)
+
+
+def addresses(blob, domains):
+    """The company's own addresses (a host of `domains`) and a tailnet's found in a text; [] — none."""
+    found = []
+    for d in sorted(domains):
+        got = re.search(r"[a-z0-9.-]*(?<![a-z0-9-])" + re.escape(d) + r"(?![a-z0-9-])", blob, re.I)
+        if got:
+            found.append(f"a company address: {got.group(0)!r}")
+    if TAILNET.search(blob):
+        found.append(f"a tailnet address: {TAILNET.search(blob).group(0)!r}")
     return found
 
 
