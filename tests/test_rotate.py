@@ -638,33 +638,57 @@ class Rotate(unittest.TestCase):
         self.assertEqual(carried[0]["data"]["live"]["a"]["session_id"], "s-a")
         self.assertEqual(self.asked(r, "a"), [f"task {i}" for i in range(25, 30)])
 
-    def test_a_session_revived_after_its_removal_keeps_the_rows_of_its_first_life(self):
-        # 17.12: an executor born after the base, removed and revived under its name inside its carried share - its
-        # birth again was carried, so it was not added to the reader's state: the rows of its first life (its turns, the
-        # removal itself) were refused, "no such session"
-        hub = self.hub()
-        self.quiet_first(hub)
-        self.fill(hub, 30)                                   # "a" is born after the base
+    def revive(self, hub, removed=True):
         hub.record("session.ended", "a", {"reason": "prompt_input_exit"})
-        hub.record("session.remove_requested", "a", OWNER)
+        if removed:
+            hub.record("session.remove_requested", "a", OWNER)
         hub.record("session.requested", "a", {"session_id": "s-a", "cwd": "/w", "revive": True, **OWNER})
         hub.record("session.started", "a", {})
-        self.talk(hub, "a", 3, "again")
-        self.assertEqual(hub.state["sessions"]["a"]["state"], "idle")
-        carried, r = self.carry_of(hub, per_session=40)
-        self.assertIn("session.remove_requested", [e["type"] for e in carried if e.get("entity") == "a"])
-        whole = views.Reader()
-        whole.feed_all(journal.read(os.path.join(self.dir, journal.ARCHIVE, os.listdir(os.path.join(self.dir, journal.ARCHIVE))[0])))
-        low = min(it["seq"] for it in r.timelines["a"])
-        self.assertEqual([(it["seq"], it.get("kind"), it.get("text")) for it in r.timelines["a"]],
-                         [(it["seq"], it.get("kind"), it.get("text")) for it in whole.timelines["a"] if it["seq"] >= low])
-        self.assertIn("task 29", self.asked(r, "a"))                 # the first life
-        self.assertEqual(self.asked(r, "a")[-3:], [f"again {i}" for i in range(3)])
-        self.assertEqual(r.state["sessions"]["a"]["state"], "idle")
-        self.assertIn("a", carried[0]["data"]["live"])   # its first life folds on the record the core holds now
+
+    def test_a_session_revived_in_the_carry_keeps_the_rows_of_its_first_life(self):
+        # 17.12: an executor born after the base, removed and revived under its name inside its carried share - its
+        # request again was carried and counted as its birth, so it was not added to the reader's state: the rows of
+        # its first life (its turns, the removal itself) were refused, "no such session". The same for a revive
+        # without a removal (from asleep), two revives, and a new conversation after the revive (/clear)
+        cases = {"removed": lambda hub: self.revive(hub), "asleep": lambda hub: self.revive(hub, removed=False),
+                 "twice": lambda hub: (self.revive(hub), self.talk(hub, "a", 2, "between"), self.revive(hub)),
+                 "cleared": lambda hub: (self.revive(hub), hub.record("session.started", "a", {"session_id": "s-a2"}))}
+        for case, then in cases.items():
+            with self.subTest(case=case):
+                self.tearDown()
+                self.setUp()
+                hub = self.hub()
+                self.quiet_first(hub)
+                self.fill(hub, 30)                           # "a" is born after the base
+                then(hub)
+                self.talk(hub, "a", 3, "again")
+                self.assertEqual(hub.state["sessions"]["a"]["state"], "idle")
+                carried, r = self.carry_of(hub, per_session=40)
+                self.assertNotIn("a", carried[0]["data"]["state"]["sessions"])
+                whole = views.Reader()
+                archive = os.path.join(self.dir, journal.ARCHIVE)
+                whole.feed_all(journal.read(os.path.join(archive, os.listdir(archive)[0])))
+                low = min(it["seq"] for it in r.timelines["a"])
+                self.assertIn("task 29", self.asked(r, "a"))   # the first life
+                self.assertEqual([(it["seq"], it.get("kind"), it.get("text")) for it in r.timelines["a"]],
+                                 [(it["seq"], it.get("kind"), it.get("text")) for it in whole.timelines["a"]
+                                  if it["seq"] >= low])
+                self.assertEqual(self.asked(r, "a")[-3:], [f"again {i}" for i in range(3)])
+                self.assertEqual(r.state["sessions"]["a"], hub.state["sessions"]["a"])
+                self.assertEqual(carried[0]["data"]["live"]["a"]["session_id"], "s-a")   # the conversation it was revived with
+
+    def test_a_session_added_to_the_carry_holds_no_question_of_the_rotation(self):
+        # a card open at the rotation is not the session's when its carried events begin: removed idle, the first
+        # life would be refused ("an open question to the owner")
+        state = {"sessions": {"a": {"name": "a", "state": "idle", "pending": [], "asks": [{"id": "q9"}],
+                                    "background": [{"id": "b"}], "session_id": "s-a"}}}
+        live = journal.carry_live({"sessions": {}}, state, [])["live"]["a"]
+        self.assertNotIn("asks", live)
+        self.assertNotIn("background", live)
 
     def test_a_birth_carried_after_its_own_request_is_still_a_birth(self):
-        # an executor's request (task.run_requested) names it before its birth: not a first life, it is not added
+        # a guard: an executor's request (task.run_requested) names it before its birth - not a first life, it is not
+        # added (a rule that counted every event of the name added 23 executors on a real rotation)
         hub = self.hub()
         self.quiet_first(hub)
         hub.record("task.run_requested", "e", {"task": "a job", **OWNER})

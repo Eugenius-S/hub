@@ -572,44 +572,53 @@ def carry_live(base, state, carried, st_of=lambda s: s, source=()):
     (retired, asleep, closed) the reader would refuse their carried turns, or send the messages to a retired executor
     to whoever raised it. A field of its own, not the base: the base stays the real state (the next rotation's base is
     folded from it, and hubd folds from the "rotate" snapshot), and the reader adds them when it starts the carry."""
-    born, first = _births(carried, source)
+    born, first, again = _births(carried, source)
     there = base.get("sessions") or {}
     live = {}
     for name, rec in (state.get("sessions") or {}).items():
         at = first.get(name, name)
         if rec.get("state") != "removed" and name not in born and (there.get(at) or {}).get("state") in (None, "removed"):
             live[at] = {**{k: v for k, v in rec.items() if k not in NOW_ONLY}, "name": at, "state": "idle", "pending": []}
+            if again.get(at):   # woken or revived in the carry: its conversation then, the revive keeps the earlier rows
+                live[at]["session_id"] = again[at]
     return {"live": st_of({"sessions": live})["sessions"]} if live else {}
 
 
-NOW_ONLY = ("background", "rename_to", "attention")   # of a record at the rotation: carry_live leaves them out
+NOW_ONLY = ("background", "rename_to", "attention", "asks")   # of a record at the rotation: carry_live leaves them out
 
 
 def _births(carried, source):
     """(the names whose session's birth is carried - under the name it bears after the carried renames, {a name: the
     name the carry first knows that session by - through its carried renames}); what the core refused (core.rejected
-    in source) counts for nothing. A birth after the carried removal of the name is the name born again (a revive of a
-    removed one): the events of its first life before the removal need the record the base lacks, so the name is not
-    born in the carry (17.12: an executor revived after its removal lost the rows of its first life, "no such
-    session")."""
+    in source) counts for nothing; {a name: the session_id of its first carried request} for a name that lived in the
+    carry before that request. A request after carried events of the session itself (session.*, turn.* of its entity:
+    turns, a removal, a sleep) is the name woken or born again (a revive, a wake from asleep, closed, failed), not its
+    birth: those earlier events need the record the base lacks, so the name is not born in the carry (17.12: an
+    executor revived after its removal lost the rows of its first life, "no such session"). What only names it before
+    its birth (an executor's task.run_requested, a message waiting for it) is not a life."""
     refused = {(e.get("data") or {}).get("of") for e in source if e["type"] == "core.rejected"}
-    born, first, removed = set(), {}, set()
+    born, first, lived, again = set(), {}, set(), {}
     for e in carried:
         if e["seq"] in refused:
             continue
-        old = e.get("entity")
-        if e["type"] == "session.remove_requested":
-            removed.add(old)
-        elif e["type"] == "session.requested" and old in removed:
-            removed.discard(old)
-        elif e["type"] == "session.requested":
+        old, kind = e.get("entity"), e["type"]
+        if kind == "session.requested" and old in lived:
+            again.setdefault(old, (e.get("data") or {}).get("session_id"))
+        elif kind == "session.requested":
             born.add(old)
-        elif e["type"] == "session.renamed" and old in born:   # the born one moves: its former name is free again
-            born.discard(old)
-            born.add((e.get("data") or {}).get("to"))
-        elif e["type"] == "session.renamed":
-            first[(e.get("data") or {}).get("to")] = first.pop(old, old)
-    return born, first
+        elif kind == "session.renamed":   # the name is free again: its events so far are the renamed one's
+            to = (e.get("data") or {}).get("to")
+            if old in born:   # the born one moves
+                born.discard(old)
+                born.add(to)
+            else:
+                first[to] = first.pop(old, old)
+            lived.discard(old)
+            lived.add(to)
+            continue
+        if kind.startswith(("session.", "turn.")):
+            lived.add(old)
+    return born, first, again
 
 
 def restored(event):
