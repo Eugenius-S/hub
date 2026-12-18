@@ -87,6 +87,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   sleep, after a crash or after its removal, once or more) keeps the rows of its life before that in its chat (its
   turns, notes, the removal) when they are in the part the rotation kept. Before, those rows were missing from the
   middle of the chat. Takes effect after the update's restart, from the next rotation; no setting is needed
+- `hub mcp login <session> <server>` for a session still waiting for a sign-in while another running session already has
+  that server connected now reconnects it in that session, with the sign-in the other one made, and says so — instead of
+  a new sign-in in the browser that could wait up to 5 minutes. Only if the reconnect does not bring it up does the
+  command sign in as before. When the command opens the sign-in in this computer's browser, it now also prints the
+  link, so a tab that opened behind other windows is not lost. No restart is needed — thanks: @Serjiios
 - A session's feed keeps its rows when the journal rotates: a file or a decision the session sent, a decision it
   withdrew, its words to your own hub, and the "task to X" row of a task it set no longer vanish from its feed after
   the core moves the old journal to the archive, and the files and tasks routed into a feed no longer push the

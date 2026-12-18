@@ -1142,6 +1142,8 @@
  "cli.mcp.reconnecting": "{server} yeniden bağlanıyor: {names}",
  "cli.mcp.signed_in": "{server} girişi yapıldı",
  "cli.mcp.signing_in": "{server} girişi yapılıyor (en fazla 5 dakika)…",
+ "cli.mcp.token_did_not_fit": "yeniden bağlanma {name} içinde {server} sunucusunu ayağa kaldırmadı: yeniden giriş yapılıyor",
+ "cli.mcp.token_elsewhere": "{server} için zaten giriş yapılmış ({names}): yeni giriş yerine {name} içinde yeniden bağlanılıyor…",
  "cli.mcp.trusted": "klasör Claude Code için güvenilir olarak işaretlendi",
  "cli.mcp.trusted_and_server": "klasör Claude Code için güvenilir olarak işaretlendi, .mcp.json dosyasındaki {server} onaylandı",
  "cli.migrate.adopt": "yürütücü: {name} (başlatan: {raiser})",

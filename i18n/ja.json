@@ -1131,6 +1131,8 @@
  "cli.mcp.reconnecting": "{server} を再接続中: {names}",
  "cli.mcp.signed_in": "{server} にサインインしました",
  "cli.mcp.signing_in": "{server} にサインインしています (最大5分)…",
+ "cli.mcp.token_did_not_fit": "再接続しても {name} で {server} が起動しませんでした。サインインし直します",
+ "cli.mcp.token_elsewhere": "{server} はすでにサインイン済みです（{names}）。新たにサインインせず、{name} で再接続します…",
  "cli.mcp.trusted": "フォルダーを Claude Code 用に信頼済みとしてマークしました",
  "cli.mcp.trusted_and_server": "フォルダーを Claude Code 用に信頼済みとしてマークし、その .mcp.json の {server} を承認しました",
  "cli.migrate.adopt": "実行役: {name} ({raiser} が起動)",

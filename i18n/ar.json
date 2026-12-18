@@ -1186,6 +1186,8 @@
  "cli.mcp.reconnecting": "جارٍ إعادة توصيل {server} في: {names}",
  "cli.mcp.signed_in": "تم تسجيل الدخول إلى {server}",
  "cli.mcp.signing_in": "جارٍ تسجيل الدخول إلى {server} (حتى 5 دقائق)…",
+ "cli.mcp.token_did_not_fit": "لم تُشغّل إعادة الاتصال {server} في {name}: جارٍ تسجيل الدخول من جديد",
+ "cli.mcp.token_elsewhere": "تم تسجيل الدخول إلى {server} مسبقًا ({names}): جارٍ إعادة توصيله في {name} بدلًا من تسجيل دخول جديد…",
  "cli.mcp.trusted": "عُلّم المجلد كموثوق لـ Claude Code",
  "cli.mcp.trusted_and_server": "عُلّم المجلد كموثوق لـ Claude Code، وتمت الموافقة على {server} من ملف .mcp.json الخاص به",
  "cli.migrate.adopt": "المنفّذ: {name} (أطلقه {raiser})",

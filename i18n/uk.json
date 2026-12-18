@@ -1164,6 +1164,8 @@
  "cli.mcp.reconnecting": "перепідключаю {server} у: {names}",
  "cli.mcp.signed_in": "вхід у {server} виконано",
  "cli.mcp.signing_in": "вхід до {server} (до 5 хвилин)…",
+ "cli.mcp.token_did_not_fit": "перепідключення не підняло {server} у {name}: виконую вхід заново",
+ "cli.mcp.token_elsewhere": "{server} уже має вхід ({names}): перепідключаю його в {name} замість нового входу…",
  "cli.mcp.trusted": "папку позначено довіреною для Claude Code",
  "cli.mcp.trusted_and_server": "папку позначено довіреною для Claude Code, {server} з її .mcp.json схвалено",
  "cli.migrate.adopt": "виконавець: {name} (запустив {raiser})",
