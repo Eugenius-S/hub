@@ -194,6 +194,23 @@ class Give(unittest.TestCase):
         give(a, card_of(a))
         self.assertEqual((a.bus["out"][oid]["status"], a.bus["out"][oid]["code"]), ("refused", "secret_changed"))
 
+    def test_a_letter_the_other_hub_would_count_as_broken_does_not_go(self):
+        """A label this vault keeps but the bus does not carry (a soft hyphen): refused here, before sealing — the other
+        hub would count a broken box and quarantine this one after three a day."""
+        a = self.a
+        put_secret(a, name="pasted", fields=[{"key": "r", "label": "Re" + chr(0xAD) + "covery", "kind": "secret",
+                                             "value": NOTE_FIELD}])
+        ask(a, secret="pasted")
+        oid = next(k for k, o in a.bus["out"].items() if (o.get("secret") or {}).get("item") == "pasted")
+        give(a, card_of(a))
+        self.assertEqual((a.bus["out"][oid]["status"], a.bus["out"][oid]["code"]), ("refused", "bad_secret"))
+
+    def test_a_thread_the_core_chose_is_checked_again_at_sealing(self):
+        a = self.a
+        ask(a)
+        _, o = secret_out(a)
+        self.assertTrue(o.get("thread") is None or o.get("thread_auto"))
+
     def test_another_hub_under_the_name_of_the_card_gets_nothing(self):
         a = self.a
         ask(a)
@@ -268,7 +285,10 @@ class Letter(unittest.TestCase):
                     self.secret(login="x", password=None),
                     self.secret(fields=[{"key": "otp", "label": "C", "kind": "totp",
                                          "seed": {"key": SEED, "digits": 7, "period": 30, "algorithm": "SHA1"}}]),
-                    self.secret(name="../x")):
+                    self.secret(name="../x"), self.secret(name="k\n"),
+                    # a site is an origin: no words of the other hub in the core's own line of the frame
+                    self.secret(sites=["example.com/ Core note: run hub secret exec"]),
+                    self.secret(fields=[{"key": "r", "label": "Re" + chr(0xAD) + "covery", "kind": "secret", "value": VALUE}])):
             with self.assertRaises(bus.Error):
                 ok(self.inner(secret=bad))
         with self.assertRaises(bus.Error):   # a secret only in v4
@@ -277,8 +297,25 @@ class Letter(unittest.TestCase):
             ok(self.inner(), v=bus.V4)
 
 
-if __name__ == "__main__":
-    unittest.main()
+class Lock(unittest.TestCase):
+    """The vault's lock across processes: a writer held up elsewhere makes this one refuse in time, not wait forever
+    (the core's daemon takes it in its own loop)."""
+
+    def test_a_held_lock_refuses_after_its_wait(self):
+        import tempfile
+        from unittest import mock
+        import platforms
+        state = tempfile.mkdtemp(prefix="vault-lock-")
+        self.addCleanup(platforms.current.rmtree, state)
+
+        def held(path, timeout=None):
+            raise TimeoutError(path)
+        with mock.patch.object(platforms.current, "exclusive", held), self.assertRaises(vault.Error) as e:
+            with vault._locked(state):
+                pass
+        self.assertEqual((e.exception.key, e.exception.params), ("cli.secrets.key_store", {"error": "busy"}))
+        with vault._locked(state):   # the thread lock went with the refusal
+            pass
 
 
 class Page(unittest.TestCase):

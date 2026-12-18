@@ -95,6 +95,8 @@ SECRET_FIELD_KEYS = {"text": {"key", "label", "kind", "value"}, "secret": {"key"
 SEED_KEYS = {"key", "digits", "period", "algorithm"}
 SECRET_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,39}")   # modules/secrets/vault.NAME
 SECRET_FIELD = re.compile(r"[a-z][a-z0-9-]{0,23}")              # vault.FIELD_KEY
+# a site is an origin as the vault keeps it (vault.origin_of): no words of the other hub get into the core's own line
+SECRET_ORIGIN = re.compile(r"https?://[A-Za-z0-9._\[\]:-]{1,253}")
 SECRET_VALUE_MAX, SECRET_FIELDS_MAX, SECRET_SITES_MAX = 4096, 12, 20   # vault.VALUE_MAX, FIELDS_MAX, SITES_MAX
 LATER_KINDS = ("rotate", "revoke")   # valid in the format, handled by a later slice (S5)
 
@@ -732,7 +734,8 @@ def _secret_head_ok(s):
     """The keys of a letter's secret, its name, sites, switch and the list of fields."""
     return bool(isinstance(s, dict) and set(s) == SECRET_KEYS and isinstance(s["name"], str)
                 and SECRET_NAME.fullmatch(s["name"]) and isinstance(s["sites"], list)
-                and len(s["sites"]) <= SECRET_SITES_MAX and all(_text(x, 300) and x for x in s["sites"])
+                and len(s["sites"]) <= SECRET_SITES_MAX
+                and all(isinstance(x, str) and SECRET_ORIGIN.fullmatch(x) for x in s["sites"])
                 and type(s["commands"]) is bool and isinstance(s["fields"], list)
                 and len(s["fields"]) <= SECRET_FIELDS_MAX)
 

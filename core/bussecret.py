@@ -26,8 +26,8 @@ from core.coretext import T
 
 KIND = "secret_send"      # the card's hubbus.kind (busstate.CORE_CARDS)
 GIVE, NO = "give", "no"
-NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$")   # modules/secrets/vault.NAME
-FIELD = re.compile(r"^[a-z][a-z0-9-]{0,23}$")
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,39}")   # modules/secrets/vault.NAME (fullmatch)
+FIELD = re.compile(r"[a-z][a-z0-9-]{0,23}")                # (fullmatch)
 KINDS = ("text", "secret", "totp")
 REV = re.compile(r"^[0-9a-f]{8}$")
 ORIGIN = re.compile(r"^https?://[A-Za-z0-9._\[\]:-]{1,253}$")
@@ -96,7 +96,7 @@ def parts_of(data):
         return None
     fields, sites = p.get("fields"), p.get("sites")
     if not (_fields_ok(fields) and isinstance(sites, list) and len(sites) <= 20
-            and all(isinstance(s, str) and ORIGIN.match(s) for s in sites) and (p["password"] or fields)):
+            and all(isinstance(s, str) and ORIGIN.fullmatch(s) for s in sites) and (p["password"] or fields)):
         return None
     return {"password": p["password"], "login": p["login"] and p["password"], "fields": [list(f) for f in fields],
             "sites": list(sites), "commands": p["commands"]}
@@ -104,7 +104,7 @@ def parts_of(data):
 
 def _fields_ok(fields):
     return isinstance(fields, list) and len(fields) <= 12 and all(
-        isinstance(f, list) and len(f) == 3 and isinstance(f[0], str) and FIELD.match(f[0]) and f[1] in KINDS
+        isinstance(f, list) and len(f) == 3 and isinstance(f[0], str) and FIELD.fullmatch(f[0]) and f[1] in KINDS
         and isinstance(f[2], str) and 0 < len(f[2]) <= 40 for f in fields)
 
 
@@ -140,11 +140,11 @@ def _contact_refusal(st, name):
 
 def _request_refusal(data, parts):
     text = data.get("text")
-    if not (isinstance(data.get("item"), str) and NAME.match(data["item"])):
+    if not (isinstance(data.get("item"), str) and NAME.fullmatch(data["item"])):
         return BAD.format(what="the name of a secret of this hub")
-    if not (isinstance(data.get("as"), str) and NAME.match(data["as"])):
+    if not (isinstance(data.get("as"), str) and NAME.fullmatch(data["as"])):
         return BAD.format(what="the name it gets there")
-    if not (isinstance(data.get("rev"), str) and REV.match(data["rev"])) or parts is None:
+    if not (isinstance(data.get("rev"), str) and REV.fullmatch(data["rev"])) or parts is None:
         return BAD.format(what="the secret's version and parts (the command reads them from the vault)")
     if not isinstance(text, str) or not text.strip():
         return busstate.EMPTY_TEXT
@@ -171,14 +171,16 @@ def requested(st, ev, data, actions):
         why = busstate.thread_refusal(bus, thread, name, source, ts)
         if why:
             return why
-    elif not press:
+    auto = not press and thread is None
+    if auto:   # the core chose it: checked again at sealing (busd._seal), the card may wait for hours
         thread = busstate.reply_thread(st, source, name, ts)
     oid = f"o{ev['seq']}"
     o = bus["out"][oid] = {"kind": "message", "status": "held", "contact": name, "fp": contact["fp"], "source": source,
                            "basis": None, "via": "local", "text": data["text"], "agent_to": None, "thread": thread,
                            "ts": ts, "of": ev["seq"], "direct": True,
                            "secret": {"item": data["item"], "as": data["as"], "rev": data["rev"], "parts": parts},
-                           **({"press": True} if press else {})}
+                           **({"press": True} if press else {}),
+                           **({"thread_auto": True, "thread_chose": True} if auto and thread else {})}
     if press:   # his press is his word: no card
         o.update(status="requested", approved="owner")
         actions.append({"do": "bus_seal", "session": None, "out": oid})
@@ -305,9 +307,14 @@ def letter(hub, b, o, contact, inner):
         code = None if busstate.effective_v(b, contact) >= V and ((b.get("relay") or {}).get("bus_v") or 1) >= V \
             else "old_hub"
         got, code = secret_of(hub.state_dir, o, contact) if code is None else (None, code)
+        inner = {**inner, "secret": got} if got else inner
+        # the receiver's own check before it goes: a letter it would count as a broken box (its quarantine of this hub
+        # after three a day) does not go; nor one over the box's size
+        code = code or (None if bus._secret_ok(got) else "bad_secret")
+        code = code or (None if len(bus.encode_inner(inner)) <= bus.INNER_MAX else "too_big")
         if code:
             return None, code, None, {}, []
-        return {**inner, "secret": got}, None, bus.V4, {"secret": o["secret"]["item"]}, []
+        return inner, None, bus.V4, {"secret": o["secret"]["item"]}, []
     return _with_files(hub, b, o, contact, inner)
 
 
@@ -389,5 +396,6 @@ def _frame(contact, s):
     """The session's line about the secret a letter put into the Secrets: its name here, what it holds, how to use it."""
     held = ([PART_PASSWORD] if s.get("password") else []) + ([PART_LOGIN] if s.get("login") else []) + \
         [f.get("key") for f in s.get("fields") or [] if isinstance(f, dict)]
-    return FRAME.format(contact=contact, name=s["as"], parts=", ".join(str(x) for x in held) or "—",
+    shown = coretext.join(*[p for i, x in enumerate(held) for p in ((", ", x) if i else (x,))]) if held else "—"
+    return FRAME.format(contact=contact, name=s["as"], parts=shown,
                         commands=YES if s.get("commands") else NO_WORD, sites=", ".join(s.get("sites") or []) or NONE)
