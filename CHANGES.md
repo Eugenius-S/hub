@@ -147,6 +147,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   journal) are read, the page shows grey boxes and "Gathering files from the history: k of N" instead of an empty page,
   and draws the tiles once, with the final count, not once without the newest files and again with them. Restart the
   hub after updating. No setting is needed — thanks: @eniwito (PR #229)
+- In the Clean theme the icon on a direction's tile in the feed stands in the middle of the tile. It sat 3 px too high
+  when the direction's emoji (🛡, for one) has no picture in the theme. Nothing to enable; the page picks it up on
+  reload — thanks: @eniwito (PR #236)
 
 ### For sessions
 - `hub send liaison --to <hub> --secret <name> "…"` gives the other hub a secret of this hub's Secrets: the owner

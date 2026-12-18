@@ -982,7 +982,9 @@ html.th-clean .byline:is([data-clean="hub"]:not([data-clean-hub="emoji"]), [data
 html.th-clean .byline .av[data-clean-av] { background: var(--clean-av) center / cover var(--c-head-bg); }
 /* a direction (and whoever it raised) in the feed is the tile of the list, not a character: gray 32 r6 with the compass (or the icon its emoji stands for), 20, in the secondary text
    color (clean.js putTile); the picture the core drew under it is not seen */
-html.th-clean :is(.byline .av, .row > .g > .clean-av)[data-clean-dir] { display: grid; place-items: center; font-size: 0; color: transparent;
+/* a flex row, not a grid: the node keeps the session's emoji as a text node (a theme with no picture for it), and in a grid that text is a second
+   item — a second row that takes half of the free height from the icon and lifts it 3px above the center of the tile */
+html.th-clean :is(.byline .av, .row > .g > .clean-av)[data-clean-dir] { display: flex; align-items: center; justify-content: center; font-size: 0; color: transparent;
   background: var(--c-fill) !important; box-shadow: none; }
 html.th-clean :is(.byline .av, .row > .g > .clean-av)[data-clean-dir]::before { content: ""; width: 20px; height: 20px; background: var(--c-t2);
   -webkit-mask: var(--clean-ic, url("compass.svg")) center / contain no-repeat; mask: var(--clean-ic, url("compass.svg")) center / contain no-repeat; }   /* --clean-ic: the icon of the direction's emoji (clean.js putTile) */

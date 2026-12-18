@@ -32315,6 +32315,77 @@ class CleanTheme(PageInChrome):
                                 {"sleep": 700}, {"eval": self.FIELD})
                 self.assertEqual(json.loads(got[-1]["eval"]), self.NONE)
 
+    # the picture on a direction's tile of the feed (32 plate, the icon in the middle): the offset of the ink's center from the plate's
+    # center, in CSS px. The plate is photographed (a clip of the page) and the photo is read back in a blank page: a pseudo-element
+    # has no box to ask, and what a person sees is the pixels. The owner (18.12): the compass stood above the middle of its tile
+    INK = ("window.__off = null; (async () => { const im = new Image(); im.src = %s; await im.decode(); const w = im.width, h = im.height, k = %s;"
+           " const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.drawImage(im, 0, 0);"
+           " const d = g.getImageData(0, 0, w, h).data; const at = (x, y) => [0, 1, 2].map((j) => d[(y * w + x) * 4 + j]);"
+           " const far = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);"
+           " const plate = at(Math.round(8 * k), Math.round(8 * k)); let p = [w, h, -1, -1], q = [w, h, -1, -1];"
+           " for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (far(at(x, y), plate) <= 6) p = [Math.min(p[0], x), Math.min(p[1], y), Math.max(p[2], x), Math.max(p[3], y)];"
+           " const gap = Math.round(3 * k);"
+           " for (let y = p[1] + gap; y <= p[3] - gap; y++) for (let x = p[0] + gap; x <= p[2] - gap; x++) if (far(at(x, y), plate) > 60) q = [Math.min(q[0], x), Math.min(q[1], y), Math.max(q[2], x), Math.max(q[3], y)];"
+           " window.__off = q[2] < 0 ? 'no ink' : [((q[0] + q[2] + 1) - (p[0] + p[2] + 1)) / 2 / k, ((q[1] + q[3] + 1) - (p[1] + p[3] + 1)) / 2 / k, (p[2] - p[0] + 1) / k]; })(); 1")
+
+    def tile_offset(self, where, plate, theme, scale, dpr):
+        """[dx, dy, plate width] of the tile `plate` (a selector) on the page `where`, with the text size `scale` at the pixel ratio `dpr`."""
+        setup = [{"size": [1440, 800], "dpr": dpr}, {"go": "about:blank", "look": None},
+                 {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"}), "hub.textScale": scale}},
+                 {"go": f"http://127.0.0.1:{self.port}/{where}", "look": None},
+                 {"until": f"!!document.querySelector('{plate}[data-clean-dir]')", "ms": 8000}]
+        where_is = f"(() => {{ const r = document.querySelector('{plate}').getBoundingClientRect(); return JSON.stringify([r.x, r.y]); }})()"
+        x, y = json.loads(self.page(*setup, {"eval": where_is})[-1]["eval"])
+        shot = os.path.join(self.profile, "tile.png")
+        got = self.page(*setup, {"shot": shot, "clip": [x - 4, y - 4, 40, 40], "scale": 1}, {"eval": where_is})   # the photo is of the plate
+        self.assertEqual(json.loads(got[-1]["eval"]), [x, y], got)
+        with open(shot, "rb") as f:
+            url = json.dumps("data:image/png;base64," + base64.b64encode(f.read()).decode())
+        got = self.page({"go": "about:blank"}, {"eval": self.INK % (url, dpr)}, {"until": "window.__off !== null", "ms": 8000},
+                        {"eval": "JSON.stringify(window.__off)"})
+        return json.loads(got[-1]["eval"])
+
+    def test_clean_the_icon_of_a_direction_tile_in_the_feed_is_in_the_middle_of_it(self):
+        # the tile keeps the session's emoji as a text node (a theme with no picture for it, like 🛡), and in a grid that text is a second
+        # row: the icon lost half of the free height and stood 3 px above the middle. 🧭 and 📊 have pictures (no text) and stood right
+        for name, emoji in (("zz-guard", "\U0001F6E1"), ("zz-atlas", "\U0001F9ED"), ("zz-pulse", "\U0001F4CA")):
+            self.ev("session.requested", name, session_id=f"s-{name}", cwd="/a", channel="cli", owner=True)
+            self.ev("session.started", name, session_id=f"s-{name}")
+            self.ev("task.backlog", None, slug=name, channel="session", owner=False, sender=name)
+            self.ev("session.iconed", name, icon=emoji, channel="web", owner=True)
+        # an executor of a direction wears its direction's tile, and keeps its own emoji as the text under it
+        self.ev("session.requested", "zz-guard-x", session_id="s-gx", cwd="/a", channel="cli", owner=True, executor=True, raised_by="zz-guard")
+        self.ev("session.started", "zz-guard-x", session_id="s-gx")
+        self.ev("session.iconed", "zz-guard-x", icon="\U0001F527", channel="web", owner=True)
+        for name in ("zz-guard", "zz-atlas", "zz-pulse", "zz-guard-x"):
+            e = self.j.append("message.received", None, {"to": name, "text": "hello", "channel": "web", "owner": True})
+            self.ev("turn.started", name, marker=f"m{e['seq']}", prompt_head="x")
+            self.ev("session.said", name, text=f"Answer of {name}")
+            self.ev("turn.result", name, text=f"Answer of {name}")
+            self.ev("turn.stopped", name)
+        for name, theme, scale, dpr in (("zz-guard", "clean-dark", "1.0667", 1), ("zz-guard", "clean", "1.2", 2), ("zz-guard-x", "clean-dark", "1.2", 1),
+                                        ("zz-atlas", "clean-dark", "1.0667", 1), ("zz-pulse", "clean", "1.2", 1)):
+            with self.subTest(name=name, theme=theme, scale=scale, dpr=dpr):
+                dx, dy, size = self.tile_offset(f"#/s/{name}", ".feed .byline .av", theme, scale, dpr)
+                self.assertEqual(size, 32)
+                self.assertTrue(abs(dx) <= 0.5 and abs(dy) <= 0.5, f"the icon is ({dx}, {dy}) px from the middle of its tile")
+
+    def test_clean_the_icon_on_the_tile_of_a_direction_that_replied_is_in_the_middle_of_it(self):
+        # the same tile in the hub's feed, under "zz-guard replied to your message": there the node holds a letter, not an emoji
+        self.ev("session.requested", "zz-guard", session_id="s-zg", cwd="/a", channel="cli", owner=True)
+        self.ev("session.started", "zz-guard", session_id="s-zg")
+        self.ev("task.backlog", None, slug="zz-guard", channel="session", owner=False, sender="zz-guard")
+        self.ev("session.iconed", "zz-guard", icon="\U0001F6E1", channel="web", owner=True)
+        m = self.j.append("message.received", None, {"to": "hub", "text": "check the gates", "channel": "web", "owner": True})
+        d = self.j.append("delegation.created", None, {"session": "zz-guard", "words": "check the gates", "context": "T-1", "for": f"m{m['seq']}",
+                                                      "channel": "session", "owner": False, "sender": "hub"})
+        self.ev("turn.started", "zz-guard", marker=f"m{d['seq']}")
+        self.ev("turn.result", "zz-guard", text="gates: all closed", is_error=False)
+        self.ev("turn.stopped", "zz-guard")
+        dx, dy, size = self.tile_offset("#/s/hub", ".feed .row > .g > .clean-av", "clean-dark", "1.2", 1)
+        self.assertEqual(size, 32)
+        self.assertTrue(abs(dx) <= 0.5 and abs(dy) <= 0.5, f"the icon is ({dx}, {dy}) px from the middle of its tile")
+
     def test_an_empty_message_field_has_nothing_to_scroll_under_a_real_browser_zoom(self):
         # a browser zoom of z: the window is 1/z of its size in CSS pixels, with the pixel ratio z times as big (Emulation.setDeviceMetricsOverride)
         self.maps_agent()

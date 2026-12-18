@@ -757,7 +757,7 @@ test("the reply line: the replier's face is the tile when it is a direction or i
 });
 
 test("the CSS: the tile in the feed is the list's tile (gray, the compass in the secondary color, 20 in 32), above the picture the core drew", () => {
-  assert.match(css, /\.byline \.av, \.row > \.g > \.clean-av\)\[data-clean-dir\] \{ display: grid; place-items: center; font-size: 0; color: transparent;\s*background: var\(--c-fill\) !important; box-shadow: none; \}/);
+  assert.match(css, /\.byline \.av, \.row > \.g > \.clean-av\)\[data-clean-dir\] \{ display: flex; align-items: center; justify-content: center; font-size: 0; color: transparent;\s*background: var\(--c-fill\) !important; box-shadow: none; \}/);
   assert.match(css, /\)\[data-clean-dir\]::before \{ content: ""; width: 20px; height: 20px; background: var\(--c-t2\);\s*-webkit-mask: var\(--clean-ic, url\("compass\.svg"\)\)/);
   assert.match(js, /putTile\(av, dirTile\(d, who\), d\)/);
 });
