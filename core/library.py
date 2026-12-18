@@ -552,9 +552,11 @@ class Library:
                 self.gen += 1
 
     def _make_sides(self):
-        """Each archive without a side: its feed parse first (history makes it, as for scrolling), then the side."""
+        """Each archive without a side: its feed parse first (history makes it, as for scrolling), then the side. From the
+        newest archive back: the page shows the newest files first and asks again while this runs — a newer side put
+        into the top of the list at every look (oldest first), a side of older files only adds to its end."""
         folder = os.path.abspath(self.dir)
-        for name in self.archives():
+        for name in reversed(self.archives()):
             path = os.path.join(self.dir, name)
             held = self.sides.get(name)
             if held and held[2] or time.time() - self.failed.get(name, 0) < history.RETRY:
