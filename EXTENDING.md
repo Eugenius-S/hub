@@ -1708,7 +1708,8 @@ one step larger), 1.2 and 1.3333 in Settings → Look, and at 1 the values equal
 plugin with `px` in its styles: only what uses `--text-*` is scaled. A theme with `font_scope` still overrides `--font-ui`
 and `--font-code`.
 
-Added next to them, under new names; nothing that exists changes:
+Added next to them in API 1.49, under new names; nothing that exists changes (on an older hub these names are not
+defined, so a plugin that needs `"hub": "^1.48"` or lower gives each one a fallback, `var(--space-150, 6px)`):
 
 - The spacing scale of a design system: `--space-050` (2px), `--space-100` (4px), `--space-150` (6px), `--space-200` (8px),
   `--space-250` (10px), `--space-300` (12px), `--space-400` (16px), `--space-500` (20px), `--space-600` (24px), `--space-700`

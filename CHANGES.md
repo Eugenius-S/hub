@@ -116,6 +116,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   before), and a sleeping session is not woken for them — they go with its next turn. The hub's own service notes
   there (such as "the core fast-forwarded your folder") start no turn by themselves: they go along with the next one.
   Each such delivery is one turn of the session. Off, nothing changes. Takes effect after the update's restart
+- Plugins and themes: the page's styles get the names of a design system next to the existing ones — the spacing
+  scale with half steps and negatives (`--space-050`…`--space-4000`, `--space-negative-*`), the radii
+  `--radius-50`…`--radius-400` and `--radius-full`, durations by role (`--duration-hover`, `--duration-modal`…) and
+  semantic colors (`--background-base-elevated`, `--text-danger-default`, `--border-base-default`…) that follow the
+  theme's colors. Nothing on the page reads them yet, so the look does not change (Plugin API 1.49, EXTENDING.md).
+  Takes effect after the update's restart — thanks: @kalimullin (PR #232)
 
 ### For sessions
 - The skills line now also covers a task that asks you to use a skill, and an audit or a review a skill describes: open
