@@ -8405,6 +8405,7 @@
  "web.voice.mic_busy": "The microphone did not start: another app (a call) holds it, or the system does not give it to the browser. End the call and check the browser's microphone access in the system settings (on a Mac: System Settings → Privacy & Security → Microphone).",
  "web.voice.mic_denied": "The browser did not give the microphone: allow access to it for this page",
  "web.voice.mic_none": "No microphone found: connect one or choose an input in the system sound settings",
+ "web.voice.mic_not_ready": "The microphone was not ready yet. Press and hold again and speak",
  "web.voice.mic_stuck": "The microphone did not turn on: the browser does not hand it over. Check which microphone is chosen in the browser (the microphone icon in the address bar): an iPhone or a headset may not answer — choose the built-in one. Also check System Settings → Privacy → Microphone (the browser must be on); if that does not help, restart the browser.",
  "web.voice.mic_system": "The page is allowed the microphone, but the system does not give it to the browser: turn the browser on in the system settings (on a Mac: System Settings → Privacy & Security → Microphone) and restart the browser.",
  "web.voice.opening_mic": "Turning on the microphone",

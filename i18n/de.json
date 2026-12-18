@@ -8635,6 +8635,7 @@
  "web.voice.mic_busy": "Das Mikrofon ließ sich nicht starten: Eine andere App (ein Anruf) belegt es, oder das System gibt es nicht an den Browser frei. Beenden Sie den Anruf und prüfen Sie den Mikrofonzugriff des Browsers in den Systemeinstellungen (auf dem Mac: Systemeinstellungen → Datenschutz & Sicherheit → Mikrofon).",
  "web.voice.mic_denied": "Der Browser hat das Mikrofon nicht freigegeben: Erlauben Sie dieser Seite den Zugriff darauf",
  "web.voice.mic_none": "Kein Mikrofon gefunden: Schließen Sie eines an oder wählen Sie einen Eingang in den Toneinstellungen des Systems",
+ "web.voice.mic_not_ready": "Das Mikrofon war noch nicht bereit. Halten Sie erneut gedrückt und sprechen Sie",
  "web.voice.mic_stuck": "Das Mikrofon ließ sich nicht einschalten: Der Browser gibt es nicht frei. Prüfen Sie, welches Mikrofon im Browser gewählt ist (Mikrofonsymbol in der Adressleiste): Ein iPhone oder Headset antwortet eventuell nicht – wählen Sie das eingebaute. Prüfen Sie auch Systemeinstellungen → Datenschutz → Mikrofon (der Browser muss aktiviert sein); hilft das nicht, starten Sie den Browser neu.",
  "web.voice.mic_system": "Die Seite darf das Mikrofon nutzen, aber das System gibt es nicht an den Browser frei: Aktivieren Sie den Browser in den Systemeinstellungen (auf dem Mac: Systemeinstellungen → Datenschutz & Sicherheit → Mikrofon) und starten Sie den Browser neu.",
  "web.voice.opening_mic": "Mikrofon wird eingeschaltet",

@@ -8705,6 +8705,7 @@
  "web.voice.mic_busy": "El micrófono no se ha iniciado: otra aplicación (una llamada) lo está usando o el sistema no se lo cede al navegador. Finalice la llamada y compruebe el acceso del navegador al micrófono en los ajustes del sistema (en un Mac: Ajustes del Sistema → Privacidad y seguridad → Micrófono).",
  "web.voice.mic_denied": "El navegador no concedió el micrófono: permita el acceso a él para esta página",
  "web.voice.mic_none": "No se ha encontrado ningún micrófono: conecte uno o elija una entrada en los ajustes de sonido del sistema",
+ "web.voice.mic_not_ready": "El micrófono aún no estaba listo. Mantenga pulsado de nuevo y hable",
  "web.voice.mic_stuck": "El micrófono no se ha activado: el navegador no lo cede. Compruebe qué micrófono está elegido en el navegador (el icono del micrófono en la barra de direcciones): puede que un iPhone o unos auriculares no respondan; elija el integrado. Compruebe también Ajustes del Sistema → Privacidad → Micrófono (el navegador debe estar activado); si no se soluciona, reinicie el navegador.",
  "web.voice.mic_system": "La página tiene permiso para usar el micrófono, pero el sistema no se lo cede al navegador: active el navegador en los ajustes del sistema (en un Mac: Ajustes del Sistema → Privacidad y seguridad → Micrófono) y reinicie el navegador.",
  "web.voice.opening_mic": "Activando el micrófono",

@@ -1319,8 +1319,8 @@ class WebTest(unittest.TestCase):
         from modules.voice import transcribe as voice
         self.seed()
         self.web.config = lambda: {"voice": {"cmd": "asr {wav}", "ffmpeg": "ffmpeg"}}
-        # padded above NO_AUDIO_BYTES: a browser recording shorter than that is a header without sound (its own test below)
-        heads = {".m4a": b"\0\0\0\x1cftypisom\0\0\2\0" + b"\0" * 2000, ".ogg": b"OggS\0\2" + b"\0" * 2000,
+        # the webm is padded above NO_AUDIO_BYTES: a short webm with no Cluster is a header without sound (its own test below)
+        heads = {".m4a": b"\0\0\0\x1cftypisom\0\0\2\0", ".ogg": b"OggS\0\2" + b"\0" * 20,
                  ".webm": b"\x1a\x45\xdf\xa3" + b"\0" * 2000, ".wav": b"RIFF\0\0\0\0WAVEfmt "}
         seen = []
         with mock.patch.object(voice, "transcribe", lambda raw, cfg, suffix, **kw: seen.append(suffix) or "ok"):
@@ -1525,6 +1525,29 @@ class WebTest(unittest.TestCase):
         with mock.patch.object(voice, "transcribe", lambda raw, cfg, suffix, **kw: "yes"):
             code, out = self.req("POST", "/api/voice", {"data": base64.b64encode(raw).decode(), "mime": "audio/webm;codecs=opus"})
         self.assertEqual((code, json.loads(out).get("text")), (200, "yes"))
+
+    def test_voice_short_ogg_and_m4a_still_go_to_recognition(self):
+        """Firefox records audio/ogg;codecs=opus (recorder.js sets no mimeType), and one word or quiet speech in Opus' small
+        frames is under 1 KB; Safari's mp4 can be too. Only a webm with no Cluster is "the microphone gave no sound": a short
+        real ogg or m4a is recognized, and voice.header_only says so for the containers it does not judge."""
+        import base64
+        from modules.voice import transcribe as voice
+        self.seed()
+        ogg = b"OggS\0\2" + b"\0" * 20 + b"OpusHead" + b"\1\1" + b"\0" * 12 + b"OggS\0\0" + b"\0" * 20 + b"OpusTags" + b"\0" * 40 + \
+            b"OggS\0\0" + b"\x7f" * 300
+        m4a = b"\0\0\0\x1cftypisom\0\0\2\0" + b"mdat" + b"\x55" * 200
+        self.web.config = lambda: {"voice": {"cmd": "asr {wav}", "ffmpeg": "ffmpeg"}}
+        seen = []
+        with mock.patch.object(voice, "transcribe", lambda raw, cfg, suffix, **kw: seen.append(suffix) or "yes"):
+            for raw in (ogg, m4a, b"OggS\0\2" + b"\0" * 20, b"\0\0\0\x1cftypisom\0\0\2\0"):
+                self.assertLess(len(raw), 1024)
+                code, out = self.req("POST", "/api/voice", {"data": base64.b64encode(raw).decode(), "mime": "audio/ogg"})
+                self.assertEqual((code, json.loads(out).get("text")), (200, "yes"), raw[:8])
+        self.assertEqual(seen, [".ogg", ".m4a", ".ogg", ".m4a"])
+        self.assertFalse(voice.header_only(ogg, ".ogg"))
+        self.assertFalse(voice.header_only(m4a, ".m4a"))
+        self.assertTrue(voice.header_only(b"\x1a\x45\xdf\xa3" + b"\0" * 100, ".webm"))
+        self.assertFalse(voice.header_only(b"\x1a\x45\xdf\xa3" + b"\0" * 2000, ".webm"))   # not a header: judged by ffmpeg
 
     def test_voice_too_long_says_so_with_the_limit_in_the_language_of_the_page(self):
         """A recording above the limit is a 413 that names the limit and what to do, not "empty or too long" and not

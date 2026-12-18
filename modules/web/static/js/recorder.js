@@ -43,7 +43,7 @@ export const voiceShown = () => !!S.snap?.voice;
 // a short Space press is just a space.
 const HOLD_MS = 350;
 const ASKED_MS = 1200;  // longer — the browser was asking for microphone permission
-// a recording smaller than this may be a container header with no sound (server.py NO_AUDIO_BYTES): Chrome's recorder
+// a recording smaller than this may be a container header with no sound (modules/voice NO_AUDIO_BYTES): Chrome's recorder
 // stopped in the same moment it started gives 110 bytes, 50 ms later it has 1.2 KB of sound (measured 11.12)
 const NO_AUDIO_BYTES = 1024;
 // a webm/Matroska recording (EBML magic 1A 45 DF A3, Chrome and Firefox) with no Cluster (1F 43 B6 75, where the sound
@@ -62,6 +62,7 @@ const headerOnly = async (blob) => {
 const OPEN_MS = 5000;
 const MIC_STUCK = t("web.voice.mic_stuck");
 let press = null;       // {at, kind: "pointer" | "space", id?} — the button or Space is held down
+let letGo = false;      // a hold (not a tap) was released before the microphone opened: start() records nothing
 let spaceTimer = null;  // Space pressed, not yet clear whether it is a space or voice
 let current = null;     // the target: the field being spoken into
 let message = null;     // the latest message field (a session's or hub.input): Space outside fields goes to it after dictation
@@ -126,6 +127,7 @@ export function pressStart(kind, at = Date.now()) {
   const why = blocked();
   if (why) { target.say(t(why)); return redraw(); }
   press = { at, kind };
+  letGo = false;
   V.session = target.key;
   start(target);
 }
@@ -148,9 +150,10 @@ export function pressEnd() {
   const held = Date.now() - press.at;
   press = null;
   // held and released — send. Released while the browser is still turning the microphone on (a slow device takes about a
-  // second): there is nothing to send yet, and stopping the recorder the moment it starts gave a header-only recording
-  // (11.12, the card's microphone "fell back at once"): the recording goes on as after a tap, the second click sends it
+  // second): there is nothing to send yet, and stopping the recorder the moment it starts gave a header-only recording.
+  // A released button never leaves the microphone on: start() records nothing and says to hold again (letGo)
   if (held >= HOLD_MS && V.rec) V.rec.stop();
+  else if (held >= HOLD_MS) { letGo = true; redraw(); }
   else redraw();  // a short click — recording goes on, the second click sends
 }
 
@@ -269,6 +272,15 @@ async function start(target) {
     V.stream.getTracks().forEach((t) => t.stop());
     press = null;
     target.say(t("web.voice.mic_allowed_hold"));
+    return redraw();
+  }
+  // the button was let go while the microphone was opening: the person's push-to-talk is over, so the microphone is not
+  // switched on after the fact (nothing would stop it but the silence watcher, and its words would be sent unasked)
+  if (letGo) {
+    letGo = false;
+    V.stream.getTracks().forEach((t) => t.stop());
+    press = null;
+    target.say(t("web.voice.mic_not_ready"));
     return redraw();
   }
   target.say("");

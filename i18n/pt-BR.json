@@ -8665,6 +8665,7 @@
  "web.voice.mic_busy": "O microfone não iniciou: outro app (uma chamada) está usando ele, ou o sistema não o libera para o navegador. Encerre a chamada e verifique o acesso do navegador ao microfone nas configurações do sistema (no Mac: Ajustes do Sistema → Privacidade e Segurança → Microfone).",
  "web.voice.mic_denied": "O navegador não deu acesso ao microfone: permita o acesso a ele para esta página",
  "web.voice.mic_none": "Nenhum microfone encontrado: conecte um ou escolha uma entrada nas configurações de som do sistema",
+ "web.voice.mic_not_ready": "O microfone ainda não estava pronto. Mantenha pressionado novamente e fale",
  "web.voice.mic_stuck": "O microfone não ligou: o navegador não o libera. Verifique qual microfone está escolhido no navegador (o ícone de microfone na barra de endereço): um iPhone ou um headset podem não responder — escolha o embutido. Verifique também Ajustes do Sistema → Privacidade → Microfone (o navegador deve estar ativado); se não resolver, reinicie o navegador.",
  "web.voice.mic_system": "A página tem permissão para o microfone, mas o sistema não o libera para o navegador: ative o navegador nas configurações do sistema (no Mac: Ajustes do Sistema → Privacidade e Segurança → Microfone) e reinicie o navegador.",
  "web.voice.opening_mic": "Ligando o microfone",
