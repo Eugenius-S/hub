@@ -83,6 +83,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   `hub restart`
 - The line "the files git ignores in the removed executor's copy are in <folder> now" no longer wakes the session that
   raised the executor: it comes with that session's next message. Takes effect after the update's restart
+- After the journal rotates and the page restarts, a session that was woken or revived under the same name (from
+  sleep, after a crash or after its removal, once or more) keeps the rows of its life before that in its chat (its
+  turns, notes, the removal) when they are in the part the rotation kept. Before, those rows were missing from the
+  middle of the chat. Takes effect after the update's restart, from the next rotation; no setting is needed
 
 ### For sessions
 - The skills line now also covers a task that asks you to use a skill, and an audit or a review a skill describes: open
