@@ -19,6 +19,7 @@ value sealed with AES-256-GCM of the `cryptography` library (core/cryptolib.py) 
   when it writes it, so its fields survive a rollback. A version in the history is the whole secret: the box and every
   field with its kind and key. `rev` changes with every write: the page's window saves only over the version it showed."""
 import base64
+import contextlib
 import datetime
 import json
 import os
@@ -52,6 +53,9 @@ RESERVED = ("password", "username", "login")   # the login and the password of `
 FIELDS_MAX = 12        # fields of its own, besides the login and the password
 LABEL_MAX = 40
 REV = re.compile(r"^[0-9a-f]{8}$")
+LOCK = "vault.lock"    # the lock across processes: the page and the core (a secret another hub sent) both write
+FP = re.compile(r"^hb1-[a-z2-7]{26}$")   # a hub's fingerprint (core/bus.FP)
+OP = re.compile(r"^hb1-[a-z2-7]{26}:[0-9a-f]{32}$")   # a bus letter: its sender and its id
 _lock = threading.Lock()
 
 
@@ -211,7 +215,7 @@ def _meta(name, it):
                 **({"by": f["by"]} if f.get("by") else {})} for f in _fields(it)]   # who set this field's value
     return {"name": name, "sites": sites, "commands": it.get("commands") is True, "note": note[:NOTE_MAX],
             "login": it.get("login") is True, "changed": it.get("changed") if isinstance(it.get("changed"), str) else "",
-            "value": value, "fields": fields, "labels": labels,
+            "value": value, "fields": fields, "labels": labels, **_origin(it),
             "rev": it["rev"] if isinstance(it.get("rev"), str) and REV.match(it["rev"]) else "", "by": _by(it.get("by")),
             "prev": [{"id": h["id"], "changed": h["changed"] if isinstance(h.get("changed"), str) else "",
                       "by": _by(h.get("by"))} for h in _history(it)]}
@@ -236,6 +240,16 @@ def items(state_dir):
         if m:
             out[name] = m
     return out
+
+
+@contextlib.contextmanager
+def _locked(state_dir):
+    """One writer at a time: the threads of this process, then the processes (the page process and the core's daemon,
+    which puts in a secret another hub sent — spec d3879759 §3.4)."""
+    with _lock:
+        platforms.current.makedirs_private(folder(state_dir))
+        with platforms.current.exclusive(os.path.join(folder(state_dir), LOCK)):
+            yield
 
 
 def _write(state_dir, data):
@@ -541,7 +555,7 @@ def save(state_dir, name, password=None, login=None, sites=None, commands=None, 
         sites = clean
     if note is not None and (not isinstance(note, str) or len(note) > NOTE_MAX):
         raise Error("cli.secrets.bad_note", max=NOTE_MAX)
-    with _lock:
+    with _locked(state_dir):
         data = load(state_dir)
         old = data["items"].get(name)
         old = old if isinstance(old, dict) else None
@@ -549,8 +563,7 @@ def save(state_dir, name, password=None, login=None, sites=None, commands=None, 
             raise Error("cli.secrets.bad_value", min=VALUE_MIN, max=VALUE_MAX)
         if old is not None and rev is not None and rev != (_meta(name, old) or {}).get("rev", ""):
             raise Error("cli.secrets.changed_meanwhile", name=name)
-        if owners_parts and old is not None and (sites is not None or commands is not None):
-            raise Error("cli.secrets.add_owner_parts", name=name)
+        _owners_parts(name, old, owners_parts, sites, commands)
         current = {f["key"]: f for f in _fields(old or {})}
         if owners_parts and old is not None:
             if remove or renamed or labels:
@@ -560,7 +573,8 @@ def save(state_dir, name, password=None, login=None, sites=None, commands=None, 
                 if e and (f.get("kind", e["kind"]) != e["kind"] or f.get("label", e["label"]) != e["label"]):
                     raise Error("cli.secrets.field_owner_parts", name=name, field=f["key"])
         changed = []
-        it = dict(old or {"sites": [], "commands": False, "note": ""})
+        # the owner's own save (by None): a secret another hub sent is his from now on — its mark `from` goes
+        it = {k: v for k, v in (old or {"sites": [], "commands": False, "note": ""}).items() if k != "from" or by}
         k = None
         needs_key = password is not None or login is not None or renamed or any("value" in f or "kind" in f for f in fields)
         if needs_key:
@@ -626,6 +640,160 @@ def save(state_dir, name, password=None, login=None, sites=None, commands=None, 
             data["v"] = V
             _write(state_dir, data)
         return changed
+
+
+def _owners_parts(name, old, owners_parts, sites, commands):
+    """What a session may not change in an existing secret (owners_parts — its `hub secret add`): its sites and "into
+    commands" (spec d2441132 §2.4), nor anything of a secret another hub sent while it is not the owner's — the other
+    hub chose its sites and switch for its own value, not for one of this hub (spec d3879759 §3.4)."""
+    if not (owners_parts and old is not None):
+        return
+    if sites is not None or commands is not None:
+        raise Error("cli.secrets.add_owner_parts", name=name)
+    if _origin(old):
+        raise Error("cli.secrets.add_from_hub", name=name, hub=old["from"].get("hub") or "")
+
+
+def _origin(it):
+    """The mark of a secret another hub sent (spec d3879759 §3.4), as the tab and `hub secret list` show it: {"from":
+    {hub, session, ts}} — {} for any other secret. The fingerprint and the letter (op) stay in the file."""
+    got = it.get("from") if isinstance(it, dict) else None
+    if not (isinstance(got, dict) and isinstance(got.get("op"), str) and OP.match(got["op"])):
+        return {}
+    return {"from": {k: got[k] for k in ("hub", "session", "ts") if isinstance(got.get(k), str) and got[k]}}
+
+
+def whole(state_dir, name):
+    """A secret whole, for the core to seal it to another hub (spec d3879759 §3.3): {rev, sites, commands, login,
+    password, fields: [{key, label, kind, value | seed}]} — the version and the values of one read of the file, so the
+    owner gives exactly the version his card named. None — no such secret. The values leave this module only here, as
+    from value(): into the sealed box of a letter, never a fact or a log."""
+    with _locked(state_dir):
+        data = load(state_dir)
+    it = data["items"].get(name)
+    meta = _meta(name, it)
+    if meta is None:
+        return None
+    k = key(state_dir)
+    if k is None:
+        raise Error("cli.secrets.lost")
+    box = _open(state_dir, k, name, it["box"]) if meta["value"] else {"login": "", "password": ""}
+    fields = []
+    for f in _fields(it):
+        if not f["box"]:
+            continue
+        got = _open_field(state_dir, k, name, f)
+        fields.append({"key": f["key"], "label": f["label"], "kind": f["kind"],
+                       **({"seed": {x: got[x] for x in ("key", "digits", "period", "algorithm")}} if f["kind"] == "totp"
+                          else {"value": got["value"]})})
+    return {"rev": meta["rev"], "sites": meta["sites"], "commands": meta["commands"],
+            "login": box["login"] or None if meta["value"] else None,
+            "password": box["password"] if meta["value"] else None, "fields": fields}
+
+
+def _free(name, items):
+    """The name a secret another hub sent gets here: its own when free, else <name>-2, -3… (the name cut to fit)."""
+    if name not in items:
+        return name
+    n = 2
+    while True:
+        tail = f"-{n}"
+        got = name[:40 - len(tail)] + tail
+        if got not in items:
+            return got
+        n += 1
+
+
+def take(state_dir, secret, origin, now=None):
+    """A secret another hub sent over the bus (spec d3879759 §3.4): always a new record — no secret of this hub is changed
+    by it — under its name when free, else <name>-2, -3…; its sites and "into commands" as it came; its mark `from`
+    {hub, fp, session, op} — op, the letter (sender:id): the same letter again (repeated after a failure) finds its
+    record, no second one. -> (name, new). Error (a key, never a value) when it does not fit this vault."""
+    if not (isinstance(origin, dict) and _matches(OP, origin.get("op")) and _matches(FP, origin.get("fp"))):
+        raise Error("cli.secrets.bad_value", min=VALUE_MIN, max=VALUE_MAX)
+    name, password, login = _taken_box(secret)
+    clean = _taken_sites(secret.get("sites"))
+    fields = secret.get("fields") or []
+    _check_changes([{k: v for k, v in f.items() if k != "seed"} for f in fields if isinstance(f, dict)]
+                   if isinstance(fields, list) else None, None, None, None)
+    payloads = [(f["key"], f.get("label") or f["key"], f.get("kind", "secret"),
+                 _payload(f.get("kind", "secret"), _wire_value(f))) for f in fields]
+    if password is None and not payloads:
+        raise Error("cli.secrets.bad_value", min=VALUE_MIN, max=VALUE_MAX)
+    return _put_taken(state_dir, name, password, login, clean, secret.get("commands") is True, payloads, origin, now)
+
+
+def _from(origin, stamp):
+    """The mark `from` of a secret another hub sent: the hub (its name in this hub's book), its fingerprint, the
+    session that wrote the letter, the letter (op), when it came."""
+    return {**{x: origin[x][:80] for x in ("hub", "fp", "session", "op") if isinstance(origin.get(x), str)}, "ts": stamp}
+
+
+def _matches(pattern, text):
+    return isinstance(text, str) and bool(pattern.match(text))
+
+
+def _taken_box(secret):
+    """The name, the password and the login of a secret another hub sent, checked by this vault's rules."""
+    name = secret.get("name") if isinstance(secret, dict) else None
+    if not (isinstance(name, str) and NAME.match(name)):
+        raise Error("cli.secrets.bad_name")
+    password, login = secret.get("password"), secret.get("login")
+    if password is not None:
+        check_value(password)
+    if login is not None:
+        if password is None:
+            raise Error("cli.secrets.login_needs_password")
+        check_value(login, "login")
+    return name, password, login
+
+
+def _taken_sites(sites):
+    clean = []
+    for s in sites or []:
+        o = origin_of(s) if isinstance(s, str) else ""
+        if not o or len(clean) >= SITES_MAX:
+            raise Error("cli.secrets.bad_site", site=str(s)[:80])
+        clean += [o] if o not in clean else []
+    return clean
+
+
+def _put_taken(state_dir, name, password, login, sites, commands, payloads, origin, now):
+    """take() under the lock: its record found by the letter (op), or a new one under a free name."""
+    with _locked(state_dir):
+        data = load(state_dir)
+        found = next((n for n, it in data["items"].items() if (_origin(it) and it["from"]["op"] == origin["op"])), None)
+        if found:
+            return found, False
+        name = _free(name, data["items"])
+        sealed = any(isinstance(it, dict) and _sealed(it) for it in data["items"].values())
+        k = key(state_dir, create=not sealed)
+        if k is None or sealed and status(state_dir) == "lost":
+            raise Error("cli.secrets.lost")
+        stamp = _stamp(now)
+        by = {"who": "", "ts": stamp}
+        it = {"sites": sites, "commands": commands, "note": "", "changed": stamp,
+              "rev": os.urandom(4).hex(), "by": by,
+              "from": _from(origin, stamp)}
+        if password is not None:
+            it["box"], it["login"] = _seal(state_dir, k, name, {"login": login or "", "password": password}), bool(login)
+        if payloads:
+            it["fields"] = [{"key": key_, "label": label, "kind": kind, "box": _seal_field(state_dir, k, name, key_, p),
+                             "by": by} for key_, label, kind, p in payloads]
+        data["items"][name] = it
+        data["v"] = V
+        _write(state_dir, data)
+        return name, True
+
+
+def _wire_value(f):
+    """The text a field of a letter puts into its box: its value, or — a code of TOTP — its seed as a link of the
+    standard form (no account, no issuer: only what makes the code), which totp.parse checks as any typed key."""
+    seed = f.get("seed") if f.get("kind") == "totp" else None
+    if not isinstance(seed, dict):
+        return f.get("value")
+    return (f"otpauth://totp/hub?secret={urllib.parse.quote(str(seed.get('key')))}&digits={seed.get('digits')}"
+            f"&period={seed.get('period')}&algorithm={urllib.parse.quote(str(seed.get('algorithm')))}")
 
 
 def _change_fields(state_dir, k, name, it, current, fields, remove, renamed, changed, by):
@@ -704,7 +872,7 @@ def restore(state_dir, name, version, now=None):
     """The owner returns a previous value (its history id): it becomes the current one, the current one goes first into
     the history — a return can be returned. False if there is no such secret or version. No key needed: the boxes move
     sealed as they are."""
-    with _lock:
+    with _locked(state_dir):
         data = load(state_dir)
         it = data["items"].get(name)
         if not isinstance(it, dict):
@@ -731,7 +899,7 @@ def restore(state_dir, name, version, now=None):
 
 def remove(state_dir, name):
     """Remove a secret; False if there was none."""
-    with _lock:
+    with _locked(state_dir):
         data = load(state_dir)
         if name not in data["items"]:
             return False
@@ -742,7 +910,7 @@ def remove(state_dir, name):
 
 def start_over(state_dir, now=None):
     """The key is lost: the file goes aside as vault.lost-<date>.json, the names, sites and switches stay without values."""
-    with _lock:
+    with _locked(state_dir):
         data = load(state_dir)
         stamp = (now or datetime.datetime.now(datetime.timezone.utc)).strftime("%Y%m%d-%H%M%S")
         aside = os.path.join(folder(state_dir), f"vault.lost-{stamp}.json")

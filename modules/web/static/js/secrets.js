@@ -26,6 +26,7 @@ import { post } from "./api.js";
 import { copyText } from "./markdown.js";
 import { confirmDlg } from "./dialogs.js";
 import { locale, t } from "./i18n.js";
+import { fromText, giveBlock } from "./bussecret.js";
 
 const AGAIN = 60000;   // the tab is drawn on every snapshot: the state is asked again no more often than this
 const HOLD = 20000;    // a value the browser would not copy after the request waits this long for a second press
@@ -189,6 +190,7 @@ function sourceText(by) {
 // who put a value in, as a text (the window's line under its title); none once the owner set a value or returned one here
 // (a note or a switch the owner edits leaves the value the session's)
 function byText(m) {
+  if (m.from) return fromText(m.from, ago(m.from.ts || m.changed));   // another hub gave it over the bus (bussecret.js)
   // the owner's own value from a secret card (secretcard.js): which session asked for it
   if (m.by && !m.by.who && m.by.card && !m.by.restored) {
     return t("web.secrets.by_card", { name: m.by.card.split(":")[1] || "", when: ago(m.by.ts || m.changed) });
@@ -591,6 +593,7 @@ function drawWindow() {
   note.addEventListener("input", touched);
   body.append(where, field(t("web.secrets.note"), note));
   if (!isNew && m.prev && m.prev.length) body.append(previous(m));
+  if (!isNew) body.append(giveBlock(m, (text, bad) => say(text, bad)));   // to another hub over the bus
   const foot = el("div", "sec-dlg-foot");
   if (!isNew) foot.append(button(t("web.secrets.remove"), "danger", () => {
     confirmDlg(t("web.secrets.remove_title", { name: m.name }), t("web.secrets.remove_text"), t("web.secrets.remove"), async () => {

@@ -108,7 +108,7 @@ class ThroughTheRelay(unittest.TestCase):
         self.assertTrue(a.bus["jobs"])                          # the permit waits for the transport
         self.settle()
         self.assertTrue(a.bus["links"][lid]["posted"])
-        self.assertEqual(a.bus["relay"]["bus_v"], 3)   # a relay with pipes
+        self.assertEqual(a.bus["relay"]["bus_v"], 4)   # a relay with pipes (3) that carries secrets too (4)
         self.assertIsNone(b.bus["relay"])
         paste(b, text)
         self.settle()

@@ -12,6 +12,7 @@ import { fileFaceEl, openAskBox, reportFrame } from "./askbox.js";
 import { addFiles, chipNodes, droppedFiles, pickFiles } from "./attachments.js";
 import { boxes } from "./boxes.js";
 import { secretField } from "./secretcard.js";
+import { cardAnswer } from "./bussecret.js";
 import { IMAGE, VIDEO, sentFileLink } from "./sentfile.js";
 
 function reasonInput() {
@@ -683,6 +684,9 @@ export function askCard(s, req) {
       marks[q.question] = own ? null : labels;
     });
     if (Object.values(answers).some((v) => !v)) { err.textContent = t("web.cards.pick_each"); return; }
+    // a secret to another hub (bussecret.js): its own path, with the tab's PIN — the general answer gives nothing
+    const give = qs[0].bussecret, pick0 = checked(0)[0]?.value;
+    if (give && pick0) return cardAnswer(f, req, pick0 === give.give ? "give" : "no", pick0);
     send(answers, null, marks);
   });
   // a comment written in the session's field while the field is aimed at this card (dock.js): it is the answer to

@@ -5,15 +5,18 @@ from core import i18n, secretcard
 
 HANDOUTS = ("secret.requested", "secret.filled", "secret.failed", "secret.used", "secret.copied", "secret.removed",
             "secret.denied")
-KINDS = (*HANDOUTS, "secret.asked", "secret.saved")
+KINDS = (*HANDOUTS, "secret.asked", "secret.saved", "secret.send_answered")
 
 
-def apply(st, ev, kind, data, ctx):
+def apply(st, ev, kind, data, ctx, actions=None):
     """One fact of the "Secrets" (KINDS)."""
     if kind == "secret.asked":
         return secretcard.asked(st, ev, data, ctx)
     if kind == "secret.saved":
         return secretcard.saved(st, ev, data, ctx)
+    if kind == "secret.send_answered":   # the owner's «Give» to another hub, by the card's own path (core/bussecret.py)
+        from core import bussecret
+        return bussecret.send_answered(st, ev, data, actions if actions is not None else [])
     return _handout(st, ev, kind, data) if kind in HANDOUTS else None
 
 

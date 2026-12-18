@@ -25,7 +25,7 @@ decision about trust — only in showing and in finding a contact by a person's 
 import re
 import unicodedata
 
-from core import busfilesfold, coretext, forms, langdata
+from core import busfilesfold, bussecret, coretext, forms, langdata
 from core.coretext import T
 
 # version 2: the classes of a box (named in its signed head, known before decryption). A known contact's messages are
@@ -65,7 +65,7 @@ JOIN_OPEN = ("active", "expired", "cancelling")   # a join that still takes A's 
 OUTCOMES = ("passed", "answered", "declined", "asked_owner")
 CARD_TAG = "bus-"          # the request_id of the core's cards on the liaison: bus-o<seq>, bus-b<seq>, bus-i<fp>
 # the core's cards that are not the bus's, by their hubbus.kind: their module's answered(st, ev, ask, pick, actions)
-CORE_CARDS = {"repo": "core.repocard", "secret": "core.secretcard"}
+CORE_CARDS = {"repo": "core.repocard", "secret": "core.secretcard", "secret_send": "core.bussecret"}
 # the core's own marks the liaison reads in its prompt: the label of a message (reducer.MARKER: [hub:mN], [hub:mN from
 # X, …]) and the fence lines around another hub's words (liaison.fence: <<<bus-… / bus-…>>>) — this hub's frame, not
 # words; they do not go out in the liaison's own text (own_words). A session's words by reference go as written
@@ -883,15 +883,20 @@ def _direct(st, ev, data, actions):
     return None
 
 
+def _own_request(st, ev, kind, data, actions):
+    """A request of a fact of its own (an older core refuses it whole): a session's words straight to the owner's own
+    hub, an invitation a session brought, a secret of the Secrets to another hub (core/bussecret.py)."""
+    return {"bus.direct_requested": _direct, "bus.offer_requested": _offer_request,
+            "bus.secret_requested": bussecret.requested}[kind](st, ev, data, actions)
+
+
 def fold(st, ev, data, actions):
     """Apply a bus fact: None, or the reason the core refuses it."""
     kind = ev["type"]
     if kind == "bus.rule_requested":
         return _rule(st, ev, data)
-    if kind == "bus.direct_requested":
-        return _direct(st, ev, data, actions)
-    if kind == "bus.offer_requested":
-        return _offer_request(st, ev, data, actions)
+    if kind in ("bus.direct_requested", "bus.offer_requested", "bus.secret_requested"):
+        return _own_request(st, ev, kind, data, actions)
     if kind in OWNER_KINDS:
         why = _owner(data)
         if why:
@@ -2638,8 +2643,7 @@ def _received(st, ev, data, actions=None):
         "status": data.get("status"), "outcome": "muted" if data.get("status") == "muted" else "owner" if owner else None,
         "marker": marker, **({"for": "owner"} if owner else {}), **({"reply": True} if answer else {}),
         **({"chat": True} if data.get("for") == "owner" else {}),   # a hub of the previous release wrote it as a chat
-        **({"finding": data["finding"]} if data.get("finding") else {}),
-        **({"cls": data["cls"]} if data.get("cls") in CLASSES else {}),
+        **_carried(data),
         **({"route": live["route"]} if live.get("route") else {}),
         **{k: live[k] for k in THREAD_KEYS if live.get(k)}}
     if data.get("files"):   # the files it offers (spec bus-files §5): each asked of the relay, or refused at once
@@ -2653,6 +2657,12 @@ def _received(st, ev, data, actions=None):
         _route(st, ev, bid, item)
     elif data.get("status") == "held":
         item["card"] = _card(st, ev, CARD_TAG + bid, data.get("card") or {}, "held")
+
+
+def _carried(data):
+    """What an accepted item keeps of its fact besides the words: the liaison's finding, the class of the box, and the
+    secret the core put into the Secrets (its name here and what it holds, never a value — core/bussecret.py)."""
+    return {k: data[k] for k in ("finding", "secret") if data.get(k)} | ({"cls": data["cls"]} if data.get("cls") in CLASSES else {})
 
 
 def _route(st, ev, bid, item):
@@ -2688,8 +2698,8 @@ def _to_liaison(st, ev, bid, item, contact):
     from core import forms, liaison, reducer
     text = liaison.inbound(bid, item, contact, item["marker"], rules_for(_bus(st), item["contact"]),
                            ours=ours(_bus(st), item))
-    if item.get("files"):   # what came with the words: names only — the liaison does not open them
-        text = coretext.join(text, "\n\n", liaison.files_block(busfilesfold.rows(_bus(st), item), liaison=True))
+    if item.get("files") or item.get("secret"):   # what came with the words: names only — the liaison opens nothing
+        text = coretext.join(text, "\n\n", bussecret.block(_bus(st), item, liaison=True))
     msg = reducer.new_message(st, f"m{ev['seq']}", liaison.NAME, text,
                               ev["ts"],
                               origin=ORIGIN, channel="hubbus",
@@ -2730,8 +2740,8 @@ def _deliver(st, ev, bid, item, to, note, direct=False, owned=False):
                       else liaison.passed(shown, item["marker"], note, direct))
     # the answer to the request its source wrote in a turn of the owner's, given to that source: its turn on it is
     # an answer to him (reducer: turn_bus_owner) — to another session it is only words of another hub
-    if item.get("files"):   # the files with their paths, or why they are not here yet — under the words, framed
-        frame = coretext.join(frame, "\n\n", liaison.files_block(busfilesfold.rows(_bus(st), item)))
+    if item.get("files") or item.get("secret"):   # files with their paths (or why not yet), a secret's name — framed
+        frame = coretext.join(frame, "\n\n", bussecret.block(_bus(st), item))
     asked = item.get("in_owner_turn") and to == item.get("source")
     if asked:
         item["answered_owner"] = True   # the hub answered him (busflow.list_view: "Now" keeps it until he opens it)

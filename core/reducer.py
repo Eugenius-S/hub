@@ -1734,7 +1734,7 @@ def _mcp_and_catalog(st, ev, kind, data, actions, ctx):
 def _secrets(st, ev, kind, data, actions, ctx):
     """"Secrets": the last hand-outs for the tab and the owner's secret cards (core/secretfold.py, core/secretcard.py)."""
     if kind.startswith("secret."):   # every one of them (secretfold.KINDS): a new secret.* fact is that module's
-        return secretfold.apply(st, ev, kind, data, ctx)
+        return secretfold.apply(st, ev, kind, data, ctx, actions)
 
 
 @APPLY.on("browser.reset", "browser.status", prefix="tools.")

@@ -142,7 +142,18 @@ def _card(web, handler, body):
     return secretcardweb.card(web, handler, body)
 
 
-OWN_GATES = {"pin": pin_act, "card": _card}   # actions with gates of their own, ahead of the tab's PIN (act)
+def _send(web, handler, body):
+    from modules.web import bussecretweb
+    return bussecretweb.send(web, handler, body)
+
+
+def _give(web, handler, body):
+    from modules.web import bussecretweb
+    return bussecretweb.give(web, handler, body)
+
+
+# actions with gates of their own, ahead of the tab's PIN (act); a secret to another hub (modules/web/bussecretweb.py)
+OWN_GATES = {"pin": pin_act, "card": _card, "send": _send, "give": _give}
 
 
 def _new(web, handler, pin, secure):

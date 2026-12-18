@@ -16,7 +16,7 @@ import secrets
 import stat
 import threading
 
-from core import busfiles, busfilesfold, busstate, liaison
+from core import busfiles, busfilesfold, busstate, bussecret, liaison
 
 ACTIONS = ("bus_send", "bus_seal", "bus_offered", "bus_pass", "bus_receipt", "bus_system", "bus_liaison_sleep",
            "bus_link", "bus_link_files", "bus_join", "bus_join_next", "bus_join_drop", "bus_reset",
@@ -245,28 +245,20 @@ def _seal(hub, oid, approved, of=None):
     v2 = busstate.effective_v(b, contact) >= 2
     if owner:
         inner = {**inner, "for": "owner", "agent_from": "owner"}
-    files = o.get("files") or []
-    if files:   # a letter with files (spec bus-files §4.4): checked again now — the owner may have turned them off
-        code = busfilesfold.send_code(b, contact, busstate.effective_v(b, contact))
-        given = [busfiles.read_secret(busfiles.out_key_path(hub.state_dir, f["id"])) for f in files]
-        if code is None and not all(k and os.path.isfile(busfiles.serve_path(hub.state_dir, f["id"]))
-                                    for f, k in zip(files, given)):
-            code = "files_gone"
-        if code:
-            hub.record("core.bus_send_refused", None, {"out": oid, "code": code, **({"of": of} if of else {})})
-            return None
-        inner = {**inner, "files": [{"id": f["id"], "name": f["name"], "size": f["size"], "padded": f["padded"],
-                                     "parts": f["parts"], "type": f["type"], "sha256": f["sha256"],
-                                     "key": bus._b64(k)} for f, k in zip(files, given)]}
-    cls = bus.class_of(inner) if v2 or files else None
-    mid, raw = bus.seal(keys, contact, inner, hub.clock(), cls=cls, v=bus.V3 if files else None)
+    # what it carries besides the words, checked again now: files (spec bus-files §4.4 — the owner may have turned them
+    # off) or a secret of the Secrets (core/bussecret.py: the contact, the version and the parts the card named)
+    inner, code, v, extra, files = bussecret.letter(hub, b, o, contact, inner)
+    if code:
+        hub.record("core.bus_send_refused", None, {"out": oid, "code": code, **({"of": of} if of else {})})
+        return None
+    cls = bus.class_of(inner) if v2 or v else None
+    mid, raw = bus.seal(keys, contact, inner, hub.clock(), cls=cls, v=v)
     head = json.loads(json.loads(raw)["head"])
     hub.record("core.bus_out", None, {"out": oid, "kind": "message", "id": mid, "contact": o["contact"],
                                       "fp": contact["fp"], "exp": head["exp"], "approved": approved,
                                       "seq": inner["seq"], "size": len(raw), **({"cls": cls} if cls else {}),
                                       "envelope": base64.b64encode(raw).decode("ascii"), **({"of": of} if of else {}),
-                                      **({"thread_new": True} if new else {}),
-                                      **({"files": [f["id"] for f in files]} if files else {})})
+                                      **({"thread_new": True} if new else {}), **extra})
     for f in files:   # the envelope is written: a repeat hands the same bytes, the keys are not needed any more
         busfiles.gone(busfiles.out_key_path(hub.state_dir, f["id"]))
     return None
@@ -596,8 +588,7 @@ def offered(hub, action):
             notice = busstate.knock_notice(b, data.get("hub"), now)
             quiet = (b.get("knocks") or {}).get("quiet", 0) if notice else 0
             v = {**v, "fact": ("core.bus_rejected", {**data, "notice": notice, **({"quiet": quiet} if quiet else {})})}
-    for fid, key in (v.get("file_keys") or {}).items():   # a letter's files: their keys before its fact, never in it
-        busfiles.write_secret(busfiles.in_key_path(hub.state_dir, v["fact"][1]["hub"], fid), key)
+    v = bussecret.before_fact(hub, v, now)   # a letter's files' keys and its secret: kept before its fact, never in it
     if v["fact"]:
         type_, data = v["fact"]
         if type_ == "core.bus_intro":
