@@ -110,6 +110,12 @@ attaches to each session's next message only what it has not seen yet; the page 
 - `hub journal scrub` also masks the last lines of a `hub run` that the hub's saved state keeps: a key an earlier
   version wrote there no longer stays in the snapshots and the state file after the scrub — thanks: @visualpharm
   (PR #217)
+- A new switch in Settings → Sessions, "For your information" goes to a free session by itself, off by default. With
+  it on, the "For your information" rows under a session no longer wait for your Send now: a free session gets them
+  at once, a busy one as soon as its turn ends (if another message waits in its queue, they ride with that one, as
+  before), and a sleeping session is not woken for them — they go with its next turn. The hub's own service notes
+  there (such as "the core fast-forwarded your folder") start no turn by themselves: they go along with the next one.
+  Each such delivery is one turn of the session. Off, nothing changes. Takes effect after the update's restart
 
 ### For sessions
 - The skills line now also covers a task that asks you to use a skill, and an audit or a review a skill describes: open

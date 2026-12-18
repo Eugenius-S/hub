@@ -48,6 +48,10 @@ DEFAULTS = {
     # end of the turn, the session answers in text, and a choice it still needs comes back as one card in the next
     # turn (core/reducer.card_after_words). Off by default (owner decision 2026-12-08): a session may ask at once
     "no_card_after_words": False,
+    # an "FYI" (`hub send --fyi`) goes to a free session by itself, as the owner's "Send now" does: at once when it is
+    # free, after the turn when it is busy; one asleep is not woken; the core's own aside notes go with it, not alone
+    # (core/fyifree.py). Off by default: an "FYI" waits for the session's next message
+    "fyi_when_free": False,
     # journal.rotate_mb — the rotation threshold; journal.compact_on_rotate — rotation rewrites the archive before the
     # newest without what it repeats (its intermediate state snapshots go too); off: archives stay whole, as they were;
     # journal.compress — archives older than compress_after_days kept as gzip, the same bytes (core/archivepass.py)

@@ -11,7 +11,7 @@ import re
 import traceback
 
 from core import (appcode, appwatch, askexpired, backbone, board, budget, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, delegations, deputies, deputyroute, enginenote, engines, executors, gitaccess, guards, hubrun, identity, journal, layout,
-                  keptfiles, langdata, i18n, lessons, liaison, forms, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, parking, pathmap, poolbusy, profcap, questions, redact, refusals, repocard, restart, routes, schedran, schedule, secretcard, secretfold, specmode, system,
+                  keptfiles, langdata, i18n, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, parking, pathmap, poolbusy, profcap, questions, redact, refusals, repocard, restart, routes, schedran, schedule, secretcard, secretfold, specmode, system,
                   taskabout, tools, toolsuggest)
 from core.coretext import T
 from core.dispatch import NEXT, Chain
@@ -194,13 +194,13 @@ def reduce(state, event, known=None):
                 busstate.echo_mark(new, event)   # what the liaison's turn did: is its result only an echo (_merged_into)
         if f is not None or "by" in event or event.get("type") == "core.rejected":
             corewrite.folded(new, event)
-        for name in new.pop("_wake", []):
-            actions.append(spawn_action(new["sessions"][name], st=new))
+        actions += [spawn_action(new["sessions"][name], st=new) for name in new.pop("_wake", [])]
         for n in new.pop("_notes", []):   # a task trail goes into its record, written by the daemon (delegations.trail)
             actions.append({"do": "task_note", "session": None, **n})
         for fact in new.pop("_facts", []):   # a fact the daemon writes after this one (schedule._drop: a milestone the core removed)
             actions.append({"session": None, **fact})
         questions.settle(new, event)   # the cards that left their session: answered or closed (core/questions.py)
+        fyifree.give(new, event, new_message)   # hub.json fyi_when_free: a free session's "FYI" goes now, _pump types it
         pumped = _pumped(new)   # one pass over the sessions on every event for both
         _closing_after_turn(new, event, actions, pumped)
         _pump(new, event, actions, pumped)
@@ -599,11 +599,13 @@ def _owner_settings(st, ev, kind, data, actions, ctx):
             st["owner"]["drop_tools"] = executors.clean_drops(data["drop_tools"])
         if "mcp_confirm" in data:   # MCP servers a sign-in to which waits for the owner's confirmation (core/mcpwatch)
             st["owner"]["mcp_confirm"] = mcpwatch.confirm_list(data["mcp_confirm"])
-        if "mcp_reconnect_hold" in data:   # hub.json mcp_reconnect_hold (off by default): see reconnecting()
-            if data["mcp_reconnect_hold"] is True:
-                st["owner"]["mcp_reconnect_hold"] = True
-            else:
-                st["owner"].pop("mcp_reconnect_hold", None)
+        # switches off by default, in the state only while true: hub.json mcp_reconnect_hold (see reconnecting()),
+        # budget.until_limit (core/budget.until_limit), fyi_when_free (core/fyifree.py)
+        for k in ("mcp_reconnect_hold", "until_limit", fyifree.KEY):
+            if data.get(k) is True:
+                st["owner"][k] = True
+            elif k in data:
+                st["owner"].pop(k, None)
         if "no_card_after_words" in data:   # hub.json no_card_after_words (off by default): see card_after_words()
             if data["no_card_after_words"] is True:
                 st["owner"]["no_card_after_words"] = True
@@ -617,11 +619,6 @@ def _owner_settings(st, ev, kind, data, actions, ctx):
                 st["owner"]["keep_work"] = False
             else:
                 st["owner"].pop("keep_work", None)
-        if "until_limit" in data:   # hub.json budget.until_limit (off by default): core/budget.until_limit
-            if data["until_limit"] is True:
-                st["owner"]["until_limit"] = True
-            else:
-                st["owner"].pop("until_limit", None)
         _modes_follow(st, ev, before)
         if "budget_gate" in data and (data["budget_gate"] is not False) != budget.gate(st):
             _budget_gate(st, ev, data["budget_gate"] is not False)
