@@ -7950,7 +7950,7 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[-2]["eval"], ["Retry transcription", "Download the recording", "Delete the recording"])
         # next to the "could not transcribe" line: a short reason from the hub (ffmpeg not found…), without a path
         shown = got[-1]["eval"]
-        self.assertRegex(shown, r"^The hub couldn't transcribe the voice message — the recording is saved, you can play it back: [^/]+$")
+        self.assertRegex(shown, r"^The hub couldn't transcribe the voice message\. The recording is saved, you can play it back: [^/]+$")
         self.assertEqual(len(os.listdir(os.path.join(self.state, "voice-failed"))), 1)   # and a copy on the server
 
     def test_a_failed_recording_from_an_older_hub_shows_no_reason_and_still_keeps_retry(self):
@@ -7960,7 +7960,7 @@ class PageInChrome(test_web.WebTest):
         self.ev("session.requested", "a", session_id="s-a", cwd="/w")
         self.ev("session.started", "a", session_id="s-a")
         old = ("const f = window.fetch; window.fetch = (u, o) => String(u).includes('/api/voice') ? Promise.resolve(new Response("
-               "JSON.stringify({error: 'The hub couldn\\'t transcribe the voice message — the recording is saved, you can play it back', id: 'x', file: '/api/voice/failed?id=x'}), "
+               "JSON.stringify({error: 'The hub couldn\\'t transcribe the voice message. The recording is saved, you can play it back', id: 'x', file: '/api/voice/failed?id=x'}), "
                "{status: 502})) : f(u, o); 1")
         fail = ("import('/static/js/voice.js').then((v) => v.transcribeRecording({data: 'AAAA', mime: 'audio/webm', "
                 "blob: new Blob(['x']), session: 'a'}, () => {})); 1")
@@ -7971,7 +7971,7 @@ class PageInChrome(test_web.WebTest):
                             {"until": f"{btns}.length == 3", "ms": 15000},
                             {"eval": "document.querySelector('.error-text').firstChild.textContent"})
         self.assertTrue(got[-2]["until"])
-        self.assertEqual(got[-1]["eval"], "The hub couldn't transcribe the voice message — the recording is saved, you can play it back")
+        self.assertEqual(got[-1]["eval"], "The hub couldn't transcribe the voice message. The recording is saved, you can play it back")
 
     def test_a_recording_without_speech_is_not_offered_for_retry(self):
         # the server answers 422 "no speech in the recording" (PR #288): that is an outcome, not a
@@ -23786,7 +23786,7 @@ class PageInChrome(test_web.WebTest):
                         {"eval": "document.querySelector('.upd-check > p').textContent"},
                         {"eval": "document.querySelector('.upd-check .upd-actions .btn.primary').textContent"})
         self.assertTrue(got[2]["until"], got)
-        self.assertIn("version 1.9.10 is available — Update installs it", got[3]["eval"])
+        self.assertIn("version 1.9.10 is available: Update installs it", got[3]["eval"])
         self.assertNotIn("undefined", got[3]["eval"])
         self.assertEqual(got[4]["eval"], "Update")
         for result, button in (("broken", True), ("restarting", False)):
@@ -23803,7 +23803,7 @@ class PageInChrome(test_web.WebTest):
         # Windows) or downloads the .deb (Linux); checked and waiting for the restart: no button; no app on the
         # server, or a shell from before A4 — the download link of the shell's PACKAGED, as before
         shots = os.environ.get("HUB_TEST_SHOTS")
-        cases = (({"auto": True}, "needs a new version of the app (environment 2, yours 1) — Update installs it", True),
+        cases = (({"auto": True}, "needs a new version of the app (environment 2, yours 1). Update installs it", True),
                  ({"auto": True, "deb": True}, "Update downloads it; the system then installs it", True),
                  ({"auto": False}, "download the new app", False))
         for shell, text, button in cases:
@@ -23960,7 +23960,7 @@ class PageInChrome(test_web.WebTest):
                                   ".startsWith('Restarting')"})
         self.assertTrue(got[2]["until"], got)
         self.assertEqual(got[3]["eval"], "Restart")
-        self.assertIn("version 1.9.10 is installed — restart the hub", got[4]["eval"])
+        self.assertIn("version 1.9.10 is installed: restart the hub", got[4]["eval"])
         self.assertTrue(got[6]["until"], got)
 
     def test_third_party_modules_are_marked_and_switch_on_the_modules_tab(self):
@@ -24474,12 +24474,12 @@ class PageInChrome(test_web.WebTest):
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "document.querySelector('.status .limstop')"},
                         {"eval": q})
         self.assertEqual([g["eval"] for g in got if "eval" in g][-1],
-                         ["executors — at your word", "The limit of the whole pool: a new executor — only at your word"])
+                         ["executors: at your word", "The limit of the whole pool: a new executor only at your word"])
         self.ev("owner.settings", None, timezone="UTC", parallel=3, budget_gate=False, channel="core")
         got = self.page({"until": "/after the reset/.test(document.querySelector('.status .limstop')?.textContent || '')"},
                         {"eval": q})
         self.assertEqual([g["eval"] for g in got if "eval" in g][-1],
-                         ["executors — after the reset", "The limit of the whole pool: new executors wait for the window to reset and rise by themselves"])
+                         ["executors: after the reset", "The limit of the whole pool: new executors wait for the window to reset and rise by themselves"])
         self.ev("budget.mode", None, mode="economy", why="window 5 h 90%", until=_t.time() + 3600, channel="core")
         got = self.page({"until": "document.querySelector('.status .limeco')"}, {"eval": q})
         self.assertEqual([g["eval"] for g in got if "eval" in g][-1],
@@ -26519,7 +26519,7 @@ class PageInChrome(test_web.WebTest):
                         {"until": "!!document.querySelector('.upd-check .hint')", "ms": 8000}, {"sleep": 300},
                         {"eval": "[document.querySelector('.upd-check .hint').textContent.includes('restart'), "
                                  "[...document.querySelectorAll('.upd-list > h3.day')].map((h) => h.textContent)]"})
-        self.assertEqual(got[-1]["eval"], [False, ["A new version is available — waiting for a hub restart"]])
+        self.assertEqual(got[-1]["eval"], [False, ["A new version is available: waiting for a hub restart"]])
 
     CHECK_ANSWERS = ("(() => {{ const f = window.fetch; window.fetch = (u, o) => String(u).includes('/api/update/check')"
                      " ? Promise.resolve(new Response(JSON.stringify({body}), {{status: {status},"
@@ -26581,7 +26581,7 @@ class PageInChrome(test_web.WebTest):
                         {"eval": self.CHECK_ANSWERS.format(body="{ok: true}", status=200)}, {"eval": self.PRESS_CHECK},
                         {"sleep": 500}, {"eval": see})
         self.assertEqual(got[-5]["eval"], [True, []])   # the line says it: once
-        self.assertEqual(got[-1]["eval"], [False, ["A new version is available — waiting for a hub restart"]])
+        self.assertEqual(got[-1]["eval"], [False, ["A new version is available: waiting for a hub restart"]])
 
     def test_updates_screen_keeps_the_restart_heading_and_the_trial_when_a_check_fails(self):
         # a failed check put its error in place of the line's words, while the heading stayed hidden because the line
@@ -26600,7 +26600,7 @@ class PageInChrome(test_web.WebTest):
                         {"until": "document.querySelector('.upd-check .hint').textContent.includes('Failed')", "ms": 4000},
                         {"sleep": 300}, {"eval": see})
         self.assertTrue(got[-3]["until"])
-        self.assertEqual(got[-1]["eval"], ["Failed: x", ["A new version is available — waiting for a hub restart"]])
+        self.assertEqual(got[-1]["eval"], ["Failed: x", ["A new version is available: waiting for a hub restart"]])
         self.ev("update.testing", None, **{"from": "a", "upstream": "b"}, channel="cli", owner=True)
         self.settle()
         got = self.page({"until": "document.querySelector('main').textContent.includes('tests are running')", "ms": 8000},
@@ -26680,7 +26680,7 @@ class PageInChrome(test_web.WebTest):
         self.settle()
         got = self.page({"until": self.REDRAWN, "ms": 8000}, {"sleep": 300}, {"eval": f"[{line}, {restart}.disabled]"})
         self.assertTrue(got[0]["until"])
-        self.assertEqual(got[-1]["eval"], ["Restarting — when the sessions are free", True])
+        self.assertEqual(got[-1]["eval"], ["Restarting once the sessions are free", True])
 
     def test_the_app_return_button_keeps_its_error_when_the_next_snapshot_comes(self):
         # "Return <previous>" wrote its error to the line in place: the next snapshot drew the line again without it

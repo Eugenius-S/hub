@@ -19,8 +19,8 @@ export const WORDS = {
   five_hour: "5 hours", seven_day: "Week", seven_day_opus: "Week (Opus)", seven_day_sonnet: "Week (Sonnet)",
   left: "{pct}% left", mark: "even pace", lapsed: "limit reset, no fresh reading", compact: "Compact", expanded: "Expanded", accounts: "Accounts",
   active: "active", soon: "soon", resets: "resets {when}", at: "Measured at {time}",
-  link: "No connection to the hub since {time} — showing the last measurement received. It updates by itself once the connection is back",
-  cache: "This is a saved copy — the hub has not answered since the page opened. It updates by itself once the connection is back",
+  link: "No connection to the hub since {time}: showing the last measurement received. It updates by itself once the connection is back",
+  cache: "This is a saved copy: the hub has not answered since the page opened. It updates by itself once the connection is back",
   idle: "The account is not active, and the hub measures only the active one. It updates once the hub switches to it",
   rest: "No session has run on this account for over an hour. Usage updates with the next session reply",
 };

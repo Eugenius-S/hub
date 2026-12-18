@@ -1041,18 +1041,16 @@ class Words(unittest.TestCase):
             if n.endswith(".json") and n not in ("sync.json", "glossary.json"):
                 with open(os.path.join(i18n, n), encoding="utf-8") as f:
                     walk(n, {k: v for k, v in json.load(f).items() if k.startswith("sitedemo.")})
-        # ... and the hub page's own English texts the demo shows: the feed, the cards, the field, the list, every section
-        # of Settings and what a visitor opens there ("More", a module's whole description, a tooltip): the demo is the
-        # page itself. A range (10–40 s, 9:00–18:00) is not a dash between words; the words the hub sends a session
-        # (ask_waiting_prompt) are the model's
+        # ... and the hub page's own English texts the demo shows: every text of the page and of Files (the feed, the cards,
+        # the field, the list, every section of Settings, what a visitor opens there, the states and the errors the page and
+        # its server say) and the core's few that the page itself shows: the demo is the page itself. A range (10–40 s,
+        # 9:00–18:00) is not a dash between words; the words the page sends a session in the owner's name (a task, a
+        # question) are the model's
         with open(os.path.join(i18n, "en.json"), encoding="utf-8") as f:
             en = json.load(f)
-        pages = ("web.settings.", "web.brief.", "web.plugins.", "web.modules.", "web.modinfo.", "web.voicehelp.",
-                 "web.instances.", "web.secrets.", "web.dock.", "web.composer.", "web.sidebar.", "web.main.", "web.feed.",
-                 "web.cards.", "web.markdown.")
-        shown = [k for k in en if k.startswith(pages) and k != "web.main.ask_waiting_prompt"] + [
-            "core.bus.linked_text", "cli.instance.no_main",
-            *[f"web.{p}.manifest_description" for p in ("components", "files", "flow", "tools", "usage")]]
+        model = {"web.main.ask_waiting_prompt", "web.groups.auto_task", "web.boards.run_text_many", "web.boards.run_text_one"}
+        shown = [k for k in en if k.startswith(("web.", "files.")) and k not in model] + [
+            "core.bus.linked_text", "cli.instance.no_main", "core.providers.none_speech"]
         from core import system
         bundled = os.path.join(os.path.dirname(i18n), "modules", "web", "bundled")
         for p in ("components", "files", "flow", "tools", "usage"):
