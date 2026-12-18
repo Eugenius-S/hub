@@ -136,6 +136,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   page; the page process needs `hub restart web` to say the sizes. No setting is needed — thanks: @eniwito (PR #230)
 - "Files": the sort list in the head (and the group list on a phone) now shows the page's arrow, so it reads as a
   drop-down list. Reload the page; no setting is needed — thanks: @eniwito (PR #231)
+- In the Classic theme the state counts under the list ("2 working · 22 idle · 106 asleep") no longer jump: the last
+  part used to drop to a second line when a word changed its form or a number got a digit, which moved the rows above
+  it. The font is 2 px smaller and the gaps tighter, so the usual rows fit one line. When they do not fit the column,
+  every state stands on a line of its own, never "two and one"; the form changes once, at one width, whatever the
+  numbers are. Clean keeps its counts as they were. Reload the page. No setting is needed — thanks: @eniwito (PR #233)
 
 ### For sessions
 - `hub send liaison --to <hub> --secret <name> "…"` gives the other hub a secret of this hub's Secrets: the owner
