@@ -302,8 +302,9 @@
   };
   const cardsElsewhere = () => peers().some((d) => d.cardsOpen?.());
   // a scene playing here or on the other hub that leads somewhere: what comes of it (a later scene, a card it leaves
-  // open) is not on the screen yet. The story's last scene (the restart) leads nowhere: words sent while it plays get the end
-  const leads = () => playing != null && (playing < ids.length - 1
+  // open) is not on the screen yet. The story's last step (the restart) leads nowhere — the recording's looks after it are
+  // no steps: words sent while it plays get the end
+  const leads = () => playing != null && (ids.some((id, n) => n > playing && triggers[id])
     || (passes[pass].scenes[playing].state?.sessions || []).some((s) => (s?.pending || []).length > 0));
   const busy = () => leads() || peers().some((d) => d.leads?.());
   // a scene ahead the visitor starts from a feed (the restart link): the story is not over while it is there; the other
