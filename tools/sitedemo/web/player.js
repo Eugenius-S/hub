@@ -67,9 +67,36 @@
   }
 
   // ---- the clock: "now" on the page is the recording's time plus the time since the scene began. It runs: the page's
-  // own waits and retries count on it (a clock that stands leaves a feed "Loading…" for good)
-  let offset = 0;
-  const anchor = (at) => { if (at) offset = at * 1000 - RealDate.now(); };
+  // own waits and retries count on it (a clock that stands leaves a feed "Loading…" for good). It never goes back: the
+  // page measures its short waits by it (a redraw held while a button is down or the feed scrolls, a receipt's wait),
+  // and a clock set back by the minute a visitor lingered over a scene would stretch each by that minute — words sent
+  // as a scene starts stay "sending". A scene that starts later than it did in the recording moves the recording on
+  // instead: every time of it the page is given (later) is that much later, so its rows still come "just now"
+  let offset = 0, shift = 0, anchored = false;
+  const anchor = (at) => {
+    if (!at) return;
+    const want = (at + shift) * 1000 - RealDate.now();
+    if (!anchored || want >= offset) offset = want;
+    else shift += (offset - want) / 1000;
+    anchored = true;
+  };
+  // the times of the recording are seconds of its day (scene.at): a number within a day of it is a time ("ts",
+  // "delivered_at", "since", …; tests/test_site_demo.py checks no other number of a pack is there)
+  const ats = P.passes.flatMap((p) => p.scenes.map((s) => s.at)).filter(Boolean);
+  const DAY_LO = Math.min(...ats) - 86400, DAY_HI = Math.max(...ats) + 86400;
+  const moved = (v) => {
+    if (typeof v === "number") return v >= DAY_LO && v <= DAY_HI ? v + shift : v;
+    if (Array.isArray(v)) return v.map(moved);
+    if (!v || typeof v !== "object") return v;
+    const o = {};
+    for (const k of Object.keys(v)) o[k] = moved(v[k]);
+    return o;
+  };
+  // a text of the recording (JSON) as the page gets it: its times moved on with the clock
+  const later = (text) => {
+    if (!shift || typeof text !== "string" || !/^\s*[[{]/.test(text)) return text;
+    try { return JSON.stringify(moved(JSON.parse(text))); } catch { return text; }
+  };
   class DemoDate extends RealDate {
     constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + offset); }
     static now() { return RealDate.now() + offset; }
@@ -170,12 +197,13 @@
   // the pack, below)
   // ... and its "Files" where the demo's "Files" are (files/ of the folder: the next port, or the build's address)
   // ... and a feed the visitor wrote in keeps their rows: its revision never goes below theirs (ownWords)
+  // ... and its times moved on with the clock (later)
   const shaped = (type, data) => {
     const voice = P.voice_text && (type === "snapshot" || data.includes('"voice"'));
     const files = type === "snapshot" || data.includes('"files_port"');
     const mine = own.size && data.includes('"timeline_rev"');
-    if (!voice && !files && !mine) return data;
-    const msg = JSON.parse(data);
+    if (!voice && !files && !mine) return later(data);
+    const msg = JSON.parse(later(data));
     if (voice) msg.voice = true;
     if (files) msg.files_port = FILES_PORT;
     if (mine && msg.timeline_rev) for (const name of own.keys()) msg.timeline_rev[name] = revOf(name, msg.timeline_rev[name] ?? 0, msg);
@@ -242,9 +270,11 @@
     let full = null;
     for (let i = Math.max(playing ?? pos, pos); i >= 0 && !full; i--) full = scenes[i].timelines?.[name] || null;
     const want = revOf(name, (live.timeline_rev || {})[name] ?? full?.rev ?? 0);
-    const rows = [...(full?.items || []), ...(own.get(name) || [])].filter((r) => (r.rev || 0) <= want);
+    const mine = own.get(name) || [];
+    const rows = [...(full?.items || []), ...mine].filter((r) => (r.rev || 0) <= want);
     const top = (f) => Math.max(0, ...rows.map(f).filter(Number.isFinite));
-    return { k: top((r) => r.k), seq: top((r) => r.seq), rev: want, ts: top((r) => r.ts) };
+    // the time of the last row as the page has it: the recording's moved on (later), the visitor's own as they came
+    return { k: top((r) => r.k), seq: top((r) => r.seq), rev: want, ts: top((r) => (mine.includes(r) ? r.ts : moved(r.ts))) };
   }
   function addOwn(name, row) {
     // halfway to the next whole number: the story's own rows (whole numbers) stay after the visitor's, however many
@@ -410,12 +440,14 @@
     }
     let items = [];
     try { items = JSON.parse(body).items || []; } catch { /* none */ }
-    return json({ items: items.map((item) => pathsKnown.get(JSON.stringify(item)) || {}) });
+    return json({ items: items.map((item) => moved(pathsKnown.get(JSON.stringify(item)) || {})) });
   }
 
+  // a recorded answer as the page gets it (its times moved on with the clock)
+  const replay = (hit) => new Response(later(hit[5]), { status: hit[3], headers: { "Content-Type": hit[4] || "application/json" } });
   function recorded(method, path, body) {
     const hit = recordedRaw(method, path, body);
-    return hit ? new Response(hit[5], { status: hit[3], headers: { "Content-Type": hit[4] || "application/json" } }) : null;
+    return hit ? replay(hit) : null;
   }
 
   // what a recorded action and the visitor's must share for the recorded answer to be theirs: the words sent and the
@@ -487,10 +519,11 @@
     if (!full && early) return null;
     if (!full) return json({ error: "no such session" }, 404);
     const want = revOf(name, (live.timeline_rev || {})[name] ?? full.rev);
-    const upto = [...full.items, ...(own.get(name) || [])].filter((r) => (r.rev || 0) <= want).sort((a, b) => a.k - b.k);
+    const mine = own.get(name) || [];
+    const upto = [...full.items, ...mine].filter((r) => (r.rev || 0) <= want).sort((a, b) => a.k - b.k);
     const whole = q.get("epoch") !== epoch || !since;
-    const items = whole ? upto : upto.filter((r) => (r.rev || 0) > since);
-    return json({ ...full, epoch, rev: Math.max(want, since), full: whole, items });
+    const items = (whole ? upto : upto.filter((r) => (r.rev || 0) > since)).map((r) => (mine.includes(r) || !shift ? r : moved(r)));
+    return json({ ...(shift ? moved({ ...full, items: [] }) : full), epoch, rev: Math.max(want, since), full: whole, items });
   }
 
   // the scene the page's request starts: a later one whose trigger it is (the request, the session, the words). The
@@ -548,7 +581,7 @@
     catchUp(next);
     start(next, branchOf(ids[next], body));
     const hit = passes[pass].scenes[next].http.find(([m, p]) => m === method && p.split("?")[0] === t.path);
-    return hit ? new Response(hit[5], { status: hit[3], headers: { "Content-Type": hit[4] } }) : json({ ok: true }, 202);
+    return hit ? replay(hit) : json({ ok: true }, 202);
   }
 
   // a scene started from outside the page's requests: the other hub's scene led to it (the stage), or the visitor's
@@ -578,7 +611,7 @@
     if (url.pathname === "/api/timeline" && method === "GET") return timeline(url.searchParams, true);
     if (method !== "GET" && !readOf(method, url.pathname + url.search, body)) return null;
     const hit = recordedRaw(method, url.pathname + url.search, body, true);
-    return hit ? new Response(hit[5], { status: hit[3], headers: { "Content-Type": hit[4] || "application/json" } }) : null;
+    return hit ? replay(hit) : null;
   }
 
   function respond(method, url, body) {

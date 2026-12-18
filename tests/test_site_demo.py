@@ -479,6 +479,70 @@ class SiteDemo(unittest.TestCase):
         self.assertTrue(got[-2]["until"], "no answer under the visitor's words while the scene plays")
         self.assertFalse(got[-1]["eval"], "the words still show as sending")
 
+    def test_own_words_in_the_hubs_chat_while_and_after_the_chip_plays_get_their_answer(self):
+        # the story played up to the chip (every card answered, Theo's by himself; own words in api, docs, web and the
+        # Hub's chat), the chip pressed with the mouse and words written at once, while its scene plays; then words again
+        # after it. Each gets the Hub's answer within a moment, nothing stays "sending", and the answer points the right
+        # way: "below" while the restart link is still to come under it, "above" once it is there. (The scene starts
+        # later than it did in the recording: the clock must not go back to it — the page holds its redraw for a pressed
+        # button by that clock, and the words stayed "sending" for as long as the visitor had lingered)
+        for width, height in ((1440, 900), (390, 844)):
+            for branch in scenes.ANSWERS:
+                with self.subTest(width=width, branch=branch):
+                    self.chip_and_words(width, height, branch)
+
+    def chip_and_words(self, width, height, branch):
+        self.window = [width, height]
+        self.addCleanup(setattr, self, "window", None)
+        self.stage()
+        got = self.page({"eval": f"{NORA}.location.hash = '#/s/api', 1"}, self.nora_shows(scenes.API_QUESTION),
+                        self.nora_answers(scenes.API_ANSWERS[0]),
+                        {"until": f"{NORA}.__demo.past('api-card') && !{NORA}.__demo.playing", "ms": WAIT},
+                        {"eval": f"{NORA}.location.hash = '#/s/hub', 1"}, self.nora_shows(scenes.QUESTION),
+                        self.nora_answers(branch),
+                        {"until": f"{NORA}.__demo.past('card') && !{NORA}.__demo.playing", "ms": WAIT})
+        if branch == scenes.ANSWERS[1]:   # Theo answers by himself (the stage taps his card in a few seconds)
+            got += self.page({"until": f"{NORA}.__demo.past('theo-card') && !{NORA}.__demo.playing", "ms": 2 * WAIT})
+        self.assertFalse([g for g in got if g.get("until") is False], got)
+        for chat in ("api", "docs", "web", "hub"):
+            self.reply_in(NORA, chat)
+        link = f"{NORA}.document.querySelector('main a[href=\"{scenes.RESTART_LINK}\"]')"
+        main = f"({NORA}.document.querySelector('main')?.innerText || '')"
+
+        def words_now(words):
+            return {"eval": f"(() => {{ const t = {NORA}.document.querySelector('main .composer textarea'); t.focus(); "
+                            f"t.value = {json.dumps(words)}; t.dispatchEvent(new Event('input', {{bubbles: true}})); "
+                            "t.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true})); return 1; })()"}
+
+        def answered(words):
+            return [{"until": f"{main}.split({json.dumps(words)}).slice(1).join('').includes('This demo follows') && "
+                              f"!{NORA}.document.querySelector('main .outgoing')", "ms": 2000},
+                    {"eval": f"JSON.stringify([!!{NORA}.document.querySelector('main .outgoing'), "
+                             f"{main}.split({json.dumps(words)}).slice(1).join('').slice(0, 160)])"}]
+        # the chip as a mouse presses it (the page holds its redraws while a button is down), the words right after
+        during, after = f"Search page too ({width})?", f"And the footer ({width})?"
+        press = (f"(() => {{ const w = {NORA}, c = w.document.getElementById('demo-next'), o = {{bubbles: true, "
+                 "composed: true, pointerId: 1, isPrimary: true, button: 0}; c.dispatchEvent(new w.PointerEvent('pointerdown', o)); "
+                 "c.dispatchEvent(new w.PointerEvent('pointerup', o)); c.click(); return 1; })()")
+        # the visitor reads a while first: longer than the recording waited before the chip's words (9–17 s)
+        got = self.page({"eval": f"{NORA}.location.hash = '#/s/hub', 1"},
+                        {"until": f"!!{NORA}.document.getElementById('demo-next')", "ms": WAIT}, {"sleep": 20000},
+                        {"eval": press},
+                        words_now(during), {"until": f"{NORA}.__demo.playing === 'voice'", "ms": 2000}, *answered(during))
+        self.assertTrue(got[1]["until"], "no chip in the Hub's chat")
+        self.assertTrue(got[5]["until"], "the chip did not start its scene")
+        self.assertTrue(got[-2]["until"], f"no answer to the words sent while the chip plays: {got[-1]['eval']}")
+        got = self.page({"until": f"{NORA}.__demo.past('voice') && !{NORA}.__demo.playing && !!{link}", "ms": WAIT},
+                        {"sleep": 1000}, words_now(after), *answered(after),
+                        {"eval": f"(() => {{ const m = {main}, at = (w) => [...m.matchAll(new RegExp(w, 'g'))].map((x) => x.index); "
+                                 "return JSON.stringify([at('restart this hub now'), at('next step below'), at('next step above')]); })()"})
+        self.assertTrue(got[0]["until"], "the chip's scene did not end with its restart link")
+        self.assertTrue(got[-3]["until"], f"no answer to the words sent after the chip's scene: {got[-2]['eval']}")
+        self.assertIn("Tap its next step above", json.loads(got[-2]["eval"])[1])
+        (restart,), below, above = json.loads(got[-1]["eval"])
+        self.assertTrue(below and all(i < restart for i in below), (restart, below))
+        self.assertTrue(above and all(i > restart for i in above), (restart, above))
+
     said = 0
 
     def reply_in(self, win, chat):
