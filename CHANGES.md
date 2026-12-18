@@ -130,6 +130,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   semantic colors (`--background-base-elevated`, `--text-danger-default`, `--border-base-default`…) that follow the
   theme's colors. Nothing on the page reads them yet, so the look does not change (Plugin API 1.49, EXTENDING.md).
   Takes effect after the update's restart — thanks: @kalimullin (PR #232)
+- "Files": opening an agent's folder from the left column no longer makes the tiles jump between columns while the
+  previews load. A picture's tile now has its proportions before its preview arrives, as a picture in the feed does, so
+  the tiles below it stay where they are (Plugin API 1.49: `w` and `h` of a tile in `GET /api/library`). Reload the
+  page; the page process needs `hub restart web` to say the sizes. No setting is needed — thanks: @eniwito (PR #230)
+- "Files": the sort list in the head (and the group list on a phone) now shows the page's arrow, so it reads as a
+  drop-down list. Reload the page; no setting is needed — thanks: @eniwito (PR #231)
 
 ### For sessions
 - `hub send liaison --to <hub> --secret <name> "…"` gives the other hub a secret of this hub's Secrets: the owner

@@ -18,8 +18,10 @@
 .flib-top { display: flex; align-items: center; gap: 10px; padding: 14px 20px 4px; flex-wrap: wrap; }
 .flib-title { margin: 0; font-size: var(--text-lg); font-weight: 600; flex: 1; }
 .flib-tools { display: flex; align-items: center; gap: 6px; }
-.flib-select { height: 32px; border-radius: 8px; border: 1px solid var(--border); background: var(--card, var(--background));
-  color: var(--foreground); font: inherit; padding: 0 8px; max-width: 100%; }
+/* a select of the page (css/base.css draws its arrow and leaves room for it at the end): only the color is set here —
+   a `background:` shorthand or a `padding:` shorthand would erase the arrow and its room */
+.flib-select { height: 32px; border-radius: 8px; border: 1px solid var(--border); background-color: var(--card, var(--background));
+  color: var(--foreground); font: inherit; padding-block: 0; padding-inline-start: 10px; max-width: 100%; }
 .flib-groups, .flib-search { display: none; }
 .flib-ib { width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none;
   color: var(--muted-foreground); cursor: pointer; }
@@ -54,6 +56,7 @@
 .flib-tile:focus-visible, .flib-row:focus-visible, .flib-group:focus-visible, .flib-tab:focus-visible {
   outline: 2px solid var(--ring); outline-offset: 2px; }
 .flib-tile > .flib-img { display: block; width: 100%; height: auto; min-height: 60px; background: var(--muted); }
+.flib-tile > .flib-img.flib-sized { min-height: 0; }   /* the server said its size: the box has its proportions at once */
 .flib-tile > .flib-txt { display: flex; flex-direction: column; padding: 10px 12px 12px; gap: 4px; }
 .flib-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; min-width: 0; }
 .flib-head .flib-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }

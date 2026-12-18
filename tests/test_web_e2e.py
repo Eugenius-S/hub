@@ -24687,6 +24687,79 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[7]["eval"], [False, False], got)         # gathered, and no pill to press
         self.assertEqual(got[-1]["errors"], [])
 
+    def test_files_selects_show_the_pages_arrow_and_stand_level_with_the_view_buttons(self):
+        """The sort list (and the group list on a phone) of "Files" is a select of the page: the page's arrow stays on it
+        and has room at the end of the line (its own `background:` shorthand once erased the arrow), and it is as tall as
+        the view buttons next to it."""
+        d = tempfile.mkdtemp(prefix="library-")
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)   # portable: a temp folder of one plain file
+        with open(os.path.join(d, "plan.md"), "w") as f:
+            f.write("# Plan\n")
+        self.ev("session.requested", "a", session_id="s-a", cwd=d)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("session.said", "a", text=f"The plan: {os.path.join(d, 'plan.md')}")
+        self.settle()
+        # [gradients of the arrow, room for it at the end, as tall as the view button]
+        probe = ("(sel) => { const s = document.querySelector(sel), cs = getComputedStyle(s), "
+                 "b = document.querySelector('.flib-tools .flib-ib'); "
+                 "return [cs.backgroundImage.split('linear-gradient').length - 1, parseFloat(cs.paddingInlineEnd) >= 20, "
+                 "s.getBoundingClientRect().height === b.getBoundingClientRect().height]; }")
+        sort = f"({probe})('.flib-tools .flib-select')"
+        groups = f"({probe})('.flib-groups')"
+        for look in ("clean", "classic"):
+            with self.subTest(look=look):
+                clean = {"look": None} if look == "clean" else {}
+                got = self.page({"go": "about:blank", **clean}, {"local": {"hub.theme": '{"id":"core:%s"}' % look}},
+                                {"size": [1300, 800]}, {"go": f"http://127.0.0.1:{self.port}/#/x/files", **clean},
+                                {"until": "document.querySelectorAll('.flib-grid > *').length === 1", "ms": 10000},
+                                {"eval": sort},
+                                {"size": [390, 844]}, {"go": f"http://127.0.0.1:{self.port}/#/x/files", **clean},
+                                {"until": "document.querySelectorAll('.flib-grid > *').length === 1", "ms": 10000},
+                                {"eval": groups})
+                self.assertEqual(got[5]["eval"], [2, True, True], got)       # the arrow (two gradients), room for it, the height
+                self.assertEqual(got[-1]["eval"][:2], [2, True], got)        # the phone's group list: the arrow too (touch buttons are taller)
+
+    def test_files_picture_tiles_keep_their_boxes_while_the_pictures_load(self):
+        """A picture's tile is as high before its preview arrives as after: the tiles stand in columns of their own height
+        (CSS columns), and a tile with a bare 60 px box grew as each preview came in — every tile below it moved, many to
+        another column, at every agent's folder opened from the left column (hub 1.19.0). The server says each picture's
+        size, the box has its proportions at once."""
+        from tests.test_imgthumb import png
+        d = tempfile.mkdtemp(prefix="library-")
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)   # portable: a temp folder of plain files
+        self.ev("session.requested", "a", session_id="s-a", cwd=d)
+        self.ev("session.started", "a", session_id="s-a")
+        for name, w, h in (("wide.png", 400, 100), ("tall.png", 100, 400), ("square.png", 300, 300), ("flat.png", 600, 80)):
+            png(os.path.join(d, name), w, h, noise=False)
+            self.ev("owner.file", None, path=os.path.join(d, name), caption=name, channel="session", owner=False, sender="a")
+        with open(os.path.join(d, "note.md"), "w") as f:
+            f.write("x\n")
+        self.ev("session.said", "a", text=f"Notes: {os.path.join(d, 'note.md')}")
+        self.settle()
+        # the previews are held where the page sets their address, and let go on the test's word: the layout before and after
+        hold = ("window.__held = []; const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src'); "
+                "Object.defineProperty(HTMLImageElement.prototype, 'src', { configurable: true, get() { return src.get.call(this); }, "
+                "set(v) { if (this.classList.contains('flib-img')) window.__held.push([this, v]); else src.set.call(this, v); } }); window.__release = () => window.__held.splice(0).forEach(([i, v]) => src.set.call(i, v));")
+        boxes = ("[...document.querySelectorAll('.flib-grid > *')].map((t) => { const r = t.getBoundingClientRect(); "
+                 "return [t.querySelector('.flib-name').textContent, Math.round(r.left), Math.round(r.top + scrollY), Math.round(r.height)]; })"
+                 ".sort((a, b) => a[0].localeCompare(b[0]))")
+        names = "[...document.querySelectorAll('#nav-extra .srow.nav .nm')].map((n) => n.textContent)"
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/", "init": hold}, {"until": f"{names}.includes('Files')"},
+                        {"eval": "(location.hash = '#/x/files', 1)"},
+                        {"until": "document.querySelectorAll('.flib-grid > *').length === 5 && window.__held.length === 4", "ms": 20000},
+                        {"eval": boxes}, {"eval": "(window.__release(), 1)"},
+                        {"until": "[...document.querySelectorAll('.flib-grid img')].every((i) => i.complete && i.naturalWidth)", "ms": 20000},
+                        {"sleep": 300}, {"eval": boxes}, {"errors": 300})
+        self.assertTrue(got[3]["until"], got)
+        self.assertTrue(got[6]["until"], got)
+        before, after = got[4]["eval"], got[8]["eval"]
+        self.assertEqual([b[0] for b in before], [a[0] for a in after])
+        for b, a in zip(before, after):
+            self.assertEqual(a[1], b[1], (before, after))                     # no tile changed its column
+            self.assertLessEqual(abs(a[2] - b[2]), 2, (before, after))        # nor its place down the column
+            self.assertLessEqual(abs(a[3] - b[3]), 2, (before, after))        # nor its height
+        self.assertEqual(got[-1]["errors"], [])
+
     def test_files_closes_back_to_where_it_was_opened(self):
         """The section has a way out: × at the end of its head on a wide screen, "←" before the title on a phone, and Esc;
         each goes back to the chat it was opened from (16.12: the owner did not see how to close it)."""
