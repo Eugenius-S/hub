@@ -561,6 +561,19 @@ class Pipe(unittest.TestCase):
         self.assertEqual(len(v3(b).poll(0)["items"]), 2)
         self.assertEqual(self.relay.core.store.all("SELECT v FROM queue ORDER BY v"), [(2,), (3,)])
 
+    def test_a_v4_envelope_goes_only_to_a_hub_that_says_4(self):
+        """A letter with a secret (spec d3879759 §3.2): a hub of v3 reads files but not a secret — it gets v1 to v3, the
+        v4 letter waits for a hub that says 4; the relay still takes no version it does not know."""
+        a, b = self.pair()
+        boxes = {v: head_envelope(a, box_head(a, b, v=v)) for v in (2, 3, 4)}
+        for raw in boxes.values():
+            self.assertEqual(a.client.send(b.fp, raw)["stored"], "new")
+        self.assertEqual(len(v3(b, "2").poll(0)["items"]), 1)
+        self.assertEqual(len(v3(b, "3").poll(0)["items"]), 2)
+        self.assertEqual(len(v3(b, "4").poll(0)["items"]), 3)
+        self.assertEqual(self.relay.core.store.all("SELECT v FROM queue ORDER BY v"), [(2,), (3,), (4,)])
+        self.refused("bad_envelope", a.client.send, b.fp, head_envelope(a, box_head(a, b, v=5)))
+
     def test_the_operators_list_shows_the_days_pipes(self):
         a, b = self.pair()
         fid = os.urandom(16).hex()

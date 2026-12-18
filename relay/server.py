@@ -144,8 +144,9 @@ BATCH = (32, 4 * 2 ** 20)  # envelopes and bytes in one inbox answer
 ALLOW_MAX = 1000
 ACK_MAX = 256
 LABEL_MAX = 100
-BUS_V = 3                  # the newest bus version whose envelopes the relay takes (said by /v1/hello); v3 — a letter
-#                            with files, the same head as v2: it goes only to a hub that says 3 (inbox)
+BUS_V = 4                  # the newest bus version whose envelopes the relay takes (said by /v1/hello); v3 — a letter
+#                            with files, v4 — a letter with a secret, the same head as v2: each goes only to a hub that
+#                            says its version or a later one (inbox)
 # the pipe (spec bus-files §6): a file goes from the sender's hub to the receiver's while both are online, through two
 # requests the relay joins — nothing of it is kept here
 PIPE_PART = 2 ** 20 + 16   # one sealed part of a file: 1 MiB and its tag (a cut for the day's limit falls between them)
@@ -1056,11 +1057,11 @@ class Relay:
                     self.waits[fp][0].notify_all()
 
     def _waiting(self, fp, version=1):
-        """What waits for the hub: a v3 envelope (a letter with files) only for a hub that says 3 — the one that reads
-        it; a hub rolled back does not get it, and it waits out its term (the sender hears «expired»). v1 and v2 go as
-        before, whatever the hub says."""
+        """What waits for the hub: an envelope of v3 (files) or v4 (a secret) only for a hub that says its version or a
+        later one — the one that reads it; a hub rolled back does not get it, and it waits out its term (the sender
+        hears «expired»). v1 and v2 go as before, whatever the hub says."""
         now = self.now()
-        rows = self.store.all("SELECT src, id, body FROM queue WHERE dst = ? AND exp > ? AND (v < 3 OR ? >= 3) "
+        rows = self.store.all("SELECT src, id, body FROM queue WHERE dst = ? AND exp > ? AND (v < 3 OR v <= ?) "
                               "ORDER BY put, src, id LIMIT ?", fp, now, version, BATCH[0])
         out, size = [], 0
         for src, mid, body in rows:
