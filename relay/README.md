@@ -218,7 +218,7 @@ part by part, with the file's key from the signed letter. The GET's answer is si
 connection (`Connection: close`).
 
 `GET /v1/hello` (unsigned) answers `{v, key, bus_v, pipes}`: `bus_v` is the newest envelope version the relay takes
-(3; a relay of older code says 2 or has no such field and takes only version 1); `pipes: {max, part}` — the longest
+(4; a relay of older code says 3 or 2, or has no such field and takes only version 1); `pipes: {max, part}` — the longest
 stream and one sealed part (a relay without it carries no files).
 
 Refusals are JSON `{code, error?}`: `unsigned`, `bad_signature`, `clock`, `replay`, `unknown_hub`, `removed`,
@@ -236,7 +236,8 @@ minutes ahead.
 |---|---|
 | box v1 | `v: 1, t: "box", id, ts, exp, from, to, ct` |
 | box v2 | the same with `v: 2` and `cls` ∈ `chat`, `line`, `liaison`, `ctl` (the receiving core counts by class before it opens the box) |
-| box v3 | the same as v2 with `v: 3`: a letter with files; the relay gives it only to a hub that says 3 (a hub rolled back does not get it — it waits out its term) |
+| box v3 | the same as v2 with `v: 3`: a letter with files; the relay gives it only to a hub that says 3 or more (a hub rolled back does not get it — it waits out its term) |
+| box v4 | the same as v2 with `v: 4`: a letter with a secret (sealed like any box: the relay sees no name and no value); the relay gives it only to a hub that says 4 or more |
 | intro v1 | `v: 1, t: "intro", id, ts, exp, card` |
 | intro v2 | the same with `v: 2`, and at most one of: `link {id, sig}` (the hub came by a link: `sig` — the one-time key's signature, printable ASCII ≤ 1024), `link_ack {id, fpB, intro_id}` (the answer, bound to that hub and its introduction), `link_refused {id, fpB, code}` (`code` — lower-case letters and `_`) |
 

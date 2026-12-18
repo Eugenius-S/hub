@@ -844,7 +844,7 @@ def page_view(st, now=None):
             # the person is the owner's deputy (core/deputies.py): the area on the hub's card, and why it is off
             **{k: v for k, v in (("deputy", _deputy_view(st, c)),) if v},
             "agents": dict(c.get("agents") or {}),
-            "v2": busstate.effective_v(b, c) >= 2, "quarantine": bool(c.get("quarantine")),
+            "v2": busstate.effective_v(b, c) >= 2, "quarantine": bool(c.get("quarantine")), "v4": busstate.effective_v(b, c) >= 4,
             "chat_in": len(chat), "last_in": max(chat, default=0)})
     links = [{"id": k, "state": r.get("state"), "exp": r.get("exp"), "ts": r.get("ts"), "posted": bool(r.get("posted")),
               "invite": bool(r.get("invite")), "code": r.get("code"), "label": r.get("label"),

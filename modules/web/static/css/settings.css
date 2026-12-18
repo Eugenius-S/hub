@@ -396,6 +396,12 @@ main > .head.set-head { display: none; }
 .sec-dlg-sec textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: var(--text-sm); padding: 5px 9px; border-radius: var(--radius);
   border: 1px solid var(--border); background: var(--background); color: var(--foreground); }
 .sec-dlg-sec .opt small { display: block; color: var(--muted-foreground); }
+/* "Give to a hub…" (bussecret.js): the hub, the words, what it means, «Give» — one under another */
+.sec-give-form { display: grid; gap: 6px; }
+/* background-color and padding-inline-start only: the arrow is base.css's background image and right padding */
+.sec-give-form select { max-width: 480px; font-size: var(--text-sm); padding-block: 5px; padding-inline-start: 9px; border-radius: var(--radius);
+  border: 1px solid var(--border); background-color: var(--background); color: var(--foreground); }
+.sec-give > .btn, .sec-give-form > .btn { justify-self: start; }
 .sec-prev > summary { cursor: pointer; color: var(--muted-foreground); font-size: var(--text-sm); }
 .sec-dlg-line { margin: 0 20px 8px; }
 .sec-dlg-line[hidden] { display: none; }

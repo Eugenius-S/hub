@@ -32,7 +32,8 @@ ZONES = (
                 "core/toolsuggest.py", "modules/web/toolsweb.py",   # what a session gets on its request or the owner's press
                 "core/linkadd.py", "modules/web/linkweb.py",   # a plugin by a GitHub link: what is installed and given
                 "platforms/runwrap.py", "modules/secrets/", "modules/web/secretsweb.py", "core/secretpin.py",
-                "core/secretcard.py", "core/secretfold.py", "modules/web/secretcardweb.py")),
+                "core/secretcard.py", "core/secretfold.py", "modules/web/secretcardweb.py",
+                "core/bussecret.py", "core/bussecretcli.py", "modules/web/bussecretweb.py")),   # a secret to another hub
     # ^ what a session may run or reach, who may answer for the owner, which plugins and programs are trusted, which
     # settings a session changed behind the owner's back, the vault of secrets and what hands its values out
     ("access", ("modules/tailnet/", "modules/cloudflare/", "modules/files/server.py", "modules/files/imgthumb.py", "core/remote.py", "core/jwt.py",

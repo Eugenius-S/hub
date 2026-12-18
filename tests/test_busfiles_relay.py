@@ -57,7 +57,7 @@ class FilesThroughTheRelay(unittest.TestCase):
             hub.ask("bus.contact_requested", {"op": "verify", "name": name})
         a.ask("bus.contact_requested", {"op": "link", "name": na, "person": PERSON})   # A's own hub: no liaison
         self.settle_once()
-        self.assertEqual(a.bus["relay"]["bus_v"], 3)
+        self.assertEqual(a.bus["relay"]["bus_v"], 4)   # a relay with pipes (3) that carries secrets too (4)
         data = os.urandom(3 * busfiles.PART + 777)                               # four parts
         path = os.path.join(a.h.state_dir, "..", "report.bin")
         with open(path, "wb") as f:

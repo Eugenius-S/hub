@@ -2038,6 +2038,25 @@ def secret_pin_cmd(op):
     print(i18n.t("cli.secrets.pin_done"))
 
 
+def send_to_hub(rest):
+    """hub send liaison --to <contact> [--thread T] [--attach F]… [--secret NAME[:NAME THERE]] "…": a request to the
+    bus's liaison about a contact (spec hubbus §5.13) — its files (spec bus-files) read once, here, sealed by the core;
+    a secret of the Secrets goes to the owner's card instead (core/bussecretcli.py)."""
+    from core import buscli, i18n, liaison
+    to, words = value_of([w for w in rest if w not in ("--now", "--fyi")], "--to")
+    thread, words = value_of(words, "--thread")   # the thread the words answer in (several matters with one hub)
+    secret, words = value_of(words, "--secret")
+    attach = []
+    while "--attach" in words:
+        path, words = value_of(words, "--attach")
+        attach += ["--attach", os.path.abspath(path)]
+    if len(words) > 1 and words[0] == liaison.NAME:   # `-` and `--file PATH` give the text, as in the ordinary hub send
+        words = [words[0], text_or_exit(words[1:], i18n.t("cli.bus.request_usage"))]
+    return buscli.main(["request", "--to", to, *(["--thread", thread] if thread else []),
+                        *(["--secret", secret] if secret else []), *attach, *words], put,
+                       current, STATE, me=ME, outsider=OUTSIDER, rejected=REJECT_WHY)
+
+
 def main(argv):
     global ARGV
     from core import i18n   # one import for the whole function: an import in a branch would make i18n local and unbound elsewhere
@@ -2311,17 +2330,7 @@ def main(argv):
         busy_note(put("message.received", None, {"to": words[0], "text": text, "for": mid,
                                                  **({"card": card} if card else {}), **({"now": True} if now else {})}))
     elif cmd == "send" and "--to" in rest:   # a request to the bus's liaison about a contact (spec hubbus §5.13)
-        from core import buscli, liaison
-        to, words = value_of([w for w in rest if w not in ("--now", "--fyi")], "--to")
-        thread, words = value_of(words, "--thread")   # the thread the words answer in (several matters with one hub)
-        attach = []   # files that go with the words (spec bus-files): read once, here, sealed by the core
-        while "--attach" in words:
-            path, words = value_of(words, "--attach")
-            attach += ["--attach", os.path.abspath(path)]
-        if len(words) > 1 and words[0] == liaison.NAME:   # `-` and `--file PATH` give the text, as in the ordinary hub send
-            words = [words[0], text_or_exit(words[1:], i18n.t("cli.bus.request_usage"))]
-        sys.exit(buscli.main(["request", "--to", to, *(["--thread", thread] if thread else []), *attach, *words], put,
-                             current, STATE, me=ME, outsider=OUTSIDER, rejected=REJECT_WHY))
+        sys.exit(send_to_hub(rest))
     elif cmd == "send" and len(rest) >= 2:
         now = "--now" in rest   # urgent, without the queue: hub or owner (owner decision 2026-10-09)
         fyi = "--fyi" in rest   # for information: does not wake and does not start a turn; arrives with its next turn

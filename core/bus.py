@@ -35,7 +35,9 @@ V = 1                      # the envelope of version 1 (the card's head stays v1
 V2 = 2                     # the envelope of version 2: a box with a class, an introduction with a link field
 V3 = 3                     # the envelope of version 3: a letter with files and the files' outcomes (spec bus-files §8);
 #                            the same head as v2 — a letter without files goes as v1 or v2, as before
-BUS_V = 3                  # the hub's protocol version, named in its card (`bus_v`) and to the relay (X-Hub-Bus-V)
+V4 = 4                     # the envelope of version 4: a letter with a secret of the Secrets (core/bussecret.py), the
+#                            same head as v2; only to a hub that reads it, through a relay that carries it
+BUS_V = 4                  # the hub's protocol version, named in its card (`bus_v`) and to the relay (X-Hub-Bus-V)
 LINK_MIN_V = 2             # a link asks no more of the hub that reads it: a hub of v2 takes a link of a hub of v3
 MIN_LIB = (47, 0)
 CARD_PREFIX = "hub-bus-card-1:"
@@ -84,7 +86,19 @@ V3_KINDS = {"files_taken": {"kind", "of", "ids"}, "files_refused": {"kind", "of"
 FILES_CODES = {"files_refused": ("files_full", "files_off", "bad_files", "expired"),
                "files_withdrawn": ("files_off", "expired")}
 RECEIPT_STATUS = ("ok", "held", "refused")
-REFUSE_CODES = ("not_allowed", "rate", "unknown_thread", "declined", "expired")
+REFUSE_CODES = ("not_allowed", "rate", "unknown_thread", "declined", "expired",
+                "secrets_off", "bad_secret", "secrets_busy")   # v4: the receiver's Secrets do not work, did not take
+#                                                                the secret, or were busy (another writer): ask again
+# a secret a letter of v4 carries (core/bussecret.py): exactly these keys; a field of its own — exactly its kind's keys
+SECRET_KEYS = {"name", "sites", "commands", "login", "password", "fields"}
+SECRET_FIELD_KEYS = {"text": {"key", "label", "kind", "value"}, "secret": {"key", "label", "kind", "value"},
+                     "totp": {"key", "label", "kind", "seed"}}
+SEED_KEYS = {"key", "digits", "period", "algorithm"}
+SECRET_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,39}")   # modules/secrets/vault.NAME
+SECRET_FIELD = re.compile(r"[a-z][a-z0-9-]{0,23}")              # vault.FIELD_KEY
+# a site is an origin as the vault keeps it (vault.origin_of): no words of the other hub get into the core's own line
+SECRET_ORIGIN = re.compile(r"https?://[A-Za-z0-9._\[\]:-]{1,259}")   # a host up to 253 and its port
+SECRET_VALUE_MAX, SECRET_FIELDS_MAX, SECRET_SITES_MAX = 4096, 12, 20   # vault.VALUE_MAX, FIELDS_MAX, SITES_MAX
 LATER_KINDS = ("rotate", "revoke")   # valid in the format, handled by a later slice (S5)
 
 
@@ -498,7 +512,7 @@ def parse_head(text):
     h = strict(text)
     if not isinstance(h, dict) or h.get("t") not in HEAD_KEYS or set(h) != _head_keys(h):
         raise Error("bad_format", "keys")
-    if not (_is_int(h["v"]) and h["v"] in (V, V2, V3) and ID.fullmatch(str(h["id"])) and isinstance(h["id"], str)
+    if not (_is_int(h["v"]) and h["v"] in (V, V2, V3, V4) and ID.fullmatch(str(h["id"])) and isinstance(h["id"], str)
             and _is_int(h["ts"]) and _is_int(h["exp"]) and h["ts"] < h["exp"] <= h["ts"] + TTL):
         raise Error("bad_format", "fields")
     if h["t"] == "box":
@@ -507,7 +521,7 @@ def parse_head(text):
         n = len(_unb64(h["ct"]))
         if not NENC + BUCKETS[0] + TAG <= n <= NENC + BUCKETS[-1] + TAG:
             raise Error("bad_format", "ct size")
-        if h["v"] in (V2, V3) and h["cls"] not in CLASSES:
+        if h["v"] in (V2, V3, V4) and h["cls"] not in CLASSES:
             raise Error("bad_format", "cls")
     else:
         _card_fields(h["card"])
@@ -519,7 +533,7 @@ def parse_head(text):
 def _head_keys(h):
     """The exact keys of this head: v1 as it was; v2 — a box with `cls`, an introduction with at most one link field."""
     t = h["t"]
-    if h.get("v") == V3:   # a box of v3 is a v2 box with files inside; an introduction of v3 does not exist
+    if h.get("v") in (V3, V4):   # a v2 box with files (v3) or a secret (v4) inside; no introduction of either
         return HEAD_KEYS[t] | {"cls"} if t == "box" else set()
     if h.get("v") != V2:
         return HEAD_KEYS[t]
@@ -669,10 +683,8 @@ def _inner(blob, v=V):
               and isinstance(d["ids"], list) and 0 < len(d["ids"]) <= busfiles.FILES_MAX
               and all(isinstance(i, str) and ID.fullmatch(i) for i in d["ids"]) and len(set(d["ids"])) == len(d["ids"])
               and (kind == "files_taken" or d["code"] in FILES_CODES[kind]))
-    elif kind == "message" and v == V3:   # a letter with files: the message of v2 and `files`, at least one
-        keys = set(d) - {"for"}
-        ok = (keys == MESSAGE_KEYS | {"files"} and d.get("for", "owner") == "owner" and _message_ok(d)
-              and _files_ok(d["files"]))
+    elif kind == "message" and v in (V3, V4):   # the message of v2 and its files (v3) or its secret (v4)
+        ok = _letter_ok(d, v)
     elif kind == "message":
         keys = set(d) - ({"for"} if v == V2 else set())
         ok = keys == MESSAGE_KEYS and d.get("for", "owner") == "owner" and _message_ok(d)
@@ -693,6 +705,54 @@ def _message_ok(d):
                 and _text(d["label"], 100) and isinstance(d["thread"], str) and ID.fullmatch(d["thread"])
                 and (d["in_reply_to"] is None or isinstance(d["in_reply_to"], str) and ID.fullmatch(d["in_reply_to"]))
                 and _is_int(d["seq"]) and isinstance(d["text"], str) and d["of"] is None)
+
+
+def _letter_ok(d, v):
+    """A letter of v3 (the message of v2 and `files`) or of v4 (the message of v2 and `secret`): exactly one of them."""
+    extra, check = ("files", _files_ok) if v == V3 else ("secret", _secret_ok)
+    return (set(d) - {"for"} == MESSAGE_KEYS | {extra} and d.get("for", "owner") == "owner" and _message_ok(d)
+            and check(d[extra]))
+
+
+def _secret_value(v, least=1):
+    return (isinstance(v, str) and least <= len(v) <= SECRET_VALUE_MAX
+            and not any(ord(c) < 32 or ord(c) == 127 for c in v))
+
+
+def _secret_ok(s):
+    """The secret of a letter of v4: a name, its sites and «into commands», a password (4+) with a login or none, and
+    fields of their kinds — at least a password or one field. The receiving vault checks the values again by its own
+    rules (core/bussecret.py: bad_secret)."""
+    if not (_secret_head_ok(s) and (s["password"] is None and s["login"] is None or _secret_value(s["password"], 4)
+                                    and (s["login"] is None or _secret_value(s["login"])))):
+        return False
+    keys = [f.get("key") for f in s["fields"] if isinstance(f, dict)]
+    return ((s["password"] is not None or bool(s["fields"])) and len(set(keys)) == len(s["fields"])
+            and all(_secret_field_ok(f) for f in s["fields"]))
+
+
+def _secret_head_ok(s):
+    """The keys of a letter's secret, its name, sites, switch and the list of fields."""
+    return bool(isinstance(s, dict) and set(s) == SECRET_KEYS and isinstance(s["name"], str)
+                and SECRET_NAME.fullmatch(s["name"]) and isinstance(s["sites"], list)
+                and len(s["sites"]) <= SECRET_SITES_MAX
+                and all(isinstance(x, str) and SECRET_ORIGIN.fullmatch(x) for x in s["sites"])
+                and type(s["commands"]) is bool and isinstance(s["fields"], list)
+                and len(s["fields"]) <= SECRET_FIELDS_MAX)
+
+
+def _secret_field_ok(f):
+    kind = f.get("kind")
+    if not (kind in SECRET_FIELD_KEYS and set(f) == SECRET_FIELD_KEYS[kind] and isinstance(f["key"], str)
+            and SECRET_FIELD.fullmatch(f["key"]) and f["key"] not in ("password", "username", "login")
+            and _text(f["label"], 40) and f["label"]):
+        return False
+    if kind != "totp":
+        return _secret_value(f["value"])
+    seed = f["seed"]
+    return (isinstance(seed, dict) and set(seed) == SEED_KEYS and _secret_value(seed["key"])
+            and seed["digits"] in (6, 8) and seed["period"] in (30, 60)
+            and seed["algorithm"] in ("SHA1", "SHA256", "SHA512"))
 
 
 def _files_ok(files):
@@ -1049,12 +1109,32 @@ def receive(bus_state, keys, raw, now):
             **{k: inner[k] for k in ("agent_from", "agent_to", "label", "thread", "in_reply_to", "seq", "text")},
             "marker": marker_for(inner["text"]), **({"finding": finding} if finding else {}),
             **({"for": "owner"} if owner else {})}
+    # the fact keeps its own type: an older core (a rollback) refuses it whole instead of folding it the old way
+    return _letter(keys, contact, inner, ("core.bus_chat_received" if owner else "core.bus_received", data), now, out)
+
+
+def _letter(keys, contact, inner, fact, now, out):
+    """The verdict on an accepted message: its files' facts without their keys (the keys go apart, to files of the
+    core), and its receipt. A secret (v4) goes apart from the fact as well, with no receipt yet: the daemon puts it into
+    the vault first and seals the receipt on its outcome (core/bussecret.before_fact); a hub not checked, or muted, gets
+    it refused here — nothing of it is kept."""
+    data = fact[1]
+    status, mid, cls = data["status"], data["id"], data.get("cls")
+    if inner.get("secret") is not None:
+        if status != "ok":
+            reply = receipt(keys, contact, mid, "refused", now, code="not_allowed", cls=cls)[1]
+            return out("secret_refused", ("core.bus_rejected", {**{k: data[k] for k in ("hub", "contact", "id", "exp",
+                                                                                         "cls", "size") if k in data},
+                                                                "code": "secret_refused", "why": "not_allowed"}), reply)
+        s = inner["secret"]
+        data["secret"] = {"name": s["name"], "sites": s["sites"], "commands": s["commands"],
+                          "login": s["login"] is not None, "password": s["password"] is not None,
+                          "fields": [{"key": f["key"], "kind": f["kind"]} for f in s["fields"]]}
+        return {**out(status, fact), "secret": s}
     if inner.get("files"):   # the files it offers: their facts without the keys — the keys go to files of the core
         data["files"] = [{k: f[k] for k in sorted(FILE_KEYS - {"key"})} for f in inner["files"]]
-    receipt = {"kind": "receipt", "of": mid, "status": "held" if status == "unverified" else "ok"}
-    reply = seal(keys, contact, receipt, now, cls=cls)[1]
-    # the fact keeps its own type: an older core (a rollback) refuses it whole instead of folding it the old way
-    v = out(status, ("core.bus_chat_received" if owner else "core.bus_received", data), reply)
+    reply = receipt(keys, contact, mid, "held" if status == "unverified" else "ok", now, cls=cls)[1]
+    v = out(status, fact, reply)
     if inner.get("files"):
         v["file_keys"] = {f["id"]: _unb64(f["key"], 32) for f in inner["files"]}
     return v

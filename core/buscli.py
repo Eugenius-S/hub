@@ -50,8 +50,8 @@ import sys
 import time
 
 import platforms
-from core import bus, busd, busfilesfold, busflow, busrelay, busstate, catalog, coretext, i18n, journal, langdata, \
-    liaison
+from core import bus, busd, busfilesfold, busflow, busrelay, busstate, bussecretcli, catalog, coretext, i18n, journal, \
+    langdata, liaison
 
 WAIT = 20   # seconds for the core's decision (keys are made, the card is checked)
 
@@ -64,6 +64,15 @@ def _opt(args, flag):
     if i + 1 >= len(args):
         raise SystemExit(i18n.t("cli.bus.flag_value", flag=flag))
     return args[i + 1], args[:i] + args[i + 2:]
+
+
+def _opts(args, flag):
+    """([the values], the rest) of `--flag value` given any number of times."""
+    values = []
+    while flag in args:
+        value, args = _opt(args, flag)
+        values.append(value)
+    return values, args
 
 
 def _texts():
@@ -510,12 +519,11 @@ class Cli:
         """hub send liaison --to <contact> "…": the name is resolved by the one resolver (§5.5.1, p. 5) — the local name
         of a contact or a person of the book; the canonical local name and how it was named go into the message."""
         from modules.contacts import contacts as book
+        if "--secret" in args:   # a secret of the Secrets: the owner's card decides, not the liaison (core/bussecretcli.py)
+            return bussecretcli.request(self, args)
         to, args = _opt(args, "--to")
         thread, args = _opt(args, "--thread")
-        paths = []
-        while "--attach" in args:
-            path, args = _opt(args, "--attach")
-            paths.append(path)
+        paths, args = _opts(args, "--attach")
         args = [a for a in args if a not in ("--now", "--fyi")]
         if not args or args[0] != liaison.NAME or not to or len(args) < 2:
             raise SystemExit(i18n.t("cli.bus.request_usage"))
