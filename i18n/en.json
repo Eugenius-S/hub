@@ -2622,7 +2622,7 @@
  "core.bus.stale_text": "For 30 minutes the liaison has not decided what to do with the incoming {item} from the hub {contact}: it waits in its feed.",
  "core.bus.stale_title": "The liaison",
  "core.bussecret.bad": "--secret: {what}",
- "core.bussecret.card_as": "there it will be named {name} (with a number, if that name is taken)",
+ "core.bussecret.card_as": "there it will be named after this hub: «…-{name}» (with a number, if that name is taken)",
  "core.bussecret.card_ask": "{who} gives the hub {name} ({person}) the secret {item}:",
  "core.bussecret.card_asked_by": "The session was asked for it in a turn on the words of the hub {name}.",
  "core.bussecret.card_give": "Give",

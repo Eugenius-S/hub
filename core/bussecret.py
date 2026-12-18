@@ -58,7 +58,8 @@ CARD_HEADER = T("core.bussecret.card_header", "A secret to a hub")
 CARD_ASK = T("core.bussecret.card_ask", "{who} gives the hub {name} ({person}) the secret {item}:")
 CARD_SESSION = T("core.bussecret.card_session", "The session {session}")
 CARD_PARTS = T("core.bussecret.card_parts", "{parts}; into commands — {commands}; sites — {sites}")
-CARD_AS = T("core.bussecret.card_as", "there it will be named {name} (with a number, if that name is taken)")
+CARD_AS = T("core.bussecret.card_as", "there it will be named after this hub: «…-{name}» (with a number, if that name "
+                                      "is taken)")
 CARD_TOTP = T("core.bussecret.card_totp", "⚠ with it, a one-time code (TOTP): {name} will pass the second step of the "
                                           "sign-in by itself, until the code's key is changed at the service")
 CARD_WHAT = T("core.bussecret.card_what", "The owner of {name} can copy it, its agents can use it. It cannot be taken "
