@@ -638,6 +638,44 @@ class Rotate(unittest.TestCase):
         self.assertEqual(carried[0]["data"]["live"]["a"]["session_id"], "s-a")
         self.assertEqual(self.asked(r, "a"), [f"task {i}" for i in range(25, 30)])
 
+    def test_a_session_revived_after_its_removal_keeps_the_rows_of_its_first_life(self):
+        # 17.12: an executor born after the base, removed and revived under its name inside its carried share - its
+        # birth again was carried, so it was not added to the reader's state: the rows of its first life (its turns, the
+        # removal itself) were refused, "no such session"
+        hub = self.hub()
+        self.quiet_first(hub)
+        self.fill(hub, 30)                                   # "a" is born after the base
+        hub.record("session.ended", "a", {"reason": "prompt_input_exit"})
+        hub.record("session.remove_requested", "a", OWNER)
+        hub.record("session.requested", "a", {"session_id": "s-a", "cwd": "/w", "revive": True, **OWNER})
+        hub.record("session.started", "a", {})
+        self.talk(hub, "a", 3, "again")
+        self.assertEqual(hub.state["sessions"]["a"]["state"], "idle")
+        carried, r = self.carry_of(hub, per_session=40)
+        self.assertIn("session.remove_requested", [e["type"] for e in carried if e.get("entity") == "a"])
+        whole = views.Reader()
+        whole.feed_all(journal.read(os.path.join(self.dir, journal.ARCHIVE, os.listdir(os.path.join(self.dir, journal.ARCHIVE))[0])))
+        low = min(it["seq"] for it in r.timelines["a"])
+        self.assertEqual([(it["seq"], it.get("kind"), it.get("text")) for it in r.timelines["a"]],
+                         [(it["seq"], it.get("kind"), it.get("text")) for it in whole.timelines["a"] if it["seq"] >= low])
+        self.assertIn("task 29", self.asked(r, "a"))                 # the first life
+        self.assertEqual(self.asked(r, "a")[-3:], [f"again {i}" for i in range(3)])
+        self.assertEqual(r.state["sessions"]["a"]["state"], "idle")
+        self.assertIn("a", carried[0]["data"]["live"])   # its first life folds on the record the core holds now
+
+    def test_a_birth_carried_after_its_own_request_is_still_a_birth(self):
+        # an executor's request (task.run_requested) names it before its birth: not a first life, it is not added
+        hub = self.hub()
+        self.quiet_first(hub)
+        hub.record("task.run_requested", "e", {"task": "a job", **OWNER})
+        hub.record("session.requested", "e", {"session_id": "s-e", "cwd": "/w", **OWNER})
+        hub.record("session.started", "e", {})
+        self.talk(hub, "e", 3)
+        carried, r = self.carry_of(hub, per_session=40)
+        self.assertIn("session.requested", [e["type"] for e in carried if e.get("entity") == "e"])
+        self.assertNotIn("e", carried[0]["data"].get("live") or {})
+        self.assertEqual(self.asked(r, "e"), [f"task {i}" for i in range(3)])
+
     def test_the_sessions_added_to_the_carry_do_not_pile_up_in_later_bases(self):
         # the next rotation's base is folded from this journal's: the added sessions are not in it, a session removed
         # since is not added again

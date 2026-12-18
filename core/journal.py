@@ -588,14 +588,21 @@ NOW_ONLY = ("background", "rename_to", "attention")   # of a record at the rotat
 def _births(carried, source):
     """(the names whose session's birth is carried - under the name it bears after the carried renames, {a name: the
     name the carry first knows that session by - through its carried renames}); what the core refused (core.rejected
-    in source) counts for nothing."""
+    in source) counts for nothing. A birth after the carried removal of the name is the name born again (a revive of a
+    removed one): the events of its first life before the removal need the record the base lacks, so the name is not
+    born in the carry (17.12: an executor revived after its removal lost the rows of its first life, "no such
+    session")."""
     refused = {(e.get("data") or {}).get("of") for e in source if e["type"] == "core.rejected"}
-    born, first = set(), {}
+    born, first, removed = set(), {}, set()
     for e in carried:
         if e["seq"] in refused:
             continue
         old = e.get("entity")
-        if e["type"] == "session.requested":
+        if e["type"] == "session.remove_requested":
+            removed.add(old)
+        elif e["type"] == "session.requested" and old in removed:
+            removed.discard(old)
+        elif e["type"] == "session.requested":
             born.add(old)
         elif e["type"] == "session.renamed" and old in born:   # the born one moves: its former name is free again
             born.discard(old)
