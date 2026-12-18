@@ -22,7 +22,7 @@ import platforms
 from core import admit, appwatch, askexpired, board, budget, busd, busstate, catalog, codexslot, configwatch, coretext, corewrite, cutout, delegations, engines, executors, forms, i18n, journal, limitresume, lock, mcplogin, \
     mcpwatch, minihub, modrun, modstate, modules, news, oldlayout, owner, parking, profcap, profiles, providers, redact, reducer, repocard, restart, specmode, spool, \
     statemark, system, taskrec, workspace, zones
-from core import archivepass, keptfiles, machines, ownclaude, questions, runjobs
+from core import archivepass, keptcopies, keptfiles, machines, ownclaude, questions, routes, runjobs
 from core.machines import LIVE
 # getattr: a process of v1.4.0 (the stats report, the watchdog) may import this file during the update's self-check with
 # its own core.machines in memory, without SLEEP (tests/test_old_page_server)
@@ -177,13 +177,14 @@ class Hub:
         # first: it cuts an unfinished record (core/journal._repair) — a rotation below would carry its fact without the
         # rejection, and the fact's inbox file, found by name (spool.recorded), would never be taken again
         self.journal = journal.Journal(path)
-        self.carried = journal.carried_bytes(path)
+        # the feed routes, next to the state (core/routes.py): kept as the events fold, carried by a rotation
+        self.carried, self.feeds = journal.carried_bytes(path), {}
         self.stopped_head = None   # the previous hubd's last journal line, when a rotation at start replaced it (previous_head)
         if os.path.exists(path) and (self.too_big(os.path.getsize(path)) or journal.needs_backfill(state_dir)):
             # the journal grew — the old one goes to the archive whole, the new one starts from a snapshot and a recent tail (journal.rotate)
             head = self.last_head(path)
             try:
-                archived = self.rotate(journal.load_state(state_dir, decisions=True))   # the decisions before it, too
+                archived = self.rotate(journal.load_state(state_dir, decisions=True, feeds=self.feeds))   # the decisions before it, too
                 if archived:   # None: no whole event, nothing moved and no "rotate" snapshot — the journal is the old one
                     # the new file: its numbers go on from its "rotate" snapshot
                     self.journal, self.stopped_head = journal.Journal(path), head
@@ -203,7 +204,7 @@ class Hub:
         # from the start: those of a previous hubd, found by name in this journal and the one before it (a rotation)
         self.taken = spool.recorded([path, *journal.archives(state_dir)[-1:]], self.spool_dir)
         self.checked = [0, None]   # inbox facts checked by core/admit.py since the last spool.checked, and since when
-        self.state = journal.load_state(state_dir, decisions=True)
+        self.state = journal.load_state(state_dir, decisions=True, feeds=self.feeds)
         self.spare, self.spare_of = None, None   # spare state for rolling back a fold (fold)
         # hub.json is unreadable at start — default settings, and nothing that takes names from the settings (hub session,
         # system agents, their jobs) is spawned on them until the file is read (settings_known)
@@ -301,7 +302,8 @@ class Hub:
         if self.spare_of is self.state and self.spare != self.state:   # should not happen: same events — same content
             print("hubd: the spare fold state diverged from the live one — copying again (an edit outside an event?)", flush=True)
         state = {k: v for k, v in self.state.items() if not k.startswith("_")}
-        ev = self.journal.append("core.snapshot", data={"why": why, "state": state}, ts=self.clock())
+        # the feed routes go on from it (core/routes.py)
+        ev = self.journal.append("core.snapshot", data={"why": why, "state": state, **routes.of(self)}, ts=self.clock())
         self.state["seq"] = ev["seq"]
         self.spare_of = None   # the spare is re-copied once per snapshot: a divergence from the live one (should not happen) lives no longer
         self.since_snapshot = 0
@@ -385,7 +387,7 @@ class Hub:
         a day, and the fleet was brought up each time)."""
         self.since_state = 0
         try:
-            journal.save_state(self.state_dir, self.state)
+            journal.save_state(self.state_dir, self.state, getattr(self, "feeds", {}).get(routes.KEY))
         except OSError as e:
             self.state_retry = self.clock() + RETRY_EVERY
             print(f"hubd: state file not written — {e.__class__.__name__}: {e}; retrying in {RETRY_EVERY} s",
@@ -514,7 +516,8 @@ class Hub:
 
     def fold_keep(self, ev):
         """The spare half of fold: the same event into the spare, level with the live one again."""
-        if reducer.reduce(self.spare, reducer.copy_state(ev), "accepted")[2]:
+        # the feed routes take the event here, once it stays (core/routes.py): the spare folds it as the live state did
+        if routes.reduced(reducer.reduce, self.spare, reducer.copy_state(ev), "accepted", getattr(self, "feeds", None))[2]:
             self.spare_of = None   # the spare diverged from the live one (should not happen) — copy anew on the next event
 
     def fold_undo(self, ev):
@@ -2248,7 +2251,7 @@ class Hub:
         before = journal.identity(path)
         try:
             archived = archivepass.rotate(self.state_dir, state, self.journal_settings(), scrub=scrub,   # + compression
-                                          compact_previous=self.journal_settings().get("compact_on_rotate") is True)
+                                          compact_previous=self.journal_settings().get("compact_on_rotate") is True, feeds=self.feeds)
             self.carried = self.snapshot_end = os.path.getsize(path)
         except OSError as e:
             if journal.identity(path) == before:
@@ -2286,7 +2289,7 @@ class Hub:
             return
         self.rotate_retry = None
         self.journal = journal.Journal(path)
-        self.state = journal.load_state(self.state_dir)
+        self.state = journal.load_state(self.state_dir, feeds=self.feeds)
         self.save_state()
         print(f"hubd: journal moved to {archived} on the fly", flush=True)
 
@@ -2509,7 +2512,7 @@ class Hub:
             return
         self.cleaning = {}
         todo = []
-        waiting = executors.worktrees_to_clean(self.state)
+        waiting = keptcopies.waiting(self)   # a kept copy again after executors.KEPT_RETRY
         now = self.mono()
         self.clean_retry = {p: v for p, v in self.clean_retry.items() if any(s["worktree"]["path"] == p for s in waiting)}
         for sess in waiting:
@@ -2758,22 +2761,22 @@ class Hub:
         owner = machine["owner"]
         foreign = (lambda path: self.foreign_in(machine, path)) if owner else None
         held = set()   # repos whose lock another hub held past the wait: their other copies — next run, no new wait
-        cwds = False   # the processes' folders (lsof): once per pass, only when there is a copy to drop
+        box = {}   # the processes' folders (lsof): asked once per pass, only for a copy to drop or a kept one looked at again
         for name, since, info, *drop in todo:
             if self.stopping:
                 return   # the ones not cleaned — again on the next run (cleaned is not recorded)
             if drop:
-                if cwds is False:
-                    cwds = worktree.cwd_folders()
-                self._drop(name, since, info, drop[0], owner, foreign, cwds, held)
+                self._drop(name, since, info, drop[0], owner, foreign, keptcopies.folders(box), held)
                 continue
             target = worktree.lock_target(info.get("repo"), owner)
             if target in held:
                 continue
+            keptcopies.warm(box, info)
             try:
                 with worktree.repo_lock(target, worktree.COPY_TIMEOUT):
-                    # its files git ignores go aside first, into <state>/kept (core/keptfiles.py)
-                    ok, why = keptfiles.remove(info, self.state_dir, name, owner=owner, foreign=foreign)
+                    # a kept copy waits while a program works in it; its files git ignores go aside first, into
+                    # <state>/kept (core/keptcopies.py, core/keptfiles.py)
+                    ok, why = keptcopies.remove(info, box, self.state_dir, name, owner, foreign)
             except TimeoutError:
                 print(f"hubd: the copy of {name} waits for git of another hub in its repo — next run", flush=True)
                 held.add(target)
