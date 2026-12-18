@@ -1003,20 +1003,17 @@ def mcp_attempt_wait(attempt, seconds, until, link=False):
     """The attempt's record once `until(record)` is true (or, for link, the link's file appeared: then the second value is
     the link), or None after `seconds`: the core writes the attempt's state, the link lives in a file for the owner only
     (core/mcplogin)."""
-    from core import mcplogin
-    end, looked = time.time() + seconds, 0
-    while True:
-        url = mcplogin.link_of(STATE, attempt) if link else None
-        if url:
-            return None, url
-        if time.time() - looked >= 2:   # the state is a big file: not on every look
-            looked = time.time()
-            a = (current().get("mcp_logins") or {}).get(attempt)
-            if isinstance(a, dict) and until(a):
-                return a, None
-        if time.time() >= end:
-            return None, None
-        time.sleep(0.3)
+    from core import mcplogincli
+    return mcplogincli.attempt_wait(STATE, current, attempt, seconds, until, link)
+
+
+def mcp_login_first(st, name, server, redirect, opts):
+    """`hub mcp login`: a reconnect when another live session has the server connected (one token per server,
+    core/mcplogincli), else the core's way; False — the old way, the command's own pty login."""
+    from core import mcplogincli
+    return (not redirect and mcplogincli.reconnect_first(st, name, server, lambda: (lambda s: bool(s) and s not in REJECTED)(
+        put("mcp.reconnect_requested", name, {"server": server}, say=False)), current, print)) or \
+        mcp_login_core(st, name, server, redirect, "--no-browser" in opts, "--confirm" in opts)
 
 
 def mcp_login_core(st, name, server, redirect, no_browser, confirm):
@@ -1113,8 +1110,9 @@ def mcp_login_core(st, name, server, redirect, no_browser, confirm):
         return True
     import webbrowser
     print(i18n.t("cli.mcp.signing_in", server=server), flush=True)
-    if not webbrowser.open(url):
-        print(url)
+    webbrowser.open(url)
+    # always: a tab opened by a background process may stay behind other windows (some browsers do not raise it)
+    print(i18n.t("cli.mcp.opened_browser", url=url), flush=True)
     a, _ = mcp_attempt_wait(attempt, mcpwatch.LIFE + 10, over)
     end(a)
     return True
@@ -2578,8 +2576,8 @@ def main(argv):
         redirect, opts = value_of(rest[3:], "--redirect")
         st = current()
         sess = session_or_exit(name, st)
-        if mcp_login_core(st, name, server, redirect, "--no-browser" in opts, "--confirm" in opts):
-            return   # through the core, as from the page (core/mcpwatch)
+        if mcp_login_first(st, name, server, redirect, opts):
+            return   # a reconnect, or through the core, as from the page (core/mcpwatch)
         from core import codexmodel
         if codexmodel.on_codex(STATE):   # EXPERIMENT (exp/codex-parity): the old way is claude's own login, and a Codex
             # session's server is its thread's own (hosts/codex_mcp) — only the core's way, through a live session

@@ -69402,6 +69402,8 @@
   "cli.mcp.reconnecting": "6735b4fcd973",
   "cli.mcp.signed_in": "5423cd54d617",
   "cli.mcp.signing_in": "b40e22a10af4",
+  "cli.mcp.token_did_not_fit": "96bc83487573",
+  "cli.mcp.token_elsewhere": "d6bc20dfe84e",
   "cli.mcp.trusted": "ad8192aafc37",
   "cli.mcp.trusted_and_server": "a6060b72bebd",
   "cli.migrate.adopt": "b7dbb0abfb11",
