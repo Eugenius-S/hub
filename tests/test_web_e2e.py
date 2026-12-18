@@ -35735,7 +35735,7 @@ class CleanTheme(PageInChrome):
         self.assertEqual(off[3], 0, off)
         self.assertEqual((on[0], on[1]), (True, "flex"), on)
         self.assertGreater(on[2], 0, on)
-        self.assertEqual((on[3] >= 16, on[4], on[6]), (True, True, "12px"), on)   # a row of its own, above ☰, 12/16
+        self.assertEqual((on[3] >= 16, on[4], on[6]), (True, True, "10px"), on)   # a row of its own, above ☰, 10/16 (two under the limits line)
         # the tick works at once, no reload
         got = self.page({"go": "about:blank", "look": None}, {"local": {"hub.settingsTab": "theme", "hub.opt.core:clean": "{}"}},
                         self.go("#/settings"), {"wait": "State counts under the list"}, {"sleep": 800}, {"eval": f"({check}).click(), 1"},
@@ -35743,6 +35743,120 @@ class CleanTheme(PageInChrome):
                         {"eval": f"({check}).click(), 1"},
                         {"until": "!document.documentElement.classList.contains('th-clean-footcounts')", "ms": 8000})
         self.assertTrue(got[6]["until"] and got[8]["until"], got)
+
+    # the state counts under the list (js/countsfit.js): the row of "dot, number, words" parts, as the page measures it — how many lines
+    # the parts stand on, whether it is the column form, the row's text, its height and font, whether it sticks out
+    COUNTS_LOOK = ("(() => { const c = document.querySelector('.aside-foot .counts'), p = [...c.children];"
+                   " return {lines: new Set(p.map((x) => x.offsetTop)).size, stack: 'stack' in c.dataset, text: c.textContent,"
+                   " inside: c.scrollWidth <= c.clientWidth, parts: p.length, height: Math.round(c.getBoundingClientRect().height * 10) / 10,"
+                   " font: getComputedStyle(c).fontSize, limits: (() => { const s = document.createElement('i');"
+                   " s.style.fontSize = 'var(--c-fs-s, var(--text-xs))'; document.body.append(s); const f = getComputedStyle(s).fontSize; s.remove(); return f; })()}; })()")
+    COUNTS_WIDTH = "(document.querySelector('.app').style.setProperty('--left-w', '%dpx'), 1)"
+    COUNTS_THEMES = (("core:clean-dark", '{"footcounts":true}'), ("core:classic", "{}"))
+
+    def counts_fleet(self):
+        # the owner's snapshot: 2 working, 22 idle, 106 asleep, in the page's Russian (the word of "idle" is another form with 21 than with 22)
+        cfg = os.path.join(self.state, "hub-lang.json")
+        with open(cfg, "w") as f:
+            json.dump({"update": {"enabled": False}, "language": "ru"}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        # (the stand of setUp has a working executor and two idle sessions: one working and twenty idle are added)
+        for i in range(1 + 20 + 106):
+            name = f"c{i}"
+            self.ev("session.requested", name, session_id=f"s-{name}", cwd="/w", channel="cli", owner=True)
+            self.ev("session.started", name, session_id=f"s-{name}")
+            if i < 1:
+                self.ev("turn.started", name, marker=None, prompt_head="x")
+            elif i >= 21:
+                self.ev("session.ended", name, reason="prompt_input_exit")   # asleep
+
+    def counts_open(self, theme, opt, *steps):
+        return self.page({"size": [1300, 900]}, {"go": "about:blank"},
+                         {"local": {"hub.theme": json.dumps({"id": theme}), "hub.opt.core:clean": opt}}, self.go(),
+                         {"until": "document.querySelectorAll('.aside-foot .counts [data-s]').length >= 3"}, {"sleep": 300}, *steps)
+
+    def test_the_state_counts_are_one_row_that_fits_or_a_column_and_the_numbers_do_not_move_the_block(self):
+        # the owner's snapshot: at 2 working / 22 idle the last part went to a second line, at 3 / 21 all stood on
+        # one, in the same column — the block jumped. Now: in the usual columns (272, 296) both are one row; in the narrowest (200)
+        # a column, a part on each line, never "two and one"; the height of the block is the same for both at every width; the
+        # font is 10 (two under the footer's 12)
+        self.counts_fleet()
+        steps = [s for w in (200, 272, 296) for s in ({"eval": self.COUNTS_WIDTH % w}, {"sleep": 200}, {"eval": self.COUNTS_LOOK})]
+        seen = {}
+        for phase in ("2/22", "3/21"):
+            for theme, opt in self.COUNTS_THEMES:
+                if phase == "2/22":
+                    got = self.counts_open(theme, opt, *steps)
+                else:
+                    got = self.counts_open(theme, opt, {"until": "document.querySelector('.aside-foot .counts').textContent.startsWith('3 ')", "ms": 8000}, *steps)
+                seen[phase, theme] = [g["eval"] for g in got if "eval" in g][1::2]
+            if phase == "2/22":
+                self.ev("turn.started", "c1", marker=None, prompt_head="x")
+        for theme, _ in self.COUNTS_THEMES:
+            for w, a, b in zip((200, 272, 296), seen["2/22", theme], seen["3/21", theme]):
+                with self.subTest(theme=theme, width=w):
+                    self.assertRegex(a["text"], r"^2 \S+22 \S+106 \S+$")
+                    self.assertRegex(b["text"], r"^3 \S+21 \S+106 \S+$")
+                    self.assertNotEqual(re.sub(r"\d+", "", a["text"]), re.sub(r"\d+", "", b["text"]))   # Russian: another form of a word
+                    for x in (a, b):
+                        self.assertEqual((x["stack"], x["lines"]), (w == 200, 3 if w == 200 else 1), x)
+                        self.assertTrue(x["inside"], x)
+                    self.assertEqual(a["height"], b["height"], (a, b))   # the numbers do not move the block
+                    # 10 where the footer's text is 12 (two px under it, no more), at any "Text size"
+                    self.assertAlmostEqual(float(a["font"][:-2]) / float(a["limits"][:-2]), 10 / 12, places=3, msg=a)
+
+    def test_the_state_counts_change_their_form_once_at_one_width_when_the_column_goes_back_and_forth(self):
+        # the form is chosen by the column's width and the longest forms of the parts: a column narrowed step by step and widened back
+        # flips once each way, at the same width, with no blinking between
+        self.counts_fleet()
+        sweep = ("(() => { const app = document.querySelector('.app'), ws = [296, 288, 280, 272, 264, 256, 248, 240, 232, 224, 216, 208, 200];"
+                 " window.__sweep = null; (async () => { const out = [];"
+                 " for (const w of [...ws, ...ws.slice(0, -1).reverse()]) { app.style.setProperty('--left-w', w + 'px');"
+                 " await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));"
+                 " out.push([w, 'stack' in document.querySelector('.aside-foot .counts').dataset]); } window.__sweep = out; })(); return 1; })()")
+        for theme, opt in self.COUNTS_THEMES:
+            with self.subTest(theme=theme):
+                got = self.counts_open(theme, opt, {"eval": sweep}, {"until": "!!window.__sweep", "ms": 15000}, {"eval": "window.__sweep"})
+                run = got[-1]["eval"]
+                down, up = run[:13], run[12:][::-1]
+                self.assertEqual(down, up, run)                                  # the same width, the same form, either way
+                flags = [s for _, s in down]
+                self.assertEqual((flags[0], flags[-1]), (False, True), run)
+                self.assertEqual(flags, sorted(flags), run)                       # one flip: the row, then the column for good
+
+    def test_the_state_counts_of_three_digits_are_a_row_inside_the_column_or_a_part_per_line_in_every_page_language(self):
+        # the worst case (999 in every part, the words of every language the page has, three states and all five): the row only when
+        # it is inside the column, otherwise every part on a line of its own; nothing sticks out and nothing wraps part-way
+        langs = {}
+        for path in sorted(pathlib.Path(__file__).resolve().parent.parent.glob("i18n/*.json")):
+            words = json.loads(path.read_text(encoding="utf-8"))
+            forms = {k: words[f"web.sidebar.count_{k}"] for k in ("wait", "work", "free", "fail", "rest")
+                     if isinstance(words.get(f"web.sidebar.count_{k}"), dict)}
+            if len(forms) == 5:
+                langs[path.stem] = [(k, max(f.values(), key=len).replace("{count}", "999")) for k, f in forms.items()]
+        self.assertGreaterEqual(len(langs), 12, sorted(langs))
+        row = ("((rows) => { const m = window.__cf, c = document.querySelector('.aside-foot .counts');"
+               " c.replaceChildren(...rows.map(([s, tx]) => { const p = document.createElement('span'); p.dataset.s = s; p.textContent = tx; return p; }));"
+               " m.fitCounts(c); return {lines: new Set([...c.children].map((p) => p.offsetTop)).size, parts: c.children.length,"
+               " stack: 'stack' in c.dataset, inside: c.scrollWidth <= c.clientWidth}; })")
+        picks = {"3 states": (1, 2, 4), "5 states": (0, 1, 2, 3, 4)}
+        for theme, opt in self.COUNTS_THEMES:
+            for w in (200, 272):
+                steps = [{"eval": f"({row})({json.dumps([rows[i] for i in pick], ensure_ascii=False)})"}
+                         for rows in langs.values() for pick in picks.values()]
+                got = self.page({"size": [1300, 900]}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": theme}), "hub.opt.core:clean": opt}}, self.go(),
+                                {"until": "document.querySelectorAll('.aside-foot .counts [data-s]').length >= 1"},
+                                {"eval": "import('/static/js/countsfit.js').then((m) => { window.__cf = m; }), 1"}, {"until": "!!window.__cf"},
+                                {"eval": self.COUNTS_WIDTH % w}, {"sleep": 100}, *steps)
+                looks = [g["eval"] for g in got[9:]]
+                for look in looks:
+                    self.assertTrue(look["inside"], (theme, w, look))
+                    self.assertEqual(look["lines"], look["parts"] if look["stack"] else 1, (theme, w, look))
+                if w == 200:
+                    self.assertTrue(any(look["stack"] for look in looks), looks)    # the test does reach the column form
 
     def ask(self, name, rid):
         self.ev("turn.started", name, marker=None, prompt_head="x")
