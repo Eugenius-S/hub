@@ -55,7 +55,7 @@ PAGE_ONLY = T("core.bussecret.page_only", "«Give» is pressed on the hub's page
                                           "this card gives nothing from here")
 
 CARD_HEADER = T("core.bussecret.card_header", "A secret to a hub")
-CARD_ASK = T("core.bussecret.card_ask", "{who} gives the hub {name} ({person}) the secret {item}:")
+CARD_ASK = T("core.bussecret.card_ask", "{who} gives the hub {name} the secret {item}:")
 CARD_SESSION = T("core.bussecret.card_session", "The session {session}")
 CARD_PARTS = T("core.bussecret.card_parts", "{parts}; into commands — {commands}; sites — {sites}")
 CARD_AS = T("core.bussecret.card_as", "there it will be named after this hub: «…-{name}» (with a number, if that name "
@@ -67,7 +67,7 @@ CARD_WHAT = T("core.bussecret.card_what", "The owner of {name} can copy it, its 
 CARD_ASKED_BY = T("core.bussecret.card_asked_by", "The session was asked for it in a turn on the words of the hub {name}.")
 CARD_TEXT = T("core.bussecret.card_text", "The letter's words:")
 CARD_GIVE = T("core.bussecret.card_give", "Give")
-CARD_GIVE_WHY = T("core.bussecret.card_give_why", "press it on the hub's page")
+CARD_GIVE_WHY = T("core.bussecret.card_give_why", "only on the hub's page or in its app")
 CARD_NO = T("core.bussecret.card_no", "Do not give")
 CARD_NO_WHY = T("core.bussecret.card_no_why", "the session hears it")
 PART_PASSWORD = T("core.bussecret.part_password", "password")
@@ -205,8 +205,8 @@ def form(lang, st, o, source):
     p = s["parts"]
     sess = (st.get("sessions") or {}).get(source) or {}
     asked_by = name in deputyroute.bus_from(st, sess)
-    lines = [t(CARD_ASK.key, who=t(CARD_SESSION.key, session=source), name=name,
-               person=person.get("name") or "—", item=s["item"]),
+    lines = [t(CARD_ASK.key, who=t(CARD_SESSION.key, session=source),
+               name=f"{name} ({person['name']})" if person.get("name") else name, item=s["item"]),
              "  " + t(CARD_PARTS.key, parts=", ".join(_shown(t, p)), commands=t((YES if p["commands"] else NO_WORD).key),
                       sites=", ".join(p["sites"]) or t(NONE.key)),
              "  " + t(CARD_AS.key, name=s["as"]),

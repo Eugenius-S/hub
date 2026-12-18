@@ -3281,7 +3281,7 @@ html.th-clean .sec-dlg-sub dd { color: var(--c-t1); }
 html.th-clean :is(.sec-f-totp, .sec-f-in::placeholder) { color: var(--c-t3); }
 html.th-clean .sec-f-in { font: 400 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
 html.th-clean .sec-dlg-kind:is(:hover, :focus-visible) { background: var(--c-fill); }
-html.th-clean .sec-dlg-sec textarea, html.th-clean .sec-f-set select { border-color: var(--c-line); border-radius: 8px; }
+html.th-clean .sec-dlg-sec textarea, html.th-clean .sec-f-set select, html.th-clean .sec-give-form select { border-color: var(--c-line); border-radius: 8px; }
 html.th-clean .sec-dlg-sec h3 { font: 600 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
 html.th-clean .sec-none { color: var(--c-t2); }
 html.th-clean .plugin-ver { font: 400 calc(12px * var(--c-rel))/16px var(--font); color: var(--c-t3); }
