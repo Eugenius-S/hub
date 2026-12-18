@@ -1714,14 +1714,18 @@ defined, so a plugin that needs `"hub": "^1.48"` or lower gives each one a fallb
 - The spacing scale of a design system: `--space-050` (2px), `--space-100` (4px), `--space-150` (6px), `--space-200` (8px),
   `--space-250` (10px), `--space-300` (12px), `--space-400` (16px), `--space-500` (20px), `--space-600` (24px), `--space-700`
   (28px), `--space-800` (32px), `--space-900` (40px), `--space-1200` (48px), up to `--space-4000` (160px); the negative steps
-  `--space-negative-100…600` (−4…−24px) for a pulled-out margin. The number is px × 25 up to 32px.
-- The radii `--radius-50` (2px), `-100`, `-150`, `-200`, `-250` (10px), `-300`, `-400` (16px) and `--radius-full`.
+  `--space-negative-100`, `-200`, `-300`, `-400` and `-600` (−4, −8, −12, −16 and −24px; there is no `-500`) for a
+  pulled-out margin. The number is px × 25 up to 32px.
+- The radii `--radius-50` (2px), `-100`, `-150`, `-200`, `-250` (10px), `-300`, `-400` (16px) and `--radius-full` (9999px,
+  its own value: a theme that changes `--radius-pill` does not change it).
 - Durations by role: `--duration-hover`, `-press`, `-toggle`, `-popover`, `-modal`, `-exit`, `-move`, `-spinner`, `-thinking`.
-  They are the `--dur-*` values under role names: a rule names what it animates, the number stays the page's.
+  The first seven are the `--dur-*` values under role names: a rule names what it animates, the number stays the page's;
+  `-spinner` (0.8s) and `-thinking` (1.2s) are values of their own.
 - Semantic colors `--background-*`, `--text-*`, `--icon-*`, `--border-*` as (kind)-(role)-(level), for example
-  `--background-base-elevated`, `--text-danger-default`, `--border-base-default`. Each is a `var()` of a color above, so a
-  theme that sets its colors sets these too; read the role, not the palette. `--text-base-default` is a color, while
-  `--text-base` is a font size.
+  `--background-base-elevated`, `--text-danger-default`, `--border-base-default`. Each is a `var()` of a color above, set on
+  `:root`, so a theme that sets its colors on `:root` (as themes do) sets these too; read the role, not the palette. A
+  color changed on an inner element does not reach them there: such a panel reads the color itself. `--text-base-default`
+  is a color, while `--text-base` is a font size.
 
 A plugin may use either set. Nothing in the page reads the new names yet, so the look does not change.
 
