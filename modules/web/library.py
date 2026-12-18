@@ -183,12 +183,12 @@ def _short(path):
     return "~" + path[len(home):] if path == home or path.startswith(home + os.sep) else path
 
 
-def _disk(f, gate, copy):
-    """(ways, size) of the file — what the disk and the gate say, None when it is not listed; kept DISK_TTL to twice that
-    (each its own, so they do not all run out at one request) per file as asked (its last path, its copy, written or
-    not, this client's kind, the folders "Files" serves): a library of thousands of files is not looked up on the disk
-    again at every page and every look for new files. "Not listed" holds NONE_TTL only: a file named before it is
-    written comes in as soon as it is there."""
+def _disk(f, gate, copy, kind):
+    """(ways, size, its pixels or None) of the file — what the disk and the gate say, None when it is not listed; kept
+    DISK_TTL to twice that (each its own, so they do not all run out at one request) per file as asked (its last path,
+    its copy, written or not, this client's kind, the folders "Files" serves): a library of thousands of files is not
+    looked up on the disk (nor its pictures opened) again at every page and every look for new files. "Not listed"
+    holds NONE_TTL only: a file named before it is written comes in as soon as it is there."""
     last = f["last"]
     # its appearances' count too: a Write of a file named before it existed is a new answer, not the cached "not listed"
     k = (gate.web.library, f["key"], last["path"], copy, f["how"] == "written", len(f["apps"]), gate.local, gate.roots_sig)
@@ -205,7 +205,10 @@ def _disk(f, gate, copy):
                 size = os.path.getsize(ways.get("api") or os.path.expanduser(last["path"]))
             except OSError:
                 size = None
-            got = (ways, size)
+            # a picture's (or video's) pixels, as the feed's rows say them: the page keeps the box before the preview
+            # arrives — the tiles stand in columns of their own height, one that grew moved every tile below it
+            wh = attach.image_size(ways.get("api") or os.path.expanduser(last["path"])) if kind in ("image", "media") else None
+            got = (ways, size, wh)
     # "not listed" of a file that is there (a branch's code, outside this client's folders) is as lasting as a yes
     there = got or os.path.exists(os.path.expanduser(last["path"])) or (copy and os.path.exists(copy))
     with _lock:
@@ -217,21 +220,18 @@ def tile(f, gate, state):
     """A file as the page shows it, or None when this client may not open it (or it is a branch's code)."""
     last = f["last"]
     copy = next((a["copy"] for a in reversed(f["apps"]) if a.get("copy")), None)   # a sent copy, also from before
-    disk = _disk(f, gate, copy)
-    if not disk:
-        return None
-    ways, size = disk
-    author = last.get("by") if last.get("by") in (state.get("sessions") or {}) else last["session"]
-    agent, gone = agent_of(state, author)
     name = last.get("name") or os.path.basename(f["key"].replace("\\", "/"))
     kind = library.kind_of(name, last.get("mime"))
+    disk = _disk(f, gate, copy, kind)
+    if not disk:
+        return None
+    ways, size, wh = disk
+    author = last.get("by") if last.get("by") in (state.get("sessions") or {}) else last["session"]
+    agent, gone = agent_of(state, author)
     out = {"key": f["key"], "name": name, "path": os.path.expanduser(last["path"]), "copy": copy,
            "kind": kind, "how": f["how"], "caption": f["caption"],
            "folder": _short(os.path.dirname(os.path.expanduser(f["key"]))), "ts": f["ts"], "session": last["session"],
            "seq": last.get("seq"), "by": last.get("by"), "agent": agent, "gone": gone, "size": size, **ways}
-    # a picture's (or video's) pixels, as the feed's rows say them: the page keeps the box before the preview arrives —
-    # the tiles stand in columns of their own height, one that grew moved every tile below it
-    wh = attach.image_size(ways.get("api") or out["path"]) if kind in ("image", "media") else None
     return {**out, "w": wh[0], "h": wh[1]} if wh else out
 
 

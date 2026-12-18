@@ -1347,7 +1347,9 @@ the tile's box by them before the preview arrives; a server that does not say th
 `all`, `recent`, `sent`, `removed`, `agent:<name>` or `executors:<name>`; `type` is a tab of `counts` (`image`, `doc`,
 `code`, `table`, `media`, `other`); `sort` is `new`, `old` or `name`. Pages of 60 come from one sorted snapshot: pass the
 `snap` of the first page with `page`; `expired: true` says it is gone (ask again without `snap`), `changed` how many files
-came since it was made. `{building: true}` while the page has not read the journal yet; 404 `{off: true}` with
+came since it was made. `{building: true}` while the page has not read the journal yet, and `{building: true, items:
+[], progress}` (API 1.49) while the hub's first read of the live journal (the newest files) is on its way — ask again
+soon, the tiles come whole after it; 404 `{off: true}` with
 `files.library: false` in hub.json.
 
 A file in the panel is a "Files" window in an iframe: `<Files address>/open?path=<path>&embed=1` (the Files port is

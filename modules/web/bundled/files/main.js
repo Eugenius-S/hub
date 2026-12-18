@@ -27,6 +27,7 @@ async function fetchPage(page = 0) {
   loading = false;
   if (got.error || got.off) { data = { ...(data || {}), error: got.error, off: got.off }; return paint(); }
   if (got.expired) return reload();   // the server forgot our snapshot: a new one from the first page
+  if (got.building && items.length) return;   // a re-read of the live part (a scrub) asked for the next page: the shown tiles stay
   if (!page) items = [];
   data = got;
   items = items.concat(got.items || []);
@@ -258,7 +259,8 @@ function paint() {
   const title = el("h2", "flib-title", hub.t("web.library.title"));
   parts.head.replaceChildren(exitButton("flib-back", "back", hub.t("web.menu.back")), title, groupSelect(g), typed?.node || "",
     headTools(), exitButton("flib-close", "close", hub.t("web.library.close_viewer")));
-  parts.tabs.replaceChildren(waiting() ? "" : lib.tabs(hub, data?.counts, q.type, (k) => setQ("type", k)));   // no "All 0" before the count
+  // no "All 0" before the count; a new query keeps the last counts while it is asked
+  parts.tabs.replaceChildren(waiting() && !data?.counts ? "" : lib.tabs(hub, data?.counts, q.type, (k) => setQ("type", k)));
   parts.notes.replaceChildren(...notes());
   const shown = status() || grid();
   if (parts.body.firstChild !== shown || parts.body.childNodes.length !== 1) parts.body.replaceChildren(shown);

@@ -142,8 +142,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   every state stands on a line of its own, never "two and one"; the form changes once, at one width, whatever the
   numbers are. Clean keeps its counts as they were. Reload the page. No setting is needed — thanks: @eniwito (PR #233)
 - "Files": the first time you open it, the tiles no longer shuffle and jump while the hub reads the journal archives
-  in the background. The library now reads the newest archive first, and the page shows the newest files first, so
-  the tiles already on screen stay in place and the older files are added at the end. Until the newest files (the live
+  in the background. The library now reads the newest archive first, so in the usual order (newest first) the tiles
+  already on screen stay in place and the older files are added at the end. Until the newest files (the live
   journal) are read, the page shows grey boxes and "Gathering files from the history: k of N" instead of an empty page,
   and draws the tiles once, with the final count, not once without the newest files and again with them. Restart the
   hub after updating. No setting is needed — thanks: @eniwito (PR #229)
