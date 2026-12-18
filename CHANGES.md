@@ -6,10 +6,6 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-18
-- "Files": opening an agent's folder from the left column no longer makes the tiles jump between columns while the
-  previews load. A picture's tile now has its proportions before its preview arrives, as a picture in the feed does, so
-  the tiles below it stay where they are. Reload the page; the page process needs `hub restart web` to say the sizes.
-  No setting is needed.
 - When a session writes to its own executor with `hub send --about`, the hub refuses a wrong task number before
   sending and suggests numbers to try. The sender can correct the number and get the report without overwriting
   a different task's reply. This also works for tasks still in progress or waiting for the owner. For a closed task
@@ -126,6 +122,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   semantic colors (`--background-base-elevated`, `--text-danger-default`, `--border-base-default`…) that follow the
   theme's colors. Nothing on the page reads them yet, so the look does not change (Plugin API 1.49, EXTENDING.md).
   Takes effect after the update's restart — thanks: @kalimullin (PR #232)
+- "Files": opening an agent's folder from the left column no longer makes the tiles jump between columns while the
+  previews load. A picture's tile now has its proportions before its preview arrives, as a picture in the feed does, so
+  the tiles below it stay where they are (Plugin API 1.49: `w` and `h` of a tile in `GET /api/library`). Reload the
+  page; the page process needs `hub restart web` to say the sizes. No setting is needed — thanks: @eniwito (PR #230)
 
 ### For sessions
 - The skills line now also covers a task that asks you to use a skill, and an audit or a review a skill describes: open
