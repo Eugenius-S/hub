@@ -210,7 +210,8 @@
     return JSON.stringify(msg);
   };
   const emit = (type, data) => { const d = shaped(type, data); for (const l of listeners) l(type, d); };
-  let down = false;   // the hub is away (a restart): a new stream fails until it is back
+  let down = false;   // the hub is away (a restart): a new stream waits until it is back
+  const waiting = new Set();   // the streams the page opened while it was away: they open as it comes back
 
   function choices(p) { return passes[p].choices || {}; }
 
@@ -300,8 +301,11 @@
     } catch { return []; }
   };
   const cardsElsewhere = () => peers().some((d) => d.cardsOpen?.());
-  // a scene playing here or on the other hub: what comes of it is not on the screen yet
-  const busy = () => playing != null || peers().some((d) => d.playing != null);
+  // a scene playing here or on the other hub that leads somewhere: what comes of it (a later scene, a card it leaves
+  // open) is not on the screen yet. The story's last scene (the restart) leads nowhere: words sent while it plays get the end
+  const leads = () => playing != null && (playing < ids.length - 1
+    || (passes[pass].scenes[playing].state?.sessions || []).some((s) => (s?.pending || []).length > 0));
+  const busy = () => leads() || peers().some((d) => d.leads?.());
   // a scene ahead the visitor starts from a feed (the restart link): the story is not over while it is there; the other
   // hub's scenes it starts itself (its own steps) do not count here
   const linkAhead = () => ids.some((id, n) => n > Math.max(pos, playing ?? -1) && triggers[id]?.outage);
@@ -570,7 +574,9 @@
     document.documentElement.dataset.demoRestarted = "1";
     spent();
     for (const l of [...listeners]) l("error", "");
-    setTimeout(() => { down = false; play(next); }, 2600);
+    // back: the page's attempt under way connects at once (words written meanwhile come with its first snapshot), not at
+    // its next try seconds later
+    setTimeout(() => { down = false; for (const s of [...waiting]) s.open(); waiting.clear(); play(next); }, 2600);
   }
 
   function trigger(method, path, body) {
@@ -675,13 +681,17 @@
       };
       setTimeout(() => {
         if (this.readyState === 2) return;
-        if (down) return this.fail();   // the hub is away: the page retries on its own pause
-        this.readyState = 1;
-        this.onopen?.(new Event("open"));
-        this.dispatchEvent(new Event("open"));
-        this.feed("snapshot", shaped("snapshot", JSON.stringify(live)));
-        listeners.add(this.feed);
+        if (down) return waiting.add(this);   // the hub is away: the attempt waits for it (as a connection to a port coming up)
+        this.open();
       }, 60);
+    }
+    open() {
+      if (this.readyState === 2) return;
+      this.readyState = 1;
+      this.onopen?.(new Event("open"));
+      this.dispatchEvent(new Event("open"));
+      this.feed("snapshot", shaped("snapshot", JSON.stringify(live)));
+      listeners.add(this.feed);
     }
     fail() {   // the connection dropped, as a hub that went away drops it
       listeners.delete(this.feed);
@@ -689,7 +699,7 @@
       this.onerror?.(new Event("error"));
       this.dispatchEvent(new Event("error"));
     }
-    close() { this.readyState = 2; listeners.delete(this.feed); }
+    close() { this.readyState = 2; listeners.delete(this.feed); waiting.delete(this); }
   }
   DemoSource.CONNECTING = 0; DemoSource.OPEN = 1; DemoSource.CLOSED = 2;
   window.EventSource = function (url, opts) {
@@ -757,6 +767,7 @@
     past: (id) => ids.includes(id) && ids.indexOf(id) <= pos,
     play: external,
     cardsOpen,
+    leads,
     log,
     refusal: DEMO_REFUSAL,
   };

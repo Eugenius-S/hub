@@ -543,6 +543,70 @@ class SiteDemo(unittest.TestCase):
         self.assertTrue(below and all(i < restart for i in below), (restart, below))
         self.assertTrue(above and all(i > restart for i in above), (restart, above))
 
+    def test_own_words_while_the_hub_restarts_get_the_end_and_its_plate_keeps_clear_of_the_field(self):
+        # the story played to its restart link, the link pressed and words written while the page says "Connecting to
+        # the hub…": they wait only for the hub to be back (it is away 2.6 s), then the Hub's answer is the end of the
+        # story — nothing is left below or anywhere. On a phone in the landing's dialog (its close button at the bottom
+        # right) the plate stands over the field, clear of the field and of that button
+        for width, height in ((1440, 900), (390, 844)):
+            for branch in scenes.ANSWERS:
+                with self.subTest(width=width, branch=branch):
+                    self.restart_and_words(width, height, branch)
+
+    def restart_and_words(self, width, height, branch):
+        self.window = [width, height]
+        self.addCleanup(setattr, self, "window", None)
+        self.stage("&embed=1")
+        got = self.page({"eval": f"{NORA}.location.hash = '#/s/api', 1"}, self.nora_shows(scenes.API_QUESTION),
+                        self.nora_answers(scenes.API_ANSWERS[0]),
+                        {"until": f"{NORA}.__demo.past('api-card') && !{NORA}.__demo.playing", "ms": WAIT},
+                        {"eval": f"{NORA}.location.hash = '#/s/hub', 1"}, self.nora_shows(scenes.QUESTION),
+                        self.nora_answers(branch),
+                        {"until": f"{NORA}.__demo.past('card') && !{NORA}.__demo.playing", "ms": WAIT})
+        if branch == scenes.ANSWERS[1]:   # Theo answers by himself (the stage taps his card in a few seconds)
+            got += self.page({"until": f"{NORA}.__demo.past('theo-card') && !{NORA}.__demo.playing", "ms": 2 * WAIT})
+        self.assertFalse([g for g in got if g.get("until") is False], got)
+        for chat in ("api", "docs", "web", "hub"):
+            self.reply_in(NORA, chat)
+        link = f"{NORA}.document.querySelector('main a[href=\"{scenes.RESTART_LINK}\"]')"
+        main = f"({NORA}.document.querySelector('main')?.innerText || '')"
+        plate = f"{NORA}.document.querySelector('main > .banner.on[data-conn]')"
+        words = f"Is it back ({width})?"
+        after = f"{main}.split({json.dumps(words)}).slice(1).join('')"
+        got = self.page({"eval": f"{NORA}.location.hash = '#/s/hub', 1"},
+                        {"until": f"!!{NORA}.document.getElementById('demo-next')", "ms": WAIT},
+                        {"eval": f"{NORA}.document.getElementById('demo-next').click(), 1"},
+                        {"until": f"{NORA}.__demo.past('voice') && !{NORA}.__demo.playing && !!{link}", "ms": WAIT},
+                        {"sleep": 1000}, {"eval": f"{link}.click(), 1"},
+                        {"until": f"!!{plate}", "ms": 2000},
+                        # where the plate is, on the stage's screen: the field, and the landing's close button over the
+                        # dialog the stage fills (44 px, 16 from the right, 24 from the bottom: index.html .dm-x)
+                        {"eval": f"(() => {{ const w = document.getElementById('nora').getBoundingClientRect(), "
+                                 f"s = w.width / document.getElementById('nora').offsetWidth, on = (e) => {{ const r = "
+                                 "e.getBoundingClientRect(); return [w.left + r.left * s, w.top + r.top * s, w.left + r.right * s, "
+                                 f"w.top + r.bottom * s]; }}; return JSON.stringify([on({plate}), on({NORA}.document.querySelector("
+                                 "'main form.composer:not(.ask-card form)')), [innerWidth - 60, innerHeight - 68, innerWidth - 16, "
+                                 "innerHeight - 24]]); })()"},
+                        {"eval": f"window.__sent = performance.now(); (() => {{ const t = {NORA}.document.querySelector("
+                                 f"'main .composer textarea'); t.focus(); t.value = {json.dumps(words)}; "
+                                 "t.dispatchEvent(new Event('input', {bubbles: true})); "
+                                 "t.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true})); return 1; })()"},
+                        {"until": f"{after}.includes('This demo follows') && !{NORA}.document.querySelector('main .outgoing')",
+                         "ms": 4000},
+                        {"eval": f"JSON.stringify([Math.round(performance.now() - window.__sent), "
+                                 f"!!{NORA}.document.querySelector('main .outgoing'), {after}.slice(0, 200)])"})
+        self.assertTrue(got[1]["until"], "no chip in the Hub's chat")
+        self.assertTrue(got[3]["until"], "the chip's scene did not end with its restart link")
+        self.assertTrue(got[6]["until"], "the restart did not say it is connecting")
+        p, f, x = json.loads(got[7]["eval"])
+        self.assertLessEqual(p[3], f[1] + 0.5, f"the plate lies over the field: {got[7]['eval']}")
+        if width < 1100:   # only a phone has the dialog and its button
+            self.assertTrue(p[2] <= x[0] or p[3] <= x[1], f"the close button lies over the plate: {got[7]['eval']}")
+        # [ms since the words, still "sending", the feed after them]: the hub is back 2.6 s after the link, the words wait no
+        # longer than that (they waited for the page's next try, seconds later)
+        self.assertTrue(got[-2]["until"], f"no answer to the words sent while the hub restarts: {got[-1]['eval']}")
+        self.assertIn("and it has played to the end", json.loads(got[-1]["eval"])[2])
+
     said = 0
 
     def reply_in(self, win, chat):

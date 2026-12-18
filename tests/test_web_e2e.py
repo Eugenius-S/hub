@@ -35131,6 +35131,26 @@ class CleanTheme(PageInChrome):
             self.assertTrue(got[4]["eval"][2], (width, got[4]["eval"]))
             self.assertEqual(got[-1]["eval"][0::2], ["idle", False], width)   # while the free hub's plain "idle" goes
 
+    def test_in_the_phone_app_the_connecting_plate_stands_over_the_field(self):
+        # the field lies on the feed as glass in the app (--lg-dock): "Connecting to the hub…" at the feed's foot went under it,
+        # its "Retry" hidden and the field covered; it stands over the field, and "To the latest" over the plate
+        self.ev("session.requested", "hub", session_id="s-h", cwd="/h", kind="hub", channel="cli", owner=True)
+        self.ev("session.started", "hub", session_id="s-h")
+        cls = self.server.RequestHandlerClass
+        rect = "(s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r && [r.top, r.bottom]; }"
+        got = self.page({"size": [390, 844]}, {"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
+                        {"go": f"http://127.0.0.1:{self.port}/#/s/hub", "look": None, "init": self.AS_APP},
+                        {"until": "document.documentElement.classList.contains('in-app') && !!document.querySelector('main form.composer')", "ms": 8000})
+        self.assertTrue(got[-1]["until"], got)
+        with mock.patch.object(cls, "stream", lambda h: h.send(502, b'{"error":"down"}')):
+            got = self.page({"size": [390, 844]}, {"eval": "import('/static/js/api.js').then((m) => m.connect?.()), 1"},
+                            {"until": "!!document.querySelector('main > .banner.on[data-conn]')", "ms": 15000}, {"sleep": 450},
+                            {"eval": f"(() => {{ const at = {rect}; return [at('main > .banner.on[data-conn]'), "
+                                     "at('main form.composer:not(.ask-card form)')]; })()"})
+        self.assertTrue(got[2]["until"], "no connecting plate")
+        plate, field = got[-1]["eval"]
+        self.assertLessEqual(plate[1], field[0] + 0.5, got[-1]["eval"])
+
     def test_in_the_phone_app_a_free_session_has_no_idle_word(self):
         # the same review: in the app on a phone the chat's header puts its pill in .head-sub, and a heavier rule of the app
         # showed it again — the "idle" word the browser no longer shows
