@@ -298,6 +298,17 @@ class Journal(unittest.TestCase):
         self.assertEqual(len(made), 3)
         self.assertEqual(self.keys(lib.all()), ["/home/x/f1.png", "/home/x/f2.png", "/home/x/f3.png"])
 
+    def test_tiles_wait_only_for_the_first_live_read(self):
+        """The page holds the tiles back while the live part is on its way. Once its read failed, the tiles from the
+        archives are shown — and its retry, RETRY later, must not take them back to grey boxes for as long as the
+        background is busy with the sides before it tries again."""
+        lib = self.lib()
+        self.assertTrue(lib.live_pending())
+        lib.failed["live"] = 1.0   # failed long ago: past RETRY
+        self.assertFalse(lib.live_pending())
+        lib.live = []
+        self.assertFalse(lib.live_pending())
+
     def test_scrub_drops_the_side_with_the_parse(self):
         self.assertIn(library.SIDE, scrub.PARSES)
 

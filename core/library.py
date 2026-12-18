@@ -488,9 +488,10 @@ class Library:
         return sum(1 for n in names if self.sides.get(n, (0, 0, False))[2]), len(names), self.live is not None
 
     def live_pending(self):
-        """Whether the live read is still on its way (not made yet, and not failed lately): the newest files are in it,
-        tiles made without it have the top of a newest-first list missing."""
-        return self.live is None and time.time() - self.failed.get("live", 0) >= history.RETRY
+        """Whether the first live read is still on its way: the newest files are in it, tiles made without it have the
+        top of a newest-first list missing. Once it failed, what is known is shown — its retry later (RETRY) does not
+        take tiles already shown back to grey boxes."""
+        return self.live is None and "live" not in self.failed
 
     def all(self, name_of=None):
         """Every appearance, each once — oldest source first: a live row repeating an archived one is the same. name_of

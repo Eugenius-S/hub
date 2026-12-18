@@ -56,7 +56,7 @@ const gathering = () => {
 async function peek() {
   if (!data?.snap || loading) return;
   const got = await lib.load({ ...query(0), snap: data.snap });
-  if (got.error || got.off) return;
+  if (got.error || got.off || got.building) return;   // a re-read of the live part (a scrub): the shown tiles stay
   if (got.expired) { if ((data.page || 0) === 0) reload(); else { data.changed = Math.max(1, data.changed || 0); paint(); } return; }
   if (got.changed !== data.changed || JSON.stringify(got.progress) !== JSON.stringify(data.progress)) {
     data.changed = got.changed;
@@ -75,7 +75,8 @@ function tick() {
     if (!root?.isConnected) return;
     // gathering: the first page again while the owner has not scrolled past it; a longer list keeps its tiles, the
     // pill says what came
-    if (fast && (data?.building || (data?.page || 0) === 0)) await fetchPage(0);
+    // still no tiles (the server's first read, the live part): only the first page can bring them — peek has no snapshot
+    if (data?.building || (fast && (data?.page || 0) === 0)) await fetchPage(0);
     else await peek();
     tick();
   }, fast ? gap : PEEK_MS);
@@ -199,7 +200,8 @@ function headTools() {
 }
 
 // nothing to show yet (no answer, the server still reading, a query asked): grey boxes, not an empty page
-const waiting = () => !items.length && !data?.error && !data?.off && (!data || loading || gathering());
+// gathering with no match (a search, a side that keeps failing) is "nothing found" with its tabs, not boxes for ever
+const waiting = () => !items.length && !data?.error && !data?.off && (!data || loading || !!data.building);
 
 function status() {
   if (data?.error) {
