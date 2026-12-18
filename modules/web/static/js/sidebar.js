@@ -23,6 +23,7 @@ import { engineLabel, offActions } from "./engines.js";
 import { moreMenu } from "./menu.js";
 import { bindPullFind, syncFind } from "./pullfind.js";
 import { notifyWaiting, waitingItems } from "./notify.js";
+import { fitCounts, stateCounts } from "./countsfit.js";
 
 const GLYPH = { idle: "●", busy: "⠋", starting: "⠋", dialog: "?", held: "⌨", asleep: "", failed: "✕", closed: "", absent: "" };
 // the row icon follows the core status (a terminal window without a form — working, a sleeping session with a question —
@@ -1039,7 +1040,9 @@ function buildList() {
   queuePausedStrip();
   tabSignal();
   starCard();   // "Star on GitHub" over ☰ and the limits, after the hub's first answer
-  placeNodes($("aside-foot"), [...slotNodes("sidebar.footer"), stateCounts()]);   // plugin nodes stay in place: a field in the footer keeps focus
+  const counts = stateCounts();
+  placeNodes($("aside-foot"), [...slotNodes("sidebar.footer"), counts]);   // plugin nodes stay in place: a field in the footer keeps focus
+  fitCounts(counts);
   footEmpty();
   putBack(list, spot);   // once more after the footer plugins: they may reorder the rows
 }
@@ -1293,27 +1296,6 @@ function footEmpty() {
     const none = !s.textContent.trim() && !s.querySelector(SHOWS);
     if (s.hasAttribute("data-empty") !== none) s.toggleAttribute("data-empty", none);
   }
-}
-
-function stateCounts() {
-  const sess = S.snap.sessions;
-  // every session is counted exactly once, the sum is the number of sessions; an unknown or empty status counts as idle
-  const by = (st) => sess.filter((s) => s.status === st).length;
-  // (by roles no one is asleep on the screen: the resting ones count as free)
-  const wait = by("waiting"), work = by("working"), fail = by("failed"), rest = rolesOn() ? 0 : by("asleep");
-  const free = sess.length - wait - work - fail - rest;
-  const box = el("div", "counts");
-  box.setAttribute("aria-label", t("web.sidebar.counts_aria"));
-  for (const [s, n, text] of [["wait", wait, t("web.sidebar.count_wait", { count: wait })], ["work", work, t("web.sidebar.count_work", { count: work })],
-      ["free", free, t("web.sidebar.count_free", { count: free })], ["fail", fail, t("web.sidebar.count_fail", { count: fail })],
-      ["rest", rest, t("web.sidebar.count_rest", { count: rest })]]) {
-    if (!n) continue;
-    const item = el("span", null, text);
-    item.dataset.s = s;
-    box.append(item);
-  }
-  if (!box.childElementCount) box.append(el("span", null, t("web.sidebar.no_sessions")));
-  return box;
 }
 
 const FILTER_WAIT = 200;   // ms of typing pause in the panel search before the list is rebuilt

@@ -125,8 +125,13 @@ details.resting > summary::-webkit-details-marker { display: none; }
 details.resting > .btn { margin: var(--space-1) var(--space-2); }
 .aside-foot { padding: var(--space-2) var(--space-3) var(--space-3); color: var(--muted-foreground); font-size: var(--text-xs); }
 .aside-foot .srow.foot { margin: 0 0 var(--space-1); width: 100%; }
-.aside-foot .counts { padding: 0 var(--space-2); display: flex; flex-wrap: wrap; gap: 2px var(--space-3); }
-.aside-foot .counts span::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 5px; border-radius: 9999px; background: var(--st-rest); }
+/* the counts: one row when every part fits, else a column, each part on its own line (js/countsfit.js decides by the column's width and
+   the longest form of every part; no row of two and one). Tight gaps (8 between the parts, 4 after a dot) and a font 2 px under the
+   footer's, so the usual rows fit the usual column with room to spare */
+.aside-foot .counts { padding: 0 var(--space-2); display: flex; flex-wrap: nowrap; gap: 2px var(--space-2); font-size: calc(10px * var(--ui-scale, 1)); }
+.aside-foot .counts[data-stack] { flex-direction: column; align-items: flex-start; }
+.aside-foot .counts-probe { position: absolute; visibility: hidden; pointer-events: none; width: max-content; flex: none; }   /* the unseen row countsfit.js measures */
+.aside-foot .counts span::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 4px; border-radius: 9999px; background: var(--st-rest); }
 .aside-foot .counts [data-s="wait"]::before { background: var(--st-wait); }
 .aside-foot .counts [data-s="work"]::before { background: var(--st-work); }
 .aside-foot .counts [data-s="free"]::before { background: var(--st-free); }
