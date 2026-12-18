@@ -17996,7 +17996,7 @@ class PageInChrome(test_web.WebTest):
                         {"eval": "document.querySelectorAll('.local-edits').length"}, {"eval": line})
         self.assertTrue(got[2]["until"])
         self.assertEqual(got[3]["eval"], 0)
-        self.assertIn("they are not edits of the core", got[4]["eval"])
+        self.assertIn("They are not edits of the core", got[4]["eval"])
 
     def test_there_is_no_red_band_without_own_edits(self):
         self.edits(count=0, files=[])
