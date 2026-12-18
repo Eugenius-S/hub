@@ -2924,6 +2924,7 @@
  "core.hubrun.too_many": "{n} lancements déjà en cours : hub run list / hub run stop <id>",
  "core.hubrun.too_many_hub": "le hub exécute déjà {n} commandes avec hub run — attends qu'une se termine ou arrêtes-en une (hub run list --all)",
  "core.journal.rejected": "rejeté",
+ "core.keptcopies.again": "conservée par une version précédente — réexaminée",
  "core.keptfiles.failed": "la suppression de {path} a échoué ({error}) — je garde la copie",
  "core.keptfiles.moved": "les fichiers ignorés par git ({names}) ont été déplacés vers {path}",
  "core.keptfiles.nested": "{path} contient une copie de travail d'un dépôt parmi les fichiers ignorés par git ({file}) — je garde la copie",

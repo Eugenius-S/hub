@@ -2917,6 +2917,7 @@
  "core.hubrun.too_many": "{n} रन पहले से चल रहे हैं: hub run list / hub run stop <id>",
  "core.hubrun.too_many_hub": "हब पहले से hub run से {n} कमांड चला रहा है — किसी के ख़त्म होने का इंतज़ार कर या एक रोक (hub run list --all)",
  "core.journal.rejected": "अस्वीकृत",
+ "core.keptcopies.again": "पिछले संस्करण द्वारा रखी गई — फिर से देखी गई",
  "core.keptfiles.failed": "{path} हटाया नहीं जा सका ({error}) — कॉपी रख रहा हूँ",
  "core.keptfiles.moved": "इसमें git द्वारा अनदेखी की गई फ़ाइलें ({names}) {path} में ले जाई गईं",
  "core.keptfiles.nested": "{path} में git द्वारा अनदेखी की गई फ़ाइलों के बीच किसी रिपॉज़िटरी की वर्किंग कॉपी है ({file}) — कॉपी रख रहा हूँ",

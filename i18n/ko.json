@@ -2891,6 +2891,7 @@
  "core.hubrun.too_many": "이미 {n}개 실행 중: hub run list / hub run stop <id>",
  "core.hubrun.too_many_hub": "허브가 이미 hub run으로 명령 {n}개를 실행 중이야 — 하나가 끝나길 기다리거나 하나를 중지해(hub run list --all)",
  "core.journal.rejected": "거부됨",
+ "core.keptcopies.again": "이전 버전이 남겨 둔 사본 — 다시 확인함",
  "core.keptfiles.failed": "{path} 삭제 실패({error}) — 사본을 유지합니다",
  "core.keptfiles.moved": "git이 무시하는 파일({names})을 {path}(으)로 옮겼습니다",
  "core.keptfiles.nested": "{path}의 git 무시 파일 중에 저장소 작업 사본({file})이 있습니다 — 사본을 유지합니다",

@@ -2917,6 +2917,7 @@
  "core.hubrun.too_many": "zaten {n} çalıştırma sürüyor: hub run list / hub run stop <id>",
  "core.hubrun.too_many_hub": "hub zaten hub run ile {n} komut çalıştırıyor — birinin bitmesini bekle veya birini durdur (hub run list --all)",
  "core.journal.rejected": "reddedildi",
+ "core.keptcopies.again": "önceki bir sürüm tarafından tutulmuş — yeniden inceleniyor",
  "core.keptfiles.failed": "{path} silinemedi ({error}) — kopya korunuyor",
  "core.keptfiles.moved": "git'in yok saydığı dosyalar ({names}) {path} konumuna taşındı",
  "core.keptfiles.nested": "{path}, git'in yok saydığı dosyalar arasında bir deponun çalışma kopyasını içeriyor ({file}) — kopya korunuyor",

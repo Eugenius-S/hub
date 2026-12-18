@@ -2891,6 +2891,7 @@
  "core.hubrun.too_many": "已有 {n} 个运行在进行：hub run list / hub run stop <id>",
  "core.hubrun.too_many_hub": "Hub 已通过 hub run 运行 {n} 条命令 — 请等待其一结束或停止一个（hub run list --all）",
  "core.journal.rejected": "已拒绝",
+ "core.keptcopies.again": "由旧版本保留 — 已重新检查",
  "core.keptfiles.failed": "删除 {path} 失败（{error}）——保留该副本",
  "core.keptfiles.moved": "其中被 git 忽略的文件（{names}）已移至 {path}",
  "core.keptfiles.nested": "{path} 中被 git 忽略的文件里有一个仓库工作副本（{file}）——保留该副本",
