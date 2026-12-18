@@ -24687,6 +24687,38 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[7]["eval"], [False, False], got)         # gathered, and no pill to press
         self.assertEqual(got[-1]["errors"], [])
 
+    def test_files_selects_show_the_pages_arrow_and_stand_level_with_the_view_buttons(self):
+        """The sort list (and the group list on a phone) of "Files" is a select of the page: the page's arrow stays on it
+        and has room at the end of the line (its own `background:` shorthand once erased the arrow), and it is as tall as
+        the view buttons next to it."""
+        d = tempfile.mkdtemp(prefix="library-")
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)   # portable: a temp folder of one plain file
+        with open(os.path.join(d, "plan.md"), "w") as f:
+            f.write("# Plan\n")
+        self.ev("session.requested", "a", session_id="s-a", cwd=d)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("session.said", "a", text=f"The plan: {os.path.join(d, 'plan.md')}")
+        self.settle()
+        # [gradients of the arrow, room for it at the end, as tall as the view button]
+        probe = ("(sel) => { const s = document.querySelector(sel), cs = getComputedStyle(s), "
+                 "b = document.querySelector('.flib-tools .flib-ib'); "
+                 "return [cs.backgroundImage.split('linear-gradient').length - 1, parseFloat(cs.paddingInlineEnd) >= 20, "
+                 "s.getBoundingClientRect().height === b.getBoundingClientRect().height]; }")
+        sort = f"({probe})('.flib-tools .flib-select')"
+        groups = f"({probe})('.flib-groups')"
+        for look in ("clean", "classic"):
+            with self.subTest(look=look):
+                clean = {"look": None} if look == "clean" else {}
+                got = self.page({"go": "about:blank", **clean}, {"local": {"hub.theme": '{"id":"core:%s"}' % look}},
+                                {"size": [1300, 800]}, {"go": f"http://127.0.0.1:{self.port}/#/x/files", **clean},
+                                {"until": "document.querySelectorAll('.flib-grid > *').length === 1", "ms": 10000},
+                                {"eval": sort},
+                                {"size": [390, 844]}, {"go": f"http://127.0.0.1:{self.port}/#/x/files", **clean},
+                                {"until": "document.querySelectorAll('.flib-grid > *').length === 1", "ms": 10000},
+                                {"eval": groups})
+                self.assertEqual(got[5]["eval"], [2, True, True], got)       # the arrow (two gradients), room for it, the height
+                self.assertEqual(got[-1]["eval"][:2], [2, True], got)        # the phone's group list: the arrow too (touch buttons are taller)
+
     def test_files_closes_back_to_where_it_was_opened(self):
         """The section has a way out: × at the end of its head on a wide screen, "←" before the title on a phone, and Esc;
         each goes back to the chat it was opened from (16.12: the owner did not see how to close it)."""

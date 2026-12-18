@@ -122,6 +122,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   semantic colors (`--background-base-elevated`, `--text-danger-default`, `--border-base-default`…) that follow the
   theme's colors. Nothing on the page reads them yet, so the look does not change (Plugin API 1.49, EXTENDING.md).
   Takes effect after the update's restart — thanks: @kalimullin (PR #232)
+- "Files": the sort list in the head (and the group list on a phone) now shows the page's arrow, so it reads as a
+  drop-down list. Reload the page; no setting is needed — thanks: @eniwito (PR #231)
 
 ### For sessions
 - The skills line now also covers a task that asks you to use a skill, and an audit or a review a skill describes: open
