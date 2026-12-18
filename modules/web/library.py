@@ -18,6 +18,7 @@ import uuid
 from urllib.parse import parse_qs, urlparse
 
 from core import langdata, library
+from modules.web import attach
 
 PAGE = 60
 RECENT = 7 * 86400
@@ -223,10 +224,15 @@ def tile(f, gate, state):
     author = last.get("by") if last.get("by") in (state.get("sessions") or {}) else last["session"]
     agent, gone = agent_of(state, author)
     name = last.get("name") or os.path.basename(f["key"].replace("\\", "/"))
-    return {"key": f["key"], "name": name, "path": os.path.expanduser(last["path"]), "copy": copy,
-            "kind": library.kind_of(name, last.get("mime")), "how": f["how"], "caption": f["caption"],
-            "folder": _short(os.path.dirname(os.path.expanduser(f["key"]))), "ts": f["ts"], "session": last["session"],
-            "seq": last.get("seq"), "by": last.get("by"), "agent": agent, "gone": gone, "size": size, **ways}
+    kind = library.kind_of(name, last.get("mime"))
+    out = {"key": f["key"], "name": name, "path": os.path.expanduser(last["path"]), "copy": copy,
+           "kind": kind, "how": f["how"], "caption": f["caption"],
+           "folder": _short(os.path.dirname(os.path.expanduser(f["key"]))), "ts": f["ts"], "session": last["session"],
+           "seq": last.get("seq"), "by": last.get("by"), "agent": agent, "gone": gone, "size": size, **ways}
+    # a picture's (or video's) pixels, as the feed's rows say them: the page keeps the box before the preview arrives —
+    # the tiles stand in columns of their own height, one that grew moved every tile below it
+    wh = attach.image_size(ways.get("api") or out["path"]) if kind in ("image", "media") else None
+    return {**out, "w": wh[0], "h": wh[1]} if wh else out
 
 
 def _match(t, q):

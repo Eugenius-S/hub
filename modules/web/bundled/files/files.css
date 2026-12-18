@@ -54,6 +54,7 @@
 .flib-tile:focus-visible, .flib-row:focus-visible, .flib-group:focus-visible, .flib-tab:focus-visible {
   outline: 2px solid var(--ring); outline-offset: 2px; }
 .flib-tile > .flib-img { display: block; width: 100%; height: auto; min-height: 60px; background: var(--muted); }
+.flib-tile > .flib-img.flib-sized { min-height: 0; }   /* the server said its size: the box has its proportions at once */
 .flib-tile > .flib-txt { display: flex; flex-direction: column; padding: 10px 12px 12px; gap: 4px; }
 .flib-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; min-width: 0; }
 .flib-head .flib-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
