@@ -238,6 +238,27 @@ class Give(unittest.TestCase):
         give(a, card_of(a))
         self.assertEqual((a.bus["out"][oid]["status"], a.bus["out"][oid]["code"]), ("refused", "bad_secret"))
 
+    def test_key_like_words_with_a_secret_do_not_go(self):
+        """The words of the letter pass the check of any send: the command refuses them before a card, and a request
+        put past the command is refused at sealing after «Give» — the card shows only the start of the words."""
+        a = self.a
+        words = "use it, and this one too: ghp_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"
+        code, out, _ = ask(a, text=words)
+        self.assertEqual(code, 1, out)
+        self.assertFalse([o for o in a.bus["out"].values() if o.get("secret")])
+        with a.env():
+            meta = vault.items(a.h.state_dir)["deploy-token"]
+        from core import bussecretcli
+        session_put(a, "api", {})("bus.secret_requested", None, {
+            "contact": "bee", "text": words + chr(0x200B), "item": "deploy-token", "as": "deploy-token",
+            "rev": meta["rev"], "parts": bussecretcli.parts_of(meta)})
+        oid, _ = secret_out(a)
+        card = card_of(a)
+        self.assertIn("<U+200B>", card["input"]["questions"][0]["question"])
+        give(a, card)
+        self.assertEqual((a.bus["out"][oid]["status"], a.bus["out"][oid]["code"]), ("refused", "secret"))
+        self.assertNotIn("envelope", a.bus["out"][oid])
+
     def test_another_hub_under_the_name_of_the_card_gets_nothing(self):
         a = self.a
         ask(a)

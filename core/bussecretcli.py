@@ -65,6 +65,10 @@ def request(cli, args):
         raise SystemExit(i18n.t("cli.bus.liaison_no_send"))
     name = _contact(cli, to)
     item, _, there = secret.partition(":")
+    from core import busflow, redact
+    if name and redact.mask(" ".join(args[1:])) != " ".join(args[1:]):   # as any send: key-like words do not go
+        print(busflow.why("secret"))
+        return 1
     meta = _meta(cli, item) if name else None
     if meta is None:
         return 1

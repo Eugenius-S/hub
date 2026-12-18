@@ -199,7 +199,7 @@ def form(lang, st, o, source):
     """The card: who gives what to whom, what it holds (names, never values), what the other side can do with it, a
     hint of a request from that very hub, the letter's words."""
     t = lambda key, **p: i18n.tr(lang, key, **p)  # noqa: E731
-    from core import deputyroute
+    from core import buscards, deputyroute
     name, s = o["contact"], o["secret"]
     person = (((st.get("bus") or {}).get("contacts") or {}).get(name) or {}).get("person") or {}
     p = s["parts"]
@@ -213,7 +213,7 @@ def form(lang, st, o, source):
              *(["  " + t(CARD_TOTP.key, name=name)] if any(f[1] == "totp" for f in p["fields"]) else []),
              t(CARD_WHAT.key, name=name),
              *([t(CARD_ASKED_BY.key, name=name)] if asked_by else []),
-             "", t(CARD_TEXT.key), o["text"][:2000]]
+             "", t(CARD_TEXT.key), buscards._visible(o["text"], 2000)]
     labels = {GIVE: t(CARD_GIVE.key), NO: t(CARD_NO.key)}
     return {"input": {"questions": [{"question": "\n".join(lines), "header": t(CARD_HEADER.key), "multiSelect": False,
                                      "bussecret": {"give": labels[GIVE]},   # the page: «Give» by its own path
@@ -308,6 +308,7 @@ def letter(hub, b, o, contact, inner):
     if o.get("secret"):
         code = None if busstate.effective_v(b, contact) >= V and ((b.get("relay") or {}).get("bus_v") or 1) >= V \
             else "old_hub"
+        code = code or _words_refusal(o)
         got, code = secret_of(hub.state_dir, o, contact) if code is None else (None, code)
         inner = {**inner, "secret": got} if got else inner
         # the receiver's own check before it goes: a letter it would count as a broken box (its quarantine of this hub
@@ -319,6 +320,14 @@ def letter(hub, b, o, contact, inner):
             return None, code, None, {}, []
         return inner, None, bus.V4, {"secret": o["secret"]["item"]}, []
     return _with_files(hub, b, o, contact, inner)
+
+
+def _words_refusal(o):
+    """A session's words with a secret go out as any send of its does (busd.send): key-like words do not go (code
+    `secret`); the owner's press carries his own words."""
+    from core import redact
+    text = o.get("text") or ""
+    return "secret" if not o.get("press") and redact.mask(text) != text else None
 
 
 def _with_files(hub, b, o, contact, inner):
