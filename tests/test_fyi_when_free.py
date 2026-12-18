@@ -4,6 +4,7 @@ someone wrote to the session; with it, a free session gets it at once, a busy on
 else waits in its queue, and one asleep is not woken."""
 import tests  # noqa: F401 — ignore this machine's settings
 import unittest
+import unittest.mock
 
 from core import forms, fyifree, reducer
 
@@ -165,7 +166,6 @@ class WhenFree(Base):
         # the queue pump moves an "FYI" of an executor asleep on purpose to whoever raised it: that one, free, gets it
         # in this event, not at some later unrelated one
         self.start_turn("maps")
-        fyi = self.send("task 12 went to review", to="maps", who={**MAPS, "sender": "hub"})
         self.ev("message.received", None, to="maps", text="the key is rotated", fyi=True, channel="session",
                 owner=False, sender="hub")
         fyi = f"m{self.seq}"
@@ -179,10 +179,36 @@ class WhenFree(Base):
         self.assertIn("the key is rotated", typed["text"])
 
     def test_not_when_its_next_line_would_relaunch_it(self):
-        # another account or a reset browser: the line would first restart the process (release and --resume)
-        self.st["sessions"]["devops"]["browser_stale"] = True
-        fyi = self.send("task 12 went to review", fyi=True)
-        self.assertEqual((self.notes(), self.msg(fyi)["state"]), ([], "aside"))
+        # new tools it waits with while its background work runs, a mini-hub change, a reset browser, another account:
+        # the line would first restart the process (release and --resume)
+        work = {"b1": {"kind": "bash", "since": 1000}}
+        for mark in ({"dirty": True, "background": work}, {"respawn_minihub": True, "background": work},
+                     {"browser_stale": True}, {"account": True}):
+            with self.subTest(mark=mark):
+                got = []
+                for on in (True, False):   # the same actions as with the switch off: no relaunch of its own
+                    self.ON = on
+                    self.setUp()
+                    with unittest.mock.patch.object(reducer, "_account_stale",
+                                                    lambda st, sess, a=mark.get("account"): bool(a)):
+                        self.st["sessions"]["devops"].update({k: v for k, v in mark.items() if k != "account"})
+                        self.acts.clear()
+                        fyi = self.send("task 12 went to review", fyi=True)
+                        self.ev("message.received", None, to="maps", text="unrelated", channel="web", owner=True)
+                    self.assertEqual((self.notes(), self.msg(fyi)["state"]), ([], "aside"))
+                    got.append([a for a in self.acts if a.get("session") == "devops"])
+                self.assertEqual(got[0], got[1])
+        self.ON = True
+
+    def test_on_the_old_account_while_its_background_runs_it_goes(self):
+        # _pump types on the old account without a relaunch then: so does the note
+        with unittest.mock.patch.object(reducer, "_account_stale", lambda st, sess: True), \
+                unittest.mock.patch.object(reducer.restart, "working", lambda sess, ts: True), \
+                unittest.mock.patch.object(reducer, "_account_refuses", lambda st, sess, ts: False):
+            self.send("task 12 went to review", fyi=True)
+            (note,) = self.notes()
+            self.assertEqual(len(self.typed(note["id"])), 1)
+            self.assertEqual([a for a in self.acts if a.get("session") == "devops" and a["do"] == "release"], [])
 
     def test_the_cores_own_note_rides_along_but_starts_no_turn(self):
         # "the core fast-forwarded your folder" and the like: 43 of 73 such turns in a week of a hub's journal

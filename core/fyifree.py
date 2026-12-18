@@ -11,8 +11,9 @@ asking a card (dialog), coming up or asleep (asleep, parked, retired, stopped) i
 its next turn, as without the key (a wake costs a process start and the prompt cache). A session whose stdin may still
 hold a line it has not read (stdin_unread: a typed line given up, an insertion the ended turn did not take) gets
 nothing either: its next ordinary message carries the "FYI", and a session that does not read its input is not typed
-a note again and again. Nor does a free session whose next line would first relaunch its process (moved to another
-account, its browser reset): the "FYI" is not worth the prompt cache there either.
+a note again and again. Nor does a free session whose next line would first relaunch its process (new tools it waits
+with, a mini-hub change, a reset browser, a move to another account): the "FYI" is not worth the prompt cache, nor the
+background work such a session keeps running while its relaunch waits.
 
 The note is the "Send now" one (fyi_now: the readers — the board, delegations._service, "the result is the owner's" —
 treat it alike), with its own text (the owner did not press anything) and a mark fyi_free; the turn it starts counts
@@ -56,7 +57,7 @@ def give(st, ev, new_message, pump, held):
     along but start no turn by themselves, as they wake no one (reducer.fyi_wakes). A week of a hub's journal: 73 turns
     with them, 43 of them on "the core fast-forwarded your folder" alone; 24 without.
     A message handed to an executor (handover) is never typed to this session, so it does not count. held(session):
-    its next line would first relaunch it (another account, a reset browser) — no note, it waits for a message.
+    its next line would first relaunch it (reducer._fyi_held) — no note, it waits for a message.
     new_message is reducer.new_message (this module does not import the reducer)."""
     if not on(st):
         return

@@ -8848,10 +8848,18 @@ def queue_key(m):
 def _fyi_free(st, ev, actions):
     """hub.json fyi_when_free (core/fyifree.py), after _pump: its pass has freed the rows of a carrier that did not
     arrive and moved those of an executor that handed in to its raiser. A note made now is typed at once by _pump over
-    those sessions alone. A session whose next line would first move it to another account or reset its browser
-    (_pump: release and --resume) gets none: the "FYI" waits for its next message rather than spend a relaunch."""
+    those sessions alone. A session waiting for a relaunch gets none (_fyi_held): the "FYI" waits for its next message
+    rather than spend a relaunch, or cut the background work a held one keeps running."""
     fyifree.give(st, ev, new_message, lambda given: _pump(st, ev, actions, given),
-                 lambda sess: _account_stale(st, sess) or bool(sess.get("browser_stale")))
+                 lambda sess: _fyi_held(st, sess, ev["ts"]))
+
+
+def _fyi_held(st, sess, ts):
+    """Would a line typed to this free session first relaunch its process (_pump: release and --resume): new tools or
+    a mini-hub change it waits with (_relaunch_waits holds them only while nothing is written to it), a reset browser,
+    or a move to the pool's current account, by _pump's own condition (on the old one it types without a relaunch)."""
+    return bool(sess.get("dirty") or "respawn_minihub" in sess or sess.get("browser_stale")) or _account_stale(st, sess) \
+        and (sess.get("limit_cut") or not restart.working(sess, ts) or _account_refuses(st, sess, ts))
 
 
 def _pumped(st):
