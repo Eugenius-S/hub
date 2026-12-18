@@ -43,6 +43,16 @@
 
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 24px; --space-7: 32px; --space-8: 32px; --space-9: 48px;
   --radius: 8px; --radius-xs: 6px; --radius-sm: calc(var(--radius) - 4px); --radius-lg: calc(var(--radius) + 4px); --radius-xl: 16px; --radius-pill: 999px;
+  /* the spacing scale of a design system: the number is px × 25 up to 32 px (050 is 2, 150 is 6, 250 is 10, 500 is 20),
+     then 900 is 40, 1200 is 48, 1400 is 56 and so on; the half steps and the negatives are what --space-1…9 lacks.
+     --space-1…9 and --radius-* above stay as they are: themes and plugins use them */
+  --space-050: 2px; --space-100: 4px; --space-150: 6px; --space-200: 8px; --space-250: 10px; --space-300: 12px;
+  --space-400: 16px; --space-500: 20px; --space-600: 24px; --space-700: 28px; --space-800: 32px; --space-900: 40px;
+  --space-1200: 48px; --space-1400: 56px; --space-1600: 64px; --space-2000: 80px; --space-2400: 96px; --space-4000: 160px;
+  --space-negative-100: -4px; --space-negative-200: -8px; --space-negative-300: -12px; --space-negative-400: -16px;
+  --space-negative-600: -24px;
+  --radius-50: 2px; --radius-100: 4px; --radius-150: 6px; --radius-200: 8px; --radius-250: 10px; --radius-300: 12px;
+  --radius-400: 16px; --radius-full: 9999px;
   --ui-base: 1.0667;   /* the default step of "Text size"; a design drawn in fixed pixels (Clean) is its ratio to --ui-scale */
   --ui-scale: var(--ui-base);   /* font multiplier (16/15): by default the scale is one step larger; the "Text size" setting (hub.textScale) sets 1.0667 / 1.2 / 1.3333 on <html> before the first paint; at 1 all --text-* equal the former values */
   --text-xs: calc(12px * var(--ui-scale, 1)); --text-sm: calc(14px * var(--ui-scale, 1)); --text-base: calc(15px * var(--ui-scale, 1));
@@ -62,6 +72,10 @@
   /* motion: fixed curves and durations; everyday motion is under 300 ms; reduced-motion switches it all off (base.css) */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1); --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1); --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --dur-fast: 160ms; --dur: 240ms; --dur-pane: 140ms; --dur-hover: 120ms; --dur-dialog: 200ms;
+  /* the same durations by role: what a rule animates names its role, the number stays the page's */
+  --duration-hover: var(--dur-hover); --duration-press: var(--dur-fast); --duration-toggle: var(--dur-fast);
+  --duration-popover: var(--dur-fast); --duration-modal: var(--dur-dialog); --duration-exit: var(--dur-pane);
+  --duration-move: var(--dur); --duration-spinner: 0.8s; --duration-thinking: 1.2s;
   /* layers: named, no stray numbers */
   --z-grip: 15; --z-panel: 20; --z-menu: 30;
   /* the language of states: one sign, one meaning; red only for "waiting for you", "failed" and a limit near the cap */
@@ -75,6 +89,19 @@
      on the node as --h; the side and the name duplicate the color, so color is not the only signal */
   --who-h-0: 40; --who-h-1: 65; --who-h-2: 90; --who-h-3: 125; --who-h-4: 150; --who-h-5: 175;
   --who-h-6: 200; --who-h-7: 225; --who-h-8: 250; --who-h-9: 275; --who-h-10: 300; --who-h-11: 325;
+  /* semantic colors by role: (background, text, border or icon)-(role)-(level). They only name the colors above (a theme
+     maps them onto its own), so a component reads its role, not a theme's palette. A role the page has no color for is
+     not named. --text-* of this layer are colors; --text-xs…display above are sizes */
+  --background-base-default: var(--background); --background-base-secondary: var(--shell); --background-base-elevated: var(--card);
+  --background-neutral-secondary: var(--muted); --background-neutral-tertiary: var(--muted-2);
+  --background-primary-default: var(--primary); --background-positive-default: var(--success);
+  --background-danger-default: var(--destructive);
+  --text-base-default: var(--foreground); --text-base-secondary: var(--muted-foreground);
+  --text-primary-default: var(--primary); --text-primary-on-default: var(--primary-foreground);
+  --text-positive-default: var(--success); --text-warning-default: var(--warning); --text-danger-default: var(--destructive);
+  --text-danger-on-default: var(--on-solid);
+  --icon-base-default: var(--foreground); --icon-base-secondary: var(--muted-foreground);
+  --border-base-default: var(--border); --border-neutral-tertiary: var(--input);
 }
 .who { --h: 250; --who: light-dark(oklch(50% 0.14 var(--h)), oklch(78% 0.12 var(--h)));
   --who-soft: light-dark(oklch(95% 0.035 var(--h)), oklch(30% 0.05 var(--h))); }
