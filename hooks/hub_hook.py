@@ -82,6 +82,28 @@ def translate(hook):
 
 
 def compacted_context(session, state_dir, run=None, start=None):
+    """_compacted_context with the owner's requirements of the session's work first (core/reqs.py, hub.json owner_reqs):
+    they are what a compaction loses (14–16.12: five results against the owner's decided words), the rest is cut to fit."""
+    from core import journal, reqs
+    st = journal.load_state(state_dir)
+    context = _compacted_context(session, state_dir, run, start, st)
+    if session not in st["sessions"] and st["aliases"].get(f"was:{session}") in st["sessions"]:
+        session = st["aliases"][f"was:{session}"]
+    sess = st["sessions"].get(session) or {}
+    if not reqs.on(st) or sess.get("kind") == "hub":
+        return context
+    block = "\n".join(_clip(x) for x in reqs.block(st, reqs.holder_of(st, session)).split("\n")) if session else ""
+    if not block:
+        return context
+    block = block[:CONTEXT_CHARS // 2]
+    if not context:
+        return block
+    rest = context[:CONTEXT_CHARS - len(block) - 2]
+    rows = rest.split("\n")[:CONTEXT_LINES - block.count("\n") - 3]
+    return block + "\n\n" + "\n".join(rows)
+
+
+def _compacted_context(session, state_dir, run=None, start=None, st=None):
     """The context for a session whose conversation was just compacted: a direction's session (one with a backlog,
     core/reducer task.backlog) gets `hub direction resume <slug>` within Claude Code's limit, any other session with an
     open task its record (task_context); the hub session, a failure or no answer within BUDGET seconds from start: None. 30.10: the direction skill tells the session to run resume after
@@ -91,7 +113,7 @@ def compacted_context(session, state_dir, run=None, start=None):
     import platforms
     from core import journal
     start = time.monotonic() if start is None else start
-    st = journal.load_state(state_dir)
+    st = journal.load_state(state_dir) if st is None else st
     if session not in st["sessions"] and st["aliases"].get(f"was:{session}") in st["sessions"]:
         session = st["aliases"][f"was:{session}"]   # renamed: its process keeps the old name, as in reducer._apply
     sess = st["sessions"].get(session) or {}

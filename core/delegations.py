@@ -7,7 +7,7 @@ task is the answer to the owner's message, and `REPLIED` for the hub; a turn wit
 """
 import re
 
-from core import askexpired, busstate, chain, coretext, forms, langdata, liaison, minihub, owner, specmode, taskabout
+from core import askexpired, busstate, chain, coretext, forms, goals, langdata, liaison, minihub, owner, reqs, specmode, taskabout
 from core.coretext import T
 from core.guards import checker
 from core.machines import DELEGATION, ENDED, decide
@@ -455,6 +455,16 @@ def trail(st, did, who, text):
         st.setdefault("_notes", []).append({"delegation": did, "who": who, "text": line})
 
 
+def pin_of(st, data):
+    """What the task pins for the executor it goes to: model and effort (hub task new --model/--effort), the kind of work
+    and the limit-saving pair (--work normal, core/budget.py)."""
+    from core.catalog import codex_state
+    codex = codex_state(st)
+    eco = pinned(data["economy"], codex) if isinstance(data.get("economy"), dict) else None
+    return {**pinned(data, codex), **({"work": data["work"]} if data.get("work") in ("normal", "risky") else {}),
+            **({"economy": eco} if eco else {})}
+
+
 def created(st, ev, data, ctx):
     from core import identity
     asked = str(data.get("session") or "").strip()
@@ -493,14 +503,6 @@ def created(st, ev, data, ctx):
         note = YES_NOTE.format(tools=", ".join(waiting))
         data = {**data, "context": "\n".join(x for x in (data.get("context"), note) if x)}
         yes_note = note   # its own line as a field (core/forms.py): open_task removes it once the tool is connected
-    from core.catalog import codex_state
-    codex = codex_state(st)
-    pin = pinned(data, codex)   # model and effort if the hub gives the task to an executor (hub task new --model/--effort)
-    # the kind of work and the limit-saving pair (hub task new --work normal, core/budget.py) go there too
-    if data.get("work") in ("normal", "risky"):
-        pin["work"] = data["work"]
-    if isinstance(data.get("economy"), dict) and pinned(data["economy"], codex):
-        pin["economy"] = pinned(data["economy"], codex)
     # the start of the chain (core/chain.py): the owner's words; for an executor `hub task run`, the turn in which it
     # was asked; otherwise the turn of whoever sets it. An executor's subtask (parent) continues its task: the reply
     # to it is the turn of that task; an executor's `hub task run` task is a subtask of the one it was asked for (the
@@ -514,6 +516,7 @@ def created(st, ev, data, ctx):
     # with the owner's words (--for <message id>) it is live
     sched = st["sessions"][name].pop("task_sched", None) or chain.turn_scheduled(st, sender)
     did = f"d{ev['seq']}"
+    data = reqs.in_brief(st, did, name, sender, src, root, ev["ts"], data)   # the owner's requirements of the work (owner_reqs)
     d = st["delegations"][did] = {
         "id": did, "session": name, "for": src, "words": words, "context": data.get("context"),
         **({"lead": data["lead"]} if lead_ok(data.get("lead"), data.get("context")) else {}),   # see brief_span
@@ -527,12 +530,13 @@ def created(st, ev, data, ctx):
         "root": root, **({"parent": parent} if parent else {}),
         **({"minihub": True} if asked_minihub else {}),   # raised by a mini-hub: its task waits for it (minihub.waiting_on)
         **({"via_schedule": True} if sched and not src else {}),
-        **pin,
+        **pin_of(st, data),
     }
     folder = st["sessions"][name].pop("task_spec", None)   # raised with --spec (core/specmode.py)
     if folder:
         d["spec"] = {"path": specmode.rel_path(did if folder is True else folder), "state": "open"}
     move(st, d, "delegation.created", ev, ctx)
+    goals.on_delegation(st, d)   # a task from a goal's chain: its session joins the chain
     who = d.get("for_session") or (data.get("sender") if data.get("channel") == "session" else BY_OWNER)
     trail(st, did, BY_CORE, (SET_WORDS if src else SET).format(who=who, name=name, src=src))
 

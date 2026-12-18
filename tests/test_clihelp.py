@@ -36,6 +36,8 @@ ELSEWHERE = {
     "critic": [("core/critic.py", ("main", "parse"))],
     "contacts": [("modules/contacts/contacts.py", ("main",)), ("core/deputycli.py", ("main",))],
     "chats": [("core/chatscli.py", ("main",))],
+    "goal": [("core/goalcli.py", ("_list", "_set")), ("bin/hub", ("text_words",))],   # the helpers come in as arguments
+    "task": [("core/taskcli.py", ("run", "_head"))],   # task show / note / head
     "question": [("core/deputycli.py", ("route",))],
     "market": [("modules/market/market.py", ("main",))],
     "secret": [("modules/secrets/cli.py", ("main", "parse", "parse_add")), ("modules/secrets/askcli.py", ("parse",))],

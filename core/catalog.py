@@ -48,6 +48,10 @@ DEFAULTS = {
     # end of the turn, the session answers in text, and a choice it still needs comes back as one card in the next
     # turn (core/reducer.card_after_words). Off by default (owner decision 2026-12-08): a session may ask at once
     "no_card_after_words": False,
+    # the owner's word to a session opens a goal at it with a term (`hub goal`); when the term passes and nothing reached
+    # the owner along the chain, one signal to the lead and one to him (core/goals.py). true (the fallback term 90 min
+    # when the lead names none) or {"fallback_minutes": 10..1440}; off by default
+    "goals": False,
     # journal.rotate_mb — the rotation threshold; journal.compact_on_rotate — rotation rewrites the archive before the
     # newest without what it repeats (its intermediate state snapshots go too); off: archives stay whole, as they were;
     # journal.compress — archives older than compress_after_days kept as gzip, the same bytes (core/archivepass.py)

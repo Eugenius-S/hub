@@ -110,6 +110,22 @@ attaches to each session's next message only what it has not seen yet; the page 
 - `hub journal scrub` also masks the last lines of a `hub run` that the hub's saved state keeps: a key an earlier
   version wrote there no longer stays in the snapshots and the state file after the scrub — thanks: @visualpharm
   (PR #217)
+- What you ask of a piece of work is no longer lost on the way. With `"owner_reqs": true` in hub.json, the core keeps
+  each of your messages to a session, and each of your words the hub passes on to it (`hub send <session> --for mN`),
+  as an item of that work: word for word, with its number and time. When the hub, answering you, sets a task or
+  writes a session without `--for`, your words of that turn go along too. A bare "ok", "yes" or a reaction is
+  counted, but is not an item. The list belongs to one piece of work (the chain your word started), not to the whole
+  session, so a long-lived session does not mix topics. Every task set down that chain (to a specialist, to an
+  executor, further down) starts with its list; a word you add while someone down the chain is working reaches them
+  between their steps, once; after a compaction the list comes back first. Off by default; needs `hub restart` after
+  the setting
+- A result of your word no longer gets lost between sessions without anyone noticing. With `"goals": true` in hub.json
+  your message to a session (or the hub passing your word on to it) opens a goal there: the session can name by when
+  you get the result, and if that time passes with nothing delivered to you (a file or a message in your channel; a
+  reply such as "on it" or a result handed only to another session does not count), you and the session get one
+  message saying what was promised, by when and who has the work now. A session that answers you in one go closes the
+  goal with that answer; one that leaves work going and names no time gets 90 minutes (`{"fallback_minutes": N}` for
+  another). `hub goal list` shows the open ones. Off by default; no restart needed
 
 ### For sessions
 - The skills line now also covers a task that asks you to use a skill, and an audit or a review a skill describes: open
@@ -118,6 +134,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   "later": in the check the skill came before the first curl or edit in 4 of 10 runs, now in 15 of 15; a task that only
   names a skill (not to run it, to compare two) still opens none. Applies to sessions started or reloaded after the
   update (`hub session reload`).
+- `hub task reqs [dN|mN|<session>]` prints the owner's requirements of the work in full; `hub task show dN` prints them
+  under the record. Check a result against them before you hand it in.
+- `hub goal --by 18:30 "<what the owner gets>"`: the term of the owner's word you took (on with hub.json `goals`).
+  A reply in your chat does not close it: send the result with `hub send-file`, or `hub goal done` when he has it;
+  `hub goal list` — the open ones
 
 ## 2026-12-17
 - "Files" now has a visible way out: × at the right of its header (on a phone, "←" before the title), or Esc. Each

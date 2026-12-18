@@ -13,7 +13,7 @@ import json
 import re
 import urllib.parse
 
-from core import cardresults, coretext, forms, i18n, langdata, redact
+from core import cardresults, coretext, forms, goals, i18n, langdata, redact
 from core.coretext import T
 from core.zones import zone
 
@@ -304,12 +304,15 @@ def job_gone(st, job_id):
         del notices[key]
 
 
+def _notice_id_ok(nid):
+    return isinstance(nid, str) and 0 < len(nid) <= NOTICE_ID and nid.strip() == nid and not nid.startswith("n:")
+
+
 def noticed(st, ev, data):
     """owner.notify accepted: open a notification or update the open one with the same id (v is the seq of the latest)."""
     from core.tools import Rejected
     nid, session, push = data.get("id"), data.get("session"), data.get("push", True)
-    if nid is not None and not (isinstance(nid, str) and 0 < len(nid) <= NOTICE_ID and nid.strip() == nid
-                                and not nid.startswith("n:")):
+    if nid is not None and not _notice_id_ok(nid):
         raise Rejected(T("core.owner.notice_id",
                          "a notice id is a string of up to {max} characters, not starting with \"n:\" (that is how a full "
                          "id starts)").format(max=NOTICE_ID))
@@ -343,6 +346,7 @@ def noticed(st, ev, data):
                     **({"message": about} if about is not None else {})}
     while len(notices) > NOTICE_MAX:
         del notices[next(iter(notices))]
+    goals.on_notify(st, ev, data)   # a late result relayed to his channel delivers a chain's goal
 
 
 def _arrived(msg):

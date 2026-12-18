@@ -1737,6 +1737,13 @@ def wait_cmd(rest):
             for m in steps)))
 
 
+def goal_cmd(rest):
+    """hub goal [mN] --by 18:30|90m "<what the owner gets>"; hub goal done [mN]; hub goal list [--all] [<session>]: the
+    term of the goal the owner's word opened at the session (core/goals.py) — the owner waits, not the session (hub wait)."""
+    from core import goalcli
+    goalcli.run(rest, current(), put, value_of, text_words, run_until)
+
+
 def app_src(rest):
     """hub app src [--repo URL]: the core's working copy of a hub from the one-line install (core/ownsrc.py) — made, or
     its `release` brought onto the release the hub runs; then what it is."""
@@ -2036,6 +2043,12 @@ def secret_pin_cmd(op):
         sys.exit(i18n.t(why, min=secretpin.MIN_LEN, max=secretpin.MAX_LEN))
     secretpin.set_pin(first)
     print(i18n.t("cli.secrets.pin_done"))
+
+
+def task_record_cmd(rest):
+    """hub task show|note|head: the task record (core/taskcli.py)."""
+    from core import taskcli
+    taskcli.run(taskcli.Cli(ME, STATE, OUTSIDER, put, value_of, text_words), current(), rest)
 
 
 def main(argv):
@@ -3082,57 +3095,10 @@ def main(argv):
         if not runs:
             print(i18n.t("cli.task.queue_empty_line"))
     elif cmd == "task" and rest[:1] in (["show"], ["note"], ["head"]):
-        # the task record (owner decision 2026-10-04: all present may write and read it, with overwrite control)
-        from core import taskrec
-        st, args = current(), rest[1:]
-        full = rest[0] == "show" and "--full" in args
-        if full:
-            args = [a for a in args if a != "--full"]
-        ref = args[0] if args and (args[0] in st["delegations"] or args[0] in st["sessions"]) else None
-        if ref:
-            args = args[1:]
-        from core import i18n
-        note = rest[0] == "note"
-        did = taskrec.resolve(st, ref, ME, latest=note)
-        if not did and note and not ref and ME in st["sessions"] and st["sessions"][ME].get("kind") != "hub":
-            sys.exit(i18n.t("cli.task.no_tasks", name=ME))
-        if not did:
-            sys.exit(i18n.t("cli.task.unknown"))
-        if note and not ref and len(taskrec.open_of(st, ME)) > 1:   # no number and several open: it would guess
-            sys.exit(i18n.t("cli.task.note_which", name=ME, tasks="\n".join(
-                f"  {d['id']}  {' '.join(taskrec.brief(d).split())[:80]}" for d in taskrec.open_of(st, ME))))
-        closed = taskrec.closed(st, did)
-        if rest[0] != "show" and not taskrec.may_write(st, did, ME, outsider=bool(OUTSIDER)):
-            sys.exit(i18n.t("cli.task.closed_foreign", did=did, name=st["delegations"][did]["session"]))
-        if note and closed and not ref:   # no open one of its own: the latest, closed one was taken, so say which
-            print(i18n.t("cli.task.latest_closed", did=did))
-        if rest[0] == "show":
-            text = taskrec.read(STATE, st, did)
-            # the one doing it already has the brief as its first message: not a second copy (--full — whole)
-            shown = text if full or ME != st["delegations"][did]["session"] else taskrec.for_doer(text, st, did)
-            print(shown + "\n" + i18n.t("cli.task.show_fingerprint", sha=taskrec.fingerprint(text)))
-            if st["delegations"].get(did, {}).get("state") == "archived":
-                print(i18n.t("cli.task.archived_note"))
-            busy = minihub.waiting_on(st, st["delegations"][did]) if did in st["delegations"] else []
-            if busy:   # the mini-hub delegated it: the task is "with the executors", the answer comes after their result
-                print(i18n.t("cli.task.show_with_executors", names=', '.join(busy)))
-        elif rest[0] == "note":
-            if not args:
-                sys.exit(i18n.t("cli.task.note_usage"))
-            args = text_words(args)
-            # the record is kept for the owner (the page shows it): his language whoever writes the line
-            mark = i18n.tr(i18n.owner(), "cli.task.closed_mark") + " " if closed else ""
-            taskrec.note(STATE, st, did, ME or OUTSIDER or i18n.tr(i18n.owner(), "cli.task.note_by_owner"), mark + " ".join(args))
-            put("task.noted", did, {"text": " ".join(args)[:300]})
-        else:
-            sha, words = value_of(args, "--sha")
-            if sha is None:
-                sys.exit(i18n.t("cli.task.head_usage"))
-            try:
-                print(i18n.t("cli.task.head_fingerprint", sha=taskrec.set_task(STATE, st, did, " ".join(words), sha)))
-            except taskrec.Conflict as e:
-                sys.exit(str(e))
-            put("task.noted", did, {"text": i18n.tr(i18n.owner(), "cli.task.head_noted"), "head": True})   # a journal field for the owner
+        task_record_cmd(rest)
+    elif cmd == "task" and rest[:1] == ["reqs"] and len(rest) <= 2:
+        from core import reqs   # the owner's requirements of a work, whole (core/reqs.py)
+        print(reqs.show(current(), rest[1] if len(rest) == 2 else None, ME))
     elif cmd == "task" and rest[:1] == ["done"] and len(rest) == 2:
         put("delegation.done", rest[1], {})
     elif cmd == "task" and rest[:1] == ["spec"] and len(rest) >= 3 and rest[1] in ("accept", "drop"):
@@ -3244,6 +3210,8 @@ def main(argv):
         schedule_cmd(rest)
     elif cmd == "wait":
         wait_cmd(rest)
+    elif cmd == "goal":
+        goal_cmd(rest)
     elif cmd == "market":  # plugin marketplaces (modules/market): plugin code is installed by the owner or by the hub on their word
         if rest[:1] in (["install"], ["update"], ["remove"]):
             word, rest = value_of(rest, "--for")

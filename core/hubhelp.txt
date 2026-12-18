@@ -337,6 +337,22 @@ $ hub wait "answer in the MR !12 thread in GitLab" --for 2h
 ! from a terminal — refused: checks are set for a session
 ! there is no --every: one wait checks in 10 min and at the end of --for; a repeating check — hub schedule add --every
 
+hub goal [mN] --by 18:30|90m "<what the owner gets>"
+hub goal done [mN]
+hub goal list [--all] [<session>]
+: the term by which the owner gets the result of his word
+  The owner's word to you (his message, or the hub's hub send --for mN) opens a goal at you when hub.json goals is
+  on. Work left after your turn: name its term (else 90 min after the word); past it, with nothing delivered to
+  him along the chain (a file, a notice in his channel), he and you get one signal. A reply in your chat does not
+  count: the result goes with hub send-file, else hub goal done. done — delivered some other way, or dropped by
+  his word. Without mN — your one open goal. hub wait is different: you wait for someone; here he waits for you.
+--by 18:30|90m  the term: a time of day (the nearest ahead) or a length
+--all  closed goals too
+--file PATH  the text from a file; `-` alone (or `--file -`) — from stdin (<<'EOF'): $ and backticks stay as typed
+@ self, hub, owner — another session's goal (with mN): hub, owner
+$ hub goal --by 18:30 "a cut of the ad for review"
+! a result handed to the raiser does not close it: it closes on delivery to the owner
+
 hub run [--until 90m|6h|18:30] [--cwd DIR] "<command>"
 hub run [--until T] [--cwd DIR] -
 hub run list [--all]
@@ -502,6 +518,13 @@ hub task show [dN|session] [--full]
 --full  the whole text, also to the one doing it
 @ anyone
 $ hub task show d12
+
+hub task reqs [dN|mN|<session>]
+: the owner's requirements of a work, in full: each of his words on it, with its number and time
+  dN — the chain of that task; mN — the chain his message began; a session — its current work. Without an
+  argument: your own work. Check a result against them before you hand it in. Kept only with hub.json owner_reqs.
+@ anyone
+$ hub task reqs d12
 
 hub task note [dN|session] "<what>"
 : add to the task's progress (context, decision, what is done); seen by all

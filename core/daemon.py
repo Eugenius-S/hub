@@ -22,7 +22,7 @@ import platforms
 from core import admit, appwatch, askexpired, board, budget, busd, busstate, catalog, codexslot, configwatch, coretext, corewrite, cutout, delegations, engines, executors, forms, i18n, journal, limitresume, lock, mcplogin, \
     mcpwatch, minihub, modrun, modstate, modules, news, oldlayout, owner, parking, profcap, profiles, providers, redact, reducer, repocard, restart, specmode, spool, \
     statemark, system, taskrec, workspace, zones
-from core import archivepass, keptcopies, keptfiles, machines, ownclaude, questions, routes, runjobs
+from core import archivepass, keptcopies, keptfiles, machines, ownclaude, ownsettings, questions, routes, runjobs
 from core.machines import LIVE
 # getattr: a process of v1.4.0 (the stats report, the watchdog) may import this file during the update's self-check with
 # its own core.machines in memory, without SLEEP (tests/test_old_page_server)
@@ -1550,18 +1550,17 @@ class Hub:
         words = self.config.get("no_card_after_words") is True
         if words or own.get("no_card_after_words"):
             want["no_card_after_words"] = words
-        # how long a closed card's number stays a link (core/questions.py): only when changed, the journal stays as it was
-        days = questions.days_of(self.config.get("question_links_days"))
-        if days or "question_days" in own:
-            want["question_links_days"] = days
-        if (own.get("question_days", 0), own.get("tz"), own.get("compact_wake", True), own.get("compact_min") or parking.COMPACT_MIN_TOKENS,
+        # owner_reqs, goals, question_links_days (core/ownsettings.py): only if set, or set before
+        extra, was, now = ownsettings.extra(self.config, own)
+        want.update(extra)
+        if (own.get("tz"), own.get("compact_wake", True), own.get("compact_min") or parking.COMPACT_MIN_TOKENS,
                 own.get("executors") or {}, own.get("parallel"), budget.gate(self.state), own.get("mcp_confirm") or [],
                 own.get("drop_tools") or {}, owner.review_of(own.get("review")), bool(own.get("mcp_reconnect_hold")),
                 own.get("compact_min_for") or {}, bool(own.get("until_limit")), own.get("keep_work") is not False,
-                bool(own.get("no_card_after_words")), own.get("compact_main_min")) != \
-                (days, tz, want["compact_wake"], want["compact_min"], caps, want["parallel"], want["budget_gate"],
+                bool(own.get("no_card_after_words")), own.get("compact_main_min"), *was) != \
+                (tz, want["compact_wake"], want["compact_min"], caps, want["parallel"], want["budget_gate"],
                  want["mcp_confirm"], drops, owner.review_of(want.get("quiet_review")), hold, compact_for, until, keep,
-                 words, want.get("compact_main_min")):
+                 words, want.get("compact_main_min"), *now):
             self.record("owner.settings", data=want)
         env = getattr(self.host, "env", None)
         if isinstance(env, dict):   # applies from the next session start

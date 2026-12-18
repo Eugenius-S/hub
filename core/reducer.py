@@ -10,9 +10,9 @@ import os
 import re
 import traceback
 
-from core import (appcode, appwatch, askexpired, backbone, board, budget, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, delegations, deputies, deputyroute, enginenote, engines, executors, gitaccess, guards, hubrun, identity, journal, layout,
-                  keptfiles, langdata, i18n, lessons, liaison, forms, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, parking, pathmap, poolbusy, profcap, questions, redact, refusals, repocard, restart, routes, schedran, schedule, secretcard, secretfold, specmode, system,
-                  taskabout, tools, toolsuggest)
+from core import (appcode, appwatch, askexpired, backbone, board, budget, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, delegations, goals, hookblock, deputies, deputyroute, enginenote, engines, executors, gitaccess, guards, hubrun, identity, journal, layout,
+                  keptfiles, langdata, i18n, lessons, liaison, forms, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownsettings, parking, pathmap, poolbusy, profcap, questions, redact, refusals, repocard, restart, reqs, routes, schedran, schedule, secretcard, secretfold, specmode, system,
+                  taskabout, taskrework, tools, toolsuggest)
 from core.coretext import T
 from core.dispatch import NEXT, Chain
 from core.guards import checker
@@ -586,8 +586,7 @@ def _owner_settings(st, ev, kind, data, actions, ctx):
                 owner.review_release(st, ev["ts"])
         # compaction on wake (owner decision 2026-10-11), the shared executor ceiling and parallelism (15.10) come from
         # hub.json; minihub_default in old journals affects nothing (core/minihub.py)
-        if "question_links_days" in data:   # how long a closed card's number stays a link, 0 is off (core/questions.py)
-            questions.configure(st, questions.days_of(data["question_links_days"]))
+        ownsettings.apply(st, data)   # goals, owner_reqs, question_links_days: off by default
         before = _modes(st)
         for k in ("compact_wake", "compact_min", "executors"):
             if k in data:
@@ -1190,6 +1189,8 @@ def _timers(st, ev, kind, data, actions, ctx):
         return _net_resume(st, ev)
     if kind == "timer.fired" and ev.get("entity") == restart.HOLD_TIMER:   # the turns hold ended: _pump types the queue
         return restart.hold_fired(st)
+    if kind == "timer.fired" and str(ev.get("entity", "")).startswith(goals.TIMER):
+        return goals.fired(st, ev, actions, ctx)
     if kind == "timer.fired":
         return _timer(st, ev, data, actions)
     return NEXT
@@ -1296,40 +1297,7 @@ def _turn_result(st, ev, kind, data, actions, ctx):
             # a refusal is not an answer (hook text and the prompt echo): STOPPED for the assignment, not an "answer" for the owner (owner_out)
             data = {**data, "is_error": True}
         if blocked and hook_sess:
-            # a session hook deliberately refused the prompt (exit 2 / decision:block): the model did not read it,
-            # although the core hook (hooks run in parallel) has already recorded the marked turn; cancel the delivery
-            # and tell the sender the reason. No restart or retry: the same hook would refuse again. The marked turn's
-            # messages, if no Stop followed it (the session is mid-turn); if the core hook was too late, whatever is
-            # being typed; a turn without a mark (terminal): what was typed waits for its own turn, leave it alone
-            if hook_sess["state"] == "busy":
-                # this prompt's, not the turn's: the model read what an earlier prompt of the turn carried (turn_also
-                # keeps the whole turn)
-                took = [st["messages"].get(mid or "")
-                        for mid in (hook_sess.get("turn_marker"), *(hook_sess.get("prompt_also") or ()))]
-            else:
-                took = [m for m in _messages_of(st, hook_sess["name"]) if m["state"] == "typing"]
-            # the reason is without the script path ("[/path/hook.sh]: ", exit 2) and without the prompt echo ("Original prompt: ...")
-            why = re.sub(r"^\s*\[[^\]\n]*\]:\s*", "", re.split(r"\n\s*Original prompt:", blocked.group(1))[0]).strip()
-            failed = set()
-            for m in took:
-                if m and m["session"] == hook_sess["name"] and m["state"] in ("typing", "delivered"):
-                    _msg_move(m, "_blocked", ev["ts"])
-                    failed.add(m["id"])
-                    m.pop("delivered_at", None)
-                    # the eyes badge on one taken by the turn: it will get no result-answer (_settle is silent at turns 0)
-                    _badge(st, m["id"], None)
-                    if m["id"] in (hook_sess.get("eyes") or []):
-                        hook_sess["eyes"].remove(m["id"])
-                    m["reason"] = "blocked by hook"
-                    if why:
-                        m["hook"] = why[:300]
-            # the model did not read them: they are no part of what the turn took (_took, _terminal_note)
-            if failed and hook_sess.get("turn_also"):
-                left = [m for m in hook_sess["turn_also"] if m not in failed]
-                if left:
-                    hook_sess["turn_also"] = left
-                else:
-                    hook_sess.pop("turn_also")
+            hookblock.cancel(st, ev, hook_sess, blocked)   # a session hook refused the prompt: the model did not read it
         replied = {d["id"] for d in st["delegations"].values() if d["state"] == "replied"}
         cut_task = (st["sessions"].get(ev.get("entity")) or {}).get("delegation")
         # who else tells the owner this result: before the reply, it moves the task and the askers
@@ -1483,6 +1451,7 @@ def _turn_result(st, ev, kind, data, actions, ctx):
                 did = next((d["id"] for d in st["delegations"].values() if d["state"] == "replied"
                             and d["id"] not in replied and d["session"] == sess["name"]), None)
                 st["owner"]["done"] = done + [{**item, "delegation": did} if did else item]
+        goals.on_result(st, sess, ev, blocked)   # the lead's first turn on the word handed it all in: goal closed
         if sess and not blocked and not data.get("is_error") and data.get("turns") != 0 and not sess.get("turn_service"):
             # a model's answer, not a command's, nor the session's housekeeping on the core's notes (lessons): those
             # leave its last real answer, as for owner_out
@@ -2000,11 +1969,14 @@ def _updates_and_start_facts(st, ev, kind, data, actions, ctx):
         return
     if kind == "owner.file":
         # a file for the owner: video, document, picture (02.10: videos would not open); Telegram sends it to the chat
-        path = str(data.get("path") or "")
-        if not is_abs_path(path):
+        if not is_abs_path(str(data.get("path") or "")):
             raise Rejected(T("core.reducer.file_path", "a full path to the file is needed"))
+        goals.on_file(st, ev, data)   # a chain session's file reached the owner: its goal is delivered
         return cardresults.note_file(st, ev, data)   # a card of the work it was sent for carries it (core/cardresults.py)
     return NEXT
+
+
+APPLY.on("goal.set", "goal.done")(goals.command)   # the term and what the owner gets (hub goal), closed by hand
 
 
 @APPLY.on("watch.needs_owner", "session.attention_off", "watch.alert", "watch.surrender", "watch.promise")
@@ -5835,6 +5807,7 @@ def _received(st, ev, data, actions=None, queued=None):
                       **({"fyi": True} if fyi else {}))
     busstate.message_taken(st, ev, data, msg)   # a session's request to the liaison: its contact, and an outcome to wait for
     words = msg["session"] == name and not typed and not fyi   # his words that reached it, not a command
+    goals.on_message(st, ev, data, msg, name, words)   # his word opens a goal; a chain turn's message joins it (hub.json goals)
     if words and _spec_card(st, data, name):
         msg["spec_card"] = data["spec_card"]   # his reply to the spec's card: the raiser's --for of this spec counts it
     if spec_task and words:
@@ -5847,15 +5820,13 @@ def _received(st, ev, data, actions=None, queued=None):
             + attachments_note(data.get("attachments"))), ev["ts"], origin=forms.ORIGIN_CORE, fyi=True)
     if fyi and msg["state"] == "aside":
         _merge_fyi(st, msg, ev["ts"])
-    if reopen:   # a rework of an executor's task: it is in progress again, and the result of the turn on this message answers it
-        d = st["delegations"].get(reopen) or {}
-        if d.get("state") == "done":   # closed by its raiser (hub task done), reopened by its own `--about` (reworkable)
-            d["state"], d["since"] = step(DELEGATION, "done", "_reopened")[0], ev["ts"]
-        delegations.continued(st, name, msg["id"], ev, reopen)
+    if reopen:
+        taskrework.reopened(st, name, msg["id"], ev, reopen)   # a rework of an executor's task: in progress again
     if tools.from_owner(data):
         _note_lang(st, data.get("text"))   # the owner's language goes to sessions at launch (09.10: after a compact they wrote English)
     if word and msg["session"] == name:
         _relayed_answer(st, msg, word, ev, data.get("card"))
+    reqs.on_received(st, ev, data, msg, name, word, actions)   # the owner's word joins the list of its work
     if data.get("now"):
         _rush(st, msg, ev["ts"], actions)
     elif data.get("channel") == "session" and minihub.boss(st, st["sessions"].get(name)) == data.get("sender") \
@@ -6497,7 +6468,9 @@ def _owed_note(st, sess, msg):
     after that turn ended (shown): his words answer the line, or he moved on. His message received while the refused
     turn still ran is no answer to a line he had not seen (07.12: the next turn was on such a message, a card on another
     matter, the line stayed in 24 results). A pick in another card or a page button is no answer to the line either. A
-    turn on his words to a card refuses cards again, so the note waits for the turn after it; a command takes none."""
+    turn on his words to a card refuses cards again, so the note waits for the turn after it; a command takes none.
+    The message also carries the items of the owner's requirements list the session has not seen (reqs.note)."""
+    reqs.note(st, sess, msg)
     owed = sess.get("card_owed")
     if not owed or msg.get("command") or not card_after_words(st):
         return
@@ -9009,7 +8982,7 @@ def _pump(st, ev, actions, pumped=None):
             reacts = _reacts_note(sess) if msg.get("from_owner") and not msg.get("command") else None
             if reacts:
                 msg["reacts"] = reacts
-            _owed_note(st, sess, msg)
+            _owed_note(st, sess, msg)   # also the owner's requirements of its work it has not seen (core/reqs.py)
             _ride(st, msg)
             _batch(st, sess, msg, queued, ts)
             if sess.get("kind") == "hub" and msg.get("from_owner") and not msg.get("command") \
@@ -10205,7 +10178,7 @@ def _typed(msg, ts, actions, note=""):
     tail = (("\n\nThe core's service note:\n" + msg["routing_note"] if msg.get("routing_note") else "")
             + attachments_note(files) + failed_note(msg.get("attach_failed"))
             + (msg.get("cards") or "") + (msg.get("news") or "") + _stale_text(msg) + _owed_text(msg)
-            + (msg.get("reacts") or "") + (msg.get("fyi_note") or "")
+            + (msg.get("reacts") or "") + (msg.get("fyi_note") or "") + (msg.get("reqs") or "")
             + ("\n\n" + (ASK_IN_THREAD if msg.get("comment") else ASK_BY_FORM)
                if msg.get("from_owner") and not msg.get("command") else ""))
     actions.append({"do": "type", "session": msg["session"], "message": msg["id"],
@@ -10247,5 +10220,6 @@ def pending_timers(state, now=None):
                   + [(s["net_cut"]["due"], NET_TIMER + n, 0) for n, s in state.get("sessions", {}).items()
                      if s.get("net_cut") and n not in _awaited(state)]
                   + (restart.hold_timer(state) if "sessions" in state else [])
-                  + (criticflow.pending(state) if state.get("critics") else []),
+                  + (criticflow.pending(state) if state.get("critics") else [])
+                  + (goals.pending(state) if state.get("goals") else []),
                   key=lambda x: x[0])
