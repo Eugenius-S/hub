@@ -92,6 +92,19 @@ class Api(unittest.TestCase):
         self.assertEqual(got["counts"]["all"], 2)
         self.assertEqual(got["counts"]["doc"], 2)
 
+    def test_a_picture_tile_says_its_pixels_so_the_page_keeps_its_box(self):
+        """The tiles stand in columns of their own height: a preview that arrives and grows its tile moves the ones below.
+        A picture's tile carries its width and height, as the feed's rows do; a document's has none."""
+        from tests.test_imgthumb import png
+        wide = png(os.path.join(self.work, "wide.png"), 400, 100, noise=False)
+        self.send(wide, "Wide")
+        self.send(self.file("report.pdf"), "Report")
+        get = self.serve()
+        _, got = get("/api/library")
+        tiles = {t["name"]: t for t in got["items"]}
+        self.assertEqual((tiles["wide.png"]["w"], tiles["wide.png"]["h"]), (400, 100))
+        self.assertNotIn("w", tiles["report.pdf"])
+
     def test_written_code_of_a_branch_is_not_listed(self):
         os.makedirs(os.path.join(self.work, "repo", ".git"))
         code_file = self.file("repo/src/app.py")

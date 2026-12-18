@@ -96,6 +96,10 @@ function preview(hub, it, w) {
   im.loading = "lazy";
   im.decoding = "async";
   im.alt = "";
+  if (it.w && it.h) {   // its proportions before it arrives: the tiles stand in columns, a box that grew moves the ones below it
+    im.classList.add("flib-sized");
+    im.style.aspectRatio = `${it.w} / ${it.h}`;
+  }
   im.src = src;
   im.addEventListener("error", () => im.replaceWith(badge(hub, it)), { once: true });   // a video without a poster
   return im;
