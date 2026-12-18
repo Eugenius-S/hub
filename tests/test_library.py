@@ -287,7 +287,8 @@ class Journal(unittest.TestCase):
         history.History(self.dir).build_all()
         lib, made = self.lib(), []
 
-        def run(me, code):
+        def run(me, code):   # every parse is made above: a call for one would be another case than this
+            self.assertTrue(code.startswith("library.main"), code)
             folder, name = eval(code[len("library.main"):])
             made.append(name)
             library.main(folder, name)
