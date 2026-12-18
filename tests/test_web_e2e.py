@@ -36596,6 +36596,45 @@ class CleanTheme(PageInChrome):
         self.assertGreaterEqual(got[-1]["eval"][1], 2)
 
 
+    # The owner (18.12): the grey plate under the mouse on a queue row's "Now" and "Send now" had no air at the sides (the button had no
+    # side padding), above and below it did. The air is there all the time, not only under the mouse, and no word of the row moves
+    # when the mouse comes (a button that grew on hover would push the text and the next button)
+    QUEUE_PAD = ("(() => { const b = document.querySelector(%s); if (!b) return null; const c = getComputedStyle(b);"
+                 " return [parseFloat(c.paddingLeft), parseFloat(c.paddingRight), parseFloat(c.paddingTop), parseFloat(c.paddingBottom)]; })()")
+    QUEUE_PLACE = ("JSON.stringify([...document.querySelectorAll('.strip-row')].map((r) => [...r.children].map((c) => { const q = c.getBoundingClientRect();"
+                   " return [c.className, Math.round(q.left * 10), Math.round(q.top * 10), Math.round(q.width * 10), Math.round(q.height * 10)]; })))")
+
+    def test_the_queue_buttons_with_a_word_have_air_at_the_sides_and_the_row_does_not_move_under_the_mouse(self):
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("turn.started", "a", marker=None)
+        for text in ("a queued message", "another queued message", "only for information"):
+            self.ev("message.received", None, to="a", text=text, channel="web", owner=True)
+        self.settle()
+        patch = ("(() => { const {S, render} = window.__m; const ids = S.snap.timelines.a.filter((i) => i.kind === 'in').map((i) => i.id); "
+                 "ids.forEach((id, k) => { S.snap.messages[id] = {...S.snap.messages[id], state: k < 2 ? 'queued' : 'aside', injectable: true}; }); "
+                 "S.snap.sessions.find((x) => x.name === 'a').state = 'busy'; render(); return ids.length; })()")
+        now, fyi = ".strip-row[data-k=queue] .btn:not(.quiet):not(.strip-fyi-send)", ".strip-row .btn.strip-fyi-send"
+        for theme in ("core:clean-light", "core:classic"):
+            for width in (1440, 390):
+                for name, sel in (("Now", now), ("Send now", fyi)):
+                    if width == 390 and sel == now:
+                        continue   # a phone folds the queue into one row; its "Now" is an icon, 24 square
+                    with self.subTest(theme=theme, width=width, button=name):
+                        got = self.page({"size": [width, 700]}, {"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": theme})}},
+                                        {"go": f"http://127.0.0.1:{self.port}/#/s/a", "look": None},
+                                        {"until": "!!document.querySelector('.strip-row')", "ms": 8000}, {"eval": self.PREP}, {"until": "!!window.__m", "ms": 5000},
+                                        {"eval": patch}, {"until": f"!!document.querySelector({json.dumps(sel)}) && document.getAnimations().length === 0", "ms": 5000},
+                                        {"eval": self.QUEUE_PLACE}, {"eval": self.QUEUE_PAD % json.dumps(sel)},
+                                        {"hover": sel}, {"until": f"!!document.querySelector({json.dumps(sel + ':hover')})", "ms": 5000},
+                                        {"eval": self.QUEUE_PLACE}, {"eval": self.QUEUE_PAD % json.dumps(sel)})
+                        before, pad, after, pad_hover = (json.loads(got[-6]["eval"]), got[-5]["eval"], json.loads(got[-2]["eval"]), got[-1]["eval"])
+                        left, right, top, bottom = pad
+                        self.assertGreater(min(left, right), 0, pad)
+                        self.assertGreaterEqual(min(left, right), max(top, bottom), pad)   # the air at the sides is no less than above and below
+                        self.assertEqual(pad_hover, pad)                                   # and it is the same with the mouse on the button
+                        self.assertEqual(after, before)                                    # nothing in the rows moves or changes its size
+
     def test_a_book_fold_and_a_tabletop_fold_lay_the_page_out_around_the_hinge_in_clean(self):
         # the same as in Classic (PageInChrome): the list in the left half and the chat after the hinge, the feed above and
         # the input field below — in Clean, light and dark

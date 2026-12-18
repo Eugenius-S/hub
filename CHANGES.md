@@ -150,6 +150,9 @@ attaches to each session's next message only what it has not seen yet; the page 
 - In the Clean theme the icon on a direction's tile in the feed stands in the middle of the tile. It sat 3 px too high
   when the direction's emoji (🛡, for one) has no picture in the theme. Nothing to enable; the page picks it up on
   reload — thanks: @eniwito (PR #236)
+- Clean: on the queue strip above the field, the grey plate under the mouse on "Now", "Send now" and "Undo" has air at the
+  sides, as above and below it; before, it ended at the word. The air is there all the time, so nothing in the row moves
+  when the mouse comes. Reload the page; no setting is needed — thanks: @eniwito (PR #234)
 
 ### For sessions
 - `hub send liaison --to <hub> --secret <name> "…"` gives the other hub a secret of this hub's Secrets: the owner

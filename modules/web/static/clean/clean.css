@@ -1913,8 +1913,9 @@ html.th-clean .clean-queue .strip-row[data-clean="item"] > .k { display: none; }
 html.th-clean .clean-queue .strip-row > .t { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--c-t2); }
 html.th-clean .clean-queue .strip-row > button.t { color: var(--c-t2); font: inherit; }
 html.th-clean .clean-queue .strip-row > .strip-urg { color: var(--c-t2); font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); }
-/* the queue's quiet buttons: Quiet 24 without side padding, r8, 12/16 Medium (quiet buttons have no side padding) */
-html.th-clean .clean-queue .strip-row .btn { flex: none; box-sizing: border-box; height: calc(24px * var(--c-rel)); min-height: 0; padding: 4px 0; gap: 4px; border: 0; border-radius: 8px; box-shadow: none;
+/* the queue's quiet buttons: Quiet 24, r8, 12/16 Medium. A text one ("Now", "Send now", "Undo") has 8 at the sides all the time, not
+   only on hover, so the grey plate under the mouse has air round its word (the icon buttons — "Remove", "Now" on a phone — are 24 square) */
+html.th-clean .clean-queue .strip-row .btn { flex: none; box-sizing: border-box; height: calc(24px * var(--c-rel)); min-height: 0; padding: 4px 8px; gap: 4px; border: 0; border-radius: 8px; box-shadow: none;
   background: none; color: var(--c-t2); font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); letter-spacing: 0; display: inline-flex; align-items: center; margin-inline: 0; }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean .clean-queue .strip-row .btn:hover:not(:disabled) { background: var(--c-hover); color: var(--c-t1); }
