@@ -49,7 +49,8 @@ async function load(b, name, page = 0) {
   if (!b.file) paint(b, name);   // an open document stays: its list waits behind it
   const p = got.progress, more = got.building || (p && (!p.live || p.done < p.total));
   clearTimeout(b.again);
-  if (more && !page && (b.tries = (b.tries || 0) + 1) < GATHER_TRIES) {
+  // the server's own read (no tiles at all yet) is not counted: the tries are for a gathering that shows what it has
+  if (more && !page && (got.building || (b.tries = (b.tries || 0) + 1) < GATHER_TRIES)) {
     b.again = setTimeout(() => boxes.get(name) === b && flag() && load(b, name), GATHER_MS);
   }
 }

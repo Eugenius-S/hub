@@ -487,6 +487,12 @@ class Library:
         names = self.archives()
         return sum(1 for n in names if self.sides.get(n, (0, 0, False))[2]), len(names), self.live is not None
 
+    def live_pending(self):
+        """Whether the first live read is still on its way: the newest files are in it, tiles made without it have the
+        top of a newest-first list missing. Once it failed, what is known is shown — its retry later (RETRY) does not
+        take tiles already shown back to grey boxes."""
+        return self.live is None and "live" not in self.failed
+
     def all(self, name_of=None):
         """Every appearance, each once — oldest source first: a live row repeating an archived one is the same. name_of
         gives a session's name now (a renamed session's rows were made under the old name)."""
@@ -552,9 +558,11 @@ class Library:
                 self.gen += 1
 
     def _make_sides(self):
-        """Each archive without a side: its feed parse first (history makes it, as for scrolling), then the side."""
+        """Each archive without a side: its feed parse first (history makes it, as for scrolling), then the side. From the
+        newest archive back: the page shows the newest files first and asks again while this runs — a newer side put
+        into the top of the list at every look (oldest first), a side of older files only adds to its end."""
         folder = os.path.abspath(self.dir)
-        for name in self.archives():
+        for name in reversed(self.archives()):
             path = os.path.join(self.dir, name)
             held = self.sides.get(name)
             if held and held[2] or time.time() - self.failed.get(name, 0) < history.RETRY:

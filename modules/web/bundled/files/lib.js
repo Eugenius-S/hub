@@ -130,6 +130,18 @@ export function tile(hub, it, { list, row = false, agent = true, onMenu, onOpen 
   return b;
 }
 
+// grey boxes in the place of the tiles while there are none to show (the server is still reading, a query is asked):
+// one node kept, so that the page's redraws do not restart its pulse
+let skel = null;
+export function skeleton(hub) {
+  if (!skel) {
+    skel = hub.el("div", "flib-skel");
+    skel.setAttribute("aria-busy", "true");
+    for (let i = 0; i < 9; i++) skel.append(hub.el("i"));
+  }
+  return skel;
+}
+
 // the tabs with their counts: a tab with nothing is not shown; "all" always
 export function tabs(hub, counts, current, pick) {
   const box = hub.el("div", "flib-tabs");   // filter buttons (pressed or not), not a tab list: Tab walks them as buttons

@@ -46,6 +46,7 @@ function nearEnd() {
 // while the view is open: the history is still being gathered — the first page again soon (it grows); afterwards only
 // a look at what came since (the pill), without touching the tiles already shown
 const GATHER_MS = 3000, PEEK_MS = 30000, STILL = 10;   // STILL looks with no progress: it is stuck, look rarely
+const WAIT_MS = 700;   // the server has no tiles yet (its own first read, the live part): a look costs it nothing, the tiles come at once
 let timer = null, still = 0, seen = null;
 const gathering = () => {
   if (data?.building) return true;   // the page's first read of the journal is not done yet
@@ -55,7 +56,7 @@ const gathering = () => {
 async function peek() {
   if (!data?.snap || loading) return;
   const got = await lib.load({ ...query(0), snap: data.snap });
-  if (got.error || got.off) return;
+  if (got.error || got.off || got.building) return;   // a re-read of the live part (a scrub): the shown tiles stay
   if (got.expired) { if ((data.page || 0) === 0) reload(); else { data.changed = Math.max(1, data.changed || 0); paint(); } return; }
   if (got.changed !== data.changed || JSON.stringify(got.progress) !== JSON.stringify(data.progress)) {
     data.changed = got.changed;
@@ -68,15 +69,17 @@ function tick() {
   const p = JSON.stringify(data?.progress || null) + (data?.building ? "b" : "");
   still = p === seen ? still + 1 : 0;
   seen = p;
-  const fast = gathering() && still < STILL;
+  const gap = data?.building ? WAIT_MS : GATHER_MS;
+  const fast = gathering() && still * gap < STILL * GATHER_MS;   // stuck for as long as STILL looks of the gathering pace
   timer = setTimeout(async () => {
     if (!root?.isConnected) return;
     // gathering: the first page again while the owner has not scrolled past it; a longer list keeps its tiles, the
     // pill says what came
-    if (fast && (data?.building || (data?.page || 0) === 0)) await fetchPage(0);
+    // still no tiles (the server's first read, the live part): only the first page can bring them — peek has no snapshot
+    if (data?.building || (fast && (data?.page || 0) === 0)) await fetchPage(0);
     else await peek();
     tick();
-  }, fast ? GATHER_MS : PEEK_MS);
+  }, fast ? gap : PEEK_MS);
 }
 // opened: the first page, then the looks — chosen by its answer. Chosen before it, with nothing known yet, they were the
 // slow ones, and a library still gathering stayed empty behind the "new files" pill
@@ -196,6 +199,10 @@ function headTools() {
   return box;
 }
 
+// nothing to show yet (no answer, the server still reading, a query asked): grey boxes, not an empty page
+// gathering with no match (a search, a side that keeps failing) is "nothing found" with its tabs, not boxes for ever
+const waiting = () => !items.length && !data?.error && !data?.off && (!data || loading || !!data.building);
+
 function status() {
   if (data?.error) {
     const p = el("div", "flib-empty");
@@ -206,6 +213,7 @@ function status() {
     return p;
   }
   if (data?.off) return el("div", "flib-empty", hub.t("web.library.off"));
+  if (waiting()) return lib.skeleton(hub);
   if (!items.length && !loading && data && !gathering()) {
     const e = el("div", "flib-empty");
     e.append(el("h3", null, q.q || q.group !== "all" ? hub.t("web.library.none_found") : hub.t("web.library.empty")),
@@ -250,7 +258,7 @@ function paint() {
   const title = el("h2", "flib-title", hub.t("web.library.title"));
   parts.head.replaceChildren(exitButton("flib-back", "back", hub.t("web.menu.back")), title, groupSelect(g), typed?.node || "",
     headTools(), exitButton("flib-close", "close", hub.t("web.library.close_viewer")));
-  parts.tabs.replaceChildren(lib.tabs(hub, data?.counts, q.type, (k) => setQ("type", k)));
+  parts.tabs.replaceChildren(waiting() ? "" : lib.tabs(hub, data?.counts, q.type, (k) => setQ("type", k)));   // no "All 0" before the count
   parts.notes.replaceChildren(...notes());
   const shown = status() || grid();
   if (parts.body.firstChild !== shown || parts.body.childNodes.length !== 1) parts.body.replaceChildren(shown);
