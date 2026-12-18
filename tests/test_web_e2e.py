@@ -8060,9 +8060,13 @@ class PageInChrome(test_web.WebTest):
 
     # a recording with a stub for /api/voice (its answer is held until window.__go() when window.__hold is set; __voice counts the
     # calls) and for /api/send (__sends)
-    VOICE_STUB = ("navigator.permissions.query = () => Promise.resolve({state: 'granted'}); "
-                  "navigator.mediaDevices.getUserMedia = () => Promise.resolve(new AudioContext({sinkId: {type: 'none'}})"
-                  ".createMediaStreamDestination().stream); window.__sends = []; window.__voice = 0; window.__hold = false; "
+    # (the microphone is TONE_MIC: a real recorder on a silent destination writes the container header alone, which the page does not send)
+    # one real click on the page first: the press below is a synthetic event, and without a user activation the tone's AudioContext
+    # stays suspended, so the recorder writes the container header alone (which the page does not send)
+    TOUCH = {"mclick": "form.composer textarea"}
+    # (a throwaway AudioContext first: the audio service starts cold inside a short press, and the tone arrives after the release)
+    VOICE_STUB = ("new AudioContext({sinkId: {type: 'none'}}).close(); navigator.permissions.query = () => Promise.resolve({state: 'granted'}); "
+                  "navigator.mediaDevices.getUserMedia = " + TONE_MIC + "; window.__sends = []; window.__voice = 0; window.__hold = false; "
                   "const of = window.fetch; window.fetch = (u, o) => { const p = String(u); "
                   "if (p.startsWith('/api/voice')) { window.__voice++; const ans = () => new Response(JSON.stringify({text: 'look here'}), "
                   "{status: 200, headers: {'Content-Type': 'application/json'}}); "
@@ -8087,9 +8091,10 @@ class PageInChrome(test_web.WebTest):
         for look in ("clean", "classic"):
             with self.subTest(look=look):
                 go = {"go": f"http://127.0.0.1:{self.port}/#/s/a", **({"look": None} if look == "clean" else {})}
-                got = self.named({"go": "about:blank", "look": None}, go, {"until": f"!!document.querySelector('{self.MIC}')"}, {"eval": self.VOICE_STUB},
+                got = self.named({"go": "about:blank", "look": None}, go, {"until": f"!!document.querySelector('{self.MIC}')"}, {"eval": self.VOICE_STUB}, self.TOUCH,
                                  {"eval": self.CLICK_MIC}, {"until": "!!document.querySelector('[data-rec-clock]')", "ms": 5000},
                                  ("strip", {"eval": strip}), {"eval": self.SHOT_PASTE}, {"until": "document.querySelectorAll('form.composer .pchip').length == 1", "ms": 3000},
+                                 {"sleep": 1200},   # long enough for the tone to reach the recorder (a recording with no sound is not sent)
                                  {"eval": "document.querySelector('.recstrip .rec-done').click(), 1"},
                                  ("filled", {"until": "!document.querySelector('form.composer.rec') && document.querySelector('form.composer textarea').value.includes('look here')", "ms": 8000}),
                                  ("text", {"eval": "document.querySelector('form.composer textarea').value"}),
@@ -8122,13 +8127,13 @@ class PageInChrome(test_web.WebTest):
         up = "document.dispatchEvent(new PointerEvent('pointerup', {bubbles: true, pointerId: 7})), 1"
         done = "!!document.querySelector('.recstrip .rec-done')"
         url = f"http://127.0.0.1:{self.port}/#/s/a"
-        held = self.named({"go": url}, {"until": f"!!document.querySelector('{self.MIC}')"}, {"eval": self.VOICE_STUB},
-                          {"eval": down}, {"until": "!!document.querySelector('[data-rec-clock]')", "ms": 5000}, {"sleep": 500}, ("done", {"eval": done}),
+        held = self.named({"go": url}, {"until": f"!!document.querySelector('{self.MIC}')"}, {"eval": self.VOICE_STUB}, self.TOUCH,
+                          {"eval": down}, {"until": "!!document.querySelector('[data-rec-clock]')", "ms": 5000}, {"sleep": 1200}, ("done", {"eval": done}),
                           {"eval": up}, {"until": "window.__sends.length == 1", "ms": 8000}, ("text", {"eval": "window.__sends[0].text"}))
         self.assertFalse(held["done"]["eval"])
         self.assertEqual(held["text"]["eval"], "\U0001f3a4 voice: look here")
-        clicked = self.named({"go": "about:blank"}, {"go": url}, {"until": f"!!document.querySelector('{self.MIC}')"}, {"eval": self.VOICE_STUB},
-                             {"eval": self.CLICK_MIC}, {"until": "!!document.querySelector('[data-rec-clock]')", "ms": 5000}, ("done", {"eval": done}),
+        clicked = self.named({"go": "about:blank"}, {"go": url}, {"until": f"!!document.querySelector('{self.MIC}')"}, {"eval": self.VOICE_STUB}, self.TOUCH,
+                             {"eval": self.CLICK_MIC}, {"until": "!!document.querySelector('[data-rec-clock]')", "ms": 5000}, ("done", {"eval": done}), {"sleep": 1200},
                              {"eval": "document.querySelector('form.composer .btn.round.stop').click(), 1"},
                              {"until": "window.__sends.length == 1", "ms": 8000}, ("text", {"eval": "window.__sends[0].text"}))
         self.assertTrue(clicked["done"]["eval"])
@@ -8149,7 +8154,7 @@ class PageInChrome(test_web.WebTest):
                 with self.subTest(look=look, how=how):
                     go = {"go": f"http://127.0.0.1:{self.port}/#/s/a", **({"look": None} if look == "clean" else {})}
                     leave = ({"eval": "document.querySelector('.recstrip .rec-cancel').click(), 1"} if how == "cross" else {"key": "Escape"})
-                    got = self.named({"go": "about:blank", "look": None}, go, {"until": f"!!document.querySelector('{self.MIC}')"}, {"eval": self.VOICE_STUB},
+                    got = self.named({"go": "about:blank", "look": None}, go, {"until": f"!!document.querySelector('{self.MIC}')"}, {"eval": self.VOICE_STUB}, self.TOUCH,
                                      {"eval": "window.__hold = true, 1"}, {"eval": self.CLICK_MIC}, {"until": "!!document.querySelector('[data-rec-clock]')", "ms": 5000},
                                      {"sleep": 1200}, {"eval": "document.querySelector('form.composer .btn.round.stop').click(), 1"},
                                      ("waiting", {"until": "window.__voice == 1 && !!document.querySelector('.recstrip .rec-wait')", "ms": 5000}), ("busy", {"eval": busy}),
