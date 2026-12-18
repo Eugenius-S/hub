@@ -5088,14 +5088,14 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[2]["eval"], "executors: 3")
         self.assertTrue(got[5]["eval"])                                          # the menu is above the row, not under the window edge
         items = json.loads(got[6]["eval"])
-        self.assertEqual(items[:3], [["Default (3)", "true"], ["Solo — no executors", "false"],
+        self.assertEqual(items[:3], [["Default (3)", "true"], ["Solo, no executors", "false"],
                                      ["1 executor", "false"]])
         self.assertEqual(items[-1], ["Another number…", None])
         self.assertIn("Mini-hub", got[7]["eval"])
         self.assertEqual([(e["type"], e["data"].get("n")) for e in self.spooled() if e["type"].startswith("session.")],
                          [("session.parallel_set", 2)])
         got = self.page({"eval": "(document.querySelector('.stat-par .menu-btn').click(), 1)"}, {"sleep": 300},
-                        {"click": "Solo — no executors"}, {"sleep": 500})
+                        {"click": "Solo, no executors"}, {"sleep": 500})
         self.assertEqual([(e["type"], e["data"].get("on")) for e in self.spooled() if e["type"].startswith("session.")],
                          [("session.solo_set", True)])                          # 0 comes from the previous event (rollback)
 
@@ -22544,8 +22544,8 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[12]["eval"], [None, None])
         # the tab shows the word alone; its number is in the tooltip and in the name a screen reader reads
         self.assertEqual(got[13]["eval"], [["All 5", "All sessions by group, 5"],
-                                           ["Now 3", "Only those working, waiting for you or with something new; the hub and "
-                                                     "the open one — always, 3"]])
+                                           ["Now 3", "Only those working, waiting for you or with something new, plus the hub "
+                                                     "and the open one, 3"]])
         # the choice survives a reload; search looks through all
         got = self.page({"go": "about:blank"}, {"go": url}, {"until": "document.querySelector('#list li:is([data-s=\"maps\"], [data-m=\"maps\"])')"},
                         {"eval": self.TOP},

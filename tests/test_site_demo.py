@@ -977,13 +977,17 @@ class Words(unittest.TestCase):
             if n.endswith(".json") and n not in ("sync.json", "glossary.json"):
                 with open(os.path.join(i18n, n), encoding="utf-8") as f:
                     walk(n, {k: v for k, v in json.load(f).items() if k.startswith("sitedemo.")})
-        # ... and the hub page's own English texts the demo shows (its cards, Settings, the plugins, the schedule): the
-        # demo is the page itself. A range (10–40 s) and a lone "—" a session answers with are not a dash between words
+        # ... and the hub page's own English texts the demo shows (its cards, Settings, the plugins, the schedule), the
+        # ones a visitor opens too ("More", a module's whole description): the demo is the page itself. A range
+        # (10–40 s) is not a dash between words
         with open(os.path.join(i18n, "en.json"), encoding="utf-8") as f:
             en = json.load(f)
         shown = ["web.cards.kept", "web.cards.queued", "web.cards.sending", "web.cards.sending_retry", "web.cards.sent",
                  "core.bus.linked_text", "web.settings.tz_auto", "web.settings.executors_parallel_scope_hint",
                  "web.modinfo.promise_gives", "web.voicehelp.local_pick", "web.voicehelp.handy", "web.modules.third_how",
+                 "cli.instance.no_main", "web.composer.to_clear", "web.dock.par_default_title", "web.dock.par_number_text",
+                 "web.dock.par_solo_item", "web.dock.par_title_default", "web.dock.par_title_own", "web.feed.open_in_files",
+                 "web.feed.open_large", "web.main.view_brief_tip", "web.markdown.open_in_files", "web.sidebar.bar_active_title",
                  *[f"web.{p}.manifest_description" for p in ("components", "files", "flow", "tools", "usage")]]
         from core import system
         bundled = os.path.join(os.path.dirname(i18n), "modules", "web", "bundled")
@@ -993,7 +997,7 @@ class Words(unittest.TestCase):
             walk("bundled", shown_text)
         walk("core.system", {k: v["prompt"].replace("“—”", "").replace('"—"', "") for k, v in
                              (("review", system.REVIEW), ("stops", system.STOPS))})
-        walk("en.json", {k: en[k].replace("“—”", "").replace("–", "") for k in shown})
+        walk("en.json", {k: en[k].replace("–", "") for k in shown})
         self.assertEqual(found, [])
 
 

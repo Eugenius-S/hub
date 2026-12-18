@@ -6929,7 +6929,7 @@
  "web.modinfo.plugins_gives": "Extensiones de terceros y propias: espacios en la página, temas, procesos junto al núcleo, habilidades",
  "web.modinfo.plugins_how": "la pestaña «Plugins»",
  "web.modinfo.plugins_title": "Plugins",
- "web.modinfo.promise_gives": "Una sesión termina su turno con una promesa propia («ahora hago X», «crearé una tarea») pero no inicia nada, y nada en curso lo hará: el hub se lo recuerda una vez — hazlo ahora; si espera un evento o a una persona, responde con un «—» silencioso. Un modelo ligero (Haiku) lee el final de cada resultado así (céntimos al día); cada recordatorio es un turno más de la sesión; como máximo un recordatorio por sesión cada 15 minutos; los ejecutores no se despiertan (su resultado ya fue a quien encargó la tarea). Por ahora entiende resultados escritos en ruso.",
+ "web.modinfo.promise_gives": "Una sesión termina su turno con una promesa propia («ahora hago X», «crearé una tarea») pero no inicia nada, y nada en curso lo hará: el hub se lo recuerda una vez: hazlo ahora; si espera un evento o a una persona, responde en silencio con un solo guion. Un modelo ligero (Haiku) lee el final de cada resultado así (céntimos al día); cada recordatorio es un turno más de la sesión; como máximo un recordatorio por sesión cada 15 minutos; los ejecutores no se despiertan (su resultado ya fue a quien encargó la tarea). Por ahora entiende resultados escritos en ruso.",
  "web.modinfo.promise_how": "el interruptor está aquí, o dile al hub «activa los recordatorios de promesas»",
  "web.modinfo.promise_title": "Recordatorios de promesas",
  "web.modinfo.promise_watch_off": "el modelo del vigilante del registro está desactivado — no habrá recordatorios hasta activarlo",
