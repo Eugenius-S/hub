@@ -11695,7 +11695,7 @@ class PageInChrome(test_web.WebTest):
         got = self.page({"until": "document.querySelector('.ask-card.frozen .frozen-note')?.textContent.startsWith('Already')",
                          "ms": 5000}, {"eval": look},
                         {"eval": "document.querySelector('.ask-card.frozen').requestSubmit(), 1"}, {"sleep": 400})
-        self.assertEqual(got[1]["eval"], {"note": "Already answered — your text is kept", "ro": True, "text": "my own answer",
+        self.assertEqual(got[1]["eval"], {"note": "Already answered, your text is kept", "ro": True, "text": "my own answer",
                                           "live": 0, "under": "frozen-bar"})
         self.assertEqual(len([e for e in self.spooled() if e["type"] == "permission.answered"]), 0)  # nothing was sent from it
         got = self.page({"eval": "[...document.querySelectorAll('.frozen-bar button')][0].click(), 1"}, {"sleep": 300},
@@ -11711,7 +11711,7 @@ class PageInChrome(test_web.WebTest):
         got = self.page({"until": "!!document.querySelector('.ask-card.frozen')", "ms": 5000}, {"sleep": 600}, {"eval": look},
                         {"eval": "[...document.querySelectorAll('.frozen-bar button')][1].click(), 1"}, {"sleep": 300},
                         {"eval": "document.querySelectorAll('.ask-card').length"})
-        self.assertEqual(got[2]["eval"]["note"], "Question closed — your text is kept")
+        self.assertEqual(got[2]["eval"]["note"], "Question closed, your text is kept")
         self.assertEqual(got[5]["eval"], 0)                                    # "Close" — it went away
         self.ev("permission.requested", "a", request_id="r3", tool="AskUserQuestion", interactive=True, input=ask)
         self.assertTrue(self.page({"until": "!!document.querySelector('.ask-card[data-ask=r3]')", "ms": 5000})[0]["until"])
@@ -11764,7 +11764,7 @@ class PageInChrome(test_web.WebTest):
             steps += feed_of(n)
         got = self.page(*steps, {"eval": "location.hash = '#/s/hub'; 1"}, {"until": f"{note}.length > 0", "ms": 8000}, {"sleep": 300},
                         {"eval": "[window.__m.S.snap.timelines?.a === undefined, " + note + "]"})
-        self.assertEqual(got[-1]["eval"], [True, "Already answered — your text is kept"])
+        self.assertEqual(got[-1]["eval"], [True, "Already answered, your text is kept"])
 
     def test_hide_button_folds_cards_and_strip_rows_together(self):
         # owner request: with several open questions the cards and the "Waiting for you" rows get in the way of writing to
@@ -14671,8 +14671,8 @@ class PageInChrome(test_web.WebTest):
                         {"eval": "document.querySelector('.counts').textContent"}, {"eval": row + "('prm')"})
         # the row icon follows the status (review round 6): a window without a form gets the working icon, waiting ones the
         # question icon
-        self.assertEqual(got[3]["eval"], [False, "", "waits for an answer in the terminal window — hub attach tty", "busy"])
-        self.assertEqual(got[4]["eval"], [True, "waiting for you", "waits for an answer in the terminal window — hub attach ttq", "dialog"])
+        self.assertEqual(got[3]["eval"], [False, "", "waits for an answer in the terminal window: hub attach tty", "busy"])
+        self.assertEqual(got[4]["eval"], [True, "waiting for you", "waits for an answer in the terminal window: hub attach ttq", "dialog"])
         self.assertIn("Waiting for you2", got[5]["eval"])                      # ttq, prm
         self.assertEqual(got[6]["eval"], "2 waiting for you2 working1 idle")     # ttq, prm; tty, bg (background); hub
         self.assertEqual([got[7]["eval"][i] for i in (0, 1, 3)], [True, "waiting for you", "dialog"])
@@ -15401,7 +15401,7 @@ class PageInChrome(test_web.WebTest):
                         {"eval": look})
         hidden, text = [g["eval"] for g in got if "eval" in g][-1]
         self.assertFalse(hidden)
-        self.assertEqual(text, "Executor queue paused: the owner — resource review, waiting: 1 To lift: hub task resume")
+        self.assertEqual(text, "Executor queue paused: the owner, resource review, waiting: 1 To lift: hub task resume")
         self.ev("task.queue_resumed", None, channel="cli", owner=True)
         got = self.page({"until": "document.querySelector('#queue-paused').hidden"}, {"eval": look})
         self.assertTrue([g["eval"] for g in got if "eval" in g][-1][0])
@@ -17576,7 +17576,7 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(len(run["steps"]), 1, run)                  # quiet, as "Minimum" was (owner decision)
         self.assertEqual(run["count"], 0)
         self.assertIn("Hub", run["names"])
-        self.assertIn("Check: waiting for a reply — a colleague's reply in the releases chat", run["preview"])
+        self.assertIn("Check, waiting for a reply: a colleague's reply in the releases chat", run["preview"])
         got = self.page({"click": "Detailed"}, {"wait": "Check now"},
                         {"eval": "document.querySelector('main').innerText.includes('[⏰ schedule a-daily]')"})
         self.assertTrue(got[-1]["eval"])
@@ -23909,7 +23909,7 @@ class PageInChrome(test_web.WebTest):
                         {"until": card, "ms": 8000},
                         {"eval": f"[{card}.querySelector('.module-state').textContent, "
                                  f"{card}.querySelector('.module-toggle').checked, {card}.dataset.state, "
-                                 f"{card}.textContent.includes('nothing — a page plugin only, no process')]"},
+                                 f"{card}.textContent.includes('nothing: a page plugin only, no process')]"},
                         {"errors": 300})
         self.assertEqual(got[3]["eval"], ["no process", True, "on", True])
         self.assertEqual(got[-1]["errors"], [])

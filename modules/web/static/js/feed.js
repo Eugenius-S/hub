@@ -826,7 +826,7 @@ export function groupRuns(list) {
 }
 
 // a schedule message in human text: without the service tag "[⏰ schedule <id>]" (the session reads it); for a
-// `hub wait` check — "Check: waiting for a reply — <what>" without the instruction; the job and what is awaited come
+// `hub wait` check — "Check, waiting for a reply: <what>" without the instruction; the job and what is awaited come
 // from the core (core/views.py), the text is not parsed. In "Detailed" — as is
 function shownText(it) {
   // label — a short feed line (a button, a reply to a card), or the core's line as the owner reads it: "REPLIED dN: …"

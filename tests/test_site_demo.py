@@ -977,18 +977,18 @@ class Words(unittest.TestCase):
             if n.endswith(".json") and n not in ("sync.json", "glossary.json"):
                 with open(os.path.join(i18n, n), encoding="utf-8") as f:
                     walk(n, {k: v for k, v in json.load(f).items() if k.startswith("sitedemo.")})
-        # ... and the hub page's own English texts the demo shows (its cards, Settings, the plugins, the schedule), the
-        # ones a visitor opens too ("More", a module's whole description): the demo is the page itself. A range
-        # (10–40 s) is not a dash between words
+        # ... and the hub page's own English texts the demo shows: the feed, the cards, the field, the list, every section
+        # of Settings and what a visitor opens there ("More", a module's whole description, a tooltip): the demo is the
+        # page itself. A range (10–40 s, 9:00–18:00) is not a dash between words; the words the hub sends a session
+        # (ask_waiting_prompt) are the model's
         with open(os.path.join(i18n, "en.json"), encoding="utf-8") as f:
             en = json.load(f)
-        shown = ["web.cards.kept", "web.cards.queued", "web.cards.sending", "web.cards.sending_retry", "web.cards.sent",
-                 "core.bus.linked_text", "web.settings.tz_auto", "web.settings.executors_parallel_scope_hint",
-                 "web.modinfo.promise_gives", "web.voicehelp.local_pick", "web.voicehelp.handy", "web.modules.third_how",
-                 "cli.instance.no_main", "web.composer.to_clear", "web.dock.par_default_title", "web.dock.par_number_text",
-                 "web.dock.par_solo_item", "web.dock.par_title_default", "web.dock.par_title_own", "web.feed.open_in_files",
-                 "web.feed.open_large", "web.main.view_brief_tip", "web.markdown.open_in_files", "web.sidebar.bar_active_title",
-                 *[f"web.{p}.manifest_description" for p in ("components", "files", "flow", "tools", "usage")]]
+        pages = ("web.settings.", "web.brief.", "web.plugins.", "web.modules.", "web.modinfo.", "web.voicehelp.",
+                 "web.instances.", "web.secrets.", "web.dock.", "web.composer.", "web.sidebar.", "web.main.", "web.feed.",
+                 "web.cards.", "web.markdown.")
+        shown = [k for k in en if k.startswith(pages) and k != "web.main.ask_waiting_prompt"] + [
+            "core.bus.linked_text", "cli.instance.no_main",
+            *[f"web.{p}.manifest_description" for p in ("components", "files", "flow", "tools", "usage")]]
         from core import system
         bundled = os.path.join(os.path.dirname(i18n), "modules", "web", "bundled")
         for p in ("components", "files", "flow", "tools", "usage"):
@@ -997,7 +997,8 @@ class Words(unittest.TestCase):
             walk("bundled", shown_text)
         walk("core.system", {k: v["prompt"].replace("“—”", "").replace('"—"', "") for k, v in
                              (("review", system.REVIEW), ("stops", system.STOPS))})
-        walk("en.json", {k: en[k].replace("–", "") for k in shown})
+        bare = lambda v: {n: bare(x) for n, x in v.items()} if isinstance(v, dict) else v.replace("–", "")   # plural forms
+        walk("en.json", {k: bare(en[k]) for k in shown})
         self.assertEqual(found, [])
 
 
