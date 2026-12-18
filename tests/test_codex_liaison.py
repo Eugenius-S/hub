@@ -232,7 +232,8 @@ class HostTest(unittest.TestCase):
         text = params["developerInstructions"]
         self.assertIn(HELPERS_HEAD + " — one whose result the owner", text)   # helpers: Codex subagents as Claude's Agent
         self.assertIn(SKILLS_HEAD, text)   # the skills line (2026-11-18): the Codex thread gets it too, in its own words
-        self.assertIn("open that skill first (read its SKILL.md) and work by it.", text)
+        self.assertIn("open the fitting one first (read its SKILL.md) — before your first fetch, check or edit — and work "
+                      "by it.", text)
         self.assertNotIn("Skill tool", text)
         self.assertIn(FOUND_HEAD, text)   # how a search's result reads (2026-11-30): the same parts as Claude's
         self.assertEqual((params["approvalPolicy"], params["sandbox"]), ("never", "danger-full-access"))

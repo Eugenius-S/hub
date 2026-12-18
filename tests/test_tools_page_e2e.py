@@ -6,7 +6,9 @@ import tests  # noqa: F401 — keep the machine's settings out
 import json
 import os
 import unittest
+from unittest import mock
 
+from core import i18n
 from tests import test_web_e2e as E
 
 CATALOG = {"design@shop": {"kind": "plugin", "risk": ["code"], "path": "/home/x/shop/design", "plugin_name": "shop",
@@ -29,6 +31,15 @@ BAND = "document.querySelectorAll('.suggest-band .suggest-row').length"
 SHOTS = os.environ.get("HUB_TEST_SHOTS")
 # the bundled plugin is up (its slot of the right panel): before it, "All tools" falls back to "Skills and MCP"
 PLUGIN = {"until": "!!document.querySelector('.slot-session-aside[data-plugin=tools]')", "ms": 8000}
+# the stand's language, named in its hub.json: the first link of core/i18n.py human. Without it the page's language
+# turned on a race — a core.started with no i18n mark makes a hub from before languages (Russian, reducer), and a page
+# loaded before the tail folded it was in the tests' HUB_LANG (English)
+LANG = "en"
+
+
+def say(key, **kw):
+    """The page's words in the stand's language."""
+    return i18n.tr(LANG, key, **kw)
 
 
 def tap(sel):
@@ -38,9 +49,18 @@ def tap(sel):
 
 @unittest.skipUnless(E.READY, "Google Chrome and node are needed")
 class ToolsPage(E.PageInChrome):
+    def setUp(self):
+        super().setUp()
+        cfg = os.path.join(self.state, "hub.json")   # this test's own hub.json, in the stand's language
+        with open(cfg, "w") as f:
+            json.dump({"update": {"enabled": False}, "language": LANG}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+
     def stand(self):
         self.web.decide_wait = 0   # no hubd here: the press is a fact in the spool, the test reads it
-        self.ev("core.started", None, lead_tools=2, tool_suggest=1, tools_self=1)
+        self.ev("core.started", None, i18n=1, lead_tools=2, tool_suggest=1, tools_self=1)
         self.j.append("catalog.loaded", None, {"tools": CATALOG})
         self.ev("session.requested", "maps", session_id="s-maps", cwd="/home/x/maps", channel="cli", owner=True)
         self.ev("session.started", "maps", session_id="s-maps")
@@ -89,7 +109,8 @@ class ToolsPage(E.PageInChrome):
         self.assertIn("notes@kit", rows)                          # connected, with a switch
         self.assertIn("conduit", rows)                            # the catalog
         self.assertIn("core:hub-base", rows)                      # every session has it, locked
-        self.assertEqual(groups, ["The hub suggests", "Connected", "Every session has", "Services and data (MCP)"])
+        self.assertEqual(groups, [say("web.tools.grp_advice"), say("web.tools.grp_on"), say("web.tools.grp_base"),
+                                  say("web.tools.grp_svc")])
         if SHOTS:
             for theme, tid in (("classic", "core:classic"), ("clean", "core:clean")):
                 for tone in ("light", "dark"):
@@ -107,7 +128,7 @@ class ToolsPage(E.PageInChrome):
         # owner 16.12: "the tools in the panel are lined up so it is unclear — order them and give them descriptions".
         # The catalog came as one alphabet of ids, a description whole (18 lines of one) with the owner's service notes
         self.web.decide_wait = 0
-        self.ev("core.started", None, lead_tools=2, tool_suggest=1, tools_self=1)
+        self.ev("core.started", None, i18n=1, lead_tools=2, tool_suggest=1, tools_self=1)
         self.j.append("catalog.loaded", None, {"tools": GROUPED})
         self.ev("session.requested", "maps", session_id="s-maps", cwd="/home/x/maps", channel="cli", owner=True)
         self.ev("session.started", "maps", session_id="s-maps")
@@ -128,11 +149,13 @@ class ToolsPage(E.PageInChrome):
                         {"eval": f"({row % 'tiles@shop'}.querySelector('.btn').click(), 1)"},
                         {"until": "(document.querySelector('.tl-open')?.textContent || '').includes('npx tiles-mcp')", "ms": 1500},
                         {"eval": "[document.querySelector('.tl').scrollWidth, document.querySelector('.tl').clientWidth]"})
-        self.assertEqual(got[7]["eval"], ["Built into the hub", "Services and data (MCP)", "Skills from the catalog shop", "Other skills"])
+        self.assertEqual(got[7]["eval"], [say("web.tools.grp_hub"), say("web.tools.grp_svc"), say("web.tools.grp_set", name="shop"),
+                                          say("web.tools.grp_other")])
         self.assertEqual(got[8]["eval"], ["browser:agents", "core:planner", "tracker", "routes@shop", "tiles@shop", "notes@kit"])
         about, fallback, meta, name = got[9]["eval"]
         self.assertEqual(about, "Reads and files the team's tickets")   # no lead in capitals, no "risk:"
-        self.assertEqual((fallback, meta, name), ("Skills: notes-write", "from the catalog kit", "tiles"))
+        self.assertEqual((fallback, meta, name), (say("web.tools.about_skills", list="notes-write"),
+                                                  say("web.tools.from_set", name="kit"), "tiles"))
         self.assertTrue(got[11]["until"], got)
         self.assertTrue(got[13]["until"], got)
         self.assertEqual(got[14]["eval"][0], got[14]["eval"][1])
@@ -170,12 +193,13 @@ class ToolsPage(E.PageInChrome):
                         {"eval": "[...document.querySelectorAll('main > .head button')].filter((b) => b.getClientRects().length)"
                                  ".map((b) => b.textContent.trim())"},
                         more, {"until": "!!document.querySelector('main > .head .menu')"}, {"sleep": 100}, {"eval": seen},
-                        {"eval": "([...document.querySelectorAll('main > .head .menu .menu-item')].find((b) => b.textContent === 'Files')"
-                                 ".click(), 1)"}, {"sleep": 600}, more,
+                        {"eval": "([...document.querySelectorAll('main > .head .menu .menu-item')].find((b) => b.textContent === %s)"
+                                 ".click(), 1)" % json.dumps(say("web.library.title"))}, {"sleep": 600}, more,
                         {"until": "!!document.querySelector('main > .head .menu')"}, {"sleep": 100}, {"eval": seen})
-        self.assertFalse([b for b in got[5]["eval"] if b.startswith("Tools")], got[5])   # no button in the header
+        self.assertFalse([b for b in got[5]["eval"] if b.startswith(say("web.tools.panel_title"))], got[5])   # no button in the header
         closed, ticked = got[9]["eval"], got[-1]["eval"]
-        self.assertEqual([x[0] for x in closed][:3], ["Files", "Tools", "Skills and MCP"], closed)
+        self.assertEqual([x[0] for x in closed][:3], [say("web.library.title"), say("web.tools.panel_title"), say("web.kit.open")],
+                         closed)
         self.assertEqual(closed[1][2], "1", closed)                     # the advice's number beside "Tools"
         self.assertEqual(len({x[1] for x in closed}), 1, closed)        # one left edge, "Files" unticked
         self.assertEqual(len({x[1] for x in ticked}), 1, ticked)        # one left edge, "Files" ticked

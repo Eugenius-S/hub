@@ -4,12 +4,13 @@ import { $, el, icon, time, kb, elapsed, SPIN, REASONS, CHANNELS, stamp, kit, av
 import { S, renderPane, renderLive, foldOn, runningStep, msgOf } from "./state.js";
 import { filesOrigin, themeParam } from "./origin.js";
 import { banner, post } from "./api.js";
-import { copyText, fileLink, md, linkAbsPaths, linkAll, shownCards } from "./markdown.js";
+import { copyText, md, linkAbsPaths, linkAll, shownCards } from "./markdown.js";
 import { diffEl, langOf, pre, readEl } from "./code.js";
 import { byline, memberOf, nameOf, paint, whoOf, whoOfMember } from "./who.js";
 import { t, CLOSED, TO, isolate } from "./i18n.js";
 import "./lightbox.js";   // click on a feed image — enlarge it
 import { chipRow } from "./mention.js";
+import { sentFileLink, verQuery } from "./sentfile.js";
 import { castOf, castClock } from "./cast.js";
 import { busRow, joinBus } from "./busthread.js";
 import { picked } from "./cards.js";
@@ -124,10 +125,8 @@ function thumbs(root, cwd, ver) {
 // The page remembers where the image loaded from: the feed is rebuilt on every snapshot, and without this each
 // re-render would ask /api/file again and flicker until the swap
 const pictureFrom = new Map();
-// Chrome keeps a picture by its address for the life of the tab, so a file rewritten under the same path showed its old
-// look in the next message: the address carries the number of the message's event (as in a question card's preview). The
-// number is part of the node's key too: one message keeps its node across re-renders, a later one loads anew
-const verQuery = (ver) => (ver == null || ver === "" ? "" : "&v=" + encodeURIComponent(ver));
+// the address of a picture carries the number of its message's event (sentfile.js verQuery); the number is part of the
+// node's key too: one message keeps its node across re-renders, a later one loads anew
 // an image that failed to load: the feed remembers that too, otherwise each re-render would show its placeholder (alt —
 // a line of text) for the duration of three requests, and everything above it would jump
 const missedAt = new Map(), MISS_RECHECK = 30000;
@@ -1102,14 +1101,8 @@ const KINDS = {
       reply();
       return;
     }
-    // a document opens its source in "Files" (comments on it live there); if the source was deleted — its copy in the attachments (alt)
-    const box = el("div", "attach-list"), a = it.image ? el("a") : fileLink(it.source || it.path, null, null, who);
-    if (!it.image && it.source) a.href += "&alt=" + encodeURIComponent(it.path);
-    if (it.image) {
-      a.href = "/api/file?path=" + encodeURIComponent(it.path) + verQuery(it.seq);   // from the page: "Files" over the tailnet does not serve other folders
-      a.target = "_blank";
-      a.rel = "noopener";
-    }
+    // a document opens its source in "Files", a picture from the page (sentfile.js: a card's "Result" opens it the same way)
+    const box = el("div", "attach-list"), a = sentFileLink(it, who);
     if (it.image) {
       const img = sized(pic("sent:" + it.path, it.seq, () => {
         const img = el("img");

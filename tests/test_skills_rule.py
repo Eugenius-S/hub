@@ -8,9 +8,11 @@ from hosts import streamjson
 from tests.test_modapi_prompt import Base
 
 LINE = ("Skills: the reminder at the start of the conversation lists the skills of your set. Before the first step of a task, "
-        "check that list: if the task falls under a skill's description (data through an MCP server, a deploy, a manifest, the "
-        "repo's work procedure), open that skill with the Skill tool first and work by it. A recipe in your own file or memory "
-        "does not replace it: the skill is kept up to date, your file may be older.")
+        "check that list: if the task asks you to use a skill or falls under a skill's description (an audit or a review it "
+        "describes, data through an MCP server, a deploy, a manifest, the repo's work procedure), open the fitting one with the "
+        "Skill tool first — before your first fetch, check or edit — and work by it. A recipe in the task, your own file or memory (a "
+        "curl, a script) does not replace it — run it within the skill's steps: the skill is kept up to date, your file may "
+        "be older.")
 
 
 class TheLineInTheAddendum(Base):

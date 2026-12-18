@@ -30,6 +30,7 @@ ZONES = (
                 "core/specmode.py", "core/hubrun.py", "core/runjobs.py", "core/deputies.py", "core/deputyroute.py",
                 "core/critic.py", "core/criticflow.py",   # a critic reads only: its tools, its refusal of hub commands
                 "core/toolsuggest.py", "modules/web/toolsweb.py",   # what a session gets on its request or the owner's press
+                "core/linkadd.py", "modules/web/linkweb.py",   # a plugin by a GitHub link: what is installed and given
                 "platforms/runwrap.py", "modules/secrets/", "modules/web/secretsweb.py", "core/secretpin.py",
                 "core/secretcard.py", "core/secretfold.py", "modules/web/secretcardweb.py")),
     # ^ what a session may run or reach, who may answer for the owner, which plugins and programs are trusted, which
@@ -52,7 +53,7 @@ ZONES = (
     # ^ what checks the edits, and the working copy of the core they are made in (a hub from the one-line install)
     ("journal", ("core/journal.py", "core/reducer.py", "core/dispatch.py", "core/repocard.py", "core/machines.py", "core/daemon.py", "core/corewrite.py",
                  "core/scrub.py", "core/pathmap.py", "core/archivefile.py", "core/archivepass.py",
-                 "core/journalcli.py")),   # the record of facts and the state folded from it
+                 "core/journalcli.py", "core/taskabout.py")),   # the record of facts and the state folded from it
     ("prompts", ("plugins/", "hosts/streamjson.py", "core/minihub.py", "core/modprompt.py", "core/execprofile.py",
                  "core/codexwindow.py",   # the maximum-window catalog copies each model's base_instructions
                  "core/profcap.py", "core/enginenote.py", "core/hubhome.py", "hub-home/")),   # what every session (or every executor) reads

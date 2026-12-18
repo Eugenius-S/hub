@@ -14,6 +14,7 @@ import { post } from "./api.js";
 import { problems } from "./ext.js";
 import { locale, t } from "./i18n.js";
 import { band, linkRow, menuButton } from "./setrows.js";
+import { linkView } from "./pluginlink.js";
 
 const KINDS = (p) => p.kinds || [p.web && t("web.plugins.kind_page"), p.run && t("web.plugins.kind_process"), (p.themes || []).length && t("web.plugins.kind_themes")].filter(Boolean);
 const LACK = { icon: t("web.plugins.lack_icon"), description: t("web.plugins.lack_description"), why: t("web.plugins.lack_why") };
@@ -575,7 +576,9 @@ function linkBox(full) {
 
 function filter(root) {
   const link = repoOf(query), slot = root.querySelector(".plugin-link-slot");
-  if (slot) slot.replaceChildren(...(link ? [linkBox(link)] : []));
+  // a plugin of Claude Code or Codex installs here as it is shown (pluginlink.js); a page plugin of the hub — linkBox
+  const redraw = () => window.dispatchEvent(new Event("hub-plugins"));
+  if (slot) slot.replaceChildren(...(link ? [linkView(query.trim(), () => linkBox(link), reload, redraw, mp?.link)] : []));
   const words = link ? [] : query.toLowerCase().split(/\s+/).filter(Boolean);
   let shown = 0;
   for (const c of root.querySelectorAll(".plugin-row:not(.plugin-mp):not(.plugin-engine)")) {
@@ -611,6 +614,8 @@ export function findPlugins(q) {
   query = q;
   if (input) input.value = q;
 }
+// "Open in Plugins" of the Tools panel (a page plugin of the hub by its link): the search holds that link
+addEventListener("hub-plugins-find", (e) => { findPlugins(String(e.detail || "")); if (body) filter(body); });
 
 function select(cls, label, options, value, set) {
   const pick = el("select", "plugin-sort " + cls);
@@ -723,11 +728,38 @@ function engineRow(p) {
     give.addEventListener("click", () => { giving.set(p.key, ""); focusPick = p.key; window.dispatchEvent(new Event("hub-plugins")); });
     bar.append(give);
   }
-  bar.append(action(t("web.plugins.remove"), "/api/plugins/remove", { name: p.key }, note, "btn quiet small danger", reload));
+  if (entry?.newer && !entry.revoked) {   // its catalog has a newer one; new rights — the list and "Allow and update"
+    const at = (mp.catalogs || []).find((c) => c.name === p.catalog)?.commit;
+    bar.append(action(t("web.plugins.update"), "/api/plugins/update", { name: p.key, ...(at ? { at } : {}) }, note,
+      "btn small plugin-upd", reload));
+  }
+  bar.append(removeOf(p, have, note, main));
   if (giving.has(p.key)) main.append(giveBox(p.key, have, note));
   main.append(note);
   r.append(entry?.icon ? icon({ ...entry, name: p.entry }) : letterIcon(el("div", "plugin-icon"), { name: p.entry }), main, bar);
   return r;
+}
+
+// "Remove" of a Claude or Codex plugin: the sessions that have it lose it too (the server takes it from each first) —
+// said before the press: "Taken from maps, tiles too", then "Remove" again; nobody has it — one press
+const removing = new Set();   // plugin keys whose "Remove" asks again
+function removeOf(p, have, note, main) {
+  const drop = action(t("web.plugins.remove"), "/api/plugins/remove", { name: p.key }, note, "btn quiet small danger",
+    () => { removing.delete(p.key); reload(); });
+  if (!have.length) return drop;
+  if (!removing.has(p.key)) {
+    const ask = el("button", "btn quiet small danger", t("web.plugins.remove"));
+    ask.type = "button";
+    ask.addEventListener("click", () => { removing.add(p.key); window.dispatchEvent(new Event("hub-plugins")); });
+    return ask;
+  }
+  const box = el("div", "plugin-give");
+  const no = el("button", "btn quiet small", t("web.plugins.engine_give_cancel"));
+  no.type = "button";
+  no.addEventListener("click", () => { removing.delete(p.key); window.dispatchEvent(new Event("hub-plugins")); });
+  box.append(el("span", "hint", t("web.plugins.engine_remove_from", { names: have.join(", ") })), drop, no);
+  main.append(box);
+  return el("span", "plugin-sp");
 }
 
 // "Give to a session…": a session that does not have it yet, then "Give" — the owner's word from the page, the same fact

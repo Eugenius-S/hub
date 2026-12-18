@@ -249,7 +249,10 @@ export function accountsSection({ fold = false } = {}) {
   const pool = conf.pool || [];
   const pct = Math.round((conf.switch_at || 0.95) * 100);
   if (conf.on && acc.exhausted && acc.exhausted.until > now) {
-    wrap.append(band(t("web.accounts.pool_exhausted", { when: when(acc.exhausted.until) }), ""));
+    // told by the token command's next fresh token (core/poolbusy.py): no stand until a reset, a new token then
+    const retry = acc.exhausted.retry;
+    wrap.append(band(typeof retry === "number" ? t("web.accounts.pool_retry", { when: when(retry) })
+      : t("web.accounts.pool_exhausted", { when: when(acc.exhausted.until) }), ""));
   }
   const current = acc.active ? accountLabel(acc.active, pool) : t("web.accounts.default_login");
   const how = [row({ label: t("web.accounts.now_label"), value: current,

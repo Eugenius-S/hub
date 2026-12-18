@@ -25,7 +25,7 @@ withdrawn (core/reducer.py, owner.settings).
 """
 import os
 
-from core import coretext, forms, i18n
+from core import coretext, forms, i18n, poolbusy
 from core.coretext import T
 
 ECONOMY_AT = 0.85   # the default economy threshold (budget.economy_at in hub.json)
@@ -331,7 +331,7 @@ def decide(st, names, switch_at, now, economy_at=None, renewable=(), until_limit
         e = s = 1.0
     acc = st.get("account") or {}
     if names:
-        rows = [(n, (acc.get("seen") or {}).get(n), (acc.get("blocked") or {}).get(n) or 0) for n in names]
+        rows = [(n, (acc.get("seen") or {}).get(n), poolbusy.block(acc, n, renewable, now)) for n in names]
     else:
         rows = [(None, st.get("limits") or None, 0)]
     b = st.get("budget") or {}
@@ -341,7 +341,7 @@ def decide(st, names, switch_at, now, economy_at=None, renewable=(), until_limit
     for name, seen, blocked in rows:
         if blocked > now:
             continue
-        if name in renewable and not (held and _read(acc, name)):
+        if name in renewable and not (held and _read(acc, name, now)):
             # gateway: the share is of one of its subscriptions, at the limit a fresh token is taken
             free.append((0, name, None, None))
             continue
@@ -375,16 +375,19 @@ def decide(st, names, switch_at, now, economy_at=None, renewable=(), until_limit
            WHY_RESERVE.format(pct=round(used * 100)) if seen else WHY_UNKNOWN)
     # the hold of the gateway's fresh token ended unread (modules/accounts): the queue comes up to read it, and its
     # reading at the limit is the same episode - the economy is not over while no other account has the reserve
-    released = held and name == acc.get("active") and acc.get("released") and name in renewable and \
-        not _read(acc, name) and not any(u < level for u, n, _, _ in free if n != name)
+    released = held and name == acc.get("active") and poolbusy.goes_on(acc, now) and name in renewable and \
+        not _read(acc, name, now) and not any(u < level for u, n, _, _ in free if n != name)
     return {"mode": "normal", "why": why, "until": None, "window": window, "account": name, "used": used,
             "resets": _resets(seen, window), **({"released": True} if released else {})}
 
 
-def _read(acc, name):
-    """The core has a reading of the account's current token (its generation, accounts: refresh)."""
+def _read(acc, name, now):
+    """The core has a reading of the account's current token (its generation, accounts: refresh) that the mode counts:
+    not the active command account's while all busy is told by its next fresh token (core/poolbusy.py) — the next one
+    is another account, the queue is not held on this one's share either."""
     first = (acc.get("first_seen") or {}).get(name)
-    return bool(first) and first.get("gen") == ((acc.get("refreshed") or {}).get(name) or 0)
+    return bool(first) and first.get("gen") == ((acc.get("refreshed") or {}).get(name) or 0) \
+        and not (name == acc.get("active") and poolbusy.retry(acc, now))
 
 
 def forecast(state_dir, account_state, name, window, now, engine=None):

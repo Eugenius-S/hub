@@ -10,14 +10,11 @@ import html
 
 from core import i18n
 from modules.connect import keys
+from modules.connect.models import label
 
 
 def esc(text):
     return html.escape(str(text or ""), quote=False)
-
-
-def label(d, dev):
-    return ", ".join(x for x in (d.get("model") or d.get("name"), d.get("os")) if x) or dev[:8]
 
 
 def notice(bot, data):

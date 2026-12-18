@@ -28,7 +28,7 @@ import time
 import urllib.parse
 
 import core.net  # noqa: F401 — the hub reaches its own address without the machine's proxy (tests/test_net.py)
-from modules.connect import keys
+from modules.connect import keys, models
 
 PING = 25                    # the hub pings this often by its own clock, whatever the server sends (the server drops a
 #                              control it has heard nothing from for 80 s)
@@ -597,7 +597,7 @@ class Link:
         the only guard against a pairing nobody meant is that the owner hears of every one at once"""
         self.refresh(force=True)
         d = keys.read(self.state_dir)["devices"].get(dev) or {}
-        name = ", ".join(x for x in (d.get("model") or d.get("name"), d.get("os")) if x) or dev[:8]
+        name = models.label(d, dev)
         try:
             from core import i18n, spool
             spool.put(os.path.join(self.state_dir, "spool"), "owner.notify", None,

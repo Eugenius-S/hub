@@ -148,7 +148,7 @@ def cut_settings(cfg):
     """hub.json for the open part -> (settings, [path of a cut]): a value under a key-like name, env or headers becomes
     CUT; a secret inside a string or a list (`--token=…`, a URL with a key) takes its whole entry (the second level:
     mcp.<name>, the top level otherwise) as CUT_ENTRY — a half command is never left."""
-    from core import redact, supportbundle
+    from core import redact
     cuts = []
 
     def walk(v, path, under):
@@ -161,7 +161,7 @@ def cut_settings(cfg):
                 if under == "env":
                     secret = redact.secret_name(k) or not isinstance(x, str) or redact.mask(x) != x
                 else:
-                    secret = under or supportbundle._secret(k, x)
+                    secret = under or redact.secret_setting(k, x)
                 if secret and not isinstance(x, dict):
                     if x is None or x == "" or isinstance(x, bool):
                         out[k] = x
@@ -170,15 +170,15 @@ def cut_settings(cfg):
                         cuts.append({"path": path + [k], "kind": "value"})
                 else:
                     out[k] = walk(x, path + [k], True if secret else "env" if k == "env" and isinstance(x, dict)
-                                  else k in supportbundle.SECRET_PARTS)
+                                  else k in redact.SECRET_PARTS)
             return out
         if isinstance(v, list):
             hide = False
-            for x in v:   # `--token x`, `--token=x`: the rules of hub support-bundle (core/supportbundle.masked_settings)
+            for x in v:   # `--token x`, `--token=x`: a key-like flag (core/redact.secret_flag)
                 if hide and isinstance(x, str) or isinstance(x, str) and x.startswith("-") and "=" in x \
-                        and supportbundle._flag_secret(x.split("=", 1)[0]):
+                        and redact.secret_flag(x.split("=", 1)[0]):
                     raise _Entry()
-                hide = supportbundle._flag_secret(x) and "=" not in x
+                hide = redact.secret_flag(x) and "=" not in x
             return [walk(x, path + [i], under) for i, x in enumerate(v)]
         if isinstance(v, str) and redact.mask(v) != v:
             raise _Entry()
@@ -186,7 +186,7 @@ def cut_settings(cfg):
 
     out = {}
     for top, value in (cfg or {}).items():
-        if isinstance(value, dict) and not supportbundle._secret(top, value) and top not in supportbundle.SECRET_PARTS:
+        if isinstance(value, dict) and not redact.secret_setting(top, value) and top not in redact.SECRET_PARTS:
             inner = {}
             for k, x in value.items():   # an entry: an MCP server, a project, a module
                 try:

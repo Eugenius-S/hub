@@ -582,7 +582,7 @@ def run_list(everyone):
     rows = []
     for r in sorted(hubrun.runs(st).values(), key=lambda r: r["ts"]):
         owner_of = (st["sessions"].get(r["session"]) or {}).get("raised_by")
-        if not (everyone or not ME or ME in (r["session"], owner_of)):
+        if not (everyone or not ME or ME in (r["session"], r.get("to"), owner_of)):   # to: a handed job's run (hubrun.reader)
             continue
         took = hubrun.took_text((r.get("ended_at") or time.time()) - (r.get("started_at") or r["ts"]))
         head = redact.mask_head(r["command"].strip().splitlines()[0], 60)   # a key in a command stays out of the list
@@ -844,7 +844,7 @@ def marketplace_cmd(rest):
     """hub marketplace add|remove|update|install|uninstall (the owner's word, owner_gate) and list|search (anyone):
     connected catalogs (core/marketplaces.py) and installation from them (core/mpinstall.py: plugins, modules through
     core/modsrc.py); validate checks your own catalog (core/marketplace.py)."""
-    from core import catalog, i18n, marketplace, marketplaces, mpinstall
+    from core import catalog, i18n, linkadd, marketplace, marketplaces, mpinstall
     if rest[:1] in (["validate"], ["icon"]):   # icon: the hub makes a plugin's icon, anyone (core/pluginicon.py)
         sys.exit(marketplace.main(rest))
     sub, args = (rest[0] if rest else ""), list(rest[1:])
@@ -860,8 +860,7 @@ def marketplace_cmd(rest):
             name, bare, also = install_name(args[0]) if sub == "install" and args and ME and word else (None, False, ())
             owner_gate(what, word, lift=sub in ("remove", "uninstall"), name=name, bare=bare, also=also)
         accept_gate(what, "--accept" in flags or "--despite-revoked" in flags, word, args[0] if args else "")
-    cfg_path, ok = catalog.config_path(STATE), True
-    hooks = plugin_hooks()
+    cfg_path, ok, hooks = catalog.config_path(STATE), True, plugin_hooks()
     try:
         if sub == "add" and len(args) == 1 and not flags:
             lines = marketplaces.add(STATE, cfg_path, args[0], ref=ref, **hooks)
@@ -877,8 +876,9 @@ def marketplace_cmd(rest):
             lines = mpinstall.install(STATE, cfg_path, args[0], accept="--accept" in flags,
                                       despite_revoked="--despite-revoked" in flags, via="hub" if ME else "cli",
                                       **{k: hooks[k] for k in ("restart", "events")})
-        elif sub == "uninstall" and len(args) == 1 and not flags and ref is None:
-            lines = mpinstall.uninstall(STATE, cfg_path, args[0], **{k: hooks[k] for k in ("restart", "events")})
+        elif sub == "uninstall" and len(args) == 1 and not flags and ref is None:   # its sessions lose it first
+            lines = linkadd.take_from_all(current(), cfg_path, args[0], put) + mpinstall.uninstall(
+                STATE, cfg_path, args[0], **{k: hooks[k] for k in ("restart", "events")})
         elif sub == "list" and len(args) <= 1 and not flags and ref is None:
             lines = marketplaces.listing(STATE, cfg_path, args[0] if args else None)
         elif sub == "search" and not flags and ref is None:
@@ -2048,7 +2048,7 @@ def main(argv):
     ARGV = list(argv)
     cmd, rest = argv[0], argv[1:]
     from core import liaison as _liaison
-    if ME == _liaison.NAME and cmd not in (*_liaison.COMMANDS, "contacts") and not _liaison.closes_form(argv):
+    if ME == _liaison.NAME and cmd not in (*_liaison.COMMANDS, "contacts") and not _liaison.may_run(argv):
         # the hub bus's liaison reads another hub's words: its commands are the bus's (core/liaison.COMMANDS, the same
         # list as its guard); local ones (a browser, a file copy) never reach the core's checks. `hub contacts` refuses
         # it itself, with its own reason (not_for_liaison)
@@ -3507,11 +3507,6 @@ def main(argv):
         if ME or OUTSIDER:   # it stops the hub: from a session it would stop itself mid-way
             sys.exit(i18n.t("cli.import.owner_only"))
         sys.exit(hubexport.main_import(rest, STATE, catalog.config_dir(), stop=import_stop, start=import_start))
-    elif cmd == "support-bundle":   # a zip for support, masked, sent nowhere (core/supportbundle.py)
-        from core import i18n, supportbundle
-        if ME or OUTSIDER:
-            sys.exit(i18n.t("cli.bundle.owner_only"))
-        sys.exit(supportbundle.main(rest, STATE))
     elif cmd == "uninstall":   # take the hub off the machine; the data only with --purge (core/uninstall.py)
         from core import catalog, i18n, uninstall
         if ME or OUTSIDER:

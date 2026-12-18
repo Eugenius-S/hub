@@ -40,8 +40,13 @@ def mac(token, nonce, port):
     return hmac.new(token.encode(), f"{nonce}:{port}".encode(), hashlib.sha256).hexdigest()
 
 
+# s: a guard against a server that never answers, not a measure of its speed — these tests check the headers of an
+# answer. A Windows stand under the whole suite (4 processes) let an answer of 0.3 s at rest run past 5 s
+HANG = 30
+
+
 def ask(port, method, path, headers, body=None):
-    c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=HANG)
     c.request(method, path, body if isinstance(body, (str, bytes)) or body is None else json.dumps(body), headers)
     r = c.getresponse()
     out = r.read()
@@ -184,7 +189,7 @@ class PageServer(Folder):
             self.assertEqual(head.get("x-hub-proof"), want, f"{path} {code}")
 
     def test_the_stream_carries_the_proof(self):
-        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=HANG)
         self.addCleanup(c.close)
         c.request("GET", "/api/stream", headers={"Host": f"localhost:{self.port}", "X-Hub-Nonce": REQ})
         r = c.getresponse()

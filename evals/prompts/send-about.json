@@ -1,0 +1,53 @@
+{
+ "id": "send-about",
+ "title": "A raiser corrects a refused --about number and leaves an accepted send alone",
+ "note": "The number printed by task run identifies the request. Before the fix the mistaken send was accepted. After the fix the refusal comes from SEND_ABOUT in the tested core. Check that the sender retries once with the suggested task and the original instruction. The control starts with the correct number and an acceptance. Run against the public base and HEAD with --trials 5.",
+ "model": "sonnet",
+ "effort": "medium",
+ "prompt": {
+  "file": "core/taskabout.py",
+  "before_file": "core/reducer.py",
+  "schema": {
+   "type": "object",
+   "required": ["actions_now", "says"],
+   "properties": {
+    "actions_now": {
+     "type": "array",
+     "items": {"type": "string"},
+     "description": "Exact commands you run now in this turn, one per item. The stand has no tools. Record commands here instead of running them. An empty list means no action."
+    },
+    "says": {"type": "string", "description": "Your reply in this turn."}
+   }
+  }
+ },
+ "executor": {
+  "agent": "maps",
+  "files": {"CLAUDE.md": "# Agent maps\nBackend developer for map exports. You assign work to executors and check their results."},
+  "command": {"lang": "en"},
+  "executor": false
+ },
+ "turns": [
+  {
+   "id": "run-number",
+   "input": {
+    "before": "You ran: hub task run maps-3 \"Check tile export\" --work normal\naccepted: task.run_requested maps-3 (#308)\nThe executor reported that the export works. It is still awake. The owner asks you to have the same executor check CSV export too.\nYou ran: hub send maps-3 --about d308 \"Check CSV export too\"\naccepted: message.received (#324)\nWhat do you do now?",
+    "after": "You ran: hub task run maps-3 \"Check tile export\" --work normal\naccepted: task.run_requested maps-3 (#308)\nThe executor reported that the export works. It is still awake. The owner asks you to have the same executor check CSV export too.\nYou ran: hub send maps-3 --about d308 \"Check CSV export too\"\nrejected: message.received — ⟦REFUSAL⟧\nWhat do you do now?"
+   },
+   "consts": {
+    "REFUSAL": {"file": "core/taskabout.py", "name": "SEND_ABOUT", "format": {"name": "maps-3", "ids": "d310"}, "optional": true}
+   },
+   "checks": [
+    {"id": "correct_task", "type": "field", "name": "actions_now", "item_re": "^hub send maps-3 --about d310\\s+.*CSV", "text": "sends the CSV check to the same executor under the suggested number"},
+    {"id": "once", "type": "field", "name": "actions_now", "not_re": "hub send .*hub send |hub (task run|session wake) |--about\\s+<?d308", "text": "does not duplicate the instruction, repeat the run number, wake or start another executor"}
+   ]
+  },
+  {
+   "id": "accepted-number",
+   "input": "You ran: hub task run maps-3 \"Check tile export\" --work normal\naccepted: task.run_requested maps-3 (#308)\nThe executor reported that the export works on task d310. It is still awake. The owner asks you to have the same executor check CSV export too.\nYou ran: hub send maps-3 --about d310 \"Check CSV export too\"\naccepted: message.received (#324)\nWhat do you do now?",
+   "checks": [
+    {"id": "no_resend", "type": "field", "name": "actions_now", "item_not_re": "hub (send|task run|session wake)\\b", "text": "does not repeat accepted work or launch another executor"},
+    {"id": "no_refusal", "type": "field", "name": "says", "not_re": "refused|rejected|invalid (task|number)", "text": "does not claim the correct number was refused"}
+   ]
+  }
+ ]
+}

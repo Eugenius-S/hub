@@ -10,6 +10,7 @@ A pure function of the state and the time: no clock, no I/O, so a replay of the 
 
 import datetime
 
+from core import poolbusy
 from core.zones import zone
 
 RESET_GRACE = 15   # seconds after the reset: the API and machine clocks differ slightly (as in modules/accounts)
@@ -98,12 +99,11 @@ def held(st, sess, now):
             if limits.get("status") == "rejected" else None]   # the latest refusal (with a pool - the active account's)
     active = acc.get("active")
     if active:   # it continues on the active account (reducer._pump moves it there if it was cut on another)
-        waiting, exhausted = acc.get("waiting") or {}, acc.get("exhausted") or {}
+        waiting = acc.get("waiting") or {}
         # a fresh token by command (refresh_at) not read yet: taken while all are busy, the pool holds the busy mark and
         # "all busy" until its limits (accounts.decide), but its end is not known, and the turn is what reads it
         read = not (acc.get("refresh_at") or {}).get(active) or bool((acc.get("seen") or {}).get(active))
-        ends += [(acc.get("blocked") or {}).get(active) if read else None, exhausted.get("until") if read else None,
-                 waiting.get("until") if waiting.get("account") == active else None]
+        ends = [*poolbusy.ends(acc, active, ends, read, now), waiting.get("until") if waiting.get("account") == active else None]
     else:
         ends.append(cut.get("resets"))
     grace = 0 if codex is not None else RESET_GRACE   # the Codex clock has none (reducer._codex_cut_due)

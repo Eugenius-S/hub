@@ -20,7 +20,7 @@ import zipfile
 from unittest import mock
 
 import platforms
-from core import codestore, ghauth, redact, runtime, supportbundle, uninstall
+from core import codestore, ghauth, runtime, uninstall
 from modules.browser import browsers
 from modules.setup import auto, chrome, job, setup
 from modules.testchrome import chrome as testchrome
@@ -654,6 +654,16 @@ class DoctorLanguage(Base):
         s = setup.Setup(self.state, lambda: {}, claude=[self.claude])
         self.assertEqual(s.item_doctor()["job"]["lang"], "ru")
 
+    def test_the_short_status_carries_the_checks_rows_once(self):
+        # a hub not ready yet asks the short status every 2 s: the rows go as the item's "rows", not again in its "job"
+        out = "ok    settings  /x/hub.json\nfail  Claude sign-in  no\n"
+        run = lambda argv, **kw: subprocess.CompletedProcess(argv, 1, out, "")   # noqa: E731
+        job.step_doctor(job.Job(self.state, "doctor"), run=run)
+        st = setup.Setup(self.state, lambda: {}, claude=[self.claude]).status(full=False)
+        doc = next(i for i in st["items"] if i["id"] == "doctor")
+        self.assertEqual(([r[0] for r in doc["rows"]], "rows" in doc["job"], doc["job"]["state"]),
+                         (["ok", "fail"], False, "failed"))
+
     def test_a_sign_in_row_of_the_check_leads_to_accounts(self):
         # «Codex sign-in: not signed in — … or Settings → Accounts»: the page puts a button to the section by the row's
         # address — the row's name in the language the check ran in says which row it is
@@ -669,42 +679,6 @@ class DoctorLanguage(Base):
         # only a failing sign-in: a limits reading that did not come is mended by no sign-in, a row that is fine needs none
         self.assertEqual([r[3] if len(r) > 3 else None for r in rows], [None, "accounts", None, "accounts", None])
         self.assertEqual(rows[1][:3], ["fail", login, "no"])
-
-
-class SupportBundle(Base):
-    def test_masked_and_without_the_journal(self):
-        key = "sk-ant-" + "q" * 40
-        os.makedirs(os.path.join(self.state, "logs"))
-        with open(os.path.join(self.state, "logs", "hub-up.log"), "w") as f:
-            f.write("".join(f"line {i}\n" for i in range(3000)) + f"ANTHROPIC_API_KEY={key}\n")
-        with open(os.path.join(self.state, "journal.jsonl"), "w") as f:
-            f.write('{"type":"message.received","data":{"text":"private words"}}\n')
-        cfg = os.path.join(self.tmp, "hub.json")
-        with open(cfg, "w") as f:
-            json.dump({"title": "my hub", "telegram": {"token": "123:" + "z" * 35}, "api_tokens": ["plain-one", "plain-two"],
-                       "mcp": {"args": ["--port", "1", "--api-key", "plain-three", "--secret=plain-four", "serve"]},
-                       "max_tokens": 4096, "pin_secret": 1,
-                       "tools": {"x": {"server": {"command": "npx", "env": {"API": "visible-looking"}}}}}, f)
-        with mock.patch.dict(os.environ, {"HUB_CONFIG": cfg}):
-            name, data = supportbundle.build(self.state, claude=[self.claude], doctor_text="ok doctor\n")
-        z = zipfile.ZipFile(io.BytesIO(data))
-        names = set(z.namelist())
-        self.assertTrue(name.startswith("hub-support-") and name.endswith(".zip"))
-        self.assertEqual(names, {"versions.json", "doctor.txt", "logs/hub-up.log", "hub.json", "state-files.txt"})
-        log = z.read("logs/hub-up.log").decode()
-        self.assertEqual(len(log.splitlines()), supportbundle.LOG_LINES)
-        self.assertNotIn(key, log)
-        self.assertIn(redact.MASK, log)
-        hub = json.loads(z.read("hub.json"))
-        self.assertEqual((hub["title"], hub["telegram"]["token"], hub["tools"]["x"]["server"]["env"]["API"]),
-                         ("my hub", redact.MASK, redact.MASK))
-        self.assertIn("journal.jsonl", z.read("state-files.txt").decode())
-        self.assertNotIn(b"private words", data)
-        self.assertEqual(hub["api_tokens"], redact.MASK)
-        self.assertEqual(hub["mcp"]["args"], ["--port", "1", "--api-key", redact.MASK, "--secret=" + redact.MASK, "serve"])
-        self.assertEqual((hub["max_tokens"], hub["pin_secret"]), (4096, redact.MASK))
-        self.assertNotIn(b"plain-", data)
-        self.assertEqual(json.loads(z.read("versions.json"))["claude"], "2.1.309 (Claude Code)")
 
 
 @unittest.skipUnless(POSIX, "the service layouts of macOS and Linux")
@@ -1111,17 +1085,6 @@ class PageRoutes(Base):
         self.assertEqual(code, 409)
         self.assertTrue(json.loads(body)["error"])
         self.assertIn("setup", self.w.snap()["features"])
-
-    def test_the_file_for_support_only_by_a_post_from_the_page(self):
-        with mock.patch.object(supportbundle, "doctor", lambda state: "ok\n"), \
-                mock.patch.object(supportbundle, "versions", lambda state, claude=None: {"hub": {}}):
-            code, data = self.w.req("POST", "/api/setup/bundle", {})
-            self.assertEqual(code, 200)
-            self.assertIn("doctor.txt", zipfile.ZipFile(io.BytesIO(data)).namelist())
-            code, _ = self.w.req("POST", "/api/setup/bundle", {}, headers={"X-Hub": ""})
-            self.assertEqual(code, 403)
-            code, data = self.w.req("GET", "/api/setup/bundle")
-            self.assertNotIn(b"doctor.txt", data)
 
 
 if __name__ == "__main__":

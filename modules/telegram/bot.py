@@ -40,12 +40,12 @@ import traceback
 import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-from core import busstate, cardresults, catalog, chain, coretext, delegations, forms, i18n, identity, minihub, net, news, owner, reducer, shown, specmode, spool, tools, views  # noqa: E402
+from core import busstate, cardresults, catalog, chain, coretext, delegations, forms, i18n, identity, minihub, net, news, owner, poolbusy, reducer, shown, specmode, spool, tools, views  # noqa: E402
 from core.daemon import default_state_dir  # noqa: E402
 from core.hold import Hold  # noqa: E402
 from modules.jira import links as jira  # noqa: E402
 from modules.tailnet import access  # noqa: E402
-from modules.telegram import business, corecards, digest, fmt, hubs, mermaid, rich  # noqa: E402
+from modules.telegram import business, cardfiles, corecards, digest, fmt, hubs, mermaid, rich  # noqa: E402
 from modules.voice import speech  # noqa: E402
 from modules.web import attach  # noqa: E402
 from modules.voice import transcribe as voice  # noqa: E402
@@ -615,7 +615,7 @@ class Bot:
         """A file — straight into the chat: a video as a player, an image as a photo, the rest as a document (up to 50 MB — the bot limit). A file
         that does not go through at all — a line into the chat with the path. -> the number of its message, or None."""
         try:
-            return self.send_file_once(path, caption)
+            return cardfiles.upload(self, path, caption)   # remembered: a card does not send it again (cardfiles.py)
         except TgError as e:
             if not getattr(e, "gave_up", False):
                 raise
@@ -1814,7 +1814,7 @@ class Bot:
                          else i18n.t("telegram.status_away_back"))
         if ((acc.get("exhausted") or {}).get("until") or 0) > now:
             lines.append(i18n.t("telegram.status_accounts_busy",
-                                at=owner._local(acc["exhausted"]["until"], tz).strftime("%d.%m %H:%M")))
+                                at=owner._local(poolbusy.until(acc), tz).strftime("%d.%m %H:%M")))
         return "\n".join(lines)
 
     def start_voice(self, m, media, cfg, told=False):
@@ -2964,7 +2964,7 @@ class Bot:
         acc = st.get("account") or {}
         if st["sessions"][name].get("limit_cut") and acc.get("active"):
             waiting, cut = acc.get("waiting") or {}, st["sessions"][name]["limit_cut"]
-            until, why = max(((acc.get("exhausted") or {}).get("until") or 0, "account.exhausted"),
+            until, why = max((poolbusy.until(acc) or 0, "account.exhausted"),   # told by a command's next token: then
                              ((waiting.get("account") == acc["active"] == cut.get("account") and waiting.get("until"))
                               or 0, "account.waiting"))
             if not to:   # no one's message: the core continues it by itself — nothing is lost, nothing to say
@@ -3074,8 +3074,9 @@ class Bot:
             # uses, so the edit with the descriptions keeps the links the first message had (a path in `code` too)
             cwd = (self.reader.state["sessions"].get(name) or {}).get("cwd")
             files = self.files_url()
-            # the work it asks about (core/cardresults.py): under the first question, paths as links into "Files"
-            got = self.core_results(name, rid)
+            # the work it asks about (core/cardresults.py): its files as documents first (cardfiles.py), the rest under
+            # the first question, paths as links into "Files"
+            got = cardfiles.send(self, self.core_results(name, rid))
             for qi, q in enumerate(qs):
                 said = q.get("question", "") + ("\n\n" + cardresults.block(got) if got and qi == 0 else "")
                 ask["labels"][str(qi)] = [o.get("label", "") for o in q.get("options") or []]

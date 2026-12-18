@@ -11,14 +11,15 @@ import re
 import traceback
 
 from core import (appcode, appwatch, askexpired, backbone, board, budget, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, delegations, deputies, deputyroute, enginenote, engines, executors, gitaccess, guards, hubrun, identity, journal, layout,
-                  keptfiles, langdata, i18n, lessons, liaison, forms, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, parking, pathmap, profcap, questions, redact, refusals, repocard, restart, schedule, secretcard, secretfold, specmode, system,
-                  tools, toolsuggest)
+                  keptfiles, langdata, i18n, lessons, liaison, forms, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, parking, pathmap, poolbusy, profcap, questions, redact, refusals, repocard, restart, schedran, schedule, secretcard, secretfold, specmode, system,
+                  taskabout, tools, toolsuggest)
 from core.coretext import T
 from core.dispatch import NEXT, Chain
 from core.guards import checker
 from core.machines import (CLOSING, COMMAND_CONFIRM_SECONDS, CONFIRM_SECONDS, DELEGATION, ENDED, FACTS, GAVE_UP,
                            HUB_MAX_DELAY, LIVE, MAX_ATTEMPTS, MAX_RESTARTS, MESSAGE, OWNER, SESSION, SLEEP, decide,
                            refusal, step)
+from core import taskcarry
 from core.tools import Rejected
 
 ABS_PATH = re.compile(r"^(?:[/\\]|[A-Za-z]:[/\\])")
@@ -993,7 +994,7 @@ def _cards(st, ev, kind, data, actions, ctx):
             raise Rejected(NO_OPEN_QUESTION)
         who = data.get("sender")
         is_hub = (st["sessions"].get(who or "") or {}).get("kind") == "hub"
-        if not (tools.from_owner(data) or who == sess["name"] or is_hub):
+        if not (tools.from_owner(data) or liaison.asker_withdraws(st, ask, who, sess["name"]) or is_hub):
             raise Rejected(T("core.reducer.withdraw_who",
                              "the session that asked, the hub or the owner withdraws a question"))
         if busstate.card_answered(st, ev, data, sess, actions):
@@ -2000,7 +2001,7 @@ def _updates_and_start_facts(st, ev, kind, data, actions, ctx):
         path = str(data.get("path") or "")
         if not is_abs_path(path):
             raise Rejected(T("core.reducer.file_path", "a full path to the file is needed"))
-        return
+        return cardresults.note_file(st, ev, data)   # a card of the work it was sent for carries it (core/cardresults.py)
     return NEXT
 
 
@@ -2255,8 +2256,8 @@ def _core_facts(st, ev, kind, data, actions, ctx):
                           "made": str(data.get("made") or "")[:40]}
         return
     if kind == "core.started":
-        st["started"] = ev["ts"]  # since when the core runs, for "About" (03.10: uptime)
-        st["started_seq"] = ev["seq"]   # and by which event: is the core on pre-update code? (core/restart.behind)
+        st["started"], st["started_seq"] = ev["ts"], ev["seq"]   # uptime in "About" and core/restart.behind
+        taskabout.started(st, data.get("task_about"))
         if "ui_lang_default" not in st:
             # the interface language with no setting (core/i18n.py human): a hub whose history began before languages
             # stays Russian; a start without the i18n mark is a previous core, with the mark and no history a new hub
@@ -2275,8 +2276,9 @@ def _core_facts(st, ev, kind, data, actions, ctx):
         # the same — by the core that wrote it: the session list's groups are the owner's (core/layout.set_layout); the
         # liaison's words of a message without --to (core/busstate._send_request: an earlier core sent such a message
         # whole by --text-from, and its journal folds so); the hub's advice on tools and a safe tool on a session's own
-        # request granted by the core (core/toolsuggest.py, core/tools.py: spec d3716993)
-        for mark in ("owner_layout", "bus_verbatim", "tool_suggest", "tools_self"):
+        # request granted by the core (core/toolsuggest.py, core/tools.py: spec d3716993); a command job's failure told
+        # (core/schedran.py)
+        for mark in ("owner_layout", "bus_verbatim", "tool_suggest", "tools_self", schedran.MARK):
             if data.get(mark):
                 st[mark] = True
             else:
@@ -3386,7 +3388,7 @@ def _session_started(st, ev, data, actions, name, kind, ts, sess):
                                     LIMIT_CUT_CODEX_POOL if limit.get("engine") == "codex" else LIMIT_CUT, ts,
                                     origin=forms.ORIGIN_CORE, cause=forms.LIMIT,
                                     **({"root": sess["turn_root"]} if sess.get("turn_root") else {}))
-            go.update({k: limit[k] for k in ("re", "for_delegation") if limit.get(k)})
+            go.update(taskcarry.cut_fields(limit))
             cut, resumes = go, True
         if cut and resumes:   # a continuation of a cut turn: taking it returns to the turn what the cut turn had taken (_take)
             sess["resume"] = cut["id"]
@@ -4528,9 +4530,7 @@ def _rename(st, ev, data, actions):
         for k in ("session", "for_session", "by"):
             if d.get(k) == old:
                 d[k] = new
-    for run in (st.get("hub_runs") or {}).values():   # its `hub run` commands go on and report to the new name
-        if run.get("session") == old:
-            run["session"] = new
+    hubrun.rename(st, old, new)   # its `hub run` commands go on and report to the new name
     for job in st.get("schedule", {}).values():  # a schedule entry is the job itself: for whom (session) and who set it (by)
         for k in ("session", "by"):
             if job.get(k) == old:
@@ -5791,21 +5791,7 @@ def _received(st, ev, data, actions=None, queued=None):
         if data.get("card") and not any(a["id"] == data["card"] and owner.before(a, word["created"], named=True)
                                         for a in owner.open_asks(tgt, ev["ts"])):
             raise Rejected(CARD_NOT_OPEN.format(card=data["card"], name=name, word=word["id"]))
-    # an addition to an assignment (`hub send <agent> --about <dN|mN>`, the hub on 03.10: an addition went to someone
-    # other than who did the task) goes to the session that holds the assignment: the addressee's executor
-    about = str(data.get("about") or "").strip()
-    task = next((d for d in st["delegations"].values() if about and about in (d["id"], d.get("for"), d.get("message"))
-                 and d["state"] != "done"), None) if name else None
-    if task:
-        data = {**data, "about_task": task["id"]}
-        holder = st["sessions"].get(task["session"]) or {}
-        # to whoever holds the task: the addressee's executor (analysis 05.10: an addition to an auto-executor's task went
-        # to the specialist)
-        mine = holder.get("raised_by") == name
-        if task["session"] != name and mine and holder.get("state") not in ("removed", "closed", "failed") \
-                and not executors.dormant(holder):
-            name = task["session"]
-        origin += f", an addition to task {task['id']}"
+    name, origin, about_fields = taskabout.route(st, data, name, origin)
     if tools.from_owner(data) and name and name == _hub(st) and not (data.get("quote") or data.get("reply_to")) \
             and first_word(st):  # a reply to an answer: the conversation is already going
         # the owner's very first message to the hub is an introduction (owner decision 2026-10-02: onboard on the first greeting);
@@ -5839,7 +5825,7 @@ def _received(st, ev, data, actions=None, queued=None):
                          if data.get("channel") == "session" and not data.get("schedule_job")
                          and chain.turn_scheduled(st, data.get("sender")) else {}),
                       **({"sender": data["sender"]} if data.get("channel") == "session" and data.get("sender") else {}),
-                      **({"about": data["about_task"]} if data.get("about_task") else {}),
+                      **about_fields,
                       # a page button writes on the owner's behalf ("Install" in "About", "Repair plugin"): an action,
                       # not an answer to a card or form (09.10: "Install the hub update" closed a "Send the PR?" card)
                       **({"action": True} if tools.from_owner(data) and data.get("action") is True else {}),
@@ -7890,20 +7876,17 @@ def _codex(st, ev, data, ctx):
 
 
 def _continues(st, marker, task):
-    """What continues a turn cut by a limit or by the process leaving (a restart): an assignment (for_delegation) or
-    an owner message (re)."""
-    if task:
-        return {"for_delegation": task}
+    """Keep the cut turn's address and whether it was reporting a command.
+    Only the original outcome carries hub_run (delivery and stop accounting)."""
     msg = st["messages"].get(marker or "") or {}
-    re_ = msg["id"] if msg.get("from_owner") else msg.get("re")
-    return {"re": re_} if re_ else {}
+    return {**taskcarry.address(msg, task), **({"run_continuation": True} if taskcarry.run_turn(msg) else {})}
 
 
 def _run_chain(st, sess):
-    """What the outcome of a `hub run` continues: the chain of the turn that started it (core/chain.py) and its matter —
-    an assignment or the owner's message, as a turn cut by a restart is continued (_continues)."""
+    """A new command inherits the starting turn's chain and address, even when started during a continuation."""
+    msg = st["messages"].get(_head(sess) or "") or {}
     return {**({"root": sess["turn_root"]} if sess.get("turn_root") else {}),
-            **_continues(st, _head(sess), sess.get("delegation"))}
+            **taskcarry.address(msg, sess.get("delegation"))}
 
 
 def _cut_resets(st, ts):
@@ -7974,20 +7957,11 @@ def _account(st, ev, data, ctx):
         acc["exhausted"] = None   # one of two: waiting for the active one's reset, or all busy
         acc.pop("released", None)
         return
-    if kind == "account.exhausted":
-        # all busy, said until then; or the episode a fresh token nobody read was released from (unread below) and the
-        # queue has read it at the limit since: the same episode
-        said = (acc.get("exhausted") or acc.get("released") or {}).get("until") or 0
-        until = data.get("until") or 0
-        acc.pop("waiting", None)
-        acc.pop("released", None)
-        if said > now and until >= said:
-            # the same episode, a later reset (a gateway's next token): the earliest one holds, said already
-            acc["exhausted"] = {"until": said}
-            return
-        acc["exhausted"] = {"until": until}
-        notify(ev, say(_exhausted_key(acc, until) if engine == "claude" else "core.account.exhausted",
-                       why=why_of() or say("core.account.limit"), at=at(until or now)))
+    if kind == "account.exhausted":   # all busy: said once per episode (core/poolbusy.py)
+        told = poolbusy.fold(acc, data, now, engine == "claude")
+        if told:
+            notify(ev, say(told[0] if engine == "claude" else "core.account.exhausted",
+                           why=why_of() or say("core.account.limit"), at=at(told[1] or now)))
         return
     was, to = acc.get("active"), data.get("to")
     pinned = bool(data.get("manual") or (data.get("refresh") or data.get("free")) and acc.get("pinned"))   # the same one: it holds
@@ -8002,7 +7976,8 @@ def _account(st, ev, data, ctx):
     # ended the episode — the economy over, none free, the pool card)
     trying = bool(data.get("all_busy") and to and to != was and said > now)
     episode = (data.get("refresh") and was == to or trying) and said > now
-    acc.update(active=to, since=now, exhausted=acc["exhausted"] if episode else None, pinned=pinned, forced=forced)
+    acc.update(active=to, since=now, exhausted=poolbusy.kept(acc, data, now) if episode else None, pinned=pinned,
+               forced=forced)
     if trying:
         blocked[to] = max(blocked.get(to) or 0, said)
         acc.setdefault("refresh_at", dict(acc.get("refreshed") or {}))[to] = now   # the next try is counted from this one
@@ -8011,7 +7986,7 @@ def _account(st, ev, data, ctx):
         # still this episode (accounts.decide: busy again until the account's own earliest reset, block, not said
         # again); the next fresh token no sooner than REFRESH_EXHAUSTED from here, and it is this episode too; any
         # other switch ends it
-        acc["released"] = {"until": said, **({"block": blocked[to]} if blocked.get(to) else {})}
+        acc["released"] = poolbusy.released(data, said, blocked.get(to), now)
         acc.setdefault("refresh_at", dict(acc.get("refreshed") or {}))[to] = now
     elif not (data.get("refresh") and was == to):
         acc.pop("released", None)
@@ -8275,19 +8250,6 @@ ACCOUNT_NO_TOKEN_FIELDS = T("core.reducer.account_no_token_fields",
                             "account.no_token — by the core, with the account name and either at and until or got")
 
 
-def _exhausted_key(acc, until):
-    """The text of "all busy" by what holds the active account: its token command giving nothing is the issuer not
-    answering, a refused sign-in (until is its own recheck) is a retry, not a reset; a limit stays the nearest reset."""
-    seen = (acc.get("seen") or {}).get(acc.get("active")) or {}
-    kind = seen.get("type")
-    own = ((seen.get("windows") or {}).get(kind) or {}).get("resets")   # the time its own cause gives; another's is a reset
-    if kind == "no_token" and own == until:
-        return "core.account.exhausted_issuer"
-    if kind == "auth" and own == until:
-        return "core.account.exhausted_auth"
-    return "core.account.exhausted"
-
-
 def _account_no_token(st, ev, data):
     """The active command account's command gave no token (core/profiles.py Builtin.no_token): sessions would start on this
     computer's login, refused or absent (11-10: account: null on every turn, not the account's refusal, _off_pool). The
@@ -8431,7 +8393,7 @@ def _continue_cut(st, ev, sess, text=LIMIT_CUT_SEAMLESS, mark="limit_cut"):
     go = new_message(st, f"m{ev['seq']}x5-{sess['name']}", sess["name"], text, ev["ts"], origin=forms.ORIGIN_CORE,
                      cause=forms.NETWORK if mark == "net_cut" else forms.LIMIT,
                      **({"root": sess["turn_root"]} if sess.get("turn_root") else {}))
-    go.update({k: limit[k] for k in ("re", "for_delegation") if limit.get(k)})
+    go.update(taskcarry.cut_fields(limit))
     sess["resume"] = go["id"]
 
 
@@ -8580,7 +8542,7 @@ def _core_wake(st, ev, sess, did, cut, text=LIMIT_RESET):
     delegations.trail(st, did, delegations.BY_CORE, (TRAIL_WOKEN_POOL if _woken_elsewhere(text) else TRAIL_WOKEN_RESET).format(name=name))
     go = new_message(st, f"m{ev['seq']}x5-{name}", name, text, ev["ts"], origin=forms.ORIGIN_CORE, cause=forms.LIMIT,
                      **({"root": sess["turn_root"]} if sess.get("turn_root") else {}))
-    go.update({k: cut[k] for k in ("re", "for_delegation") if cut.get(k)})
+    go.update(taskcarry.cut_fields(cut))
     delegations.continued(st, name, go["id"], ev, did)
     sess["resume"] = go["id"]
 

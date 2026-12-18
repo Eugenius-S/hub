@@ -35,6 +35,7 @@ from core.daemon import default_state_dir  # noqa: E402
 from modules.tailnet import access  # noqa: E402
 from modules.web import attach  # noqa: E402
 from modules.web import apphello, pagecache, plainget, preload, refusallog, stream_feed, toolsweb  # noqa: E402 — toolsweb at start: a rollback keeps it
+from modules.web import linkweb  # noqa: E402 — a plugin by a GitHub link (spec d3825777)
 from modules.web import stream_delta  # noqa: E402
 from modules.web.settings import reactions_on  # noqa: E402
 
@@ -218,7 +219,6 @@ class Web:
         from modules.web.busweb import BusWeb
         self.bus = BusWeb(self)   # Settings -> Hubs and a contact's page: the hub bus for the owner (spec hubbus/ux)
         self.setup_lock, self._setup = threading.Lock(), None   # Settings -> Setup (modules/setup), made on first use
-        self.bundle_lock = threading.Lock()   # «A file for support»: one build at a time
         self.probe_lock = threading.Lock()   # Settings -> Accounts "Refresh": one limits measurement at a time
 
     came_told = False
@@ -658,26 +658,6 @@ class Web:
         since = time.time() - self.WORKING
         return any((s.get("out_head_ts") or 0) > since for s in self.tail.snapshot.get("sessions") or [])
 
-    def setup_bundle(self, handler):
-        """POST /api/setup/bundle -> the zip (attachment). A POST from the page (X-Hub, checked by do_POST), not a link
-        another site could open; one at a time (it runs `hub doctor`)."""
-        from core import supportbundle
-        if not self.bundle_lock.acquire(blocking=False):
-            return handler.send(409, json.dumps({"error": self.t("web.srv.setup_busy")}, ensure_ascii=False))
-        try:
-            name, data = supportbundle.build(self.state_dir)
-        finally:
-            self.bundle_lock.release()
-        handler.send_response(200)
-        handler.send_header("Content-Type", "application/zip")
-        handler.send_header("Content-Disposition", f'attachment; filename="{name}"')
-        handler.send_header("Content-Length", str(len(data)))
-        handler.send_header("Cache-Control", "no-store")
-        handler.send_header("X-Content-Type-Options", "nosniff")
-        handler.end_headers()
-        handler.wfile.write(data)
-        return None
-
     def setup_act(self, what, body):
         """POST /api/setup/run {step} | /api/setup/input {step, text} | /api/setup/cancel {step}."""
         step = str(body.get("step") or "")
@@ -871,12 +851,12 @@ class Web:
         ready = self.tail.ready   # before the snapshot: if the catch-up finishes between the two, the snapshot is still empty while "ready" is already true
         snap = self.tail.snapshot
         sessions = {s["name"]: s for s in snap["sessions"]}
-        if path == "/api/bus/act":   # Settings -> Hubs, a contact's page: the owner's quick actions and views (busweb.py)
-            return self.bus.act(body)
-        if path == "/api/bus/start":   # "Link with a hub" / "Link" after a pasted link: a job with steps
-            return self.bus.start(body)
-        if path == "/api/bus/job":   # the job's steps and outcome (the made link only here)
-            return self.bus.job_view(body)
+        # Settings -> Hubs (busweb.py): a contact's quick actions, "Link with a hub" (a job with steps), the job's outcome;
+        # a plugin by a GitHub link (linkweb.py): look, install and give
+        route = {"/api/bus/act": self.bus.act, "/api/bus/start": self.bus.start, "/api/bus/job": self.bus.job_view,
+                 **dict.fromkeys(linkweb.PATHS, lambda b: linkweb.act(self, path, b))}.get(path)
+        if route:
+            return route(body)
         if path == "/api/push/register":  # phone client: the device token for notifications (modules/web/push.py)
             if not self.push.settings():
                 return 409, self.t("web.srv.push_off")
@@ -2707,7 +2687,7 @@ class Web:
                     return 200, {"ok": True, "at": m["commit"], "preview": mpinstall.install(
                         self.state_dir, cfg_path, arg, preview=True)}
             if what == "remove":
-                lines = mpinstall.uninstall(self.state_dir, cfg_path, arg, events=events, restart=restart)
+                lines = linkweb.remove(self, cfg_path, arg, events=events, restart=restart)
             else:
                 lines = mpinstall.install(self.state_dir, cfg_path, self.from_catalog(arg) if what == "update" else arg,
                                           accept=accept, via="web", events=events, restart=restart, at=at)
@@ -3814,7 +3794,7 @@ class Web:
                         got = {"catalogs": [], "entries": [], "error": str(err)[:300]}
                     # "Claude and Codex plugins": what the hub installed from the engines' catalogs, with what is inside;
                     # grant — this server takes "Give to a session…" (/api/tools/grant); revoke — and /api/tools/revoke
-                    got["grant"] = got["revoke"] = True
+                    got["grant"] = got["revoke"] = got["link"] = True   # link: /api/tools/link and /api/tools/add
                     try:
                         from core import engineplugins
                         got["engine"] = engineplugins.installed(catalog.read_settings(catalog.config_path(web.state_dir)))
@@ -4051,8 +4031,6 @@ class Web:
                     if cookie and cookie[0]:   # a password set or changed for this hub: this tab stays signed in
                         self.cookie_once = cookie[0]
                     return self.send(code, json.dumps(msg if isinstance(msg, dict) else {"error": msg}, ensure_ascii=False))
-                if self.path == "/api/setup/bundle":   # «A file for support» (core/supportbundle): masked, sent nowhere
-                    return web.setup_bundle(self)
                 if self.path == "/api/secrets/fill":   # `hub secret fill` (modules/secrets): the value goes into the agents' Chrome
                     return self.send(*web.secret_fill(body))
                 if self.path == "/api/secrets/mask":   # `hub-browser mcp`: a browser tool's answer, the values masked

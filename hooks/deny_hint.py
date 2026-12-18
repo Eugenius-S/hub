@@ -675,6 +675,12 @@ def main():
         return
     if why:
         deny(why)
+    elif on_codex() and tool.lower().endswith("agent"):
+        from hooks import codex_agent
+        updated = codex_agent.inherit(hook, tool, tool_input)
+        if updated is not None:
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
+                                                     "updatedInput": updated}}), flush=True)
 
 
 def run():

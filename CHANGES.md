@@ -5,6 +5,93 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-18
+- When a session writes to its own executor with `hub send --about`, the hub refuses a wrong task number before
+  sending and suggests numbers to try. The sender can correct the number and get the report without overwriting
+  a different task's reply. This also works for tasks still in progress or waiting for the owner. For a closed task
+  that can be reworked, named by its number or by its message, the hub suggests waking the executor on that task. If
+  the task closes after the send and before the executor reads it, the reply goes straight to the sender. Restart the
+  hub after updating. No setting is needed — thanks: @Enwimo (PR #190)
+- A late `hub run` result no longer answers an unrelated task whose last turn ended without text. The command's
+  outcome goes to the task that started it, and a reply that task holds for its background work keeps waiting for
+  that work; the other tasks resume in order. A reminder or an owner's answer resumes just the task it names. Restart
+  the hub after updating. No setting is needed — thanks: @Enwimo (PR #198)
+- Settings → General → Phone: a paired iPhone is named by its model ("iPhone 17"), not by the id it sends ("iPhone18,3",
+  which read as an iOS version), and the line under the name has no repeats: "iOS 27.2.1 · paired …". iOS names every
+  iPhone just "iPhone", so that name gives way to the model's; a name of your own ("Work phone") stays and the model
+  goes beside it. The same words are in the Telegram messages, the "Phone paired" notice and `hub remote connect`.
+  Reload the page; the rest needs `hub restart web telegram` — thanks: @eniwito (PR #224)
+- Settings → Advanced → Sessions now lets you set the shared Codex model and effort independently. A session
+  reads each default on its next start or resume. New native subagents, full history forks included, inherit
+  missing values from their immediate parent when the local thread index is available. If you name a model, it
+  inherits the effort only when the last Codex model list the hub has confirms support; an open Settings page is
+  not needed for that. Restart the hub after updating — thanks: @Enwimo (PR #192)
+- The bus liaison can now take back its own question card: `hub question withdraw qN "why"`. A card it replaced with
+  a newer one no longer waits in your list; before, only the hub or you could remove it. It can withdraw only its own
+  cards (the core refuses any other), and still cannot run other `hub question` commands. Needs `hub restart` —
+  thanks: @tolaysha (PR #225)
+- The app's hub check with a problem no longer puts a red band over every screen. It is a card in Settings → About the
+  hub, with "Check again" and the way to fix it, and a red count beside "About the hub" in the side column (on a hub from
+  git too, from any section). Off Settings, ☰ and its "Settings" item turn yellow and say "the hub check found a
+  problem" (or "the hub check did not finish" when it timed out; About the hub then says so and why, not "All checks
+  are fine"), and lead to About the hub. Problems that hold the hub (Claude Code missing, not signed in) stay in the
+  band. A check in another language than the page's is run again in About the hub, not on every screen. Restart the
+  hub's page server (`hub restart web`) for the count on a hub from git; reload the page for the rest
+  — thanks: @visualpharm (PR #216)
+- A file an executor sends you (`hub send-file`) now also shows in the chat of the session that raised it, marked
+  "<executor> sent you": before, a file from an executor the hub raised lay only in the executor's own chat, while you
+  were talking to the hub. The executor's chat keeps it too. Takes effect after the update's restart
+- "A file for support" is gone: the hub check card in Settings → About the hub keeps only "Check again", and the
+  `hub support-bundle` command is removed. When a hub misbehaves, run `hub doctor` and describe what you see; a zip
+  made earlier in the state folder's `support/` stays until you delete it. The page drops the button after the
+  update's restart
+- A schedule command job no longer fails in silence. When its command ends with an error or runs out of time, the
+  session the job is for (or whoever raised it, if it is gone; otherwise the hub) gets one message with the job, the
+  code and the last lines of its output; the same failure again is not repeated until the command succeeds. And a job
+  an executor set and handed to its lead keeps working after the executor is removed: its `hub run` used to be refused
+  ("nobody would read the result"), now it runs and its outcome comes to the lead — still with the executor's rights,
+  not the lead's. A long command whose next slot came while it ran now has its outcome recorded too. Takes effect after
+  the update's restart
+- An account whose token comes from a command (an organization gateway that hands out another account on every call)
+  no longer stops the hub for days when one token it gave is near its weekly limit. Before, the hub said "none free,
+  sessions wait until <that account's weekly reset>; the owner adds another account", `hub accounts` showed it busy
+  until that reset, and new executors waited for your word until then, though sessions kept working and the hub takes
+  the next token by itself half an hour later. Now the hub says the issued account is busy and when it takes a new
+  token; `hub accounts`, `hub accounts use`, Telegram's status and Settings → Accounts name that time, a turn the
+  limit cut goes on then, and the queue of executors is not held. Further busy tokens in a row are quiet. When the
+  command gives no token or the same one, it is "none free, sessions wait until the reset", as before; once it gives
+  fresh tokens again, the hub says so and goes by the next token again. Takes effect after `hub restart`
+- A plugin of Claude Code or Codex by its GitHub link, right from the "Tools" panel: paste the link into the panel's
+  search and the hub reads the repository by itself (nothing is installed by that) and shows what the plugin holds and
+  what it may run — hooks with their events, MCP servers, programs, by kind, the whole list one press away — and marks
+  a third-party repository nobody checked. One press "Install and connect to <session>" installs exactly what was shown
+  and gives it to that session; if the author changed it meanwhile, the hub shows it again and waits for a new press. A
+  repository of several plugins lists them, each one read when you choose it. Settings → Plugins takes the same link
+  and installs without a session; a page plugin of the hub still goes through its code check there. Such plugins, from
+  any catalog, are now listed in "Claude and Codex plugins" with "Update" when the catalog has a newer one. Removing one
+  there, or with `hub marketplace uninstall`, takes it from every session that had it first, so a later install of the
+  same plugin does not come back to them unasked; a catalog connected by a link for that one plugin goes with it.
+  Needs `hub restart`
+- A card that asks you about work now carries the files sent to you for that work. When an executor sends you a PDF or a
+  picture (`hub send-file`) and its lead then asks you about it in a card, the file is in the card's "Result" block,
+  under its name: a click opens it as it opens from the feed. Before, the card asked "which one?" and the file was
+  somewhere in the executor's chat. The files a session itself sent you in the same turn are there too (the before and
+  after pictures of a "merge?" card). In Telegram the files come right above the question (a picture as a photo, a
+  video as a player), unless the bot sent them to the chat in the last 10 minutes. Only the files of the tasks reported
+  on in that turn count, at most 5 (the files and addresses the report names stay as before), and not the ones a
+  schedule job sent; a name in any alphabet or with spaces opens too, two files of one name show their folder. Needs
+  `hub restart`
+- The line "the files git ignores in the removed executor's copy are in <folder> now" no longer wakes the session that
+  raised the executor: it comes with that session's next message. Takes effect after the update's restart
+
+### For sessions
+- The skills line now also covers a task that asks you to use a skill, and an audit or a review a skill describes: open
+  the fitting one before your first fetch, check or edit, and run a recipe the task gives (a curl, a script) within its
+  steps. Before, a brief saying "use the plugin's skills where they fit" next to "check the pages with curl" was read as
+  "later": in the check the skill came before the first curl or edit in 4 of 10 runs, now in 15 of 15; a task that only
+  names a skill (not to run it, to compare two) still opens none. Applies to sessions started or reloaded after the
+  update (`hub session reload`).
+
 ## 2026-12-17
 - "Files" now has a visible way out: × at the right of its header (on a phone, "←" before the title), or Esc. Each
   goes back to the chat or list you opened "Files" from. A file's line no longer breaks off where the agent named a

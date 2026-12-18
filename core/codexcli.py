@@ -9,6 +9,7 @@ same way with a background process (`python3 core/codexcli.py wait <state folder
 <folder>/codex-login/info.json, the result to result.json.
 """
 import json
+import math
 import os
 import queue
 import re
@@ -56,6 +57,22 @@ def active_home(state_dir):
     if isinstance(home, str) and os.path.isabs(home) and not codexslot.fit(state_dir, home):
         return home
     return home_of(state_dir)
+
+
+def version(state_dir):
+    """`codex --version` of the codex the hub spawns, asked with the hub's CODEX_HOME (created first — codex refuses a
+    missing one; without it even --version writes into the personal ~/.codex): its first line, or "- (…)" when it
+    failed («Setup», modules/setup)."""
+    from core import codexmodel, redact
+    from hosts.codex import codex_bin
+    try:
+        _prepare(state_dir)
+        r = subprocess.run([codex_bin(), "--version"], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", stdin=subprocess.DEVNULL, timeout=60, env=codexmodel.env(state_dir))
+    except (OSError, subprocess.SubprocessError) as e:
+        return f"- ({type(e).__name__})"
+    said = ((r.stdout or "") + (r.stderr or "")).strip()
+    return redact.mask(said.splitlines()[0][:200]) if said else f"- (exit {r.returncode})"
 
 
 def _prepare(state_dir, home=None):
@@ -445,8 +462,9 @@ def models(state_dir):
         with open(models_path(state_dir), encoding="utf-8") as f:
             got = json.load(f)
         listed = [m for m in map(_back, got["models"]) if m]
-        return (listed, float(got["ts"])) if listed else (None, None)
-    except (OSError, ValueError, KeyError, TypeError):
+        ts = float(got["ts"])
+        return (listed, ts) if listed and math.isfinite(ts) else (None, None)
+    except (OSError, ValueError, KeyError, TypeError, OverflowError):
         return None, None
 
 

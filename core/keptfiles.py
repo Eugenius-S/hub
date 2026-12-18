@@ -4,7 +4,8 @@ next to its code (other copies link to them). Before the removal they move to <s
 under the same relative paths — `os.replace`, one disk, nothing is copied (a repo on another disk than the state: into
 <the repo's shared .git>/hub-kept/ instead) — and kept.json next to files/ says where they came from (written before
 the first move: a hub stopped in the middle leaves a folder that names its copy, and the next pass reports it). The
-fact session.worktree_removed names the folder (kept_files) and whoever raised the session gets a line. What comes
+fact session.worktree_removed names the folder (kept_files) and whoever raised the session gets a line (an "FYI": it
+rides with that session's next message, it does not wake it). What comes
 back by itself goes with the copy as before: build junk and environments an install makes again (REBUILT), the repo's
 own ignored files (.env from .worktreeinclude: the same bytes in the main checkout), its CLAUDE.local.md. The copy
 stays where it is (the reason says why) when it has changes or untracked files (as before), its ignored files have no
@@ -24,7 +25,7 @@ from core import coretext, forms, minihub
 from core.coretext import T
 from hosts import worktree
 
-FOLDER = "kept"   # <state>/kept: walkers of the state leave it alone (perms.SKIP, supportbundle.SKIP_LIST, hubexport)
+FOLDER = "kept"   # <state>/kept: walkers of the state leave it alone (perms.SKIP, hubexport)
 REPO_FOLDER = "hub-kept"   # <the repo's shared .git>/hub-kept: a copy on another disk than the state
 FILES = "files"   # <state>/kept/<session>-<time>/files: the copy's paths; kept.json beside it, never among them
 INFO = "kept.json"   # the session, its copy, its branch, when, which paths, whether the removal finished
@@ -79,8 +80,8 @@ def tell(st, ev, sess, data, ctx):
         return
     line = MOVED_NOTE.format(name=sess["name"], path=data["kept_files"])
     up = st["sessions"].get(sess.get("raised_by") or "") or {}
-    if up and up.get("kind") != "hub" and up["state"] not in minihub.GONE:
-        ctx["new_message"](st, f"m{ev['seq']}", up["name"], line, ev["ts"], origin=forms.ORIGIN_CORE)
+    if up and up.get("kind") != "hub" and up["state"] not in minihub.GONE:   # an "FYI": asks nothing, wakes nobody
+        ctx["new_message"](st, f"m{ev['seq']}", up["name"], line, ev["ts"], origin=forms.ORIGIN_CORE, fyi=True)
     elif data.get("ok"):
         ctx["notify"](ev, line)
 

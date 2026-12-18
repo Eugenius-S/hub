@@ -1,5 +1,6 @@
-"""Settings -> Plugins, "Claude and Codex plugins": what the hub installed from the engines' own catalogs (the built-in
-claude-plugins-official and openai-curated, core/marketplaces.BUILTIN_SOURCES) and what is inside each plugin.
+"""Settings -> Plugins, "Claude and Codex plugins": the plugins of Claude Code and Codex the hub installed — from the
+engines' own catalogs (the built-in claude-plugins-official and openai-curated) and from any other one, a plugin by a
+GitHub link included (core/linkadd) — and what is inside each.
 
 An install of such an entry is a `sets` record with `plugin: true`, `market` the catalog and `entry` the plugin
 (core/mpinstall); its tool id is <entry>@<the set's name> (core/catalog._one_plugin), the one `hub tools grant` takes.
@@ -19,25 +20,16 @@ MAX_JSON = 1 << 20
 SHOWN = 40   # names of one kind the page gets; the count is whole
 
 
-def catalogs(cfg):
-    """Names of the engines' catalogs connected in hub.json: a record marked builtin or one of the built-in names (the
-    names hold when HUB_NO_OFFICIAL_MARKETPLACE turned the built-in ones off for new hubs)."""
-    from core.marketplaces import BUILTIN_SOURCES
-    mps = cfg.get("marketplaces") if isinstance(cfg.get("marketplaces"), dict) else {}
-    return set(BUILTIN_SOURCES) | {n for n, m in mps.items() if isinstance(m, dict) and m.get("builtin") is True}
-
-
 def installed(cfg):
     """[{key, entry, catalog, description, version, missing, skills, commands, mcp, counts, warnings}] — the one-plugin
-    sets installed from the engines' catalogs, by key. hub.json edited by hand: a record of the wrong shape is skipped."""
+    sets (plugins of Claude Code or Codex) installed from any catalog, by key: the engines' own ones and any other, a
+    plugin by a GitHub link included (spec d3825777 — otherwise the page had no row to give, update or remove it from).
+    hub.json edited by hand: a record of the wrong shape is skipped."""
     from core.marketplaces import set_key   # <entry>@<the set's name>: the core's tool id (catalog._one_plugin)
     sets = cfg.get("sets") if isinstance(cfg.get("sets"), list) else []
-    mine = catalogs(cfg)
     out = []
     for s in sets:
-        if not (isinstance(s, dict) and s.get("plugin") is True and s.get("market") in mine
-                and isinstance(s.get("name"), str) and isinstance(s.get("entry"), str) and s["entry"]
-                and isinstance(s.get("path"), str)):
+        if not _one(s):
             continue
         path = os.path.expanduser(s["path"])
         empty = {"skills": [], "commands": [], "mcp": [], "warnings": [], "description": ""}
@@ -53,6 +45,12 @@ def installed(cfg):
                     "counts": {k: len(got[k]) for k in ("skills", "commands", "mcp")},
                     **{k: got[k][:SHOWN] for k in ("skills", "commands", "mcp")}, "warnings": got["warnings"]})
     return sorted(out, key=lambda x: x["key"])
+
+
+def _one(s):
+    """A `sets` record of one plugin of Claude Code or Codex installed from a catalog, of the right shape."""
+    return isinstance(s, dict) and s.get("plugin") is True and all(
+        isinstance(s.get(k), str) and (s[k] or k in ("name", "path")) for k in ("market", "name", "entry", "path"))
 
 
 def _inside(root, rel):

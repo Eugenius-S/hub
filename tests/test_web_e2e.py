@@ -305,7 +305,7 @@ class PageInChrome(test_web.WebTest):
                              {"eval": "[...document.querySelectorAll('.su-item[data-id=doctor] button')][0].click(), 1"},
                              {"sleep": 500}, items=items, ran=ran)
         self.assertEqual(got[4]["eval"], ["chrome", "team", "doctor"], got)
-        self.assertEqual(len(got[5]["eval"]), 2, got)             # «Check again» and «A file for support»
+        self.assertEqual(len(got[5]["eval"]), 1, got)             # «Check again», the only button
         self.assertIn("90% full", got[6]["eval"])
         self.assertEqual(ran, ["doctor"])
 
@@ -350,9 +350,10 @@ class PageInChrome(test_web.WebTest):
             " links: [...b.querySelectorAll('a.btn')].map((x) => x.getAttribute('href')),"
             " code: !!b.querySelector('input[name=code]'), bar: !!b.querySelector('.su-bar')}; })()")
 
-    def app_band(self, *steps, update=None, waits=None, local=False, screen=None, running=False, look=None, theme=None, **items):
+    def app_band(self, *steps, update=None, waits=None, local=False, screen=None, running=False, look=None, theme=None,
+                 on_run=None, **items):
         """The page of an app hub whose checklist says `items` over APP_OK: [the band after it settles, *steps' results];
-        self.ran — the steps the band started, self.given — the codes it sent."""
+        self.ran — the steps the band started, self.given — the codes it sent; on_run(step) — what a started step changes."""
         self.ran, self.given = [], []
         test = self
         merged = {**self.APP_OK, **items}
@@ -369,6 +370,8 @@ class PageInChrome(test_web.WebTest):
 
             def run(self, step, lang=None):
                 test.ran.append(step)
+                if on_run:
+                    on_run(step)
                 return 202, {"ok": True, "step": step}
 
             def give(self, step, text):
@@ -455,29 +458,142 @@ class PageInChrome(test_web.WebTest):
                             update={"version": "1.9.4", "phase": "download", "done": 6_000_000, "total": 11_000_000})
         self.assertEqual((got[0]["kind"], got[0]["level"], got[0]["why"]), ("chrome_failed", "fail", "no room"), got[0])
         self.assertEqual(self.ran, ["chrome"])
-        doctor = {"id": "doctor", "state": "fail", "rows": [["ok", "hubd", ""], ["fail", "the page", "no answer"]], "job": None}
-        band = self.app_band(doctor=doctor)[0]
-        self.assertEqual((band["kind"], band["why"], len(band["buttons"])), ("doctor", "no answer", 2), band)
-        self.assertIn("the page", band["text"])
 
-    def test_the_app_band_asks_the_check_again_in_its_own_language(self):
-        # a fresh hub checked itself in the machine's language: its rows are another's words — the band does not show
-        # them and the page asks the check again in its own (owner 2026-11-19)
+    # Settings → About the hub, its card of the check and the red count beside the section in the side column
+    ABOUT_CHECK = [{"eval": "location.hash = '#/settings', 1"},
+                   {"until": "!!document.querySelector('[data-settings-tab=about]')"
+                             " && !!document.querySelector('.app-setup .su-item[data-id=doctor]')", "ms": 10000},
+                   {"eval": "[document.querySelector('[data-settings-tab=about] .setnav-warn')?.textContent || '',"
+                            " !!document.querySelector('.app-setup .su-item[data-id=doctor]')]"}]
+
+    def test_a_failed_hub_check_is_said_in_about_not_in_a_band(self):
+        # the band stood 56–96 px over every screen for a check whose remedy is in Settings; the check with remarks is a
+        # card in «About the hub», and the section has the red count beside it
+        doctor = {"id": "doctor", "state": "fail", "rows": [["ok", "hubd", ""], ["fail", "the page", "no answer"]], "job": None}
+        got = self.app_band(*self.ABOUT_CHECK, doctor=doctor)
+        self.assertIsNone(got[0], got[0])
+        self.assertTrue(got[2]["until"], got)
+        self.assertEqual(got[3]["eval"], ["1", True], got)
+
+    def test_the_check_is_asked_again_in_its_own_language(self):
+        # a fresh hub checked itself in the machine's language: its rows are another's words — they are not counted and
+        # the page asks the check again in its own (owner 2026-11-19)
         rows = [["ok", "hubd", ""], ["fail", "Claude-Anmeldung", "nicht angemeldet"]]
         other = {"id": "doctor", "state": "fail", "rows": rows, "stale": False, "job": {"state": "done", "lang": "de"}}
-        band = self.app_band(doctor=other)[0]
-        self.assertIsNone(band)
-        self.assertEqual(self.ran, ["doctor"])
+        got = self.app_band(*self.ABOUT_CHECK, doctor=other)
+        self.assertIsNone(got[0])
+        self.assertEqual(got[3]["eval"][0], "", got)
+        self.assertEqual(self.ran[0], "doctor")
         mine = {**other, "rows": [["ok", "hubd", ""], ["fail", "Claude sign-in", "not signed in"]],
                 "job": {"state": "done", "lang": "en"}}
-        band = self.app_band(doctor=mine)[0]
-        self.assertEqual((band["kind"], band["why"]), ("doctor", "not signed in"), band)
-        self.assertEqual(self.ran, [])
+        got = self.app_band(*self.ABOUT_CHECK, doctor=mine)
+        self.assertIsNone(got[0])
+        self.assertEqual(got[3]["eval"][0], "1", got)
+        self.assertNotIn("doctor", self.ran)
+
+    FAILED_CHECK = {"id": "doctor", "state": "fail", "rows": [["ok", "hubd", ""], ["fail", "the page", "no answer"]],
+                    "stale": False, "job": None}
+
+    def test_a_failed_hub_check_marks_the_menu_and_leads_to_about(self):
+        # off Settings a failed check left ☰ green: its «Settings» item says it, as it says a new version, and leads to
+        # «About the hub», where the check's card is
+        got = self.app_band({"until": "document.querySelector('#conn .dot').dataset.s === 'warn'", "ms": 6000},
+                            {"eval": "[document.querySelector('#conn .lb').textContent,"
+                                     " document.querySelector('#navmenu .dot')?.dataset.s || '']"},
+                            {"eval": "document.getElementById('conn').click(), 1"},
+                            {"until": "location.hash === '#/settings/about'", "ms": 5000},
+                            doctor=dict(self.FAILED_CHECK))
+        self.assertTrue(got[1]["until"], got)
+        self.assertIn("the hub check found a problem", got[2]["eval"][0], got)
+        self.assertIn(got[2]["eval"][1], ("warn", ""), got)   # ☰ carries the same mark where it has one
+        self.assertTrue(got[4]["until"], got)
+
+    def test_check_again_takes_the_red_count_off_at_once(self):
+        # «Check again» on the card: the next look says the check runs, and the red count beside «About the hub» goes
+        # with it, not at the next snapshot
+        doctor = dict(self.FAILED_CHECK)
+
+        def ran(step):
+            if step == "doctor":
+                doctor.update(state="running", rows=[])
+        got = self.app_band(*self.ABOUT_CHECK,
+                            {"eval": "[...document.querySelectorAll('.app-setup .su-item[data-id=doctor] button')]"
+                                     ".find((b) => b.textContent === 'Check again').click(), 1"},
+                            {"until": "!document.querySelector('[data-settings-tab=about] .setnav-warn')", "ms": 4000},
+                            doctor=doctor, on_run=ran)
+        self.assertEqual(got[3]["eval"], ["1", True], got)
+        self.assertEqual(self.ran, ["doctor"])
+        self.assertTrue(got[5]["until"], got)
+
+    def test_a_check_that_did_not_finish_is_not_a_problem_it_found(self):
+        # timed out or its process gone: a failed check with no rows. ☰ says it did not finish, as the band said before
+        doctor = {"id": "doctor", "state": "fail", "rows": [], "stale": False, "job": {"state": "failed", "why": "gone"}}
+        got = self.app_band({"until": "document.querySelector('#conn .dot').dataset.s === 'warn'", "ms": 6000},
+                            {"eval": "document.querySelector('#conn .lb').textContent"}, doctor=doctor)
+        self.assertEqual((got[1]["until"], got[2]["eval"]), (True, "connected, the hub check did not finish"), got)
+
+    def test_about_says_a_check_did_not_finish_and_why(self):
+        # ☰ leads to About the hub: there the same check says it did not finish and why, not "All checks are fine (0)"
+        doctor = {"id": "doctor", "state": "fail", "rows": [], "stale": False, "job": {"state": "failed", "why": "gone"}}
+        card = "document.querySelector('.su-item[data-id=doctor]')"
+        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the card as a picture
+        got = self.app_band({"eval": "(location.hash = '#/settings/about', 1)"},
+                            {"until": f"!!{card}", "ms": 8000}, {"eval": f"{card}.innerText"},
+                            *([{"shot": os.path.join(shots, "about-unfinished-check.png"), "width": 1000, "height": 700}]
+                              if shots else []), doctor=doctor)
+        text = got[3]["eval"]
+        self.assertTrue(got[2]["until"], got)
+        self.assertEqual(("The check did not finish" in text, "The step was interrupted" in text,
+                          "All checks are fine" in text), (True, True, False), text)
+
+    def git_hub_with_check(self, lang, rows):
+        """A hub from git whose last check ran in `lang` with `rows`: the real «Setup», Claude Code a fake; -> the steps
+        it was asked to run (none is run)."""
+        import time as _time
+        from modules.setup import job as setup_job, setup as setup_mod
+        from tests import test_setup
+        from tests.fakes import exe
+        home = os.path.join(self.state, "fake-home")
+        os.makedirs(home)
+        claude = exe.script(os.path.join(self.state, "claude"), test_setup.FAKE_CLAUDE)
+        env = mock.patch.dict(os.environ, {"FAKE_HOME": home, "HUB_CLAUDE": claude})
+        env.start()
+        self.addCleanup(env.stop)
+        now = _time.time()
+        os.makedirs(setup_job.folder(self.state), exist_ok=True)
+        with open(setup_job.status_path(self.state, "doctor"), "w") as f:
+            json.dump({"step": "doctor", "state": "done", "started": now - 100, "ts": now - 100, "lang": lang,
+                       "rows": rows}, f)
+        ran = []
+        self.web._setup = setup_mod.Setup(self.state, lambda: {}, claude=[claude])
+        self.web._setup.run = lambda step, lang=None: (ran.append(step), (202, {"ok": True, "step": step}))[1]
+        return ran
+
+    def test_a_hub_from_git_asks_the_check_again_only_in_about(self):
+        # the short status carries the check for the red count: a check in another language is not run again on every
+        # screen (two pages of different languages would run a real one on each load), and its mark on ☰ stays. The load
+        # that paints the mark is the one that would have asked the check: `ran` is settled once the mark is there
+        ran = self.git_hub_with_check("de", [["ok", "hubd", "läuft"], ["fail", "die Seite", "keine Antwort"]])
+        got = self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/"},
+                        {"until": "document.querySelector('#conn .dot').dataset.s === 'warn'", "ms": 10000},
+                        {"eval": "document.querySelector('#conn .lb').textContent"})
+        self.assertEqual((ran, got[2]["until"], got[3]["eval"]), ([], True, "connected, the hub check found a problem"), got)
+
+    def test_a_hub_from_git_keeps_the_red_count_off_about(self):
+        # a hub from git asks the short status while «About the hub» is not open: it carries the check's last result, so
+        # the red count beside the section is there from another section as well
+        self.git_hub_with_check("en", [["ok", "hubd", "running"], ["fail", "the page", "no answer"]])
+        got = self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/settings/general"},
+                        {"until": "document.querySelector('[data-settings-tab=about] .setnav-warn')?.textContent === '1'",
+                         "ms": 10000},
+                        {"eval": "location.hash"})
+        self.assertTrue(got[2]["until"], got)
+        self.assertEqual(got[3]["eval"], "#/settings/general", got)
 
     def test_the_sign_in_by_code_clears_the_red_check_without_a_reload(self):
         # the first sign-in timed out and the hub check made then said "not signed in"; the person signs in again with
-        # a code: the old red band does not come back once the sign-in is done, with no Retry and no reload (owner
-        # 2026-11-19). The real «Setup», its steps' processes and `hub doctor`; Claude Code is a fake
+        # a code: the old failure, said on ☰ while the code is asked, does not come back once it is gone, with no Retry
+        # and no reload (owner 2026-11-19). The real «Setup», its steps' processes and `hub doctor`; Claude Code is a fake
         import time as _time
         from modules.setup import job as setup_job, setup as setup_mod
         from tests import test_setup
@@ -499,25 +615,28 @@ class PageInChrome(test_web.WebTest):
             def status(self, local=False, **kw):
                 return super().status(local=False, **kw)
         self.web._setup = Remote(self.state, lambda: {}, claude=[claude], app=True)
-        sample = ("window.__seen = []; setInterval(() => { const b = document.querySelector('.setupbar');"
-                  " window.__seen.push(b.hidden ? '' : b.innerText); }, 200); 1")
+        sample = ("window.__seen = []; setInterval(() => window.__seen.push([!!window.__sent,"
+                  " document.querySelector('#conn .lb').textContent.includes('the hub check found a problem')]), 200); 1")
         got = self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/"},
                         {"until": "!!document.querySelector('.setupbar:not([hidden])')", "ms": 10000},
                         {"eval": "window.__loaded = 1; [...document.querySelectorAll('.setupbar button')]"
                                  ".find((b) => b.textContent.includes('Claude')).click(), 1"},
                         {"until": "!!document.querySelector('.setupbar:not([hidden]) input[name=code]')", "ms": 15000},
-                        {"eval": sample},
+                        {"eval": sample}, {"until": "window.__seen.length >= 3", "ms": 3000},
                         {"eval": "(() => { const i = document.querySelector('.setupbar input[name=code]');"
                                  " i.value = 'good-code#s1'; i.dispatchEvent(new Event('input'));"
-                                 " document.querySelector('.setupbar form').requestSubmit(); return 1; })()"},
+                                 " window.__sent = 1; document.querySelector('.setupbar form').requestSubmit(); return 1; })()"},
                         {"until": "!document.querySelector('.setupbar:not([hidden]) input[name=code]')", "ms": 15000},
                         {"sleep": 6000},
-                        {"eval": "[window.__loaded === 1, window.__seen.filter((x) => x.includes('not signed in')).length,"
-                                 " window.__seen.length]"})
-        self.assertTrue(got[2]["until"] and got[4]["until"] and got[7]["until"], got)
-        loaded, red, looks = got[9]["eval"]
-        self.assertTrue(loaded and looks > 20, got)   # the same page, looked at all along
-        self.assertEqual(red, 0, got)                 # never the old red after the code went in
+                        {"eval": "[window.__loaded === 1, window.__seen]"})
+        self.assertTrue(got[2]["until"] and got[4]["until"] and got[6]["until"] and got[8]["until"], got)
+        loaded, seen = got[10]["eval"]
+        self.assertTrue(loaded and len(seen) > 20, got)   # the same page, looked at all along
+        self.assertTrue(any(on for sent, on in seen if not sent), got)   # the old failure was said while the code was asked
+        after = [on for sent, on in seen if sent]
+        gone = after.index(False) if False in after else len(after)
+        self.assertLess(gone, len(after), got)            # it went once the code was in
+        self.assertNotIn(True, after[gone:], got)         # and never came back
         with open(setup_job.status_path(self.state, "doctor")) as f:
             self.assertGreater(json.load(f)["started"], now)   # checked again after the sign-in
 
@@ -10053,6 +10172,94 @@ class PageInChrome(test_web.WebTest):
                                              "return [Math.max(0, r.left - 16), Math.max(0, r.top + scrollY - 16), r.width + 32, r.height + 32]; })()"})
                     self.page({"shot": os.path.join(shots, f"no-card-after-words-{state}-{look}-{theme}.png"), **size,
                                "clip": got[-1]["eval"], "scale": 2})
+
+    def test_settings_phone_row_is_the_name_or_the_model_and_its_line_has_no_repeats_and_no_commas(self):
+        # "iPhone18,3, iOS 27.2.1, paired …" read as an iOS version: the model id has a comma of its own, so the parts of the
+        # line under the phone's name are told apart by " · "
+        from unittest import mock
+        try:
+            from modules.connect import keys
+            keys.lib(self.state)
+        except Exception:  # noqa: BLE001 — no cryptography library here
+            self.skipTest("no cryptography library")
+        cfg = os.path.join(self.state, "hub.json")
+        with open(cfg, "w") as f:
+            json.dump({}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        s = keys.read(self.state)
+        s.update(enabled=True, server="https://connect.example.test")
+        # iOS gives every iPhone the name "iPhone": then the model's name is the title and nothing repeats under it; a name
+        # of the owner's own stays the title with the model under it; a model out of the table is shown as it came
+        phones = [("iPhone", "iPhone18,3", "iOS 27.2.1"), ("Work phone", "iPhone18,3", "iOS 27.2.1"),
+                  ("iPhone18,3", "iPhone18,3", "iOS 27.2.1"), ("iPad", "iPhone18,4", "iOS 27.2.1"), ("", "iPhone18,1", "iOS 27.2.1"),
+                  ("Pixel", "Pixel 8", "Android 15"), ("Pixel 8", "Pixel 8", "Android 15"),
+                  ("iPhone", "iPhone99,1", "iOS 40"), ("Next", "iPhone99,1", "iOS 40")]
+        for i, (name, model, os_) in enumerate(phones):
+            s["devices"][chr(97 + i) * 26] = {"name": name, "model": model, "os": os_, "paired": 1764000000 + i}
+        keys.write(self.state, s)
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        got = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                        {"until": f"document.querySelectorAll('.phone-dev .sp-h').length == {len(phones)}", "ms": 10000},
+                        {"eval": "[...document.querySelectorAll('.phone-dev')].map((r) => "
+                                 "[r.querySelector('.sp-lb').firstChild.textContent, "
+                                 "[...r.querySelectorAll('.sp-h > span')].map((s) => s.textContent)])"},
+                        # the dot between the parts is drawn by CSS, not typed into the text
+                        {"eval": "[...document.querySelectorAll('.phone-dev .sp-h > span')].map((s) => "
+                                 "[s.previousElementSibling ? 1 : 0, getComputedStyle(s, '::before').content])"},
+                        {"errors": 500})
+        self.assertTrue(got[2]["until"])
+        self.assertEqual({tuple(x) for x in got[4]["eval"]}, {(0, "none"), (1, '"·"')}, got[4]["eval"])
+        rows = [(title, parts[:-1]) for title, parts in got[3]["eval"]]   # the date is the last part
+        self.assertEqual(rows, [
+            ("iPhone 17", ["iOS 27.2.1"]),                     # the generic name "iPhone": the model, said once
+            ("Work phone", ["iPhone 17", "iOS 27.2.1"]),       # the owner's own name, the model under it
+            ("iPhone 17", ["iOS 27.2.1"]),                     # the name is the raw id
+            ("iPhone Air", ["iOS 27.2.1"]),                    # "iPad" on an iPhone: still a generic name
+            ("iPhone 17 Pro", ["iOS 27.2.1"]),                 # no name at all
+            ("Pixel", ["Pixel 8", "Android 15"]),
+            ("Pixel 8", ["Android 15"]),                       # the name is the model's: not twice
+            ("iPhone99,1", ["iOS 40"]),                        # a newer iPhone: its id, as it came, once
+            ("Next", ["iPhone99,1", "iOS 40"])], got[3]["eval"])
+        self.assertFalse([p for _, parts in got[3]["eval"] for p in parts if "·" in p or "iOS 27.2.1," in p])   # nothing joined in the text
+        self.assertEqual(got[-1]["errors"], [])
+
+    def test_settings_phone_rows_of_a_page_server_not_yet_restarted_read_as_before_and_without_error(self):
+        # the page's JS is new at once, the page server's answer is old until its restart: /api/connect has no title and
+        # no model_name — the row is the name and the model as they came, nothing breaks
+        from unittest import mock
+        try:
+            from modules.connect import keys
+            keys.lib(self.state)
+        except Exception:  # noqa: BLE001 — no cryptography library here
+            self.skipTest("no cryptography library")
+        cfg = os.path.join(self.state, "hub.json")
+        with open(cfg, "w") as f:
+            json.dump({}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        s = keys.read(self.state)
+        s.update(enabled=True, server="https://connect.example.test")
+        s["devices"]["d" * 26] = {"name": "iPhone", "model": "iPhone18,3", "os": "iOS 27.2.1", "paired": 1764000000}
+        keys.write(self.state, s)
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        old = ("const f = window.fetch; window.fetch = async (u, ...a) => { const r = await f(u, ...a);"
+               " if (!String(u).includes('/api/connect')) return r; const j = await r.clone().json();"
+               " (j.devices || []).forEach((d) => { delete d.title; delete d.model_name; });"
+               " return new Response(JSON.stringify(j), { status: r.status, headers: r.headers }); };")
+        got = self.page({"local": {"hub.settingsTab": "general"}}, {"go": "about:blank"},
+                        {"go": f"http://127.0.0.1:{self.port}/#/settings", "init": old},
+                        {"until": "!!document.querySelector('.phone-dev .sp-h')", "ms": 10000},
+                        {"eval": "[document.querySelector('.phone-dev .sp-lb').firstChild.textContent,"
+                                 " [...document.querySelectorAll('.phone-dev .sp-h > span')].map((s) => s.textContent)]"},
+                        {"errors": 500})
+        self.assertTrue(got[3]["until"])
+        title, hint = got[4]["eval"]
+        self.assertEqual(title, "iPhone")
+        self.assertEqual(hint[:2], ["iPhone18,3", "iOS 27.2.1"], hint)
+        self.assertEqual(got[-1]["errors"], [])
 
     def test_settings_phone_pairs_with_a_qr_and_lists_the_phones(self):
         # hub-connect (spec d3121692 §4.4): Settings -> General -> Phone; "Pair a phone" shows the QR of a one-time code
@@ -21067,7 +21274,10 @@ class PageInChrome(test_web.WebTest):
         from modules.market import market
         self.ev("session.requested", "a", session_id="s-a", cwd="/w")
         staged = {"repo": "carol/owl", "name": "owl", "commit": "c0ffee1234", "path": "/tmp/x", "state": "checking"}
+        # the link is read first (core/linkadd): a page plugin of the hub keeps the way through a check
+        look = {"kind": "hub-plugin", "repo": "carol/owl", "ref": "main", "at": "c" * 40}
         with mock.patch.object(market.Market, "search", return_value=[]), \
+                mock.patch("core.linkadd.peek", return_value=look), \
                 mock.patch.object(market.Market, "stage", return_value=staged) as stage:
             got = self.page({"local": {"hub.settingsTab": "plugins"}},
                             {"go": f"http://127.0.0.1:{self.port}/#/settings"}, {"wait": "Available to install"},
@@ -24692,6 +24902,39 @@ class PageInChrome(test_web.WebTest):
                                  "return [m.getBoundingClientRect().width <= 16 * em + 1, m.scrollWidth > m.clientWidth]; })()"})
         self.assertEqual(got[3]["eval"], [[True, True, mail], [True, True, None]], got)
         self.assertEqual(got[-1]["eval"], [True, True], got)   # no wider than 16em and cut with an ellipsis
+
+    @cut.needs("profile")
+    def test_all_busy_told_by_the_commands_next_token_names_that_time(self):
+        """A pool's "none free" while its command still hands out fresh tokens (core/poolbusy.py): the band of Settings →
+        Accounts says the issued account is busy and when a new token comes, not "sessions wait for the reset <its
+        weekly reset>"; a stand (no retry) keeps the old band."""
+        from modules.accounts import accounts
+        accounts.save({"accounts": [{"name": "conduit", "command": ["get-token"], "token": "sk-ant-oat01-x"}],
+                       "switch_at": 0.9})
+        self.addCleanup(os.remove, accounts.path())
+        now = time.time()
+        week, nxt = now + 4 * 86400, now + 1800
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("account.switched", None, to="conduit", restart=False, why="test", channel="core")
+        self.ev("account.exhausted", None, until=week, retry=nxt, blocked={"conduit": week}, why="conduit: week 90%",
+                channel="core")
+        band = "document.querySelector('.ac .sp-alert .sp-atl')?.textContent || ''"
+        shots = os.environ.get("HUB_TEST_SHOTS")
+        got = self.page({"local": {"hub.settingsTab": "accounts"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings/accounts"},
+                        {"wait": "conduit"}, {"eval": band},
+                        *([{"shot": os.path.join(self.state, "pool-retry.png"), "width": 900, "height": 600}] if shots else []))
+        if shots:   # a picture of the band for the review (the browser writes only into the stand's folder)
+            import shutil
+            shutil.copy(os.path.join(self.state, "pool-retry.png"), shots)
+        en = lambda key: i18n.tr("en", key, when="")   # noqa: E731 - the page of this stand speaks English
+        self.assertTrue(got[3]["eval"].startswith(en("web.accounts.pool_retry").strip()), got)
+        self.assertNotIn(en("web.accounts.pool_exhausted").strip(), got[3]["eval"])
+        self.ev("account.exhausted", None, until=week, why="conduit: the same token", channel="core")   # a stand now
+        self.settle()
+        got = self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/settings/accounts"},
+                        {"wait": "conduit"}, {"eval": band})
+        self.assertTrue(got[3]["eval"].startswith(en("web.accounts.pool_exhausted").strip()), got)
 
     def account_cards_fit(self):
         """The pool of four accounts (a busy one, a current one, emails of a usual length, a week reset on another day): at the
@@ -31257,6 +31500,45 @@ class RussianOwner(Languages):
                         got[-2]["eval"])
         self.assertIn(", " + i18n.tr("ru", "web.sidebar.bg_helpers", count=1) + ", ", got[-1]["eval"][0])
         self.assertNotEqual(i18n.tr("ru", "web.sidebar.bg_helpers", count=3), i18n.tr("en", "web.sidebar.bg_helpers", count=3))
+
+    def test_a_hub_executors_file_is_a_row_of_the_hubs_feed(self):
+        # 17.12: the hub raised an executor, the executor sent a PDF (hub send-file), the hub said "the PDF is yours" — and
+        # the owner, talking to the hub: "I don't see the PDF in the chat at all". The file is a row of the hub's feed too,
+        # marked whose it is, live and after a reload (/api/snapshot), once
+        pdf = os.path.join(self.state, "out", "report.pdf")
+        os.makedirs(os.path.dirname(pdf), exist_ok=True)
+        with open(pdf, "wb") as f:
+            f.write(b"%PDF-1.4\n%%EOF\n")
+        self.ev("session.requested", "hub", session_id="s-h", cwd="/h", kind="hub", channel="cli", owner=True)
+        self.ev("session.started", "hub", session_id="s-h")
+        self.ev("session.requested", "hub-report", session_id="s-r", cwd="/w", executor=True, raised_by="hub",
+                about="the monthly report")
+        self.ev("session.started", "hub-report", session_id="s-r")
+        self.settle()
+        by = i18n.tr("ru", "web.feed.sent_you_by", **{"from": "hub-report"})
+        rows = ("[...document.querySelectorAll('.feed .row')].filter((r) => r.textContent.includes('report.pdf'))"
+                ".map((r) => r.textContent.includes(" + json.dumps(by) + "))")
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/hub"}, {"sleep": 800})
+        self.ev("owner.file", None, path=pdf, caption="the report for the month", channel="session", owner=False,
+                sender="hub-report")
+        self.settle()
+        got = self.page({"until": "document.querySelector('.feed').innerText.includes('report.pdf')", "ms": 8000},
+                        {"eval": rows}, {"eval": "location.reload(), 1"}, {"sleep": 1000},
+                        {"until": "document.querySelector('.feed')?.innerText.includes('report.pdf')", "ms": 8000},
+                        {"eval": rows}, {"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/s/hub-report"},
+                        {"until": "document.querySelector('.feed')?.innerText.includes('report.pdf')", "ms": 8000},
+                        {"eval": rows})
+        self.assertTrue(got[0]["until"] and got[4]["until"] and got[8]["until"], got)
+        self.assertEqual((got[1]["eval"], got[5]["eval"]), ([True], [True]))   # live and after a reload: one row, "by" whom
+        self.assertEqual(got[9]["eval"], [False])                             # the executor's own chat: its row, no "by"
+        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the hub's feed, Classic and Clean, ru, 1440
+        for look in (("classic", "clean") if shots else ()):
+            theme = ("localStorage.removeItem('hub.theme')" if look == "clean"
+                     else "localStorage.setItem('hub.theme', '{\"id\":\"core:classic\"}')")
+            self.page({"size": [1440, 800]}, {"go": "about:blank", "look": None},
+                      {"go": f"http://127.0.0.1:{self.port}/#/s/hub", "look": None, "init": theme},
+                      {"until": "document.querySelector('.feed')?.innerText.includes('hub-report')", "ms": 8000}, {"sleep": 500},
+                      {"shot": os.path.join(shots, f"filefeed-{look}-1440.png"), "width": 1440, "height": 800})
 
     @cut.needs("profile")
     def test_account_cards_fit_their_width_in_russian(self):

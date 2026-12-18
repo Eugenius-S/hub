@@ -2314,7 +2314,8 @@ class Hub:
         self.config_mtime, self.skills_mtime = mtime, skills
 
     def started_data(self):
-        """core.started's own fields; i18n: the core knows languages — the fold sets the interface language of a new hub
+        """core.started's own fields. task_about: version 2 checks the raiser's --about before accepting the message.
+        i18n: the core knows languages — the fold sets the interface language of a new hub
         with no history (core/i18n.py human); release: the version of the app's code layer this core runs (release_base:
         the release under a build of edits) — the fold ends an update's "waits for the restart" of that version (no wait
         for the update's first pass, which comes after the migration and the server); lead_tools: a lead's tools pass to
@@ -2322,9 +2323,10 @@ class Hub:
         groups on the owner's word (core/layout.set_layout); bus_verbatim: of a message to the liaison without --to only
         the words it names go out, with --text-from mN --text (core/busstate._send_request); tool_suggest: the hub's
         advice on tools (core/toolsuggest.py; hub.json "tool_suggest": false turns it off) and tools_self: a safe tool on a
-        session's own request is granted by the core (core/tools._self_grant), spec d3716993."""
+        session's own request is granted by the core (core/tools._self_grant), spec d3716993; ran_told: a command job's
+        failure is told once (core/schedran.py)."""
         rel = self.app_release()
-        return {"pid": os.getpid(), "i18n": 1, "lead_tools": 2, "owner_layout": 1, "bus_verbatim": 1, "tools_self": 1,
+        return {"pid": os.getpid(), "i18n": 1, "lead_tools": 2, "owner_layout": 1, "bus_verbatim": 1, "tools_self": 1, "task_about": 2, "ran_told": 1,
                 "host": getattr(self.host, "kind", "stream"), "tool_suggest": int((getattr(self, "config", None) or {}).get("tool_suggest") is not False),
                 **({"release": rel[0]} if rel else {}), **({"release_base": rel[1]} if rel and rel[1] != rel[0] else {})}
 
