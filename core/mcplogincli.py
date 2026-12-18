@@ -29,20 +29,33 @@ def waits_here(sess, server):
     return server in ((sess.get("info") or {}).get("mcp_auth") or [])
 
 
-def _up(sess, server):
-    """The server is connected in this live session by its last status: named, and not waiting, failed or disabled."""
+def _shared(sess):
+    """Its MCP sign-ins are Claude Code's, one per server for every session — not a Codex thread's own (mcpwatch._pty_ok)."""
     info = sess.get("info") or {}
-    if sess.get("state") not in LIVE or server not in set(info.get("mcp") or []) | set(info.get("mcp_connected") or []):
-        return False
-    return not any(server in (info.get(k) or []) for k in ("mcp_auth", "mcp_failed", "mcp_disabled"))
+    return info.get("mcp_login_pty") is not False and info.get("host") != "codex"
+
+
+def _up(sess, server):
+    """The server is connected in this running session as the core holds it (uses.mcp_status: a host that names the
+    connected ones — only those; a server it names but not among them is still connecting)."""
+    from core import uses
+    return sess.get("state") in ASKS and _shared(sess) and uses.mcp_status(sess).get(server) == "connected"
+
+
+def _down(sess, server):
+    """Not connected by the session's own last word: waits for a sign-in, failed, or disabled."""
+    info = sess.get("info") or {}
+    return "mcp_auth" not in info or any(server in (info.get(k) or []) for k in ("mcp_auth", "mcp_failed", "mcp_disabled"))
 
 
 def connected_in(st, name, server):
-    """The live sessions (other than name) where the server is connected at the same address as in name, when name itself
-    waits for a sign-in to it: [] — nothing to reconnect to. An address unknown on either side counts as the same (one
-    server under one name is the usual case; a second one at another address is only told apart once both are known)."""
+    """The running sessions (other than name) where the server is connected at the same address as in name, when name
+    itself waits for a sign-in to it and can reconnect it in place: [] — nothing to reconnect to. An address unknown on
+    either side counts as the same (one server under one name is the usual case; a second one at another address is only
+    told apart once both are known)."""
+    from core import mcpwatch
     me = st["sessions"].get(name) or {}
-    if not waits_here(me, server):
+    if not waits_here(me, server) or me.get("state") not in ASKS or not _shared(me) or mcpwatch._stuck(me, server):
         return []
     mine = _fp(me, server)
     # another address under the same name is another server: its token is not this one's
@@ -57,20 +70,25 @@ def reconnect_first(st, name, server, ask, current, say, wait=WAIT, look=LOOK):
     False — go on with the sign-in (no live token next door, the core refused, or the reconnect did not bring it up)."""
     from core import i18n
     others = connected_in(st, name, server)
-    if not others or (st["sessions"].get(name) or {}).get("state") not in ASKS:
+    if not others:
         return False
     say(i18n.t("cli.mcp.token_elsewhere", server=server, names=", ".join(others[:5]), name=name))
     if not ask():
         return False
-    end = time.time() + wait
+    end, sent = time.time() + wait, False
     while time.time() < end:
         time.sleep(look)
         sess = current()["sessions"].get(name) or {}
         if sess.get("state") not in LIVE:
             break
-        if "mcp_auth" in (sess.get("info") or {}) and not waits_here(sess, server):   # a restart drops the list: not a word
+        if not _down(sess, server):   # an answer "ok" takes it out of the waiting and failed ones (mcpwatch.reconnected)
             say(i18n.t("cli.mcp.signed_in", server=server))
             return True
+        # the request's mark (reducer: mcp_reconnect_at, while the answer is due): seen, then gone — answered without it
+        due = any(isinstance(r, list) and r[:1] == [server] for r in sess.get("mcp_reconnect_at") or [])
+        if sent and not due:
+            break
+        sent = sent or due
     say(i18n.t("cli.mcp.token_did_not_fit", server=server, name=name))
     return False
 
