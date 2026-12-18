@@ -5,10 +5,13 @@ queue of the mini-hub's executors is visible (snapshot, hub status); rework of a
 into the queue, not a refusal."""
 import tests  # noqa: F401 — keep the machine's settings out
 import json
+import os
 from pathlib import Path
+import tempfile
 import unittest
 
-from core import i18n, minihub, views
+import platforms
+from core import i18n, journal, minihub, views
 from tests.test_minihub import OWNER, Delegating, by
 
 WEB = {"channel": "web", "owner": True}
@@ -702,6 +705,77 @@ class PassedToTheMinihub(Base):
             self.assertEqual(self.st["messages"][mid]["session"], "notes")
             self.assertIsNone(self.st["messages"][mid].get("relayed_for"))
             self.assertNotIn("went to", self.said(mid))
+
+
+class Rotated(Base):
+    """A mini-hub's rows read the same on the journal shortened by a rotation (review of the rotation's routing): the
+    executor that made a row may be gone, its birth not carried."""
+
+    def cold(self, path):
+        r = views.Reader()
+        r.feed_all(journal.read(path))
+        return r
+
+    def rotated(self, keep=1, per_session=3):
+        """The journal so far, then the same journal rotated → (cold reading before, after)."""
+        for i in range(4):
+            self.ev("turn.started", "hub", marker=None)
+            self.ev("turn.stopped", "hub")
+        folder = tempfile.mkdtemp(prefix="rotate-")
+        self.addCleanup(platforms.current.rmtree, folder)
+        path = os.path.join(folder, "journal.jsonl")
+        with open(path, "w", encoding="utf-8") as f:
+            f.writelines(json.dumps(e) + "\n" for e in self.events)
+        before = self.cold(path)
+        self.assertTrue(journal.rotate(folder, self.st, keep=keep, per_session=per_session))
+        return before, self.cold(path)
+
+    def gone(self, name="notes-ci"):
+        self.ev("turn.stopped", name)
+        self.ev("session.ended", name)
+        self.ev("session.remove_requested", name, **OWNER)
+        self.assertEqual(self.st["sessions"][name]["state"], "removed")
+
+    @staticmethod
+    def files(r):
+        return {n: [(x["path"], x.get("by")) for x in line if x["kind"] == "file"] for n, line in r.timelines.items()}
+
+    def test_an_executors_file_reads_the_same_after_the_executor_is_gone(self):
+        # an executor born after the base sends its mini-hub a file and is removed before the rotation: the cold
+        # reading put owner.file into the executor's own feed, not the mini-hub's
+        self.raised()
+        self.ev("owner.file", None, path="/w/shots/map.png", caption="x", **by("notes-ci"))
+        self.gone()
+        self.ev("turn.started", "notes", marker=None)
+        self.ev("turn.stopped", "notes")
+        _, after = self.rotated()
+        self.assertEqual(self.files(after).get("notes"), [("/w/shots/map.png", "notes-ci")])
+        self.assertFalse(self.files(after).get("notes-ci"))
+
+    def test_the_file_follows_a_renamed_mini_hub(self):
+        self.raised()
+        self.ev("owner.file", None, path="/w/shots/map.png", caption="x", **by("notes-ci"))
+        self.gone()
+        self.ev("session.ended", "notes")
+        self.ev("session.renamed", "notes", to="docs", **OWNER)
+        before, after = self.rotated()
+        shown = lambda r: {n: rows for n, rows in self.files(r).items() if rows}  # noqa: E731
+        self.assertEqual(shown(after), shown(before))
+        self.assertTrue(shown(after))
+
+    def test_every_feed_reads_the_same_rows_once_after_the_rotation(self):
+        # the task to the executor, its result to the mini-hub: neither lost nor shown twice on the shortened journal
+        self.raised()
+        self.ev("turn.result", "notes-ci", text="map done")
+        self.gone()
+        before, after = self.rotated()
+        seqs = lambda r: {n: [(x["seq"], x["kind"]) for x in line] for n, line in r.timelines.items()}  # noqa: E731
+        for name, rows in seqs(after).items():
+            self.assertEqual(len(rows), len(set(rows)), name)
+            self.assertTrue(rows, name)
+            # the feed may start later (the archive holds the rest), but what it shows is the tail it showed before
+            self.assertEqual(rows, seqs(before)[name][-len(rows):], name)
+        self.assertIn("map done", [x["text"] for x in after.timelines["notes"]])
 
 
 if __name__ == "__main__":

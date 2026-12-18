@@ -13,7 +13,7 @@ import tempfile
 import time
 
 import platforms
-from core import archivefile, coretext, forms, i18n, modrun, redact
+from core import archivefile, coretext, forms, i18n, modrun, redact, routes
 
 REJECTED = coretext.T("core.journal.rejected", "rejected")   # a refusal without a reason (core.rejected without one)
 
@@ -679,7 +679,7 @@ def needs_backfill(state_dir):
             and archivefile.exists(os.path.join(state_dir, ARCHIVE, d.get("archive") or "-")))
 
 
-def rotate(state_dir, state, keep=None, per_session=None, scrub=False, compact_previous=False):
+def rotate(state_dir, state, keep=None, per_session=None, scrub=False, compact_previous=False, feeds=None):
     """The old journal goes to the archive unchanged (readers go on in it by its file). The new one: a pre-tail snapshot,
     the tail (the KEEP last events and the PER_SESSION last ones of each session, without old snapshots), a snapshot of
     now. compact_previous (journal.compact_on_rotate): the new journal's first line is marked "compact", and when a
@@ -687,7 +687,8 @@ def rotate(state_dir, state, keep=None, per_session=None, scrub=False, compact_p
     rotated without the setting are not marked, and their archives are compacted only by command. The
     fold starts from the last snapshot, the feed (views.Reader) from the first and sees the tail. scrub — `hub journal scrub`: the tail and both
     snapshots are written as the current hub writes them (core/scrub.py), no keys of the previous one are in the new
-    journal; the command cleans the archive."""
+    journal; the command cleans the archive. feeds — hubd's box of the feed routes: the carry takes the kept rows, and the
+    "rotate" snapshot gives what of them goes on (core/routes.py)."""
     from core import reducer
     if scrub:
         from core import scrub as cleaner
@@ -698,31 +699,23 @@ def rotate(state_dir, state, keep=None, per_session=None, scrub=False, compact_p
     events = read(path)
     if not events:
         return None
-    if needs_backfill(state_dir):  # the previous rotation lacks session history — take it from its archive
+    backfill = needs_backfill(state_dir)
+    if backfill:  # the previous rotation lacks session history — take it from its archive
         old = read(os.path.join(state_dir, ARCHIVE, events[0]["data"]["archive"]))
         last = old[-1]["seq"] if old else 0
         source = old + [e for e in events if e["seq"] > last]
     else:
         source = events
-    clean = lambda st: {k: v for k, v in st.items() if not k.startswith("_")}  # noqa: E731
     keep = KEEP if keep is None else keep
     per_session = PER_SESSION if per_session is None else per_session
     body = [e for e in source if e["type"] != "core.snapshot"]
-    chosen = {e["seq"] for e in body[-keep:]} if keep else set()
-    if per_session:
-        by = {}
-        sessions = state.get("sessions", {})
-        steps = agent_steps(body)   # 13.10: a session waited for an agent — its 200 last events were agent steps, the feed went empty
-        for e in body:
-            name = session_of(e)
-            if e["seq"] in steps:
-                continue
-            # not for a removed one: they are the majority in the state, and the tail grew with each (10.10: 112 of 140, 16 MB of 21)
-            if name in sessions and sessions[name].get("state") != "removed":
-                by.setdefault(name, []).append(e["seq"])
-        for seqs in by.values():
-            chosen.update(seqs[-per_session:])
+    refused = {(e.get("data") or {}).get("of") for e in source if e["type"] == "core.rejected"}
+    # scrub: the kept rows were made of the events before the cleaning; backfill: their floors are of the journal without
+    # its archive — none go on, the feeds read as an older core
+    kept = routes.to_carry(feeds, scrub or backfill, lambda box: load_state(state_dir, feeds=box))
+    chosen, head, after = routes.carry(state, kept, body, keep, per_session, refused)
     carried = [e for e in body if e["seq"] in chosen]
+    clean = lambda st: {k: v for k, v in st.items() if not k.startswith("_")}  # noqa: E731
     archive_dir = os.path.join(state_dir, ARCHIVE)
     os.makedirs(archive_dir, exist_ok=True)
     archived = os.path.join(archive_dir, f"journal-{events[0]['seq']}-{events[-1]['seq']}.jsonl")
@@ -737,6 +730,9 @@ def rotate(state_dir, state, keep=None, per_session=None, scrub=False, compact_p
                                                     **({"scrub": True} if scrub else {}),
                                                     **({"compact": True} if compact_previous else {}),
                                                     "per_session": per_session,
+                                                    # core/routes.py, core/carry.py; a scrub's carry is main's, as
+                                                    # scrub.clean leaves an archived one
+                                                    **({} if scrub else head),
                                                     "from": body[-keep:][0]["seq"] if keep and body else None,
                                                     **carry_live(before, state, carried, st_of, source), "state": clean(st_of(before))}}))
             for e in carried:
@@ -744,7 +740,8 @@ def rotate(state_dir, state, keep=None, per_session=None, scrub=False, compact_p
         f.write(_line({"seq": events[-1]["seq"] + 1, "ts": round(time.time(), 3), "src": "core", "type": "core.snapshot",
                        "entity": None, "data": {"why": "rotate", "archive": name,
                                                 **({"compact": True} if compact_previous else {}),
-                                                "state": clean(st_of(state))}}))
+                                                "state": clean(st_of(state)),
+                                                **routes.field(after)}}))
         f.flush()
         platforms.current.sync(f.fileno())
     linked = not os.path.exists(archived)   # already there — hubd died between the link and the replace of this same journal
@@ -991,11 +988,13 @@ def compact_archives(state_dir, apply=False, backup_dir=None, no_space=lambda pa
     return found
 
 
-def save_state(state_dir, state):
-    """The state and the journal end it is folded up to — commands read only what comes after."""
+def save_state(state_dir, state, feeds=None):
+    """The state and the journal end it is folded up to — commands read only what comes after; feeds - hubd's routes
+    (core/routes.py)."""
     path = os.path.join(state_dir, "journal.jsonl")
     snap = {"seq": state["seq"], "offset": os.path.getsize(path), "first": _first_seq(path), "head": head_of(path),
-            "state": {k: v for k, v in state.items() if not k.startswith("_")}}
+            "state": {k: v for k, v in state.items() if not k.startswith("_")},
+            **routes.field(feeds)}
     target = os.path.join(state_dir, STATE_FILE)
     with open(target + ".tmp", "w", encoding="utf-8") as f:
         json.dump(snap, f, ensure_ascii=False, separators=(",", ":"))
@@ -1053,8 +1052,9 @@ def _rotated(path):
         return False
 
 
-def load_state(state_dir, decisions=False):
+def load_state(state_dir, decisions=False, feeds=None):
     """The state now: the state file + the journal tail after it; a file not from this journal — the whole journal.
+    feeds (hubd): the box its feed routes are loaded into (core/routes.py).
     decisions (hubd at start): a state not yet searched for `hub decided list` records (reducer.decisions_pending) gets
     them from the live journal and the newest archives, and the sessions older than out_head get theirs (backfill_heads);
     commands read the state often and skip that."""
@@ -1071,16 +1071,19 @@ def load_state(state_dir, decisions=False):
         if tail and tail[0]["seq"] != snap["seq"] + 1:
             raise ValueError("the state file does not join the journal")
     except (OSError, ValueError, KeyError):
-        state = reducer.replay(read(path))
+        state = reducer.replay(read(path), feeds)
         if decisions and _rotated(path) and reducer.decisions_pending(state, True):   # a whole journal has them all
             reducer.backfill_decisions(state, decided_events(state_dir, reducer.DECISIONS_KEPT), complete=True)
+        routes.loaded(feeds, state["seq"])
         return backfill_heads(state_dir, state) if decisions else state
     state = reducer.loaded({**reducer.empty(), **snap["state"]})
     state["seq"] = snap["seq"]
     rotated = _rotated(path)
     if decisions and reducer.decisions_pending(state, rotated):
         reducer.backfill_decisions(state, decided_events(state_dir, reducer.DECISIONS_KEPT, archived=rotated), complete=True)
-    state = reducer.fold(state, tail)
+    routes.taken(feeds, snap)
+    state = reducer.fold(state, tail, feeds)
+    routes.loaded(feeds, state["seq"])
     return backfill_heads(state_dir, state) if decisions else state
 
 
