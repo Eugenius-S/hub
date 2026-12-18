@@ -311,7 +311,8 @@ def letter(hub, b, o, contact, inner):
         # the receiver's own check before it goes: a letter it would count as a broken box (its quarantine of this hub
         # after three a day) does not go; nor one over the box's size
         code = code or (None if bus._secret_ok(got) else "bad_secret")
-        code = code or (None if len(bus.encode_inner(inner)) <= bus.INNER_MAX else "too_big")
+        sized = {**inner, "thread": inner.get("thread") or "0" * 32}   # seal() fills a new thread's id in
+        code = code or (None if len(bus.encode_inner(sized)) <= bus.INNER_MAX else "too_big")
         if code:
             return None, code, None, {}, []
         return inner, None, bus.V4, {"secret": o["secret"]["item"]}, []
@@ -373,7 +374,8 @@ def _take(hub, secret, data):
     try:
         return vault.take(hub.state_dir, secret, origin), None
     except vault.Error as e:
-        return None, "secrets_off" if e.key in VAULT_DOWN else "bad_secret"
+        return None, "secrets_busy" if e.key == "cli.secrets.busy" else "secrets_off" if e.key in VAULT_DOWN \
+            else "bad_secret"
 
 
 # --- the frame of the letter ----------------------------------------------------------------------------------------

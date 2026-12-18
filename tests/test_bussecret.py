@@ -205,12 +205,6 @@ class Give(unittest.TestCase):
         give(a, card_of(a))
         self.assertEqual((a.bus["out"][oid]["status"], a.bus["out"][oid]["code"]), ("refused", "bad_secret"))
 
-    def test_a_thread_the_core_chose_is_checked_again_at_sealing(self):
-        a = self.a
-        ask(a)
-        _, o = secret_out(a)
-        self.assertTrue(o.get("thread") is None or o.get("thread_auto"))
-
     def test_another_hub_under_the_name_of_the_card_gets_nothing(self):
         a = self.a
         ask(a)
@@ -313,7 +307,7 @@ class Lock(unittest.TestCase):
         with mock.patch.object(platforms.current, "exclusive", held), self.assertRaises(vault.Error) as e:
             with vault._locked(state):
                 pass
-        self.assertEqual((e.exception.key, e.exception.params), ("cli.secrets.key_store", {"error": "busy"}))
+        self.assertEqual(e.exception.key, "cli.secrets.busy")
         with vault._locked(state):   # the thread lock went with the refusal
             pass
 

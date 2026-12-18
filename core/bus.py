@@ -87,7 +87,8 @@ FILES_CODES = {"files_refused": ("files_full", "files_off", "bad_files", "expire
                "files_withdrawn": ("files_off", "expired")}
 RECEIPT_STATUS = ("ok", "held", "refused")
 REFUSE_CODES = ("not_allowed", "rate", "unknown_thread", "declined", "expired",
-                "secrets_off", "bad_secret")   # v4: the receiver's Secrets do not work, or did not take the secret
+                "secrets_off", "bad_secret", "secrets_busy")   # v4: the receiver's Secrets do not work, did not take
+#                                                                the secret, or were busy (another writer): ask again
 # a secret a letter of v4 carries (core/bussecret.py): exactly these keys; a field of its own — exactly its kind's keys
 SECRET_KEYS = {"name", "sites", "commands", "login", "password", "fields"}
 SECRET_FIELD_KEYS = {"text": {"key", "label", "kind", "value"}, "secret": {"key", "label", "kind", "value"},
@@ -96,7 +97,7 @@ SEED_KEYS = {"key", "digits", "period", "algorithm"}
 SECRET_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,39}")   # modules/secrets/vault.NAME
 SECRET_FIELD = re.compile(r"[a-z][a-z0-9-]{0,23}")              # vault.FIELD_KEY
 # a site is an origin as the vault keeps it (vault.origin_of): no words of the other hub get into the core's own line
-SECRET_ORIGIN = re.compile(r"https?://[A-Za-z0-9._\[\]:-]{1,253}")
+SECRET_ORIGIN = re.compile(r"https?://[A-Za-z0-9._\[\]:-]{1,259}")   # a host up to 253 and its port
 SECRET_VALUE_MAX, SECRET_FIELDS_MAX, SECRET_SITES_MAX = 4096, 12, 20   # vault.VALUE_MAX, FIELDS_MAX, SITES_MAX
 LATER_KINDS = ("rotate", "revoke")   # valid in the format, handled by a later slice (S5)
 

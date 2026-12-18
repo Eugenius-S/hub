@@ -54,7 +54,7 @@ FIELDS_MAX = 12        # fields of its own, besides the login and the password
 LABEL_MAX = 40
 REV = re.compile(r"^[0-9a-f]{8}$")
 LOCK = "vault.lock"    # the lock across processes: the page and the core (a secret another hub sent) both write
-LOCK_WAIT = 10         # seconds a writer waits for it, then refuses (cli.secrets.key_store, "busy")
+LOCK_WAIT = 10         # seconds a writer waits for it, then refuses (cli.secrets.busy: try again)
 FP = re.compile(r"^hb1-[a-z2-7]{26}$")   # a hub's fingerprint (core/bus.FP)
 OP = re.compile(r"^hb1-[a-z2-7]{26}:[0-9a-f]{32}$")   # a bus letter: its sender and its id
 _lock = threading.Lock()
@@ -248,14 +248,14 @@ def _locked(state_dir):
     """One writer at a time: the threads of this process, then the processes (the page process and the core's daemon,
     which puts in a secret another hub sent — spec d3879759 §3.4)."""
     if not _lock.acquire(timeout=LOCK_WAIT):
-        raise Error("cli.secrets.key_store", error="busy")
+        raise Error("cli.secrets.busy")
     try:
         platforms.current.makedirs_private(folder(state_dir))
         try:   # the core's daemon waits on it in its own loop: a writer stuck (a key store's prompt) does not stop it
             held = platforms.current.exclusive(os.path.join(folder(state_dir), LOCK), timeout=LOCK_WAIT)
             held.__enter__()
         except TimeoutError:
-            raise Error("cli.secrets.key_store", error="busy") from None
+            raise Error("cli.secrets.busy") from None
         try:
             yield
         finally:

@@ -69850,6 +69850,7 @@
   "cli.secrets.bad_totp": "f056486af159",
   "cli.secrets.bad_value": "a852b415fe4d",
   "cli.secrets.browser_down": "a5a69d36b6af",
+  "cli.secrets.busy": "36be1ac8d2a6",
   "cli.secrets.changed": "98007cdd45e7",
   "cli.secrets.changed_kept": "2328f6516833",
   "cli.secrets.changed_meanwhile": "d1e866a77c25",
