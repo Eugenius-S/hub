@@ -239,13 +239,11 @@ html.th-clean .aside-foot { min-height: 56px; padding: 12px 12px 8px calc(var(--
 html.th-clean .aside-foot .counts { display: none; }
 /* the "State counts under the list" option (th-clean-footcounts): the counts row stands on its own line above ☰ and the limits, from the
    start edge of the footer; the limits line keeps the room under ☰ and the height of ☰, so ☰ never meets the counts */
-html.th-clean.th-clean-footcounts .aside-foot { flex-wrap: wrap; align-content: flex-end; row-gap: 14px; padding-inline-start: 12px; }
-html.th-clean.th-clean-footcounts .aside-foot .counts { display: flex; order: -1; flex: 0 0 100%; min-width: 0; flex-wrap: nowrap; gap: 2px 8px; padding: 0;
-  font: 400 calc(var(--c-fs-s) - 2px)/var(--c-lh-s) var(--font); letter-spacing: 0; color: var(--c-t2); }   /* 10/16: two under the limits line; one row or (data-stack) a column, js/countsfit.js */
-html.th-clean.th-clean-footcounts .aside-foot .counts[data-stack] { flex-direction: column; align-items: flex-start; }
-html.th-clean.th-clean-footcounts .aside-foot .counts.counts-probe { position: absolute; flex: none; width: max-content; font-variant-numeric: tabular-nums; }
+html.th-clean.th-clean-footcounts .aside-foot { flex-wrap: wrap; align-content: flex-end; row-gap: 4px; padding-inline-start: 12px; }
+html.th-clean.th-clean-footcounts .aside-foot .counts { display: flex; order: -1; flex: 0 0 100%; min-width: 0; flex-wrap: wrap; gap: 2px 12px; padding: 0;
+  font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); letter-spacing: 0; color: var(--c-t2); }
 html.th-clean.th-clean-footcounts .aside-foot .counts span { display: inline-flex; align-items: center; white-space: nowrap; }
-html.th-clean.th-clean-footcounts .aside-foot .counts span::before { width: 6px; height: 6px; margin-inline-end: 5px; background: var(--c-t3); }
+html.th-clean.th-clean-footcounts .aside-foot .counts span::before { width: 6px; height: 6px; margin-inline-end: 6px; background: var(--c-t3); }
 html.th-clean.th-clean-footcounts .aside-foot .counts [data-s="wait"]::before { background: var(--c-alert); }
 html.th-clean.th-clean-footcounts .aside-foot .counts [data-s="work"]::before { background: var(--c-ink); }
 html.th-clean.th-clean-footcounts .aside-foot .counts [data-s="free"]::before { background: var(--c-free); }
@@ -3283,7 +3281,7 @@ html.th-clean .sec-dlg-sub dd { color: var(--c-t1); }
 html.th-clean :is(.sec-f-totp, .sec-f-in::placeholder) { color: var(--c-t3); }
 html.th-clean .sec-f-in { font: 400 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
 html.th-clean .sec-dlg-kind:is(:hover, :focus-visible) { background: var(--c-fill); }
-html.th-clean .sec-dlg-sec textarea, html.th-clean .sec-f-set select { border-color: var(--c-line); border-radius: 8px; }
+html.th-clean .sec-dlg-sec textarea, html.th-clean .sec-f-set select, html.th-clean .sec-give-form select { border-color: var(--c-line); border-radius: 8px; }
 html.th-clean .sec-dlg-sec h3 { font: 600 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
 html.th-clean .sec-none { color: var(--c-t2); }
 html.th-clean .plugin-ver { font: 400 calc(12px * var(--c-rel))/16px var(--font); color: var(--c-t3); }

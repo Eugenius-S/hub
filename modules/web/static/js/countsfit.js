@@ -14,6 +14,8 @@ function longest(key, n) {
   return [n, ...[1, 2, 5].map((k) => base + k)].map((c) => t(key, { count: c })).reduce((a, b) => (b.length > a.length ? b : a));
 }
 
+const long = new WeakMap();   // a part → its longest form (kept off the DOM: Clean's row stays the nodes it was)
+
 // the row: a part for every state that has sessions (the footer under the list, sidebar.js)
 export function stateCounts() {
   const sess = S.snap.sessions;
@@ -29,7 +31,7 @@ export function stateCounts() {
     if (!n) continue;
     const item = el("span", null, t(key, { count: n }));
     item.dataset.s = s;
-    item.dataset.long = longest(key, n);
+    long.set(item, longest(key, n));
     box.append(item);
   }
   if (!box.childElementCount) box.append(el("span", null, t("web.sidebar.no_sessions")));
@@ -55,12 +57,14 @@ export function fitCounts(box) {
     document.fonts.addEventListener?.("loadingdone", refit);
     document.fonts.ready?.then(refit);
   }
-  if (!box.offsetParent) return;   // not shown (Clean without "State counts under the list"): no layout to read; showing it resizes the foot
+  // Clean keeps its own counts row as it was (its wrap, font and gaps): no mark, nothing measured
+  if (document.documentElement.classList.contains("th-clean")) return void box.removeAttribute("data-stack");
+  if (!box.offsetParent) return;   // not shown: no layout to read; showing it resizes the foot
   // the same row, unseen, every part in its longest form and on one line: its width against the room the row has
   const probe = box.cloneNode(false);
   probe.className = "counts counts-probe";
   probe.removeAttribute("data-stack");   // the clone keeps the row's own mark: a column would measure its widest part, and the form would flip on every redraw
-  probe.append(...[...box.children].map((p) => el("span", null, p.dataset.long || p.textContent)));
+  probe.append(...[...box.children].map((p) => el("span", null, long.get(p) || p.textContent)));
   box.after(probe);
   const need = probe.scrollWidth, room = box.clientWidth;
   probe.remove();

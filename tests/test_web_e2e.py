@@ -35755,7 +35755,7 @@ class CleanTheme(PageInChrome):
         self.assertEqual(off[3], 0, off)
         self.assertEqual((on[0], on[1]), (True, "flex"), on)
         self.assertGreater(on[2], 0, on)
-        self.assertEqual((on[3] >= 16, on[4], on[6]), (True, True, "10px"), on)   # a row of its own, above ☰, 10/16 (two under the limits line)
+        self.assertEqual((on[3] >= 16, on[4], on[6]), (True, True, "12px"), on)   # a row of its own, above ☰, 12/16
         # the tick works at once, no reload
         got = self.page({"go": "about:blank", "look": None}, {"local": {"hub.settingsTab": "theme", "hub.opt.core:clean": "{}"}},
                         self.go("#/settings"), {"wait": "State counts under the list"}, {"sleep": 800}, {"eval": f"({check}).click(), 1"},
@@ -35772,7 +35772,7 @@ class CleanTheme(PageInChrome):
                    " font: getComputedStyle(c).fontSize, limits: (() => { const s = document.createElement('i');"
                    " s.style.fontSize = 'var(--c-fs-s, var(--text-xs))'; document.body.append(s); const f = getComputedStyle(s).fontSize; s.remove(); return f; })()}; })()")
     COUNTS_WIDTH = "(document.querySelector('.app').style.setProperty('--left-w', '%dpx'), 1)"
-    COUNTS_THEMES = (("core:clean-dark", '{"footcounts":true}'), ("core:classic", "{}"))
+    COUNTS_THEMES = (("core:classic", "{}"),)   # Clean keeps its own counts row (test_clean_keeps_its_own_state_counts_row)
 
     def counts_fleet(self):
         # the owner's snapshot: 2 working, 22 idle, 106 asleep, in the page's Russian (the word of "idle" is another form with 21 than with 22)
@@ -35826,6 +35826,16 @@ class CleanTheme(PageInChrome):
                     self.assertEqual(a["height"], b["height"], (a, b))   # the numbers do not move the block
                     # 10 where the footer's text is 12 (two px under it, no more), at any "Text size"
                     self.assertAlmostEqual(float(a["font"][:-2]) / float(a["limits"][:-2]), 10 / 12, places=3, msg=a)
+
+    def test_clean_keeps_its_own_state_counts_row(self):
+        # the row-or-column form is Classic's: Clean's counts (the option on) keep their wrap, 12/16 font and gaps, with no mark, at any width
+        self.counts_fleet()
+        look = ("(() => { const c = document.querySelector('.aside-foot .counts'), s = getComputedStyle(c);"
+                " return [c.hasAttribute('data-stack'), s.flexWrap, s.fontSize, s.columnGap, !!document.querySelector('.counts-probe')]; })()")
+        steps = [s for w in (200, 296) for s in ({"eval": self.COUNTS_WIDTH % w}, {"sleep": 300}, {"eval": look})]
+        got = self.counts_open("core:clean-dark", '{"footcounts":true}', *steps)
+        for g in [g["eval"] for g in got if "eval" in g][1::2]:
+            self.assertEqual(g, [False, "wrap", "12px", "12px", False], got)
 
     def test_the_state_counts_change_their_form_once_at_one_width_when_the_column_goes_back_and_forth(self):
         # the form is chosen by the column's width and the longest forms of the parts: a column narrowed step by step and widened back

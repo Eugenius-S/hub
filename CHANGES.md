@@ -122,11 +122,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   semantic colors (`--background-base-elevated`, `--text-danger-default`, `--border-base-default`…) that follow the
   theme's colors. Nothing on the page reads them yet, so the look does not change (Plugin API 1.49, EXTENDING.md).
   Takes effect after the update's restart — thanks: @kalimullin (PR #232)
-- The state counts under the list ("2 working · 22 idle · 106 asleep") no longer jump: the last part used to drop to a
-  second line when a word changed its form or a number got a digit, which moved the rows above it. The font is 2 px
-  smaller and the gaps tighter, so the usual rows fit one line. When they do not fit the column, every state stands on
-  a line of its own, never "two and one"; the form changes once, at one width, whatever the numbers are. In Clean the
-  line stands 10 px higher above ☰. Reload the page. No setting is needed — thanks: @eniwito (PR #233)
+- In the Classic theme the state counts under the list ("2 working · 22 idle · 106 asleep") no longer jump: the last
+  part used to drop to a second line when a word changed its form or a number got a digit, which moved the rows above
+  it. The font is 2 px smaller and the gaps tighter, so the usual rows fit one line. When they do not fit the column,
+  every state stands on a line of its own, never "two and one"; the form changes once, at one width, whatever the
+  numbers are. Clean keeps its counts as they were. Reload the page. No setting is needed — thanks: @eniwito (PR #233)
 
 ### For sessions
 - The skills line now also covers a task that asks you to use a skill, and an audit or a review a skill describes: open
