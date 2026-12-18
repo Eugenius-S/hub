@@ -43,7 +43,6 @@ export function giveBlock(m, done) {
 function form(m, view, done) {
   const f = el("div", "sec-give-form");
   const hubs = el("select");
-  hubs.setAttribute("aria-label", t("web.secrets.give_hub"));
   let usable = 0;
   for (const c of view.contacts || []) {
     const why = whyNot(c, view.relay && view.relay.bus_v);
@@ -56,7 +55,6 @@ function form(m, view, done) {
   const words = el("textarea");
   words.rows = 2;
   words.placeholder = t("web.secrets.give_words_hint");
-  words.setAttribute("aria-label", t("web.secrets.give_words"));
   const go = el("button", "btn small primary", t("web.secrets.give_go"));
   go.type = "button";
   go.disabled = !usable;
@@ -68,8 +66,10 @@ function form(m, view, done) {
     if (r.error) return done(r.error, true);
     done(t("web.secrets.give_done", { name: m.name, hub: hubs.selectedOptions[0]?.textContent || hubs.value }), false);
   });
-  f.append(el("h3", null, t("web.secrets.give_head")), hubs, words,
-           el("small", "ac-muted", t("web.secrets.give_what")), go);
+  // visible labels, as the window's other fields (secrets.js field()): a placeholder alone is gone once typed into
+  const labeled = (text, input) => { const l = el("label", "sec-field"); l.append(el("span", null, text), input); return l; };
+  f.append(el("h3", null, t("web.secrets.give_head")), labeled(t("web.secrets.give_hub"), hubs),
+           labeled(t("web.secrets.give_words"), words), el("small", "ac-muted", t("web.secrets.give_what")), go);
   if (!usable) f.append(el("p", "hint", t("web.secrets.give_none")));
   return f;
 }
