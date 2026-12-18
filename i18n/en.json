@@ -1135,6 +1135,8 @@
  "cli.mcp.reconnecting": "reconnecting {server} in: {names}",
  "cli.mcp.signed_in": "signed in to {server}",
  "cli.mcp.signing_in": "signing in to {server} (up to 5 minutes)…",
+ "cli.mcp.token_did_not_fit": "the reconnect did not bring {server} up in {name}: signing in anew",
+ "cli.mcp.token_elsewhere": "{server} is already signed in ({names}): reconnecting it in {name} instead of a new sign-in…",
  "cli.mcp.trusted": "the folder is marked as trusted for Claude Code",
  "cli.mcp.trusted_and_server": "the folder is marked as trusted for Claude Code, {server} from its .mcp.json is approved",
  "cli.migrate.adopt": "executor: {name} (raised by {raiser})",

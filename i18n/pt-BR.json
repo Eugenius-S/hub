@@ -1139,6 +1139,8 @@
  "cli.mcp.reconnecting": "reconectando {server} em: {names}",
  "cli.mcp.signed_in": "login feito em {server}",
  "cli.mcp.signing_in": "fazendo login em {server} (até 5 minutos)…",
+ "cli.mcp.token_did_not_fit": "a reconexão não subiu {server} em {name}: fazendo login de novo",
+ "cli.mcp.token_elsewhere": "{server} já tem login ({names}): reconectando em {name} em vez de um novo login…",
  "cli.mcp.trusted": "a pasta foi marcada como confiável para o Claude Code",
  "cli.mcp.trusted_and_server": "a pasta foi marcada como confiável para o Claude Code, {server} do .mcp.json dela foi aprovado",
  "cli.migrate.adopt": "executor: {name} (criado por {raiser})",

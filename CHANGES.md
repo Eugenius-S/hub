@@ -94,6 +94,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   removal. Copies kept by an earlier version are looked at again too: the first hour after the update frees the disk
   they held. The hub hears about a kept copy once, as before, not on every look. Takes effect after the update's
   restart — thanks: @tolaysha (PR #226)
+- `hub mcp login <session> <server>` for a session still waiting for a sign-in while another running session already has
+  that server connected now reconnects it in that session, with the sign-in the other one made, and says so — instead of
+  a new sign-in in the browser that could wait up to 5 minutes. Only if the reconnect does not bring it up does the
+  command sign in as before. When the command opens the sign-in in this computer's browser, it now also prints the
+  link, so a tab that opened behind other windows is not lost. No restart is needed — thanks: @Serjiios
 
 ### For sessions
 - The skills line now also covers a task that asks you to use a skill, and an audit or a review a skill describes: open

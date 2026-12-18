@@ -1144,6 +1144,8 @@
  "cli.mcp.reconnecting": "reconectando {server} en: {names}",
  "cli.mcp.signed_in": "sesión iniciada en {server}",
  "cli.mcp.signing_in": "iniciando sesión en {server} (hasta 5 minutos)…",
+ "cli.mcp.token_did_not_fit": "la reconexión no levantó {server} en {name}: iniciando sesión de nuevo",
+ "cli.mcp.token_elsewhere": "{server} ya tiene la sesión iniciada ({names}): se reconecta en {name} en lugar de iniciar sesión de nuevo…",
  "cli.mcp.trusted": "la carpeta se ha marcado como de confianza para Claude Code",
  "cli.mcp.trusted_and_server": "la carpeta se ha marcado como de confianza para Claude Code y {server} de su .mcp.json está aprobado",
  "cli.migrate.adopt": "ejecutor: {name} (creado por {raiser})",

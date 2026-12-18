@@ -1138,6 +1138,8 @@
  "cli.mcp.reconnecting": "verbinde {server} neu bei: {names}",
  "cli.mcp.signed_in": "Bei {server} angemeldet",
  "cli.mcp.signing_in": "Anmeldung bei {server} läuft (bis zu 5 Minuten)…",
+ "cli.mcp.token_did_not_fit": "Die Neuverbindung hat {server} in {name} nicht gestartet: neue Anmeldung",
+ "cli.mcp.token_elsewhere": "{server} ist bereits angemeldet ({names}): verbinde es in {name} neu statt neuer Anmeldung…",
  "cli.mcp.trusted": "Der Ordner ist für Claude Code als vertrauenswürdig markiert",
  "cli.mcp.trusted_and_server": "Der Ordner ist für Claude Code als vertrauenswürdig markiert, {server} aus seiner .mcp.json ist freigegeben",
  "cli.migrate.adopt": "Executor: {name} (gestartet von {raiser})",

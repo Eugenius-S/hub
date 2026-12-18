@@ -1140,6 +1140,8 @@
  "cli.mcp.reconnecting": "reconnexion de {server} dans : {names}",
  "cli.mcp.signed_in": "connecté à {server}",
  "cli.mcp.signing_in": "connexion à {server} (jusqu’à 5 minutes)…",
+ "cli.mcp.token_did_not_fit": "la reconnexion n'a pas relancé {server} dans {name} : nouvelle connexion en cours",
+ "cli.mcp.token_elsewhere": "{server} est déjà connecté ({names}) : reconnexion dans {name} au lieu d'une nouvelle connexion…",
  "cli.mcp.trusted": "le dossier est marqué comme fiable pour Claude Code",
  "cli.mcp.trusted_and_server": "le dossier est marqué comme fiable pour Claude Code, {server} de son .mcp.json est approuvé",
  "cli.migrate.adopt": "exécutant : {name} (lancé par {raiser})",

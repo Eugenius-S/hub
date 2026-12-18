@@ -121,7 +121,7 @@ class Hubd(threading.Thread):
     def __init__(self, state):
         super().__init__(daemon=True)
         self.state, self.stop_, self.facts, self.lock = state, threading.Event(), [], threading.Lock()
-        self.signed, self.calls, self.fail, self.todo = threading.Event(), [], None, []
+        self.signed, self.calls, self.fail, self.todo, self.token = threading.Event(), [], None, [], False
         self.host = types.SimpleNamespace(mcp_login=self.mcp_login, mcp_login_poll=self.poll, mcp_callback=self.callback,
                                           mcp_reconnect=self.reconnect)
         self.hub = Hub(state, self.host)
@@ -156,6 +156,8 @@ class Hubd(threading.Thread):
     def reconnect(self, name, server, **_):
         self.calls.append(("reconnect", name, server))
         self.signed.set()
+        if self.token:   # the token another session signed in with: the reconnect brings the server up here too
+            self.todo.append(("session.mcp_reconnected", name, {"server": server, "ok": True}, "host"))
         return "sent"
 
     def run(self):
@@ -228,7 +230,8 @@ class Command(unittest.TestCase):
         out, err = p.communicate(timeout=30)
         self.assertEqual(p.returncode, 0, out + err)
         self.assertEqual([a["state"] for a in journal.load_state(self.state)["mcp_logins"].values()], ["done"])
-        self.assertNotIn(LINK, out)
+        # the link is printed even though the browser opened: a tab a background process opened may stay behind
+        self.assertIn(LINK, out)
 
     def test_a_sign_in_that_did_not_work_says_why_and_fails(self):
         self.hubd.fail = "No MCP server named docs"
@@ -305,6 +308,32 @@ class Command(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertEqual(self.hubd.calls, [])
         self.assertNotIn("mcp.login_requested", self.hubd.journal_text())
+
+    def test_a_session_left_waiting_beside_a_connected_one_reconnects_instead_of_a_new_sign_in(self):
+        # a and c have docs; c reports it connected (a sign-in went through there): the core drops the wait of every
+        # session at that address, while a still says needs-auth. Claude Code keeps one token per server: a only has to
+        # reconnect — not the old pty way (`claude mcp login`, a new OAuth tab, up to 5 minutes)
+        self.hubd.token = True
+        addr = {"docs": {"fp": "aaaaaaaaaaaa", "host": "a.example"}}
+        self.hubd.todo += [
+            ("session.info", "a", {"mcp": ["docs"], "mcp_auth": ["docs"], "mcp_connected": []}, "host"),
+            ("session.requested", "c", {"cwd": self.state, "session_id": "s-c", **OWNER}, "cli"),
+            ("session.started", "c", {"session_id": "s-c"}, "host"),
+            ("session.info", "c", {"mcp": ["docs"], "mcp_auth": [], "mcp_connected": ["docs"]}, "host"),
+            ("session.mcp", "c", {"servers": {"docs": "connected"}, "addr": addr}, "host")]
+        end = time.time() + 10
+        while time.time() < end and not ((journal.load_state(self.state)["sessions"].get("c") or {}).get("info") or {}).get(
+                "mcp_failed") == []:   # c's status is in: the core dropped the waits at that address
+            time.sleep(0.1)
+        st = journal.load_state(self.state)
+        self.assertNotIn("docs", st.get("mcp_waits") or {})                       # the core no longer knows it as waiting
+        self.assertEqual(st["sessions"]["a"]["info"]["mcp_auth"], ["docs"])       # but a still waits for it
+        r = self.hub("a", "docs", env={"PATH": os.path.join(self.state, "none")})  # no claude: the pty way would fail
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.hubd.calls, [("reconnect", "a", "docs")])
+        self.assertIn(i18n.t("cli.mcp.signed_in", server="docs"), r.stdout)
+        self.assertNotIn("mcp.login_requested", self.hubd.journal_text())
+        self.assertEqual(journal.load_state(self.state)["sessions"]["a"]["info"]["mcp_auth"], [])
 
 
 if __name__ == "__main__":
