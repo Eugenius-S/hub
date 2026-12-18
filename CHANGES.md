@@ -121,14 +121,21 @@ attaches to each session's next message only what it has not seen yet; the page 
   → Secrets → a secret → "Give to a hub…" sends it at once; when a session asks for it, you get a card that says what
   goes to whom, and "Give" is pressed on the hub's page (with the Secrets PIN, if you set one). The other hub puts it
   into its Secrets as a new secret named after the sender ("<hub>-<name>", marked "Came from the hub …") and never
-  overwrites one of its own; its sessions use it by that name. A one-time code (TOTP) goes along, and the card says so. It cannot be taken back: change it at the service.
-  Both hubs need this update, and the relay too (the public relay is updated separately); until then the hub says
-  which side is older. Restart the hub after updating
+  overwrites one of its own; its sessions use it by that name. A one-time code (TOTP) goes along, and the card says
+  so. It cannot be taken back: change it at the service. Both hubs need this update, and the relay too (the public
+  relay is updated separately); until then the hub says which side is older. Restart the hub after updating
+- Plugins and themes: the page's styles get the names of a design system next to the existing ones — the spacing
+  scale with half steps and negatives (`--space-050`…`--space-4000`, `--space-negative-*`), the radii
+  `--radius-50`…`--radius-400` and `--radius-full`, durations by role (`--duration-hover`, `--duration-modal`…) and
+  semantic colors (`--background-base-elevated`, `--text-danger-default`, `--border-base-default`…) that follow the
+  theme's colors. Nothing on the page reads them yet, so the look does not change (Plugin API 1.49, EXTENDING.md).
+  Takes effect after the update's restart — thanks: @kalimullin (PR #232)
 
 ### For sessions
 - `hub send liaison --to <hub> --secret <name> "…"` gives the other hub a secret of this hub's Secrets: the owner
   decides by a card, you never see the value, the outcome comes as a message. A secret another hub gave comes with its
-  letter: the core's line under the words names it here (`<hub>-<its name>`), use it with `hub secret fill` or `hub secret exec`.
+  letter: the core's line under the words names it here (`<hub>-<its name>`), use it with `hub secret fill` or
+  `hub secret exec`.
 - The skills line now also covers a task that asks you to use a skill, and an audit or a review a skill describes: open
   the fitting one before your first fetch, check or edit, and run a recipe the task gives (a curl, a script) within its
   steps. Before, a brief saying "use the plugin's skills where they fit" next to "check the pages with curl" was read as
