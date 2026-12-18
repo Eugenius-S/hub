@@ -1,14 +1,13 @@
 """`hub mcp login` for a session left waiting while another live session has the server connected (core/mcplogincli): one
-token per server in Claude Code — reconnect first, a new sign-in only when that does not bring it up."""
+token per server in Claude Code — reconnect first, a new sign-in only when that does not bring it up. Whether it did is
+the session's own answer (session.mcp_reconnected in the journal after the request), written however the hub is set."""
 import tests  # noqa: F401 — do not see the machine's settings
-import contextlib
-import importlib.machinery
-import importlib.util
-import io
+import json
 import os
+import tempfile
 import unittest
-from unittest import mock
 
+import platforms
 from core import mcplogincli
 
 
@@ -59,58 +58,85 @@ class Elsewhere(unittest.TestCase):
 
 
 class First(unittest.TestCase):
-    def run_it(self, st, ask=lambda: True, later=None):
-        lines, asked = [], []
+    """reconnect_first over a journal file: ask() records the request, each look of the state may bring a line."""
 
-        def ask_(*_):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="mcprc-")
+        self.addCleanup(platforms.current.rmtree, self.dir)
+        self.path, self.seq, self.looks = os.path.join(self.dir, "journal.jsonl"), 100, 0
+        self.line({"type": "core.started"})
+
+    def line(self, ev, partial=False):
+        self.seq += 1
+        with open(self.path, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"seq": self.seq, "ts": self.seq, **ev}) + ("" if partial else "\n"))
+        return self.seq
+
+    def answer(self, entity="maps", server="docs", **data):
+        return {"type": "session.mcp_reconnected", "entity": entity, "data": {"server": server, **data}}
+
+    def run_it(self, st, before=(), after=(), ask=True, later=None, wait=0.3):
+        """before — lines recorded before the request (after the mark), after — one per look."""
+        lines, asked, todo = [], [], list(after)
+
+        def ask_():
+            for ev in before:
+                self.line(ev)
             asked.append(1)
-            return ask()
-        got = mcplogincli.reconnect_first(st, "maps", "docs", ask_, lambda: later or st, lines.append, wait=0.05, look=0.01)
-        return got, asked, lines
-
-    def test_up_after_the_reconnect(self):
-        st = state(sess("maps", auth=["docs"]), sess("notes"))
-        got, asked, lines = self.run_it(st, later=state(sess("maps"), sess("notes")))
-        self.assertTrue(got)
-        self.assertEqual(len(asked), 1)
-        self.assertEqual(len(lines), 2)
-
-    def test_still_waiting_goes_on_with_the_sign_in(self):
-        st = state(sess("maps", auth=["docs"]), sess("notes"))
-        got, asked, lines = self.run_it(st)
-        self.assertFalse(got)
-        self.assertEqual(len(asked), 1)
-        self.assertEqual(len(lines), 2)   # what it tried, and that it signs in anew
-
-    def test_a_refused_reconnect_goes_on_with_the_sign_in(self):
-        got, asked, _ = self.run_it(state(sess("maps", auth=["docs"]), sess("notes")), ask=lambda: False)
-        self.assertFalse(got)
-        self.assertEqual(len(asked), 1)
-
-    def test_a_restart_meanwhile_is_not_taken_for_up(self):
-        restarted = sess("maps")
-        del restarted["info"]["mcp_auth"]   # the list is dropped at every start
-        got, _, _ = self.run_it(state(sess("maps", auth=["docs"]), sess("notes")), later=state(restarted, sess("notes")))
-        self.assertFalse(got)
-
-    def test_failed_after_the_reconnect_is_not_signed_in(self):
-        failed = sess("maps")
-        failed["info"]["mcp_failed"] = ["docs"]
-        got, _, _ = self.run_it(state(sess("maps", auth=["docs"]), sess("notes")), later=state(failed, sess("notes")))
-        self.assertFalse(got)
-
-    def test_an_answer_without_success_does_not_wait_out_the_time(self):
-        st = state(sess("maps", auth=["docs"]), sess("notes"))
-        due = sess("maps", auth=["docs"])
-        due["mcp_reconnect_at"] = [["docs", 1]]
-        looks, seen = iter([state(due, sess("notes"))] * 2), []
+            return self.line({"type": "mcp.reconnect_requested", "entity": "maps"}) if ask else None
 
         def now():
-            seen.append(1)
-            return next(looks, st)
-        got = mcplogincli.reconnect_first(st, "maps", "docs", lambda: True, now, [].append, wait=30, look=0.01)
+            self.looks += 1
+            if todo:
+                self.line(todo.pop(0))
+            return later or st
+        got = mcplogincli.reconnect_first(st, self.dir, "maps", "docs", ask_, now, lines.append, wait=wait, look=0.01)
+        return got, asked, lines
+
+    def st(self):
+        return state(sess("maps", auth=["docs"]), sess("notes"))
+
+    def test_the_sessions_ok_is_signed_in(self):
+        got, asked, lines = self.run_it(self.st(), after=[{"type": "turn.started", "entity": "notes"},
+                                                          self.answer(ok=True)])
+        self.assertTrue(got)
+        self.assertEqual(len(asked), 1)
+        self.assertEqual(len(lines), 2)   # what it tried, and "signed in"
+
+    def test_an_answer_without_success_ends_the_wait_at_once(self):
+        for data in ({"ok": False, "error": "needs-auth"}, {"ok": False, "unsupported": True}):
+            got, _, lines = self.run_it(self.st(), after=[self.answer(**data)], wait=30)
+            self.assertFalse(got)
+            self.assertEqual(len(lines), 2)   # and that it signs in anew
+        self.assertEqual(self.looks, 2)       # one look each (it brings the answer): the next pass ends it, not 30 s
+
+    def test_no_answer_runs_out_and_signs_in(self):
+        got, asked, lines = self.run_it(self.st())
         self.assertFalse(got)
-        self.assertEqual(len(seen), 3)   # the mark went: answered — the next look, not the whole 30 s
+        self.assertEqual((len(asked), len(lines)), (1, 2))
+
+    def test_an_answer_to_an_earlier_request_or_another_session_or_server_is_not_this_ones(self):
+        got, _, _ = self.run_it(self.st(), before=[self.answer(ok=True)],
+                                after=[self.answer(entity="notes", ok=True), self.answer(server="wiki", ok=True)])
+        self.assertFalse(got)
+
+    def test_a_half_written_line_waits_for_its_end(self):
+        seq =self.line(self.answer(ok=True), partial=True)
+        data, at = mcplogincli.answer(self.path, (os.stat(self.path).st_ino, 0), "maps", "docs", 0)
+        self.assertIsNone(data)
+        with open(self.path, "a", encoding="utf-8") as f:
+            f.write("\n")
+        data, _ = mcplogincli.answer(self.path, at, "maps", "docs", seq - 1)
+        self.assertEqual(data, {"server": "docs", "ok": True})
+
+    def test_a_session_gone_meanwhile_ends_the_wait(self):
+        got, _, _ = self.run_it(self.st(), later=state(sess("maps", state="asleep"), sess("notes")), wait=30)
+        self.assertFalse(got)
+        self.assertEqual(self.looks, 1)
+
+    def test_a_request_not_taken_goes_on_with_the_sign_in(self):
+        got, asked, _ = self.run_it(self.st(), ask=False)
+        self.assertEqual((got, len(asked), self.looks), (False, 1, 0))
 
     def test_no_token_next_door_asks_nothing(self):
         got, asked, lines = self.run_it(state(sess("maps", auth=["docs"]), sess("notes", auth=["docs"])))
@@ -121,27 +147,24 @@ class First(unittest.TestCase):
         self.assertEqual((got, asked), (False, []))
 
 
-class Command(unittest.TestCase):
-    """bin/hub's call: the core's refusal of the reconnect is not the command's failure."""
+class Asker(unittest.TestCase):
+    """The command's request: the core's refusal is not the command's failure."""
 
-    def test_a_refused_reconnect_leaves_no_failure_and_signs_in_on_a_fresh_state(self):
-        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bin", "hub")
-        loader = importlib.machinery.SourceFileLoader("hub_cli_reconnect", path)
-        hub = importlib.util.module_from_spec(importlib.util.spec_from_loader("hub_cli_reconnect", loader))
-        loader.exec_module(hub)
-        st, fresh = state(sess("maps", auth=["docs"]), sess("notes")), state(sess("maps", auth=["docs"]))
+    def test_a_refusal_prints_its_reason_and_leaves_no_failure(self):
+        rejected, reasons, lines = [], {}, []
 
-        def put(type, entity=None, data=None, say=True, **_):
-            hub.REJECTED.append(7)
-            hub.REJECT_WHY[7] = "MCP docs is already reconnecting"
+        def put(type, entity=None, data=None, say=True):
+            self.assertEqual((type, entity, data, say), ("mcp.reconnect_requested", "maps", {"server": "docs"}, False))
+            rejected.append(7)
+            reasons[7] = "MCP docs is already reconnecting"
             return 7
-        out, core = io.StringIO(), mock.Mock(return_value=True)
-        with mock.patch.object(hub, "put", put), mock.patch.object(hub, "current", return_value=fresh), \
-                mock.patch.object(hub, "mcp_login_core", core), contextlib.redirect_stdout(out):
-            self.assertTrue(hub.mcp_login_first(st, "maps", "docs", None, []))
-        self.assertEqual(hub.REJECTED, [])                       # main exits 1 on anything left there
-        self.assertIn("already reconnecting", out.getvalue())    # the reason, not a silent fall-through
-        self.assertIs(core.call_args[0][0], fresh)
+        self.assertIsNone(mcplogincli.asker(put, rejected, reasons, "maps", "docs", lines.append)())
+        self.assertEqual(rejected, [])                    # bin/hub exits 1 on anything left there
+        self.assertIn("already reconnecting", lines[0])   # the reason, not a silent fall-through
+
+    def test_taken_or_not_recorded_in_time(self):
+        self.assertEqual(mcplogincli.asker(lambda *a, **k: 9, [], {}, "maps", "docs", print)(), 9)
+        self.assertIsNone(mcplogincli.asker(lambda *a, **k: None, [], {}, "maps", "docs", print)())
 
 
 if __name__ == "__main__":

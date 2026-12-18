@@ -1010,16 +1010,10 @@ def mcp_attempt_wait(attempt, seconds, until, link=False):
 def mcp_login_first(st, name, server, redirect, opts):
     """`hub mcp login`: a reconnect when another live session has the server connected (one token per server,
     core/mcplogincli), else the core's way; False — the old way, the command's own pty login."""
-    from core import coretext, i18n, mcplogincli
-
-    def ask():   # a refusal is not the command's failure (the sign-in goes on): its reason, and out of REJECTED
-        seq = put("mcp.reconnect_requested", name, {"server": server}, say=False)
-        if seq in REJECTED:
-            REJECTED.remove(seq)
-            print(i18n.t("cli.put.rejected", what=f"mcp.reconnect_requested {name}", why=coretext.human(REJECT_WHY[seq])))
-        return seq not in REJECT_WHY   # None — spooled, the core takes it later: the wait goes on
+    from core import mcplogincli
     if not redirect and mcplogincli.connected_in(st, name, server):
-        if mcplogincli.reconnect_first(st, name, server, ask, current, print):
+        if mcplogincli.reconnect_first(st, STATE, name, server, mcplogincli.asker(put, REJECTED, REJECT_WHY, name, server,
+                                                                                  print), current, print):
             return True
         st = current()   # the wait took up to WAIT: the sign-in decides on the state of now
     return mcp_login_core(st, name, server, redirect, "--no-browser" in opts, "--confirm" in opts)

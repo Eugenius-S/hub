@@ -5,19 +5,23 @@ another live session has the same server connected only has to reconnect it (mcp
 sign-in is not needed, and it is a worse way (a new OAuth attempt in a browser tab, up to 5 minutes). The core does not
 always know such a server as waiting (mcpwatch.logged_in clears the waits of every session at that address as soon as
 one of them reports it connected), so without this the command took its old pty way, `claude mcp login`, even with a
-live token next door. The command reconnects and waits a short while for the session's own word: the server is no
-longer among the ones it waits a sign-in for — signed in; it still is (the token does not fit this session), the request
-was refused, or the session is gone — the command goes on with the sign-in as before.
+live token next door. The command reconnects and waits a short while for the session's own answer to it (the host's
+fact session.mcp_reconnected, in the journal after the request — it is written however the hub is set, unlike the
+core's hold marks): ok — signed in; not ok or unsupported (the token does not fit this session, no reconnect in place),
+the request refused, the session gone, or no answer within WAIT — the command goes on with the sign-in as before.
 
 The attempt's wait: the core writes the attempt's state, the link lives in a file for the owner only (core/mcplogin)."""
 
+import json
+import os
 import time
 
 from core.machines import LIVE
 
 ASKS = ("idle", "busy", "dialog")   # the states a reconnect in place is asked of (mcpwatch.ASKS)
 WAIT = 45     # s: a reconnect of an OAuth server is one request; a slow server answers within this
-LOOK = 1.0    # s: how often the state (a big file) is read while waiting
+LOOK = 1.0    # s: how often the journal's new end and the state (a big file) are read while waiting
+TAIL = 4 << 20   # bytes: what one look reads at most of the journal's new end
 
 
 def _fp(sess, server):
@@ -42,12 +46,6 @@ def _up(sess, server):
     return sess.get("state") in ASKS and _shared(sess) and uses.mcp_status(sess).get(server) == "connected"
 
 
-def _down(sess, server):
-    """Not connected by the session's own last word: waits for a sign-in, failed, or disabled."""
-    info = sess.get("info") or {}
-    return "mcp_auth" not in info or any(server in (info.get(k) or []) for k in ("mcp_auth", "mcp_failed", "mcp_disabled"))
-
-
 def connected_in(st, name, server):
     """The running sessions (other than name) where the server is connected at the same address as in name, when name
     itself waits for a sign-in to it and can reconnect it in place: [] — nothing to reconnect to. An address unknown on
@@ -63,32 +61,77 @@ def connected_in(st, name, server):
                   and (not mine or _fp(x, server) in ("", mine)))
 
 
-def reconnect_first(st, name, server, ask, current, say, wait=WAIT, look=LOOK):
+def asker(put, rejected, reasons, name, server, say):
+    """ask() for reconnect_first from the command's put: the request's seq, or None — refused (its reason is printed and
+    taken out of the command's refusals: the sign-in that follows decides how the command ends) or not recorded in time
+    (hubd busy: the sign-in goes on, not a wait on a request that may come later)."""
+    def ask():
+        seq = put("mcp.reconnect_requested", name, {"server": server}, say=False)
+        if seq in rejected:
+            from core import coretext, i18n
+            rejected.remove(seq)
+            say(i18n.t("cli.put.rejected", what=f"mcp.reconnect_requested {name}", why=coretext.human(reasons.get(seq))))
+            return None
+        return seq
+    return ask
+
+
+def answer(path, at, name, server, after):
+    """The session's answer to a reconnect of server (session.mcp_reconnected: its data) recorded after the fact seq
+    after, looking in the journal from at ((inode, offset) of journal.mark); (answer or None, where to look next). An
+    answer to an earlier request of the same server (seq before) is not this one's. Another inode — the journal rotated:
+    no answer is found (the wait runs out and the sign-in goes on)."""
+    ino, off = at
+    try:
+        with open(path, "rb") as f:
+            if os.fstat(f.fileno()).st_ino != ino:
+                return None, at
+            f.seek(off)
+            chunk = f.read(TAIL)
+    except OSError:
+        return None, at
+    end = chunk.rfind(b"\n") + 1
+    for line in chunk[:end].splitlines():
+        if b"mcp_reconnected" not in line:
+            continue
+        try:
+            ev = json.loads(line)
+        except ValueError:
+            continue
+        data = ev.get("data") if isinstance(ev, dict) else None
+        if ev.get("type") == "session.mcp_reconnected" and ev.get("entity") == name and isinstance(data, dict) \
+                and data.get("server") == server and isinstance(ev.get("seq"), int) and ev["seq"] > after:
+            return data, (ino, off + end)
+    return None, (ino, off + end)
+
+
+def reconnect_first(st, state_dir, name, server, ask, current, say, wait=WAIT, look=LOOK):
     """Reconnect the server in name instead of a new sign-in, when another live session has it connected. ask() — the
-    request to the core (mcp.reconnect_requested for name): True when the core took it; current() — the state now;
-    say(line) — what the command prints. True — the server is up in name (signed in by the token it already had);
-    False — go on with the sign-in (no live token next door, the core refused, or the reconnect did not bring it up)."""
-    from core import i18n
+    request to the core (mcp.reconnect_requested for name): its seq, None when not taken (asker); current() — the state
+    now; say(line) — what the command prints. True — the server is up in name (the session answered ok: signed in by the
+    token it already had); False — go on with the sign-in (no live token next door, the request not taken, the answer
+    not ok or unsupported, the session gone, or no answer within wait)."""
+    from core import i18n, journal
     others = connected_in(st, name, server)
     if not others:
         return False
     say(i18n.t("cli.mcp.token_elsewhere", server=server, names=", ".join(others[:5]), name=name))
-    if not ask():
+    path = os.path.join(state_dir, "journal.jsonl")
+    at = journal.mark(path)   # before the request: its answer is after it
+    seq = ask()
+    if seq is None:
         return False
-    end, sent = time.time() + wait, False
+    end = time.time() + wait
     while time.time() < end:
         time.sleep(look)
-        sess = current()["sessions"].get(name) or {}
-        if sess.get("state") not in LIVE:
+        got, at = answer(path, at, name, server, seq)
+        if got is not None:
+            if got.get("ok") is True:
+                say(i18n.t("cli.mcp.signed_in", server=server))
+                return True
             break
-        if not _down(sess, server):   # an answer "ok" takes it out of the waiting and failed ones (mcpwatch.reconnected)
-            say(i18n.t("cli.mcp.signed_in", server=server))
-            return True
-        # the request's mark (reducer: mcp_reconnect_at, while the answer is due): seen, then gone — answered without it
-        due = any(isinstance(r, list) and r[:1] == [server] for r in sess.get("mcp_reconnect_at") or [])
-        if sent and not due:
+        if (current()["sessions"].get(name) or {}).get("state") not in LIVE:
             break
-        sent = sent or due
     say(i18n.t("cli.mcp.token_did_not_fit", server=server, name=name))
     return False
 
