@@ -3887,7 +3887,11 @@ html.th-clean.in-app {
   html.th-clean.in-app main > .dock .dock-inner > .strip-host { pointer-events: none; }
   html.th-clean.in-app main > .dock .strip-host > * { pointer-events: auto; }
   html.th-clean.in-app main > .feed:has(~ .dock > .dock-inner) { grid-column: 1; padding-bottom: calc(var(--lg-dock, 96px) + 8px); scroll-padding-bottom: calc(var(--lg-dock, 96px) + 8px); }
-  html.th-clean.in-app main > .btn.jumpnew, html.th-clean.in-app main:has(> .banner.on[data-conn]) > .btn.jumpnew { margin-bottom: calc(var(--lg-dock, 96px) + 12px); }
+  html.th-clean.in-app main > .btn.jumpnew { margin-bottom: calc(var(--lg-dock, 96px) + 12px); }
+  /* "Connecting to the hub…" stands over the field, not under its glass ("Retry" in sight, the field free); "To the latest"
+     over the plate (40 high) */
+  html.th-clean.in-app main > .banner.on[data-conn] { margin-bottom: calc(var(--lg-dock, 96px) + 8px); }
+  html.th-clean.in-app main:has(> .banner.on[data-conn]) > .btn.jumpnew { margin-bottom: calc(var(--lg-dock, 96px) + 56px); }
 
   /* "In queue [3] ›": a glass capsule over the field, in the middle, once the queue is folded; open, it is the plate as it was */
   html.th-clean.in-app .clean-queue:has(> .strip-sum:only-child) { box-sizing: border-box; width: fit-content; max-width: calc(100% - 40px);

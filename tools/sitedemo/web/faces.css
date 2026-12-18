@@ -24,3 +24,31 @@ html.th-clean :is(.byline .av, .row > .g > .clean-av, .chip-glyph, .gi-m):is([st
   html.th-clean.th-clean-av #list .srow[data-clean-k="agent"] { --av-r: 50% !important; }
   html.th-clean :is(.byline .av, .row > .g > .clean-av)[data-clean-av] { border-radius: 50%; }
 }
+/* the chip of the chat's next step over the field (player.js chip, the state "Own message"): a plain pill of the page's
+   fill, the words as the story has them; a tap sends them */
+.demo-next { display: block; box-sizing: border-box; width: fit-content; max-width: 100%; margin: 4px 0 12px; padding: 8px 16px; border: 0;
+  border-radius: 20px; background: var(--c-fill, #f0f0f2); color: var(--c-t1, #1c1c1e); font: inherit; font-size: 15px;
+  line-height: 20px; text-align: start; cursor: pointer; }
+.demo-next:hover { background: var(--c-fill-2, #e6e6e9); }
+.demo-next:focus-visible { outline: 2px solid var(--c-t1, #1c1c1e); outline-offset: 2px; }
+/* the landing's dialog: its close button (44 px, 16 from the right, 24 from the bottom above the phone's own bottom
+   strip, up to 34 more — the frame does not know that strip) sits beside the field, not over it; the list scrolls on
+   past it, so its last row's time and dot end above the button */
+html[data-demo-x] main form.composer:not(.ask-card form) { margin-inline-end: 56px; }
+html[data-demo-x] #list { padding-bottom: 118px; }
+/* ... and the list's rows keep their right column (the time, the status dot, "…") clear of it wherever they scroll: the
+   button covers the frame's last 60 px at the bottom right */
+html[data-demo-x] #list > :is(section, .g-tools) { margin-inline-end: 44px !important; }   /* over the theme's own -12: ends at 326 */
+/* the phone app's chat head is glass capsules over the feed, with the feed's colour fading out under them (clean.css):
+   a frame has no status bar of the phone's own over it, so the edge of the feed scrolled under the head showed between
+   the stage's status bar and the capsules — in the demo the colour stays whole down to the capsules' bottom, then fades */
+:root.th-clean.in-app main > .head:has(> .head-name)::before {
+  background: linear-gradient(to bottom, var(--c-glass-fade) 70%, transparent); }
+/* the phone app's chat head: the name's capsule shows the character of the list's row (clean.js puts it, data-clean-av)
+   also for a session whose icon is an emoji, as the Hub's is — the emoji under it is not seen */
+html.th-clean.in-app main > .head > .head-name .head-av[data-clean-av]:not(.kit-img) { font-size: 0; color: transparent;
+  background: var(--clean-av) center / cover var(--c-head-bg); }
+/* the restart link of the Hub's answer once the restart has played (player.js marks the page): plain words, nothing to
+   press — a link that does nothing reads as broken */
+html[data-demo-restarted] a[href="#demo-restart"] { color: inherit !important; text-decoration: none !important;
+  border-bottom: 0 !important; background: none !important; pointer-events: none; cursor: inherit; }

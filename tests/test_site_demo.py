@@ -249,28 +249,69 @@ class SiteDemo(unittest.TestCase):
                     with open(os.path.join(top, name), encoding="utf-8", errors="ignore") as f:
                         self.assertEqual(clean.addresses(f.read(), domains), [], os.path.join(top, name))
 
-    def own_text(self, where=""):
+    def own_text(self, where="", words="hello there"):
         """Steps of the visitor's own words in the open session's field, sent by Enter (in a frame of the stage: where)."""
         w = f"{where}." if where else ""
         return [{"until": f"!!{w}document.querySelector('main .composer textarea')", "ms": WAIT},
                 {"eval": f"(() => {{ const t = {w}document.querySelector('main .composer textarea'); t.focus(); "
-                         "t.value = 'hello there'; t.dispatchEvent(new Event('input', {bubbles: true})); "
+                         f"t.value = {json.dumps(words)}; t.dispatchEvent(new Event('input', {{bubbles: true}})); "
                          "t.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true})); return 1; })()"}]
 
-    def test_the_visitors_own_text_is_refused_in_the_demos_words(self):
+    def test_the_visitors_own_words_go_in_as_sent_and_the_hub_answers_in_the_script(self):
+        # the approved state "Own message": the words in the chat as sent, the hub's answer in the demo's words with a
+        # link to install Hub, nothing red; a chat with a recorded next message offers it as a chip, one without — none
+        reply = "This demo follows a script"
+        state = ("JSON.stringify([document.querySelector('main').innerText, "
+                 "[...document.querySelectorAll('main a[href]')].map((a) => a.href), "
+                 "document.getElementById('demo-next')?.textContent ?? null, "
+                 "[...document.querySelectorAll('main .composer .err, main .composer [role=alert]')].map((n) => n.innerText)"
+                 ".filter(Boolean), document.activeElement?.tagName ?? null])")
         self.open("/#/s/docs")
-        self.page(*self.own_text())
-        self.assertTrue(self.page(self.shows("This is a demo"))[-1]["until"], "no refusal in the demo's words")
+        got = self.page(*self.own_text(), self.shows(reply), {"sleep": 800}, {"eval": state})
+        self.assertTrue(got[-3]["until"], "the hub did not answer the visitor's own words")
+        feed, links, chip, errors, focused = json.loads(got[-1]["eval"])
+        self.assertIn("hello there", feed)
+        self.assertNotIn("This is a demo", feed)
+        # the hub's answer signed as in its own chat; the field lets go after it (a phone's field keeps its second row
+        # while focused: the chat would jump); the path in the owner's comment is plain text, no backticks
+        self.assertIn("Hub just now", feed)
+        self.assertNotIn("Hub, just now", feed)
+        self.assertNotEqual(focused, "TEXTAREA")
+        self.assertNotIn("`", feed)
+        # docs has no open card: the answer points to Files and the other chats
+        self.assertIn("Open Files, or answer a card in another chat", feed)
+        # the owner's comment on the plan as the owner wrote it, without the core's words to the session under it
+        self.assertIn(scenes.FILES[scenes.NORA]["comment"]["text"], feed)
+        for tail in clean.TAILS:
+            self.assertNotIn(tail.split(":")[0].strip(), feed)
+        self.assertNotIn("Do not start work wider than this file", feed)
+        self.assertIn("https://github.com/icons8/hub#quick-start", links)
+        self.assertIsNone(chip, "docs has no recorded message to offer")
+        self.assertEqual(errors, [])
+        self.quiet()
+        # the Hub's chat: its recorded next message (the changelog) as a chip; a tap plays that scene as recorded
+        self.open("/#/s/hub")
+        got = self.page(*self.own_text(), self.shows(reply),
+                        {"until": "!!document.getElementById('demo-next')", "ms": WAIT}, {"eval": state},
+                        {"eval": "document.getElementById('demo-next').click(), 1"},
+                        {"until": "__demo.past('voice') && !__demo.playing", "ms": WAIT},
+                        {"eval": "JSON.stringify([!!document.getElementById('demo-next'), "
+                                 "__demo.log.filter((r) => r[1] === '/api/send').map((r) => r[2])])"})
+        self.assertEqual(json.loads(got[-4]["eval"])[2], scenes.VOICE_TEXT)
+        self.assertIn("Answer the card below, or open Files", json.loads(got[-4]["eval"])[0])   # its card is open
+        self.assertTrue(got[-2]["until"], "the chip did not play the Hub's recorded next message")
+        self.assertEqual(json.loads(got[-1]["eval"]), [False, [202, 202]])
         self.quiet()
 
-    def stage(self, query=""):
-        """A fresh load of the stage (/try/) with both hubs' windows ready."""
+    def stage(self, query="", init=""):
+        """A fresh load of the stage (/try/) with its hubs' windows ready (on a phone Nora's only: Theo's hub comes
+        when the story needs it)."""
         SiteDemo.loads += 1
         # the mark on the page before: "go" returns before the next page is there (cdp.mjs)
         got = self.page({"eval": "window.__before = 1"},
-                        {"go": f"/try/?load={self.loads}{query}", "look": None, "feed": None},
-                        {"until": f"!window.__before && !!window.__stage && !!{NORA}.__demo && !!{THEO}.__demo",
-                         "ms": WAIT},
+                        {"go": f"/try/?load={self.loads}{query}", "look": None, "feed": None, "init": init},
+                        {"until": f"!window.__before && !!window.__stage && !!{NORA}.__demo && "
+                                  f"(innerWidth < 1100 || !!{THEO}.__demo)", "ms": WAIT},
                         # wide: api's chat with its card; a phone: her list (the card is in api's row); then the
                         # stage's "ready" (the pictures in sight decoded: the landing drops its poster on it)
                         {"until": f"{NORA}.document.body.innerText.includes(innerWidth < 1100 ? "
@@ -366,7 +407,7 @@ class SiteDemo(unittest.TestCase):
                         {"until": f"!!{THEO}.document.querySelector('form.ask-card label.opt')", "ms": WAIT},
                         {"eval": f"{THEO}.document.body.innerText.includes({json.dumps(scenes.THEO_QUESTION)})"},
                         {"eval": f"[...{THEO}.document.querySelectorAll('form.ask-card label.opt')].find((o) => "
-                                 f"o.innerText.startsWith({json.dumps(scenes.THEO_ANSWERS[1])})).click(), 1"},
+                                 f"o.innerText.trim().startsWith({json.dumps(scenes.THEO_ANSWERS[1])})).click(), 1"},
                         {"until": f"{NORA}.__demo.past('theo-card') && !{NORA}.__demo.playing", "ms": WAIT},
                         self.nora_shows("Theo answered with"))
         self.assertTrue(got[1]["until"], "Theo's phone did not get the card")
@@ -378,6 +419,300 @@ class SiteDemo(unittest.TestCase):
                                                        f"{THEO}.__demo.choice('theo-card')])"})[0]["eval"]),
                          [scenes.THEO_ANSWERS[1]] * 2)
 
+    def test_a_card_answered_while_another_scene_plays_waits_for_it(self):
+        # a card answered before the scene on screen ends (Nora answers api's card, then at once the Hub's while api
+        # still works; Theo's card may come in the middle of its scene the same way): the answer waits for that scene's
+        # end and plays its own branch — never "Answer not sent"
+        self.window = [1440, 900]
+        self.addCleanup(setattr, self, "window", None)
+        self.stage()
+        got = self.page({"eval": f"{NORA}.location.hash = '#/s/api', 1"}, self.nora_shows(scenes.API_QUESTION),
+                        self.nora_answers(scenes.API_ANSWERS[0]),
+                        {"until": f"{NORA}.__demo.playing === 'api-card'", "ms": WAIT},
+                        {"eval": f"{NORA}.location.hash = '#/s/hub', 1"},
+                        {"until": f"[...{NORA}.document.querySelectorAll('form.ask-card label.opt')].some((o) => o.checkVisibility())",
+                         "ms": WAIT},
+                        {"eval": f"{NORA}.__demo.playing"},
+                        self.nora_answers(scenes.ANSWERS[0]),
+                        {"until": f"{NORA}.__demo.past('card') && !{NORA}.__demo.playing", "ms": WAIT},
+                        {"eval": f"JSON.stringify([{NORA}.document.body.innerText.includes('Answer not sent'), "
+                                 f"{NORA}.__demo.log.filter((r) => r[1] === '/api/answer').map((r) => r[2]), "
+                                 f"{NORA}.__demo.choice('card')])"})
+        self.assertFalse([g for g in got if g.get("until") is False], got)
+        self.assertEqual(got[6]["eval"], "api-card", "api's scene ended before the Hub's card was answered")
+        refused, codes, chosen = json.loads(got[-1]["eval"])
+        self.assertFalse(refused)
+        self.assertTrue(len(codes) == 2 and all(c < 400 for c in codes), codes)
+        self.assertEqual(chosen, scenes.ANSWERS[0])
+
+    def test_own_words_while_a_scene_starts_get_their_answer_under_them(self):
+        # the visitor writes in api while Theo's answer is on its way to Nora's hub: her scene of it starts between the
+        # words and the hub's answer (the player's clock moves to that scene's recording) — the answer still comes under
+        # the words within a moment, and nothing is left "sending"
+        self.window = [1440, 900]
+        self.addCleanup(setattr, self, "window", None)
+        self.stage()
+        words = "Can you also check the search page?"
+        after = f"({NORA}.document.querySelector('main')?.innerText || '').split({json.dumps(words)}).slice(1).join('')"
+        # the moment is the stage's own: when Theo's answer reaches Nora's hub, the stage starts her scene — the words
+        # go in right then, the scene a moment after them (as a visitor typing at that moment)
+        hook = (f"(() => {{ const d = {NORA}.__demo, real = d.play; d.play = (...a) => {{ d.play = real; "
+                f"const t = {NORA}.document.querySelector('main .composer textarea'); t.focus(); t.value = {json.dumps(words)}; "
+                "t.dispatchEvent(new Event('input', {bubbles: true})); "
+                "t.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true})); "
+                "window.__hooked = a; setTimeout(() => real(...a), 300); return true; }; return 1; })()")
+        got = self.page({"eval": f"{NORA}.location.hash = '#/s/api', 1"}, self.nora_shows(scenes.API_QUESTION),
+                        self.nora_answers(scenes.API_ANSWERS[0]),
+                        {"until": f"{NORA}.__demo.past('api-card') && !{NORA}.__demo.playing", "ms": WAIT},
+                        {"eval": f"{NORA}.location.hash = '#/s/hub', 1"}, self.nora_shows(scenes.QUESTION),
+                        self.nora_answers(scenes.ANSWERS[1]),
+                        {"until": f"{NORA}.__demo.past('card') && !{NORA}.__demo.playing && "
+                                  f"!!{THEO}.document.querySelector('form.ask-card label.opt')", "ms": WAIT})
+        self.assertFalse([g for g in got if g.get("until") is False], got)
+        got = self.page({"eval": f"{NORA}.location.hash = '#/s/api', 1"}, {"sleep": 1300}, {"eval": hook},
+                        {"eval": f"[...{THEO}.document.querySelectorAll('form.ask-card label.opt')].find((o) => "
+                                 f"o.innerText.startsWith({json.dumps(scenes.THEO_ANSWERS[0])})).click(), 1"},
+                        {"until": f"{NORA}.__demo.playing === 'theo-card' && !!window.__hooked", "ms": WAIT},
+                        {"until": f"{after}.includes('This demo follows')", "ms": 2500},
+                        {"eval": f"!!{NORA}.document.querySelector('main .outgoing')"})
+        self.assertTrue(got[-3]["until"], "Nora's scene did not start right after the words")
+        self.assertTrue(got[-2]["until"], "no answer under the visitor's words while the scene plays")
+        self.assertFalse(got[-1]["eval"], "the words still show as sending")
+
+    def test_own_words_in_the_hubs_chat_while_and_after_the_chip_plays_get_their_answer(self):
+        # the story played up to the chip (every card answered, Theo's by himself; own words in api, docs, web and the
+        # Hub's chat), the chip pressed with the mouse and words written at once, while its scene plays; then words again
+        # after it. Each gets the Hub's answer within a moment, nothing stays "sending", and the answer points the right
+        # way: "below" while the restart link is still to come under it, "above" once it is there. (The scene starts
+        # later than it did in the recording: the clock must not go back to it — the page holds its redraw for a pressed
+        # button by that clock, and the words stayed "sending" for as long as the visitor had lingered)
+        for width, height in ((1440, 900), (390, 844)):
+            for branch in scenes.ANSWERS:
+                with self.subTest(width=width, branch=branch):
+                    self.chip_and_words(width, height, branch)
+
+    def chip_and_words(self, width, height, branch):
+        self.window = [width, height]
+        self.addCleanup(setattr, self, "window", None)
+        self.stage()
+        got = self.page({"eval": f"{NORA}.location.hash = '#/s/api', 1"}, self.nora_shows(scenes.API_QUESTION),
+                        self.nora_answers(scenes.API_ANSWERS[0]),
+                        {"until": f"{NORA}.__demo.past('api-card') && !{NORA}.__demo.playing", "ms": WAIT},
+                        {"eval": f"{NORA}.location.hash = '#/s/hub', 1"}, self.nora_shows(scenes.QUESTION),
+                        self.nora_answers(branch),
+                        {"until": f"{NORA}.__demo.past('card') && !{NORA}.__demo.playing", "ms": WAIT})
+        if branch == scenes.ANSWERS[1]:   # Theo answers by himself (the stage taps his card in a few seconds)
+            got += self.page({"until": f"{NORA}.__demo.past('theo-card') && !{NORA}.__demo.playing", "ms": 2 * WAIT})
+        self.assertFalse([g for g in got if g.get("until") is False], got)
+        for chat in ("api", "docs", "web", "hub"):
+            self.reply_in(NORA, chat)
+        link = f"{NORA}.document.querySelector('main a[href=\"{scenes.RESTART_LINK}\"]')"
+        main = f"({NORA}.document.querySelector('main')?.innerText || '')"
+
+        def words_now(words):
+            return {"eval": f"(() => {{ const t = {NORA}.document.querySelector('main .composer textarea'); t.focus(); "
+                            f"t.value = {json.dumps(words)}; t.dispatchEvent(new Event('input', {{bubbles: true}})); "
+                            "t.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true})); return 1; })()"}
+
+        def answered(words):
+            return [{"until": f"{main}.split({json.dumps(words)}).slice(1).join('').includes('This demo follows') && "
+                              f"!{NORA}.document.querySelector('main .outgoing')", "ms": 2000},
+                    {"eval": f"JSON.stringify([!!{NORA}.document.querySelector('main .outgoing'), "
+                             f"{main}.split({json.dumps(words)}).slice(1).join('').slice(0, 160)])"}]
+        # the chip as a mouse presses it (the page holds its redraws while a button is down), the words right after
+        during, after = f"Search page too ({width})?", f"And the footer ({width})?"
+        press = (f"(() => {{ const w = {NORA}, c = w.document.getElementById('demo-next'), o = {{bubbles: true, "
+                 "composed: true, pointerId: 1, isPrimary: true, button: 0}; c.dispatchEvent(new w.PointerEvent('pointerdown', o)); "
+                 "c.dispatchEvent(new w.PointerEvent('pointerup', o)); c.click(); return 1; })()")
+        # the visitor reads a while first: longer than the recording waited before the chip's words (9–17 s)
+        got = self.page({"eval": f"{NORA}.location.hash = '#/s/hub', 1"},
+                        {"until": f"!!{NORA}.document.getElementById('demo-next')", "ms": WAIT}, {"sleep": 20000},
+                        {"eval": press},
+                        words_now(during), {"until": f"{NORA}.__demo.playing === 'voice'", "ms": 2000}, *answered(during))
+        self.assertTrue(got[1]["until"], "no chip in the Hub's chat")
+        self.assertTrue(got[5]["until"], "the chip did not start its scene")
+        self.assertTrue(got[-2]["until"], f"no answer to the words sent while the chip plays: {got[-1]['eval']}")
+        got = self.page({"until": f"{NORA}.__demo.past('voice') && !{NORA}.__demo.playing && !!{link}", "ms": WAIT},
+                        {"sleep": 1000}, words_now(after), *answered(after),
+                        {"eval": f"(() => {{ const m = {main}, at = (w) => [...m.matchAll(new RegExp(w, 'g'))].map((x) => x.index); "
+                                 "return JSON.stringify([at('restart this hub now'), at('next step below'), at('next step above')]); })()"})
+        self.assertTrue(got[0]["until"], "the chip's scene did not end with its restart link")
+        self.assertTrue(got[-3]["until"], f"no answer to the words sent after the chip's scene: {got[-2]['eval']}")
+        self.assertIn("Tap its next step above", json.loads(got[-2]["eval"])[1])
+        (restart,), below, above = json.loads(got[-1]["eval"])
+        self.assertTrue(below and all(i < restart for i in below), (restart, below))
+        self.assertTrue(above and all(i > restart for i in above), (restart, above))
+
+    def test_own_words_while_the_hub_restarts_get_the_end_and_its_plate_keeps_clear_of_the_field(self):
+        # the story played to its restart link, the link pressed and words written while the page says "Connecting to
+        # the hub…": they wait only for the hub to be back (it is away 2.6 s), then the Hub's answer is the end of the
+        # story — nothing is left below or anywhere. On a phone in the landing's dialog (its close button at the bottom
+        # right) the plate stands over the field, clear of the field and of that button
+        for width, height in ((1440, 900), (390, 844)):
+            for branch in scenes.ANSWERS:
+                with self.subTest(width=width, branch=branch):
+                    self.restart_and_words(width, height, branch)
+
+    def restart_and_words(self, width, height, branch):
+        self.window = [width, height]
+        self.addCleanup(setattr, self, "window", None)
+        self.stage("&embed=1")
+        got = self.page({"eval": f"{NORA}.location.hash = '#/s/api', 1"}, self.nora_shows(scenes.API_QUESTION),
+                        self.nora_answers(scenes.API_ANSWERS[0]),
+                        {"until": f"{NORA}.__demo.past('api-card') && !{NORA}.__demo.playing", "ms": WAIT},
+                        {"eval": f"{NORA}.location.hash = '#/s/hub', 1"}, self.nora_shows(scenes.QUESTION),
+                        self.nora_answers(branch),
+                        {"until": f"{NORA}.__demo.past('card') && !{NORA}.__demo.playing", "ms": WAIT})
+        if branch == scenes.ANSWERS[1]:   # Theo answers by himself (the stage taps his card in a few seconds)
+            got += self.page({"until": f"{NORA}.__demo.past('theo-card') && !{NORA}.__demo.playing", "ms": 2 * WAIT})
+        self.assertFalse([g for g in got if g.get("until") is False], got)
+        for chat in ("api", "docs", "web", "hub"):
+            self.reply_in(NORA, chat)
+        link = f"{NORA}.document.querySelector('main a[href=\"{scenes.RESTART_LINK}\"]')"
+        main = f"({NORA}.document.querySelector('main')?.innerText || '')"
+        plate = f"{NORA}.document.querySelector('main > .banner.on[data-conn]')"
+        words = f"Is it back ({width})?"
+        after = f"{main}.split({json.dumps(words)}).slice(1).join('')"
+        got = self.page({"eval": f"{NORA}.location.hash = '#/s/hub', 1"},
+                        {"until": f"!!{NORA}.document.getElementById('demo-next')", "ms": WAIT},
+                        {"eval": f"{NORA}.document.getElementById('demo-next').click(), 1"},
+                        {"until": f"{NORA}.__demo.past('voice') && !{NORA}.__demo.playing && !!{link}", "ms": WAIT},
+                        {"sleep": 1000}, {"eval": f"{link}.click(), 1"},
+                        {"until": f"!!{plate}", "ms": 2000},
+                        # where the plate is, on the stage's screen: the field, and the landing's close button over the
+                        # dialog the stage fills (44 px, 16 from the right, 24 from the bottom: index.html .dm-x)
+                        {"eval": f"(() => {{ const w = document.getElementById('nora').getBoundingClientRect(), "
+                                 f"s = w.width / document.getElementById('nora').offsetWidth, on = (e) => {{ const r = "
+                                 "e.getBoundingClientRect(); return [w.left + r.left * s, w.top + r.top * s, w.left + r.right * s, "
+                                 f"w.top + r.bottom * s]; }}; return JSON.stringify([on({plate}), on({NORA}.document.querySelector("
+                                 "'main form.composer:not(.ask-card form)')), [innerWidth - 60, innerHeight - 68, innerWidth - 16, "
+                                 "innerHeight - 24]]); })()"},
+                        {"eval": f"window.__sent = performance.now(); (() => {{ const t = {NORA}.document.querySelector("
+                                 f"'main .composer textarea'); t.focus(); t.value = {json.dumps(words)}; "
+                                 "t.dispatchEvent(new Event('input', {bubbles: true})); "
+                                 "t.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true})); return 1; })()"},
+                        {"until": f"{after}.includes('This demo follows') && !{NORA}.document.querySelector('main .outgoing')",
+                         "ms": 4000},
+                        {"eval": f"JSON.stringify([Math.round(performance.now() - window.__sent), "
+                                 f"!!{NORA}.document.querySelector('main .outgoing'), {after}.slice(0, 200)])"})
+        self.assertTrue(got[1]["until"], "no chip in the Hub's chat")
+        self.assertTrue(got[3]["until"], "the chip's scene did not end with its restart link")
+        self.assertTrue(got[6]["until"], "the restart did not say it is connecting")
+        p, f, x = json.loads(got[7]["eval"])
+        self.assertLessEqual(p[3], f[1] + 0.5, f"the plate lies over the field: {got[7]['eval']}")
+        if width < 1100:   # only a phone has the dialog and its button
+            self.assertTrue(p[2] <= x[0] or p[3] <= x[1], f"the close button lies over the plate: {got[7]['eval']}")
+        # [ms since the words, still "sending", the feed after them]: the hub is back 2.6 s after the link, the words wait no
+        # longer than that (they waited for the page's next try, seconds later)
+        self.assertTrue(got[-2]["until"], f"no answer to the words sent while the hub restarts: {got[-1]['eval']}")
+        self.assertIn("and it has played to the end", json.loads(got[-1]["eval"])[2])
+
+    said = 0
+
+    def reply_in(self, win, chat):
+        """The visitor's own words in a chat of a stage's frame: the first line of the hub's answer to them."""
+        SiteDemo.said += 1
+        words = f"note {SiteDemo.said} for {chat}"
+        after = f"({win}.document.querySelector('main')?.innerText || '').split({json.dumps(words)}).slice(1).join('')"
+        got = self.page({"eval": f"{win}.location.hash = '#/s/{chat}', 1"}, {"sleep": 1200}, *self.own_text(win, words),
+                        {"until": f"{after}.includes('This demo follows')", "ms": WAIT},
+                        {"eval": f"(() => {{ const t = {after}, i = t.indexOf('This demo follows'); "
+                                 "return t.slice(i, (t.indexOf('\\n', i) + 1 || t.length + 1) - 1); })()"})
+        self.assertTrue(got[-2]["until"], f"no answer to own words in {chat}")
+        return got[-1]["eval"]
+
+    def test_after_the_story_the_answer_points_to_what_is_left(self):
+        # every card answered (both branches, Theo's too), the visitor's own words in each chat: no answer names a card
+        # that is not there — the story's next step (the chip in the Hub's chat) while it is left, then the end; Theo's
+        # phone has no step of its own: the end. Nothing stays "Sending" on his phone; a reply from the other hub has no
+        # gap before its comma
+        nxt, here, end = ("Open Files, or take its next step in Hub's own chat.", "Tap its next step below, or open Files.",
+                          "and it has played to the end. Open Files, or install Hub to run your own.")
+        self.window = [1440, 900]
+        self.addCleanup(setattr, self, "window", None)
+        for branch in scenes.ANSWERS:
+            with self.subTest(branch=branch):
+                self.stage()
+                steps = [{"eval": f"{NORA}.location.hash = '#/s/api', 1"}, self.nora_shows(scenes.API_QUESTION),
+                         self.nora_answers(scenes.API_ANSWERS[0]),
+                         {"until": f"{NORA}.__demo.past('api-card') && !{NORA}.__demo.playing", "ms": WAIT},
+                         {"eval": f"{NORA}.location.hash = '#/s/hub', 1"}, self.nora_shows(scenes.QUESTION),
+                         self.nora_answers(branch),
+                         {"until": f"{NORA}.__demo.past('card') && !{NORA}.__demo.playing", "ms": WAIT}]
+                if branch == scenes.ANSWERS[1]:
+                    steps += [{"until": f"!!{THEO}.document.querySelector('form.ask-card label.opt')", "ms": WAIT},
+                              {"eval": f"[...{THEO}.document.querySelectorAll('form.ask-card label.opt')].find((o) => "
+                                       f"o.innerText.startsWith({json.dumps(scenes.THEO_ANSWERS[0])})).click(), 1"},
+                              {"until": f"{NORA}.__demo.past('theo-card') && !{NORA}.__demo.playing && "
+                                        f"!{THEO}.document.querySelector('form.ask-card')", "ms": WAIT}]
+                got = self.page(*steps, {"sleep": 2500})
+                self.assertFalse([g for g in got if g.get("until") is False], got)
+                said = {chat: self.reply_in(NORA, chat) for chat in ("api", "docs", "web", "hub")}
+                for chat, words in said.items():
+                    self.assertTrue(words.endswith(here if chat == "hub" else nxt), f"{chat}: {words}")
+                self.assertTrue(self.reply_in(THEO, "copy").endswith(end))
+                # his phone's field folds back to its one row once the hub has answered (it opened for the words)
+                self.assertTrue(self.page({"until": f"!!{THEO}.document.querySelector('.dock-inner.clean-rest')",
+                                           "ms": 5000})[0]["until"], "Theo's field stayed open after the hub's answer")
+                theo, gap = json.loads(self.page({"eval": (
+                    f"(() => {{ const b = {NORA}.document.querySelector('.hubth-m.in .hubth-by > b'); "
+                    f"return JSON.stringify([{THEO}.document.querySelector('main').innerText, b && "
+                    "Math.round(b.nextElementSibling.getBoundingClientRect().left - b.getBoundingClientRect().right)]); })()")})
+                    [0]["eval"])
+                self.assertNotIn("Sending", theo)
+                self.assertNotIn("The user's answer to question", theo)
+                self.assertIsNotNone(gap, "no reply from Theo's hub in the Hub's chat")
+                self.assertLessEqual(abs(gap), 1)
+        # the chip's scene: its answer carries the restart link — in the Hub's chat the step is that link above the
+        # visitor's words, elsewhere the Hub's own chat
+        link = f"{NORA}.document.querySelector('main a[href=\"{scenes.RESTART_LINK}\"]')"
+        got = self.page({"until": f"!!{NORA}.document.getElementById('demo-next')", "ms": WAIT},
+                        {"eval": f"{NORA}.document.getElementById('demo-next').click(), 1"},
+                        {"until": f"{NORA}.__demo.past('voice') && !{NORA}.__demo.playing", "ms": WAIT},
+                        {"until": f"!!{link}", "ms": WAIT})
+        self.assertFalse([g for g in got if g.get("until") is False], got)
+        with self.subTest(step="the restart link"):
+            self.assertTrue(self.reply_in(NORA, "hub").endswith("Tap its next step above, or open Files."))
+            self.assertTrue(self.reply_in(NORA, "api").endswith(nxt))
+        # the restart after it: nothing is left anywhere — the end, in the Hub's chat too (no chip)
+        got = self.page({"eval": f"{NORA}.location.hash = '#/s/hub', 1"}, {"until": f"!!{link}", "ms": WAIT},
+                        {"eval": f"{link}.click(), 1"},
+                        {"until": f"{NORA}.__demo.scene === 'restart' && !{NORA}.__demo.playing", "ms": WAIT},
+                        {"sleep": 2000})
+        self.assertFalse([g for g in got if g.get("until") is False], got)
+        for chat in ("hub", "api"):
+            self.assertTrue(self.reply_in(NORA, chat).endswith(end), chat)
+        self.assertIsNone(json.loads(self.page({"eval": f"JSON.stringify({NORA}.document.getElementById('demo-next')"
+                                                        "?.textContent ?? null)"})[0]["eval"]))
+        # the link has done its part: plain words, the colour of the text around it, nothing to press or tab to; a
+        # press on it starts nothing
+        got = self.page({"eval": f"{NORA}.location.hash = '#/s/hub', 1"}, {"until": f"!!{link}", "ms": WAIT},
+                        {"eval": f"(() => {{ const a = {link}, s = {NORA}.getComputedStyle(a), p = {NORA}.getComputedStyle(a.parentElement); "
+                                 "return JSON.stringify([s.color === p.color, s.textDecorationLine, s.pointerEvents, a.tabIndex, "
+                                 "a.getAttribute('aria-disabled')]); })()"},
+                        {"eval": f"{link}.click(), 1"}, {"sleep": 1500},
+                        {"eval": f"JSON.stringify([{NORA}.__demo.scene, {NORA}.__demo.playing, "
+                                 f"{NORA}.document.body.innerText.includes('Connecting')])"})
+        self.assertEqual(json.loads(got[2]["eval"]), [True, "none", "none", -1, "true"])
+        self.assertEqual(json.loads(got[-1]["eval"]), ["restart", None, False])
+
+    def test_in_the_landings_dialog_the_close_button_covers_no_row(self):
+        # the dialog's close button (44 px, 16 from the right, 24 from the bottom) lies over the frame: no row's time or
+        # status dot under it, wherever the list scrolls, and the list's end comes clear above it
+        self.window = [390, 844]
+        self.addCleanup(setattr, self, "window", None)
+        SiteDemo.loads += 1
+        got = self.page({"go": f"/try/?embed=1&load={self.loads}", "look": None, "feed": None},
+                        {"until": "document.documentElement.dataset.ready === '1'", "ms": WAIT},
+                        {"eval": f"(() => {{ const d = {NORA}.document; return JSON.stringify([d.documentElement.dataset"
+                                 ".demoX ?? null, Math.max(...[...d.querySelectorAll('#list .srow, #list .sgroup-h')]"
+                                 ".map((r) => r.getBoundingClientRect().right)), getComputedStyle(d.getElementById('list'))"
+                                 ".paddingBottom]); })()"})
+        demo_x, right, bottom = json.loads(got[-1]["eval"])
+        self.assertEqual(demo_x, "1")
+        self.assertLessEqual(right, 390 - 16 - 44 - 4)
+        self.assertGreaterEqual(float(bottom.rstrip("px")), 24 + 44 + 34)
+
     def test_on_a_phone_theos_answer_comes_by_itself(self):
         # Theo's window is not shown on a phone: a few seconds after his card, his answer comes to Nora's hub alone
         self.window = [390, 844]
@@ -388,6 +723,97 @@ class SiteDemo(unittest.TestCase):
                         self.nora_answers(scenes.ANSWERS[1]), self.nora_shows("One tap to yours"))
         self.assertTrue(got[1]["until"], "Nora's card is not in her hub's chat")
         self.assertTrue(got[-1]["until"], "Theo's shorter headline did not come to Nora's hub")
+
+    # the stage's own clock (the stage only, not its frames): when Nora's hub has its rows, when the stage says it is ready
+    MARKS = ("if (window.top === window) { window.__marks = {}; const t = setInterval(() => { try { "
+             "const d = document.getElementById('nora').contentDocument; if (!__marks.drawn && d && "
+             "d.querySelector('.srow, main .row') && !d.querySelector('#sk-list, .sk-feed')) "
+             "__marks.drawn = performance.now(); } catch {} if (document.documentElement.dataset.ready === '1') { "
+             "__marks.ready = performance.now(); clearInterval(t); } }, 50); }")
+
+    def test_the_stage_is_ready_as_soon_as_its_hubs_are_drawn(self):
+        # a direction with no emoji of its own has no picture of its own (Clean's compass tile): it once kept the
+        # stage from "ready" for the whole 10 s of its pictures' wait, the landing's poster over a demo long drawn
+        for width, height in ((1440, 900), (390, 844)):
+            with self.subTest(width=width):
+                self.window = [width, height]
+                self.addCleanup(setattr, self, "window", None)
+                self.stage(init=self.MARKS)
+                tile, marks = json.loads(self.page({"eval": f"JSON.stringify([!!{NORA}.document.querySelector("
+                                                            "'#list .srow[data-clean-k=dir][data-clean-tile]'), "
+                                                            "window.__marks])"})[0]["eval"])
+                self.assertTrue(tile, "no direction drawn as a tile: the case is not on the screen")
+                self.assertLess(marks["ready"] - marks["drawn"], 3000, marks)
+
+    def test_the_skeleton_holds_each_window_until_the_stage_is_ready(self):
+        # the approved state "Loading": grey plates in the page's layout over each frame (the window's list and chat,
+        # Theo's chat; on a phone Nora's list), taking the clicks; said to the landing ("shell"); gone once ready
+        look = ("JSON.stringify([document.documentElement.dataset.shell || '', [...document.querySelectorAll('.sk')]"
+                ".map((s) => [s.dataset.kind, s.querySelectorAll('i').length, getComputedStyle(s).opacity, "
+                "getComputedStyle(s).pointerEvents]), ['nora', 'theo'].map((f) => document.getElementById(f)"
+                ".getAttribute('src')), (() => { const r = document.getElementById('nora').getBoundingClientRect(); "
+                "return !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('.sk'); })()])")
+        for (width, height), kinds in (((1440, 900), ["desk", "chat"]), ((390, 844), ["list"])):
+            with self.subTest(width=width):
+                self.window = [width, height]
+                self.addCleanup(setattr, self, "window", None)
+                SiteDemo.loads += 1
+                got = self.page({"go": f"/try/?load={self.loads}&embed=1&hold=skeleton", "look": None, "feed": None},
+                                {"until": "document.documentElement.dataset.shell === '1'", "ms": WAIT}, {"eval": look})
+                shell, plates, srcs, covered = json.loads(got[-1]["eval"])
+                self.assertEqual(shell, "1")
+                self.assertEqual([p[0] for p in plates], kinds)
+                self.assertTrue(all(p[1] > 10 and p[2] == "1" and p[3] == "auto" for p in plates), plates)
+                self.assertEqual(srcs, ["about:blank", "about:blank"], "a hub loaded under the skeleton alone")
+                self.assertTrue(covered, "a click in Nora's window goes past the skeleton")
+                self.stage()
+                plates = json.loads(self.page({"sleep": 600}, {"eval": look})[-1]["eval"])[1]
+                self.assertTrue(all(p[2] == "0" and p[3] == "none" for p in plates), plates)
+
+    def test_on_a_phone_only_noras_hub_loads_and_the_builds_files_have_their_own_address(self):
+        # a phone shows Nora's hub alone: Theo's hub is not fetched while the visitor waits for hers. The demo's own
+        # files and the hubs' pages carry the build in their address (a server keeps them for good)
+        # one run of the steps: between two runs the browser's window is its own size again — wide, and a stage turned
+        # wide loads Theo's hub as it should
+        self.window = [390, 844]
+        self.addCleanup(setattr, self, "window", None)
+        SiteDemo.loads += 1
+        # ... and the diagrams' library (the Hub's report under the list asks it) only once the visitor opens a feed
+        mermaid = (f"{NORA}.performance.getEntriesByType('resource')"
+                   ".some((e) => e.name.includes('mermaid.min.js'))")
+        got = self.page(
+            {"go": f"/try/?load={self.loads}", "look": None, "feed": None},
+            {"until": "document.documentElement.dataset.ready === '1'", "ms": WAIT},
+            {"until": f"{NORA}.performance.getEntriesByType('resource').some((e) => e.name.includes('/rest-'))",
+             "ms": WAIT},
+            {"sleep": 2000},
+            {"eval": "JSON.stringify([document.getElementById('theo').getAttribute('src'), "
+                     "document.getElementById('nora').src, [...performance.getEntriesByType('resource'), "
+                     f"...{NORA}.performance.getEntriesByType('resource')].map((e) => new URL(e.name).pathname)])"},
+            {"eval": f"{NORA}.location.hash = '#/s/hub', 1"},
+            {"until": mermaid, "ms": WAIT},
+            # the Hub's chat head shows the Hub's mark as its row in the list does, not the emoji under it
+            {"until": f"!!{NORA}.document.querySelector('main > .head .head-av[data-clean-av]')", "ms": WAIT},
+            # ... and the feed scrolled under its glass capsules does not show above them: the page's colour fades in
+            {"eval": f"(() => {{ const a = {NORA}.document.querySelector('main > .head .head-av'), "
+                     f"s = a && {NORA}.getComputedStyle(a), h = {NORA}.getComputedStyle("
+                     f"{NORA}.document.querySelector('main > .head'), '::before'); return JSON.stringify(s ? "
+                     "[s.fontSize, s.backgroundImage, h.backgroundImage] : [null, null, null]); })()"})
+        theo, nora, files = json.loads(got[-5]["eval"])
+        self.assertFalse([p for p in files if p.endswith("mermaid.min.js")], "the list alone fetched the diagrams' library")
+        self.assertTrue(got[-3]["until"], "the opened feed did not get the diagrams' library")
+        self.assertIn("eval", got[-1], got[-3:])
+        size, picture, band = json.loads(got[-1]["eval"])
+        self.assertEqual(size, "0px")
+        self.assertIn("/a/hub.png", picture)
+        self.assertIn("70%", band)   # whole down to the capsules' bottom (the app's own fade is thinner from the top)
+        self.assertEqual(theo, "about:blank")
+        self.assertFalse([p for p in files if p.startswith(("/theo/", "/ru/theo/"))], files)
+        (build,) = os.listdir(os.path.join(self.out, "demo", "v"))
+        self.assertIn(f"v={build}", nora)
+        own = [p for p in files if p.startswith("/demo/")]
+        self.assertTrue(own and all(p.startswith(f"/demo/v/{build}/") for p in own), own)
+        self.assertNotIn("/i18n.json", files, "the page's plain strings file is fetched: the build has its own")
 
     def walk(self, where, extra):
         """WALK in a window of the stage: [{place, bad, text}]."""
@@ -450,7 +876,8 @@ class SiteDemo(unittest.TestCase):
     def test_a_voice_task_survives_the_hubs_restart_once(self):
         # the microphone in the hub's field gives silence, the player the story's words; the hub's answer has the link
         # that restarts the hub: the stream drops, the page connects again, docs finishes, and the voice message is in
-        # its feed once; the visitor's own text after it is refused (the recorded "accepted" is for those words only)
+        # its feed once; the visitor's own text after it goes in as their own and the hub answers in the demo's words
+        # (the recorded "accepted" is for those words only)
         self.stage()
         self.page({"eval": f"{NORA}.location.hash = '#/s/hub', 1"}, self.nora_shows(scenes.QUESTION))
         got = self.page(*self.press_mic(NORA),
@@ -473,9 +900,14 @@ class SiteDemo(unittest.TestCase):
         got = self.page(*self.own_text(NORA),
                         {"until": f"{NORA}.__demo.log.filter((r) => r[1] === '/api/send').length >= 2", "ms": WAIT},
                         {"eval": f"JSON.stringify({NORA}.__demo.log.filter((r) => r[1] === '/api/send'))"},
-                        self.nora_shows("This is a demo"))
-        self.assertEqual([r[2] for r in json.loads(got[-2]["eval"])], [202, 403], got[-2]["eval"])
-        self.assertTrue(got[-1]["until"], "no refusal in the demo's words after the voice message")
+                        self.nora_shows("This demo follows a script"),
+                        {"eval": f"{NORA}.document.querySelector('main').innerText"})
+        self.assertEqual([r[2] for r in json.loads(got[-3]["eval"])], [202, 202], got[-3]["eval"])
+        self.assertTrue(got[-2]["until"], "no answer in the demo's words after the voice message")
+        # the restart was the story's last scene: the answer points to no card — Files, or Hub itself
+        feed = got[-1]["eval"]
+        self.assertIn("it has played to the end. Open Files, or install Hub to run your own.", feed)
+        self.assertNotIn("answer a card in another chat", feed)
 
     def test_the_phone_and_the_catalog_are_live_off_the_story(self):
         # Settings opened on the visitor's own: Nora's phone paired through hub-connect, the catalog's plugins
@@ -543,22 +975,174 @@ class SiteDemo(unittest.TestCase):
             self.assertEqual(head[:8], b"\x89PNG\r\n\x1a\n", name)
             self.assertEqual(struct.unpack(">II", head[16:24]), (2 * w, 2 * h), name)
 
+    def own(self, *ends):
+        """The build's own files ending so (/demo/v/<build>/), with their text."""
+        (build,) = os.listdir(os.path.join(self.out, "demo", "v"))
+        where = os.path.join(self.out, "demo", "v", build)
+        for name in sorted(os.listdir(where)):
+            if name.endswith(ends):
+                with open(os.path.join(where, name), encoding="utf-8") as f:
+                    yield name, f.read()
+
     def test_the_account_pool_is_nowhere(self):
-        with open(os.path.join(self.out, "demo", "pack-nora-en.js"), encoding="utf-8") as f:
-            pack = f.read()
-        self.assertIsNone(clean.POOL.search(pack))
+        packs = dict(self.own(".js", ".json"))
+        self.assertTrue({"pack-nora-en.js", "rest-nora-en.json"} <= set(packs), sorted(packs))
+        for name, text in packs.items():
+            self.assertIsNone(clean.POOL.search(text), name)
         self.open("/#/settings/accounts", expect="Claude Code")
         text = self.page({"sleep": 1500}, {"eval": "document.body.innerText"})[-1]["eval"]
         self.assertIsNone(clean.POOL.search(text), text[:500])
 
     def test_the_demo_never_calls_itself_made_up(self):
         # the designer's word: no "invented data" mark anywhere a visitor reads (frame titles, catalog texts)
-        for name in sorted(os.listdir(os.path.join(self.out, "demo"))):
-            if name.endswith("-en.js") or name == "stage-text.js":
-                with open(os.path.join(self.out, "demo", name), encoding="utf-8") as f:
-                    # (the hub's own "What is new" may say "fictional" of a test's folder: the mark is of the data)
-                    self.assertNotRegex(f.read(), r"(?i)\b(invented|fictional|made[- ]up|fake) (data|catalog)\b"
-                                                  r"|\bon invented\b", name)
+        texts = [(n, t) for n, t in self.own(".js", ".json")
+                 if "-en." in n or n.startswith("i18n-en-") or n == "stage-text.js"]
+        self.assertTrue(any(n.startswith("rest-") for n, _ in texts) and any(n.startswith("i18n-en") for n, _ in texts))
+        for name, text in texts:
+            # (the hub's own "What is new" may say "fictional" of a test's folder: the mark is of the data)
+            self.assertNotRegex(text, r"(?i)\b(invented|fictional|made[- ]up|fake) (data|catalog)\b"
+                                      r"|\bon invented\b", name)
+
+
+class Words(unittest.TestCase):
+    """The demo's own words on the screen (no browser needed)."""
+
+    def test_no_long_dash_in_what_the_demo_says(self):
+        # the interface's texts carry no long dash (a comma, a colon or a full stop instead), in every language of the
+        # demo's strings: the story's words (the agents' messages, cards, the files the visitor opens) and the stage's
+        dashes = "—–"
+        found = []
+
+        def walk(where, v):
+            if isinstance(v, str):
+                if any(d in v for d in dashes):
+                    found.append(f"{where}: {v[:80]!r}")
+            elif isinstance(v, dict):
+                for k, x in v.items():
+                    walk(f"{where}.{k}", x)
+            elif isinstance(v, (list, tuple, set)):
+                for i, x in enumerate(v):
+                    walk(f"{where}[{i}]", x)
+
+        walk("scenes()", scenes.scenes())
+        for name, v in vars(scenes).items():
+            if name.isupper():
+                walk(f"scenes.{name}", v)
+        top = os.path.join(os.path.dirname(scenes.__file__), "files")
+        for root, _, names in os.walk(top):
+            for n in names:
+                try:
+                    with open(os.path.join(root, n), encoding="utf-8") as f:
+                        walk(os.path.relpath(os.path.join(root, n), top), f.read())
+                except UnicodeDecodeError:
+                    pass   # a picture
+        i18n = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(scenes.__file__))), "i18n")
+        for n in sorted(os.listdir(i18n)):
+            if n.endswith(".json") and n not in ("sync.json", "glossary.json"):
+                with open(os.path.join(i18n, n), encoding="utf-8") as f:
+                    walk(n, {k: v for k, v in json.load(f).items() if k.startswith("sitedemo.")})
+        # ... and the hub page's own English texts the demo shows: every text of the page and of Files (the feed, the cards,
+        # the field, the list, every section of Settings, what a visitor opens there, the states and the errors the page and
+        # its server say) and the core's few that the page itself shows: the demo is the page itself. A range (10–40 s,
+        # 9:00–18:00) is not a dash between words; the words the page sends a session in the owner's name (a task, a
+        # question) are the model's
+        with open(os.path.join(i18n, "en.json"), encoding="utf-8") as f:
+            en = json.load(f)
+        model = {"web.main.ask_waiting_prompt", "web.groups.auto_task", "web.boards.run_text_many", "web.boards.run_text_one"}
+        shown = [k for k in en if k.startswith(("web.", "files.")) and k not in model] + [
+            "core.bus.linked_text", "cli.instance.no_main", "core.providers.none_speech"]
+        from core import system
+        bundled = os.path.join(os.path.dirname(i18n), "modules", "web", "bundled")
+        for p in ("components", "files", "flow", "tools", "usage"):
+            with open(os.path.join(bundled, p, "hub-plugin.json"), encoding="utf-8") as f:
+                shown_text = {f"{p}/hub-plugin.json": json.load(f)["description"]}
+            walk("bundled", shown_text)
+        walk("core.system", {k: v["prompt"].replace("“—”", "").replace('"—"', "") for k, v in
+                             (("review", system.REVIEW), ("stops", system.STOPS))})
+        bare = lambda v: {n: bare(x) for n, x in v.items()} if isinstance(v, dict) else v.replace("–", "")   # plural forms
+        walk("en.json", {k: bare(en[k]) for k in shown})
+        self.assertEqual(found, [])
+
+
+class Packing(unittest.TestCase):
+    """The recording in two parts (tools/sitedemo/packing.py): no browser needed."""
+
+    @staticmethod
+    def scene(name, snap):
+        return {"id": name, "at": 1.5, "stream": [[0.1, "snapshot", json.dumps(snap)], [0.2, "patch", "{\"a\": 1}"]],
+                "http": [["GET", "/api/x", "", 200, "application/json", json.dumps(snap)],
+                         ["GET", "/raw", "", 200, "text/plain", "plain words"],
+                         ["GET", "/api/icon", "", 200, "image/svg+xml", "<svg/>"]],
+                "timelines": {"s1": {"rev": 3, "items": [snap]}}, "state": snap}
+
+    def test_repeated_parts_go_once_and_come_back_whole(self):
+        from tools.sitedemo import packing
+        snap = {"sessions": [{"name": f"s{i}", "text": "a word or two " * 8} for i in range(6)]}
+        scenes_ = [self.scene(f"x{i}", {**snap, "n": i}) for i in range(5)]
+        passes = [{"choices": {}, "scenes": scenes_}, {"choices": {"x2": "b"}, "scenes": scenes_}]
+        got = packing.packed(passes)
+        self.assertTrue(packing.same(passes, got))
+        self.assertLess(len(json.dumps(got)), len(json.dumps(passes)) / 8)
+
+    def test_a_recorded_object_like_a_reference_is_refused(self):
+        from tools.sitedemo import packing
+        for odd in ({"$r": 1}, {"$j": [1]}):
+            with self.subTest(odd=odd), self.assertRaises(SystemExit):
+                packing.packed([{"choices": {}, "scenes": [{**self.scene("a", {}), "state": {"x": [odd]}}]}])
+
+    def test_the_opening_holds_the_scenes_the_page_opens_on(self):
+        from tools.sitedemo import packing
+        snap = {"sessions": []}
+        pack = {"hub": "n", "i18n": {"messages": {}}, "triggers": {"c": {"method": "POST"}},
+                "passes": [{"choices": {}, "scenes": [self.scene(x, snap) for x in "abcd"]},
+                           {"choices": {"c": "y"}, "scenes": [self.scene(x, snap) for x in "abcd"]}]}
+        opening, passes = packing.split(pack)
+        self.assertIs(passes, pack["passes"])
+        self.assertNotIn("i18n", opening)
+        first, second = opening["passes"]
+        # the page opens on the scene before the first with a trigger (b): a and b whole; c (a read looks there
+        # first) with its answers; the rest their ids and their pictures only
+        self.assertEqual(first["scenes"][:2], pack["passes"][0]["scenes"][:2])
+        self.assertEqual(first["scenes"][2], {"id": "c", "at": 1.5, "stream": [], "timelines": {},
+                                              "http": pack["passes"][0]["scenes"][2]["http"]})
+        for s in first["scenes"][3:] + second["scenes"]:
+            self.assertEqual(s, {"id": s["id"], "at": 1.5, "stream": [], "timelines": {},
+                                 "http": [["GET", "/api/icon", "", 200, "image/svg+xml", "<svg/>"]]})
+        self.assertEqual(second["choices"], {"c": "y"})
+
+    def test_only_json_answers_are_read_and_a_json_text_like_a_reference_is_refused(self):
+        from tools.sitedemo import packing
+        scene = self.scene("a", {"x": 1})
+        scene["http"] += [["GET", "/raw2", "", 200, "text/plain", "{\"10\": 1.0, \"a\": 2}"],
+                          ["GET", "/api/n", "", 200, "application/json", "{\"v\": NaN}"]]
+        got = packing.packed([{"choices": {}, "scenes": [scene]}])
+        flat = packing.unpacked(got)[0]["scenes"][0]["http"]
+        self.assertEqual(flat[-2][5], "{\"10\": 1.0, \"a\": 2}")   # not JSON by its type: as recorded
+        self.assertEqual(flat[-1][5], "{\"v\": NaN}")             # no strict JSON: as recorded
+        self.assertEqual(flat[0][5], {"$j": {"x": 1}})
+        odd = self.scene("b", {"x": 1})
+        odd["stream"].append([0.3, "patch", "{\"k\": {\"$r\": 0}}"])
+        with self.assertRaises(SystemExit):
+            packing.packed([{"choices": {}, "scenes": [odd]}])
+
+    def test_words_still_on_their_way_when_the_story_ends_show_as_delivered(self):
+        # the answer to Theo's card stayed "typing" to the end of its pass: his phone kept "Sending <the core's words>"
+        # over the field for good; one handed over within the story keeps its moment of "Sending"
+        from tools.sitedemo import bundle
+        typing = {"state": "typing", "label": "sending", "delivered_at": None}
+        snap = lambda stuck, brief: {"messages": {"m1": stuck, "m2": brief}}
+        scenes_ = [{**self.scene("a", snap(typing, typing)), "state": snap(typing, typing)},
+                   {**self.scene("b", snap(typing, {"state": "delivered", "label": "delivered"})),
+                    "state": snap(typing, {"state": "delivered", "label": "delivered"})},
+                   {**self.scene("look-x", {}), "state": snap(typing, typing)}]
+        got = bundle.settled({"choices": {}, "scenes": scenes_})
+        for s in got["scenes"]:
+            self.assertEqual(s["state"]["messages"]["m1"]["state"], "delivered", s["id"])
+            first = json.loads(s["stream"][0][2])
+            if "messages" in first:
+                self.assertEqual(first["messages"]["m1"]["state"], "delivered")
+        self.assertEqual(got["scenes"][0]["state"]["messages"]["m2"]["state"], "typing")
+        self.assertEqual(json.loads(got["scenes"][0]["http"][0][5])["messages"]["m1"]["state"], "typing")   # not a snapshot
 
 
 if __name__ == "__main__":

@@ -745,6 +745,7 @@ mark.fs-hit.fs-cur { background: color-mix(in oklch, var(--warning) 75%, transpa
 .hubth-m.in { justify-self: start; background: var(--who-soft); border-end-start-radius: var(--space-1); }
 .hubth-by { display: flex; flex-wrap: wrap; gap: 0 var(--space-1); font-size: var(--text-xs); color: var(--muted-foreground); }
 .hubth-m.in .hubth-by > b { color: var(--who); }
+.hubth-by > b + span:not(.ago) { margin-inline-start: calc(-1 * var(--space-1)); }   /* the ", " after the name: no gap before the comma */
 .hubth-m.out .hubth-by { justify-content: flex-end; }
 .hubth-txt { line-height: 1.55; overflow-wrap: anywhere; min-width: 0; }
 .hubth-svc { font-size: var(--text-xs); color: var(--muted-foreground); }

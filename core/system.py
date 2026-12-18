@@ -18,16 +18,16 @@ GONE = ("removed", "closed", "failed")
 # to look, the review is done by agent-dev (the model) over session conversations; it brings things to the owner as a
 # form, and changes nothing on its own without a "yes"
 REVIEW = {"id": "agent-dev-review", "cron": "0 10 * * *",
-          "prompt": "Daily fleet review by transcripts — skill agent-developer, section \"6. Daily review\". Nothing to "
-                    "bring to the owner — end the turn with a single \"—\"."}
+          "prompt": "Daily fleet review by transcripts: skill agent-developer, section \"6. Daily review\". Nothing to "
+                    "bring to the owner: end the turn with a single \"—\"."}
 # the stops audit of the agents (owner 2026-10-28: "make sure this internal audit runs on other hubs too and they do not
 # skip it"; "save tokens, it must not be heavy"): a stop is a rule "ask / show the owner before X" in an agent's CLAUDE.md.
 # The precheck (modules/agent_dev/stops-audit.py, no model) wakes agent-dev only when an audit is due — weekly or when an
 # agent's file grew — and repeats it on every tick until agent-dev marks it done; the page shows whether it runs (stops_view)
 STOPS = {"id": "agent-dev-stops", "cron": "0 11 * * *",
-         "prompt": "Stops audit of the agents — skill agent-developer, section \"6a. Stops audit\"; the commands are in "
+         "prompt": "Stops audit of the agents: skill agent-developer, section \"6a. Stops audit\"; the commands are in "
                    "the precheck output below. It can't be put off: the reminder repeats every day until you mark it "
-                   "--done. Nothing to bring to the owner — mark it --done and end the turn with a single \"—\"."}
+                   "--done. Nothing to bring to the owner: mark it --done and end the turn with a single \"—\"."}
 STOPS_SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "modules", "agent_dev",
                             "stops-audit.py")
 STOPS_SILENT = 2 * 86400   # no tick for longer — the hub slept or the job is broken: the page shows it red

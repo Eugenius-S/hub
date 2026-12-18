@@ -7,6 +7,12 @@
 // recorded in it (whole sections), the other answers, the feeds of every session at its end and the snapshot at its end.
 // A scene with a trigger (the page's request that starts it, e.g. an answer to a card) plays when the page sends that
 // request; the branch is the one whose key the request names, else the first.
+//
+// The pack comes in two parts (tools/sitedemo/packing.py, split): the script in <head> holds the opening — the scenes the
+// page opens on, of the first pass, the other scenes as their ids (and what the page may read of them first) — and
+// names the rest (P.rest: every pass whole, its repeated parts once, packing.packed) and the page strings (P.i18n_url). The rest is fetched after the page has loaded, or at once when
+// the page asks what only it holds; until then the page's reads are answered from the opening when it has their exact
+// answer, and anything else waits for the rest.
 (() => {
   "use strict";
   const P = window.__demoPack;
@@ -14,6 +20,8 @@
   const RealDate = Date, realFetch = window.fetch.bind(window), RealES = window.EventSource;
   // what the page says when the visitor sends words of their own (the pack carries it in the page's language)
   const DEMO_REFUSAL = P.refusal || "This is a demo: here the agents follow a script. Install Hub to talk to yours.";
+  // the landing's dialog (x=1, stage.js): its close button sits at the bottom right over the page (faces.css)
+  if (new URLSearchParams(location.search).get("x") === "1") document.documentElement.dataset.demoX = "1";
 
   // ---- a hub seen from the phone app: the page looks as the Hub app shows it (first-paint.js reads the User-Agent:
   // html.in-app app-switch; sidebar.js finds the app's channel for the row of hubs) — nothing of the page changes.
@@ -59,9 +67,36 @@
   }
 
   // ---- the clock: "now" on the page is the recording's time plus the time since the scene began. It runs: the page's
-  // own waits and retries count on it (a clock that stands leaves a feed "Loading…" for good)
-  let offset = 0;
-  const anchor = (at) => { if (at) offset = at * 1000 - RealDate.now(); };
+  // own waits and retries count on it (a clock that stands leaves a feed "Loading…" for good). It never goes back: the
+  // page measures its short waits by it (a redraw held while a button is down or the feed scrolls, a receipt's wait),
+  // and a clock set back by the minute a visitor lingered over a scene would stretch each by that minute — words sent
+  // as a scene starts stay "sending". A scene that starts later than it did in the recording moves the recording on
+  // instead: every time of it the page is given (later) is that much later, so its rows still come "just now"
+  let offset = 0, shift = 0, anchored = false;
+  const anchor = (at) => {
+    if (!at) return;
+    const want = (at + shift) * 1000 - RealDate.now();
+    if (!anchored || want >= offset) offset = want;
+    else shift += (offset - want) / 1000;
+    anchored = true;
+  };
+  // the times of the recording are seconds of its day (scene.at): a number within a day of it is a time ("ts",
+  // "delivered_at", "since", …; tests/test_site_demo.py checks no other number of a pack is there)
+  const ats = P.passes.flatMap((p) => p.scenes.map((s) => s.at)).filter(Boolean);
+  const DAY_LO = Math.min(...ats) - 86400, DAY_HI = Math.max(...ats) + 86400;
+  const moved = (v) => {
+    if (typeof v === "number") return v >= DAY_LO && v <= DAY_HI ? v + shift : v;
+    if (Array.isArray(v)) return v.map(moved);
+    if (!v || typeof v !== "object") return v;
+    const o = {};
+    for (const k of Object.keys(v)) o[k] = moved(v[k]);
+    return o;
+  };
+  // a text of the recording (JSON) as the page gets it: its times moved on with the clock
+  const later = (text) => {
+    if (!shift || typeof text !== "string" || !/^\s*[[{]/.test(text)) return text;
+    try { return JSON.stringify(moved(JSON.parse(text))); } catch { return text; }
+  };
   class DemoDate extends RealDate {
     constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + offset); }
     static now() { return RealDate.now() + offset; }
@@ -87,8 +122,68 @@
   new MutationObserver(stillTimes).observe(document, { subtree: true, childList: true, characterData: true,
     attributes: true, attributeFilter: ["data-clean-ago", "data-ts"] });
 
+  // ---- the rest of the pack and the page strings, from files of the build (the folder's own address: connect-src 'self')
+  let passes = P.passes, complete = !P.rest, resting = null;
+  // {t, b} back to the passes: {"$r": i} is the i-th part of t (itself packed so), {"$j": v} a JSON text of v
+  function unpacked({ t, b }) {
+    const done = new Map();
+    const out = (v) => {
+      if (Array.isArray(v)) return v.map(out);
+      if (!v || typeof v !== "object") return v;
+      const keys = Object.keys(v);
+      if (keys.length === 1 && keys[0] === "$r") {
+        if (!done.has(v.$r)) done.set(v.$r, out(t[v.$r]));
+        return done.get(v.$r);
+      }
+      if (keys.length === 1 && keys[0] === "$j") return JSON.stringify(out(v.$j));
+      const o = {};
+      for (const k of keys) o[k] = out(v[k]);
+      return o;
+    };
+    return out(b);
+  }
+  // a file of the build, as JSON: a drop or a bad answer is asked again a few times, a second apart and more
+  const file = (url, tries = 5) => realFetch(url).then((r) => { if (!r.ok) throw new Error(`${r.status} ${url}`); return r.json(); })
+    .catch((e) => (tries > 1 ? new Promise((ok) => setTimeout(ok, 1000 * (6 - tries))).then(() => file(url, tries - 1)) : Promise.reject(e)));
+  let lost = false;   // the rest never came: what needs it is answered as a page with no answer, not left waiting
+  function rest() {
+    if (complete || lost) return Promise.resolve();
+    resting ||= file(P.rest).then((d) => { passes = unpacked(d); complete = true; pathsKnown = null; })
+      .catch(() => { lost = true; }).then(() => setTimeout(settle, 0));   // the diagrams' library may go now (below)
+    return resting;
+  }
+  addEventListener("load", () => setTimeout(rest, 0));   // after the first frame: the page's own files went first
+  // the diagrams' library (1.1 MB) after the rest too: the page asks it as soon as a feed with a diagram is drawn, even one
+  // not on the screen (the Hub's report under a phone's list), and a script put in while the page loads holds its load
+  // event (and the rest with it). Its address is given when the rest is here (or gone): the script then loads as asked.
+  // On the stage's phone (?app=1) the list hides every feed while the page is a phone's (up to 760 px, main.js): the
+  // library waits until the visitor opens one, so a phone that only looks at the list never downloads it; the frame
+  // wider (a tablet, a phone on its side) shows a feed beside the list and gets it at once
+  const scriptSrc = Object.getOwnPropertyDescriptor(HTMLScriptElement.prototype, "src");
+  const held = [];
+  let settled = false;
+  const phonePage = matchMedia("(max-width: 760px)");
+  const listOnly = () => !!agent && phonePage.matches && /^(#\/?|#\/sessions\/?)?$/.test(location.hash);
+  const release = () => { if (settled && !listOnly()) held.splice(0).forEach((go) => go()); };
+  const settle = () => { settled = true; release(); };
+  addEventListener("hashchange", release);
+  phonePage.addEventListener("change", release);
+  Object.defineProperty(HTMLScriptElement.prototype, "src", {
+    configurable: true, get() { return scriptSrc.get.call(this); },
+    set(v) {
+      if (!/\/vendor\/(v\/[^/]+\/)?mermaid\.min\.js$/.test(String(v))) return scriptSrc.set.call(this, v);
+      held.push(() => scriptSrc.set.call(this, v));
+      release();
+    },
+  });
+  if (complete) settled = true;   // a pack with no rest: nothing to wait for
+  let strings = null;
+  const stringsOf = () => (strings ||= P.i18n ? Promise.resolve(P.i18n)
+    : file(P.i18n_url).then((d) => (P.i18n = d), (e) => { strings = null; throw e; }));   // the tests read P.i18n
+  stringsOf().catch(() => {});   // asked at once: the page asks them first
+
   // ---- where the story is
-  const passes = P.passes, triggers = P.triggers || {};
+  const triggers = P.triggers || {};
   const ids = passes[0].scenes.map((s) => s.id);
   let pass = 0;
   // before the first scene with a trigger everything is already there: the page opens on the state after them
@@ -101,17 +196,22 @@
   // a hub whose story has a voice message has the microphone on (the stand has no recognizer: its words come from
   // the pack, below)
   // ... and its "Files" where the demo's "Files" are (files/ of the folder: the next port, or the build's address)
+  // ... and a feed the visitor wrote in keeps their rows: its revision never goes below theirs (ownWords)
+  // ... and its times moved on with the clock (later)
   const shaped = (type, data) => {
     const voice = P.voice_text && (type === "snapshot" || data.includes('"voice"'));
     const files = type === "snapshot" || data.includes('"files_port"');
-    if (!voice && !files) return data;
-    const msg = JSON.parse(data);
+    const mine = own.size && data.includes('"timeline_rev"');
+    if (!voice && !files && !mine) return later(data);
+    const msg = JSON.parse(later(data));
     if (voice) msg.voice = true;
     if (files) msg.files_port = FILES_PORT;
+    if (mine && msg.timeline_rev) for (const name of own.keys()) msg.timeline_rev[name] = revOf(name, msg.timeline_rev[name] ?? 0, msg);
     return JSON.stringify(msg);
   };
   const emit = (type, data) => { const d = shaped(type, data); for (const l of listeners) l(type, d); };
-  let down = false;   // the hub is away (a restart): a new stream fails until it is back
+  let down = false;   // the hub is away (a restart): a new stream waits until it is back
+  const waiting = new Set();   // the streams the page opened while it was away: they open as it comes back
 
   function choices(p) { return passes[p].choices || {}; }
 
@@ -152,6 +252,183 @@
   // ---- answers
   const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json" } });
 
+  // ---- the visitor's own words (the approved state "Own message", 17.12): taken as sent — a row of the chat as the hub
+  // writes an owner's message — and the hub answers in the demo's words with a link to install Hub: nothing red. The
+  // chat's next recorded message, when it has one, then waits over the field as a chip that plays it. The rows go in
+  // between the recorded ones (fractional k, seq, rev): what the story says next still comes after them
+  const own = new Map();   // session -> the rows the visitor's words added
+  const INSTALL = "https://github.com/icons8/hub#quick-start";
+  const mainName = () => (live.sessions || []).find((s) => s && s.kind === "hub")?.name || "hub";
+  // a feed's revision as the page is told it: the story's, never below the visitor's own rows in it (a scene's end, a
+  // branch or the restart put the recorded one back — their rows would drop out)
+  const ownTop = (name, f = (r) => r.rev) => Math.max(0, ...(own.get(name) || []).map(f));
+  function revOf(name, recorded, state = live) {
+    const v = recorded ?? (state.timeline_rev || {})[name] ?? 0;
+    return Math.max(v, ownTop(name));
+  }
+  function feedEnd(name) {   // the last row of a session's feed on screen now: its k, seq and rev
+    const scenes = passes[pass].scenes;
+    let full = null;
+    for (let i = Math.max(playing ?? pos, pos); i >= 0 && !full; i--) full = scenes[i].timelines?.[name] || null;
+    const want = revOf(name, (live.timeline_rev || {})[name] ?? full?.rev ?? 0);
+    const mine = own.get(name) || [];
+    const rows = [...(full?.items || []), ...mine].filter((r) => (r.rev || 0) <= want);
+    const top = (f) => Math.max(0, ...rows.map(f).filter(Number.isFinite));
+    // the time of the last row as the page has it: the recording's moved on (later), the visitor's own as they came
+    return { k: top((r) => r.k), seq: top((r) => r.seq), rev: want, ts: top((r) => (mine.includes(r) ? r.ts : moved(r.ts))) };
+  }
+  function addOwn(name, row) {
+    // halfway to the next whole number: the story's own rows (whole numbers) stay after the visitor's, however many
+    const next = (v) => v + (Math.floor(v) + 1 - v) / 2;
+    const end = feedEnd(name), seq = next(Math.max(live.seq || 0, ...[...own.values()].flat().map((r) => r.seq)));
+    // ... and never before the feed's last row in time: the page lays a feed out by time (main.js feedList), and a scene
+    // that starts between the words and the answer sets the clock to its own recording (anchor) — the answer would go
+    // above the words it answers
+    const r = { ...row, k: next(end.k), seq: next(end.seq), rev: next(end.rev), ts: Math.max(row.ts, end.ts + 0.001) };
+    if (r.kind === "in") r.id = `m${r.seq}`;
+    own.set(name, [...(own.get(name) || []), r]);
+    live = { ...live, seq, timeline_rev: { ...(live.timeline_rev || {}), [name]: r.rev } };
+    emit("patch", JSON.stringify({ seq, timeline_rev: live.timeline_rev }));
+    return r;
+  }
+  // an open card: a session of this hub waits for the owner's answer (the snapshot's `pending`); on the stage (/try/,
+  // the same origin) the other hub's player says the same of its own, so a card on Theo's phone counts at Nora's
+  const cardsOpen = () => (live.sessions || []).some((s) => (s?.pending || []).length > 0);
+  const peers = () => {
+    try {
+      return [...window.parent.document.querySelectorAll("iframe")].map((f) => f.contentWindow)
+        .filter((w) => w && w !== window && w.__demo).map((w) => w.__demo);
+    } catch { return []; }
+  };
+  const cardsElsewhere = () => peers().some((d) => d.cardsOpen?.());
+  // a scene playing here or on the other hub that leads somewhere: what comes of it (a later scene, a card it leaves
+  // open) is not on the screen yet. The story's last step (the restart) leads nowhere — the recording's looks after it are
+  // no steps: words sent while it plays get the end
+  const leads = () => playing != null && (ids.some((id, n) => n > playing && triggers[id])
+    || (passes[pass].scenes[playing].state?.sessions || []).some((s) => (s?.pending || []).length > 0));
+  const busy = () => leads() || peers().some((d) => d.leads?.());
+  // a scene ahead the visitor starts from a feed (the restart link): the story is not over while it is there; the other
+  // hub's scenes it starts itself (its own steps) do not count here
+  const linkAhead = () => ids.some((id, n) => n > Math.max(pos, playing ?? -1) && triggers[id]?.outage);
+  function ownWords(body) {
+    let sent;
+    try { sent = JSON.parse(body || "{}"); } catch { return null; }
+    const name = typeof sent.session === "string" ? sent.session : "", text = String(sent.text || "").trim();
+    if (!name || !text) return null;
+    // the chat's open card is pinned under its feed: the answer points to it; a chat with none — to Files and the others.
+    // Read as the words are sent, from the chat on screen (its head names it; the hash may be the list's, #/sessions)
+    const onScreen = document.querySelector("main > .head h2")?.title === name;
+    const card = onScreen && !!document.querySelector("main .ask-card");
+    // ... and the restart link already in the feed above the words (it comes below them while its scene still plays)
+    const linkAbove = onScreen && !!document.querySelector('main a[href="#demo-restart"]');
+    const mine = addOwn(name, { ts: Date.now() / 1000, kind: "in", text, attachments: [], channel: "web", sender: null,
+      from: { kind: "owner" } });
+    setTimeout(() => {
+      // what the answer points to: the card below; a card in another chat or on the other hub; with no card anywhere, the
+      // story's next step (the chip: below in this chat, else in the Hub's own chat — which then offers it); a step the
+      // visitor takes in a feed (the restart link) or a scene still playing here or on the other hub — the same; with
+      // none — the end: Files or Hub. In the Hub's own chat the step is here: the link above, or what comes below
+      const here = nextStep(name), link = linkAhead(), later = !here && (anyNextStep() || link || busy());
+      if (later) chips.add(mainName());
+      const inHub = name === mainName();
+      const said = (card ? P.script_reply : cardsOpen() || cardsElsewhere() ? P.script_reply_free
+        : here ? P.script_reply_next_here
+        : later && inHub ? (link && linkAbove ? P.script_reply_next_above : P.script_reply_next_here)
+        : later ? P.script_reply_next : P.script_reply_end) || P.script_reply;
+      const hub = mainName(), words = `${said}\n\n[${P.install}](${INSTALL})`, ts = Date.now() / 1000;
+      // in the hub's own chat its answer; in another chat the hub's reply there (by its name, markdown, never folded into
+      // "Brief"'s group of messages between sessions as words with a sender would be)
+      addOwn(name, name === hub ? { ts, kind: "out", text: words } : { ts, kind: "reply", from: hub, again: true, text: words });
+      chips.add(name);
+      chip();
+      // the field lets go once the hub has answered: on a phone a field being written in opens its second row (executors,
+      // the model) and keeps it, so the chat would jump by that row under the answer; the demo asks no more words. The
+      // page redraws the field when the words go: the focus may be gone already without the field having been left, and a
+      // window not in front gets no focus events at all (the phone theme then still counts it as written in) — it is told
+      // so, as a blur in front would (twice is harmless: the theme looks where the focus is)
+      const field = document.querySelector("main form.composer:not(.ask-card form) textarea");
+      if (field && !field.value.trim()) {
+        if (document.activeElement === field) field.blur();
+        if (!field.closest("form")?.contains(document.activeElement)) field.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+      }
+    }, 900);
+    return json({ ok: true, receipt: "accepted", seq: mine.seq, id: mine.id }, 202);
+  }
+
+  // the chat's next step: the next recorded message to this session (a scene a send of these words starts, not played
+  // yet); none — no chip. A tap sends those words: the scene plays as recorded
+  const chips = new Set();   // the chats where the visitor wrote their own words
+  // a step still to take: after the scene on screen and after the one playing (its words are already sent)
+  const stepAt = (n, name) => n > Math.max(pos, playing ?? -1) && triggers[ids[n]]?.path === "/api/send" && !!triggers[ids[n]].has
+    && (name === undefined || triggers[ids[n]].session === name);
+  const nextStep = (name) => {
+    const i = ids.findIndex((id, n) => stepAt(n, name));
+    return i < 0 ? null : triggers[ids[i]].has;
+  };
+  const anyNextStep = () => ids.some((id, n) => stepAt(n));
+  const openChat = () => decodeURIComponent((location.hash.match(/^#\/s\/([^/?#]+)/) || [])[1] || "");
+  function chip() {
+    const name = openChat(), words = chips.has(name) && playing == null ? nextStep(name) : null;
+    // the last of the chat's feed, right over its field (the field floats over the feed on a phone: the feed leaves room)
+    // one node for the same words: the page rebuilds its feed (it drops what it did not build) and the chip goes back in
+    // as it was — a press across a redraw still lands, its focus stays
+    const feed = document.querySelector("main .feed .feed-inner");
+    if (!words || !feed) { chipNode?.remove(); return; }
+    if (!chipNode || chipNode.dataset.words !== words || chipNode.dataset.chat !== name) {
+      chipNode?.remove();
+      const c = chipNode = document.createElement("button");
+      Object.assign(c, { type: "button", id: "demo-next", className: "demo-next", textContent: words });
+      Object.assign(c.dataset, { words, chat: name });
+      c.addEventListener("click", () => {
+        chips.delete(name);
+        c.remove();
+        chipNode = null;
+        window.fetch("/api/send", { method: "POST", headers: { "Content-Type": "application/json", "X-Hub": "1" },
+          body: JSON.stringify({ session: name, text: words }) });
+      });
+    }
+    if (chipNode.parentElement !== feed || chipNode.nextElementSibling) {
+      const had = document.activeElement === chipNode;
+      feed.append(chipNode);
+      if (had) chipNode.focus();
+    }
+  }
+  let chipNode = null;
+  // the hub's reply in another chat as Clean draws a session's reply: its face in the left column, its name in bold (Clean
+  // finds the replier by the first word, a session's name — the Hub's is shown by its label)
+  function dress() {
+    const face = document.querySelector("#list .srow[data-clean-k='hub']")?.style.getPropertyValue("--clean-face")
+      || 'url("/static/clean/a/hub.png")';
+    for (const rows of own.values()) for (const r of rows) {
+      if (r.kind !== "reply") continue;
+      const row = document.querySelector(`main .row[data-key="${r.seq}reply"]`), g = row?.querySelector(":scope > .g");
+      if (!g || g.querySelector(".clean-av")) continue;
+      const av = document.createElement("span");
+      av.className = "clean-av";
+      av.dataset.cleanAv = face;
+      av.style.setProperty("--clean-av", face);
+      g.replaceChildren(av);
+      const first = row.querySelector(".reply-box > .meta")?.firstChild, m = first?.nodeType === 3 && /^([^,\s]+)([\s\S]*)$/.exec(first.nodeValue);
+      // the name and the time as the Hub's own chat writes them ("Hub just now"), not a session's reply ("Hub, just now")
+      if (m) first.replaceWith(Object.assign(document.createElement("b"), { className: "clean-who", textContent: m[1] }),
+        document.createTextNode(m[2].replace(/^,\s*/, " ")));
+    }
+  }
+  // the restart link once the restart has played: the page draws it anew with the feed
+  function spent() {
+    if (!document.documentElement.dataset.demoRestarted) return;
+    for (const a of document.querySelectorAll('a[href="#demo-restart"]:not([tabindex])')) {
+      a.tabIndex = -1;
+      a.setAttribute("aria-disabled", "true");
+    }
+  }
+  let chipFrame = 0;
+  new MutationObserver(() => {
+    if ((chips.size || own.size || document.documentElement.dataset.demoRestarted) && !chipFrame)
+      chipFrame = requestAnimationFrame(() => { chipFrame = 0; dress(); chip(); spent(); });
+  }).observe(document, { subtree: true, childList: true });
+  addEventListener("hashchange", () => chip());
+
   // where the paths of the agents' words lead (static/js/markdown.js asks a batch of them): each path by what any
   // recording answered for it — the batches of a play differ from the recorded ones
   let pathsKnown = null;
@@ -168,12 +445,14 @@
     }
     let items = [];
     try { items = JSON.parse(body).items || []; } catch { /* none */ }
-    return json({ items: items.map((item) => pathsKnown.get(JSON.stringify(item)) || {}) });
+    return json({ items: items.map((item) => moved(pathsKnown.get(JSON.stringify(item)) || {})) });
   }
 
+  // a recorded answer as the page gets it (its times moved on with the clock)
+  const replay = (hit) => new Response(later(hit[5]), { status: hit[3], headers: { "Content-Type": hit[4] || "application/json" } });
   function recorded(method, path, body) {
     const hit = recordedRaw(method, path, body);
-    return hit ? new Response(hit[5], { status: hit[3], headers: { "Content-Type": hit[4] || "application/json" } }) : null;
+    return hit ? replay(hit) : null;
   }
 
   // what a recorded action and the visitor's must share for the recorded answer to be theirs: the words sent and the
@@ -200,7 +479,9 @@
     } catch { return false; }
   }
 
-  function recordedRaw(method, path, body = "") {
+  // early: the opening only (the rest not here yet) — an exact answer of the scenes played or nothing (a looser answer
+  // of the opening may lose to an exact one of the rest)
+  function recordedRaw(method, path, body = "", early = false) {
     const bare = path.split("?")[0];
     const scenes = passes[pass].scenes;
     const upto = playing ?? pos;
@@ -214,12 +495,13 @@
     const find = (list) => list.find(([m, p, sent]) => m === method && (exact ? p === path : p.split("?")[0] === bare)
       && (method === "GET" || sameBody(p, body, sent, read)));
     let exact;
-    for (exact of [true, false]) {
+    for (exact of early ? [true] : [true, false]) {
       for (const i of order) {
         const hit = find(scenes[i].http);
         if (hit) return hit;
       }
     }
+    if (early) return null;
     // the visitor's own look is kept in the first pass only (bundle.shared_look): a read nothing of this pass answers
     if (pass && (method === "GET" || read)) {
       for (exact of [true, false]) {
@@ -234,17 +516,19 @@
 
   // a feed as the page asks it (static/js/timeline.js): the rows changed after `since`, of the snapshot's epoch, up to
   // the revision the snapshot names — rows the stream has not "reached" yet stay out until it does
-  function timeline(q) {
+  function timeline(q, early = false) {
     const name = q.get("session"), since = Number(q.get("since") || 0), epoch = live.epoch;
     const scenes = passes[pass].scenes;
     let full = null;
     for (let i = Math.max(playing ?? pos, pos); i >= 0 && !full; i--) full = scenes[i].timelines?.[name] || null;
+    if (!full && early) return null;
     if (!full) return json({ error: "no such session" }, 404);
-    const want = (live.timeline_rev || {})[name] ?? full.rev;
-    const upto = full.items.filter((r) => (r.rev || 0) <= want);
+    const want = revOf(name, (live.timeline_rev || {})[name] ?? full.rev);
+    const mine = own.get(name) || [];
+    const upto = [...full.items, ...mine].filter((r) => (r.rev || 0) <= want).sort((a, b) => a.k - b.k);
     const whole = q.get("epoch") !== epoch || !since;
-    const items = whole ? upto : upto.filter((r) => (r.rev || 0) > since);
-    return json({ ...full, epoch, rev: Math.max(want, since), full: whole, items });
+    const items = (whole ? upto : upto.filter((r) => (r.rev || 0) > since)).map((r) => (mine.includes(r) || !shift ? r : moved(r)));
+    return json({ ...(shift ? moved({ ...full, items: [] }) : full), epoch, rev: Math.max(want, since), full: whole, items });
   }
 
   // the scene the page's request starts: a later one whose trigger it is (the request, the session, the words). The
@@ -261,6 +545,12 @@
 
   // the scenes before `target` the visitor passed by (a card left unanswered): the recording holds whole sections, so a
   // later scene carries what the earlier ones did — caught up at once, on the branch of this pass, without animation
+  // the scene playing now has ended (resolves at once when none plays)
+  const idle = () => new Promise((done) => {
+    const look = () => (playing == null ? done() : setTimeout(look, 100));
+    look();
+  });
+
   function catchUp(target) {
     if (target <= pos + 1) return;
     pos = target - 1;
@@ -281,8 +571,13 @@
     // the full snapshot the restarted hub sent) plays
     down = true;
     playing = next;
+    // the link that started it has done its part: plain words from now on (faces.css), out of the keyboard's way too
+    document.documentElement.dataset.demoRestarted = "1";
+    spent();
     for (const l of [...listeners]) l("error", "");
-    setTimeout(() => { down = false; play(next); }, 2600);
+    // back: the page's attempt under way connects at once (words written meanwhile come with its first snapshot), not at
+    // its next try seconds later
+    setTimeout(() => { down = false; for (const s of [...waiting]) s.open(); waiting.clear(); play(next); }, 2600);
   }
 
   function trigger(method, path, body) {
@@ -293,12 +588,13 @@
     catchUp(next);
     start(next, branchOf(ids[next], body));
     const hit = passes[pass].scenes[next].http.find(([m, p]) => m === method && p.split("?")[0] === t.path);
-    return hit ? new Response(hit[5], { status: hit[3], headers: { "Content-Type": hit[4] } }) : json({ ok: true }, 202);
+    return hit ? replay(hit) : json({ ok: true }, 202);
   }
 
   // a scene started from outside the page's requests: the other hub's scene led to it (the stage), or the visitor's
   // link "restart the hub" in the feed; `key` is the branch the visitor chose there
   function external(id, key) {
+    if (!complete) { rest(); return false; }   // the stage asks again on its next look
     const target = ids.indexOf(id);
     if (target <= pos || !triggers[id]?.external || playing != null) return false;
     catchUp(target);
@@ -312,12 +608,22 @@
     if (!a) return;
     e.preventDefault();
     e.stopPropagation();
-    external("restart");
+    rest().then(() => external("restart"));
   }, true);
+
+  // what the opening answers by itself (the rest not here yet): the strings, a feed of the scenes played, a read with
+  // its exact recorded answer; null — the rest is needed
+  function early(method, url, body) {
+    if (url.pathname === "/i18n.json") return stringsOf().then((d) => json(d), () => json({}, 503));
+    if (url.pathname === "/api/timeline" && method === "GET") return timeline(url.searchParams, true);
+    if (method !== "GET" && !readOf(method, url.pathname + url.search, body)) return null;
+    const hit = recordedRaw(method, url.pathname + url.search, body, true);
+    return hit ? replay(hit) : null;
+  }
 
   function respond(method, url, body) {
     const path = url.pathname + url.search;
-    if (url.pathname === "/i18n.json") return json(P.i18n);
+    if (url.pathname === "/i18n.json") return stringsOf().then((d) => json(d), () => json({}, 503));
     // the recognizer of a voice message: the words of the story (the microphone gave silence: nothing was listened to)
     if (url.pathname === "/api/voice" && method === "POST" && P.voice_text) return json({ text: P.voice_text });
     if (url.pathname === "/api/timeline" && method === "GET") return timeline(url.searchParams);
@@ -325,16 +631,26 @@
     // Settings asks the hub to check itself again when the recorded check is old: taken, the recorded check stays
     if (url.pathname === "/api/setup/run" && method === "POST" && /"step"\s*:\s*"doctor"/.test(body)) return json({ ok: true });
     if (url.pathname === "/api/restart" && method === "POST" && external("restart")) return json({ ok: true }, 202);
+    // a step of a later scene taken while one still plays (a card that came mid-scene, tapped before its scene ends):
+    // it waits for that scene's end and then starts its own, as the hub takes an answer after the turn: never refused
+    if (playing != null && triggered(method, path, body) > playing) return idle().then(() => respond(method, url, body));
     const started = trigger(method, path, body);
     if (started) return started;
     const got = recorded(method, path, body);
     if (got) return got;
+    if (method === "POST" && url.pathname === "/api/send") return ownWords(body) || json({ error: DEMO_REFUSAL, code: "demo" }, 403);
     return method === "GET" ? json({}, 404) : json({ error: DEMO_REFUSAL, code: "demo" }, 403);
   }
 
   const log = [];   // what the page asked and what it got: for the tests (a request the pack has no answer for)
-  function answer(method, url, body) {
-    const r = respond(method, url, body);
+  async function answer(method, url, body) {
+    let r = complete ? null : early(method, url, body);
+    if (!r) {
+      await rest();
+      r = complete ? respond(method, url, body)
+        : method === "GET" ? json({}, 404) : json({ error: DEMO_REFUSAL, code: "demo" }, 403);   // the rest never came
+    }
+    r = await r;
     log.push([method, url.pathname + url.search, r.status]);
     return r;
   }
@@ -366,13 +682,17 @@
       };
       setTimeout(() => {
         if (this.readyState === 2) return;
-        if (down) return this.fail();   // the hub is away: the page retries on its own pause
-        this.readyState = 1;
-        this.onopen?.(new Event("open"));
-        this.dispatchEvent(new Event("open"));
-        this.feed("snapshot", shaped("snapshot", JSON.stringify(live)));
-        listeners.add(this.feed);
+        if (down) return waiting.add(this);   // the hub is away: the attempt waits for it (as a connection to a port coming up)
+        this.open();
       }, 60);
+    }
+    open() {
+      if (this.readyState === 2) return;
+      this.readyState = 1;
+      this.onopen?.(new Event("open"));
+      this.dispatchEvent(new Event("open"));
+      this.feed("snapshot", shaped("snapshot", JSON.stringify(live)));
+      listeners.add(this.feed);
     }
     fail() {   // the connection dropped, as a hub that went away drops it
       listeners.delete(this.feed);
@@ -380,7 +700,7 @@
       this.onerror?.(new Event("error"));
       this.dispatchEvent(new Event("error"));
     }
-    close() { this.readyState = 2; listeners.delete(this.feed); }
+    close() { this.readyState = 2; listeners.delete(this.feed); waiting.delete(this); }
   }
   DemoSource.CONNECTING = 0; DemoSource.OPEN = 1; DemoSource.CLOSED = 2;
   window.EventSource = function (url, opts) {
@@ -447,6 +767,8 @@
     choice: (id) => choices(pass)[id],
     past: (id) => ids.includes(id) && ids.indexOf(id) <= pos,
     play: external,
+    cardsOpen,
+    leads,
     log,
     refusal: DEMO_REFUSAL,
   };
