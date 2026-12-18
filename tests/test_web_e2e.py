@@ -24687,6 +24687,57 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[7]["eval"], [False, False], got)         # gathered, and no pill to press
         self.assertEqual(got[-1]["errors"], [])
 
+    def test_files_tiles_stay_in_place_while_the_library_gathers(self):
+        """Opened for the first time, the section sits on its page while the library reads the journal archives in the
+        background and the page asks for the first tiles again every 3 s. The tiles shown stay where they are, a side that
+        comes in adds only to the end: sides read oldest first put their newer files above the shown ones, and the whole
+        grid shuffled and jumped for as long as the gathering took (hub 1.19.0: 85 archives)."""
+        from core import history, journal, library, reducer
+        d = tempfile.mkdtemp(prefix="library-")
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)   # portable: a temp folder of plain files
+        self.ev("session.requested", "a", session_id="s-a", cwd=d)
+        self.ev("session.started", "a", session_id="s-a")
+
+        def send(name):
+            with open(os.path.join(d, name), "w") as f:
+                f.write("x\n")
+            self.ev("owner.file", None, path=os.path.join(d, name), caption=name, channel="session", owner=False, sender="a")
+        for k in range(3):   # three archives of three files each, oldest first, and the live journal after them
+            for i in range(3):
+                send(f"old{k}-{i}.md")
+            for i in range(4):
+                self.ev("session.said", "a", text=f"noise {k}-{i}")
+            st = reducer.fold(reducer.empty(), journal.read(self.j.path))
+            journal.rotate(self.state, st, keep=2, per_session=2)
+            self.j = journal.Journal(self.j.path)
+        send("live.md")
+        history.History(self.state).build_all()
+        self.settle()
+
+        def made(lib, code):   # a side in a second and a bit, in this process: the gathering takes the time it takes at the hub
+            if code.startswith("library.main"):
+                time.sleep(1.2)   # portable: the pace of the case under test (a slow machine), not a wait for a condition
+            exec(code, {"library": library})
+        record = ("window.__shown = []; new MutationObserver(() => { const g = document.querySelector('.flib-grid'); "
+                  "const names = g ? [...g.children].map((t) => t.querySelector('.flib-name').textContent) : []; "
+                  "const last = window.__shown[window.__shown.length - 1]; "
+                  "if (names.length && (!last || last.join() !== names.join())) window.__shown.push(names); "
+                  "}).observe(document, {childList: true, subtree: true});")
+        names = "[...document.querySelectorAll('#nav-extra .srow.nav .nm')].map((n) => n.textContent)"
+        with mock.patch.object(library.Library, "_run", made):
+            got = self.page({"go": f"http://127.0.0.1:{self.port}/#/", "init": record}, {"until": f"{names}.includes('Files')"},
+                            {"eval": "(location.hash = '#/x/files', 1)"},
+                            {"until": "document.querySelectorAll('.flib-grid > *').length === 10", "ms": 30000},
+                            {"sleep": 4000},   # a look after the last side: the same order again
+                            {"eval": "window.__shown"}, {"errors": 300})
+        self.assertTrue(got[3]["until"], got)
+        shown = got[5]["eval"]
+        self.assertGreater(len(shown), 1, shown)   # the tiles did come in parts: the case is the one under test
+        for before, after in zip(shown, shown[1:]):
+            self.assertEqual(after[:len(before)], before, shown)   # what was shown stays, in its place
+        self.assertEqual(shown[-1][0], "live.md", shown)
+        self.assertEqual(got[-1]["errors"], [])
+
     def test_files_closes_back_to_where_it_was_opened(self):
         """The section has a way out: × at the end of its head on a wide screen, "←" before the title on a phone, and Esc;
         each goes back to the chat it was opened from (16.12: the owner did not see how to close it)."""

@@ -6,6 +6,10 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-18
+- "Files": the first time you open it, the tiles no longer shuffle and jump while the hub reads the journal archives
+  in the background. The library now reads the newest archive first, and the page shows the newest files first, so
+  the tiles already on screen stay in place and the older files are added at the end. Restart the hub after updating.
+  No setting is needed.
 - When a session writes to its own executor with `hub send --about`, the hub refuses a wrong task number before
   sending and suggests numbers to try. The sender can correct the number and get the report without overwriting
   a different task's reply. This also works for tasks still in progress or waiting for the owner. For a closed task

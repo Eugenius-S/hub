@@ -274,6 +274,29 @@ class Journal(unittest.TestCase):
         self.assertEqual([a["caption"] for a in lib.all()], ["file 1"])
         self.assertEqual(lib.progress()[:2], (1, 1))
 
+    def test_the_sides_are_made_from_the_newest_archive_back(self):
+        """The tiles are shown newest first, and the page asks again while the library gathers. Sides made oldest first,
+        each one coming in put its files into the top of the list and pushed the rest down: the top of the page was
+        another set of tiles at every look for a minute (hub: 85 archives). Newest first, a side coming in adds
+        to the end of the list and the top stays where it is."""
+        for i in (1, 2, 3):
+            self.send(i)
+            self.say(20, start=i * 20)
+            journal.rotate(self.dir, self.hub.state, keep=5, per_session=5)
+            self.hub = Hub(self.dir, NullHost(), registry_dir=self.dir)
+        history.History(self.dir).build_all()
+        lib, made = self.lib(), []
+
+        def run(me, code):
+            folder, name = eval(code[len("library.main"):])
+            made.append(name)
+            library.main(folder, name)
+        with mock.patch.object(library.Library, "_run", run):
+            lib._make_sides()
+        self.assertEqual(made, lib.archives()[::-1])   # archives() — oldest first, by the last event's number
+        self.assertEqual(len(made), 3)
+        self.assertEqual(self.keys(lib.all()), ["/home/x/f1.png", "/home/x/f2.png", "/home/x/f3.png"])
+
     def test_scrub_drops_the_side_with_the_parse(self):
         self.assertIn(library.SIDE, scrub.PARSES)
 
