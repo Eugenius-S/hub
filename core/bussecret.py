@@ -213,7 +213,7 @@ def form(lang, st, o, source):
              *(["  " + t(CARD_TOTP.key, name=name)] if any(f[1] == "totp" for f in p["fields"]) else []),
              t(CARD_WHAT.key, name=name),
              *([t(CARD_ASKED_BY.key, name=name)] if asked_by else []),
-             "", t(CARD_TEXT.key), buscards._visible(o["text"], 2000)]
+             "", t(CARD_TEXT.key), buscards._visible(o["text"], 2000)[:2001]]
     labels = {GIVE: t(CARD_GIVE.key), NO: t(CARD_NO.key)}
     return {"input": {"questions": [{"question": "\n".join(lines), "header": t(CARD_HEADER.key), "multiSelect": False,
                                      "bussecret": {"give": labels[GIVE]},   # the page: «Give» by its own path
