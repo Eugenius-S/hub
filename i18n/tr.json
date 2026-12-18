@@ -8804,6 +8804,7 @@
  "web.voice.mic_busy": "Mikrofon başlatılamadı: başka bir uygulama (ör. bir arama) onu kullanıyor ya da sistem tarayıcıya erişim vermiyor. Aramayı sonlandırın ve sistem ayarlarında tarayıcının mikrofon erişimini kontrol edin (Mac'te: Sistem Ayarları → Gizlilik ve Güvenlik → Mikrofon).",
  "web.voice.mic_denied": "Tarayıcı mikrofonu vermedi: bu sayfa için erişime izin verin",
  "web.voice.mic_none": "Mikrofon bulunamadı: bir mikrofon bağlayın ya da sistem ses ayarlarından bir giriş seçin",
+ "web.voice.mic_not_ready": "Mikrofon henüz hazır değildi. Yeniden basılı tutun ve konuşun",
  "web.voice.mic_stuck": "Mikrofon açılmadı: tarayıcı mikrofonu vermiyor. Tarayıcıda hangi mikrofonun seçili olduğunu kontrol edin (adres çubuğundaki mikrofon simgesi): iPhone veya kulaklık yanıt vermiyor olabilir, dahili mikrofonu seçin. Ayrıca Sistem Ayarları → Gizlilik → Mikrofon bölümünü de kontrol edin (tarayıcının izni açık olmalı). Bu işe yaramazsa tarayıcıyı yeniden başlatın.",
  "web.voice.mic_system": "Sayfanın mikrofon izni var, ancak sistem mikrofonu tarayıcıya vermiyor: sistem ayarlarında tarayıcıya izin verin (Mac'te: Sistem Ayarları → Gizlilik ve Güvenlik → Mikrofon) ve tarayıcıyı yeniden başlatın.",
  "web.voice.opening_mic": "Mikrofon açılıyor",

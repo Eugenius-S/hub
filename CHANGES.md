@@ -197,9 +197,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   same moment it started (Chrome writes only a 110-byte header, with no sound) is no longer sent: the page keeps the
   field and its reply as they were and says the microphone gave no sound; if such a file still reaches the hub, it
   answers the same instead of the ffmpeg error and does not keep it as a failed recording. A short real recording
-  (a second of silence or one word, under 1 KB) is still recognized as before. Letting go of the microphone button
-  while the browser is still opening the microphone no longer stops the recording at once: it goes on until the next
-  press. Reload the page; the server part needs `hub restart web`
+  (a second of silence or one word, under 1 KB, in webm, ogg or mp4) is still recognized as before. Letting go of the
+  microphone button while the browser is still opening the microphone records nothing: the microphone is switched
+  off and the page says it was not ready yet, hold the button again (a released button never leaves the microphone on;
+  a short tap still records until the next press). Reload the page; the server part needs `hub restart web`
 
 ## 2026-12-17
 - "Files" now has a visible way out: × at the right of its header (on a phone, "←" before the title), or Esc. Each

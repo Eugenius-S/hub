@@ -140,6 +140,17 @@ def sniff(raw):
     return None
 
 
+NO_AUDIO_BYTES = 1024  # a webm shorter than this with no Cluster is a container header without sound (Chrome: 110 bytes)
+
+
+def header_only(raw, suffix):
+    """True — a browser recording that is only a container header, with no sound frame: the recorder stopped before its
+    first audio frame (Chrome writes 110 bytes). Judged for webm only, by its Cluster (ID 1F 43 B6 75, where the sound
+    frames are): a short real recording (silence, one word) is under 1 KB too, but has one; ogg and m4a of any size go to
+    recognition, which judges them itself."""
+    return suffix == ".webm" and len(raw) < NO_AUDIO_BYTES and b"\x1f\x43\xb6\x75" not in raw
+
+
 def _run(argv, timeout, cancel, deadline, **kw):
     """A command in its own process group: on timeout, on cancel (threading.Event) and on deadline
     (time.monotonic) it is stopped as a whole — ffmpeg, the recognition command and its descendants (also without cancel and deadline: the page,

@@ -27896,9 +27896,11 @@ class PageInChrome(test_web.WebTest):
     # the microphone of these tests: a tone through WebAudio into the REAL MediaRecorder; the page's getUserMedia answers
     # after `ms` (a slow device on Windows takes about a second); /api/voice is answered by the stub with the sizes kept
     def real_mic_stub(self, ms):
-        return ("(() => { navigator.permissions.query = () => Promise.resolve({state: 'granted'}); "
-                f"navigator.mediaDevices.getUserMedia = () => {{ const c = new AudioContext({{sinkId: {{type: 'none'}}}}), o = c.createOscillator(), "
-                f"d = c.createMediaStreamDestination(); o.connect(d); o.start(); c.resume(); return new Promise((ok) => setTimeout(() => ok(d.stream), {ms})); }}; "
+        # (a throwaway AudioContext first: the cold start of the audio service inside the press would hold the page past a tap)
+        return ("(() => { new AudioContext({sinkId: {type: 'none'}}).close(); navigator.permissions.query = () => Promise.resolve({state: 'granted'}); "
+                "navigator.mediaDevices.getUserMedia = () => { const c = new AudioContext({sinkId: {type: 'none'}}), o = c.createOscillator(), "
+                "d = c.createMediaStreamDestination(); o.connect(d); o.start(); c.resume(); return new Promise((ok) => { const go = () => ok(d.stream); "
+                f"if (window.__ms < 0) window.__open = go; else setTimeout(go, window.__ms); }}); }}; window.__ms = {ms}; "
                 "window.__sent = []; const of = window.fetch; window.fetch = async (u, o) => { if (u !== '/api/voice') return of(u, o); "
                 "window.__sent.push(JSON.parse(o.body).data.length); return new Response(JSON.stringify({text: 'good world'}), {status: 200}); }; return 1; })()")
 
@@ -27935,15 +27937,34 @@ class PageInChrome(test_web.WebTest):
         mic, steps = self.card_mic_page(700)
         self.card_mic_finish(mic, steps + [{"mclick": mic}])
 
-    def test_card_mic_released_while_the_microphone_opens_keeps_recording(self):
+    def test_card_mic_released_while_the_microphone_opens_records_nothing(self):
         # 11.12: the microphone of a question card "fell back at once" and a header-only recording (110 bytes) went to the
         # server: the press had lasted longer than a tap while the browser was still opening the microphone (a slow device
         # on Windows takes about a second), the release was kept as "send" and stopped the recorder the moment it started.
-        # Now such a release leaves the recording running (as after a tap): the second click sends it, with the sound
-        mic, steps = self.card_mic_page(1100)
-        # a press of ~0.8 s, shorter than the opening with the real mouse (the busy loop holds the page between the press and the release)
+        # A released button never leaves the microphone on: the hold is over, so when the microphone opens late the page
+        # records nothing (no MediaRecorder.start, no POST /api/voice), turns the stream off and says to hold again
+        mic, steps = self.card_mic_page(0)
+        # one quick recording first: the page has been handed a stream, so a late one is a slow start, not a permission dialog
+        # (start() tells them apart by time and would answer "microphone allowed" to the 1 s wait)
+        warm = [{"mclick": mic}, {"sleep": 700}, {"mclick": mic},
+                {"until": "document.querySelector('.ask-card [name=other0]').value === 'good world'", "ms": 6000},
+                {"eval": "window.__ms = -1, 1"}]   # from now the microphone opens when the test says so (window.__open)
+        count = ("(() => { window.__starts = 0; window.__stopped = 0; window.__sent.length = 0; const st = MediaRecorder.prototype.start; "
+                 "MediaRecorder.prototype.start = function (...a) { window.__starts++; return st.apply(this, a); }; "
+                 "const gum = navigator.mediaDevices.getUserMedia; navigator.mediaDevices.getUserMedia = () => gum().then((s) => { "
+                 "s.getTracks().forEach((t) => { const f = t.stop.bind(t); t.stop = () => { window.__stopped++; f(); }; }); return s; }); return 1; })()")
+        # the press is longer than a tap (the busy loop holds the page between the press and the release), the microphone
+        # opens after the release: the test lets getUserMedia answer, no timer to race
         hold = "(() => { const t = Date.now(); while (Date.now() - t < 500); return 1; })()"
-        self.card_mic_finish(mic, steps + [{"drag": mic, "to": mic, "between": hold}])
+        got = self.page(*steps, *warm, {"eval": count}, {"drag": mic, "to": mic, "between": hold}, {"eval": "window.__open(), 1"},
+                        {"sleep": 1500},
+                        {"eval": "[window.__starts, window.__sent.length, window.__stopped, document.querySelector(" + json.dumps(mic) +
+                                 ").className, document.body.innerText]"})
+        starts, sent, stopped, cls, text = got[-1]["eval"]
+        self.assertEqual((starts, sent), (0, 0), got[-1])   # no recorder started, nothing sent
+        self.assertGreater(stopped, 0, got[-1])             # the microphone stream was switched off
+        self.assertNotIn("stop", cls.split(), got[-1])      # and the button is not the stop button of a live recording
+        self.assertIn("The microphone was not ready yet", text, got[-1])
 
     def test_a_header_only_recording_is_not_sent_and_says_the_microphone_gave_no_sound(self):
         # 11.12: a recording that ended before its first sound frame (Chrome's 110-byte webm header) went to /api/voice, and
