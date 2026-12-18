@@ -668,11 +668,11 @@ def _owners_parts(name, old, owners_parts, sites, commands):
 
 def _origin(it):
     """The mark of a secret another hub sent (spec d3879759 §3.4), as the tab and `hub secret list` show it: {"from":
-    {hub, session, ts}} — {} for any other secret. The fingerprint and the letter (op) stay in the file."""
+    {hub, session, ts, name}} — {} for any other secret; name — what that hub called it. The fingerprint and the letter (op) stay in the file."""
     got = it.get("from") if isinstance(it, dict) else None
     if not (isinstance(got, dict) and isinstance(got.get("op"), str) and OP.match(got["op"])):
         return {}
-    return {"from": {k: got[k] for k in ("hub", "session", "ts") if isinstance(got.get(k), str) and got[k]}}
+    return {"from": {k: got[k] for k in ("hub", "session", "ts", "name") if isinstance(got.get(k), str) and got[k]}}
 
 
 def whole(state_dir, name):
@@ -716,14 +716,22 @@ def _free(name, items):
         n += 1
 
 
+def taken_name(contact, name):
+    """The name a secret another hub sent gets here: this hub's contact of that hub, a dash, the name it gave — cut to
+    the vault's 40 characters. A hub never lands on a name this hub's sessions expect (`github`), only on its own."""
+    return f"{contact or 'hub'}-{name}"[:40]
+
+
 def take(state_dir, secret, origin, now=None):
-    """A secret another hub sent over the bus (spec d3879759 §3.4): always a new record — no secret of this hub is changed
-    by it — under its name when free, else <name>-2, -3…; its sites and "into commands" as it came; its mark `from`
-    {hub, fp, session, op} — op, the letter (sender:id): the same letter again (repeated after a failure) finds its
-    record, no second one. -> (name, new). Error (a key, never a value) when it does not fit this vault."""
+    """A secret another hub sent over the bus (spec d3879759 §3.4, §14): always a new record — no secret of this hub is
+    changed by it — under <contact>-<its name> (taken_name) when free, else with -2, -3…; its sites and "into commands"
+    as it came; its mark `from` {hub, fp, session, op, name} — op, the letter (sender:id): the same letter again
+    (repeated after a failure) finds its record, no second one; name, what that hub called it. -> (name, new). Error (a
+    key, never a value) when it does not fit this vault."""
     if not (isinstance(origin, dict) and _matches(OP, origin.get("op")) and _matches(FP, origin.get("fp"))):
         raise Error("cli.secrets.bad_value", min=VALUE_MIN, max=VALUE_MAX)
-    name, password, login = _taken_box(secret)
+    asked, password, login = _taken_box(secret)
+    origin, name = {**origin, "name": asked}, taken_name(origin.get("hub"), asked)
     clean = _taken_sites(secret.get("sites"))
     fields = secret.get("fields") or []
     _check_changes([{k: v for k, v in f.items() if k != "seed"} for f in fields if isinstance(f, dict)]
@@ -738,7 +746,8 @@ def take(state_dir, secret, origin, now=None):
 def _from(origin, stamp):
     """The mark `from` of a secret another hub sent: the hub (its name in this hub's book), its fingerprint, the
     session that wrote the letter, the letter (op), when it came."""
-    return {**{x: origin[x][:80] for x in ("hub", "fp", "session", "op") if isinstance(origin.get(x), str)}, "ts": stamp}
+    return {**{x: origin[x][:80] for x in ("hub", "fp", "session", "op", "name") if isinstance(origin.get(x), str)},
+            "ts": stamp}
 
 
 def _matches(pattern, text):

@@ -78,7 +78,8 @@ NO_WORD = T("core.bussecret.no", "no")
 NONE = T("core.bussecret.none", "none")
 
 FRAME = T("core.bussecret.frame", "With these words the hub {contact} put a secret into this hub's Secrets: {name} "
-                                  "({parts}; into commands — {commands}; sites — {sites}). You never see its value: "
+                                  "(that hub calls it «{asked}»; {parts}; into commands — {commands}; sites — "
+                                  "{sites}). You never see its value: "
                                   "`hub secret fill {name}` into the focused field on its site, `hub secret exec --env "
                                   "VAR={name} -- <command>` when it may go into commands.")
 FRAME_LIAISON = T("core.bussecret.frame_liaison", "A secret came with these words, the core put it into the Secrets as "
@@ -399,5 +400,5 @@ def _frame(contact, s):
     held = ([PART_PASSWORD] if s.get("password") else []) + ([PART_LOGIN] if s.get("login") else []) + \
         [f.get("key") for f in s.get("fields") or [] if isinstance(f, dict)]
     shown = coretext.join(*[p for i, x in enumerate(held) for p in ((", ", x) if i else (x,))]) if held else "—"
-    return FRAME.format(contact=contact, name=s["as"], parts=shown,
+    return FRAME.format(contact=contact, name=s["as"], asked=s.get("name") or s["as"], parts=shown,
                         commands=YES if s.get("commands") else NO_WORD, sites=", ".join(s.get("sites") or []) or NONE)

@@ -47,6 +47,11 @@ def ask(hub, secret="deploy-token", text="the key of the stand's deploy", sessio
     return code, out.getvalue(), rejected
 
 
+def at_b(b, name="deploy-token"):
+    """The name a secret A sent gets in B's vault: B's contact of A, then A's name."""
+    return f"{next(iter(b.bus['contacts']))}-{name}"
+
+
 def card_of(hub):
     return next(a for s in hub.st["sessions"].values() for a in s.get("asks") or []
                 if (a.get("hubbus") or {}).get("kind") == bussecret.KIND)
@@ -104,16 +109,16 @@ class Give(unittest.TestCase):
         self.wire.settle()
         with b.env():
             items = vault.items(b.h.state_dir)
-            got = vault.whole(b.h.state_dir, "deploy-token")
-        self.assertEqual(items["deploy-token"]["from"]["hub"], next(iter(b.bus["contacts"])))
-        self.assertEqual(items["deploy-token"]["from"]["session"], "api")
+            got = vault.whole(b.h.state_dir, at_b(b))
+        self.assertEqual(items[at_b(b)]["from"]["hub"], next(iter(b.bus["contacts"])))
+        self.assertEqual(items[at_b(b)]["from"]["session"], "api")
         self.assertEqual((got["password"], got["login"], got["commands"]), (VALUE, LOGIN, True))
         self.assertEqual([(f["key"], f["kind"]) for f in got["fields"]], [("recovery", "secret"), ("otp", "totp")])
         self.assertEqual(got["fields"][1]["seed"]["key"], SEED)
         with a.env():
             code_a = vault.value(a.h.state_dir, "deploy-token", "otp", now=1e9)
         with b.env():
-            self.assertEqual(vault.value(b.h.state_dir, "deploy-token", "otp", now=1e9), code_a)
+            self.assertEqual(vault.value(b.h.state_dir, at_b(b), "otp", now=1e9), code_a)
         (m,) = [m for m in b.messages_to(liaison.NAME) if "deploy-token" in m["text"]]
         self.assertIn("the stand's deploy", m["text"])
         self.assertEqual(a.bus["out"][oid]["status"], "delivered")
@@ -129,25 +134,53 @@ class Give(unittest.TestCase):
         give(a, card_of(a))
         self.wire.settle()
         bid, item = next((k, x) for k, x in b.bus["inbox"].items() if x.get("secret"))
-        self.assertEqual(item["secret"]["as"], "deploy-token")
+        self.assertEqual(item["secret"]["as"], at_b(b))
         b.up("stand")
         b.as_liaison("bus.pass_requested", {"inbox": bid, "session": "stand"})
         (m,) = [m for m in b.messages_to("stand") if bid in m["text"] or "deploy-token" in m["text"]]
-        self.assertIn("hub secret exec --env VAR=deploy-token", m["text"])
+        self.assertIn(f"hub secret exec --env VAR={at_b(b)}", m["text"])
         self.assertNotIn(VALUE, m["text"])
+
+    def test_its_name_there_starts_with_the_contact_so_a_name_that_hub_expects_is_not_planted(self):
+        a, b = self.a, self.b
+        who = next(iter(b.bus["contacts"]))
+        put_secret(a, "github")
+        with b.env():
+            vault.save(b.h.state_dir, "github", password="b-own-v4lue", sites=[])
+        ask(a, secret="github")
+        give(a, card_of(a))
+        self.wire.settle()
+        with b.env():
+            self.assertEqual(vault.value(b.h.state_dir, "github", "password"), "b-own-v4lue")
+            self.assertEqual(vault.value(b.h.state_dir, f"{who}-github", "password"), VALUE)
+            self.assertEqual(sorted(vault.items(b.h.state_dir)), sorted(["github", f"{who}-github"]))
+            mark = vault.items(b.h.state_dir)[f"{who}-github"]["from"]
+        self.assertEqual((mark["hub"], mark["name"]), (who, "github"))
+        (item,) = [x for x in b.bus["inbox"].values() if x.get("secret")]
+        self.assertEqual((item["secret"]["as"], item["secret"]["name"]), (f"{who}-github", "github"))
+        frame = bussecret.block(b.bus, {**item, "contact": who})
+        self.assertIn(f"hub secret fill {who}-github", frame)
+        self.assertIn("«github»", frame)
+
+    def test_a_long_name_with_the_contact_is_cut_to_fit(self):
+        who = "c" * 32
+        self.assertEqual(vault.taken_name(who, "n" * 40), who + "-" + "n" * 7)
+        self.assertTrue(vault.NAME.match(vault.taken_name(who, "n" * 40)))
+        self.assertEqual(vault.taken_name("", "deploy-token"), "hub-deploy-token")
 
     def test_a_name_taken_there_gets_a_number_and_its_own_secret_stays(self):
         a, b = self.a, self.b
+        who = next(iter(b.bus["contacts"]))
         with b.env():
-            vault.save(b.h.state_dir, "deploy-token", password="b-own-v4lue", sites=[])
+            vault.save(b.h.state_dir, f"{who}-deploy-token", password="b-own-v4lue", sites=[])
         ask(a)
         give(a, card_of(a))
         self.wire.settle()
         with b.env():
-            self.assertEqual(vault.value(b.h.state_dir, "deploy-token", "password"), "b-own-v4lue")
-            self.assertEqual(vault.value(b.h.state_dir, "deploy-token-2", "password"), VALUE)
+            self.assertEqual(vault.value(b.h.state_dir, f"{who}-deploy-token", "password"), "b-own-v4lue")
+            self.assertEqual(vault.value(b.h.state_dir, f"{who}-deploy-token-2", "password"), VALUE)
         (item,) = [x for x in b.bus["inbox"].values() if x.get("secret")]
-        self.assertEqual(item["secret"]["as"], "deploy-token-2")
+        self.assertEqual(item["secret"]["as"], f"{who}-deploy-token-2")
 
     def test_the_same_letter_again_keeps_one_record(self):
         a, b = self.a, self.b
@@ -161,8 +194,8 @@ class Give(unittest.TestCase):
                                                         "login": None, "password": VALUE, "fields": []},
                                         {"hub": "x", "fp": a.bus["me"]["fp"],
                                          "op": f"{a.bus['me']['fp']}:{json.loads(json.loads(raw)['head'])['id']}"}),
-                             ("deploy-token", False))
-            self.assertEqual(sorted(vault.items(b.h.state_dir)), ["deploy-token"])
+                             (at_b(b), False))
+            self.assertEqual(sorted(vault.items(b.h.state_dir)), [at_b(b)])
 
     def test_a_session_there_does_not_put_its_own_value_over_it_the_owner_takes_it(self):
         a, b = self.a, self.b
@@ -171,11 +204,11 @@ class Give(unittest.TestCase):
         self.wire.settle()
         with b.env():
             with self.assertRaises(vault.Error) as e:
-                vault.save(b.h.state_dir, "deploy-token", password="s3ssion-value", owners_parts=True,
+                vault.save(b.h.state_dir, at_b(b), password="s3ssion-value", owners_parts=True,
                            by={"who": "stand"})
             self.assertEqual(e.exception.key, "cli.secrets.add_from_hub")
-            vault.save(b.h.state_dir, "deploy-token", password="0wner-value")   # the owner on the page
-            self.assertNotIn("from", vault.items(b.h.state_dir)["deploy-token"])
+            vault.save(b.h.state_dir, at_b(b), password="0wner-value")   # the owner on the page
+            self.assertNotIn("from", vault.items(b.h.state_dir)[at_b(b)])
 
     def test_do_not_give_and_the_close_tell_the_session(self):
         a = self.a
@@ -247,7 +280,7 @@ class Give(unittest.TestCase):
         self.assertEqual(o["status"], "signed")
         self.wire.settle()
         with b.env():
-            self.assertIn("deploy-token", vault.items(b.h.state_dir))
+            self.assertIn(at_b(b), vault.items(b.h.state_dir))
 
     def test_secrets_off_there_refuse_it_and_keep_nothing(self):
         a, b = self.a, self.b

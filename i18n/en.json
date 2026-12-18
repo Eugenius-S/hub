@@ -2635,7 +2635,7 @@
  "core.bussecret.card_text": "The letter's words:",
  "core.bussecret.card_totp": "⚠ with it, a one-time code (TOTP): {name} will pass the second step of the sign-in by itself, until the code's key is changed at the service",
  "core.bussecret.card_what": "The owner of {name} can copy it, its agents can use it. It cannot be taken back: if needed, change it at the service.",
- "core.bussecret.frame": "With these words the hub {contact} put a secret into this hub's Secrets: {name} ({parts}; into commands — {commands}; sites — {sites}). You never see its value: `hub secret fill {name}` into the focused field on its site, `hub secret exec --env VAR={name} -- <command>` when it may go into commands.",
+ "core.bussecret.frame": "With these words the hub {contact} put a secret into this hub's Secrets: {name} (that hub calls it «{asked}»; {parts}; into commands — {commands}; sites — {sites}). You never see its value: `hub secret fill {name}` into the focused field on its site, `hub secret exec --env VAR={name} -- <command>` when it may go into commands.",
  "core.bussecret.frame_liaison": "A secret came with these words, the core put it into the Secrets as {name}: it goes with the message when you pass it on.",
  "core.bussecret.given": "The owner gave {item} to {name} ({out}): it goes as a letter with your words; a refusal of that hub comes here.",
  "core.bussecret.no": "no",
