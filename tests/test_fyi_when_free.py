@@ -32,6 +32,10 @@ class Base(unittest.TestCase):
         self.acts += acts
         return why
 
+    def tick(self):
+        """Any accepted event: the fold runs its after-event passes (the queue pump, fyifree.give)."""
+        self.assertIsNone(self.ev("release.watch", None))
+
     def typed(self, mid):
         return [a for a in self.acts if a["do"] == "type" and a["message"] == mid]
 
@@ -151,17 +155,40 @@ class WhenFree(Base):
         while self.msg(note["id"])["state"] == "typing":   # the process does not read its stdin: every attempt fails
             self.ev("timer.fired", note["id"], attempt=self.msg(note["id"])["attempt"])
         self.assertEqual(self.msg(note["id"])["state"], "failed")
-        self.ev("session.heartbeat", "devops")
-        self.ev("session.heartbeat", "devops")
+        self.tick()
+        self.tick()
         self.assertEqual(len(self.notes()), 1)   # its next ordinary message carries the "FYI"
         task = self.send("renew the certificate", who=OWNER)
         self.assertIn("task 12 went to review", self.typed(task)[0]["text"])
+
+    def test_moved_to_the_raiser_of_an_executor_that_handed_in_it_goes_in_the_same_event(self):
+        # the queue pump moves an "FYI" of an executor asleep on purpose to whoever raised it: that one, free, gets it
+        # in this event, not at some later unrelated one
+        self.start_turn("maps")
+        fyi = self.send("task 12 went to review", to="maps", who={**MAPS, "sender": "hub"})
+        self.ev("message.received", None, to="maps", text="the key is rotated", fyi=True, channel="session",
+                owner=False, sender="hub")
+        fyi = f"m{self.seq}"
+        self.st["sessions"]["maps"].update(state="retired", raised_by="devops", role="executor")
+        self.acts.clear()
+        self.tick()
+        self.assertEqual(self.msg(fyi)["session"], "devops")
+        (note,) = self.notes()
+        self.assertEqual(note["session"], "devops")
+        (typed,) = self.typed(note["id"])
+        self.assertIn("the key is rotated", typed["text"])
+
+    def test_not_when_its_next_line_would_relaunch_it(self):
+        # another account or a reset browser: the line would first restart the process (release and --resume)
+        self.st["sessions"]["devops"]["browser_stale"] = True
+        fyi = self.send("task 12 went to review", fyi=True)
+        self.assertEqual((self.notes(), self.msg(fyi)["state"]), ([], "aside"))
 
     def test_the_cores_own_note_rides_along_but_starts_no_turn(self):
         # "the core fast-forwarded your folder" and the like: 43 of 73 such turns in a week of a hub's journal
         core = reducer.new_message(self.st, "m900", "devops", "the core fast-forwarded your folder", 1100,
                                    origin=forms.ORIGIN_CORE, fyi=True)["id"]
-        self.ev("session.heartbeat", "devops")
+        self.tick()
         self.assertEqual((self.msg(core)["state"], self.notes()), ("aside", []))
         self.send("task 12 went to review", fyi=True)
         (note,) = self.notes()

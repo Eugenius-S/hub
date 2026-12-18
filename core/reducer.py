@@ -200,10 +200,10 @@ def reduce(state, event, known=None):
         for fact in new.pop("_facts", []):   # a fact the daemon writes after this one (schedule._drop: a milestone the core removed)
             actions.append({"session": None, **fact})
         questions.settle(new, event)   # the cards that left their session: answered or closed (core/questions.py)
-        fyifree.give(new, event, new_message)   # hub.json fyi_when_free: a free session's "FYI" goes now, _pump types it
         pumped = _pumped(new)   # one pass over the sessions on every event for both
         _closing_after_turn(new, event, actions, pumped)
         _pump(new, event, actions, pumped)
+        _fyi_free(new, event, actions)   # hub.json fyi_when_free: a free session's "FYI" goes now (core/fyifree.py)
         _engine_off(new, event, actions)   # a launch on an engine the hub has turned off: asleep, not raised
         hubrun.follow(new, event)   # the runs (`hub run`) of a session that went stop with it
         owner.settle(new)   # the "not delivered" notice holds until the message arrives
@@ -8843,6 +8843,15 @@ def queue_key(m):
     round). The watchdog uses the same order: its "head of the queue" is what the core types first."""
     tail = re.match(r"m(\d+)", m["id"])
     return not (m.get("urgent") or enginenote.AT in m), m["created"], int(tail.group(1)) if tail else -1, m["id"]
+
+
+def _fyi_free(st, ev, actions):
+    """hub.json fyi_when_free (core/fyifree.py), after _pump: its pass has freed the rows of a carrier that did not
+    arrive and moved those of an executor that handed in to its raiser. A note made now is typed at once by _pump over
+    those sessions alone. A session whose next line would first move it to another account or reset its browser
+    (_pump: release and --resume) gets none: the "FYI" waits for its next message rather than spend a relaunch."""
+    fyifree.give(st, ev, new_message, lambda given: _pump(st, ev, actions, given),
+                 lambda sess: _account_stale(st, sess) or bool(sess.get("browser_stale")))
 
 
 def _pumped(st):
