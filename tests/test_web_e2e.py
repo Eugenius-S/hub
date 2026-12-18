@@ -24707,7 +24707,7 @@ class PageInChrome(test_web.WebTest):
         # the previews are held where the page sets their address, and let go on the test's word: the layout before and after
         hold = ("window.__held = []; const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src'); "
                 "Object.defineProperty(HTMLImageElement.prototype, 'src', { configurable: true, get() { return src.get.call(this); }, "
-                "set(v) { window.__held.push([this, v]); } }); window.__release = () => window.__held.splice(0).forEach(([i, v]) => src.set.call(i, v));")
+                "set(v) { if (this.classList.contains('flib-img')) window.__held.push([this, v]); else src.set.call(this, v); } }); window.__release = () => window.__held.splice(0).forEach(([i, v]) => src.set.call(i, v));")
         boxes = ("[...document.querySelectorAll('.flib-grid > *')].map((t) => { const r = t.getBoundingClientRect(); "
                  "return [t.querySelector('.flib-name').textContent, Math.round(r.left), Math.round(r.top + scrollY), Math.round(r.height)]; })"
                  ".sort((a, b) => a[0].localeCompare(b[0]))")
