@@ -1127,6 +1127,8 @@
  "cli.mcp.reconnecting": "正在为 {names} 重新连接 {server}",
  "cli.mcp.signed_in": "已登录 {server}",
  "cli.mcp.signing_in": "正在登录 {server}（最多 5 分钟）…",
+ "cli.mcp.token_did_not_fit": "重新连接未能在 {name} 中启动 {server}：正在重新登录",
+ "cli.mcp.token_elsewhere": "{server} 已登录（{names}）：改为在 {name} 中重新连接，不再重新登录…",
  "cli.mcp.trusted": "文件夹已标记为 Claude Code 可信",
  "cli.mcp.trusted_and_server": "文件夹已标记为 Claude Code 可信，其 .mcp.json 中的 {server} 已获准",
  "cli.migrate.adopt": "执行者：{name}（由 {raiser} 启动）",

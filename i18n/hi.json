@@ -1138,6 +1138,8 @@
  "cli.mcp.reconnecting": "{server} फिर से जोड़ रहे हैं: {names}",
  "cli.mcp.signed_in": "{server} में साइन-इन हो गया",
  "cli.mcp.signing_in": "{server} में साइन-इन हो रहा है (5 मिनट तक)…",
+ "cli.mcp.token_did_not_fit": "दोबारा कनेक्ट करने पर भी {name} में {server} चालू नहीं हुआ: फिर से साइन-इन कर रहा हूँ",
+ "cli.mcp.token_elsewhere": "{server} में पहले से साइन-इन है ({names}): नए साइन-इन के बजाय {name} में इसे दोबारा कनेक्ट कर रहा हूँ…",
  "cli.mcp.trusted": "फ़ोल्डर को Claude Code के लिए विश्वसनीय चिह्नित किया गया",
  "cli.mcp.trusted_and_server": "फ़ोल्डर को Claude Code के लिए विश्वसनीय चिह्नित किया गया, उसकी .mcp.json से {server} स्वीकृत हुआ",
  "cli.migrate.adopt": "निष्पादक: {name} ({raiser} द्वारा शुरू किया गया)",
