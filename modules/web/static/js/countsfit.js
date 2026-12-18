@@ -36,7 +36,10 @@ export function stateCounts() {
   return box;
 }
 
-let watched = null, last = null;
+let watched = null, last = null, fonts = false;
+// once more in the next frame: from a ResizeObserver callback the new form would resize the observed foot inside the callback (the
+// browser reports a loop error), and after a web font arrives (font-display: swap) the parts have another width
+const refit = () => requestAnimationFrame(() => last?.isConnected && fitCounts(last));
 // call it with the row already in the page: it measures the row as the page lays it out now. The foot is watched once, so a drag of the
 // column's edge puts the row in the right form without a redraw of the list
 export function fitCounts(box) {
@@ -44,9 +47,15 @@ export function fitCounts(box) {
   const foot = box.parentNode;
   if (foot && watched?.foot !== foot) {
     watched?.ro.disconnect();
-    watched = { foot, ro: new ResizeObserver(() => last?.isConnected && fitCounts(last)) };
+    watched = { foot, ro: new ResizeObserver(refit) };
     watched.ro.observe(foot);
   }
+  if (!fonts && document.fonts) {
+    fonts = true;
+    document.fonts.addEventListener?.("loadingdone", refit);
+    document.fonts.ready?.then(refit);
+  }
+  if (!box.offsetParent) return;   // not shown (Clean without "State counts under the list"): no layout to read; showing it resizes the foot
   // the same row, unseen, every part in its longest form and on one line: its width against the room the row has
   const probe = box.cloneNode(false);
   probe.className = "counts counts-probe";

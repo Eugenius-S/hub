@@ -130,7 +130,7 @@ details.resting > .btn { margin: var(--space-1) var(--space-2); }
    footer's, so the usual rows fit the usual column with room to spare */
 .aside-foot .counts { padding: 0 var(--space-2); display: flex; flex-wrap: nowrap; gap: 2px var(--space-2); font-size: calc(10px * var(--ui-scale, 1)); }
 .aside-foot .counts[data-stack] { flex-direction: column; align-items: flex-start; }
-.aside-foot .counts-probe { position: absolute; visibility: hidden; pointer-events: none; width: max-content; flex: none; }   /* the unseen row countsfit.js measures */
+.aside-foot .counts-probe { position: absolute; visibility: hidden; pointer-events: none; width: max-content; flex: none; font-variant-numeric: tabular-nums; }   /* the unseen row countsfit.js measures; its digits as wide as the widest, so 11 → 18 does not flip the form */
 .aside-foot .counts span::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 4px; border-radius: 9999px; background: var(--st-rest); }
 .aside-foot .counts [data-s="wait"]::before { background: var(--st-wait); }
 .aside-foot .counts [data-s="work"]::before { background: var(--st-work); }
