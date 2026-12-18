@@ -7,8 +7,9 @@ import http.client
 import json
 import threading
 import time
+from unittest import mock
 
-from modules.web import server
+from modules.web import server, stream_feed
 from tests import test_web
 
 
@@ -24,12 +25,17 @@ class Timeline(test_web.WebTest):
     def result(self, tid, text):
         self.j.append("turn.tool_result", "a", {"id": tid, "text": text, "error": False})
 
-    def stream_events(self, seconds, during=None):
-        """Snapshots from /api/stream over seconds seconds (during — what to do while the stream is being read)."""
-        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=seconds + 5)
+    FIRST_WITHIN = 30   # s: a guard against a stream that never starts, not a measure of its speed
+
+    def stream_events(self, seconds, during=None, until=None):
+        """Snapshots from /api/stream: the first one, then what came over `seconds` seconds after it (during — what to
+        do once the first came; until(got) — stop as soon as it holds). The window opens at the first snapshot, not at
+        the request: the stream builds it in its own time (a Windows stand under the whole suite took over 1.5 s), and
+        a change made before it is inside it — no patch follows."""
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=self.FIRST_WITHIN + seconds)
         c.request("GET", "/api/stream", headers={"Host": f"127.0.0.1:{self.port}"})
         r = c.getresponse()
-        out = []
+        out, came = [], threading.Condition()
 
         def read():
             event = None
@@ -38,14 +44,19 @@ class Timeline(test_web.WebTest):
                     if line.startswith(b"event: "):
                         event = line[7:].strip()
                     elif line.startswith(b"data: ") and event in (b"snapshot", b"patch"):
-                        out.append((event.decode(), json.loads(line[6:])) if self.raw else json.loads(line[6:]))
+                        with came:
+                            out.append((event.decode(), json.loads(line[6:])) if self.raw else json.loads(line[6:]))
+                            came.notify_all()
             except (OSError, ValueError):
                 pass
         threading.Thread(target=read, daemon=True).start()
+        with came:
+            self.assertTrue(came.wait_for(lambda: out, self.FIRST_WITHIN), "the stream sent no first snapshot")
         if during:
             threading.Thread(target=during, daemon=True).start()
-        time.sleep(seconds)
-        got = list(out)
+        with came:
+            came.wait_for(lambda: until is not None and until(out), seconds)
+            got = list(out)
         c.sock.shutdown(2) if c.sock else None
         c.close()
         return got
@@ -55,21 +66,36 @@ class Timeline(test_web.WebTest):
     def test_after_the_first_snapshot_the_stream_sends_only_what_changed(self):
         # 07.10, a speed investigation (owner decision): every second the tab was sent a 558 KB snapshot, while only
         # 1–108 KB of it changed (the number, timeline revisions, sessions) — the schedule, tasks and code repeated
+        self.only_what_changed()
+
+    def test_a_first_snapshot_built_slowly_is_still_followed_by_only_what_changed(self):
+        # a Windows stand under the whole suite built the first snapshot in over 1.5 s: the step the test wrote at
+        # 1.5 s went into it, and no patch followed ('snapshot', 'snapshot') — the step now waits for the first send
+        # (the stream's thread late to take the snapshot after its headers went: the first stream_feed.parse holds it)
+        parse, slow = stream_feed.parse, [2.0]
+
+        def late(*a, **kw):
+            time.sleep(slow.pop() if slow else 0)
+            return parse(*a, **kw)
+        with mock.patch.object(stream_feed, "parse", late):
+            self.only_what_changed()
+
+    def only_what_changed(self):
         self.seed()
         self.raw = True
         self.j.append("schedule.set", "j1", {"session": "a", "every": "1h", "prompt": "check", "channel": "cli",
                                              "owner": True})
         self.settle()
 
-        def later():
-            time.sleep(1.5)
+        def later():                                              # a step after the first snapshot went out
             self.tool("t1", "ls")
             self.settle()
-        got = self.stream_events(4, during=later)
+        got = self.stream_events(20, during=later, until=lambda got: "timeline_rev" in got[-1][1] and len(got) > 1)
         (kind, first), (kind2, patch) = got[0], got[-1]
         self.assertEqual((kind, kind2), ("snapshot", "patch"))
         self.assertIn("schedule", first)
-        self.assertNotIn("schedule", patch)                       # unchanged — not sent
+        self.assertEqual([k for k, _ in got[1:]], ["patch"] * (len(got) - 1))   # the first send only is whole
+        self.assertFalse([p for _, p in got[1:] if "schedule" in p])   # unchanged — not sent
         self.assertIn("timeline_rev", patch)
         self.assertGreater(patch["seq"], first["seq"])
 
@@ -77,7 +103,7 @@ class Timeline(test_web.WebTest):
         self.seed()
         self.tool("t1", "ls")
         self.settle()
-        (snap, *_) = self.stream_events(1.5)
+        (snap, *_) = self.stream_events(0)
         self.assertNotIn("timelines", snap)
         self.assertGreater(snap["timeline_rev"]["a"], 0)
         self.assertTrue(snap["epoch"])
