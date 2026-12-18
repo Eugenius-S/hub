@@ -24738,6 +24738,91 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(shown[-1][0], "live.md", shown)
         self.assertEqual(got[-1]["errors"], [])
 
+    def test_files_show_grey_boxes_until_the_first_tiles_come(self):
+        """Opened, the section was only its title over an empty page until the first answer (a restarted page server, a slow
+        machine: seconds), with no sign that anything was coming. Grey boxes stand in the tiles' place from the first draw
+        and go when the tiles come."""
+        d = tempfile.mkdtemp(prefix="library-")
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)   # portable: a temp folder of one plain file
+        with open(os.path.join(d, "plan.md"), "w") as f:
+            f.write("# Plan\n")
+        self.ev("session.requested", "a", session_id="s-a", cwd=d)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("session.said", "a", text=f"The plan: {os.path.join(d, 'plan.md')}")
+        self.settle()
+        from modules.web import library as weblib, plainget
+        release = threading.Event()
+
+        def slow(web, req):   # the first answer comes when the test lets it: the case under test is the wait itself
+            release.wait(30)
+            return weblib.get(web, req)
+        names = "[...document.querySelectorAll('#nav-extra .srow.nav .nm')].map((n) => n.textContent)"
+        state = ("({ boxes: document.querySelectorAll('.flib-skel > *').length, tiles: document.querySelectorAll('.flib-grid > *').length, "
+                 "busy: document.querySelector('.flib-skel')?.getAttribute('aria-busy'), tabs: document.querySelectorAll('.flib-tab').length })")
+        with mock.patch.dict(plainget.ROUTES, {"/api/library": slow}):
+            got = self.page({"go": f"http://127.0.0.1:{self.port}/#/"}, {"until": f"{names}.includes('Files')"},
+                            {"eval": "(location.hash = '#/x/files', 1)"},
+                            {"until": "!!document.querySelector('.flib-top')", "ms": 10000}, {"eval": state})
+            release.set()
+            got += self.page({"until": "document.querySelectorAll('.flib-grid > *').length === 1", "ms": 15000},
+                             {"eval": state}, {"errors": 300})
+        self.assertEqual(got[4]["eval"], {"boxes": 9, "tiles": 0, "busy": "true", "tabs": 0}, got)   # grey boxes, no "All 0"
+        self.assertTrue(got[-3]["until"], got)
+        self.assertEqual(got[-2]["eval"]["boxes"], 0, got)                                           # gone with the tiles
+        self.assertEqual(got[-1]["errors"], [])
+
+    def test_files_tiles_wait_for_the_live_part_and_keep_their_count(self):
+        """The archives' files are read at once, the live journal (the newest files) by a process of its own a few seconds
+        later. Tiles shown without it got its files on top of the list when it came, and the count jumped ("Files 1400",
+        a moment later 1510 — hub 1.19.0). The first tiles are drawn once the live part is in, the count never changes."""
+        from core import history, journal, library, reducer
+        d = tempfile.mkdtemp(prefix="library-")
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)   # portable: a temp folder of plain files
+        self.ev("session.requested", "a", session_id="s-a", cwd=d)
+        self.ev("session.started", "a", session_id="s-a")
+
+        def send(name):
+            with open(os.path.join(d, name), "w") as f:
+                f.write("x\n")
+            self.ev("owner.file", None, path=os.path.join(d, name), caption=name, channel="session", owner=False, sender="a")
+        for k in range(2):   # two archives of three files each, their sides already made (as on a hub that ran before)
+            for i in range(3):
+                send(f"old{k}-{i}.md")
+            for i in range(4):
+                self.ev("session.said", "a", text=f"noise {k}-{i}")
+            st = reducer.fold(reducer.empty(), journal.read(self.j.path))
+            journal.rotate(self.state, st, keep=2, per_session=2)
+            self.j = journal.Journal(self.j.path)
+        send("live.md")   # in the live journal only
+        history.History(self.state).build_all()
+        for path in journal.archives(self.state):
+            library.build_side(path)
+        self.settle()
+
+        def made(lib, code):   # the live read takes its time, as that of a big journal does
+            if "build_live" in code:
+                time.sleep(2)   # portable: the pace of the case under test, not a wait for a condition
+            exec(code, {"library": library})
+        record = ("window.__shown = []; new MutationObserver(() => { const g = document.querySelector('.flib-grid'); "
+                  "const count = document.querySelector('.flib-tab b')?.textContent; "
+                  "const names = g ? [...g.children].map((t) => t.querySelector('.flib-name').textContent) : []; "
+                  "const last = window.__shown[window.__shown.length - 1]; "
+                  "if (names.length && (!last || last[0].join() !== names.join() || last[1] !== count)) window.__shown.push([names, count]); "
+                  "}).observe(document, {childList: true, subtree: true});")
+        names = "[...document.querySelectorAll('#nav-extra .srow.nav .nm')].map((n) => n.textContent)"
+        with mock.patch.object(library.Library, "_run", made):
+            got = self.page({"go": f"http://127.0.0.1:{self.port}/#/", "init": record}, {"until": f"{names}.includes('Files')"},
+                            {"eval": "(location.hash = '#/x/files', 1)"},
+                            {"until": "document.querySelectorAll('.flib-grid > *').length === 7", "ms": 30000},
+                            {"sleep": 1500},   # the looks that follow: the same list
+                            {"eval": "window.__shown"}, {"errors": 300})
+        self.assertTrue(got[3]["until"], got)
+        shown = got[5]["eval"]
+        self.assertEqual(len(shown), 1, shown)                    # drawn once, whole: no list built from the archives alone
+        self.assertEqual(shown[0][0][0], "live.md", shown)        # the newest on top
+        self.assertEqual(shown[0][1], "7", shown)
+        self.assertEqual(got[-1]["errors"], [])
+
     def test_files_closes_back_to_where_it_was_opened(self):
         """The section has a way out: × at the end of its head on a wide screen, "←" before the title on a phone, and Esc;
         each goes back to the chat it was opened from (16.12: the owner did not see how to close it)."""

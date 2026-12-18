@@ -277,6 +277,24 @@ class Api(unittest.TestCase):
         code, got = get("/api/library")
         self.assertEqual((self.names(got), got["progress"]["live"]), (["plan.md"], True))
 
+    def test_no_tiles_while_the_live_part_is_on_its_way(self):
+        """The newest files are in the live journal, which is read last of all by a separate process: tiles made from
+        the archives alone have the newest missing, and the live part came in on top of them — the list changed under
+        the owner's eyes and the counts jumped. The answer says "gathering" (as before the page's first read) and holds
+        no tiles until the live part is in; when its read has failed, what is known is shown (waiting forever helps no one)."""
+        plan = self.file("plan.md")
+        self.say(f"The plan: {plan}")
+        get = self.serve()
+        with mock.patch.object(library.Library, "_start", lambda lib: None):
+            code, got = get("/api/library")
+            self.assertEqual((code, got["building"], got["items"], got["progress"]["live"]), (200, True, [], False))
+            self.web.library.failed["live"] = weblib.time.time()   # its read failed: not waited for until it is tried again
+            code, got = get("/api/library")
+        self.assertEqual((code, got.get("building"), got["progress"]["live"]), (200, None, False))
+        in_process(self.web.library)
+        code, got = get("/api/library")
+        self.assertEqual((self.names(got), got["progress"]["live"]), (["plan.md"], True))
+
     def test_off_by_the_setting(self):
         get = self.serve()
         with mock.patch.object(self.web, "config", return_value={"files": {"library": False}}):

@@ -487,6 +487,11 @@ class Library:
         names = self.archives()
         return sum(1 for n in names if self.sides.get(n, (0, 0, False))[2]), len(names), self.live is not None
 
+    def live_pending(self):
+        """Whether the live read is still on its way (not made yet, and not failed lately): the newest files are in it,
+        tiles made without it have the top of a newest-first list missing."""
+        return self.live is None and time.time() - self.failed.get("live", 0) >= history.RETRY
+
     def all(self, name_of=None):
         """Every appearance, each once — oldest source first: a live row repeating an archived one is the same. name_of
         gives a session's name now (a renamed session's rows were made under the old name)."""

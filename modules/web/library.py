@@ -370,6 +370,12 @@ def get(web, req):
     # what is gathered, taken before the tiles: a part that comes in while they are made is not in them, and an answer
     # saying "all gathered" with it missing stops the page asking again (it waits for the pill instead)
     done, total, live = web.library.progress()
+    if web.library.live_pending():
+        # the live journal has the newest files: tiles without it would get them on top of the list a moment later, the
+        # list and the counts changing under the eyes. The tiles' disk stats are done meanwhile (kept for DISK_TTL)
+        _tiles(web, q["session"], local, req.reading)
+        return 200, json.dumps({"building": True, "items": [], "more": False,
+                                "progress": {"done": done, "total": total, "live": live}})
     snap = None
     if q["snap"]:
         with _lock:

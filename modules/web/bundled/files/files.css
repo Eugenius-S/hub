@@ -72,6 +72,13 @@
 .flib-agent { overflow: hidden; text-overflow: ellipsis; }
 .flib-how { flex: none; padding: 0 6px; border-radius: 6px; background: var(--muted); }
 
+/* grey boxes while there are no tiles to show yet */
+.flib-skel { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.flib-skel > i { height: 110px; border-radius: 14px; background: var(--muted); animation: flib-pulse 1.1s ease-in-out infinite alternate; }
+.flib-skel > i:nth-child(3n + 2) { height: 150px; }
+@keyframes flib-pulse { from { opacity: .45; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .flib-skel > i { animation: none; } }
+
 /* the list: rows with a small preview */
 .flib-list { display: flex; flex-direction: column; gap: 2px; }
 .flib-row { display: block; width: 100%; padding: 0; border: 1px solid transparent; border-radius: 12px; background: none;
