@@ -13,7 +13,7 @@ import subprocess
 import sys
 import time
 
-from core import catalog, engines, i18n, journal, modrun, modules, version
+from core import catalog, engines, i18n, journal, modrun, modules, routes, version
 
 ALIVE_FRESH = 60   # the hubd pulse (hubd.alive) is older — the core is not running
 MAX_STDIN = 64 * 1024   # stdin of a module command — a token, a key, short text; a request to a module — up to 1 MB
@@ -202,8 +202,8 @@ def checks(state_dir, claude, repo=None, ports=None, login=None):
         fresh = time.time() - os.path.getmtime(os.path.join(state_dir, "hubd.alive")) < ALIVE_FRESH
     except OSError:
         fresh = False
-    out.append(("ok", "hubd", i18n.t("cli.doctor.hubd_up")) if fresh else
-               ("warn", "hubd", i18n.t("cli.doctor.hubd_down")))
+    out += [("ok", "hubd", i18n.t("cli.doctor.hubd_up")) if fresh else
+            ("warn", "hubd", i18n.t("cli.doctor.hubd_down"))] + routes.doctor(state_dir)   # + the feed routes' resets
     if found and login is not None:
         out.append(login_row([found, *claude[1:]], st, cfg, login))
     waits = st.get("update_check") if isinstance(st.get("update_check"), dict) else {}

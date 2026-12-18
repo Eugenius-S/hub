@@ -87,6 +87,17 @@ attaches to each session's next message only what it has not seen yet; the page 
   sleep, after a crash or after its removal, once or more) keeps the rows of its life before that in its chat (its
   turns, notes, the removal) when they are in the part the rotation kept. Before, those rows were missing from the
   middle of the chat. Takes effect after the update's restart, from the next rotation; no setting is needed
+- A session's feed keeps its rows when the journal rotates: a file or a decision the session sent, a decision it
+  withdrew, its words to your own hub, and the "task to X" row of a task it set no longer vanish from its feed after
+  the core moves the old journal to the archive, and the files and tasks routed into a feed no longer push the
+  session's own last rows out of it. Rows an earlier rotation already dropped come back from the archive when the
+  feed loads, in their journal order among the live rows. When the kept rows have to start over (the hub's language
+  or the row format changed), each feed reads its own last events as an older core does, without the kept rows,
+  until the next rotation, and `hub doctor` says so in a "feed rows" line. Takes effect after the update's restart —
+  thanks: @visualpharm (PR #217)
+- `hub journal scrub` also masks the last lines of a `hub run` that the hub's saved state keeps: a key an earlier
+  version wrote there no longer stays in the snapshots and the state file after the scrub — thanks: @visualpharm
+  (PR #217)
 
 ### For sessions
 - The skills line now also covers a task that asks you to use a skill, and an audit or a review a skill describes: open

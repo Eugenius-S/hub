@@ -12,7 +12,9 @@ again (turn boundary): a session in the snapshot got turn_head — the message t
 turn_his — whether the turn is on the owner's own words; again (two engines): engine — the engine the session is on;
 again (an engine switch): host.done of a spawn names the engine of the process; again (a whole record): the first line
 of a fact and its rejection carries record — how many lines the record has (core/journal.RECORD); again (the inbox file):
-a fact from the inbox carries spool — the name of its file (core/spool.FIELD), constant here; nothing else changed."""
+a fact from the inbox carries spool — the name of its file (core/spool.FIELD), constant here; again (feed routes): the
+snapshot carries routes — the rows the core keeps for a feed (core/routes.py), recorded in English; nothing else
+changed."""
 import os
 import sys
 
@@ -33,7 +35,18 @@ class Host:
 
 
 def run(state_dir):
-    """The journal path after the scenario."""
+    """The journal path after the scenario, recorded in English: the snapshot keeps the rows routed into a feed in the
+    core's language (core/routes.py), and another test of the same process may have switched it."""
+    from core import i18n
+    was = i18n.current()
+    i18n.use("en")
+    try:
+        return _recorded(state_dir)
+    finally:
+        i18n.use(was)
+
+
+def _recorded(state_dir):
     from core import daemon, spool
     t = [1000.0]
 

@@ -9,7 +9,7 @@ import re
 import time
 import unicodedata
 import uuid
-from core import appwatch, budget, coretext, corewrite, deputies, deputyroute, executors, filerows, flow, forms, hubrun, i18n, journal, minihub, modprompt, reducer, schedule, tools
+from core import appwatch, budget, carry, coretext, corewrite, deputies, deputyroute, executors, filerows, flow, forms, hubrun, i18n, journal, minihub, modprompt, reducer, schedule, tools
 from core import langdata, limitresume, machines, mcpwatch, owner, parking, questions, refusals, secretfold, snapcut, specmode, system, toolsuggest
 # getattr: a process of v1.4.0 ("Files" during the update's self-check) imports this file with its own core.machines
 # in memory, without these names (tests/test_old_page_server)
@@ -171,7 +171,7 @@ class Reader:
         # whether a timeline has anything earlier than what was given ("Show earlier", owner decision 2026-10-03: a button on an empty fork history):
         # born — the reader saw the session from birth; cut — its timeline is cut to limit
         self.born, self.cut = set(), set()
-        self.carried = None  # reading a rotation carry: {from — the start of the common tail, own — session -> its first event}
+        self.carried = None  # reading a rotation carry (core/carry.begin)
         # send receipt: (addressee, client_id) -> {error, code?, seq} — a core rejection of an owner message from the page;
         # refusing — a rejected message waits for its core.rejected (the reason is in it)
         self.refused, self.refusing = {}, {}
@@ -330,16 +330,14 @@ class Reader:
         if event["type"] == "core.snapshot" and (event.get("data") or {}).get("state"):
             why = event["data"].get("why")
             if why == "rotate-start":
-                self.carried = {"from": event["data"].get("from"), "own": {}}
+                self.carried = carry.begin(event["data"])
             elif why == "rotate" and self.carried:
-                self._trim_carried(self.carried)
-                self.carried = None
+                self.carried = carry.trim(self, self.carried, event["seq"])   # None: the carry is read
             self.state = journal.restored(event)  # timelines stay, the state comes from the snapshot
             self._shelve()
             self._drop_strays()
             return
-        if self.carried:
-            self.carried["own"].setdefault(journal.session_of(event), event["seq"])
+        carry.seen(self, self.carried, event)
         before = set(self.state["messages"])
         fresh = event["type"] == "session.requested" and \
             (self.state["sessions"].get(event.get("entity")) or {"state": "removed"})["state"] == "removed"
@@ -380,7 +378,8 @@ class Reader:
             self.usage[name] = {k: data.get(k) for k in ("duration_ms", "turns", "tokens_in", "tokens_out", "cost_usd")}
             self._news(name, event["seq"])
             self._stop_tools(name)  # the turn ended — unclosed calls are no longer "running"
-        if why is None and event["type"] == "session.renamed":  # the timeline, tasks and turn result move to the new name
+        if event["type"] == "session.renamed" and (why is None or carry.renamed(self.carried, event)):
+            # the timeline, tasks and turn result move to the new name (a carry: as hubd renamed, whatever its base says)
             new = data.get("to")
             if self.renames is not None:
                 self.renames.append((event["seq"], name, new))
@@ -412,34 +411,10 @@ class Reader:
                                            "command": True,   # mid-turn — does not start a new turn (feed.js)
                                            "midturn": self.state["sessions"][name]["state"] in MIDTURN}))
             self._command_result(event, produced)
-            shown = {item.get("id") for _, item in produced if item.get("kind") == "in"}
-            for mid in sorted(set(self.state["messages"]) - before - shown):
-                # a message created by the core itself (hand over work, "connected", a verdict to the hub, a reply to a session) goes to the
-                # recipient's timeline too: otherwise the turn it started would look like a continuation of the previous one (09-30)
-                msg = self.state["messages"][mid]
-                if msg.get("session") and msg["session"] in self.state["sessions"]:
-                    produced.append((msg["session"], core_row(msg, event["seq"], event["ts"], self.state)))
-            mod = corewrite.author(event)
-            for who, item in produced:   # not name: the event's session is needed below
-                if mod:   # a row from a module with core.write (by or interference in handling) — the page draws a badge
-                    item["mod"] = mod
-                line = self.timelines.setdefault(who, [])
-                said = line[-1] if item.get("error") and line else None
-                if said and said.get("kind") == "out" and not said.get("error") and said.get("text") == item.get("text"):
-                    # a failure result ("You've hit your session limit…") is also written by the host as a reply: it is not the session's answer but the same
-                    # error — mark the reply in place, do not repeat it as a second row (10-07)
-                    said["error"] = True
-                    self.touch(who, said)
-                    continue
-                self.keys += 1
-                item["k"] = self.keys
-                self.touch(who, item)
-                line.append(item)
-                if item.get("kind") == "tool":
-                    self.tools[item["id"]] = item
-                if len(line) > self.limit:
-                    self.cut.add(who)
-                del line[:-self.limit]
+            produced = carry.rows(self.carried, event, core_rows(self.state, event, before, produced))
+            self._place(event, produced)
+        elif self.carried:   # the carry's base refused it, hubd did not: the rows hubd kept for it go into their feeds
+            self._place(event, carry.rows(self.carried, event, []))
         # the session sleeps, is closed or failed: its unfinished steps are not "running" — including an output tail that arrived after
         # the process stopped (09-30: a background agent step kept spinning in a sleeping session)
         # (the event's session and those its rows went to: a stop also writes to whoever raised the executor)
@@ -483,24 +458,29 @@ class Reader:
         text = f"{who} — {step}." + (" " + i18n.t("core.views.stopped.withdrawn", count=gone) if gone else "")
         return {"seq": ev["seq"], "ts": ts, "kind": "sys", "code": "stopped", "command": True, "text": text}
 
-    def _trim_carried(self, carried):
-        """The rotation carry (journal.rotate) ended. It holds the common journal tail from `from` and, for each session, its last
-        events — even old ones. An old foreign event (the result of a sleeping executor) gives a row in the assigner's timeline too:
-        a lone one, hours earlier than the rest; loading the past would go only older than it, and everything between them was lost
-       . A session timeline has no holes: from the common tail, if it has rows of this session, otherwise from its own events;
-        what is earlier is in the archive (core/history.py)."""
-        start = carried.get("from")
-        for name, line in self.timelines.items():
-            own = carried["own"].get(name)
-            floor = start if start is not None and any(it.get("seq", 0) >= start for it in line) else own
-            if floor is None or not line or line[0].get("seq", 0) >= floor:
+    def _place(self, event, produced):
+        """An event's rows ((who, item), ...) into their feeds."""
+        mod = corewrite.author(event)
+        for who, item in produced:   # not name: the event's session is needed below
+            if mod:   # a row from a module with core.write (by or interference in handling) — the page draws a badge
+                item["mod"] = mod
+            line = self.timelines.setdefault(who, [])
+            said = line[-1] if item.get("error") and line else None
+            if said and said.get("kind") == "out" and not said.get("error") and said.get("text") == item.get("text"):
+                # a failure result ("You've hit your session limit…") is also written by the host as a reply: it is not the session's answer but the same
+                # error — mark the reply in place, do not repeat it as a second row (10-07)
+                said["error"] = True
+                self.touch(who, said)
                 continue
-            for item in line:
-                if item.get("seq", 0) < floor and item.get("kind") == "tool":
-                    self.tools.pop(item.get("id"), None)
-            line[:] = [it for it in line if it.get("seq", 0) >= floor]
-            self.cut.add(name)
-            self.touch(name)
+            self.keys += 1
+            item["k"] = self.keys
+            self.touch(who, item)
+            line.append(item)
+            if item.get("kind") == "tool":
+                self.tools[item["id"]] = item
+            if len(line) > self.limit:
+                self.cut.add(who)
+            del line[:-self.limit]
 
     def _command_result(self, ev, produced):
         """Core rows about what happened to an owner command (compacting, compacted, failed, respawned) — marked
@@ -895,6 +875,19 @@ def _from(msg):
     """(kind, name) of the sender: the from field, without it — the text label (core/forms.py); no label — (None, None)."""
     f = forms.sender(msg)
     return (f["kind"], f.get("name")) if f else forms.parse_origin(msg.get("origin"))
+
+
+def core_rows(st, ev, before, produced):
+    """The rows produced (of _items and the reader's own) and those of the messages the core itself created on ev (hand
+    over work, "connected", a verdict to the hub, a reply to a session) in their recipient's feed, by the state st after
+    ev; before - the message ids st had before it. Otherwise the turn such a message started would look like a
+    continuation of the previous one (09-30). hubd keeps the foreign ones of these for a rotation (core/routes.py)."""
+    shown = {item.get("id") for _, item in produced if item.get("kind") == "in"}
+    for mid in sorted(set(st["messages"]) - before - shown):
+        msg = st["messages"][mid]
+        if msg.get("session") and msg["session"] in st["sessions"]:
+            produced.append((msg["session"], core_row(msg, ev["seq"], ev["ts"], st)))
+    return produced
 
 
 def core_row(msg, seq, ts, st):

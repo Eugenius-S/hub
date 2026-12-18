@@ -266,6 +266,54 @@ class History:
             page.sort(key=lambda it: it.get("seq", 0))
         return {"items": page[-n:], "more": more or len(page) > n, "building": False}
 
+    def timeline(self, tail, reading, session, since, epoch, keep):
+        """/api/timeline: tail.reader's timeline (the reader taken and read under the reading() lock), and on a full
+        answer the rows a rotation dropped from the tail, back from the parsed archives in their place (lost)."""
+        with reading():
+            reader = tail.reader
+            out = reader.timeline(session, since, epoch)
+            live = list(reader.timelines.get(session) or []) if out["full"] else []
+            known = names(reader.state, session) if live else []
+        if not live or not out["items"]:
+            return out
+        floor = out["items"][0].get("seq", 0)   # only between the served rows: not down to the live feed's oldest row
+        back = self.lost(session, [it for it in live if it.get("seq", 0) >= floor], keep=keep, names=known)
+        return {**out, "items": placed(out["items"], back)} if back else out
+
+    def lost(self, session, live, keep=None, names=None):
+        """Rows of the session that the journal's rotation carry dropped but the archive parse has, and whose events lie
+        inside the live feed's span (a file the session sent to the owner fell out of the tail before session_of knew
+        it: a hole in the middle of the live feed, which scrolling up never reaches). In order; only from parsed
+        archives (nothing is parsed here). A parse of the archive is cached, so a repeat is a read of the file."""
+        keep = keep or (lambda it: True)
+        low = min((it.get("seq", 0) for it in live), default=0)
+        if not low:
+            return []
+        seen, found = {_key(it) for it in live}, []
+        for name in self.archives():
+            if journal.archive_last(name) < low:
+                break   # archives go from new to old: this one and the older ones end before the live feed starts
+            index = self.indexed(name)
+            if index is not None:
+                found += self._lost_in(name, index, names or [session], low, keep, seen)
+        # a row of an event and kind the live feed has is not lost: the live reader folds a carried event on the
+        # carry's older base, where its message id may be taken, and makes the same row under another id (m<seq>x1)
+        had = {(it.get("seq"), it.get("kind")) for it in live}
+        return sorted((it for it in found if (it.get("seq"), it.get("kind")) not in had), key=lambda it: it.get("seq", 0))
+
+    def _lost_in(self, name, index, who, low, keep, seen):
+        """lost: the rows of one parsed archive for the names in who, newer than low, not yet in seen (seen grows)."""
+        found = []
+        for one in who:
+            # from the newest back, only down to low: a feed's rows go in the journal's order
+            for it in reversed((self.items(name, one, index) or ()) if one in index else ()):
+                if it.get("seq", 0) <= low:
+                    break
+                if keep(it) and _key(it) not in seen:
+                    seen.add(_key(it))
+                    found.append(it)
+        return found
+
     def newer(self, session, after, n, live, keep=None, names=None):
         """Up to n feed records of the session newer than after (event number), in order: a window around what search
         found (together with older). Archives go from old to new, while the next one may give a row earlier than the
@@ -386,6 +434,23 @@ def names(state, session):
         out += [k[4:] for k, v in (state.get("aliases") or {}).items()
                 if k.startswith("was:") and v == name and k[4:] not in out and k[4:] not in state.get("sessions", {})]
     return out
+
+
+def placed(served, back):
+    """served (the live reader's rows, ordered by its key k) with rows back from an archive put between them by the
+    event number. An archive row's k is its parse's own: the page orders a feed by k (timeline.js merge), so each one
+    gets a k between its live neighbours' — copies, the parse's cache stays as it is."""
+    seqs = [it.get("seq", 0) for it in served]
+    groups = {}
+    for it in sorted(back, key=lambda it: it.get("seq", 0)):
+        groups.setdefault(bisect.bisect_right(seqs, it.get("seq", 0)), []).append(it)
+    out = list(served)
+    for at, group in groups.items():
+        low = served[at - 1]["k"] if at else served[0]["k"] - 1
+        high = served[at]["k"] if at < len(served) else low + 1
+        step = (high - low) / (len(group) + 1)
+        out += [{**it, "k": low + step * (i + 1)} for i, it in enumerate(group)]
+    return sorted(out, key=lambda it: it["k"])
 
 
 def _key(item):
