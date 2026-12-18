@@ -677,6 +677,32 @@ class Rotate(unittest.TestCase):
                 self.assertEqual(r.state["sessions"]["a"], hub.state["sessions"]["a"])
                 self.assertEqual(carried[0]["data"]["live"]["a"]["session_id"], "s-a")   # the conversation it was revived with
 
+    def test_which_request_in_the_carry_is_a_second_life(self):
+        # review: the session_id of the conversation it was revived with, under the name the carry first knows it by;
+        # a wake keeps its own; a request without "revive" while the name is removed is a new session's birth
+        def ev(seq, type, entity, **data):
+            return {"seq": seq, "ts": seq, "type": type, "entity": entity, "data": data}
+        now = {"sessions": {"b": {"name": "b", "state": "idle", "pending": [], "session_id": "s-now"}}}
+        turn = lambda seq, name: ev(seq, "turn.started", name, marker=f"m{seq}")   # noqa: E731
+        cases = {   # carried, base, the live record's (name, session_id) or None - not added
+            "renamed then revived": ([turn(1, "a"), ev(2, "session.renamed", "a", to="b"),
+                                      ev(3, "session.remove_requested", "b"),
+                                      ev(4, "session.requested", "b", revive=True, session_id="s-1")], {}, ("a", "s-1")),
+            "woken": ([turn(1, "b"), ev(2, "session.requested", "b", session_id="s-other")], {}, ("b", "s-now")),
+            "no id, then revived": ([turn(1, "b"), ev(2, "session.remove_requested", "b"),
+                                     ev(3, "session.requested", "b"), turn(4, "b"), ev(5, "session.remove_requested", "b"),
+                                     ev(6, "session.requested", "b", revive=True, session_id="s-1")], {}, None),
+            "removed in the base, born anew": ([ev(1, "session.ended", "b"), ev(2, "session.requested", "b", session_id="s-now")],
+                                               {"b": {"name": "b", "state": "removed"}}, None),
+            "removed in the base, revived": ([ev(1, "session.ended", "b"),
+                                              ev(2, "session.requested", "b", revive=True, session_id="s-1")],
+                                             {"b": {"name": "b", "state": "removed"}}, ("b", "s-1")),
+        }
+        for case, (carried, base, want) in cases.items():
+            with self.subTest(case=case):
+                live = journal.carry_live({"sessions": base}, now, carried).get("live") or {}
+                self.assertEqual([(n, r["session_id"]) for n, r in live.items()], [want] if want else [])
+
     def test_a_session_added_to_the_carry_holds_no_question_of_the_rotation(self):
         # a card open at the rotation is not the session's when its carried events begin: removed idle, the first
         # life would be refused ("an open question to the owner")
