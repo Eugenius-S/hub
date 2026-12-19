@@ -1,0 +1,189 @@
+"""The owner's language from his own words: the script of each message (`detect`), the vote over his latest messages
+(`note`) and the language the core names to a session at launch (`known`). The prompt of every session started takes
+it (hosts/streamjson.py: LANGUAGE_KNOWN), so a wrong vote reaches the next session and stays in its prompt.
+
+What is not speech is left out before the letters are counted: links, paths, code, email, the hub's own labels, the
+markers Claude Code puts for a pasted image or text, identifiers (letters joined by - _ . / or with digits) and Latin
+words with no vowel (commands and abbreviations). Latin text typed in another layout (a Russian sentence with the
+English layout on) is read through that layout (the `keyboard` of the language data, core/langdata.py) and counts as
+the language it was typed in. A colleague's report: three short messages of a Russian-speaking owner in 40 seconds —
+one in the wrong layout, one with a hyphenated identifier, one with an image marker — counted as Latin and switched
+the language to English for the sessions started that minute.
+
+stdlib and language data only."""
+import re
+
+from core import forms, langdata
+
+NOISE = re.compile(r"https?://\S+|`[^`]*`|(?:~|\.{0,2})/[\w./~-]+|\S+@\S+|\[hub:[^\]]*\]"
+                   r"|\[(?:Image|Pasted text) #\d+[^\]]*\]")
+KEEP = 5   # the owner's language is judged by this many of his latest messages with a recognizable language
+SHORT = 12   # fewer letters than this tell no language
+
+# scripts that name a single language (code ranges); Latin is not a language: English, German and Turkish cannot be
+# told apart by letters (languages spec section 4.2: "latin", then down the chain)
+SCRIPTS = (("ru", ((0x400, 0x4FF),)),
+           ("ar", ((0x600, 0x6FF), (0x750, 0x77F), (0xFB50, 0xFDFF), (0xFE70, 0xFEFF))),
+           ("hi", ((0x900, 0x97F),)),
+           ("ko", ((0x1100, 0x11FF), (0x3130, 0x318F), (0xAC00, 0xD7AF))),
+           ("ja", ((0x3040, 0x30FF),)),
+           ("zh-CN", ((0x3400, 0x4DBF), (0x4E00, 0x9FFF))))
+WIDE = {"ko": 2, "ja": 2, "zh-CN": 2}   # a character of these scripts is a syllable or a word, not a letter
+# the letters are language data (core/langdata.py, `letters`)
+UK = set(langdata.get("uk", "letters", "own", ""))          # letters used only in Ukrainian
+RU = set(langdata.get("ru", "letters", "own", ""))          # letters used only in Russian (of the two)
+RU_OWN = set(langdata.get("ru", "letters", "own_not_south", ""))   # of those, the ones absent from South Slavic
+SOUTH = set(langdata.get("ru", "letters", "south", ""))     # letters of Serbian and Macedonian
+# Bulgarian: the hard sign before a consonant (in Russian it is only a separator)
+SOUTH_HARD = re.compile(langdata.get("ru", "letters", "south_hard_sign") or langdata.NEVER)
+
+# Another layout: Latin words of a language with vowels have a vowel in nearly every word; a Russian sentence typed
+# with the English layout has none in most (its vowels sit on other keys). Measured on a week of the owner's messages
+# turned into the wrong layout and on the Latin interface catalogs, commit subjects and release notes: a share of 0.4
+# of the letters in words without a vowel catches nine in ten, and no Latin text. A word whose only vowel is "y" (my,
+# why, try) is left out of both sides: English has many, and the key of y types a common letter in the Russian layout.
+VOWELS = frozenset("aeiou")
+LAYOUT_SHARE = 0.4
+LAYOUTS = langdata.keyboards()
+_PUNCT = "".join(sorted({k for keys in LAYOUTS.values() for k in keys if not k.isalpha()}))
+_P = re.escape(_PUNCT) if _PUNCT else ""
+# a word typed in a layout: Latin letters and the layout's other keys inside it (and before it: a word can start with
+# a letter that sits on a punctuation key)
+LAYOUT_WORD = re.compile(rf"[{_P}]?[A-Za-z](?:[A-Za-z{_P}]*[A-Za-z])?" if _P else r"[A-Za-z]+")
+TOKEN = re.compile(r"\S+")
+LATIN_WORD = re.compile(r"[A-Za-z]+")
+
+
+def _ident(token, dots):
+    """An identifier, not speech: an ASCII letter and a digit, or letters joined by - _ / (and by a dot when the text
+    is not in another layout: there the dot is a letter's key)."""
+    word = token.strip("()[]{}<>\"'«»,;:!?*").strip("./-")
+    if not re.search(r"[A-Za-z]", word):
+        return False
+    return bool(re.search(r"\d", word) or "_" in word.strip("_") or re.search(r"\w[-/]\w", word)
+                or (dots and re.search(r"\w\.\w", word)))
+
+
+def _strip_idents(text, dots):
+    return TOKEN.sub(lambda m: " " if _ident(m.group(), dots) else m.group(), text)
+
+
+def _layout_words(text):
+    """The words of a text that may be typed in another layout: no abbreviations (two capitals or more)."""
+    return [w for w in LAYOUT_WORD.findall(text) if not (len(w) > 1 and w.isupper())]
+
+
+def typed_in_layout(text):
+    """Whether the Latin of a text (noise already removed) is another script typed in the wrong layout: no Latin letter
+    outside ASCII (a layout types only ASCII), and LAYOUT_SHARE of the letters of its words in words without a vowel."""
+    if not LAYOUTS or any(c.isalpha() and not c.isascii() and ord(c) < 0x250 for c in text):
+        return False
+    words = [w.lower() for w in _layout_words(_strip_idents(text, dots=False))]
+    return sum(c.isalpha() for w in words for c in w) >= SHORT and _bare_share(words) >= LAYOUT_SHARE
+
+
+def _bare_share(words):
+    """The share of the letters in words without a vowel; words whose only vowel is "y" are left out."""
+    words = [w for w in words if not ("y" in w and not VOWELS.intersection(w))]
+    letters = sum(len(w) for w in words)
+    return sum(len(w) for w in words if not VOWELS.intersection(w)) / letters if letters else 0
+
+
+def _layout(prefer):
+    """The layout to read with: the owner's current language's, otherwise the first language with one."""
+    return LAYOUTS.get(prefer) or next(iter(LAYOUTS.values()))
+
+
+def retyped(text, prefer=None):
+    """A text with its Latin words read through the layout (identifiers and abbreviations are noise)."""
+    keys = _layout(prefer)
+
+    def word(m):
+        w = m.group()
+        if len(w) > 1 and w.isupper():
+            return " "
+        return "".join((keys.get(c.lower(), c).upper() if c.isupper() else keys.get(c, c)) for c in w)
+    return LAYOUT_WORD.sub(word, _strip_idents(text, dots=False))
+
+
+def speech(text, prefer=None):
+    """The text with what is not speech left out, and another layout read through."""
+    words = NOISE.sub(" ", text or "")
+    if typed_in_layout(words):
+        return retyped(words, prefer)
+    words = _strip_idents(words, dots=True)
+    return LATIN_WORD.sub(lambda m: m.group() if set("aeiouy").intersection(m.group().lower()) else " ", words)
+
+
+def _counts(words):
+    counts = {}
+    for c in words:
+        o = ord(c)
+        code = "latin" if o < 0x250 and c.isalpha() else \
+            next((k for k, spans in SCRIPTS if any(a <= o <= b for a, b in spans)), None)
+        if code:
+            counts[code] = counts.get(code, 0) + WIDE.get(code, 1)
+    if "ja" in counts:   # Japanese is also written with han characters
+        counts["ja"] += counts.pop("zh-CN", 0)
+    return counts
+
+
+def _cyrillic(words):
+    """Russian, Ukrainian or None for Cyrillic text."""
+    low = words.lower()
+    # Serbian, Macedonian (their own letters), Bulgarian (the hard sign is a vowel, before a consonant): the hub
+    # has no such languages, so we do not count them as Russian; the Russian hard sign is only a separator
+    # (as in "podyezd")
+    if not any(c in RU_OWN for c in low) and (any(c in SOUTH for c in low) or SOUTH_HARD.search(low)):
+        return None
+    return "uk" if sum(c in UK for c in low) > sum(c in RU for c in low) else "ru"
+
+
+def detect(text, prefer=None):
+    """The language of the owner's text by script: a code (ru, uk, ar, hi, ko, ja, zh-CN) or "latin" for Latin script,
+    language unknown. Cyrillic is Russian or Ukrainian by letters that only one of them has (Bulgarian, Serbian,
+    Macedonian give None, we do not guess); kana means Japanese, han characters without kana mean Chinese. What is not
+    speech is left out (`speech`; 09.10: a Russian message with an MR link was classed as "English"); short text
+    (under SHORT letters) gives None. A tie is not Latin: a couple of English words do not make a message English.
+    prefer: the owner's current language, whose layout reads a text typed in the wrong one."""
+    words = speech(text, prefer)
+    counts = _counts(words)
+    if sum(counts.values()) < SHORT:
+        return None
+    code = max(counts, key=lambda k: (counts[k], k != "latin"))
+    return _cyrillic(words) if code == "ru" else code
+
+
+def vote(value):
+    """A history vote: old words become codes; the old "English" and the code en (the pre-language detector called any
+    Latin text that) become "latin"."""
+    code = forms.lang_code(value)
+    return "latin" if code == "en" else code
+
+
+def note(st, text):
+    """The owner's language is the most frequent among the last KEEP messages (one message does not switch it)."""
+    lang = detect(text, prefer=forms.lang_code(st["owner"].get("lang")))
+    if not lang:
+        return
+    # old words in the vote history become codes: the vote is not thrown off at the seam
+    seen = [vote(x) for x in (st["owner"].get("langs") or [])[-(KEEP - 1):]] + [lang]
+    st["owner"]["langs"] = seen
+    st["owner"]["lang"] = max(dict.fromkeys(reversed(seen)), key=seen.count)   # a tie goes to the latest
+
+
+def known(st):
+    """The owner's language: from his last message; after a restart, until he has written, from his messages in the
+    state, newest first (09.10: the language rule with no language, and the secretary answered in English again)."""
+    if not st:
+        return None
+    lang = (st.get("owner") or {}).get("lang")
+    if lang:
+        lang = forms.lang_code(lang)
+        # Latin in the rule to sessions means "English", as before languages (spec section 4.2, "only the general
+        # rule", with the prompt slice S3 and its evals)
+        return "en" if lang == "latin" else lang
+    mine = sorted((m for m in (st.get("messages") or {}).values() if m.get("from_owner")),
+                  key=lambda m: m.get("created") or 0, reverse=True)
+    lang = next((x for x in (detect(m.get("text")) for m in mine) if x), None)
+    return "en" if lang == "latin" else lang

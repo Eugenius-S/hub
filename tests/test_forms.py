@@ -14,7 +14,7 @@ import tempfile
 import unittest
 
 from core import (budget, coretext, corewrite, delegations, executors, flow, forms, i18n, lessons, minihub, news,
-                  reducer, schedule, spool, views)
+                  ownerlang, reducer, schedule, spool, views)
 from hooks import hub_hook
 from core import cutout  # noqa: E402 — the open flavor's run has no built-in gateway (core/cutout.py)
 gateway = None
@@ -526,12 +526,12 @@ class Language(unittest.TestCase):
 
     def test_codes_and_old_words(self):
         # a Russian sentence of the data's words ("check now, waiting for a reply"; a Russian-only letter in it)
-        self.assertEqual(reducer.owner_lang(f"{lang.legacy('check_now')}, {lang.legacy('wait')}"), "ru")
+        self.assertEqual(ownerlang.detect(f"{lang.legacy('check_now')}, {lang.legacy('wait')}"), "ru")
         # since languages (slice C1) Latin is "latin": the language is not known (spec §4.2); the earlier spelled-out language words and en are the same
-        self.assertEqual(reducer.owner_lang("Please check the build, it fails again"), "latin")
+        self.assertEqual(ownerlang.detect("Please check the build, it fails again"), "latin")
         st = reducer.empty()
         st["owner"].update(lang=RU_WORD, langs=[RU_WORD, EN_WORD, RU_WORD])
-        reducer._note_lang(st, "Please check the build, it fails again")
+        ownerlang.note(st, "Please check the build, it fails again")
         self.assertEqual(st["owner"]["langs"], ["ru", "latin", "ru", "latin"])
         self.assertEqual(st["owner"]["lang"], "latin")   # a tie — the last one, as before
         st = reducer.empty()

@@ -5,6 +5,14 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-19
+- A few short messages no longer switch a hub's language to English for sessions started after them. Before, a message
+  typed with the English layout on, a short message with a hyphenated name, or an image marker like `[Image #1]` could
+  count as English. Three of those in a row changed the language, and new sessions kept "The owner's language is English"
+  in their prompt. Now text in the wrong layout counts as the language it was typed in. Image and pasted-text markers,
+  names with `-`, `_`, `.`, `/` or digits, and Latin words with no vowel are not counted. An owner who really writes in
+  another language still switches it as before. Takes effect after `hub restart` — thanks: @GreatMedivack
+
 ## 2026-12-18
 - When a session writes to its own executor with `hub send --about`, the hub refuses a wrong task number before
   sending and suggests numbers to try. The sender can correct the number and get the report without overwriting

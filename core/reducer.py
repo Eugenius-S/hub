@@ -11,7 +11,7 @@ import re
 import traceback
 
 from core import (appcode, appwatch, askexpired, backbone, board, budget, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, delegations, deputies, deputyroute, enginenote, engines, executors, gitaccess, guards, hubrun, identity, journal, layout,
-                  keptfiles, langdata, i18n, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, parking, pathmap, poolbusy, profcap, questions, redact, refusals, repocard, restart, routes, schedran, schedule, secretcard, secretfold, specmode, system,
+                  keptfiles, langdata, i18n, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, parking, pathmap, poolbusy, profcap, questions, redact, refusals, repocard, restart, routes, schedran, schedule, secretcard, secretfold, specmode, system,
                   taskabout, tools, toolsuggest)
 from core.coretext import T
 from core.dispatch import NEXT, Chain
@@ -5089,92 +5089,7 @@ REFLECT_ASK = T("core.msg.reflect_ask",
                 "write nothing. Answer with one line: what you added, or \"nothing\".")
 
 
-LANG_NOISE = re.compile(r"https?://\S+|`[^`]*`|(?:~|\.{0,2})/[\w./~-]+|\S+@\S+|\[hub:[^\]]*\]")
-LANG_KEEP = 5   # the owner's language is judged by this many of his latest messages with a recognizable language
-
-
-# scripts that name a single language (code ranges); Latin is not a language: English, German and Turkish cannot be
-# told apart by letters (languages spec section 4.2: "latin", then down the chain)
-LANG_SCRIPTS = (("ru", ((0x400, 0x4FF),)),
-                ("ar", ((0x600, 0x6FF), (0x750, 0x77F), (0xFB50, 0xFDFF), (0xFE70, 0xFEFF))),
-                ("hi", ((0x900, 0x97F),)),
-                ("ko", ((0x1100, 0x11FF), (0x3130, 0x318F), (0xAC00, 0xD7AF))),
-                ("ja", ((0x3040, 0x30FF),)),
-                ("zh-CN", ((0x3400, 0x4DBF), (0x4E00, 0x9FFF))))
-LANG_WIDE = {"ko": 2, "ja": 2, "zh-CN": 2}   # a character of these scripts is a syllable or a word, not a letter
-# the letters are language data (core/langdata.py, `letters`)
-LANG_UK = set(langdata.get("uk", "letters", "own", ""))          # letters used only in Ukrainian
-LANG_RU = set(langdata.get("ru", "letters", "own", ""))          # letters used only in Russian (of the two)
-LANG_RU_OWN = set(langdata.get("ru", "letters", "own_not_south", ""))   # of those, the ones absent from South Slavic
-LANG_SOUTH = set(langdata.get("ru", "letters", "south", ""))     # letters of Serbian and Macedonian
-# Bulgarian: the hard sign before a consonant (in Russian it is only a separator)
-LANG_SOUTH_HARD = re.compile(langdata.get("ru", "letters", "south_hard_sign") or langdata.NEVER)
-
-
-def owner_lang(text):
-    """The language of the owner's text by script: a code (ru, uk, ar, hi, ko, ja, zh-CN) or "latin" for Latin script,
-    language unknown. Cyrillic is Russian or Ukrainian by letters that only one of them has (Bulgarian, Serbian,
-    Macedonian give None, we do not guess); kana means Japanese, han characters without kana mean Chinese. Links, paths,
-    code and email are not speech (09.10: a Russian message with an MR link was classed as "English"); short text (under
-    12 letters) gives None. A tie is not Latin: a couple of English words do not make a message English."""
-    words = LANG_NOISE.sub(" ", text or "")
-    counts = {}
-    for c in words:
-        o = ord(c)
-        code = "latin" if o < 0x250 and c.isalpha() else \
-            next((k for k, spans in LANG_SCRIPTS if any(a <= o <= b for a, b in spans)), None)
-        if code:
-            counts[code] = counts.get(code, 0) + LANG_WIDE.get(code, 1)
-    if "ja" in counts:   # Japanese is also written with han characters
-        counts["ja"] += counts.pop("zh-CN", 0)
-    if sum(counts.values()) < 12:
-        return None
-    code = max(counts, key=lambda k: (counts[k], k != "latin"))
-    if code == "ru":
-        low = words.lower()
-        # Serbian, Macedonian (their own letters), Bulgarian (the hard sign is a vowel, before a consonant): the hub
-        # has no such languages, so we do not count them as Russian; the Russian hard sign is only a separator
-        # (as in "podyezd")
-        if not any(c in LANG_RU_OWN for c in low) and (any(c in LANG_SOUTH for c in low) or LANG_SOUTH_HARD.search(low)):
-            return None
-        if sum(c in LANG_UK for c in low) > sum(c in LANG_RU for c in low):
-            code = "uk"
-    return code
-
-
-def _lang_vote(value):
-    """A history vote: old words become codes; the old "English" and the code en (the pre-language detector called any
-    Latin text that) become "latin"."""
-    code = forms.lang_code(value)
-    return "latin" if code == "en" else code
-
-
-def _note_lang(st, text):
-    """The owner's language is the most frequent among the last LANG_KEEP messages (one message does not switch it)."""
-    lang = owner_lang(text)
-    if not lang:
-        return
-    # old words in the vote history become codes: the vote is not thrown off at the seam
-    seen = [_lang_vote(x) for x in (st["owner"].get("langs") or [])[-(LANG_KEEP - 1):]] + [lang]
-    st["owner"]["langs"] = seen
-    st["owner"]["lang"] = max(dict.fromkeys(reversed(seen)), key=seen.count)   # a tie goes to the latest
-
-
-def known_lang(st):
-    """The owner's language: from his last message; after a restart, until he has written, from his messages in the
-    state, newest first (09.10: the language rule with no language, and the secretary answered in English again)."""
-    if not st:
-        return None
-    lang = (st.get("owner") or {}).get("lang")
-    if lang:
-        lang = forms.lang_code(lang)
-        # Latin in the rule to sessions means "English", as before languages (spec section 4.2, "only the general
-        # rule", with the prompt slice S3 and its evals)
-        return "en" if lang == "latin" else lang
-    mine = sorted((m for m in (st.get("messages") or {}).values() if m.get("from_owner")),
-                  key=lambda m: m.get("created") or 0, reverse=True)
-    lang = next((x for x in (owner_lang(m.get("text")) for m in mine) if x), None)
-    return "en" if lang == "latin" else lang
+known_lang = ownerlang.known   # the owner's language for a session at launch (core/ownerlang.py)
 
 
 def _compact_on_wake(st, sess):
@@ -5850,7 +5765,7 @@ def _received(st, ev, data, actions=None, queued=None):
             d["state"], d["since"] = step(DELEGATION, "done", "_reopened")[0], ev["ts"]
         delegations.continued(st, name, msg["id"], ev, reopen)
     if tools.from_owner(data):
-        _note_lang(st, data.get("text"))   # the owner's language goes to sessions at launch (09.10: after a compact they wrote English)
+        ownerlang.note(st, data.get("text"))   # the owner's language goes to sessions at launch (09.10: after a compact they wrote English)
     if word and msg["session"] == name:
         _relayed_answer(st, msg, word, ev, data.get("card"))
     if data.get("now"):

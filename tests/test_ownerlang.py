@@ -1,0 +1,133 @@
+"""The owner's language from his words (core/ownerlang.py): what is not speech is left out, a sentence typed in the
+wrong layout counts as the language it was typed in, and a short run of such messages does not switch a Russian hub
+to English for the sessions started meanwhile; an owner who really writes another language still switches it.
+
+The Russian words come from the language data (tests/fakes/lang.py); the wrong layout is made from them through the
+layout of the same data."""
+import tests  # noqa: F401 — keep the machine's settings out
+import json
+import os
+import re
+import unittest
+
+from core import langdata, ownerlang, reducer
+from tests.fakes import lang
+
+KEYS = langdata.keyboards()["ru"]
+_BACK = {v: k for k, v in KEYS.items()}
+_BACK.update({v.upper(): k.upper() for k, v in KEYS.items() if k.isalpha()})
+
+
+def wrong_layout(text):
+    """Russian text as typed with the English layout on."""
+    return "".join(_BACK.get(c, c) for c in text)
+
+
+RU_LONG = lang.legacy("dismissed")         # a Russian sentence of four words
+RU_TAIL = lang.legacy("nothing")           # two Russian words
+RU_TWO = lang.legacy("more_context").rsplit(" ", 1)[0]   # two short Russian words, under the 12 letters
+ENGLISH = "Let us switch to English for this project, please"
+
+
+class Replay(unittest.TestCase):
+    def setUp(self):
+        self.st, self.seq = reducer.empty(), 0
+        self.ev("session.requested", "a", cwd="/w", session_id="s-a", channel="web", owner=True)
+        self.ev("session.started", "a")
+
+    def ev(self, type, entity=None, **data):
+        self.seq += 1
+        self.st, acts, why = reducer.reduce(self.st, {"seq": self.seq, "ts": 100 + self.seq, "type": type,
+                                                      "entity": entity, "data": data})
+        self.assertIsNone(why)
+        return acts
+
+    def say(self, text):
+        self.ev("message.received", None, to="a", text=text, channel="web", owner=True)
+
+    def lang(self):
+        return reducer.spawn_action(self.st["sessions"]["a"], st=self.st).get("lang")
+
+    def test_three_short_messages_with_layout_identifier_and_image_keep_a_russian_hub_russian(self):
+        # a colleague's report: a Russian-speaking owner wrote three messages in 40 seconds, they counted as Latin
+        # (3 of the 5 votes), and the sessions started that minute got "The owner's language is English"
+        for _ in range(5):
+            self.say(f"{RU_LONG}, {RU_TAIL}")
+        self.assertEqual(self.lang(), "ru")
+        self.say(f"{wrong_layout(RU_LONG)} {RU_TAIL}")            # the wrong layout, a Russian tail
+        self.say(f"{RU_TWO} sample-tile-proxy?")                  # a hyphenated identifier outweighed the Cyrillic
+        self.say(f"[Image #1] [Image #2] {wrong_layout(RU_TAIL.split()[0])}")   # the image marker counted as speech
+        self.assertEqual(self.st["owner"]["lang"], "ru")
+        self.assertEqual(self.lang(), "ru")
+        self.assertEqual(self.st["owner"]["langs"][-1], "ru")    # the wrong layout is a vote for Russian
+
+    def test_an_owner_who_switches_to_english_switches_the_hub_and_back(self):
+        for _ in range(5):
+            self.say(f"{RU_LONG}, {RU_TAIL}")
+        self.say(ENGLISH)
+        self.say("Please check the build, it fails again")
+        self.assertEqual(self.lang(), "ru")                       # two of five do not switch
+        self.say("Why did you try my fix? Run it by the tests and DNS checks")
+        self.assertEqual(self.st["owner"]["lang"], "latin")
+        self.assertEqual(self.lang(), "en")
+        for _ in range(3):
+            self.say(f"{RU_LONG}, {RU_TAIL}")
+        self.assertEqual(self.lang(), "ru")
+
+    def test_an_english_owner_stays_english_with_commands_and_identifiers(self):
+        for text in ("Please make the release today", "Deploy tile-proxy v2.1 to staging, then run npm ls",
+                     "Check the CI logs on GitHub and the README.md, why is it red?", "ok",
+                     "[Image #1] look at this screen, the button is gone"):
+            self.say(text)
+        self.assertEqual(self.st["owner"]["langs"], ["latin"] * 4)
+        self.assertEqual(self.lang(), "en")
+
+
+class Detect(unittest.TestCase):
+    def test_rows(self):
+        rows = [(wrong_layout(f"{RU_LONG} {RU_TAIL}"), "ru"),                       # all in the wrong layout
+                (wrong_layout(f"{RU_LONG[0].upper()}{RU_LONG[1:]}"), "ru"),         # with a capital
+                (f"{RU_TWO} sample-tile-proxy", None),                               # the identifier is not speech
+                (f"{RU_TWO} maps_v2 maps.example.org", None),
+                (f"[Pasted text #1 +40 lines] {RU_TWO}", None),
+                ("[Image #1] [Image #2] [Image #3]", None),
+                ("Please make the release today", "latin"),
+                ("why did you try my fix today, please", "latin"),                   # words whose only vowel is y
+                ("npm ls, git status, then cd into the repo and try again", "latin"),
+                ("DNS and SSH for the CI are broken again", "latin"),
+                ("Bitte mach heute das Release fertig, danke", "latin"),
+                ("Bitte prüfe die Größe des Fensters", "latin"),                    # not ASCII: no layout types it
+                ("Hazır mısın? Bugün sürümü çıkaralım", "latin"),
+                ("Por favor, revisa la compilación hoy", "latin")]
+        for text, want in rows:
+            with self.subTest(text=text):
+                self.assertEqual(ownerlang.detect(text), want)
+
+    def test_no_interface_text_of_a_latin_language_reads_as_another_layout(self):
+        # the threshold was measured on these catalogs (and commit subjects, release notes): no text of them is read
+        # as a wrong layout
+        root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "i18n")
+
+        def walk(x):
+            if isinstance(x, str):
+                yield x
+            elif isinstance(x, dict):
+                for v in x.values():
+                    yield from walk(v)
+            elif isinstance(x, list):
+                for v in x:
+                    yield from walk(v)
+        for code in ("en", "de", "es", "fr", "pt-BR", "tr"):
+            with open(os.path.join(root, f"{code}.json"), encoding="utf-8") as f:
+                texts = list(walk(json.load(f)))
+            wrong = [t for t in texts if ownerlang.typed_in_layout(ownerlang.NOISE.sub(" ", re.sub(r"\{\w+\}", " ", t)))]
+            self.assertEqual(wrong, [], code)
+
+    def test_the_layout_of_the_current_language_reads_the_text(self):
+        # a layout of the owner's language comes first; a language without one reads through the first that has one
+        self.assertEqual(ownerlang._layout("ru"), KEYS)
+        self.assertEqual(ownerlang._layout("latin"), next(iter(ownerlang.LAYOUTS.values())))
+
+
+if __name__ == "__main__":
+    unittest.main()

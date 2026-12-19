@@ -498,7 +498,6 @@
   "core/reducer.py::head_text": [17, 20],
   "core/reducer.py::local_edits_shape": [61, 34],
   "core/reducer.py::new_message": [22, 35],
-  "core/reducer.py::owner_lang": [20, 21],
   "core/reducer.py::post_row": [16, 19],
   "core/reducer.py::reduce": [22, 44],
   "core/reducer.py::restart_taken": [16, 14],
@@ -984,7 +983,7 @@
   "core/daemon.py": [2795, 204],
   "core/delegations.py": [1030, 88],
   "core/hubexport.py": [1393, 88],
-  "core/reducer.py": [6885, 385],
+  "core/reducer.py": [6834, 385],
   "core/views.py": [1198, 94],
   "hosts/streamjson.py": [1408, 95],
   "hosts/worktree.py": [1350, 119],
@@ -998,7 +997,7 @@
   "modules/web/static/js/feed.js": [1172, 0],
   "modules/web/static/js/hubs.js": [1239, 0],
   "modules/web/static/js/main.js": [1483, 0],
-  "modules/web/static/js/sidebar.js": [1017, 0],
+  "modules/web/static/js/sidebar.js": [1002, 0],
   "platforms/windows.py": [1080, 161],
   "relay/server.py": [1513, 126]
  }

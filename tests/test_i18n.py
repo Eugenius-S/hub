@@ -15,7 +15,7 @@ import unittest
 from unittest import mock
 
 import platforms
-from core import i18n, reducer
+from core import i18n, ownerlang, reducer
 from tests import test_web
 from tests.fakes import lang
 
@@ -538,15 +538,15 @@ class Detector(NoPin):
                 (f"{shared} {hard} ", "ru")]                                    # the hard sign letter itself — not Bulgarian
         for text, want in rows:
             with self.subTest(text=text):
-                self.assertEqual(reducer.owner_lang(text), want)
+                self.assertEqual(ownerlang.detect(text), want)
 
     def test_voting_reads_old_words_and_latin_does_not_switch_a_russian_hub(self):
         st = old_hub(lang=OLD_WORD["ru"], langs=[OLD_WORD["ru"], OLD_WORD["ru"], OLD_WORD["en"]])
-        reducer._note_lang(st, "Please check the release notes for today")
+        ownerlang.note(st, "Please check the release notes for today")
         self.assertEqual(st["owner"]["langs"], ["ru", "ru", "latin", "latin"])
         self.assertEqual(st["owner"]["lang"], "latin")   # a tie — the last one
         self.assertEqual(i18n.human({}, st, "en", page=True), "ru")
-        reducer._note_lang(st, lang.LETTERS["ru"])   # now in Russian
+        ownerlang.note(st, lang.LETTERS["ru"])   # now in Russian
         self.assertEqual(st["owner"]["lang"], "ru")
         # Latin script goes into the session rule as "English", as before languages (prompts change in slice C3 with evals)
         st["owner"]["lang"] = "latin"
