@@ -17,9 +17,11 @@ import re
 
 from core import forms, langdata
 
-# code is in backticks that do not stand inside a word (a backtick inside a word is a letter's key in a layout)
-NOISE = re.compile(r"https?://\S+|(?<!\w)`[^`]*`(?!\w)|(?:~|\.{0,2})/[\w./~-]+|\S+@\S+|\[hub:[^\]]*\]"
-                   r"|\[(?:Image|Pasted text) #\d+[^\]]*\]")
+_MARKS = r"|\[hub:[^\]]*\]|\[(?:Image|Pasted text) #\d+[^\]]*\]"
+# what is not speech, in one pass (code spans pair up in the order they are found among links and email)
+NOISE = re.compile(r"https?://\S+|`[^`]*`|(?:~|\.{0,2})/[\w./~-]+|\S+@\S+" + _MARKS)
+# the same without code, for the layout check: in a layout the backtick key types a letter
+NOISE_TEXT = re.compile(r"https?://\S+|(?:~|\.{0,2})/[\w./~-]+|\S+@\S+" + _MARKS)
 KEEP = 5   # the owner's language is judged by this many of his latest messages with a recognizable language
 SHORT = 12   # fewer letters than this tell no language
 
@@ -50,11 +52,14 @@ LAYOUT_SHARE = 0.4
 LAYOUTS = langdata.keyboards()
 _PUNCT = "".join(sorted({k for keys in LAYOUTS.values() for k in keys if not k.isalpha()}))
 _P = re.escape(_PUNCT) if _PUNCT else ""
-# a word typed in a layout: Latin letters and the layout's other keys inside it (and before it: a word can start with
-# a letter that sits on a punctuation key)
-LAYOUT_WORD = re.compile(rf"[{_P}]?[A-Za-z](?:[A-Za-z{_P}]*[A-Za-z])?" if _P else r"[A-Za-z]+")
+# a word typed in a layout: Latin letters and the layout's other keys inside and around it (a letter can sit on a
+# punctuation key at either end)
+LAYOUT_WORD = re.compile(rf"[{_P}]?[A-Za-z](?:[A-Za-z{_P}]*[A-Za-z{_P}])?" if _P else r"[A-Za-z]+")
 TOKEN = re.compile(r"\S+")
-LATIN_WORD = re.compile(r"[A-Za-zÀ-ÖØ-öø-ɏ]+")   # a whole word, its accented letters too
+_ACCENTED = "".join(f"{chr(a)}-{chr(b)}" for a, b in ((0xC0, 0xD6), (0xD8, 0xF6), (0xF8, 0x24F)))
+# a whole Latin word: its accented letters and an apostrophe inside it too (don't)
+LATIN_WORD = re.compile(f"[A-Za-z{_ACCENTED}]+(?:'[A-Za-z{_ACCENTED}]+)*")
+NOT_LATIN = re.compile(f"[{chr(0)}-{chr(0x24F)}]")   # what is left of an identifier: the letters of another script
 
 
 def _ident(token, dots):
@@ -68,7 +73,8 @@ def _ident(token, dots):
 
 
 def _strip_idents(text, dots):
-    return TOKEN.sub(lambda m: " " if _ident(m.group(), dots) else m.group(), text)
+    """Identifiers left out; the letters of another script in one stay (a case ending after a hyphen is speech)."""
+    return TOKEN.sub(lambda m: f" {NOT_LATIN.sub('', m.group())} " if _ident(m.group(), dots) else m.group(), text)
 
 
 def _layout_words(text):
@@ -105,11 +111,12 @@ def retyped(text, keys):
 def speech(text, prefer=None):
     """The text with what is not speech left out, and the layout of prefer (the owner's current language) read
     through. A word with a letter outside ASCII is a word of a language, not an abbreviation."""
-    words = NOISE.sub(" ", text or "")
     keys = LAYOUTS.get(prefer)
-    if keys and typed_in_layout(words):
-        return retyped(words, keys)
-    words = _strip_idents(words, dots=True)
+    if keys:
+        words = NOISE_TEXT.sub(" ", text or "")
+        if typed_in_layout(words):
+            return retyped(words, keys)
+    words = _strip_idents(NOISE.sub(" ", text or ""), dots=True)
     return LATIN_WORD.sub(lambda m: m.group() if not m.group().isascii() or set("aeiouy").intersection(
         m.group().lower()) else " ", words)
 
@@ -174,7 +181,8 @@ def note(st, text):
 
 def known(st):
     """The owner's language: from his last message; after a restart, until he has written, from his messages in the
-    state, newest first (09.10: the language rule with no language, and the secretary answered in English again)."""
+    state, newest first (09.10: the language rule with no language, and the secretary answered in English again);
+    there no language is known yet, so no layout is read."""
     if not st:
         return None
     lang = (st.get("owner") or {}).get("lang")

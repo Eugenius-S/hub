@@ -91,6 +91,11 @@ class Detect(unittest.TestCase):
                 (wrong_layout(f"{RU_LONG[0].upper()}{RU_LONG[1:]}"), "ru"),         # with a capital
                 # two letters on the backtick key are not a code span
                 (f"{wrong_layout(RU_LONG)}{yo} {wrong_layout(RU_TAIL)}{yo}", "ru"),
+                # a letter on the backtick key at the start of one word and the end of another is not a code span
+                (f"{yo}{wrong_layout(RU_LONG)} {wrong_layout(RU_TAIL)}{yo} {wrong_layout(RU_TWO)}", "ru"),
+                (f"{RU_TWO} release-all-{RU_TAIL[:2]}", "ru"),           # a case ending on an identifier is speech
+                (f"{RU_TWO} `git push origin main`{RU_TAIL[:2]}", "ru"),   # so is one on code
+                ("don't cry, it's ok", "latin"),                          # a contraction is one word
                 (f"{RU_TWO} sample-tile-proxy", None),                               # the identifier is not speech
                 (f"{RU_TWO} maps_v2 maps.example.org", None),
                 (f"[Pasted text #1 +40 lines] {RU_TWO}", None),
@@ -107,6 +112,8 @@ class Detect(unittest.TestCase):
         for text, want in rows:
             with self.subTest(text=text):
                 self.assertEqual(ownerlang.detect(text, prefer="ru"), want)
+        # a letter on a punctuation key at the end of a word is read too
+        self.assertTrue(ownerlang.speech(wrong_layout(f"{RU_LONG}{KEYS['.']}"), "ru").endswith(KEYS["."]))
 
     def test_a_layout_keeps_the_current_language_and_never_switches_to_one(self):
         # an English owner's shorthand and command lists have words with no vowel: not a layout for him
@@ -142,7 +149,7 @@ class Detect(unittest.TestCase):
         for code in ("en", "de", "es", "fr", "pt-BR", "tr"):
             with open(os.path.join(root, f"{code}.json"), encoding="utf-8") as f:
                 texts = list(walk(json.load(f)))
-            wrong = [t for t in texts if ownerlang.typed_in_layout(ownerlang.NOISE.sub(" ", re.sub(r"\{\w+\}", " ", t)))]
+            wrong = [t for t in texts if ownerlang.typed_in_layout(ownerlang.NOISE_TEXT.sub(" ", re.sub(r"\{\w+\}", " ", t)))]
             self.assertEqual(wrong, [], code)
 
 
