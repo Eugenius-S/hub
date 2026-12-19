@@ -20,8 +20,11 @@ from core import forms, langdata
 _MARKS = r"|\[hub:[^\]]*\]|\[(?:Image|Pasted text) #\d+[^\]]*\]"
 # what is not speech, in one pass (code spans pair up in the order they are found among links and email)
 NOISE = re.compile(r"https?://\S+|`[^`]*`|(?:~|\.{0,2})/[\w./~-]+|\S+@\S+" + _MARKS)
-# the same without code, for the layout check: in a layout the backtick key types a letter
+# the same without code, for the layout check: in a layout the backtick key types a letter; a code span that stands
+# apart from words (CODE_APART) is tried cut first, the text with every backtick kept second (a letter on the backtick
+# key at the start of one word and the end of another looks like a span)
 NOISE_TEXT = re.compile(r"https?://\S+|(?:~|\.{0,2})/[\w./~-]+|\S+@\S+" + _MARKS)
+CODE_APART = re.compile(r"(?<!\w)`[^`]*`(?!\w)")
 KEEP = 5   # the owner's language is judged by this many of his latest messages with a recognizable language
 SHORT = 12   # fewer letters than this tell no language
 
@@ -58,7 +61,7 @@ LAYOUT_WORD = re.compile(rf"[{_P}]?[A-Za-z](?:[A-Za-z{_P}]*[A-Za-z{_P}])?" if _P
 TOKEN = re.compile(r"\S+")
 _ACCENTED = "".join(f"{chr(a)}-{chr(b)}" for a, b in ((0xC0, 0xD6), (0xD8, 0xF6), (0xF8, 0x24F)))
 # a whole Latin word: its accented letters and an apostrophe inside it too (don't)
-LATIN_WORD = re.compile(f"[A-Za-z{_ACCENTED}]+(?:'[A-Za-z{_ACCENTED}]+)*")
+LATIN_WORD = re.compile(f"[A-Za-z{_ACCENTED}]+(?:['{chr(0x2019)}][A-Za-z{_ACCENTED}]+)*")
 NOT_LATIN = re.compile(f"[{chr(0)}-{chr(0x24F)}]")   # what is left of an identifier: the letters of another script
 
 
@@ -92,10 +95,11 @@ def typed_in_layout(text):
 
 
 def _bare_share(words):
-    """The share of the letters in words without a vowel; words whose only vowel is "y" are left out."""
+    """The share of the letters in words without a vowel (the keys of other characters do not count); words whose only
+    vowel is "y" are left out."""
     words = [w for w in words if not ("y" in w and not VOWELS.intersection(w))]
-    letters = sum(len(w) for w in words)
-    return sum(len(w) for w in words if not VOWELS.intersection(w)) / letters if letters else 0
+    letters = sum(c.isalpha() for w in words for c in w)
+    return sum(c.isalpha() for w in words if not VOWELS.intersection(w) for c in w) / letters if letters else 0
 
 
 def retyped(text, keys):
@@ -114,8 +118,9 @@ def speech(text, prefer=None):
     keys = LAYOUTS.get(prefer)
     if keys:
         words = NOISE_TEXT.sub(" ", text or "")
-        if typed_in_layout(words):
-            return retyped(words, keys)
+        for each in (CODE_APART.sub(" ", words), words):
+            if typed_in_layout(each):
+                return retyped(each, keys)
     words = _strip_idents(NOISE.sub(" ", text or ""), dots=True)
     return LATIN_WORD.sub(lambda m: m.group() if not m.group().isascii() or set("aeiouy").intersection(
         m.group().lower()) else " ", words)

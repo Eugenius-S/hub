@@ -95,7 +95,10 @@ class Detect(unittest.TestCase):
                 (f"{yo}{wrong_layout(RU_LONG)} {wrong_layout(RU_TAIL)}{yo} {wrong_layout(RU_TWO)}", "ru"),
                 (f"{RU_TWO} release-all-{RU_TAIL[:2]}", "ru"),           # a case ending on an identifier is speech
                 (f"{RU_TWO} `git push origin main`{RU_TAIL[:2]}", "ru"),   # so is one on code
+                # the wrong layout with a code span of English words in it
+                (f"{wrong_layout(RU_LONG)} `git rebase origin main --onto release`", "ru"),
                 ("don't cry, it's ok", "latin"),                          # a contraction is one word
+                (f"don{chr(0x2019)}t cry, it{chr(0x2019)}s ok", "latin"),   # with a typographic apostrophe too
                 (f"{RU_TWO} sample-tile-proxy", None),                               # the identifier is not speech
                 (f"{RU_TWO} maps_v2 maps.example.org", None),
                 (f"[Pasted text #1 +40 lines] {RU_TWO}", None),
@@ -149,7 +152,8 @@ class Detect(unittest.TestCase):
         for code in ("en", "de", "es", "fr", "pt-BR", "tr"):
             with open(os.path.join(root, f"{code}.json"), encoding="utf-8") as f:
                 texts = list(walk(json.load(f)))
-            wrong = [t for t in texts if ownerlang.typed_in_layout(ownerlang.NOISE_TEXT.sub(" ", re.sub(r"\{\w+\}", " ", t)))]
+            plain = [ownerlang.NOISE_TEXT.sub(" ", re.sub(r"\{\w+\}", " ", t)) for t in texts]
+            wrong = [t for t in plain + [ownerlang.CODE_APART.sub(" ", t) for t in plain] if ownerlang.typed_in_layout(t)]
             self.assertEqual(wrong, [], code)
 
 
