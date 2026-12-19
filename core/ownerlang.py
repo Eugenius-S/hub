@@ -5,8 +5,10 @@ it (hosts/streamjson.py: LANGUAGE_KNOWN), so a wrong vote reaches the next sessi
 What is not speech is left out before the letters are counted: links, paths, code, email, the hub's own labels, the
 markers Claude Code puts for a pasted image or text, identifiers (letters joined by - _ . / or with digits) and Latin
 words with no vowel (commands and abbreviations). Latin text typed in another layout (a Russian sentence with the
-English layout on) is read through that layout (the `keyboard` of the language data, core/langdata.py) and counts as
-the language it was typed in. A colleague's report: three short messages of a Russian-speaking owner in 40 seconds —
+English layout on) is read through the layout of the owner's current language (the `keyboard` of the language data,
+core/langdata.py) and counts as that language: the layout can keep a language, never switch to one (an English owner's
+"thx, pls cd back" is shorthand, not a layout; a language without a layout of its own is not read through another's).
+A colleague's report: three short messages of a Russian-speaking owner in 40 seconds —
 one in the wrong layout, one with a hyphenated identifier, one with an image marker — counted as Latin and switched
 the language to English for the sessions started that minute.
 
@@ -15,7 +17,8 @@ import re
 
 from core import forms, langdata
 
-NOISE = re.compile(r"https?://\S+|`[^`]*`|(?:~|\.{0,2})/[\w./~-]+|\S+@\S+|\[hub:[^\]]*\]"
+# code is in backticks that do not stand inside a word (a backtick inside a word is a letter's key in a layout)
+NOISE = re.compile(r"https?://\S+|(?<!\w)`[^`]*`(?!\w)|(?:~|\.{0,2})/[\w./~-]+|\S+@\S+|\[hub:[^\]]*\]"
                    r"|\[(?:Image|Pasted text) #\d+[^\]]*\]")
 KEEP = 5   # the owner's language is judged by this many of his latest messages with a recognizable language
 SHORT = 12   # fewer letters than this tell no language
@@ -51,7 +54,7 @@ _P = re.escape(_PUNCT) if _PUNCT else ""
 # a letter that sits on a punctuation key)
 LAYOUT_WORD = re.compile(rf"[{_P}]?[A-Za-z](?:[A-Za-z{_P}]*[A-Za-z])?" if _P else r"[A-Za-z]+")
 TOKEN = re.compile(r"\S+")
-LATIN_WORD = re.compile(r"[A-Za-z]+")
+LATIN_WORD = re.compile(r"[A-Za-zÀ-ÖØ-öø-ɏ]+")   # a whole word, its accented letters too
 
 
 def _ident(token, dots):
@@ -89,15 +92,8 @@ def _bare_share(words):
     return sum(len(w) for w in words if not VOWELS.intersection(w)) / letters if letters else 0
 
 
-def _layout(prefer):
-    """The layout to read with: the owner's current language's, otherwise the first language with one."""
-    return LAYOUTS.get(prefer) or next(iter(LAYOUTS.values()))
-
-
-def retyped(text, prefer=None):
-    """A text with its Latin words read through the layout (identifiers and abbreviations are noise)."""
-    keys = _layout(prefer)
-
+def retyped(text, keys):
+    """A text with its Latin words read through a layout (identifiers and abbreviations are noise)."""
     def word(m):
         w = m.group()
         if len(w) > 1 and w.isupper():
@@ -107,12 +103,15 @@ def retyped(text, prefer=None):
 
 
 def speech(text, prefer=None):
-    """The text with what is not speech left out, and another layout read through."""
+    """The text with what is not speech left out, and the layout of prefer (the owner's current language) read
+    through. A word with a letter outside ASCII is a word of a language, not an abbreviation."""
     words = NOISE.sub(" ", text or "")
-    if typed_in_layout(words):
-        return retyped(words, prefer)
+    keys = LAYOUTS.get(prefer)
+    if keys and typed_in_layout(words):
+        return retyped(words, keys)
     words = _strip_idents(words, dots=True)
-    return LATIN_WORD.sub(lambda m: m.group() if set("aeiouy").intersection(m.group().lower()) else " ", words)
+    return LATIN_WORD.sub(lambda m: m.group() if not m.group().isascii() or set("aeiouy").intersection(
+        m.group().lower()) else " ", words)
 
 
 def _counts(words):
@@ -145,7 +144,8 @@ def detect(text, prefer=None):
     Macedonian give None, we do not guess); kana means Japanese, han characters without kana mean Chinese. What is not
     speech is left out (`speech`; 09.10: a Russian message with an MR link was classed as "English"); short text
     (under SHORT letters) gives None. A tie is not Latin: a couple of English words do not make a message English.
-    prefer: the owner's current language, whose layout reads a text typed in the wrong one."""
+    prefer: the owner's current language, whose layout reads a text typed in the wrong one; without it, or for a
+    language with no layout, no layout is read."""
     words = speech(text, prefer)
     counts = _counts(words)
     if sum(counts.values()) < SHORT:

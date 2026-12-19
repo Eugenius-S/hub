@@ -85,8 +85,12 @@ class Replay(unittest.TestCase):
 
 class Detect(unittest.TestCase):
     def test_rows(self):
+        yo = "`"
+        self.assertIn(yo, KEYS)   # the backtick key types a letter in the Russian layout
         rows = [(wrong_layout(f"{RU_LONG} {RU_TAIL}"), "ru"),                       # all in the wrong layout
                 (wrong_layout(f"{RU_LONG[0].upper()}{RU_LONG[1:]}"), "ru"),         # with a capital
+                # two letters on the backtick key are not a code span
+                (f"{wrong_layout(RU_LONG)}{yo} {wrong_layout(RU_TAIL)}{yo}", "ru"),
                 (f"{RU_TWO} sample-tile-proxy", None),                               # the identifier is not speech
                 (f"{RU_TWO} maps_v2 maps.example.org", None),
                 (f"[Pasted text #1 +40 lines] {RU_TWO}", None),
@@ -97,11 +101,29 @@ class Detect(unittest.TestCase):
                 ("DNS and SSH for the CI are broken again", "latin"),
                 ("Bitte mach heute das Release fertig, danke", "latin"),
                 ("Bitte prüfe die Größe des Fensters", "latin"),                    # not ASCII: no layout types it
+                ("Schöne Grüße für dich", "latin"),                                  # a word is whole with its accents
                 ("Hazır mısın? Bugün sürümü çıkaralım", "latin"),
                 ("Por favor, revisa la compilación hoy", "latin")]
         for text, want in rows:
             with self.subTest(text=text):
-                self.assertEqual(ownerlang.detect(text), want)
+                self.assertEqual(ownerlang.detect(text, prefer="ru"), want)
+
+    def test_a_layout_keeps_the_current_language_and_never_switches_to_one(self):
+        # an English owner's shorthand and command lists have words with no vowel: not a layout for him
+        for text in ("ok thx, will chk tmrw and pls rm the tmp dir", "cd ~ && ls -la && pwd && npm ci && tsc",
+                     "brb, gtg, ttyl, thx"):
+            for prefer in ("latin", None):
+                with self.subTest(text=text, prefer=prefer):
+                    self.assertNotEqual(ownerlang.detect(text, prefer=prefer), "ru")
+        st = reducer.empty()
+        st["owner"].update(lang="latin", langs=["latin"] * 4)
+        for _ in range(3):
+            ownerlang.note(st, "ok thx, will chk tmrw and pls rm the tmp dir")
+        self.assertEqual(st["owner"]["lang"], "latin")
+        # a language with no layout of its own is not read through another's (it would give Russian letters)
+        text = wrong_layout(f"{RU_LONG} {RU_TAIL}")
+        self.assertNotIn(ownerlang.detect(text, prefer="uk"), ("ru", "uk"))
+        self.assertEqual(ownerlang.detect(text, prefer="ru"), "ru")
 
     def test_no_interface_text_of_a_latin_language_reads_as_another_layout(self):
         # the threshold was measured on these catalogs (and commit subjects, release notes): no text of them is read
@@ -122,11 +144,6 @@ class Detect(unittest.TestCase):
                 texts = list(walk(json.load(f)))
             wrong = [t for t in texts if ownerlang.typed_in_layout(ownerlang.NOISE.sub(" ", re.sub(r"\{\w+\}", " ", t)))]
             self.assertEqual(wrong, [], code)
-
-    def test_the_layout_of_the_current_language_reads_the_text(self):
-        # a layout of the owner's language comes first; a language without one reads through the first that has one
-        self.assertEqual(ownerlang._layout("ru"), KEYS)
-        self.assertEqual(ownerlang._layout("latin"), next(iter(ownerlang.LAYOUTS.values())))
 
 
 if __name__ == "__main__":
