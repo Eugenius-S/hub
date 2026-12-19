@@ -11,7 +11,7 @@ changes thank it):
 - [@ManyLattice](https://github.com/ManyLattice): 64 pull requests, 5 reports and ideas
 - [@eniwito](https://github.com/eniwito): 54 pull requests, 1 report or idea
 - [@Serjiios](https://github.com/Serjiios): 45 pull requests, 4 reports and ideas
-- [@GreatMedivack](https://github.com/GreatMedivack): 4 pull requests, 29 reports and ideas
+- [@GreatMedivack](https://github.com/GreatMedivack): 4 pull requests, 30 reports and ideas
 - [@tolaysha](https://github.com/tolaysha): 27 pull requests
 - [@Enwimo](https://github.com/Enwimo): 21 pull requests, 2 reports and ideas
 - [@DeValar](https://github.com/DeValar): 17 pull requests
