@@ -25,7 +25,7 @@ test("a turn error is a 32 tile on the soft red with a 16 cross, the text on the
   assert.match(g, /height: 32px/);
   assert.match(g, /background: var\(--c-alert-tint\)/);
   assert.match(rule("html.th-clean .row.out.err > .g::before"), /width: 16px; height: 16px/);
-  assert.match(rule("html.th-clean .row.out.err > .b"), /padding-top: 6px/);
+  assert.match(rule("html.th-clean .row.out.err > .b"), /padding-top: var\(--space-150\)/);
 });
 
 test("a notification, a question and terminal input get a gray 32 tile with an icon; the urgent one is red on soft red", () => {

@@ -77,7 +77,7 @@ html.has-art main, html.has-art .side { background: transparent; }
    hover also brings the tip "drag or click to show the list"; dragged past the fold line, the list pales and the tip says
    it hides on release */
 .grip.left::after { top: 50%; bottom: auto; height: 32px; margin-top: -16px; inset-inline-start: 2.5px; width: 4px;
-  border-radius: 2px; background: var(--grip-hover, var(--muted-foreground)); opacity: 0; outline: 0 solid transparent;
+  border-radius: var(--radius-50); background: var(--grip-hover, var(--muted-foreground)); opacity: 0; outline: 0 solid transparent;
   outline-offset: 2px; transition: opacity var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out); }
 .app.left-folded .grip.left::after { opacity: var(--grip-rest, 1); }
 .app .grip.left:is(.hot, :focus-visible, .dragging, .folding)::after { opacity: 1;
@@ -90,7 +90,7 @@ html.has-art main, html.has-art .side { background: transparent; }
 }
 .app > aside { transition: opacity var(--dur-fast) var(--ease-out); }
 .app.left-folding > aside { opacity: 0.45; }
-.grip-tip { position: absolute; top: 50%; inset-inline-start: calc(100% + 6px); translate: 0 -50%; padding: 6px 10px;
+.grip-tip { position: absolute; top: 50%; inset-inline-start: calc(100% + 6px); translate: 0 -50%; padding: var(--space-150) var(--space-250);
   border-radius: var(--radius); background: var(--popover, var(--card)); color: var(--foreground); box-shadow: var(--shadow-lift);
   font-size: var(--text-xs); line-height: 16px; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden;
   transition: opacity var(--dur-fast) var(--ease-out), visibility 0s linear var(--dur-fast); }
@@ -219,8 +219,8 @@ main > .head h2, .head h2, .day, .sched-title, .tw-top h2 { font-family: var(--f
 
 /* the "More" menu: session header, dangerous and secondary actions (js/menu.js) */
 .menu-wrap { position: relative; }
-.menu-btn::after { content: ""; width: 6px; height: 6px; margin-block: -3px 0; margin-inline: 2px 0; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }   /* a drawn chevron: physical, it turns by rotate */
-.menu-btn[aria-expanded="true"]::after { margin-block: 3px 0; margin-inline: 2px 0; transform: rotate(-135deg); }
+.menu-btn::after { content: ""; width: 6px; height: 6px; margin-block: -3px 0; margin-inline: var(--space-050) 0; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }   /* a drawn chevron: physical, it turns by rotate */
+.menu-btn[aria-expanded="true"]::after { margin-block: 3px 0; margin-inline: var(--space-050) 0; transform: rotate(-135deg); }
 .menu { position: absolute; inset-inline-end: 0; top: calc(100% + var(--space-1)); min-width: 220px; max-width: min(320px, 80vw); padding: var(--space-1);
   background: var(--card); border-radius: var(--radius-lg); box-shadow: var(--shadow-lift); z-index: var(--z-menu); }
 .menu.from-left { inset-inline-end: auto; inset-inline-start: 0; }
@@ -239,10 +239,10 @@ main > .head h2, .head h2, .day, .sched-title, .tw-top h2 { font-family: var(--f
 .menu.ticks .menu-item[aria-checked="true"]::before { content: "✓"; }
 .menu-item[aria-disabled="true"] { color: var(--muted-foreground); cursor: not-allowed; }
 .menu-item[aria-disabled="true"]:hover { background: none; }
-.menu-text { padding: 6px var(--space-3); color: var(--muted-foreground); font-size: var(--text-xs); }
+.menu-text { padding: var(--space-150) var(--space-3); color: var(--muted-foreground); font-size: var(--text-xs); }
 .menu-text.bad { color: var(--destructive); }
 /* a menu with something red inside (the agent-dev stops audit) — a dot on its button */
-.menu-btn.alert::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 6px; border-radius: 50%;
+.menu-btn.alert::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: var(--space-150); border-radius: 50%;
   background: var(--destructive); vertical-align: middle; }
 .menu-sep { height: 1px; margin: var(--space-1) 0; background: var(--border); }
 /* an item with a second line (a model's description) or an own list (its levels): the tick in its own column, the
@@ -251,7 +251,7 @@ main > .head h2, .head h2, .day, .sched-title, .tw-top h2 { font-family: var(--f
 .menu-item.two::before { grid-row: 1 / span 2; }
 .menu.ticks .menu-item.two { grid-template-columns: auto 1fr; }
 .menu-label { min-width: 0; }
-.menu-mark { margin-inline-start: 6px; color: var(--muted-foreground); font-size: var(--text-xs); }
+.menu-mark { margin-inline-start: var(--space-150); color: var(--muted-foreground); font-size: var(--text-xs); }
 .menu-note { grid-column: -2; min-width: 0; overflow: hidden; color: var(--muted-foreground); font-size: var(--text-xs); line-height: 1.35;
   white-space: nowrap; text-overflow: ellipsis; }
 .menu-item[aria-haspopup="menu"] .menu-label::after { content: "›"; float: inline-end; margin-inline-start: var(--space-2); color: var(--muted-foreground); }
@@ -357,7 +357,7 @@ html.vt-pane main { view-transition-name: pane; }
      note, 100% wide) is a row of its own under it */
   html.in-app main > .head > .head-name { display: flex; flex-direction: column; align-items: flex-start; flex: 1 1 auto; min-width: 0; gap: 4px; }
   html.in-app main > .head > .head-name > h2 { max-width: 8em; min-width: 100%; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
-  html.in-app main > .head > .head-name > .head-sub { display: flex; align-items: center; gap: 6px; max-width: 9em; min-width: 100%; overflow: hidden; }
+  html.in-app main > .head > .head-name > .head-sub { display: flex; align-items: center; gap: var(--space-150); max-width: 9em; min-width: 100%; overflow: hidden; }
   html.in-app main > .head > .head-name > .head-sub > * { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* the status keeps its word, the chips after it give way first (a long status is still cut at the row's end) */
   html.in-app main > .head > .head-name > .head-sub > .pill { flex: none; max-width: 100%; }
@@ -376,7 +376,7 @@ html.in-app .hub-switch-end { display: flex; align-items: center; flex: 1 1 0; m
 html.in-app .hub-switch-end:empty, html.in-app .hub-switch-row > .hub-switch-end { display: none; }
 html.in-app .hub-switch { display: flex; align-items: center; gap: 4px; align-self: flex-start; flex: 0 1 auto; min-width: 0; max-width: calc(100% - 2 * var(--space-3)); min-height: 44px; margin: 4px var(--space-3) 0;   /* inset as the search row under it */
   padding: 0; border: 0; background: none; color: var(--foreground); font: 700 var(--text-xl) / 1.2 var(--font-display, var(--font)); cursor: pointer; }
-html.in-app .hub-switch-dot { flex: none; width: 10px; height: 10px; margin-inline-end: 2px; border-radius: 50%; background: var(--hub-c); }   /* the hub's colour from the app (sidebar.js appSwitch) */
+html.in-app .hub-switch-dot { flex: none; width: 10px; height: 10px; margin-inline-end: var(--space-050); border-radius: 50%; background: var(--hub-c); }   /* the hub's colour from the app (sidebar.js appSwitch) */
 html.in-app .hub-switch-dot[hidden] { display: none; }
 html.in-app .hub-switch .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html.in-app .hub-switch-chev { flex: none; color: var(--muted-foreground); font-size: var(--text-base); }
@@ -390,10 +390,10 @@ html.hub-row .aside-foot .counts { display: none; }
 html.hub-row .aside-foot > .slot[data-empty] { display: none; }   /* nothing to show (sidebar.js footEmpty): no room kept for it */
 html.hub-row .aside-foot:not(:has(> .slot:not([data-empty]))) { display: none; }
 html.hub-row .nav-pop { position: fixed; inset: auto 0 0 0; top: auto !important; max-height: min(80dvh, calc(100dvh - 96px)) !important; overflow-y: auto;
-  padding: 20px 0 calc(var(--space-2) + env(safe-area-inset-bottom, 0px)); border-radius: 16px 16px 0 0; box-shadow: 0 0 0 100vmax rgb(0 0 0 / .32); overscroll-behavior: contain; }
+  padding: var(--space-500) 0 calc(var(--space-2) + env(safe-area-inset-bottom, 0px)); border-radius: 16px 16px 0 0; box-shadow: 0 0 0 100vmax rgb(0 0 0 / .32); overscroll-behavior: contain; }
 html.hub-row .nav-pop[data-closing] { pointer-events: none; }   /* going down (sidebar.js sheetMotion): closed, a tap goes through */
 html.hub-row .nav-pop:focus { outline: none; }   /* a tap gives the sheet the focus (sidebar.js navMenu): no ring around it */
-html.hub-row .nav-pop::before { content: ""; position: absolute; top: 8px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--border); }   /* physical: the sheet's handle is centred */
+html.hub-row .nav-pop::before { content: ""; position: absolute; top: 8px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: var(--radius-50); background: var(--border); }   /* physical: the sheet's handle is centred */
 html.hub-row .nav-pop > :is(#app-hubs, #conn:not(#app-hubs + #conn)) { margin-top: var(--space-2); border-top: 1px solid var(--border); }   /* the line over "Hubs" and "Settings" */
 @media (min-width: 761px) {
   html.in-app body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }

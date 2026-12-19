@@ -16,7 +16,7 @@
 .ac-num { color: var(--muted-foreground); font-size: var(--text-xs); }
 .ac-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ac-kind { color: var(--muted-foreground); font-size: var(--text-xs); white-space: nowrap; flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* a long email is cut with an ellipsis (it gives way before the name), the card does not get wider */
-.ac-badge { font-size: var(--text-xs); padding: 2px var(--space-2); border-radius: 9999px; white-space: nowrap;
+.ac-badge { font-size: var(--text-xs); padding: var(--space-050) var(--space-2); border-radius: 9999px; white-space: nowrap;
   background: color-mix(in srgb, var(--primary) 14%, transparent); color: var(--primary); }
 .ac-badge.busy { background: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--warning); }
 .ac-go { font-size: var(--text-xs); }
@@ -42,18 +42,18 @@
 .acr > .acr-row { align-items: center; gap: var(--space-4); }
 .acr-num { flex: none; width: 20px; text-align: end; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .acr > .acr-row > .acr-who { flex: 0 0 200px; min-width: 0; }
-.acr-who > .sp-lb { flex-wrap: wrap; row-gap: 2px; }   /* a long "busy until …" drops under the name instead of cutting it */
+.acr-who > .sp-lb { flex-wrap: wrap; row-gap: var(--space-050); }   /* a long "busy until …" drops under the name instead of cutting it */
 .acr-name { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .acr.on .acr-name { font-weight: 600; }
 .acr-who > .sp-h { overflow-wrap: normal; }
-.acr-wk { display: grid; flex: 1 1 0; gap: 2px; min-width: 0; font-variant-numeric: tabular-nums; }
-.acr-lim { --lim: var(--muted-foreground); display: grid; grid-template-columns: 4.4em minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.acr-wk { display: grid; flex: 1 1 0; gap: var(--space-050); min-width: 0; font-variant-numeric: tabular-nums; }
+.acr-lim { --lim: var(--muted-foreground); display: grid; grid-template-columns: 4.4em minmax(0, 1fr) auto; align-items: center; gap: var(--space-250); }
 .acr-lim[data-level="warn"] { --lim: color-mix(in srgb, var(--warning) 75%, var(--muted-foreground)); }
 .acr-lim[data-level="high"] { --lim: color-mix(in srgb, var(--destructive) 75%, var(--muted-foreground)); }
 .acr-lk { color: var(--muted-foreground); font-size: var(--text-sm); }
-.acr-bar { height: 4px; border-radius: 2px; }
+.acr-bar { height: 4px; border-radius: var(--radius-50); }
 .acr-pc { min-width: 3em; text-align: end; font-weight: 500; }
-.acr-rs { padding-inline-start: calc(4.4em + 10px); }
+.acr-rs { padding-inline-start: calc(4.4em + var(--space-250)); }
 .acr-lim { grid-template-columns: 4.4em minmax(0, 1fr) 3em; }
 .acr > .acr-row > .acr-act { flex: 0 0 auto; min-width: 96px; flex-wrap: nowrap; }
 .acr-more { display: grid; gap: var(--space-1); padding-inline-start: 36px; }
@@ -72,7 +72,7 @@
    weekly column runs off the edge */
 .acr { container-type: inline-size; }
 @container (max-width: 560px) {
-  .acr.sp-fold > summary.acr-row.sp-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: var(--space-3); row-gap: 6px; }
+  .acr.sp-fold > summary.acr-row.sp-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: var(--space-3); row-gap: var(--space-150); }
   .acr.sp-fold > summary.acr-row > .acr-num { grid-column: 1; grid-row: 1; }
   .acr.sp-fold > summary.acr-row > .acr-who { grid-column: 2; grid-row: 1; flex: none; }
   .acr.sp-fold > summary.acr-row > .acr-act { grid-column: 3; grid-row: 1; min-width: 0; }
@@ -109,7 +109,7 @@
   background: color-mix(in oklab, var(--primary) 8%, var(--card)); }
 .setupbar[hidden] { display: none; }
 .setupbar-row { display: flex; align-items: center; gap: var(--space-3); min-height: 40px; box-sizing: border-box;
-  padding: 6px var(--space-6); font-size: var(--text-sm); color: var(--foreground); }
+  padding: var(--space-150) var(--space-6); font-size: var(--text-sm); color: var(--foreground); }
 .setupbar-t { flex: 1; min-width: 0; }
 .setupbar-row .btn { flex: none; }
 /* the app's band (js/setup.js appBand): a failure takes the destructive color; its reason and a progress bar sit under
@@ -130,7 +130,7 @@ main > .top:has(> .setupbar[data-link]:not([hidden])) ~ .banner.on[data-conn] { 
 .setupbar-device { justify-self: start; font-size: var(--text-lg); }
 /* a root command to paste into a terminal (the agents' browser on Ubuntu): whole, selectable at one click */
 .setupbar-cmd { justify-self: start; max-width: 100%; font-size: var(--text-xs); overflow-wrap: anywhere;
-  user-select: all; padding: 2px 6px; border-radius: var(--radius-sm); background: var(--muted); }
+  user-select: all; padding: var(--space-050) var(--space-150); border-radius: var(--radius-sm); background: var(--muted); }
 .app-setup { margin-bottom: var(--space-4); }
 .app-setup:empty { display: none; }
 .su { display: grid; gap: var(--space-3); max-width: 760px; }
@@ -166,7 +166,7 @@ main > .top:has(> .setupbar[data-link]:not([hidden])) ~ .banner.on[data-conn] { 
 .su-device { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
 .su-device-code { font-size: var(--text-xl); font-weight: 600; letter-spacing: 0.12em; padding: var(--space-1) var(--space-3);
   border: 1px dashed var(--border); border-radius: var(--radius); background: var(--background); user-select: all; }
-.su-doc { margin: 0; padding-inline-start: var(--space-4); font-size: var(--text-xs); display: grid; gap: 2px; }
+.su-doc { margin: 0; padding-inline-start: var(--space-4); font-size: var(--text-xs); display: grid; gap: var(--space-050); }
 .su-doc li[data-level="fail"] b { color: var(--destructive); }
 .su-doc li[data-level="warn"] b { color: var(--warning); }
 .su-doc .su-lead { margin: var(--space-1) 0 var(--space-1); }   /* «Open “Accounts”» under a sign-in row of the check */

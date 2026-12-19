@@ -2547,6 +2547,37 @@ class TokenCompatTest(unittest.TestCase):
                         if used.startswith(("--n-", "--space-", "--radius", "--text-", "--zinc-")):
                             self.assertIn(used, known | own, f"{n}: {used}")
 
+    def test_the_rules_read_the_steps_the_design_system_names(self):
+        # a padding, margin or gap of 2, 6, 10 or 20 px and a radius of 2 or 10 px read --space-050/150/250/500 and
+        # --radius-50/250 (same values, one place to change); a var() fallback of another variable is that variable's own
+        # default and a negative value has no token, so both stay literal
+        static = os.path.join(self.ROOT, "..")
+        files = [os.path.join(self.ROOT, n) for n in sorted(os.listdir(self.ROOT)) if n.endswith(".css") and n != "tokens.css"]
+        files.append(os.path.join(static, "clean", "clean.css"))
+        space = re.compile(r"(?<![\w-])(?:(?:padding|margin)(?:-[a-z-]+)?|gap|row-gap|column-gap)\s*:\s*([^;{}]*)")
+        radius = re.compile(r"(?<![\w-])border(?:-[a-z]+){0,2}-radius\s*:\s*([^;{}]*)")
+        literal = re.compile(r"(?<![\w.\-])(\d+)px(?![\w%])")
+
+        def stray(value, sizes):
+            found, depth = [], []
+            for at, ch in enumerate(value):
+                if ch == "(":
+                    depth.append(re.search(r"([\w-]*)$", value[:at]).group(1))
+                elif ch == ")" and depth:
+                    depth.pop()
+                m = literal.match(value, at)
+                if m and m.group(1) in sizes and "var" not in depth:
+                    found.append(m.group(0))
+            return found
+        for path in files:
+            with open(path, encoding="utf-8") as f:
+                text = re.sub(r"/\*.*?\*/", lambda m: " " * len(m.group(0)), f.read(), flags=re.S)
+            for pattern, sizes, token in ((space, {"2", "6", "10", "20"}, "--space-050/150/250/500"),
+                                          (radius, {"2", "10"}, "--radius-50/250")):
+                for m in pattern.finditer(text):
+                    self.assertEqual(stray(m.group(1), sizes), [],
+                                     f"{os.path.basename(path)}: `{m.group(0).strip()}` has a literal the design system names: read {token}")
+
 
 class PageSourceInvariantsTest(unittest.TestCase):
     """Invariants of the page sources that cannot be checked in a browser and do not depend on formatting: token

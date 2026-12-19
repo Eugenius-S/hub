@@ -13,8 +13,8 @@
 .bus-chip.ok { background: color-mix(in oklab, var(--success) 18%, var(--card)); color: color-mix(in oklab, var(--success) 75%, var(--foreground)); }
 .bus-chip.warn { background: color-mix(in oklab, var(--warning) 22%, var(--card)); color: color-mix(in oklab, var(--warning) 60%, var(--foreground)); }
 .bus-chip.mute { background: var(--muted); color: var(--muted-foreground); }
-.bus-steps { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); }
-.bus-step { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.bus-steps { display: grid; gap: var(--space-150); margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); }
+.bus-step { display: flex; gap: var(--space-250); align-items: baseline; flex-wrap: wrap; }
 .bus-step .m { width: 18px; text-align: center; flex: none; }
 .bus-step.ok .m { color: var(--success); } .bus-step.run .m { color: var(--primary); }
 .bus-step.fail { color: var(--destructive); } .bus-step.wait { color: var(--muted-foreground); padding-inline-start: 28px; }
@@ -35,7 +35,7 @@
 /* an open invitation: its line, and — when «Show» opened it — its text and buttons right under the line, in place */
 .bus-inv { display: grid; gap: var(--space-2); min-width: 0; }
 .bus-inv + .bus-inv { border-top: 1px solid var(--border); padding-top: var(--space-2); }
-.bus-inv-who { display: grid; gap: 2px; min-width: 0; flex: 1 1 12em; }
+.bus-inv-who { display: grid; gap: var(--space-050); min-width: 0; flex: 1 1 12em; }
 .bus-inv-name { font-size: var(--text-base); font-weight: 650; overflow-wrap: anywhere; }
 .bus-inv-who .hint { overflow-wrap: anywhere; }
 .bus-inv-open { display: grid; gap: var(--space-2); min-width: 0; }
@@ -51,7 +51,7 @@
 .bus-kv dt { color: var(--muted-foreground); } .bus-kv dd { margin: 0; overflow-wrap: anywhere; }
 .bus-name { font-size: var(--text-base); font-weight: 650; overflow-wrap: anywhere; }
 .bus-acts { margin-inline-start: auto; display: inline-flex; gap: var(--space-2); flex-wrap: wrap; }
-.bus-code-line { font: 600 calc(14px * var(--ui-scale, 1)) var(--font-mono); letter-spacing: .04em; padding: 3px 10px;
+.bus-code-line { font: 600 calc(14px * var(--ui-scale, 1)) var(--font-mono); letter-spacing: .04em; padding: 3px var(--space-250);
   border-radius: var(--radius); background: var(--muted); }
 .bus-code-line.quiet { font: var(--text-xs) var(--font-mono); font-weight: 400; padding: 0; background: none; color: var(--muted-foreground); }
 .bus-rename { font: inherit; font-size: var(--text-base); font-weight: 650; min-width: 12em; max-width: 100%; padding: 3px 8px;
@@ -60,7 +60,7 @@
 .bus-code-in { font: var(--text-sm) var(--font-mono); width: 17em; max-width: 100%; padding: 5px 8px; border-radius: var(--radius); border: 1px solid var(--border);
   background: var(--background); color: var(--foreground); }
 .bus-contact { gap: var(--space-1); }
-.bus-contact .set-more > summary { padding: 2px 0; }
+.bus-contact .set-more > summary { padding: var(--space-050) 0; }
 /* whose hub: a person of the contacts book */
 .bus-person-field { display: grid; gap: var(--space-1); }
 .bus-person, .bus-person-new { font: inherit; font-size: var(--text-sm); box-sizing: border-box; max-width: 28em; padding: 4px 8px;
@@ -78,7 +78,7 @@
 .bus-name-now { font-size: var(--text-base); font-weight: 650; overflow-wrap: anywhere; min-width: 0; }
 .bus-ttl-field { display: grid; gap: var(--space-1); justify-items: start; }
 .bus-ttl-field > span, .bus-person-field > span:first-child, .bus-invite-field > span:first-child { font-size: inherit; }   /* not bigger than the card's title */
-.bus-sign > summary { padding: 2px 0; }
+.bus-sign > summary { padding: var(--space-050) 0; }
 .bus-more-what { font-weight: 400; margin-inline-start: var(--space-2); }
 .bus-mode { display: grid; gap: var(--space-1); padding: var(--space-2) 0; }
 .bus-hubname.unset { border-color: color-mix(in oklab, var(--warning) 70%, var(--border)); }
@@ -95,7 +95,7 @@
 .bus-vhead .bus-htools { margin-inline-start: auto; display: inline-flex; gap: var(--space-2); }
 .bus-vhead .bus-code { flex-basis: 100%; }
 .bus-code .btn { white-space: nowrap; }   /* «Codes match» is one line in any language */
-.bus-feed { display: flex; flex-direction: column; gap: 2px; padding-bottom: var(--space-4); }
+.bus-feed { display: flex; flex-direction: column; gap: var(--space-050); padding-bottom: var(--space-4); }
 .bus-feed .day { text-align: center; font-size: var(--text-xs); color: var(--muted-foreground); margin: var(--space-4) 0 var(--space-1); }
 .bus-bub { display: flex; flex-direction: column; margin: 4px 0; }
 .bus-bub .bub { max-width: min(78%, 640px); padding: 8px 12px; border-radius: 14px; line-height: 1.5; font-size: var(--text-base);
@@ -104,7 +104,7 @@
 .bus-bub.you { align-items: flex-start; }
 .bus-bub.you .bub { border: 1px dashed color-mix(in oklab, var(--primary) 50%, var(--border)); border-inline-start: 3px solid var(--primary);
   background: var(--card); }
-.bus-bub .st, .bus-bub .fr { font-size: calc(11px * var(--ui-scale, 1)); color: var(--muted-foreground); margin: 2px 6px 0; }
+.bus-bub .st, .bus-bub .fr { font-size: calc(11px * var(--ui-scale, 1)); color: var(--muted-foreground); margin: var(--space-050) var(--space-150) 0; }
 .bus-bub .fr { margin: 0 4px 3px; }
 .bus-bub .st.delivered { color: color-mix(in oklab, var(--success) 75%, var(--foreground)); }
 .bus-bub .st.expired, .bus-bub .st.refused { color: var(--destructive); }
@@ -144,11 +144,11 @@ html.glass .bus-panel, html.glass .bus-ex { background: color-mix(in oklab, var(
 /* themes with a picture under the feed: the small lines get a plate like feed blocks (base.css art-plates) */
 html.art-plates .bus-feed .day, html.art-plates .bus-bub .fr, html.art-plates .bus-bub .st,
 html.art-plates .bus-feed > .hint {
-  background: color-mix(in oklch, var(--card) 90%, transparent); border-radius: var(--radius); padding: 2px var(--space-2); }
+  background: color-mix(in oklch, var(--card) 90%, transparent); border-radius: var(--radius); padding: var(--space-050) var(--space-2); }
 html.art-plates .bus-feed .day { align-self: center; }
 html.art-plates .bus-bub .fr, html.art-plates .bus-bub .st { align-self: inherit; }
 html.art-plates .bus-bub.me .st { align-self: flex-end; } html.art-plates .bus-bub.you .fr, html.art-plates .bus-bub.you .st { align-self: flex-start; }
-.bus-ttl-pick { padding-block: 3px; padding-inline-start: 10px; border: 1px solid var(--border); border-radius: var(--radius);
+.bus-ttl-pick { padding-block: 3px; padding-inline-start: var(--space-250); border: 1px solid var(--border); border-radius: var(--radius);
   background-color: var(--card); font-size: var(--text-sm); }
 .bus-bub .bub.gone { color: var(--muted-foreground); font-style: italic; }
 
