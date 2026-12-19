@@ -5,6 +5,13 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-22
+- A plugin's own element is no longer drawn as a row of Settings. The rows, the links and the "…" menus of the Settings page
+  (the classes `sp-row`, `sp-link`, `sp-menu`) were styled anywhere on the page, so a plugin whose list happened to use the
+  same class name got the row's height, its flex box and its bottom line, and Clean's on top. Now these rules work only
+  inside Settings and the windows with its look (`.set-page`); Settings look as before, Classic and Clean. A plugin that
+  relied on these rules outside Settings sets its own. Nothing to enable: reload the page
+
 ## 2026-12-21
 - An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed
   (for example on a full disk) and the hub stopped while removing the half-made copy, a folder could stay in
