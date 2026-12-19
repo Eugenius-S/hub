@@ -101,6 +101,8 @@ class Detect(unittest.TestCase):
                 (f"don{chr(0x2019)}t cry, it{chr(0x2019)}s ok", "latin"),   # with a typographic apostrophe too
                 (f"{RU_TWO} sample-tile-proxy", None),                               # the identifier is not speech
                 (f"{RU_TWO} maps_v2 maps.example.org", None),
+                (f"{RU_TWO} infrastructure/frontend", None),    # a name with a slash: no path cut out of it
+                (f"{RU_TWO} /home/x/maps ~/maps ../maps", None),                     # paths are still noise
                 (f"[Pasted text #1 +40 lines] {RU_TWO}", None),
                 ("[Image #1] [Image #2] [Image #3]", None),
                 ("Please make the release today", "latin"),

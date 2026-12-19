@@ -18,12 +18,14 @@ import re
 from core import forms, langdata
 
 _MARKS = r"|\[hub:[^\]]*\]|\[(?:Image|Pasted text) #\d+[^\]]*\]"
+# a path starts a word: in owner/repo the tail is not a path, the whole name is an identifier (`_ident`)
+_PATH = r"|(?<![\w.~-])(?:~|\.{0,2})/[\w./~-]+"
 # what is not speech, in one pass (code spans pair up in the order they are found among links and email)
-NOISE = re.compile(r"https?://\S+|`[^`]*`|(?:~|\.{0,2})/[\w./~-]+|\S+@\S+" + _MARKS)
+NOISE = re.compile(r"https?://\S+|`[^`]*`" + _PATH + r"|\S+@\S+" + _MARKS)
 # the same without code, for the layout check: in a layout the backtick key types a letter; a code span that stands
 # apart from words (CODE_APART) is tried cut first, the text with every backtick kept second (a letter on the backtick
 # key at the start of one word and the end of another looks like a span)
-NOISE_TEXT = re.compile(r"https?://\S+|(?:~|\.{0,2})/[\w./~-]+|\S+@\S+" + _MARKS)
+NOISE_TEXT = re.compile(r"https?://\S+" + _PATH + r"|\S+@\S+" + _MARKS)
 CODE_APART = re.compile(r"(?<!\w)`[^`]*`(?!\w)")
 KEEP = 5   # the owner's language is judged by this many of his latest messages with a recognizable language
 SHORT = 12   # fewer letters than this tell no language
