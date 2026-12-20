@@ -5,6 +5,12 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-20
+- The summary you get when you come back after "away" no longer lists, under the questions waiting for you, cards that
+  went stale (no answer in 24 hours) before you came back. Such a row had no card to open, and the page no longer
+  showed the question as open. Fresh cards are listed with their number as before.
+  Takes effect after `hub restart`.
+
 ## 2026-12-19
 - A few short messages no longer switch a hub's language to English for sessions started after them. Before, a message
   typed with the English layout on, a short message with a hyphenated name, or an image marker like `[Image #1]` could
