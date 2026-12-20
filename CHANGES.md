@@ -9,7 +9,7 @@ attaches to each session's next message only what it has not seen yet; the page 
 - The summary you get when you come back after "away" no longer lists, under the questions waiting for you, cards that
   went stale (no answer in 24 hours) before you came back. Such a row had no card to open, and the page no longer
   showed the question as open. Fresh cards are listed with their number as before.
-  Takes effect after `hub restart`.
+  Takes effect after `hub restart` — thanks: @visualpharm (PR #239)
 
 ## 2026-12-19
 - A few short messages no longer switch a hub's language to English for sessions started after them. Before, a message
