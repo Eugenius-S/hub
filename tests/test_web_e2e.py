@@ -6972,8 +6972,6 @@ class PageInChrome(test_web.WebTest):
             f.write(bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000"
                                   "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082"))
         mic = "form.composer .btn.round.mic"
-        press = (f"document.querySelector('{mic}').dispatchEvent(new PointerEvent('pointerdown', {{button: 0, bubbles: true}})), "
-                 "document.dispatchEvent(new PointerEvent('pointerup', {bubbles: true})), 1")
         stub = ("navigator.permissions.query = () => Promise.resolve({state: 'granted'}); "
                 f"navigator.mediaDevices.getUserMedia = {TONE_MIC}; window.__sends = [];"
                 "const of = window.fetch; window.fetch = (u, o) => { const p = String(u); "
@@ -7016,8 +7014,6 @@ class PageInChrome(test_web.WebTest):
             f.write(bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000"
                                   "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082"))
         mic = "form.composer .btn.round.mic"
-        press = (f"document.querySelector('{mic}').dispatchEvent(new PointerEvent('pointerdown', {{button: 0, bubbles: true}})), "
-                 "document.dispatchEvent(new PointerEvent('pointerup', {bubbles: true})), 1")
         stub = ("navigator.permissions.query = () => Promise.resolve({state: 'granted'}); "
                 f"navigator.mediaDevices.getUserMedia = {TONE_MIC}; window.__sends = [];"
                 "const of = window.fetch; window.fetch = (u, o) => { const p = String(u); "
@@ -7062,8 +7058,6 @@ class PageInChrome(test_web.WebTest):
         with open(os.path.join(disk, "notes.txt"), "w") as f:
             f.write("x")
         mic = "form.composer .btn.round.mic"
-        press = (f"document.querySelector('{mic}').dispatchEvent(new PointerEvent('pointerdown', {{button: 0, bubbles: true}})), "
-                 "document.dispatchEvent(new PointerEvent('pointerup', {bubbles: true})), 1")
         stub = ("navigator.permissions.query = () => Promise.resolve({state: 'granted'}); "
                 f"navigator.mediaDevices.getUserMedia = {TONE_MIC}; window.__sends = [];"
                 "const of = window.fetch; window.fetch = (u, o) => { const p = String(u); "
@@ -7178,12 +7172,10 @@ class PageInChrome(test_web.WebTest):
         with open(os.path.join(disk, "pic.png"), "wb") as f:
             f.write(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="))
         mic = "form.composer .btn.round.mic"
-        press = (f"document.querySelector('{mic}').dispatchEvent(new PointerEvent('pointerdown', {{button: 0, bubbles: true}})), "
-                 "document.dispatchEvent(new PointerEvent('pointerup', {bubbles: true})), 1")
         stub = ("navigator.permissions.query = () => Promise.resolve({state: 'granted'}); "
                 f"navigator.mediaDevices.getUserMedia = {TONE_MIC}; window.__sends = [];"
                 "const of = window.fetch; window.fetch = (u, o) => { const p = String(u); "
-                "if (p.startsWith('/api/upload')) return new Promise((ok) => { window.__upload = () => ok(of(u, o)); }); "   # held by the test
+                "if (p.startsWith('/api/upload')) return new Promise((ok) => { window.__upload =() => ok(of(u, o)); }); "   # held by the test
                 "if (p.startsWith('/api/voice')) return Promise.resolve(new Response(JSON.stringify({text: 'look here'}), {status: 200})); "
                 "if (p.startsWith('/api/send')) window.__sends.push(JSON.parse(o.body)); "
                 "return of(u, o); }; 1")
@@ -7906,8 +7898,6 @@ class PageInChrome(test_web.WebTest):
         self.ev("session.requested", "a", session_id="s-a", cwd="/w")
         self.ev("session.started", "a", session_id="s-a")
         mic = "form.composer .btn.round.mic"
-        press = (f"document.querySelector('{mic}').dispatchEvent(new PointerEvent('pointerdown', {{button: 0, bubbles: true}})), "
-                 "document.dispatchEvent(new PointerEvent('pointerup', {bubbles: true})), 1")
         stub = ("navigator.permissions.query = () => Promise.resolve({state: 'granted'}); "
                 f"navigator.mediaDevices.getUserMedia = {TONE_MIC}; window.__sends = [];window.__voices = 0; "
                 "const of = window.fetch; window.fetch = (u, o) => { const p = String(u); "

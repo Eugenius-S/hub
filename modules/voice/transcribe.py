@@ -143,12 +143,23 @@ def sniff(raw):
 NO_AUDIO_BYTES = 1024  # a webm shorter than this with no Cluster is a container header without sound (Chrome: 110 bytes)
 
 
-def header_only(raw, suffix):
+def suffix_of_recording(raw, mime):
+    """The format of a recording: from its header (Safari: mp4, while the type may arrive empty or wrong); if not
+    recognized — from the shared voice type table; with no type or an unknown one — a browser recording (webm)."""
+    return sniff(raw) or suffix_of_mime(mime) or ".webm"
+
+
+def header_only(raw):
     """True — a browser recording that is only a container header, with no sound frame: the recorder stopped before its
-    first audio frame (Chrome writes 110 bytes). Judged for webm only, by its Cluster (ID 1F 43 B6 75, where the sound
-    frames are): a short real recording (silence, one word) is under 1 KB too, but has one; ogg and m4a of any size go to
-    recognition, which judges them itself."""
-    return suffix == ".webm" and len(raw) < NO_AUDIO_BYTES and b"\x1f\x43\xb6\x75" not in raw
+    first audio frame (the microphone gave nothing, or a stop right after the start; Chrome writes 110 bytes). ffmpeg
+    would only say it cannot read it, and there is nothing to replay: an outcome of the recording like "no speech", so
+    the caller answers 422 and keeps nothing. Judged for webm only (sniffed here), by its Cluster (ID 1F 43 B6 75, where
+    the sound frames are): a short real recording (silence, one word) is under 1 KB too, but has one; ogg and m4a of
+    any size go to recognition, which judges them itself. Prints its own log line."""
+    if sniff(raw) != ".webm" or len(raw) >= NO_AUDIO_BYTES or b"\x1f\x43\xb6\x75" in raw:
+        return False
+    print(f"voice: {len(raw)} B .webm — no audio in the recording (header only)", file=sys.stderr, flush=True)
+    return True
 
 
 def _run(argv, timeout, cancel, deadline, **kw):

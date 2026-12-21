@@ -1544,10 +1544,12 @@ class WebTest(unittest.TestCase):
                 code, out = self.req("POST", "/api/voice", {"data": base64.b64encode(raw).decode(), "mime": "audio/ogg"})
                 self.assertEqual((code, json.loads(out).get("text")), (200, "yes"), raw[:8])
         self.assertEqual(seen, [".ogg", ".m4a", ".ogg", ".m4a"])
-        self.assertFalse(voice.header_only(ogg, ".ogg"))
-        self.assertFalse(voice.header_only(m4a, ".m4a"))
-        self.assertTrue(voice.header_only(b"\x1a\x45\xdf\xa3" + b"\0" * 100, ".webm"))
-        self.assertFalse(voice.header_only(b"\x1a\x45\xdf\xa3" + b"\0" * 2000, ".webm"))   # not a header: judged by ffmpeg
+        self.assertFalse(voice.header_only(ogg))
+        self.assertFalse(voice.header_only(m4a))
+        self.assertTrue(voice.header_only(b"\x1a\x45\xdf\xa3" + b"\0" * 100))
+        self.assertFalse(voice.header_only(b"\x1a\x45\xdf\xa3" + b"\0" * 2000))   # not a header: judged by ffmpeg
+        self.assertEqual(voice.suffix_of_recording(ogg, "audio/webm"), ".ogg")   # the header wins over a wrong type
+        self.assertEqual((voice.suffix_of_recording(b"?", "audio/mp4"), voice.suffix_of_recording(b"?", "")), (".m4a", ".webm"))
 
     def test_voice_too_long_says_so_with_the_limit_in_the_language_of_the_page(self):
         """A recording above the limit is a 413 that names the limit and what to do, not "empty or too long" and not

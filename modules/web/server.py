@@ -1443,24 +1443,15 @@ class Web:
 
     def transcribe_bytes(self, raw, mime, session):
         """The recording as bytes (from base64 /api/voice or a raw upload /api/voice/raw) -> (code, answer)."""
-        cfg = self.config()
         if not raw:
             return 400, self.t("web.srv.recording_empty")
         if len(raw) > MAX_FILE:
             return self.voice_too_long()
-        # the format comes from the recording header (Safari: mp4, while the type may arrive empty or wrong); if not
-        # recognized — from the shared voice type table; with no type or an unknown one — a browser recording (webm), as before
-        sniffed = voice.sniff(raw)
-        suffix = sniffed or voice.suffix_of_mime(mime) or ".webm"
-        if sniffed and voice.header_only(raw, sniffed):
-            # the recorder stopped before its first audio frame (the microphone gave nothing, or a stop right after the
-            # start): a container header with no sound. ffmpeg would only say it cannot read it, and there is nothing to
-            # replay — an outcome of the recording like "no speech": 422, not kept
-            print(f"voice: {len(raw)} B {suffix} — no audio in the recording (header only)", file=sys.stderr, flush=True)
-            return 422, self.t("web.srv.no_audio")
+        suffix = voice.suffix_of_recording(raw, mime)
+        if voice.header_only(raw): return 422, self.t("web.srv.no_audio")   # a container header with no sound: not kept
         started = time.time()
         try:
-            text = voice.transcribe(raw, cfg, suffix=suffix, state=self.state_dir)
+            text = voice.transcribe(raw, self.config(), suffix=suffix, state=self.state_dir)
         except voice.VoiceError as e:
             print(f"voice: {len(raw)} B {suffix}, {time.time() - started:.1f} s — not transcribed: {e}", file=sys.stderr, flush=True)
             if isinstance(e, voice.Empty):
@@ -1604,7 +1595,7 @@ class Web:
             except Exception as e:   # not a VoiceError: do not lose the recording, keep it as a failed one
                 print(f"voice: {len(raw)} B — transcription raised {type(e).__name__}", file=sys.stderr, flush=True)
                 try:
-                    name = self.keep_failed_voice(raw, voice.sniff(raw) or voice.suffix_of_mime(meta.get("mime")) or ".webm")
+                    name = self.keep_failed_voice(raw, voice.suffix_of_recording(raw, meta.get("mime")))
                     answer = (502, self.voice_kept(name, "web.srv.voice_why_other", meta.get("session")))
                 except OSError as e:   # disk full, no permission: the recording is lost, say why
                     answer = (500, self.t("web.srv.file_not_written", error=e.strerror or type(e).__name__))

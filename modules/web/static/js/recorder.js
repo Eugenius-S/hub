@@ -317,6 +317,7 @@ async function start(target) {
       V.busy = false;
       send?.drop();
       target.say(t("web.srv.no_audio"));
+      V.target = null;
       return redraw();
     }
     const data = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.readAsDataURL(blob); });
