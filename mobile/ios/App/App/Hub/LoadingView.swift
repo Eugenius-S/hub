@@ -17,6 +17,8 @@ final class LoadingView: UIView {
     private(set) var stage = Stage.connecting
     var onRetry: (() -> Void)?
     var onBack: (() -> Void)?
+    /// It covers the window again, or starts going from it (`covering` changed): the status bar's icons follow its ground.
+    var onCover: (() -> Void)?
     /// The plates; the window keeps their top, their bottom and their ground as its page's (HubWindow.viewDidLayoutSubviews).
     let skeleton = SkeletonView()
     private let body = UIStackView()
@@ -116,6 +118,7 @@ final class LoadingView: UIView {
         skeleton.isHidden = false
         isHidden = false
         alpha = 1
+        onCover?()
     }
 
     /// On its way out (the fade runs): away() starts it once — a second start would end the first early (its completion
@@ -133,6 +136,7 @@ final class LoadingView: UIView {
     private func away() {
         guard covering else { return }
         going = true
+        onCover?()
         waited()
         let gone = {
             guard self.going else { return }   // stopped by ground() or failed(): the screen they set stays
@@ -249,6 +253,7 @@ final class LoadingView: UIView {
         body.accessibilityElementsHidden = false   // the name, why and the buttons, each its own element for VoiceOver
         isHidden = false
         alpha = 1
+        onCover?()
         UIAccessibility.post(notification: .screenChanged, argument: status)   // VoiceOver reads why, then the buttons
     }
 

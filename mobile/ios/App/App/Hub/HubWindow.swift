@@ -197,6 +197,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
         loading = LoadingView(name: hub.name.isEmpty ? hub.id : hub.name, background: SkeletonView.ground)
         loading.onRetry = { [weak self] in self.map { $0.onRetry?($0.hub.id) } }
         loading.onBack = { [weak self] in self?.close("back") }
+        loading.onCover = { [weak self] in self?.parent?.setNeedsStatusBarAppearanceUpdate() }
         loading.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(loading)
         NSLayoutConstraint.activate([
@@ -807,7 +808,8 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
     /// The status bar's icons for the ground, not the system's look: a light page on a phone at night keeps them readable.
     override var preferredStatusBarStyle: UIStatusBarStyle {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        guard let c = pageGround, c.resolvedColor(with: traitCollection).getRed(&r, green: &g, blue: &b, alpha: &a) else { return .default }
+        // the loading screen over the window (the bars' places too) is on the skeleton's ground, which follows the system's look
+        guard loading?.covering != true, let c = pageGround, c.resolvedColor(with: traitCollection).getRed(&r, green: &g, blue: &b, alpha: &a) else { return .default }
         return PageTheme.darkInk(red: Double(r), green: Double(g), blue: Double(b)) ? .darkContent : .lightContent
     }
 
