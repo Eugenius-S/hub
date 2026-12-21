@@ -33,6 +33,15 @@ attaches to each session's next message only what it has not seen yet; the page 
   wide window and the Classic look are as before). The strip was also white over the light session list: the app now
   takes the page's colour on iPhone and Android, and the clock and battery icons stay readable on it. The page part works
   after reloading it; the app part comes with the next version of the app — thanks: @kalimullin
+- Voice recording in Chrome no longer gets lost or fails with "ffmpeg could not read it". A recording stopped in the
+  same moment it started (Chrome writes only a 110-byte header, with no sound) is no longer sent: the page keeps the
+  field and its reply as they were and says the microphone gave no sound; if such a file still reaches the hub, it
+  answers the same instead of the ffmpeg error and does not keep it as a failed recording. A short real recording
+  (a second of silence or one word, under 1 KB, in webm, ogg or mp4) is still recognized as before. Letting go of the
+  microphone button while the browser is still opening the microphone records nothing: the microphone is switched
+  off and the page says it was not ready yet, hold the button again (a released button never leaves the microphone on;
+  a short tap still records until the next press). Reload the page; the server part needs `hub restart web` — thanks:
+  @Eugenius-S (PR #227)
 
 ## 2026-12-20
 - The summary you get when you come back after "away" no longer lists, under the questions waiting for you, cards that
@@ -208,14 +217,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   "later": in the check the skill came before the first curl or edit in 4 of 10 runs, now in 15 of 15; a task that only
   names a skill (not to run it, to compare two) still opens none. Applies to sessions started or reloaded after the
   update (`hub session reload`).
-- Voice recording in Chrome no longer gets lost or fails with "ffmpeg could not read it". A recording stopped in the
-  same moment it started (Chrome writes only a 110-byte header, with no sound) is no longer sent: the page keeps the
-  field and its reply as they were and says the microphone gave no sound; if such a file still reaches the hub, it
-  answers the same instead of the ffmpeg error and does not keep it as a failed recording. A short real recording
-  (a second of silence or one word, under 1 KB, in webm, ogg or mp4) is still recognized as before. Letting go of the
-  microphone button while the browser is still opening the microphone records nothing: the microphone is switched
-  off and the page says it was not ready yet, hold the button again (a released button never leaves the microphone on;
-  a short tap still records until the next press). Reload the page; the server part needs `hub restart web`
 
 ## 2026-12-17
 - "Files" now has a visible way out: × at the right of its header (on a phone, "←" before the title), or Esc. Each
