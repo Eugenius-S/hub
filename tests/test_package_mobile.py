@@ -311,8 +311,10 @@ class LoadingScreen(unittest.TestCase):
         self.assertIn("container.setBackgroundColor(loading.ground)", kt)
         self.assertIn("loading.onCover = {\n            covered = it\n            paintBars()\n", kt)
         # after it the page's own theme-color (PageTheme, mobile/test/pagetheme.test.mjs), the window's colour before it says one
-        self.assertIn("container.setBackgroundColor(if (covered) loading.ground else pageColor ?: background)",
-                      self.body(kt, "private fun paintBars()"))
+        bars = self.body(kt, "private fun paintBars()")
+        self.assertIn("val c = if (covered) loading.ground else pageColor ?: background", bars)
+        self.assertIn("container.setBackgroundColor(c)", bars)
+        self.assertIn("if (shown) barsInk(PageTheme.darkInk(c))", bars)   # the icons for that ground, not the system's look
         self.assertIn("val ground = skeleton.ground ?:", self.read(self.HUB, "LoadingView.kt"))
         # iOS: the screen spans the whole window (the bars' places too) on the skeleton's ground
         swift = self.read("ios", "App", "App", "Hub", "HubWindow.swift")
