@@ -1,7 +1,7 @@
 """A file a helper sent the owner is on the card that asks about it, by its name.
 
 An executor sent the owner a PDF (`hub send-file`) and told its lead "sent it as a file"; the lead asked "which set to
-order?" in a card, and the owner searched the chat for the PDF. The card's "Result" block now carries it: its name, a
+order?" in a card, and the owner searched the chat for the PDF. The card's "Files" block carries it: its name, a
 link built from its path the way the feed's file row opens it (sentfile.js) — a name in any script or with spaces opens
 too, where the text linker leaves such a path as text. Classic and Clean.
 
@@ -45,7 +45,9 @@ class CardFilesPage(E.PageInChrome):
         self.ev("owner.file", None, path=self.pdf, source="/w/out/Τιμές σετ.pdf", caption=None, **S, sender="maps-pdf")
         self.ev("owner.file", None, path=self.png, caption=None, **S, sender="maps-pdf")
         self.ev("owner.file", None, path=self.mp4, caption=None, **S, sender="maps-pdf")
-        r = self.j.append("turn.result", "maps-pdf", {"text": "Sent the comparison as a file."})
+        # the sources it read are named in the report: they are not on the card, only the sent files are
+        r = self.j.append("turn.result", "maps-pdf", {"text": "Sent the comparison as a file. Read https://example.com/rules "
+                                                              "and `/w/out/notes.md`."})
         self.ev("turn.started", "maps", marker=f"m{r['seq']}x1")
         self.ev("permission.requested", "maps", request_id="r1", tool="AskUserQuestion", interactive=True, input=ASK)
         self.settle()
@@ -62,8 +64,10 @@ class CardFilesPage(E.PageInChrome):
             with self.subTest(look=look):
                 got = self.page({"go": "about:blank", "look": None}, self.go(look),
                                 {"until": "document.querySelectorAll('.card .ask-results li a').length === 3", "ms": 15000},
-                                {"eval": RESULTS})
+                                {"eval": RESULTS},
+                                {"eval": "document.querySelector('.card .ask-results-head').textContent"})
                 self.assertTrue(got[2]["until"], got)
+                self.assertEqual(got[4]["eval"], "Files")
                 rows = json.loads(got[3]["eval"])
                 self.assertEqual([r["text"] for r in rows], ["demo.mp4", "after.png", "Τιμές σετ.pdf"])
                 # a video and a picture open from the page, the document its source in "Files" with the copy as the fallback

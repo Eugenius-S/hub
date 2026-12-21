@@ -2491,15 +2491,16 @@ class TelegramTest(unittest.TestCase):
         self.bot.tick()
         self.assertIn("Why it asks: the ask rule Bash(git push -f *)", self.fake.sent()[-1]["text"])
 
-    def test_a_card_shows_the_work_its_helper_handed_in(self):
-        # core/cardresults.py: "do you accept it?" in Telegram carries the file the helper made, not only the question
+    def test_a_card_does_not_show_what_its_helpers_report_names(self):
+        # core/cardresults.py: the addresses and paths a report names (a research's sources) are not on the card
         for n in ("lead", "writer"):
             self.j.append("session.requested", n, {"cwd": "/w", "session_id": n})
             self.j.append("session.started", n, {"session_id": n})
         self.j.append("delegation.created", None, {"session": "writer", "for_session": "lead", "context": "write it",
                                                    "channel": "session", "owner": False, "sender": "lead"})
-        m = self.j.append("message.received", None, {"to": "lead", "text": "Done: `/Users/x/out/script-v2.md`",
-                                                     "channel": "session", "owner": False, "sender": "writer"})
+        m = self.j.append("message.received", None, {"to": "lead", "text": "Done: `/home/x/out/script-v2.md`, read "
+                                                     "https://example.com/rules", "channel": "session", "owner": False,
+                                                     "sender": "writer"})
         self.j.append("turn.started", "lead", {"marker": f"m{m['seq']}"})
         self.j.append("permission.requested", "lead", {"request_id": "r1", "tool": "AskUserQuestion", "interactive": True,
                                                        "input": {"questions": [{"question": "Accept the script?",
@@ -2507,18 +2508,22 @@ class TelegramTest(unittest.TestCase):
         self.bot.tick()
         text = self.fake.sent()[-1]["text"]
         self.assertIn("Accept the script?", text)
-        self.assertIn("script-v2.md", text)
+        self.assertNotIn("script-v2.md", text)
+        self.assertNotIn("example.com", text)
 
     def test_the_work_on_a_card_with_option_descriptions_stays_a_link(self):
         # the usual card: options with descriptions, so on_ask edits the text it sent to add them; the edit links the
-        # results block with the same linker as the first send — the file the helper made opens from both
+        # files block with the same linker as the first send — a sent file the bot could not upload opens from both
         made = "/Users/me/out/script-v2.md"
         for n in ("lead", "writer"):
             self.j.append("session.requested", n, {"cwd": "/w", "session_id": n})
             self.j.append("session.started", n, {"session_id": n})
-        self.j.append("delegation.created", None, {"session": "writer", "for_session": "lead", "context": "write it",
-                                                   "channel": "session", "owner": False, "sender": "lead"})
-        m = self.j.append("message.received", None, {"to": "lead", "text": f"Done: `{made}`",
+        d = self.j.append("delegation.created", None, {"session": "writer", "for_session": "lead", "context": "write it",
+                                                       "channel": "session", "owner": False, "sender": "lead"})
+        self.j.append("turn.started", "writer", {"marker": f"m{d['seq']}"})
+        self.j.append("owner.file", None, {"path": made, "caption": None, "channel": "session", "owner": False,
+                                           "sender": "writer"}, src="session")
+        m = self.j.append("message.received", None, {"to": "lead", "text": "Sent it as a file.",
                                                      "channel": "session", "owner": False, "sender": "writer"})
         self.j.append("turn.started", "lead", {"marker": f"m{m['seq']}"})
         self.j.append("permission.requested", "lead", {

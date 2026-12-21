@@ -1,21 +1,23 @@
-"""A card to the owner carries what the session's helpers handed it: "do you accept the work?" with the work itself.
+"""A card to the owner carries the files sent to the owner for the work it asks about, under "Files".
 
-The case (a journal of 02.12, texts neutral): a lead session gave a writer a task, the writer finished and sent the lead
-its result with the path to the file; the lead told the owner about it and asked in a card "do you accept it?". The path
-stayed in the writer's message, the card had none: the owner, who reads the card, had nothing to open and had to go to
-the writer's chat. The core puts the files and addresses its helpers handed the session in this turn on the card
-(req["results"], core/cardresults.py); the page and Telegram show them under the question as links.
+The case (a journal of 02.12, texts neutral): an executor sent the owner a PDF with `hub send-file` and told its lead
+"sent it as a file"; the lead asked "which set to order?" in a card, and the owner searched the chat for the PDF. The core
+keeps what a session sends the owner on the task of its turn (and on the session); a card carries the files of the tasks
+its helpers reported on in this turn and the files the session itself sent in this turn (req["results"],
+core/cardresults.py); the page and Telegram show them under the question.
 
-Not on the card: what came in an earlier turn (it belongs to another question), what the question already names, what a
-session that does not work for it or the owner wrote, a folder next to the files made in it."""
+Not on the card: the addresses and paths a helper's report names (a research hands in the dozens of pages it read: they
+are its sources, not what the owner is asked about), what came in an earlier turn, what the question already names, what
+a session that does not work for it or the owner sent. A card kept in the state from before (addresses in its results)
+shows only its files."""
 import tests  # noqa: F401 — keep the machine's settings out
 import unittest
 
-from core import cardresults, reducer, views
+from core import cardresults, i18n, reducer, views
 
 OWNER = {"channel": "web", "owner": True}
-DONE = "Script v2 is ready: `/Users/x/proj/Script/script-v2.md`, the timeline `/Users/x/proj/Script/script-v2.html`. " \
-       "Worked in `/Users/x/proj/Script`, notes in the task."
+DONE = "Script v2 is ready: `/home/x/proj/Script/script-v2.md`, the timeline https://example.com/script/v2. " \
+       "Sources: https://example.com/a, https://example.com/b/rules, `/home/x/proj/notes`."
 ACCEPT = {"questions": [{"question": "Script v2 is in. Do you accept it?", "multiSelect": False,
                          "options": [{"label": "Accept"}, {"label": "Needs edits"}]}]}
 
@@ -50,127 +52,24 @@ class CardResults(unittest.TestCase):
         (ask,) = [a for a in self.st["sessions"]["lead"].get("asks") or [] if a["request_id"] == rid]
         return [r["link"] for r in ask.get("results") or []]
 
-    def test_the_helpers_result_is_on_the_card(self):
+    def test_the_addresses_and_paths_a_report_names_are_not_on_the_card(self):
+        # a research's sources (the pages it read) came out as the card's "Result": no sent file, no block at all
         self.hand_in()
-        self.assertEqual(self.card(), ["/Users/x/proj/Script/script-v2.md", "/Users/x/proj/Script/script-v2.html"])
-
-    def test_the_page_gets_it_with_the_card(self):
-        self.hand_in()
-        self.card()
-        rd = views.Reader()
-        rd.state = self.st
-        row = {x["name"]: x for x in rd.snapshot(now=self.seq + 1000)["sessions"]}["lead"]
-        (req,) = row["pending"]
-        self.assertEqual([r["link"] for r in req["results"]][0], "/Users/x/proj/Script/script-v2.md")
-        self.assertEqual(cardresults.block(req["results"]).splitlines()[1:],
-                         ["`/Users/x/proj/Script/script-v2.md`", "`/Users/x/proj/Script/script-v2.html`"])
-
-    def test_an_address_counts_too(self):
-        self.hand_in("Done, the page is up: https://example.com/preview/v2.")
-        self.assertEqual(self.card(), ["https://example.com/preview/v2"])
-
-    def test_a_result_of_an_earlier_turn_is_not(self):
-        self.hand_in()
-        self.ev("turn.result", "lead", text="the script is in")
-        m = self.ev("message.received", None, to="lead", text="and the budget?", **OWNER)
-        self.ev("turn.started", "lead", marker=f"m{m}")
-        self.assertEqual(self.card(), [])
-
-    def test_what_the_question_names_is_not_repeated(self):
-        self.hand_in()
-        q = {"questions": [{"question": "Script v2: `/Users/x/proj/Script/script-v2.md`. Accept?",
-                            "options": [{"label": "Accept"}, {"label": "Edits"}]}]}
-        self.assertEqual(self.card(q), ["/Users/x/proj/Script/script-v2.html"])
-
-    def test_a_session_not_working_for_it_is_not_a_helper(self):
-        self.hand_in(sender="other")
-        self.assertEqual(self.card(), [])
-
-    def test_the_owners_own_file_is_not_a_result(self):
-        m = self.ev("message.received", None, to="lead", text="look at `/Users/x/proj/brief.md`", **OWNER)
-        self.ev("turn.started", "lead", marker=f"m{m}")
-        self.assertEqual(self.card(), [])
-
-    def test_a_folder_alone_is_kept(self):
-        self.hand_in("Moved everything into `/Users/x/proj/Script`.")
-        self.assertEqual(self.card(), ["/Users/x/proj/Script"])
-
-    def test_a_folder_with_a_trailing_slash_is_kept(self):
-        # the page links `/x/pairs/` as it links `/x/pairs`; the same folder written both ways is one result
-        self.hand_in("Snapshots in `/Users/x/out/pairs/`, the same as `/Users/x/out/pairs`.")
-        self.assertEqual(self.card(), ["/Users/x/out/pairs/"])
-
-    def test_a_masked_address_next_to_a_file_stays_an_address(self):
-        # mask_head turns `?token=…` into `?token=[masked]`, which the address pattern does not match: still an address,
-        # not a folder dropped next to the file, and not a path in code in the block
-        self.hand_in("The file `/Users/x/proj/out.md`, the preview https://example.com/p/v2?token=0123456789abcdef0123456789abcdef")
-        self.card()
-        (ask,) = self.st["sessions"]["lead"]["asks"]
-        links = [r["link"] for r in ask["results"]]
-        self.assertEqual(links[0], "/Users/x/proj/out.md")
-        self.assertEqual(len(links), 2)
-        self.assertTrue(links[1].startswith("https://example.com/p/v2?token="))
-        self.assertNotIn("0123456789abcdef", links[1])
-        self.assertEqual(cardresults.block(ask["results"]).splitlines()[1:], ["`/Users/x/proj/out.md`", links[1]])
-
-    def test_a_message_inserted_mid_turn_keeps_the_hand_in(self):
-        # the turn began with the hand-in; an inserted message (`--now`, the watchdog) moves turn_marker to itself, the
-        # turn's head stays the hand-in (reducer._head)
-        self.hand_in()
-        m = self.ev("message.received", None, to="lead", text="and hurry", **OWNER)
-        self.ev("message.inject", f"m{m}", **OWNER)
-        self.ev("turn.started", "lead", marker=f"m{m}")
-        self.assertEqual(self.card(), ["/Users/x/proj/Script/script-v2.md", "/Users/x/proj/Script/script-v2.html"])
-
-    def test_a_notice_without_a_marker_keeps_the_hand_in(self):
-        # a background helper ended: a prompt with no marker sets turn_marker to None, the turn is the same
-        self.hand_in()
-        self.ev("turn.started", "lead", marker=None)
-        self.assertEqual(self.card(), ["/Users/x/proj/Script/script-v2.md", "/Users/x/proj/Script/script-v2.html"])
-
-    def test_patterns_and_commands_are_not_results(self):
-        self.hand_in("Checked `/Users/x/proj/market/**`, `/Users/x/proj/osv-*.json`, `/Users/x/proj/cmp-{a,b}.png`, "
-                     "`/Users/x/proj/<name>.md`, ran `/Users/x/proj/bin/tool --check`, `/Users/x/proj/a.sh | tee`; "
-                     "the result: `/Users/x/proj/out/report.md`")
-        self.assertEqual(self.card(), ["/Users/x/proj/out/report.md"])
-
-    def test_credential_files_are_not_results(self):
-        self.hand_in("Set up `/Users/me/.claude.json`, `/Users/me/proj/deploy.key`, `/Users/me/.ssh/id_ed25519`, "
-                     "`/Users/me/proj/.env`, `/Users/me/proj/credentials.json`; the page: `/Users/me/proj/site/index.html`")
-        self.assertEqual(self.card(), ["/Users/me/proj/site/index.html"])
-
-    def test_a_cluster_internal_address_is_not_a_result(self):
-        self.hand_in("Deployed: http://api.default.svc.cluster.local:8080/health and https://example.com/preview/v3")
-        self.assertEqual(self.card(), ["https://example.com/preview/v3"])
-
-    def test_a_key_in_an_address_is_masked(self):
-        self.hand_in("The preview: https://example.com/p/v2?token=0123456789abcdef0123456789abcdef")
-        (link,) = self.card()
-        self.assertNotIn("0123456789abcdef", link)
-        self.assertTrue(link.startswith("https://example.com/p/v2?token="))
-
-    def test_only_roots_the_page_links_are_paths(self):
-        # the page makes a link of an absolute path only under these roots (markdown.js HREF_PATH): one list for both
-        import os
-        import re
-        src = open(os.path.join(os.path.dirname(__file__), "..", "modules", "web", "static", "js", "markdown.js"),
-                   encoding="utf-8").read()
-        roots = re.search(r"const HREF_PATH = /\^~\?\\/\(\?:([\w|]+)\)", src)[1]
-        self.assertEqual(cardresults.ROOTS, tuple(roots.split("|")))
-        self.hand_in("Wrote `/srv/app/out.md`, `/mnt/data/out.md`, `/root/out.md`, `C:\\work\\out.md`, "
-                     "`/Users/me/proj/out.md`")
-        self.assertEqual(self.card(), ["/Users/me/proj/out.md"])
-
-    def test_the_block_heading_is_the_pages(self):
-        from core import i18n
-        self.assertEqual(cardresults.block([{"link": "/Users/me/a.md"}]).splitlines()[0],
-                         "**" + i18n.t("web.cards.results") + "**")
-
-    def test_a_card_with_nothing_handed_in_has_no_block(self):
-        self.hand_in("Started, will write when done.")
         self.card()
         (ask,) = self.st["sessions"]["lead"]["asks"]
         self.assertNotIn("results", ask)
+
+    def test_the_block_heading_is_files(self):
+        self.assertEqual(cardresults.block([{"link": "/home/x/a.pdf", "file": True, "name": "a.pdf"}]).splitlines()[0],
+                         "**" + i18n.t("web.cards.files") + "**")
+
+    def test_a_card_kept_from_before_shows_only_its_files(self):
+        # an address or a path in an older card's results (the state of an earlier core) is not shown, its file is
+        old = [{"link": "https://example.com/a", "from": "writer"}, {"link": "/home/x/proj/notes.md", "from": "writer"}]
+        self.assertEqual(cardresults.block(old), "")
+        sent = {"link": "/home/x/att/a.pdf", "from": "writer", "file": True, "name": "a.pdf"}
+        self.assertEqual(cardresults.block(old + [sent]).splitlines()[1:], ["`/home/x/att/a.pdf`"])
+        self.assertEqual(cardresults.shown(old + [sent]), [sent])
 
 
 ATT = "/Users/x/.hub-core/attachments"
@@ -239,21 +138,33 @@ class CardFiles(unittest.TestCase):
         self.lead_turn(f"m{m}")
         self.assertEqual([r["link"] for r in self.rows()], [PRICE["path"]])
 
-    def test_the_path_the_report_names_is_one_row(self):
+    def test_only_the_sent_file_of_a_report_naming_addresses_and_paths(self):
+        # a research names its sources (the pages it read) and the files it worked with: the card carries the sent file
         self.work()
         self.send("writer", **PRICE)
-        self.lead_turn(self.report(f"The comparison: `{PRICE['source']}`, prices https://example.com/prices"))
-        self.assertEqual([(r["link"], r.get("file")) for r in self.rows()],
-                         [(PRICE["path"], True), ("https://example.com/prices", None)])
+        self.lead_turn(self.report(f"The comparison: `{PRICE['source']}`, prices https://example.com/prices, read "
+                                   "https://example.com/rules and https://example.com/b/c, notes `/home/x/proj/notes.md`"))
+        self.assertEqual([(r["link"], r.get("file")) for r in self.rows()], [(PRICE["path"], True)])
 
-    def test_files_come_first_five_at_most_and_push_out_no_link_of_the_report(self):
-        # a review handed in its report.md and five screenshots: the report stays on the card (a week's fold: it was lost)
+    def test_the_page_gets_the_files_with_the_card(self):
+        self.work()
+        self.send("writer", **PRICE)
+        self.lead_turn(self.report("Sent it, the source https://example.com/prices"))
+        self.rows()
+        rd = views.Reader()
+        rd.state = self.st
+        row = {x["name"]: x for x in rd.snapshot(now=self.seq + 1000)["sessions"]}["lead"]
+        (req,) = row["pending"]
+        self.assertEqual([r["link"] for r in req["results"]], [PRICE["path"]])
+        self.assertEqual(cardresults.block(req["results"]).splitlines(),
+                         ["**" + i18n.t("web.cards.files") + "**", f"`{PRICE['source']}`"])
+
+    def test_five_files_at_most(self):
         self.work()
         for i in range(6):
             self.send("writer", f"{ATT}/b{i}/part-{i}.png")
-        self.lead_turn(self.report("The report `/Users/x/proj/report.md` and https://example.com/prices"))
-        self.assertEqual([r["link"] for r in self.rows()], [f"{ATT}/b{i}/part-{i}.png" for i in range(5, 0, -1)]
-                         + ["/Users/x/proj/report.md", "https://example.com/prices"])
+        self.lead_turn(self.report("The report `/home/x/proj/report.md` and https://example.com/prices"))
+        self.assertEqual([r["link"] for r in self.rows()], [f"{ATT}/b{i}/part-{i}.png" for i in range(5, 0, -1)])
 
     def test_a_folder_in_the_report_next_to_a_sent_file_is_left_out(self):
         # the report names the screenshot (now its sent row) and the folder it worked in: as with files in its words

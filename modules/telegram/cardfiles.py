@@ -10,6 +10,7 @@ import json
 import os
 
 import platforms
+from core import cardresults
 from modules.telegram import rich
 
 FRESH = 600   # s: a file the bot sent this recently is still right above the card
@@ -29,10 +30,11 @@ def upload(bot, path, caption):
 
 
 def send(bot, results):
-    """Send the card's files; -> the rest of the results, for the text under the question."""
+    """Send the card's files; -> the files not sent (gone, not served), for the text under the question. Only sent files
+    (cardresults.shown): an address a card of an earlier core kept is not shown."""
     rest, out = [], bot.st.get("files_out") or {}
-    for r in results or []:
-        real = bot.shown_index().servable(r["link"]) if r.get("file") else None
+    for r in cardresults.shown(results):
+        real = bot.shown_index().servable(r["link"])
         if real is None:
             rest.append(r)
         elif bot.clock() - out.get(_key(bot, real), float("-inf")) >= FRESH:

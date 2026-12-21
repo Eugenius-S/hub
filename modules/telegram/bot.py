@@ -3074,8 +3074,8 @@ class Bot:
             # uses, so the edit with the descriptions keeps the links the first message had (a path in `code` too)
             cwd = (self.reader.state["sessions"].get(name) or {}).get("cwd")
             files = self.files_url()
-            # the work it asks about (core/cardresults.py): its files as documents first (cardfiles.py), the rest under
-            # the first question, paths as links into "Files"
+            # the files sent for the work it asks about (core/cardresults.py): as documents first (cardfiles.py), one
+            # that is gone under the first question, its path a link into "Files"
             got = cardfiles.send(self, self.core_results(name, rid))
             for qi, q in enumerate(qs):
                 said = q.get("question", "") + ("\n\n" + cardresults.block(got) if got and qi == 0 else "")

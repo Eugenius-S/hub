@@ -273,16 +273,17 @@ function rich(text, s) {
   return linkAll(md(text), s.cwd, [], s.name, S.snap.jira, S.snap.sessions.map((x) => x.name));
 }
 
-// the results under a card's question: a path in code is a link to the file (as in a session's message), an address — to it;
-// a file sent to the owner (`file`) is its name, a link built from its path the way the feed's file row opens it
-// (sentfile.js), not read out of text: a name in any script or with spaces opens too
-const askResults = (results, s) => {
+// the files sent to the owner for the work a card asks about (core/cardresults.py), under its question: each is its name, a
+// link built from its path the way the feed's file row opens it (sentfile.js) — a name in any script or with spaces opens
+// too. Only sent files: a card kept from an earlier core may hold addresses a report named, they are not shown
+const askFiles = (results, s) => {
+  const files = (results || []).filter((r) => r?.file && r.link);
+  if (!files.length) return null;
   const box = el("div", "ask-results");
-  box.append(el("div", "ask-results-head", t("web.cards.results")));
-  const list = rich(results.map((r) => (r.file ? "- file" : /^https?:\/\//.test(r.link) ? `- ${r.link}` : `- \`${r.link}\``)).join("\n"), s);
+  box.append(el("div", "ask-results-head", t("web.cards.files")));
+  const list = rich(files.map(() => "- file").join("\n"), s);   // a message's list, as the feed styles it
   list.querySelectorAll("li").forEach((li, i) => {
-    const r = results[i];
-    if (!r?.file) return;
+    const r = files[i];
     const name = r.name || r.link;
     const a = sentFileLink({ path: r.link, source: r.source, image: IMAGE.test(name), video: VIDEO.test(name) }, r.from || s.name);
     a.textContent = name;
@@ -477,8 +478,9 @@ export function askCard(s, req) {
     legend.append(rich(readable(q.question), s));
     fs.append(legend);
     if (q.secret) fs.append(secretField(f, asker, req, q.secret));   // a secret card: its value field (secretcard.js)
-    // what the session's helpers handed it in this turn (core/cardresults.py): the work it asks about, to open from here
-    if (i === 0 && req.results?.length) fs.append(askResults(req.results, s));
+    // the files sent to the owner for the work it asks about (core/cardresults.py), to open from here
+    const fileBox = i === 0 ? askFiles(req.results, s) : null;
+    if (fileBox) fs.append(fileBox);
     const shown = [];   // the options that have a preview, for the big view
     (q.options || []).forEach((o, oi) => {
       const lab = el("label", instant ? "opt pick" : "opt"), r = el("input"), txt = el("span");

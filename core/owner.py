@@ -232,7 +232,7 @@ def question_md(req):
     if req.get("tool") != "AskUserQuestion":
         return None
     parts = [_readable(q.get("question", "")) for q in (req.get("input") or {}).get("questions", [])]
-    # the work it asks about (core/cardresults.py): a reminder of the card carries it too
+    # the files sent for the work it asks about (core/cardresults.py): a reminder of the card carries them too
     return "\n\n".join(p for p in parts + [cardresults.block(req.get("results"))] if p) or None
 
 

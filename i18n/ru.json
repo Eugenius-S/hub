@@ -5305,7 +5305,6 @@
  "web.cardref.closed": "Закрыта без ответа",
  "web.cardref.open": "Открыта",
  "web.cards.aim_title": "Ответить комментарием из поля сообщения",
- "web.cards.results": "Результат",
  "web.cards.runs": "Запускает: {list}",
  "web.cards.runs_more": {
   "one": "и ещё {count}",
@@ -6034,6 +6033,7 @@
  "web.cards.connect_title": "Подключить {tool}?",
  "web.cards.decline": "Отказать",
  "web.cards.deny": "Запретить",
+ "web.cards.files": "Файлы",
  "web.cards.frozen_answered": "Уже ответили — ваш текст сохранён",
  "web.cards.frozen_close": "Закрыть",
  "web.cards.frozen_closed": "Вопрос закрыт — ваш текст сохранён",
