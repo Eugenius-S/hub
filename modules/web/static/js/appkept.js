@@ -14,8 +14,21 @@ import { applyPatch } from "./stream-delta.js";
 
 export const keeping = appData;
 
-// the page's stream: the hub's, or the keeper's (fresh — what it kept could not be used)
-export const streamUrl = (fresh = false) => "/api/stream?delta=2" + (keeping ? `&kept=${fresh ? "fresh" : "1"}` : "");
+// A hub that names `stream.lean` in its features takes lean=thin: its first snapshot carries the quiet retired sessions
+// thin and the rest follows as the next patch (modules/web/stream_lean.py). A page's first connect goes out before its
+// first snapshot, so what a snapshot said is kept for the next start (the same origin is the same hub). Nothing in the
+// snapshot and nothing kept: the address is the plain one; a server that does not know the parameter ignores it
+const LEAN = "hub.stream.lean";
+const names = (snap) => Array.isArray(snap?.features) && snap.features.includes("stream.lean");
+const kept = () => { try { return localStorage.getItem(LEAN) === "1"; } catch { return false; } };
+export function learnLean(snap) {
+  if (!Array.isArray(snap?.features)) return;
+  try { if (names(snap)) localStorage.setItem(LEAN, "1"); else localStorage.removeItem(LEAN); } catch { /* storage refused: the next start asks for the plain stream */ }
+}
+
+// the page's stream: the hub's, or the keeper's (fresh — what it kept could not be used); snap — the page's snapshot, if any
+export const streamUrl = (fresh = false, snap = null) =>
+  "/api/stream?delta=2" + (names(snap) || (!snap && kept()) ? "&lean=thin" : "") + (keeping ? `&kept=${fresh ? "fresh" : "1"}` : "");
 
 const parse = (text) => { try { return JSON.parse(text); } catch { return null; } };
 
