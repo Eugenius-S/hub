@@ -153,9 +153,11 @@ class Checkout(unittest.TestCase):
             err = worktree.prepare(self.repo, "maps-4")[2]
         self.assertTrue(worktree.says_disk_full(err), err)
 
-    def test_a_git_lfs_pointer_counts_as_the_file_it_names(self):
-        # the checkout's smudge writes the real file; the pointer blob is some 130 bytes
-        pointer = ("version https://git-lfs.github.com/spec/v1\noid sha256:" + "a" * 64 + "\nsize 5368709120\n")
+    def test_a_git_lfs_pointer_counts_as_the_file_it_names_when_the_checkout_smudges_it(self):
+        # the pointer blob is some 130 bytes; git-lfs's smudge writes the real file, and a first download of the
+        # object lands in the repo's LFS store too
+        oid, size = "ab" * 32, 5 << 30
+        pointer = f"version https://git-lfs.github.com/spec/v1\noid sha256:{oid}\nsize {size}\n"
         plain = "tile;" * 30   # 150 bytes, the size of a pointer, but not one
         for name, text in (("big.bin", pointer), ("same.bin", pointer), ("small.txt", plain)):
             with open(os.path.join(self.repo, name), "w", newline="\n") as f:
@@ -163,8 +165,22 @@ class Checkout(unittest.TestCase):
         git(self.repo, "add", "-A")
         git(self.repo, "commit", "-q", "-m", "lfs")
         before = copyfolder.checkout_bytes(self.repo, "HEAD~1")
-        self.assertEqual(copyfolder.checkout_bytes(self.repo, "HEAD"),
-                         before + 2 * 5368709120 + copyfolder.BLOCK)   # two paths, one blob: both are checked out
+        measure = lambda: copyfolder.checkout_bytes(self.repo, "HEAD") - before   # noqa: E731
+        self.assertEqual(measure(), 3 * copyfolder.BLOCK)   # no git-lfs here: the pointers stay pointers
+        git(self.repo, "config", "filter.lfs.process", "git-lfs filter-process")
+        # two paths of one blob: both files are written; the object is downloaded into the store first
+        self.assertEqual(measure(), 2 * 2 * size + copyfolder.BLOCK)
+        store = os.path.join(self.repo, ".git", "lfs", "objects", oid[:2], oid[2:4])
+        os.makedirs(store)
+        open(os.path.join(store, oid), "w").close()
+        self.assertEqual(measure(), 2 * size + copyfolder.BLOCK)
+        with mock.patch.dict(os.environ, {"GIT_LFS_SKIP_SMUDGE": "1"}):
+            self.assertEqual(measure(), 3 * copyfolder.BLOCK)
+
+    def test_a_partial_clone_is_not_measured(self):
+        # git would download every missing blob to tell its size: the margin alone, as before
+        git(self.repo, "config", "extensions.partialClone", "origin")
+        self.assertIsNone(copyfolder.checkout_bytes(self.repo, "HEAD"))
 
 
 class Watch(unittest.TestCase):

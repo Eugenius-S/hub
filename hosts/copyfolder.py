@@ -13,6 +13,7 @@ BLOCK = 4096   # bytes: a file takes at least one block of the disk (ext4, APFS,
 POINTER = range(100, 201)   # bytes: the size of a Git LFS pointer blob (the spec's three lines: about 130)
 LFS = b"version https://git-lfs.github.com/spec/v1\n"
 LFS_SIZE = re.compile(rb"^size (\d+)$", re.M)
+LFS_OID = re.compile(rb"^oid sha256:([0-9a-f]{64})$", re.M)
 
 
 def make(top, here, path, info, from_main, name, state, clouds):
@@ -47,9 +48,11 @@ def _blocks(size):
 
 def checkout_bytes(top, rev):
     """Bytes the files of the commit rev take checked out, each rounded up to a block, a Git LFS pointer as the file it
-    names (the checkout's smudge writes that; with git-lfs absent or skipping, the count is too high, never too low);
-    None when git does not say (no such commit here: a branch only on origin)."""
+    names when the checkout smudges it (_pointed); None when git does not say (no such commit here: a branch only on
+    origin) or would download to say: a partial clone (`clone --filter`) fetches a missing blob to tell its size."""
     try:
+        if worktree._git(top, "config", "--get", "extensions.partialClone")[0] == 0:
+            return None
         code, out, _ = worktree._git(top, "ls-tree", "-r", "-l", "-z", rev, raw=True)
     except (OSError, subprocess.SubprocessError):
         return None
@@ -68,27 +71,54 @@ def checkout_bytes(top, rev):
 
 
 def _pointed(top, shas):
-    """{sha: size} of small blobs, a Git LFS pointer's the size it names (`git cat-file --batch`); git that does not
+    """{sha: bytes} of small blobs (`git cat-file --batch`): a Git LFS pointer the checkout smudges counts as the size it
+    names (_lfs_bytes), one it does not smudge (git-lfs not set up, GIT_LFS_SKIP_SMUDGE) as itself; git that does not
     answer — each as the biggest pointer."""
     sizes = dict.fromkeys(shas, POINTER.stop)
     if not shas:
         return sizes
     try:
         code, out, _ = worktree._git(top, "cat-file", "--batch", binary=True, input="".join(f"{s}\n" for s in shas).encode())
-        at = 0
-        while code == 0 and at < len(out):
-            nl = out.index(b"\n", at)
-            head = out[at:nl].split()   # "<sha> blob <size>", then the content and a newline
-            if len(head) < 3 or head[1] != b"blob":   # "<sha> missing" (a partial clone): stays the biggest
-                at = nl + 1
-                continue
-            size = int(head[2])
-            body, at = out[nl + 1:nl + 1 + size], nl + 2 + size
-            found = LFS_SIZE.search(body) if body.startswith(LFS) else None
-            sizes[head[0].decode("ascii")] = int(found.group(1)) if found else size
+        out = out if code == 0 else b""
+        common = LFS in out and _smudged(top) and worktree.common_dir(top)
+        for sha, body in _blobs(out):
+            sizes[sha] = _lfs_bytes(body, common) if common and body.startswith(LFS) else len(body)
     except (OSError, subprocess.SubprocessError, ValueError):
         pass
     return sizes
+
+
+def _blobs(out):
+    """(sha, content) of each blob in the output of `git cat-file --batch` ("<sha> blob <size>", the content, a newline);
+    "<sha> missing" is skipped: it stays the biggest pointer."""
+    at = 0
+    while at < len(out):
+        nl = out.index(b"\n", at)
+        head = out[at:nl].split()
+        if len(head) < 3 or head[1] != b"blob":
+            at = nl + 1
+            continue
+        size = int(head[2])
+        yield head[0].decode("ascii"), out[nl + 1:nl + 1 + size]
+        at = nl + 2 + size
+
+
+def _smudged(top):
+    """Whether a checkout here writes the files Git LFS pointers name: git-lfs's filter is set up and not told to skip."""
+    if os.environ.get("GIT_LFS_SKIP_SMUDGE", "0") not in ("", "0"):
+        return False
+    return bool(worktree._git(top, "config", "--get-regexp", r"^filter\.lfs\.(smudge|process)$")[1])
+
+
+def _lfs_bytes(body, common):
+    """The bytes a smudged pointer takes: the size it names, twice when its object is not in the repo's LFS store yet
+    (<git-common-dir>/lfs/objects: the smudge downloads it there, then writes the copy's file)."""
+    size, oid = LFS_SIZE.search(body), LFS_OID.search(body)
+    if not size:
+        return len(body)
+    oid = oid.group(1).decode("ascii") if oid else ""
+    stored = oid and os.path.isfile(os.path.join(common, "lfs", "objects", oid[:2], oid[2:4], oid))
+    return int(size.group(1)) * (1 if stored else 2)
 
 
 def room(top, path, branch, has_branch, start):
