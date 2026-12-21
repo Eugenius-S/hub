@@ -49,9 +49,12 @@ def _blocks(size):
 def checkout_bytes(top, rev):
     """Bytes the files of the commit rev take checked out, each rounded up to a block, a Git LFS pointer as the file it
     names when the checkout smudges it (_pointed); None when git does not say (no such commit here: a branch only on
-    origin) or would download to say: a partial clone (`clone --filter`) fetches a missing blob to tell its size."""
+    origin) or would download to say: a partial clone (`clone --filter`) fetches a missing blob to tell its size. None
+    for a sparse checkout too: `git worktree add` copies its patterns, the copy writes only part of the tree."""
     try:
         if worktree._git(top, "config", "--get", "extensions.partialClone")[0] == 0:
+            return None
+        if worktree._git(top, "config", "--get", "--bool", "core.sparseCheckout")[1].strip() == "true":
             return None
         code, out, _ = worktree._git(top, "ls-tree", "-r", "-l", "-z", rev, raw=True)
     except (OSError, subprocess.SubprocessError):

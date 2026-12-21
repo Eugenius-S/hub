@@ -188,6 +188,13 @@ class Checkout(unittest.TestCase):
         git(self.repo, "config", "extensions.partialClone", "origin")
         self.assertIsNone(copyfolder.checkout_bytes(self.repo, "HEAD"))
 
+    def test_a_sparse_checkout_is_not_measured_by_the_whole_tree(self):
+        # `git worktree add` copies the sparse patterns: the copy writes only part of the tree, the margin alone
+        git(self.repo, "sparse-checkout", "set", "--no-cone", "/a.txt")
+        self.assertIsNone(copyfolder.checkout_bytes(self.repo, "HEAD"))
+        self.free(1 << 20)   # the 3 MB tiles.bin is outside the patterns: the copy is made
+        self.assertIsNone(worktree.prepare(self.repo, "maps-5")[2])
+
 
 class Watch(unittest.TestCase):
     def setUp(self):
