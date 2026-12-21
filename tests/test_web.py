@@ -1232,7 +1232,7 @@ class WebTest(unittest.TestCase):
         snap = json.loads(self.req("GET", "/api/snapshot")[1])
         # folding what is answered is the page's checkbox (2026-10-14): which event is answered up to — always, no
         # icons
-        self.assertEqual((snap["reactions"], snap["features"]), ({"taken": {"a": e["seq"] + 1}}, ["upload.raw", *POOL, "send.tasks", "feed.post_by_id", "bus", "about.addresses", "about.lite", "send.app", "setup", "feed.on_behalf", "session.resume", "stream.delta2", "stream.feed", "page.password", "file.thumb", "file.poster"]))
+        self.assertEqual((snap["reactions"], snap["features"]), ({"taken": {"a": e["seq"] + 1}}, ["upload.raw", *POOL, "send.tasks", "feed.post_by_id", "bus", "about.addresses", "about.lite", "send.app", "setup", "feed.on_behalf", "session.resume", "stream.delta2", "stream.feed", "stream.lean", "page.password", "file.thumb", "file.poster"]))
         self.assertNotIn("reaction", snap["messages"][f"m{e['seq']}"])
         code, _ = self.req("POST", "/api/react", {"session": "a", "target": "5", "emoji": "👍"})
         self.assertEqual(code, 409)

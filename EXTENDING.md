@@ -1947,6 +1947,16 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   client that ships apart from the hub asks for `delta=2` only when `features` has `stream.delta2` (a hub without it
   ignores the parameter and sends plain patches, which the same rules apply as they are). Without `delta=2` (and with
   any other value: the apps of earlier versions send `delta=1`) patches are whole sections, with no `_delta` and no `_n`.
+- `GET /api/stream?delta=2&lean=thin` (API 1.49, `stream.lean` in `features`) is the same delta stream with a lighter first
+  `snapshot` on a hub with a few hundred retired sessions (executors that handed in): every session is there, and a
+  quiet retired one (no `unread`, `attention`, `pending`, `terminal`, `status` "waiting" or request for the owner)
+  carries only `name`, `state`, `since`, `role`, `kind`, `raised_by`, `retired`, `label`, `status`, `icon`,
+  `own_icon`, `system`, `last_out`, `seen`, `unread`, `cwd`, `engine`, `model`; a retired one that wants the owner
+  goes whole. Right after it patch 1 brings the cut sessions whole, by the rules above (usually under
+  `_delta.sessions`, or `sessions` whole when that is shorter); nothing else is new. A client that reads a quiet
+  retired session's other fields (`info`, `usage`, `tools`, `about`, `out_head`, …) must expect them missing until
+  then. A smaller hub sends the whole snapshot. Ask only when `features` has `stream.lean`; a reconnect starts with a
+  thin snapshot again.
 - `GET /api/timeline?session=<name>&since=<rev>&epoch=<epoch>` is a session's feed: the rows changed after revision `since`
   (in the snapshot, `timeline_rev[name]` and `epoch`); merge by the row key `k`; `full: true` means the feed was sent whole.
   Service rows for the developer (the `hub wait` steps, "session created", "brought up again" after parking, etc.) are not in
