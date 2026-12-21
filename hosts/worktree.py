@@ -330,18 +330,19 @@ def slug(path):
     return re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(path))
 
 
-def _git(cwd, *args, raw=False, timeout=30, english=False, group=False, binary=False):
+def _git(cwd, *args, raw=False, timeout=30, english=False, group=False, binary=False, input=None):
     # git output is UTF-8 (paths, branch names): the system encoding (Windows cp1251) broke parsing on a Cyrillic letter
     # in a path; raw is the output as is (`status -z`). GIT_OPTIONAL_LOCKS=0: the core's status does not rewrite the
     # index, otherwise it holds index.lock, and a stash, merge or commit in the same folder at that moment fails with
     # "index.lock exists". english: the core parses a git refusal by its text: LC_ALL=C for this call only (git hooks
     # inherit it too, and they should get the owner's locale). group: a timeout stops git's children too (POSIX: its
     # own group; Windows stops the tree anyway). binary: the output stays bytes (a path that is not UTF-8 survives: `ls-files -z`)
+    # input: what git reads from stdin (bytes with binary, text otherwise; `cat-file --batch`)
     # the user's repo: working copy files get the user's umask, not the hub's closed one (core/perms.py)
     env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", **({"LC_ALL": "C"} if english else {})}
     text = {} if binary else {"text": True, "encoding": "utf-8", "errors": "replace"}
     r = platforms.current.run(["git", "-c", "core.longpaths=true", "-C", cwd, *args], timeout, capture_output=True,
-                              **text, env=env, umask=perms.user_umask(),
+                              **text, env=env, umask=perms.user_umask(), input=input,
                               **(platforms.current.no_terminal() if group else {}))
     if binary:
         return r.returncode, r.stdout or b"", (r.stderr or b"").decode("utf-8", "replace").strip()

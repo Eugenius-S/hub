@@ -147,11 +147,24 @@ class Checkout(unittest.TestCase):
         self.free(1 << 20)
         self.assertIsNone(worktree.prepare(self.repo, "maps-3")[2])
 
-    def test_a_roomy_disk_is_not_measured(self):
-        self.free(copyfolder.ROOMY)
-        with mock.patch.object(copyfolder, "checkout_bytes") as measured:
-            self.assertIsNone(worktree.prepare(self.repo, "maps-4")[2])
-        measured.assert_not_called()
+    def test_much_free_space_is_no_proof_against_a_bigger_checkout(self):
+        self.free(9 * GB)
+        with mock.patch.object(copyfolder, "checkout_bytes", return_value=20 * GB):
+            err = worktree.prepare(self.repo, "maps-4")[2]
+        self.assertTrue(worktree.says_disk_full(err), err)
+
+    def test_a_git_lfs_pointer_counts_as_the_file_it_names(self):
+        # the checkout's smudge writes the real file; the pointer blob is some 130 bytes
+        pointer = ("version https://git-lfs.github.com/spec/v1\noid sha256:" + "a" * 64 + "\nsize 5368709120\n")
+        plain = "tile;" * 30   # 150 bytes, the size of a pointer, but not one
+        for name, text in (("big.bin", pointer), ("same.bin", pointer), ("small.txt", plain)):
+            with open(os.path.join(self.repo, name), "w", newline="\n") as f:
+                f.write(text)
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "lfs")
+        before = copyfolder.checkout_bytes(self.repo, "HEAD~1")
+        self.assertEqual(copyfolder.checkout_bytes(self.repo, "HEAD"),
+                         before + 2 * 5368709120 + copyfolder.BLOCK)   # two paths, one blob: both are checked out
 
 
 class Watch(unittest.TestCase):

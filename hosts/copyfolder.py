@@ -3,13 +3,16 @@ no longer knows moves to the kept files (hosts/orphancopy), and a missing one is
 hosts/worktree for its size (tools/code_size.py); it calls the names there through the module, so a test that patches
 worktree._add or worktree._git patches them here too."""
 import os
+import re
 import subprocess
 
 from core import coretext
 from hosts import orphancopy, worktree
 
 BLOCK = 4096   # bytes: a file takes at least one block of the disk (ext4, APFS, NTFS)
-ROOMY = 8 << 30   # bytes: with this much free the checkout is not measured (one git call less per executor)
+POINTER = range(100, 201)   # bytes: the size of a Git LFS pointer blob (the spec's three lines: about 130)
+LFS = b"version https://git-lfs.github.com/spec/v1\n"
+LFS_SIZE = re.compile(rb"^size (\d+)$", re.M)
 
 
 def make(top, here, path, info, from_main, name, state, clouds):
@@ -38,28 +41,66 @@ def make(top, here, path, info, from_main, name, state, clouds):
     return (None, err) if err else ((None if has_branch else branch, start), None)
 
 
+def _blocks(size):
+    return -(-size // BLOCK) * BLOCK
+
+
 def checkout_bytes(top, rev):
-    """Bytes the files of the commit rev take checked out, each rounded up to a block; None when git does not say (no
-    such commit here: a branch only on origin)."""
+    """Bytes the files of the commit rev take checked out, each rounded up to a block, a Git LFS pointer as the file it
+    names (the checkout's smudge writes that; with git-lfs absent or skipping, the count is too high, never too low);
+    None when git does not say (no such commit here: a branch only on origin)."""
     try:
         code, out, _ = worktree._git(top, "ls-tree", "-r", "-l", "-z", rev, raw=True)
     except (OSError, subprocess.SubprocessError):
         return None
     if code != 0:
         return None
-    sizes = (entry.split("\t", 1)[0].rsplit(" ", 1)[-1].strip() for entry in out.split("\0") if "\t" in entry)
-    return sum(-(-int(s) // BLOCK) * BLOCK for s in sizes if s.isdigit())   # a submodule's size is "-"
+    total, small = 0, {}
+    for entry in out.split("\0"):
+        head = entry.split("\t", 1)[0].split()
+        if len(head) != 4 or not head[3].isdigit():   # a submodule's size is "-"
+            continue
+        if int(head[3]) in POINTER:
+            small[head[2]] = small.get(head[2], 0) + 1
+        else:
+            total += _blocks(int(head[3]))
+    return total + sum(_blocks(size) * small[sha] for sha, size in _pointed(top, list(small)).items())
+
+
+def _pointed(top, shas):
+    """{sha: size} of small blobs, a Git LFS pointer's the size it names (`git cat-file --batch`); git that does not
+    answer — each as the biggest pointer."""
+    sizes = dict.fromkeys(shas, POINTER.stop)
+    if not shas:
+        return sizes
+    try:
+        code, out, _ = worktree._git(top, "cat-file", "--batch", binary=True, input="".join(f"{s}\n" for s in shas).encode())
+        at = 0
+        while code == 0 and at < len(out):
+            nl = out.index(b"\n", at)
+            head = out[at:nl].split()   # "<sha> blob <size>", then the content and a newline
+            if len(head) < 3 or head[1] != b"blob":   # "<sha> missing" (a partial clone): stays the biggest
+                at = nl + 1
+                continue
+            size = int(head[2])
+            body, at = out[nl + 1:nl + 1 + size], nl + 2 + size
+            found = LFS_SIZE.search(body) if body.startswith(LFS) else None
+            sizes[head[0].decode("ascii")] = int(found.group(1)) if found else size
+    except (OSError, subprocess.SubprocessError, ValueError):
+        pass
+    return sizes
 
 
 def room(top, path, branch, has_branch, start):
     """None — there is room for a new copy at path (of the existing branch, else of start: HEAD when None), on the disk
     of its nearest existing folder (in the repo or, for a repo in a synced folder, under the hub's state): its checkout
-    and ADD_MIN_FREE after it. Otherwise DISK_FULL.
+    and ADD_MIN_FREE after it. Otherwise DISK_FULL. Measured every time: a tree of 60 000 files is listed in a fraction
+    of a second, and a free space that looks big is no proof against a bigger checkout.
     2026-12: a constant 512 MB was less than a big repo's checkout; git filled the disk, and the hub's own journal could
     not be written. An unreadable disk is not a full one, a checkout git does not measure counts as nothing: git will say."""
     disk = worktree.nearest(path)
     free = worktree.free_space(disk)
-    if free is None or free >= ROOMY + worktree.ADD_MIN_FREE:
+    if free is None:
         return None
     rev = branch if has_branch else start or "HEAD"
     if free >= worktree.ADD_MIN_FREE and free >= worktree.ADD_MIN_FREE + (checkout_bytes(top, rev) or 0):
