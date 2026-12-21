@@ -33,6 +33,7 @@ import { clock } from "../js/clock.js";
 import { mountFit } from "./fit.js";
 import { mountWave } from "./wave.js";
 import { mountRest } from "./rest.js";
+import { mountThemeColor } from "./themecolor.js";
 import { AGO, PAUSE, byRecent, detailOf, liveLine, pauseTitle, pausedByLimit, pausedPill, pausedPrev, sessionIndex } from "./rows.js";
 import { WORDS as USAGE_WORDS, emailSteps, usageModel } from "./usage.js";
 import { countsDown, pctNum, pctText } from "../js/limitpct.js";
@@ -1622,27 +1623,8 @@ export default function register(hub, core = {}) {
     for (const m of list) for (const n of m.addedNodes) if (n.classList?.contains("palette") && n.classList.contains("gpop")) placePalette(n);
   }).observe(document.body, { childList: true });
 
-  // the core's theme-color follows the system scheme (prefers-color-scheme), but Clean is light or dark on its own: on a phone the
-  // status bar and the address bar would be painted a foreign color. While the theme is selected, both tags get the shell color
-  // (--c-shell in clean.css: the background under the windows; it cannot be read from the style — on the first run the stylesheet
-  // is not loaded yet), when it is switched off — their own previous values. On a phone in a chat (or Settings) the screen is the
-  // chat's own ground (--background in palette.css), not the shell's: the bar above it takes that colour, so the phone app's and a
-  // browser's status bar is one with the chat's top, and goes back to the shell's with the list
-  let tcSaved = null;
-  const onMain = () => phoneMq.matches && document.getElementById("app")?.dataset.view === "session";
-  const themeColor = () => {
-    const metas = [...document.querySelectorAll('meta[name="theme-color"]')];
-    if (!metas.length) return;
-    if (on()) {
-      tcSaved ??= metas.map((m) => m.content);
-      const dark = document.documentElement.classList.contains("th-clean-dark");
-      const c = onMain() ? (dark ? "#1c1c1f" : "#ffffff") : dark ? "#121214" : "#f1f1f3";
-      for (const m of metas) if (m.content !== c) m.content = c;
-    } else if (tcSaved) {
-      metas.forEach((m, i) => { if (tcSaved[i]) m.content = tcSaved[i]; });
-      tcSaved = null;
-    }
-  };
+  // the page's theme-color in Clean: the shell's colour, a chat's own ground in a chat on a phone (themecolor.js)
+  const themeColor = mountThemeColor(on, phoneMq);
 
   // Voice recording from the keyboard. The core (recorder.js) cancels the recording on a single Esc and does nothing on Enter; in the theme:
   // - Enter while recording — stop and send: the core's stop button is pressed (the plugin has no recording method);
@@ -1727,9 +1709,5 @@ export default function register(hub, core = {}) {
     sweep();
   };
   addEventListener("hub-theme", sync);
-  // the screen changed (the list and a chat: #app's data-view, main.js) or the window crossed the phone's width: the bar follows
-  phoneMq.addEventListener("change", themeColor);
-  const app = document.getElementById("app");
-  if (app) new MutationObserver(themeColor).observe(app, { attributes: true, attributeFilter: ["data-view"] });
   sync();
 }
