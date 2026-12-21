@@ -5808,6 +5808,7 @@
  "web.cards.deny": "拒否",
  "web.cards.file_missing": "ファイルが見つかりません",
  "web.cards.file_open": "{name} を新しいタブで開く",
+ "web.cards.files": "ファイル",
  "web.cards.frozen_answered": "回答済み — 入力したテキストは残っています",
  "web.cards.frozen_close": "閉じる",
  "web.cards.frozen_closed": "質問は閉じられました — 入力したテキストは残っています",

@@ -5864,6 +5864,7 @@
  "web.cards.deny": "मना करें",
  "web.cards.file_missing": "फ़ाइल नहीं मिली",
  "web.cards.file_open": "{name} को नए टैब में खोलें",
+ "web.cards.files": "फ़ाइलें",
  "web.cards.frozen_answered": "पहले ही जवाब दिया गया — आपका टेक्स्ट सुरक्षित है",
  "web.cards.frozen_close": "बंद करें",
  "web.cards.frozen_closed": "सवाल बंद हो गया — आपका टेक्स्ट सुरक्षित है",

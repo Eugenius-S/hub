@@ -5885,6 +5885,7 @@
  "web.cards.deny": "Refuser",
  "web.cards.file_missing": "Fichier introuvable",
  "web.cards.file_open": "Ouvrir {name} dans un nouvel onglet",
+ "web.cards.files": "Fichiers",
  "web.cards.frozen_answered": "Déjà répondu — votre texte est conservé",
  "web.cards.frozen_close": "Fermer",
  "web.cards.frozen_closed": "Question fermée — votre texte est conservé",

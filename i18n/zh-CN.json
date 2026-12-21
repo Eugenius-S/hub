@@ -5808,6 +5808,7 @@
  "web.cards.deny": "禁止",
  "web.cards.file_missing": "找不到文件",
  "web.cards.file_open": "在新标签页中打开 {name}",
+ "web.cards.files": "文件",
  "web.cards.frozen_answered": "已经回答 — 你输入的文字已保留",
  "web.cards.frozen_close": "关闭",
  "web.cards.frozen_closed": "问题已关闭 — 你输入的文字已保留",

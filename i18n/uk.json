@@ -5976,6 +5976,7 @@
  "web.cards.deny": "Заборонити",
  "web.cards.file_missing": "Файл не знайдено",
  "web.cards.file_open": "Відкрити {name} у новій вкладці",
+ "web.cards.files": "Файли",
  "web.cards.frozen_answered": "Вже відповіли — ваш текст збережено",
  "web.cards.frozen_close": "Закрити",
  "web.cards.frozen_closed": "Питання закрито — ваш текст збережено",

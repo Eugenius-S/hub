@@ -5864,6 +5864,7 @@
  "web.cards.deny": "Verweigern",
  "web.cards.file_missing": "Datei nicht gefunden",
  "web.cards.file_open": "{name} in neuem Tab öffnen",
+ "web.cards.files": "Dateien",
  "web.cards.frozen_answered": "Bereits beantwortet — Ihr Text bleibt erhalten",
  "web.cards.frozen_close": "Schließen",
  "web.cards.frozen_closed": "Frage geschlossen — Ihr Text bleibt erhalten",

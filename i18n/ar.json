@@ -6088,6 +6088,7 @@
  "web.cards.deny": "منع",
  "web.cards.file_missing": "الملف غير موجود",
  "web.cards.file_open": "فتح {name} في علامة تبويب جديدة",
+ "web.cards.files": "الملفات",
  "web.cards.frozen_answered": "تمت الإجابة بالفعل — نصك محفوظ",
  "web.cards.frozen_close": "إغلاق",
  "web.cards.frozen_closed": "أُغلق السؤال — نصك محفوظ",

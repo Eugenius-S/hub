@@ -5903,6 +5903,7 @@
  "web.cards.deny": "Denegar",
  "web.cards.file_missing": "Archivo no encontrado",
  "web.cards.file_open": "Abrir {name} en una pestaña nueva",
+ "web.cards.files": "Archivos",
  "web.cards.frozen_answered": "Ya se respondió; su texto se conserva",
  "web.cards.frozen_close": "Cerrar",
  "web.cards.frozen_closed": "Pregunta cerrada; su texto se conserva",

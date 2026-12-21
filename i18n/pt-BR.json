@@ -5876,6 +5876,7 @@
  "web.cards.deny": "Negar",
  "web.cards.file_missing": "Arquivo não encontrado",
  "web.cards.file_open": "Abrir {name} em uma nova aba",
+ "web.cards.files": "Arquivos",
  "web.cards.frozen_answered": "Já respondida — seu texto foi mantido",
  "web.cards.frozen_close": "Fechar",
  "web.cards.frozen_closed": "Pergunta encerrada — seu texto foi mantido",
