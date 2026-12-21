@@ -35613,6 +35613,31 @@ class CleanTheme(PageInChrome):
                         {"eval": "(() => { const b = document.querySelector('.clean-fold').getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top)]; })()"})
         self.assertEqual(got[-1]["eval"], [212, 24], got)
 
+    # the phone's status bar (the app's window takes the page's theme-color, as a browser does) is one with the screen under it:
+    # the shell's ground on the list, the chat's own in a chat — the bar stayed the list's colour over a chat, a darker stripe
+    TC = ("JSON.stringify((() => { const m = [...document.querySelectorAll('meta[name=theme-color]')].map((x) => x.content);"
+          " const el = document.getElementById('app').dataset.view === 'list' ? document.querySelector('#app > aside') : document.querySelector('main');"
+          " const [r, g, b] = getComputedStyle(el).backgroundColor.match(/[0-9.]+/g).map(Number);"
+          " return [document.getElementById('app').dataset.view, [...new Set(m)], '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')]; })())")
+
+    def test_on_a_phone_the_status_bar_colour_is_the_screens_list_or_chat(self):
+        for theme, shell, chat in (("core:clean-dark", "#121214", "#1c1c1f"), ("core:clean", "#f1f1f3", "#ffffff")):
+            on_list = "document.getElementById('app').dataset.view === 'list'"
+            got = self.page({"size": [390, 844]}, {"touch": True}, {"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": theme})}},
+                            self.go("#/sessions"), {"until": f"{on_list} && !!document.querySelector('#list .srow')", "ms": 8000},
+                            {"sleep": 300}, {"eval": self.TC},
+                            {"eval": "location.hash = '#/s/maps'"}, {"until": "!!document.querySelector('.dock .composer textarea')", "ms": 8000},
+                            {"sleep": 300}, {"eval": self.TC},
+                            {"eval": "location.hash = '#/sessions'"}, {"until": on_list, "ms": 8000}, {"sleep": 300}, {"eval": self.TC},
+                            {"size": [1440, 1000]}, {"sleep": 300}, {"eval": "location.hash = '#/s/maps'"}, {"sleep": 600},
+                            {"eval": "[...new Set([...document.querySelectorAll('meta[name=theme-color]')].map((x) => x.content))]"})
+            evals = [json.loads(g["eval"]) if isinstance(g["eval"], str) else g["eval"] for g in got
+                     if "eval" in g and not str(g["eval"]).startswith("#")]   # a hash set answers with itself
+            self.assertEqual(evals[0], ["list", [shell], shell], (theme, got))
+            self.assertEqual(evals[1], ["session", [chat], chat], (theme, got))
+            self.assertEqual(evals[2], ["list", [shell], shell], (theme, got))
+            self.assertEqual(evals[-1], [shell], (theme, "a wide window keeps the shell's colour: the windows stand on it", got))
+
     def test_clean_follows_the_light_or_dark_of_the_system(self):
         shot = os.path.join(self.state, "clean.png")
         got = self.page(self.go("#/s/maps"), {"wait": "More"}, {"eval": self.CLASSES},
