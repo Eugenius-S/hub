@@ -28,6 +28,9 @@ final class HubBridgeController: CAPBridgeViewController {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.coverLimit) { [weak self] in self?.uncover(fade: true) }
     }
 
+    /// The hub's window on the screen says the status bar's icons (over its page's colour); none — the shell's own.
+    override var childForStatusBarStyle: UIViewController? { children.last { $0 is HubWindow } }
+
     static let coverLimit: TimeInterval = 8
     private var cover: SkeletonView?
 

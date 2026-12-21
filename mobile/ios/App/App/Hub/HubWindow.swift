@@ -74,6 +74,11 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
     /// recognizer is the app's own back, as it was. Asked again where it can change: a page's load, an address, a swipe's end.
     private var pageHasBack = false
     private var urlWatch: NSKeyValueObservation?
+    /// The page's theme-color (WKWebView.themeColor) as it says it: the window's ground under the status bar and the home
+    /// indicator takes it — the list's colour on the list, a chat's in a chat; nil — none, or not opaque: the window's own.
+    private var themeWatch: NSKeyValueObservation?
+    private var pageGround: UIColor?
+    private var shellGround: UIColor = .black
 
     init(hub: Hub) {
         self.hub = hub
@@ -108,6 +113,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
         }
         let root = UIView()
         root.backgroundColor = background
+        shellGround = background
         view = root
 
         let config = WKWebViewConfiguration()
@@ -181,6 +187,10 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
                 if let u, LinkPolicy.origin(u.absoluteString) == LinkPolicy.origin(self.hub.web) { self.restore.lastPage = u }
                 self.refreshEdge()
             }
+        }
+        themeWatch = web.observe(\.themeColor, options: [.new]) { [weak self] w, _ in
+            let c = w.themeColor
+            DispatchQueue.main.async { self?.ground(c) }
         }
         // the window's own screen until the page is there (connecting, loading, why it stopped): over all of it, the status
         // bar's and the home indicator's places too, on the skeleton's ground (shell/skeleton.json: the page's own)
@@ -773,23 +783,44 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
         guard closedWhy == nil else { return }
         closedWhy = why
         closeFiles()
+        let host = parent
         willMove(toParent: nil)
         view.removeFromSuperview()
         removeFromParent()
+        host?.setNeedsStatusBarAppearanceUpdate()   // the shell's list again: the system's look
         onClosed?(hub.id, why)
     }
 
     /// Back on the screen (the plugin added it again): it may be left again.
-    func shownAgain() { closedWhy = nil }
+    func shownAgain() {
+        closedWhy = nil
+        parent?.setNeedsStatusBarAppearanceUpdate()   // its icons for its ground (HubBridgeController.childForStatusBarStyle)
+    }
+
+    /// The page's colour for the bars' places, or the window's own when it says none (or a translucent one).
+    private func ground(_ c: UIColor?) {
+        pageGround = (c?.cgColor.alpha ?? 0) >= 1 ? c : nil
+        view.backgroundColor = pageGround ?? shellGround
+        parent?.setNeedsStatusBarAppearanceUpdate()
+    }
+
+    /// The status bar's icons for the ground, not the system's look: a light page on a phone at night keeps them readable.
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        guard let c = pageGround, c.resolvedColor(with: traitCollection).getRed(&r, green: &g, blue: &b, alpha: &a) else { return .default }
+        return PageTheme.darkInk(red: Double(r), green: Double(g), blue: Double(b)) ? .darkContent : .lightContent
+    }
 
     /// The window ends: off the screen if it was there, nothing of its page runs on.
     func destroy() {
         if closedWhy == nil {
             closedWhy = "ended"
             closeFiles()
+            let host = parent
             willMove(toParent: nil)
             view.removeFromSuperview()
             removeFromParent()
+            host?.setNeedsStatusBarAppearanceUpdate()
         }
         if Self.pageMenus { web?.configuration.userContentController.removeScriptMessageHandler(forName: "hubSwitch", contentWorld: .page) }
         web?.stopLoading()
