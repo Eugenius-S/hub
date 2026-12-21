@@ -309,7 +309,10 @@ class LoadingScreen(unittest.TestCase):
         # screen's ground (the file's, the page's own), not the page's white, while the plates are there
         kt = self.read(self.HUB, "HubWindow.kt")
         self.assertIn("container.setBackgroundColor(loading.ground)", kt)
-        self.assertIn("loading.onCover = {\n            container.setBackgroundColor(if (it) loading.ground else background)\n", kt)
+        self.assertIn("loading.onCover = {\n            covered = it\n            paintBars()\n", kt)
+        # after it the page's own theme-color (PageTheme, mobile/test/pagetheme.test.mjs), the window's colour before it says one
+        self.assertIn("container.setBackgroundColor(if (covered) loading.ground else pageColor ?: background)",
+                      self.body(kt, "private fun paintBars()"))
         self.assertIn("val ground = skeleton.ground ?:", self.read(self.HUB, "LoadingView.kt"))
         # iOS: the screen spans the whole window (the bars' places too) on the skeleton's ground
         swift = self.read("ios", "App", "App", "Hub", "HubWindow.swift")
