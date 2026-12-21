@@ -166,15 +166,21 @@ class Checkout(unittest.TestCase):
         git(self.repo, "commit", "-q", "-m", "lfs")
         before = copyfolder.checkout_bytes(self.repo, "HEAD~1")
         measure = lambda: copyfolder.checkout_bytes(self.repo, "HEAD") - before   # noqa: E731
-        self.assertEqual(measure(), 3 * copyfolder.BLOCK)   # no git-lfs here: the pointers stay pointers
-        git(self.repo, "config", "filter.lfs.process", "git-lfs filter-process")
-        # two paths of one blob: both files are written; the object is downloaded into the store first
-        self.assertEqual(measure(), 2 * 2 * size + copyfolder.BLOCK)
-        store = os.path.join(self.repo, ".git", "lfs", "objects", oid[:2], oid[2:4])
-        os.makedirs(store)
-        open(os.path.join(store, oid), "w").close()
-        self.assertEqual(measure(), 2 * size + copyfolder.BLOCK)
-        with mock.patch.dict(os.environ, {"GIT_LFS_SKIP_SMUDGE": "1"}):
+        with mock.patch.dict(os.environ):
+            os.environ.pop("GIT_LFS_SKIP_SMUDGE", None)   # the machine's own: the global git config is the test's already
+            self.assertEqual(measure(), 3 * copyfolder.BLOCK)   # no git-lfs here: the pointers stay pointers
+            git(self.repo, "config", "filter.lfs.process", "git-lfs filter-process --skip")   # --skip-smudge
+            self.assertEqual(measure(), 3 * copyfolder.BLOCK)
+            git(self.repo, "config", "filter.lfs.process", "git-lfs filter-process")
+            # two paths of one blob: a file at each; the object is downloaded into the store first, once
+            self.assertEqual(measure(), 3 * size + copyfolder.BLOCK)
+            store = os.path.join(self.repo, ".git", "lfs", "objects", oid[:2], oid[2:4])
+            os.makedirs(store)
+            open(os.path.join(store, oid), "w").close()
+            self.assertEqual(measure(), 2 * size + copyfolder.BLOCK)
+            with mock.patch.object(worktree, "common_dir", return_value=None):   # no store known: downloaded
+                self.assertEqual(measure(), 3 * size + copyfolder.BLOCK)
+            os.environ["GIT_LFS_SKIP_SMUDGE"] = "1"
             self.assertEqual(measure(), 3 * copyfolder.BLOCK)
 
     def test_a_partial_clone_is_not_measured(self):

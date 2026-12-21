@@ -67,23 +67,31 @@ def checkout_bytes(top, rev):
             small[head[2]] = small.get(head[2], 0) + 1
         else:
             total += _blocks(int(head[3]))
-    return total + sum(_blocks(size) * small[sha] for sha, size in _pointed(top, list(small)).items())
+    # a blob at several paths: a file at each, its LFS object downloaded into the store once
+    return total + sum(_blocks(file) * small[sha] + store for sha, (file, store) in _pointed(top, list(small)).items())
 
 
 def _pointed(top, shas):
-    """{sha: bytes} of small blobs (`git cat-file --batch`): a Git LFS pointer the checkout smudges counts as the size it
-    names (_lfs_bytes), one it does not smudge (git-lfs not set up, GIT_LFS_SKIP_SMUDGE) as itself; git that does not
-    answer — each as the biggest pointer."""
-    sizes = dict.fromkeys(shas, POINTER.stop)
+    """{sha: (bytes of its file, bytes its LFS object adds to the store)} of small blobs (`git cat-file --batch`): a Git
+    LFS pointer the checkout smudges as the file it names (_lfs_bytes), one it does not smudge (git-lfs not set up,
+    skipping) as itself; git that does not answer — each as the biggest pointer."""
+    sizes = dict.fromkeys(shas, (POINTER.stop, 0))
     if not shas:
         return sizes
     try:
         code, out, _ = worktree._git(top, "cat-file", "--batch", binary=True, input="".join(f"{s}\n" for s in shas).encode())
-        out = out if code == 0 else b""
-        common = LFS in out and _smudged(top) and worktree.common_dir(top)
+    except (OSError, subprocess.SubprocessError):
+        return sizes
+    out = out if code == 0 else b""
+    smudged = LFS in out and _smudged(top)
+    try:
+        common = worktree.common_dir(top) if smudged else None   # None: no store known, every object is downloaded
+    except (OSError, subprocess.SubprocessError):
+        common = None
+    try:
         for sha, body in _blobs(out):
-            sizes[sha] = _lfs_bytes(body, common) if common and body.startswith(LFS) else len(body)
-    except (OSError, subprocess.SubprocessError, ValueError):
+            sizes[sha] = _lfs_bytes(body, common) if smudged and body.startswith(LFS) else (len(body), 0)
+    except ValueError:   # an output cut short: the rest stay the biggest pointer
         pass
     return sizes
 
@@ -104,21 +112,27 @@ def _blobs(out):
 
 
 def _smudged(top):
-    """Whether a checkout here writes the files Git LFS pointers name: git-lfs's filter is set up and not told to skip."""
+    """Whether a checkout here writes the files Git LFS pointers name: git-lfs's filter is set up and not told to skip
+    (GIT_LFS_SKIP_SMUDGE, `git lfs install --skip-smudge`: `--skip` in the filter). git that does not answer — yes: a
+    count too high, not one that lets the disk fill."""
     if os.environ.get("GIT_LFS_SKIP_SMUDGE", "0") not in ("", "0"):
         return False
-    return bool(worktree._git(top, "config", "--get-regexp", r"^filter\.lfs\.(smudge|process)$")[1])
+    try:
+        values = worktree._git(top, "config", "--get-regexp", r"^filter\.lfs\.(smudge|process)$")[1]
+    except (OSError, subprocess.SubprocessError):
+        return True
+    return bool(values) and "--skip" not in values
 
 
 def _lfs_bytes(body, common):
-    """The bytes a smudged pointer takes: the size it names, twice when its object is not in the repo's LFS store yet
-    (<git-common-dir>/lfs/objects: the smudge downloads it there, then writes the copy's file)."""
+    """(file, store) of a smudged pointer: the size it names, and that again when its object is not in the repo's LFS
+    store yet (<git-common-dir>/lfs/objects; common None — not known): the smudge downloads it there first."""
     size, oid = LFS_SIZE.search(body), LFS_OID.search(body)
     if not size:
-        return len(body)
+        return len(body), 0
     oid = oid.group(1).decode("ascii") if oid else ""
-    stored = oid and os.path.isfile(os.path.join(common, "lfs", "objects", oid[:2], oid[2:4], oid))
-    return int(size.group(1)) * (1 if stored else 2)
+    stored = common and oid and os.path.isfile(os.path.join(common, "lfs", "objects", oid[:2], oid[2:4], oid))
+    return int(size.group(1)), 0 if stored else int(size.group(1))
 
 
 def room(top, path, branch, has_branch, start):
