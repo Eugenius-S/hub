@@ -161,6 +161,58 @@ class Orphan(unittest.TestCase):
         self.assertTrue(os.path.islink(os.path.join(dest, keptfiles.FILES, "ln")))
         self.assertTrue(os.path.isfile(os.path.join(target, "keep.txt")))
 
+    def test_an_instance_folder_that_links_elsewhere_is_not_followed(self):
+        target = os.path.join(self.tmp, "elsewhere")
+        os.makedirs(os.path.join(target, "maps-14"))
+        with open(os.path.join(target, "maps-14", "keep.txt"), "w") as f:
+            f.write("x")
+        os.makedirs(worktree.copies_dir(self.repo))
+        winsafe.symlink(self, target, os.path.join(worktree.copies_dir(self.repo), "@b"), target_is_directory=True)
+        path = worktree.copy_path(self.repo, "maps-14", space="b")
+        self.assertFalse(orphancopy.orphan(self.repo, path))
+        self.assertEqual(orphancopy.clear(self.repo, path, "maps-14", {}, self.state), (None, None))
+        self.assertTrue(os.path.isfile(os.path.join(target, "maps-14", "keep.txt")))
+
+    def test_an_orphan_holding_a_linked_copy_of_another_repo_stays(self):
+        # its record in that repo names this place: a move would cut the copy from it (as core/keptfiles refuses)
+        other = os.path.join(self.tmp, "other")
+        git(self.tmp, "init", "-q", other)
+        commit(other, "init")
+        path = self.orphan("maps-15")
+        inner = os.path.join(path, "vendor", "lib")
+        git(other, "worktree", "add", "-q", "-b", "lib", inner)
+        _, _, err = worktree.prepare(self.repo, "maps-15", state=self.state)
+        self.assertIn("vendor/lib", err)
+        self.assertTrue(os.path.isfile(os.path.join(inner, ".git")))
+        self.assertEqual(self.kept(), [])
+
+    def test_a_full_disk_during_the_move_is_said_as_a_full_disk(self):
+        self.orphan("maps-16")
+        with mock.patch.object(orphancopy.os, "replace", side_effect=OSError(28, "No space left on device")):
+            err = worktree.prepare(self.repo, "maps-16", state=self.state)[2]
+        self.assertTrue(worktree.says_disk_full(err), err)
+
+    def test_a_refusal_after_the_move_names_where_the_files_went(self):
+        # the caller records only the refusal (core/daemon), not the copy's checks
+        self.orphan("maps-17")
+        with mock.patch.object(worktree, "free_space", return_value=0):
+            err = worktree.prepare(self.repo, "maps-17", state=self.state)[2]
+        [dest] = self.kept()
+        self.assertTrue(worktree.says_disk_full(err), err)
+        self.assertIn(dest, err)
+
+    def test_a_file_name_that_is_not_utf8_moves_with_the_rest_once(self):
+        path = self.orphan("maps-18")
+        try:
+            with open(os.path.join(os.fsencode(path), b"tile-\xff.bin"), "w") as f:
+                f.write("x")
+        except (OSError, ValueError):
+            self.skipTest("this file system takes only UTF-8 names")
+        self.assertIsNone(worktree.prepare(self.repo, "maps-18", state=self.state)[2])
+        self.assertIsNone(worktree.prepare(self.repo, "maps-18", state=self.state)[2])
+        [dest] = self.kept()
+        self.assertIn(b"tile-\xff.bin", os.listdir(os.fsencode(os.path.join(dest, keptfiles.FILES))))
+
     def test_a_folder_outside_the_copies_is_never_an_orphan(self):
         elsewhere = os.path.join(self.tmp, "maps-11")
         os.makedirs(elsewhere)

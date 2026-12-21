@@ -4,13 +4,14 @@ hosts/worktree for its size (tools/code_size.py); it calls the names there throu
 worktree._add or worktree._git patches them here too."""
 import os
 
+from core import coretext
 from hosts import orphancopy, worktree
 
 
 def make(top, here, path, info, from_main, name, state, clouds):
     """The copy's folder for prepare -> (made: the branch created here and its start, for _drop_half if the rest fails —
     None when the copy was there; the refusal or None)."""
-    branch = info["branch"]
+    branch, note = info["branch"], None
     # the previous git was killed halfway (a hub restart in the middle of checkout): the record is locked "initializing"; redo it
     if worktree._redo_or_unlock(top, path):
         worktree._drop_half(top, path)   # keeping the branch: its commit is HEAD, add will take it
@@ -28,4 +29,7 @@ def make(top, here, path, info, from_main, name, state, clouds):
     has_branch = info.get("keep_branch") or worktree._git(top, "rev-parse", "--verify", "--quiet", branch)[0] == 0
     start = None if has_branch else worktree._start(here, from_main, info)
     err = worktree._add(top, path, branch, has_branch, start)
+    if err and note:   # the refusal is all the caller records: where the files went goes with it
+        err = coretext.join(err, "; ", note)
     return (None, err) if err else ((None if has_branch else branch, start), None)
+
