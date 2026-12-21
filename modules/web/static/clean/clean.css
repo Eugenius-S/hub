@@ -210,7 +210,7 @@ html.th-clean .navmenu[aria-current="true"]:not([aria-expanded="true"]) { backgr
 html.th-clean .nav-pop { top: auto !important; bottom: 60px; inset-inline-start: 24px; inset-inline-end: 24px; max-height: calc(100% - 140px) !important; padding: 4px;
   border-radius: 12px; box-shadow: var(--shadow-lift), 0 0 0 1px var(--border); }
 /* padding inside the menu — 4 on all sides, as in the other menus: items without their own padding (the core has 8 on the sides and bottom) */
-html.th-clean .nav-pop .srow.nav { grid-template-columns: 16px minmax(0, 1fr) auto; gap: 8px; min-height: 36px; margin: 0; width: 100%; padding: 0 6px; position: relative; }
+html.th-clean .nav-pop .srow.nav { grid-template-columns: 16px minmax(0, 1fr) auto; gap: 8px; min-height: 36px; margin: 0; width: 100%; padding: 0 var(--space-150); position: relative; }
 html.th-clean .nav-pop .srow.nav > .glyph { order: 0; width: 16px; height: 16px; margin: 0; font-size: inherit; color: var(--c-t2); }
 html.th-clean .nav-pop .srow.nav > .glyph::before { content: none; }
 html.th-clean .nav-pop .srow.nav > .glyph .icon { width: 16px; height: 16px; }
@@ -231,7 +231,7 @@ html.th-clean .nav-pop #conn:has(.dot[data-s="off"]) .lb { display: inline; font
 html.th-clean .nav-pop #conn:has(.dot[data-s="off"]) .lb::before { content: ", "; }
 /* "Schedule" with a paused or an expired job: the tag is a quiet 16 r4 badge, 12/16 gray words; paused on a soft yellow
    backing, expired on gray (the core's tag has no class for its state: clean.js navTags tells them apart by the words) */
-html.th-clean .nav-pop .srow.nav > .tag:not(.soft) { order: 0; height: calc(16px * var(--c-rel)); min-width: 0; margin: 0; padding: 0 6px; border-radius: 4px;
+html.th-clean .nav-pop .srow.nav > .tag:not(.soft) { order: 0; height: calc(16px * var(--c-rel)); min-width: 0; margin: 0; padding: 0 var(--space-150); border-radius: 4px;
   background: var(--c-busy-bg); color: var(--c-t2); font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); }
 html.th-clean .nav-pop .srow.nav > .tag[data-clean-tag="ended"] { background: var(--c-fill); }
 /* limits: "5h" gray 28%, "10%" Medium; no account label — a click leads to the limits of all accounts */
@@ -240,10 +240,10 @@ html.th-clean .aside-foot .counts { display: none; }
 /* the "State counts under the list" option (th-clean-footcounts): the counts row stands on its own line above ☰ and the limits, from the
    start edge of the footer; the limits line keeps the room under ☰ and the height of ☰, so ☰ never meets the counts */
 html.th-clean.th-clean-footcounts .aside-foot { flex-wrap: wrap; align-content: flex-end; row-gap: 4px; padding-inline-start: 12px; }
-html.th-clean.th-clean-footcounts .aside-foot .counts { display: flex; order: -1; flex: 0 0 100%; min-width: 0; flex-wrap: wrap; gap: 2px 12px; padding: 0;
+html.th-clean.th-clean-footcounts .aside-foot .counts { display: flex; order: -1; flex: 0 0 100%; min-width: 0; flex-wrap: wrap; gap: var(--space-050) 12px; padding: 0;
   font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); letter-spacing: 0; color: var(--c-t2); }
 html.th-clean.th-clean-footcounts .aside-foot .counts span { display: inline-flex; align-items: center; white-space: nowrap; }
-html.th-clean.th-clean-footcounts .aside-foot .counts span::before { width: 6px; height: 6px; margin-inline-end: 6px; background: var(--c-t3); }
+html.th-clean.th-clean-footcounts .aside-foot .counts span::before { width: 6px; height: 6px; margin-inline-end: var(--space-150); background: var(--c-t3); }
 html.th-clean.th-clean-footcounts .aside-foot .counts [data-s="wait"]::before { background: var(--c-alert); }
 html.th-clean.th-clean-footcounts .aside-foot .counts [data-s="work"]::before { background: var(--c-ink); }
 html.th-clean.th-clean-footcounts .aside-foot .counts [data-s="free"]::before { background: var(--c-free); }
@@ -266,8 +266,8 @@ html.th-clean .star-card :is(.star-go, .star-pr, .star-x):focus-visible { outlin
 }
 /* the row stays within its margins (on the left — ☰ with a dot): windows that do not fit entirely wrap to a second line and are cut off
    (height is exactly one line), the first ones — "5h" and "week" — stay; the full list is in the row tooltip */
-html.th-clean .clean-lim { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; height: calc(20px * var(--c-rel)); overflow: hidden; min-width: 0; max-width: 100%; gap: 20px 12px; font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; color: var(--c-t2); }
-html.th-clean .clean-lim .limseg { display: inline-flex; gap: 6px; white-space: nowrap; min-width: 0; }
+html.th-clean .clean-lim { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; height: calc(20px * var(--c-rel)); overflow: hidden; min-width: 0; max-width: 100%; gap: var(--space-500) 12px; font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; color: var(--c-t2); }
+html.th-clean .clean-lim .limseg { display: inline-flex; gap: var(--space-150); white-space: nowrap; min-width: 0; }
 html.th-clean .clean-lim .limname { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 html.th-clean .clean-lim .limpct { flex: none; }
 html.th-clean .clean-lim .limacc { display: none; }
@@ -281,7 +281,7 @@ html.th-clean .clean-lim .limseg[data-tone="eco"] .limpct { color: var(--c-eco);
 html.th-clean .clean-lim.limlink { cursor: pointer; }
 /* two engines (spec d3155086 §7): a line per engine, one under the other, its name first in the text colour */
 html.th-clean .clean-lim-engines { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; max-width: 100%; }
-html.th-clean .clean-lim.clean-lim-eng { gap: 20px 6px; height: calc(16px * var(--c-rel)); font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); }   /* a line per engine: both windows fit beside the name */
+html.th-clean .clean-lim.clean-lim-eng { gap: var(--space-500) var(--space-150); height: calc(16px * var(--c-rel)); font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); }   /* a line per engine: both windows fit beside the name */
 html.th-clean .clean-lim .limeng { color: var(--c-t1); font-weight: 500; }
 /* asleep on an engine turned off in the list: the mark under the row is a menu */
 html.th-clean #list li.has-eng-off > .menu-wrap.eng-off { padding-inline-start: 44px; }
@@ -305,8 +305,8 @@ html.th-clean .clean-usage { --cu-row: 36px; --cu-pull: -48px; display: flex; fl
   font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--muted-foreground); }
 html.th-clean .clean-usage button { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; box-shadow: none; }
 html.th-clean .cu-rows { display: flex; flex-direction: column; gap: 12px; margin-inline-start: var(--cu-pull); }
-html.th-clean .cu-rowwrap { position: relative; display: flex; align-items: flex-end; gap: 6px; }
-html.th-clean .cu-row { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; text-align: start; cursor: default; }
+html.th-clean .cu-rowwrap { position: relative; display: flex; align-items: flex-end; gap: var(--space-150); }
+html.th-clean .cu-row { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--space-150); text-align: start; cursor: default; }
 html.th-clean .cu-line { position: relative; display: flex; justify-content: space-between; gap: 8px; min-width: 0; color: var(--c-t1); }
 html.th-clean .cu-row.old .cu-line { color: var(--muted-foreground); }
 html.th-clean .cu-name { flex: none; font-weight: 500; }
@@ -328,7 +328,7 @@ html.th-clean .cu-tip { position: absolute; top: 0; transform: translateX(-50%);
   font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t1); }
 html[dir="rtl"].th-clean .cu-tip { transform: translateX(50%); }
 html.th-clean .cu-foot { display: flex; align-items: center; gap: 8px; height: var(--cu-row); min-width: 0; }
-html.th-clean .cu-bars { flex: 1 1 0; min-width: 0; display: flex; gap: 6px; height: 100%; }
+html.th-clean .cu-bars { flex: 1 1 0; min-width: 0; display: flex; gap: var(--space-150); height: 100%; }
 html.th-clean .cu-bar { position: relative; flex-basis: 0; min-width: 0; height: 100%; display: flex; align-items: center; cursor: default; }
 html.th-clean .cu-bar .cu-track { flex: 1 1 0; height: 3px; }
 html.th-clean .cu-bar .cu-fill { min-width: 3px; }
@@ -341,7 +341,7 @@ html.th-clean .cu-sr { position: absolute; width: 1px; height: 1px; margin: -1px
 html.th-clean .cu-active { flex: none; width: 16px; height: 16px; background: currentColor;
   -webkit-mask: url("active.svg") center / 16px no-repeat; mask: url("active.svg") center / 16px no-repeat; }
 /* the "compact | expanded" switch — as the "All | Now" tabs: the track --c-fill, the chosen segment raised */
-html.th-clean .cu-switch { flex: none; display: inline-flex; gap: 2px; padding: 2px; height: 28px; box-sizing: border-box; border-radius: 8px; background: var(--c-fill); }
+html.th-clean .cu-switch { flex: none; display: inline-flex; gap: var(--space-050); padding: var(--space-050); height: 28px; box-sizing: border-box; border-radius: 8px; background: var(--c-fill); }
 html.th-clean .cu-seg { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; color: var(--muted-foreground); cursor: pointer; }
 html.th-clean .cu-seg::before { content: ""; width: 16px; height: 16px; background: currentColor; }
 html.th-clean .cu-seg-bars::before { -webkit-mask: url("bars.svg") center / 16px no-repeat; mask: url("bars.svg") center / 16px no-repeat; }
@@ -355,7 +355,7 @@ html.th-clean .cu-seg[aria-pressed="true"] { background: light-dark(var(--backgr
 html.th-clean .cu-clock { position: relative; flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin-bottom: -4px; color: var(--muted-foreground); cursor: pointer; }
 html.th-clean .cu-clock::before { content: ""; width: 14px; height: 14px; background: currentColor;
   -webkit-mask: url("i/clock.svg") center / 14px no-repeat; mask: url("i/clock.svg") center / 14px no-repeat; }
-html.th-clean .cu-hint { position: absolute; inset-inline-end: 0; bottom: calc(100% + 6px); z-index: 20; width: max-content; max-width: 232px; padding: 8px 10px;
+html.th-clean .cu-hint { position: absolute; inset-inline-end: 0; bottom: calc(100% + 6px); z-index: 20; width: max-content; max-width: 232px; padding: 8px var(--space-250);
   border-radius: 8px; background: var(--foreground); color: var(--background); font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); text-align: start; white-space: pre-line; pointer-events: none; }
 html.th-clean .cu-hint[hidden] { display: none; }
 @media (hover: hover) and (pointer: fine) {
@@ -367,14 +367,14 @@ html.th-clean .cu-hint[hidden] { display: none; }
 html.th-clean main .status .limline { display: none; }
 
 /* tabs "All | Now" (DS Tab bar Filled Large): a 36 gray track, the selected one white; both texts dark, the backing tells them apart */
-html.th-clean .active-bar { margin: 0 12px; padding: 2px; gap: 2px; height: 36px; box-sizing: border-box; border-radius: 8px;
+html.th-clean .active-bar { margin: 0 12px; padding: var(--space-050); gap: var(--space-050); height: 36px; box-sizing: border-box; border-radius: 8px;
   background: var(--c-fill); box-shadow: none; border: 0; }
 /* the strips below the tabs ("away", queue pause, "no connection" on a phone) have no top margin: the gap goes onto the tabs, only while a strip shows,
    so the list does not move without one and two strips do not get a double gap between them */
 html.th-clean .active-bar:has(~ .away-strip:not([hidden])) { margin-bottom: 8px; }
 @media (max-width: 760px) { html.th-clean .active-bar:has(~ .connection-side.on) { margin-bottom: 8px; } }
-html.th-clean .active-bar button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; min-height: 0;
-  padding: 6px 12px; border: 0; border-radius: 6px; font: 500 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; color: var(--c-t1); background: transparent; box-shadow: none; }
+html.th-clean .active-bar button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-150); height: 32px; min-height: 0;
+  padding: var(--space-150) 12px; border: 0; border-radius: 6px; font: 500 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; color: var(--c-t1); background: transparent; box-shadow: none; }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean .active-bar button:hover { background: var(--c-hover); }
 }
@@ -430,7 +430,7 @@ html.th-clean .srow[aria-current="true"] { background: var(--c-fill); box-shadow
 html.th-clean .list .srow .nm > .avatar { display: none; }
 /* "Hub" is an ordinary list row: the gray plate only on the open session, as for all (one selected tab) */
 html.th-clean .list .sgroup.bare { --clean-row-h: 36px; }
-html.th-clean .list .sgroup.bare .srow { background: none; padding: 6px 8px; min-height: var(--clean-row-h); margin-bottom: 0; }
+html.th-clean .list .sgroup.bare .srow { background: none; padding: var(--space-150) 8px; min-height: var(--clean-row-h); margin-bottom: 0; }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean .list .sgroup.bare .srow:hover { background: var(--c-hover); }
 }
@@ -466,7 +466,7 @@ html.th-clean .srow:has(> .dot) > .glyph:is([data-s="asleep"], [data-s="closed"]
 html.th-clean :is(.srow > .glyph:is([data-s="busy"], [data-s="starting"]), .row.working > .g.spin) {
   --cd-a: color-mix(in srgb, currentColor 25%, transparent); --cd-b: color-mix(in srgb, currentColor 70%, transparent);
   --cd-c: color-mix(in srgb, currentColor 90%, transparent);
-  display: block; position: relative; align-self: center; width: 15px; height: 3px; margin: 7px 0 6px 1px; padding: 0;
+  display: block; position: relative; align-self: center; width: 15px; height: 3px; margin: 7px 0 var(--space-150) 1px; padding: 0;
   font-size: 0; line-height: 0; overflow: hidden; color: var(--c-ink); background: none; }
 html[dir="rtl"].th-clean :is(.srow > .glyph:is([data-s="busy"], [data-s="starting"]), .row.working > .g.spin) { transform: scaleX(-1); }   /* the wave runs from the start side */
 html.th-clean :is(.srow > .glyph:is([data-s="busy"], [data-s="starting"]), .row.working > .g.spin)::before {
@@ -515,7 +515,7 @@ html.th-clean li.has-forks > .srow::after { content: ""; visibility: hidden; mar
 html.th-clean.th-clean-counts li.has-forks > .srow::after { content: attr(data-clean-fw); }   /* with "Counts in the list" the twin carries the number: "252 ›" */
 html.th-clean:not(.th-clean-counts) .fork-toggle .n { display: none; }
 html.th-clean li.has-forks > .fork-toggle { top: calc(var(--clean-row-h) / 2); }   /* the core puts it on the middle of a name line of the page's own text size; Clean's row has its own height, so at the larger text sizes the counter stood lower than the name */
-html.th-clean .fork-toggle { inset-inline-end: 8px; height: calc(16px * var(--c-rel)); min-height: 0; padding: 0 2px 0 4px; gap: 0; border: 0; border-radius: 4px;
+html.th-clean .fork-toggle { inset-inline-end: 8px; height: calc(16px * var(--c-rel)); min-height: 0; padding: 0 var(--space-050) 0 4px; gap: 0; border: 0; border-radius: 4px;
   box-shadow: none; background: var(--c-fill); font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--muted-foreground); }
 html.th-clean .fork-toggle::after { content: ""; position: absolute; inset: -4px; }
 html.th-clean li.has-forks:has(> .srow > :is(.dot, .glyph:is([data-s="busy"], [data-s="starting"], [data-s="failed"], [data-s="held"], [data-s="asleep"], [data-s="closed"], [data-s="absent"], [data-s="queued"]))) > .fork-toggle { inset-inline-end: 36px; }
@@ -602,7 +602,7 @@ html.th-clean .forks > ul { border-inline-start: 0; margin-inline-start: 12px; }
 /* group header: 24, name 13 in t2 (28% gave 2:1), the count a plain number in t2 beside it; chevron and "…" on hover */
 html.th-clean .sgroup + .sgroup, html.th-clean .sgroup-hw { margin-top: 0; }
 html.th-clean .sgroup { margin-bottom: 24px; }
-html.th-clean .sgroup-h { height: calc(24px * var(--c-rel)); margin: 0; padding: 4px 4px 4px 8px; gap: 6px; font: 400 var(--c-fs-13)/var(--c-lh-s) var(--font); color: var(--c-t2); }
+html.th-clean .sgroup-h { height: calc(24px * var(--c-rel)); margin: 0; padding: 4px 4px 4px 8px; gap: var(--space-150); font: 400 var(--c-fs-13)/var(--c-lh-s) var(--font); color: var(--c-t2); }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean .sgroup-h:hover { color: var(--c-t2); }
 }
@@ -623,7 +623,7 @@ html.th-clean .gmore:is([aria-expanded="true"]) { background: var(--c-fill); col
    r12, padding 4, items 32 r8 14/20; on a phone — a bottom sheet, as in the core */
 html.th-clean .gpop { padding: 4px; border: 0; border-radius: 12px; box-shadow: var(--shadow-lift), 0 0 0 1px var(--border); }
 html.th-clean .gpop.menu > .gpop-t { display: none; }
-html.th-clean .gpop-i { min-height: 32px; padding: 6px 8px; border-radius: 8px; font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; }
+html.th-clean .gpop-i { min-height: 32px; padding: var(--space-150) 8px; border-radius: 8px; font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; }
 html.th-clean .gpop-i:not(.danger) { color: var(--c-t1); }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean .gpop-i:hover { background: var(--c-fill); }
@@ -639,15 +639,15 @@ html.th-clean .ctx-menu .cm-emoji[aria-pressed="true"] { background: var(--c-fil
 @media (hover: hover) and (pointer: fine) {
   html.th-clean .ctx-menu :is(.cm-emoji, .cm-more, .cm-item):hover { background: var(--c-fill); }
 }
-html.th-clean .ctx-menu .cm-item { min-height: 32px; padding: 6px 8px; border-radius: 8px; gap: 8px; color: var(--c-t1); font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; }
+html.th-clean .ctx-menu .cm-item { min-height: 32px; padding: var(--space-150) 8px; border-radius: 8px; gap: 8px; color: var(--c-t1); font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; }
 html.th-clean .ctx-menu .cm-item .icon { width: 16px; height: 16px; }
 /* a reaction placed under a message: an r999 28 plate without fill, with the theme's thin border; the border aligned to the text's left edge */
 /* opaque fill (page background) so the badge reads over a bubble too, as the native ReactionChip */
-html.th-clean .react-chip { min-height: 28px; padding: 3px 10px; border: 1px solid var(--c-line); border-radius: 999px; background: var(--background); }
+html.th-clean .react-chip { min-height: 28px; padding: 3px var(--space-250); border: 1px solid var(--c-line); border-radius: 999px; background: var(--background); }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean .react-chip:hover { background: linear-gradient(var(--c-hover) 0 0), var(--background); }
 }
-html.th-clean .reactions { margin-top: 6px; }
+html.th-clean .reactions { margin-top: var(--space-150); }
 /* the emoji in the plate sits in its optical center. Drawn in its line box it stands ~2 px left of the plate's middle and ~1 px
    high (the emoji font's side bearings), and some stand off by their own shape: 👍 🙏 low, ❤️ ‼️ 👎 high. Measured on the pixels
    of a screenshot (a half-way point of the drawn emoji's box and its ink's centre of mass) with Apple Color Emoji: a tuned offset
@@ -665,7 +665,7 @@ html.th-clean .reactions { margin-top: 6px; }
 /* own message: the badge hangs on the bubble's bottom-right corner (4px out on the right so it keeps clear of the window edge, 6px down as the native ReactionChip); the bubble keeps
    room so the badge never covers the last line. With the picker open the row stays in the flow under the text (the hidden
    "Reaction" beside a 👍 that leads to the answer does not count: the badge still hangs on the corner) */
-html.th-clean .row.mine > .b:has(> .reactions > .react-chip):not(:has(> .reactions > .react-pick)) { position: relative; padding-bottom: 24px; margin-bottom: 6px; }
+html.th-clean .row.mine > .b:has(> .reactions > .react-chip):not(:has(> .reactions > .react-pick)) { position: relative; padding-bottom: 24px; margin-bottom: var(--space-150); }
 html.th-clean .row.mine > .b > .reactions:has(> .react-chip):not(:has(> .react-pick)) { position: absolute; inset-inline-end: -4px; bottom: -6px; margin: 0; }
 /* an own message carries no "Reaction" control at all, neither the word nor an icon: only the core's badge (its 👍 leads to the
    answer). The word the core puts in the time row (to set a removed badge again) or beside a 👍 that leads to the answer
@@ -684,11 +684,11 @@ html.th-clean .gcount { height: calc(16px * var(--c-rel)); min-width: 0; padding
 html.th-clean main > .banner.on { padding: 8px 24px; border: 0; border-radius: 16px 16px 0 0; background: var(--c-badge); color: var(--c-t1);
   font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); letter-spacing: 0; }
 /* ---- header: 56, a line at the bottom; DS status badges 16 r4; controls 24 on the right ---- */
-html.th-clean main > .head { min-height: 56px; padding: 0 24px; gap: 10px; border-bottom: 1px solid var(--border); box-sizing: border-box; }
+html.th-clean main > .head { min-height: 56px; padding: 0 24px; gap: var(--space-250); border-bottom: 1px solid var(--border); box-sizing: border-box; }
 html.th-clean main > .head h2 { font: 700 var(--c-fs-h)/var(--c-lh-h) "Clean Lora", var(--font); letter-spacing: -0.1px; color: var(--c-t1); }
 html.th-clean main > .head h2.page-title { font-family: var(--font-display, var(--font)); }   /* a screen's title, not a session name */
 html.th-clean main > .head .head-av { display: none; }   /* avatars only in the feed; the icon is changed in the row menu */
-html.th-clean main > .head .chips { gap: 6px; min-width: 0; overflow: hidden; }
+html.th-clean main > .head .chips { gap: var(--space-150); min-width: 0; overflow: hidden; }
 html.th-clean main > .head :is(.pill, .chip) { height: calc(16px * var(--c-rel)); min-height: 0; display: inline-flex; align-items: center; padding: 0 4px; border: 0;
   border-radius: 4px; font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); box-shadow: none; white-space: nowrap; }
 html.th-clean main > .head .pill { color: var(--c-t2); background: var(--c-fill); }   /* sleeping, closed — Neutral Subtle */
@@ -753,7 +753,7 @@ html.th-clean main > .head .clean-bg:not([data-tip-off]):is(:focus-visible)::aft
    The title shrinks last (ellipsis), the status is always visible */
 @media (min-width: 761px) {
   html.th-clean main > .head { flex-wrap: nowrap; container: hd / inline-size; }
-  html.th-clean main > .head.bus-vhead { flex-wrap: wrap; row-gap: 6px; padding-block: 8px; }   /* a linked hub's header carries a full-width row (the pair code) that has to drop to its own line: without the wrap it shrank to nothing and was drawn over «Unlink» */
+  html.th-clean main > .head.bus-vhead { flex-wrap: wrap; row-gap: var(--space-150); padding-block: 8px; }   /* a linked hub's header carries a full-width row (the pair code) that has to drop to its own line: without the wrap it shrank to nothing and was drawn over «Unlink» */
   html.th-clean main > .head h2 { flex: 0 0.001 auto; min-width: 2ch; }   /* shrink floor: two letters plus ellipsis; a fixed 48px stretched short titles ("Hub" is 32px) and pushed the status pill away */
   html.th-clean main > .head :is(.pill, .seg, .menu-wrap, .fs-lupa, .btn) { flex: none; }
   html.th-clean main > .head .clean-bg { flex: 0 100 auto; min-width: calc(4ch + 8px); }   /* the shrink floor is a few letters and an ellipsis, not a fixed 72px: that was wider than a bare "In background" (49px) and left an empty strip on its right */
@@ -785,7 +785,7 @@ html.th-clean main > .head .fs-lupa[aria-pressed="true"] { color: var(--c-t1); b
 }
 html.th-clean main > .head .fs-lupa .icon { width: 16px; height: 16px; color: inherit; }
 /* "More" (DS Dropdown Text Small): 12/16, a 12 down chevron — one small chevron for all dropdowns (model, effort, "More") */
-html.th-clean main > .head .menu-wrap > .menu-btn { min-height: 0; height: calc(24px * var(--c-rel)); padding: 4px 6px 4px 8px; gap: 4px; border-radius: 8px;
+html.th-clean main > .head .menu-wrap > .menu-btn { min-height: 0; height: calc(24px * var(--c-rel)); padding: 4px var(--space-150) 4px 8px; gap: 4px; border-radius: 8px;
   font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t1); }
 html.th-clean main > .head > :is(.fs-lupa, .seg, .menu-wrap) { align-self: center; margin-block: 0; }
 html.th-clean .menu-btn::after { width: 12px; height: 12px; margin: 0; border: 0; transform: none; background: currentColor;
@@ -848,8 +848,8 @@ html.th-clean .mdp-info-path { font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font-
 
 /* the "Brief | Detailed" switches and other .seg — like the "All | Now" tabs (DS Tab bar Filled), only 24: a gray r8
    track, the selected one white r6, no borders or shadow; an unselected one — gray 55% */
-html.th-clean .seg { height: calc(24px * var(--c-rel)); box-sizing: border-box; border: 0; border-radius: 8px; padding: 2px; gap: 2px; overflow: hidden; background: var(--c-fill); }
-html.th-clean .seg button { border: 0; border-radius: 6px; min-height: 0; height: calc(20px * var(--c-rel)); padding: 2px 8px; font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); background: transparent; box-shadow: none; }
+html.th-clean .seg { height: calc(24px * var(--c-rel)); box-sizing: border-box; border: 0; border-radius: 8px; padding: var(--space-050); gap: var(--space-050); overflow: hidden; background: var(--c-fill); }
+html.th-clean .seg button { border: 0; border-radius: 6px; min-height: 0; height: calc(20px * var(--c-rel)); padding: var(--space-050) 8px; font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); background: transparent; box-shadow: none; }
 html.th-clean .seg button + button { border-inline-start: 0; }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean .seg button:hover { color: var(--c-t1); background: transparent; }
@@ -867,7 +867,7 @@ html.th-clean .feed-inner { gap: 24px; font: 400 var(--c-fs)/var(--c-lh) var(--f
 html.th-clean .row { grid-template-columns: 32px minmax(0, 1fr); column-gap: 12px; position: relative; }
 html.th-clean .row.mine, html.th-clean .row.from, html.th-clean .chat-group { grid-template-columns: minmax(0, 1fr); }
 html.th-clean .row.out > .b { padding-inline-end: 48px; }
-html.th-clean .row.out > .b:has(> .byline) { row-gap: 2px; }
+html.th-clean .row.out > .b:has(> .byline) { row-gap: var(--space-050); }
 /* text: paragraphs and lists 12 apart, bold — Medium, the "-" marker gray 28% and 12 from the text, items 4 apart */
 html.th-clean .md p { margin-block: 0 12px; }
 html.th-clean .md > :last-child { margin-bottom: 0; }
@@ -877,7 +877,7 @@ html.th-clean .md :not(pre) > code { font: 400 var(--c-fs-13)/1 var(--font-code)
 /* code in text (address, path, command) — the same quiet plate as links, in the text color: in blue it read as a link.
    The plate uses the link color (the core gives code a plate in "Files" (the right panel) too); here — the same padding as
    links instead of the core's shadow. Code inside a link has no plate of its own, the link has the plate */
-html.th-clean .md :not(pre, a) > code { padding: 0 2px; border-radius: 4px; background: var(--c-fill); box-shadow: none; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+html.th-clean .md :not(pre, a) > code { padding: 0 var(--space-050); border-radius: 4px; background: var(--c-fill); box-shadow: none; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 html.th-clean .md a code { background: none; box-shadow: none; }
 html.th-clean .md :is(ul, ol) { margin-block: 0 12px; display: grid; gap: 4px; }
 html.th-clean .md ul { list-style: none; padding-inline-start: 0; }
@@ -905,7 +905,7 @@ html.th-clean .linkbtn { color: var(--c-t2); }
 }
 /* "Show all" / "Show less" under a folded message: the same button as the header's "More" (DS Dropdown Text Small) — 24 high,
    radius 8, 12/16 in the text color, a 12 chevron that turns when open; the text lines up with the message */
-html.th-clean :is(.clamp-more, .svc-fold) { display: inline-flex; align-items: center; gap: 4px; height: calc(24px * var(--c-rel)); margin: 4px 0 0 -8px; padding: 4px 6px 4px 8px; border-radius: 8px;
+html.th-clean :is(.clamp-more, .svc-fold) { display: inline-flex; align-items: center; gap: 4px; height: calc(24px * var(--c-rel)); margin: 4px 0 0 -8px; padding: 4px var(--space-150) 4px 8px; border-radius: 8px;
   font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t1); }
 html.th-clean :is(.clamp-more, .svc-fold)::after { content: ""; flex: none; width: 12px; height: 12px; background: currentColor;
   -webkit-mask: url("chevron-down.svg") center / 12px no-repeat; mask: url("chevron-down.svg") center / 12px no-repeat; }
@@ -923,7 +923,7 @@ html.th-clean :is(.stat-dir, .tool .call .arg a) { text-decoration: none; }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean :is(.stat-dir, .tool .call .arg a):hover, html.th-clean .tool:hover .call b, html.th-clean .steps-head:hover > span:last-child { text-decoration: none; }
 }
-html.th-clean .row.older .btn { padding: 2px 8px; border: 0; border-radius: 8px; background: var(--c-fill); color: var(--c-t2); font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); }
+html.th-clean .row.older .btn { padding: var(--space-050) 8px; border: 0; border-radius: 8px; background: var(--c-fill); color: var(--c-t2); font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean .row.older .btn:hover { background: var(--c-badge); color: var(--c-t1); }
 }
@@ -1117,7 +1117,7 @@ html.th-clean .row.answer > .b:has(> .reply-btn ~ button) { padding-inline-end: 
 html.th-clean .row.answer > .b:has(> .reply-btn ~ button ~ button) { padding-inline-end: 84px; }
 /* your messages: a gray bubble up to 624, corners 20 20 4 20, the time at the top right */
 html.th-clean .row.mine > .b { position: relative; width: min(624px, 85%); max-width: none; box-sizing: border-box; border-radius: 20px 20px 4px 20px; padding: 12px 16px 16px;
-  background: var(--muted); display: flex; flex-direction: column; gap: 2px; }
+  background: var(--muted); display: flex; flex-direction: column; gap: var(--space-050); }
 html.th-clean .row.mine > .b > .meta { order: -1; align-self: flex-end; }
 /* a screen recording: the bubble narrows to the video, as the phone bubble does (width auto); the caption does not widen it */
 @media (min-width: 761px) { html.th-clean .row.mine > .b:has(> .cast) { width: auto; max-width: min(624px, 85%); } }
@@ -1128,7 +1128,7 @@ html.th-clean .row.remind { color: var(--c-t2); grid-template-columns: 32px minm
 html.th-clean .row.remind > .g { display: block; height: 32px; }
 html.th-clean .row.remind > .g > .g-img { display: block; width: 32px; height: 32px; vertical-align: 0; border-radius: 6px; background-color: var(--c-fill);
   background-size: 16px; background-position: center; background-repeat: no-repeat; }
-html.th-clean .row.remind > .b { padding-top: 6px; }
+html.th-clean .row.remind > .b { padding-top: var(--space-150); }
 /* ---- the feed is one system: on the left a 32 column — who is speaking (avatar; a continuation of the same message and service rows —
    empty), on the right the byline and the text. No side stripes and no icon dots ---- */
 html.th-clean .row:not(.tool) > .g:not(.spin):not(:has(> *)) { font-size: 0; }   /* ● ? ↳ · */
@@ -1136,7 +1136,7 @@ html.th-clean .row:not(.tool) > .g:not(.spin):not(:has(> *)) { font-size: 0; }  
    avatar; on the right the text, its first line on the tile's axis, and, 8 apart, the time 12/16 in gray. The core separates a turn
    by another 8 at the top — in the theme the feed step is one, 24 */
 html.th-clean .row.out.err > .g { display: flex; justify-content: center; align-items: center; height: 32px; padding: 0; border-radius: 6px; background: var(--c-alert-tint); }
-html.th-clean .row.out.err > .b { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; padding-top: 6px; }
+html.th-clean .row.out.err > .b { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; padding-top: var(--space-150); }
 html.th-clean .row.out.err > .b > .md p { margin: 0; }
 html.th-clean .row.turn { margin-top: 0; }
 html.th-clean .row.out.err > .g::before { content: ""; width: 16px; height: 16px; background: var(--destructive);
@@ -1145,7 +1145,7 @@ html.th-clean .row.out.err > .g::before { content: ""; width: 16px; height: 16px
 html.th-clean .row.from { grid-template-columns: 32px minmax(0, 1fr); }
 html.th-clean .row.from > .g { display: block; }
 html.th-clean .row.from > .b { border-inline-start: 0; padding-inline-start: 0; }
-html.th-clean :is(.row.from > .b, .reply-box) > .meta { margin-bottom: 2px; font: 400 var(--c-fs-s)/var(--c-lh) var(--font); color: var(--c-meta); }
+html.th-clean :is(.row.from > .b, .reply-box) > .meta { margin-bottom: var(--space-050); font: 400 var(--c-fs-s)/var(--c-lh) var(--font); color: var(--c-meta); }
 html.th-clean .row.from > .b > .meta > .byline { font: 500 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); vertical-align: top; }
 /* "hub-dev replied to your message" in the hub's feed: the avatar of the session that replied instead of ●, no green edge */
 html.th-clean .reply-box { border-inline-start: 0; padding-inline-start: 0; gap: 0; }
@@ -1167,12 +1167,12 @@ html.th-clean .row[data-key*="ask"] > .g::before { -webkit-mask-image: url("ques
 html.th-clean .row[data-key*="terminal"] > .g::before { -webkit-mask-image: url("keyboard.svg"); mask-image: url("keyboard.svg"); }
 html.th-clean .row.notify.err > .g { background: var(--c-alert-tint); }
 html.th-clean .row.notify.err > .g::before { background: var(--destructive); -webkit-mask-image: url("failed.svg"); mask-image: url("failed.svg"); }
-html.th-clean .row.out:is(.notify, [data-key*="ask"]) > .b { display: grid; align-content: start; row-gap: 2px; padding-top: 6px; }
+html.th-clean .row.out:is(.notify, [data-key*="ask"]) > .b { display: grid; align-content: start; row-gap: var(--space-050); padding-top: var(--space-150); }
 html.th-clean .row.notify > .b > .md { color: var(--c-t2); }
 html.th-clean .row:is(.notify, [data-key*="ask"]) > .b > .md p:last-child { margin-bottom: 0; }
 /* terminal input is not the owner's bubble but a line by the avatar column: the label 12/16, what was typed in gray 14/20 */
 html.th-clean .row.mine[data-key*="terminal"] { grid-template-columns: 32px minmax(0, 1fr); }
-html.th-clean .row.mine[data-key*="terminal"] > .b { justify-self: stretch; width: auto; padding: 6px 0 0; border-radius: 0; background: none; color: var(--c-t2); }
+html.th-clean .row.mine[data-key*="terminal"] > .b { justify-self: stretch; width: auto; padding: var(--space-150) 0 0; border-radius: 0; background: none; color: var(--c-t2); }
 html.th-clean .row.mine[data-key*="terminal"] > .b > .meta { order: 0; align-self: flex-start; }
 /* the answer to a question — "↳ Answer: …" in the text size, gray, in the text column */
 html.th-clean .row.sys.answer { font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; color: var(--c-t2); }
@@ -1180,12 +1180,12 @@ html.th-clean .row.sys.answer > .b::before { content: "↳ "; }
 /* a session stop is the owner's act: the core's 32 avatar and "stopped" in gray 14/20, no red dot */
 html.th-clean .row.sys.stopped { font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; color: var(--c-t2); }
 html.th-clean .row.sys.stopped > .g { display: block; height: 32px; border-radius: 6px; background: url("/static/clean/a/hub.png") center / cover; font-size: 0; }
-html.th-clean .row.sys.stopped > .b { padding-top: 6px; }
+html.th-clean .row.sys.stopped > .b { padding-top: var(--space-150); }
 /* the badge of a module with the core.write right: a gray r4 plate, monospaced 12/18 */
-html.th-clean .mod-badge { justify-self: start; align-self: start; display: inline-flex; align-items: center; height: calc(18px * var(--c-rel)); margin: 0 0 2px; padding: 0 4px;
+html.th-clean .mod-badge { justify-self: start; align-self: start; display: inline-flex; align-items: center; height: calc(18px * var(--c-rel)); margin: 0 0 var(--space-050); padding: 0 4px;
   border: 0; border-radius: 4px; background: var(--c-badge); color: var(--c-t2); font: 400 var(--c-fs-s)/calc(18px * var(--c-rel)) var(--font-code, var(--font-mono)); letter-spacing: 0; }
 /* a jump to a quote: the row lit in the soft yellow, its margins drawn by a shadow (the feed does not shift); "Jump to latest" — the same in gray */
-html.th-clean .row.flash { background: var(--c-busy-bg); border-radius: 2px; box-shadow: 0 0 0 6px var(--c-busy-bg); margin-inline: -2px; padding-inline: 2px; }
+html.th-clean .row.flash { background: var(--c-busy-bg); border-radius: var(--radius-50); box-shadow: 0 0 0 6px var(--c-busy-bg); margin-inline: -2px; padding-inline: var(--space-050); }
 html.th-clean .card.ask-card.flash { background: var(--c-busy-bg); }   /* the card a link led to (main.js landCard) */
 html.th-clean .row.arrive { --muted-2: var(--c-fill); border-radius: 8px; }
 
@@ -1197,17 +1197,17 @@ html.th-clean .md span.path-wait, html.th-clean .md span.path-wait code { color:
 
 /* ---- images in the feed (Figma 05, Media=Mini thumbnails (Brief), Tool step=Image from Read): "Brief" thumbnails 48 r6, 6 apart,
    with a --c-line frame; an image from Read in a step — up to 160x100 r8 ---- */
-html.th-clean .thumbs.mini { gap: 6px; }
+html.th-clean .thumbs.mini { gap: var(--space-150); }
 html.th-clean .thumbs.mini img:not(.broken) { width: 48px; height: 48px; max-width: none; max-height: none; object-fit: cover; border-radius: 6px;
   outline: 1px solid var(--c-line); outline-offset: -1px; }
-html.th-clean .tool-img { max-width: 160px; max-height: 100px; margin-top: 2px; border-radius: 8px; outline: 1px solid var(--c-line); outline-offset: -1px; }
+html.th-clean .tool-img { max-width: 160px; max-height: 100px; margin-top: var(--space-050); border-radius: 8px; outline: 1px solid var(--c-line); outline-offset: -1px; }
 
 /* ---- task chips (Figma 05, Message=Own · task chips; 06, Composer states=Task tray): "About tasks:" 12/16 gray, a 20 r6 chip on
    --c-badge — the number Medium, the title Regular, both in the text color; in the input field the title up to 120 with an ellipsis
    and a 12 × ---- */
-html.th-clean .mention-bar { gap: 6px; }
+html.th-clean .mention-bar { gap: var(--space-150); }
 html.th-clean .mention-lead { font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); letter-spacing: 0; color: var(--c-t2); }
-html.th-clean .pchip.mchip { box-sizing: border-box; height: calc(20px * var(--c-rel)); gap: 6px; padding: 2px 6px; border: 0; border-radius: 6px; background: var(--c-badge);
+html.th-clean .pchip.mchip { box-sizing: border-box; height: calc(20px * var(--c-rel)); gap: var(--space-150); padding: var(--space-050) var(--space-150); border: 0; border-radius: 6px; background: var(--c-badge);
   color: var(--c-t1); font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); letter-spacing: 0; }
 html.th-clean .pchip.mchip > b { font-weight: 500; }
 html.th-clean .composer .pchip.mchip { gap: 4px; padding-inline-end: 4px; }
@@ -1224,11 +1224,11 @@ html.th-clean .row.mine .mention-bar.sent { margin: 0 0 4px; }
    bubble at the end up to 560, r16 on --muted, its label 12/16 gray 28%; the answer at the start on --c-fill ---- */
 html.th-clean .hubth-thread { gap: 8px; padding-inline-start: 16px; border-inline-start: 2px solid var(--c-line-strong); }
 html.th-clean .hubth-hd { gap: 8px; }
-html.th-clean .hubth-chip { box-sizing: border-box; height: calc(20px * var(--c-rel)); padding: 2px 6px; border-radius: 4px; background: var(--c-badge); color: var(--c-t1);
+html.th-clean .hubth-chip { box-sizing: border-box; height: calc(20px * var(--c-rel)); padding: var(--space-050) var(--space-150); border-radius: 4px; background: var(--c-badge); color: var(--c-t1);
   font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); }
 html.th-clean .hubth-hd > b { color: var(--c-t1); font: 500 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; }
 html.th-clean .hubth-dim { color: var(--c-t2); font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); letter-spacing: 0; }
-html.th-clean .hubth-m { max-width: min(560px, 100%); box-sizing: border-box; gap: 6px; padding: 12px 16px; border-radius: 16px; }
+html.th-clean .hubth-m { max-width: min(560px, 100%); box-sizing: border-box; gap: var(--space-150); padding: 12px 16px; border-radius: 16px; }
 html.th-clean .hubth-m.out { background: var(--muted); border-end-end-radius: 16px; }
 html.th-clean .hubth-m.in { background: var(--c-fill); border-end-start-radius: 16px; }
 html.th-clean .hubth-by { font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); letter-spacing: 0; color: var(--c-t2); }
@@ -1249,7 +1249,7 @@ html.th-clean .clean-sep::before { content: "·"; }   /* a middle dot between pa
 html.th-clean :is(.row.working, .status) .clean-sep { color: var(--c-t3); }
 html.th-clean .status { --dot-color: var(--c-t3); --dot-opacity: 1; }   /* the marks between the parts of the line under the field (dock.css reads these two) */
 html.th-clean .status .stat-ctx[data-level="high"] .clean-sep { color: var(--c-destructive-faint); }
-html.th-clean .row.working .clean-sep { margin: 0 6px; }
+html.th-clean .row.working .clean-sep { margin: 0 var(--space-150); }
 html.th-clean .feed .steps:not(.open):has(> .steps-head > .g.spin) { display: none; }
 /* "Detailed": the agent's steps (call, output, "task … →", recap) are part of its message. The text
    column is the same as for a message with an avatar (core: 32 + 12), one scale: 12/16, mono the same size; no green dot in the avatar
@@ -1266,7 +1266,7 @@ html.th-clean .tool .call { color: var(--c-t2); }
 html.th-clean .tool .call b { font-weight: 500; font-family: var(--font); color: var(--c-t1); }   /* the step name ("Read", "Bash") in the text font; only the path or the command is monospaced */
 html.th-clean .sub-step > summary b { font-family: var(--font); }   /* and in a helper agent's steps inside an Agent step (the core: .sub-step > summary, monospaced) */
 html.th-clean .tool .call .arg { color: inherit; }
-html.th-clean .tool .res { color: var(--c-t2); margin-top: 2px; }
+html.th-clean .tool .res { color: var(--c-t2); margin-top: var(--space-050); }
 html.th-clean .tool .res .elbow { color: var(--c-t3); }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean .tool:hover .call { color: var(--c-t1); }
@@ -1318,14 +1318,14 @@ html.th-clean .chat-body { margin: 0; gap: 24px; }
    bottom row 32 — on the left "+" (fill) and the camera, on the right model ⌄ · effort ⌄ and one core button
    (the mic in an empty field, send with text or a file — the core decides, as in the native client); the core's status line is a "tab" above the top edge (tokens · share · folder).
    The tab and the model with effort sit on anchors (anchor-name on the card): without anchor support the old line under the field remains ---- */
-html.th-clean .dock { padding: 0 24px calc(6px + env(safe-area-inset-bottom, 0px)); }   /* env() — room for viewport-fit=cover; 0 while the core lacks it */
+html.th-clean .dock { padding: 0 24px calc(var(--space-150) + env(safe-area-inset-bottom, 0px)); }   /* env() — room for viewport-fit=cover; 0 while the core lacks it */
 /* the fade — a backing behind the field: from the window bottom up to 80 above the field, the feed goes under it; it is behind the field (z -1 in the dock context),
    so the shadow and the focus border on top are fully visible. clean.js drives --clean-end (0..1) by the feed scroll: at the very end
    the fade goes away and the last message reads without haze (the feed has a 24 bottom margin) */
 html.th-clean .dock { position: relative; z-index: 4; }
 html.th-clean .dock::before { content: ""; position: absolute; z-index: -1; inset-inline-start: 0; inset-inline-end: 0; top: -80px; bottom: 0; pointer-events: none;
   background: linear-gradient(to bottom, transparent, var(--background) 80px); opacity: var(--clean-end, 1); }
-html.th-clean .dock-inner { gap: 6px; }
+html.th-clean .dock-inner { gap: var(--space-150); }
 /* "Latest": the core keeps the button at z-index 2, and .dock (4) with the fade 80 above the field covers it — the button pales under the haze.
    We raise it above .dock and give it the same backing as the tokens tab: fill + 88% background + blur 32 (without backdrop-filter — opaque). 32 from the bottom: the tokens tab sticks out 24 above the field, the button sits 8 above it */
 html.th-clean main > .btn.jumpnew { z-index: 5; margin-bottom: 32px; border-color: var(--c-line); color: var(--c-t1);
@@ -1359,7 +1359,7 @@ html.th-clean .composer .bar > .mic { order: -1; }
    above it when the words go to another session; a card aim or a note — one line with an ellipsis. The ✕ — round, in the corner */
 html.th-clean :is(.composer, .dock-inner:has(.vf-slot) form.composer) > .bar.reply-bar { box-sizing: border-box; width: 100%; min-height: calc(28px * var(--c-rel));
   padding-block: 0; padding-inline: 8px 0; gap: 4px; align-items: center; border-radius: 8px; background: var(--c-fill); }
-html.th-clean :is(.composer, .dock-inner:has(.vf-slot) form.composer) > .bar.reply-bar.quote { align-items: flex-start; padding-block: 6px; padding-inline-end: var(--x-room); }
+html.th-clean :is(.composer, .dock-inner:has(.vf-slot) form.composer) > .bar.reply-bar.quote { align-items: flex-start; padding-block: var(--space-150); padding-inline-end: var(--x-room); }
 html.th-clean .composer .reply-chip { flex: 1 1 0; min-width: 0; display: block; padding: 0; border: 0; border-radius: 0;
   background: none; box-shadow: none; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html.th-clean .composer .reply-bar.quote .reply-chip { display: flex; flex-direction: column; gap: 0; padding: 0; border: 0; background: none; white-space: normal; }
@@ -1443,7 +1443,7 @@ html.th-clean .vf-slot > .btn.round { width: 32px; height: 32px; border-radius: 
 }
 /* video feedback recording: the trash, next to it a red 8 dot and the time 8 apart (tabular digits), buttons without borders;
    hover — a gray backing, as everywhere; without anchor support the core's mic goes away for this time — it sits under the growing record button */
-html.th-clean .vf-slot > .btn.round.vf-rec { width: auto; padding: 0 10px 0 8px; gap: 8px; color: var(--destructive); }
+html.th-clean .vf-slot > .btn.round.vf-rec { width: auto; padding: 0 var(--space-250) 0 8px; gap: 8px; color: var(--destructive); }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean .vf-slot > .btn.round:is(.vf-rec, .vf-trash):hover { background: var(--c-fill); }
   html.th-clean .vf-slot > .btn.round.vf-rec:hover { color: var(--destructive); }
@@ -1481,7 +1481,7 @@ html.th-clean .dock-inner:has(form.composer.rec) form.composer .bar:not(.reply-b
 @supports (anchor-name: --a) {
   /* row height (--row) and the room on the right for the one core button, mic or send (--tail) */
   html.th-clean .dock-inner { --row: 32px; --tail: 52px; container: status / inline-size; }
-  html.th-clean .dock { padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }   /* + 6 gap under the card (an empty status track there) = 16 to the window bottom */
+  html.th-clean .dock { padding-bottom: calc(var(--space-250) + env(safe-area-inset-bottom, 0px)); }   /* + 6 gap under the card (an empty status track there) = 16 to the window bottom */
   /* the tab takes 24 above the card — the feed ends above it */
   html.th-clean main > .feed:has(~ .dock > :where(.dock-inner) > form.composer) { padding-bottom: 56px; }   /* 24 tab + 32 of air: the last message does not stick to it */
   /* session tasks and the queue above the field: the tab sticks out 24 above the card, it needs its own air under it: 6 dock-inner gap + 30 = 24 tab + 12 */
@@ -1504,11 +1504,11 @@ html.th-clean .dock-inner:has(form.composer.rec) form.composer .bar:not(.reply-b
   }
   /* nothing to show (no folder, no conversation size, no model words) — no tab: an empty gray strip over the field said nothing */
   html.th-clean .dock .status > .stat-left:not(:has(> :is(.stat-ctx, .stat-dir, .stat-main:not(:empty)))) { display: none; }
-  html.th-clean .dock .status > .stat-left > .stat-dir::before { content: ""; display: inline-block; width: 12px; height: 12px; margin: 0 6px 0 0; padding: 0; color: inherit; opacity: 1; vertical-align: -1px; background: currentColor;
+  html.th-clean .dock .status > .stat-left > .stat-dir::before { content: ""; display: inline-block; width: 12px; height: 12px; margin: 0 var(--space-150) 0 0; padding: 0; color: inherit; opacity: 1; vertical-align: -1px; background: currentColor;
     -webkit-mask: url("folder.svg") center / 12px no-repeat; mask: url("folder.svg") center / 12px no-repeat; }
   /* model and effort — on the card's bottom row, on the right before the mic: the status moves up a row (its place is under the card,
      6 gap + row + 12 field padding at the bottom), no "·" between the parts; "Send" and the mic are above it (card z-index 1, buttons 2) */
-  html.th-clean .dock-inner:has(> form.composer) .status { order: 3; height: var(--row); margin: calc(-1 * (var(--row) + 12px + 6px)) 0 0; padding-block: 0; padding-inline: var(--fit-l, 52px) var(--fit-r, calc(var(--tail) + var(--tools-w, 0px)));
+  html.th-clean .dock-inner:has(> form.composer) .status { order: 3; height: var(--row); margin: calc(-1 * (var(--row) + 12px + var(--space-150))) 0 0; padding-block: 0; padding-inline: var(--fit-l, 52px) var(--fit-r, calc(var(--tail) + var(--tools-w, 0px)));
     justify-content: flex-end; align-items: center; gap: 8px; pointer-events: none; }
   html.th-clean .dock-inner:has(> form.composer) .status > :is(.stat-par, .stat-spec, .stat-mod, .stat-eff) { position: relative; z-index: 2; margin: 0; pointer-events: auto; }
   /* the status line is a click-through strip (above): the folder link in the tab must take the mouse itself, or a click goes to the feed under it */
@@ -1585,14 +1585,14 @@ html.th-clean .composer.rec:has(> .attach) .recstrip > .rec-cancel { margin-inli
 @media (hover: hover) and (pointer: fine) {
   html.th-clean .composer.rec .recstrip > .rec-cancel:hover { background: var(--c-fill); color: var(--c-t1); }
 }
-html.th-clean .composer.rec .rec-dot { width: 8px; height: 8px; margin: 0 2px; }
+html.th-clean .composer.rec .rec-dot { width: 8px; height: 8px; margin: 0 var(--space-050); }
 html.th-clean .composer.rec .recstrip > * { animation-name: clean-rise; animation-duration: 160ms; animation-timing-function: var(--ease-out); animation-fill-mode: backwards; }
 html.th-clean .composer.rec .recstrip > .rec-dot { animation: clean-rise 160ms var(--ease-out) backwards, rec-pulse 1.2s ease-in-out 160ms infinite; }
 html.th-clean .composer.rec .recstrip > .t { animation-delay: 20ms; }
 html.th-clean .composer.rec .recstrip > .rec-cancel { animation-delay: 40ms; }
 /* "Done" (the words go into the field, nothing is sent): a gray pill in the recording row, left of the record button; while the speech is
    recognized the strip keeps the time and says so beside it (the spinner is on the record button) */
-html.th-clean .composer.rec .recstrip > .rec-done { grid-area: 1 / 3; justify-self: end; height: var(--row, 32px); min-height: 0; padding: 0 12px; gap: 6px; border: 0; border-radius: 8px;
+html.th-clean .composer.rec .recstrip > .rec-done { grid-area: 1 / 3; justify-self: end; height: var(--row, 32px); min-height: 0; padding: 0 12px; gap: var(--space-150); border: 0; border-radius: 8px;
   background: var(--c-fill); color: var(--c-t1); box-shadow: none; font: 500 var(--c-fs)/var(--c-lh) var(--font); animation-delay: 60ms; }
 html.th-clean .composer.rec .recstrip > .rec-done .icon { width: 16px; height: 16px; }
 @media (hover: hover) and (pointer: fine) {
@@ -1694,7 +1694,7 @@ html.th-clean .dock-inner.clean-up form.composer:not(.rec) .bar:not(.reply-bar) 
 /* ---- buttons, question cards, tables, code, settings ---- */
 /* menus (model, effort, "More", groups): items 14/20 (DS UI text), r8; descriptions 12/16 in gray */
 html.th-clean .menu { border-radius: 12px; padding: 4px; }
-html.th-clean .menu .menu-item { min-height: 32px; padding: 6px 8px; border-radius: 8px; font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; }
+html.th-clean .menu .menu-item { min-height: 32px; padding: var(--space-150) 8px; border-radius: 8px; font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; }
 html.th-clean .menu .menu-item:not(.danger) { color: var(--c-t1); }
 /* an unavailable item: text --c-t3, no layer opacity and no plate under the cursor (disabled = t3) */
 html.th-clean .menu .menu-item[aria-disabled="true"] { opacity: 1; color: var(--c-t3); cursor: default; }
@@ -1705,16 +1705,16 @@ html.th-clean .menu .menu-item[aria-disabled="true"] { opacity: 1; color: var(--
 html.th-clean .menu .menu-text { padding: 4px 8px; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
 /* "More" in the header: the stops audit has no dot of its own — a soft red r6 plate, padding 8/6, its text on one line with the items above;
    the "More" button carries a red 6 dot */
-html.th-clean .menu .menu-text.bad { padding: 6px 8px; margin: 2px 0; border-radius: 6px; background: var(--c-alert-soft); color: var(--destructive); }
+html.th-clean .menu .menu-text.bad { padding: var(--space-150) 8px; margin: var(--space-050) 0; border-radius: 6px; background: var(--c-alert-soft); color: var(--destructive); }
 html.th-clean .menu .menu-sep { margin: 4px 0; background: var(--border); }
 html.th-clean main > .head .menu-wrap > .menu-btn.alert { background: var(--c-fill); }
-html.th-clean main > .head .menu-wrap > .menu-btn.alert::before { width: 6px; height: 6px; margin: 0; margin-inline-end: 2px; background: var(--c-alert); }
+html.th-clean main > .head .menu-wrap > .menu-btn.alert::before { width: 6px; height: 6px; margin: 0; margin-inline-end: var(--space-050); background: var(--c-alert); }
 /* "/" commands: a 240 r12 menu, an item "/name: what it does" 14/20, a long one wraps to two lines; the list scrolls inside (164),
    the hint at the bottom wraps to 2-3 lines, nothing is cut */
 html.th-clean .cmd-menu { width: min(240px, calc(100% - 16px)); padding: 4px; border: 0; border-radius: 12px; background: var(--background);
   box-shadow: var(--shadow-lift), 0 0 0 1px var(--border); }
 html.th-clean .cmd-menu .cmd-rows { max-height: 164px; overscroll-behavior: contain; scrollbar-width: thin; }
-html.th-clean .cmd-row { display: block; min-height: calc(32px * var(--c-rel)); padding: 6px 8px; border-radius: 8px; font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px;
+html.th-clean .cmd-row { display: block; min-height: calc(32px * var(--c-rel)); padding: var(--space-150) 8px; border-radius: 8px; font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px;
   color: var(--c-t1); white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
 html.th-clean .cmd-row[aria-selected="true"] { background: var(--c-fill); }
 @media (hover: hover) and (pointer: fine) {
@@ -1724,7 +1724,7 @@ html.th-clean .cmd-row .nm { display: inline; font: inherit; color: var(--c-t1);
 html.th-clean .cmd-row .nm::after { content: ":"; }
 html.th-clean .cmd-row :is(.args, .by) { display: none; }
 html.th-clean .cmd-row .what { display: inline; margin-inline-start: 4px; color: var(--c-t1); white-space: normal; overflow: visible; }
-html.th-clean .cmd-foot { margin: 0; padding: 6px 8px; border-top: 0; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); white-space: normal; overflow-wrap: anywhere; }
+html.th-clean .cmd-foot { margin: 0; padding: var(--space-150) 8px; border-top: 0; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); white-space: normal; overflow-wrap: anywhere; }
 html.th-clean .btn:not(.round):not(.quiet) { border-radius: 8px; box-shadow: none; }
 /* buttons at rest have no border: secondary — a 5% gray backing, hover — 10%; the same for filter chips (schedule), answer
    options in a question card, attachments in the field; badges — r4 */
@@ -1864,7 +1864,7 @@ html.th-clean form.ask-card .btns .btn.primary > .icon { display: none; }
   html.th-clean form.ask-card .other-row > .btn.round.attach .icon { -webkit-mask: url("plus.svg") center / 20px no-repeat !important; mask: url("plus.svg") center / 20px no-repeat !important; }
   html.th-clean form.ask-card .other-row > .btn.primary { min-height: 44px; margin-inline-start: 8px; }
   html.th-clean form.ask-card .btns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  html.th-clean form.ask-card .btns .btn { min-height: 44px; padding: 10px 16px; border-radius: 10px; justify-content: center; font: 500 var(--c-fs)/var(--c-lh) var(--font); }
+  html.th-clean form.ask-card .btns .btn { min-height: 44px; padding: var(--space-250) 16px; border-radius: var(--radius-250); justify-content: center; font: 500 var(--c-fs)/var(--c-lh) var(--font); }
 }
 /* ---- a waiting card after the answer (Figma 07, Clean/Question: Sending / Queued / Answered / Answered elsewhere / Error; the core's
    cards.js, dock.js): an answer error — a 12 r8 plate on --c-alert-tint, the text 12/16 in red; "sent" / "queued" — one line 8/16,
@@ -1888,7 +1888,7 @@ html.th-clean .strip-row[data-k="wait"] .k::before { content: ""; width: 8px; he
    buttons 12/16 in --c-t2, row 24 (the visible part of the tab: 4 + 16 + 4), radius 12. clean.js puts the queue rows from the core's shared
    strip into div.clean-queue, "Waiting for you", "Unread" and "Not delivered" too. The bottom 8 of the plate are hidden under the tokens
    tab (it is positioned, the plate is not), without the tab — under the card. Background and blur are the same as the tab's ---- */
-html.th-clean .clean-queue { box-sizing: border-box; margin-inline: 20px; padding: 0 0 8px; border-radius: 12px 12px 0 0; max-height: 40vh; max-height: 40dvh; overflow-y: auto;
+html.th-clean .clean-queue { box-sizing: border-box; margin-inline: var(--space-500); padding: 0 0 8px; border-radius: 12px 12px 0 0; max-height: 40vh; max-height: 40dvh; overflow-y: auto;
   font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2);
   background: linear-gradient(var(--c-queue-fill), var(--c-queue-fill)), var(--background); }
 @supports (backdrop-filter: blur(1px)) {
@@ -1896,7 +1896,7 @@ html.th-clean .clean-queue { box-sizing: border-box; margin-inline: 20px; paddin
     -webkit-backdrop-filter: blur(32px); backdrop-filter: blur(32px); }
 }
 html.th-clean .strip + .clean-queue { margin-top: 8px; }
-html.th-clean .dock-inner:has(> form.composer) > .strip-host:has(> .clean-queue) { margin-bottom: 10px; }   /* 6 gap + 10 = the plate bottom 16 above the card: 8 under the tab (it spans −24 to +8) */
+html.th-clean .dock-inner:has(> form.composer) > .strip-host:has(> .clean-queue) { margin-bottom: var(--space-250); }   /* 6 gap + 10 = the plate bottom 16 above the card: 8 under the tab (it spans −24 to +8) */
 html.th-clean .dock-inner:has(> form.composer):not(:has(.status > .stat-left > :is(.stat-ctx, .stat-dir, .stat-main:not(:empty)))) > .strip-host:has(> .clean-queue) { margin-bottom: -14px; }   /* no tokens — 8 under the card */
 html.th-clean .dock-inner:not(:has(> form.composer)) .clean-queue { margin-inline: 0; border-radius: 12px; padding-bottom: 0; }
 html.th-clean .clean-queue .strip-row { position: relative; box-sizing: border-box; min-height: 24px; gap: 8px; padding: 0 12px; border: 0; box-shadow: none; flex-wrap: nowrap;
@@ -1977,11 +1977,11 @@ html.th-clean .pal-e > .pal-av:not(.kit-img) { font-size: calc(28px * var(--c-re
 @media (hover: hover) and (pointer: fine) {
   html.th-clean .pal-e:hover { background: var(--c-hover); }
 }
-html.th-clean .pal-e .pal-av.kit-img { width: 44px; height: 44px; border-radius: 10px; background-size: cover; background-position: center; }
+html.th-clean .pal-e .pal-av.kit-img { width: 44px; height: 44px; border-radius: var(--radius-250); background-size: cover; background-position: center; }
 html.th-clean .pal-e.on { box-shadow: none; }
 html.th-clean .pal-e.on .pal-av { box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--foreground); }   /* the ring is around the picture, not the cell */
 html.th-clean .pal-e:focus-visible, html.th-clean .pal-reset:focus-visible { outline: 2px solid var(--c-ring); outline-offset: 2px; }
-html.th-clean .pal-reset { width: 100%; min-height: 32px; margin-top: 4px; padding: 6px 8px; border: 0; border-radius: 8px; background: none;
+html.th-clean .pal-reset { width: 100%; min-height: 32px; margin-top: 4px; padding: var(--space-150) 8px; border: 0; border-radius: 8px; background: none;
   font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; color: var(--c-t1); text-align: center; cursor: pointer; }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean .pal-reset:hover { background: var(--c-hover); color: var(--c-t1); }
@@ -2008,7 +2008,7 @@ html.th-clean .pal-reset:disabled { display: none; }
   html.th-clean .nav-pop .srow.nav { padding: 0 8px; }
   html.th-clean .aside-foot { padding-inline-start: calc(var(--clean-menu-x) + var(--clean-menu-w)); }
   html.th-clean .clean-usage { --cu-row: 40px; --cu-pull: -52px; }   /* the bottom line sits level with ☰ 40; the window rows — from its start edge */
-  html.th-clean .cu-switch { height: 40px; padding: 2px; }
+  html.th-clean .cu-switch { height: 40px; padding: var(--space-050); }
   html.th-clean .cu-seg { width: 40px; height: 36px; }
   html.th-clean .cu-accbtn { width: 36px; height: 36px; }
   html.th-clean .cu-clock { width: 36px; height: 36px; margin-bottom: -15px; }
@@ -2037,7 +2037,7 @@ html.th-clean .pal-reset:disabled { display: none; }
   html.th-clean .row.out.sent-file > .b:not(:has(> .byline)) > .reply-btn { top: -2px; bottom: auto; }
   html.th-clean .row.out.sent-file > .b:not(:has(> .byline)) > .meta { padding-inline-end: 28px; }   /* a long "<executor> sent you" wraps before it */
   html.th-clean .dock { padding: 0 12px calc(8px + env(safe-area-inset-bottom, 0px)); }
-  html.th-clean .strip-row[data-k="wait"] { padding-inline: 20px; }   /* feed with 16 margins, input field with 12 — the "Waiting for you" strip is 4 wider than the card */
+  html.th-clean .strip-row[data-k="wait"] { padding-inline: var(--space-500); }   /* feed with 16 margins, input field with 12 — the "Waiting for you" strip is 4 wider than the card */
   html.th-clean .row.mine > .b { width: auto; max-width: 88%; }
   html.th-clean .btn.round.send, html.th-clean .btn.round.quiet:is(.attach, .mic), html.th-clean .composer .bar > .btn.round.mic, html.th-clean .composer .bar > .btn.round.dictate { width: 36px; height: 36px; }
   html.th-clean .btn.round.send::after { content: ""; position: absolute; inset: -4px; border-radius: 9999px; }   /* tap target 44 */
@@ -2157,7 +2157,7 @@ html.th-clean .board-card .meta { font: 400 var(--c-fs-s)/var(--c-lh-s) var(--fo
 html.th-clean .board-card .t { font: 400 var(--c-fs)/var(--c-lh) var(--font); overflow-wrap: anywhere; }
 /* "no executor" / "working …" / "handed in, not accepted" / "waits for the owner": a plate r8 across the card's text, padding 6/8,
    the first line 12/16 Medium, the second (when edited) 12/16 grey. One grey backing for all: the words say what is going on */
-html.th-clean .board-fact { gap: 0; margin: 4px 0 0; padding: 6px 8px; border-radius: 8px; background: var(--c-fill); font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); overflow-wrap: anywhere; }
+html.th-clean .board-fact { gap: 0; margin: 4px 0 0; padding: var(--space-150) 8px; border-radius: 8px; background: var(--c-fill); font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); overflow-wrap: anywhere; }
 html.th-clean .board-fact b { font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t1); }
 html.th-clean .board-fact:is(.working, .unsorted) { background: var(--c-fill); }
 html.th-clean .board-detail { margin: 0; padding: 12px 16px; border: 0; border-radius: 12px; background: var(--c-fill); font: 400 var(--c-fs)/var(--c-lh) var(--font); overflow-wrap: anywhere; }
@@ -2331,10 +2331,10 @@ html.th-clean .setupbar-t { gap: 4px; }
 html.th-clean .setupbar-why, html.th-clean .setupbar[data-level="fail"] .setupbar-why { font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
 html.th-clean :is(.setupbar-device, .setupbar-cmd) { box-sizing: border-box; border: 0; background: var(--background); color: var(--c-t1);
   font: 400 var(--c-fs-s)/calc(18px * var(--c-rel)) var(--font-mono); letter-spacing: 0; }
-html.th-clean .setupbar-device { padding: 2px 8px; border-radius: 6px; }
-html.th-clean .setupbar-cmd { padding: 6px 10px; border-radius: 8px; }
+html.th-clean .setupbar-device { padding: var(--space-050) 8px; border-radius: 6px; }
+html.th-clean .setupbar-cmd { padding: var(--space-150) var(--space-250); border-radius: 8px; }
 html.th-clean .setupbar-t .su-prog { max-width: 320px; grid-template-columns: minmax(0, 1fr); }
-html.th-clean .setupbar .su-bar { height: 4px; border-radius: 2px; background: var(--c-line); }
+html.th-clean .setupbar .su-bar { height: 4px; border-radius: var(--radius-50); background: var(--c-line); }
 html.th-clean .setupbar .su-bar > span { background: var(--c-t1); }
 html.th-clean .setupbar-acts { gap: 8px; }
 html.th-clean .setupbar-acts .btn.quiet { color: var(--c-t2); }
@@ -2365,7 +2365,7 @@ html.th-clean .setupbar-code input:focus, html.th-clean .setupbar-code input:foc
 /* phone: 12/16, the icon in the text line, the buttons under it from the left edge */
 @media (max-width: 760px) {
   html.th-clean .setupbar-row { flex-wrap: wrap; align-items: flex-start; padding: 12px 16px; gap: 8px 8px; }
-  html.th-clean .setupbar-row::before { margin-top: 2px; }
+  html.th-clean .setupbar-row::before { margin-top: var(--space-050); }
   html.th-clean .setupbar-t { flex: 1 1 calc(100% - 24px); }
   html.th-clean :is(.setupbar-acts, .setupbar-code) { flex: 1 1 100%; }
   html.th-clean .setupbar-row .btn { min-height: calc(24px * var(--c-rel)); }
@@ -2409,7 +2409,7 @@ html.th-clean :is(main > .banner, .connection-side)[title].on:focus-visible { ou
 }
 
 /* Schedule: the row's chevron and the "back" sign are Forma next-page.svg masks, not CSS borders or a text character */
-html.th-clean .job > .fold > summary::after { width: 12px; height: 12px; margin: 6px 2px 0 0; border: 0; transform: none; background: var(--muted-foreground);
+html.th-clean .job > .fold > summary::after { width: 12px; height: 12px; margin: var(--space-150) var(--space-050) 0 0; border: 0; transform: none; background: var(--muted-foreground);
   -webkit-mask: url("next-page.svg") center / 12px no-repeat; mask: url("next-page.svg") center / 12px no-repeat; }
 html.th-clean .job > .fold[open] > summary::after { transform: rotate(90deg); }
 html[dir="rtl"].th-clean .job > .fold:not([open]) > summary::after { transform: scaleX(-1); }
@@ -2447,7 +2447,7 @@ html.th-clean a.card-ref { color: inherit; padding: 0; background: none; text-de
    a 16 mark, text 14/20; buttons 24 (Secondary white, then Quiet) ---- */
 html.th-clean form.composer { position: relative; }
 html.th-clean form.composer > p.error-text:not(:empty) { order: -1; position: static; box-sizing: border-box; width: 100%; margin: 0;
-  padding: 6px 8px; display: flex; align-items: center; gap: 8px; border-radius: 8px; background: var(--c-alert-soft); box-shadow: none;
+  padding: var(--space-150) 8px; display: flex; align-items: center; gap: 8px; border-radius: 8px; background: var(--c-alert-soft); box-shadow: none;
   font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; color: var(--c-t1); }
 html.th-clean form.composer > p.error-text:is([data-clean-kind="wait"], [data-clean-kind="ok"]) { background: var(--c-fill); }
 html.th-clean form.composer > p.error-text:has(> :is(.btn, .linkbtn)) { padding: 4px 4px 4px 8px; flex-wrap: wrap; }
@@ -2569,7 +2569,7 @@ html.th-clean .composer > .prompt textarea { max-height: 200px; -webkit-mask-ima
 /* ---- list: the "reply?" tag, a long group title, where a dragged row will drop, the "External hubs" section ---- */
 /* "reply?" — the hub's guess that a row waits for an answer: a quiet 16 r4 badge, the word 12/16 gray and a 10 cross (a click
    takes it off) */
-html.th-clean .srow > .tag.soft { order: 7; display: inline-flex; align-items: center; gap: 2px; height: calc(16px * var(--c-rel)); margin: 0; padding: 0 4px 0 6px;
+html.th-clean .srow > .tag.soft { order: 7; display: inline-flex; align-items: center; gap: var(--space-050); height: calc(16px * var(--c-rel)); margin: 0; padding: 0 4px 0 var(--space-150);
   align-self: center; border: 0; border-radius: 4px; background: var(--c-badge); font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); white-space: nowrap; }
 html.th-clean .srow > .tag.soft.dismiss::after { content: ""; flex: none; width: 10px; height: 10px; background: currentColor;
   -webkit-mask: url("close.svg") center / 10px no-repeat; mask: url("close.svg") center / 10px no-repeat; }
@@ -2594,7 +2594,7 @@ html.th-clean .su-item { max-width: 520px; box-sizing: border-box; padding: 12px
 html.th-clean .su-item:is([data-state="failed"], [data-state="fail"], [data-state="todo"]) { border-color: var(--border); }   /* the core's red and blue borders: in Clean one line, the dot and the caption carry the state */
 html.th-clean .su-head { gap: 8px; align-items: flex-start; }
 /* the dot and the state sit on the middle of the title's first line, not of the whole head: a title on two lines does not move them */
-html.th-clean .su-head > .su-dot { margin-top: calc((var(--c-lh) - 10px) / 2); }
+html.th-clean .su-head > .su-dot { margin-top: calc((var(--c-lh) - var(--space-250)) / 2); }
 html.th-clean .su-head > .su-state { margin-top: calc((var(--c-lh) - var(--c-lh-s)) / 2); }
 html.th-clean .su-dot { width: 10px; height: 10px; background: var(--c-t3); }
 html.th-clean .su-item[data-state="ok"] .su-dot { background: var(--c-free); }
@@ -2614,7 +2614,7 @@ html.th-clean .su-hint { color: var(--c-t2); }
 html.th-clean .su-err { color: var(--destructive); }
 html.th-clean .su-path { font: 400 var(--c-fs-s)/calc(18px * var(--c-rel)) var(--font-mono); color: var(--c-t1); }
 html.th-clean .su-item .su-prog { max-width: 368px; grid-template-columns: 240px auto; gap: 12px; }
-html.th-clean .su-item .su-bar { height: 4px; border-radius: 2px; background: var(--c-line); }
+html.th-clean .su-item .su-bar { height: 4px; border-radius: var(--radius-50); background: var(--c-line); }
 html.th-clean .su-item .su-bar > span { background: var(--c-t1); }
 html.th-clean .su-pct { font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
 html.th-clean .su-doc { padding: 0; list-style: none; gap: 4px; font: 400 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
@@ -2654,7 +2654,7 @@ html.th-clean .ac-lim { --lim: var(--c-free); grid-template-columns: 64px minmax
 html.th-clean .ac-lim[data-level="warn"] { --lim: var(--c-busy); }
 html.th-clean .ac-lim[data-level="high"] { --lim: var(--c-alert); }
 html.th-clean .ac-lim-name { color: var(--c-t2); }
-html.th-clean .ac-bar { height: 4px; border-radius: 2px; background: var(--c-fill); }
+html.th-clean .ac-bar { height: 4px; border-radius: var(--radius-50); background: var(--c-fill); }
 html.th-clean .ac-pct { font-weight: 500; color: var(--c-t2); text-align: end; }
 html.th-clean .ac-lim:is([data-level="warn"], [data-level="high"]) .ac-pct { color: var(--c-t1); }
 html.th-clean .ac-lim .ac-muted { font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
@@ -2726,7 +2726,7 @@ html.th-clean .plugins .plugin-filter::placeholder { color: var(--c-t2); }
 html.th-clean .plugins .plugin-filter:is(:focus, :focus-visible) { outline: 0; background: var(--background); box-shadow: 0 0 0 1px var(--c-line-strong); }
 html.th-clean .plugin-find > .icon { color: var(--c-t2); }
 html.th-clean .plugins > .plugin-filters { grid-column: 2; align-self: center; flex-wrap: nowrap; gap: 8px; }
-html.th-clean .plugin-filters .plugin-sort { field-sizing: content; height: calc(32px * var(--c-rel)); box-sizing: border-box; padding: 6px 28px 6px 12px; border: 0;
+html.th-clean .plugin-filters .plugin-sort { field-sizing: content; height: calc(32px * var(--c-rel)); box-sizing: border-box; padding: var(--space-150) 28px var(--space-150) 12px; border: 0;
   border-radius: 8px; background-color: var(--c-fill); color: var(--c-t1); font: 400 var(--c-fs)/var(--c-lh) var(--font); }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean .plugin-filters .plugin-sort:hover { background-color: var(--c-badge); }
@@ -2740,7 +2740,7 @@ html.th-clean .plugin-list { border: 1px solid var(--c-line); border-radius: 12p
 html.th-clean .plugin-row { padding: 12px 16px; }
 html.th-clean .plugin-row + .plugin-row { border-top-color: var(--c-line-soft); }
 html.th-clean .plugin-title h4 { font: 500 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
-html.th-clean .plugin-title .chip { min-height: 16px; padding: 0 6px; border-radius: 4px; background: var(--c-fill); color: var(--c-t1); font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); }
+html.th-clean .plugin-title .chip { min-height: 16px; padding: 0 var(--space-150); border-radius: 4px; background: var(--c-fill); color: var(--c-t1); font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); }
 html.th-clean .plugin-title .chip.ok { background: var(--c-free-bg); }
 html.th-clean .plugin-title .chip.warn { background: var(--c-busy-bg); }
 html.th-clean :is(.plugin-what, .plugin-why) { font: 400 var(--c-fs)/var(--c-lh) var(--font); }
@@ -2803,10 +2803,10 @@ html.th-clean .inst-dot { background: var(--c-free); }
 html.th-clean .inst-row.off .inst-dot { background: var(--c-t3); opacity: 1; }
 html.th-clean .inst-name { font: 400 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
 html.th-clean .inst-name b { font-weight: 500; }
-html.th-clean .inst-name .chip { min-height: 16px; padding: 0 6px; border-radius: 4px; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); }
+html.th-clean .inst-name .chip { min-height: 16px; padding: 0 var(--space-150); border-radius: 4px; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); }
 html.th-clean .inst-name .chip.ok { background: var(--c-free-bg); }
 html.th-clean .inst-meta { font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
-html.th-clean .inst-input { height: calc(32px * var(--c-rel)); padding: 6px 12px; border: 0; border-radius: 8px; background: var(--c-fill); color: var(--c-t1);
+html.th-clean .inst-input { height: calc(32px * var(--c-rel)); padding: var(--space-150) 12px; border: 0; border-radius: 8px; background: var(--c-fill); color: var(--c-t1);
   font: 400 var(--c-fs)/var(--c-lh) var(--font); }
 html.th-clean .inst-input:is(:focus, :focus-visible) { outline: 0; background: var(--background); box-shadow: 0 0 0 1px var(--c-line-strong); }
 html.th-clean .inst-field > span { font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
@@ -2822,7 +2822,7 @@ html.th-clean .inst-job .btn { color: var(--c-t1); }
    --c-line line, 6/8, text 14/20 ---- */
 html.th-clean .set-row:not(.set-agent .set-row) { padding: 8px; gap: 8px 16px; border-color: var(--c-line); border-radius: 8px; background: var(--background); }
 html.th-clean .set-row :is(input:not([type="checkbox"], [type="radio"]), select) { min-height: calc(32px * var(--c-rel)); height: calc(32px * var(--c-rel));
-  box-sizing: border-box; padding-block: 6px; padding-inline-start: 8px; border: 1px solid var(--c-line); border-radius: 8px; background-color: var(--c-fill);
+  box-sizing: border-box; padding-block: var(--space-150); padding-inline-start: 8px; border: 1px solid var(--c-line); border-radius: 8px; background-color: var(--c-fill);
   color: var(--c-t1); font: 400 var(--c-fs)/var(--c-lh) var(--font); }
 html.th-clean .set-row input:not([type="checkbox"], [type="radio"]) { padding-inline-end: 8px; }
 html.th-clean .set-row :is(input:not([type="checkbox"], [type="radio"]), select):focus-visible { outline: 0; background-color: var(--background);
@@ -2958,7 +2958,7 @@ html.th-clean .bus-feed .day { font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font)
 html.th-clean .bus-ex { border: 0; border-inline-start: 2px solid var(--c-line-strong); border-radius: 0; background: none; gap: 8px; }
 html.th-clean .bus-ex-head { padding: 0 0 0 16px; border: 0; background: none; color: var(--c-t2); font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); }
 html.th-clean .bus-ex-toggle { text-decoration: none; }
-html.th-clean .bus-m { padding: 0 0 0 16px; border: 0; gap: 2px; }
+html.th-clean .bus-m { padding: 0 0 0 16px; border: 0; gap: var(--space-050); }
 html.th-clean .bus-m + .bus-m { border: 0; padding-top: 12px; }
 html.th-clean .bus-m .bus-by { font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
 html.th-clean .bus-m .bus-who { color: var(--c-t1); font-weight: 500; }
@@ -2980,7 +2980,7 @@ html.th-clean :is(.bus-head, .bus-panel) .btn.quiet:not(.danger) { color: var(--
 @media (hover: hover) and (pointer: fine) {
   html.th-clean :is(.bus-head, .bus-panel) .btn.quiet:not(.danger):hover { color: var(--c-t1); }
 }
-html.th-clean :is(.bus-hubname-in, .bus-invite-name, .bus-person, .bus-person-new) { height: calc(32px * var(--c-rel)); box-sizing: border-box; padding: 6px 8px;
+html.th-clean :is(.bus-hubname-in, .bus-invite-name, .bus-person, .bus-person-new) { height: calc(32px * var(--c-rel)); box-sizing: border-box; padding: var(--space-150) 8px;
   border: 1px solid var(--c-line); border-radius: 8px; background: var(--c-fill); color: var(--c-t1); font: 400 var(--c-fs)/var(--c-lh) var(--font); }
 html.th-clean :is(.bus-hubname-in, .bus-invite-name, .bus-person, .bus-person-new):focus-visible { outline: 0; background: var(--background);
   box-shadow: 0 0 0 1px var(--c-line-strong); }
@@ -3019,7 +3019,7 @@ html.th-clean .bus-contact .bus-chead > .bus-code-line.quiet { padding: 0; }   /
    grid row, over it ---- */
 html.th-clean main > .fsearch .fs-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto auto auto; align-items: center; gap: 0; height: 36px; }
 html.th-clean main > .fsearch .fs-row::before { content: ""; grid-area: 1 / 1 / 2 / -1; align-self: stretch; border-radius: 8px; background: var(--c-fill); }
-html.th-clean main > .fsearch .fs-row > .icon { grid-area: 1 / 1; width: 16px; height: 16px; margin-block: 0; margin-inline: 10px 8px; color: var(--c-t2); }
+html.th-clean main > .fsearch .fs-row > .icon { grid-area: 1 / 1; width: 16px; height: 16px; margin-block: 0; margin-inline: var(--space-250) 8px; color: var(--c-t2); }
 html.th-clean main > .fsearch .fs-row input { grid-area: 1 / 2; width: 100%; height: 36px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none;
   font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; color: var(--c-t1); }
 html.th-clean main > .fsearch .fs-row input::placeholder { color: var(--c-t2); }
@@ -3029,12 +3029,12 @@ html.th-clean main > .fsearch .fs-row:has(input:not(:placeholder-shown))::before
 html.th-clean main > .fsearch .fs-row:has(input:focus)::before { background: var(--background); box-shadow: inset 0 0 0 1px var(--c-line-strong); }
 html.th-clean main > .fsearch .fs-row > .btn.round.dictate { grid-area: 1 / 3; margin: 0; }
 html.th-clean main > .fsearch .fs-row:has(.dictate.mini:not([hidden])) input { padding-inline-end: 0; }
-html.th-clean main > .fsearch .fs-n { grid-area: 1 / 4; width: auto; height: var(--c-lh-s); contain: none; padding-block: 0; padding-inline: 4px 6px;
+html.th-clean main > .fsearch .fs-n { grid-area: 1 / 4; width: auto; height: var(--c-lh-s); contain: none; padding-block: 0; padding-inline: 4px var(--space-150);
   font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
 html.th-clean main > .fsearch .fs-btn { grid-row: 1; width: 24px; height: 24px; min-width: 0; min-height: 0; padding: 0; justify-content: center; border-radius: 8px; color: var(--c-t2); }
 html.th-clean main > .fsearch .fs-btn:nth-last-child(4) { grid-column: 5; }
 html.th-clean main > .fsearch .fs-btn:nth-last-child(3) { grid-column: 6; }
-html.th-clean main > .fsearch .fs-close { grid-column: 7; margin-inline: 2px 6px; }
+html.th-clean main > .fsearch .fs-close { grid-column: 7; margin-inline: var(--space-050) var(--space-150); }
 html.th-clean main > .fsearch .fs-close .icon { width: 12px; height: 12px; }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean main > .fsearch .fs-btn:hover { background: var(--c-fill); color: var(--c-t1); }
@@ -3070,15 +3070,15 @@ html.th-clean .setnav-back { height: calc(32px * var(--c-rel)); min-height: 0; p
   color: var(--c-t2); font: 500 var(--c-fs)/var(--c-lh) var(--font); }
 html.th-clean .setnav-back kbd { font: 500 calc(11px * var(--c-rel))/calc(16px * var(--c-rel)) var(--font); color: var(--c-t3); border-color: var(--c-line); }
 html.th-clean .setnav-title { margin: 12px 0; font: 700 var(--c-fs-h)/var(--c-lh-h) "Clean Lora", var(--font); letter-spacing: -0.1px; color: var(--c-t1); }
-html.th-clean .setnav-find { height: calc(36px * var(--c-rel)); min-height: 0; padding: 0 10px; border: 0; border-radius: 8px; background: var(--c-fill); color: var(--c-t2); margin-bottom: 8px; }
+html.th-clean .setnav-find { height: calc(36px * var(--c-rel)); min-height: 0; padding: 0 var(--space-250); border: 0; border-radius: 8px; background: var(--c-fill); color: var(--c-t2); margin-bottom: 8px; }
 html.th-clean .setnav-find input { font: 400 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
 html.th-clean .setnav-find input::placeholder { color: var(--c-t3); }
 html.th-clean .setnav-find:focus-within { outline: 0; box-shadow: 0 0 0 2px var(--c-ring); }
 html.th-clean .setnav-groups { gap: 0; margin: 0; }
-html.th-clean .setnav-group { gap: 2px; margin-top: 16px; }
-html.th-clean .setnav-gt { padding: 0 8px 6px; font: 400 var(--c-fs-13)/var(--c-lh-s) var(--font); color: var(--c-t2); }   /* a grey label is read: 13 px */
+html.th-clean .setnav-group { gap: var(--space-050); margin-top: 16px; }
+html.th-clean .setnav-gt { padding: 0 8px var(--space-150); font: 400 var(--c-fs-13)/var(--c-lh-s) var(--font); color: var(--c-t2); }   /* a grey label is read: 13 px */
 html.th-clean .setnav-gt[data-same] { display: none; }   /* a group of one section of the same name ("Look" over "Look") says it once */
-html.th-clean .setnav-item { height: calc(36px * var(--c-rel)); min-height: 0; gap: 10px; padding: 0 8px; border-radius: 8px; color: var(--c-t1);
+html.th-clean .setnav-item { height: calc(36px * var(--c-rel)); min-height: 0; gap: var(--space-250); padding: 0 8px; border-radius: 8px; color: var(--c-t1);
   font: 400 var(--c-fs)/var(--c-lh) var(--font); }
 html.th-clean .setnav-item .kit-img, html.th-clean .setnav-item .icon { color: var(--c-t2); }
 html.th-clean .setnav-item[aria-pressed="true"] { background: var(--card); box-shadow: 0 0 0 1px var(--c-line-soft); font-weight: 500; }
@@ -3133,7 +3133,7 @@ html.th-clean .set-page :is(h3.day, h4.set-sub) { padding-bottom: 8px; border-bo
 @media (max-width: 760px) {
   html.th-clean .setnav { padding: 4px 16px 32px; }
   html.th-clean .setnav-item { height: calc(44px * var(--c-rel)); }
-  html.th-clean .setnav-group { margin-top: 20px; }
+  html.th-clean .setnav-group { margin-top: var(--space-500); }
   html.th-clean .set-page { padding: 16px 0 48px; }
   html.th-clean .sp-alert { flex-wrap: wrap; }
   html.th-clean .sp-at { flex-basis: calc(100% - 40px); }
@@ -3154,13 +3154,13 @@ html.th-clean .set-page .plugin-more-body { gap: 4px; }
 html.th-clean .acr-num { font: 400 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t2); }
 html.th-clean .acr-name { font: 500 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
 html.th-clean .acr.on .acr-name { font-weight: 600; }
-html.th-clean .acr .ac-badge { padding: 0 6px; border-radius: 999px; background: var(--c-badge); color: var(--c-t2); font: 500 calc(12px * var(--c-rel))/calc(16px * var(--c-rel)) var(--font); }
+html.th-clean .acr .ac-badge { padding: 0 var(--space-150); border-radius: 999px; background: var(--c-badge); color: var(--c-t2); font: 500 calc(12px * var(--c-rel))/calc(16px * var(--c-rel)) var(--font); }
 html.th-clean .acr .ac-badge.busy { background: var(--c-busy-bg); color: var(--c-busy); }
 html.th-clean .acr-lim { --lim: var(--c-t2); }
 html.th-clean .acr-lim[data-level="warn"] { --lim: var(--c-busy); }
 html.th-clean .acr-lim[data-level="high"] { --lim: var(--c-alert); }
 html.th-clean .acr-lk { font: 400 calc(13px * var(--c-rel))/var(--c-lh) var(--font); color: var(--c-t2); }
-html.th-clean .acr-bar { height: 4px; border-radius: 2px; background: var(--c-fill); }
+html.th-clean .acr-bar { height: 4px; border-radius: var(--radius-50); background: var(--c-fill); }
 html.th-clean .acr-pc { font: 500 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
 html.th-clean .acr-gw .ac-gw-note { color: var(--c-busy); font: 400 calc(13px * var(--c-rel))/calc(18px * var(--c-rel)) var(--font); }
 html.th-clean .acr-gw .ac-gw-state { padding: 0; font: 400 calc(13px * var(--c-rel))/calc(18px * var(--c-rel)) var(--font); }
@@ -3177,11 +3177,11 @@ html.th-clean .set-page .inst-list > * { padding-inline: 0; }
 
 /* Modules in Settings: the name 500, one line of what it gives in the gray, the switch or a word of its state; the opened part 13/18 */
 html.th-clean .mod-row .sp-lb { font-weight: 500; }
-html.th-clean .module-ver { font: 400 calc(12px * var(--c-rel))/calc(16px * var(--c-rel)) var(--font); color: var(--c-t2); margin-inline-start: 6px; }
+html.th-clean .module-ver { font: 400 calc(12px * var(--c-rel))/calc(16px * var(--c-rel)) var(--font); color: var(--c-t2); margin-inline-start: var(--space-150); }
 html.th-clean .mod-body details > summary { color: var(--c-t2); font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); }
-html.th-clean .mod-body .module-cmd, html.th-clean .mod-add .module-cmd { padding: 2px 6px; border-radius: 6px; background: var(--c-fill); font: 400 calc(12px * var(--c-rel))/calc(16px * var(--c-rel)) var(--font-mono); }
-html.th-clean .mod-find { margin-bottom: 20px; }
-html.th-clean .mod-item .pill { padding: 0 6px; border-radius: 999px; background: var(--c-fill); color: var(--c-t2); font: 500 calc(12px * var(--c-rel))/calc(16px * var(--c-rel)) var(--font); }
+html.th-clean .mod-body .module-cmd, html.th-clean .mod-add .module-cmd { padding: var(--space-050) var(--space-150); border-radius: 6px; background: var(--c-fill); font: 400 calc(12px * var(--c-rel))/calc(16px * var(--c-rel)) var(--font-mono); }
+html.th-clean .mod-find { margin-bottom: var(--space-500); }
+html.th-clean .mod-item .pill { padding: 0 var(--space-150); border-radius: 999px; background: var(--c-fill); color: var(--c-t2); font: 500 calc(12px * var(--c-rel))/calc(16px * var(--c-rel)) var(--font); }
 html.th-clean .mod-item[data-state="bad"] .pill { background: var(--c-alert-soft); color: var(--destructive); }
 html.th-clean .mod-body .module-caps .cap { color: var(--c-t2); }
 
@@ -3217,7 +3217,7 @@ html.th-clean .bus-tab .sp-fold > summary { width: auto; gap: 16px; padding: 12p
 html.th-clean .bus-tab .sp-fold > summary::after { content: none; }   /* the row has its own chevron */
 html.th-clean :is(.bus-hbody, .bus-invite-wrap, .bus-tab [data-part="links"] > .bus-inv) { border-bottom-color: var(--c-line-soft); }
 html.th-clean .bus-hbody { padding-bottom: 12px; }
-html.th-clean .bus-hrow .sp-lb { gap: 6px; font-weight: 500; }
+html.th-clean .bus-hrow .sp-lb { gap: var(--space-150); font-weight: 500; }
 html.th-clean .bus-hub .bus-name { font: inherit; font-weight: 500; color: var(--c-t1); }
 html.th-clean .bus-plate { border-radius: 8px; background: var(--c-fill); padding: 8px 12px; }
 html.th-clean .bus-plate-code { font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
@@ -3259,7 +3259,7 @@ html.th-clean .bus-tab > .lead { color: var(--c-t2); }
    last use in gray 13/18, the facts of an opened one as a 2-column list; the search and "Add a secret" are 36 high in one line. A
    plugin: a 32 icon, the name, a line of what it does, the facts line (version, newer one in gray, page access in the soft yellow) */
 html.th-clean .sec-tools { gap: 12px; margin-bottom: 24px; }
-html.th-clean .sec-find { height: calc(36px * var(--c-rel)); min-height: 36px; padding: 0 10px; gap: 8px; border: 0; border-radius: 8px; background: var(--c-fill); color: var(--c-t2); }
+html.th-clean .sec-find { height: calc(36px * var(--c-rel)); min-height: 36px; padding: 0 var(--space-250); gap: 8px; border: 0; border-radius: 8px; background: var(--c-fill); color: var(--c-t2); }
 html.th-clean .sec-find input { font: 400 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
 html.th-clean .sec-find input::placeholder { color: var(--c-t3); }
 html.th-clean .sec-find:focus-within { outline: 0; box-shadow: 0 0 0 2px var(--c-ring); }
@@ -3268,7 +3268,7 @@ html.th-clean .btn.sec-add { height: calc(36px * var(--c-rel)); min-height: 36px
 html.th-clean .btn.sec-add:hover:not(:disabled) { background: var(--c-ink); opacity: 0.88; }
 html.th-clean .sec-card { padding: 12px 0; border-bottom-color: var(--c-line-soft); }
 html.th-clean .sec-top { gap: 16px; }
-html.th-clean .sec-top > .sp-r { margin-top: 2px; }
+html.th-clean .sec-top > .sp-r { margin-top: var(--space-050); }
 html.th-clean .sec-name { font: 500 calc(13px * var(--c-rel))/var(--c-lh) var(--font-mono); color: var(--c-t1); }
 html.th-clean .sec-chip { background: var(--c-badge); color: var(--c-t2); font: 500 calc(12px * var(--c-rel))/16px var(--font); }
 html.th-clean .sec-line { font: 400 calc(13px * var(--c-rel))/calc(18px * var(--c-rel)) var(--font); color: var(--c-t2); }
@@ -3428,7 +3428,7 @@ html.th-clean.th-clean-recent #list { overflow-anchor: none; }
     background: var(--background); box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.45); }   /* the dimming is the sheet's shadow: a tap on the empty part still closes the menu */
   html.th-clean main > .head .menu-wrap > .menu { z-index: 100; }   /* above the field and the "Latest" button, as the core's .gpop sheets */
   html.th-clean .gpop.menu > .gpop-t, html.th-clean main > .head .menu-wrap > .menu[data-clean-title]::before {
-    display: block; padding: 6px 12px; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    display: block; padding: var(--space-150) 12px; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   html.th-clean main > .head .menu-wrap > .menu[data-clean-title]::before { content: attr(data-clean-title); }
   html.th-clean :is(.gpop-i, main > .head .menu-wrap > .menu .menu-item) { min-height: 44px; padding: 12px; font-size: var(--c-fs); line-height: var(--c-lh); }
   html.th-clean main > .head .menu-wrap > .menu .menu-text { padding: 8px 12px; }
@@ -3437,7 +3437,7 @@ html.th-clean.th-clean-recent #list { overflow-anchor: none; }
 /* ---- "Latest" on a phone: a white 40 r10 button with the field's shadow (as the buttons floating over the feed), a 24 icon; the
    count of new ones is a badge in the corner, as in the core. :not(.round) outranks the shared button rule (r8, no shadow) ---- */
 @media (max-width: 760px) {
-  html.th-clean main > .btn.jumpnew:not(.round) { width: 40px; height: 40px; min-height: 40px; padding: 0; border: 0; border-radius: 10px; background: var(--background);
+  html.th-clean main > .btn.jumpnew:not(.round) { width: 40px; height: 40px; min-height: 40px; padding: 0; border: 0; border-radius: var(--radius-250); background: var(--background);
     box-shadow: var(--c-field); -webkit-backdrop-filter: none; backdrop-filter: none; }
   html.th-clean main > .btn.jumpnew > .icon { width: 24px; height: 24px; }
 }
@@ -3451,7 +3451,7 @@ html.th-clean.th-clean-recent #list { overflow-anchor: none; }
    the top of the name line, as in every row, at the agents' edge */
 html.th-clean.hub-roles #list .forks > ul { margin-inline-start: 0; }
 html.th-clean.hub-roles #list .forks li[data-f] > .srow:not(.nav) { grid-template-columns: 16px minmax(0, 1fr); gap: 8px; align-items: start; align-content: start;
-  min-height: 48px; width: calc(100% - 44px); margin-inline-start: 44px; padding: 6px 8px; }
+  min-height: 48px; width: calc(100% - 44px); margin-inline-start: 44px; padding: var(--space-150) 8px; }
 /* the mark is at the start, not at the end: the name keeps the whole width of the time (the detailed list takes 28 off it for an
    end mark), so a long name ends in an ellipsis before the time */
 @media not all and (max-width: 760px) { html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow[data-clean-d]:not(.nav) .nm { margin-inline-end: var(--clean-ago-w, 0px); } }
@@ -3557,7 +3557,7 @@ html.th-clean.th-clean-detail .clean-ago-probe { position: absolute; visibility:
   /* the groups run to the box of the list: the rows keep their 12 inside, the face stands under the first letter of the search field */
   html.th-clean.th-clean-detail #list .sgroup { margin-inline: -12px; margin-bottom: 8px; }
   html.th-clean.th-clean-detail #list li:is([data-s], [data-m], [data-f]) > .srow:not(.nav, .queued) { display: block; position: relative; box-sizing: border-box;
-    min-height: 64px; padding: 10px 8px 10px 12px; border-radius: 0; background: none; box-shadow: none; }
+    min-height: 64px; padding: var(--space-250) 8px var(--space-250) 12px; border-radius: 0; background: none; box-shadow: none; }
   html.th-clean.th-clean-detail #list li:is([data-s], [data-m], [data-f]) > .srow:not(.nav, .queued)::after { display: none; }   /* the twin that held the executors badge's room */
   html.th-clean.th-clean-detail.th-clean-av #list li:is([data-s], [data-m], [data-f]) > .srow[data-clean-k] { --av: 40px; --av-r: 10px; --av-gap: 12px; --av-left: 0px; --ic: 24px; }
   html.th-clean.th-clean-detail #list li:is([data-s], [data-m], [data-f]) > .srow:not(.nav, .queued) > .txt { min-height: 44px; }   /* the face is centered on it */
@@ -3567,7 +3567,7 @@ html.th-clean.th-clean-detail .clean-ago-probe { position: absolute; visibility:
   html.th-clean.th-clean-detail #list li:is([data-s], [data-m], [data-f]) > .srow[data-clean-d]::before { content: attr(data-clean-ago); position: absolute; top: 10px; inset-inline-end: 8px;
     font: 400 var(--c-fs-s)/var(--c-lh) var(--font); color: var(--c-t2); white-space: nowrap; font-variant-numeric: tabular-nums; }
   /* the second line: the start of the last reply, one line; the status mark stands at its end, so the line stops short of it */
-  html.th-clean.th-clean-detail #list li:is([data-s], [data-m], [data-f]) > .srow[data-clean-d] > .txt[data-clean-prev]::after { content: attr(data-clean-prev); display: block; margin-top: 2px; overflow: hidden;
+  html.th-clean.th-clean-detail #list li:is([data-s], [data-m], [data-f]) > .srow[data-clean-d] > .txt[data-clean-prev]::after { content: attr(data-clean-prev); display: block; margin-top: var(--space-050); overflow: hidden;
     text-overflow: ellipsis; white-space: nowrap; font: 400 var(--c-fs-s)/calc(18px * var(--c-rel)) var(--font); letter-spacing: 0; color: var(--c-preview); }
   /* the second line stops 12 short of what stands at its end: the plate, the status, both (8 apart); a margin, not a padding: with a padding the ellipsis is not drawn.
      The widths are clean.js's measures; before the first one a typical plate (44) and a counter (20) stand in */
@@ -3581,7 +3581,7 @@ html.th-clean.th-clean-detail .clean-ago-probe { position: absolute; visibility:
   html.th-clean.th-clean-detail #list li.has-forks > .srow:not(.nav, .queued) > :is(.tag, .dot, .glyph:not([data-s="idle"], [data-s="dialog"], [data-task])) {
     inset-inline-end: calc(8px + var(--clean-plate-w, 44px) + 8px); }
   html.th-clean.th-clean-detail #list .srow > .dot { width: 20px; height: 20px; }   /* the 20 box only: the dot in it stays the list's 3 (above), as in every row of the theme */
-  html.th-clean.th-clean-detail #list .srow .tag:not(.soft) { height: 20px; min-width: 20px; padding: 0 6px; border-radius: 10px; }
+  html.th-clean.th-clean-detail #list .srow .tag:not(.soft) { height: 20px; min-width: 20px; padding: 0 var(--space-150); border-radius: var(--radius-250); }
   html.th-clean.th-clean-detail #list .srow .tag:not(.soft)[data-n]::after { font-size: var(--c-fs-s); line-height: 1; }
   /* the header of a group: 44, the chevron, the name, the number of chats, "…" at the end in a 44 touch */
   html.th-clean.th-clean-detail #list .sgroup-hw { display: flex; align-items: center; position: relative; min-height: 44px; padding-inline: 8px 0; }
@@ -3591,7 +3591,7 @@ html.th-clean.th-clean-detail .clean-ago-probe { position: absolute; visibility:
   html.th-clean.th-clean-detail #list .gmore { top: 0; inset-inline-end: 4px; width: 44px; height: 44px; }
   /* the executors: a 20 plate with the number and the chevron on the second line, at the right edge, under the time; a 44 × 44 touch (12 more above and below) */
   html.th-clean.th-clean-detail #list li.has-forks > .fork-toggle { position: absolute; top: auto; bottom: 10px; transform: none; inset-inline-end: 8px; box-sizing: border-box;
-    height: 20px; min-width: 20px; padding: 0 2px 0 6px; gap: 2px; border-radius: 6px; background: var(--c-fill); opacity: 1; color: var(--c-t2); font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); }
+    height: 20px; min-width: 20px; padding: 0 var(--space-050) 0 var(--space-150); gap: var(--space-050); border-radius: 6px; background: var(--c-fill); opacity: 1; color: var(--c-t2); font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); }
   html.th-clean.th-clean-detail #list li.has-forks > .fork-toggle::after { content: ""; position: absolute; inset: -12px -8px; }
   html.th-clean.th-clean-detail #list .fork-toggle .n { display: inline; }
   html.th-clean.th-clean-detail #list .fork-toggle .chev { width: 16px; height: 16px; -webkit-mask-size: 16px; mask-size: 16px; translate: none; }
@@ -3601,10 +3601,10 @@ html.th-clean.th-clean-detail .clean-ago-probe { position: absolute; visibility:
   html.th-clean.th-clean-detail #list li:is([data-s], [data-m], [data-f]) > .srow:not(.nav, .queued):active { background: var(--c-fill); }
   /* an executor under its agent: no face of its own (by roles — the status mark), the text starts where its agent's text does (12 + the 40 face + 12);
      its second line is the caption of the status (or the last reply of a task handed in) */
-  html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow:not(.nav, .queued) { min-height: 56px; width: 100%; margin: 0; padding: 6px 8px 6px 96px; }   /* 96: the text of the agent (12 + 40 + 12) + the 20 mark + 12; the end is the agents' (8 + the list's 8 = 16) */
+  html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow:not(.nav, .queued) { min-height: 56px; width: 100%; margin: 0; padding: var(--space-150) 8px var(--space-150) 96px; }   /* 96: the text of the agent (12 + 40 + 12) + the 20 mark + 12; the end is the agents' (8 + the list's 8 = 16) */
   html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow:not(.nav, .queued) > .txt { min-height: 0; padding-inline-start: 0; }
   html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow:not(.nav, .queued) > .txt::after { display: none; }
-  html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow:not(.nav, .queued) .lb { margin-top: 2px; font: 400 var(--c-fs-s)/calc(18px * var(--c-rel)) var(--font); }
+  html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow:not(.nav, .queued) .lb { margin-top: var(--space-050); font: 400 var(--c-fs-s)/calc(18px * var(--c-rel)) var(--font); }
   html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow[data-clean-d]::before { top: 6px; }
   html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow:not(.nav, .queued) > :is(.tag, .dot, .glyph:not([data-s="idle"], [data-s="dialog"], [data-task])) { bottom: 6px; }
   html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow:not(.nav, .queued) > .glyph[data-task] { position: absolute; inset-inline-start: 64px; top: 7px; width: 20px; height: 20px; margin: 0; order: 0; }
@@ -3645,13 +3645,13 @@ html.th-clean.th-clean-detail .clean-ago-probe { position: absolute; visibility:
 }
 /* the hub's name heading the list in the app (base.css): the screen title's serif with the theme's chevron, a 44 target and 4 under it (a 48 block,
    as the layout) */
-html.th-clean.in-app .hub-switch { margin: 0 12px 4px; gap: 6px; border-radius: 8px; user-select: none; font: 700 calc(24px * var(--c-rel))/calc(32px * var(--c-rel)) "Clean Lora", var(--font);
+html.th-clean.in-app .hub-switch { margin: 0 12px 4px; gap: var(--space-150); border-radius: 8px; user-select: none; font: 700 calc(24px * var(--c-rel))/calc(32px * var(--c-rel)) "Clean Lora", var(--font);
   letter-spacing: -0.2px; color: var(--c-t1); }
 /* the chips' row (variant C of the layout): "All" filled with the text color, "Now" with the fill, 34 pills 8 apart with no track under
    them, the limits at its right end (sidebar.js placeEnd; clean.js moves them out of the footer): the percent darker, as the layout.
    The layout is drawn at the text step 1.2 (--c-rel 1.125): there the pills are 34 high with 14 at the sides (57 and 85 wide, the text
    at its usual 14), the limits 13.5, the row 38 (the pills and 2 above and under them); at another step they follow the ratio */
-html.th-clean.hub-row .active-bar { gap: 8px; padding: calc(2px * var(--c-head-k)) 0; height: calc(38px * var(--c-head-k)); align-items: center; background: none; }
+html.th-clean.hub-row .active-bar { gap: 8px; padding: calc(var(--space-050) * var(--c-head-k)) 0; height: calc(38px * var(--c-head-k)); align-items: center; background: none; }
 html.th-clean.hub-row .active-bar button { flex: none; height: calc(34px * var(--c-head-k)); padding: 0 calc(14px * var(--c-head-k)); border-radius: 9999px; background: var(--c-fill); }
 html.th-clean.hub-row .active-bar button[aria-pressed="true"] { background: var(--c-t1); color: var(--background); }
 html.th-clean.hub-row .active-bar button[aria-pressed="true"] .c-n { color: inherit; }   /* "Counts in the list": the number is the chip's own inverse (--background) on the --c-badge plate; --c-t1 was the chip's fill itself */
@@ -3670,12 +3670,12 @@ html.th-clean.in-app .hub-switch-end .clean-lim :is(.limseg, .limname)[hidden] {
 /* two engines (clean.js fitWorst): side by side in the one line, each the name and the share of its fullest window, 12 apart; the name
    in the label grey and the share in the text color, as the one engine's "5 h 48%"; the engine with the smaller share goes when the room is short */
 html.th-clean.in-app .hub-switch-end .clean-lim-worst { flex-direction: row; align-items: center; flex: 0 1 auto; gap: 12px; }
-html.th-clean.in-app .hub-switch-end .clean-lim-worst > .clean-lim { flex: none; gap: 6px; height: calc(20px * var(--c-rel)); line-height: calc(20px * var(--c-rel)); }
+html.th-clean.in-app .hub-switch-end .clean-lim-worst > .clean-lim { flex: none; gap: var(--space-150); height: calc(20px * var(--c-rel)); line-height: calc(20px * var(--c-rel)); }
 html.th-clean.in-app .hub-switch-end .clean-lim-worst > .clean-lim[hidden], html.th-clean.in-app .hub-switch-end .clean-lim-worst .limeng[hidden] { display: none; }
 html.th-clean.in-app .hub-switch-end .clean-lim-worst .limeng { color: var(--muted-foreground); font-weight: 400; }
 /* the ☰ at the row's end (base.css html.hub-row): a 44 target with the footer ☰'s icon, no plate at rest; its menu — a sheet
    from below, the items 48 as the list's rows, "Settings" last under a line across the sheet */
-html.th-clean.hub-row .hub-switch-row > .navmenu { position: relative; inset: auto; bottom: auto; width: 44px; height: 44px; margin-block: 0 4px; margin-inline: auto 10px; border-radius: 8px; background: none; color: var(--c-t2); }   /* the lines 31 from the edge, as the layout: a quiet gray, as the second-level text */
+html.th-clean.hub-row .hub-switch-row > .navmenu { position: relative; inset: auto; bottom: auto; width: 44px; height: 44px; margin-block: 0 4px; margin-inline: auto var(--space-250); border-radius: 8px; background: none; color: var(--c-t2); }   /* the lines 31 from the edge, as the layout: a quiet gray, as the second-level text */
 html.th-clean.hub-row .hub-switch-row > .navmenu .icon { width: 24px; height: 24px; }   /* the lines 18 by 16 in the box */
 html.th-clean.hub-row .hub-switch-row > .navmenu .dot { top: 8px; inset-inline-end: 8px; }   /* on the icon's corner, not the 44 target's */
 html.th-clean.hub-row .hub-switch-row > .navmenu[aria-expanded="true"] { background: none; }   /* the sheet is the open state */
@@ -3689,7 +3689,7 @@ html.th-clean.hub-row .nav-pop { inset: auto 0 0 0; bottom: 0; max-height: min(8
   border-radius: 16px 16px 0 0; box-shadow: 0 0 0 100vmax rgb(0 0 0 / .32); }
 html.th-clean.hub-row .nav-pop .srow.nav { grid-template-columns: 20px minmax(0, 1fr) auto; gap: 12px; min-height: 48px; padding: 0 12px; }
 html.th-clean.hub-row .nav-pop .srow.nav > .glyph, html.th-clean.hub-row .nav-pop .srow.nav > .glyph .icon { width: 20px; height: 20px; }
-html.th-clean.hub-row .nav-pop > :is(#app-hubs, #conn) { margin-inline: -8px; width: calc(100% + 16px); padding-inline: 20px; border-radius: 0; }   /* the line runs across the sheet */
+html.th-clean.hub-row .nav-pop > :is(#app-hubs, #conn) { margin-inline: -8px; width: calc(100% + 16px); padding-inline: var(--space-500); border-radius: 0; }   /* the line runs across the sheet */
 html.th-clean.hub-row .nav-pop > :is(#app-hubs, #conn:not(#app-hubs + #conn)) { margin-top: 8px; border-top: 0; box-shadow: 0 -1px 0 var(--c-line); }
 html.th-clean.hub-row .nav-pop #conn .icon.kit-img { width: 20px; height: 20px; }
 html.th-clean.hub-row .hub-switch-row > .navmenu { z-index: auto; }   /* under the sheet's dimming, as the rest of the page */
@@ -3722,7 +3722,7 @@ html.th-clean.in-app .hub-switch-chev { flex: none; width: 24px; height: 24px; f
      it: the chips (the live rules of .hub-row, same sizes) and the limits' plate at the right end of their row, not in the footer,
      which that head leaves empty; the plate goes with the track at the first snapshot */
   html.th-clean .sk-tabs > .sk-lim { display: none; }
-  html.th-clean.app-switch .active-bar.sk-tabs { gap: 8px; padding: calc(2px * var(--c-head-k)) 0; height: calc(38px * var(--c-head-k)); align-items: center; background: none; }
+  html.th-clean.app-switch .active-bar.sk-tabs { gap: 8px; padding: calc(var(--space-050) * var(--c-head-k)) 0; height: calc(38px * var(--c-head-k)); align-items: center; background: none; }
   html.th-clean.app-switch .sk-tabs > button { flex: none; height: calc(34px * var(--c-head-k)); padding: 0 calc(14px * var(--c-head-k)); border-radius: 9999px; background: var(--c-fill); color: var(--c-t1); }
   html.th-clean.app-switch .sk-tabs > button[aria-pressed="true"] { background: var(--c-t1); color: var(--background); }
   html.th-clean.app-switch.sk-now .sk-tabs > button:first-child { background: var(--c-fill); color: var(--c-t1); }
@@ -3732,7 +3732,7 @@ html.th-clean.in-app .hub-switch-chev { flex: none; width: 24px; height: 24px; f
   html.th-clean .sk-sec { display: block; }
   html.th-clean .sk-sec + .sk-sec { margin-top: 8px; }
   html.th-clean .sk-gh { display: block; height: 44px; position: relative; }
-  html.th-clean .sk-row { display: flex; align-items: center; gap: 12px; height: 64px; box-sizing: border-box; padding: 10px 0; }
+  html.th-clean .sk-row { display: flex; align-items: center; gap: 12px; height: 64px; box-sizing: border-box; padding: var(--space-250) 0; }
   html.th-clean .sk-av { flex: none; width: 40px; height: 40px; border-radius: 8px; background: var(--c-skeleton); }
   html.th-clean .sk-col { flex: 1; min-width: 0; align-self: flex-start; }
   html.th-clean .sk-t { flex: none; width: 40px; height: 20px; align-self: flex-start; position: relative; }
@@ -3742,7 +3742,7 @@ html.th-clean.in-app .hub-switch-chev { flex: none; width: 24px; height: 24px; f
   html.th-clean .sk-gh::before { width: 80px; }
   html.th-clean :is(.sk-n, .sk-p) { display: block; position: relative; }
   html.th-clean .sk-n { height: 22px; }
-  html.th-clean .sk-p { height: 20px; margin-top: 2px; }
+  html.th-clean .sk-p { height: 20px; margin-top: var(--space-050); }
   html.th-clean .sk-t::before { height: 10px; inset-inline-start: auto; inset-inline-end: 0; width: 32px; }
   html.th-clean .sk-n::before { width: 88px; }
   html.th-clean .sk-p::before { width: 176px; }
@@ -3753,7 +3753,7 @@ html.th-clean.in-app .hub-switch-chev { flex: none; width: 24px; height: 24px; f
   html.th-clean .feed-inner:has(> .sk-feed) { min-height: 100%; align-content: end; }
   html.th-clean .feed-inner:has(> .sk-feed) > .row.older { display: none; }   /* "Start of history" over plates that are not history */
   html.th-clean .sk-feed { position: relative; overflow: hidden; pointer-events: none; }
-  html.th-clean .sk-art { display: flex; flex-direction: column; gap: 20px; }
+  html.th-clean .sk-art { display: flex; flex-direction: column; gap: var(--space-500); }
   html.th-clean .sk-out { align-self: flex-end; width: var(--w, 168px); height: calc(24px + 24px * var(--n, 1)); border-radius: 20px 20px 4px 20px; background: var(--c-skeleton); }
   html.th-clean .sk-in { display: flex; align-items: flex-start; gap: 12px; }
   html.th-clean .sk-in > .sk-av { width: 32px; height: 32px; }
@@ -3826,7 +3826,7 @@ html.th-clean.in-app {
   html.th-clean.in-app.sk-now .active-bar.sk-tabs > button:nth-child(2) { background: var(--c-fill); }
   /* the early track of the hub-switching app draws the live chips' size (the layout's 34 and 14 through the ratio), not the fixed one above */
   html.th-clean.in-app.app-switch .sk-tabs > button:not(.bar-find) { height: calc(34px * var(--c-head-k)); padding-inline: 14px; }   /* the live chips' 14 is not scaled: the words and the chips are the same width as the first snapshot's */
-  html.th-clean.in-app.app-switch .active-bar.sk-tabs { width: auto; max-width: none; height: calc(34px * var(--c-head-k)); margin-block: 10px 2px; margin-inline: 11px 8px; padding: 0; gap: 0; border-radius: 0; }   /* the live row's box: the limits' plate ends where the live line does */
+  html.th-clean.in-app.app-switch .active-bar.sk-tabs { width: auto; max-width: none; height: calc(34px * var(--c-head-k)); margin-block: var(--space-250) var(--space-050); margin-inline: 11px 8px; padding: 0; gap: 0; border-radius: 0; }   /* the live row's box: the limits' plate ends where the live line does */
   html.th-clean.in-app.app-switch .sk-tabs > button[aria-pressed="false"] { background: none; }
   html.th-clean.in-app.app-switch .sk-tabs > button[aria-pressed="true"] { background: var(--c-fill); color: var(--c-t1); }
   html.th-clean.in-app.app-switch.sk-now .active-bar.sk-tabs > button:nth-child(1) { background: none; }
@@ -3899,9 +3899,9 @@ html.th-clean.in-app {
   /* "In queue [3] ›": a glass capsule over the field, in the middle, once the queue is folded; open, it is the plate as it was */
   html.th-clean.in-app .clean-queue:has(> .strip-sum:only-child) { box-sizing: border-box; width: fit-content; max-width: calc(100% - 40px);
     height: calc(32px * var(--c-rel) / 1.125); margin-inline: auto; padding: 0; border-radius: 17px; overflow: hidden; }
-  html.th-clean.in-app .clean-queue:has(> .strip-sum:only-child) .strip-row { height: 100%; min-height: 0; gap: 6px; padding-block: 0; padding-inline: 12px 10px; }
+  html.th-clean.in-app .clean-queue:has(> .strip-sum:only-child) .strip-row { height: 100%; min-height: 0; gap: var(--space-150); padding-block: 0; padding-inline: 12px var(--space-250); }
   html.th-clean.in-app .clean-queue:has(> .strip-sum:only-child) .strip-row::before { width: 16px; height: 16px; }
-  html.th-clean.in-app .clean-queue:has(> .strip-sum:only-child) .strip-toggle { flex: none; gap: 6px; font: 400 calc(13.5px * var(--c-rel) / 1.125)/calc(18px * var(--c-rel) / 1.125) var(--font); color: var(--c-t1); }
+  html.th-clean.in-app .clean-queue:has(> .strip-sum:only-child) .strip-toggle { flex: none; gap: var(--space-150); font: 400 calc(13.5px * var(--c-rel) / 1.125)/calc(18px * var(--c-rel) / 1.125) var(--font); color: var(--c-t1); }
   html.th-clean.in-app .clean-queue .strip-n { display: inline-block; box-sizing: border-box; min-width: calc(16px * var(--c-rel) / 1.125); padding: 0 5px; border-radius: 4px; background: var(--c-fill);
     font: 500 calc(12px * var(--c-rel) / 1.125)/calc(16px * var(--c-rel) / 1.125) var(--font); text-align: center; color: var(--c-t1); }
   html.th-clean.in-app main .dock .dock-inner:is(.clean-rest, :has(> form.composer)) > .strip-host:has(> .clean-queue > .strip-sum:only-child) { margin-bottom: 4px; }   /* + the dock's gap of 6: 10 from the card, as in the layout */
@@ -3920,7 +3920,7 @@ html.th-clean.in-app {
   html.th-clean.in-app.hub-row .hub-switch-row > .navmenu[aria-expanded="true"] { background: linear-gradient(var(--c-fill), var(--c-fill)), var(--c-glass); }
   html.th-clean.in-app.hub-row .hub-switch-row > .navmenu .icon { width: 24px; height: 24px; }
   /* the limits at the row's end: Geist 13.5 (the words in the secondary colour, the number Medium), 10 between the two */
-  html.th-clean.in-app.hub-row .hub-switch-end .clean-lim { font-size: calc(13.5px * var(--c-rel) / 1.125); line-height: calc(18px * var(--c-rel) / 1.125); gap: 10px; }
+  html.th-clean.in-app.hub-row .hub-switch-end .clean-lim { font-size: calc(13.5px * var(--c-rel) / 1.125); line-height: calc(18px * var(--c-rel) / 1.125); gap: var(--space-250); }
   html.th-clean.in-app.hub-row .hub-switch-end .clean-lim :is(.limseg, .limname, .limpct) { font-size: inherit; line-height: inherit; }
   html.th-clean.in-app.hub-row .hub-switch-end .clean-lim .limseg { gap: 4px; color: var(--c-t2); }
   html.th-clean.in-app.hub-row .hub-switch-end .clean-lim .limname { color: var(--c-t2); }
@@ -3929,7 +3929,7 @@ html.th-clean.in-app {
   html.th-clean.in-app.hub-row .hub-switch-row { margin-inline: -8px; align-items: flex-start; }
   html.th-clean.in-app.hub-row .hub-switch-row > * { margin-block: 8px 4px; }   /* the panel has 4 over the row already: 12 to the 44, 4 under it, the row's 52 centred on it; the row's own height stays the children's, so the search field can fold it to 0 */
   html.th-clean.in-app.hub-row .hub-switch { margin-inline: 16px; }
-  html.th-clean.in-app.hub-row #active-bar { width: auto; max-width: none; height: calc(34px * var(--c-rel) / 1.125); margin-block: 10px 2px; margin-top: 10px !important; margin-inline: 11px 8px; padding: 0; gap: 0; border-radius: 0;
+  html.th-clean.in-app.hub-row #active-bar { width: auto; max-width: none; height: calc(34px * var(--c-rel) / 1.125); margin-block: var(--space-250) var(--space-050); margin-top: var(--space-250) !important; margin-inline: 11px 8px; padding: 0; gap: 0; border-radius: 0;
     background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
   html.th-clean.in-app.hub-row #active-bar > button:not(.bar-find) { flex: none; height: calc(34px * var(--c-rel) / 1.125); border-radius: 17px; background: none; color: var(--c-t1); }
   html.th-clean.in-app.hub-row #active-bar > button[aria-pressed="true"]:not(.bar-find) { background: var(--c-fill); color: var(--c-t1); }

@@ -9,7 +9,11 @@ const css = readFileSync(new URL("../../modules/web/static/css/base.css", import
 const clean = readFileSync(new URL("../../modules/web/static/clean/clean.css", import.meta.url), "utf8");
 const rule = (sel, sheet = css) => sheet.split(sel + " {")[1]?.split("}")[0] || "";
 const cleanRule = sel => rule("html.th-clean .menu " + sel, clean);
-const padding = rule => 2 * Number(rule.match(/padding(?:-block)?: (\d+)px/)[1]);
+const step = { "--space-050": 2, "--space-150": 6, "--space-250": 10, "--space-500": 20 };   // the design-system tokens (css/tokens.css)
+const padding = rule => {
+  const [, px, token] = rule.match(/padding(?:-block)?: (?:(\d+)px|var\((--space-\d+)\))/);
+  return 2 * (px ? Number(px) : step[token]);
+};
 const column = name => rule(".menu.has-sub > ." + name);
 const limit = (name) => {
   const [, px, vh] = column(name).match(/max-height: min\((\d+)px, (\d+)vh\)/);
