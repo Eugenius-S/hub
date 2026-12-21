@@ -13,6 +13,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   `kept.json`) and makes a fresh copy; the copy's checks name where the files went. Nothing in it is deleted: delete
   that folder yourself once you no longer need it. Folders git still knows, links, and other hubs' copies are left as
   they were. Takes effect after `hub restart`
+- An executor's copy is no longer started when its checkout would fill the disk. Before, the hub only required 512 MB
+  free, so a repo bigger than that could take the last free space, and the hub itself could stop writing its records.
+  Now the hub adds the size of the repo's files to those 512 MB before it makes the copy. If they do not fit, the task
+  is refused with "the disk is full", and you get the same low-disk notice as before. Takes effect after `hub restart`
 
 ## 2026-12-20
 - The summary you get when you come back after "away" no longer lists, under the questions waiting for you, cards that

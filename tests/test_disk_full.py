@@ -13,7 +13,7 @@ from unittest import mock
 import platforms
 from core import executors, i18n, journal
 from core.daemon import DISK_AGAIN, DISK_NOTICE, Hub
-from hosts import worktree
+from hosts import copyfolder, worktree
 from tests.test_copy_drop import OWNER, git, repo
 
 GB = worktree.GB
@@ -103,6 +103,55 @@ class Copy(unittest.TestCase):
             self.skipTest("a drive letter names the disk on Windows, links or not")
         with mock.patch.object(os.path, "ismount", side_effect=lambda p: p in ("/", self.repo)):
             self.assertEqual(worktree.disk_of(link), self.repo)
+
+
+class Checkout(unittest.TestCase):
+    """2026-12: 0.4 GB free was below the 512 MB margin, but a repo's checkout of 550 MB was not compared with it: git
+    filled the disk, and the hub's own journal could not be written. The room asked for is the checkout of the commit
+    the copy starts from (git ls-tree, each file rounded up to a block) plus the margin left after it."""
+
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="dcheck-"))
+        self.addCleanup(platforms.current.rmtree, self.tmp)
+        self.repo = repo(self.tmp)
+        with open(os.path.join(self.repo, "tiles.bin"), "wb") as f:
+            f.write(b"x" * (3 << 20))   # 3 MB
+        git(self.repo, "add", "tiles.bin")
+        git(self.repo, "commit", "-q", "-m", "tiles")
+
+    def free(self, extra):
+        patch = mock.patch.object(worktree, "free_space", return_value=worktree.ADD_MIN_FREE + extra)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_the_checkout_is_measured_by_its_files_rounded_to_blocks(self):
+        # a.txt (2 bytes), .gitignore (25 bytes): one block each; tiles.bin: 3 MB exactly
+        self.assertEqual(copyfolder.checkout_bytes(self.repo, "HEAD"), (3 << 20) + 2 * copyfolder.BLOCK)
+        self.assertIsNone(copyfolder.checkout_bytes(self.repo, "task/none"))
+
+    def test_a_checkout_that_would_eat_the_margin_is_refused_before_git(self):
+        self.free(1 << 20)   # the margin and 1 MB: the 3 MB checkout does not fit
+        with mock.patch.object(worktree, "_git", wraps=worktree._git) as called:
+            cwd, info, err = worktree.prepare(self.repo, "maps-1")
+        self.assertIsNone(cwd)
+        self.assertTrue(worktree.says_disk_full(err), err)
+        self.assertFalse([c for c in called.call_args_list if c.args[1:3] == ("worktree", "add")])
+        self.assertNotIn("task/maps-1", git(self.repo, "branch", "--list"))
+
+    def test_a_checkout_that_fits_with_the_margin_is_made(self):
+        self.free(8 << 20)
+        self.assertIsNone(worktree.prepare(self.repo, "maps-2")[2])
+
+    def test_an_existing_branch_is_measured_by_its_own_commit(self):
+        git(self.repo, "branch", "task/maps-3", "HEAD~1")   # before tiles.bin: it fits
+        self.free(1 << 20)
+        self.assertIsNone(worktree.prepare(self.repo, "maps-3")[2])
+
+    def test_a_roomy_disk_is_not_measured(self):
+        self.free(copyfolder.ROOMY)
+        with mock.patch.object(copyfolder, "checkout_bytes") as measured:
+            self.assertIsNone(worktree.prepare(self.repo, "maps-4")[2])
+        measured.assert_not_called()
 
 
 class Watch(unittest.TestCase):

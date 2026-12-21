@@ -1241,7 +1241,7 @@ def _add(top, path, branch, has_branch, start):
     not the 30 s of a plain git call); a timeout stops git's whole tree: the checkout is its child `git reset --hard`,
     which outlived a killed git and wrote into the folder while it was being removed (a repo of 60 000 files: the copy
     "could not be removed", and the next wake took what the child had written for a copy in place)."""
-    full = room_for_copy(path)
+    full = copyfolder.room(top, path, branch, has_branch, start)   # its checkout and ADD_MIN_FREE after it
     if full:
         return full
     args = ["worktree", "add", path, branch] if has_branch else ["worktree", "add", "-b", branch, path] + ([start] if start else [])
@@ -1324,15 +1324,6 @@ def nearest(path):
             break
         path = up
     return path
-
-
-def room_for_copy(path):
-    """None — there is room for a new copy at path (on the disk of its nearest existing folder: in the repo or, for a
-    repo in a synced folder, under the hub's state); otherwise DISK_FULL (less than ADD_MIN_FREE free). An unreadable
-    disk is not a full one: git will say."""
-    disk = nearest(path)
-    free = free_space(disk)
-    return disk_full(disk, free) if free is not None and free < ADD_MIN_FREE else None
 
 
 def fetch_main(top, main, every=0):
