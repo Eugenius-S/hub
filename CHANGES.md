@@ -23,6 +23,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   could show the pages the agent had read (its sources) instead of what you were asked about. Those addresses and
   paths are no longer on the card, on the page, in Telegram or in the card's reminder; a card with no file sent for its
   work has no block. Takes effect after `hub restart`
+- For theme and plugin authors: the page's own rules now read the design-system steps `--space-050`, `-150`, `-250`,
+  `-500` and `--radius-50`, `-250` wherever they spelled 2, 6, 10 or 20 px of spacing and 2 or 10 px of radius. The
+  page looks the same; a plugin that sets one of these names now moves those places of the page (EXTENDING.md, "Design
+  tokens"). — thanks: @kalimullin (PR #242)
 - In the phone app, the strip behind the clock now has the colour of the screen under it. Before, an open chat kept the
   session list's colour there, so a darker stripe sat over the chat in Clean dark (and a lighter one in light). The page
   now tells the phone the chat's own colour in a chat and the list's on the list (in Clean, on a phone's width only; a

@@ -32,7 +32,7 @@ summary.upd-head::-webkit-details-marker { display: none; }
 .upd-title { min-width: 0; }
 .upd-past { margin-top: var(--space-6); }   /* the past updates sit apart from the releases: a space, no heading */
 .upd ul { margin: var(--space-2) 0 0; padding-inline-start: 1.2em; }
-.upd li { margin: 2px 0; }
+.upd li { margin: var(--space-050) 0; }
 .upd-list .upd li { overflow-wrap: anywhere; }
 .upd-list .upd li:not(.upd-date) { margin: var(--space-1) 0; }   /* a day line keeps its outdent and the space above */
 .upd-list .upd code { font: 0.92em var(--font-mono); }
@@ -111,7 +111,7 @@ html.glass .local-edits { background: color-mix(in srgb, var(--destructive) 12%,
 .job .body .why.muted { color: var(--muted-foreground); }
 .job .body .who { color: var(--foreground); font-size: var(--text-sm); text-decoration: none; }
 .job .body .who:hover { text-decoration: underline; }
-.job .plan { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.job .plan { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-050); }
 .job .plan li { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
 .job .btn.remove { color: var(--muted-foreground); }
 .job .btn.remove:hover, .job .btn.remove:focus-visible { color: var(--destructive); }

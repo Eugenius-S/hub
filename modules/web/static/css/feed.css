@@ -25,7 +25,7 @@
 @keyframes outgoing-late { from { visibility: hidden; } to { visibility: visible; } }
 .row.from > .b { border-inline-start: 3px solid var(--who); padding-inline-start: var(--space-3); white-space: pre-wrap; }
 .row.from > .b > .md, .row.from .md { white-space: normal; }
-.byline { display: inline-flex; align-items: center; gap: 6px; color: var(--who); font: 600 var(--text-xs)/1.55 var(--font); }
+.byline { display: inline-flex; align-items: center; gap: var(--space-150); color: var(--who); font: 600 var(--text-xs)/1.55 var(--font); }
 .byline .av { width: calc(17px * var(--ui-scale, 1)); height: calc(17px * var(--ui-scale, 1)); display: grid; place-items: center; border-radius: var(--radius-xs); background: var(--who-soft); color: var(--who); font-size: calc(10px * var(--ui-scale, 1)); font-weight: 650; }
 .who.quiet { --who: var(--muted-foreground); --who-soft: var(--muted); }
 .byline .av.emoji { background: transparent; font-size: calc(14px * var(--ui-scale, 1)); }
@@ -75,14 +75,14 @@
 .clamp-more { font: var(--text-xs)/1.55 var(--font); }
 /* group row: messages sessions send to each other, collapsed in place ("Brief") */
 .chat-group { grid-template-columns: minmax(0, 1fr); }
-.chat-head { display: flex; align-items: center; gap: var(--space-3); width: 100%; padding: 6px var(--space-3); border: 1px dashed var(--border); border-radius: var(--radius-lg);
+.chat-head { display: flex; align-items: center; gap: var(--space-3); width: 100%; padding: var(--space-150) var(--space-3); border: 1px dashed var(--border); border-radius: var(--radius-lg);
   background: transparent; color: var(--muted-foreground); font: var(--text-sm)/1.5 var(--font); text-align: start; cursor: pointer; }
 .chat-head:hover { color: var(--foreground); border-color: var(--input); }
 .chat-names { display: inline-flex; gap: var(--space-2); flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; }   /* on a phone the names shrink, the counter and arrow stay in the row */
 .chat-preview { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-count { flex: none; font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
 /* a write by a module with the core.write permission (core/corewrite.py): a small badge with the module name */
-.mod-badge { display: inline-block; margin-inline-end: 6px; padding: 0 5px; border: 1px dashed var(--border);
+.mod-badge { display: inline-block; margin-inline-end: var(--space-150); padding: 0 5px; border: 1px dashed var(--border);
   border-radius: var(--radius-sm); font-family: var(--font-mono); font-size: var(--text-xs); line-height: 1.5;
   color: var(--muted-foreground); vertical-align: 1px; }
 .chat-chev { flex: none; width: 14px; text-align: center; }
@@ -99,7 +99,7 @@
 .row.out > .g { color: var(--foreground); }
 .row.out.err > .g { color: var(--destructive); }
 .row.sys { color: var(--muted-foreground); font-size: var(--text-xs); line-height: 1.5; }
-.row.sys > .b { display: grid; gap: 2px; }
+.row.sys > .b { display: grid; gap: var(--space-050); }
 /* an executor stopped at once: the owner's act, in the normal text size, with a stop mark instead of the dot */
 .row.sys.stopped { color: var(--foreground); font-size: var(--text-sm); }
 .row.sys.stopped > .g { color: var(--destructive); }
@@ -128,8 +128,8 @@
 .attach-list img { --mw: 180px; --mh: 120px; max-width: 180px; max-height: 120px; border-radius: var(--radius-sm); outline: 1px solid oklch(0 0 0 / 0.1); display: block; }
 /* a long paste: a card of the apps' FeedTile, 190 x 64 — its first words in up to two lines and its size under them; a larger
    text grows it rather than spilling out */
-.attach-list a.paste-tile { box-sizing: border-box; width: 190px; min-height: 64px; display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 2px;
-  padding: 4px 10px; border-radius: var(--radius); background: var(--muted); color: var(--foreground); font-size: var(--text-sm); line-height: 1.25; text-decoration: none; text-align: start; }
+.attach-list a.paste-tile { box-sizing: border-box; width: 190px; min-height: 64px; display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: var(--space-050);
+  padding: 4px var(--space-250); border-radius: var(--radius); background: var(--muted); color: var(--foreground); font-size: var(--text-sm); line-height: 1.25; text-decoration: none; text-align: start; }
 .paste-tile .pt-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .paste-tile .pt-size { color: var(--muted-foreground); font-size: var(--text-xs); white-space: nowrap; }
 /* the words and the size take their direction from themselves, as the message text (base.css): an English paste on a
@@ -140,7 +140,7 @@
 .attach-list a.paste-tile:focus-visible { outline: 2px solid var(--ring, var(--primary)); outline-offset: 2px; }
 /* a screenshot sent to the user (hub send-file) is a milestone: larger than attachment previews */
 .sent-file .attach-list img { --mw: 480px; --mh: 320px; max-width: min(480px, 100%); max-height: 320px; }
-.sent-video { --mw: 640px; --mh: 420px; display: block; max-width: min(640px, 100%); max-height: 420px; margin-top: 6px; border-radius: var(--radius-sm); background: #000; }
+.sent-video { --mw: 640px; --mh: 420px; display: block; max-width: min(640px, 100%); max-height: 420px; margin-top: var(--space-150); border-radius: var(--radius-sm); background: #000; }
 /* a picture or video whose size the core read (feed.js sized): its box is kept before the file arrives. The width is the file's own
    (--w), the widest and the tallest the place allows (--mw, --mh) and the ratio (--ar = w / h): a portrait is narrow, not
    stretched to the widest and cut in height. A flat max-width/max-height of the place still hold, in a narrow container too */
@@ -254,7 +254,7 @@
 /* "Brief": collapsed turn steps — one quiet line, expands in place */
 .steps { display: grid; gap: var(--space-2); }
 .steps-head { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: var(--space-2); align-items: start; width: 100%;
-  padding: 2px 0; border: 0; background: none; text-align: start; cursor: pointer; color: var(--muted-foreground);
+  padding: var(--space-050) 0; border: 0; background: none; text-align: start; cursor: pointer; color: var(--muted-foreground);
   font-size: var(--text-xs); line-height: 1.55; border-radius: var(--radius-sm); }
 .steps-head > .g { font-family: var(--font-mono); text-align: center; }
 .steps-head:hover > span:last-child { color: var(--foreground); text-decoration: underline; text-underline-offset: 2px; }
@@ -272,7 +272,7 @@
 .board-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); min-width: 0; }
 .board-col h3 { margin: 0 0 var(--space-1); font-size: var(--text-sm); font-weight: 600; }
 .board-col h3 .n { color: var(--muted-foreground); font-weight: 400; }
-.board-card { display: grid; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; gap: 2px; text-align: start; padding: var(--space-2) var(--space-3); border: 1px solid var(--border);
+.board-card { display: grid; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; gap: var(--space-050); text-align: start; padding: var(--space-2) var(--space-3); border: 1px solid var(--border);
   border-radius: var(--radius); background: var(--card); color: inherit; font: inherit; cursor: pointer; }
 .board-card:hover { background: var(--muted); }
 .board-card.open { border-color: var(--ring); }
@@ -340,7 +340,7 @@
 .mention-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .mention-bar.sent { margin: 0 0 var(--space-1); }
 .mention-lead { font-size: var(--text-xs); color: var(--muted-foreground); }
-.mchip { padding: 2px var(--space-2) 2px var(--space-2); background: color-mix(in oklab, var(--st-free) 10%, var(--card)); }
+.mchip { padding: var(--space-050) var(--space-2) var(--space-050) var(--space-2); background: color-mix(in oklab, var(--st-free) 10%, var(--card)); }
 .mchip b { font-weight: 600; white-space: nowrap; }
 .mchip .x { padding-block: 0; padding-inline: var(--space-1) 0; }
 .seg.tabs { flex-wrap: wrap; }
@@ -395,7 +395,7 @@
 .row.older { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-1) 0 var(--space-3);
   font-size: var(--text-xs); color: var(--muted-foreground); white-space: nowrap; }
 .row.older::before, .row.older::after { content: ""; flex: 1; height: 1px; background: var(--border); }
-.row.older .btn { min-height: 0; padding: 2px var(--space-3); border: 1px solid var(--border); border-radius: 999px;
+.row.older .btn { min-height: 0; padding: var(--space-050) var(--space-3); border: 1px solid var(--border); border-radius: 999px;
   font-size: var(--text-xs); color: var(--muted-foreground); white-space: nowrap; }
 .row.older .btn:hover { color: var(--foreground); }
 
@@ -405,12 +405,12 @@
 .row.newdiv, main > .btn.jumpnew { --on-light: light-dark(color-mix(in oklch, var(--primary) 88%, black), var(--primary)); }
 .row.newdiv { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-6) 0 var(--space-2);   /* more above the border than below: the mark belongs to the new block */
   font-size: var(--text-xs); font-weight: 600; line-height: 1; color: var(--on-light); white-space: nowrap; }
-.row.newdiv .nlab { padding: 4px 10px; border-radius: var(--radius-pill, 999px); background: var(--on-light); color: var(--primary-foreground); }   /* solid, like the button's counter */
+.row.newdiv .nlab { padding: 4px var(--space-250); border-radius: var(--radius-pill, 999px); background: var(--on-light); color: var(--primary-foreground); }   /* solid, like the button's counter */
 .row.newdiv .nsince { font-weight: 400; color: var(--muted-foreground); }
 .row.newdiv::after { content: ""; flex: 1; height: 1px; background: var(--on-light); }
 main:has(> .jumpnew) > * { grid-column: 1; }   /* the feed, the header and the input go in the same column, not to the right of the button */
 main > .btn.jumpnew { grid-row: 4; grid-column: 1; align-self: end; justify-self: center; z-index: 2; position: relative;
-  display: inline-flex; align-items: center; gap: var(--space-2); height: 36px; min-height: 0; padding-block: 0; padding-inline: 10px 14px;
+  display: inline-flex; align-items: center; gap: var(--space-2); height: 36px; min-height: 0; padding-block: 0; padding-inline: var(--space-250) 14px;
   margin: 0 var(--space-6) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-pill, 999px); background: light-dark(var(--card), var(--muted));
   color: var(--foreground); font-size: var(--text-sm); font-weight: 500; line-height: 1;
   box-shadow: var(--jump-shadow, 0 1px 2px rgb(0 0 0 / 0.08), 0 4px 12px rgb(0 0 0 / 0.08)); animation: jump-in var(--dur-fast) var(--ease-out); }
@@ -441,7 +441,7 @@ main > .btn.jumpnew .n { min-width: 1.64em; height: 1.64em; padding: 0 0.45em; b
   background: color-mix(in oklab, var(--warning) 14%, var(--card)); }
 .minbar[hidden] { display: none; }
 .minbar-row { display: flex; align-items: center; gap: var(--space-3); min-height: 40px; box-sizing: border-box;
-  padding: 6px var(--space-6); font-size: var(--text-sm); color: var(--foreground); }
+  padding: var(--space-150) var(--space-6); font-size: var(--text-sm); color: var(--foreground); }
 .minbar-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .minbar-stops { color: var(--muted-foreground); }
 .minbar-err { color: var(--destructive); }
@@ -453,7 +453,7 @@ main > .btn.jumpnew .n { min-width: 1.64em; height: 1.64em; padding: 0 0.45em; b
   background: color-mix(in oklab, var(--warning) 9%, var(--card)); }
 .mcpwait[hidden] { display: none; }
 .mcpwait-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); min-height: 40px; box-sizing: border-box;
-  padding: 6px var(--space-6); font-size: var(--text-sm); color: var(--foreground); }
+  padding: var(--space-150) var(--space-6); font-size: var(--text-sm); color: var(--foreground); }
 .mcpwait-row + .mcpwait-row { border-top: 1px solid color-mix(in oklab, var(--warning) 20%, var(--border)); }
 .mcpwait-ic { display: inline-flex; flex: none; color: color-mix(in oklab, var(--warning) 70%, var(--foreground)); }
 .mcpwait-ic .icon { width: 16px; height: 16px; }
@@ -462,10 +462,10 @@ main > .btn.jumpnew .n { min-width: 1.64em; height: 1.64em; padding: 0 0.45em; b
 .mcpwait-row .btn { flex: none; }
 .mcpwait-err { flex: none; font-size: var(--text-xs); color: var(--destructive); cursor: help; }
 /* why a press or a sign-in failed: a line of its own under the row, under the server name */
-.mcpwait-why { flex: 1 1 100%; min-width: 0; margin-top: calc(var(--space-3) * -1 + 2px); padding-inline-start: calc(16px + var(--space-3));
+.mcpwait-why { flex: 1 1 100%; min-width: 0; margin-top: calc(var(--space-3) * -1 + var(--space-050)); padding-inline-start: calc(16px + var(--space-3));
   font-size: var(--text-xs); color: var(--destructive); overflow-wrap: anywhere; }
 .mcpwait-ok { flex: none; font-size: var(--text-xs); color: var(--success); white-space: nowrap; }
-.mcpwait-wait { display: inline-flex; flex: none; align-items: center; gap: 6px; font-size: var(--text-xs);
+.mcpwait-wait { display: inline-flex; flex: none; align-items: center; gap: var(--space-150); font-size: var(--text-xs);
   color: var(--muted-foreground); white-space: nowrap; }
 .mcpwait-wait::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%;
   border: 2px solid var(--border); border-top-color: var(--muted-foreground); animation: spin 0.9s linear infinite; }
@@ -558,7 +558,7 @@ main > .btn.jumpnew .n { min-width: 1.64em; height: 1.64em; padding: 0 0.45em; b
 .plugin-group { display: grid; gap: var(--space-1); }
 .plugin-group-head { margin: 0; font-size: var(--text-xs); font-weight: 600; color: var(--muted-foreground); }
 .plugin-section-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
-.plugin-sort { font: inherit; font-size: var(--text-xs); color: var(--foreground); background-color: var(--muted); border: 1px solid var(--border); border-radius: var(--radius); padding-block: 2px; padding-inline-start: var(--space-2); }
+.plugin-sort { font: inherit; font-size: var(--text-xs); color: var(--foreground); background-color: var(--muted); border: 1px solid var(--border); border-radius: var(--radius); padding-block: var(--space-050); padding-inline-start: var(--space-2); }
 .plugin-icon { width: 40px; height: 40px; flex: none; display: grid; place-items: center; overflow: hidden;
   border-radius: var(--radius); background: var(--muted); outline: 1px solid oklch(0 0 0 / 0.1); outline-offset: -1px; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .plugin-icon { outline-color: oklch(1 0 0 / 0.1); } }
@@ -635,7 +635,7 @@ main > .btn.jumpnew .n { min-width: 1.64em; height: 1.64em; padding: 0 0.45em; b
 .head .bg-line code { font: calc(11px * var(--ui-scale, 1)) var(--font-mono); color: var(--foreground); }
 
 /* the "Settings" tab: a setting row has the label on the left, the input on the right; "Advanced" is collapsed */
-.set-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: 6px var(--space-2);
+.set-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-150) var(--space-2);
   border-radius: var(--radius); border: 1px solid var(--border); background: var(--card); }
 .set-label { flex: 1 1 240px; min-width: 0; }
 .set-label small { display: block; color: var(--muted-foreground); }
@@ -654,20 +654,20 @@ main > .btn.jumpnew .n { min-width: 1.64em; height: 1.64em; padding: 0 0.45em; b
 /* steps of a helper agent inside an Agent step (feed.js, subSteps) */
 .sub-steps { margin-top: var(--space-2); }
 .sub-list > * { min-width: 0; }   /* long step output scrolls inside, the feed doesn't stretch */
-.sub-list { display: grid; gap: 2px; margin-block: var(--space-1) 0; margin-inline: var(--space-3) 0; padding-inline-start: var(--space-3); border-inline-start: 1px solid var(--border); }
+.sub-list { display: grid; gap: var(--space-050); margin-block: var(--space-1) 0; margin-inline: var(--space-3) 0; padding-inline-start: var(--space-3); border-inline-start: 1px solid var(--border); }
 .sub-step > summary { cursor: pointer; list-style: none; font: var(--text-sm)/1.55 var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sub-step > summary::-webkit-details-marker { display: none; }
-.sub-step > summary .st { margin-inline-end: 6px; color: var(--success); } .sub-step > summary .st[data-st="error"] { color: var(--destructive); }
+.sub-step > summary .st { margin-inline-end: var(--space-150); color: var(--success); } .sub-step > summary .st[data-st="error"] { color: var(--destructive); }
 .sub-step > summary .st[data-st="running"] { color: var(--primary); }
 .sub-step > summary .arg { color: var(--muted-foreground); }
-.sub-said { font-size: var(--text-xs); color: var(--muted-foreground); white-space: pre-wrap; padding: 2px 0; }
+.sub-said { font-size: var(--text-xs); color: var(--muted-foreground); white-space: pre-wrap; padding: var(--space-050) 0; }
 
 /* answered: gray, as secondary */
 .resolved .b, .resolved .b a { color: var(--muted-foreground); }
 
-.reactions { display: inline-flex; gap: 6px; align-items: center; margin-inline-start: 8px; }
+.reactions { display: inline-flex; gap: var(--space-150); align-items: center; margin-inline-start: 8px; }
 .react-pick, .react-chip { font: var(--text-md)/1 var(--font); text-decoration: none; }
-.react-chip.to-answer { position: relative; padding: 2px 4px; border-radius: 999px; }
+.react-chip.to-answer { position: relative; padding: var(--space-050) 4px; border-radius: 999px; }
 /* a finger's target: 12px above and below the chip answer to it, the chip's full width (the chip itself keeps its size,
    so the bubble does not grow); not sideways — "Reaction" stands to the right, with its own target */
 .react-chip.to-answer::after { content: ""; position: absolute; inset: -12px 0; }
@@ -675,20 +675,20 @@ main > .btn.jumpnew .n { min-width: 1.64em; height: 1.64em; padding: 0 0.45em; b
 .react-pick[aria-pressed="true"] { outline: 1px solid var(--border, currentColor); border-radius: 6px; }
 .react-emoji.kit-img { width: 1.15em; height: 1.15em; }
 /* the toolbar at a selected piece of a reply (js/quotesel.js): above the selection, on a phone — a strip above the input box */
-.quote-bar { position: fixed; z-index: var(--z-menu); display: flex; align-items: center; gap: var(--space-2); padding: 6px var(--space-3);
+.quote-bar { position: fixed; z-index: var(--z-menu); display: flex; align-items: center; gap: var(--space-2); padding: var(--space-150) var(--space-3);
   background: var(--card); color: var(--foreground); border-radius: var(--radius-lg); box-shadow: var(--shadow-lift); white-space: nowrap; }
 .quote-bar[hidden] { display: none; }
-.quote-bar .linkbtn { color: var(--foreground); display: inline-flex; align-items: center; gap: 6px; padding: 4px; border-radius: var(--radius-xs); }
+.quote-bar .linkbtn { color: var(--foreground); display: inline-flex; align-items: center; gap: var(--space-150); padding: 4px; border-radius: var(--radius-xs); }
 .quote-bar .linkbtn:hover { text-decoration: none; background: var(--accent); }
 .quote-bar .linkbtn:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.quote-bar .qb-reactions { display: inline-flex; gap: 2px; }
+.quote-bar .qb-reactions { display: inline-flex; gap: var(--space-050); }
 .quote-bar .qb-sep { align-self: stretch; width: 1px; background: var(--border); }
 .quote-bar.strip { justify-content: space-between; overflow-x: auto; }
 .module-gives { cursor: pointer; }
 .module-gives:not(.open) { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 /* feed search (js/feedsearch.js): the bar lies over the top of the feed, in its grid row; the feed is pushed down by its
    height (--fs-h is set by the bar itself). The header is recreated on every event, the bar is not: focus and typed text survive */
-main > .fsearch { grid-row: 4; align-self: start; z-index: 3; position: relative; display: grid; gap: 2px;
+main > .fsearch { grid-row: 4; align-self: start; z-index: 3; position: relative; display: grid; gap: var(--space-050);
   padding: var(--space-2) var(--space-6); background: var(--background); border-bottom: 1px solid var(--border); }
 /* one explicit column: the feed row is occupied by two items (the bar and the feed) — without this the grid created a second column */
 main:has(> .fsearch) > * { grid-column: 1; }
@@ -696,7 +696,7 @@ main:has(> .fsearch) > .feed { margin-top: var(--fs-h, 0px); }
 .fs-row { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
 .fs-row > .icon { flex: none; color: var(--muted-foreground); }
 .fs-row input { flex: 1; min-width: 0; width: 0; font: inherit; font-size: var(--text-sm); color: var(--foreground);
-  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 10px; }
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-150) var(--space-250); }
 .fs-row input:focus-visible { outline: 2px solid color-mix(in oklch, var(--primary) 50%, transparent); outline-offset: 0; }
 /* the count and the status line change on every keystroke: they have a fixed size of their own (contain: strict) — changing
    them doesn't recompute the layout of the whole feed (on 600 rows that cost ~35 ms per letter) */
@@ -740,7 +740,7 @@ mark.fs-hit.fs-cur { background: color-mix(in oklch, var(--warning) 75%, transpa
 .hubth-hd > b { color: var(--who); font-weight: 650; overflow-wrap: anywhere; }
 .hubth-chip { padding: 1px 8px; border-radius: var(--radius-sm, 4px); background: var(--who); color: var(--background); font: 650 var(--text-xs)/1.55 var(--font); white-space: nowrap; }
 .hubth-dim { color: var(--muted-foreground); font-size: var(--text-xs); overflow-wrap: anywhere; }
-.hubth-m { display: grid; gap: 2px; max-width: 86%; min-width: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-lg); }
+.hubth-m { display: grid; gap: var(--space-050); max-width: 86%; min-width: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-lg); }
 .hubth-m.out { justify-self: end; background: var(--front-soft); border-end-end-radius: var(--space-1); }
 .hubth-m.in { justify-self: start; background: var(--who-soft); border-end-start-radius: var(--space-1); }
 .hubth-by { display: flex; flex-wrap: wrap; gap: 0 var(--space-1); font-size: var(--text-xs); color: var(--muted-foreground); }

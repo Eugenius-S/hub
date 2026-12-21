@@ -1730,7 +1730,10 @@ defined, so a plugin that needs `"hub": "^1.48"` or lower gives each one a fallb
   color changed on an inner element does not reach them there: such a panel reads the color itself. `--text-base-default`
   is a color, while `--text-base` is a font size.
 
-A plugin may use either set. Nothing in the page reads the new names yet, so the look does not change.
+A plugin may use either set. The page's own rules read `--space-050`, `-150`, `-250` and `-500` for every padding, margin and
+gap of 2, 6, 10 and 20px, and `--radius-50` and `-250` for every radius of 2 and 10px (the values are the same, so the look
+does not change): a plugin or theme that sets one of these names changes those places of the page, so leave them alone unless
+that is what you mean.
 
 ### Optional control in the shared composer (1.31)
 

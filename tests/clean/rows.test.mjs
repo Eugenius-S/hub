@@ -137,13 +137,13 @@ const PHONE_ROWS = css.slice(css.indexOf("/* ---- Rows of the list on a phone"),
 
 test("the right column of a phone row stands on one edge: the time, the status and the plate are 8 from the row's end (16 from the screen), the plate is the second line's 20", () => {
   assert.ok(PHONE_ROWS.length > 1000);
-  assert.match(PHONE_ROWS, /min-height: 64px; padding: 10px 8px 10px 12px;/);   // the row keeps 8 at its end, not the 84 of a reserved slot
+  assert.match(PHONE_ROWS, /min-height: 64px; padding: var\(--space-250\) 8px var\(--space-250\) 12px;/);   // the row keeps 8 at its end, not the 84 of a reserved slot
   assert.match(PHONE_ROWS, /::before \{ content: attr\(data-clean-ago\); position: absolute; top: 10px; inset-inline-end: 8px;/);
   assert.match(PHONE_ROWS, /\.glyph:not\(\[data-s="idle"\], \[data-s="dialog"\], \[data-task\]\)\) \{\n    position: absolute; inset-inline-end: 8px; bottom: 10px; margin: 0; \}/);
   assert.match(PHONE_ROWS, /li\.has-forks > \.fork-toggle \{ position: absolute; top: auto; bottom: 10px; transform: none; inset-inline-end: 8px; box-sizing: border-box;\n    height: 20px;/);
   assert.match(PHONE_ROWS, /li\.has-forks > \.fork-toggle::after \{ content: ""; position: absolute; inset: -12px -8px; \}/);   // a 44 × 44 touch round a 20 plate
   assert.doesNotMatch(PHONE_ROWS, /84px/);   // an executor row ends where the agents' do too
-  assert.match(PHONE_ROWS, /padding: 6px 8px 6px 96px/);
+  assert.match(PHONE_ROWS, /padding: var\(--space-150\) 8px var\(--space-150\) 96px/);
 });
 
 test("the status stands beside the plate by the plate's measured width, and the second line stops short of the plate, the status or both", () => {
