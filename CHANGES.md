@@ -18,6 +18,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   Now the hub adds the size of the repo's files to those 512 MB before it makes the copy (files kept in Git LFS count
   at their real size). If they do not fit, the task is refused with "the disk is full", and you get the same low-disk
   notice as before. Takes effect after `hub restart`
+- A card under a question now shows only the files sent to you for that work, under "Files". Before, the block was
+  called "Result" and also listed every web address and file path an agent named in its report, so a research card
+  could show the pages the agent had read (its sources) instead of what you were asked about. Those addresses and
+  paths are no longer on the card, on the page, in Telegram or in the card's reminder; a card with no file sent for its
+  work has no block. Takes effect after `hub restart`
 
 ## 2026-12-20
 - The summary you get when you come back after "away" no longer lists, under the questions waiting for you, cards that
