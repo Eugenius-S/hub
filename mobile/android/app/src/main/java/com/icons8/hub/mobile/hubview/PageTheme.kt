@@ -44,4 +44,12 @@ object PageTheme {
 
     /** The colour of a message: an opaque "#rrggbb" (what the hub's page writes), or null — the window keeps its own. */
     fun parse(text: String?): Int? = HubColor.parse(text?.trim())
+
+    /** Whether the bars' icons over this colour are the dark ones (a light ground): its relative luminance (sRGB, WCAG)
+     *  over the middle grey's. A page in Clean light on a phone at night paints the bars light — white icons would vanish. */
+    fun darkInk(argb: Int): Boolean {
+        fun lin(c: Int): Double = (c / 255.0).let { if (it <= 0.03928) it / 12.92 else Math.pow((it + 0.055) / 1.055, 2.4) }
+        val l = 0.2126 * lin(argb shr 16 and 0xFF) + 0.7152 * lin(argb shr 8 and 0xFF) + 0.0722 * lin(argb and 0xFF)
+        return l > 0.179   // where black and white text have the same contrast on it
+    }
 }

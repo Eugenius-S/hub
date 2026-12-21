@@ -40,6 +40,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -234,7 +235,17 @@ class HubWindow(
 
     /** The system bars' places: the loading screen's ground while it covers the window, the page's colour after it. */
     private fun paintBars() {
-        container.setBackgroundColor(if (covered) loading.ground else pageColor ?: background)
+        val c = if (covered) loading.ground else pageColor ?: background
+        container.setBackgroundColor(c)
+        // the bars' icons for that ground, not the system's look: a light page on a phone at night keeps them readable
+        if (shown) barsInk(PageTheme.darkInk(c))
+    }
+
+    private fun barsInk(darkInk: Boolean) {
+        WindowCompat.getInsetsController(activity.window, container).apply {
+            isAppearanceLightStatusBars = darkInk
+            isAppearanceLightNavigationBars = darkInk
+        }
     }
 
     /** The loading screen's plates at the page's top as the strip leaves it. */
@@ -433,6 +444,7 @@ class HubWindow(
             (activity.findViewById<ViewGroup>(android.R.id.content)).addView(container,
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
+        paintBars()   // its bars' icons for its ground (hidden, it left them to the system's look)
         onScreenWhenPlaced()
         ViewCompat.requestApplyInsets(container)
         back.remove()
@@ -480,7 +492,9 @@ class HubWindow(
         fold = null
         back.remove()
         files.close()
+        val was = shown
         (container.parent as? ViewGroup)?.removeView(container)
+        if (was) barsInk(!dark)   // the shell's list again: the system's look (not for a window ended while hidden)
         web.onPause()
     }
 
@@ -568,6 +582,11 @@ class HubWindow(
         // the hub as last seen (appcache.js) is drawn by the page's own script, long before its load event — which waits
         // for every picture and icon through the channel: the loading screen goes as soon as the page has drawn it
         override fun onPageCommitVisible(view: WebView, url: String) {
+            // another origin's page (a sign-in) says no colour (the script and its channel are the hub's only): the window's own
+            if (origin(url) != origin(hub.web) && pageColor != null) {
+                pageColor = null
+                paintBars()
+            }
             if (origin(url) == origin(hub.web) && loading.stage == LoadingView.Stage.LOADING) keptShown(view, SystemClock.elapsedRealtime())
         }
 
