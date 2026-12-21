@@ -11,7 +11,7 @@ from modules.testchrome import chrome as testchrome
 ROOT = Path(__file__).resolve().parents[1]
 NODE, NODE_WHY = testchrome.node()   # Node 22+ (global navigator, WebSocket)
 FILES = sorted((ROOT / "mobile" / "test").glob("*.test.mjs"))
-EXPECTED = ("grabs", "hubcolor", "ink", "pair", "qrpick", "rows", "screen", "shell", "skip", "stateprobe", "views")
+EXPECTED = ("grabs", "hubcolor", "ink", "pagetheme", "pair", "qrpick", "rows", "screen", "shell", "skip", "stateprobe", "views")
 
 
 @unittest.skipUnless(NODE, NODE_WHY or "Node is required for the phone app's checks")

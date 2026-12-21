@@ -133,6 +133,13 @@ class HubWindow(
     }
     private val dark = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
         Configuration.UI_MODE_NIGHT_YES
+    /** The window's ground before the page has said its own colour (and for a page that says none). */
+    private val background = if (dark) Color.rgb(0x12, 0x12, 0x14) else Color.WHITE
+    /** The page's theme-color as it last said it (PageTheme): the system bars' places take it, as a browser's and the iOS
+     *  window's do — the list's ground on the list, a chat's in a chat. Null — none said, or not "#rrggbb". */
+    private var pageColor: Int? = null
+    /** The loading screen covers the window (its ground is the bars' then). */
+    private var covered = true
     /** The window's own screen until the page is there (connecting, loading, why it stopped). */
     val loading = LoadingView(activity, hub.name.ifEmpty { hub.id }, dark, { host.retry(hub.id) }, { close("back") })
 
@@ -141,12 +148,12 @@ class HubWindow(
 
     init {
         WebView.setWebContentsDebuggingEnabled(debuggable())
-        val background = if (dark) Color.rgb(0x12, 0x12, 0x14) else Color.WHITE
         // the system bars' places (the window is edge to edge and padded by them) show the container: the loading screen's
         // ground while it covers the window, so the bars and the plates are one ground; the page's colour after it
         container.setBackgroundColor(loading.ground)
         loading.onCover = {
-            container.setBackgroundColor(if (it) loading.ground else background)
+            covered = it
+            paintBars()
             // plates kept where they were while they showed (stripFor) go under the strip now, unseen: the screen has gone,
             // or it stopped and shows its words on the bare ground (a failure's cancelled fade never ends in onCover(false))
             if (!loading.platesUp) placePlates()
@@ -223,6 +230,11 @@ class HubWindow(
         // A page the plates do not meet (another origin's sign-in) leaves them where they are while they show: they follow
         // when they no longer do (onCover: the screen has gone, or a failure shows its words without them)
         if (plates) placePlates()
+    }
+
+    /** The system bars' places: the loading screen's ground while it covers the window, the page's colour after it. */
+    private fun paintBars() {
+        container.setBackgroundColor(if (covered) loading.ground else pageColor ?: background)
     }
 
     /** The loading screen's plates at the page's top as the strip leaves it. */
@@ -397,6 +409,17 @@ class HubWindow(
             WebViewCompat.addWebMessageListener(web, "hubSwitch", setOf(ruleOrigin())) { _, message, _, isMainFrame, _ ->
                 if (isMainFrame) pageAsked(message.data)
             }
+        }
+        // the page's colour for the bars (a WebView has no themeColor): the channel first, then the script that speaks on it
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addWebMessageListener(web, PageTheme.CHANNEL, setOf(ruleOrigin())) { _, message, _, isMainFrame, _ ->
+                if (isMainFrame) {
+                    pageColor = PageTheme.parse(message.data)
+                    paintBars()
+                }
+            }
+            WebViewCompat.addDocumentStartJavaScript(web, PageTheme.SCRIPT, setOf(ruleOrigin()))
         }
         web.webViewClient = Client()
         web.webChromeClient = chrome
