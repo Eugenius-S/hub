@@ -29,6 +29,7 @@ import time
 import platforms
 from core import codestore, coretext, perms, workspace
 from core.coretext import T
+from hosts import copyfolder   # it calls back into this module only at run time
 
 # why there is no copy, what the cleanup did (to whoever raised the executor, the hub's notice) and the copy's checks
 NO_FOLDER = T("core.worktree.no_folder", "there is no folder {path}")
@@ -1496,21 +1497,9 @@ def prepare(cwd, name, branch=None, from_main=False, with_base=False, space=None
         if not any(_git(top, "rev-parse", "--verify", "--quiet", ref)[0] == 0
                    for ref in (f"refs/heads/{branch}", f"refs/remotes/origin/{branch}")):
             return None, info, NO_BRANCH.format(branch=branch, top=top)
-    branch = info["branch"]
-    # the previous git was killed halfway (a hub restart in the middle of checkout): the record is locked "initializing"; redo it
-    if _redo_or_unlock(top, path):
-        _drop_half(top, path)   # keeping the branch: its commit is HEAD, add will take it
-    made = None   # the copy and branch were created here: if it does not reach the end, remove (only our own: the branch without foreign commits)
-    if not os.path.exists(path):
-        hide_copies(top)
-        _note_repo(path, top)
-        # a branch from origin without a local one: git creates its own, tracking it
-        has_branch = info.get("keep_branch") or _git(top, "rev-parse", "--verify", "--quiet", branch)[0] == 0
-        start = None if has_branch else _start(here, from_main, info)
-        err = _add(top, path, branch, has_branch, start)
-        if err:
-            return None, info, err
-        made = (None if has_branch else branch, start)
+    made, err = copyfolder.make(top, here, path, info, from_main, name, state, clouds)
+    if err:
+        return None, info, err
     # 2026-10-23: preparation that failed after `worktree add` (a git timeout) left the copy and branch without a session;
     # cleanup did not see it, and a retry under the same name went into the half copy
     try:
@@ -1544,7 +1533,7 @@ def _finish(top, rel, path, info):
          {f"worktree {os.path.realpath(x[9:])}" for x in listed.splitlines() if x.startswith("worktree ")}),
         (CHECK_CLEAN, _git(path, "status", "--porcelain")[1] == ""),
     ]
-    info["checks"] = [[what, ok] for what, ok in checks]
+    info["checks"] += [[what, ok] for what, ok in checks]   # after what prepare noted before (an orphan moved aside)
     # a copy with a commit (git gives a copy for a repo without commits too): the direction in it is a mini-hub from birth (core/minihub.born)
     info["commits"] = _git(path, "rev-parse", "--verify", "--quiet", "HEAD")[0] == 0
     if copied:

@@ -5,6 +5,15 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-21
+- An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed
+  (for example on a full disk) and the hub stopped while removing the half-made copy, a folder could stay in
+  `.claude/worktrees/<name>` that git no longer knew. Every new task under that name then failed its checks. Now the
+  hub moves such a folder whole to its kept files (`kept/<name>-<time>/files` in the hub's state folder, with
+  `kept.json`) and makes a fresh copy; the copy's checks name where the files went. Nothing in it is deleted: delete
+  that folder yourself once you no longer need it. Folders git still knows, links, and other hubs' copies are left as
+  they were. Takes effect after `hub restart`
+
 ## 2026-12-20
 - The summary you get when you come back after "away" no longer lists, under the questions waiting for you, cards that
   went stale (no answer in 24 hours) before you came back. Such a row had no card to open, and the page no longer
