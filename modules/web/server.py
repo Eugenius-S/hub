@@ -36,7 +36,7 @@ from modules.tailnet import access  # noqa: E402
 from modules.web import attach  # noqa: E402
 from modules.web import apphello, pagecache, plainget, preload, refusallog, stream_feed, toolsweb  # noqa: E402 — toolsweb at start: a rollback keeps it
 from modules.web import linkweb  # noqa: E402 — a plugin by a GitHub link (spec d3825777)
-from modules.web import stream_delta  # noqa: E402
+from modules.web import stream_delta, stream_lean  # noqa: E402
 from modules.web.settings import reactions_on  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1985,7 +1985,7 @@ class Web:
                 + (["modules"] if mods else []) + ["upload.raw"]
                 # a Claude account pool (the built-in one or a login module's): "Accounts", the account in the usage
                 # block, choosing an account; the open flavor without a login module has none, its clients show none
-                + (["accounts", "accounts.use"] if self.pooled(cfg) else []) + ["send.tasks", "feed.post_by_id", "bus", "about.addresses", "about.lite", "send.app", "setup", "feed.on_behalf", "session.resume", "stream.delta2", "stream.feed", "page.password", "file.thumb", "file.poster"]
+                + (["accounts", "accounts.use"] if self.pooled(cfg) else []) + ["send.tasks", "feed.post_by_id", "bus", "about.addresses", "about.lite", "send.app", "setup", "feed.on_behalf", "session.resume", "stream.delta2", "stream.feed", "stream.lean", "page.password", "file.thumb", "file.poster"]
                 + (["voice.raw", "voice.send"] if voice_on else [])
                 # the app (app spec §4a): the steps run by themselves, the band is the only view of them
                 + (["setup.app"] if getattr(self.setup(), "app", False) else []),
@@ -3891,6 +3891,9 @@ class Web:
                 # ?delta=2 (feature stream.delta2): patches carry item deltas and a frame number; any other query is
                 # ignored, such a stream gets whole sections as before
                 deltas, frame = parse_qs(urlsplit(self.path).query).get("delta") == ["2"], 0
+                # &lean=thin with it (feature stream.lean): retired sessions thin in the first snapshot, the rest as
+                # patch 1 a moment later (stream_lean.py)
+                lean = stream_lean.asked(self.path)
                 # ?feed=<plugin>[,…] (feature stream.feed): new posts of those channels as `feed` events (stream_feed.py)
                 asked, since_post = stream_feed.parse(self.path)
                 cursors = None   # taken with the first snapshot built from the journal: before it every channel is empty
@@ -3934,9 +3937,8 @@ class Web:
                             news = []
                         if key != seen:
                             seen, sent = key, time.monotonic()
-                            if last is None:
-                                body = "{" + ",".join(f"{json.dumps(k)}:{v}" for k, v in parts.items()) + "}"
-                                put(f"event: snapshot\ndata: {body}\n\n".encode())
+                            if last is None:   # the snapshot, then the posts: it is the stream's start (stream_lean.py)
+                                frame = stream_lean.start(put, self.wfile.flush, parts, news, lean, web.stop)
                             elif deltas:   # the changed items of a big section, not the section (stream_delta.py)
                                 body = stream_delta.patch(last, parts, frame + 1)
                                 if body:
@@ -3956,8 +3958,6 @@ class Web:
                             last = parts
                         else:
                             put(b": ping\n\n")
-                        for event in news:   # after the first snapshot: it is the stream's start
-                            put(event)
                         self.wfile.flush()
                 except (BrokenPipeError, ConnectionResetError, TimeoutError):   # the client left or has not read for conn_timeout
                     pass

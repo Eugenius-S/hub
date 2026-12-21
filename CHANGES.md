@@ -33,6 +33,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   wide window and the Classic look are as before). The strip was also white over the light session list: the app now
   takes the page's colour on iPhone and Android, and the clock and battery icons stay readable on it. The page part works
   after reloading it; the app part comes with the next version of the app — thanks: @kalimullin
+- Clients: a stream can ask for a lighter first snapshot. `GET /api/stream?delta=2&lean=thin` (`stream.lean` in
+  `features`) sends a hub's quiet retired executors with only the fields that name and place their row, and the rest
+  of them as the next patch right after it; on a hub with 1182 retired executors the first snapshot is 272 KB instead
+  of 633 KB, and, measured on the page with the phone app's settings, the first list row on Fast 3G comes in 6.1 s
+  instead of 7.8 s (medians) once the page and the app ask for it. Only hubs with 200 or more retired sessions cut; a client
+  that does not ask gets the stream as before. The page and the phone app ask for it in later changes. Plugin API
+  version unchanged (1.49, not released yet). Takes effect after `hub restart` — thanks: @kalimullin (PR #245)
 - Voice recording in Chrome no longer gets lost or fails with "ffmpeg could not read it". A recording stopped in the
   same moment it started (Chrome writes only a 110-byte header, with no sound) is no longer sent: the page keeps the
   field and its reply as they were and says the microphone gave no sound; if such a file still reaches the hub, it
