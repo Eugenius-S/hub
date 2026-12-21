@@ -23,6 +23,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   could show the pages the agent had read (its sources) instead of what you were asked about. Those addresses and
   paths are no longer on the card, on the page, in Telegram or in the card's reminder; a card with no file sent for its
   work has no block. Takes effect after `hub restart`
+- In the phone app, the strip behind the clock now has the colour of the screen under it. Before, an open chat kept the
+  session list's colour there, so a darker stripe sat over the chat in Clean dark (and a lighter one in light). The page
+  now tells the phone the chat's own colour in a chat and the list's on the list (in Clean, on a phone's width only; a
+  wide window and the Classic look are as before). On Android the strip was also white over the light session list: the
+  app now takes the page's colour, as the iPhone app already did. The page part works after reloading it; the Android
+  part comes with the next version of the app — thanks: @kalimullin
 
 ## 2026-12-20
 - The summary you get when you come back after "away" no longer lists, under the questions waiting for you, cards that
