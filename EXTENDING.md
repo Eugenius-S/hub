@@ -1953,8 +1953,9 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
 - `GET /api/stream?delta=2&lean=thin` (API 1.49, `stream.lean` in `features`) is the same delta stream with a lighter first
   `snapshot` on a hub with a few hundred retired sessions (executors that handed in): every session is there, and a
   quiet retired one (no `unread`, `attention`, `pending`, `terminal`, `status` "waiting" or request for the owner)
-  carries only `name`, `state`, `since`, `role`, `kind`, `raised_by`, `retired`, `label`, `status`, `icon`,
-  `own_icon`, `system`, `last_out`, `seen`, `unread`, `cwd`, `engine`, `model`; a retired one that wants the owner
+  carries only `name`, `state`, `since`, `out_head_ts`, `role`, `kind`, `raised_by`, `backlog`, `retired`, `label`,
+  `status`, `stopped`, `icon`, `own_icon`, `system`, `last_out`, `seen`, `unread`, `cwd`, `engine`, `model`; a retired
+  one that wants the owner
   goes whole. Right after it patch 1 brings the cut sessions whole, by the rules above (usually under
   `_delta.sessions`, or `sessions` whole when that is shorter); nothing else is new. A client that reads a quiet
   retired session's other fields (`info`, `usage`, `tools`, `about`, `out_head`, …) must expect them missing until
