@@ -29450,8 +29450,14 @@ class PageInChrome(test_web.WebTest):
         p.start()
         self.addCleanup(p.stop)
         self.addCleanup(secretpin._open.clear)
+        # the PIN is the subject, not the machine: without the cryptography library (or with a key store that refuses) the
+        # vault is "no_lib"/"broken", and the tab then has no toolbar for "Lock" to stand in
+        from modules.secrets import vault
+        ok = mock.patch.object(vault, "status", return_value="ok")
+        ok.start()
+        self.addCleanup(ok.stop)
         pin = "730519"   # made up
-        field = "document.querySelector('.secrets [data-pin=\"%s\"]')"
+        field ="document.querySelector('.secrets [data-pin=\"%s\"]')"
         type_in = lambda key, text: [{"eval": f"{field % key}.focus(); 1"}, {"typed": text}]   # noqa: E731
         from core import i18n
         # the tab's count in the side column (a phone shows the list of sections apart: there is none beside the tab)
