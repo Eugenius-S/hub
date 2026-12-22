@@ -161,11 +161,11 @@ def published(version):
 
 
 def pin_tree(tree, given=""):
-    """--pin: the version given by hand (--version / HUB_PIN_CLAUDE) as is, once Anthropic has it — a newer claude than
-    the stable channel's, or a rollback — with the HAND mark; without one the stable channel's, but a version pinned by
-    hand stays while it is newer (the nightlies keep it until stable passes it; then the mark goes). Not pinned by hand,
-    the tree follows stable both ways (a build Anthropic withdrew from stable leaves with it). -> the line to print;
-    OSError — nothing written."""
+    """--pin: the version given by hand (--version / HUB_PIN_CLAUDE) as is, once Anthropic has it, with the HAND mark;
+    without one the stable channel's, but a version pinned by hand stays while it is newer (the nightlies keep a claude
+    only the latest channel has until stable passes it; then the mark goes). One given below stable holds for that run
+    only: the next pin without the variable is stable again. Not pinned by hand, the tree follows stable both ways (a
+    build Anthropic withdrew from stable leaves with it). -> the line to print; OSError — nothing written."""
     if given:
         if not re.fullmatch(r"\d+\.\d+\.\d+", given):
             raise OSError(f"--version: not a version: {given[:80]!r}")

@@ -267,7 +267,7 @@ class CompatRun(unittest.TestCase):
         with open(path, newline="") as f:
             self.assertIn('CLAUDE_TESTED = "2.1.356"', f.read())
         out = self.main("--pin", tree, "--version", "2.1.352", env=self.downloads(blocked, "2.1.352"))
-        self.assertEqual(out.returncode, 0, out.stderr)   # given by hand: written as is (a rollback)
+        self.assertEqual(out.returncode, 0, out.stderr)   # given by hand: written as is, an older one too
         with open(path, newline="") as f:
             self.assertIn('CLAUDE_TESTED = "2.1.352"', f.read())
         for bad in ("latest", "2.1.355-beta", "2.1", "2.1.535"):   # the last: a typo Anthropic has no release of
