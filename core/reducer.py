@@ -1726,7 +1726,7 @@ def _mcp_and_catalog(st, ev, kind, data, actions, ctx):
         return mcpwatch.login_step(st, ev, data, actions)
     if kind == "catalog.loaded":
         # a previous hub's event may carry the env and headers of MCP servers; they do not go into the state
-        old, st["catalog"] = st["catalog"], redact.public_catalog(data.get("tools"))
+        old = toolsuggest.catalog_loaded(st, data)
         tools.close_held(st, ev, st["sessions"].values())
         if data.get("restart_updated"):
             _plugins_updated(st, old)

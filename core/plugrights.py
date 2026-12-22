@@ -456,12 +456,13 @@ def wider(new, approved):
     return [p for p in new if approved is None or _same(tuple(p)) not in have]
 
 
-def shown(right):
-    """A right for the screen: "a process on the machine…: python3 main.py"."""
+def shown(right, lang=None):
+    """A right for the screen: "a process on the machine…: python3 main.py". lang — in that language, not this process's
+    (the page's look gives the fingerprint in the language of hubd's catalog: core/linkadd)."""
+    from core import i18n
     kind, what = _same(tuple(right))
     if kind == "unknown" and what.endswith(UNREADABLE):
-        from core import i18n
-        what = i18n.t("core.plugrights.unreadable", what=what[:-len(UNREADABLE)])
+        what = i18n.tr(lang or i18n.current(), "core.plugrights.unreadable", what=what[:-len(UNREADABLE)])
     if kind == "process":
         try:
             what = " ".join(json.loads(what))
@@ -469,7 +470,8 @@ def shown(right):
             pass
     if kind in ("hook", "mcp", "lsp", "monitor", "shell") and len(what) > 240:
         what = what[:240] + "…"
-    return LABELS.get(kind, kind) + (f": {what}" if what else "")
+    words = i18n.tr(lang, _LABEL_KEYS[kind]) if lang and kind in _LABEL_KEYS else LABELS.get(kind, kind)
+    return words + (f": {what}" if what else "")
 
 
 def digest(rights):

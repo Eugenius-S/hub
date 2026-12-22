@@ -45,6 +45,12 @@ attaches to each session's next message only what it has not seen yet; the page 
 - On a Mac, the update self-check no longer shows "Keychain Not Found" windows: the tests of the secrets vault keep
   their key in a file of the test's folder instead of the Mac Keychain. Nothing to do. — thanks: @kalimullin,
   @eniwito (PR #255)
+- Installing a plugin that runs code (hooks, servers, scripts) by its GitHub link for a session from the "Tools" panel
+  no longer fails with "the conditions changed since they were shown" again and again. The page described what the
+  plugin runs in your current language, and the hub checked your press against its catalog in the language it started
+  with. When the two differed (after you switched the hub's language, or on a new hub that learned your language after
+  it started), the plugin was installed but never given to the session. Now the check uses the catalog's language.
+  Takes effect after `hub restart`
 
 ## 2026-12-21
 - An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed

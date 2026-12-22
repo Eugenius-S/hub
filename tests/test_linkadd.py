@@ -11,7 +11,7 @@ import threading
 import unittest
 from unittest import mock
 
-from core import catalog, journal, linkadd, marketplace, marketplaces, mpinstall, toolsuggest
+from core import catalog, i18n, journal, linkadd, marketplace, marketplaces, mpinstall, toolsuggest
 from tests import test_web
 from tests.test_modapi_sources import Hub, Source, git
 
@@ -191,6 +191,20 @@ class Press(Base):
         again = self.peek("https://github.com/alice/seo")["entries"][0]
         self.assertEqual((again["installed"], again["newer"]), (row["code"], False))
 
+    def test_the_fingerprint_is_in_the_language_of_hubds_catalog_not_the_pages(self):
+        # the page server speaks the owner's language of the moment (core/tail.py), hubd the one it started with: the
+        # look's words of what runs were in another language than the catalog's, and every press was refused
+        self.repo("alice/seo", SEO)
+        with mock.patch.object(i18n, "current", return_value="en"):
+            got = self.peek("https://github.com/alice/seo", st={"catalog_lang": "ru", "sessions": {}})
+        (row,) = got["entries"]
+        self.assertTrue(all(r.isascii() for r in row["runs"]))   # the screen stays in the page's language
+        self.install("https://github.com/alice/seo", row, got["at"])
+        catalog._runs_cache.clear()
+        with mock.patch.object(i18n, "current", return_value="ru"):
+            built = catalog.build({**catalog.DEFAULTS, **self.hub.cfg(), "base": []})
+        self.assertEqual(toolsuggest.fingerprint({"catalog": built, "sessions": {}}, "seo@seo"), row["fp"])
+
     def test_a_new_commit_between_the_look_and_the_press_connects_nothing(self):
         src = self.repo("alice/seo", SEO)
         got = self.peek("https://github.com/alice/seo")
@@ -365,6 +379,13 @@ class Served(test_web.WebTest):
         self.addCleanup(patch.stop)
         self.seed()
         self.j.append("core.started", None, {"pid": 1, "tools_self": 1, "lead_tools": 2})
+        self.hubd("en")
+
+    def hubd(self, lang):
+        """hubd's language: it keeps the one it started with; the page server here follows this journal's (core/tail.py
+        — on a slow machine the switch fell between the look and the catalog read again, winstand)."""
+        self.hubd_lang = lang
+        self.j.append("catalog.loaded", None, {"tools": {}, "lang": lang})
         self.settle()
 
     def look(self, **more):
@@ -375,9 +396,10 @@ class Served(test_web.WebTest):
     def arrive(self, web, tool, code):
         """In place of hubd: the catalog read again with the installed plugin."""
         catalog._runs_cache.clear()
-        built = catalog.build({**catalog.DEFAULTS, **catalog.read_settings(self.cfg), "base": []})
+        with mock.patch.object(i18n, "current", return_value=self.hubd_lang):
+            built = catalog.build({**catalog.DEFAULTS, **catalog.read_settings(self.cfg), "base": []})
         from core import redact
-        self.j.append("catalog.loaded", None, {"tools": redact.public_catalog(built)})
+        self.j.append("catalog.loaded", None, {"tools": redact.public_catalog(built), "lang": self.hubd_lang})
         self.settle()
         return True
 
@@ -405,6 +427,18 @@ class Served(test_web.WebTest):
         (ev,) = [e for e in journal.read(self.j.path) if e["type"] == "tools.granted"]
         self.assertEqual((ev["entity"], ev["data"]["tool"], ev["data"]["fp"], ev["data"]["owner"]),
                          ("a", "seo@seo", got["entries"][0]["fp"], True))
+
+    def test_hubd_speaking_another_language_than_the_page_still_gives(self):
+        # live: hubd keeps the language it started with — after a switch of the language, or on a new hub that learned
+        # the owner's later; the page server speaks the new one
+        self.core_decides()
+        self.hubd("ru")
+        with mock.patch.object(i18n, "current", return_value="en"):
+            got = self.look(session="a")
+        with mock.patch("modules.web.linkweb._arrived", side_effect=self.arrive):
+            code, body = self.press(got, session="a")
+        self.assertEqual(code, 200, body)
+        self.assertIs(json.loads(body)["granted"], True)
 
     def test_another_fingerprint_installs_but_does_not_give(self):
         self.core_decides()
@@ -464,8 +498,31 @@ class Served(test_web.WebTest):
         self.assertEqual([s["entry"] for s in catalog.read_settings(self.cfg).get("sets") or [] if s.get("plugin")], ["seo"])
 
 
+class CatalogLanguage(unittest.TestCase):
+    """hubd says which language its catalog's words of what runs are in: the page's look gives the fingerprint in it."""
+
+    def test_the_catalog_carries_hubds_language_and_comes_again_when_it_changes(self):
+        import tempfile
+        import types
+        import platforms
+        from core.daemon import Hub
+        state = tempfile.mkdtemp(prefix="cat-lang-")
+        self.addCleanup(platforms.current.rmtree, state)
+        cfg = os.path.join(state, "hub.json")
+        with open(cfg, "w") as f:
+            json.dump({}, f)
+        with mock.patch.dict(os.environ, {"HUB_CONFIG": cfg}):
+            h = Hub(state, types.SimpleNamespace(), clock=lambda: 1000.0)
+            h.execute = lambda a: None
+            for lang in ("en", "en", "ru"):
+                with mock.patch.object(i18n, "current", return_value=lang):
+                    h.load_catalog()
+        got = [e["data"].get("lang") for e in journal.read(h.journal.path) if e["type"] == "catalog.loaded"]
+        self.assertEqual((got, h.state["catalog_lang"]), (["en", "ru"], "ru"))
+
+
 def load_tests(loader, standard, pattern):
     suite = unittest.TestSuite()   # Served is a WebTest: only its own tests, not the ones it inherits
-    for cls in (Parse, Look, Press, Review, Lone, Served):
+    for cls in (Parse, Look, Press, Review, Lone, Served, CatalogLanguage):
         suite.addTests(cls(n) for n in cls.__dict__ if n.startswith("test"))
     return suite
