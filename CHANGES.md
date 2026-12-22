@@ -13,7 +13,8 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Model menu: the row of an alias is named by the model list; a session still on the previous model says so until its
   restart.
 - On a Mac, the update self-check no longer shows "Keychain Not Found" windows: the tests of the secrets vault keep
-  their key in a file of the test's folder instead of the Mac Keychain. Nothing to do. — thanks: @kalimullin
+  their key in a file of the test's folder instead of the Mac Keychain. Nothing to do. — thanks: @kalimullin,
+  @eniwito (PR #255)
 
 ## 2026-12-21
 - An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed
