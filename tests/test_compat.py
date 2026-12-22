@@ -167,10 +167,10 @@ class CompatRun(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertEqual(json.loads(out.stdout)["results"]["2.1.291"]["status"], "ok")
 
-    def downloads(self, pointer):
-        """The fake Anthropic downloads whose stable channel names `pointer`."""
+    def downloads(self, pointer, release="2.1.400"):
+        """The fake Anthropic downloads whose stable channel names `pointer`, with the manifest of `release`."""
         from tests.fakes import claude_downloads
-        srv = claude_downloads.Server(claude_downloads.Key(), "2.1.400")
+        srv = claude_downloads.Server(claude_downloads.Key(), release)
         srv.pointer = pointer.encode() + b"\n"
         self.addCleanup(srv.close)
         return {"HUB_CLAUDE_DOWNLOADS": srv.url}
@@ -212,43 +212,66 @@ class CompatRun(unittest.TestCase):
             with open(path) as f:
                 self.assertIn('CLAUDE_TESTED = "2.1.218"', f.read())
 
-    def test_pin_never_lowers_the_tree_below_the_stable_channel(self):
+    def test_a_version_pinned_by_hand_outlives_the_nightlies_until_stable_passes_it(self):
         # a newer claude pinned by hand (the latest channel) survives the nightlies: stable only moves it forward
         path = self.tree()
         tree = os.path.dirname(os.path.dirname(path))
-        compat.pin(tree, "2.1.355")
-        out = self.main("--pin", tree, env=self.downloads("2.1.352"))
+
+        def line():
+            with open(path, newline="") as f:
+                return f.read().splitlines()[1]
+        compat.pin(tree, "2.1.355", hand=True)
+        self.assertEqual(line(), f'CLAUDE_TESTED = "2.1.355"   # the tested one  {compat.HAND}')
+        for _ in range(2):   # the morning's and the evening's nightly
+            out = self.main("--pin", tree, env=self.downloads("2.1.352"))
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertIn("2.1.355", out.stdout)
+            self.assertEqual(line(), f'CLAUDE_TESTED = "2.1.355"   # the tested one  {compat.HAND}')
+        out = self.main("--pin", tree, env=self.downloads("2.1.360"))   # stable got past it: stable again, unmarked
         self.assertEqual(out.returncode, 0, out.stderr)
-        self.assertIn("2.1.355", out.stdout)
-        with open(path, newline="") as f:
-            self.assertIn('CLAUDE_TESTED = "2.1.355"', f.read())
-        out = self.main("--pin", tree, env=self.downloads("2.1.360"))   # stable got past it: stable again
-        self.assertEqual(out.returncode, 0, out.stderr)
-        with open(path, newline="") as f:
-            self.assertIn('CLAUDE_TESTED = "2.1.360"', f.read())
-        compat.pin(tree, "2.1.99")   # compared as numbers, not as text
+        self.assertEqual(line(), 'CLAUDE_TESTED = "2.1.360"   # the tested one')
+        compat.pin(tree, "2.1.99", hand=True)   # compared as numbers, not as text
         self.main("--pin", tree, env=self.downloads("2.1.100"))
+        self.assertEqual(line(), 'CLAUDE_TESTED = "2.1.100"   # the tested one')
+
+    def test_an_unmarked_version_follows_stable_back(self):
+        # a build Anthropic withdrew from stable leaves the tree with it: the hubs download exactly CLAUDE_TESTED
+        path = self.tree()
+        tree = os.path.dirname(os.path.dirname(path))
+        compat.pin(tree, "2.1.360")
+        out = self.main("--pin", tree, env=self.downloads("2.1.358"))
+        self.assertEqual(out.returncode, 0, out.stderr)
         with open(path, newline="") as f:
-            self.assertIn('CLAUDE_TESTED = "2.1.100"', f.read())
+            self.assertIn('CLAUDE_TESTED = "2.1.358"   # the tested one\n', f.read())
+
+    def test_the_mark_keeps_a_windows_line_end(self):
+        path = self.tree()
+        with open(path, "w", newline="") as f:
+            f.write('A = 1\r\nCLAUDE_TESTED = "2.1.218"\r\nB = 2\r\n')
+        compat.pin(os.path.dirname(os.path.dirname(path)), "2.1.355", hand=True)
+        with open(path, newline="") as f:
+            self.assertEqual(f.read(), f'A = 1\r\nCLAUDE_TESTED = "2.1.355"  {compat.HAND}\r\nB = 2\r\n')
+        self.assertEqual(compat.tested(os.path.dirname(os.path.dirname(path))), ("2.1.355", True))
 
     def test_pin_with_an_explicit_version_needs_no_channel(self):
         path = self.tree()
         tree = os.path.dirname(os.path.dirname(path))
-        dead = self.downloads("<html>blocked</html>")   # the channel is not asked: it would refuse
-        out = self.main("--pin", tree, "--version", "2.1.355", env=dead)
+        blocked = "<html>blocked</html>"   # the channel is not asked: it would refuse
+        out = self.main("--pin", tree, "--version", "2.1.355", env=self.downloads(blocked, "2.1.355"))
         self.assertEqual(out.returncode, 0, out.stderr)
         with open(path, newline="") as f:
-            self.assertEqual(f.read(), 'PLUGIN_API = "1.9"\nCLAUDE_TESTED = "2.1.355"   # the tested one\nRUNTIME_MIN = 2\n')
-        out = self.main("--pin", tree, env={**dead, "HUB_PIN_CLAUDE": "2.1.356"})   # the same from the environment
-        self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertEqual(f.read(), f'PLUGIN_API = "1.9"\nCLAUDE_TESTED = "2.1.355"   # the tested one  {compat.HAND}\n'
+                                       'RUNTIME_MIN = 2\n')
+        out = self.main("--pin", tree, env={**self.downloads(blocked, "2.1.356"), "HUB_PIN_CLAUDE": "2.1.356"})
+        self.assertEqual(out.returncode, 0, out.stderr)   # the same from the environment
         with open(path, newline="") as f:
             self.assertIn('CLAUDE_TESTED = "2.1.356"', f.read())
-        out = self.main("--pin", tree, "--version", "2.1.352", env=dead)   # given by hand: written as is (a rollback)
-        self.assertEqual(out.returncode, 0, out.stderr)
+        out = self.main("--pin", tree, "--version", "2.1.352", env=self.downloads(blocked, "2.1.352"))
+        self.assertEqual(out.returncode, 0, out.stderr)   # given by hand: written as is (a rollback)
         with open(path, newline="") as f:
             self.assertIn('CLAUDE_TESTED = "2.1.352"', f.read())
-        for bad in ("latest", "2.1.355-beta", "2.1"):
-            out = self.main("--pin", tree, "--version", bad, env=dead)
+        for bad in ("latest", "2.1.355-beta", "2.1", "2.1.535"):   # the last: a typo Anthropic has no release of
+            out = self.main("--pin", tree, "--version", bad, env=self.downloads(blocked, "2.1.355"))
             self.assertEqual(out.returncode, 2, out.stdout)
             with open(path, newline="") as f:
                 self.assertIn('CLAUDE_TESTED = "2.1.352"', f.read())

@@ -8,8 +8,8 @@ closed one — no snapshot, the commits themselves. All or nothing up to the fir
 - the main copy and the embed are clean, on main; the public main of each is in their history (a commit there that is
   not here — someone merged on GitHub — code 6: merge it here through the gate first);
 - with new work in the core: the Claude Code the stable channel names written as CLAUDE_TESTED (tools/compat.py --pin;
-  never below the tree's own, and HUB_PIN_CLAUDE=<version> in the environment names a newer one by hand) and the
-  contributors rebuilt (tools/contributors.py): what changed is one commit "Release metadata: …" before the
+  HUB_PIN_CLAUDE=<version> in the environment names a newer one by hand, and that one, marked so, stays over the
+  next nightlies until stable passes it) and the contributors rebuilt (tools/contributors.py): what changed is one commit "Release metadata: …" before the
   checks — what goes out is what was checked; a new Claude Code alone sends nothing (hubs would restart onto an
   untested claude for nothing);
 - the checks: the leak gate over every commit the public main does not have and the tip as a tree (tools/leak_gate.py),

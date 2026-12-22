@@ -15,9 +15,11 @@ claude-code-releases/stable — what `hub setup claude` installs and the hubs' c
 2026-11-11: test only on the latest Claude Code at the time of the release, and a hub that needs a newer one installs
 it itself when it updates). --pin <tree> writes that version into <tree>/core/version.py CLAUDE_TESTED: publish.sh does it
 in every snapshot, the release tag tests the snapshot's CLAUDE_TESTED, and a hub whose claude is older installs it while
-it updates (modules/update). The pin never lowers the tree's CLAUDE_TESTED: a newer one given by hand — --version, or
-HUB_PIN_CLAUDE in the environment of publish.sh / push_main.py (a model that only the latest channel has yet) — is
-written as is and then outlives the nightlies until the stable channel passes it.
+it updates (modules/update). A version given by hand — --version, or HUB_PIN_CLAUDE in the environment of push_main.py
+/ publish.sh (a model that only the latest channel has yet) — is written as is once Anthropic's downloads have it, with
+a mark on the line; a marked version stays over the nightlies while it is newer than stable, an unmarked one follows
+stable both ways. It lasts only where the pinned tree is committed: push_main.py commits it into main, publish.sh and
+publish_pair.py pin a throwaway snapshot (give the variable on each run there until main carries the mark).
 
 The same from the environment (publish.sh sets them this way): HUB_COMPAT_VERSIONS, HUB_COMPAT_SSH, HUB_COMPAT_SSH_DIR.
 The second machine sleeps until needed (a Windows virtual machine eats a lot of memory): HUB_COMPAT_SSH_WAKE is the
@@ -53,7 +55,9 @@ HOOKS = ("session.started", "turn.started", "turn.stopped")   # without them the
 OK, REFUSED, TIMEOUT, HOOKLESS, ERROR, SKIPPED = "ok", "refused", "timeout", "hooks", "error", "skipped"
 BAD = (REFUSED, TIMEOUT, HOOKLESS)
 CHANNEL = "stable"   # the channel hubs install (core/claudeinstall) and their claude follows
-PIN = re.compile(r'^(CLAUDE_TESTED\s*=\s*)"[^"\n]*"', re.M)   # not MIN_CLAUDE = "…": core/version.py says why
+PIN = re.compile(r'^(CLAUDE_TESTED\s*=\s*)"[^"\n]*"([^\n]*)$', re.M)   # not MIN_CLAUDE = "…": core/version.py says why
+TESTED = re.compile(r'^CLAUDE_TESTED\s*=\s*"(\d+\.\d+\.\d+)"([^\n]*)$', re.M)
+HAND = "# pinned by hand (tools/compat.py --version): kept until the stable channel passes it"
 
 
 def vkey(version):
@@ -114,12 +118,18 @@ def stable():
     return got
 
 
-def pin(tree, version):
-    """CLAUDE_TESTED = version in <tree>/core/version.py (the line's value only); OSError — no such line."""
+def pin(tree, version, hand=False):
+    """CLAUDE_TESTED = version in <tree>/core/version.py (the line's value; its comment stays), with the HAND mark when
+    hand, without it otherwise; OSError — no such line."""
     path = os.path.join(tree, "core", "version.py")
     with open(path, encoding="utf-8", newline="") as f:
         text = f.read()
-    new, count = PIN.subn(lambda m: f'{m.group(1)}"{version}"', text)
+
+    def put(m):
+        rest = m.group(2).replace("  " + HAND, "")
+        cr = "\r" if rest.endswith("\r") else ""
+        return f'{m.group(1)}"{version}"{rest[:len(rest) - len(cr)]}{"  " + HAND if hand else ""}{cr}'
+    new, count = PIN.subn(put, text)
     if count != 1:
         raise OSError(f"{path}: {count} CLAUDE_TESTED lines, not one")
     with open(path, "w", encoding="utf-8", newline="") as f:
@@ -127,28 +137,45 @@ def pin(tree, version):
 
 
 def tested(tree):
-    """CLAUDE_TESTED of <tree>/core/version.py, "" — no file, no such line or not a plain version."""
+    """(CLAUDE_TESTED of <tree>/core/version.py, pinned by hand?); "" — no file, no such line or not a plain version."""
     try:
         with open(os.path.join(tree, "core", "version.py"), encoding="utf-8") as f:
-            found = re.search(r'^CLAUDE_TESTED\s*=\s*"(\d+\.\d+\.\d+)"', f.read(), re.M)
+            found = TESTED.search(f.read())
     except OSError:
-        return ""
-    return found.group(1) if found else ""
+        return "", False
+    return (found.group(1), HAND in found.group(2)) if found else ("", False)
+
+
+def published(version):
+    """OSError unless Anthropic's downloads have a release manifest of version (a typo given by hand would otherwise
+    go out: the hubs download exactly CLAUDE_TESTED, and the hand mark keeps it over the nightlies)."""
+    from core import claudeinstall, fetch
+    url = f"{claudeinstall.root()}{claudeinstall.RELEASES}/{version}/manifest.json"
+    try:
+        status, body = fetch.small(url)
+        data = json.loads(body) if status == 200 else None
+    except (claudeinstall.Failed, ValueError) as e:
+        raise OSError(f"Claude Code {version}: {e}") from None
+    if not isinstance(data, dict) or data.get("version") != version:
+        raise OSError(f"Claude Code {version}: no such release ({url}: HTTP {status})")
 
 
 def pin_tree(tree, given=""):
-    """--pin: the version given by hand (--version / HUB_PIN_CLAUDE) as is — a newer claude than the stable channel's,
-    or a rollback; without one the stable channel's, but never below what the tree already has (a version pinned by
-    hand outlives the nightlies until stable passes it). -> the line to print; OSError — nothing written."""
+    """--pin: the version given by hand (--version / HUB_PIN_CLAUDE) as is, once Anthropic has it — a newer claude than
+    the stable channel's, or a rollback — with the HAND mark; without one the stable channel's, but a version pinned by
+    hand stays while it is newer (the nightlies keep it until stable passes it; then the mark goes). Not pinned by hand,
+    the tree follows stable both ways (a build Anthropic withdrew from stable leaves with it). -> the line to print;
+    OSError — nothing written."""
     if given:
         if not re.fullmatch(r"\d+\.\d+\.\d+", given):
             raise OSError(f"--version: not a version: {given[:80]!r}")
-        pin(tree, given)
-        return f"CLAUDE_TESTED = {given} (given)"
-    got, now = stable(), tested(tree)
-    if now and vkey(now) > vkey(got):
-        pin(tree, now)
-        return f"CLAUDE_TESTED = {now} (kept: newer than Claude Code {CHANNEL} {got})"
+        published(given)
+        pin(tree, given, hand=True)
+        return f"CLAUDE_TESTED = {given} (given by hand)"
+    got, (now, hand) = stable(), tested(tree)
+    if hand and vkey(now) > vkey(got):
+        pin(tree, now, hand=True)
+        return f"CLAUDE_TESTED = {now} (pinned by hand, kept: newer than Claude Code {CHANNEL} {got})"
     pin(tree, got)
     return f"CLAUDE_TESTED = {got} (Claude Code {CHANNEL})"
 
@@ -511,9 +538,9 @@ def main(argv=None):
     ap.add_argument("--ssh-dir", default=os.environ.get("HUB_COMPAT_SSH_DIR", "C:\\hubrev\\compat"))
     ap.add_argument("--json", action="store_true", help="the result as one line of JSON (for the run over ssh)")
     ap.add_argument("--pin", metavar="TREE", help="write the stable channel's version into TREE/core/version.py "
-                    "CLAUDE_TESTED (publish.sh, into the snapshot) and exit; never below the tree's own")
+                    "CLAUDE_TESTED (publish.sh, into the snapshot) and exit; a version pinned by hand stays while newer")
     ap.add_argument("--version", default=os.environ.get("HUB_PIN_CLAUDE", ""), help="with --pin: this version instead "
-                    "of the stable channel's, written as is (also HUB_PIN_CLAUDE)")
+                    "of the stable channel's, written as is with the hand mark (also HUB_PIN_CLAUDE)")
     ap.add_argument("--token-stdin", action="store_true", help="claude's login: the token on the first line of stdin (how "
                     "the run over ssh passes it)")
     a = ap.parse_args(argv)
