@@ -37,6 +37,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   tried every 10 minutes in every session and promised to go on. Now it says once that it will not try by itself, and
   why. A sign-in, `hub mcp reconnect`, a session restart or new settings of the server make it try again. Timeouts, 5xx
   answers and any other 401 or 403 are retried as before. Takes effect after `hub restart` — thanks: @visualpharm (PR #251)
+- A plugin's own element is no longer drawn as a row of Settings. The rows, the links and the "…" menus of the Settings page
+  (the classes `sp-row`, `sp-link`, `sp-menu`) were styled anywhere on the page, so a plugin whose list happened to use the
+  same class name got the row's height, its flex box and its bottom line, and Clean's on top. Now these rules work only
+  inside Settings and the windows with its look (`.set-page`); Settings look as before, Classic and Clean. A plugin that
+  relied on these rules outside Settings sets its own. Nothing to enable: reload the page — thanks: @visualpharm (PR #237)
 
 ## 2026-12-21
 - An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed
