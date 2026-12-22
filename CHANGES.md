@@ -5,6 +5,12 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-22
+- The page now asks the hub for a lighter first snapshot when the hub can send one, so a hub with hundreds of finished
+  executors opens its list sooner on a phone. Before, the page always asked for the whole snapshot. The list is the
+  same: the finished executors' heavy details (tools, usage and so on) come about a moment after the first screen.
+  Nothing to turn on. Takes effect after `hub restart` and a page reload — thanks: @kalimullin (PR #246)
+
 ## 2026-12-21
 - An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed
   (for example on a full disk) and the hub stopped while removing the half-made copy, a folder could stay in
