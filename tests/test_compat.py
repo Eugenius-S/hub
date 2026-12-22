@@ -212,6 +212,47 @@ class CompatRun(unittest.TestCase):
             with open(path) as f:
                 self.assertIn('CLAUDE_TESTED = "2.1.218"', f.read())
 
+    def test_pin_never_lowers_the_tree_below_the_stable_channel(self):
+        # a newer claude pinned by hand (the latest channel) survives the nightlies: stable only moves it forward
+        path = self.tree()
+        tree = os.path.dirname(os.path.dirname(path))
+        compat.pin(tree, "2.1.355")
+        out = self.main("--pin", tree, env=self.downloads("2.1.352"))
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("2.1.355", out.stdout)
+        with open(path, newline="") as f:
+            self.assertIn('CLAUDE_TESTED = "2.1.355"', f.read())
+        out = self.main("--pin", tree, env=self.downloads("2.1.360"))   # stable got past it: stable again
+        self.assertEqual(out.returncode, 0, out.stderr)
+        with open(path, newline="") as f:
+            self.assertIn('CLAUDE_TESTED = "2.1.360"', f.read())
+        compat.pin(tree, "2.1.99")   # compared as numbers, not as text
+        self.main("--pin", tree, env=self.downloads("2.1.100"))
+        with open(path, newline="") as f:
+            self.assertIn('CLAUDE_TESTED = "2.1.100"', f.read())
+
+    def test_pin_with_an_explicit_version_needs_no_channel(self):
+        path = self.tree()
+        tree = os.path.dirname(os.path.dirname(path))
+        dead = self.downloads("<html>blocked</html>")   # the channel is not asked: it would refuse
+        out = self.main("--pin", tree, "--version", "2.1.355", env=dead)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        with open(path, newline="") as f:
+            self.assertEqual(f.read(), 'PLUGIN_API = "1.9"\nCLAUDE_TESTED = "2.1.355"   # the tested one\nRUNTIME_MIN = 2\n')
+        out = self.main("--pin", tree, env={**dead, "HUB_PIN_CLAUDE": "2.1.356"})   # the same from the environment
+        self.assertEqual(out.returncode, 0, out.stderr)
+        with open(path, newline="") as f:
+            self.assertIn('CLAUDE_TESTED = "2.1.356"', f.read())
+        out = self.main("--pin", tree, "--version", "2.1.352", env=dead)   # given by hand: written as is (a rollback)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        with open(path, newline="") as f:
+            self.assertIn('CLAUDE_TESTED = "2.1.352"', f.read())
+        for bad in ("latest", "2.1.355-beta", "2.1"):
+            out = self.main("--pin", tree, "--version", bad, env=dead)
+            self.assertEqual(out.returncode, 2, out.stdout)
+            with open(path, newline="") as f:
+                self.assertIn('CLAUDE_TESTED = "2.1.352"', f.read())
+
     def test_missing_version_installed_by_npm_into_temp(self):
         npm = os.path.join(self.dir, "npm")
         src = self.fake("2.1.250")

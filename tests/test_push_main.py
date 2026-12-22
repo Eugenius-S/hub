@@ -290,5 +290,21 @@ class Release(unittest.TestCase):
             self.assertIsNone(mod.embed_unpublished(tmp, {"embed_sha": sha}))
 
 
+class Pin(unittest.TestCase):
+    """The pin itself (tools/compat.py --pin): HUB_PIN_CLAUDE names the version by hand — a newer claude than the
+    stable channel's goes out with the nightly, the channel is not asked."""
+    def test_the_version_given_by_hand_is_written(self):
+        from tests.fakes import claude_downloads
+        srv = claude_downloads.Server(claude_downloads.Key(), "2.1.400")
+        srv.pointer = b"<html>blocked</html>\n"   # asked — the pin refuses with code 11
+        self.addCleanup(srv.close)
+        with tempfile.TemporaryDirectory(prefix="pushmain-pin-") as tree:
+            write(tree, "core/version.py", 'CLAUDE_TESTED = "2.1.218"\n')
+            with mock.patch.dict(os.environ, {"HUB_PIN_CLAUDE": "2.1.355", "HUB_CLAUDE_DOWNLOADS": srv.url}):
+                load("push_main").pin(tree)
+            with open(os.path.join(tree, "core", "version.py"), encoding="utf-8") as f:
+                self.assertEqual(f.read(), 'CLAUDE_TESTED = "2.1.355"\n')
+
+
 if __name__ == "__main__":
     unittest.main()

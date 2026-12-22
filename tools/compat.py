@@ -8,14 +8,16 @@ MCP; one turn on a cheap model. The result per version: ok / refused (what claud
 did not fire.
 
     tools/compat.py [--versions 2.1.218,…] [--timeout 120] [--ssh user@host] [--json]
-    tools/compat.py --pin <tree>
+    tools/compat.py --pin <tree> [--version 2.1.355]
 
 The version by default is one: the one Anthropic's stable channel names now (downloads.claude.ai
 claude-code-releases/stable — what `hub setup claude` installs and the hubs' claude updates itself to; owner decision
 2026-11-11: test only on the latest Claude Code at the time of the release, and a hub that needs a newer one installs
 it itself when it updates). --pin <tree> writes that version into <tree>/core/version.py CLAUDE_TESTED: publish.sh does it
 in every snapshot, the release tag tests the snapshot's CLAUDE_TESTED, and a hub whose claude is older installs it while
-it updates (modules/update).
+it updates (modules/update). The pin never lowers the tree's CLAUDE_TESTED: a newer one given by hand — --version, or
+HUB_PIN_CLAUDE in the environment of publish.sh / push_main.py (a model that only the latest channel has yet) — is
+written as is and then outlives the nightlies until the stable channel passes it.
 
 The same from the environment (publish.sh sets them this way): HUB_COMPAT_VERSIONS, HUB_COMPAT_SSH, HUB_COMPAT_SSH_DIR.
 The second machine sleeps until needed (a Windows virtual machine eats a lot of memory): HUB_COMPAT_SSH_WAKE is the
@@ -122,6 +124,33 @@ def pin(tree, version):
         raise OSError(f"{path}: {count} CLAUDE_TESTED lines, not one")
     with open(path, "w", encoding="utf-8", newline="") as f:
         f.write(new)
+
+
+def tested(tree):
+    """CLAUDE_TESTED of <tree>/core/version.py, "" — no file, no such line or not a plain version."""
+    try:
+        with open(os.path.join(tree, "core", "version.py"), encoding="utf-8") as f:
+            found = re.search(r'^CLAUDE_TESTED\s*=\s*"(\d+\.\d+\.\d+)"', f.read(), re.M)
+    except OSError:
+        return ""
+    return found.group(1) if found else ""
+
+
+def pin_tree(tree, given=""):
+    """--pin: the version given by hand (--version / HUB_PIN_CLAUDE) as is — a newer claude than the stable channel's,
+    or a rollback; without one the stable channel's, but never below what the tree already has (a version pinned by
+    hand outlives the nightlies until stable passes it). -> the line to print; OSError — nothing written."""
+    if given:
+        if not re.fullmatch(r"\d+\.\d+\.\d+", given):
+            raise OSError(f"--version: not a version: {given[:80]!r}")
+        pin(tree, given)
+        return f"CLAUDE_TESTED = {given} (given)"
+    got, now = stable(), tested(tree)
+    if now and vkey(now) > vkey(got):
+        pin(tree, now)
+        return f"CLAUDE_TESTED = {now} (kept: newer than Claude Code {CHANNEL} {got})"
+    pin(tree, got)
+    return f"CLAUDE_TESTED = {got} (Claude Code {CHANNEL})"
 
 
 def tail(text, lines=3, limit=300):
@@ -482,7 +511,9 @@ def main(argv=None):
     ap.add_argument("--ssh-dir", default=os.environ.get("HUB_COMPAT_SSH_DIR", "C:\\hubrev\\compat"))
     ap.add_argument("--json", action="store_true", help="the result as one line of JSON (for the run over ssh)")
     ap.add_argument("--pin", metavar="TREE", help="write the stable channel's version into TREE/core/version.py "
-                    "CLAUDE_TESTED (publish.sh, into the snapshot) and exit")
+                    "CLAUDE_TESTED (publish.sh, into the snapshot) and exit; never below the tree's own")
+    ap.add_argument("--version", default=os.environ.get("HUB_PIN_CLAUDE", ""), help="with --pin: this version instead "
+                    "of the stable channel's, written as is (also HUB_PIN_CLAUDE)")
     ap.add_argument("--token-stdin", action="store_true", help="claude's login: the token on the first line of stdin (how "
                     "the run over ssh passes it)")
     a = ap.parse_args(argv)
@@ -491,12 +522,10 @@ def main(argv=None):
         TOKEN = sys.stdin.readline().strip() or None
     if a.pin:
         try:
-            got = stable()
-            pin(a.pin, got)
+            print(pin_tree(a.pin, a.version.strip()))
         except OSError as e:
             print(f"--pin: {e}", file=sys.stderr)
             return 2
-        print(f"CLAUDE_TESTED = {got} (Claude Code {CHANNEL})")
         return 0
     extra = [v.strip() for v in a.versions.split(",") if v.strip()]
     if any(not is_version(v) for v in extra):
