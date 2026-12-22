@@ -12,6 +12,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   sessions to it; nothing to do. Haiku stays 5.5, Fable 5.2
 - Model menu: the row of an alias is named by the model list; a session still on the previous model says so until its
   restart.
+- You can choose where the hub takes Claude Code and Codex from. By default nothing changes: sessions run the version
+  pinned by the hub's release, the one it was tested with. "Local installation" runs your own `claude` or `codex`
+  (from PATH or `~/.local/bin`) with its own updates, so new models arrive before the next hub release; that version
+  has not been tested by the release, and the page says so. Choose it per engine in "Settings → Accounts", under the
+  engine's row ("Version"), or with `hub engines source claude local` (`pinned` to go back). New session launches
+  take it at once, no restart; running sessions keep their program. If no local installation is found, the pinned
+  copy keeps running, and `hub doctor` and the page say why. The hub still installs and updates nothing of yours.
 
 ## 2026-12-21
 - An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed

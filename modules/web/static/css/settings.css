@@ -468,6 +468,16 @@ main > .head.set-head { display: none; }
 .engines .eng-block { display: grid; gap: var(--space-4); margin-inline-start: var(--space-1); padding-inline-start: var(--space-4);
   border-inline-start: 2px solid var(--border); }
 .engines .eng-block .sp-group { margin: 0; }
+/* the «Version» row under an engine (js/engines.js sourceRow): what runs, and a calm note under it — untested by the
+   release, or why the local install is not taken */
+.engines .eng-source { max-width: 100%; }
+@media (max-width: 560px) {   /* a narrow screen: the pick goes under its line, whole, instead of cutting its words */
+  .engines .eng-source-row { flex-wrap: wrap; row-gap: var(--space-2); }
+  .engines .eng-source-row > .sp-r { flex: 1 1 100%; justify-content: flex-start; }
+}
+/* --warning is made for dots (too faint as text on white): mixed with the text colour it reads in both tones */
+.engines .eng-source-note { display: block; margin-top: var(--space-1);
+  color: color-mix(in srgb, var(--warning) 55%, var(--foreground)); }
 .engines .eng-block .ac { max-width: none; }
 .engines .eng-code { display: flex; gap: var(--space-2); padding-bottom: var(--space-3); }
 .engines .eng-code input { flex: 1; min-width: 0; }

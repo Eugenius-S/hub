@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 if __name__ == "__main__":   # before the imports: output and files are UTF-8 under any locale
     import platforms
     platforms.current.utf8_mode([os.path.realpath(__file__)] + sys.argv[1:])
-from core import archivefile, board, catalog, coretext, cutout, forms, httpd, i18n, journal, library, limitresume, minihub, modelcall, modstate, owner, parking, pluginicon, pluginstyle, shown, spool, tools, views  # noqa: E402
+from core import archivefile, board, catalog, coretext, cutout, enginesource, forms, httpd, i18n, journal, library, limitresume, minihub, modelcall, modstate, owner, parking, pluginicon, pluginstyle, shown, spool, tools, views  # noqa: E402
 import platforms  # noqa: E402
 from modules.voice import transcribe as voice  # noqa: E402
 from modules.jira import links as jira  # noqa: E402
@@ -2264,7 +2264,7 @@ class Web:
         «Setup» checks them (modules/setup: the version, the hub's own copy, an install or a sign-in under way, the
         account); its probes are cached there (a minute; a sign-in five). An engine that is off has no sign-in row.
         here: the request came from this machine and it has a screen — Claude Code's sign-in opens its local link, not
-        Anthropic's code to paste (as the setup band)."""
+        Anthropic's code to paste (as the setup band). source — where the program comes from (core/enginesource)."""
         from core import reducer
         cfg, st = self.config(), self.tail.reader.state
         s, working = self.setup(), self.working()
@@ -2279,7 +2279,7 @@ class Web:
         rows = []
         for row in self.engines_view(cfg, sessions):
             if not hasattr(s, "item_codex"):   # a «Setup» without the engines' checks: the snapshot's facts alone
-                rows.append({**row, "program": None, "sign_in": None})
+                rows.append({**row, "program": None, "sign_in": None, "source": enginesource.shown(row, self.state_dir, cfg)})
                 continue
             if row["id"] == "codex":
                 prog = s.item_codex()
@@ -2287,7 +2287,7 @@ class Web:
             else:
                 prog = s.item_claude()
                 login = s.item_login(cfg, prog["state"] == "ok", working, True) if row["allowed"] else None
-            rows.append({**row, "program": prog, "sign_in": login})
+            rows.append({**row, "program": prog, "sign_in": login, "source": enginesource.shown(row, self.state_dir, cfg)})
         whole = bool(((self.tail.reader.state.get("engines") or {}).get("codex_only_host")))
         here = bool(local and hasattr(s, "has_screen") and s.has_screen(True) is not False)
         return 200, {"engines": rows, "codex_only_host": whole, "here": here}

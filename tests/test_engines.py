@@ -181,6 +181,21 @@ class Command(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertNotIn("engines", self.read())
 
+    def test_source_is_the_owners_and_only_pinned_or_local(self):
+        # core/enginesource: `hub engines source <engine> pinned|local` writes the setting; the list says "local" only
+        from core import enginesource
+        seen = {"setting": "local", "source": "pinned", "path": "/home/x/claude", "reason": "missing", "version": "2.1.400"}
+        with mock.patch.object(enginesource, "status", lambda engine, state, cfg=None: seen):
+            self.assertEqual(self.run_cli("source", "claude", "local", me="maps", cfg={})[0], 1)
+            self.assertEqual(self.read(), {})
+            for bad in (("source", "claude"), ("source", "claude", "nightly"), ("source", "gpt", "local")):
+                self.assertEqual(self.run_cli(*bad)[0], 2, bad)
+            code, out, _ = self.run_cli("source", "claude", "local")
+        self.assertEqual((code, self.read()), (0, {"claude_source": "local"}))
+        self.assertIn(i18n.t("cli.doctor.source_missing", path="/home/x/claude"), out)   # the pinned copy runs, and why
+        self.assertIn(i18n.t("cli.engines.source_local"), self.run_cli()[1].splitlines()[0])
+        self.assertNotIn(i18n.t("cli.engines.source_local"), self.run_cli(cfg={})[1])
+
     def test_allow_main_deny_keep_host_in_step(self):
         self.run_cli(cfg={"model": "opus"})
         self.assertEqual(self.run_cli("allow", "codex")[0], 0)
