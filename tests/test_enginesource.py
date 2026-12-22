@@ -34,6 +34,9 @@ class Base(unittest.TestCase):
         self.addCleanup(env.stop)
         for k in ("HUB_CLAUDE", "HUB_REAL_CLAUDE", "HUB_CODEX_BIN", "HUB_CLAUDE_SWITCHES", *ownclaude.ENV):
             os.environ.pop(k, None)
+        put = mock.patch.object(ownclaude, "_PUT", set())   # a run from a hub session imported its HUB_CLAUDE_SWITCHES
+        put.start()
+        self.addCleanup(put.stop)
         self.exe = platforms.current.CLAUDE_EXE
 
     def put(self, path, text="#!/bin/sh\necho 9.9.9\n"):
@@ -179,7 +182,7 @@ class Claude(Base):
         probe = ("import os\nfrom core import ownclaude\nownclaude.command()\n"
                  "print(sorted(k for k in ownclaude.ENV if k in os.environ))")
         for own, left in (({}, "[]"), ({"DISABLE_AUTOUPDATER": "1"}, "['DISABLE_AUTOUPDATER']")):
-            with mock.patch.dict(os.environ, own), mock.patch.object(ownclaude, "_PUT", set()):   # a fresh hub-up
+            with mock.patch.dict(os.environ, own), mock.patch.object(ownclaude, "_PUT", set()):   # a fresh hub-up each
                 self.source()
                 ownclaude.command()   # hub-up: the copy, its switches into the environment hubd starts with
                 self.source(claude_source="local")
