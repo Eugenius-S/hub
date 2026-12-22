@@ -25,6 +25,7 @@ import { clock } from "./clock.js";
 import { post } from "./api.js";
 import { copyText } from "./markdown.js";
 import { confirmDlg } from "./dialogs.js";
+import { inputBox } from "./secreteye.js";
 import { locale, t } from "./i18n.js";
 import { fromText, giveBlock } from "./bussecret.js";
 
@@ -168,12 +169,13 @@ function ago(ts) {
 
 function lastLine(last) {
   if (!last) return t("web.secrets.never_used");
-  const when = ago(last.ts), who = last.who || "";
+  const when = ago(last.ts);
   if (last.how === "copy") return t("web.secrets.last_copy", { when });
-  const where = last.where || "";
+  const name = last.who || "", where = last.where || "";   // a hand-out always comes from a session
+  const who = t("web.secrets.who_session", { name });   // "session maps"; {name} alone where a language declines it
   const key = last.outcome === "pending" ? "web.secrets.last_pending" : last.outcome === "failed" ? "web.secrets.last_failed"
     : last.how === "exec" ? "web.secrets.last_exec" : "web.secrets.last_fill";
-  return t(key, { when, who, where });
+  return t(key, { when, who, name, where });
 }
 
 // who set a value: "" — the owner on this page, ":terminal" — `hub secret add` without a session, else a session
@@ -349,7 +351,6 @@ function fieldRow(r) {
   const head = el("div", "sec-f-lb");
   const label = r.label || (r.main ? mainLabel(r.key) : r.key);
   head.append(el("span", "sec-f-name", label));
-  if (fields) head.append(el("span", "sec-chip", kindWord(r.kind)));
   if (fields && !win.isNew && win.m.name) head.append(el("code", "sec-f-ref", `${win.m.name}:${r.key}`));
   const input = el("input", "sec-f-in");
   input.autocomplete = r.kind === "text" ? "off" : "new-password";
@@ -388,7 +389,7 @@ function fieldRow(r) {
   // a code field with its key set shows no field to type in: the key is replaced from its "…" (a field just made a code
   // field holds no key yet: its field stays)
   if (r.kind === "totp" && r.wasKind === "totp" && r.hasValue && !r.replace) box.append(el("p", "sec-f-totp", t("web.secrets.totp_set")));
-  else box.append(input);
+  else box.append(inputBox(r, input));
   if (win.open.has(r)) box.append(details(r));
   return box;
 }
@@ -427,7 +428,7 @@ function details(r) {
       kind.append(o);
     }
     kind.value = r.kind;
-    kind.addEventListener("change", () => { r.kind = kind.value; touched(); redrawFields(); });
+    kind.addEventListener("change", () => { r.kind = kind.value; r.reveal = false; touched(); redrawFields(); });
     d.append(field(t("web.secrets.field_kind"), kind));
     const acts = el("div", "sec-row");
     if (r.kind === "totp" && r.wasKind === "totp" && r.hasValue && !r.replace)

@@ -54,6 +54,10 @@ attaches to each session's next message only what it has not seen yet; the page 
 - In the dark theme the selected half of a switch is visible again: "All | Now" above the session list and the other
   two-part switches of the Clean look. Its plate was almost the colour of the track around it, so both halves looked the
   same. The light theme is unchanged. Reload the page — thanks: @visualpharm (PR #248)
+- Settings → Secrets: the line under a secret and the "Last time" row of its window start with the date and time, then
+  say who did what: "session maps filled it in on console.example.com", "you copied it", "given to session maps,
+  outcome unknown", "Nobody has used it yet". In Russian and Ukrainian the verb now agrees with "session". Reload the
+  page — thanks: @kalimullin (PR #261)
 - The "Away" panel takes the "Other" term in hours or in days: a unit menu stands beside the number, hours by default.
   More than 30 days is refused right under the field, and an empty or zero term asks for a number above zero. A term
   already set shows in days from two days up. Reload the page — thanks: @kalimullin (PR #263)
@@ -265,6 +269,10 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Clean: on the queue strip above the field, the grey plate under the mouse on "Now", "Send now" and "Undo" has air at the
   sides, as above and below it; before, it ended at the word. The air is there all the time, so nothing in the row moves
   when the mouse comes. Reload the page; no setting is needed — thanks: @eniwito (PR #234)
+- Settings → Secrets: a hidden or code field of a secret has an eye at its end. It shows what you are typing there and
+  hides it again; a saved value never comes to the page, so the eye has nothing else to show. The "Open"/"Hidden" chip
+  next to each field's name is gone: the kind of a field stays in its "…" menu. Reload the page; no setting is
+  needed — thanks: @kalimullin (PR #262)
 
 ### For sessions
 - `hub send liaison --to <hub> --secret <name> "…"` gives the other hub a secret of this hub's Secrets: the owner
