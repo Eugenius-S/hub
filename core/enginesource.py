@@ -101,7 +101,7 @@ def floor(engine):
     try:
         if engine == "claude":
             from core import version
-            return getattr(version, "CLAUDE_FLOOR", None)
+            return getattr(version, "CLAUDE_FLOOR", "2.1.218")   # a core before the name: its value then
         from core import codexinstall
         return codexinstall.MIN_CODEX
     except Exception:  # noqa: BLE001 — a tree without them: no floor

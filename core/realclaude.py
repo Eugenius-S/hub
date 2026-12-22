@@ -25,7 +25,7 @@ def find():
         return given
     try:
         from core import ownclaude
-        local = None if os.environ.get("HUB_CLAUDE") else getattr(ownclaude, "chosen_local", lambda: None)()
+        local = None if os.environ.get("HUB_CLAUDE") else ownclaude.chosen_local()
         own = None if os.environ.get("HUB_CLAUDE") else ownclaude.mine()   # the owner's own claude: as before
     except Exception:  # noqa: BLE001 — a tree without the file (a process of an older release): as before
         local = own = None

@@ -7,7 +7,8 @@ updated or read.
   or ~/.local/bin as before (a working copy names no version, a hub with updates off, the release before its copy came).
   Only the exact version: the sessions run on the tested one or, until it is there, as they did. A process of the
   previous release imports this file fresh from the new tree (the critic, the watchdog line — core/realclaude), so this
-  part needs only the stdlib and `platforms.current` names every release since 1.7 has.
+  part needs only the stdlib, `platforms.current` names every release since 1.7 has, and core/enginesource (its top is
+  the stdlib; it comes fresh from the same tree).
 - `fetch()` — the release's version into the folder, by processes of the new code only (the update, «Setup»,
   `hub setup claude`): the same copy of another hub of this user (instance registry) as a hard link when its size and
   sha256 are the signed manifest's, else Anthropic's signed manifest (core/claudeinstall: the pinned fingerprint) and
@@ -23,6 +24,10 @@ import shutil
 import time
 
 import platforms
+try:   # at the top: a rollback swaps the tree under a live process (its own top is the stdlib)
+    from core import enginesource
+except ImportError:   # a tree without it (the previous release with only these files new): as before
+    enginesource = None
 
 DIR = "claude-code"
 ENV = {"DISABLE_AUTOUPDATER": "1", "DISABLE_UPDATES": "1"}
@@ -165,9 +170,8 @@ def chosen_local(state=None):
     """The person's own claude when hub.json "claude_source" is "local" and it is there (core/enginesource), else None;
     found — the switches go out of this process's environment (unswitch): what it starts updates itself."""
     try:
-        from core import enginesource
-        got = enginesource.local_claude(state or state_dir())
-    except Exception:  # noqa: BLE001 — a tree without the file, unreadable settings: as before
+        got = enginesource.local_claude(state or state_dir()) if enginesource else None
+    except Exception:  # noqa: BLE001 — unreadable settings, a search that failed: as before
         return None
     if got:
         unswitch()

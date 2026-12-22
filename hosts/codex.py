@@ -66,7 +66,7 @@ import time
 import uuid
 
 import platforms
-from core import codexcli, codexthreads, i18n, perms
+from core import codexcli, codexthreads, enginesource, i18n, perms
 from hosts import (codex_cmds, codex_defaults, codex_items, codex_liaison, codex_life, codex_limits, codex_mcp,
                    codex_rules, codex_set)
 from hosts.codex_items import TOOL_NAMES, answer as _answer, tool as _tool, tool_result as _tool_result  # noqa: F401
@@ -111,7 +111,7 @@ def codex_bin(state_dir=None):
     not into PATH — core/codexinstall.own_place; state_dir — that hub's folder, this process's hub by default), PATH,
     ~/.local/bin (a service started without the user's PATH) — one search for the host, the sign-in, hub doctor, the
     core's model, the critic and the voice."""
-    from core import codexinstall, enginesource, runtime
+    from core import codexinstall, runtime
     state = state_dir or runtime.state_dir()
     own = codexinstall.own_place(state) if state else ""
     found = os.environ.get("HUB_CODEX_BIN") or enginesource.local_codex(state) \

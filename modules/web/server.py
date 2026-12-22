@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 if __name__ == "__main__":   # before the imports: output and files are UTF-8 under any locale
     import platforms
     platforms.current.utf8_mode([os.path.realpath(__file__)] + sys.argv[1:])
-from core import archivefile, board, catalog, coretext, cutout, forms, httpd, i18n, journal, library, limitresume, minihub, modelcall, modstate, owner, parking, pluginicon, pluginstyle, shown, spool, tools, views  # noqa: E402
+from core import archivefile, board, catalog, coretext, cutout, enginesource, forms, httpd, i18n, journal, library, limitresume, minihub, modelcall, modstate, owner, parking, pluginicon, pluginstyle, shown, spool, tools, views  # noqa: E402
 import platforms  # noqa: E402
 from modules.voice import transcribe as voice  # noqa: E402
 from modules.jira import links as jira  # noqa: E402
@@ -2267,7 +2267,7 @@ class Web:
         account); its probes are cached there (a minute; a sign-in five). An engine that is off has no sign-in row.
         here: the request came from this machine and it has a screen — Claude Code's sign-in opens its local link, not
         Anthropic's code to paste (as the setup band). source — where the program comes from (core/enginesource)."""
-        from core import enginesource, reducer
+        from core import reducer
         cfg, st = self.config(), self.tail.reader.state
         s, working = self.setup(), self.working()
         sessions = []
