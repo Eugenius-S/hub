@@ -84,6 +84,9 @@ aside { position: relative; display: flex; flex-direction: column; min-height: 0
 .srow[aria-current="true"] { background: var(--background); box-shadow: var(--shadow-plate); }
 .srow .nm { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .srow .lb { color: var(--muted-foreground); font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* by roles: a handed-in task's line is the start of its answer, which a thin first snapshot (stream.lean) brings a moment
+   later; the empty line keeps its height so the list does not move when it comes */
+html:not(.th-clean) #list .srow > .glyph[data-task="done"] + .txt .lb:empty::before { content: "\200b"; }
 /* open tasks on the direction board — a quiet number on the right */
 .srow .count { margin-inline-start: auto; align-self: center; min-width: 20px; padding: 0 var(--space-150); border-radius: 9999px;
   background: color-mix(in oklch, var(--foreground) 8%, transparent); color: var(--muted-foreground); font: 500 var(--text-xs) var(--font); text-align: center;
