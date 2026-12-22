@@ -38,6 +38,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   dictate into, these words stand at the top of the page. A microphone that worked on this page and then stopped
   answering is reported after 5 seconds, as before. Reload the page
 - Security: update. Nothing changes in how you use the hub, and there is nothing to set. Needs `hub restart`
+- Files: a link in an html report that opens a new tab opens it as an ordinary tab. Before, the tab stayed in the report's
+  sandbox: the site in it could not sign in, load its modules or keep its data, and looked broken. A tab opened earlier
+  stays as it was; open the link again. Reload the Files page once; no restart — thanks: @visualpharm (PR #266)
 
 ## 2026-12-22
 - Sessions run on Claude Code 2.1.355: opus and sonnet are the 5.6 models. The model button under the input field and
