@@ -93,12 +93,45 @@ def find_codex(state=None):
     return at if os.path.isfile(at) else None
 
 
+def floor(engine):
+    """The oldest version the core works with: older is never taken as the local one (core/version CLAUDE_FLOOR — what
+    «Setup» counts as ready; core/codexinstall MIN_CODEX)."""
+    try:
+        if engine == "claude":
+            from core import version
+            return getattr(version, "CLAUDE_FLOOR", None)
+        from core import codexinstall
+        return codexinstall.MIN_CODEX
+    except Exception:  # noqa: BLE001 — a tree without them: no floor
+        return None
+
+
+def too_old(ver, engine):
+    """`ver` is below the engine's floor; an unknown version is not (its first launch says it)."""
+    low = floor(engine)
+    key = lambda v: tuple(int(x) for x in v.split("."))   # noqa: E731
+    return bool(ver and low) and key(ver) < key(low)
+
+
+def _fit(found, engine, state):
+    return found if found and not too_old(_version(found, engine, state), engine) else None
+
+
 def local_claude(state=None):
-    return find_claude() if setting("claude", state) == LOCAL else None
+    return _fit(find_claude(), "claude", state) if setting("claude", state) == LOCAL else None
 
 
 def local_codex(state=None):
-    return find_codex(state) if setting("codex", state) == LOCAL else None
+    return _fit(find_codex(state), "codex", state) if setting("codex", state) == LOCAL else None
+
+
+def pinned_version(engine):
+    """The version the release tested: Claude Code's CLAUDE_TESTED of this tree, Codex's pinned release."""
+    from core import ownclaude
+    if engine == "claude":
+        return ownclaude.release()
+    from core import codexinstall
+    return codexinstall.PIN["version"]
 
 
 def _version(exe, engine, state):
@@ -117,6 +150,7 @@ def _version(exe, engine, state):
     key = (real, st.st_mtime_ns, st.st_size)
     if key in _VERSIONS:
         return _VERSIONS[key]
+    _VERSIONS[key] = ""   # a failure is kept too: a program that hangs costs one timeout, not one per page poll
     env = dict(os.environ)
     if engine == "codex" and state:
         try:
@@ -144,23 +178,32 @@ def running(engine, state):
     return codex_bin(state)
 
 
+def _where(engine, state, want, exe):
+    """(source, reason) of the program `exe` a launch takes — see status()."""
+    if os.environ.get(ENV[engine]):
+        return "env", "env" if want == LOCAL else None
+    if want != LOCAL:
+        return PINNED, None
+    local = find_claude() if engine == "claude" else find_codex(state)
+    norm = lambda p: os.path.normcase(os.path.abspath(p))   # noqa: E731
+    if local and exe and norm(local) == norm(exe):
+        return LOCAL, None
+    return PINNED, "old" if local and too_old(_version(local, engine, state), engine) else "missing"
+
+
 def status(engine, state, cfg=None):
-    """{setting, source: env | local | pinned, path, version, reason: None | "env" | "missing"}: the program the next launch
-    takes and where from. reason — "local" is chosen and not taken: an environment variable names another, or the person
-    has none (then the pinned copy runs, as with "pinned")."""
+    """{setting, source: env | local | pinned, path, version, tested, reason: None | "env" | "missing" | "old"}: the
+    program the next launch takes and where from, as this process finds it (hubd and the page run with the hub's PATH; a
+    shell may have another). tested — its version is the one the release tested. reason — "local" is chosen and not taken:
+    an environment variable names another, the person has none, or theirs is below the floor (then the pinned copy runs,
+    as with "pinned")."""
     want = setting(engine, state, cfg)
     exe = running(engine, state)
     found = exe if exe and (os.path.isfile(exe) or shutil.which(exe)) else None
-    local = (find_claude() if engine == "claude" else find_codex(state)) if want == LOCAL else None
-    norm = lambda p: os.path.normcase(os.path.abspath(p)) if p else None   # noqa: E731
-    if os.environ.get(ENV[engine]):
-        source, reason = "env", "env" if want == LOCAL else None
-    elif local and norm(local) == norm(exe):
-        source, reason = LOCAL, None
-    else:
-        source, reason = PINNED, "missing" if want == LOCAL else None
-    return {"setting": want, "source": source, "path": found or exe or "", "reason": reason,
-            "version": _version(found, engine, state) if found else ""}
+    source, reason = _where(engine, state, want, exe)
+    ver = _version(found, engine, state) if found else ""
+    return {"setting": want, "source": source, "path": found or exe or "", "reason": reason, "version": ver,
+            "tested": bool(ver) and ver == pinned_version(engine), "floor": floor(engine) or ""}
 
 
 def shown(row, state, cfg):
@@ -188,6 +231,10 @@ def doctor_rows(state, cfg):
             out.append(("warn", what, i18n.t("cli.doctor.source_env", var=ENV[engine], path=got["path"])))
         elif got["reason"] == "missing":
             out.append(("warn", what, i18n.t("cli.doctor.source_missing", path=got["path"] or "-")))
+        elif got["reason"] == "old":
+            out.append(("warn", what, i18n.t("cli.doctor.source_old", floor=got["floor"], path=got["path"] or "-")))
+        elif got["tested"]:
+            out.append(("ok", what, i18n.t("cli.doctor.source_local_tested", path=got["path"], version=got["version"])))
         else:
             out.append(("ok", what, i18n.t("cli.doctor.source_local", path=got["path"], version=got["version"] or "?")))
     return out

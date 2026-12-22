@@ -94,6 +94,15 @@ def switches(env=None):
     (os.environ if env is None else env).update(ENV)
 
 
+def unswitch(env=None):
+    """The switches out of `env` (os.environ by default) when this process put them there: the person's own claude
+    (hub.json "claude_source": "local") updates itself, also after the hub ran its own copy in this process."""
+    env = os.environ if env is None else env
+    for k, v in ENV.items():
+        if env.get(k) == v:
+            env.pop(k)
+
+
 def owned(cmd, state):
     """The command `cmd` (a path) is a copy in this hub's folder."""
     try:
@@ -146,12 +155,16 @@ def command(state=None, ver=None):
 
 
 def chosen_local(state=None):
-    """The person's own claude when hub.json "claude_source" is "local" and it is there (core/enginesource), else None."""
+    """The person's own claude when hub.json "claude_source" is "local" and it is there (core/enginesource), else None;
+    found — the switches go out of this process's environment (unswitch): what it starts updates itself."""
     try:
         from core import enginesource
-        return enginesource.local_claude(state or state_dir())
+        got = enginesource.local_claude(state or state_dir())
     except Exception:  # noqa: BLE001 — a tree without the file, unreadable settings: as before
         return None
+    if got:
+        unswitch()
+    return got
 
 
 def for_spawn(state, ver, cmd):

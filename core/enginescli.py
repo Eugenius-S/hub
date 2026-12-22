@@ -66,21 +66,26 @@ def rows(cfg, state, state_dir):
     return [(e, e in allowed, e == main, found(e, state_dir), count.get(e, 0)) for e in engines.ENGINES]
 
 
+def listing(state_dir, state):
+    """`hub engines`: a line per engine — on or off, the main one, its program, its sessions, "local" when chosen."""
+    cfg = catalog.config_or_last(state_dir)
+    for engine, on, is_main, program, n in rows(cfg, state, state_dir):
+        bits = [i18n.t("cli.engines.on" if on else "cli.engines.off")]
+        if is_main:
+            bits.append(i18n.t("cli.engines.main"))
+        bits.append(program or i18n.t("cli.engines.missing"))
+        bits.append(i18n.t("cli.engines.sessions", count=n))
+        if on and enginesource.setting(engine, state_dir, cfg) == enginesource.LOCAL:   # "pinned" prints as before
+            bits.append(i18n.t("cli.engines.source_local"))
+        print(f"{engines.label(engine)}: " + " · ".join(bits))
+    return 0
+
+
 def main(rest, state_dir, state, me=None, path=None, put=None):
     path = path or catalog.config_path(state_dir)
     names = ", ".join(engines.ENGINES)
     if not rest:
-        cfg = catalog.config_or_last(state_dir)
-        for engine, on, is_main, program, n in rows(cfg, state, state_dir):
-            bits = [i18n.t("cli.engines.on" if on else "cli.engines.off")]
-            if is_main:
-                bits.append(i18n.t("cli.engines.main"))
-            bits.append(program or i18n.t("cli.engines.missing"))
-            bits.append(i18n.t("cli.engines.sessions", count=n))
-            if on and enginesource.setting(engine, state_dir, cfg) == enginesource.LOCAL:   # "pinned" prints as before
-                bits.append(i18n.t("cli.engines.source_local"))
-            print(f"{engines.label(engine)}: " + " · ".join(bits))
-        return 0
+        return listing(state_dir, state)
     if rest[0] == "source":
         return source(rest[1:], state_dir, me, path)
     if len(rest) != 2 or rest[0] not in ("allow", "deny", "main"):
@@ -118,9 +123,9 @@ def source(rest, state_dir, me, path):
     got = enginesource.status(engine, state_dir)
     print(i18n.t("cli.engines.source_done", label=engines.label(engine), path=got["path"] or "-",
                  version=got["version"] or "?"))
-    if got["reason"]:
-        print(i18n.t("cli.doctor.source_env" if got["reason"] == "env" else "cli.doctor.source_missing",
-                     var=enginesource.ENV[engine], path=got["path"] or "-"))
+    if got["reason"]:   # "local" not taken: why, and what runs instead
+        print(i18n.t({"env": "cli.doctor.source_env", "old": "cli.doctor.source_old"}.get(got["reason"], "cli.doctor.source_missing"),
+                     var=enginesource.ENV[engine], floor=got.get("floor") or "", path=got["path"] or "-"))
     return 0
 
 

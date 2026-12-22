@@ -325,7 +325,8 @@ function sourceRow(e, d) {
   if (src.path) hint.title = src.path;
   // what the person should know about the program that runs: untested by the release, or why "local" is not taken
   const why = src.reason === "env" ? t("web.engines.source_env", { var: e.id === "codex" ? "HUB_CODEX_BIN" : "HUB_CLAUDE" })
-    : src.reason === "missing" ? t("web.engines.source_missing") : src.source === "local" ? t("web.engines.source_untested") : "";
+    : src.reason === "missing" ? t("web.engines.source_missing") : src.reason === "old" ? t("web.engines.source_old", { floor: src.floor })
+      : src.source === "local" && !src.tested ? t("web.engines.source_untested") : "";
   if (why) {
     const w = el("span", "eng-source-note", why);
     w.dataset.why = src.reason || "untested";

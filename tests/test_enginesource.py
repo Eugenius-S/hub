@@ -113,6 +113,36 @@ class Claude(Base):
         self.source(claude_source="local")
         self.assertEqual(self.norm(realclaude.find()), self.norm(on_path))
 
+    def test_local_below_the_floor_keeps_the_pinned_copy(self):
+        mine = self.put(ownclaude.path(self.state, "2.1.400"))
+        self.put(os.path.join(self.bin, self.exe), "#!/bin/sh\necho 2.0.1\n")
+        self.source(claude_source="local")
+        self.assertEqual(ownclaude.command(), [mine])
+        got = enginesource.status("claude", self.state)
+        self.assertEqual((got["source"], got["reason"], got["tested"]), ("pinned", "old", True))
+
+    def test_the_local_claude_updates_itself(self):
+        """The hub's own copy switched Claude Code's updates off in this process; the person's own one gets them back."""
+        self.put(ownclaude.path(self.state, "2.1.400"))
+        ownclaude.command()
+        self.assertEqual({k: os.environ.get(k) for k in ownclaude.ENV}, ownclaude.ENV)
+        self.put(os.path.join(self.bin, self.exe))
+        self.source(claude_source="local")
+        ownclaude.command()
+        self.assertEqual([k for k in ownclaude.ENV if k in os.environ], [])
+
+    def test_a_version_that_fails_is_asked_once(self):
+        broken = self.put(os.path.join(self.tmp, "npm", self.exe))
+        calls = []
+
+        def run(*a, **k):
+            calls.append(a)
+            raise OSError(8, "exec format error")
+        with mock.patch.object(enginesource.subprocess, "run", run):
+            self.assertEqual(enginesource._version(broken, "claude", self.state), "")
+            self.assertEqual(enginesource._version(broken, "claude", self.state), "")
+        self.assertEqual(len(calls), 1)
+
     def test_pinned_says_nothing_in_the_doctor(self):
         self.source()
         self.assertEqual(enginesource.doctor_rows(self.state, {}), [])
