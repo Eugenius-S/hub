@@ -10,6 +10,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   its menu now say "Opus 5.6" and "Sonnet 5.6"; a session set to opus or sonnet moves to the new model on its next
   start, with the same conversation. The hub downloads this Claude Code by itself while it updates and switches the
   sessions to it; nothing to do. Haiku stays 5.5, Fable 5.2
+- For those who run the hub's own tests: the page test of the PIN on Settings -> Secrets no longer fails on a machine
+  whose Python has no cryptography library. Nothing on the page changes — thanks: @visualpharm (PR #249)
 
 ## 2026-12-21
 - An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed
