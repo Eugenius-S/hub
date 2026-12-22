@@ -189,6 +189,8 @@ class Lists(Temp):
         self.assertEqual(got["models"], ["opus", "haiku", "default"])
         self.assertEqual(got["titles"], {"opus": "Opus", "haiku": "Haiku"})
         self.assertEqual(got["descriptions"], {"opus": "Opus 5.5 · deep", "haiku": "Haiku 5.5"})
+        # what each alias stands for now: the menu says when a session still runs an older one until a restart
+        self.assertEqual(got["resolved"], {"opus": "claude-opus-5-5", "haiku": "claude-haiku-5-5"})
         self.assertEqual(got["model_efforts"], {"opus": ["low", "medium", "high", "xhigh", "max"],
                                                 "default": ["low", "medium", "high", "xhigh", "max"]})   # opus's
         self.assertNotIn("groups", got)

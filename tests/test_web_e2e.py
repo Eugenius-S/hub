@@ -15305,6 +15305,47 @@ class PageInChrome(test_web.WebTest):
         self.assertIn("The hub picks the model and effort for executors", got[-1]["eval"])
         self.assertFalse([e for e in self.spooled() if e["type"] == "session.model_set"])
 
+    def test_an_alias_row_is_named_by_the_list_and_a_session_on_its_old_model_says_so(self):
+        # Claude Code updated: opus stands for 5.6 now, a session started before still runs 5.5 until a restart. The
+        # marked row was "Opus 5.5" (the session's model) above the list's "Opus 5.6 · …" (the list's words): the row is
+        # named by the list, and the model the session runs until a restart is a mark of its own; a session already on
+        # what the alias stands for has no mark
+        from unittest import mock
+        from core import modellist
+        efforts = ["low", "medium", "high"]
+        modellist.write(self.state, "claude", [
+            {"id": "sonnet", "title": "Sonnet", "description": "Sonnet 5.6 · light", "efforts": efforts, "notes": {},
+             "effort": None, "default": True, "resolved": "claude-sonnet-5-6"},
+            {"id": "opus", "title": "Opus", "description": "Opus 5.6 · deep", "efforts": efforts, "notes": {},
+             "effort": None, "default": False, "resolved": "claude-opus-5-6"}])
+        no_read = mock.patch("modules.web.server.Web.read_models")   # the list above, never a real claude
+        no_read.start()
+        self.addCleanup(no_read.stop)
+        for name, model, runs in (("a", "opus", "claude-opus-5-5"), ("b", "sonnet", "claude-sonnet-5-5[1m]"),
+                                  ("c", "opus", "claude-opus-5-6")):
+            self.ev("session.requested", name, session_id="s-" + name, cwd="/w", channel="cli", owner=True)
+            self.ev("session.model_set", name, model=model, channel="cli", owner=True)
+            self.ev("session.started", name, session_id="s-" + name)
+            self.ev("session.info", name, model=runs)
+        row = ("JSON.stringify([...document.querySelectorAll('.stat-mod .menu-list > [aria-checked=true]')].map((b) => "
+               "[b.querySelector('.menu-label').firstChild.textContent, b.querySelector('.menu-mark')?.textContent || '', "
+               "b.querySelector('.menu-note')?.textContent || '']))")
+        steps = []
+        for name in "abc":
+            steps += [{"go": f"http://127.0.0.1:{self.port}/#/s/{name}"},
+                      {"until": "document.querySelector('.stat-mod .menu-btn') && "
+                                "document.querySelector('.stat-mod .mod-long')?.innerText !== ''"}, {"sleep": 300},
+                      {"eval": "document.querySelector('.stat-mod .mod-long').innerText"},
+                      {"eval": "(document.querySelector('.stat-mod .menu-btn').click(), 1)"}, {"sleep": 300},
+                      {"eval": row}, {"key": "Escape"}, {"sleep": 200}]
+        got = self.page(*steps)
+        n = len(steps) // 3
+        said = [(got[i * n + 3]["eval"], json.loads(got[i * n + 6]["eval"])) for i in range(3)]
+        self.assertEqual(said, [
+            ("Opus 5.5", [["Opus", "now on Opus 5.5 until a restart", "Opus 5.6 · deep"]]),   # the button: what it runs
+            ("Sonnet 5.5 (1M)", [["Sonnet", "now on Sonnet 5.5 (1M) until a restart", "Sonnet 5.6 · light"]]),
+            ("Opus 5.6", [["Opus", "", "Opus 5.6 · deep"]])])
+
     def test_model_change_waits_and_a_refusal_is_said(self):
         self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
         self.ev("session.started", "a", session_id="s-a")

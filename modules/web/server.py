@@ -34,7 +34,7 @@ from modules.scheduler.clock import read_status  # noqa: E402
 from core.daemon import default_state_dir  # noqa: E402
 from modules.tailnet import access  # noqa: E402
 from modules.web import attach  # noqa: E402
-from modules.web import apphello, pagecache, plainget, preload, refusallog, stream_feed, toolsweb  # noqa: E402 — toolsweb at start: a rollback keeps it
+from modules.web import apphello, modelentry, pagecache, plainget, preload, refusallog, stream_feed, toolsweb  # noqa: E402 — toolsweb at start: a rollback keeps it
 from modules.web import linkweb  # noqa: E402 — a plugin by a GitHub link (spec d3825777)
 from modules.web import stream_delta, stream_lean  # noqa: E402
 from modules.web.settings import reactions_on  # noqa: E402
@@ -2174,9 +2174,7 @@ class Web:
                 hub = next((m["id"] for m in listed if m["default"]), None)   # "default" runs Claude Code's default
             for m in listed:
                 k = key(m)
-                out["titles"][k] = m["title"]
-                if m.get("description"):
-                    out["descriptions"][k] = m["description"]
+                modelentry.put(out, k, m)   # its name, the engine's words on it, what an alias stands for now
                 known = m["efforts"]   # the engine's own levels (Codex's ultra too); none listed — every level
                 if known:
                     out["model_efforts"][k] = known

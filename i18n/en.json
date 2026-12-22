@@ -6085,6 +6085,7 @@
  "web.dock.model_default_engine": "Default ({engine})",
  "web.dock.model_group_main": "{engine} (main)",
  "web.dock.model_other_engine": "Its own conversation on {engine}: the current one does not move there",
+ "web.dock.model_until_restart": "now on {model} until a restart",
  "web.engines.cancel": "Cancel",
  "web.engines.found": "found",
  "web.engines.install": "Install",

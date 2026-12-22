@@ -95,9 +95,22 @@ export function pairItem(id, title, { own, level, pick, dflt, foot }) {
       ...(dflt ? [{ sep: true }, { label: dflt, checked: here && (level || "default") === "default", onClick: () => pick(id, "default") }] : [])] } };
 }
 
+// the model the session runs, when it is not what its own alias stands for now (resolved, Claude Code's list): Claude
+// Code updated (opus — 5.6 now), the session started before keeps 5.5 until a restart — its row is named by the list
+// ("Opus", with the list's "Opus 5.6 · …" under it) and this model is a mark of its own
+const bare = (id) => modelTitle(id || "").replace(/ \(1M\)$/, "");
+function stillOn(s, id) {
+  const run = s.info?.model, now = S.snap?.commands?.resolved?.[id];
+  return id === (s.model || "default") && now && run && shown(s) === run && bare(run) !== bare(now) ? modelTitle(run) : "";
+}
+
 // a session's model row: the pair is its model and level, a pick restarts it once
-const modelItem = (s, id, title) => pairItem(id, title, { own: s.model || "default", level: s.effort || "default",
-  pick: (m, l) => choose(s, m, l), dflt: t("web.dock.effort_default"), foot: t("web.dock.pair_note") });
+function modelItem(s, id, title) {
+  const it = pairItem(id, title, { own: s.model || "default", level: s.effort || "default",
+    pick: (m, l) => choose(s, m, l), dflt: t("web.dock.effort_default"), foot: t("web.dock.pair_note") });
+  const old = stillOn(s, id);
+  return old ? { ...it, mark: t("web.dock.model_until_restart", { model: old }) } : it;
+}
 
 // a hub with two engines (spec d3155086 §4.3): the models by engine, the main one first; under the other engine's heading
 // one line says the session gets its own conversation there; "Default" — the main engine's default model
@@ -128,7 +141,9 @@ export function modelControl(s) {
   const own = s.model || "default", now = shown(s), label = modelTitle(now);
   const ids = [...new Set([...(S.snap?.commands?.models || []), "default"])];
   if (!ids.includes(own)) ids.splice(-1, 0, own);   // the full id as its own row — before "Default"
-  const title = (id) => id === own && own !== "default" ? label : modelTitle(id);
+  // the own row is named as the button only when the lists lack it (a full id); a listed one — by the list, as the rest
+  const listed = (id) => !!S.snap?.commands?.titles?.[id];
+  const title = (id) => id === own && own !== "default" && !listed(id) ? label : modelTitle(id);
   const groups = S.snap?.commands?.groups;
   const items = groups ? grouped(s, groups, ids, title) : ids.map((id) => modelItem(s, id, title(id)));
   const fallback = engineOf(s, own) === "codex" && s.info?.context_window_fallback;
