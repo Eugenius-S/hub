@@ -5,6 +5,15 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-22
+- You can choose where the hub takes Claude Code and Codex from. By default nothing changes: sessions run the version
+  pinned by the hub's release, the one it was tested with. "Local installation" runs your own `claude` or `codex`
+  (from PATH or `~/.local/bin`) with its own updates, so new models arrive before the next hub release; that version
+  has not been tested by the release, and the page says so. Choose it per engine in "Settings → Accounts", under the
+  engine's row ("Version"), or with `hub engines source claude local` (`pinned` to go back). New session launches
+  take it at once, no restart; running sessions keep their program. If no local installation is found, the pinned
+  copy keeps running, and `hub doctor` and the page say why. The hub still installs and updates nothing of yours.
+
 ## 2026-12-21
 - An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed
   (for example on a full disk) and the hub stopped while removing the half-made copy, a folder could stay in

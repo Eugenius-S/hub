@@ -2266,8 +2266,8 @@ class Web:
         «Setup» checks them (modules/setup: the version, the hub's own copy, an install or a sign-in under way, the
         account); its probes are cached there (a minute; a sign-in five). An engine that is off has no sign-in row.
         here: the request came from this machine and it has a screen — Claude Code's sign-in opens its local link, not
-        Anthropic's code to paste (as the setup band)."""
-        from core import reducer
+        Anthropic's code to paste (as the setup band). source — where the program comes from (core/enginesource)."""
+        from core import enginesource, reducer
         cfg, st = self.config(), self.tail.reader.state
         s, working = self.setup(), self.working()
         sessions = []
@@ -2281,7 +2281,7 @@ class Web:
         rows = []
         for row in self.engines_view(cfg, sessions):
             if not hasattr(s, "item_codex"):   # a «Setup» without the engines' checks: the snapshot's facts alone
-                rows.append({**row, "program": None, "sign_in": None})
+                rows.append({**row, "program": None, "sign_in": None, "source": enginesource.shown(row, self.state_dir, cfg)})
                 continue
             if row["id"] == "codex":
                 prog = s.item_codex()
@@ -2289,7 +2289,7 @@ class Web:
             else:
                 prog = s.item_claude()
                 login = s.item_login(cfg, prog["state"] == "ok", working, True) if row["allowed"] else None
-            rows.append({**row, "program": prog, "sign_in": login})
+            rows.append({**row, "program": prog, "sign_in": login, "source": enginesource.shown(row, self.state_dir, cfg)})
         whole = bool(((self.tail.reader.state.get("engines") or {}).get("codex_only_host")))
         here = bool(local and hasattr(s, "has_screen") and s.has_screen(True) is not False)
         return 200, {"engines": rows, "codex_only_host": whole, "here": here}

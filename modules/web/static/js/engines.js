@@ -109,8 +109,9 @@ async function act(body, done) {
 // what the snapshot and /api/engines say of one engine's program, in one line: found, version, sessions (its sign-in and
 // its accounts are the rows under it)
 function facts(e, d) {
-  const prog = d?.program, parts = [];
-  parts.push(e.found || prog?.found ? (prog?.version ? t("web.engines.version", { version: prog.version }) : t("web.engines.found"))
+  // the version that runs is on the «Version» row under it (sourceRow), when the server says where the program comes from
+  const prog = d?.program, parts = [], ver = d?.source ? "" : prog?.version;
+  parts.push(e.found || prog?.found ? (ver ? t("web.engines.version", { version: ver }) : t("web.engines.found"))
     : t("web.engines.not_found"));
   parts.push(t("web.engines.sessions", { count: e.sessions || 0 }));
   return parts.join(", ");
@@ -261,6 +262,7 @@ function engineRow(e, d) {
   // where the conversations go: under Codex's facts, in its own row
   if (e.id === "codex") r.querySelector(".sp-l").append(el("span", "sp-h eng-data", t("web.engines.openai_note")));
   const out = [r];
+  if (e.allowed && !pending) out.push(sourceRow(e, d));   // where its program comes from, under its row
   if (ask === e.id) {
     const main = engineLabel(mainEngine());
     out.push(band(t("web.engines.off_title", { engine: e.label }), t("web.engines.off_text", { count: e.sessions, engine: e.label }), [
@@ -289,6 +291,49 @@ function mainRow() {
       t("web.engines.main_ok"), () => act({ do: "main", engine: to }), "");
   });
   return row({ label: t("web.engines.main_label"), hint: t("web.engines.main_hint"), value: pick, cls: "eng-main-row" });
+}
+
+// ——— where the program comes from (core/enginesource: hub.json claude_source / codex_source) ———
+// "pinned" — the copy the release names, tested with it; "local" — the person's own install with its own updates. /api/engines
+// says per engine on: the setting, what runs (source: env | local | pinned), its version and why "local" is not taken
+const SOURCES = [["pinned", "web.engines.source_pinned"], ["local", "web.engines.source_local"]];
+const srcWant = {};   // engine id → the value picked and not read back yet
+
+async function setSource(e, value) {
+  srcWant[e.id] = value;
+  note.textContent = "…";
+  const r = await post("/api/settings/set", { key: `${e.id}_source`, value });
+  note.textContent = r.error || "";
+  delete srcWant[e.id];
+  drop();
+}
+
+function sourceRow(e, d) {
+  const src = d?.source;
+  if (!src) return null;   // a page server before the setting, or the engine is off
+  const pick = el("select", "eng-pick eng-source");
+  pick.setAttribute("aria-label", `${e.label}: ${t("web.engines.source_label")}`);
+  for (const [v, k] of SOURCES) {
+    const o = el("option", null, t(k));
+    o.value = v;
+    o.selected = (srcWant[e.id] || src.setting) === v;
+    pick.append(o);
+  }
+  pick.addEventListener("change", () => setSource(e, pick.value));
+  const hint = el("span", "sp-h eng-source-h");
+  hint.append(src.version ? t("web.engines.source_runs", { version: src.version }) : t("web.engines.found"));
+  if (src.path) hint.title = src.path;
+  // what the person should know about the program that runs: untested by the release, or why "local" is not taken
+  const why = src.reason === "env" ? t("web.engines.source_env", { var: e.id === "codex" ? "HUB_CODEX_BIN" : "HUB_CLAUDE" })
+    : src.reason === "missing" ? t("web.engines.source_missing") : src.source === "local" ? t("web.engines.source_untested") : "";
+  if (why) {
+    const w = el("span", "eng-source-note", why);
+    w.dataset.why = src.reason || "untested";
+    hint.append(w);
+  }
+  const r = row({ label: t("web.engines.source_label"), hint, value: pick, cls: "eng-source-row" });
+  r.dataset.source = src.source;
+  return r;
 }
 
 // what stands under an engine's row while it is on: its sign-in and its pool of accounts — Claude Code's sign-in row and

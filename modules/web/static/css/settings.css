@@ -468,6 +468,10 @@ main > .head.set-head { display: none; }
 .engines .eng-block { display: grid; gap: var(--space-4); margin-inline-start: var(--space-1); padding-inline-start: var(--space-4);
   border-inline-start: 2px solid var(--border); }
 .engines .eng-block .sp-group { margin: 0; }
+/* the «Version» row under an engine (js/engines.js sourceRow): what runs, and a calm note under it — untested by the
+   release, or why the local install is not taken */
+.engines .eng-source { max-width: 100%; }
+.engines .eng-source-note { display: block; margin-top: var(--space-1); color: color-mix(in srgb, var(--warning) 80%, currentColor); }
 .engines .eng-block .ac { max-width: none; }
 .engines .eng-code { display: flex; gap: var(--space-2); padding-bottom: var(--space-3); }
 .engines .eng-code input { flex: 1; min-width: 0; }

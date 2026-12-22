@@ -106,14 +106,16 @@ def seams(name):
 
 
 def codex_bin(state_dir=None):
-    """The codex binary: HUB_CODEX_BIN, the hub's own copy (<state>/bin/codex: another hub of the machine put it there,
+    """The codex binary: HUB_CODEX_BIN, the person's own one when hub.json "codex_source" is "local" (core/enginesource),
+    the hub's own copy (<state>/bin/codex: another hub of the machine put it there,
     not into PATH — core/codexinstall.own_place; state_dir — that hub's folder, this process's hub by default), PATH,
     ~/.local/bin (a service started without the user's PATH) — one search for the host, the sign-in, hub doctor, the
     core's model, the critic and the voice."""
-    from core import codexinstall, runtime
+    from core import codexinstall, enginesource, runtime
     state = state_dir or runtime.state_dir()
     own = codexinstall.own_place(state) if state else ""
-    found = os.environ.get("HUB_CODEX_BIN") or (own if own and os.path.isfile(own) else None) or shutil.which("codex")
+    found = os.environ.get("HUB_CODEX_BIN") or enginesource.local_codex(state) \
+        or (own if own and os.path.isfile(own) else None) or shutil.which("codex")
     # which() in the folder, not the bare name: Windows' is codex.exe there, as PATHEXT names it
     return found or shutil.which("codex", path=os.path.expanduser(os.path.join("~", ".local", "bin"))) or "codex"
 

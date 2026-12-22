@@ -129,16 +129,42 @@ def launched(exe):
 
 
 def command(state=None, ver=None):
-    """The claude the hub runs: HUB_CLAUDE (a path, also with spaces, or a command line), the release's own copy (and
-    the switches into this process's environment, for whatever it starts), else PATH or ~/.local/bin as before."""
+    """The claude the hub runs: HUB_CLAUDE (a path, also with spaces, or a command line), the person's own one when the
+    setting says "local" (chosen_local), the release's own copy (and the switches into this process's environment, for
+    whatever it starts), else PATH or ~/.local/bin as before."""
     line = os.environ.get("HUB_CLAUDE")
     if line:
         return [line] if os.path.isfile(line) else platforms.current.split_command(line)
+    local = chosen_local(state)
+    if local:
+        return [local]
     own = mine(state, ver)
     if own:
         switches()
         return [own]
     return [shutil.which("claude") or os.path.expanduser("~/.local/bin/claude")]
+
+
+def chosen_local(state=None):
+    """The person's own claude when hub.json "claude_source" is "local" and it is there (core/enginesource), else None."""
+    try:
+        from core import enginesource
+        return enginesource.local_claude(state or state_dir())
+    except Exception:  # noqa: BLE001 — a tree without the file, unreadable settings: as before
+        return None
+
+
+def for_spawn(state, ver, cmd):
+    """What hubd's next spawn runs when it is not `cmd` (core/daemon.claude_own): the person's own claude (chosen_local),
+    else the release's copy `ver` — its switches on and marked active; None — `cmd` stays."""
+    local = chosen_local(state)
+    own = local or ver and mine(state, ver)
+    if not own or list(cmd) == [own]:
+        return None
+    if not local:
+        switches()
+        touch(state, ver)
+    return own
 
 
 def touch(state, ver):

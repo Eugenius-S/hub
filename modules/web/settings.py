@@ -81,6 +81,10 @@ S = [
     # its own section, not on «Main» (HIDDEN); none — the earlier settings read as one (critic.use)
     ("critic.use.model", "hub", "critic_model", "", CRITIC, False, "critic_model", False, None),
     ("critic.use.effort", "hub", "name", "", CRITIC, False, "critic_effort", False, None),
+    # where Claude Code and Codex come from (core/enginesource): the release's pinned copy or the person's own install;
+    # drawn under each engine's row of «Settings → Accounts» (js/engines.js, HIDDEN); the next launch takes it
+    ("claude_source", "hub", "enum", "pinned", SESSIONS, False, "claude_source", False, ["pinned", "local"]),
+    ("codex_source", "hub", "enum", "pinned", SESSIONS, False, "codex_source", False, ["pinned", "local"]),
     # questions and tool requests only on the page (users asked for it); the bot reads it on the fly
     ("telegram.quiet", "hub", "bool", False, TELEGRAM, False, "telegram_quiet", True, None),
     # an answered card is erased from the chat rather than having the outcome appended to it; the bot reads it on the fly
@@ -177,7 +181,8 @@ GROUP_ON = {VOICE: "voice_reply.enabled", UPDATE: "update.enabled", PUSH: "push.
 MAIN = {"title", "timezone", "language", "executors.parallel", "permissions.auto_allow"}
 HIDDEN = {"update.every", "update.branch",   # machine operations; they do not change session behavior
           "update.report",   # drawn by "About the hub" beside the line of what a report holds (js/updates.js)
-          "critic.use.model", "critic.use.effort"}   # drawn by «Settings → Accounts → Critic» (js/critic.js)
+          "critic.use.model", "critic.use.effort",   # drawn by «Settings → Accounts → Critic» (js/critic.js)
+          "claude_source", "codex_source"}   # under each engine's row of «Settings → Accounts» (js/engines.js)
 LOOK = {"question_links_days"}   # how the feed shows things: on the "Look" tab beside the feed options (js/settings.js)
 MODULE_OF = {VOICE: "voice_reply", UPDATE: "update", TELEGRAM: "telegram", PUSH: "push"}
 
@@ -223,6 +228,8 @@ def texts(lang):
         "setting_sources": (t("web.settings.setting_sources"), t("web.settings.setting_sources_hint")),
         "critic_model": (t("web.settings.critic_use_model"), t("web.settings.critic_model_hint")),
         "critic_effort": (t("web.settings.critic_effort"), t("web.settings.critic_effort_hint")),
+        "claude_source": (t("web.engines.source_label"), ""),
+        "codex_source": (t("web.engines.source_label"), ""),
         "telegram_quiet": (t("web.settings.telegram_quiet"), t("web.settings.telegram_quiet_hint")),
         "telegram_drop_answered": (t("web.settings.telegram_drop_answered"),
                                    t("web.settings.telegram_drop_answered_hint")),

@@ -6,6 +6,7 @@ is found and how many sessions are on it.
     hub engines allow <engine>  turn an engine on (the owner)
     hub engines deny <engine>   turn it off: new launches on it are closed, its sessions sleep (the owner; not the main one)
     hub engines main <engine>   the main engine (the owner; turns it on too)
+    hub engines source <engine> pinned|local   where its program comes from (the owner; core/enginesource)
 
 The setting is hub.json "engines": {"default": …, "allowed": […]} (core/engines.enabled); "host" is kept in step with
 it, so that a core before it, after a rollback, comes up on the same main engine: "codex" for a main Codex, none
@@ -14,7 +15,7 @@ import os
 import shutil
 import sys
 
-from core import catalog, engines, i18n
+from core import catalog, enginesource, engines, i18n
 
 
 def write(path, main, allowed):
@@ -76,8 +77,12 @@ def main(rest, state_dir, state, me=None, path=None, put=None):
                 bits.append(i18n.t("cli.engines.main"))
             bits.append(program or i18n.t("cli.engines.missing"))
             bits.append(i18n.t("cli.engines.sessions", count=n))
+            if on and enginesource.setting(engine, state_dir, cfg) == enginesource.LOCAL:   # "pinned" prints as before
+                bits.append(i18n.t("cli.engines.source_local"))
             print(f"{engines.label(engine)}: " + " · ".join(bits))
         return 0
+    if rest[0] == "source":
+        return source(rest[1:], state_dir, me, path)
     if len(rest) != 2 or rest[0] not in ("allow", "deny", "main"):
         print(i18n.t("cli.engines.usage", names=names), file=sys.stderr)
         return 2
@@ -95,6 +100,27 @@ def main(rest, state_dir, state, me=None, path=None, put=None):
     print(i18n.t("cli.engines.done", allowed=", ".join(engines.label(e) for e in allowed), main=engines.label(main_now)))
     if restart:
         print(i18n.t("cli.engines.restart"))
+    return 0
+
+
+def source(rest, state_dir, me, path):
+    """`hub engines source <engine> pinned|local` — where the engine's program comes from (core/enginesource; the owner's,
+    as «Settings → Accounts»): the next launch takes it, running sessions keep theirs."""
+    if len(rest) != 2 or rest[0] not in engines.ENGINES or rest[1] not in enginesource.CHOICES:
+        print(i18n.t("cli.engines.source_usage", names=", ".join(engines.ENGINES)), file=sys.stderr)
+        return 2
+    if me:
+        print(i18n.t("cli.engines.owner_only"), file=sys.stderr)
+        return 1
+    engine, value = rest
+    with catalog.edit_settings(path) as cfg:
+        cfg[enginesource.KEYS[engine]] = value
+    got = enginesource.status(engine, state_dir)
+    print(i18n.t("cli.engines.source_done", label=engines.label(engine), path=got["path"] or "-",
+                 version=got["version"] or "?"))
+    if got["reason"]:
+        print(i18n.t("cli.doctor.source_env" if got["reason"] == "env" else "cli.doctor.source_missing",
+                     var=enginesource.ENV[engine], path=got["path"] or "-"))
     return 0
 
 
