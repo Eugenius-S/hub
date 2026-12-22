@@ -4,12 +4,17 @@ first; "local" with nothing found keeps the pinned copy and says why."""
 import tests  # noqa: F401 — keep the machine's settings out
 import json
 import os
+import subprocess
+import sys
 import tempfile
+import types
 import unittest
 from unittest import mock
 
 import platforms
 from core import codexinstall, enginesource, i18n, ownclaude
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 class Base(unittest.TestCase):
@@ -27,7 +32,7 @@ class Base(unittest.TestCase):
                                            "HUB_TEST_CLAUDE_RELEASE": "2.1.400"})
         env.start()
         self.addCleanup(env.stop)
-        for k in ("HUB_CLAUDE", "HUB_REAL_CLAUDE", "HUB_CODEX_BIN", *ownclaude.ENV):
+        for k in ("HUB_CLAUDE", "HUB_REAL_CLAUDE", "HUB_CODEX_BIN", "HUB_CLAUDE_SWITCHES", *ownclaude.ENV):
             os.environ.pop(k, None)
         self.exe = platforms.current.CLAUDE_EXE
 
@@ -165,6 +170,33 @@ class Claude(Base):
             ownclaude.command()
             self.assertEqual(os.environ.get("DISABLE_AUTOUPDATER"), "1")
             self.assertNotIn("DISABLE_UPDATES", os.environ)
+
+    def test_a_child_of_the_hubs_start_gives_the_local_claude_its_updates_back(self):
+        """hub-up switched the updates off for the hub's copy and hubd inherits them: hubd, taking the person's own
+        claude, takes out what the hub put, not what the person set."""
+        self.put(ownclaude.path(self.state, "2.1.400"))
+        self.put(os.path.join(self.bin, self.exe))
+        probe = ("import os\nfrom core import ownclaude\nownclaude.command()\n"
+                 "print(sorted(k for k in ownclaude.ENV if k in os.environ))")
+        for own, left in (({}, "[]"), ({"DISABLE_AUTOUPDATER": "1"}, "['DISABLE_AUTOUPDATER']")):
+            with mock.patch.dict(os.environ, own), mock.patch.object(ownclaude, "_PUT", set()):   # a fresh hub-up
+                self.source()
+                ownclaude.command()   # hub-up: the copy, its switches into the environment hubd starts with
+                self.source(claude_source="local")
+                r = subprocess.run([sys.executable, "-c", probe], cwd=ROOT, capture_output=True, text=True, timeout=60,
+                                   env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+            self.assertEqual((r.returncode, r.stdout.strip()), (0, left), r.stderr)
+
+    def test_a_process_of_the_previous_release_still_finds_the_copy(self):
+        """core/realclaude comes fresh from the new tree into a process whose core/ownclaude is the previous release's
+        (no chosen_local): the critic and the watchdog line take the release's copy as before, not PATH."""
+        import core
+        from core import realclaude
+        mine = self.put(ownclaude.path(self.state, "2.1.400"))
+        self.put(os.path.join(self.bin, self.exe))
+        old = types.SimpleNamespace(mine=lambda: mine, switches=lambda: None)
+        with mock.patch.object(core, "ownclaude", old), mock.patch.dict(sys.modules, {"core.ownclaude": old}):
+            self.assertEqual(realclaude.find(), mine)
 
     def test_pinned_says_nothing_in_the_doctor(self):
         self.source()

@@ -99,20 +99,25 @@ def switches(env=None):
     env = os.environ if env is None else env
     if env is os.environ:   # what this process puts there itself, for unswitch: never the person's own setting
         _PUT.update(k for k, v in ENV.items() if env.get(k) != v)
+        if _PUT:   # named for the processes it starts (hub-up -> hubd): theirs to take out as well
+            env[MARK] = ",".join(sorted(_PUT))
     env.update(ENV)
 
 
-_PUT = set()   # the switches this process put into os.environ (switches); the person's own stay
+MARK = "HUB_CLAUDE_SWITCHES"
+# the switches this process (or the hub process that started it: MARK) put into os.environ; the person's own stay
+_PUT = {k for k in os.environ.get(MARK, "").split(",") if k in ENV}
 
 
 def unswitch():
-    """The switches this process put into its environment go out of it: the person's own claude (hub.json
-    "claude_source": "local") updates itself, also after the hub ran its own copy in this process. A variable the person
-    set themselves stays."""
+    """The switches this process, or the hub process that started it, put into its environment go out of it: the person's
+    own claude (hub.json "claude_source": "local") updates itself, also after the hub ran its own copy (hub-up puts the
+    switches before it starts hubd). A variable the person set themselves stays."""
     for k in list(_PUT):
         if os.environ.get(k) == ENV[k]:
             os.environ.pop(k)
         _PUT.discard(k)
+    os.environ.pop(MARK, None)
 
 
 def owned(cmd, state):
