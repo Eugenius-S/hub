@@ -19,6 +19,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   engine's row ("Version"), or with `hub engines source claude local` (`pinned` to go back). New session launches
   take it at once, no restart; running sessions keep their program. If no local installation is found, the pinned
   copy keeps running, and `hub doctor` and the page say why. The hub still installs and updates nothing of yours.
+- For those who run the hub's own tests: the page test of the PIN on Settings -> Secrets no longer fails on a machine
+  whose Python has no cryptography library. Nothing on the page changes — thanks: @visualpharm (PR #249)
 
 ## 2026-12-21
 - An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed
