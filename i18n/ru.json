@@ -6225,6 +6225,7 @@
  "web.dock.model_default_engine": "По умолчанию ({engine})",
  "web.dock.model_group_main": "{engine} (основной)",
  "web.dock.model_other_engine": "Свой разговор на {engine}: текущий туда не переходит",
+ "web.dock.model_until_restart": "сейчас на {model} до перезапуска",
  "web.engines.cancel": "Отмена",
  "web.engines.found": "найден",
  "web.engines.install": "Установить",
