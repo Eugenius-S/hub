@@ -321,7 +321,7 @@ function sourceRow(e, d) {
   }
   pick.addEventListener("change", () => setSource(e, pick.value));
   const hint = el("span", "sp-h eng-source-h");
-  hint.append(src.version ? t("web.engines.source_runs", { version: src.version }) : t("web.engines.found"));
+  hint.append(src.version || t("web.engines.found"));   // the version that runs, nothing around it
   if (src.path) hint.title = src.path;
   // what the person should know about the program that runs: untested by the release, or why "local" is not taken
   const why = src.reason === "env" ? t("web.engines.source_env", { var: e.id === "codex" ? "HUB_CODEX_BIN" : "HUB_CLAUDE" })

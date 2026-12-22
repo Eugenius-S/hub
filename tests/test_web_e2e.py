@@ -31196,8 +31196,8 @@ class TwoEngines(PageInChrome):
                                     {"eval": rows}, {"eval": wide},
                                     shot=f"engines-source-{name}-{width}", size={"width": width, "height": 900})
                     self.assertEqual(json.loads(got[2]["eval"]), [
-                        ["claude", "local", ru("web.engines.source_runs", version="2.1.500"), ru("web.engines.source_untested")],
-                        ["codex", "local", ru("web.engines.source_runs", version="0.162.1"), ru("web.engines.source_missing")]])
+                        ["claude", "local", "2.1.500", ru("web.engines.source_untested")],
+                        ["codex", "local", "0.162.1", ru("web.engines.source_missing")]])
                     self.assertEqual(json.loads(got[3]["eval"]), [], "wider than its box")
         pick = ("(() => { const s = document.querySelector('.eng-unit[data-engine=claude] .eng-source-row select');"
                 " s.value = 'pinned'; s.dispatchEvent(new Event('change', {bubbles: true})); return 1; })()")
