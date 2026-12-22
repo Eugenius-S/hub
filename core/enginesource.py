@@ -16,14 +16,16 @@ The top imports only the stdlib: core/ownclaude imports this file fresh in proce
 import os
 import shutil
 import subprocess
+import time
 
 PINNED, LOCAL = "pinned", "local"
 CHOICES = (PINNED, LOCAL)
 KEYS = {"claude": "claude_source", "codex": "codex_source"}
 ENV = {"claude": "HUB_CLAUDE", "codex": "HUB_CODEX_BIN"}
 VERSION_TIMEOUT = 15   # s for `--version` of a program the page shows
+RETRY = 600            # s before a `--version` that failed is asked again (the same file)
 _READ = {}      # hub.json path -> ((mtime_ns, size), its settings)
-_VERSIONS = {}  # (real path, mtime_ns, size) -> the version its `--version` printed
+_VERSIONS = {}  # (real path, mtime_ns, size) -> (the version its `--version` printed or "", when a failure is asked again)
 
 
 def _path(state):
@@ -148,9 +150,17 @@ def _version(exe, engine, state):
     except (OSError, TypeError, ValueError):
         return ""
     key = (real, st.st_mtime_ns, st.st_size)
-    if key in _VERSIONS:
-        return _VERSIONS[key]
-    _VERSIONS[key] = ""   # a failure is kept too: a program that hangs costs one timeout, not one per page poll
+    held = _VERSIONS.get(key)
+    if held and (held[0] or time.monotonic() < held[1]):
+        return held[0]
+    got = _ask_version(exe, engine, state)
+    # a failure is kept for a while: a program that hangs costs one timeout per RETRY, not one per page poll
+    _VERSIONS[key] = (got, time.monotonic() + RETRY)
+    return got
+
+
+def _ask_version(exe, engine, state):
+    from core import ownclaude
     env = dict(os.environ)
     if engine == "codex" and state:
         try:
@@ -165,8 +175,7 @@ def _version(exe, engine, state):
     except (OSError, subprocess.SubprocessError):
         return ""
     found = ownclaude.VERSION.search(out or "")
-    _VERSIONS[key] = found.group(0) if found else ""
-    return _VERSIONS[key]
+    return found.group(0) if found else ""
 
 
 def running(engine, state):
@@ -185,10 +194,12 @@ def _where(engine, state, want, exe):
     if want != LOCAL:
         return PINNED, None
     local = find_claude() if engine == "claude" else find_codex(state)
+    if local and too_old(_version(local, engine, state), engine):
+        return PINNED, "old"   # also when no pinned copy is there and the PATH fallback runs that same program
     norm = lambda p: os.path.normcase(os.path.abspath(p))   # noqa: E731
     if local and exe and norm(local) == norm(exe):
         return LOCAL, None
-    return PINNED, "old" if local and too_old(_version(local, engine, state), engine) else "missing"
+    return PINNED, "missing"
 
 
 def status(engine, state, cfg=None):

@@ -91,16 +91,23 @@ def mine(state=None, ver=None):
 def switches(env=None):
     """Claude Code's own updates off in `env` (os.environ by default): every claude the hub starts inherits it. Only
     where the hub runs its own copy: the person's claude a hub runs from PATH keeps updating itself as before."""
-    (os.environ if env is None else env).update(ENV)
-
-
-def unswitch(env=None):
-    """The switches out of `env` (os.environ by default) when this process put them there: the person's own claude
-    (hub.json "claude_source": "local") updates itself, also after the hub ran its own copy in this process."""
     env = os.environ if env is None else env
-    for k, v in ENV.items():
-        if env.get(k) == v:
-            env.pop(k)
+    if env is os.environ:   # what this process puts there itself, for unswitch: never the person's own setting
+        _PUT.update(k for k, v in ENV.items() if env.get(k) != v)
+    env.update(ENV)
+
+
+_PUT = set()   # the switches this process put into os.environ (switches); the person's own stay
+
+
+def unswitch():
+    """The switches this process put into its environment go out of it: the person's own claude (hub.json
+    "claude_source": "local") updates itself, also after the hub ran its own copy in this process. A variable the person
+    set themselves stays."""
+    for k in list(_PUT):
+        if os.environ.get(k) == ENV[k]:
+            os.environ.pop(k)
+        _PUT.discard(k)
 
 
 def owned(cmd, state):

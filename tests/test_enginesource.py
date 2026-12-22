@@ -138,10 +138,33 @@ class Claude(Base):
         def run(*a, **k):
             calls.append(a)
             raise OSError(8, "exec format error")
-        with mock.patch.object(enginesource.subprocess, "run", run):
+        now = [1000.0]
+        with mock.patch.object(enginesource.subprocess, "run", run), \
+                mock.patch.object(enginesource.time, "monotonic", lambda: now[0]):
             self.assertEqual(enginesource._version(broken, "claude", self.state), "")
             self.assertEqual(enginesource._version(broken, "claude", self.state), "")
-        self.assertEqual(len(calls), 1)
+            self.assertEqual(len(calls), 1)
+            now[0] += enginesource.RETRY + 1   # asked again after a while: a slow first start is not «unknown» for good
+            enginesource._version(broken, "claude", self.state)
+        self.assertEqual(len(calls), 2)
+
+    def test_local_below_the_floor_is_said_even_when_path_runs_it(self):
+        """No pinned copy (a working copy): the PATH fallback runs the same old program — the reason still says so."""
+        self.put(os.path.join(self.bin, self.exe), "#!/bin/sh\necho 2.0.1\n")
+        self.source(claude_source="local")
+        with mock.patch.dict(os.environ, {"HUB_TEST_CLAUDE_RELEASE": ""}):
+            got = enginesource.status("claude", self.state)
+        self.assertEqual((got["source"], got["reason"]), ("pinned", "old"))
+
+    def test_the_persons_own_switch_stays(self):
+        self.put(ownclaude.path(self.state, "2.1.400"))
+        self.put(os.path.join(self.bin, self.exe))
+        with mock.patch.dict(os.environ, {"DISABLE_AUTOUPDATER": "1"}):
+            ownclaude.command()   # the copy: switches on, DISABLE_AUTOUPDATER was the person's already
+            self.source(claude_source="local")
+            ownclaude.command()
+            self.assertEqual(os.environ.get("DISABLE_AUTOUPDATER"), "1")
+            self.assertNotIn("DISABLE_UPDATES", os.environ)
 
     def test_pinned_says_nothing_in_the_doctor(self):
         self.source()
