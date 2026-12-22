@@ -54,6 +54,9 @@ attaches to each session's next message only what it has not seen yet; the page 
 - In the dark theme the selected half of a switch is visible again: "All | Now" above the session list and the other
   two-part switches of the Clean look. Its plate was almost the colour of the track around it, so both halves looked the
   same. The light theme is unchanged. Reload the page — thanks: @visualpharm (PR #248)
+- The "Away" panel takes the "Other" term in hours or in days: a unit menu stands beside the number, hours by default.
+  More than 30 days is refused right under the field, and an empty or zero term asks for a number above zero. A term
+  already set shows in days from two days up. Reload the page — thanks: @kalimullin (PR #263)
 
 ## 2026-12-21
 - An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed
