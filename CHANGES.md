@@ -54,6 +54,10 @@ attaches to each session's next message only what it has not seen yet; the page 
 - In the dark theme the selected half of a switch is visible again: "All | Now" above the session list and the other
   two-part switches of the Clean look. Its plate was almost the colour of the track around it, so both halves looked the
   same. The light theme is unchanged. Reload the page — thanks: @visualpharm (PR #248)
+- Settings → Secrets: the line under a secret and the "Last time" row of its window start with the date and time, then
+  say who did what: "session maps filled it in on console.example.com", "you copied it", "given to session maps,
+  outcome unknown", "Nobody has used it yet". In Russian and Ukrainian the verb now agrees with "session". Reload the
+  page — thanks: @kalimullin (PR #261)
 
 ## 2026-12-21
 - An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed
