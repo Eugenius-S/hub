@@ -84,6 +84,21 @@ class Page(test_web.WebTest):
         self.assertIn("program", got["engines"][0])
         self.assertFalse(got["codex_only_host"])
 
+    def test_the_source_of_each_engine_is_read_and_set_from_the_page(self):
+        # core/enginesource: «Settings → Accounts» shows where each engine's program comes from (only an engine that is
+        # on) and sets it through the settings' allowlist — "pinned" or "local", nothing else
+        from core import enginesource
+        self.hub({"default": "claude", "allowed": ["claude"]})
+        seen = {"setting": "pinned", "source": "pinned", "path": "/home/x/claude", "reason": None, "version": "2.1.400"}
+        with mock.patch.object(enginesource, "status", lambda engine, state, cfg=None: {**seen, "engine": engine}):
+            got = {e["id"]: e for e in json.loads(self.req("GET", "/api/engines")[1])["engines"]}
+        self.assertEqual(got["claude"]["source"], {**seen, "engine": "claude"})
+        self.assertIsNone(got["codex"]["source"])   # off on this hub
+        self.assertEqual(self.req("POST", "/api/settings/set", {"key": "claude_source", "value": "local"})[0], 200)
+        self.assertEqual(self.written()["claude_source"], "local")
+        self.assertEqual(self.req("POST", "/api/settings/set", {"key": "claude_source", "value": "/home/x/claude"})[0], 400)
+        self.assertNotIn("claude_source", [r["key"] for r in self.snap()["settings"] if r.get("place") != "hidden"])
+
     def test_get_engines_says_whether_the_browser_is_on_this_machine_with_a_screen(self):
         # «Settings → Accounts» signs Claude Code in: on the hub's machine with a screen its local link, elsewhere
         # Anthropic's page and a code to paste (as the setup band)

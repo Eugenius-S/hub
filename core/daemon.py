@@ -885,21 +885,20 @@ class Hub:
     def claude_own(self):
         """The release's own Claude Code (core/ownclaude) came while hubd runs — the update's pass on this release, «Setup»:
         the next spawns go on it without a restart (a running session keeps its program until it respawns), and what the
-        host learned from the previous program (`--help`) is asked anew. A stat per spawn; HUB_CLAUDE is left as it is."""
+        host learned from the previous program (`--help`) is asked anew. A stat per spawn; HUB_CLAUDE is left as it is.
+        The same way to the person's own claude and back, when hub.json "claude_source" changes (core/enginesource)."""
         cmd = getattr(self.host, "claude", None)
-        if not self.claude_release or os.environ.get("HUB_CLAUDE") or not callable(getattr(self.host, "claude_from", None)) \
+        if os.environ.get("HUB_CLAUDE") or not callable(getattr(self.host, "claude_from", None)) \
                 or not isinstance(cmd, (list, tuple)):
             return
-        own = ownclaude.mine(self.state_dir, self.claude_release)
-        if not own or list(cmd) == [own]:
+        own = ownclaude.for_spawn(self.state_dir, self.claude_release, cmd)
+        if not own:
             return
         self.host.claude = [own]   # MuxHost (Codex beside claude) passes it to its stream host
-        ownclaude.switches()
-        ownclaude.touch(self.state_dir, self.claude_release)
         stream = getattr(self.host, "stream", self.host)
         if isinstance(getattr(type(stream), "fresh_prompt", None), property):
             stream.fresh_prompt = None
-        print(f"hubd: Claude Code {self.claude_release} of this release is at {own} — new spawns run it", flush=True)
+        print(f"hubd: Claude Code at {own} — new spawns run it", flush=True)
 
     def worked(self):
         """A session of this hub has answered once (last_out: a result with text, not a failure — «Not logged in» is

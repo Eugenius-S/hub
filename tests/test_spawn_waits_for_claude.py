@@ -264,6 +264,28 @@ class SpawnWaitsForClaude(unittest.TestCase):
             self.hub.claude_own()
             self.assertEqual(self.host.claude, [on_path])
 
+    def test_the_source_setting_takes_the_next_spawn_without_a_restart(self):
+        # hub.json "claude_source" (core/enginesource): "local" — the next spawn runs the person's own claude, "pinned" —
+        # the release's copy again; a running session keeps its program, hubd is not restarted
+        import json
+        from unittest import mock
+        from core import ownclaude
+        mine = self.install(ownclaude.path(self.state, "2.1.400").removesuffix(".exe"))
+        theirs = self.install(os.path.join(self.root, "path", "claude"))
+        self.host.claude_from = lambda: [mine]
+        self.hub.claude_release = "2.1.400"
+        cfg = os.path.join(self.root, "hub.json")
+        spawned = self.stand_in()
+        with mock.patch.dict(os.environ, {"HUB_CONFIG": cfg, "PATH": os.path.dirname(theirs)}):
+            for n, (source, want) in enumerate((("local", theirs), ("pinned", mine))):
+                with open(cfg, "w") as f:
+                    json.dump({"claude_source": source}, f)
+                os.utime(cfg, ns=(0, (n + 1) * 10**9))
+                self.request(f"maps{n}", role="agent")
+                self.passes(2, observe=False)
+                self.assertEqual([os.path.normcase(p) for p in self.host.claude], [os.path.normcase(want)])
+        self.assertEqual([n for n, _ in spawned], ["maps0", "maps1"])
+
     def test_the_mark_goes_when_claude_comes_with_no_spawn_left_waiting(self):
         self.request()
         self.passes(2, observe=False)

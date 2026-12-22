@@ -12,6 +12,39 @@ attaches to each session's next message only what it has not seen yet; the page 
   sessions to it; nothing to do. Haiku stays 5.5, Fable 5.2
 - Model menu: the row of an alias is named by the model list; a session still on the previous model says so until its
   restart.
+- You can choose where the hub takes Claude Code and Codex from. By default nothing changes: sessions run the version
+  pinned by the hub's release, the one it was tested with. "Local installation" runs your own `claude` or `codex`
+  (from PATH or `~/.local/bin`) with its own updates, so new models arrive before the next hub release; that version
+  has not been tested by the release, and the page says so. Choose it per engine in "Settings → Accounts", under the
+  engine's row ("Version"), or with `hub engines source claude local` (`pinned` to go back). New session launches
+  take it at once, no restart; running sessions keep their program. If no local installation is found, the pinned
+  copy keeps running, and `hub doctor` and the page say why. The hub still installs and updates nothing of yours.
+- For those who run the hub's own tests: the page test of the PIN on Settings -> Secrets no longer fails on a machine
+  whose Python has no cryptography library. Nothing on the page changes — thanks: @visualpharm (PR #249)
+- `hub status`, `hub task list` and `hub task show` in your terminal read the hub's state file once instead of twice:
+  on a big hub each call is up to 0.8 s faster and takes about 200 MB less memory. Nothing to enable — thanks:
+  @visualpharm (issue #253)
+- The page now asks the hub for a lighter first snapshot when the hub can send one, so a hub with hundreds of finished
+  executors opens its list sooner on a phone. Before, the page always asked for the whole snapshot. The list is the
+  same: the finished executors' heavy details (tools, usage and so on) come about a moment after the first screen.
+  Nothing to turn on. Takes effect after `hub restart` and a page reload — thanks: @kalimullin (PR #246)
+- One refusal of an MCP server no longer comes to the hub again and again. If a service put a new request id into every
+  answer, the hub took each answer for a new reason and told about the same server once per session: seven messages in
+  an hour. Now ids of a request in the text are ignored, and one reason is told once a day, as intended. Different
+  reasons are still told separately. Takes effect after `hub restart` — thanks: @visualpharm (PR #251)
+- The hub no longer retries an MCP server that has refused for good. When a service answers that the application or
+  account behind the sign-in "has been deactivated" (disabled, deleted, revoked), reconnecting cannot help, but the hub
+  tried every 10 minutes in every session and promised to go on. Now it says once that it will not try by itself, and
+  why. A sign-in, `hub mcp reconnect`, a session restart or new settings of the server make it try again. Timeouts, 5xx
+  answers and any other 401 or 403 are retried as before. Takes effect after `hub restart` — thanks: @visualpharm (PR #251)
+- A plugin's own element is no longer drawn as a row of Settings. The rows, the links and the "…" menus of the Settings page
+  (the classes `sp-row`, `sp-link`, `sp-menu`) were styled anywhere on the page, so a plugin whose list happened to use the
+  same class name got the row's height, its flex box and its bottom line, and Clean's on top. Now these rules work only
+  inside Settings and the windows with its look (`.set-page`); Settings look as before, Classic and Clean. A plugin that
+  relied on these rules outside Settings sets its own. Nothing to enable: reload the page — thanks: @visualpharm (PR #237)
+- On a Mac, the update self-check no longer shows "Keychain Not Found" windows: the tests of the secrets vault keep
+  their key in a file of the test's folder instead of the Mac Keychain. Nothing to do. — thanks: @kalimullin,
+  @eniwito (PR #255)
 - Installing a plugin that runs code (hooks, servers, scripts) by its GitHub link for a session from the "Tools" panel
   no longer fails with "the conditions changed since they were shown" again and again. The page described what the
   plugin runs in your current language, and the hub checked your press against its catalog in the language it started

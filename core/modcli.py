@@ -13,7 +13,7 @@ import subprocess
 import sys
 import time
 
-from core import catalog, engines, i18n, journal, modrun, modules, routes, version
+from core import catalog, enginesource, engines, i18n, journal, modrun, modules, routes, version
 
 ALIVE_FRESH = 60   # the hubd pulse (hubd.alive) is older — the core is not running
 MAX_STDIN = 64 * 1024   # stdin of a module command — a token, a key, short text; a request to a module — up to 1 MB
@@ -197,7 +197,7 @@ def checks(state_dir, claude, repo=None, ports=None, login=None):
         found = claude[0] if os.path.isfile(claude[0]) else shutil.which(claude[0])
         out.append(("ok", "claude", found) if found else
                    ("fail", "claude", i18n.t("cli.doctor.claude_missing", exe=claude[0])))
-    out += codex_copy_rows(state_dir)
+    out += codex_copy_rows(state_dir) + enginesource.doctor_rows(state_dir, cfg)   # "local" chosen: which one runs
     try:
         fresh = time.time() - os.path.getmtime(os.path.join(state_dir, "hubd.alive")) < ALIVE_FRESH
     except OSError:

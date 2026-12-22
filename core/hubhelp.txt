@@ -1195,12 +1195,15 @@ hub conduit [on|off]
 : a spare Claude account from conduit
 > modules.conduit.conduit:USAGE
 
-hub engines [allow|deny|main <engine>]
+hub engines [allow|deny|main|source <engine>]
 : the hub's engines: Claude Code, Codex — on, off, main
   The main engine runs the hub itself, the system sessions and a new session with no model of its own. deny: new
-  launches on it are closed, its sessions sleep with their conversations.
-@ anyone — the list; allow, deny, main: terminal
+  launches on it are closed, its sessions sleep with their conversations. source <engine> pinned|local: the copy the
+  release pinned (default) or your own install (PATH, ~/.local/bin) — new models before a hub release, untested by
+  it; none found — the pinned copy runs (hub doctor says so). The next launch takes it.
+@ anyone — the list; allow, deny, main, source: terminal
 $ hub engines allow codex
+$ hub engines source claude local
 
 hub codex [status|login|logout]
 : the hub on Codex (hub.json "host": "codex"): sign-in

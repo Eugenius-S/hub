@@ -95,6 +95,11 @@ DEFAULTS = {
     # another one (CLAUDE_CONFIG_DIR of his Claude outside the hub): two logins on one machine, signing in to one does
     # not touch the other. "" means as is
     "claude_config_dir": "",
+    # where sessions, the critic and the rest take Claude Code and Codex from (core/enginesource): "pinned" — the copy the
+    # release names and the hub keeps; "local" — the person's own install (PATH, ~/.local/bin) with its own updates,
+    # untested by the release; none found — the pinned copy, said in `hub doctor` and «Settings → Accounts». Pinned by default
+    "claude_source": "pinned",
+    "codex_source": "pinned",
 }
 
 

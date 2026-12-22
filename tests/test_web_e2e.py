@@ -29491,8 +29491,14 @@ class PageInChrome(test_web.WebTest):
         p.start()
         self.addCleanup(p.stop)
         self.addCleanup(secretpin._open.clear)
+        # the PIN is the subject, not the machine: without the cryptography library (or with a key store that refuses) the
+        # vault is "no_lib"/"broken", and the tab then has no toolbar for "Lock" to stand in
+        from modules.secrets import vault
+        ok = mock.patch.object(vault, "status", return_value="ok")
+        ok.start()
+        self.addCleanup(ok.stop)
         pin = "730519"   # made up
-        field = "document.querySelector('.secrets [data-pin=\"%s\"]')"
+        field ="document.querySelector('.secrets [data-pin=\"%s\"]')"
         type_in = lambda key, text: [{"eval": f"{field % key}.focus(); 1"}, {"typed": text}]   # noqa: E731
         from core import i18n
         # the tab's count in the side column (a phone shows the list of sections apart: there is none beside the tab)
@@ -31202,6 +31208,52 @@ class TwoEngines(PageInChrome):
         with open(self.cfg) as f:
             self.assertEqual(json.load(f)["engines"], {"default": "claude", "allowed": ["claude"]})
         self.assertIn(("maps", "default"), [(e["entity"], e["data"]["model"]) for e in self.spooled() if e["type"] == "session.model_set"])
+
+    def test_settings_engines_version_row_says_what_runs_and_sets_the_source(self):
+        # core/enginesource: under each engine's row the «Version» row — the pick (pinned / local), the version that runs,
+        # a calm note when the release has not tested it or the local install is not found; the pick writes hub.json
+        from unittest import mock
+        from core import enginesource
+        self.hub()
+        with open(self.cfg) as f:
+            cfg = json.load(f)
+        with open(self.cfg, "w") as f:
+            json.dump({**cfg, "claude_source": "local", "codex_source": "local"}, f)
+
+        def status(engine, state, cfg=None):
+            want = enginesource.setting(engine, state, cfg)
+            if engine == "claude":
+                return {"setting": want, "source": want, "path": "/home/x/.local/bin/claude", "reason": None,
+                        "version": "2.1.500" if want == "local" else "2.1.400"}
+            return {"setting": want, "source": "pinned", "path": "/home/x/state/bin/codex",
+                    "reason": "missing" if want == "local" else None, "version": "0.162.1"}
+        patch = mock.patch.object(enginesource, "status", status)
+        patch.start()
+        self.addCleanup(patch.stop)
+        rows = ("JSON.stringify([...document.querySelectorAll('.engines .eng-source-row')].map((r) => [r.closest('.eng-unit').dataset.engine,"
+                " r.querySelector('select').value, r.querySelector('.eng-source-h').childNodes[0].textContent,"
+                " (r.querySelector('.eng-source-note') || {}).textContent || '']))")
+        wide = ("JSON.stringify([...document.querySelectorAll('.engines, .engines .eng-source-row')].filter((n) => n.scrollWidth > n.clientWidth + 1)"
+                ".map((n) => n.className))")
+        for name, look in self.LOOKS:
+            for width in (1300, 390):
+                with self.subTest(look=name, width=width):
+                    got = self.open(look, "#/settings/accounts", {"size": [width, 900]},
+                                    {"until": "document.querySelectorAll('.engines .eng-source-row').length === 2", "ms": 8000},
+                                    {"eval": rows}, {"eval": wide},
+                                    shot=f"engines-source-{name}-{width}", size={"width": width, "height": 900})
+                    self.assertEqual(json.loads(got[2]["eval"]), [
+                        ["claude", "local", "2.1.500", ru("web.engines.source_untested")],
+                        ["codex", "local", "0.162.1", ru("web.engines.source_missing")]])
+                    self.assertEqual(json.loads(got[3]["eval"]), [], "wider than its box")
+        pick = ("(() => { const s = document.querySelector('.eng-unit[data-engine=claude] .eng-source-row select');"
+                " s.value = 'pinned'; s.dispatchEvent(new Event('change', {bubbles: true})); return 1; })()")
+        got = self.page({"eval": pick}, {"until": "document.querySelector('.eng-unit[data-engine=claude] .eng-source-row')"
+                                                  "?.dataset.source === 'pinned'", "ms": 8000},
+                        {"eval": "document.querySelector('.eng-unit[data-engine=claude] .eng-source-row').innerText"})
+        with open(self.cfg) as f:
+            self.assertEqual(json.load(f)["claude_source"], "pinned")
+        self.assertNotIn(ru("web.engines.source_untested"), got[2]["eval"])
 
     def test_turning_codex_on_shows_its_sign_in_without_a_reload(self):
         """The switch is clicked while the page's own reading of /api/engines is still under way (it was asked with Codex
@@ -33907,6 +33959,40 @@ class CleanTheme(PageInChrome):
                     self.assertGreaterEqual(find, 36, f"{look}: the search field is squeezed to a line")
                     self.assertGreater(title, 0)
                     self.assertTrue(scrolls, f"{look}: the column must scroll, not squeeze its rows")
+
+    def test_the_rows_of_settings_do_not_draw_a_plugins_element_of_the_same_class_name(self):
+        # a plugin's list elsewhere on the page had links of its own with the class "sp-row": the rules of the Settings rows
+        # (.sp-row, .sp-link, .sp-menu) had no parent, so the plugin's links took the row's height, flex box and bottom line, and
+        # Clean's over them. The rows are drawn only inside .set-page; the Settings' own rows keep their look in every section
+        stray = ("{ const b = document.createElement('div'); b.id = 'stray';"
+                 " b.innerHTML = '<a class=\"sp-row sp-link\" href=\"#\"><span class=\"sp-lb\">a</span></a>"
+                 "<details class=\"sp-menu\" open><summary>m</summary><div class=\"sp-menu-list\"><button class=\"sp-menu-item\">i</button></div></details>';"
+                 " document.body.append(b); 1 }")
+        look_of = ("JSON.stringify((() => { const cs = (q) => getComputedStyle(document.querySelector(q)), a = cs('#stray a.sp-row'), own = cs('.set-page .sp-row');"
+                   " return { stray: [a.display, a.minHeight, a.borderBottomWidth, cs('#stray .sp-menu').position,"
+                   " cs('#stray .sp-menu-list').position, cs('#stray .sp-menu-item').display],"
+                   " own: [own.display, parseFloat(own.minHeight) >= 56, own.borderBottomWidth] }; })())")
+        outside = ("JSON.stringify([document.querySelectorAll('.set-page :is(.sp-row, .sp-link, .sp-menu)').length,"
+                   " [...document.querySelectorAll(':is(.sp-row, .sp-link, .sp-menu, .sp-menu-list, .sp-menu-item)')]"
+                   ".filter((e) => !e.closest('.set-page, #stray')).map((e) => e.className)])")
+        sections = ("about", "general", "accounts", "secrets", "hubs", "modules", "plugins", "theme")
+        for look in ("classic", "clean"):
+            with self.subTest(look=look):
+                walk = [s for sec in sections for s in ({"eval": f"location.hash = '#/settings/{sec}'; 1"}, {"sleep": 700}, {"eval": outside})]
+                got = self.page({"size": [1280, 900]}, {"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": f"core:{look}"})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/settings/about", "look": None},
+                                {"until": "!!document.querySelector('.set-page .sp-row')", "ms": 8000},
+                                {"eval": stray}, {"eval": look_of}, *walk)
+                seen = json.loads(got[6]["eval"])
+                self.assertEqual(seen["stray"], ["inline", "0px", "0px", "static", "static", "inline-block"],
+                                 f"{look}: an element outside Settings is drawn as a row of Settings")
+                self.assertEqual(seen["own"], ["flex", True, "1px"], f"{look}: the row of Settings lost its look")
+                rows = 0
+                for i, sec in enumerate(sections):
+                    inside, out = json.loads(got[9 + 3 * i]["eval"])
+                    rows += inside
+                    self.assertEqual(out, [], f"{look}, {sec}: a row of Settings stands outside .set-page and lost its look")
+                self.assertGreater(rows, 10)
 
     # what a reader sees while a chat opens, frame by frame: a sample after every painted frame (the message runs once the frame's
     # callbacks and paint are done, so a state the page fixes within the same frame is not counted) — the composer card's height,
