@@ -10,6 +10,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   its menu now say "Opus 5.6" and "Sonnet 5.6"; a session set to opus or sonnet moves to the new model on its next
   start, with the same conversation. The hub downloads this Claude Code by itself while it updates and switches the
   sessions to it; nothing to do. Haiku stays 5.5, Fable 5.2
+- `hub status`, `hub task list` and `hub task show` in your terminal read the hub's state file once instead of twice:
+  on a big hub each call is up to 0.8 s faster and takes about 200 MB less memory. Nothing to enable — thanks:
+  @visualpharm (issue #253)
 
 ## 2026-12-21
 - An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed
