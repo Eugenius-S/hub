@@ -67,9 +67,10 @@ class NoKeychainInTheRun(unittest.TestCase):
     (tests/__init__.py), so /usr/bin/security never starts and the owner sees no «Keychain Not Found» window."""
 
     def test_the_vault_key_is_a_file_of_the_folder_and_security_never_runs(self):
-        # platforms.current is the posix module itself: the stand-in is told by the module its function comes from
-        self.assertNotEqual(platforms.current.secret_key.__module__, "platforms.posix")
-        self.assertNotEqual(platforms.current.drop_secret_key.__module__, "platforms.posix")
+        # platforms.current is the posix module itself: the stand-in wraps the real function (functools.wraps keeps its
+        # name, module and signature for tests.test_platforms) and is told by __wrapped__
+        for name in ("secret_key", "drop_secret_key", "secret_key_file"):
+            self.assertTrue(hasattr(getattr(platforms.current, name), "__wrapped__"), name)
         folder = tempfile.mkdtemp(prefix="secrets-nokeychain-")
         self.addCleanup(platforms.current.rmtree, folder)
 

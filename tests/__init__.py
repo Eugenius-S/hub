@@ -204,8 +204,12 @@ if os.name != "nt":
 
     def _secret_key_file(folder, platform=sys.platform):
         return _real_secret_key_file(folder, "linux" if platform == "darwin" else platform)
-    platforms.current.secret_key, platforms.current.drop_secret_key = _secret_key, _drop_secret_key
-    platforms.current.secret_key_file = _secret_key_file
+    # wrapped: each keeps the original's name, module and signature (tests.test_platforms compares the adapters'
+    # interfaces), and __wrapped__ tells the stand-in from the real one
+    import functools
+    for _real, _own in ((_real_secret_key, _secret_key), (_real_drop_secret_key, _drop_secret_key),
+                        (_real_secret_key_file, _secret_key_file)):
+        setattr(platforms.current, _real.__name__, functools.wraps(_real)(_own))
 
 
 # ...and the hub's `claude` wrapper of a session (hosts/nested, marker HUB_NESTED_FLAGS: first in a session's PATH) is not
