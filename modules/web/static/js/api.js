@@ -10,7 +10,7 @@ import { applyPatch } from "./stream-delta.js";
 import { shareTextScale } from "./textscale.js";
 import { lead, leads, setLive } from "./tabs.js";
 import { on as appCache, live as cacheGone, saveSoon, fromKeeper } from "./appcache.js";
-import { keeping, streamUrl, followKept } from "./appkept.js";
+import { keeping, streamUrl, learnLean, followKept } from "./appkept.js";
 import { markState } from "./appstate.js";
 import { on as appData, kept as keptByApp } from "./appdata.js";
 
@@ -283,7 +283,7 @@ function hold(me, snap, release) {
 function stream(fresh = false) {
   // delta=2: a patch carries the changed items of a big section, not the section (stream-delta.js); a server without
   // it ignores the parameter and sends whole sections. In the app with a keeper of the stream: kept=1 (appkept.js)
-  const me = new EventSource(streamUrl(fresh));
+  const me = new EventSource(streamUrl(fresh, S.snap));
   // a request that neither answers nor fails (a phone that was locked and came back, a proxy that holds the connection)
   // raised no error, so nothing retried it and the status stayed grey for good (kick() repeats only after a failure).
   // No answer within OPEN_MS — the first byte, `onopen`, not the whole snapshot, so a big first snapshot on a slow link
@@ -298,6 +298,7 @@ function stream(fresh = false) {
     // the keeper's stream opens on the phone, with or without the hub: the hub is reached at its first live frame
     if (keeping && S.connOk !== true) { wait.fails = 0; retryFailed(true); }
     cacheGone();   // the first screen kept on the phone (appcache.js) is replaced by the live one
+    learnLean(S.snap);   // the hub's word on a thin first snapshot, for the next start (appkept.js)
     setConn(true);
     shareTextScale();   // "Files" learns the text size once the snapshot names its port
     applyUnread();

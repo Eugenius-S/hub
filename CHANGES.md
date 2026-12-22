@@ -24,6 +24,10 @@ attaches to each session's next message only what it has not seen yet; the page 
 - `hub status`, `hub task list` and `hub task show` in your terminal read the hub's state file once instead of twice:
   on a big hub each call is up to 0.8 s faster and takes about 200 MB less memory. Nothing to enable — thanks:
   @visualpharm (issue #253)
+- The page now asks the hub for a lighter first snapshot when the hub can send one, so a hub with hundreds of finished
+  executors opens its list sooner on a phone. Before, the page always asked for the whole snapshot. The list is the
+  same: the finished executors' heavy details (tools, usage and so on) come about a moment after the first screen.
+  Nothing to turn on. Takes effect after `hub restart` and a page reload — thanks: @kalimullin (PR #246)
 
 ## 2026-12-21
 - An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed
