@@ -21,6 +21,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   copy keeps running, and `hub doctor` and the page say why. The hub still installs and updates nothing of yours.
 - For those who run the hub's own tests: the page test of the PIN on Settings -> Secrets no longer fails on a machine
   whose Python has no cryptography library. Nothing on the page changes — thanks: @visualpharm (PR #249)
+- `hub status`, `hub task list` and `hub task show` in your terminal read the hub's state file once instead of twice:
+  on a big hub each call is up to 0.8 s faster and takes about 200 MB less memory. Nothing to enable — thanks:
+  @visualpharm (issue #253)
 
 ## 2026-12-21
 - An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed
