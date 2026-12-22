@@ -5,6 +5,12 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-22
+- Sessions run on Claude Code 2.1.355: opus and sonnet are the 5.6 models. The model button under the input field and
+  its menu now say "Opus 5.6" and "Sonnet 5.6"; a session set to opus or sonnet moves to the new model on its next
+  start, with the same conversation. The hub downloads this Claude Code by itself while it updates and switches the
+  sessions to it; nothing to do. Haiku stays 5.5, Fable 5.2
+
 ## 2026-12-21
 - An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed
   (for example on a full disk) and the hub stopped while removing the half-made copy, a folder could stay in
