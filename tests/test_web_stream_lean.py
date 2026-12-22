@@ -322,6 +322,9 @@ class ThinPage(e2e.PageInChrome):
         self.assertTrue(got[12]["until"], "thin again after a reload")
 
     LIST = "[...document.querySelectorAll('#list li')].map((li) => li.className + ':' + li.textContent).join('\\n')"
+    # each executor's row: its height and where it stands in the list
+    PLACE = """[...document.querySelectorAll('#list li[data-f]')].map((li) => { const r = li.getBoundingClientRect();
+      return `${li.dataset.f} ${Math.round(r.height)}@${Math.round(r.top)}`; }).join(', ')"""
     WHOLE = """(() => { const S = ((window.__m || {}).S || {}).snap || {}; const of = (n) => (S.sessions || []).find((x) => x.name === n);
       return ['x000', 'd000'].every((n) => of(n) && 'info' in of(n)); })()"""
 
@@ -344,15 +347,17 @@ class ThinPage(e2e.PageInChrome):
                             {"until": self.THIN, "ms": 15000},
                             {"until": "[...document.querySelectorAll('#list li')].some((li) => "
                                       "li.textContent.includes('x002'))", "ms": 8000},
-                            {"sleep": 300}, {"eval": self.LIST}, {"until": self.THIN, "ms": 1000},
-                            {"until": self.WHOLE, "ms": 15000}, {"sleep": 600}, {"eval": self.LIST})
+                            {"sleep": 300}, {"eval": self.LIST}, {"eval": self.PLACE}, {"until": self.THIN, "ms": 1000},
+                            {"until": self.WHOLE, "ms": 15000}, {"sleep": 600}, {"eval": self.LIST}, {"eval": self.PLACE})
         self.assertTrue(got[2]["until"], "thin first")
-        self.assertTrue(got[6]["until"], "still thin when the first list was read")
-        self.assertTrue(got[7]["until"], "then whole")
+        self.assertTrue(got[7]["until"], "still thin when the first list was read")
+        self.assertTrue(got[8]["until"], "then whole")
+        # the classic list keeps the empty second line's height: nothing moves when the rest comes
+        self.assertEqual(got[6]["eval"], got[11]["eval"], "every row of the list has its height and place before the rest")
         self.assertIn("lead", got[5]["eval"])
         self.assertIn("x002", got[5]["eval"], "the retired rows are in the list")
         self.assertIn("x000stopped", got[5]["eval"], "a stopped executor's caption on the thin snapshot")
-        thin, whole = got[5]["eval"], got[9]["eval"]
+        thin, whole = got[5]["eval"], got[10]["eval"]
         # an executor that handed in and was read (d001) is cut: its answer's start (out_head) is not in the thin
         # snapshot, so its row is the mark and the name with no second line (no placeholder text) until the rest comes
         self.assertIn("\n:✓d001\n", thin, "a handed-in row on the thin snapshot: the mark and the name only")
@@ -362,14 +367,47 @@ class ThinPage(e2e.PageInChrome):
         self.assertEqual(re.sub(r"(✓d00[01])Done: d00[01]", r"\1", whole), thin,
                          "the rest adds those second lines and nothing else: the same rows, sections and words")
 
+    # the streams the page opens, in order (only recorded: the page's own EventSource does the work)
+    URLS = ("window.__urls = []; const ES = window.EventSource; window.EventSource = class extends ES { "
+            "constructor(u, o) { super(u, o); window.__urls.push(String(u)); } }")
+    # a reconnect over the whole list (a broken stream, a phone back from the lock screen, connect(true)); while the new
+    # stream starts, every 25 ms: does the read executor that handed in still show its second line
+    RECONNECT = """(() => { window.__lost = 0; window.__looks = 0; window.__t = setInterval(() => { window.__looks++;
+      const lb = document.querySelector('#list li[data-f="d001"] .lb'); if (!lb || !lb.textContent) window.__lost++; }, 25);
+      import('/static/js/api.js').then((m) => m.connect(true)); return 1; })()"""
+
+    def test_a_reconnect_over_the_whole_list_keeps_its_rows(self):
+        self.roles()
+        hub(self.j, 3, handed=3)
+        self.settle()
+        with mock.patch.object(stream_lean, "MIN", 3), mock.patch.object(stream_lean, "REST_AFTER", 4):
+            got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/x000", "init": self.ASK + "; " + self.URLS}, self.STATE,
+                            {"until": self.WHOLE, "ms": 20000},
+                            {"until": "[...document.querySelectorAll('#list li')].some((li) => "
+                                      "li.textContent.includes('Done: d001'))", "ms": 8000},
+                            {"sleep": 300}, {"eval": self.LIST}, {"eval": self.PLACE},
+                            {"eval": self.RECONNECT},
+                            {"until": "window.__urls.length === 2 && window.__looks > 100", "ms": 15000},
+                            {"eval": "clearInterval(window.__t), [window.__lost, window.__urls]"},
+                            {"eval": self.LIST}, {"eval": self.PLACE})
+        self.assertTrue(got[2]["until"] and got[3]["until"], "the whole list first")
+        self.assertTrue(got[8]["until"], "a second stream, watched for more than 2.5 s (less than the rest's wait)")
+        lost, urls = got[9]["eval"]
+        self.assertEqual(lost, 0, "the handed-in row never lost its second line")
+        self.assertIn("lean=thin", urls[0], "the cold start asks the thin snapshot")
+        self.assertNotIn("lean=", urls[1], "a page with the whole list in hand asks the plain stream")
+        self.assertEqual(got[5]["eval"], got[10]["eval"], "the same list after the reconnect")
+        self.assertEqual(got[6]["eval"], got[11]["eval"], "and nothing moved")
+
 
 NODE, NODE_WHY = testchrome.node()
 
 
 @unittest.skipUnless(NODE, NODE_WHY or "Node is required for the stream address fixture")
 class PageAsks(unittest.TestCase):
-    """appkept.js streamUrl: the page asks `lean=thin` only of a hub whose snapshot names `stream.lean` (or that a start
-    before it saw name it); the address of an older hub is the one it always was. Node with a fake localStorage."""
+    """appkept.js streamUrl: the page asks `lean=thin` only when nothing is drawn yet (no snapshot in hand) and a start
+    before it saw the hub name `stream.lean`; a page with a snapshot (a reconnect, a reroute) and a page of an older hub
+    get the address they always got. Node with a fake localStorage."""
 
     def js(self, body, agent="Mozilla/5.0 Chrome/140"):
         prelude = r'''
@@ -388,29 +426,32 @@ const m = await import(pathToFileURL(path.resolve('modules/web/static/js/appkept
                                 text=True, encoding="utf-8", timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr[-4000:])
 
-    def test_an_older_hub_gets_the_address_it_always_got_and_a_new_one_asks_for_the_thin_snapshot(self):
+    def test_an_older_hub_gets_the_address_it_always_got_and_a_new_one_is_asked_thin_on_a_cold_start(self):
         self.js(r"""
 const older = {features: ['upload.raw', 'stream.delta2']}, newer = {features: ['upload.raw', 'stream.delta2', 'stream.lean']};
-assert.equal(m.streamUrl(), '/api/stream?delta=2');
-assert.equal(m.streamUrl(false, older), '/api/stream?delta=2');
-assert.equal(m.streamUrl(false, {}), '/api/stream?delta=2', 'a snapshot with no features');
-assert.equal(m.streamUrl(false, {features: 'stream.lean'}), '/api/stream?delta=2', 'features that are not a list');
-assert.equal(m.streamUrl(false, newer), '/api/stream?delta=2&lean=thin');
-assert.equal(m.streamUrl(true, newer), '/api/stream?delta=2&lean=thin', 'the same on a stream opened afresh');
-""")
-
-    def test_the_first_connect_of_a_page_goes_by_what_the_last_start_saw(self):
-        self.js(r"""
-const older = {features: ['stream.delta2']}, newer = {features: ['stream.delta2', 'stream.lean']};
 assert.equal(m.streamUrl(), '/api/stream?delta=2', 'nothing seen yet');
+m.learnLean(older);
+assert.equal(m.streamUrl(), '/api/stream?delta=2', 'an older hub');
 m.learnLean({});   // a snapshot with no features says nothing
+m.learnLean({features: 'stream.lean'});   // features that are not a list neither
 assert.equal(m.streamUrl(), '/api/stream?delta=2');
 m.learnLean(newer);
 assert.equal(m.streamUrl(), '/api/stream?delta=2&lean=thin', 'the next start asks before its first snapshot');
-assert.equal(m.streamUrl(false, older), '/api/stream?delta=2', 'a snapshot that does not name it wins over the kept word');
+assert.equal(m.streamUrl(true), '/api/stream?delta=2&lean=thin', 'the same on a stream opened afresh');
 m.learnLean(older);   // the hub went back to an older server
 assert.equal(m.streamUrl(), '/api/stream?delta=2');
-localStorage.setItem('hub.stream.lean', '1');
+""")
+
+    def test_a_page_with_a_snapshot_in_hand_reconnects_to_the_plain_stream(self):
+        self.js(r"""
+const older = {features: ['stream.delta2']}, newer = {features: ['stream.delta2', 'stream.lean']};
+m.learnLean(newer);
+// a reconnect, a reroute, connect(true): the whole list is on the screen, a thin frame would replace it
+assert.equal(m.streamUrl(false, newer), '/api/stream?delta=2', 'a reconnect to a hub that names it');
+assert.equal(m.streamUrl(true, newer), '/api/stream?delta=2');
+assert.equal(m.streamUrl(false, older), '/api/stream?delta=2');
+assert.equal(m.streamUrl(false, {}), '/api/stream?delta=2', 'any snapshot in hand, even one with no features');
+assert.equal(m.streamUrl(), '/api/stream?delta=2&lean=thin', 'the flag is still there for the next cold start');
 localStorage.getItem = () => { throw new Error('refused'); };   // a store that refuses: the plain address
 assert.equal(m.streamUrl(), '/api/stream?delta=2');
 assert.doesNotThrow(() => m.learnLean(newer));
@@ -420,9 +461,11 @@ assert.doesNotThrow(() => m.learnLean(newer));
         self.js(r"""
 const newer = {features: ['stream.lean']};
 assert.equal(m.keeping, true);
-assert.equal(m.streamUrl(false, newer), '/api/stream?delta=2&lean=thin&kept=1');
-assert.equal(m.streamUrl(true, newer), '/api/stream?delta=2&lean=thin&kept=fresh');
-assert.equal(m.streamUrl(false, {features: []}), '/api/stream?delta=2&kept=1');
+assert.equal(m.streamUrl(), '/api/stream?delta=2&kept=1');
+m.learnLean(newer);
+assert.equal(m.streamUrl(), '/api/stream?delta=2&lean=thin&kept=1');
+assert.equal(m.streamUrl(true), '/api/stream?delta=2&lean=thin&kept=fresh');
+assert.equal(m.streamUrl(false, newer), '/api/stream?delta=2&kept=1', 'a reconnect of the app');
 """, agent="Mozilla/5.0 AgentsHub/1.0 (iOS) AgentsHubSwitch/1 AgentsHubCache/1 AgentsHubData/1")
 
 
