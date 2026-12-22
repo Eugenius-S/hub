@@ -31162,6 +31162,52 @@ class TwoEngines(PageInChrome):
             self.assertEqual(json.load(f)["engines"], {"default": "claude", "allowed": ["claude"]})
         self.assertIn(("maps", "default"), [(e["entity"], e["data"]["model"]) for e in self.spooled() if e["type"] == "session.model_set"])
 
+    def test_settings_engines_version_row_says_what_runs_and_sets_the_source(self):
+        # core/enginesource: under each engine's row the «Version» row — the pick (pinned / local), the version that runs,
+        # a calm note when the release has not tested it or the local install is not found; the pick writes hub.json
+        from unittest import mock
+        from core import enginesource
+        self.hub()
+        with open(self.cfg) as f:
+            cfg = json.load(f)
+        with open(self.cfg, "w") as f:
+            json.dump({**cfg, "claude_source": "local", "codex_source": "local"}, f)
+
+        def status(engine, state, cfg=None):
+            want = enginesource.setting(engine, state, cfg)
+            if engine == "claude":
+                return {"setting": want, "source": want, "path": "/home/x/.local/bin/claude", "reason": None,
+                        "version": "2.1.500" if want == "local" else "2.1.400"}
+            return {"setting": want, "source": "pinned", "path": "/home/x/state/bin/codex",
+                    "reason": "missing" if want == "local" else None, "version": "0.162.1"}
+        patch = mock.patch.object(enginesource, "status", status)
+        patch.start()
+        self.addCleanup(patch.stop)
+        rows = ("JSON.stringify([...document.querySelectorAll('.engines .eng-source-row')].map((r) => [r.closest('.eng-unit').dataset.engine,"
+                " r.querySelector('select').value, r.querySelector('.eng-source-h').childNodes[0].textContent,"
+                " (r.querySelector('.eng-source-note') || {}).textContent || '']))")
+        wide = ("JSON.stringify([...document.querySelectorAll('.engines, .engines .eng-source-row')].filter((n) => n.scrollWidth > n.clientWidth + 1)"
+                ".map((n) => n.className))")
+        for name, look in self.LOOKS:
+            for width in (1300, 390):
+                with self.subTest(look=name, width=width):
+                    got = self.open(look, "#/settings/accounts", {"size": [width, 900]},
+                                    {"until": "document.querySelectorAll('.engines .eng-source-row').length === 2", "ms": 8000},
+                                    {"eval": rows}, {"eval": wide},
+                                    shot=f"engines-source-{name}-{width}", size={"width": width, "height": 900})
+                    self.assertEqual(json.loads(got[2]["eval"]), [
+                        ["claude", "local", ru("web.engines.source_runs", version="2.1.500"), ru("web.engines.source_untested")],
+                        ["codex", "local", ru("web.engines.source_runs", version="0.162.1"), ru("web.engines.source_missing")]])
+                    self.assertEqual(json.loads(got[3]["eval"]), [], "wider than its box")
+        pick = ("(() => { const s = document.querySelector('.eng-unit[data-engine=claude] .eng-source-row select');"
+                " s.value = 'pinned'; s.dispatchEvent(new Event('change', {bubbles: true})); return 1; })()")
+        got = self.page({"eval": pick}, {"until": "document.querySelector('.eng-unit[data-engine=claude] .eng-source-row')"
+                                                  "?.dataset.source === 'pinned'", "ms": 8000},
+                        {"eval": "document.querySelector('.eng-unit[data-engine=claude] .eng-source-row').innerText"})
+        with open(self.cfg) as f:
+            self.assertEqual(json.load(f)["claude_source"], "pinned")
+        self.assertNotIn(ru("web.engines.source_untested"), got[2]["eval"])
+
     def test_turning_codex_on_shows_its_sign_in_without_a_reload(self):
         """The switch is clicked while the page's own reading of /api/engines is still under way (it was asked with Codex
         off): Codex's sign-in comes under its row as soon as the core has the engine on, not the stale reading's."""

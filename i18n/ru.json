@@ -6264,7 +6264,7 @@
  "web.engines.source_env": "Программу задаёт {var}, этот выбор не действует",
  "web.engines.source_label": "Версия",
  "web.engines.source_local": "Локальная установка",
- "web.engines.source_missing": "Локальная установка не найдена, запущена закреплённая",
+ "web.engines.source_missing": "Локальная установка не найдена, запускается закреплённая",
  "web.engines.source_pinned": "Закреплённая выпуском (проверена)",
  "web.engines.source_runs": "Запускается {version}",
  "web.engines.source_untested": "Эту версию выпуск хаба не проверял",
