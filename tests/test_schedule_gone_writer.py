@@ -308,7 +308,8 @@ class ClockTail(unittest.TestCase):
         self.log = os.path.join(self.clock.logs, "queue.log")
 
     def write(self, text, mark=False):
-        with open(self.log, "a", encoding="utf-8") as f:
+        # the command's bytes as it wrote them: text mode would turn "\n" into "\r\n" on Windows, and the clock reads bytes
+        with open(self.log, "a", encoding="utf-8", newline="") as f:
             f.write(text)
             if mark:
                 self.clock.offsets["queue"] = f.tell()
