@@ -181,6 +181,31 @@ if os.name != "nt":
         _f.write('#!/bin/sh\nexec %s "$@"\n' % shlex.quote(sys.executable))
     os.chmod(os.path.join(_bin, "python3"), 0o755)
     os.environ["PATH"] = _bin + os.pathsep + (os.environ.get("PATH") or "/usr/bin:/bin")
+    # ...and the vault's own key never reaches the Keychain either: platforms.posix.secret_key calls /usr/bin/security by
+    # its full path, past the stand-in above, and a test of the vault (secrets over the bus) showed the owner a pile of
+    # «Keychain Not Found … “main”» windows. For the whole run the key is a file in the folder the test gives, as on
+    # Linux; a test of the Keychain path itself hands its own `run` and still gets it
+    _real_secret_key, _real_drop_secret_key = platforms.current.secret_key, platforms.current.drop_secret_key
+
+    def _secret_key(account, folder, create=False, platform=sys.platform, run=None, value=None):
+        if platform == "darwin" and run is None:
+            platform = "linux"
+        return _real_secret_key(account, folder, create, platform, run, value)
+
+    def _drop_secret_key(account, folder, platform=sys.platform, run=None):
+        if platform == "darwin" and run is None:
+            platform = "linux"
+        return _real_drop_secret_key(account, folder, platform, run)
+
+    # ...and the file is named where the key is: the vault's «key inside the state folder» check and `hub import`'s putting
+    # the old key aside read secret_key_file — None there («the Keychain keeps it») would set an old key aside into the
+    # very file the new one then takes
+    _real_secret_key_file = platforms.current.secret_key_file
+
+    def _secret_key_file(folder, platform=sys.platform):
+        return _real_secret_key_file(folder, "linux" if platform == "darwin" else platform)
+    platforms.current.secret_key, platforms.current.drop_secret_key = _secret_key, _drop_secret_key
+    platforms.current.secret_key_file = _secret_key_file
 
 
 # ...and the hub's `claude` wrapper of a session (hosts/nested, marker HUB_NESTED_FLAGS: first in a session's PATH) is not

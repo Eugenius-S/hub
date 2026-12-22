@@ -61,6 +61,31 @@ def fake_keychain(case):
     case.addCleanup(f.stop)
 
 
+@unittest.skipIf(os.name == "nt", "the Keychain stand-in is for macOS and Linux")
+class NoKeychainInTheRun(unittest.TestCase):
+    """No test reaches the machine's Keychain: the vault's key of the whole run is a file in the folder a test gives
+    (tests/__init__.py), so /usr/bin/security never starts and the owner sees no «Keychain Not Found» window."""
+
+    def test_the_vault_key_is_a_file_of_the_folder_and_security_never_runs(self):
+        # platforms.current is the posix module itself: the stand-in is told by the module its function comes from
+        self.assertNotEqual(platforms.current.secret_key.__module__, "platforms.posix")
+        self.assertNotEqual(platforms.current.drop_secret_key.__module__, "platforms.posix")
+        folder = tempfile.mkdtemp(prefix="secrets-nokeychain-")
+        self.addCleanup(platforms.current.rmtree, folder)
+
+        def no_security(*a, **kw):
+            raise AssertionError(f"a test ran {a[0] if a else kw}")
+        with mock.patch.object(subprocess, "run", no_security):
+            for platform in ("darwin", sys.platform):
+                key = platforms.current.secret_key("main", folder, True, platform=platform)
+                self.assertEqual(len(key), 32)
+                self.assertEqual(platforms.current.secret_key("main", folder, platform=platform), key)
+                self.assertTrue(os.path.isfile(os.path.join(folder, "secrets.key")))
+                self.assertEqual(platforms.current.secret_key_file(folder, platform), os.path.join(folder, "secrets.key"))
+                self.assertTrue(platforms.current.drop_secret_key("main", folder, platform=platform))
+                self.assertIsNone(platforms.current.secret_key("main", folder, platform=platform))
+
+
 class Folders(unittest.TestCase):
     """A state folder and a settings folder of their own (the key goes into the settings folder on Linux)."""
 
