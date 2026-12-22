@@ -12,6 +12,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   sessions to it; nothing to do. Haiku stays 5.5, Fable 5.2
 - Model menu: the row of an alias is named by the model list; a session still on the previous model says so until its
   restart.
+- Installing a plugin that runs code (hooks, servers, scripts) by its GitHub link for a session from the "Tools" panel
+  no longer fails with "the conditions changed since they were shown" again and again. The page described what the
+  plugin runs in your current language, and the hub checked your press against its catalog in the language it started
+  with. When the two differed (after you switched the hub's language, or on a new hub that learned your language after
+  it started), the plugin was installed but never given to the session. Now the check uses the catalog's language.
+  Takes effect after `hub restart`
 
 ## 2026-12-21
 - An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed

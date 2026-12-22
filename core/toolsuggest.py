@@ -114,6 +114,20 @@ def fingerprint(st, tool):
     return shown_fp(info, holder(st, tool) if info.get("exclusive") else None)
 
 
+def catalog_loaded(st, data):
+    """catalog.loaded into the state -> the previous catalog: the catalog (a previous hub's event may carry the env and
+    headers of MCP servers; they do not go into the state) and the language of its words of what runs
+    (core/daemon.record_catalog) — the page's look at a plugin by link gives its fingerprint in it (core/linkadd); an
+    earlier core's event says none: not known."""
+    from core import redact
+    old, st["catalog"] = st["catalog"], redact.public_catalog(data.get("tools"))
+    if isinstance(data.get("lang"), str):
+        st["catalog_lang"] = data["lang"]
+    else:
+        st.pop("catalog_lang", None)
+    return old
+
+
 def shown_fp(info, holder=None):
     """fingerprint of a catalog entry as shown -> 16 hex: also what the page's look at a plugin by link gives before it
     is in the catalog (core/linkadd), so the core's check at the grant compares the same thing."""

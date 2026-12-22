@@ -103,7 +103,7 @@ def _connected(state_dir, cfg, url, ref):
 def peek(state_dir, cfg_path, text, entry=None, st=None, session=None):
     """What the link holds -> {kind, repo, at, catalog, entries, skipped, others}: kind "plugins" (entries of Claude
     Code or Codex plugins), "hub-plugin" (a page plugin of the hub: Settings -> Plugins), "none" (why). st — the core's
-    state for who has what (None — nobody). Nothing is written."""
+    state for who has what (None — nobody) and the language of hubd's catalog (catalog_lang). Nothing is written."""
     p = parse(text)
     url = source(p["repo"])
     cfg = catalog.read_settings(cfg_path)
@@ -121,7 +121,8 @@ def peek(state_dir, cfg_path, text, entry=None, st=None, session=None):
             hub = marketplace._blob(repo, commit, HUB_PLUGIN) is not None
             return {**base, "kind": "hub-plugin"} if hub else {**base, "kind": "none", "why": str(e)[:400]}
         _free(cfg, known, cat["name"], url)
-        look = {"tmp": tmp, "repo": repo, "url": url, "commit": commit, "cfg": cfg, "name": known or cat["name"]}
+        look = {"tmp": tmp, "repo": repo, "url": url, "commit": commit, "cfg": cfg, "name": known or cat["name"],
+                "lang": i18n.known((st or {}).get("catalog_lang"))}
         rows, entry = _rows(look, cat, p["path"], entry, st, session)
         return {**base, "kind": "plugins" if rows else "none",
                 **({} if rows else {"why": i18n.t("core.linkadd.no_plugin")}),
@@ -204,7 +205,10 @@ def _look(look, e):
     # as the core's catalog has it (catalog._one_plugin): what runs, and the owner's risk words an update keeps
     risk = sorted(({"code"} if runs else set()) | set(catalog.set_risk(have) if have else []))
     out = {"code": code, "rights": mpinstall.rights_hash(rights), "runs": [_full(r) for r in runs], "groups": groups(runs),
-           "risk": risk, "fp": toolsuggest.shown_fp({"risk": risk, "runs": [_shown(r) for r in runs][:catalog.RUNS_SHOWN]}),
+           # the fingerprint in the language of hubd's catalog (its words of what runs), not the page server's: the
+           # page follows the owner's language, hubd keeps the one it started with (core/daemon.load_catalog)
+           "risk": risk, "fp": toolsuggest.shown_fp({"risk": risk, "runs": [_shown(r, look.get("lang"))
+                                                                             for r in runs][:catalog.RUNS_SHOWN]}),
            "description": got["description"] or e.get("description") or "",
            "counts": {"skills": len(got["skills"]), "commands": len(got["commands"]), "mcp": len(got["mcp"]),
                       "agents": _agents(root)},
@@ -219,9 +223,9 @@ def _look(look, e):
     return out
 
 
-def _shown(right):
+def _shown(right, lang=None):
     from core import plugrights
-    return plugrights.shown(right)
+    return plugrights.shown(right, lang)
 
 
 def _full(right):

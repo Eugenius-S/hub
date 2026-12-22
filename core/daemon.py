@@ -1489,6 +1489,16 @@ class Hub:
         """hub.json quiet_review → the settings value (owner.review_of), or None (off)."""
         return owner.review_hours(self.config.get("quiet_review"))
 
+    def record_catalog(self, public):
+        """catalog.loaded when the catalog changed (a change of the key alone — no event: the session picks it up at the
+        next spawn) or this process's language did: `lang` is the language of its words of what runs — the page server
+        follows the owner's and gives the fingerprint of a plugin by link in this one (core/linkadd), so the grant's
+        check compares the same words."""
+        lang = i18n.current()
+        if public != self.state["catalog"] or lang != self.state.get("catalog_lang"):
+            # restarting sessions after a plugin update — only if the owner enabled it (plugin_update_restart)
+            self.record("catalog.loaded", data={"tools": public, "lang": lang, **({"restart_updated": True} if self.config.get("plugin_update_restart") else {})})
+
     def load_catalog(self):
         cfg = self.read_config()   # and the settings: a new set or project — without a restart
         if cfg is None:
@@ -1577,11 +1587,7 @@ class Hub:
         # one agent's own threshold: in its process alone (the host puts it into that session's window and limit)
         self.host.compact_for = compact_for
         self.tools = catalog.build(self.config)
-        public = redact.public_catalog(self.tools)   # a change of the key alone — no event: the session picks it up
-        if public != self.state["catalog"]:          # at the next spawn
-            # restarting sessions after a plugin update — only if the owner enabled it (plugin_update_restart)
-            self.record("catalog.loaded", data={"tools": public,
-                                                **({"restart_updated": True} if self.config.get("plugin_update_restart") else {})})
+        self.record_catalog(redact.public_catalog(self.tools))
         self.modules.reload(self.config, self.state["catalog"])   # the module graph — with the catalog (requires.plugins)
         self.settle_admit()   # admit.mode — without a restart, like the other settings
         if not known:   # the first settings read after starting on defaults: whatever takes names from them — spawn it
