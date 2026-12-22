@@ -10,6 +10,15 @@ attaches to each session's next message only what it has not seen yet; the page 
   its menu now say "Opus 5.6" and "Sonnet 5.6"; a session set to opus or sonnet moves to the new model on its next
   start, with the same conversation. The hub downloads this Claude Code by itself while it updates and switches the
   sessions to it; nothing to do. Haiku stays 5.5, Fable 5.2
+- One refusal of an MCP server no longer comes to the hub again and again. If a service put a new request id into every
+  answer, the hub took each answer for a new reason and told about the same server once per session: seven messages in
+  an hour. Now ids of a request in the text are ignored, and one reason is told once a day, as intended. Different
+  reasons are still told separately. Takes effect after `hub restart` — thanks: @visualpharm (PR #251)
+- The hub no longer retries an MCP server that has refused for good. When a service answers that the application or
+  account behind the sign-in "has been deactivated" (disabled, deleted, revoked), reconnecting cannot help, but the hub
+  tried every 10 minutes in every session and promised to go on. Now it says once that it will not try by itself, and
+  why. A sign-in, `hub mcp reconnect`, a session restart or new settings of the server make it try again. Timeouts, 5xx
+  answers and any other 401 or 403 are retried as before. Takes effect after `hub restart` — thanks: @visualpharm (PR #251)
 
 ## 2026-12-21
 - An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed
