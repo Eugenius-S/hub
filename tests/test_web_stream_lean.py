@@ -7,27 +7,48 @@ import tests  # noqa: F401 — hide the machine's settings (~/.config/hub-core),
 import http.client
 import json
 import os
+import re
+import subprocess
 import tempfile
 import threading
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import platforms
 from core import journal
+from modules.testchrome import chrome as testchrome
 from modules.web import server as web_server
 from modules.web import stream_delta, stream_lean
 from modules.web.server import Web
 from tests import test_web_e2e as e2e
 from tests.test_web_stream_delta import apply
 
-OWNER = {"channel": "cli", "owner": True}
+ROOT = Path(__file__).resolve().parents[1]
+OWNER ={"channel": "cli", "owner": True}
 HEAVY = {"model": "opus", "effort": "high", "builtins": ["/cmd"] * 80, "plugins": ["p"] * 20, "mcp": ["srv"] * 10}
 OWN = ("clock", "reader", "seq")   # what differs between two builds of one state: not part of the comparison
 dumps = lambda v: json.dumps(v, ensure_ascii=False)
 
 
-def hub(j, retired, live=2):
-    """A lead with `live` live sessions and `retired` executors that handed in, each with a heavy info."""
+def hand_in(j, name, read=True):
+    """An executor of the lead that does its task and hands in the ordinary way (a result, then the retiring close, not
+    the owner's stop): asleep and retired, its answer unread until the owner looks at it (`read`)."""
+    j.append("session.requested", name, {"cwd": "/w/x", "session_id": "s-" + name, "raised_by": "lead",
+                                         "executor": True, **OWNER})
+    j.append("session.started", name, {})
+    j.append("session.info", name, HEAVY)
+    j.append("turn.started", name, {"prompt_head": "task"})
+    said = j.append("turn.result", name, {"text": f"Done: {name}"})
+    j.append("turn.stopped", name, {})
+    j.append("session.close_requested", name, {"retire": True, **OWNER})
+    if read:
+        j.append("owner.seen", name, {"seq": said["seq"], **OWNER})
+
+
+def hub(j, retired, live=2, handed=0):
+    """A lead with `live` live sessions and `retired` executors the owner stopped, each with a heavy info, and `handed`
+    executors that handed in the ordinary way, the last of them unread."""
     j.append("session.requested", "lead", {"cwd": "/w", "session_id": "s-lead", **OWNER})
     j.append("session.started", "lead", {})
     for i in range(live):
@@ -39,6 +60,8 @@ def hub(j, retired, live=2):
         j.append("session.started", name, {})
         j.append("session.info", name, HEAVY)
         j.append("session.stop_requested", name, OWNER)
+    for i in range(handed):
+        hand_in(j, f"d{i:03}", read=i < handed - 1)
 
 
 def bare(state):
@@ -53,8 +76,8 @@ class Thin(unittest.TestCase):
         self.addCleanup(platforms.current.rmtree, self.state)
         self.j = journal.Journal(os.path.join(self.state, "journal.jsonl"))
 
-    def parts(self, retired):
-        hub(self.j, retired)
+    def parts(self, retired, handed=0):
+        hub(self.j, retired, handed=handed)
         web = Web(self.state)
         web.tail.poll()
         snap = web.with_clock(web.tail.snapshot)
@@ -81,6 +104,20 @@ class Thin(unittest.TestCase):
         self.assertEqual(set(rest) - {"_n", "_delta", "sessions"}, set(), "only the sessions follow")
         got = apply({k: json.loads(v) for k, v in first.items()}, rest)
         self.assertEqual(dumps(bare(got)), dumps(bare({k: json.loads(v) for k, v in parts.items()})))
+
+    def test_an_executor_that_handed_in_is_cut_once_read_and_goes_whole_while_unread(self):
+        # not only the ones the owner stopped: a result handed in the ordinary way leaves the executor asleep and retired,
+        # with its answer unread until the owner looks at it
+        parts = self.parts(3, handed=4)
+        first = stream_lean.thin(parts, least=7)
+        cut = {s["name"]: s for s in json.loads(first["sessions"])}
+        whole = {s["name"]: s for s in json.loads(parts["sessions"])}
+        for name in ("d000", "d001", "d002"):
+            self.assertTrue(whole[name]["retired"] and not whole[name].get("stopped"), name)
+            self.assertLessEqual(set(cut[name]), stream_lean.THIN, name)
+            self.assertTrue({"last_out", "seen", "retired", "label", "status"} <= set(cut[name]), cut[name])
+        self.assertTrue(whole["d003"]["unread"])
+        self.assertEqual(cut["d003"], whole["d003"], "the unread one goes whole")
 
     def test_a_retired_session_that_wants_the_owner_goes_whole(self):
         # what puts a row into the list's sections of what needs the owner (sidebar.js needsYou): the row is there from
@@ -249,18 +286,18 @@ class ThinStream(unittest.TestCase):
 @unittest.skipUnless(e2e.READY, "Google Chrome and node are needed")
 class ThinPage(e2e.PageInChrome):
     """The page on a thin first snapshot: a retired executor's chat, its tools and the list open without errors while
-    its heavy fields (info, usage, tools) have not come yet. The page does not ask `lean=thin` itself: the test adds it
-    to the page's stream."""
+    its heavy fields (info, usage, tools) have not come yet. The page asks `lean=thin` itself (appkept.js): a page that
+    has not seen the hub yet asks when an earlier start kept that the hub names `stream.lean`, which ASK sets up. Both
+    kinds of retired executor are there: the ones the owner stopped (x…) and the ones that handed in the ordinary way
+    (d…, the last of them unread)."""
 
-    ASK = """(() => { const ES = window.EventSource; window.EventSource = function (url, o) {
-      if (String(url).includes('/api/stream')) url += (String(url).includes('?') ? '&' : '?') + 'lean=thin';
-      return new ES(url, o); }; window.EventSource.prototype = ES.prototype; })()"""
+    ASK = "localStorage.setItem('hub.stream.lean', '1')"
     STATE = {"eval": "import('/static/js/state.js').then((m) => { window.__m = m; }), 1"}
-    THIN = """(() => { const s = (((window.__m || {}).S || {}).snap || {}).sessions?.find((x) => x.name === 'x000');
-      return !!s && !('info' in s) && !('usage' in s) && !('tools' in s); })()"""
+    THIN = """(() => { const S = ((window.__m || {}).S || {}).snap || {}; const of = (n) => (S.sessions || []).find((x) => x.name === n);
+      return ['x000', 'd000'].every((n) => of(n) && !('info' in of(n)) && !('usage' in of(n)) && !('tools' in of(n))); })()"""
 
     def test_a_retired_chat_its_tools_and_the_list_open_on_a_thin_snapshot(self):
-        hub(self.j, 3)
+        hub(self.j, 3, handed=3)
         self.settle()
         with mock.patch.object(stream_lean, "MIN", 3), mock.patch.object(stream_lean, "REST_AFTER", 60):
             got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/x000", "init": self.ASK},
@@ -285,11 +322,21 @@ class ThinPage(e2e.PageInChrome):
         self.assertTrue(got[12]["until"], "thin again after a reload")
 
     LIST = "[...document.querySelectorAll('#list li')].map((li) => li.className + ':' + li.textContent).join('\\n')"
-    WHOLE = """(() => { const s = (((window.__m || {}).S || {}).snap || {}).sessions?.find((x) => x.name === 'x000');
-      return !!s && 'info' in s; })()"""
+    WHOLE = """(() => { const S = ((window.__m || {}).S || {}).snap || {}; const of = (n) => (S.sessions || []).find((x) => x.name === n);
+      return ['x000', 'd000'].every((n) => of(n) && 'info' in of(n)); })()"""
+
+    def roles(self):
+        """The list by roles (sidebar.roles): an executor is a task row, a handed-in one shows the start of its answer."""
+        cfg = os.path.join(self.state, "hub.json")
+        with open(cfg, "w") as f:
+            json.dump({"sidebar": {"roles": True}}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
 
     def test_the_list_on_a_thin_snapshot_is_the_list_of_the_whole_one(self):
-        hub(self.j, 3)
+        self.roles()
+        hub(self.j, 3, handed=3)
         self.settle()
         with mock.patch.object(stream_lean, "MIN", 3), mock.patch.object(stream_lean, "REST_AFTER", 4):
             # an open executor unfolds its lead's executors: the retired rows are drawn
@@ -304,14 +351,85 @@ class ThinPage(e2e.PageInChrome):
         self.assertTrue(got[7]["until"], "then whole")
         self.assertIn("lead", got[5]["eval"])
         self.assertIn("x002", got[5]["eval"], "the retired rows are in the list")
-        self.assertIn("stopped by you", got[5]["eval"], "a stopped executor's caption on the thin snapshot")
-        self.assertEqual(got[5]["eval"], got[9]["eval"], "the same rows, sections and words before and after the rest")
+        self.assertIn("x000stopped", got[5]["eval"], "a stopped executor's caption on the thin snapshot")
+        thin, whole = got[5]["eval"], got[9]["eval"]
+        # an executor that handed in and was read (d001) is cut: its answer's start (out_head) is not in the thin
+        # snapshot, so its row is the mark and the name with no second line (no placeholder text) until the rest comes
+        self.assertIn("\n:✓d001\n", thin, "a handed-in row on the thin snapshot: the mark and the name only")
+        self.assertNotIn("Done: d001", thin)
+        self.assertIn("Done: d002", thin, "the one nobody has read is whole, its second line is there")
+        self.assertIn("\n:✓d001Done: d001\n", whole, "the rest brings the second line")
+        self.assertEqual(re.sub(r"(✓d00[01])Done: d00[01]", r"\1", whole), thin,
+                         "the rest adds those second lines and nothing else: the same rows, sections and words")
+
+
+NODE, NODE_WHY = testchrome.node()
+
+
+@unittest.skipUnless(NODE, NODE_WHY or "Node is required for the stream address fixture")
+class PageAsks(unittest.TestCase):
+    """appkept.js streamUrl: the page asks `lean=thin` only of a hub whose snapshot names `stream.lean` (or that a start
+    before it saw name it); the address of an older hub is the one it always was. Node with a fake localStorage."""
+
+    def js(self, body, agent="Mozilla/5.0 Chrome/140"):
+        prelude = r'''
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+const store = new Map();
+globalThis.localStorage = {getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k)};
+Object.defineProperty(globalThis, 'navigator', {value: {userAgent: AGENT}, configurable: true});
+globalThis.document = {visibilityState: 'visible', addEventListener: () => {}};   // appdata.js, which appkept.js reads
+globalThis.addEventListener = () => {};
+const m = await import(pathToFileURL(path.resolve('modules/web/static/js/appkept.js')).href);
+'''.replace("AGENT", repr(agent))
+        result = subprocess.run([NODE, "--input-type=module", "-e", prelude + body], cwd=ROOT, capture_output=True,
+                                text=True, encoding="utf-8", timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr[-4000:])
+
+    def test_an_older_hub_gets_the_address_it_always_got_and_a_new_one_asks_for_the_thin_snapshot(self):
+        self.js(r"""
+const older = {features: ['upload.raw', 'stream.delta2']}, newer = {features: ['upload.raw', 'stream.delta2', 'stream.lean']};
+assert.equal(m.streamUrl(), '/api/stream?delta=2');
+assert.equal(m.streamUrl(false, older), '/api/stream?delta=2');
+assert.equal(m.streamUrl(false, {}), '/api/stream?delta=2', 'a snapshot with no features');
+assert.equal(m.streamUrl(false, {features: 'stream.lean'}), '/api/stream?delta=2', 'features that are not a list');
+assert.equal(m.streamUrl(false, newer), '/api/stream?delta=2&lean=thin');
+assert.equal(m.streamUrl(true, newer), '/api/stream?delta=2&lean=thin', 'the same on a stream opened afresh');
+""")
+
+    def test_the_first_connect_of_a_page_goes_by_what_the_last_start_saw(self):
+        self.js(r"""
+const older = {features: ['stream.delta2']}, newer = {features: ['stream.delta2', 'stream.lean']};
+assert.equal(m.streamUrl(), '/api/stream?delta=2', 'nothing seen yet');
+m.learnLean({});   // a snapshot with no features says nothing
+assert.equal(m.streamUrl(), '/api/stream?delta=2');
+m.learnLean(newer);
+assert.equal(m.streamUrl(), '/api/stream?delta=2&lean=thin', 'the next start asks before its first snapshot');
+assert.equal(m.streamUrl(false, older), '/api/stream?delta=2', 'a snapshot that does not name it wins over the kept word');
+m.learnLean(older);   // the hub went back to an older server
+assert.equal(m.streamUrl(), '/api/stream?delta=2');
+localStorage.setItem('hub.stream.lean', '1');
+localStorage.getItem = () => { throw new Error('refused'); };   // a store that refuses: the plain address
+assert.equal(m.streamUrl(), '/api/stream?delta=2');
+assert.doesNotThrow(() => m.learnLean(newer));
+""")
+
+    def test_in_the_app_the_keeper_query_goes_after_it(self):
+        self.js(r"""
+const newer = {features: ['stream.lean']};
+assert.equal(m.keeping, true);
+assert.equal(m.streamUrl(false, newer), '/api/stream?delta=2&lean=thin&kept=1');
+assert.equal(m.streamUrl(true, newer), '/api/stream?delta=2&lean=thin&kept=fresh');
+assert.equal(m.streamUrl(false, {features: []}), '/api/stream?delta=2&kept=1');
+""", agent="Mozilla/5.0 AgentsHub/1.0 (iOS) AgentsHubSwitch/1 AgentsHubCache/1 AgentsHubData/1")
 
 
 def load_tests(loader, standard, pattern):
     """Only our own: PageInChrome's tests run in test_web_e2e."""
     suite = unittest.TestSuite()
-    for case in (Thin, ThinStream, ThinPage):
+    for case in (Thin, ThinStream, ThinPage, PageAsks):
         suite.addTests(case(n) for n in case.__dict__ if n.startswith("test"))
     return suite
 
