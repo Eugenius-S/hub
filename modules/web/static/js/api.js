@@ -442,21 +442,15 @@ export function newClientId() {
 // client_id is safe), kept (the phone app holds it and sends it when the hub answers: appsend.js follows it); status is
 // the response code, 0 — no response. While it is on its way the tab does not reload itself on a new page version: the
 // reload would cut the send off
-// words dictated into the field and sent by the person's own press: their word, but it closes no card (core/spoken.py)
-function dictated(body) {
-  const said = S.dictated[body?.session];
-  return said && String(body.text || "").includes(said) && (S.snap?.features || []).includes("message.spoken") ? { spoken: "draft" } : {};
-}
 export async function sendMessage(body) {
   const cid = typeof body?.client_id === "string" && body.client_id ? body.client_id : newClientId();
   awaitingReceipt(1);
   try {
     const r = await fetch("/api/send", { method: "POST", headers: withClientId({ "Content-Type": "application/json", "X-Hub": "1" }, cid),
-      body: bare(JSON.stringify({ ...dictated(body), ...body, client_id: cid })) });
+      body: bare(JSON.stringify({ ...body, client_id: cid })) });
     if (r.status === 503 && keptByApp(r)) return { ok: true, receipt: "kept", client_id: cid, status: r.status };
     const data = await r.json().catch(() => ({}));
     // a hub before 1.29 answered {ok} without receipt — that means "accepted"
-    if (r.ok && data?.receipt !== "queued" && S.dictated[body?.session] && String(body.text || "").includes(S.dictated[body.session])) delete S.dictated[body.session];
     if (r.ok) return { ok: true, receipt: data?.receipt === "queued" ? "queued" : "accepted", client_id: cid, status: r.status, data };
     const refused = refusal(r.status);
     return { ok: false, receipt: refused ? "refused" : "unknown", client_id: cid, status: r.status,

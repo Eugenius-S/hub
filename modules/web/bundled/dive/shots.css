@@ -1,14 +1,14 @@
-/* The small window of voice remarks: the page's own sheets are there too, so its body is put back to a plain box. */
+/* The small window of voice remarks: the page's own sheets are there too, so its body is put back to a plain box, and the
+   plate takes the window whole. */
 html.dive-small, html.dive-small body { height: 100%; min-height: 0; margin: 0; padding: 0; overflow: hidden; }
 html.dive-small body { display: block; background: var(--shell); }
 html.dive-small body::before, html.dive-small body::after { content: none; }
-.dive-small .dive-cloud { top: calc(50% - 16px); left: auto; margin-left: 0; inset-inline-start: 10px; }
-.dive-small .dive-line { top: 0; bottom: 0; inset-inline: 114px 12px; }
-.dive-small .dive:has(+ .dive-face:not([hidden])) .dive-line { inset-inline-end: 86px; }
+.dive-small .dive-cloud { inset: 0; width: 100%; max-width: none; height: 100%; border-radius: 0; box-shadow: none; opacity: 1; pointer-events: auto; background: var(--shell); }
+.dive-small .dive-first { -webkit-line-clamp: 1; }
+.dive-small .dive:has(+ .dive-face:not([hidden])) .dive-cloud { padding-inline-end: 84px; }
+.dive-small .dive[data-mode="off"] .dive-off { display: none; }   /* the window has a cross of its own */
 .dive-face { position: fixed; inset-block: 0; inset-inline-end: 12px; width: 64px; height: 44px; margin-block: auto; border-radius: 5px; overflow: hidden;
   background: var(--muted); box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 20%, transparent); }
 .dive-face[hidden], .dive-face > [hidden] { display: none; }
 .dive-face > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top left; }   /* the video stays under the picture: what is not drawn stops */
 .dive-face[data-pale] > canvas { opacity: .4; }
-.dive-line .dive-press { min-height: 24px; text-align: start; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
-.dive-line .dive-press:hover { color: var(--foreground); }

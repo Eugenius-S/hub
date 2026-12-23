@@ -9,7 +9,7 @@ export const S = {
   cardAim: null,   // the session's field is aimed at a question card: {view — in which feed, key — the card} (dock.js)
   replyTarget: null,   // "Reply" to a message: {session — to whom, delegation?, quote — to what, view — in which feed}
   drafts: {},          // input field drafts per session
-  dictated: {},        // the words voice control put into a session's field (pageacts.js): sent by the button they answer no card
+  dictated: {},        // the words voice control put into a session's field (pageacts.js): sent by the button they answer no card (kept with the draft: drafts.js)
   errors: {},          // input field errors per session
   pending: {},         // attachments not sent yet: {key, name, size, meta, preview}
   expanded: new Set(), // expanded tool calls

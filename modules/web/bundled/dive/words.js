@@ -1,11 +1,11 @@
-// What the strip says: the cloud's word with its sign and the line next to it, from the runner's state. Names of sessions
+// What the plate says: its sign and its line, or one word where there is no line, from the runner's state. Names of sessions
 // stand as in the list, never declined: a phrase carries them after a preposition or on their own.
 const DONE = "done", UNKNOWN = "unknown";
 export const NAME = "\u0001";   // where a name goes, so that the line can show it as a button
 
 const cap = (s) => (s.startsWith(NAME) ? s : s.charAt(0).toLocaleUpperCase() + s.slice(1));
-// a section's title is not a session's name: there is nothing to press
-const args = (step) => ({ name: step.name && step.id !== "view" ? NAME + step.name + NAME : step.name || "", text: step.text || "" });
+// a section's title or a button's caption is not a session's name: there is nothing to press
+const args = (step) => ({ name: step.name && step.id !== "view" && step.id !== "press" ?NAME + step.name + NAME : step.name || "", text: step.text || "" });
 
 // a finished step, or one that did not happen, as a part of a sentence
 const fact = (t, r) => t(r.step.asking ? `web.dive.${r.id}_asking` : `web.dive.${r.id}_${r.result === DONE ? "done" : r.result === UNKNOWN ? "unknown" : "not"}`, args(r.step));
@@ -26,8 +26,8 @@ export function undone(t, r) {
   return [r.undone.length ? t("web.dive.undo_done") : "", kept, cannot].filter(Boolean).join(". ");
 }
 
-// the runner's state → { mode, word, sign, line, more, act }: act — the hub is acting, any press on the cloud is a stop
-export function said(t, st, { first = false, touch = false, narrow = false } = {}) {
+// the runner's state → { mode, word, sign, line, more, act }: act — the hub is acting, any press on the plate is a stop
+export function said(t, st, { first = false, touch = false } = {}) {
   const how = () => t(touch ? "web.dive.how_touch" : "web.dive.how");
   if (st.mode === "acting" && st.step.asking) {
     return { mode: "checking", word: t("web.dive.checking"), sign: "none", line: cap(t(`web.dive.${st.step.id}_asking`, args(st.step))), more: t("web.dive.too_late"), act: true };
@@ -39,15 +39,24 @@ export function said(t, st, { first = false, touch = false, narrow = false } = {
   }
   if (st.mode === "frozen") return { mode: "waiting", word: t("web.dive.waiting"), sign: "stop", line: t("web.dive.go_on_later"), more: "", act: true };
   if (st.mode === "stopped") {
-    const line = st.why === "changed" ? t("web.dive.page_changed") : outcome(t, st.results);
-    return { mode: "stopped", word: t("web.dive.stopped"), sign: "arrow", stay: true,
-      // a phone shows no word in the cloud: the line carries it
-      line: narrow ? t("web.dive.stopped") : line, more: narrow ? line : t("web.dive.mic_on") };
+    const line = st.why === "changed" ? t("web.dive.page_changed") : outcome(t, st.results), own = st.why === "asked" || st.why === "send";
+    // stopped by the person: the word, then what was done and what was not; a plan that broke off by itself says only the latter
+    return { mode: "stopped", word: t("web.dive.stopped"), sign: "wave", stay: true, line: own ? t("web.dive.stopped") : line, more: own ? line : "" };
   }
   // a step may tell its own end (told): "Snapped, 2 in all"
   if (st.mode === "done") return { mode: "answer", word: t("web.dive.answer"), sign: "wave", line: outcome(t, st.results), more: "", ...st.results.at(-1)?.step.told?.() };
-  return null;   // nothing of the runner to say: the strip shows what the ears hear
+  return null;   // nothing of the runner to say
 }
+
+// "Which one: billing or mail?" — each name is a press, the word for "or" is of the page's language
+export function which(t, names, lang = globalThis.document?.documentElement.lang) {
+  const all = names.map((n) => NAME + n + NAME);
+  let list = all.join(", ");
+  try { list = new Intl.ListFormat(lang || "en", { type: "disjunction" }).format(all); } catch {}
+  return t("web.dive.which", { names: list });
+}
+// what was heard is shown only here: it was not understood
+export const unheard = (t, text) => ({ line: t("web.dive.unheard", { text }), more: t("web.dive.unheard_more") });
 
 // "text ·name· text" → ["text ", { name }, " text"]
 export const parts = (line) => line.split(NAME).map((x, i) => (i % 2 ? { name: x } : x)).filter((x) => x !== "");

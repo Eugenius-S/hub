@@ -5,11 +5,10 @@ import { askRemove, confirmDlg, go } from "./dialogs.js";
 import { account, post } from "./api.js";
 import { listReady } from "./skeleton.js";
 import { bare, isolate, locale, t, CLOSED } from "./i18n.js";
-import { scheduleNav } from "./schedule.js";
-import { awayNav } from "./away.js";
+import { navList } from "./navlist.js";
 import { modelTitle } from "./modelpicker.js";
 import { hubsDue, hubsGroup } from "./hubs.js";
-import { clearSessionQuery, extNavs, ordered, searchHeld, sessionQuery, slotNodes, subgroups, syncSearch, viewQuery }
+import { clearSessionQuery, ordered, searchHeld, sessionQuery, slotNodes, subgroups, syncSearch, viewQuery }
   from "./ext.js";
 import { claim, mergeInto, placeOf, putBack, stand } from "./reconcile.js";
 import { starCard } from "./starcard.js";
@@ -904,7 +903,7 @@ function buildList() {
   placeNodes($("slot-sidebar-header"), slotNodes("sidebar.header"));   // in the search row, on the right before ☰
   placeNodes($("slot-sidebar-top"), slotNodes("sidebar.top"));   // plugin slots (ext.js)
   account();   // "Settings" is the first item of the ☰ menu (index.html, api.js), the flame is on it and on ☰; before navMenu: the ☰ mark
-  navMenu([...navOrder(awayNav(), scheduleNav(), extNavs()), ...slotNodes("sidebar.nav")]);
+  navMenu(navList());
   // plugin tiles sit above the search row and earlier in the markup: Tab follows the visual order in every browser (1.30);
   // nodes stay in place — a focused button doesn't lose focus on a new snapshot
   placeNodes($("slot-sidebar-tiles"), slotNodes("sidebar.tiles"));
@@ -1052,13 +1051,6 @@ function buildList() {
 // items are live nodes (captions, plugin icons), which is why this is not menu.js with its text items; the behavior is
 // the same: arrows, Esc and a click outside close it, Tab moves on and closes it, focus survives a redraw (a snapshot
 // rebuilds the items even while the menu is open)
-// the sections' order: "Away", "Schedule", the plugins' views; the app's sheet (html.hub-row) has the layout's order instead —
-// "Flow", "Schedule", "Away", "Spending", then the other views
-function navOrder(away, schedule, views) {
-  if (!document.documentElement.classList.contains("hub-row")) return [away, schedule, ...views];
-  const of = (id) => views.filter((b) => b.dataset.view === id);
-  return [...of("flow"), schedule, away, ...of("usage"), ...views.filter((b) => b.dataset.view !== "flow" && b.dataset.view !== "usage")];
-}
 const NAV = ".srow.nav, a[href]";   // a section item: choosing it closes the menu; other plugin buttons in the slot don't
 const navItems = () => [...$("nav-extra").querySelectorAll("button, a[href], [tabindex]")];
 function navMenu(nodes) {

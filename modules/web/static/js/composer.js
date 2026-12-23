@@ -6,14 +6,13 @@
 import { el, icon, kit, lookSig } from "./dom.js";
 import { S, renderPane, sessionName } from "./state.js";
 import { awaitDecision, newClientId, receiptOf, sendMessage } from "./api.js";
-import { hold as holdLock, isKept, keep, orphan, sending, unsent } from "./drafts.js";
+import { hold as holdLock, isKept, keep, orphan, sending, takeDictated, unsent } from "./drafts.js";
 import { addFiles, chipNodes, droppedFiles, longPaste, pasteTile, pickFiles, withoutMark } from "./attachments.js";
 import { actionButton, dropRecording, failedDictation, failedRecording, keptLinks, recording, recStrip, retryDownload, transcribeRecording, voiceMode } from "./voice.js";
 import { boxes } from "./boxes.js";
 import { resolve, run as runCommand, suggest } from "./commands.js";
 import { t } from "./i18n.js";
 import { composerLayout } from "./composer-layout.js";
-import { liveKey } from "./livekey.js";
 import { claim, keptOnPhone, sent, settled, typed } from "./outgoing.js";
 import { dropEntry, entryOf, held as heldByApp, keptOutcome } from "./appsend.js";
 import { busLinkIn, pasteIntoHubs } from "./hubs.js";
@@ -87,6 +86,7 @@ async function recoverPass(later) {
     keep(v.key);
     const typed = S.drafts[v.key] || "";
     if (!typed.includes(v.text)) S.drafts[v.key] = v.text + (typed ? "\n" + typed : "");
+    if (v.aloud) S.dictated[v.key] = v.text;
     if (got.receipt === "unknown") unsent.set(v.key, { sig: v.sig, client_id: cid });
     S.errors[v.key] = got.receipt === "unknown" ? t("web.composer.send_cut")
       : t("web.composer.send_failed", { error: sentence(String(got.error || t("web.api.rejected"))) });
@@ -263,9 +263,7 @@ export function buildComposer(props) {
   // the right part of the row: recording strip, the picker on the left, the action icon. Rebuilt when the mode changes, not on every snapshot
   let strip = null, action = null, leading = null, modeSig = null, leadSig = null;
   // while recording, the row holds only the strip and the icon: the picker on the left does not crowd it
-  const live = o.id === "msg" ? liveKey() : null;   // voice control of the page: the session's field only
-  const barParts = () => [...(strip ? [strip] : []), ...(leading && !strip ? [leading] : []), hint, spacer, ...(action.hubDict ? [action.hubDict] : []),
-    ...(live && !strip ? [live] : []), action];
+  const barParts = () => [...(strip ? [strip] : []), ...(leading && !strip ? [leading] : []), hint, spacer, ...(action.hubDict ? [action.hubDict] : []), action];
 
   function draw() {
     const list = (S.pending[key] = S.pending[key] || []);
@@ -489,11 +487,15 @@ export function buildComposer(props) {
     if (!words && !files.length) { S.errors[key] = t("web.composer.empty"); return held ? held.drop() : draw(); }
     if (said === t("web.composer.send_stuck")) setFlash("");
     const body = held ? held.body(words, files, held.aim) : o.body(words, files);
+    // words dictated into the field and sent by the person's own press: their word, but it closes no card (core/spoken.py).
+    // A voice message takes the mark only with the field's text of its press
+    const aloud = (!held || !!held.draft) && takeDictated(key, goes) && !way.send && (S.snap?.features || []).includes("message.spoken");
+    if (aloud) body.spoken = "draft";
     const was = held ? null : unsent.get(key);
     body.client_id = held?.cid || (was && was.sig === sendSig(body) ? was.client_id : newClientId());
     // a send to the core is kept until it has an outcome (recoverSends): words cut off by the tab going away are not lost
     const track = !way.send && isKept(key);
-    if (track) sending.start(body.client_id, { key, session: body.session, text: words, sig: sendSig(body) });
+    if (track) sending.start(body.client_id, { key, session: body.session, text: words, sig: sendSig(body), ...(aloud ? { aloud } : {}) });
     const free = track ? holdLock(`hub.send.${body.client_id}`) : null;
     claim(body.client_id, body.text);   // the feed's bubble of a voice message (outgoing.js) now waits for this very send
     // a typed message to a session is in its feed at once, "sending", until the core's row takes its place (outgoing.js:
@@ -548,6 +550,7 @@ export function buildComposer(props) {
   // way — whose restore/failed: a voice message's are those of its "send"
   function giveBack(words, files, why, late, body, way = o) {
     S.drafts[key] = words + (S.drafts[key] ? "\n" + S.drafts[key] : "");
+    if (body?.spoken) S.dictated[key] = words;
     S.pending[key] = files.concat(S.pending[key] || []);
     S.errors[key] = why;
     ta.value = S.drafts[key];
@@ -604,7 +607,6 @@ export function buildComposer(props) {
 
   ta.addEventListener("input", () => {
     S.drafts[key] = ta.value; grow(); drawMenu();
-    if (!ta.value) delete S.dictated[key];   // the next words are typed ones
     if (linkHeld.delete(key)) draw();   // the text changed: the question about the link goes with it
   });
   ta.addEventListener("keydown", (e) => {
