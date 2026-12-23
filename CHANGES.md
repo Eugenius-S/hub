@@ -6,18 +6,22 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-23
-- Voice control of the page. Turn it on in the ☰ menu, "Voice control": a small plate lies over the page and moves nothing
-  on it. Say "open billing", "open Settings", "go back", "close it", "the next session", "scroll down", "who is waiting for
-  me", "what about billing", "find everything about tiles", or "tell billing to check the refunds", and the words lie in
-  that session's field. The plain requests are done within about a second. Names are found by their sound, as people say
-  them: "D M G two" opens site-dmg2; when two are about as near, the plate asks which. It does not print what you say, only
-  what it did not understand. "Stop", Esc, a click or a press on the plate take the page back at once; the cross turns the
-  microphone off. When the words are in the field, say "send": a ring gives you a second and a half to take it back, any
-  sound of speech cancels it, and the message is marked as said aloud. It goes only to that session and answers no card;
-  cards, deleting and writing to people stay your own press. The sound and the names of your sessions go to OpenAI under
-  the ChatGPT sign-in of Codex, only while the microphone is on; it turns off after 5 minutes with nothing said to the hub.
-  Works on Linux, where Codex can be shut off from the rest of the machine; elsewhere the plate says why it does not start.
-  Turn it off for good in Settings → Plugins → Voice control. Needs `hub restart` and a reload of the page
+- Voice control of the page. Turn it on in the ☰ menu, "Voice control": a small plate appears over the page, moving nothing
+  and staying off the field, the header and the cards. Say "open billing", "open Settings", "go back", "close it", "the
+  next session", "scroll down", "who is waiting for me", "what about billing", "find everything about tiles", or "tell
+  billing to check the refunds", and the words lie in that session's field. Anything else on the page is pressed by its
+  words: "press Detailed", "choose Clean dark", a session's model and effort. The plain requests are done within about a
+  second. Names are found by their sound, as people say them: "D M G two" opens site-dmg2; when two are about as near, the
+  plate asks which. It does not print what you say, only what it did not understand; a wave moves with your voice while the
+  hub listens. "Stop", Esc, a click or a press on the plate take the page back at once and say what was done and what was
+  not; the cross turns the microphone off, "?" shows what to say. When the words are in the field, say "send": a ring gives
+  you a second and a half to take it back, any sound of speech cancels it, and the message is marked as said aloud. It goes
+  only to that session and answers no card. Answers to cards, deleting, stopping, installing, rights, secrets and writing
+  to people stay your own press: the hub does not let the voice do them, whatever the button is called. The sound and the
+  names of your sessions go to OpenAI under the ChatGPT sign-in of Codex, only while the microphone is on; it turns off
+  after 5 minutes with nothing said to the hub. Works on Linux, where Codex can be shut off from the rest of the machine;
+  elsewhere the plate says why it does not start. Turn it off for good in Settings → Plugins → Voice control. Needs
+  `hub restart` and a reload of the page
 - Voice control: remarks with pictures. Say "remark: the label is small, snap" and the hub keeps the words with one picture
   of a window you chose; "that's all for design" puts the numbered list with its pictures into that session's field, and
   "send" sends it. A small window over other programs shows the microphone and the last picture. Chrome, Edge and Firefox
@@ -33,6 +37,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   sections. The sections scroll above them, in Clean with the same fading edge as the list of sessions, and the open one
   is in sight as Settings open; a list you scrolled yourself and the search you type in stay where they are. Reload the
   page; no setting is needed — thanks: @eniwito (PR #267)
+- External hubs: a letter with files from another hub comes once. It used to reach the hub's session for external hubs
+  twice, at once without the files and again when they came, so the same request could be passed on two times. Now it
+  waits for its files (two minutes at most) and goes to its reader one time, together with them; files that come later
+  still follow in a note of their own. Needs `hub restart` — thanks: @Serjiios
 - Settings → Secrets: the line under a secret and the "Last time" row of its window start with the date and time, then
   say who did what: "session maps filled it in on console.example.com", "you copied it", "given to session maps,
   outcome unknown", "Nobody has used it yet". In Russian and Ukrainian the verb now agrees with "session". Reload the

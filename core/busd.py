@@ -363,8 +363,18 @@ def files_withdraw(hub, action):
 
 
 def files_tick(hub, now, budget=64 * 2 ** 20):
+    """The files we take, then the letters held for them: a file that fails on every tick (a full disk) does not keep
+    the words of its letter past their two minutes."""
+    try:
+        files_take(hub, now, budget)
+    finally:
+        for data in busfilesfold.releases(hub.state["bus"], now, lambda r: busfiles.status(hub.state_dir, r)):
+            hub.record("core.bus_files_release", None, data)
+
+
+def files_take(hub, now, budget):
     """The files we take: the parts the transport brought opened (a budget a tick: the daemon stays responsive); a file
-    past its letter's term fails; a held letter goes once its files are decided or its two minutes passed."""
+    past its letter's term fails."""
     b = hub.state["bus"]
     ins = b.get("files_in") or {}
     if not hub.__dict__.get("bus_files_started"):   # once a process: what a process that is gone left behind
@@ -416,24 +426,6 @@ def files_tick(hub, now, budget=64 * 2 ** 20):
                                               "text": r["name"], "source": "bus", "channel": "core", "owner": False,
                                               "bus": {"kind": "chat_file", "contact": r["contact"], "label": label,
                                                       "path": path, "name": r["name"], "size": r["size"]}})
-    for bid, item in sorted((b.get("inbox") or {}).items()):
-        hold = item.get("files_hold")
-        if not hold:
-            continue
-        waiting = [r for r in busfilesfold.rows(b, item) if r.get("state") == "pending"]
-        if waiting and now < hold:
-            continue
-        why = {}
-        for r in waiting:
-            try:
-                with open(os.path.join(busfiles.pipe_dir(hub.state_dir, r["fp"], r["id"]), "status.json"),
-                          encoding="utf-8") as f:
-                    status = json.load(f)
-            except (OSError, ValueError):
-                status = {}
-            why[busfilesfold.key_of(r["fp"], r["id"])] = busfilesfold.waiting_why(
-                status if isinstance(status, dict) else {})
-        hub.record("core.bus_files_release", None, {"inbox": bid, **({"why": why} if why else {})})
 
 
 ORPHAN_AGE = 3600   # a sealed copy no record names: older than this it was never a request (a CLI may be sealing now)

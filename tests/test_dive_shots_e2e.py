@@ -171,6 +171,31 @@ class Shots(D.Dive):
                         {"eval": f"[{SMALL}.querySelector('.dive-face').hidden, P.seen()]"})
         self.assertEqual(got[-1]["eval"], [True, True])
 
+    def test_the_page_does_not_reload_by_itself_while_it_has_pictures(self):
+        held = {"eval": "document.documentElement.getAttribute('data-hub-hold')"}
+        got = self.page(*self.picked(), held, said("Remark: the label is small, snap"),
+                        {"until": "document.documentElement.getAttribute('data-hub-hold') === 'remarks'", "ms": 6000}, {"mclick": ".dive-off"}, {"sleep": 200}, held)
+        self.assertTrue(got[-4]["until"])
+        self.assertEqual([g["eval"] for g in got if "eval" in g][-1], None)   # the voice is off: an update of the hub goes on
+
+    def test_the_page_is_held_while_the_pictures_go_to_the_field(self):
+        held = {"eval": "document.documentElement.getAttribute('data-hub-hold')"}
+        slow = """(() => { const was = OffscreenCanvas.prototype.convertToBlob;
+          OffscreenCanvas.prototype.convertToBlob = function (o) { return new Promise((go) => { window.ready = () => go(was.call(this, o)); }); }; return 1; })()"""
+        got = self.page(*self.picked(), {"eval": slow}, said("Remark: the label is small, snap"), line("Snapped, 1 in all|The label is small", LITTLE),
+                        said("That's all for billing"), {"until": "!P.notes()", "ms": 6000}, {"eval": "(P.show({}), 1)"}, held,
+                        {"eval": "(ready(), 1)"}, {"until": "document.querySelectorAll('#main .pchip').length === 1", "ms": 9000}, held)
+        self.assertEqual([g["eval"] for g in got if "eval" in g][-3], "remarks")   # out of the list, not in the field yet
+        self.assertEqual(got[-1]["eval"], None)   # in the field the page holds them as any attached file
+
+    def test_the_hold_of_another_plugin_is_left_alone(self):
+        got = self.page(*self.picked(), {"eval": "(document.documentElement.setAttribute('data-hub-hold', 'my-draft'), 1)"},
+                        said("Remark: the label is small, snap"), line("Snapped, 1 in all|The label is small", LITTLE),
+                        {"eval": "(document.documentElement.removeAttribute('data-hub-hold'), P.show({}), document.documentElement.getAttribute('data-hub-hold'))"},
+                        {"eval": "(document.documentElement.setAttribute('data-hub-hold', 'my-draft'), 1)"}, {"mclick": ".dive-off"}, {"sleep": 200},
+                        {"eval": "document.documentElement.getAttribute('data-hub-hold')"})
+        self.assertEqual([g["eval"] for g in got if "eval" in g][-3::2], ["remarks", "my-draft"])
+
     def test_the_mode_off_lets_go_of_the_window_and_comes_back_from_there(self):
         got = self.page(*self.picked(), {"eval": f"(window.v = {SMALL}.querySelector('video').srcObject.getVideoTracks()[0], 1)"}, {"mclick": ".dive-off"},
                         line("The microphone is off|Turn it on", LITTLE), {"eval": f"[v.readyState, D.on, {SMALL}.querySelector('.dive-face').hidden]"},

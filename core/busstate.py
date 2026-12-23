@@ -3259,14 +3259,15 @@ def transport_view(st):
 
 def undelivered(st):
     """Items without an outcome whose message did not reach the liaison (it was removed, closed or failed when they
-    came): once it is back, they go to it again — the item is in the journal, nothing is lost or doubled."""
+    came): once it is back, they go to it again — the item is in the journal, nothing is lost or doubled. A letter held
+    for its files is not one of them: it goes to its reader once, at its release (busfilesfold.file_fact)."""
     from core import liaison
     sess = (st.get("sessions") or {}).get(liaison.NAME)
     if not sess or not sess.get("liaison") or sess["state"] in ("removed", "closed", "failed"):
         return []
     msgs = st.get("messages") or {}
     return [b for b, item in ((st.get("bus") or {}).get("inbox") or {}).items()
-            if item.get("outcome") is None and item.get("status") == "ok"
+            if item.get("outcome") is None and item.get("status") == "ok" and not item.get("files_hold")
             and (item.get("message") is None or (msgs.get(item["message"]) or {}).get("state") == "failed")]
 
 

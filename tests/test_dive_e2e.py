@@ -293,13 +293,13 @@ class Dive(E.PageInChrome):
         self.assertEqual(got[-1]["eval"][:2], ["#/s/design", 0])   # nowhere further: the page never leaves the hub
 
     def test_names_said_alike_are_asked_about(self):
-        for n in ("maps-new", "maps-old"):
+        for n in ("site-new", "site-old"):
             self.ev("session.requested", n, session_id="s-" + n, cwd="/home/x/" + n, channel="cli", owner=True)
             self.ev("session.started", n, session_id="s-" + n)
-        got = self.page(*self.at(), {"until": "!!document.querySelector('#list li[data-s=maps-old]')", "ms": 5000}, js("phrase('open maps no')"), {"sleep": 200},
+        got = self.page(*self.at(), {"until": "!!document.querySelector('#list li[data-s=site-old]')", "ms": 5000}, js("phrase('open site')"), {"sleep": 200},
                         {"eval": "[...document.querySelectorAll('.dive-first .dive-name')].map((x) => x.textContent).sort()"},
-                        js("phrase('maps old')"), {"until": "location.hash === '#/s/maps-old'", "ms": 5000}, {"eval": "asked.length"})
-        self.assertEqual((got[-4]["eval"], got[-1]["eval"]), (["maps", "maps-new", "maps-old"], 0))
+                        js("phrase('site old')"), {"until": "location.hash === '#/s/site-old'", "ms": 5000}, {"eval": "asked.length"})
+        self.assertEqual((got[-4]["eval"], got[-1]["eval"]), (["site-new", "site-old"], 0))
 
     # ears that tell how long the person has been silent: the live words are enough
     SOON = """import('/ext/dive/main.js').then((m) => { D.turn(false); window.asked = [];
@@ -328,6 +328,18 @@ class Dive(E.PageInChrome):
         got = self.page(*self.at(), js("phrase('is billing done yet')"), js("D.hear.speech(true)"), js("plan(['open', 'billing', ''])"), {"sleep": 900}, {"eval": "location.hash"},
                         js("(D.hear.speech(false), D.hear.final('no, not that one'))"), {"sleep": 600}, {"eval": "location.hash"})
         self.assertEqual((got[-4]["eval"], got[-1]["eval"]), ("#/s/design", "#/s/design"))
+
+    def test_back_after_a_return_by_hand_goes_to_the_place_just_left(self):
+        go = lambda name: [js(f"location.hash = '#/s/{name}'"), {"sleep": 400}]   # noqa: E731
+        got = self.page(*self.at("billing"), *go("maps"), *go("billing"), js("phrase('Go back')"), {"until": "location.hash === '#/s/maps'", "ms": 4000}, {"eval": "location.hash"})
+        self.assertEqual(got[-1]["eval"], "#/s/maps")
+
+    def test_back_holds_after_more_places_than_the_browser_keeps(self):
+        walk = """(async () => { for (let i = 0; i < 60; i++) { location.hash = i % 2 ? '#/s/maps' : '#/s/design'; await new Promise((r) => setTimeout(r, 25)); }
+          for (const h of ['#/s/billing', '#/schedule']) { location.hash = h; await new Promise((r) => setTimeout(r, 60)); } window.walked = 1; })()"""
+        got = self.page(*self.at(), js(walk), {"until": "window.walked === 1", "ms": 9000}, js("phrase('Go back')"), {"until": "location.hash === '#/s/billing'", "ms": 4000},
+                        js("phrase('Go back')"), {"until": "location.hash === '#/s/maps'", "ms": 4000}, js("history.back()"), {"sleep": 500}, {"eval": "location.hash"})
+        self.assertTrue(got[-6]["until"] and got[-4]["until"], got[-6:])
 
     def test_a_section_is_no_session_to_press(self):
         got = self.page(*self.at(), js("phrase('open the schedule')"), js("plan(['open', 'to-schedule', ''])"), {"until": "location.hash === '#/schedule'", "ms": 5000},
