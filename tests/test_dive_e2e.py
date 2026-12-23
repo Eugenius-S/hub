@@ -162,6 +162,19 @@ class Dive(E.PageInChrome):
         self.assertEqual((got[-4]["eval"], got[-1]["eval"]), ("check the refunds. Send", "check the refunds"))
         self.assertFalse([e for e in self.spooled() if e["type"] == "message.received"])
 
+    def test_the_button_lies_on_nothing_in_the_fields_row(self):
+        apart = """(() => { const k = document.querySelector('.live-key').getBoundingClientRect();
+          const hits = [...document.querySelectorAll('#main .dock button, #main .dock .stat-mod')].filter((n) => !n.matches('.live-key') && n.offsetWidth).filter((n) => { const r = n.getBoundingClientRect();
+            return r.left < k.right - 0.5 && k.left < r.right - 0.5 && r.top < k.bottom - 0.5 && k.top < r.bottom - 0.5; });
+          return hits.map((n) => n.className); })()"""
+        self.ev("session.model_set", "billing", model="opus", channel="cli", owner=True)
+        for theme in ("clean", "classic"):
+            for w, h in ((1300, 820), (900, 700), (390, 844)):
+                with self.subTest(f"{theme} {w}"):
+                    got = self.page({"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}}, {"size": [w, h]},
+                                    *self.at("billing"), {"sleep": 300}, *self.shot(f"key-{theme}-{w}"), {"eval": apart})
+                    self.assertEqual(got[-1]["eval"], [])
+
     def test_the_strip_covers_nothing_and_works_over_a_window(self):
         for theme in ("clean", "classic"):
             for w, h in ((1300, 820), (900, 700), (390, 844)):

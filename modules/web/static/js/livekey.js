@@ -6,6 +6,7 @@ const places = new Set();
 let use = null;   // { label, icon, press() }
 
 function fill(place) {
+  place.hidden = !use;
   if (!use) return place.replaceChildren();
   const b = el("button", "btn round quiet live-key");
   b.type = "button";

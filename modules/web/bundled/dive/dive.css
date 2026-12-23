@@ -5,10 +5,11 @@ html.dive-on body { box-sizing: border-box; padding-top: calc(var(--dive-h) + va
 html.dive-on .app { height: calc(100dvh - var(--dive-h) - var(--dive-top)); }
 
 /* the button in the session's field: of the size of the microphone next to it, in both looks */
-.live-place { display: contents; }
+.live-place { display: inline-flex; }
 .live-key .icon { width: 22px; height: 22px; }
 html.th-clean .live-key { box-sizing: border-box; min-width: 0; min-height: 0; width: 32px; height: 32px; border: 0; border-radius: 8px; }
 html.th-clean .live-key .icon { width: 16px; height: 16px; }
+html.th-clean .dock-inner:has(.live-key) { --tools-w: 36px; }   /* Clean's line with the model name keeps this much more room for the buttons */
 
 .dive { --dive-mic: light-dark(#1f5fd0, #7fb0ff); --dive-act: light-dark(#b84a08, #e8762c); --dive-cloud: light-dark(#fff, #3a3a42);
   position: fixed; inset: 0; z-index: 110; box-sizing: border-box; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0;
