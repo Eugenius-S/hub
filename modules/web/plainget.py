@@ -8,6 +8,7 @@ without it, the running page still has it (tests/test_mixed_versions).
 GET /api/health — whether the page's process still reads the journal (core/tail.py Tail.health) and, where the system
 tells it, how many descriptors it holds: what a watchdog of the machine looks at before the process runs out of them.
 200 either way: `ok` says it."""
+import json
 import os
 
 from modules.web import diveweb, library
@@ -87,6 +88,18 @@ def past_page(web, page, known):
     found = (known["messages"].get(it.get("id") or "") for it in page["items"] if it.get("kind") == "in")
     return {**page, "items": attach.sized(page["items"], web.shown.servable_many),
             "messages": snapcut.records(known, [m for m in found if m], views.MESSAGE_LABELS)}
+
+
+def bundled(folder):
+    """The manifest of a bundled plugin, or None: not a plugin's folder, or the build carries no code for what it `needs`
+    (slots of core/embed.py) — then there is no such plugin here, nor in the list of Settings."""
+    from core import cutout
+    try:
+        with open(os.path.join(folder, "hub-plugin.json"), encoding="utf-8") as f:
+            man = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return man if all(cutout.present(s) for s in man.get("needs") or []) else None
 
 
 PLAIN = {"/api/health": health, "/api/dive": diveweb.status, "/api/signin": signin, "/api/connect": connect, "/api/instances": instances,
