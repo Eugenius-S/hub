@@ -23,8 +23,8 @@ LITTLE = LINE.replace("document.", SMALL + ".")
 PART = "ears: () => ({ start"
 LOAD = """(Promise.all(['main', 'shots', 'send'].map((f) => import(`/ext/dive/${f}.js`))).then(([m, r, s]) => { window.R = m.dive && { ...r, ...s }; }), !!window.R)"""
 UP = [{"eval": x["eval"].replace("{ " + PART, "{ parts: [R.attachSend, (d, h) => (window.P = R.attach(d, h))], " + PART)} if PART in x.get("eval", "") else x
-      # a build without the ears has no button in the field: the plugin itself is waited for
-      for x in ({"until": LOAD, "ms": 8000} if ".live-key" in x.get("until", "") else x for x in D.UP)]
+      # a build without the ears has no item in the menu: the plugin itself is waited for
+      for x in ({"until": LOAD, "ms": 8000} if ".live-nav" in x.get("until", "") else x for x in D.UP)]
 # the color of the middle of a picture that is a blob or a file of the hub
 COLOR = """(async (url) => { const b = await createImageBitmap(await (await fetch(url)).blob()), c = new OffscreenCanvas(b.width, b.height).getContext('2d');
   c.drawImage(b, 0, 0); return [...c.getImageData(b.width >> 1, b.height >> 1, 1, 1).data].slice(0, 3).map((x) => x > 128 ? 1 : 0).join(''); })"""
@@ -211,7 +211,7 @@ class Shots(D.Dive):
                         {"eval": "(window.fetch = f0, 1)"}, said("That's all for design"), {"until": "D.runner.state().mode === 'done'", "ms": 9000},
                         {"eval": "document.getElementById('msg').value"})
         self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)][-1],
-                         ["", 0, True, "design is open, the remarks are not in the field|The microphone is on, go ahead"])
+                         ["", 0, True, "Opened design, the remarks are not in the field|"])
         self.assertEqual(got[-1]["eval"], "The label is small [Image #1]")
 
     def test_the_words_outlive_a_reload_and_the_strip_says_the_pictures_did_not(self):

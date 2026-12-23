@@ -19,11 +19,11 @@ async function offer(pc) {
   return pc.localDescription.sdp;
 }
 
-// on: { speech(start), live(text), final(text), plan({no, steps}), over(why), names() — what the recognizer should know }
+// on: { speech(start), live(text), final(text), plan({no, steps}), over(why), names() — what the recognizer should know, level?(rms) }
 export function createEars(on) {
   // the conversation on the air. Each start has its own, so what answers late finds its own closed, never a newer one: the
   // microphone given after "off" is let go, two starts in a row leave one
-  let now = null, until = 0, sounded = 0, loudness = 0;
+  let now = null, until = 0, sounded = 0;
 
   function close(c) {
     if (!c || c.gone) return;
@@ -55,7 +55,7 @@ export function createEars(on) {
       for (const v of buf) sum += v * v;
       const level = Math.sqrt(sum / buf.length), at = performance.now();
       until = at;
-      loudness = level;
+      on.level?.(level);
       if (level > Math.max(LOUD, floor * 3)) {
         last = sounded = at;
         if (!c.speaking && ++loud >= 2) { c.speaking = true; on.speech(true); }
@@ -123,7 +123,6 @@ export function createEars(on) {
       try { return await connect(c); } catch { return c.gone ? "off" : "failed"; }
     },
     quiet: () => (now?.sound?.state === "running" ? performance.now() - sounded : 0),   // ms the person has been silent
-    level: () => (now?.stream?.getAudioTracks()[0]?.enabled ? loudness : 0),
     until: () => until,   // the sound up to this moment has been looked through
     ask: (no, text, ctx) => post("/api/dive/ask", { run: now?.run || "", no, text, ctx }),
     // the strip cannot be seen: nothing is heard

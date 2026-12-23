@@ -5,7 +5,7 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
-## 2026-12-24
+## 2026-12-23
 - Voice control of the page. A new button in the session's field turns the microphone on, and a strip with a cloud
   appears over the page: say "open billing", "what about billing", "who is waiting for me", "find everything about tiles",
   "scroll down", "undo", or "tell billing to check the refunds" and the words lie in that session's field. The strip
@@ -33,8 +33,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   sections. The sections scroll above them, in Clean with the same fading edge as the list of sessions, and the open one
   is in sight as Settings open; a list you scrolled yourself and the search you type in stay where they are. Reload the
   page; no setting is needed — thanks: @eniwito (PR #267)
-
-## 2026-12-23
 - Settings → Secrets: the line under a secret and the "Last time" row of its window start with the date and time, then
   say who did what: "session maps filled it in on console.example.com", "you copied it", "given to session maps,
   outcome unknown", "Nobody has used it yet". In Russian and Ukrainian the verb now agrees with "session". Reload the

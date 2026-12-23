@@ -49,7 +49,7 @@ export function createLittle({ el, t, onStop, onOff, onName, onSeen, onClose }) 
     const doc = win.document;
     sheets(doc); dress(doc);
     doc.title = t("web.dive.strip");
-    cloud = createCloud({ el, t, onStop, onOff, onName: (name) => { window.focus(); onName(name); }, doc });
+    cloud = createCloud({ el, t, onStop, onClose: onOff, onName: (name) => { window.focus(); onName(name); }, doc });
     face = el("div", "dive-face"); face.hidden = true;
     video = el("video"); video.muted = true; video.playsInline = true;
     video.setAttribute("aria-label", t("web.dive.shot_view"));
@@ -88,7 +88,6 @@ export function createLittle({ el, t, onStop, onOff, onName, onSeen, onClose }) 
     say(view) {
       if (!cloud) return;
       cloud.show(view);
-      if (view.mode === "off") cloud.root.querySelector(".dive-off").setAttribute("aria-label", t("web.dive.shot_on"));
     },
     // false — no ring here any more
     ring(part) {

@@ -68,8 +68,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
       if (end && draft && ["write", "collect"].includes(end.id)) say({ line: t("web.dive.send_ready", { name: named(draft.name) }), more: t(sendable() ? "web.dive.send_how" : "web.dive.send_press"), stay: true });
     },
   });
-  const cloud = createCloud({ el: hub.el, t, onStop: stop, onClose: shut, onOff: shut, onName: pick, level: () => mic.level?.() ?? 0 });
-  const mic = ears({ speech, live, final, plan, over: (why) => turn(false, why), names: spoken });
+  const cloud = createCloud({ el: hub.el, t, onStop: stop, onClose: shut, onName: pick });
+  const mic = ears({ speech, live, final, plan, over: (why) => turn(false, why), names: spoken, level: (v) => cloud.level(v) });
   // a plain request by the live words, and any other sent to the model ahead of its finished text
   const soon = createSoon({ quiet: mic.quiet,
     read: (text) => (question || doubt || words.kind(text) || starts <= stopped ? null : request(text)),
@@ -85,9 +85,10 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     if (!on) return;
     const st = runner.state();
     const quiet = { mode: "listening", word: t("web.dive.listening"), sign: "wave", line: "", more: "" };
+    // what is being said is not printed: the wave shows that it is heard
     const view = () => {
       const own = said(t, st, { first, touch: TOUCH.matches });
-      const thinking = [...asked.values()].some((a) => !a.ahead) ? { mode: "thinking", word: t("web.dive.thinking"), sign: "dots", line: "", more: "", act: true } : null;
+      const thinking = !question && note?.no !== no && [...asked.values()].some((a) => !a.ahead) ? { mode: "thinking", word: t("web.dive.thinking"), sign: "dots", line: "", more: "", act: true } : null;
       return (own?.act && own) || (!note && own?.stay && own) || thinking || note || own || quiet;
     };
     cloud.show(view());
@@ -98,7 +99,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   function say({ line, more = "", stay = false, mode = "answer", aim = null, press = null, aside = false }) {
     if (aside && (question || ["acting", "frozen", "stopped"].includes(runner.state().mode))) return;
     last = { line, more, stay, mode, press };
-    note = { mode, word: t(mode === "ask" ? "web.dive.ask" : "web.dive.answer"), sign: "wave", line, more, stay, press };
+    note = { mode, word: t(mode === "ask" ? "web.dive.ask" : "web.dive.answer"), sign: "wave", line, more, stay, press, no };
     draw();
     if (aim) cloud.aim(aim);
   }
@@ -392,7 +393,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     document.removeEventListener("visibilitychange", seen);
     cloud.off();
   }
-  // the microphone is off and the strip says why; it goes away by itself, or its microphone turns everything on again
+  function shut() { clearTimeout(leaving); if (on) turn(false); else cloud.off(); }
+  // the microphone is off and the plate says why, with the way to turn it on again; it stands until its cross is pressed
   let leaving = 0;
   function why(code) {
     cloud.on();
@@ -400,7 +402,6 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     clearTimeout(leaving);
     if (code === "quiet") leaving = setTimeout(function go() { if (on) return; if (Date.now() - typed < TYPING) { leaving = setTimeout(go, TYPING); return; } cloud.off(); }, 10_000);
   }
-  function shut() { clearTimeout(leaving); if (on) turn(false); else cloud.off(); }
 
   async function turn(next, code = "") {
     if (next === on) return;

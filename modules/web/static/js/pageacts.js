@@ -53,7 +53,8 @@ export const acts = {
   // where the person was before this place, by the page's own trail; from any section of Settings — the place they were opened at
   back() {
     const to = before();
-    return to === null ? null : move("back", () => { location.hash = to; }, () => location.hash === to);
+    // the trail ends there again: the next "back" goes further, not to and fro
+    return to === null ? null : move("back", () => { trail.length = trail.lastIndexOf(to, -2) + 1; location.hash = to; }, () => location.hash === to);
   },
   // what lies over the page: a dialog (as its "Keep"), an open menu; null — nothing is open
   close() {
