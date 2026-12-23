@@ -22,12 +22,13 @@ const arrow = (cls) => drawing(cls, "0 0 24 26", [["path", { d: ARROW }]]);
 const mic = () => drawing("dive-mic", "0 0 20 20", [["rect", { x: 7, y: 2, width: 6, height: 10.5, rx: 3, class: "fill" }],
   ["path", { d: "M4 9.5a6 6 0 0 0 12 0M10 15.5V18" }], ["path", { d: "M3 3l14 14", class: "slash" }]]);
 
-export function createCloud({ el, t, onStop, onOff, onName }) {
+// doc — another window's document (the small window over other programs): the cloud alone, no pointer over the page
+export function createCloud({ el, t, onStop, onOff, onName, doc = null }) {
   const root = el("div", "dive"), cloud = el("div", "dive-cloud"), line = el("div", "dive-line");
   const pointer = arrow("dive-pointer"), light = el("div", "dive-light");
   const micBtn = el("button", "dive-off"), word = el("span", "dive-word"), sign = el("button", "dive-sign");
   const first = el("span", "dive-first"), more = el("small", "dive-more");
-  root.popover = "manual";
+  if (!doc) root.popover = "manual";
   root.setAttribute("role", "region");
   root.setAttribute("aria-label", t("web.dive.strip"));
   line.setAttribute("role", "status");
@@ -38,7 +39,7 @@ export function createCloud({ el, t, onStop, onOff, onName }) {
   line.append(first, more);
   root.append(light, pointer, cloud, line);
 
-  let view = null, calmFrom = 0, pressed = false, fade = 0, over = false, last = "";
+  let view = null, calmFrom = -Infinity, pressed = false, fade = 0, over = false, last = "";
   const acting = () => !!view?.act;
 
   // what a press means is decided when it begins: the finger went down on a stop, the action ended under it — still a stop
@@ -79,6 +80,7 @@ export function createCloud({ el, t, onStop, onOff, onName }) {
     view = next;
     root.dataset.mode = next.mode;
     root.dataset.sign = next.sign;
+    root.toggleAttribute("data-hear", !!next.hear);
     cloud.toggleAttribute("data-act", !!next.act);
     word.textContent = next.word;
     sign.tabIndex = next.act ? 0 : -1;
@@ -94,7 +96,7 @@ export function createCloud({ el, t, onStop, onOff, onName }) {
     const now = next.line + "\n" + next.more;
     if (now !== last) { last = now; line.removeAttribute("data-open"); put(first, next.line); put(more, next.more); }
     clearTimeout(fade);
-    if (next.mode === "answer") fade = setTimeout(away, Math.min(10000, Math.max(5000, next.line.length * 90)));
+    if (next.mode === "answer" && !next.stay) fade = setTimeout(away, Math.min(10000, Math.max(5000, next.line.length * 90)));
     if (!next.act) aim(null);
   }
 
@@ -114,6 +116,7 @@ export function createCloud({ el, t, onStop, onOff, onName }) {
 
   // into the window on top of the page, or back to the page; the top layer again after each move
   function place() {
+    if (doc) { if (root.parentNode !== doc.body) doc.body.append(root); return; }
     const windows = [...document.querySelectorAll("dialog[open]")].filter((d) => d.matches(":modal"));
     const home = windows.at(-1) || document.body;
     if (root.parentNode !== home) home.append(root);
@@ -125,13 +128,15 @@ export function createCloud({ el, t, onStop, onOff, onName }) {
     root, show, aim, place,
     owns: (node) => cloud.contains(node) || line.contains(node),
     on() {
-      document.documentElement.classList.add("dive-on");
       place();
+      if (doc) return;
+      document.documentElement.classList.add("dive-on");
       watch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["open"] });
     },
     off() {
       watch.disconnect(); clearTimeout(fade); aim(null);
       root.remove(); view = null; last = "";
+      if (doc) return;
       document.documentElement.classList.remove("dive-on");
     },
   };

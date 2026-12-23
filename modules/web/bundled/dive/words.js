@@ -1,7 +1,7 @@
 // What the strip says: the cloud's word with its sign and the line next to it, from the runner's state. Names of sessions
 // stand as in the list, never declined: a phrase carries them after a preposition or on their own.
 const DONE = "done", UNKNOWN = "unknown";
-const NAME = "\u0001";   // where a name goes, so that the line can show it as a button
+export const NAME = "\u0001";   // where a name goes, so that the line can show it as a button
 
 const cap = (s) => (s.startsWith(NAME) ? s : s.charAt(0).toLocaleUpperCase() + s.slice(1));
 const args = (step) => ({ name: step.name ? NAME + step.name + NAME : "", text: step.text || "" });
@@ -41,7 +41,7 @@ export function said(t, st, { first = false, touch = false, narrow = false } = {
       line: narrow ? t("web.dive.stopped") : line, more: narrow ? line : t("web.dive.mic_on") };
   }
   if (st.mode === "done") return { mode: "answer", word: t("web.dive.answer"), sign: "wave", line: outcome(t, st.results), more: "" };
-  return { mode: "listening", word: t("web.dive.listening"), sign: "wave", line: "", more: "" };
+  return null;   // nothing of the runner to say: the strip shows what the ears hear
 }
 
 // "text ·name· text" → ["text ", { name }, " text"]

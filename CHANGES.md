@@ -6,6 +6,15 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-24
+- Voice control of the page. A new button in the session's field turns the microphone on, and a strip with a cloud
+  appears over the page: say "open billing", "what about billing", "who is waiting for me", "find everything about tiles",
+  "scroll down", "undo", or "tell billing to check the refunds" and the words lie in that session's field. The strip
+  covers nothing and says who is in control: blue while the hub listens, orange while it acts. "Stop", Esc, a click or a
+  press on the cloud take the page back at once and say what was done and what was not; the microphone stays on until you
+  press it. Nothing is sent by voice yet: sending, cards and deleting are your press. The sound goes to OpenAI under the
+  ChatGPT sign-in of Codex, only while the microphone is on; it turns off after 5 minutes with nothing said to the hub.
+  Works on Linux, where Codex can be shut off from the rest of the machine; elsewhere the strip says why it does not
+  start. Turn the button off in Settings → Plugins → dive. Needs `hub restart web` and a reload of the page
 - The first press on the microphone waits for you. When the system or the browser asks whether to allow it and you take
   longer than 5 seconds, the page no longer says in red that the microphone did not turn on. It says "Answer the system's
   or browser's question about the microphone" and keeps waiting; after "Allow" it asks you to press again, and nothing is

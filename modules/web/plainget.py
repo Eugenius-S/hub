@@ -10,7 +10,7 @@ tells it, how many descriptors it holds: what a watchdog of the machine looks at
 200 either way: `ok` says it."""
 import os
 
-from modules.web import library
+from modules.web import diveweb, library
 
 
 def descriptors():
@@ -89,7 +89,7 @@ def past_page(web, page, known):
             "messages": snapcut.records(known, [m for m in found if m], views.MESSAGE_LABELS)}
 
 
-PLAIN = {"/api/health": health, "/api/signin": signin, "/api/connect": connect, "/api/instances": instances,
+PLAIN = {"/api/health": health, "/api/dive": diveweb.status, "/api/signin": signin, "/api/connect": connect, "/api/instances": instances,
          "/api/secrets": secrets, "/api/schedule/ended": schedule_ended}
 # the section "Files" and a chat's "Files" panel (modules/web/library.py): its query, 404 while the library is off
-ROUTES = {"/api/library": library.get}
+ROUTES = {"/api/library": library.get, "/api/dive/events": diveweb.events}
