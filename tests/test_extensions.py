@@ -8,7 +8,7 @@ import shutil
 import unittest
 
 import platforms
-from core import reducer
+from core import cutout, reducer
 from tests import winsafe
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -49,7 +49,8 @@ class Web(unittest.TestCase):
         h = self.helper
         h.seed()
         snap = json.loads(h.req("GET", "/api/snapshot")[1])
-        self.assertEqual(snap["extensions"], [{"name": "dive", "main": "main.js", "css": ["dive.css", "shots.css"]},   # bundled voice control,
+        self.assertEqual(snap["extensions"], [*([{"name": "dive", "main": "main.js", "css": ["dive.css", "shots.css"]}]   # bundled voice control,
+                                                if cutout.present("listen") else []),   # in a build that has its ears,
                                               {"name": "files", "main": "main.js", "css": ["files.css"]},   # Files,
                                               {"name": "flow", "main": "main.js", "css": ["flow.css"]},   # Flow, Tools
                                               {"name": "tools", "main": "main.js", "css": ["tools.css"]},   # and Usage

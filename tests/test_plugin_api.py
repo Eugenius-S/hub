@@ -8,7 +8,7 @@ import threading
 import unittest
 import unittest.mock
 
-from core import version
+from core import cutout, version
 from modules.market import market
 from tests.test_market import Market as MarketCase
 
@@ -95,7 +95,7 @@ class Page(unittest.TestCase):
         h = self.helper
         h.seed()
         snap = json.loads(h.req("GET", "/api/snapshot")[1])
-        self.assertEqual([e["name"] for e in snap["extensions"]], ["dive", "files", "flow", "tools", "usage", "alice:slots"])   # a theme without code, an outdated and a disabled one are absent; "Voice control", "Files", "Flow", "Tools" and "Usage" are preinstalled
+        self.assertEqual([e["name"] for e in snap["extensions"]], [*(["dive"] if cutout.present("listen") else []), "files", "flow", "tools", "usage", "alice:slots"])   # a theme without code, an outdated and a disabled one are absent; "Voice control", "Files", "Flow", "Tools" and "Usage" are preinstalled
         plugins = {p["name"]: p for p in snap["plugins"]}
         self.assertEqual((plugins["bob:old"]["compat"], plugins["mine"]["disabled"]), ("incompatible", True))
         self.assertIn("outdated", plugins["bob:old"]["warning"])
