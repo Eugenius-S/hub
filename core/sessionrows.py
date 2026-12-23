@@ -11,20 +11,26 @@ the loops ask about (quiet). It may hold more than that, never less: a caller fi
 The list is kept between events, outside the state (the state is compared, copied and saved whole). It is taken only at
 an event's start (follow), and dropped the moment an event turns to a removed session's record (follow, state_of): until
 the next event the callers then get the whole state, as before this module. A session added or renamed shows by the
-number of the records and the last name. A small hub (SMALL) always gets the whole."""
+number of the records and the last name; what is kept is the names, the records are read anew (a failed session opened
+again gets a new record under its name). A small hub (SMALL) always gets the whole."""
 import threading
 
 SMALL = 500   # records: under it a whole pass costs less than a list is worth
 KEEP = 3      # states whose lists are kept: hubd folds two (the live one and the spare), a page's reader one and the core's
 
-_kept = ()    # ((the sessions dictionary itself, its size, its last name, the list), …), the newest first
+_kept = ()    # ((the sessions dictionary itself, its size, its last name, the names), …), the newest first
 _lock = threading.Lock()
 
 
 def quiet(sess):
-    """A removed session with no mark of a grant (mcp_live) and no server that refused it for good (mcpwatch.refused)."""
-    return sess["state"] == "removed" and "mcp_live" not in sess and not any(
-        "final" in f for f in ((sess.get("mcp_watch") or {}).get("fix") or {}).values())
+    """A removed session with no mark of a grant (mcp_live) and no server that refused it for good (mcpwatch.refused). A
+    record of an odd shape (a module may write any, core.write) is not: the loops judge it, as before."""
+    if sess.get("state") != "removed" or "mcp_live" in sess:
+        return False
+    try:
+        return not any("final" in f for f in ((sess.get("mcp_watch") or {}).get("fix") or {}).values())
+    except (AttributeError, TypeError):
+        return False
 
 
 def _found(have):
@@ -46,7 +52,7 @@ def listed(st):
     """[(name, record)] of the sessions a pass on every event or tick may act on, in the state's order. Read only."""
     have = st["sessions"]
     row = _found(have) if len(have) >= SMALL else None
-    return row[3] if row else list(have.items())
+    return [(n, have[n]) for n in row[3]] if row else list(have.items())
 
 
 def follow(st, event):
@@ -56,7 +62,7 @@ def follow(st, event):
     if len(have) < SMALL:
         return
     if state_of(st, event.get("entity")) != "removed" and not _found(have):
-        _put(have, (have, len(have), next(reversed(have)), [(n, s) for n, s in have.items() if not quiet(s)]))
+        _put(have, (have, len(have), next(reversed(have)), [n for n, s in have.items() if not quiet(s)]))
 
 
 def state_of(st, name, none=None):

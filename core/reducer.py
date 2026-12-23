@@ -179,8 +179,8 @@ def reduce(state, event, known=None):
         return state, [], T("core.reducer.rejected_in_journal", "rejected in the journal")
     new = state if known == "accepted" else copy_state(state)
     new["seq"], actions = event.get("seq", new["seq"]), []
-    sessionrows.follow(new, event)
     try:
+        sessionrows.follow(new, event)
         modstate.dedup_check(new, event)   # a repeat module fact with the same dedup_key is refused, citing the accepted one
         f = event.get("fold")   # a module's core.write decision on the same line (core/corewrite.py)
         if f is not None and f.get("mode") == "reject":

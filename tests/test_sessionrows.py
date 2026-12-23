@@ -68,6 +68,37 @@ class Listed(unittest.TestCase):
         self.follow(st, "atlas")
         self.assertEqual(names(st), ["site", "atlas"])
 
+    def test_a_failed_session_opened_again_gets_its_message(self):
+        # code review 12-23: session.requested puts a new record under the name; a list of the records kept the old one,
+        # and the session's messages stayed queued for good
+        owner = {"channel": "web", "owner": True}
+        st, seq = state(old="removed"), 0
+
+        def ev(type, entity=None, **data):
+            nonlocal st, seq
+            seq += 1
+            st, _, why = reducer.reduce(st, {"seq": seq, "ts": 1000.0 + seq, "src": "t", "type": type, "entity": entity,
+                                             "data": data}, "accepted")
+            self.assertIsNone(why)
+        ev("session.requested", "maps", cwd="/w", session_id="s-1", **owner)
+        st["sessions"]["maps"]["state"] = "failed"
+        self.follow(st)
+        self.assertEqual(names(st), ["maps"])
+        ev("session.requested", "maps", cwd="/w", session_id="s-1", **owner)
+        ev("session.started", "maps", session_id="s-1")
+        self.assertIs(dict(sessionrows.listed(st))["maps"], st["sessions"]["maps"])
+        ev("message.received", None, to="maps", text="hello", **owner)
+        self.assertEqual([m["state"] for m in st["messages"].values()], ["typing"])
+
+    def test_an_odd_record_refuses_no_event(self):
+        # code review 12-23: a module's edit may leave any shape there; the list is made for every event
+        st = state(old="removed", maps="idle")
+        st["sessions"]["old"]["mcp_watch"] = {"fix": {"docs": None}}
+        _, _, why = reducer.reduce(st, {"seq": 5, "ts": 5.0, "src": "t", "type": "session.interrupt_requested",
+                                        "entity": "maps", "data": {"channel": "web", "owner": True}}, "accepted")
+        self.assertNotIn("TypeError", str(why))
+        self.assertEqual(names(st), ["old", "maps"])
+
     def test_a_module_s_edit_of_any_record_drops_the_list(self):
         st = state(old="removed", maps="idle")
         self.follow(st)
