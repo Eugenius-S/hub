@@ -15,6 +15,9 @@ empty BlobRegistryFiles* into the system temp folder, bypassing TMPDIR, and does
                  tests/fakes/fake_chrome.py (it runs under python, lived outside sweep for 4 days, 23.10)
   stop_proof_chromes(base)  the same for the Chrome of `hub shot`, `hub video` and scripts on modules/proof/cdp.Page (profile
                  hub-proof-*, with the owner's pid in it): a script that crashed or was killed before close() left it living (12.10)
+  profile(base)  such a profile for a tool that starts a Chrome of its own (the demo recorders): 198 processes of theirs
+                 lived for six days, 18 GB, in profiles nothing here knew
+A run in another temporary folder than base (its process had a TMPDIR of its own) is over only when a day old (_left)
 Only what is surely ours: a directory of this account, not a link, with the exact mkdtemp name; a process of this account
 whose command has not changed by the time of the signal (03.11: the test cleaners hit someone else's live Chrome and folder).
 """
@@ -25,9 +28,11 @@ import shutil
 import socket
 import stat
 import subprocess
+import tempfile
 import time
 
 AGE = 3600
+DAY = 86400
 START_GAP = 120
 CHROME = {"Google Chrome", "Google Chrome for Testing", "Google Chrome Beta", "Google Chrome Dev", "Google Chrome Canary",
           "Chromium", "chrome", "chromium", "chrome-headless-shell",
@@ -210,6 +215,26 @@ def _run_over(run, now):
         return True
 
 
+def _left(run, now):
+    """A run in another temporary folder is over: its directory is there, a day old, and its mark names a dead process.
+    Less is not proof here: a sandbox has a /tmp of its own (its live run is no directory to us) and pids of its own."""
+    try:
+        return now - os.path.getmtime(run) >= DAY and _run_over(run, now)
+    except OSError:
+        return False
+
+
+def profile(base):
+    """A new Chrome profile in base with this process's mark: when the process is gone without closing its Chrome, the
+    next hub shot or tool stops it (stop_proof_chromes). Those left before are stopped now."""
+    stop_proof_chromes(tempfile.gettempdir())
+    os.makedirs(base, exist_ok=True)
+    made = tempfile.mkdtemp(prefix="hub-proof-", dir=base)
+    with open(os.path.join(made, "pid"), "w") as f:
+        f.write(str(os.getpid()))
+    return made
+
+
 def stop_run_chromes(base, now=None, ps=_ps_pids, kill=_term):
     _stop_chromes(base, RUN_PROFILE, now, ps, kill)
 
@@ -239,7 +264,7 @@ def _stop_chromes(base, profile, now, ps, kill):
         if not m or "--type=" in cmd or not (os.path.basename(exe) in CHROME or _is_fake(exe)):
             continue
         run = m[1]
-        if os.path.realpath(os.path.dirname(run)) != home or not _run_over(run, now):
+        if not (_run_over if os.path.realpath(os.path.dirname(run)) == home else _left)(run, now):
             continue
         # the list is all accounts' and the checks above took several ps calls: the same process of this account still
         if _ps_one(pid) != (me, cmd.strip()):
