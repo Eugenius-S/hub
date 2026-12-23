@@ -5,14 +5,6 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
-## 2026-12-24
-- The first press on the microphone waits for you. When the system or the browser asks whether to allow it and you take
-  longer than 5 seconds, the page no longer says in red that the microphone did not turn on. It says "Answer the system's
-  or browser's question about the microphone" and keeps waiting; after "Allow" it asks you to press again, and nothing is
-  recorded before that. Cancel, Esc or another press on a microphone ends the wait and says what to check. In a field you
-  dictate into, these words stand at the top of the page. A microphone that worked on this page and then stopped
-  answering is reported after 5 seconds, as before. Reload the page
-
 ## 2026-12-23
 - Settings → Secrets: the line under a secret and the "Last time" row of its window start with the date and time, then
   say who did what: "session maps filled it in on console.example.com", "you copied it", "given to session maps,
@@ -39,6 +31,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   link as text, for the Hub app on a Mac, which has no camera to point at the screen; the app that takes it is still to
   come. The list below is now "Paired devices", and a Mac is named there as a Mac. Pairing a Mac does not turn on "At
   home, directly": that port opens only while a phone is paired. Phones work as before. Needs `hub restart`
+- The first press on the microphone waits for you. When the system or the browser asks whether to allow it and you take
+  longer than 5 seconds, the page no longer says in red that the microphone did not turn on. It says "Answer the system's
+  or browser's question about the microphone" and keeps waiting; after "Allow" it asks you to press again, and nothing is
+  recorded before that. Cancel, Esc or another press on a microphone ends the wait and says what to check. In a field you
+  dictate into, these words stand at the top of the page. A microphone that worked on this page and then stopped
+  answering is reported after 5 seconds, as before. Reload the page
 
 ## 2026-12-22
 - Sessions run on Claude Code 2.1.355: opus and sonnet are the 5.6 models. The model button under the input field and
