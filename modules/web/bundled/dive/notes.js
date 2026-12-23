@@ -41,7 +41,8 @@ export function createReader(say) {
     return rx.only.test(s.replace(/[.!?\s]+$/u, "")) ? "" : cap(s);
   }
   // a remark's own words: without "remark:" and "also:" in front and without the request for a picture
-  const clean = (text) => bare(text.replace(rx.note, "").replace(rx.more, ""));
+  // "next" with nothing after it but the words themselves is one of them: "remark: next button does nothing"
+  const clean = (text) => bare(text.replace(rx.note, "").replace(rx.more, (all, gap) => (/[:,.\u2013\u2014-]/u.test(gap) ? "" : all)));
 
   return {
     clean, shot,

@@ -4,6 +4,8 @@
 import { S } from "/static/js/state.js";
 import { newClientId, receiptOf, sendMessage } from "/static/js/api.js";
 import { boxes } from "/static/js/boxes.js";
+import { sendSig } from "/static/js/composer.js";
+import { unsent } from "/static/js/drafts.js";
 
 const RING = 1500;      // ms the send can be taken back; any sound of speech does it
 const HEARD = 150;      // ms of sound past the ring that must be looked through before the request goes
@@ -21,6 +23,7 @@ export function attachSend(dive) {
     && S.replyTarget?.view !== d.name && S.cardAim?.view !== d.name;
   function emptied(d) {
     if (S.drafts[d.name] !== d.text) return;
+    delete S.dictated[d.name];
     S.drafts[d.name] = "";
     S.pending[d.name] = (S.pending[d.name] || []).filter((f) => !d.files?.includes(f));
     boxes.get(d.name)?.refresh();
@@ -57,9 +60,13 @@ export function attachSend(dive) {
       async run() {
         this.asking = true; dive.redraw();
         sent = { ...d, id }; result = null;
-        const r = await sendMessage({ session: d.name, text: d.text, client_id: id, spoken: "sent", ...(d.files?.length ? { attachments: d.files.map((f) => f.meta) } : {}) });
+        const body = { session: d.name, text: d.text, client_id: id, ...(d.files?.length ? { attachments: d.files.map((f) => f.meta) } : {}) };
+        // until its fate is known the words stand in the field: the button sends them under the same number, one message
+        unsent.set(d.name, { sig: sendSig(body), client_id: id });
+        const r = await sendMessage({ ...body, spoken: "sent" });
         result = r.receipt === "accepted" ? true : r.receipt === "refused" ? false : await fate(d, id, TELL);
         this.asking = false;
+        if (result !== null && unsent.get(d.name)?.client_id === id) unsent.delete(d.name);
         if (result === false) { this.why = r.error || ""; sent = null; }
         if (result === true) { emptied(d); sent = null; }
       },

@@ -6,6 +6,7 @@ import { post } from "/static/js/api.js";
 const QUIET = 700;     // ms without sound: the person stopped speaking
 const LOUD = 0.012;    // the least level taken for speech, over a floor that follows the room
 const TICK = 30;       // ms between looks at the level
+const LOST = 10_000;   // ms without the hub's server: the microphone goes off
 
 async function offer(pc) {
   await pc.setLocalDescription(await pc.createOffer());
@@ -20,80 +21,105 @@ async function offer(pc) {
 
 // on: { speech(start), live(text), final(text), plan({no, steps}), over(why) }
 export function createEars(on) {
-  let pc = null, stream = null, sound = null, timer = 0, run = "", speaking = false, gone = false, until = 0;
+  // the conversation on the air. Each start has its own, so what answers late finds its own closed, never a newer one: the
+  // microphone given after "off" is let go, two starts in a row leave one
+  let now = null, until = 0;
 
-  function listen() {
-    sound = new AudioContext();
+  function close(c) {
+    if (!c || c.gone) return;
+    c.gone = true;
+    clearInterval(c.timer); c.sound?.close().catch(() => {});
+    for (const track of c.stream?.getTracks() || []) track.stop();
+    c.pc?.close();
+    end(c.run);
+    if (now === c) now = null;
+  }
+  // the page may be on its way out: the request outlives it
+  const end = (run) => run && fetch("/api/dive/stop", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json", "X-Hub": "1" }, body: JSON.stringify({ run }) }).catch(() => {});
+
+  function listen(c) {
+    const sound = c.sound = new AudioContext();
+    sound.resume().catch(() => {});
     const look = sound.createAnalyser(), buf = new Float32Array(look.fftSize = 1024);
-    sound.createMediaStreamSource(stream).connect(look);
+    sound.createMediaStreamSource(c.stream).connect(look);
     let floor = 0.004, loud = 0, last = 0;
-    timer = setInterval(() => {
-      if (!stream.getAudioTracks()[0]?.enabled) return;
+    c.timer = setInterval(() => {
+      // a sound that does not run is not silence: nothing has been looked through, so nothing is sent (send.js)
+      if (sound.state !== "running" || !c.stream.getAudioTracks()[0]?.enabled) return;
       look.getFloatTimeDomainData(buf);
       let sum = 0;
       for (const v of buf) sum += v * v;
-      const level = Math.sqrt(sum / buf.length), now = performance.now();
-      until = now;
+      const level = Math.sqrt(sum / buf.length), at = performance.now();
+      until = at;
       if (level > Math.max(LOUD, floor * 3)) {
-        last = now;
-        if (!speaking && ++loud >= 2) { speaking = true; on.speech(true); }
+        last = at;
+        if (!c.speaking && ++loud >= 2) { c.speaking = true; on.speech(true); }
       } else {
         loud = 0;
-        if (!speaking) floor = floor * 0.98 + level * 0.02;
-        if (speaking && now - last > QUIET) { speaking = false; on.speech(false); }
+        if (!c.speaking) floor = floor * 0.98 + level * 0.02;
+        if (c.speaking && at - last > QUIET) { c.speaking = false; on.speech(false); }
       }
     }, TICK);
   }
 
-  async function follow() {
-    for (let after = 0; !gone;) {
+  async function follow(c) {
+    let lost = 0;
+    for (let after = 0; !c.gone;) {
       let r;
-      try { r = await (await fetch(`/api/dive/events?run=${run}&after=${after}`)).json(); }
-      catch { await new Promise((ok) => setTimeout(ok, 1000)); continue; }   // the page's server restarts: the hub says whether it is over
-      if (gone) return;
+      try { r = await (await fetch(`/api/dive/events?run=${c.run}&after=${after}`)).json(); lost = 0; }
+      catch {   // the page's server restarts: it will say that the conversation is over. No server for long: nobody hears
+        lost ||= performance.now();
+        if (performance.now() - lost > LOST) { if (!c.gone) on.over("network"); return; }
+        await new Promise((ok) => setTimeout(ok, 1000));
+        continue;
+      }
+      if (c.gone) return;
       after = r.next ?? after;
       for (const e of r.events || []) {
+        if (c.gone) return;   // an earlier one of these turned the microphone off
         if (e.k === "live") on.live(e.text);
         else if (e.k === "final") on.final(e.text);
         else if (e.k === "plan") on.plan(e);
       }
+      if (c.gone) return;
       if (r.over || !r.events) return on.over(r.over || "failed");
     }
+  }
+
+  async function connect(c) {
+    c.pc = new RTCPeerConnection();
+    c.pc.addTrack(c.stream.getAudioTracks()[0], c.stream);   // its own voice comes back on a track of its own: never played
+    c.pc.createDataChannel("oai-events");
+    const r = await post("/api/dive/start", { sdp: await offer(c.pc) });
+    if (c.gone) { end(r.data?.run); return "off"; }
+    if (r.error) return r.data?.why || "failed";
+    c.run = r.data.run;
+    await c.pc.setRemoteDescription({ type: "answer", sdp: r.data.sdp });
+    if (c.gone) return "off";
+    c.pc.addEventListener("connectionstatechange", () => { if (!c.gone && ["failed", "closed"].includes(c.pc.connectionState)) on.over("network"); });
+    listen(c);
+    follow(c);
+    return "";
   }
 
   return {
     // called inside a press: the microphone is asked for before anything else
     async start() {
-      gone = false;
       if (!window.isSecureContext) return "https";   // a page over plain http has no microphone at all
       if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) return "browser";
+      close(now);
+      const c = now = { stream: null, pc: null, sound: null, timer: 0, run: "", speaking: false, gone: false };
+      let stream;
       try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
       catch (e) { return e?.name === "NotAllowedError" ? "mic_denied" : "mic_none"; }
-      if (gone) { this.stop(); return "off"; }
-      pc = new RTCPeerConnection();
-      pc.addTrack(stream.getAudioTracks()[0], stream);   // its own voice comes back on a track of its own: never played
-      pc.createDataChannel("oai-events");
-      const r = await post("/api/dive/start", { sdp: await offer(pc) });
-      if (gone) { if (r.data?.run) post("/api/dive/stop", { run: r.data.run }); return "off"; }
-      if (r.error) return r.data?.why || "failed";
-      run = r.data.run;
-      await pc.setRemoteDescription({ type: "answer", sdp: r.data.sdp });
-      pc.addEventListener("connectionstatechange", () => { if (!gone && ["failed", "closed"].includes(pc.connectionState)) on.over("network"); });
-      listen();
-      follow();
-      return "";
+      if (c.gone) { for (const track of stream.getTracks()) track.stop(); return "off"; }
+      c.stream = stream;
+      try { return await connect(c); } catch { return c.gone ? "off" : "failed"; }
     },
     until: () => until,   // the sound up to this moment has been looked through
-    ask: (no, text, ctx) => post("/api/dive/ask", { run, no, text, ctx }),
+    ask: (no, text, ctx) => post("/api/dive/ask", { run: now?.run || "", no, text, ctx }),
     // the strip cannot be seen: nothing is heard
-    hear(yes) { const track = stream?.getAudioTracks()[0]; if (track) track.enabled = yes; if (!yes && speaking) { speaking = false; on.speech(false); } },
-    stop() {
-      gone = true;
-      clearInterval(timer); sound?.close().catch(() => {}); sound = null; speaking = false;
-      for (const track of stream?.getTracks() || []) track.stop();
-      pc?.close();
-      if (run) post("/api/dive/stop", { run });
-      stream = pc = null; run = "";
-    },
+    hear(yes) { const track = now?.stream?.getAudioTracks()[0]; if (track) track.enabled = yes; if (!yes && now?.speaking) { now.speaking = false; on.speech(false); } },
+    stop() { close(now); },
   };
 }

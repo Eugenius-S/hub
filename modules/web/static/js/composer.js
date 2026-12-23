@@ -44,7 +44,7 @@ const setAttr = (n, name, v) => { if (n.getAttribute(name) !== v) n.setAttribute
 // retry goes without it. The record is kept across a reload together with the draft (drafts.js: unsent, key -> {sig, client_id})
 // the core's refusal reason, with a trailing period added if missing: it is followed by the "Text and files came back…" sentence
 const sentence = (s) => (/[.!?…]$/.test(s.trim()) ? s : s.trim() + ".");
-const sendSig = (b) => JSON.stringify([b.session, b.text, (b.attachments || []).map((f) => f?.path), b.quote ?? null,
+export const sendSig = (b) => JSON.stringify([b.session, b.text, (b.attachments || []).map((f) => f?.path), b.quote ?? null,
   b.reply_to ?? null, (b.tasks || []).map((x) => x.id)]);
 
 // Sends a tab left without an outcome (drafts.js sending: it reloaded or the browser unloaded it while the words were on
@@ -604,6 +604,7 @@ export function buildComposer(props) {
 
   ta.addEventListener("input", () => {
     S.drafts[key] = ta.value; grow(); drawMenu();
+    if (!ta.value) delete S.dictated[key];   // the next words are typed ones
     if (linkHeld.delete(key)) draw();   // the text changed: the question about the link goes with it
   });
   ta.addEventListener("keydown", (e) => {

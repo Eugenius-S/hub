@@ -3,6 +3,9 @@ window, one frame per "snap", the list with its pictures as a draft. No ears: th
 import tests  # noqa: F401 — keep the machine's settings out
 import json
 import os
+import subprocess
+import threading
+import time
 import unittest
 import urllib.parse
 import urllib.request
@@ -25,6 +28,10 @@ UP = [{"eval": x["eval"].replace("{ " + PART, "{ parts: [R.attachSend, (d, h) =>
 # the color of the middle of a picture that is a blob or a file of the hub
 COLOR = """(async (url) => { const b = await createImageBitmap(await (await fetch(url)).blob()), c = new OffscreenCanvas(b.width, b.height).getContext('2d');
   c.drawImage(b, 0, 0); return [...c.getImageData(b.width >> 1, b.height >> 1, 1, 1).data].slice(0, 3).map((x) => x > 128 ? 1 : 0).join(''); })"""
+
+
+def js(code):
+    return {"eval": f"({code}, 1)"}
 
 
 def said(text):
@@ -115,6 +122,39 @@ class Shots(D.Dive):
                         said("Give them to billing"), {"eval": "(plan(['collect', 'billing', '']), 1)"}, {"sleep": 400}, {"eval": "location.hash"})
         self.assertEqual(got[-5]["eval"], ["1. The label is small\n2. The gap is wide as well", "design", True, "The text is in the field of design"])
         self.assertEqual(got[-1]["eval"], "#/s/design")
+
+    def test_taking_back_a_snap_that_took_nothing_keeps_the_remark(self):
+        got = self.page(*self.at(), said("Remark: the label is small"), {"sleep": 500}, said("Snap"), {"sleep": 500}, said("undo"), {"sleep": 200}, said("That's all for design"),
+                        {"until": "document.getElementById('msg').value !== ''", "ms": 6000}, {"eval": "import('/static/js/state.js').then((m) => { window.dic = m.S.dictated.design; }), 1"},
+                        {"until": "!!window.dic", "ms": 3000}, {"eval": "[document.getElementById('msg').value, dic]"})
+        self.assertEqual(got[-1]["eval"], ["The label is small"] * 2)   # and the list is marked as dictated: sent by the button it answers no card
+
+    def test_two_remarks_in_a_row_keep_their_own_pictures(self):
+        # the text comes a second or two after its words: by then the frame of the next ones may be there
+        blue = threading.Thread(target=self.blue_when_asked, daemon=True)
+        blue.start()
+        got = self.page(*self.picked(), js("(D.hear.speech(true), D.hear.speech(false), window.next = 1)"),
+                        {"eval": f"""(window.seen = 0, setInterval(() => {{ const c = new OffscreenCanvas(1, 1).getContext('2d'); c.drawImage({SMALL}.querySelector('video'), 0, 0, 1, 1);
+                          const [r, , b] = c.getImageData(0, 0, 1, 1).data; if (b > 128 && r < 128) window.seen = 1; }}, 50), 1)"""},
+                        {"until": "seen === 1", "ms": 15000}, {"sleep": 700}, js("(D.hear.speech(true), D.hear.speech(false))"), {"sleep": 100},
+                        js("D.hear.final('Remark: the header is off, snap')"), {"sleep": 700}, js("D.hear.final('Remark: the footer is off, snap')"), {"sleep": 700},
+                        said("That's all for billing"), {"until": "document.querySelectorAll('#main .pchip img').length === 2 && D.runner.state().mode === 'done'", "ms": 9000},
+                        {"eval": f"(Promise.all([...document.querySelectorAll('#main .pchip img')].map((i) => {COLOR}(i.src))).then((c) => {{ window.colors = c.join(); }}), 1)"},
+                        {"until": "!!window.colors", "ms": 5000}, {"eval": "colors"})
+        self.assertEqual(got[-1]["eval"], "100,001")   # red for the header, blue for the footer
+
+    def blue_when_asked(self):
+        end = time.time() + 40
+        while time.time() < end and self.tell(self.home, "window.next") != 1:
+            time.sleep(0.2)
+        self.tell(self.site, "document.body.style.background = 'rgb(0,0,255)'")
+
+    def tell(self, tab, code):
+        """The value of code in a tab, next to the steps that go in the hub's one."""
+        ask = f"""const w = new WebSocket((await (await fetch('http://127.0.0.1:{self.cdp}/json')).json()).find((x) => x.id === '{tab}').webSocketDebuggerUrl);
+          await new Promise((r) => {{ w.onopen = r; }}); w.send(JSON.stringify({{ id: 1, method: 'Runtime.evaluate', params: {{ expression: {json.dumps(code)} }} }}));
+          console.log(JSON.stringify(JSON.parse((await new Promise((r) => {{ w.onmessage = r; }})).data).result.result.value ?? null)); w.close();"""
+        return json.loads(subprocess.run([E.NODE, "--input-type=module", "-e", ask], capture_output=True, text=True, timeout=20).stdout or "null")
 
     def test_the_small_window_closed_stops_the_pictures(self):
         got = self.page(*self.picked(), {"eval": f"(window.v = {SMALL}.querySelector('video').srcObject.getVideoTracks()[0], v.readyState)"},

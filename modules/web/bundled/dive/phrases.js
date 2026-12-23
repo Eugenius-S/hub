@@ -16,6 +16,7 @@ export function createPhrases(t) {
     // the kind of a finished phrase that is one of the forms and nothing else, or ""
     kind: (text) => Object.keys(forms).find((k) => k !== "stop" && whole(k, text)) || "",
     refuses: (text) => heads("no", text),
+    begins: (text) => heads("stop", text),
     // the word for sending glued to the end of dictated words: how many words it takes there, 0 — none
     glued: (text) => { const p = plain(text); return Math.max(0, ...[...forms.send].filter((f) => p !== f && p.endsWith(" " + f)).map((f) => f.split(" ").length)); },
   };

@@ -4,7 +4,8 @@ const DONE = "done", UNKNOWN = "unknown";
 export const NAME = "\u0001";   // where a name goes, so that the line can show it as a button
 
 const cap = (s) => (s.startsWith(NAME) ? s : s.charAt(0).toLocaleUpperCase() + s.slice(1));
-const args = (step) => ({ name: step.name ? NAME + step.name + NAME : "", text: step.text || "" });
+// a section's title is not a session's name: there is nothing to press
+const args = (step) => ({ name: step.name && step.id !== "view" ? NAME + step.name + NAME : step.name || "", text: step.text || "" });
 
 // a finished step, or one that did not happen, as a part of a sentence
 const fact = (t, r) => t(r.step.asking ? `web.dive.${r.id}_asking` : `web.dive.${r.id}_${r.result === DONE ? "done" : r.result === UNKNOWN ? "unknown" : "not"}`, args(r.step));

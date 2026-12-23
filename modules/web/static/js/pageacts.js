@@ -5,7 +5,7 @@
 import { $ } from "./dom.js";
 import { S } from "./state.js";
 import { boxes } from "./boxes.js";
-import { go } from "./dialogs.js";
+import { go, goCard } from "./dialogs.js";
 
 const session = (name) => (S.snap?.sessions || []).find((s) => s.name === name);
 const seen = (n) => (n && n.getClientRects().length ? n : null);
@@ -35,6 +35,8 @@ function move(id, to, ok, more = {}) {
 export const acts = {
   open: (name) => move("open", () => go(name), () => shown(name),
     { name, target: () => rowOf(name), guard: () => !!session(name) }),
+  // a session at its question card
+  card: (name, id) => move("open", () => goCard(name, id), () => shown(name), { name, target: () => rowOf(name), guard: () => !!session(name) }),
   // a section by its address: "#/schedule", "#/settings/general", "#/x/flow"
   view: (hash, title) => move("view", () => { location.hash = hash; }, () => location.hash.startsWith(hash), { name: title }),
   back() {
@@ -73,7 +75,7 @@ export const acts = {
       guard: () => shown(name) && !!box() && fieldFree(name),
       run() { put(text); S.dictated[name] = text; },
       check: () => S.drafts[name] === text && box()?.ta.value === text,
-      undo() { if (S.drafts[name] !== text) return "kept"; put(""); return "undone"; } };
+      undo() { if (S.drafts[name] !== text) return "kept"; put(""); delete S.dictated[name]; return "undone"; } };
   },
 };
 

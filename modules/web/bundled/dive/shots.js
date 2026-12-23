@@ -11,6 +11,7 @@ import { createLittle, supported } from "./pip.js";
 const SIDE = 2000;       // px, the longer side of a kept picture: a bigger one the model gets scaled down anyway
 const FRAMES = 3, FRAME_MS = 15000;   // frames waiting for their words, and for how long
 const UPLOAD_MS = 60000;
+const SOON = 600;        // ms: the text of words never comes sooner after them than this
 const KEPT = "hub.dive.notes";        // the words outlive a reload of the page, the pictures do not
 
 export function attach(dive, hub) {
@@ -100,9 +101,11 @@ export function attach(dive, hub) {
     frames = [...frames, f].slice(-FRAMES);
     setTimeout(() => { frames = frames.filter((x) => x !== f); }, FRAME_MS);
   }
-  // the frame of these words: the last one not later than their end; everything up to it is wiped
+  // the frame of these words: the last one not later than their end; everything up to it is wiped. The text comes a second
+  // or two after the words: a frame of just now is of the next ones already (alone, it is the only one there is)
   function frameOf(at) {
-    const mine = frames.filter((f) => !at || f.at <= at + 100);
+    const old = frames.filter((f) => !at || f.at <= at - SOON);
+    const mine = old.length ? old : frames.slice(0, 1);
     frames = frames.filter((f) => !mine.includes(f));
     return mine.at(-1)?.c || null;
   }
@@ -138,7 +141,7 @@ export function attach(dive, hub) {
   // ---- steps for the runner
   // wanted — a picture was asked for with these words; c — its frame, or null: it was not taken
   function note(text, { wanted = false, c = null } = {}) {
-    let item = null, added = null;
+    let item = null, added = null, made = false;
     return { id: "note", text,
       run() {
         failed = wanted && live() && !c;
@@ -147,7 +150,7 @@ export function attach(dive, hub) {
         // "snap" on its own goes to the remark said last
         const last = book.items.at(-1);
         if (!text && last) { item = last; if (pic) item.pictures.push(added = pic); }
-        else if (text || pic) item = book.add(text, pic);
+        else if (text || pic) { item = book.add(text, pic); made = true; }
         if (c) lastPicture = c;
         keep(); picture();
       },
@@ -155,7 +158,7 @@ export function attach(dive, hub) {
       told: tale,
       undo() {
         if (!book.items.includes(item)) return "kept";
-        if (added) item.pictures = item.pictures.filter((p) => p !== added); else book.drop(item);
+        if (made) book.drop(item); else if (added) item.pictures = item.pictures.filter((p) => p !== added);
         failed = false; lastPicture = null;
         keep(); picture();
         return "undone";
@@ -169,7 +172,7 @@ export function attach(dive, hub) {
     const now = () => S.drafts[name] || "";
     const out = () => {
       S.pending[name] = (S.pending[name] || []).filter((p) => !mine.includes(p));
-      S.drafts[name] = ""; text = "";
+      S.drafts[name] = ""; text = ""; delete S.dictated[name];
       book.back(items); keep();
       boxes.get(name)?.refresh();
     };
@@ -186,7 +189,7 @@ export function attach(dive, hub) {
           for (const f of files[i]) addFiles(name, [new File([f], `remark-${++n}.png`, { type: "image/png" })]);
         });
         boxes.get(name)?.refresh();
-        text = now(); mine = (S.pending[name] || []).slice(-n || Infinity);
+        text = S.dictated[name] = now(); mine = (S.pending[name] || []).slice(-n || Infinity);
         keep();
         const end = Date.now() + UPLOAD_MS;
         while (mine.some((p) => !p.meta && !p.failed) && Date.now() < end) await new Promise((r) => setTimeout(r, 50));

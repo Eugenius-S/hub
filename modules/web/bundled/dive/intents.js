@@ -1,7 +1,6 @@
 // From the plan of the small model to the steps of the page. The model only names things; whether they are here, whose words
 // go into a field and what stays a press of the person is decided here.
 import { acts, fieldFree } from "/static/js/pageacts.js";
-import { goCard } from "/static/js/dialogs.js";
 import { S, sessionName } from "/static/js/state.js";
 import { t } from "/static/js/i18n.js";
 import { sectionNames } from "/static/js/settings.js";
@@ -36,7 +35,7 @@ const oneOf = {
   open([, id]) {
     if (has(id)) return { steps: [acts.open(id)], about: id };
     const card = cards().find((c) => c.id === id);
-    if (card) return { steps: [{ ...acts.open(card.name), run: async () => goCard(card.name, card.id) }], about: card.name };
+    if (card) return { steps: [acts.card(card.name, card.id)], about: card.name };
     if (pageOf(id)) return { steps: [acts.view(pageOf(id), title(id))] };
     return say("clarify");
   },
@@ -46,7 +45,8 @@ const oneOf = {
     return name ? { steps: [acts.open(name)], about: name } : say("clarify");
   },
   scroll: ([, to]) => ({ steps: [acts.scroll(to === "home" ? "top" : to)] }),
-  back: () => ({ steps: [acts.back()] }),
+  // the page before this one may be another site: the hub does not leave itself
+  back: () => (window.navigation?.canGoBack === false ? say("nothing") : { steps: [acts.back()] }),
   search([, , anchor], text) { const words = tail(text, anchor); return words ? { steps: [acts.find(words.replace(/[.!?]+$/, ""))] } : say("clarify"); },
   waiting() { const names = waiting(); return names.length ? { answer: "waiting", names } : say("nobody"); },
   status([, id]) {

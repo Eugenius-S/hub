@@ -456,6 +456,7 @@ export async function sendMessage(body) {
     if (r.status === 503 && keptByApp(r)) return { ok: true, receipt: "kept", client_id: cid, status: r.status };
     const data = await r.json().catch(() => ({}));
     // a hub before 1.29 answered {ok} without receipt — that means "accepted"
+    if (r.ok && data?.receipt !== "queued" && S.dictated[body?.session] && String(body.text || "").includes(S.dictated[body.session])) delete S.dictated[body.session];
     if (r.ok) return { ok: true, receipt: data?.receipt === "queued" ? "queued" : "accepted", client_id: cid, status: r.status, data };
     const refused = refusal(r.status);
     return { ok: false, receipt: refused ? "refused" : "unknown", client_id: cid, status: r.status,
