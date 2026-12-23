@@ -588,11 +588,15 @@ class HeldOnce(unittest.TestCase):
         self.assertEqual(b.bus["inbox"][bid]["why"], "bus_off")
         b.ask("bus.on_requested", {"label": b.label})
         b.up(liaison.NAME)
-        b.now += busfiles.HOLD
+        b.now += busstate.STALE + 60   # off for longer than the time the liaison has to decide
         tick(b)
         tick(b)
         self.assertEqual(len(self.words(bid)), 1)
         self.assertIsNone(b.bus["inbox"][bid]["outcome"])
+        self.assertEqual(self.facts("core.bus_stale"), [])   # it has just got it
+        b.now += busstate.STALE
+        tick(b)
+        self.assertEqual([e["data"]["item"] for e in self.facts("core.bus_stale")], [bid])
 
     def test_a_held_letter_the_liaison_closed_itself_is_not_given(self):
         b, bid = self.b, self.letter()

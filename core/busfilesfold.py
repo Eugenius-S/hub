@@ -317,8 +317,9 @@ def _release(st, ev, data):
         # an outcome put on it over its thread or by the bus turned off, while no one had read it, decides nothing:
         # with it, a letter that finds the liaison away would not go again (busstate.undelivered)
         item["outcome"] = None
-        item.pop("why", None)
-        item.pop("done", None)
+        for k in ("why", "done", "stale"):
+            item.pop(k, None)
+        item["since"] = ev["ts"]   # the reader's 30 minutes (busstate._clock) are from now: the bus was off, the hub down
     busstate._route(st, ev, data["inbox"], item)
     return None
 
