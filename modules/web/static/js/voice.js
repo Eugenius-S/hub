@@ -16,6 +16,8 @@ import { hold as holdLock, orphan } from "./drafts.js";
 
 // the modules import each other in a circle (api.js → voice.js → recorder.js → api.js): R.* only at call time, not at load
 export const recording = () => R.recording();
+// something a restart or a reload would cut off: not the wait for an answer about the microphone, which has no time limit
+export const capturing = () => R.recording() && !R.V.asking;
 // a voice message is being recorded (not dictation into a plugin field)
 const live = () => !R.dictating();
 // for the input field's key: when the mode changes, rebuild the field (held → released briefly: different hint and button)
@@ -109,8 +111,10 @@ export function actionButton(s, ta, sendText, fillText, lock = null) {
   const mode = () => {
     const other = foreign(), own = live() && !other, rec = R.V.rec && own, press = R.pressed();
     // the wait for the person's answer about the microphone has no end of its own: when its field is gone from the screen
-    // (another session's), so are its strip and its cancel, and this button is the way out
-    if (R.V.asking && !other && R.V.session !== me.key && R.V.target?.field !== ta) return "leave";
+    // (another session's), so are its strip and its cancel, and this button is the way out; with text here it stays "send",
+    // and the dictation microphone beside it ends the wait
+    const left = R.V.asking && !other && R.V.session !== me.key && R.V.target?.field !== ta;
+    if (left) return hasContent() ? "send" : "leave";
     return rec && press ? "hold" : rec ? "rec" : R.V.busy && own ? "busy" : R.V.opening && own ? "opening"
       : !hasContent() && R.voiceShown() ? (other ? "other" : "mic") : "send";
   };

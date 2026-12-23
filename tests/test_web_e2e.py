@@ -6833,12 +6833,23 @@ class PageInChrome(test_web.WebTest):
 
     def test_the_wait_for_the_microphone_is_left_from_another_session(self):
         # the wait has no end of its own: from another session's page its strip is gone, and a phone has no Esc
-        out = "form.composer .bar > .btn.round[aria-label=Cancel]:not(.rec-cancel)"
-        self.asked_mic_page({"eval": self.MIC_PRESS}, {"until": f"{self.MIC_STRIP}.includes('Answer the system')", "ms": 3000},
+        out = "form.composer .bar > .btn.round[aria-label=Cancel]:not(.dictate)"
+        # it does not hold a restart of the hub (only a recording does), and typed text there keeps its "send": then the
+        # dictation microphone beside it ends the wait
+        mode = ("[document.querySelector('form.composer .bar > .btn.round.send') !== null, "
+                "document.querySelector('form.composer .btn.round.dictate').disabled]")
+        text = lambda v: f"(() => {{ const t = document.querySelector('#msg'); t.value = '{v}'; t.dispatchEvent(new Event('input', {{bubbles: true}})); return 1; }})()"
+        holds = ("(() => { window.__holds = []; const f = window.fetch; window.fetch = (u, o) => { if (u === '/api/hold') "
+                 "window.__holds.push(JSON.parse(o.body).holds.length); return f(u, o); }; return 1; })()")
+        typed, held = self.asked_mic_page({"eval": holds}, {"eval": self.MIC_PRESS}, {"until": f"{self.MIC_STRIP}.includes('Answer the system')", "ms": 3000},
                             {"eval": "(location.hash = '#/s/b', 1)"}, {"until": f"!!document.querySelector('{out}')", "ms": 5000},
+                            {"eval": text("hi")}, {"eval": mode, "keep": 1}, {"eval": text("")}, {"sleep": 4500},
+                            {"eval": "window.__holds.at(-1) || 0", "keep": 1},
                             {"eval": f"document.querySelector('{out}').click(), 1"},
                             {"until": f"!!document.querySelector('{self.MIC}') && !document.querySelector('{self.MIC}').disabled", "ms": 3000},
                             {"eval": self.MIC_PRESS}, {"until": "window.__gum === 2", "ms": 1000}, quick=True)
+        self.assertEqual(typed, [True, False])
+        self.assertEqual(held, 0)
 
     def test_a_refused_mic_names_the_real_cause(self):
         # owner report: "the microphone does not turn on, though the browser has the permission". Every getUserMedia
@@ -27786,6 +27797,26 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(json.loads(allowed[0])[2:], ["Microphone allowed. Press and hold again to record"])
         self.assertEqual(allowed[1:4], ["", 3, 3])   # the banner is gone, every stream is closed, nothing records
         self.assertNotIn("stop", allowed[4].split())
+
+    def test_dictation_says_the_wait_in_its_own_line_when_the_banner_cannot(self):
+        # the banner is covered (a phone's side panel, a dialog) or holds "No connection": the words go to the field's own
+        # line, and the connection status is not wiped
+        self.dictate_page("['one', {onError: (t) => window.__errs.push(t)}]")
+        ban = "((document.querySelector('#banner.on') || {}).textContent || '')"
+        cover = "(() => { const d = document.createElement('div'); d.id = 'cover'; d.style.cssText = 'position:fixed;inset:0;z-index:9999'; document.body.append(d); return 1; })()"
+        held = "import('/static/js/api.js').then((m) => { document.querySelector('#cover').remove(); m.banner('kept words', true); return 1; })"
+        see = {"eval": f"[window.__errs.at(-1), {ban}]"}
+        said = {"until": "(window.__errs.at(-1) || '').startsWith('Answer the system')", "ms": 3000}
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/x/dz"}, {"errors": 1500},
+                        {"until": "!!document.querySelector('#one-mic') && !document.querySelector('#one-mic').hidden", "ms": 8000},
+                        {"eval": self.asked_mic_stub(quick=True)}, {"eval": cover},
+                        {"eval": self.dz_click("#one-mic")}, said, see, {"eval": self.dz_click("#one-mic")}, {"sleep": 200},
+                        {"eval": held}, {"eval": self.dz_click("#one-mic")}, said, see, {"eval": self.dz_click("#one-mic")}, {"sleep": 200}, see)
+        self.assertTrue(got[6]["until"] and got[12]["until"], got)
+        self.assertEqual(got[7]["eval"][1], "")
+        self.assertEqual(got[13]["eval"][1], "kept words")
+        self.assertIn("did not turn on", got[16]["eval"][0])
+        self.assertEqual(got[16]["eval"][1], "kept words")
 
     def test_plugin_input_record_starts_a_voice_message_from_the_plugins_click(self):
         # a plugin's own button ("Comment" on a card) starts recording in its hub.input field (capability inputRecord): the same start

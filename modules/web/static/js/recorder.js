@@ -15,7 +15,7 @@
 // (the latest message field).
 import { $, OWN } from "./dom.js";
 import { S } from "./state.js";
-import { banner, post } from "./api.js";
+import { calm, calmGone, post } from "./api.js";
 import { refreshBoxes } from "./boxes.js";
 import { t } from "./i18n.js";
 import { AUTOSTOP, levelDb, newWatch, step } from "./autostop.js";
@@ -121,11 +121,11 @@ function leave(why) {
   w.fail(why);
 }
 // the calm line of the wait: a message field shows it in its recording strip (voice.js); a dictated field has no strip and
-// its own line is for failures (red), so there it is the page's banner
+// its own line is for failures (red), so there it is the page's banner; the banner cannot be seen or is taken — that line after all
 function asks(on) {
   const text = t("web.voice.mic_answer");
-  if (!on) { if ($("banner").textContent === text) banner(""); }
-  else if (V.target?.kind === "dictate") banner(text, true);
+  if (!on) calmGone(text);
+  else if (V.target?.kind === "dictate" && !calm(text)) V.target.say(text);
 }
 // {stream, slow}: slow — it took a person's answer, not a slow device
 function openMic(known) {
