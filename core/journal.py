@@ -997,7 +997,8 @@ def save_state(state_dir, state, feeds=None):
             **routes.field(feeds)}
     target = os.path.join(state_dir, STATE_FILE)
     with open(target + ".tmp", "w", encoding="utf-8") as f:
-        json.dump(snap, f, ensure_ascii=False, separators=(",", ":"))
+        # dumps, not dump: hubd stands still while it writes, and dump goes piece by piece (1.0 s of a 59 MB state, not 0.5)
+        f.write(json.dumps(snap, ensure_ascii=False, separators=(",", ":")))
     try:
         platforms.current.replace(target + ".tmp", target)
     except OSError:   # the whole state (and what `hub journal scrub` has just cleaned) is not left behind in .tmp
@@ -1016,6 +1017,17 @@ def read_state_file(state_dir):
     data = json.loads(text)
     i18n.read_state(path, stat, data.get("state") if isinstance(data, dict) else None)   # its language: not parsed again
     return data
+
+
+def joins(snap, path):
+    """Whether a state file (read_state_file) is of this journal and the journal goes on from it: its place is inside,
+    the next whole line, if there is one, is the next number."""
+    with open(path, "rb") as f:
+        if snap["offset"] > f.seek(0, 2) or not of_this_journal(snap, path):
+            return False
+        f.seek(snap["offset"])
+        line = f.readline()
+    return not line.endswith(b"\n") or json.loads(line)["seq"] == snap["seq"] + 1
 
 
 DECISIONS_ARCHIVES = 4   # how many of the newest archives hubd reads, after the live journal, for `hub decided` records
