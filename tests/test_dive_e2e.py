@@ -59,7 +59,7 @@ class Dive(E.PageInChrome):
                         {"eval": f"[(D.runner.state().mode), {LINE}]"})
         self.assertEqual(got[-6]["eval"], ["acting", "Opening billing|To stop: “stop”, Esc, a click or a scroll"])
         self.assertEqual(got[-4]["eval"], ["#/s/billing", "check the refunds"])
-        self.assertEqual(got[-1]["eval"], ["idle", "Everything is back.|"])
+        self.assertEqual(got[-1]["eval"], ["idle", "Everything is back|"])
 
     def test_a_press_anywhere_stops_at_once_and_the_microphone_stays(self):
         # the state changes inside the press itself, not a frame or a request later
@@ -112,6 +112,43 @@ class Dive(E.PageInChrome):
         self.assertEqual(got[-1]["eval"], ["check the refunds", "Send it with the button|"])
         self.assertFalse([e for e in self.spooled() if e["type"] in ("message.received", "permission.answered")])
 
+    def sent(self):
+        return [e["data"] for e in self.spooled() if e["type"] == "message.received"]
+
+    def ready(self):
+        """The draft put by voice in billing, on a core that takes words sent by voice."""
+        self.ev("core.started", None, i18n=1, spoken=1)
+        return [*self.at("billing"), {"until": "(D.hub.snapshot().features || []).includes('message.spoken')", "ms": 5000},
+                js("phrase('Tell billing to check the refunds')"), js("plan(['draft', 'billing', 'check the refunds'])"),
+                {"until": "document.querySelector('.dive-more').textContent.includes('say “send”')", "ms": 8000}]
+
+    def test_send_goes_after_the_ring_marked_as_said_aloud(self):
+        got = self.page(*self.ready(), js("phrase('Send')"), {"sleep": 900}, {"eval": f"[{MODE}, {LINE}]"}, {"sleep": 2500},
+                        {"eval": "document.getElementById('msg').value"})
+        self.assertEqual(got[-3]["eval"], ["sending", "Sending to billing|You can stop it"])
+        (data,) = self.sent()
+        self.assertEqual((data["to"], data["text"], data["spoken"]), ("billing", "check the refunds", "sent"))
+
+    def test_dictated_words_sent_by_the_button_are_the_persons_word_but_no_answer(self):
+        self.page(*self.ready(), {"mclick": "#main form.composer .send"}, {"sleep": 1200})
+        (data,) = self.sent()
+        self.assertEqual((data["text"], data.get("spoken")), ("check the refunds", "draft"))
+
+    def test_the_first_sound_during_the_ring_cancels_the_send(self):
+        for how in ("D.hear.speech(true)", "D.stop()", "document.querySelector('.dive-cloud').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))"):
+            with self.subTest(how):
+                got = self.page(*self.ready(), js("phrase('Send')"), {"sleep": 700}, js(how), {"eval": f"[{MODE}, {LINE}]"}, {"sleep": 2200},
+                                {"eval": "document.getElementById('msg').value"}, js("localStorage.clear()"))
+                self.assertEqual(got[-4]["eval"], ["stopped", "The text is in the field, not sent|The microphone is on, go ahead"])
+                self.assertEqual(got[-2]["eval"], "check the refunds")
+                self.assertEqual(self.sent(), [])
+
+    def test_only_the_whole_phrase_and_the_untouched_draft_are_sent(self):
+        touch = "(document.getElementById('msg').value += ' now', document.getElementById('msg').dispatchEvent(new Event('input', { bubbles: true })))"
+        self.page(*self.ready(), js("phrase('and he says send me the contract')"), js("plan(['ignore', '', ''])"), {"sleep": 2200},
+                  js(touch), js("phrase('Send')"), {"sleep": 2300})
+        self.assertEqual(self.sent(), [])
+
     def test_a_stop_word_closes_what_was_said_and_a_late_plan_does_nothing(self):
         got = self.page(*self.at(), js("phrase('open billing')"), js("D.hear.speech(true)"), js("D.hear.live('stop')"),
                         js("D.hear.plan({ no: asked.at(-1)[0], steps: [['open', 'billing', '']] })"), js("D.hear.final('Stop.')"), {"sleep": 700},
@@ -146,6 +183,11 @@ class Dive(E.PageInChrome):
 
     def shot(self, name):
         return [{"shot": os.path.join(SHOTS, f"dive-{name}.png")}] if SHOTS else []
+
+
+def load_tests(loader, standard, pattern):
+    """Only its own tests: the class inherits the page's whole suite, which runs in tests.test_web_e2e."""
+    return unittest.TestSuite(Dive(n) for n in Dive.__dict__ if n.startswith("test"))
 
 
 if __name__ == "__main__":

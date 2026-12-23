@@ -43,7 +43,7 @@ import threading
 import time
 
 import platforms
-from core import archivefile, forms, i18n, journal, reducer, tools, views
+from core import archivefile, forms, i18n, journal, reducer, spoken, tools, views
 
 CACHE = ".items.json"
 INDEX = ".index.json"
@@ -675,7 +675,7 @@ def _sent(r, path, events, end, first, lead=()):
             row.pop("on_behalf", None)   # words that came in are their author's own, not the core's note in his name
             row.update(text=d.get("text") if isinstance(d.get("text"), str) else row["text"],
                        channel=d.get("channel") or origin.get("src"), sender=views._sender_of(d),
-                       **views._member_of(d), attachments=msg.get("attachments") or reducer.clean_attachments(d.get("attachments")))
+                       **spoken.row(d), **views._member_of(d), attachments=msg.get("attachments") or reducer.clean_attachments(d.get("attachments")))
             row.pop("label", None)   # the pressed button's caption is in the event's data
             row.update({"label": lbl} if (lbl := views.row_label(msg, d)) else {})
             if mid in messages:   # the author as the core decided it

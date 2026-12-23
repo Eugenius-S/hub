@@ -10,7 +10,7 @@ import time
 import unicodedata
 import uuid
 from core import appwatch, budget, carry, coretext, corewrite, deputies, deputyroute, executors, filerows, flow, forms, hubrun, i18n, journal, minihub, modprompt, reducer, schedule, tools
-from core import langdata, limitresume, machines, mcpwatch, owner, parking, questions, refusals, secretfold, snapcut, specmode, system, toolsuggest
+from core import langdata, limitresume, machines, mcpwatch, owner, parking, questions, refusals, secretfold, snapcut, specmode, spoken, system, toolsuggest
 # getattr: a process of v1.4.0 ("Files" during the update's self-check) imports this file with its own core.machines
 # in memory, without these names (tests/test_old_page_server)
 ENDED = getattr(machines, "ENDED", ("done", "archived"))
@@ -1286,7 +1286,7 @@ def _items(st, ev):
                                        # the board cards he named: chips under the words; "Send again" repeats them
                                        **({"tasks": msg["tasks"]} if msg.get("tasks") else {}),
                                        "channel": data.get("channel") or ev.get("src"),
-                                       "sender": _sender_of(data),
+                                       "sender": _sender_of(data), **spoken.row(data),
                                        **_member_of(data),   # the words of a member of the Telegram group: not the owner's
                                        # the owner wrote to a session that is gone or never was: the words went to the hub
                                        # or to whoever raised a removed executor (reducer._received decides, the row only

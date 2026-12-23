@@ -7,13 +7,13 @@ const cap = (s) => (s.startsWith(NAME) ? s : s.charAt(0).toLocaleUpperCase() + s
 const args = (step) => ({ name: step.name ? NAME + step.name + NAME : "", text: step.text || "" });
 
 // a finished step, or one that did not happen, as a part of a sentence
-const fact = (t, r) => t(`web.dive.${r.id}_${r.result === DONE ? "done" : r.result === UNKNOWN ? "unknown" : "not"}`, args(r.step));
+const fact = (t, r) => t(r.step.asking ? `web.dive.${r.id}_asking` : `web.dive.${r.id}_${r.result === DONE ? "done" : r.result === UNKNOWN ? "unknown" : "not"}`, args(r.step));
 
 export function outcome(t, results) {
   const done = results.filter((r) => r.result === DONE), left = results.filter((r) => r.result !== DONE);
   const unknown = left.find((r) => r.result === UNKNOWN);
   if (unknown) return cap(fact(t, unknown));
-  if (!done.length) return t("web.dive.nothing");
+  if (!done.length) return left[0]?.id === "send" ? cap(fact(t, left[0])) : t("web.dive.nothing");
   if (!left.length) return cap(fact(t, done[done.length - 1]));
   if (results.length > 2) return cap(t("web.dive.count", { n: done.length, all: results.length, what: fact(t, left[0]) }));
   return cap(t("web.dive.two", { done: fact(t, done[0]), left: fact(t, left[0]) }));
@@ -22,16 +22,19 @@ export function outcome(t, results) {
 export function undone(t, r) {
   const cannot = r.cannot.length ? t("web.dive.undo_cannot") : "";
   const kept = r.kept.length ? t("web.dive.undo_kept") : "";
-  return [r.undone.length ? t("web.dive.undo_done") : "", kept, cannot].filter(Boolean).join(" ");
+  return [r.undone.length ? t("web.dive.undo_done") : "", kept, cannot].filter(Boolean).join(". ");
 }
 
 // the runner's state → { mode, word, sign, line, more, act }: act — the hub is acting, any press on the cloud is a stop
 export function said(t, st, { first = false, touch = false, narrow = false } = {}) {
   const how = () => t(touch ? "web.dive.how_touch" : "web.dive.how");
+  if (st.mode === "acting" && st.step.asking) {
+    return { mode: "checking", word: t("web.dive.checking"), sign: "none", line: cap(t(`web.dive.${st.step.id}_asking`, args(st.step))), more: t("web.dive.too_late"), act: true };
+  }
   if (st.mode === "acting") {
     const line = cap(t(`web.dive.${st.step.id}_doing`, args(st.step)));
     return { mode: st.step.send ? "sending" : "acting", word: t(st.step.send ? "web.dive.sending" : "web.dive.acting"),
-      sign: st.step.send ? "ring" : "stop", line, more: first ? how() : "", act: true };
+      sign: st.step.send ? "ring" : "stop", line, more: st.step.send ? t("web.dive.can_stop") : first ? how() : "", act: true };
   }
   if (st.mode === "frozen") return { mode: "waiting", word: t("web.dive.waiting"), sign: "stop", line: t("web.dive.go_on_later"), more: "", act: true };
   if (st.mode === "stopped") {

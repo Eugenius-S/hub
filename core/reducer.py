@@ -11,7 +11,7 @@ import re
 import traceback
 
 from core import (appcode, appwatch, askexpired, backbone, board, budget, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, delegations, deputies, deputyroute, enginenote, engines, executors, gitaccess, guards, hubrun, identity, journal, layout,
-                  keptfiles, langdata, i18n, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, parking, pathmap, poolbusy, profcap, questions, redact, refusals, repocard, restart, routes, schedran, schedule, secretcard, secretfold, specmode, system,
+                  keptfiles, langdata, i18n, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, parking, pathmap, poolbusy, profcap, questions, redact, refusals, repocard, restart, routes, schedran, schedule, secretcard, secretfold, specmode, spoken, system,
                   taskabout, tools, toolsuggest)
 from core.coretext import T
 from core.dispatch import NEXT, Chain
@@ -2281,7 +2281,7 @@ def _core_facts(st, ev, kind, data, actions, ctx):
         # whole by --text-from, and its journal folds so); the hub's advice on tools and a safe tool on a session's own
         # request granted by the core (core/toolsuggest.py, core/tools.py: spec d3716993); a command job's failure told
         # (core/schedran.py)
-        for mark in ("owner_layout", "bus_verbatim", "tool_suggest", "tools_self", schedran.MARK):
+        for mark in ("owner_layout", "bus_verbatim", "tool_suggest", "tools_self", schedran.MARK, spoken.MARK):
             if data.get(mark):
                 st[mark] = True
             else:
@@ -2501,7 +2501,7 @@ def _messages(st, ev, kind, data, actions, ctx):
         msg["urgency"] = data.get("p")
         return
     if kind == "message.received":
-        return _received(st, ev, data, actions)
+        return _received(st, ev, spoken.admitted(st, data, ev["ts"]), actions)
     if kind == "message.reacted":
         return _reacted(st, ev, data)
     if kind == "permission.answered" and data.get("channel") == "plugin" and str(data.get("sender")).startswith("mod:"):
@@ -5466,7 +5466,7 @@ def _origin(data, tasks=(), st=None):
             forms.origin_from("member")
     if data.get("owner"):
         # an owner reply to an executor's answer goes straight to the executor
-        origin = forms.owner_origin(data) + (f", a reply to your answer on {data['reply_to']}" if data.get("reply_to") else "")
+        origin = forms.owner_origin(data) + spoken.tail(data) + (f", a reply to your answer on {data['reply_to']}" if data.get("reply_to") else "")
         origin += f", in reply to: «{_quote(data['quote'])}»" if data.get("quote") else ""
         return origin + (f", {board.tasks_label(tasks)}" if tasks else ""), forms.origin_from("owner")
     return "", None
@@ -5560,7 +5560,7 @@ def _received(st, ev, data, actions=None, queued=None):
     # and does not route words around the mini-hub straight to the executor. If the named card is gone (closed, someone
     # else's), the words are delivered but do not become an answer to another card or form: he answered the one he
     # saw (a stale client snapshot)
-    gone_card = False
+    gone_card = "spoken" in data   # dictated words answer no card or form (core/spoken.py)
     if data.get("card") and not data.get("for") and (any(
             data.get(k) for k in ("quote", "reply_to", "attachments", "redirected", "slash", "action")) or not any(
             a["id"] == data["card"] for a in owner.open_asks(st["sessions"].get(name) or {}, ev["ts"]))):
@@ -5572,14 +5572,14 @@ def _received(st, ev, data, actions=None, queued=None):
     # (owner.quoted_card). A script's `hub send` with no terminal (tools.typed_by_owner) answers no card this way either
     if tools.typed_by_owner(data) and name and not backbone.command(data.get("text")) and not any(
             data.get(k) for k in ("quote", "reply_to", "attachments", "for", "about", "redirected", "slash", "action",
-                                  "card", "fyi")):
+                                  "card", "fyi", "spoken")):
         card = owner.quoted_card(st, data.get("text"), ev["ts"], only=None if name == _hub(st) else name)
         if card:
             name, data = card[0], {**data, "text": card[2], "card": card[1]["id"]}
             gone_card = False   # he copied an open card verbatim: an answer to it
     # routing hints (who was written to, how to wake) are a service note to the recipient, not the sender's words: the
     # text (feed, quote, edit, a reply to it) holds only his words; the recipient gets the note as a block when typed (_typed)
-    routing = []
+    routing = spoken.note(data)
     group_note = _group_note(ev, data)   # who in the hub's Telegram group wrote it
     if group_note:
         routing.append(group_note)
@@ -5827,7 +5827,7 @@ def _received(st, ev, data, actions=None, queued=None):
                     msg["for_delegation"] = ask["delegation"]
                 q = owner.question_text(ask)
                 coretext.prepend(msg, ANSWER_HEAD.format(id=ask["id"], question=q[:120]) + " ")
-        if not msg.get("answers_question") and not (data.get("redirected") or typed or msg.get("action") or fyi):
+        if not any((msg.get("answers_question"), data.get("redirected"), typed, msg.get("action"), fyi, msg.get("spoken"))):
             # words that answer no card by the rule above (a reply to a line, a quote, files, two cards open) are still
             # theirs on its open card: the turn on them puts up no new card either. An option of any open card is a
             # pick; words aimed at one card (its card, even one already gone) are about that one only
@@ -5952,7 +5952,7 @@ def _delegated_words_answer_form(st, ev, d, actions):
     The owner's words are the answer to the form, and the result of the resumed turn is the answer to the assignment."""
     src, msg, sess = st["messages"].get(d["for"] or ""), st["messages"].get(d["message"]), st["sessions"][d["session"]]
     if not (src and src.get("from_owner") and msg and msg["state"] == "queued") \
-            or any(src.get(k) for k in ("attachments", "action", "no_tty")):
+            or any(src.get(k) for k in ("attachments", "action", "no_tty", "spoken")):
         return
     # an answer is only words written after the question (05.10: a new request to the hub 2 s before the card closed
     # it), and only to a card the hub named (`hub task new --for mN --card qN`): without it this is a new task, not an

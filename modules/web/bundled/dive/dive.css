@@ -28,7 +28,7 @@ html.dive-on .app { height: calc(100dvh - var(--dive-h) - var(--dive-top)); }
 .dive[data-mode="off"] .dive-mic .slash { display: block; }
 
 .dive-sign { gap: 3px; grid-auto-flow: column; justify-content: center; }
-.dive-sign > b { width: 3px; height: 4px; border-radius: 2px; background: currentColor; transition: height 120ms; }
+.dive-sign > b { width: 3px; height: 4px; border-radius: 2px; background: currentColor; }
 .dive[data-hear] .dive-sign > b:nth-child(1) { height: 9px; }
 .dive[data-hear] .dive-sign > b:nth-child(2) { height: 17px; }
 .dive[data-hear] .dive-sign > b:nth-child(3) { height: 12px; }
