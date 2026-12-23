@@ -276,21 +276,11 @@ def _failed(st, ev, k, code, actions, quiet=False):
 
 def file_fact(st, ev, kind, data, actions):
     """The daemon's word on a file we take: ready (in attachments/, its path and kind), failed (why), or the letter's
-    hold released (all its files decided, or two minutes passed) — the letter goes to its reader then."""
+    hold released."""
     from core import busstate
     bus = busstate._bus(st)
     if kind == "core.bus_files_release":
-        item = bus["inbox"].get(data.get("inbox") or "")
-        if item is None or not item.get("files_hold"):
-            return T("core.busfiles.not_held", "this letter is not held for its files")
-        item.pop("files_hold")
-        item["released"] = ev["ts"]
-        for k, w in (data.get("why") or {}).items():   # what the daemon knew of each file still on its way
-            r = (bus.get("files_in") or {}).get(k)
-            if r is not None and r.get("state") == "pending" and isinstance(w, dict) and w.get("code") in WAITING:
-                r["why"] = {"code": w["code"], **({"done": w["done"]} if type(w.get("done")) is int else {})}
-        busstate._route(st, ev, data["inbox"], item)
-        return None
+        return _release(st, ev, data)
     k = data.get("key")
     r = (bus.get("files_in") or {}).get(k or "")
     if r is None or r.get("state") != "pending":
@@ -304,10 +294,55 @@ def file_fact(st, ev, kind, data, actions):
     return None
 
 
-def _late(st, ev, r):
+def _release(st, ev, data):
+    """A letter's hold released (all its files decided, or two minutes passed): the letter goes to its reader then,
+    once — one its reader has already (an earlier core gave it before its files came) is not given again, the reader
+    hears of the files decided since. By a core that says so in core.started (bus_files_once): a journal of an earlier
+    core folds by its rules, with the second message it made."""
+    from core import busstate
+    bus = busstate._bus(st)
+    item = bus["inbox"].get(data.get("inbox") or "")
+    if item is None or not item.get("files_hold"):
+        return T("core.busfiles.not_held", "this letter is not held for its files")
+    item.pop("files_hold")
+    item["released"] = ev["ts"]
+    for k, w in (data.get("why") or {}).items():   # what the daemon knew of each file still on its way
+        r = (bus.get("files_in") or {}).get(k)
+        if r is not None and r.get("state") == "pending" and isinstance(w, dict) and w.get("code") in WAITING:
+            r["why"] = {"code": w["code"], **({"done": w["done"]} if type(w.get("done")) is int else {})}
+    if st.get("bus_files_once") and _given(st, item):
+        _told_since(st, ev, data["inbox"], item)
+    else:
+        busstate._route(st, ev, data["inbox"], item)
+    return None
+
+
+def _given(st, item):
+    """A held letter is with a reader already: decided on, or its message to the liaison did not fail."""
+    msg = item.get("message")
+    return item.get("outcome") is not None or \
+        msg is not None and ((st.get("messages") or {}).get(msg) or {}).get("state") != "failed"
+
+
+def _told_since(st, ev, bid, item):
+    """The files decided while a letter given before its release was still held: _late told no one of them then. A
+    reader whose message was made after a file was decided has it there."""
+    from core import busstate
+    got = {}
+    for m in (st.get("messages") or {}).values():
+        if (m.get("hubbus") or {}).get("inbox") == bid:
+            got[m.get("to")] = max(got.get(m.get("to")) or 0, m.get("created") or 0)
+    files = busstate._bus(st).get("files_in") or {}
+    for r in [files[k] for k in item.get("files") or [] if k in files]:
+        if r.get("state") != "pending":
+            _late(st, ev, r, got)
+
+
+def _late(st, ev, r, got=None):
     """A file decided after its letter went to its readers: each of them hears it in the same frame — every session the
     letter was passed to, else the liaison while it still holds it; the owners' chat shows it on the page. A letter
-    still held, or not given to anyone yet (a card, muted), tells no one: its readers get the files with it."""
+    still held, or not given to anyone yet (a card, muted), tells no one: its readers get the files with it. `got`: when
+    each reader got the words — a file decided before that is in them (_told_since)."""
     from core import busstate, coretext, liaison
     bus = busstate._bus(st)
     item = bus["inbox"].get(r["inbox"]) or {}
@@ -315,11 +350,32 @@ def _late(st, ev, r):
         return
     head = (LATE_CAME if r["state"] == "ready" else LATE_FAILED).format(inbox=r["inbox"], contact=r["contact"])
     shown = next(x for x in rows(bus, item) if x["id"] == r["id"] and x["fp"] == r["fp"])
-    for i, to in enumerate(dict.fromkeys(item.get("passed_to") or [])):
-        busstate._say(st, ev, to, coretext.join(head, "\n", liaison.files_block([shown])), f"r{r['n']}{i}")
-    if not item.get("passed_to") and item.get("outcome") is None:
-        busstate._say(st, ev, liaison.NAME, coretext.join(head, "\n", liaison.files_block([shown], liaison=True)),
-                      f"r{r['n']}")
+    for i, to in enumerate(_readers(item)):
+        if (r.get("done") or 0) >= (got or {}).get(to, 0):
+            lia = to == liaison.NAME
+            busstate._say(st, ev, to, coretext.join(head, "\n", liaison.files_block([shown], liaison=lia)),
+                          f"r{r['n']}{'' if lia else i}")
+
+
+def _readers(item):
+    """Who has a letter: every session it was passed to, else the liaison while it is not decided on."""
+    from core import liaison
+    return list(dict.fromkeys(item.get("passed_to") or [])) or ([liaison.NAME] if item.get("outcome") is None else [])
+
+
+def releases(bus, now, status):
+    """The letters whose hold ends now (core.bus_files_release): all their files decided, or their two minutes passed —
+    then with what is known of each file still on its way (`status(record)` — the transport's last word in its pipe)."""
+    out = []
+    for bid, item in sorted((bus.get("inbox") or {}).items()):
+        hold = item.get("files_hold")
+        if not hold:
+            continue
+        waiting = [r for r in rows(bus, item) if r.get("state") == "pending"]
+        if not waiting or now >= hold:
+            why = {key_of(r["fp"], r["id"]): waiting_why(status(r)) for r in waiting}
+            out.append({"inbox": bid, **({"why": why} if why else {})})
+    return out
 
 
 def waiting_why(status):

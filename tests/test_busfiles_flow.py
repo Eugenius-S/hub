@@ -430,5 +430,207 @@ class Files(unittest.TestCase):
         self.assertTrue(any("did not confirm" in m["text"] for m in a.messages_to("api")))
 
 
+@need_lib
+@need_ssh
+class HeldOnce(unittest.TestCase):
+    """A letter held for its files goes to its reader once, at its release: the timer of the letters that did not reach
+    the liaison leaves it alone, and one an earlier core gave before its files came is not given again."""
+
+    def setUp(self):
+        Files.setUp(self)
+        for hub in (self.a, self.b):
+            self.started(hub)
+
+    @staticmethod
+    def started(hub):
+        with hub.env():
+            hub.rec("core.started", {**hub.h.started_data(), "host": "stream"})
+
+    def letter(self, *names):
+        """A letter with these files, come to B and held: its item's id."""
+        code, out, _ = attach(self.a, [self.paths[n] for n in names or ("notes.txt",)])
+        self.assertEqual(code, 0, out)
+        self.wire.settle()
+        ((bid, item),) = [(k, x) for k, x in self.b.bus["inbox"].items() if x.get("files")]
+        self.assertTrue(item.get("files_hold"))
+        return bid
+
+    def words(self, bid, to=liaison.NAME):
+        """The messages that carry the letter's words to a session (not the notes about its files)."""
+        return [m for m in self.b.messages_to(to) if (m.get("hubbus") or {}).get("inbox") == bid]
+
+    def notes(self, bid, to=liaison.NAME):
+        return [m["text"] for m in self.b.messages_to(to) if f"Files to {bid}" in m["text"]]
+
+    def facts(self, type_):
+        with open(os.path.join(self.b.h.state_dir, "journal.jsonl"), encoding="utf-8") as f:
+            return [e for e in map(json.loads, f) if e["type"] == type_]
+
+    def liaison_away(self):
+        self.b.st["sessions"][liaison.NAME]["state"] = "failed"
+
+    def test_a_held_letter_is_not_given_before_its_files_and_once_after_them(self):
+        b, bid = self.b, self.letter("before.png", "notes.txt")
+        for _ in range(3):   # the files are on their way
+            b.now += 5
+            tick(b)
+        self.assertEqual((self.words(bid), self.facts("core.bus_redeliver")), ([], []))
+        carry(self.a, b)
+        for _ in range(3):
+            b.now += 5
+            tick(b)
+        (m,) = self.words(bid)
+        self.assertIn("before.png", m["text"])
+        self.assertIn("notes.txt", m["text"])
+        self.assertNotIn("not here yet", m["text"])
+        self.assertEqual((self.facts("core.bus_redeliver"), self.notes(bid)), ([], []))
+
+    def test_files_that_did_not_come_in_two_minutes_let_the_words_go_once(self):
+        b, bid = self.b, self.letter()
+        tick(b)
+        b.now += busfiles.HOLD
+        for _ in range(3):
+            tick(b)
+            b.now += 5
+        self.assertEqual(len(self.words(bid)), 1)
+        carry(self.a, b)
+        tick(b)
+        self.assertEqual((len(self.words(bid)), len(self.notes(bid))), (1, 1))
+
+    def test_a_restart_in_the_middle_of_the_hold_loses_and_doubles_nothing(self):
+        from core.daemon import Hub
+        b, bid = self.b, self.letter()
+        tick(b)
+        with b.env():
+            b.h = Hub(b.h.state_dir, base.FakeHost())
+            b.h.clock = lambda: b.now
+        self.started(b)
+        self.assertTrue(b.bus["inbox"][bid].get("files_hold"))
+        tick(b)
+        self.assertEqual(self.words(bid), [])
+        b.now += busfiles.HOLD
+        tick(b)
+        tick(b)
+        self.assertEqual(len(self.words(bid)), 1)
+
+    def test_the_liaison_away_at_the_release_gets_the_words_when_it_is_back(self):
+        b, bid = self.b, self.letter()
+        self.liaison_away()
+        tick(b)
+        carry(self.a, b)
+        tick(b)
+        self.assertNotIn("files_hold", b.bus["inbox"][bid])
+        self.assertEqual({m["state"] for m in self.words(bid)}, {"failed"})
+        b.up(liaison.NAME)
+        for _ in range(3):
+            tick(b)
+        self.assertEqual(len([m for m in self.words(bid) if m["state"] != "failed"]), 1)
+
+    def test_the_liaison_back_in_the_middle_of_the_hold_gets_the_words_at_the_release(self):
+        b = self.b
+        self.liaison_away()
+        bid = self.letter()
+        b.up(liaison.NAME)
+        tick(b)
+        self.assertEqual(self.words(bid), [])
+        carry(self.a, b)
+        tick(b)
+        tick(b)
+        self.assertEqual(len(self.words(bid)), 1)
+
+    def test_a_letter_in_the_thread_of_a_session_goes_to_it_alone(self):
+        b = self.b
+        b.up("maps")
+        with mock.patch.object(busstate, "live_thread", lambda *a, **k: {"source": "maps"}):
+            bid = self.letter()
+        self.assertEqual(b.bus["inbox"][bid]["source"], "maps")
+        tick(b)
+        carry(self.a, b)
+        tick(b)
+        tick(b)
+        self.assertEqual((len(self.words(bid, "maps")), self.words(bid)), (1, []))
+        self.assertIn(busfilesfold.rows(b.bus, b.bus["inbox"][bid])[0]["path"], self.words(bid, "maps")[0]["text"])
+
+    def test_a_file_that_fails_on_every_tick_does_not_keep_the_words(self):
+        """A full disk: opening the parts raises on each tick — the words go after two minutes all the same."""
+        b, bid = self.b, self.letter()
+        carry(self.a, b)
+        b.now += busfiles.HOLD
+        with mock.patch.object(busfiles, "open_parts", side_effect=OSError(28, "No space left on device")):
+            with self.assertRaises(OSError):   # core/daemon.bus_tick prints it
+                tick(b)
+        self.assertEqual(len(self.words(bid)), 1)
+
+    # --- a letter an earlier core gave to the liaison while it was held
+
+    def given_early(self, *names):
+        bid = self.letter(*names)
+        self.b.now += 1
+        self.b.rec("core.bus_redeliver", {"inbox": bid})   # what the timer of the earlier core wrote
+        self.assertEqual(len(self.words(bid)), 1)
+        self.b.now += 1
+        return bid
+
+    def test_a_letter_given_before_an_update_is_not_given_again_and_its_files_are_told(self):
+        b, bid = self.b, self.given_early("before.png", "notes.txt")
+        carry(self.a, b)
+        tick(b)
+        self.assertNotIn("files_hold", b.bus["inbox"][bid])
+        self.assertEqual(len(self.words(bid)), 1)
+        notes = self.notes(bid)
+        self.assertEqual(len(notes), 2)
+        self.assertTrue(any("before.png" in n for n in notes) and any("notes.txt" in n for n in notes))
+
+    def test_a_letter_passed_on_before_its_files_came_tells_the_session_their_paths(self):
+        b, bid = self.b, self.given_early()
+        b.up("maps")
+        b.as_liaison("bus.pass_requested", {"inbox": bid, "session": "maps"})
+        b.now += 1
+        carry(self.a, b)
+        tick(b)
+        self.assertEqual((len(self.words(bid)), len(self.words(bid, "maps"))), (1, 1))
+        (note,) = self.notes(bid, "maps")
+        self.assertIn(busfilesfold.rows(b.bus, b.bus["inbox"][bid])[0]["path"], note)
+        self.assertEqual(self.notes(bid), [])   # the liaison does not hold it any more
+
+    def test_a_file_the_words_named_as_come_is_not_told_again(self):
+        """One of two files came, the liaison passed the letter with its path, then the hold ended."""
+        b, bid = self.b, self.given_early("before.png", "notes.txt")
+        b.up("maps")
+        first = busfilesfold.rows(b.bus, b.bus["inbox"][bid])[0]
+        with mock.patch.object(busstate, "transport_view", side_effect=busstate.transport_view) as view:
+            whole = view.side_effect
+            view.side_effect = lambda st: {**whole(st), "fetch": [j for j in whole(st)["fetch"] if j["id"] == first["id"]]}
+            self.assertEqual(carry(self.a, b), 1)
+        tick(b)
+        b.now += 1
+        b.as_liaison("bus.pass_requested", {"inbox": bid, "session": "maps"})
+        self.assertIn("before.png", self.words(bid, "maps")[0]["text"])
+        b.now += 1
+        carry(self.a, b)
+        tick(b)
+        (note,) = self.notes(bid, "maps")
+        self.assertIn("notes.txt", note)
+
+    def test_a_letter_whose_early_message_failed_is_given_at_the_release(self):
+        b = self.b
+        self.liaison_away()
+        bid = self.letter()
+        b.rec("core.bus_redeliver", {"inbox": bid})
+        self.assertEqual([m["state"] for m in self.words(bid)], ["failed"])
+        b.up(liaison.NAME)
+        carry(self.a, b)
+        tick(b)
+        tick(b)
+        self.assertEqual(len([m for m in self.words(bid) if m["state"] != "failed"]), 1)
+
+    def test_the_journal_of_an_earlier_core_folds_with_the_message_it_made(self):
+        b, bid = self.b, self.given_early()
+        b.rec("core.started", {"bus_verbatim": 1})   # an earlier core: no mark of these rules
+        carry(self.a, b)
+        tick(b)
+        self.assertEqual((len(self.words(bid)), self.notes(bid)), (2, []))
+
+
 if __name__ == "__main__":
     unittest.main()

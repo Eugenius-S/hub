@@ -2281,8 +2281,9 @@ def _core_facts(st, ev, kind, data, actions, ctx):
         # liaison's words of a message without --to (core/busstate._send_request: an earlier core sent such a message
         # whole by --text-from, and its journal folds so); the hub's advice on tools and a safe tool on a session's own
         # request granted by the core (core/toolsuggest.py, core/tools.py: spec d3716993); a command job's failure told
-        # (core/schedran.py)
-        for mark in ("owner_layout", "bus_verbatim", "tool_suggest", "tools_self", schedran.MARK, spoken.MARK):
+        # (core/schedran.py); a letter of another hub given to its reader before its files came is not given again at its
+        # release (core/busfilesfold.py: the messages an earlier core made twice stay in its journal)
+        for mark in ("owner_layout", "bus_verbatim", "tool_suggest", "tools_self", "bus_files_once", schedran.MARK, spoken.MARK):
             if data.get(mark):
                 st[mark] = True
             else:
