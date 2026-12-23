@@ -116,3 +116,11 @@ class SameData(PageInChrome):
         self.ev("session.started", "e")
         after = self.page({"until": f"{chip} !== __was[0] && {foot} !== __was[1]", "ms": 8000}, {"eval": f"[{chip}, {foot}]"})
         self.assertTrue(after[0]["until"], (got[2], after))
+
+
+def load_tests(loader, standard, pattern):
+    """Only its own tests: the page's class comes with the import, and its tests already run in test_web_e2e."""
+    suite = unittest.TestSuite()
+    for case in (Rules, SameData):
+        suite.addTests(case(n) for n in case.__dict__ if n.startswith("test"))
+    return suite
