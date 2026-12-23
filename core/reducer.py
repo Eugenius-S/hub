@@ -3905,7 +3905,7 @@ def _heard_it(st, name, text):
     """The decision refers (mN, qN) to an owner word said to the session name itself: a message to it or an answer to its card."""
     for ref in re.findall(r"\b[mq]\d+\b", str(text or "")):
         msg = st["messages"].get(ref) or {}
-        if ref[0] == "m" and msg.get("session") == name and msg.get("from_owner"):
+        if ref[0] == "m" and msg.get("session") == name and spoken.his(msg):
             return True
         if ref[0] == "q" and any(m["session"] == name and m.get("answers_question") == ref for m in st["messages"].values()):
             return True
@@ -6526,7 +6526,7 @@ def _hub_on_his_word(st, sess, ts):
     change an area while away. The messages this turn took decide, not the chain's root: an insertion mid-turn does
     not take it away."""
     return sess.get("kind") == "hub" and any(
-        m.get("from_owner") and _he_writes(m.get("channel")) and ts - (m.get("created") or 0) <= owner.LIVE_WORD
+        spoken.his(m) and _he_writes(m.get("channel")) and ts - (m.get("created") or 0) <= owner.LIVE_WORD
         for m in map(st["messages"].get, _took(sess)) if m)
 
 
@@ -9695,8 +9695,8 @@ def _unread(st, msg):
     sess = st["sessions"].get(msg["session"])
     if sess is not None:
         # and the "FYI" lines that rode in the same input (_ride): delivered with it, unread with it
-        riders = [m["id"] for m in st["messages"].values() if m.get("with") == msg["id"]]
-        sess.setdefault("inserted_unread", []).extend([msg["id"], *riders])
+        sess.setdefault("inserted_unread", []).extend([msg["id"], *(m["id"] for m in st["messages"].values() if m.get("with") == msg["id"])])
+        spoken.on_turn(st, sess, [msg], False)   # the turn may read it with no turn.started of its own
 
 
 def _may_rush(st, data, module=False):

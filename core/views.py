@@ -1811,7 +1811,7 @@ def entry(state_dir, ref, reader=None, tz=None, now=None):
     tz = tz or ((reader.state.get("owner") or {}).get("tz") if reader else None)
     kind, data = m[1], (ev or {}).get("data") or {}
     if kind == "m" and ev and ev["type"] == "message.received":
-        frm = data.get("sender") or (i18n.t("cli.show.owner") if data.get("owner") else "?")
+        frm = data.get("sender") or (i18n.t("cli.show.owner") + spoken.shown(data) if data.get("owner") else "?")
         out = [i18n.t("cli.show.entry_head", ref=ref, when=_clock(ev["ts"], tz, year=True), frm=frm,
                       to=data.get("to") or "?")]
         if data.get("for"):
