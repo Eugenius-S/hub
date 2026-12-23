@@ -37,6 +37,7 @@ attaches to each session's next message only what it has not seen yet; the page 
   recorded before that. Cancel, Esc or another press on a microphone ends the wait and says what to check. In a field you
   dictate into, these words stand at the top of the page. A microphone that worked on this page and then stopped
   answering is reported after 5 seconds, as before. Reload the page
+- Security: update. Nothing changes in how you use the hub, and there is nothing to set. Needs `hub restart`
 
 ## 2026-12-22
 - Sessions run on Claude Code 2.1.355: opus and sonnet are the 5.6 models. The model button under the input field and
