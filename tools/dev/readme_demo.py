@@ -257,8 +257,9 @@ class Shooter:
         self.cdp = free_port()
         from modules.testchrome import chrome as testchrome, litter
         root = ["--no-sandbox"] if testchrome.sandbox_blocked() or (hasattr(os, "geteuid") and os.geteuid() == 0) else []
+        self.profile = litter.profile()   # marked with our pid: killed before stop(), its Chrome does not live on
         chrome = subprocess.Popen([self.chrome_bin, "--headless=new", *testchrome.NO_AUDIO, *root, f"--remote-debugging-port={self.cdp}",
-                                   f"--user-data-dir={litter.profile(self.work)}", "--window-size=1440,900",
+                                   f"--user-data-dir={self.profile}", "--window-size=1440,900",
                                    "--lang=en", "--accept-lang=en", "--hide-scrollbars", "--force-color-profile=srgb",
                                    "--disable-component-update", "--disable-background-networking", "--no-first-run",
                                    "--no-default-browser-check", "about:blank"],
@@ -276,6 +277,9 @@ class Shooter:
             except (ProcessLookupError, PermissionError, AttributeError):
                 p.terminate()
         shutil.rmtree(self.work, ignore_errors=True)
+        if getattr(self, "profile", None):
+            from modules.testchrome import litter
+            litter.drop(self.profile)
 
     def scan(self, label, got):
         """Check the text `got` of the page as it was shot (see `shoot`) and keep the hash of exactly that text."""

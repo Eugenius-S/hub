@@ -15,7 +15,7 @@ empty BlobRegistryFiles* into the system temp folder, bypassing TMPDIR, and does
                  tests/fakes/fake_chrome.py (it runs under python, lived outside sweep for 4 days, 23.10)
   stop_proof_chromes(base)  the same for the Chrome of `hub shot`, `hub video` and scripts on modules/proof/cdp.Page (profile
                  hub-proof-*, with the owner's pid in it): a script that crashed or was killed before close() left it living (12.10)
-  profile(base)  such a profile for a tool that starts a Chrome of its own (the demo recorders): 198 processes of theirs
+  profile()      such a profile for a tool that starts a Chrome of its own (the demo recorders): 198 processes of theirs
                  lived for six days, 18 GB, in profiles nothing here knew
 A run in another temporary folder than base (its process had a TMPDIR of its own) is over only when a day old (_left)
 Only what is surely ours: a directory of this account, not a link, with the exact mkdtemp name; a process of this account
@@ -216,23 +216,31 @@ def _run_over(run, now):
 
 
 def _left(run, now):
-    """A run in another temporary folder is over: its directory is there, a day old, and its mark names a dead process.
-    Less is not proof here: a sandbox has a /tmp of its own (its live run is no directory to us) and pids of its own."""
+    """A run in another temporary folder is over: its directory is there, its mark is a day old (the mark, not the
+    directory: a live Chrome writes into its profile) and names a dead process. Less is not proof here: a sandbox has a
+    /tmp of its own (its live run is no directory to us) and pids of its own."""
     try:
-        return now - os.path.getmtime(run) >= DAY and _run_over(run, now)
+        return now - os.path.getmtime(os.path.join(run, "pid")) >= DAY and _run_over(run, now)
     except OSError:
         return False
 
 
-def profile(base):
-    """A new Chrome profile in base with this process's mark: when the process is gone without closing its Chrome, the
-    next hub shot or tool stops it (stop_proof_chromes). Those left before are stopped now."""
-    stop_proof_chromes(tempfile.gettempdir())
-    os.makedirs(base, exist_ok=True)
+def profile():
+    """A new Chrome profile with this process's mark, where the sweep looks (the temporary folder itself, not a tool's
+    work folder in it): when the process is gone without closing its Chrome, the next hub shot or tool stops it
+    (stop_proof_chromes). Those left before are stopped now. Whoever took it removes it after the Chrome (drop)."""
+    base = tempfile.gettempdir()
+    stop_proof_chromes(base)
     made = tempfile.mkdtemp(prefix="hub-proof-", dir=base)
     with open(os.path.join(made, "pid"), "w") as f:
         f.write(str(os.getpid()))
     return made
+
+
+def drop(made):
+    """The Chrome of this profile is stopped: the profile and its com.google.Chrome.* directory go."""
+    own(made)
+    shutil.rmtree(made, ignore_errors=True)
 
 
 def stop_run_chromes(base, now=None, ps=_ps_pids, kill=_term):

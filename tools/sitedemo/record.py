@@ -80,7 +80,7 @@ class Browser:
             raise SystemExit(f"node and headless Chrome are needed. {testchrome.INSTALL}")
         self.cdp = free_port()
         root = ["--no-sandbox"] if testchrome.sandbox_blocked() or (hasattr(os, "geteuid") and os.geteuid() == 0) else []
-        self.profile = profile = litter.profile(work)   # marked with our pid: killed before stop(), it does not live on
+        self.profile = profile = litter.profile()   # marked with our pid: killed before stop(), it does not live on
         self.p = subprocess.Popen([self.bin, "--headless=new", *testchrome.NO_AUDIO, *root,
                                    f"--remote-debugging-port={self.cdp}", f"--user-data-dir={profile}",
                                    f"--window-size={size[0]},{size[1]}", f"--lang={lang}", f"--accept-lang={lang}",
@@ -99,8 +99,9 @@ class Browser:
 
     def stop(self):
         """The test Chrome's own stop: asked to close by its profile, its whole tree if it does not (modules/testchrome)."""
-        from modules.testchrome import chrome as testchrome
+        from modules.testchrome import chrome as testchrome, litter
         testchrome.stop(self.p, profile=self.profile)
+        litter.drop(self.profile)
 
 
 def timelines(port, sessions):
