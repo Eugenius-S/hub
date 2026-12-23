@@ -29,6 +29,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   code and styles again, with a growing pause of up to a minute, and Settings → Plugins names the plugin until its code
   comes. A file the hub does not have, or code that is broken, still stops at once with the error in Settings → Plugins,
   and a missing stylesheet is named there now too. Reload the page — thanks: @GreatMedivack
+- Settings in a low window: the counts and the limits at the bottom of the side column no longer lie over the last
+  sections. The sections scroll above them, in Clean with the same fading edge as the list of sessions, and the open one
+  is in sight as Settings open; a list you scrolled yourself and the search you type in stay where they are. Reload the
+  page; no setting is needed — thanks: @eniwito (PR #267)
 
 ## 2026-12-23
 - Settings → Secrets: the line under a secret and the "Last time" row of its window start with the date and time, then
