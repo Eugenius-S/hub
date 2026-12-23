@@ -99,7 +99,9 @@ class Listen(_Slot):
         self.assertTrue(issubclass(self.module.Failure, Exception))
 
     def test_an_unknown_conversation_is_over(self):
-        self.assertEqual(self.module.events("nobody", 3), {"events": [], "next": 3, "over": "other_tab"})
+        got = self.module.events("nobody", 3)
+        self.assertEqual((got["events"], got["next"]), ([], 3))
+        self.assertIsInstance(got["over"], str)   # why: another tab took the voice, or the page's server began anew
         self.assertIs(self.module.ask("nobody", 1, "open maps", {}), False)
 
 
