@@ -33,6 +33,7 @@ import { clock } from "../js/clock.js";
 import { mountFit } from "./fit.js";
 import { mountWave } from "./wave.js";
 import { mountRest } from "./rest.js";
+import { mountEdge } from "./edge.js";
 import { mountThemeColor } from "./themecolor.js";
 import { AGO, PAUSE, byRecent, detailOf, liveLine, pauseTitle, pausedByLimit, pausedPill, pausedPrev, sessionIndex } from "./rows.js";
 import { WORDS as USAGE_WORDS, emailSteps, usageModel } from "./usage.js";
@@ -45,6 +46,7 @@ const on = () => document.documentElement.classList.contains("th-clean");
 export default function register(hub, core = {}) {
   const fit = mountFit(on);   // composer bottom row: room is shared by the real width (fit.js)
   const wave = mountWave(on, core.micStream);   // the live waveform in the recording strip (wave.js)
+  const fade = mountEdge(on);   // the fading edge of the list and of the sections of Settings (edge.js)
   const rest = mountRest(on, (k, fb) => T(k, fb));   // the phone app's composer: one row while nobody writes (rest.js)
   const T = (k, fb, vars) => { try { const v = hub.t?.(k, vars); return v && v !== k ? v : fb; } catch { return fb; } };
   // sessions by name: every row and every byline asks for its session on each redraw, so the snapshot's sessions are put into
@@ -554,17 +556,6 @@ export default function register(hub, core = {}) {
       if (s.textContent !== text) s.textContent = text;
     }
   };
-  // the edge of the list (and of the sections of Settings) fades on scroll: a mask only on the side where there is more to scroll
-  const fade = () => {
-    for (const l of document.querySelectorAll("#list, #setnav")) {
-      if (!l.dataset.cleanFadeOn) { l.dataset.cleanFadeOn = "1"; l.addEventListener("scroll", fade, { passive: true }); }
-      // under the sections a few px of their bottom padding alone are not "more": the fade would dim a row that is all there
-      const end = l.id === "setnav" && parseFloat(getComputedStyle(l).paddingBottom) || 1;
-      const v = on() ? [l.scrollTop > 1 && "up", l.scrollTop + l.clientHeight < l.scrollHeight - end && "down"].filter(Boolean).join(" ") : "";
-      if (v) { if (l.dataset.cleanFade !== v) l.dataset.cleanFade = v; } else if (l.hasAttribute("data-clean-fade")) delete l.dataset.cleanFade;
-    }
-  };
-  addEventListener("resize", fade, { passive: true });
   // the fade under the feed (behind the input field) dies out toward the end of scrolling: --clean-end on .dock (only .dock::before
   // reads it), 1 — full depth 80, 0 — feed at the bottom. On main the whole feed inherited the variable, and every scroll step near
   // the end restyled every message

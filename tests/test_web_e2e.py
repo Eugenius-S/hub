@@ -16341,6 +16341,29 @@ class PageInChrome(test_web.WebTest):
         self.assertTrue(1 < past < padding, got)   # something is past the edge, and it is padding alone
         self.assertEqual(got[-1]["eval"], "", got)
 
+    def test_the_sections_of_settings_scrolled_past_the_chosen_one_or_being_searched_stay_where_they_are(self):
+        # the column gets lower while the chosen section is scrolled off above the top, or while the person types in the search
+        # (a tablet's keyboard): the sections used to jump back to the chosen one, and the search field left the screen
+        base = f"http://127.0.0.1:{self.port}"
+        frames = "(window.__two = 0, requestAnimationFrame(() => requestAnimationFrame(() => { window.__two = 1; })), 1)"
+        where = ("(() => { const n = document.getElementById('setnav'), v = n.getBoundingClientRect(),"
+                 " f = n.querySelector('.setnav-find').getBoundingClientRect();"
+                 " return {top: Math.round(n.scrollTop), find: Math.round(Math.min(f.top - v.top, v.bottom - f.bottom))}; })()")
+        chosen = "!!document.querySelector('#setnav [aria-current=page]')"
+        for theme in ("core:clean", "core:classic"):
+            opts = {"local": {"hub.theme": json.dumps({"id": theme})}}
+            got = self.page({"go": "about:blank", "look": None}, opts, {"size": [1440, 420]},
+                            {"go": f"{base}/#/settings/general", "look": None}, {"until": chosen, "ms": 10000},
+                            {"eval": "document.getElementById('setnav').scrollTop = 1e6"}, {"eval": frames}, {"until": "window.__two"},
+                            {"eval": where}, {"size": [1440, 390]}, {"eval": frames}, {"until": "window.__two"}, {"eval": where})
+            self.assertGreater(got[8]["eval"]["top"], 100, (theme, got))
+            self.assertEqual(got[12]["eval"]["top"], got[8]["eval"]["top"], (theme, got))
+            got = self.page({"go": "about:blank", "look": None}, opts, {"size": [1440, 1000]},
+                            {"go": f"{base}/#/settings/theme", "look": None}, {"until": chosen, "ms": 10000},
+                            {"eval": "document.querySelector('.setnav-find input').focus()"}, {"eval": frames}, {"until": "window.__two"},
+                            {"size": [1440, 360]}, {"eval": frames}, {"until": "window.__two"}, {"eval": where})
+            self.assertGreaterEqual(got[11]["eval"]["find"], 0, (theme, got))
+
     def test_the_settings_frame_and_the_settings_page_come_on_the_same_frame(self):
         # the frame (the column's sections, the widths) was switched on at once, but the page came with the view transition a few
         # frames later: on a phone the screen stood empty (only the foot) between the list and the page

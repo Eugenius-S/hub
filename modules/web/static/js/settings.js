@@ -387,8 +387,10 @@ const showChosen = () => { if (!narrowScreen.matches) chosenItem()?.scrollIntoVi
 function watchChosen(box) {
   let was = 0;   // the height before this change; 0 — the sections were not on the screen
   new ResizeObserver(() => {
-    const item = chosenItem();
-    if (item && (!was || item.getBoundingClientRect().bottom - box.getBoundingClientRect().top <= was + 1)) showChosen();
+    const top = box.getBoundingClientRect().top, at = chosenItem()?.getBoundingClientRect();
+    // typing in the search (a tablet's keyboard makes the column lower): the field scrolls with the sections, it stays in sight
+    const typing = document.activeElement?.closest?.(".setnav-find");
+    if (at && !typing && (!was || (at.top >= top - 1 && at.bottom <= top + was + 1))) showChosen();
     was = box.clientHeight;
   }).observe(box);
 }
