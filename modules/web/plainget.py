@@ -93,13 +93,12 @@ def past_page(web, page, known):
 def bundled(folder):
     """The manifest of a bundled plugin, or None: not a plugin's folder, or the build carries no code for what it `needs`
     (slots of core/embed.py) — then there is no such plugin here, nor in the list of Settings."""
-    from core import cutout
     try:
         with open(os.path.join(folder, "hub-plugin.json"), encoding="utf-8") as f:
             man = json.load(f)
     except (OSError, ValueError):
         return None
-    return man if all(cutout.present(s) for s in man.get("needs") or []) else None
+    return man if all(diveweb.carried(s) for s in man.get("needs") or []) else None
 
 
 PLAIN = {"/api/health": health, "/api/dive": diveweb.status, "/api/signin": signin, "/api/connect": connect, "/api/instances": instances,
