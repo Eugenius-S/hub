@@ -59,7 +59,9 @@ export function createQuick(t, sounds) {
         let rest = cut(p, find);
         const about = head(rest, words.about);
         if (about) rest = cut(rest, about);
-        return rest ? { do: "find", words: rest.split(" ").length, wait: true } : null;
+        // how many words to look for, and how many of politeness stand after them
+        const whole = plain(text), after = whole.slice(whole.lastIndexOf(p) + p.length).trim();
+        return rest ? { do: "find", words: rest.split(" ").length, after: after ? after.split(" ").length : 0, wait: true } : null;
       }
       const open = head(p, words.open), press = head(p, words.press);
       const verb = open && press ? [open, press].sort((a, b) => b.length - a.length)[0] : open || press;

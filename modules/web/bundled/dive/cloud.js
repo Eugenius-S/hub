@@ -84,6 +84,7 @@ export function createCloud({ el, t, onStop, onClose, onName, doc = null }) {
     clearTimeout(fade);
     if (over) { fade = setTimeout(away, 1000); return; }
     put(first, t("web.dive.listening")); put(more, "");
+    last = "";   // the same answer once more is a new one
     settle();
   }
 

@@ -329,6 +329,11 @@ class Dive(E.PageInChrome):
                         js("(D.hear.speech(false), D.hear.final('no, not that one'))"), {"sleep": 600}, {"eval": "location.hash"})
         self.assertEqual((got[-4]["eval"], got[-1]["eval"]), ("#/s/design", "#/s/design"))
 
+    def test_back_after_a_return_by_hand_goes_to_the_place_just_left(self):
+        go = lambda name: [js(f"location.hash = '#/s/{name}'"), {"sleep": 400}]   # noqa: E731
+        got = self.page(*self.at("billing"), *go("maps"), *go("billing"), js("phrase('Go back')"), {"until": "location.hash === '#/s/maps'", "ms": 4000}, {"eval": "location.hash"})
+        self.assertEqual(got[-1]["eval"], "#/s/maps")
+
     def test_a_section_is_no_session_to_press(self):
         got = self.page(*self.at(), js("phrase('open the schedule')"), js("plan(['open', 'to-schedule', ''])"), {"until": "location.hash === '#/schedule'", "ms": 5000},
                         {"sleep": 400}, {"eval": "[document.querySelector('.dive-first').textContent, document.querySelectorAll('.dive-first .dive-name').length]"})

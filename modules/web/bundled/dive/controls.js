@@ -4,22 +4,31 @@
 // below; any other — an answer to a card, deleting, stopping a session, an install, a right, a secret, a message — is not
 // sent, and the person is told that the press is theirs. A new button of the page or of a plugin is covered from its first day.
 import { menus } from "/static/js/menu.js";
+import { S } from "/static/js/state.js";
 
 const GUARD = 2500;   // ms after a press in which what it started may still write
 // the writes a press by voice may cause: what the page tells about itself, and what is taken back by the same control
-const HARMLESS = new Set(["/api/seen", "/api/hold", "/api/dive/start", "/api/dive/ask", "/api/dive/stop", "/api/send/receipt", "/api/session/model", "/api/session/effort"]);
+const HARMLESS = new Set(["/api/seen", "/api/hold", "/api/dive/start", "/api/dive/ask", "/api/dive/stop", "/api/send/receipt"]);
+const OPEN_ONES = new Set(["/api/session/model", "/api/session/effort"]);   // of the session on the screen
 const SETTINGS = new Set(["language", "timezone", "sidebar.roles"]);
 
-export function mayWrite(path, body) {
+export function mayWrite(path, body, open = S.cur?.name) {
   let b = {};
   try { b = JSON.parse(body || "{}") || {}; } catch { return false; }
   if (path === "/api/send") return b.spoken === "sent";   // the sending by voice (send.js) has its own rules, here and in the core
-  return HARMLESS.has(path) || (path === "/api/settings/set" && SETTINGS.has(b.key));
+  return HARMLESS.has(path) || (OPEN_ONES.has(path) && !!open && b.session === open) || (path === "/api/settings/set" && SETTINGS.has(b.key));
 }
 
 // --- the guard: one at a time, over every way a page sends something
-let until = 0, blocked = false, real = null;
-const guarded = () => performance.now() < until;
+let until = 0, blocked = false, real = null, inside = false;
+const guarded = () => inside || performance.now() < until;
+// a press, and whatever it puts off by a timer ("Remove" goes out six seconds later): the timer's own work is under the guard too
+function under(run) {
+  const was = inside, later = window.setTimeout;
+  inside = true;
+  window.setTimeout = (fn, ms, ...rest) => later(typeof fn === "function" ? () => under(() => fn(...rest)) : fn, ms);
+  try { return run(); } finally { inside = was; window.setTimeout = later; }
+}
 function guard() {
   until = performance.now() + GUARD; blocked = false;
   if (real) return;
@@ -44,7 +53,7 @@ export const release = () => { until = 0; };   // the person's own hand: what it
 const PRESS = 'button, a[href], summary, select, input[type="checkbox"], input[type="radio"], [role="tab"], [role="switch"], [role="menuitem"], [role="radio"]';
 // not by voice whatever it does: the voice's own plate, the list's rows (they are sessions), a card's answers, the field's
 // send, a form's own button, a dialog's "yes" and the secrets
-const NEVER = '.dive, #list, .ask-card, form.composer .send, #confirm-ok, .danger, .sec-dlg, [data-secret], [aria-hidden="true"], [inert]';
+const NEVER = '.dive, .strip-row[data-k="queue"], #list, .ask-card, form.composer .send, #confirm-ok, .danger, .sec-dlg, [data-secret], [aria-hidden="true"], [inert]';
 const THEIRS = ".ask-card, form.composer .send, #confirm-ok, .danger, .sec-dlg, [data-secret]";
 const short = (s) => (s || "").replace(/\s+/g, " ").trim();
 // the caption proper: the first words of the control, without the hint and the counter that stand after them
@@ -67,7 +76,14 @@ function usable(node) {
   if (node.type === "submit" && node.form && node.form.method !== "dialog") return false;
   return node.getClientRects().length > 0 || !!node.closest("#nav-extra") || (node.matches("input") && !!node.closest("label")?.getClientRects().length);
 }
-const isOn = (node) => (node.matches("input") ? node.checked : ["aria-checked", "aria-pressed", "aria-selected", "aria-expanded"].map((a) => node.getAttribute(a)).find((v) => v !== null) === "true" || (node.matches("summary") && node.parentElement.open));
+// on, off, or null — it has no such state: a button to press
+const MARKS = ["aria-checked", "aria-pressed", "aria-selected", "aria-expanded"];
+const markOf = (node) => MARKS.find((a) => node.hasAttribute(a));
+function isOn(c) {
+  if (c.item) return c.item.checked === undefined ? null : !!c.item.checked;
+  const n = c.node, mark = markOf(n);
+  return n.matches("input") ? n.checked : n.matches("summary") ? n.parentElement.open : mark ? n.getAttribute(mark) === "true" : null;
+}
 const inView = (node) => { const r = node.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; };
 
 // → [{ id, names, title, node, … }]; of several with one name (a "Copy" under every message) — the last one in sight
@@ -86,14 +102,20 @@ export function controls(root = document) {
     for (const o of node.options.length <= 40 ? node.options : []) if (short(o.textContent)) put(names.slice(0, 1).map((n) => `${n} ${short(o.textContent)}`).concat(names.length ? [] : [short(o.textContent)]), { node, option: o.value });
   }
   if (top === root) for (const btn of root.querySelectorAll('.menu-btn[data-key][aria-expanded="false"]')) {
-    if (!btn.getClientRects().length) continue;
+    if (!btn.getClientRects().length || btn.closest(NEVER)) continue;
     for (const it of menus.get(btn.dataset.key) || []) {
       if (!it.label || !it.onClick || it.disabled) continue;
       put([short(it.label)], { node: btn, item: it });
       for (const s of it.sub?.items || []) if (s.label && s.onClick && !s.disabled) put([`${short(it.label)} ${short(s.label)}`], { node: btn, item: s });
     }
   }
-  return [...by.values()].map((c, i) => ({ id: `c${i + 1}`, ...c }));
+  return [...by].map(([key, c]) => ({ id: numberOf(key), ...c }));
+}
+// a caption keeps its number while the page lives: an answer of the model about it may come after the page has been redrawn
+const numbers = new Map();
+function numberOf(key) {
+  if (!numbers.has(key)) numbers.set(key, `c${numbers.size + 1}`);
+  return numbers.get(key);
 }
 // a control the person asks for that is never pressed by voice: shown to them, for their own press
 export const theirs = () => [...document.querySelectorAll(PRESS)].filter((n) => n.closest(THEIRS) && !n.closest(".dive") && n.getClientRects().length)
@@ -102,33 +124,38 @@ export const theirs = () => [...document.querySelectorAll(PRESS)].filter((n) => 
 // the press as a step of the runner; want — true or false for a switch, null — a plain press. `refused` — what it does is not
 // for the voice
 export function press(c, want, words) {
-  const from = location.hash, was = isOn(c.node), before = c.node.matches("select") ? c.node.value : null;
-  const group = c.node.parentElement?.querySelectorAll('[aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]') || [];
-  const other = [...group].find((n) => n !== c.node && n.matches(PRESS)) || null;
-  let ran = false;
+  const from = location.hash, was = isOn(c), before = c.node.matches("select") ? c.node.value : null;
+  // one of a choice (tabs, "Brief | Detailed"): the one chosen before it, to go back to
+  const mark = !c.item && ["aria-pressed", "aria-selected", "aria-checked"].find((a) => c.node.hasAttribute(a));
+  const other = (mark && [...c.node.parentElement.children].find((n) => n !== c.node && n.matches(PRESS) && n.getAttribute(mark) === "true")) || null;
+  let ran = false, at = from;
   const act = () => {
     guard.words = words;
     guard();
-    if (c.item) c.item.onClick();
-    else if (c.option !== undefined) { c.node.value = c.option; c.node.dispatchEvent(new Event("change", { bubbles: true })); }
-    else c.node.click();
+    under(() => {
+      if (c.item) c.item.onClick();
+      else if (c.option !== undefined) { c.node.value = c.option; c.node.dispatchEvent(new Event("change", { bubbles: true })); }
+      else c.node.click();
+    });
   };
   const step = { id: "press", name: c.title, target: () => (c.node.getClientRects().length ? c.node : null), guard: () => c.node.isConnected,
     async run() {
-      if (want === null || want === undefined || want !== was) act();
+      if (typeof want !== "boolean" || was === null || want !== was) act();
       ran = true;
       for (let i = 0; i < 15 && !blocked; i++) await new Promise((r) => setTimeout(r, 20));
+      at = location.hash;
       // it asks the person first: that answer is theirs
       step.refused = blocked || !!document.querySelector("#confirm-dlg[open]");
     },
     check: () => ran && !step.refused,
     undo() {
-      if (location.hash !== from) { location.hash = from || "#/"; return "undone"; }
+      if (location.hash !== at) return "kept";   // gone somewhere else since: that is the person's own move
+      if (at !== from) { location.hash = from || "#/"; return "undone"; }
       guard();
       if (before !== null) { c.node.value = before; c.node.dispatchEvent(new Event("change", { bubbles: true })); return "undone"; }
-      const back = other?.isConnected ? other : c.node.isConnected && !c.item && isOn(c.node) !== was ? c.node : null;
-      back?.click();
-      return back ? "undone" : "kept";
+      const back = other?.isConnected ? other : c.node.isConnected && !c.item && was !== null && isOn(c) !== was ? c.node : null;
+      if (back) under(() => back.click());
+      return back ? "undone" : "cannot";
     } };
   return step;
 }

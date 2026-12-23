@@ -70,6 +70,24 @@ class Words(Press):
         self.assertEqual(got[-1]["eval"][1], "hi")
         self.assertFalse([e for e in self.spooled() if e["type"] == "message.received"])
 
+    def test_what_is_put_off_by_a_timer_is_under_the_guard_too(self):
+        put = """(() => { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Tidy later';
+          b.onclick = () => setTimeout(() => fetch('/api/queue/cancel', { method: 'POST', headers: { 'X-Hub': '1', 'Content-Type': 'application/json' }, body: '{}' }).then((r) => { window.answer = r.status; }), 3200); document.querySelector('#main').append(b); })()"""
+        got = self.page(*self.at(), js(put), js("phrase('press tidy later')"), {"until": "!!window.answer", "ms": 7000}, {"eval": "answer"})
+        self.assertEqual(got[-1]["eval"], 403)
+
+    def test_undo_takes_back_the_press_itself_and_nothing_near_it(self):
+        two = """(() => { const box = document.createElement('div'); box.innerHTML = '<button type=button aria-pressed=true>Loud</button><button type=button>Open the drawer</button><button type=button>Turn off sounds</button>';
+          window.hits = []; for (const b of box.children) b.onclick = () => hits.push(b.textContent); document.querySelector('#main').append(box); })()"""
+        got = self.page(*self.at(), js(two), js("phrase('press open the drawer')"), {"until": "hits.length === 1", "ms": 4000}, {"sleep": 400}, js("phrase('undo')"), {"sleep": 300},
+                        js("phrase('turn off sounds')"), {"until": "hits.length === 2", "ms": 4000}, {"eval": "hits"})
+        self.assertEqual(got[-1]["eval"], ["Open the drawer", "Turn off sounds"])
+
+    def test_the_persons_own_press_after_the_cross_is_theirs(self):
+        got = self.page(*self.at(), js("phrase('press Detailed')"), {"sleep": 500}, js("D.turn(false)"),
+                        {"eval": "fetch('/api/settings/set', { method: 'POST', headers: { 'X-Hub': '1', 'Content-Type': 'application/json' }, body: '{}' }).then((r) => r.status)"})
+        self.assertNotEqual(got[-1]["eval"], 403)
+
 
 for name in [k for k in dir(D.Dive) if k.startswith("test_")]:
     setattr(Words, name, None)

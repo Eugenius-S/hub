@@ -5,7 +5,7 @@ import { S, sessionName } from "/static/js/state.js";
 import { t } from "/static/js/i18n.js";
 import { sectionNames } from "/static/js/settings.js";
 import { controls, press, theirs } from "./controls.js";
-import { plain, tail } from "./phrases.js";
+import { ending, plain, tail, without } from "./phrases.js";
 
 const live = () => (S.snap?.sessions || []).filter((s) => !["closed", "failed", "removed"].includes(s.state));
 const has = (name) => live().some((s) => s.name === name);
@@ -14,11 +14,10 @@ const cards = () => live().flatMap((s) => (s.pending || []).filter((r) => r.tool
   title: r.input?.questions?.[0]?.question || "" }))).filter((c) => /^q\d+$/.test(c.id || ""));
 const PAGES = { "to-settings": "#/settings", "to-schedule": "#/schedule", "to-sessions": "#/sessions" };
 const pageOf = (id) => PAGES[id] || (id.startsWith("set-") && sectionNames().some((x) => `set-${x.id}` === id) ? `#/settings/${id.slice(4)}` : "");
-// what can be pressed on the page now; the numbers live until the next look, so the last one is kept for an answer on its way
-let seen = [];
-export const pressable = () => (seen = controls());
+// what can be pressed on the page now
+export const pressable = () => controls();
 export { theirs };
-const byId = (id) => { const c = seen.find((x) => x.id === id); return c?.node.isConnected ? c : c && controls().find((x) => x.title === c.title); };
+const byId = (id) => controls().find((x) => x.id === id);
 const pressing = (id, want) => { const c = byId(id); return c ? { steps: [press(c, want, t("web.dive.press_only"))] } : say("clarify"); };
 const CONTROLS = 40;   // of them the model gets: the page's tabs, buttons and switches in sight
 const MOST = 140;   // names the model gets: a big hub has hundreds of sleeping sessions, and each name costs time
@@ -41,7 +40,7 @@ export function context(_, extra = {}, text = "") {
 
 // the views the ☰ menu leads to (Files, Flow, a plugin's own), open or closed; what else is there is not a place
 const views = () => [...document.querySelectorAll("#nav-extra .srow.nav[data-view]")].map((node) => ({ id: `view-${node.dataset.view}`, title: node.querySelector(".nm")?.textContent.trim() || "", node })).filter((v) => v.title);
-const viewStep = (v) => ({ ...acts.view(`#/x/${v.node.dataset.view}`, v.title), run() { v.node.click(); } });
+const viewStep = (v) => acts.view(`#/x/${v.node.dataset.view}`, v.title, () => v.node.click());
 
 // every place that can be asked for by its name: { id, names, title }; two of one name — the first
 export function places() {
@@ -104,7 +103,8 @@ const oneOf = {
 };
 
 // a plain request (quick.js) → the same kind of answer as the model's; the words of a search are the end of the text itself
-const beside = (n) => { const rows = [...document.querySelectorAll("#list li[data-s]")].filter((r) => r.getClientRects().length).map((r) => r.dataset.s), at = rows.indexOf(S.cur?.name); return at < 0 ? "" : rows[at + n] || ""; };
+// a phone hides the whole list while a session is open: its order still holds
+const beside = (n) => { const shown = !!document.getElementById("list")?.getClientRects().length, rows = [...document.querySelectorAll("#list li[data-s]")].filter((r) => !shown || r.getClientRects().length).map((r) => r.dataset.s), at = rows.indexOf(S.cur?.name); return at < 0 ? "" : rows[at + n] || ""; };
 const plainOne = {
   open: (got, text, state) => oneOf.open(["open", got.id, ""], text, state),
   home() { const hub = live().find((s) => s.kind === "hub" || s.system && s.name === "hub"); return hub ? { steps: [acts.open(hub.name)], about: hub.name } : plainOne.list(); },
@@ -116,7 +116,7 @@ const plainOne = {
   next: () => { const name = beside(1); return name ? { steps: [acts.open(name)], about: name } : say("nothing"); },
   prev: () => { const name = beside(-1); return name ? { steps: [acts.open(name)], about: name } : say("nothing"); },
   waiting: () => oneOf.waiting(),
-  find: (got, text) => ({ steps: [acts.find(text.replace(/[.!?\s]+$/, "").split(/\s+/).slice(-got.words).join(" "))] }),
+  find: (got, text) => ({ steps: [acts.find(ending(got.after ? without(text, got.after) : text, got.words))] }),
 };
 export const obey = (got, text, state) => (["down", "up", "end", "top"].includes(got.do) ? { steps: [acts.scroll(got.do)] } : plainOne[got.do](got, text, state));
 

@@ -9,6 +9,9 @@ export { plain };
 // the last n words off a text as it was written: the same words plain() counts
 export const without = (text, n) => text.replace(new RegExp(`(?:[^\\p{L}\\p{M}\\p{N}]*[\\p{L}\\p{M}\\p{N}]+){${n}}[^\\p{L}\\p{M}\\p{N}]*$`, "u"), "");
 
+// the last n words of a text as they were written, with what stands between them ("shop-site" is two)
+export const ending = (text, n) => text.match(new RegExp(`(?:[\\p{L}\\p{M}\\p{N}]+[^\\p{L}\\p{M}\\p{N}]*){${n}}$`, "u"))?.[0].replace(/[\s.!?,;]+$/u, "") || "";
+
 export function createPhrases(t) {
   const forms = {};
   for (const [k, en] of Object.entries(EN)) forms[k] = new Set([...en.split("|"), ...t(`web.dive.say_${k}`).split("|")].map(plain).filter(Boolean));

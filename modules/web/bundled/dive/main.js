@@ -75,9 +75,14 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   // a plain request by the live words, and any other sent to the model ahead of its finished text
   const soon = createSoon({ quiet: mic.quiet,
     read: (text) => (question || doubt || words.kind(text) || starts <= stopped ? null : request(text)),
-    act(got) { awake(); closed = no; asked.clear(); ahead = true; try { obeyed(got, heard); } finally { ahead = false; } return runner.state().no; },
+    act(got) {
+      const was = runner.state().no;
+      awake(); closed = no; asked.clear(); ahead = true;
+      try { obeyed(got, heard); } finally { ahead = false; }
+      return runner.state().no === was ? 0 : runner.state().no;   // an answer or a question has begun no plan: nothing to take back
+    },
     ask: (text) => (question || doubt || words.kind(text) || starts <= stopped || plain(text).split(" ").length < 2 || attached.some((p) => p.notes?.()) ? 0 : inquire(text, true)),
-    drop: (n) => asked.delete(n) });
+    drop: (n) => asked.delete(n), same: (a, b) => plain(a) === plain(b) });
   // somebody is speaking: a plan goes on only after the end of these words
   const thaw = () => { if (!talking) runner.thaw(); };
   const sendable = () => attached.some((p) => p.send && p.ready());
@@ -164,7 +169,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
       if (doubt && !talking && Date.now() - Math.max(stoppedAt, quiet) > TAIL) doubt = "";   // the text it waited for never came
       talking = true; starts += 1; heard = "";
       begun.push({ from: Date.now(), to: 0 });
-      soon.reset(); runner.freeze(); for (const p of attached) p.speech?.(true);
+      soon.next(); runner.freeze(); for (const p of attached) p.speech?.(true);
       return;
     }
     talking = false; quiet = Date.now();
@@ -191,7 +196,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   function final(text) {
     clearTimeout(silent);
     heard = "";
-    const before = soon.final();
+    const before = soon.final(text), early = before.sent && asked.get(before.sent.no);
+    if (early) asked.delete(before.sent.no);   // put back below, if these are the very words it was asked about
     if (!text) { came(); return thaw(); }
     // nothing was said since the stop: whatever comes now was said before it
     const late = starts <= stopped && Date.now() - stoppedAt < TAIL, was = doubt;
@@ -205,8 +211,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     }
     if (words.stops(text)) return stop();
     if (before.done) {
-      if (request(text)?.key === before.done.key) return;   // done already, by the live words
-      if (runner.state().no === before.done.no) { if (runner.busy()) runner.stop(); runner.undo(); }   // it was the beginning of something else
+      if (plain(before.done.text) === plain(text) || request(text)?.key === before.done.key) return;   // done already, by the live words
+      if (before.done.no && runner.state().no === before.done.no) { if (runner.busy()) runner.stop(); runner.undo(); }   // it was the beginning of something else
     }
     runner.freeze();   // a text may come without its beginning heard: a send does not go under it either
     awake();
@@ -225,13 +231,11 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     }
     const got = request(text);
     if (got) return obeyed(got, text);
-    const early = before.sent && asked.get(before.sent.no);
     if (early && plain(before.sent.text) === plain(text)) {   // the model has been reading these very words
-      early.ahead = false; early.text = text; draw();
+      asked.set(before.sent.no, Object.assign(early, { ahead: false, text })); draw();
       if (early.plan) plan(early.plan);
       return;
     }
-    if (early) asked.delete(before.sent.no);
     inquire(text);
   }
   // to the small model; ahead — by the live words: its answer waits for the finished text
@@ -389,6 +393,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     cloud.on();
   }
   function down() {
+    release();
     removeEventListener("pagehide", leave);
     removeEventListener("keydown", esc, true);
     for (const k of HANDS) removeEventListener(k, hand, { capture: true });

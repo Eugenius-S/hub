@@ -21,13 +21,18 @@ async function until(ok, ms = 3000) {
 }
 
 // the places of this page the person has been to, the present one last: the browser's own history may lead out of the hub
-const trail = [location.hash];
+const place = () => ({ hash: location.hash, at: window.navigation?.currentEntry?.index ?? -1 });
+const trail = [place()];
 addEventListener("hashchange", () => {
-  if (trail.at(-2) === location.hash) trail.pop(); else if (trail.at(-1) !== location.hash) trail.push(location.hash);
+  const now = place();
+  // the browser's own "back" stands earlier in its history: what lay after that place is no longer behind the person
+  while (now.at >= 0 && trail.length && trail.at(-1).at >= now.at) trail.pop();
+  if (trail.at(-1)?.hash === now.hash) trail.pop();
+  trail.push(now);
   if (trail.length > 100) trail.shift();
 });
 const SETTINGS = /^#\/(settings|browsers|theme)\b/;
-const before = () => trail.slice(0, -1).findLast((h) => h !== location.hash && !(SETTINGS.test(location.hash) && SETTINGS.test(h))) ?? null;
+const before = () => trail.slice(0, -1).findLast(({ hash }) => hash !== location.hash && !(SETTINGS.test(location.hash) && SETTINGS.test(hash))) ?? null;
 const over = () => [...document.querySelectorAll("dialog[open]")].at(-1) || document.querySelector('.menu-btn[aria-expanded="true"]') || seen(document.querySelector('.navmenu[aria-expanded="true"]'));
 const stillOver = (n) => (n.matches("dialog") ? n.open : n.isConnected ? n.getAttribute("aria-expanded") === "true" : !!document.querySelector('.menu-btn[aria-expanded="true"]'));
 
@@ -49,18 +54,18 @@ export const acts = {
   // a session at its question card
   card: (name, id) => move("open", () => goCard(name, id), () => shown(name), { name, target: () => rowOf(name), guard: () => !!session(name) }),
   // a section by its address: "#/schedule", "#/settings/general", "#/x/flow"
-  view: (hash, title) => move("view", () => { location.hash = hash; }, () => location.hash.startsWith(hash), { name: title }),
+  view: (hash, title, go = () => { location.hash = hash; }) => move("view", go, () => location.hash.startsWith(hash), { name: title }),
   // where the person was before this place, by the page's own trail; from any section of Settings — the place they were opened at
   back() {
     const to = before();
     // the trail ends there again: the next "back" goes further, not to and fro
-    return to === null ? null : move("back", () => { trail.length = trail.lastIndexOf(to, -2) + 1; location.hash = to; }, () => location.hash === to);
+    return to && move("back", () => { trail.length = trail.indexOf(to) + 1; location.hash = to.hash || "#/"; }, () => (location.hash || "#/") === (to.hash || "#/"));
   },
   // what lies over the page: a dialog (as its "Keep"), an open menu; null — nothing is open
   close() {
     const top = over();
     if (!top) return null;
-    return { id: "close", target: () => (top.matches("dialog") ? null : top), check: () => !stillOver(top),
+    return { id: "close", undo: () => "cannot", target: () => (top.matches("dialog") ? null : top), check: () => !stillOver(top),
       async run() {
         if (top.matches("dialog")) { if (top.dispatchEvent(new Event("cancel", { cancelable: true }))) top.close(""); } else top.click();
         await until(() => !stillOver(top), 1000);
