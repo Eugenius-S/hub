@@ -229,6 +229,7 @@ html:not(.th-clean) .composer.rec:has(> .attach):not(:has(> .to-line, > .reply-b
 .recstrip { display: flex; align-items: center; gap: var(--space-2); flex: 1; font: var(--text-sm) var(--font-mono); }
 .recstrip .spacer { flex: 1; }
 .recstrip .t { white-space: nowrap; }
+.recstrip .rec-ask { white-space: normal; min-width: 0; text-wrap: pretty; }   /* a sentence, not a label: two lines on a phone */
 .recstrip .rec-wait { color: var(--muted-foreground); }
 /* "Done": stop and put the words into the field (the × beside it cancels, the red button sends) */
 .recstrip .rec-done { flex: none; gap: var(--space-1); }

@@ -22,7 +22,7 @@ const live = () => !R.dictating();
 export const voiceMode = () => {
   if (!live()) return "";
   const press = R.pressed();
-  return R.V.busy ? "busy" : R.V.opening ? `opening-${press ? press.kind : ""}` : press ? `hold-${press.kind}` : R.V.rec ? "rec" : "";
+  return R.V.busy ? "busy" : R.V.asking ? "asking" : R.V.opening ? `opening-${press ? press.kind : ""}` : press ? `hold-${press.kind}` : R.V.rec ? "rec" : "";
 };
 // hint in the empty field: voice is on and there is a keyboard (a phone has no hold-space recording) — so the space
 // shortcut is advertised
@@ -108,6 +108,9 @@ export function actionButton(s, ta, sendText, fillText, lock = null) {
   };
   const mode = () => {
     const other = foreign(), own = live() && !other, rec = R.V.rec && own, press = R.pressed();
+    // the wait for the person's answer about the microphone has no end of its own: when its field is gone from the screen
+    // (another session's), so are its strip and its cancel, and this button is the way out
+    if (R.V.asking && !other && R.V.session !== me.key && R.V.target?.field !== ta) return "leave";
     return rec && press ? "hold" : rec ? "rec" : R.V.busy && own ? "busy" : R.V.opening && own ? "opening"
       : !hasContent() && R.voiceShown() ? (other ? "other" : "mic") : "send";
   };
@@ -143,6 +146,13 @@ export function actionButton(s, ta, sendText, fillText, lock = null) {
       b.disabled = true;
       b.append(el("span", "spin-dot"));
       b.setAttribute("aria-label", m === "busy" ? t("web.voice.recognizing") : t("web.voice.opening_mic"));
+    } else if (m === "leave") {
+      b.type = "button";
+      b.className = "btn round";
+      b.append(el("span", "spin-dot"));
+      b.setAttribute("aria-label", t("web.voice.cancel"));
+      b.title = t("web.voice.mic_answer");
+      b.onclick = R.cancel;
     } else if (m === "mic" || m === "other") {
       b.type = "button";
       b.className = "btn round mic";
@@ -196,7 +206,9 @@ export function recStrip(key, fillText) {
     return strip;
   }
   if (R.V.opening) {   // the press is accepted, the browser is opening the microphone: visible at once, not when (and if) it opens
-    strip.append(el("span", "spin-dot"), el("span", "t", t("web.voice.opening_mic_dots")), el("span", "spacer"), cancel);
+    const said = R.V.asking ? el("span", "t rec-ask", t("web.voice.mic_answer")) : el("span", "t", t("web.voice.opening_mic_dots"));
+    if (R.V.asking) said.setAttribute("role", "status");
+    strip.append(el("span", "spin-dot"), said, el("span", "spacer"), cancel);
     return strip;
   }
   const tick = el("span", "t", R.clock());

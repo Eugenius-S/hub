@@ -15,15 +15,16 @@
 // (the latest message field).
 import { $, OWN } from "./dom.js";
 import { S } from "./state.js";
-import { post } from "./api.js";
+import { banner, post } from "./api.js";
 import { refreshBoxes } from "./boxes.js";
 import { t } from "./i18n.js";
 import { AUTOSTOP, levelDb, newWatch, step } from "./autostop.js";
 
 // target is the target of the current (or latest) recording
 // insert: "Done" was pressed — the words go into the field instead of being sent; took: how long the recording being recognized
-// ran, ms (the clock stays on while it is recognized); job: the recognition in flight (a cancel makes it stale, its answer is dropped)
-export const V = { rec: null, stream: null, since: 0, busy: false, opening: false, cancelled: false, session: null, target: null,
+// ran, ms (the clock stays on while it is recognized); job: the recognition in flight (a cancel makes it stale, its answer is dropped);
+// asking: the microphone has been opening for so long that the system or the browser must be asking the person (openMic)
+export const V = { rec: null, stream: null, since: 0, busy: false, opening: false, asking: false, cancelled: false, session: null, target: null,
   insert: false, took: 0, job: 0 };
 
 export const recording = () => !!V.rec || V.busy || V.opening || !!press;
@@ -57,8 +58,8 @@ const headerOnly = async (blob) => {
     return true;
   } catch { return false; }
 };
-// how long we wait for the browser to open the microphone; longer — say so in words (getUserMedia did not answer at
-// all: the page has permission, but macOS or Chrome do not hand the microphone over; pressing and Space silently did nothing)
+// how long we wait in silence for the browser to open the microphone; longer — say so in words (openMic): getUserMedia may
+// not answer at all (the page has permission, but macOS or Chrome do not hand the microphone over)
 const OPEN_MS = 5000;
 const MIC_STUCK = t("web.voice.mic_stuck");
 let press = null;       // {at, kind: "pointer" | "space", id?} — the button or Space is held down
@@ -96,13 +97,50 @@ try {
   }, () => {});
 } catch { /* no Permissions API */ }
 
-// getUserMedia, but no longer than OPEN_MS: no answer — STUCK, and if the stream does arrive later, close it at once
-const STUCK = new Error("the microphone did not answer");
-function openMic() {
-  const p = navigator.mediaDevices.getUserMedia({ audio: true });
+// getUserMedia with one request at a time. OPEN_MS without an answer means two things. This page was handed a stream before:
+// the microphone does not answer, STUCK. It never was: the system or the browser is most likely asking the person, so we
+// say so calmly (V.asking) and wait as long as it takes. The Permissions API is no argument here: in the Hub app it says
+// "granted" before macOS has asked. An endless wait is left with "Cancel", Esc or a press on a microphone, and that says
+// STUCK's advice, since a microphone that never answers looks the same.
+// waiter — the press waiting for the answer; nobody waits when it comes — the stream is closed at once. A press after a
+// quick cancel joins the request still in flight; after STUCK's advice it asks anew (another microphone may be chosen by then)
+const STUCK = new Error("the microphone did not answer"), LEFT = new Error("cancelled while the microphone was opening");
+let request = null;   // {at, waiter: {ok, fail} | null} — the getUserMedia call not answered yet
+const close = (stream) => stream.getTracks().forEach((x) => x.stop());
+function askMic() {
+  const p = navigator.mediaDevices.getUserMedia({ audio: true }), mine = request = { at: Date.now(), waiter: null };
+  const waiter = () => { if (request === mine) request = null; return mine.waiter; };
+  p.then((st) => { gaveStream = true; const w = waiter(); if (w) w.ok(st); else close(st); }, (e) => waiter()?.fail(e));
+}
+// the waiting press goes away without a stream
+function leave(why) {
+  const w = request?.waiter;
+  if (!w) return;
+  request.waiter = null;
+  if (why === STUCK) request = null;
+  w.fail(why);
+}
+// the calm line of the wait: a message field shows it in its recording strip (voice.js); a dictated field has no strip and
+// its own line is for failures (red), so there it is the page's banner
+function asks(on) {
+  const text = t("web.voice.mic_answer");
+  if (!on) { if ($("banner").textContent === text) banner(""); }
+  else if (V.target?.kind === "dictate") banner(text, true);
+}
+// {stream, slow}: slow — it took a person's answer, not a slow device
+function openMic(known) {
+  if (!request) askMic();
+  const mine = request;
   return new Promise((ok, fail) => {
-    const t = setTimeout(() => { fail(STUCK); p.then((st) => st.getTracks().forEach((x) => x.stop()), () => {}); }, OPEN_MS);
-    p.then((st) => { clearTimeout(t); gaveStream = true; ok(st); }, (e) => { clearTimeout(t); fail(e); });
+    const timer = setTimeout(() => {
+      if (gaveStream) return leave(STUCK);
+      V.asking = true;
+      asks(true);
+      redraw();
+    }, OPEN_MS);
+    const end = (then) => { clearTimeout(timer); const asked = V.asking; if (asked) asks(false); V.asking = V.opening = false; then(asked); };
+    mine.waiter = { ok: (stream) => end((asked) => ok({ stream, slow: asked || (!known && Date.now() - mine.at > ASKED_MS) })),
+      fail: (e) => end(() => fail(e)) };
   });
 }
 // what to say about a getUserMedia refusal: "allow this page" only when the page itself is refused. The page allowed (or
@@ -173,6 +211,7 @@ export function cancel() {
     V.busy = false;
     return redraw();
   }
+  if (V.opening) leave(V.asking ? STUCK : LEFT);
   V.cancelled = true;
   if (V.rec) V.rec.stop();
   redraw();
@@ -249,27 +288,23 @@ document.addEventListener("keydown", (e) => {
 }, true);
 
 async function start(target) {
-  const asked = Date.now(), known = micOk();
+  let slow = false;
   V.opening = true;
   V.cancelled = false;
   redraw();
   try {
-    V.stream = await openMic();
+    ({ stream: V.stream, slow } = await openMic(micOk()));
   } catch (e) {
-    V.opening = false;
+    if (e === LEFT) return;   // cancel() has done the rest
+    V.opening = false;   // getUserMedia itself threw
     target.say(e === STUCK ? MIC_STUCK : t(refusal(e)));
     press = null;
     return redraw();
   }
-  V.opening = false;
-  if (V.cancelled) {   // "Cancel" or Esc while the microphone was opening
-    V.stream.getTracks().forEach((t) => t.stop());
-    return redraw();
-  }
   // the browser showed the "allow microphone" dialog (Space was released while the dialog was open and the release got
   // lost, so the recording ran and could not be stopped): do not record blind — say so and wait for a new press
-  if (!known && Date.now() - asked > ASKED_MS) {
-    V.stream.getTracks().forEach((t) => t.stop());
+  if (slow) {
+    close(V.stream);
     press = null;
     target.say(t("web.voice.mic_allowed_hold"));
     return redraw();
@@ -278,7 +313,7 @@ async function start(target) {
   // switched on after the fact (nothing would stop it but the silence watcher, and its words would be sent unasked)
   if (letGo) {
     letGo = false;
-    V.stream.getTracks().forEach((t) => t.stop());
+    close(V.stream);
     press = null;
     target.say(t("web.voice.mic_not_ready"));
     return redraw();
@@ -293,7 +328,7 @@ async function start(target) {
   V.rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
   V.rec.onstop = async () => {
     watchStop();
-    V.stream.getTracks().forEach((t) => t.stop());
+    close(V.stream);
     const mime = V.rec.mimeType || chunks[0]?.type || "audio/webm";
     V.rec = null;
     const insert = V.insert;
