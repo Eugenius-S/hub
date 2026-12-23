@@ -33,7 +33,7 @@ class ConnectInTelegram(unittest.TestCase):
         keys.write(self.state, s)
 
     def paired(self, src="web", dev="d" * 26):
-        self.j.append("owner.notify", None, {"id": f"connect-{dev}", "title": "Phone paired: Pixel · Pixel 8 · Android 15",
+        self.j.append("owner.notify", None, {"id": f"connect-{dev}", "title": "Device paired: Pixel · Pixel 8 · Android 15",
                                              "text": "If it was not you, unpair it now", "urgent": False,
                                              "connect": {"kind": "paired", "device": dev}}, src=src)
         self.bot.tick()
@@ -74,7 +74,7 @@ class ConnectInTelegram(unittest.TestCase):
     def test_a_pairing_comes_with_unpair_and_the_press_unpairs(self):
         self.paired()
         sent = self.fake.sent()[-1]
-        self.assertIn("Phone paired: Pixel · Pixel 8 · Android 15", sent["text"])
+        self.assertIn("Device paired: Pixel · Pixel 8 · Android 15", sent["text"])
         b = self.buttons(sent)
         self.assertEqual([x["text"] for x in b], ["Unpair"])
         menu = self.fake.sent("setMyCommands")[-1]                      # set at the start without it: now with it

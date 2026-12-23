@@ -14,7 +14,7 @@ within two seconds) — and is handed to the process's HTTP server as `connect:<
   network;
 - limits the server keeps on its path: handshakes at once, a handshake's time, connections open.
 
-It listens only while the channel is on, a phone is paired and `direct` is true in connect.json — a pairing sets it
+It listens only while the channel is on, a phone is paired (a Mac alone is not enough: models.phones) and `direct` is true in connect.json — a pairing sets it
 when it is not there yet; a hub whose phones were paired before this release opens nothing until the owner turns it
 on (Settings → General → Phone, `hub remote connect direct on`). The port of each process is chosen once at random and
 kept (`direct_ports`): a phone's remembered address outlives a restart, and so does a firewall rule. The addresses are
@@ -28,7 +28,7 @@ import socket
 import threading
 import time
 
-from modules.connect import keys
+from modules.connect import keys, models
 
 EVERY = 30                 # the addresses and the switch are looked at this often
 HANDSHAKES = 16            # connections in the TLS handshake at once; more — closed with no answer
@@ -89,7 +89,7 @@ def addresses():
 
 def wanted(s):
     """connect.json says: listen (on, a phone paired, the switch on)"""
-    return bool(s.get("enabled") and s.get("devices") and s.get("direct") is True)
+    return bool(s.get("enabled") and models.phones(s.get("devices") or {}) and s.get("direct") is True)
 
 
 def _good_port(p):

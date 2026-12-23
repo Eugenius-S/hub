@@ -1,8 +1,9 @@
 // "Settings -> General -> Phone" (modules/connect/web.py, spec d3121692 §4.4): the Hub app on a phone reaches this hub
-// through a hub-connect server. "Pair a phone" turns the channel on when it is off and shows a QR code with a one-time
-// code (two minutes, keys.PAIR_FOR; the QR goes when it expires); the paired phones are listed with "Unpair", each with
-// its path now (directly at home or through the server) and "this device" for the phone the page is open on; "At home,
-// directly" opens or closes the direct port. The QR is drawn here from the vendored library
+// through a hub-connect server, and so does the desktop app on a Mac. "Pair a phone or Mac" turns the channel on when it
+// is off and shows a QR code with a one-time code (two minutes, keys.PAIR_FOR; the QR goes when it expires) and, for a
+// Mac, "Copy the link" — the same link as text, to paste into the app there; the paired devices are listed with
+// "Unpair", each with its path now (directly at home or through the server) and "this device" for the one the page is
+// open on; "At home, directly" opens or closes the direct port, a phone's only. The QR is drawn here from the vendored library
 // (/vendor/qrcode.js, loaded only when a code is shown) as plain SVG rectangles — no markup string from it reaches the
 // page. A page server without this part (older, before its restart) answers 404 — no block; a hub with no server
 // known, no phone and the channel off answers `available: false` — no block either.
@@ -12,6 +13,7 @@ import { locale, t } from "./i18n.js";
 import { confirmDlg } from "./dialogs.js";
 import { group, row, rowButton, band } from "./setrows.js";
 import { clock } from "./clock.js";
+import { copyText } from "./markdown.js";
 
 const AGAIN = 10000;   // the tab is drawn on every snapshot: the state is asked again no more often than this
 let root = null, info = null, asked = 0, shown = null, error = "", busy = false, directWait = 0;
@@ -76,7 +78,7 @@ async function pair() {
     // the code's end on this browser's clock, which may be minutes off the hub's (`left`; a page server before it has
     // only the hub's `until`)
     const left = typeof r.data.left === "number" ? r.data.left * 1000 : r.data.until * 1000 - Date.now();
-    shown = { svg: qrSvg(make, r.data.link), until: Date.now() + left };
+    shown = { svg: qrSvg(make, r.data.link), link: r.data.link, until: Date.now() + left };
     // a code lives two minutes: its QR leaves the screen when it stops pairing, not at the next look at the section
     const gone = shown;
     setTimeout(() => { if (shown === gone) draw(); }, Math.max(0, shown.until - Date.now()) + 200);
@@ -107,7 +109,7 @@ function stateText() {
 // the direct path at home (modules/connect/direct.py, spec d3212826 §4.6): the switch, and where the hub listens
 function directRows() {
   const d = info.direct;
-  if (!d || !info.enabled || !(info.devices || []).length) return [];   // an older page server, or nothing to reach it
+  if (!d || !info.enabled || !(info.devices || []).some((dev) => !dev.mac)) return [];   // an older page server, or no phone to reach it
   const sw = el("input", "switch");
   sw.type = "checkbox";
   sw.checked = !!d.on;
@@ -133,6 +135,19 @@ function directRows() {
   const hint = document.createDocumentFragment();
   hint.append(el("span", "sp-h", t("web.connect.direct_about")), ...(where ? [el("span", "sp-h phone-direct-where", where)] : []));
   return [row({ label: t("web.connect.direct"), hint, actions: [sw], cls: "phone-direct" })];
+}
+
+// "Copy the link" under the QR: a Mac has no camera to point at a screen, its app takes the link as text
+function copyLink(link) {
+  const label = t("web.connect.copy_link");
+  const btn = rowButton(label, () => copyText(link).then(() => {
+    btn.textContent = t("web.markdown.copied");
+    setTimeout(() => { btn.textContent = label; }, 1400);
+  }, () => { error = t("web.markdown.copy_failed"); draw(); }));
+  btn.setAttribute("aria-live", "polite");   // "Copied" is read out too
+  const box = el("div", "phone-link");
+  box.append(el("p", "sp-h", t("web.connect.link_hint")), btn);
+  return box;
 }
 
 function deviceRow(d) {
@@ -169,13 +184,15 @@ function draw() {
   if (shown) {
     const box = el("div", "phone-qr");
     const until = clock(shown.until / 1000, locale);
-    box.append(shown.svg, el("p", "sp-h", t("web.connect.scan")), el("p", "sp-h", t("web.connect.until", { time: until })));
+    box.append(shown.svg, el("p", "sp-h", t("web.connect.scan")), copyLink(shown.link), el("p", "sp-h", t("web.connect.until", { time: until })));
     rows.push(box);
   }
   const devs = info.devices || [];
-  // the paired phones are a group of their own, as the groups of the other sections
+  // the paired devices are a group of their own, as the groups of the other sections
+  const copying = !!document.activeElement?.closest(".phone-link");   // the redraw keeps the focus on "Copy the link"
   root.replaceChildren(group(t("web.connect.title"), rows, { cls: "phone" }),
     group(t("web.connect.devices"), devs.length ? devs.map(deviceRow) : [row({ label: el("span", "sp-h", t("web.connect.no_devices")) })], { cls: "phone-devs" }));
+  if (copying) root.querySelector(".phone-link .btn")?.focus();
 }
 
 export function phoneSection() {
@@ -185,5 +202,7 @@ export function phoneSection() {
 }
 
 export function refreshPhone() {
-  if (!(root && root.contains(document.activeElement))) load();
+  // no redraw under a control in use, but "Copy the link": the owner is in the app then, and the device it pairs shows here
+  const at = document.activeElement;
+  if (!(root && root.contains(at)) || at.closest(".phone-link")) load();
 }

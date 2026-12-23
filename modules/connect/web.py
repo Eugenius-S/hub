@@ -126,7 +126,7 @@ def status(web, handler=None):
     paths = link.paths() if link is not None else {}
     me = str(handler.client_address[0])[len(PEER):] if handler is not None and from_phone(handler) else None
     devices = [{"id": d, "name": v.get("name") or "", "model": v.get("model") or "", "os": v.get("os") or "",
-                "paired": v.get("paired"), "last": v.get("last"), "path": paths.get(d), "me": d == me,
+                "paired": v.get("paired"), "last": v.get("last"), "path": paths.get(d), "me": d == me, "mac": models.is_mac(v),
                 **models.describe(v, d)}   # title, model_name: what the row says (an older page server sends neither)
                for d, v in s["devices"].items()]
     devices.sort(key=lambda d: d.get("paired") or 0)
@@ -149,7 +149,7 @@ def direct_status(state_dir, s=None):
     s = keys.read(state_dir) if s is None else s
     d = direct(state_dir) or {}
     on = s.get("direct") is True
-    state = "off" if not on else "listening" if d else "no_phone" if not s["devices"] else "not_listening"
+    state = "off" if not on else "listening" if d else "no_phone" if not models.phones(s["devices"]) else "not_listening"
     return {"on": on, "state": state, "addrs": d.get("addrs") or [],
             "ports": [p for p in (d.get("web"), d.get("files")) if p], "os": platforms.current.APP_OS,
             "program": _program()}

@@ -1,5 +1,5 @@
 """How a paired phone is named (modules/connect/models.py): one function for the page's /api/connect, the Telegram messages,
-the owner's notice «Phone paired» and `hub remote connect`. iOS names every iPhone "iPhone" and sends a model id that reads
+the owner's notice «Device paired» and `hub remote connect`. iOS names every iPhone "iPhone" and sends a model id that reads
 like a version ("iPhone18,3"): the title is the model's name then; a name of the owner's own stays the title."""
 import tests  # noqa: F401 — keeps the machine's settings out
 import json

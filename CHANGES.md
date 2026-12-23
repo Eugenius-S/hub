@@ -27,6 +27,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   `hub send` answers a card as before. `ssh <host> hub send …` has no terminal either: use `ssh -t`, or `hub answer`,
   which answers a card from a script too. `HUB_SCHEDULE_JOB=<name>` still makes a script's message not yours at all.
   Takes effect once the hub is updated and restarted (`hub restart`) — thanks: @visualpharm (PR #238)
+- Settings → General → Phone: "Pair a phone or Mac" shows "Copy the link" beside the QR code. It is the same one-time
+  link as text, for the Hub app on a Mac, which has no camera to point at the screen; the app that takes it is still to
+  come. The list below is now "Paired devices", and a Mac is named there as a Mac. Pairing a Mac does not turn on "At
+  home, directly": that port opens only while a phone is paired. Phones work as before. Needs `hub restart`
 
 ## 2026-12-22
 - Sessions run on Claude Code 2.1.355: opus and sonnet are the 5.6 models. The model button under the input field and

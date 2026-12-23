@@ -25,6 +25,7 @@ import sys
 import time
 
 from core import catalog, cryptolib
+from modules.connect import models
 
 V = 1
 DIR = "connect"
@@ -360,6 +361,17 @@ def new_code(state_dir, now=None):
     return code, now + PAIR_FOR
 
 
+def add_device(s, dev, body, push_key, now):
+    """a device that has just paired, into the settings `s`: what it said of itself, and the direct path at home"""
+    d = s["devices"][dev] = {
+        "name": str(body.get("name") or "")[:NAME_MAX], "model": str(body.get("model") or "")[:NAME_MAX],
+        "os": str(body.get("os") or "")[:NAME_MAX], "paired": int(now), "last": int(now), "push_key": push_key}
+    # a pairing turns the direct path at home on (spec d3212826 §4.6) unless the owner turned it off: a hub whose
+    # phones were paired before it has no field and opens no port by an update alone. A Mac has no use for the port
+    if not models.is_mac(d):
+        s.setdefault("direct", True)
+
+
 def pair(state_dir, body, now=None):
     """POST /connect/v1/pair from a phone without a device certificate. -> (status, answer). On success the device is
     written to connect.json and the code is spent."""
@@ -390,14 +402,8 @@ def pair(state_dir, body, now=None):
             dev, cert = sign_device(state_dir, body.get("csr") or "")
         except (ValueError, TypeError):
             return 400, {"code": "bad_request"}
-        s["devices"][dev] = {
-            "name": str(body.get("name") or "")[:NAME_MAX], "model": str(body.get("model") or "")[:NAME_MAX],
-            "os": str(body.get("os") or "")[:NAME_MAX], "paired": int(now), "last": int(now),
-            "push_key": push_key}
+        add_device(s, dev, body, push_key, now)
         s.pop("pair", None)                           # spent: one code, one device
-        # a pairing turns the direct path at home on (spec d3212826 §4.6) unless the owner turned it off: a hub whose
-        # phones were paired before it has no field and opens no port by an update alone
-        s.setdefault("direct", True)
     return 200, {"device": dev, "cert": cert}
 
 

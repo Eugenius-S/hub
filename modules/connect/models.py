@@ -3,7 +3,7 @@
 A paired iPhone tells the hub its machine id ("iPhone18,3"), which reads like a version number, and the name iOS gives
 every iPhone ("iPhone"). `describe` turns the two into what a person reads: the phone's title and, when the title is the
 owner's own name, the model under it. A model id not in the table (an Android "Pixel 8", a newer iPhone) is shown as it
-came. Names: Apple's list of model identifiers (https://gist.github.com/adamawolf/3048717), as of the iPhone 17 generation."""
+came. The desktop app on a Mac pairs the same way and says the model "Mac" and the system "macOS …". Names: Apple's list of model identifiers (https://gist.github.com/adamawolf/3048717), as of the iPhone 17 generation."""
 import re
 
 NAMES = {
@@ -21,6 +21,17 @@ NAMES = {
     "iPhone18,5": "iPhone 17e",
 }
 GENERIC = re.compile(r"^(iphone|ipad|ipod)$", re.I)   # iOS names every device after its kind
+
+
+def is_mac(d):
+    """the desktop app on a Mac, by the system it named at its pairing (the phone app on a Mac says "iOS …": a phone)"""
+    return str(d.get("os") or "").startswith("macOS")
+
+
+def phones(devices):
+    """whether a phone is among the paired devices: the direct path at home (modules/connect/direct.py) is a phone's only —
+    a Mac goes through the server and opens no port on this computer"""
+    return any(not is_mac(d) for d in devices.values())
 
 
 def model_name(model):

@@ -10352,10 +10352,10 @@ class PageInChrome(test_web.WebTest):
         keys.write(self.state, s)
         self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
         got = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
-                        {"wait": "Paired phones"},
+                        {"wait": "Paired devices"},
                         {"eval": "[...document.querySelectorAll('.phone-dev .sp-lb')].map((n) => n.textContent)"},
                         {"eval": "(() => { [...document.querySelectorAll('.phone button')].find((b) => "
-                                 "b.textContent === 'Pair a phone').click(); return 1; })()"},
+                                 "b.textContent === 'Pair a phone or Mac').click(); return 1; })()"},
                         {"until": "!!document.querySelector('.phone-qr svg path')", "ms": 8000},
                         {"eval": "document.querySelector('.phone-qr svg').getAttribute('viewBox')"},
                         {"errors": 1500})
@@ -10363,14 +10363,41 @@ class PageInChrome(test_web.WebTest):
         self.assertTrue(got[5]["until"])
         self.assertTrue(got[6]["eval"].startswith("0 0 "))
         self.assertIn("pair", keys.read(self.state))           # the code is waiting for the phone
+        # a Mac's app takes the same link as text: "Copy the link" beside the QR copies exactly what the QR carries, says
+        # so, and goes with the QR
+        copied = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                           {"wait": "Paired devices"},
+                           {"eval": "(() => { const f = window.fetch; window.fetch = async (u, ...a) => { const r = await f(u, ...a);"
+                                    " if (String(u).includes('/api/connect/pair')) window.__link = (await r.clone().json()).link;"
+                                    " if (!window.__mac || !String(u).endsWith('/api/connect')) return r; const j = await r.json();"
+                                    " j.devices.push({ id: 'm', title: 'Studio', model_name: 'Mac', os: 'macOS 27.2.1', mac: true });"
+                                    " return new Response(JSON.stringify(j), { status: 200 }); };"
+                                    " Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (s) => { window.__copied = s; } } });"
+                                    " [...document.querySelectorAll('.phone button')].find((b) => b.textContent === 'Pair a phone or Mac').click(); return 1; })()"},
+                           {"until": "!!document.querySelector('.phone-qr .phone-link .btn')", "ms": 8000},
+                           {"eval": "(() => { const b = document.querySelector('.phone-link .btn'); const was = b.textContent; b.click(); return was; })()"},
+                           {"until": "document.querySelector('.phone-link .btn')?.textContent === 'Copied'", "ms": 1300},
+                           {"eval": "[window.__copied === window.__link, (window.__copied || '').split('#')[0]]"},
+                           {"eval": "(() => { window.__mac = true; document.querySelector('.phone-link .btn').focus(); const n = Date.now; Date.now = () => n() + 11000;"
+                                    " import('/static/js/phone.js').then((m) => m.refreshPhone()); return 1; })()"},
+                           {"until": "[...document.querySelectorAll('.phone-dev .sp-lb')].some((n) => n.textContent === 'Studio')", "ms": 4000},
+                           {"eval": "!!document.activeElement.closest('.phone-link')"},
+                           {"errors": 300})
+        self.assertEqual(copied[5]["eval"], "Copy the link")
+        self.assertTrue(copied[6]["until"])
+        self.assertEqual(copied[7]["eval"], [True, "https://connect.example.test/pair"])
+        # the owner is in the app now and the button here still has the focus: the Mac that has paired shows all the same
+        self.assertTrue(copied[9]["until"], "the paired Mac is not in the list while the copy button has the focus")
+        self.assertTrue(copied[10]["eval"])
+        self.assertEqual(copied[-1]["errors"], [])
         self.assertEqual(got[-1]["errors"], [])
         # a code lives two minutes now (the audit, 08.12): its QR leaves the screen when it stops pairing — a person
         # does not scan a dead code and read "the code did not fit"
         with mock.patch.object(keys, "PAIR_FOR", 3):
             gone = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
-                             {"wait": "Paired phones"},
+                             {"wait": "Paired devices"},
                              {"eval": "(() => { [...document.querySelectorAll('.phone button')].find((b) => "
-                                      "b.textContent === 'Pair a phone').click(); return 1; })()"},
+                                      "b.textContent === 'Pair a phone or Mac').click(); return 1; })()"},
                              {"until": "!!document.querySelector('.phone-qr svg path')", "ms": 8000},
                              {"until": "!document.querySelector('.phone-qr')", "ms": 6000})
         self.assertTrue(gone[-2]["until"])
@@ -10380,10 +10407,10 @@ class PageInChrome(test_web.WebTest):
         for skew in (300000, -300000):
             with mock.patch.object(keys, "PAIR_FOR", 3):
                 off = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
-                                {"wait": "Paired phones"},
+                                {"wait": "Paired devices"},
                                 {"eval": f"(() => {{ const n = Date.now; Date.now = () => n() + ({skew}); return 1; }})()"},
                                 {"eval": "(() => { [...document.querySelectorAll('.phone button')].find((b) => "
-                                         "b.textContent === 'Pair a phone').click(); return 1; })()"},
+                                         "b.textContent === 'Pair a phone or Mac').click(); return 1; })()"},
                                 {"until": "!!document.querySelector('.phone-qr svg path')", "ms": 8000},
                                 {"until": "!document.querySelector('.phone-qr')", "ms": 6000})
             self.assertTrue(off[-2]["until"], f"no QR with the browser's clock {skew // 60000} min off the hub's")
@@ -10393,9 +10420,9 @@ class PageInChrome(test_web.WebTest):
             for theme in ("light", "dark"):
                 self.page({"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": f"core:{look}"}),
                                                             "hub.settingsTab": "general"}},
-                          {"go": f"http://127.0.0.1:{self.port}/#/settings"}, {"wait": "Paired phones"},
+                          {"go": f"http://127.0.0.1:{self.port}/#/settings"}, {"wait": "Paired devices"},
                           {"eval": "(() => { [...document.querySelectorAll('.phone button')].find((b) => "
-                                   "b.textContent === 'Pair a phone').click(); return 1; })()"},
+                                   "b.textContent === 'Pair a phone or Mac').click(); return 1; })()"},
                           {"until": "!!document.querySelector('.phone-qr svg path')", "ms": 8000},
                           {"eval": "document.querySelector('.phone').scrollIntoView(), 1"}, {"sleep": 300},
                           {"shot": os.path.join(shots, f"phone-{look}-{theme}.png"), "theme": theme,
@@ -10529,7 +10556,7 @@ class PageInChrome(test_web.WebTest):
         got = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
                         {"wait": "Module settings are in their cards"}, {"sleep": 1500},
                         {"eval": "[!!document.querySelector('.phone-wrap'), document.querySelectorAll('.phone').length,"
-                                 " document.body.innerText.includes('Pair a phone')]"},
+                                 " document.body.innerText.includes('Pair a phone or Mac')]"},
                         {"errors": 500})
         self.assertEqual(got[4]["eval"], [True, 0, False])
         self.assertEqual(got[-1]["errors"], [])

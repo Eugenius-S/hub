@@ -97,6 +97,30 @@ class TestDirect(unittest.TestCase):
         self.assertEqual(self.keys.pair(self.state, {"token": code, "csr": self.csr()})[0], 200)
         self.assertIs(self.keys.read(self.state)["direct"], False)
 
+    def test_a_mac_does_not_turn_it_on_and_alone_keeps_no_port_open(self):
+        """the desktop app reaches the hub through the server: a Mac's pairing sets no `direct`, and after a phone was
+        paired and unpaired (the switch stays on) the port closes though the Mac is still there"""
+        def pair(os_name):
+            code, _ = self.keys.new_code(self.state)
+            self.dev_key = T.ec.generate_private_key(T.ec.SECP256R1())
+            status, got = self.keys.pair(self.state, {"token": code, "csr": self.csr(), "name": "x", "model": "Mac", "os": os_name})
+            self.assertEqual(status, 200, got)
+            return got["device"]
+        d = self.port_of()
+        pair("macOS 27.2.1")
+        self.assertNotIn("direct", self.keys.read(self.state))
+        d.tick()
+        self.assertEqual(d.listeners, {})
+        phone = pair("iOS 27.2")
+        self.assertIs(self.keys.read(self.state)["direct"], True)
+        d.tick()
+        self.assertEqual(list(d.listeners), [LOOP])
+        self.keys.revoke(self.state, phone)
+        d.tick()
+        self.assertEqual(d.listeners, {})
+        from modules.connect import web
+        self.assertEqual(web.direct_status(self.state)["state"], "no_phone")
+
     def test_a_known_device_directly(self):
         ans, cp = self.paired()
         d = self.port_of()
@@ -441,7 +465,8 @@ class TestRules(unittest.TestCase):
         from modules.connect import direct
         self.assertTrue(direct.wanted({"enabled": True, "devices": {"d": {}}, "direct": True}))
         for s in ({"enabled": True, "devices": {"d": {}}}, {"enabled": True, "devices": {"d": {}}, "direct": False},
-                  {"enabled": True, "devices": {}, "direct": True}, {"enabled": False, "devices": {"d": {}}, "direct": True},
+                  {"enabled": True, "devices": {}, "direct": True},
+                  {"enabled": True, "devices": {"m": {"os": "macOS 27.2"}}, "direct": True}, {"enabled": False, "devices": {"d": {}}, "direct": True},
                   {"enabled": True, "devices": {"d": {}}, "direct": "yes"}):
             self.assertFalse(direct.wanted(s), s)
 
