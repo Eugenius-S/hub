@@ -20,6 +20,13 @@ attaches to each session's next message only what it has not seen yet; the page 
 - `hub task run critic-…` is refused at once: these names belong to the critics. Before, the request was taken, waited
   in the queue and failed at its start, saying the name was taken by another session. Needs `hub restart` — thanks:
   @visualpharm (PR #254)
+- A script's `hub send` no longer answers your cards. A message sent from outside a session with no terminal at all
+  (launchd, systemd, cron, a script another program starts) was taken for your typed words: a daily report written this
+  way to a session with an open question closed the question as answered by you. Such a message is still delivered as
+  yours, but it answers no card or form, and neither does the hub passing it on to a session. Typed in a terminal,
+  `hub send` answers a card as before. `ssh <host> hub send …` has no terminal either: use `ssh -t`, or `hub answer`,
+  which answers a card from a script too. `HUB_SCHEDULE_JOB=<name>` still makes a script's message not yours at all.
+  Takes effect once the hub is updated and restarted (`hub restart`) — thanks: @visualpharm (PR #238)
 
 ## 2026-12-22
 - Sessions run on Claude Code 2.1.355: opus and sonnet are the 5.6 models. The model button under the input field and
