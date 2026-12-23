@@ -68,6 +68,8 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Files: a link in an html report that opens a new tab opens it as an ordinary tab. Before, the tab stayed in the report's
   sandbox: the site in it could not sign in, load its modules or keep its data, and looked broken. A tab opened earlier
   stays as it was; open the link again. Reload the Files page once; no restart — thanks: @visualpharm (PR #266)
+- Security: update. Nothing changes in how you use the hub. If you run your own relay, run the release's `relay.sh` on its
+  server again
 - The page no longer stutters on a hub with hundreds of sessions. Every event of a working fleet, about one a second, used
   to freeze an open tab for some 0.4 s, and a press or a letter typed in that time waited. Now an event takes a fifth of
   that and a tab nobody touches leaves the processor alone most of the time. Nothing looks different. Reload the page
