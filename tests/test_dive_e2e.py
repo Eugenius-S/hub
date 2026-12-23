@@ -8,6 +8,7 @@ import unittest
 from unittest import mock
 
 from tests import test_web_e2e as E
+from tests.fakes import cut
 
 SHOTS = os.environ.get("HUB_TEST_SHOTS")
 UP = [{"until": "document.querySelectorAll('#list li[data-s]').length > 1", "ms": 8000},
@@ -29,6 +30,7 @@ def mode(want, ms=5000):
     return {"until": f"{MODE} === {json.dumps(want)}", "ms": ms}
 
 
+@cut.needs("listen")   # a build without the ears has no such plugin (tests/test_bundled_plugins.py); the classes on this one go with it
 @unittest.skipUnless(E.READY, "Google Chrome and node are needed")
 class Dive(E.PageInChrome):
     def setUp(self):
