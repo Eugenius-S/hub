@@ -33,12 +33,13 @@ import sys
 CORE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # the API's number (core/version.EMBED_API names it too); kept here: a process started on the previous release keeps
 # its older core.version in memory when it first imports this file
-API = "1.4"   # 1.1 (released in v1.9.0): the slot codex_pool; the Module API modules of an embed are built-in ones
+API = "1.5"   # 1.1 (released in v1.9.0): the slot codex_pool; the Module API modules of an embed are built-in ones
 #   (module_folders); 1.2 (released in v1.9.8): modules/private.json "catalog" — the company's plugin catalog next to the open one
 #   (core/marketplaces.team_of); deploy/ — files a team build lays at the same path of its layer (PLACED: the
 #   company's signed Mac launcher); 1.3 (released in v1.12.0): modules/private.json "was" — the names its "repo" had before a rename, the
 #   same repository to the catalogs (core/marketplaces.renamed_of) and to the retired modules (modules/update/private.py);
-#   1.4 (released in v1.15.0): modules/private.json "connect" — the company's hub-connect server for its hubs' phones (modules/connect/keys.server_of)
+#   1.4 (released in v1.15.0): modules/private.json "connect" — the company's hub-connect server for its hubs' phones (modules/connect/keys.server_of);
+#   1.5: the slot listen — the ears of voice control (modules/web/diveweb.py)
 FOLDER = "embed"
 PASSPORT = "embed.json"
 PROFILE = "profile.json"
@@ -64,6 +65,7 @@ SLOTS = {"profile": {"file": "modules/accounts/accounts.py", "module": "modules.
          "conduit": {"file": "modules/conduit/conduit.py", "module": "modules.conduit.conduit"},
          "speech": {"file": "modules/voice/speak.py", "module": "modules.voice.speak"},
          "voice_cloud": {"file": "modules/voice/chatgpt.py", "module": "modules.voice.chatgpt"},   # spec d2140189
+         "listen": {"file": "modules/voice/listen.py", "module": "modules.voice.listen"},   # voice control's ears (spec d4041261)
          "stats": {"file": "modules/stats/stats.py", "module": "modules.stats.stats"},
          # Codex (experimental): the Codex account pool (core/codexslot.py) — the open flavor runs Codex on one sign-in
          "codex_pool": {"file": "modules/accounts/codexpool.py", "module": "modules.accounts.codexpool"}}
@@ -94,6 +96,8 @@ NAMES = {
     "speech": {"SpeakError": type, "missing": "cfg, lang=", "reply": "text, cfg, voice=, account=", "settings": "cfg"},
     "voice_cloud": {"chosen": "state", "choose": "state", "check": "state, lang=", "note_failure": "state, why, by=",
                     "row": "lang, state, fallback=", "summary": "state, fallback=", "main": "argv"},
+    "listen": {"Failure": type, "status": "state", "start": "state, offer", "events": "run, after", "ask": "run, no, text, ctx",
+               "stop": "run"},
     "stats": {"main": "argv, state_dir=", "page_report": "state_dir, cfg, frm, to, hub=",
               "preview": "state_dir, cfg, now=, lang=, make=", "settings": "cfg", "show_log": "state_dir, n, lang="},
     "codex_pool": {"BadAnswer": type, "Pool": "state_dir, mods, config, clock, log=", "USAGE": str,

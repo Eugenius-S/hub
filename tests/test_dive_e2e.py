@@ -11,8 +11,12 @@ from tests import test_web_e2e as E
 
 SHOTS = os.environ.get("HUB_TEST_SHOTS")
 UP = [{"until": "document.querySelectorAll('#list li[data-s]').length > 1", "ms": 8000},
-      # asked again until the page has registered the plugin: the module alone has nothing in it
-      {"until": "(import('/ext/dive/main.js').then((m) => { window.D = m.dive; }), !!window.D)", "ms": 8000}, {"eval": "(D.turn(true), 1)"}]
+      {"until": "!!document.querySelector('.live-key')", "ms": 8000},   # the plugin is up, its button in the field
+      {"eval": """import('/ext/dive/main.js').then((m) => { window.asked = [];
+        window.D = m.createDive(m.dive.hub, { ears: () => ({ start: async () => '', hear() {}, stop() {}, ask: async (no, text) => { asked.push([no, text]); return {}; } }) });
+        window.phrase = (text) => { D.hear.speech(true); D.hear.live(text); D.hear.speech(false); D.hear.final(text); };
+        window.plan = (...steps) => D.hear.plan({ no: asked.at(-1)[0], steps }); return !!D; })"""},
+      {"until": "!!window.D", "ms": 5000}, {"eval": "(D.turn(true), 1)"}]
 MODE = "document.querySelector('.dive').dataset.mode"
 LINE = "document.querySelector('.dive-first').textContent + '|' + document.querySelector('.dive-more').textContent"
 # the top of everything the page draws against the bottom of the strip's cloud
@@ -86,10 +90,40 @@ class Dive(E.PageInChrome):
         self.assertFalse([e for e in self.spooled() if "interrupt" in e["type"]], "the late Esc went to the session")
 
     def test_a_field_with_words_in_it_is_not_touched(self):
-        got = self.page(*self.at("billing"), {"mclick": "#msg"}, {"key": "a"},
+        got = self.page(*self.at("billing"), js("(document.getElementById('msg').value = 'a', document.getElementById('msg').dispatchEvent(new Event('input', { bubbles: true })))"),
                         js("D.runner.start([D.acts.write('billing', 'mine')])"), mode("stopped"),
                         {"eval": f"[document.getElementById('msg').value, {LINE}]"})
         self.assertEqual(got[-1]["eval"], ["a", "The page has changed, say it again|The microphone is on, go ahead"])
+
+    def test_a_phrase_opens_writes_and_a_strangers_does_nothing(self):
+        got = self.page(*self.at(), js("phrase('Tell billing to check the refunds')"), js("plan(['draft', 'billing', 'check the refunds'])"),
+                        {"until": "document.querySelector('.dive-first').textContent.includes('is in the field')", "ms": 8000},
+                        {"eval": f"[location.hash, document.getElementById('msg').value, {LINE}]"},
+                        js("phrase('Mum, I will call you back')"), js("plan(['ignore', '', ''])"), {"sleep": 500},
+                        {"eval": f"[location.hash, document.getElementById('msg').value, {MODE}]"})
+        self.assertEqual(got[-5]["eval"], ["#/s/billing", "check the refunds", "The text is in the field of billing|Send it with the button"])
+        self.assertEqual(got[-1]["eval"][:2], ["#/s/billing", "check the refunds"])
+
+    def test_no_answer_of_the_model_sends_or_presses(self):
+        got = self.page(*self.at("billing"), js("phrase('check the refunds')"), js("plan(['draft', 'billing', 'check the refunds'])"), {"sleep": 900},
+                        *[x for s in (["send", "billing", ""], ["press", "", ""], ["answer", "q1", "yes"]) for x in
+                          (js("phrase('whatever')"), js(f"plan({json.dumps(s)})"), {"sleep": 300})],
+                        js("phrase('send')"), {"sleep": 600}, {"eval": f"[document.getElementById('msg').value, {LINE}]"})
+        self.assertEqual(got[-1]["eval"], ["check the refunds", "Send it with the button|"])
+        self.assertFalse([e for e in self.spooled() if e["type"] in ("message.received", "permission.answered")])
+
+    def test_a_stop_word_closes_what_was_said_and_a_late_plan_does_nothing(self):
+        got = self.page(*self.at(), js("phrase('open billing')"), js("D.hear.speech(true)"), js("D.hear.live('stop')"),
+                        js("D.hear.plan({ no: asked.at(-1)[0], steps: [['open', 'billing', '']] })"), js("D.hear.final('Stop.')"), {"sleep": 700},
+                        {"eval": "[location.hash, D.runner.state().mode, D.on]"})
+        self.assertEqual(got[-1]["eval"], ["#/s/design", "idle", True])
+
+    def test_send_glued_to_the_words_is_asked_about_and_not_sent(self):
+        got = self.page(*self.at("billing"), js("phrase('Tell billing check the refunds. Send')"), js("plan(['draft', 'billing', 'check the refunds'])"),
+                        {"until": "document.querySelector('.dive-first').textContent.startsWith('Take')", "ms": 6000},
+                        {"eval": "document.getElementById('msg').value"}, js("phrase('yes')"), {"sleep": 900}, {"eval": "document.getElementById('msg').value"})
+        self.assertEqual((got[-4]["eval"], got[-1]["eval"]), ("check the refunds. Send", "check the refunds"))
+        self.assertFalse([e for e in self.spooled() if e["type"] == "message.received"])
 
     def test_the_strip_covers_nothing_and_works_over_a_window(self):
         for theme in ("clean", "classic"):

@@ -15,15 +15,17 @@ SITE = "<title>shop-page</title><body style='margin:0;background:rgb(192,48,32)'
 LINE = "document.querySelector('.dive-first').textContent + '|' + document.querySelector('.dive-more').textContent"
 SMALL = "documentPictureInPicture.window.document"
 LITTLE = LINE.replace("document.", SMALL + ".")
-SAY = {"eval": """(window.say = (text) => { D.shots.quiet(); const r = D.shots.phrase({ text }); if (Array.isArray(r)) D.runner.start(r); return r === null ? null : true; },
-  D.names = (text) => ['maps', 'billing', 'design'].filter((n) => text.includes(n)), 1)"""}
+# the parts of the mode as the page puts them together, the ears a stub (tests/test_dive_e2e.py); P — the part of remarks
+PART = "ears: () => ({ start"
+UP = [{"eval": x["eval"].replace("{ " + PART, "{ parts: [(d, h) => (window.P = window.R.attach(d, h))], " + PART)} if PART in x.get("eval", "") else x for x in D.UP]
+UP.insert(2, {"until": "(import('/ext/dive/shots.js').then((m) => { window.R = m; }), !!window.R)", "ms": 8000})
 # the color of the middle of a picture that is a blob or a file of the hub
 COLOR = """(async (url) => { const b = await createImageBitmap(await (await fetch(url)).blob()), c = new OffscreenCanvas(b.width, b.height).getContext('2d');
   c.drawImage(b, 0, 0); return [...c.getImageData(b.width >> 1, b.height >> 1, 1, 1).data].slice(0, 3).map((x) => x > 128 ? 1 : 0).join(''); })"""
 
 
 def said(text):
-    return {"eval": f"say({json.dumps(text)})"}
+    return {"eval": f"(phrase({json.dumps(text)}), 1)"}
 
 
 def line(want, where=LINE, ms=6000):
@@ -39,6 +41,9 @@ class Shots(D.Dive):
         self.home = self.first()
         self.site = self.tab("data:text/html," + SITE)
 
+    def at(self, name="design"):
+        return [{"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/s/{name}"}, *UP]
+
     def tab(self, url):
         req = urllib.request.Request(f"http://127.0.0.1:{self.cdp}/json/new?{urllib.parse.quote(url, safe=':/,%')}", method="PUT")
         with urllib.request.urlopen(req, timeout=10) as r:
@@ -52,7 +57,7 @@ class Shots(D.Dive):
             return next(t["id"] for t in json.load(r) if t["type"] == "page")
 
     def picked(self):
-        return [*self.at(), SAY, said("Remark."), line("The list of remarks is open|Choose a window"), {"mclick": ".dive-press"},
+        return [*self.at(), said("Remark."), line("The list of remarks is open|Choose a window"), {"mclick": ".dive-press"},
                 line("The window is chosen|Say “snap”", LITTLE)]
 
     def test_remarks_with_pictures_become_a_draft(self):
@@ -60,9 +65,9 @@ class Shots(D.Dive):
                         said("Also: the gap is wide"), line("No. 2 has no picture|Say “snap”", LITTLE),
                         said("Snap"), line("Snapped, 2 in all|The gap is wide", LITTLE),
                         said("That's all for billing"), D.mode("answer", 9000), {"until": "D.runner.state().mode === 'done'", "ms": 9000},
-                        {"eval": "[location.hash, document.getElementById('msg').value, document.querySelectorAll('#main .pchip img').length, D.shots.started]"},
+                        {"eval": "[location.hash, document.getElementById('msg').value, document.querySelectorAll('#main .pchip img').length, P.notes()]"},
                         {"eval": f"({COLOR}(document.querySelector('#main .pchip img').src).then((c) => {{ window.color = c; }}), 1)"}, {"until": "!!window.color", "ms": 5000}, {"eval": "color"},
-                        {"eval": "D.undo().undone.join()"}, {"eval": "[document.getElementById('msg').value, document.querySelectorAll('#main .pchip').length, D.shots.started]"})
+                        {"eval": "D.undo().undone.join()"}, {"eval": "[document.getElementById('msg').value, document.querySelectorAll('#main .pchip').length, P.notes()]"})
         self.assertEqual(got[-6]["eval"], ["#/s/billing", "1. The label is small [Image #1]\n2. The gap is wide [Image #2]", 2, False])
         self.assertEqual(got[-3]["eval"], "100")   # the shop's red, not the hub's page
         self.assertEqual(got[-2]["eval"], "collect,open")
@@ -70,15 +75,25 @@ class Shots(D.Dive):
 
     def test_without_the_word_no_picture_is_kept(self):
         got = self.page(*self.picked(), said("Remark: the label is small, don't snap"), line("No. 1 has no picture|Say “snap”", LITTLE),
-                        said("Open maps"), {"eval": "D.shots.phrase({ text: 'a chat, he said snap' }) && 1"},
+                        said("Open maps"), {"eval": "asked.map((x) => x[1]).join()"},
                         said("That's all for design"), {"until": "D.runner.state().mode === 'done'", "ms": 9000},
                         {"eval": "[document.getElementById('msg').value, document.querySelectorAll('#main .pchip').length]"})
         self.assertEqual(got[-1]["eval"], ["The label is small", 0])
 
+    def test_the_small_model_names_a_remark_and_whose_the_list_is(self):
+        got = self.page(*self.at(), said("Remark: the label is small"), said("The gap is wide as well"), {"eval": "(plan(['note', '', 'The gap']), P.notes())"},
+                        line("No. 2 has no picture|Choose a window"), said("Give them to the design people"), {"eval": "(plan(['collect', 'design', '']), 1)"},
+                        {"until": "D.runner.state().mode === 'done'", "ms": 9000},
+                        {"eval": f"[document.getElementById('msg').value, D.draft?.name, D.draft?.text === document.getElementById('msg').value, ({LINE}).split('|')[0]]"},
+                        # with no list there is nothing to hand over: the model's word for it does nothing
+                        said("Give them to billing"), {"eval": "(plan(['collect', 'billing', '']), 1)"}, {"sleep": 400}, {"eval": "location.hash"})
+        self.assertEqual(got[-5]["eval"], ["1. The label is small\n2. The gap is wide as well", "design", True, "The text is in the field of design"])
+        self.assertEqual(got[-1]["eval"], "#/s/design")
+
     def test_the_small_window_closed_stops_the_pictures(self):
         got = self.page(*self.picked(), {"eval": f"(window.v = {SMALL}.querySelector('video').srcObject.getVideoTracks()[0], v.readyState)"},
                         {"eval": "(documentPictureInPicture.window.close(), 1)"}, line("No more pictures|Choose a window"),
-                        {"eval": "[v.readyState, D.shots.seen(), D.on]"}, said("Remark: the label is small, snap"), line("No. 1 has no picture|Choose a window"),
+                        {"eval": "[v.readyState, P.seen(), D.on]"}, said("Remark: the label is small, snap"), line("No. 1 has no picture|Choose a window"),
                         {"mclick": ".dive-press"}, line("No. 1 has no picture|Say “snap”", LITTLE), said("Snap"), line("Snapped, 1 in all|The label is small", LITTLE))
         self.assertIn("live", [g.get("eval") for g in got])
         self.assertIn(["ended", False, True], [g.get("eval") for g in got])
@@ -87,7 +102,7 @@ class Shots(D.Dive):
         self.page(*self.picked())
         urllib.request.urlopen(f"http://127.0.0.1:{self.cdp}/json/close/{self.site}", timeout=10).close()
         got = self.page(line("No more pictures|Choose a window", LITTLE), line("No more pictures|Choose a window"),
-                        {"eval": f"[{SMALL}.querySelector('.dive-face').hidden, D.shots.seen()]"})
+                        {"eval": f"[{SMALL}.querySelector('.dive-face').hidden, P.seen()]"})
         self.assertEqual(got[-1]["eval"], [True, True])
 
     def test_the_mode_off_lets_go_of_the_window_and_comes_back_from_there(self):
@@ -97,7 +112,7 @@ class Shots(D.Dive):
         self.assertEqual([g["eval"] for g in got if "eval" in g][-2:], [["ended", False, True], True])
 
     def test_a_browser_without_the_small_window_says_so_and_keeps_the_words(self):
-        got = self.page(*self.at(), SAY, {"eval": "(delete window.documentPictureInPicture, 1)"}, said("Remark: the label is small, snap"),
+        got = self.page(*self.at(), {"eval": "(delete window.documentPictureInPicture, 1)"}, said("Remark: the label is small, snap"),
                         line("Written down, 1 in all|No pictures here: the small window works in Chrome, Edge and Firefox on a computer"),
                         {"eval": "document.querySelectorAll('.dive-press').length"}, said("That's all for design"),
                         {"until": "D.runner.state().mode === 'done'", "ms": 9000}, {"eval": "document.getElementById('msg').value"})
@@ -108,7 +123,7 @@ class Shots(D.Dive):
         lost = """(window.given = 0, window.real = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'srcObject'),
           Object.defineProperty(HTMLMediaElement.prototype, 'srcObject', { configurable: true, get() { return real.get.call(this); },
             set(s) { real.set.call(this, s && !given++ ? new MediaStream() : s); } }), 1)"""
-        got = self.page(*self.at(), SAY, {"eval": lost}, said("Remark."), {"mclick": ".dive-press"}, line("The window is chosen|Say “snap”", LITTLE),
+        got = self.page(*self.at(), {"eval": lost}, said("Remark."), {"mclick": ".dive-press"}, line("The window is chosen|Say “snap”", LITTLE),
                         said("Remark: the label is small, snap"), line("Snapped, 1 in all|The label is small", LITTLE), {"eval": "given"})
         self.assertGreaterEqual(got[-1]["eval"], 2)
         self.assertTrue(got[-2]["until"])
@@ -126,7 +141,7 @@ class Shots(D.Dive):
         got = self.page(*self.picked(), said("Remark: the label is small, snap"), line("Snapped, 1 in all|The label is small", LITTLE),
                         {"eval": "(window.f0 = fetch, window.fetch = (u, o) => String(u.url || u).includes('upload') ? Promise.reject(new TypeError('x')) : f0(u, o), 1)"},
                         said("That's all for design"), {"until": "D.runner.state().mode === 'stopped'", "ms": 20000},
-                        {"eval": f"[document.getElementById('msg').value, document.querySelectorAll('#main .pchip').length, D.shots.started, {LINE}]"},
+                        {"eval": f"[document.getElementById('msg').value, document.querySelectorAll('#main .pchip').length, P.notes(), {LINE}]"},
                         {"eval": "(window.fetch = f0, 1)"}, said("That's all for design"), {"until": "D.runner.state().mode === 'done'", "ms": 9000},
                         {"eval": "document.getElementById('msg').value"})
         self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)][-1],
@@ -135,7 +150,7 @@ class Shots(D.Dive):
 
     def test_the_words_outlive_a_reload_and_the_strip_says_the_pictures_did_not(self):
         got = self.page(*self.picked(), said("Remark: the label is small, snap"), line("Snapped, 1 in all|The label is small", LITTLE),
-                        *self.at(), SAY, line("The pictures are gone, the words are here|Choose a window"), said("That's all for design"),
+                        *self.at(), line("The pictures are gone, the words are here|Choose a window"), said("That's all for design"),
                         {"until": "D.runner.state().mode === 'done'", "ms": 9000}, {"eval": "document.getElementById('msg').value"})
         self.assertEqual(got[-1]["eval"], "The label is small")
 

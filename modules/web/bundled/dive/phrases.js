@@ -1,0 +1,28 @@
+// The phrases the page understands by itself, before any model: stop, turn off, send, take back, go on, yes, no. The words
+// of the page's language are in the catalogs (web.dive.say_*, forms split by "|"), the English ones work everywhere.
+const EN = { stop: "stop|wait|hold on", off: "stop listening|voice off", send: "send|send it|send the message|send the remarks",
+  undo: "undo|take it back", resume: "go on|finish it", yes: "yes|yeah", no: "no" };
+
+export const plain = (text) => text.toLowerCase().replaceAll("\u0451", "\u0435").replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
+
+export function createPhrases(t) {
+  const forms = {};
+  for (const [k, en] of Object.entries(EN)) forms[k] = new Set([...en.split("|"), ...t(`web.dive.say_${k}`).split("|")].map(plain).filter(Boolean));
+  const whole = (kind, text) => forms[kind].has(plain(text));
+  const heads = (kind, text) => { const p = plain(text) + " "; return [...forms[kind]].some((f) => p.startsWith(f + " ")); };
+  return {
+    // a stop is the word alone, or the word at the start and a break after it: "stop the session" is a request about a session
+    stops: (text) => whole("stop", text) || [...forms.stop].some((f) => new RegExp(`^${f}\\s*[.,!?]`, "u").test(text.trim().toLowerCase().replaceAll("\u0451", "\u0435"))),
+    // the kind of a finished phrase that is one of the forms and nothing else, or ""
+    kind: (text) => Object.keys(forms).find((k) => k !== "stop" && whole(k, text)) || "",
+    refuses: (text) => heads("no", text),
+    // the word for sending glued to the end of dictated words: how many words it takes there, 0 — none
+    glued: (text) => { const p = plain(text); return Math.max(0, ...[...forms.send].filter((f) => p !== f && p.endsWith(" " + f)).map((f) => f.split(" ").length)); },
+  };
+}
+
+// the person's own words from where the model says they begin: found once, else null
+export function tail(text, anchor) {
+  const at = text.indexOf(anchor);
+  return at < 0 || text.indexOf(anchor, at + 1) >= 0 ? null : text.slice(at).trim();
+}

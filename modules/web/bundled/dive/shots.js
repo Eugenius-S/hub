@@ -5,6 +5,7 @@ import { S } from "/static/js/state.js";
 import { boxes } from "/static/js/boxes.js";
 import { addFiles, withoutMark } from "/static/js/attachments.js";
 import { createBook, createReader, lead } from "./notes.js";
+import { tail } from "./phrases.js";
 import { createLittle, supported } from "./pip.js";
 
 const SIDE = 2000;       // px, the longer side of a kept picture: a bigger one the model gets scaled down anyway
@@ -16,10 +17,10 @@ export function attach(dive, hub) {
   const { t, el } = hub;
   const d = (key, p) => t(`web.dive.shot_${key}`, p);
   const reader = createReader((k) => d(`say_${k}`)), book = createBook();
-  let track = null, asking = false, lost = false, failed = false, lastPicture = null, sent = 0, frames = [], back = 0, reloaded = false;
+  let track = null, asking = false, lost = false, failed = false, lastPicture = null, sent = 0, frames = [], back = 0, reloaded = false, awake = false;
 
-  const little = createLittle({ el, t, onStop: () => dive.runner.stop(), onOff: () => dive.turn(!dive.on), onName: dive.name,
-    onClose: () => release(true) });
+  const little = createLittle({ el, t, onStop: () => dive.stop(), onOff: () => dive.turn(!dive.on), onName: (name) => dive.pick(name),
+    onSeen: () => dive.on && dive.seen(), onClose: () => release(true) });
 
   // ---- the chosen window
   const live = () => !!track && track.readyState === "live" && little.open;
@@ -200,7 +201,7 @@ export function attach(dive, hub) {
     if (!got) return null;
     if (got.kind === "start") { book.begin(); dive.say({ ...tale(), stay: true }); return true; }
     if (got.kind === "collect") {
-      const names = got.to ? dive.names?.(got.to) || [] : S.cur ? [S.cur.name] : [];
+      const names = got.to ? dive.names(got.to) : S.cur ? [S.cur.name] : [];
       if (!book.size || names.length !== 1) return null;   // whose it is, the listening part asks
       return [dive.acts.open(names[0]), collect(names[0])];
     }
@@ -208,9 +209,22 @@ export function attach(dive, hub) {
     return [note(got.text || "", { wanted: got.shot, c: got.shot ? c || frame() : null })];
   }
 
+  // what the small model made of a phrase: a remark that goes on the list, or whose the list is
+  function plan(steps, text) {
+    const [kind, id, anchor] = steps.length === 1 ? steps[0] : [];
+    if (kind === "note") { const own = tail(text, anchor); return own && [note(reader.clean(own))]; }
+    if (kind === "collect" && book.size && (S.snap?.sessions || []).some((s) => s.name === id)) return [dive.acts.open(id), collect(id)];
+    return null;
+  }
+
   // the strip's view for the small window; with nothing to say there it tells where the list stands
   function show(view) {
     clearTimeout(back);
+    if (!awake) {   // the first one since the microphone was turned on
+      awake = true;
+      picture();
+      if (reloaded) { reloaded = false; dive.say({ line: d("reloaded"), more: supported() ? d("pick") : "", press: supported() ? pick : null, stay: true }); return; }
+    }
     if (!little.open) return;
     if (view.mode === "sending" && sent) view = { ...view, more: d("sending", { n: sent }) };
     else if (view.act && view.more) view = { ...view, more: d("how") };   // Esc and a click on another program do not get here
@@ -224,17 +238,12 @@ export function attach(dive, hub) {
 
   recall();
   return {
-    phrase, quiet, show, collect,
-    note: (text) => note(reader.clean(text)),
-    get started() { return book.open; },
-    hear: (on) => little.hear(on),
+    phrase, plan, show, pick,
+    speech: (start) => { if (!start) quiet(); },
+    notes: () => book.open,
     seen: () => little.seen(),
-    pick,
-    on() {
-      picture();
-      if (reloaded) { reloaded = false; dive.say({ line: d("reloaded"), more: supported() ? d("pick") : "", press: supported() ? pick : null, stay: true }); }
-    },
     off() {
+      awake = false;
       release(false);
       clearTimeout(back);
       little.say({ mode: "off", word: "", sign: "", line: d("off"), more: d("on"), press: () => dive.turn(true) });

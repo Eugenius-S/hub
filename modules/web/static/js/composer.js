@@ -13,6 +13,7 @@ import { boxes } from "./boxes.js";
 import { resolve, run as runCommand, suggest } from "./commands.js";
 import { t } from "./i18n.js";
 import { composerLayout } from "./composer-layout.js";
+import { liveKey } from "./livekey.js";
 import { claim, keptOnPhone, sent, settled, typed } from "./outgoing.js";
 import { dropEntry, entryOf, held as heldByApp, keptOutcome } from "./appsend.js";
 import { busLinkIn, pasteIntoHubs } from "./hubs.js";
@@ -262,7 +263,9 @@ export function buildComposer(props) {
   // the right part of the row: recording strip, the picker on the left, the action icon. Rebuilt when the mode changes, not on every snapshot
   let strip = null, action = null, leading = null, modeSig = null, leadSig = null;
   // while recording, the row holds only the strip and the icon: the picker on the left does not crowd it
-  const barParts = () => [...(strip ? [strip] : []), ...(leading && !strip ? [leading] : []), hint, spacer, ...(action.hubDict ? [action.hubDict] : []), action];
+  const live = o.id === "msg" ? liveKey() : null;   // voice control of the page: the session's field only
+  const barParts = () => [...(strip ? [strip] : []), ...(leading && !strip ? [leading] : []), hint, spacer, ...(action.hubDict ? [action.hubDict] : []),
+    ...(live && !strip ? [live] : []), action];
 
   function draw() {
     const list = (S.pending[key] = S.pending[key] || []);

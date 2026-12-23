@@ -39,7 +39,7 @@ function sheets(doc) {
   tintAll(doc);
 }
 
-export function createLittle({ el, t, onStop, onOff, onName, onClose }) {
+export function createLittle({ el, t, onStop, onOff, onName, onSeen, onClose }) {
   let win = null, cloud = null, face = null, video = null, still = null;
   const look = new MutationObserver(() => win && dress(win.document));
   DARK.addEventListener("change", () => win && tintAll(win.document));
@@ -49,8 +49,7 @@ export function createLittle({ el, t, onStop, onOff, onName, onClose }) {
     const doc = win.document;
     sheets(doc); dress(doc);
     doc.title = t("web.dive.strip");
-    cloud = createCloud({ el, t, onStop, onOff, onName: (name) => { window.focus(); onName(name); } });
-    cloud.root.popover = null;   // nothing here to be on top of
+    cloud = createCloud({ el, t, onStop, onOff, onName: (name) => { window.focus(); onName(name); }, doc });
     face = el("div", "dive-face"); face.hidden = true;
     video = el("video"); video.muted = true; video.playsInline = true;
     video.setAttribute("aria-label", t("web.dive.shot_view"));
@@ -58,6 +57,7 @@ export function createLittle({ el, t, onStop, onOff, onName, onClose }) {
     still.setAttribute("role", "img"); still.setAttribute("aria-label", t("web.dive.shot_last"));
     face.append(video, still);
     doc.body.replaceChildren(cloud.root, face);
+    doc.addEventListener("visibilitychange", onSeen);
     // Esc in this window is a stop as on the page: the page does not hear it
     doc.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); onStop(); } });
     look.observe(document.documentElement, { attributes: true });
@@ -67,6 +67,7 @@ export function createLittle({ el, t, onStop, onOff, onName, onClose }) {
     win = cloud = face = video = still = null;
     look.disconnect();
     onClose();
+    onSeen();
   }
 
   return {
@@ -81,6 +82,7 @@ export function createLittle({ el, t, onStop, onOff, onName, onClose }) {
       win = w;
       w.addEventListener("pagehide", () => { if (win === w) gone(); });
       build();
+      onSeen();
     },
     close() { const w = win; gone(); w?.close(); },
     say(view) {
@@ -88,7 +90,6 @@ export function createLittle({ el, t, onStop, onOff, onName, onClose }) {
       cloud.show(view);
       if (view.mode === "off") cloud.root.querySelector(".dive-off").setAttribute("aria-label", t("web.dive.shot_on"));
     },
-    hear(on) { cloud?.root.toggleAttribute("data-hear", on); },
     // null — nothing to show; "live" — the chosen window; a frame — that very picture. pale — the last try took nothing
     picture(what, { pale = false } = {}) {
       if (!face) return;

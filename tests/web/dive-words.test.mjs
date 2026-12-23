@@ -30,7 +30,8 @@ test("a stop keeps the word on a phone in the line, and stays until the next req
 });
 test("only while the hub acts the whole cloud is a stop", () => {
   const acting = (mode) => said(t, { mode, step: step("open"), results: [] }).act === true;
-  assert.deepEqual(["acting", "frozen", "stopped", "done", "idle"].map(acting), [true, true, false, false, false]);
+  assert.deepEqual(["acting", "frozen", "stopped", "done"].map(acting), [true, true, false, false]);
+  assert.equal(said(t, { mode: "idle", results: [] }), null);
 });
 test("every kind of step has all its words", () => {
   for (const id of ["open", "view", "back", "find", "scroll", "write"])

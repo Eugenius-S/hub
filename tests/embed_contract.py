@@ -90,6 +90,19 @@ class VoiceCloud(_Slot):
         self.assertLessEqual({"fallback", "on_text", "here", "last"}, set(got))
 
 
+class Listen(_Slot):
+    def test_an_empty_hub_says_why_or_that_it_can(self):
+        got = self.module.status(self.folder())
+        self.assertIsInstance(got.get("ok"), bool)
+        if not got["ok"]:
+            self.assertIsInstance(got.get("why"), str)
+        self.assertTrue(issubclass(self.module.Failure, Exception))
+
+    def test_an_unknown_conversation_is_over(self):
+        self.assertEqual(self.module.events("nobody", 3), {"events": [], "next": 3, "over": "other_tab"})
+        self.assertIs(self.module.ask("nobody", 1, "open maps", {}), False)
+
+
 class Stats(_Slot):
     def test_off_by_default(self):
         got = self.module.settings({})
@@ -121,4 +134,5 @@ class CodexPool(_Slot):
 
 
 SLOTS = {"profile": Profile, "gateway": Gateway, "conduit": Conduit, "speech": Speech, "voice_cloud": VoiceCloud,
+         "listen": Listen,
          "stats": Stats, "codex_pool": CodexPool}
