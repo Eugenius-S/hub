@@ -20,8 +20,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   to people stay your own press: the hub does not let the voice do them, whatever the button is called. The sound and the
   names of your sessions go to OpenAI under the ChatGPT sign-in of Codex, only while the microphone is on; it turns off
   after 5 minutes with nothing said to the hub. Works on Linux, where Codex can be shut off from the rest of the machine;
-  elsewhere the plate says why it does not start. Turn it off for good in Settings → Plugins → dive. Needs `hub restart`
-  and a reload of the page
+  elsewhere the plate says why it does not start. Turn it off for good in Settings → Plugins → Voice control. Needs
+  `hub restart` and a reload of the page
 - Voice control: remarks with pictures. Say "remark: the label is small, snap" and the hub keeps the words with one picture
   of a window you chose; "that's all for design" puts the numbered list with its pictures into that session's field, and
   "send" sends it. A small window over other programs shows the microphone and the last picture. Chrome, Edge and Firefox
@@ -69,6 +69,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   dictate into, these words stand at the top of the page. A microphone that worked on this page and then stopped
   answering is reported after 5 seconds, as before. Reload the page
 - Security: update. Nothing changes in how you use the hub, and there is nothing to set. Needs `hub restart`
+- Files: a link in an html report that opens a new tab opens it as an ordinary tab. Before, the tab stayed in the report's
+  sandbox: the site in it could not sign in, load its modules or keep its data, and looked broken. A tab opened earlier
+  stays as it was; open the link again. Reload the Files page once; no restart — thanks: @visualpharm (PR #266)
+- Security: update. Nothing changes in how you use the hub. If you run your own relay, run the release's `relay.sh` on its
+  server again
 
 ## 2026-12-22
 - Sessions run on Claude Code 2.1.355: opus and sonnet are the 5.6 models. The model button under the input field and
