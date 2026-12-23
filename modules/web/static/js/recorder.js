@@ -122,10 +122,11 @@ function leave(why) {
 }
 // the calm line of the wait: a message field shows it in its recording strip (voice.js); a dictated field has no strip and
 // its own line is for failures (red), so there it is the page's banner; the banner cannot be seen or is taken — that line after all
+let inBanner = false;
 function asks(on) {
   const text = t("web.voice.mic_answer");
-  if (!on) calmGone(text);
-  else if (V.target?.kind === "dictate" && !calm(text)) V.target.say(text);
+  if (!on) { inBanner = false; calmGone(text); }
+  else if (V.target?.kind === "dictate" && !(inBanner = calm(text))) V.target.say(text);
 }
 // {stream, slow}: slow — it took a person's answer, not a slow device
 function openMic(known) {
@@ -281,7 +282,9 @@ export { clock, fmt };
 const painters = new Set();
 export const onChange = (fn) => painters.add(fn);
 const paint = () => painters.forEach((fn) => fn());
-setInterval(() => { for (const n of document.querySelectorAll(`[data-rec-clock]${OWN}`)) n.textContent = clock(); paint(); }, 500);
+setInterval(() => { for (const n of document.querySelectorAll(`[data-rec-clock]${OWN}`)) n.textContent = clock(); paint();
+  if (inBanner && !$("banner").textContent) asks(true);   // the connection's words took the banner and are gone, the wait is not
+}, 500);
 document.addEventListener("keydown", (e) => {
   // while recognizing — only when the strip with its cross is on screen (this field's): Esc is not taken for a recognition elsewhere
   if (e.key === "Escape" && (V.rec || V.opening || (V.busy && !dictating() && document.querySelector(".recstrip .rec-cancel")))) { e.stopPropagation(); cancel(); }

@@ -27777,18 +27777,21 @@ class PageInChrome(test_web.WebTest):
         asks = {"until": f"{ban}.includes('Answer the system')", "ms": 3000}
         idle = {"until": "document.querySelector('#one-mic .spin-dot') === null", "ms": 3000}
         see = {"eval": f"[JSON.stringify(window.__errs), {ban}, window.__gum, window.__stopped, document.querySelector('#one-mic').className]"}
+        # the page's own words (the connection was lost and came back) take the banner for a while: the calm ones return
+        lost = "import('/static/js/api.js').then((m) => { m.banner('no connection', true); m.banner(''); }), 1"
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/x/dz"}, {"errors": 1500},
                         {"until": "!!document.querySelector('#one-mic') && !document.querySelector('#one-mic').hidden", "ms": 8000},
                         {"eval": self.asked_mic_stub(quick=True)},
-                        {"eval": "(document.querySelector('#one').focus(), 1)"}, {"eval": self.dz_space("keydown")}, asks, see,
+                        {"eval": "(document.querySelector('#one').focus(), 1)"}, {"eval": self.dz_space("keydown")}, asks, {"eval": lost}, {"sleep": 900}, see,
                         {"eval": self.dz_space("keyup")}, {"eval": self.dz_click("#one-mic")}, idle, {"sleep": 200}, see,   # a click ends the wait
                         {"eval": self.dz_click("#one-mic")}, asks, {"eval": self.dz_click("#two-mic")}, idle, {"sleep": 200}, see,   # so does any other microphone
                         {"eval": self.dz_click("#one-mic")}, asks, {"eval": "(window.__open(), window.__open(), window.__open())"},
                         idle, {"sleep": 300}, see)
-        for i in (6, 10, 14, 16, 20, 22):
+        for i in (6, 12, 16, 18, 22, 24):
             self.assertTrue(got[i]["until"], i)
-        waiting, cancelled, other, allowed = (got[i]["eval"] for i in (7, 12, 18, 24))
+        waiting, cancelled, other, allowed = (got[i]["eval"] for i in (9, 14, 20, 26))
         self.assertEqual(waiting[0], "[]")
+        self.assertIn("Answer the system", waiting[1])
         self.assertEqual(waiting[2:4], [1, 0])
         self.assertNotIn("err", waiting[4].split())
         self.assertEqual((len(json.loads(cancelled[0])), cancelled[1]), (1, ""))
