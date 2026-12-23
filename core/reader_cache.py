@@ -112,8 +112,9 @@ class Checkpoint:
         except Exception:  # noqa: BLE001 - optional cache: missing, corrupt, old or unwritable
             return None
 
-    def capture(self, reader, offset, ino):
-        """Under the Tail's read lock: if a write is due - the pickled reader and what it consumed, for write; else None."""
+    def capture(self, reader, offset, ino, foreign=False):
+        """Under the Tail's read lock: if a write is due - the pickled reader and what it consumed, for write; else None.
+        foreign - the reader came from other code and is not made anew yet: it is not saved as this code's."""
         now = time.monotonic()
         if now < self.next_write:
             return None
@@ -125,18 +126,18 @@ class Checkpoint:
         except Exception as e:  # noqa: BLE001 - failure to cache must not stop the journal reader
             _failed(e)
             return None
-        return blob, offset, ino, i18n.current()
+        return blob, offset, ino, i18n.current(), foreign
 
     def write(self, job):
         """Outside the read lock: signs and writes what capture took."""
         from core.tail import _cache_key
-        blob, offset, ino, lang = job
+        blob, offset, ino, lang, foreign = job
         tmp = None
         try:
             # A running process can outlive a source update. Never label its old
             # in-memory reader with the new source signature, nor with its own: it may have
             # loaded some of the new files since. The next start takes it as other code's.
-            code = self.code if code_signature() == self.code else OTHER
+            code = self.code if not foreign and code_signature() == self.code else OTHER
             st = os.stat(self.path)
             if st.st_ino != ino:
                 return   # the journal was rotated meanwhile: the next write is under the new one

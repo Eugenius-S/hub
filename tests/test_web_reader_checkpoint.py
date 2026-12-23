@@ -153,7 +153,7 @@ class ReaderCheckpoint(unittest.TestCase):
             self.j.write(bad, self.j.event("core.rejected", None, {"of": bad["seq"], "type": bad["type"], "reason": "no"}))
         tail, folded = self.started_by_other_code()
         self.assertEqual(folded, 15)   # only what came after the checkpoint
-        self.assertTrue(tail.ready and tail.published and tail.renewing)
+        self.assertTrue(tail.ready and tail.published and tailstart.foreign(tail))
         self.assertIn("Earlier message", str(tail.snapshot["timelines"]))
         first, rev, epoch = tail.reader, tail.rev, tail.snapshot["epoch"]
         self.j.append("message.received", None, {"to": "a", "text": "while it was made", **OWNER})
@@ -186,7 +186,6 @@ class ReaderCheckpoint(unittest.TestCase):
         first, stop = tail.reader, threading.Event()
         self.addCleanup(stop.set)
         tailstart.renew(tail, stop)
-        self.assertFalse(tail.renewing)
         for t in [t for t in threading.enumerate() if t.name == "reader-renew"]:
             t.join(10)
         self.assertIsNot(tail.reader, first)
@@ -197,6 +196,77 @@ class ReaderCheckpoint(unittest.TestCase):
         with mock.patch.object(reader_cache, "code_signature", return_value="new code"):
             save(tail)
             self.assertIsNotNone(reader_cache.Checkpoint(self.path).restore())   # the next start has one of its own code
+
+    def test_a_reader_this_code_fails_on_is_dropped_and_the_journal_read_from_its_start(self):
+        # code review 12-23: the reader's thread would have ended on it, and so on every next start
+        self.saved()
+        self.j.append("message.received", None, {"to": "a", "text": "newer", **OWNER})
+        real, broken = views.Reader.feed, []
+
+        def feed(reader, event, known=None):
+            if tail.foreign is reader:
+                broken.append(event)
+                raise KeyError("a row of an older shape")
+            return real(reader, event, known)
+        with mock.patch.object(reader_cache, "code_signature", return_value="new code"):
+            tail = Tail(self.path, checkpoint=True)
+            with mock.patch.object(views.Reader, "feed", feed):
+                self.assertTrue(tail.poll())
+        self.assertTrue(broken and tail.ready)
+        self.assertFalse(tailstart.foreign(tail))
+        self.assertIn("newer", str(tail.snapshot["timelines"]))
+        self.saved()
+        with mock.patch.object(reader_cache, "code_signature", return_value="new code"), \
+                mock.patch.object(reducer, "loaded", side_effect=KeyError("state")):
+            self.assertIsNone(tailstart.restore(Tail(self.path, checkpoint=True)) or None)
+
+    def test_a_reader_not_made_anew_is_not_saved_as_this_code_s(self):
+        self.saved()
+        tail, _ = self.started_by_other_code()
+        self.j.append("message.received", None, {"to": "a", "text": "newer", **OWNER})
+        with mock.patch.object(reader_cache, "code_signature", return_value="new code"):
+            tail.checkpoint.next_write = 0
+            self.assertTrue(tail.poll())
+            self.assertFalse(reader_cache.Checkpoint(self.path).load()[3])
+            self.assertTrue(tailstart.renewed(tail, threading.Event()))
+            tail.poll()
+            self.j.append("message.received", None, {"to": "a", "text": "newest", **OWNER})
+            tail.checkpoint.next_write = 0
+            tail.poll()
+            self.assertTrue(reader_cache.Checkpoint(self.path).load()[3])
+
+    def test_a_failure_of_the_machine_and_a_rotation_are_tried_again(self):
+        self.saved()
+        tail, _ = self.started_by_other_code()
+        first, whole, tries = tail.reader, tailstart._fold, []
+
+        def fold(*a, **k):
+            tries.append(1)
+            if len(tries) == 1:
+                raise OSError(24, "Too many open files")
+            return whole(*a, **k) if len(tries) > 2 else False   # the second: rotated under it
+        with mock.patch.object(tailstart, "_fold", fold), mock.patch.object(tailstart, "PAUSE", 0), \
+                mock.patch.object(tailstart, "AGAIN", 0), mock.patch("sys.stderr"):
+            tailstart._renew(tail, threading.Event())
+        self.assertIsNot(tail.reader, first)
+
+    def test_the_state_folded_anew_stays_when_the_core_s_was_not_found(self):
+        self.saved()
+        tail, _ = self.started_by_other_code()   # no state file here: the state is the other code's
+        tail.reader.state["sessions"]["a"]["state"] = "failed"
+        self.assertTrue(tailstart.renewed(tail, threading.Event()))
+        self.assertNotEqual(tail.reader.state["sessions"]["a"]["state"], "failed")
+
+    def test_the_running_step_s_new_row_goes_to_whoever_holds_the_old_one(self):
+        self.j.append("session.started", "a", {})
+        self.j.append("turn.tool", "a", {"id": "t1", "name": "Write", "input": {"file_path": "/w/x"}})
+        self.saved()
+        tail, _ = self.started_by_other_code()
+        given = []
+        tail.rows = given.extend
+        self.assertTrue(tailstart.renewed(tail, threading.Event()))
+        self.assertEqual([(s, r["id"]) for s, r in given], [("a", "t1")])
+        self.assertIs(given[0][1], tail.reader.tools["t1"])
 
     def test_a_reader_read_anew_meanwhile_is_not_replaced(self):
         self.saved()
@@ -210,12 +280,14 @@ class ReaderCheckpoint(unittest.TestCase):
             self.assertFalse(tailstart.renewed(tail, threading.Event()))
 
     def test_a_restart_of_the_whole_hub_goes_on_from_the_checkpoint_into_the_new_journal(self):
+        journal.rotate(self.tmp.name, reducer.replay(journal.read(self.path)))   # a hub's first archive has no carry to join
+        self.j = journal.Journal(self.path)
         first = self.saved()
         self.j.append("message.received", None, {"to": "a", "text": "after the checkpoint", **OWNER})
         journal.rotate(self.tmp.name, reducer.replay(journal.read(self.path)))
         tail = Tail(self.path, checkpoint=True)
         tail.poll()
-        self.assertTrue(tail.renewing)
+        self.assertTrue(tailstart.foreign(tail))
         self.assertIn("after the checkpoint", str(tail.snapshot["timelines"]))
         self.assertTrue(tailstart.renewed(tail, threading.Event()))
         fresh = Tail(self.path)

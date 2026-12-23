@@ -67,7 +67,9 @@ class Tail:
         self.fresh, self.had, self.published = True, False, False
         self.checkpoint = None
         self.checkpoint_tried = False
-        self.renewing = False   # the checkpoint taken is of other code: its reader is to be made anew (core/tailstart.py)
+        self.foreign = None     # the reader of a checkpoint of other code: to be made anew (core/tailstart.py)
+        self.renewing = False   # ... and the thread that does it was started
+        self.core_of = None     # the reader whose state was last found to be the core's (adopt_core_state)
         self.adopt_next = 0.0   # monotonic: when the state is compared with the core's next
         self.adopt_misses = 0   # the comparisons in a row that found no usable state file
         self.adopted = 0        # how many times the state was replaced by the core's (adopt_core_state)
@@ -86,13 +88,13 @@ class Tail:
                 pass
         with self.reading:
             started = self._from_core()
-            fed = self._poll() or started
+            fed = tailstart.poll(self) or started
             # the pass from the start, if there was one, is over - if the reader already holds a journal: not "another rotation
             # happened while we were deciding" after a reset and not a new file without a single whole line (otherwise requests would take the empty reset reader)
             self.ready = not self.fresh
             if self.ready and time.monotonic() >= self.adopt_next and self.adopt_core_state(snap):
                 fed = self._publish(True) or fed
-            job = self.checkpoint.capture(self.reader, self.offset, self.ino) if fed and self.ready and self.checkpoint else None
+            job = self.checkpoint.capture(self.reader, self.offset, self.ino, tailstart.foreign(self)) if fed and self.ready and self.checkpoint else None
         if job:
             self.checkpoint.write(job)   # hashing the journal and writing the file - without holding page requests
         return fed
@@ -311,6 +313,7 @@ class Tail:
                                               else ADOPT_RETRY)
         if core is journal.AHEAD:
             core = None
+        self.core_of = self.reader if core is not None else self.core_of
         if core is None or core == self.reader.state:
             return False
         self.reader.state = core
