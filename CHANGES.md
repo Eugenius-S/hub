@@ -17,7 +17,7 @@ attaches to each session's next message only what it has not seen yet; the page 
   cards, deleting and writing to people stay your own press. The sound and the names of your sessions go to OpenAI under
   the ChatGPT sign-in of Codex, only while the microphone is on; it turns off after 5 minutes with nothing said to the hub.
   Works on Linux, where Codex can be shut off from the rest of the machine; elsewhere the plate says why it does not start.
-  Turn it off for good in Settings → Plugins → dive. Needs `hub restart` and a reload of the page
+  Turn it off for good in Settings → Plugins → Voice control. Needs `hub restart` and a reload of the page
 - Voice control: remarks with pictures. Say "remark: the label is small, snap" and the hub keeps the words with one picture
   of a window you chose; "that's all for design" puts the numbered list with its pictures into that session's field, and
   "send" sends it. A small window over other programs shows the microphone and the last picture. Chrome, Edge and Firefox

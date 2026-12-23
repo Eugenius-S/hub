@@ -20341,17 +20341,22 @@ class PageInChrome(test_web.WebTest):
             {name:'reentry-missing', base:'/ext/registry/', main:'absent.js'},
             {name:'reentry-second', base:'/ext/registry/', main:'second.js'}
           ];
+          let listed = saved;
           const load = entries => {
             S.snap.extensions = entries;
             const pending = ext.loadExtensions();
-            S.snap.extensions = saved;
+            S.snap.extensions = listed;
             return pending;
           };
           window.__reentryOrder = [];
           const first = load(additions);
           const updated = [...additions, {name:'reentry-arrived', base:'/ext/registry/', main:'arrived.js'}];
           // renders while the first module still waits: they settle before it is released
-          window.__reentryRepeated = await Promise.all(Array.from({length:5}, () => load(updated)));
+          const repeated = await Promise.all(Array.from({length:5}, () => load(updated)));
+          // from here the hub lists them: a plugin gone from the list would be loaded anew when it comes back, and the
+          // one whose file the hub does not have (404) is not asked for again while it is listed
+          S.snap.extensions = listed = updated;
+          window.__reentryRepeated = repeated;
           window.__reentryFirst = await first;
           window.__reentryFollowup = await load(updated);
           window.__reentryRetry = await load(updated);
@@ -22116,7 +22121,7 @@ class PageInChrome(test_web.WebTest):
                                      f"const l = {row}.querySelector('.plugin-part'); [l.getAttribute('aria-expanded'), l.classList.contains('clamp-1')]"},
                             {"errors": 1500})
         self.assertTrue(got[2]["until"], got[2])
-        self.assertEqual(got[3]["eval"], ["Installed 5", "Catalog", "Available to install 3", "Claude and Codex plugins 1", "Marketplaces 2"])   # Components, Files, Flow, Tools, Usage
+        self.assertEqual(got[3]["eval"], ["Installed 6", "Catalog", "Available to install 3", "Claude and Codex plugins 1", "Marketplaces 2"])   # Components, Files, Flow, Tools, Usage, Voice control
         self.assertEqual(got[4]["eval"], "dusk,notes,owl")       # fox of zeta is not in the shared list
         self.assertFalse(got[5]["eval"])                          # one catalog left there: no catalog filter
         self.assertEqual(got[6]["eval"], "shop,zeta")             # the catalogs themselves stay at the bottom

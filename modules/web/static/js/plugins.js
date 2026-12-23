@@ -262,11 +262,14 @@ function fold(key, label, body, value, cls = "") {
 }
 function openFold(d) { if (d) { folds.set(d.dataset.key, true); d.open = true; } }
 
+// the name a row shows: one built into the hub that has no page of its own is called as the button that starts it
+const CALLED = { dive: "web.dive.key" };
+const calledOf = (p) => (p.bundled && CALLED[p.name] ? t(CALLED[p.name]) : p.name.replace(/^.*:/, ""));
 let menuName = null;   // the plugin whose "…" menu is open: the section is rebuilt with every snapshot
 // the switch of a plugin: it presses the same hidden "Enable / Disable" button, so that the request, the note and the
 // outcome stay in one place; a refused request puts the switch back
 function switchOf(p, note) {
-  const short = p.name.replace(/^.*:/, "");
+  const short = calledOf(p);
   const s = el("input", "switch");
   s.type = "checkbox";
   s.checked = !p.disabled;
@@ -279,14 +282,14 @@ function switchOf(p, note) {
   return s;
 }
 function installedRow(p) {
-  const short = p.name.replace(/^.*:/, "");
+  const short = calledOf(p);
   const r = el("article", "plugin-row" + (p.disabled ? " off" : ""));
   if (failedOf(p)) r.dataset.failed = "1";
   // from the catalog: installed from it (market) or installed before catalogs from a source the catalog pinned (the
   // core matches them by source) — updated to the catalog's version
   const entry = entryOf(p.name) || null;
   const from = p.market || entry?.catalog;
-  r.dataset.text = [p.name, p.source, p.description, p.why, from, KINDS(p).join(" ")].join(" ").toLowerCase();
+  r.dataset.text = [p.name, short, p.source, p.description, p.why, from, KINDS(p).join(" ")].join(" ").toLowerCase();
   const old = (available || []).find((a) => sameRepo(a.repo, p.source));
   tag(r, { ...p, category: entry?.category ?? old?.category }, from || old?.cat);
   const main = el("div", "plugin-main");
@@ -866,7 +869,7 @@ function bands() {
       r?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
       r?.querySelector(":scope > .plugin-actions button")?.focus({ preventScroll: true });   // the row's own buttons: those behind "…" are hidden
     });
-    out.push(band(t("web.plugins.band_failed", { count: failed.length }), failed.map((p) => p.name.replace(/^.*:/, "")).join(", "), [show]));
+    out.push(band(t("web.plugins.band_failed", { count: failed.length }), failed.map(calledOf).join(", "), [show]));
   }
   return out;
 }
