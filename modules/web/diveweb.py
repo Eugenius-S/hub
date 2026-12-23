@@ -17,8 +17,17 @@ PATHS = ("/api/dive/start", "/api/dive/ask", "/api/dive/stop")
 SDP_MAX, TEXT_MAX = 64_000, 2000
 
 
+def carried(slot):
+    """The build has the code of the slot. A page started on an earlier release keeps that release's core/embed.py in
+    memory, with no such slot in its table: for it the answer is no, until its restart."""
+    try:
+        return cutout.present(slot)
+    except KeyError:
+        return False
+
+
 def _ears():
-    if not cutout.present("listen"):
+    if not carried("listen"):
         return None
     from modules.voice import listen
     return listen
