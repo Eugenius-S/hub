@@ -5,6 +5,7 @@ import { acts, fieldFree } from "/static/js/pageacts.js";
 import { go } from "/static/js/dialogs.js";
 import { createCloud } from "./cloud.js";
 import { createRunner } from "./plan.js";
+import { attach } from "./shots.js";
 import { said, undone } from "./words.js";
 
 const NARROW = matchMedia("(max-width: 760px)"), TOUCH = matchMedia("(pointer: coarse)");
@@ -14,7 +15,9 @@ const LOOK = 250;   // ms the light stands on the target before the step, so tha
 export function createDive(hub, { onOff = () => {} } = {}) {
   let on = false, first = true;
   const t = hub.t;
-  const words = (st) => said(t, st, { first, narrow: NARROW.matches, touch: TOUCH.matches });
+  const words = (st, narrow = NARROW.matches) => said(t, st, { first, narrow, touch: TOUCH.matches });
+  // on the strip and in the small window of remarks (shots.js), which is as narrow as a phone
+  const show = (view, small = view) => { cloud.show(view); shots.show(small); };
   const runner = createRunner({
     async approach(step) {
       const target = step.target?.();
@@ -26,7 +29,7 @@ export function createDive(hub, { onOff = () => {} } = {}) {
     changed(st) {
       if (!on) return;
       if (st.mode !== "acting" && st.mode !== "frozen") first = false;
-      cloud.show(words(st));
+      show(words(st), words(st, true));
     },
   });
   const cloud = createCloud({ el: hub.el, t, onStop: () => runner.stop(), onOff: () => turn(false), onName: (name) => go(name) });
@@ -54,27 +57,38 @@ export function createDive(hub, { onOff = () => {} } = {}) {
       addEventListener("keydown", esc, true);
       for (const k of HANDS) addEventListener(k, hand, { capture: true, passive: true });
       cloud.on();
-      cloud.show(words(runner.state()));
+      show(words(runner.state()), words(runner.state(), true));
+      shots.on();
     } else {
       runner.stop(); runner.rest();
       removeEventListener("keydown", esc, true);
       for (const k of HANDS) removeEventListener(k, hand, { capture: true });
       cloud.off();
+      shots.off();
       onOff();
     }
   }
 
-  return {
+  const dive = {
     acts, fieldFree, runner,
+    name: (name) => go(name),
     get on() { return on; },
     turn,
+    // a line of a part's own; press — the second line is a button. aside — nobody asked for it now: it does not cover what
+    // the hub is doing or the outcome of a stop
+    say({ line, more = "", press = null, stay = false, aside = false }) {
+      if (!on || runner.busy() || (aside && runner.state().mode === "stopped")) return;
+      show({ mode: "answer", word: t("web.dive.answer"), sign: "wave", line, more, press, stay });
+    },
     // "take it back": says what is back and what cannot be
     undo() {
       const r = runner.undo();
-      cloud.show({ mode: "answer", word: t("web.dive.answer"), sign: "wave", line: r ? undone(t, r) : t("web.dive.nothing"), more: "" });
+      show({ mode: "answer", word: t("web.dive.answer"), sign: "wave", line: r ? undone(t, r) : t("web.dive.nothing"), more: "" });
       return r;
     },
   };
+  const shots = dive.shots = attach(dive, hub);
+  return dive;
 }
 
 export let dive = null;

@@ -1,0 +1,128 @@
+"""Voice remarks with pictures in Chrome (spec d4041261, slice 4; the bundled plugin "dive", shots.js and pip.js): the small
+window, one frame per "snap", the list with its pictures as a draft. No ears: the phrases are handed over as text."""
+import tests  # noqa: F401 — keep the machine's settings out
+import json
+import os
+import unittest
+import urllib.parse
+import urllib.request
+
+from tests import test_dive_e2e as D
+from tests import test_web_e2e as E
+
+SHOTS = os.environ.get("HUB_TEST_SHOTS")
+SITE = "<title>shop-page</title><body style='margin:0;background:rgb(192,48,32)'><h1>Shop</h1>"
+LINE = "document.querySelector('.dive-first').textContent + '|' + document.querySelector('.dive-more').textContent"
+SMALL = "documentPictureInPicture.window.document"
+LITTLE = LINE.replace("document.", SMALL + ".")
+SAY = {"eval": """(window.say = (text) => { D.shots.quiet(); const r = D.shots.phrase({ text }); if (Array.isArray(r)) D.runner.start(r); return r === null ? null : true; },
+  D.names = (text) => ['maps', 'billing', 'design'].filter((n) => text.includes(n)), 1)"""}
+# the color of the middle of a picture that is a blob or a file of the hub
+COLOR = """(async (url) => { const b = await createImageBitmap(await (await fetch(url)).blob()), c = new OffscreenCanvas(b.width, b.height).getContext('2d');
+  c.drawImage(b, 0, 0); return [...c.getImageData(b.width >> 1, b.height >> 1, 1, 1).data].slice(0, 3).map((x) => x > 128 ? 1 : 0).join(''); })"""
+
+
+def said(text):
+    return {"eval": f"say({json.dumps(text)})"}
+
+
+def line(want, where=LINE, ms=6000):
+    return {"until": f"({where}) === {json.dumps(want)}", "ms": ms}
+
+
+@unittest.skipUnless(E.READY, "Google Chrome and node are needed")
+class Shots(D.Dive):
+    CHROME_FLAGS = ("--auto-select-tab-capture-source-by-title=shop-page",)
+
+    def setUp(self):
+        super().setUp()
+        self.site = self.tab("data:text/html," + SITE)
+
+    def tab(self, url):
+        req = urllib.request.Request(f"http://127.0.0.1:{self.cdp}/json/new?{urllib.parse.quote(url, safe=':/,%')}", method="PUT")
+        with urllib.request.urlopen(req, timeout=10) as r:
+            tab = json.load(r)
+        # the hub's tab is the one the steps go to: it comes to the front again
+        urllib.request.urlopen(f"http://127.0.0.1:{self.cdp}/json/activate/{self.first()}", timeout=10).close()
+        return tab["id"]
+
+    def first(self):
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.cdp}/json", timeout=10) as r:
+            return [t["id"] for t in json.load(r) if t["type"] == "page"][-1]
+
+    def picked(self):
+        return [*self.at(), SAY, said("Remark."), line("The list of remarks is open|Choose a window"), {"mclick": ".dive-press"},
+                line("The window is chosen|Say “snap”", LITTLE)]
+
+    def test_remarks_with_pictures_become_a_draft(self):
+        got = self.page(*self.picked(), said("Remark: the label is small, snap"), line("Snapped, 1 in all|The label is small", LITTLE),
+                        said("Also: the gap is wide"), line("No. 2 has no picture|Say “snap”", LITTLE),
+                        said("Snap"), line("Snapped, 2 in all|The gap is wide", LITTLE),
+                        said("That's all for billing"), D.mode("answer", 9000), {"until": "D.runner.state().mode === 'done'", "ms": 9000},
+                        {"eval": "[location.hash, document.getElementById('msg').value, document.querySelectorAll('#main .pchip img').length, D.shots.started]"},
+                        {"eval": f"({COLOR}(document.querySelector('#main .pchip img').src).then((c) => {{ window.color = c; }}), 1)"}, {"until": "!!window.color", "ms": 5000}, {"eval": "color"},
+                        {"eval": "D.undo().undone.join()"}, {"eval": "[document.getElementById('msg').value, document.querySelectorAll('#main .pchip').length, D.shots.started]"})
+        self.assertEqual(got[-6]["eval"], ["#/s/billing", "1. The label is small [Image #1]\n2. The gap is wide [Image #2]", 2, False])
+        self.assertEqual(got[-3]["eval"], "100")   # the shop's red, not the hub's page
+        self.assertEqual(got[-2]["eval"], "collect,open")
+        self.assertEqual(got[-1]["eval"], ["", 0, True])
+
+    def test_without_the_word_no_picture_is_kept(self):
+        got = self.page(*self.picked(), said("Remark: the label is small, don't snap"), line("No. 1 has no picture|Say “snap”", LITTLE),
+                        said("Open maps"), {"eval": "D.shots.phrase({ text: 'a chat, he said snap' }) && 1"},
+                        said("That's all for design"), {"until": "D.runner.state().mode === 'done'", "ms": 9000},
+                        {"eval": "[document.getElementById('msg').value, document.querySelectorAll('#main .pchip').length]"})
+        self.assertEqual(got[-1]["eval"], ["The label is small", 0])
+
+    def test_the_small_window_closed_stops_the_pictures(self):
+        got = self.page(*self.picked(), {"eval": f"(window.v = {SMALL}.querySelector('video').srcObject.getVideoTracks()[0], v.readyState)"},
+                        {"eval": "(documentPictureInPicture.window.close(), 1)"}, line("No more pictures|Choose a window"),
+                        {"eval": "[v.readyState, D.shots.seen(), D.on]"}, said("Remark: the label is small, snap"), line("No. 1 has no picture|Choose a window"),
+                        {"mclick": ".dive-press"}, line("No. 1 has no picture|Say “snap”", LITTLE), said("Snap"), line("Snapped, 1 in all|The label is small", LITTLE))
+        self.assertIn("live", [g.get("eval") for g in got])
+        self.assertIn(["ended", False, True], [g.get("eval") for g in got])
+
+    def test_the_window_that_was_captured_is_gone(self):
+        self.page(*self.picked())
+        urllib.request.urlopen(f"http://127.0.0.1:{self.cdp}/json/close/{self.site}", timeout=10).close()
+        got = self.page(line("No more pictures|Choose a window", LITTLE), line("No more pictures|Choose a window"),
+                        {"eval": f"[{SMALL}.querySelector('.dive-face').hidden, D.shots.seen()]"})
+        self.assertEqual(got[-1]["eval"], [True, True])
+
+    def test_the_mode_off_lets_go_of_the_window_and_comes_back_from_there(self):
+        got = self.page(*self.picked(), {"eval": f"(window.v = {SMALL}.querySelector('video').srcObject.getVideoTracks()[0], 1)"}, {"mclick": ".dive-off"},
+                        line("The microphone is off|Turn it on", LITTLE), {"eval": f"[v.readyState, D.on, {SMALL}.querySelector('.dive-face').hidden]"},
+                        {"eval": f"({SMALL}.querySelector('.dive-press').click(), D.on)"}, line("No more pictures|Choose a window", LITTLE))
+        self.assertEqual([g["eval"] for g in got if "eval" in g][-2:], [["ended", False, True], True])
+
+    def test_a_browser_without_the_small_window_says_so_and_keeps_the_words(self):
+        got = self.page(*self.at(), SAY, {"eval": "(delete window.documentPictureInPicture, 1)"}, said("Remark: the label is small, snap"),
+                        line("Written down, 1 in all|No pictures here: the small window works in Chrome, Edge and Firefox on a computer"),
+                        {"eval": "document.querySelectorAll('.dive-press').length"}, said("That's all for design"),
+                        {"until": "D.runner.state().mode === 'done'", "ms": 9000}, {"eval": "document.getElementById('msg').value"})
+        self.assertEqual([g["eval"] for g in got if "eval" in g][-3:], [0, True, "The label is small"])
+
+    def test_a_picture_that_did_not_reach_the_hub_brings_the_list_back(self):
+        got = self.page(*self.picked(), said("Remark: the label is small, snap"), line("Snapped, 1 in all|The label is small", LITTLE),
+                        {"eval": "(window.f0 = fetch, window.fetch = (u, o) => String(u.url || u).includes('upload') ? Promise.reject(new TypeError('x')) : f0(u, o), 1)"},
+                        said("That's all for design"), {"until": "D.runner.state().mode === 'stopped'", "ms": 20000},
+                        {"eval": f"[document.getElementById('msg').value, document.querySelectorAll('#main .pchip').length, D.shots.started, {LINE}]"},
+                        {"eval": "(window.fetch = f0, 1)"}, said("That's all for design"), {"until": "D.runner.state().mode === 'done'", "ms": 9000},
+                        {"eval": "document.getElementById('msg').value"})
+        self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)][-1],
+                         ["", 0, True, "design is open, the remarks are not in the field|The microphone is on, go ahead"])
+        self.assertEqual(got[-1]["eval"], "The label is small [Image #1]")
+
+    def test_the_words_outlive_a_reload_and_the_strip_says_the_pictures_did_not(self):
+        got = self.page(*self.picked(), said("Remark: the label is small, snap"), line("Snapped, 1 in all|The label is small", LITTLE),
+                        *self.at(), SAY, line("The pictures are gone, the words are here|Choose a window"), said("That's all for design"),
+                        {"until": "D.runner.state().mode === 'done'", "ms": 9000}, {"eval": "document.getElementById('msg').value"})
+        self.assertEqual(got[-1]["eval"], "The label is small")
+
+
+def load_tests(loader, standard, pattern):
+    return unittest.TestSuite([Shots(n) for n in loader.getTestCaseNames(Shots) if n in vars(Shots)])
+
+
+if __name__ == "__main__":
+    unittest.main()

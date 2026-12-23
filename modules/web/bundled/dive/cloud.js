@@ -38,7 +38,7 @@ export function createCloud({ el, t, onStop, onOff, onName }) {
   line.append(first, more);
   root.append(light, pointer, cloud, line);
 
-  let view = null, calmFrom = 0, pressed = false, fade = 0, over = false, last = "";
+  let view = null, calmFrom = -AFTER, pressed = false, fade = 0, over = false, last = "";
   const acting = () => !!view?.act;
 
   // what a press means is decided when it begins: the finger went down on a stop, the action ended under it — still a stop
@@ -55,6 +55,7 @@ export function createCloud({ el, t, onStop, onOff, onName }) {
   line.addEventListener("click", (e) => {
     const name = e.target.closest("button")?.dataset.name;
     if (name) return onName(name);
+    if (e.target.closest(".dive-press")) return view.press?.();
     line.toggleAttribute("data-open", !line.hasAttribute("data-open"));   // a cut line unfolds whole until the next press
   });
   line.addEventListener("pointerenter", () => { over = true; });
@@ -91,10 +92,13 @@ export function createCloud({ el, t, onStop, onOff, onName }) {
     }
     micBtn.setAttribute("aria-label", next.act ? t("web.dive.stop") : t("web.dive.mic_off"));
     micBtn.title = next.act ? "" : t("web.dive.mic_off");
-    const now = next.line + "\n" + next.more;
-    if (now !== last) { last = now; line.removeAttribute("data-open"); put(first, next.line); put(more, next.more); }
+    const now = next.line + "\n" + next.more + "\n" + !!next.press;
+    if (now !== last) {
+      last = now; line.removeAttribute("data-open"); put(first, next.line); put(more, next.more);
+      if (next.press) { const b = el("button", "dive-press", next.more); b.type = "button"; more.replaceChildren(b); }   // the second line is a press
+    }
     clearTimeout(fade);
-    if (next.mode === "answer") fade = setTimeout(away, Math.min(10000, Math.max(5000, next.line.length * 90)));
+    if (next.mode === "answer" && !next.stay) fade = setTimeout(away, Math.min(10000, Math.max(5000, next.line.length * 90)));
     if (!next.act) aim(null);
   }
 
@@ -108,8 +112,10 @@ export function createCloud({ el, t, onStop, onOff, onName }) {
     const from = sign.getBoundingClientRect(), to = `translate(${r.x + r.width * 0.55}px, ${r.y + r.height * 0.55}px)`;
     pointer.style.transform = to;
     if (calm.matches || !pointer.animate) return Promise.resolve();
-    return pointer.animate([{ transform: `translate(${from.x + 8}px, ${from.y + 8}px)`, opacity: 0.4 }, { transform: to, opacity: 1 }],
-      { duration: 280, easing: "cubic-bezier(.23,1,.32,1)" }).finished.catch(() => {});
+    // a tab behind another window draws no frames: the animation would never end there
+    const flight = pointer.animate([{ transform: `translate(${from.x + 8}px, ${from.y + 8}px)`, opacity: 0.4 }, { transform: to, opacity: 1 }],
+      { duration: 280, easing: "cubic-bezier(.23,1,.32,1)" });
+    return Promise.race([flight.finished.catch(() => {}), new Promise((r) => setTimeout(r, 400))]);
   }
 
   // into the window on top of the page, or back to the page; the top layer again after each move

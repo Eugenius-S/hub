@@ -40,7 +40,8 @@ export function said(t, st, { first = false, touch = false, narrow = false } = {
       // a phone shows no word in the cloud: the line carries it
       line: narrow ? t("web.dive.stopped") : line, more: narrow ? line : t("web.dive.mic_on") };
   }
-  if (st.mode === "done") return { mode: "answer", word: t("web.dive.answer"), sign: "wave", line: outcome(t, st.results), more: "" };
+  // a step may tell its own end (told): "Snapped, 2 in all"
+  if (st.mode === "done") return { mode: "answer", word: t("web.dive.answer"), sign: "wave", line: outcome(t, st.results), more: "", ...st.results.at(-1)?.step.told?.() };
   return { mode: "listening", word: t("web.dive.listening"), sign: "wave", line: "", more: "" };
 }
 

@@ -7,5 +7,5 @@
   "hub": "^1.48",
   "default_off": true,
   "web": "main.js",
-  "css": ["dive.css"]
+  "css": ["dive.css", "shots.css"]
 }

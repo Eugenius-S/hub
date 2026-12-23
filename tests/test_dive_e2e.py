@@ -11,8 +11,8 @@ from tests import test_web_e2e as E
 
 SHOTS = os.environ.get("HUB_TEST_SHOTS")
 UP = [{"until": "document.querySelectorAll('#list li[data-s]').length > 1", "ms": 8000},
-      {"eval": "import('/ext/dive/main.js').then((m) => { window.D = m.dive; return !!D; })"},
-      {"until": "!!window.D", "ms": 5000}, {"eval": "(D.turn(true), 1)"}]
+      # asked again until the page has registered the plugin: the module alone has nothing in it
+      {"until": "(import('/ext/dive/main.js').then((m) => { window.D = m.dive; }), !!window.D)", "ms": 8000}, {"eval": "(D.turn(true), 1)"}]
 MODE = "document.querySelector('.dive').dataset.mode"
 LINE = "document.querySelector('.dive-first').textContent + '|' + document.querySelector('.dive-more').textContent"
 # the top of everything the page draws against the bottom of the strip's cloud
