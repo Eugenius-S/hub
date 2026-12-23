@@ -100,6 +100,8 @@ export function createSounds(t) {
       return items.map(({ id, names, idle }) => ({ id, name: plain(names[0]), parts: split(names[0]).length, score: weigh(Math.max(0, ...names.flatMap((n) => keys(n).map(near))), idle) }))
         .sort((a, b) => b.score - a.score);
     },
+    // long enough to be told from any other word by its sound alone ("door" is not)
+    long: (text) => total(heard(text)[0]) >= 4.5,
     // one of the names was clearly said → { id }, two or three are about as near → { ids }, nothing near → null
     // `longer` — another name goes on where this one ends ("shop-site", "shop-site-dmg2"): the words may not be over
     pick(text, items) {

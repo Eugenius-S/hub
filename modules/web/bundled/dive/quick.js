@@ -59,7 +59,7 @@ export function createQuick(t, sounds) {
   }
   function faint(text, items) {
     const p = polite(plain(text), words.hey), open = head(p, words.open);
-    return (open && named(cut(p, open), items, (rest) => sounds.rank(rest, items, FAINT))) || [];
+    return (open && named(cut(p, open), items, (rest) => sounds.rank(rest, items, FAINT).map((x) => ({ ...x, long: sounds.long(rest) })))) || [];
   }
   return {
     // world: { places: [{ id, names }], controls: [{ id, names }] } → { do, … } or null
@@ -93,7 +93,7 @@ export function createQuick(t, sounds) {
       return near.filter((x) => x.score >= Math.max(FAINT, near[0].score - 0.05 * most)).slice(0, most).map((x) => x.id);
     },
     // the only name it can be: far ahead of any other
-    sole(text, items) { const [first, next] = faint(text, items); return first?.score >= SOLE && first.score - (next?.score || 0) >= 0.15 ? first.id : ""; },
+    sole(text, items) { const [first, next] = faint(text, items); return first?.long && first.score >= SOLE && first.score - (next?.score || 0) >= 0.15 ? first.id : ""; },
     // the names that sound like some words of a longer request, for the model: "tell billin to check…" → billing
     near(text, items) {
       const said = plain(text).split(" ").slice(0, 8), out = new Set();
