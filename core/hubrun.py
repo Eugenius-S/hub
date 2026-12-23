@@ -315,6 +315,15 @@ def _next_reader(st, run, sess):
 def rows(st, name):
     """The live runs whose outcome the session reads, as rows of its background (core/views.py, the page and `hub show`):
     its own and a gone writer's runs of jobs handed to it (reader)."""
-    mine = sorted((r for r in runs(st).values() if reader(r) == name and r["state"] in LIVE), key=lambda r: r["ts"])
-    return [{"id": r["id"], "kind": "run", "title": "hub run: " + redact.mask_head(r["command"].strip().splitlines()[0], 80),
-             "since": r.get("started_at") or r["ts"], "until_at": r["until_at"]} for r in mine]
+    return by_reader(st).get(name, [])
+
+
+def by_reader(st):
+    """{session: its rows}, one pass over the runs for a snapshot of every session: the state keeps the ended ones too,
+    and a pass per session was a third of the page's snapshot (792 runs, 326 sessions)."""
+    out = {}
+    for r in sorted((r for r in runs(st).values() if r["state"] in LIVE), key=lambda r: r["ts"]):
+        out.setdefault(reader(r), []).append(
+            {"id": r["id"], "kind": "run", "title": "hub run: " + redact.mask_head(r["command"].strip().splitlines()[0], 80),
+             "since": r.get("started_at") or r["ts"], "until_at": r["until_at"]})
+    return out
