@@ -41,3 +41,23 @@ test("the nearest name when nothing was clear: one far ahead is it, talk names n
   // of two about as near, the one the person works with
   assert.equal(createSounds(t).rank("report", [{ id: "a", names: ["old-reports"], idle: true }, { id: "b", names: ["new-reports"] }])[0].id, "b");
 });
+// letters by their place in the Cyrillic alphabet: the recognizer writes an English name in the letters of the hub's language
+const cyr = (...n) => String.fromCodePoint(...n.map((x) => 0x430 + x));
+test("a name in Latin letters is the same word heard in Cyrillic ones", () => {
+  const sounds = createSounds((k) => k), score = (said, name) => sounds.rank(said, [{ id: name, names: [name] }])[0].score;
+  const heard = { service: cyr(17, 5, 16, 2, 8, 17), office: cyr(14, 20, 8, 17), voice: cyr(2, 14, 9, 17), mail: cyr(12, 5, 9, 11), dive: cyr(4, 0, 9, 2), site: cyr(17, 0, 9, 18) };
+  for (const [name, said] of Object.entries(heard)) assert.equal(score(said, name), 1, name);
+  // the last e of a Cyrillic word is said: a case ending, near its own name and not another one
+  const picture = cyr(10, 0, 16, 18, 8, 13, 0), items = [picture, cyr(10, 0, 16, 18, 0)].map((n) => ({ id: n, names: [n] }));
+  assert.equal(sounds.pick(cyr(10, 0, 16, 18, 8, 13, 5), items).id, picture);
+});
+test("a session asleep still opens by its name; a part of two sessions with titles is no common word", () => {
+  const sounds = createSounds((k) => k);
+  assert.equal(sounds.pick("pilik", [{ id: "billing", names: ["billing"], idle: true }])?.id, "billing");
+  const items = [{ id: "a", names: ["billing-api", "billing-api-2"] }, { id: "b", names: ["billing-web", "billing-web-2"] }];
+  assert.deepEqual(sounds.pick("bilin", items).ids, ["a", "b"]);
+});
+test("talk that is a little like a name opens nothing by itself", () => {
+  const quick = make("en"), items = ["billing", "tiles-dev", "maps", "design", "search", "docs", "reports"].map((n) => ({ id: n, names: [n] }));
+  for (const text of ["show me the details", "show me the results"]) assert.equal(quick.sole(text, items), "", text);
+});
