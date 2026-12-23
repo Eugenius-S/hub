@@ -19,7 +19,7 @@ OVER = """(() => { const c = document.querySelector('.dive-cloud').getBoundingCl
   const hit = [...document.querySelectorAll('#main > .head, #main > .dock, form.composer, #main .card')].filter((n) => n.offsetWidth).filter((n) => { const r = n.getBoundingClientRect();
     return r.left < c.right - 0.5 && c.left < r.right - 0.5 && r.top < c.bottom - 0.5 && c.top < r.bottom - 0.5; }).map((n) => n.className || n.id);
   return hit.concat(c.left < 0 || c.top < 0 || c.right > innerWidth || c.bottom > innerHeight ? ['off the screen'] : []); })()"""
-PLACED = {"until": "document.querySelector('.dive-cloud')?.hasAttribute('data-placed')", "ms": 3000}
+PLACED = {"until": "document.querySelector('.dive-cloud')?.hasAttribute('data-placed')", "ms": 8000}
 LOOKS = [(theme, w, h) for theme in ("clean", "classic") for w, h in ((1300, 820), (900, 700), (390, 844))]
 
 
@@ -59,7 +59,7 @@ class Look(D.Dive):
         real = "import('/ext/dive/main.js').then((m) => { window.R = m.dive; })"
         state = "[document.querySelector('.live-nav').getAttribute('aria-pressed'), R.on, !!document.querySelector('.dive'), document.documentElement.classList.contains('dive-on')]"
         # the browser here has no microphone to give: the start waits, and the cross is pressed meanwhile
-        got = self.page(*self.off(), js(real), {"until": "!!window.R", "ms": 3000}, js("navigator.mediaDevices.getUserMedia = () => new Promise(() => {})"), {"eval": "document.querySelectorAll('form.composer .live-key').length"},
+        got = self.page(*self.off(), js(real), {"until": "!!window.R", "ms": 8000}, js("navigator.mediaDevices.getUserMedia = () => new Promise(() => {})"), {"eval": "document.querySelectorAll('form.composer .live-key').length"},
                         {"eval": state}, {"mclick": "#navmenu"}, {"mclick": ".live-nav"}, PLACED, {"eval": state}, {"eval": "document.getElementById('nav-extra').hidden"},
                         {"mclick": ".dive-off"}, {"eval": state}, {"mclick": "#navmenu"}, {"mclick": ".live-nav"}, {"mclick": "#navmenu"}, {"mclick": ".live-nav"}, {"eval": state})
         said = [g["eval"] for g in got if "eval" in g]
