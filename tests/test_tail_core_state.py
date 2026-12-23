@@ -55,8 +55,9 @@ class ClockStartsFromTheCore(unittest.TestCase):
     replaced by the core's."""
 
     def setUp(self):
-        self.dir = tempfile.mkdtemp(prefix="tail-clock-")
-        self.addCleanup(shutil.rmtree, self.dir, True)
+        tmp = tempfile.TemporaryDirectory(prefix="tail-clock-")
+        self.addCleanup(tmp.cleanup)
+        self.dir = tmp.name
         self.path = os.path.join(self.dir, "journal.jsonl")
         self.j = journal.Journal(self.path)
         for n in ("a", "b"):

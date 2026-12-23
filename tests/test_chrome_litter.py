@@ -447,7 +447,6 @@ class RunChromes(unittest.TestCase):
         # 12-23: 198 processes of the demo recorders lived for six days, 18 GB: their profiles had no mark
         with mock.patch.object(litter, "stop_proof_chromes") as before:
             made = litter.profile()
-        self.addCleanup(shutil.rmtree, made, True)
         before.assert_called_once_with(tempfile.gettempdir())
         out = f"501 /usr/bin/google-chrome --headless=new --user-data-dir={made} --window-size=1280,800\n"
         for pid, stopped in ((os.getpid(), []), (DEAD_PID, [501])):   # ours is alive; then as if we were killed

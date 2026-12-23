@@ -37,19 +37,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   twice, at once without the files and again when they came, so the same request could be passed on two times. Now it
   waits for its files (two minutes at most) and goes to its reader one time, together with them; files that come later
   still follow in a note of their own. Needs `hub restart` — thanks: @Serjiios
-- A hub that has had thousands of sessions works faster. The core went over every session there ever was on each event
-  and three times a second; now it skips the removed ones. On a hub with 8,000 of them, 324 still in the list, the
-  core's regular pass takes about a fifth of the time, an event in the journal is taken in four times faster, the page's
-  data is put together twice as fast, and commands such as `hub status` and `hub send` spend half the time. The schedule
-  starts seconds after a restart, not minutes. Needs `hub restart`; no setting is needed
-- The page opens in seconds after a restart that brings new code: the list of sessions and their feeds are there at once,
-  as they were a few minutes ago plus everything since, and the hub reads the day's journal anew in the background.
-  Before, the page stayed empty all that time, up to 44 seconds on a busy machine. Works from the second restart on: the
-  first one still has nothing to start from
-- Test browsers left behind by a killed test run or a demo recording are found and stopped, also when the run had a
-  temporary folder of its own
-
-## 2026-12-23
 - Settings → Secrets: the line under a secret and the "Last time" row of its window start with the date and time, then
   say who did what: "session maps filled it in on console.example.com", "you copied it", "given to session maps,
   outcome unknown", "Nobody has used it yet". In Russian and Ukrainian the verb now agrees with "session". Reload the
@@ -87,6 +74,17 @@ attaches to each session's next message only what it has not seen yet; the page 
   stays as it was; open the link again. Reload the Files page once; no restart — thanks: @visualpharm (PR #266)
 - Security: update. Nothing changes in how you use the hub. If you run your own relay, run the release's `relay.sh` on its
   server again
+- A hub that has had thousands of sessions works faster. The core went over every session there ever was on each event
+  and three times a second; now it skips the removed ones. On a hub with 8,000 of them, 324 still in the list, the
+  core's regular pass takes about a fifth of the time, an event in the journal is taken in four times faster, the page's
+  data is put together twice as fast, and commands such as `hub status` and `hub send` spend half the time. The schedule
+  starts seconds after a restart, not minutes. Needs `hub restart`; no setting is needed
+- The page opens in seconds after a restart that brings new code: the list of sessions and their feeds are there at once,
+  as they were a few minutes ago plus everything since, and the hub reads the day's journal anew in the background.
+  Before, the page stayed empty all that time, up to 44 seconds on a busy machine. Works from the second restart on: the
+  first one still has nothing to start from
+- Test browsers left behind by a killed test run or a demo recording are found and stopped, also when the run had a
+  temporary folder of its own
 
 ## 2026-12-22
 - Sessions run on Claude Code 2.1.355: opus and sonnet are the 5.6 models. The model button under the input field and
