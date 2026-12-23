@@ -2,7 +2,7 @@
 (modules/voice/listen.py of a build's embed). A build without them answers {ok: false, why: "no_ears"}.
 
 - GET /api/dive — can it start on this machine: {ok} or {ok: false, why: code};
-- POST /api/dive/start {sdp} — the browser's WebRTC offer → {run, sdp} (the sound goes to OpenAI from the browser), 409
+- POST /api/dive/start {sdp, names?} — the browser's WebRTC offer → {run, sdp} (the sound goes to OpenAI from the browser), 409
   {why: code} when it cannot;
 - GET /api/dive/events?run=&after=N — what was heard and planned past event N (waits up to 25 s);
 - POST /api/dive/ask {run, no, text, ctx} — a finished phrase to the small model; its steps come as an event;
@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, urlsplit
 from core import cutout
 
 PATHS = ("/api/dive/start", "/api/dive/ask", "/api/dive/stop")
-SDP_MAX, TEXT_MAX = 64_000, 2000
+SDP_MAX, TEXT_MAX, NAMES_MAX = 64_000, 2000, 120
 
 
 def carried(slot):
@@ -60,7 +60,8 @@ def act(web, path, body):
         if not isinstance(sdp, str) or not 0 < len(sdp) <= SDP_MAX:
             return 400, {"error": "sdp"}
         try:
-            return 200, ears.start(web.state_dir, sdp)
+            names = body.get("names")
+            return 200, ears.start(web.state_dir, sdp, [n for n in names if isinstance(n, str)][:NAMES_MAX] if isinstance(names, list) else [])
         except ears.Failure as e:
             return 409, {"error": e.code, "why": e.code}
     text, no = body.get("text"), body.get("no")
