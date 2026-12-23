@@ -1602,7 +1602,7 @@ def _item_text(it, full=False, result=False):
         # the words of the core or of a session with the core's phrases in them: in the reader's language (label,
         # core/coretext.py) — the owner's in his terminal; a session's own process reads the core's lines as it got
         # them, with the tag and the numbers (_words); the owner's own row keeps his words
-        return f"{sender_word(it.get('sender')) if it.get('sender') else i18n.t('cli.show.owner')}{via}: {one(_words(it))}"
+        return f"{sender_word(it.get('sender')) if it.get('sender') else i18n.t('cli.show.owner') + spoken.shown(it)}{via}: {one(_words(it))}"
     # the lines below are in the reader's language too: a session's process reads English, the owner's terminal his
     if kind == "out":
         who = i18n.t("core.views.line.error" if it.get("error") else "core.views.line.session")

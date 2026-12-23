@@ -1146,7 +1146,8 @@ def _decisions_and_deputies(st, ev, kind, data, actions, ctx):
         decisions.append({"seq": ev["seq"], "by": data.get("sender"), "text": data.get("text"), "ts": ev["ts"],
                           **({"card": dep["card"], "told": dep["asker"]} if dep else {})})
         del decisions[:-DECISIONS_KEPT]
-        if dep:   # a deputy's word, never the owner's: not into a direction's decisions, not relayed as his decision
+        # a deputy's word or words sent by voice, never the owner's: not into a direction's decisions, not relayed as his
+        if any((dep, spoken.decided(st, data))):
             return
         # a decision spoken to an executor goes to whoever raised it, to record in its own CLAUDE.md (spec section 4)
         by = st["sessions"].get(data.get("sender") or "") or {}
@@ -3031,6 +3032,7 @@ def _stop_requested(st, ev, data, actions, name, kind, ts, sess, current):
                         "{name}; to wake it — hub session wake {name} {wakers}.").format(
                 name=name, wakers=executors.wakers(sess, up)), ts, origin=forms.ORIGIN_CORE)
         runs_held = []
+        spoken.stay(st, name, lambda m: _msg_move(m, "_fail", ts))   # said to it alone: not to whoever raised it
         for m in st["messages"].values():
             if m["session"] == name and m["state"] == "queued" and up:
                 if m.get("hub_run"):
@@ -3038,8 +3040,7 @@ def _stop_requested(st, ev, data, actions, name, kind, ts, sess, current):
                     continue
                 m["session"] = up
                 m.pop("handover", None)
-                coretext.prepend(m, T("core.msg.was_for_stopped",
-                                      "(This was for executor {name} — it was stopped.)").format(name=name) + "\n")
+                coretext.prepend(m, T("core.msg.was_for_stopped", "(This was for executor {name} — it was stopped.)").format(name=name) + "\n")
         if runs_held:
             _stopped_runs(st, ev, name, up, runs_held)
         for n, ask in enumerate(sess.pop("asks", None) or []):
@@ -3479,6 +3480,7 @@ def _turn_started(st, ev, data, name, kind, ts, sess, current):
         # the turn is on the owner's own words: his message, his answer to a card, words passed on (`--for`); a notice
         # inserted mid-turn does not take it away (_merged_into)
         sess["turn_his"] = _his_words(took) or bool(not fresh and sess.get("turn_his"))
+        spoken.on_turn(st, sess, took, fresh)   # turn_spoken: it took words sent by voice
         # the card the owner answered in their own words in what this turn took: no new card until its result
         worded = [m["worded"] for m in took if m.get("worded")]
         if worded:
@@ -3489,8 +3491,7 @@ def _turn_started(st, ev, data, name, kind, ts, sess, current):
         # owner (turn.result); anything else taken in, an insertion mid-turn too, makes it an ordinary turn. A new turn
         # without a marker (Claude Code woke it: a background job of some earlier turn ended) is ordinary: its result may
         # be the owner's. The owner's "Send now" of the "FYI" (_fyi_now) is about no task, but its result is his: he asked
-        if took and all(m and delegations._service(m) and not m.get("fyi_now") for m in took) \
-                and (fresh or sess.get("turn_service")):
+        if took and all(m and delegations._service(m) and not m.get("fyi_now") for m in took) and (fresh or sess.get("turn_service")):
             sess["turn_service"] = True
         elif took or fresh:
             sess.pop("turn_service", None)   # no key on ordinary turns: the state (and a snapshot of it) stays as it was
@@ -5538,7 +5539,8 @@ def _received(st, ev, data, actions=None, queued=None):
     # him: modules write that way as well. An away that hands questions to deputies (core/deputies.py) is held until
     # his /back or the end of its term: his words do not end it (a flag no deputy fits hands nothing: it is a plain away),
     # they only put the cards asked without him in front of him (_away_asks_seen)
-    if st["owner"]["state"] == "away" and data.get("owner") is True and _he_writes(data.get("channel")):
+    if st["owner"]["state"] == "away" and data.get("owner") is True and _he_writes(data.get("channel")) \
+            and not spoken.sent(data):   # sent by voice: anyone near the page he left open could have said it
         if deputies.held(st):
             _away_asks_seen(st, ev)
         else:
@@ -5756,10 +5758,9 @@ def _received(st, ev, data, actions=None, queued=None):
         # the copy "for your information" to the mini-hub: no turn, it rides with its next message (_ride); a command
         # (/compact) is an action on the session, not words
         words = str(data.get("text") or "")
-        new_message(st, mid, up, SPEC_OWNER_COPY.format(
-            name=name, task=spec_task["id"],
-            text=(words[:SPEC_COPY_CHARS] + "…" if len(words) > SPEC_COPY_CHARS else words)
-            + attachments_note(data.get("attachments"))), ev["ts"], origin=forms.ORIGIN_CORE, fyi=True)
+        new_message(st, mid, up, SPEC_OWNER_COPY.format(name=name, task=spec_task["id"], text=(
+            words[:SPEC_COPY_CHARS] + "…" if len(words) > SPEC_COPY_CHARS else words)
+            + attachments_note(data.get("attachments")) + spoken.copied(data)), ev["ts"], origin=forms.ORIGIN_CORE, fyi=True)
     if fyi and msg["state"] == "aside":
         _merge_fyi(st, msg, ev["ts"])
     if reopen:   # a rework of an executor's task: it is in progress again, and the result of the turn on this message answers it
@@ -6418,7 +6419,7 @@ def _owed_note(st, sess, msg):
     if not owed or msg.get("command") or not card_after_words(st):
         return
     form = "answers" in msg or msg.get("card_declined") or msg.get("action")   # not his words to the line
-    if msg.get("from_owner") and not form and "shown" in owed and msg["created"] > owed["shown"]:
+    if spoken.his(msg) and not form and "shown" in owed and msg["created"] > owed["shown"]:
         sess.pop("card_owed")
         return
     if msg.get("worded"):

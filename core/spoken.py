@@ -10,7 +10,9 @@ message.received, written by the page only.
 
 Without the field nothing changes. A page offers sending by voice only when the running core knows the field: it says so
 in core.started (MARK), and the page lists FEATURE."""
-from core import forms, identity, liaison, minihub, owner, specmode
+import re
+
+from core import forms, i18n, identity, liaison, minihub, owner, specmode
 from core.coretext import T
 
 SENT, DRAFT = "sent", "draft"
@@ -73,6 +75,47 @@ def note(data):
     return [RULE] if sent(data) else []
 
 
+def copied(data):
+    """The rule under a copy of the words to another session (reducer.SPEC_OWNER_COPY)."""
+    return f"\n\n{RULE}" if sent(data) else ""
+
+
+def shown(row):
+    """The mark in a line of `hub show`: sessions read the owner's words there too."""
+    return f", {i18n.t('web.feed.spoken')}" if sent(row) else ""
+
+
+def on_turn(st, sess, took, fresh):
+    """turn.started: the turn took (started with, read along, got inserted) words sent by voice, or continues a turn cut on
+    them (a core message with `re`): sess["turn_spoken"], no key on other turns. Kept to the end of the turn."""
+    said = any(sent(m) or sent(st["messages"].get(m.get("re") or "")) for m in took)
+    if said or (sess.get("turn_spoken") and not fresh):
+        sess["turn_spoken"] = True
+    else:
+        sess.pop("turn_spoken", None)
+
+
+def stay(st, name, fail):
+    """Executor name is stopped and its queue goes to whoever raised it: words sent by voice do not, they were for it
+    alone. Undelivered, with the reason, on its page: the owner sends them again or not."""
+    for m in st["messages"].values():
+        if sent(m) and m["session"] == name and m["state"] == "queued":
+            fail(m)
+            m["reason"] = "session stopped"
+
+
+def decided(st, data):
+    """`hub decided` on words sent by voice (a message it names, or the turn it runs) with no word of the owner's named
+    beside them: the session's own decision. It stays in the list, but is no decision of the owner's for others."""
+    from core import tools
+    refs = re.findall(r"\b[mq]\d+\b", str(data.get("text") or ""))
+    msgs = [st["messages"].get(r) or {} if r[0] == "m" else tools.card_answer(st, r) or {} for r in refs]
+    if any(map(his, msgs)):
+        return False
+    sess = st["sessions"].get(data.get("sender") or "") or {}
+    return any(map(sent, msgs)) or bool(sess.get("turn_spoken"))
+
+
 def admitted(st, data, now):
     """The data of a message.received the core goes on with. Rejected: a value it does not know, and a message sent by
     voice that would not reach the very session it names, or would do more than say words to it."""
@@ -96,9 +139,8 @@ def _elsewhere(st, data, now):
     if any(data.get(k) for k in AIMED):
         return AIM
     to = str(data.get("to") or "").strip()
-    name = identity.address(st, to) if to else None
-    sess = st["sessions"].get(name)
-    if not sess or sess["state"] in GONE:
+    name, sess = _named(st, to)
+    if not sess:
         return NOBODY.format(name=to or "?")
     if name == liaison.NAME:
         return LIAISON
@@ -109,6 +151,16 @@ def _elsewhere(st, data, now):
     if owner.quoted_card(st, data.get("text"), now, only=None if sess.get("kind") == "hub" else name):
         return AIM
     return None
+
+
+def _named(st, to):
+    """(name, session) the words were said to, or (None, None): nobody. A removed executor's name leads to whoever raised
+    it (identity.resolve) — not the one he spoke to."""
+    name = identity.address(st, to) if to else None
+    sess = st["sessions"].get(name)
+    if not sess or sess["state"] in GONE or (to in st["sessions"] and name != to):
+        return None, None
+    return name, sess
 
 
 def _instead(st, name, sess):
