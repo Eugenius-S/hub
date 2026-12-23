@@ -6205,7 +6205,7 @@
  "web.dive.how_touch": "Para parar: “parar” ou um toque",
  "web.dive.key": "Controle por voz",
  "web.dive.listening": "Ouvindo",
- "web.dive.manifest_description": "Controle da página por voz: fale, e o hub abre uma sessão, pesquisa, rola a página ou coloca suas palavras num campo. Uma pequena placa sobre a página mostra o que o hub está fazendo; um toque ou “parar” desfaz a ação, e o X dela desliga o microfone. O som vai para a OpenAI com o seu login do ChatGPT no Codex, só enquanto o microfone estiver ligado",
+ "web.dive.manifest_description": "Controle da página por voz: fale, e o hub abre uma sessão, pesquisa, rola a página ou coloca suas palavras em um campo. Um pequeno painel sobre a página mostra o que o hub está fazendo; um toque ou “pare” devolve a página a você, e o X dele desliga o microfone. O áudio vai para a OpenAI com o seu login do ChatGPT no Codex, só enquanto o microfone estiver ligado",
  "web.dive.manifest_why": "Trabalhe com muitas sessões sem as mãos; o microfone só liga quando você clica",
  "web.dive.no_result": "{name} ainda não tem resultado",
  "web.dive.nobody": "Ninguém está esperando por você",

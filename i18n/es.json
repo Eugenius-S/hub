@@ -6232,7 +6232,7 @@
  "web.dive.how_touch": "Para detener: «para» o un toque",
  "web.dive.key": "Control por voz",
  "web.dive.listening": "Escuchando",
- "web.dive.manifest_description": "Control por voz de la página: usted lo dice y el hub abre una sesión, busca, desplaza o escribe sus palabras en un campo. Un pequeño panel sobre la página indica qué hace el hub; una pulsación o «para» devuelve la página como estaba, y su cruz apaga el micrófono. El sonido va a OpenAI con su inicio de sesión de ChatGPT en Codex, solo mientras tenga el micrófono activado",
+ "web.dive.manifest_description": "Control por voz de la página: diga lo que quiere y el hub abre una sesión, busca, desplaza la página o escribe sus palabras en un campo. Un pequeño panel sobre la página indica lo que está haciendo el hub; con una pulsación o diciendo «para» recupera el control de la página, y con su cruz se apaga el micrófono. El sonido se envía a OpenAI con su inicio de sesión de ChatGPT en Codex, solo mientras el micrófono está encendido",
  "web.dive.manifest_why": "Trabajo sin manos con muchas sesiones; el micrófono solo se activa cuando usted lo pulsa",
  "web.dive.no_result": "{name} aún no tiene resultado",
  "web.dive.nobody": "Nadie le está esperando",

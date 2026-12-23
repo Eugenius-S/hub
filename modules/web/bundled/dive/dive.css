@@ -37,7 +37,8 @@
 .dive-line[data-open] > * { display: block; }
 .dive-line > [hidden] { display: none; }
 .dive .dive-name { display: inline; text-align: start; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: var(--muted-foreground); }
-.dive-more > .dive-press:not(:first-child) { display: block; }
+.dive-more:has(> [data-apart]) { display: block; }   /* a press is never cut off with the text before it */
+.dive-more > .dive-press[data-apart] { display: block; }
 .dive .dive-press { min-height: 24px; text-align: start; color: var(--foreground); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 
 .dive :is(.dive-help, .dive-off) { position: relative; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--muted-foreground); font-weight: 500; transition: background-color 120ms, color 120ms; }

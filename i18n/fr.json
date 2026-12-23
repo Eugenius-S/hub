@@ -6215,7 +6215,7 @@
  "web.dive.how_touch": "Pour arrêter : « stop » ou un toucher",
  "web.dive.key": "Commande vocale",
  "web.dive.listening": "À l'écoute",
- "web.dive.manifest_description": "Commande vocale de la page : parlez, et le hub ouvre une session, cherche, fait défiler ou saisit vos mots dans un champ. Un petit cadre au-dessus de la page indique ce que fait le hub ; un appui ou « stop » rétablit la page, sa croix coupe le micro. Le son est envoyé à OpenAI via votre connexion ChatGPT dans Codex, uniquement tant que le micro est activé",
+ "web.dive.manifest_description": "Commande vocale de la page : dites-le, et le hub ouvre une session, lance une recherche, fait défiler la page ou saisit vos mots dans un champ. Un petit panneau au-dessus de la page indique ce que fait le hub ; un appui ou « stop » vous rend la main, sa croix coupe le micro. Le son est envoyé à OpenAI via votre connexion ChatGPT dans Codex, uniquement quand le micro est activé",
  "web.dive.manifest_why": "Travailler avec de nombreuses sessions sans les mains ; le micro ne s'allume que sur votre appui",
  "web.dive.no_result": "{name} n'a pas encore de résultat",
  "web.dive.nobody": "Personne ne vous attend",

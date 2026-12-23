@@ -6192,7 +6192,7 @@
  "web.dive.how_touch": "Abbrechen: „stopp“ oder Berühren",
  "web.dive.key": "Sprachsteuerung",
  "web.dive.listening": "Höre zu",
- "web.dive.manifest_description": "Sprachsteuerung der Seite: Sagen Sie es, und der Hub öffnet eine Sitzung, sucht, scrollt oder trägt Ihre Worte in ein Feld ein. Eine kleine Leiste über der Seite zeigt, was der Hub gerade tut; ein Klick oder „stopp“ setzt die Seite zurück, ihr Kreuz schaltet das Mikrofon aus. Der Ton geht über Ihre ChatGPT-Anmeldung in Codex an OpenAI, nur solange das Mikrofon an ist",
+ "web.dive.manifest_description": "Sprachsteuerung der Seite: Sagen Sie es, und der Hub öffnet eine Sitzung, sucht, scrollt oder trägt Ihre Worte in ein Feld ein. Ein kleines Schild über der Seite zeigt, was der Hub gerade tut; ein Druck darauf oder „Stopp“ gibt Ihnen die Seite zurück, sein Kreuz schaltet das Mikrofon aus. Der Ton geht über Ihre ChatGPT-Anmeldung in Codex an OpenAI, nur solange Ihr Mikrofon an ist",
  "web.dive.manifest_why": "Freihändiges Arbeiten mit vielen Sitzungen; das Mikrofon schalten nur Sie per Druck ein",
  "web.dive.no_result": "{name} hat noch kein Ergebnis",
  "web.dive.nobody": "Niemand wartet auf Sie",

@@ -109,6 +109,7 @@ export function createCloud({ el, t, onStop, onClose, onName, doc = null }) {
       if (next.press) {   // the second line is a press, or it stands after that line
         const b = el("button", "dive-press", next.label || next.more);
         b.type = "button";
+        b.toggleAttribute("data-apart", !!next.label && !!next.more);
         if (next.label) more.append(...(next.more ? [" ", b] : [b])); else more.replaceChildren(b);
         more.hidden = false;
       }

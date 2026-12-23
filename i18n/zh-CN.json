@@ -6133,7 +6133,7 @@
  "web.dive.how_touch": "停止方式：说“停”或触摸屏幕",
  "web.dive.key": "语音控制",
  "web.dive.listening": "正在听",
- "web.dive.manifest_description": "用语音控制页面：说出指令，Hub 就会打开会话、搜索、滚动或把您的话填入输入框。页面上方的小面板会显示 Hub 正在做什么，按一下或说“停”即可让页面复原，点叉号则关闭麦克风。仅在麦克风开启时，声音会通过您在 Codex 中的 ChatGPT 登录发送给 OpenAI",
+ "web.dive.manifest_description": "语音控制页面：说出来，Hub 就会打开会话、搜索、滚动页面或把您的话填入输入框。页面上方的小浮窗会显示 Hub 正在做什么，按一下或说“停”即可收回页面控制，点它的叉号会关闭麦克风。仅在您开启麦克风期间，声音会通过您在 Codex 中的 ChatGPT 登录发送给 OpenAI",
  "web.dive.manifest_why": "免动手处理多个会话；麦克风只有您点击才会开启",
  "web.dive.no_result": "{name} 还没有结果",
  "web.dive.nobody": "没有人在等您",

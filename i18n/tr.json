@@ -6192,7 +6192,7 @@
  "web.dive.how_touch": "Durdurmak için: “dur” veya dokunma",
  "web.dive.key": "Sesle kontrol",
  "web.dive.listening": "Dinliyorum",
- "web.dive.manifest_description": "Sayfayı sesle kontrol edin: siz söyleyin, hub bir oturum açsın, arama yapsın, sayfayı kaydırsın ya da sözlerinizi bir alana yazsın. Sayfanın üstündeki küçük bir pano hub'ın ne yaptığını gösterir; tek dokunuş veya “dur” sayfayı geri alır, çarpı işareti mikrofonu kapatır. Ses, Codex'teki ChatGPT girişinizle OpenAI'a yalnızca mikrofon açıkken gönderilir",
+ "web.dive.manifest_description": "Sayfanın sesle kontrolü: söylemeniz yeterli, hub bir oturum açar, arama yapar, sayfayı kaydırır ya da sözlerinizi bir alana yazar. Sayfanın üstündeki küçük bir pano hub'ın ne yaptığını gösterir; tek bir dokunuş ya da “dur” demeniz sayfanın kontrolünü size geri verir, üzerindeki çarpı ise mikrofonu kapatır. Ses, Codex'teki ChatGPT girişinizle OpenAI'ye gönderilir ve bu yalnızca mikrofon açıkken olur",
  "web.dive.manifest_why": "Birçok oturumla eller serbest çalışma; mikrofon yalnızca sizin basmanızla açılır",
  "web.dive.no_result": "{name}: henüz sonuç yok",
  "web.dive.nobody": "Sizi bekleyen yok",
