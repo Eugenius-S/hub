@@ -63,8 +63,12 @@
    into a column of letters. Here the name and the time stand in a line of their own (the time is never torn, it moves down whole
    when the name is long), the buttons — in one line under the text, at its right edge, in the same order, as under the owner's message */
 @media (max-width: 760px) {
-  html:not(.th-clean) .row.out > .b:has(> .byline) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-2); }
-  html:not(.th-clean) .row.out > .b > * { flex: 0 0 100%; order: 9; min-width: 0; }   /* means something only in the flex row above */
+  html:not(.th-clean) .row.out > .b:has(> .byline) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-2);
+    --out-flex: 0 0 100%; --out-order: 9; --out-min: 0; }   /* by variables, as --out-col above */
+  /* a row with no name keeps the initial values: a min-width that changes when a window crosses this width makes Chrome let go of
+     the place in the feed, and a feed at the bottom stops following */
+  html:not(.th-clean) .row.out > .b { --out-flex: 0 1 auto; --out-order: 0; --out-min: auto; }
+  html:not(.th-clean) .row.out > .b > * { flex: var(--out-flex); order: var(--out-order); min-width: var(--out-min); }
   html:not(.th-clean) .row.out > .b:has(> .byline) > :is(.byline, .meta) { flex: 0 1 auto; order: 0; }
   html:not(.th-clean) .row.out > .b:has(> .byline) > .meta { order: 1; white-space: nowrap; }
   html:not(.th-clean) .row.out > .b:has(> .byline) > :is(.copy-btn, .reply-btn, .react-add) { flex: none; margin-top: var(--space-1); }
