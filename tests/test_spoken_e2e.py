@@ -65,9 +65,28 @@ class Spoken(E.PageInChrome):
         self.assertRegex(body["client_id"], "^[0-9a-f]{32}$")
 
 
+    def test_dictated_words_corrected_by_hand_or_kept_over_a_reload_answer_no_card(self):
+        self.ev("core.started", None, i18n=1, spoken=1)
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        put = ("(() => { const {S} = window.__m; S.drafts.a = S.dictated.a = 'check the refnuds'; const f = document.getElementById('msg'); "
+               "f.value = 'check the refunds'; f.dispatchEvent(new Event('input', {bubbles: true})); return 1; })()")
+        at = {"go": f"http://127.0.0.1:{self.port}/#/s/a"}
+        ready = {"until": "!!document.getElementById('msg') && document.querySelector('#main').dataset.for === 'a'", "ms": 8000}
+        for reload in (False, True):
+            with self.subTest(reload=reload):
+                self.page({"go": "about:blank"}, at, ready, {"eval": self.PREP}, {"sleep": 400}, {"eval": put}, {"sleep": 700},
+                          *([{"go": "about:blank"}, at, ready, {"until": "document.getElementById('msg').value === 'check the refunds'", "ms": 5000}]
+                            if reload else []), {"mclick": "#main form.composer .send"}, {"sleep": 1200},
+                          *([] if reload else [{"eval": "JSON.stringify(window.__calls)"}]))
+                last = [e["data"] for e in self.spooled() if e["type"] == "message.received"]
+                self.assertEqual([(d["text"], d.get("spoken")) for d in last][-1:], [("check the refunds", "draft")])
+
+
 def load_tests(loader, standard, pattern):
     """Only this module's tests: the page's own run in tests/test_web_e2e.py."""
     return unittest.TestSuite([Spoken(n) for n in ("test_words_sent_by_voice_say_so",
+                                                      "test_dictated_words_corrected_by_hand_or_kept_over_a_reload_answer_no_card",
                                                       "test_a_resend_of_words_sent_by_voice_is_a_dictated_one")])
 
 

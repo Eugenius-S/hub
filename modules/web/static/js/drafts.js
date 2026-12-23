@@ -128,21 +128,46 @@ const kept = new Set();
 // field drafts: S.drafts keeps its shape for every module that reads and writes it (composer, attachments, boards)
 const text = (v) => (typeof v.text === "string" && v.text ? v.text : undefined);
 const texts = {};
+// S.dictated: the words voice control put into a field (pageacts.js), kept with the draft and gone with it
+const marks = {};
+const entry = (k, cut) => (cut ? { text: cut, ...(marks[k] ? { said: marks[k] } : {}) } : null);
+function adoptMarks(all) {
+  for (const k of new Set([...kept, ...Object.keys(all)])) {
+    if (typeof all[k]?.said === "string" && all[k].said) marks[k] = all[k].said; else delete marks[k];
+  }
+}
 const drafts = box("hub.drafts", DRAFT_TTL, (all) => {
+  adoptMarks(all);
   // the other tab sent or changed the draft: the field here shows the same, not a text that has already gone out. Only
   // kept drafts and stored ones: a plugin's field, a board's or a linked hub's lives in S.drafts too, never stored
   for (const k of adopt(texts, all, text, (k) => kept.has(k))) { kept.add(k); const b = boxes.get(k); if (b?.ta?.isConnected) b.refresh(); }
 });
 for (const k of adopt(texts, drafts.all(), text)) kept.add(k);
+adoptMarks(drafts.all());
 S.drafts = new Proxy(texts, {
   set(o, k, v) {
     const cut = typeof v === "string" ? v.slice(0, TEXT_MAX) : "";
-    if (kept.has(k) && (o[k] || "") !== cut) drafts.put(k, cut ? { text: cut } : null);
+    if (!cut) delete marks[k];   // the next words are typed ones
+    if (kept.has(k) && (o[k] || "") !== cut) drafts.put(k, entry(k, cut));
     o[k] = v;
     return true;
   },
-  deleteProperty(o, k) { if (kept.has(k) && o[k]) drafts.put(k, null); delete o[k]; return true; },
+  deleteProperty(o, k) { delete marks[k]; if (kept.has(k) && o[k]) drafts.put(k, null); delete o[k]; return true; },
 });
+const remark = (k) => { if (kept.has(k) && texts[k]) drafts.put(k, entry(k, texts[k].slice(0, TEXT_MAX))); return true; };
+S.dictated = new Proxy(marks, {
+  set(o, k, v) { o[k] = String(v).slice(0, TEXT_MAX); return remark(k); },
+  deleteProperty(o, k) { if (!(k in o)) return true; delete o[k]; return remark(k); },
+});
+// the words going out of the field k are dictated ones, corrected by hand too, as long as one of them is left; a text
+// typed all over them is not. The mark goes with the words (composer.js submit)
+const WORD = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|[\p{L}\p{M}\p{N}]+/gu;
+const wordsOf = (v) => v.toLowerCase().match(WORD) || [];
+export function takeDictated(k, going) {
+  const said = marks[k], left = new Set(wordsOf(going));
+  delete S.dictated[k];
+  return !!said && wordsOf(said).some((w) => left.has(w));
+}
 // whether this key's draft is stored (a session field)
 export const isKept = (k) => kept.has(k);
 // the field with this draft key is a session's: its draft is kept from now on (what it already holds too — text put
@@ -150,7 +175,7 @@ export const isKept = (k) => kept.has(k);
 export function keep(k) {
   if (kept.has(k)) return;
   kept.add(k);
-  if (typeof texts[k] === "string" && texts[k]) drafts.put(k, { text: texts[k].slice(0, TEXT_MAX) });
+  if (typeof texts[k] === "string" && texts[k]) drafts.put(k, entry(k, texts[k].slice(0, TEXT_MAX)));
   if (unsent.has(k)) ids.put(k, unsent.get(k));
 }
 
