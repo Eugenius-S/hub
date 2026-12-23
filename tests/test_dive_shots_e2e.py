@@ -171,6 +171,13 @@ class Shots(D.Dive):
                         {"eval": f"[{SMALL}.querySelector('.dive-face').hidden, P.seen()]"})
         self.assertEqual(got[-1]["eval"], [True, True])
 
+    def test_the_page_does_not_reload_by_itself_while_it_has_pictures(self):
+        held = {"eval": "document.documentElement.getAttribute('data-hub-hold')"}
+        got = self.page(*self.picked(), held, said("Remark: the label is small, snap"),
+                        {"until": "document.documentElement.getAttribute('data-hub-hold') === 'remarks'", "ms": 6000}, {"mclick": ".dive-off"}, {"sleep": 200}, held)
+        self.assertTrue(got[-4]["until"])
+        self.assertEqual([g["eval"] for g in got if "eval" in g][-1], None)   # the voice is off: an update of the hub goes on
+
     def test_the_mode_off_lets_go_of_the_window_and_comes_back_from_there(self):
         got = self.page(*self.picked(), {"eval": f"(window.v = {SMALL}.querySelector('video').srcObject.getVideoTracks()[0], 1)"}, {"mclick": ".dive-off"},
                         line("The microphone is off|Turn it on", LITTLE), {"eval": f"[v.readyState, D.on, {SMALL}.querySelector('.dive-face').hidden]"},

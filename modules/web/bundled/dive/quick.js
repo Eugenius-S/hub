@@ -20,6 +20,9 @@ const EN = {
 const EN_WORDS = { open: "open|show|show me|go to|switch to|take me to", press: "press|click|choose|select|turn on|turn off|enable|disable|expand|collapse|switch to|set", off: "turn off|disable|collapse",
   on: "turn on|enable|expand", find: "find|search for|search|look for", about: "everything about|all about|about", kind: "the|session|chat|agent|section|tab|page|button|menu|to", polite: "please|now|well|okay|ok|so|then|let s|can you|could you", hey: "hub|hey hub|okay hub" };
 
+const FAINT = 0.45;   // a name alike enough to ask about, too little to open
+const SOLE = 0.52;    // alike enough to open, when no other name is anywhere near
+
 export function createQuick(t, sounds) {
   const forms = (key, en) => [...new Set([...en.split("|"), ...t(`web.dive.${key}`).split("|")].map(plain).filter(Boolean))].sort((a, b) => b.length - a.length);
   const bags = Object.fromEntries(Object.entries(EN).map(([k, en]) => {
@@ -31,21 +34,32 @@ export function createQuick(t, sounds) {
   const without = (text, list) => list.reduce((s, f) => { while (` ${s} `.includes(` ${f} `)) s = ` ${s} `.replace(` ${f} `, " ").trim(); return s; }, text);
   const head = (text, list) => list.find((f) => text === f || text.startsWith(f + " "));
   const cut = (text, f) => text.slice(f.length).trim();
+  // "press", "switch to the": nothing is named yet
+  function verbOnly(text) {
+    const verb = head(text, words.press) || head(text, words.open);
+    return !!verb && cut(text, verb).split(" ").every((w) => !w || words.kind.includes(w));
+  }
   // `hey` — the hub called by its name, before a request only: after "open" it is the session of that name
   function polite(text, hey = []) {
     for (;;) {
       const f = head(text, hey) || head(text, words.polite), g = words.polite.find((x) => text.endsWith(" " + x));
-      if (f && f !== text) text = cut(text, f); else if (g) text = text.slice(0, -g.length).trim(); else return text;
+      const left = g && text.slice(0, -g.length).trim();
+      // a verb alone is no request: "press now" is about the tab "Now"
+      if (f && f !== text) text = cut(text, f); else if (g && !verbOnly(left)) text = left; else return text;
     }
   }
   const bagOf = (text) => Object.keys(bags).find((k) => bags[k].some(([core, more]) => core.some((c) => ` ${text} `.includes(` ${c} `)
     && !without(without(without(text, [c]), more), core))));
-  function named(rest, items) {
-    rest = polite(rest);
-    for (let f; (f = head(rest, words.kind)) && f !== rest;) rest = cut(rest, f);
+  function named(rest, items, choose = (text) => sounds.pick(text, items)) {
+    const kinds = () => { for (let f; (f = head(rest, words.kind)) && f !== rest;) rest = cut(rest, f); };
+    kinds(); rest = polite(rest); kinds();
     const last = words.kind.find((f) => f.length > 2 && rest.endsWith(" " + f));   // "the plugins section"
     if (last) rest = rest.slice(0, -last.length).trim();
-    return rest && sounds.pick(rest, items);
+    return rest && choose(rest);
+  }
+  function faint(text, items) {
+    const p = polite(plain(text), words.hey), open = head(p, words.open);
+    return (open && named(cut(p, open), items, (rest) => sounds.rank(rest, items, FAINT).map((x) => ({ ...x, long: sounds.long(rest) })))) || [];
   }
   return {
     // world: { places: [{ id, names }], controls: [{ id, names }] } → { do, … } or null
@@ -59,14 +73,27 @@ export function createQuick(t, sounds) {
         let rest = cut(p, find);
         const about = head(rest, words.about);
         if (about) rest = cut(rest, about);
-        return rest ? { do: "find", words: rest.split(" ").length, wait: true } : null;
+        // how many words to look for, and how many of politeness stand after them
+        const whole = plain(text), after = whole.slice(whole.lastIndexOf(p) + p.length).trim();
+        return rest ? { do: "find", words: rest.split(" ").length, after: after ? after.split(" ").length : 0, wait: true } : null;
       }
       const open = head(p, words.open), press = head(p, words.press);
-      const got = open && named(cut(p, open), world.places), hit = press && named(cut(p, press), world.controls || []);
+      const verb = open && press ? [open, press].sort((a, b) => b.length - a.length)[0] : open || press;
+      // a button may be called by its whole caption, its verb with it: "show all"
+      const best = (list) => verb && [named(cut(p, verb), list), sounds.pick(p, list)].filter((x) => x?.id).sort((a, b) => b.score - a.score)[0];
+      const got = open && named(cut(p, open), world.places), hit = best(world.controls || []), own = best(world.theirs || []);
+      if (own?.score >= 0.85 && own.score > Math.max(got?.score || 0, hit?.score || 0)) return { do: "theirs", id: own.id, wait: true };
       if (got?.id && !(hit?.score > got.score)) return { do: "open", id: got.id, longer: got.longer, sure: got.score >= 0.85 };
-      if (hit?.id) return { do: "press", id: hit.id, want: head(p, words.off) ? false : head(p, words.on) ? true : null, sure: hit.score >= 0.85 };
+      if (hit && (press || hit.score >= 0.85)) return { do: "press", id: hit.id, want: head(p, words.off) ? false : head(p, words.on) ? true : null, sure: hit.score >= 0.85 };
       return got?.ids ? { do: "which", ids: got.ids, wait: true } : null;
     },
+    // nothing was near enough and the model has not understood either: the nearest names, to ask about
+    guess(text, items, most = 2) {
+      const near = faint(text, items);
+      return near.filter((x) => x.score >= Math.max(FAINT, near[0].score - 0.05 * most)).slice(0, most).map((x) => x.id);
+    },
+    // the only name it can be: far ahead of any other
+    sole(text, items) { const [first, next] = faint(text, items); return first?.long && first.score >= SOLE && first.score - (next?.score || 0) >= 0.15 ? first.id : ""; },
     // the names that sound like some words of a longer request, for the model: "tell billin to check…" → billing
     near(text, items) {
       const said = plain(text).split(" ").slice(0, 8), out = new Set();
@@ -74,7 +101,7 @@ export function createQuick(t, sounds) {
         const part = said.slice(i, i + n);
         if (part.length === n && part.join("").length > 3) { const [first] = sounds.rank(part.join(" "), items); if (first?.score >= 0.6) out.add(first.id); }
       }
-      return [...out].slice(0, 5);
+      return [...new Set([...this.guess(text, items, 4), ...out])].slice(0, 5);
     },
     // the name alone, as an answer to "which one?" — "open dmg2" is one too
     name(text, items) { const p = polite(plain(text)), f = head(p, words.open); return named(f && f !== p ? cut(p, f) : p, items)?.id || ""; },

@@ -8,35 +8,53 @@ const CLEAR = 80, ALIKE = 300, LONGER = 550, ASK = 300;
 const LOOK = 40;
 const TRIES = 2;       // requests to the model ahead of time for one phrase
 
-// quiet() — ms of silence (absent: nothing is done ahead); read(text) → a plain request or null; act(got) → its key;
-// ask(text) → its number, or 0
-export function createSoon({ quiet, read, act, ask, drop }) {
-  let text = "", timer = 0, since = 0, done = null, sent = null, tries = 0;
+const LATE = 8000;     // ms the finished text of a stretch of speech may still come after the next one has begun
+
+// quiet() — ms of silence (absent: nothing is done ahead); read(text) → a plain request or null; act(got) → the number of the
+// plan it has begun, or 0; ask(text) → its number, or 0; drop(no) — a request to the model that nobody waits for any more
+export function createSoon({ quiet, read, act, ask, drop, same = (a, b) => a === b }) {
+  const fresh = () => ({ text: "", since: 0, done: null, sent: null, tries: 0, at: 0 });
+  let now = fresh(), past = [], timer = 0;   // past — stretches of speech whose finished text is still on its way
   function look() {
     timer = 0;
-    const still = quiet(), steady = performance.now() - since;
-    if (still < PAUSE) { timer = setTimeout(look, LOOK); return; }
-    const got = read(text);
+    const still = quiet(), steady = performance.now() - now.since, wait = (ok) => ok || (timer = setTimeout(look, LOOK), false);
+    if (!wait(still >= PAUSE)) return;
+    const got = read(now.text);
     if (got) {
       if (got.wait) return;   // free words, or a name to ask about: the finished text says
-      if (steady < (got.longer ? LONGER : got.sure ? CLEAR : ALIKE)) { timer = setTimeout(look, LOOK); return; }
-      if (done?.key !== got.key) done = { key: got.key, no: act(got) };
+      if (!wait(steady >= (got.longer ? LONGER : got.sure ? CLEAR : ALIKE))) return;
+      if (now.done?.key !== got.key) { now.done = { key: got.key, no: 0, text: now.text }; now.done.no = act(got); } else now.done.text = now.text;
       return;
     }
-    if (tries >= TRIES || sent?.text === text) return;
-    if (steady < ASK) { timer = setTimeout(look, LOOK); return; }
-    if (sent) drop(sent.no);
-    const no = ask(text);
-    if (no) { tries += 1; sent = { text, no }; }
+    if (now.tries >= TRIES || now.sent?.text === now.text || !wait(steady >= ASK)) return;
+    if (now.sent) drop(now.sent.no);
+    const no = ask(now.text);
+    if (no) { now.tries += 1; now.sent = { text: now.text, no }; }
   }
+  function forget(list) { for (const x of list) if (x.sent) drop(x.sent.no); }
   return {
     live(next) {
-      if (!quiet || next === text) return;
-      text = next; since = performance.now();
+      if (!quiet || next === now.text) return;
+      now.text = next; now.since = performance.now();
       timer ||= setTimeout(look, CLEAR);
     },
+    // a new stretch of speech: what was done by the one before it is still to be confirmed by its finished text
+    next() {
+      clearTimeout(timer); timer = 0;
+      if (now.done || now.sent) past.push({ ...now, at: performance.now() });
+      now = fresh();
+      const old = past.filter((x) => performance.now() - x.at > LATE);
+      forget(old); past = past.filter((x) => !old.includes(x));
+    },
     // the finished text → what was done ahead by its live words: { done, sent }, each null when there is none
-    final() { const was = { done, sent }; this.reset(); return was; },
-    reset() { clearTimeout(timer); timer = 0; text = ""; done = sent = null; tries = 0; },
+    final(text) {
+      const all = [...past, now], at = all.findIndex((x) => [x.done?.text, x.sent?.text].some((y) => y && same(y, text)));
+      const was = at < 0 ? all[0] : all[at], over = at < 0 ? [] : all.slice(0, at);
+      forget(over);
+      past = past.filter((x) => x !== was && !over.includes(x));
+      if (was === now) { clearTimeout(timer); timer = 0; now = fresh(); }
+      return { done: was.done, sent: was.sent };
+    },
+    reset() { clearTimeout(timer); timer = 0; forget([...past, now]); past = []; now = fresh(); },
   };
 }

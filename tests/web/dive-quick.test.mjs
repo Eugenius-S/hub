@@ -8,13 +8,13 @@ import { createSounds } from "../../modules/web/bundled/dive/sounds.js";
 const book = (lang) => JSON.parse(readFileSync(new URL(`../../i18n/${lang}.json`, import.meta.url)));
 const make = (lang) => { const all = book(lang), t = (k) => all[k] ?? k; return createQuick(t, createSounds(t)); };
 // other languages' texts lie with the build that has the ears
-const cases = {}, talk = {}, names = {};
+const cases = {}, talk = {}, names = {}, controls = {};
 for (const at of ["../data/dive-phrases.json", "../../embed/icons8/tests/dive-phrases.json"].map((x) => new URL(x, import.meta.url)).filter(existsSync)) {
   const got = JSON.parse(readFileSync(at));
-  Object.assign(cases, got.cases); Object.assign(talk, got.talk); Object.assign(names, got.names);
+  Object.assign(cases, got.cases); Object.assign(talk, got.talk); Object.assign(names, got.names); Object.assign(controls, got.controls);
 }
 const world = (lang) => { const b = book(lang), s = b["web.dive.to_settings"], plugins = b["web.settings.tab.plugins"];
-  return { places: [...names[lang].map((n) => ({ id: n, names: [n] })), { id: "to-settings", names: [s] }, { id: "to-schedule", names: [b["web.dive.to_schedule"]] }, { id: "set-plugins", names: [plugins, `${s} ${plugins}`] }] }; };
+  return { places: [...names[lang].map((n) => ({ id: n, names: [n] })), { id: "to-settings", names: [s] }, { id: "to-schedule", names: [b["web.dive.to_schedule"]] }, { id: "set-plugins", names: [plugins, `${s} ${plugins}`] }], controls: controls[lang] }; };
 const told = (got) => (got ? [got.do, got.id || got.ids?.join() || ""].join(" ").trim() : "");
 
 for (const lang of Object.keys(cases)) {
@@ -28,4 +28,16 @@ test("a name that goes on as another one asks to wait", () => {
   const quick = make("en"), here = world("en");
   assert.equal(quick.read("open shop site", here).longer, true);
   assert.equal(quick.read("open dmg2", here).longer, false);
+});
+test("the nearest name when nothing was clear: one far ahead is it, talk names nobody", () => {
+  const b = book("en"), t = (k) => b[k] ?? k, quick = createQuick(t, createSounds(t));
+  const items = ["shop-site-dmg2", "tiles-dev", "maps-dev", "chats-dev", "moon-launch", "jira", "dive-look", "dive-core"].map((n) => ({ id: n, names: [n] }));
+  assert.equal(quick.sole("open dm pr 2", items), "shop-site-dmg2");
+  for (const talk of ["open the door", "open the window", "open a beer"]) assert.equal(quick.sole(talk, items), "", talk);
+  // "dev" is a part of three names and nobody's own
+  assert.equal(quick.near("open Jivu", items).includes("jira"), true);
+  assert.equal(quick.near("open Jivu", items).some((x) => x.endsWith("-dev")), false);
+  assert.deepEqual(quick.read("open dive", { places: items }).ids, ["dive-look", "dive-core"]);
+  // of two about as near, the one the person works with
+  assert.equal(createSounds(t).rank("report", [{ id: "a", names: ["old-reports"], idle: true }, { id: "b", names: ["new-reports"] }])[0].id, "b");
 });

@@ -1,7 +1,7 @@
 {
   "name": "dive",
   "icon": "icon.svg",
-  "description": "Voice control of the page: say it, and the hub opens a session, searches, scrolls or puts your words into a field. A strip over the page shows who is in control, one press or “stop” takes it back. The sound goes to OpenAI under your ChatGPT sign-in in Codex, only while you have the microphone on",
+  "description": "Voice control of the page: say it, and the hub opens a session, searches, scrolls or puts your words into a field. A small plate over the page says what the hub is doing, one press or “stop” takes the page back, its cross turns the microphone off. The sound goes to OpenAI under your ChatGPT sign-in in Codex, only while you have the microphone on",
   "why": "Hands-free work with many sessions; the microphone turns on only by your press",
   "version": "1.0.0",
   "hub": "^1.48",

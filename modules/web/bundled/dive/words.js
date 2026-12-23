@@ -21,7 +21,7 @@ export function outcome(t, results) {
 }
 
 export function undone(t, r) {
-  const cannot = r.cannot.length ? t("web.dive.undo_cannot") : "";
+  const cannot = !r.cannot.length ? "" : r.cannot.includes("send") ? t("web.dive.undo_cannot") : r.undone.length ? "" : t("web.dive.nothing");
   const kept = r.kept.length ? t("web.dive.undo_kept") : "";
   return [r.undone.length ? t("web.dive.undo_done") : "", kept, cannot].filter(Boolean).join(". ");
 }

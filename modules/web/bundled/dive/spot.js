@@ -27,29 +27,39 @@ export function spot({ area, size, busy, from = "top", was = null }) {
 
 const seen = (n) => n.offsetWidth > 0 && n.offsetHeight > 0;
 const rect = (n) => n.getBoundingClientRect();
-const CONTROLS = "button, input, select, textarea, a[href], [role=button], [role=switch]";
+const CONTROLS = "button, input, select, textarea, a[href], [role=button], [role=switch], h1, h2";
+// what can be pressed inside a node, in a page of its own too ("Files" is one): its rects are counted from that page's corner
+function controls(node) {
+  const own = [...node.querySelectorAll(CONTROLS)].filter(seen).map(rect);
+  const inner = [...node.querySelectorAll("iframe")].filter(seen).flatMap((f) => {
+    let all = [];
+    try { all = [...f.contentDocument.querySelectorAll(CONTROLS)].filter(seen); } catch {}   // a page of another site
+    const { left, top } = rect(f);
+    return all.map(rect).map((r) => ({ left: r.left + left, right: r.right + left, top: r.top + top, bottom: r.bottom + top }));
+  });
+  return [...own, ...inner];
+}
 
 // the page as it stands now → what spot() asks for. dialog — the window on top of the page, if there is one
 export function lay(dialog) {
   const area = { left: 0, right: innerWidth, top: inset("top"), bottom: innerHeight - inset("bottom") };
   if (dialog) {
     const d = rect(dialog), whole = d.height > innerHeight - 2 * (TALL + 2 * GAP);
-    return { area, busy: whole ? [...dialog.querySelectorAll(CONTROLS)].filter(seen).map(rect) : [d], from: "top" };
+    return { area, busy: whole ? controls(dialog) : [d], from: "top" };
   }
   const main = document.getElementById("main"), side = [...document.querySelectorAll(".side")].find(seen);
   const pop = [...document.querySelectorAll("#nav-extra, [role=menu]")].filter(seen).map(rect);
-  if (side && rect(side).width > innerWidth * 0.8) return { area, busy: [...side.querySelectorAll(CONTROLS)].filter(seen).map(rect), from: "top" };
+  if (side && rect(side).width > innerWidth * 0.8) return { area, busy: controls(side), from: "top" };
   if (!main || !seen(main)) {   // a phone's list of sessions: its rows scroll, what stands over and under them does not
     const list = document.getElementById("list"), box = list && seen(list) ? rect(list) : area;
-    return { area: { ...area, bottom: Math.min(area.bottom, box.bottom) }, busy: pop, from: "bottom" };
+    return { area: { ...area, top: Math.max(area.top, box.top), bottom: Math.min(area.bottom, box.bottom) }, busy: pop, from: "bottom" };
   }
   const m = rect(main);
   const at = { left: Math.max(0, m.left), right: Math.min(innerWidth, m.right), top: Math.max(area.top, m.top), bottom: Math.min(area.bottom, m.bottom) };
-  const fixed = [...main.children].filter((n) => !n.matches(".feed, .drop") && seen(n));
-  const feed = main.querySelector(":scope > .feed");
-  // a session: its header, field and cards; any other page: whatever can be pressed there
-  const inside = feed?.querySelectorAll(document.getElementById("msg") ? ".card" : CONTROLS) || [];
-  return { area: at, busy: [...fixed, ...[...inside].filter(seen)].map(rect).concat(pop), from: "top" };
+  // a session: its header, field and cards; any other page: its header and whatever can be pressed there
+  const bars = [...main.children].filter((n) => !n.matches(".feed, .drop") && seen(n) && n.offsetHeight < m.height / 2).map(rect);
+  const inside = document.getElementById("msg") ? [...main.querySelectorAll(".feed .card")].filter(seen).map(rect) : controls(main);
+  return { area: at, busy: [...bars, ...inside, ...pop], from: "top" };
 }
 
 // the room a phone keeps for its own bars (the page takes it whole there)

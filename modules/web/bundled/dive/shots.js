@@ -223,7 +223,17 @@ export function attach(dive, hub) {
   }
 
   // the strip's view for the small window; with nothing to say there it tells where the list stands
+  // the pictures live in this tab only: while the voice is on and the list has some, the page does not reload under them by itself
+  // (js/api.js pageHolds). Off, or five minutes with nothing said, and the hub's update goes on
+  let holding = false;
+  function hold(yes) {
+    const root = document.documentElement;
+    if (yes === holding || (yes && root.hasAttribute("data-hub-hold"))) return;
+    holding = yes;
+    if (yes) root.setAttribute("data-hub-hold", "remarks"); else root.removeAttribute("data-hub-hold");
+  }
   function show(view) {
+    hold(dive.on && book.pictures > 0);
     clearTimeout(back);
     if (!awake) {   // the first one since the microphone was turned on
       awake = true;
@@ -255,6 +265,7 @@ export function attach(dive, hub) {
     notes: () => book.open,
     seen: () => little.seen(),
     off() {
+      hold(false);
       awake = false;
       release(false);
       clearTimeout(back);
