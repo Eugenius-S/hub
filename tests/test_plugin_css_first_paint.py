@@ -64,7 +64,8 @@ class PluginCss(PageInChrome):
         self.plugin(["web/narrow.css", "../x.css", "/etc/a.css", "web/a b.css", "web/n.js", "web/narrow.css", 7, "web/ok-2.css"])
         code, body = self.req("GET", "/")
         links = re.findall(rb'<link rel="stylesheet" href="(/ext/[^"]+)" data-plugin="([^"]+)"', body)
-        # bundled Flow names its own sheet too
+        # bundled Flow names its own sheet too; voice control is there only in a build with the ears
+        links = [x for x in links if x[1] != b"dive"]
         self.assertEqual(links, [(b"/ext/files/files.css", b"files"), (b"/ext/flow/flow.css", b"flow"), (b"/ext/tools/tools.css", b"tools"),
                                  (b"/ext/narrow/web/narrow.css", b"narrow"), (b"/ext/narrow/web/ok-2.css", b"narrow")])
         self.assertEqual(self.req("GET", "/ext/narrow/web/narrow.css")[0], 200)

@@ -25,7 +25,7 @@ FEATURE = re.compile(r"[a-z][a-z0-9_.-]{0,63}")
 # complete by a test (tests/test_modapi_claims.CoreList): every /api/… path in the page code must be here.
 CORE_PATHS = frozenset("/api/" + p for p in (
     "about", "accounts/probe", "app/hello", "app/restore", "app/undo", "accounts/use", "connect", "connect/direct", "connect/install",
-    "connect/off", "connect/pair", "connect/revoke", "answer", "codex/add", "engines", "codex/login", "codex/logout", "away", "backlog", "bus/act", "bus/job", "bus/start", "dismiss", "feed", "feed/post", "file", "fyi/send", "health", "history", "history/files", "history/search", "hold", "inject", "instances",
+    "connect/off", "dive", "dive/ask", "dive/events", "dive/start", "dive/stop", "connect/pair", "connect/revoke", "answer", "codex/add", "engines", "codex/login", "codex/logout", "away", "backlog", "bus/act", "bus/job", "bus/start", "dismiss", "feed", "feed/post", "file", "fyi/send", "health", "history", "history/files", "history/search", "hold", "inject", "instances",
     "interrupt", "keyboards", "layout", "library", "marketplaces", "marketplaces/icon", "mcp/callback", "mcp/dismiss", "mcp/link", "mcp/login", "mod", "module-model", "modules", "modules/toggle", "modules/enable", "modules/model", "modules/reset", "modules/forget", "owner/back", "page-key", "signin", "signout", "paths", "permission", "plugins/fix",
     "plugins/icon", "plugins/install", "plugins/remove", "plugins/review", "plugins/toggle", "plugins/update",
     "profile", "push/register", "question/dismiss", "queue/cancel", "react", "restart", "schedule", "secrets", "secrets/fill", "seen", "send",
@@ -46,7 +46,7 @@ CORE_KEYS = frozenset((
     "files_port", "reader", "hub_title", "hub_name", "directions", "direction_tasks", "roles_view", "version", "page_v", "features", "upload", "context_limit",
     "extensions", "plugins", "plugin_api", "accounts", "codex", "engines", "settings", "commands", "code", "_gone", "_delta", "_n", "alerts",
     "alerts_rev", "bus", "context_limit_for", "app_code", "app_move", "questions"))
-CORE_FEATURES = frozenset(("push", "push.alerts", "reactions", "modules", "upload.raw", "accounts", "accounts.use", "send.tasks", "feed.post_by_id", "bus", "about.addresses", "about.lite", "send.app", "setup", "setup.app", "feed.on_behalf", "session.resume", "stream.delta2", "stream.feed", "stream.lean", "page.password", "voice.raw", "voice.send", "file.thumb", "file.poster"))
+CORE_FEATURES = frozenset(("push", "push.alerts", "reactions", "modules", "upload.raw", "accounts", "accounts.use", "send.tasks", "feed.post_by_id", "bus", "about.addresses", "about.lite", "send.app", "setup", "setup.app", "feed.on_behalf", "session.resume", "stream.delta2", "stream.feed", "stream.lean", "page.password", "voice.raw", "voice.send", "file.thumb", "file.poster", "message.spoken"))
 
 
 def core_path(path):

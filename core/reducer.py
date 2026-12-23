@@ -11,7 +11,7 @@ import re
 import traceback
 
 from core import (appcode, appwatch, askexpired, backbone, board, budget, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, delegations, deputies, deputyroute, enginenote, engines, executors, gitaccess, guards, hubrun, identity, journal, layout,
-                  keptfiles, langdata, i18n, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, parking, pathmap, poolbusy, profcap, questions, redact, refusals, repocard, restart, routes, schedran, schedule, secretcard, secretfold, specmode, system,
+                  keptfiles, langdata, i18n, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, parking, pathmap, poolbusy, profcap, questions, redact, refusals, repocard, restart, routes, schedran, schedule, secretcard, secretfold, specmode, spoken, system,
                   taskabout, tools, toolsuggest)
 from core.coretext import T
 from core.dispatch import NEXT, Chain
@@ -1146,7 +1146,8 @@ def _decisions_and_deputies(st, ev, kind, data, actions, ctx):
         decisions.append({"seq": ev["seq"], "by": data.get("sender"), "text": data.get("text"), "ts": ev["ts"],
                           **({"card": dep["card"], "told": dep["asker"]} if dep else {})})
         del decisions[:-DECISIONS_KEPT]
-        if dep:   # a deputy's word, never the owner's: not into a direction's decisions, not relayed as his decision
+        # a deputy's word or words sent by voice, never the owner's: not into a direction's decisions, not relayed as his
+        if any((dep, spoken.decided(st, data))):
             return
         # a decision spoken to an executor goes to whoever raised it, to record in its own CLAUDE.md (spec section 4)
         by = st["sessions"].get(data.get("sender") or "") or {}
@@ -2281,7 +2282,7 @@ def _core_facts(st, ev, kind, data, actions, ctx):
         # whole by --text-from, and its journal folds so); the hub's advice on tools and a safe tool on a session's own
         # request granted by the core (core/toolsuggest.py, core/tools.py: spec d3716993); a command job's failure told
         # (core/schedran.py)
-        for mark in ("owner_layout", "bus_verbatim", "tool_suggest", "tools_self", schedran.MARK):
+        for mark in ("owner_layout", "bus_verbatim", "tool_suggest", "tools_self", schedran.MARK, spoken.MARK):
             if data.get(mark):
                 st[mark] = True
             else:
@@ -2501,7 +2502,7 @@ def _messages(st, ev, kind, data, actions, ctx):
         msg["urgency"] = data.get("p")
         return
     if kind == "message.received":
-        return _received(st, ev, data, actions)
+        return _received(st, ev, spoken.admitted(st, data, ev["ts"]), actions)
     if kind == "message.reacted":
         return _reacted(st, ev, data)
     if kind == "permission.answered" and data.get("channel") == "plugin" and str(data.get("sender")).startswith("mod:"):
@@ -3031,6 +3032,7 @@ def _stop_requested(st, ev, data, actions, name, kind, ts, sess, current):
                         "{name}; to wake it — hub session wake {name} {wakers}.").format(
                 name=name, wakers=executors.wakers(sess, up)), ts, origin=forms.ORIGIN_CORE)
         runs_held = []
+        spoken.stay(st, name, lambda m: _msg_move(m, "_fail", ts))   # said to it alone: not to whoever raised it
         for m in st["messages"].values():
             if m["session"] == name and m["state"] == "queued" and up:
                 if m.get("hub_run"):
@@ -3038,8 +3040,7 @@ def _stop_requested(st, ev, data, actions, name, kind, ts, sess, current):
                     continue
                 m["session"] = up
                 m.pop("handover", None)
-                coretext.prepend(m, T("core.msg.was_for_stopped",
-                                      "(This was for executor {name} — it was stopped.)").format(name=name) + "\n")
+                coretext.prepend(m, T("core.msg.was_for_stopped", "(This was for executor {name} — it was stopped.)").format(name=name) + "\n")
         if runs_held:
             _stopped_runs(st, ev, name, up, runs_held)
         for n, ask in enumerate(sess.pop("asks", None) or []):
@@ -3479,6 +3480,7 @@ def _turn_started(st, ev, data, name, kind, ts, sess, current):
         # the turn is on the owner's own words: his message, his answer to a card, words passed on (`--for`); a notice
         # inserted mid-turn does not take it away (_merged_into)
         sess["turn_his"] = _his_words(took) or bool(not fresh and sess.get("turn_his"))
+        spoken.on_turn(st, sess, took, fresh)   # turn_spoken: it took words sent by voice
         # the card the owner answered in their own words in what this turn took: no new card until its result
         worded = [m["worded"] for m in took if m.get("worded")]
         if worded:
@@ -3489,8 +3491,7 @@ def _turn_started(st, ev, data, name, kind, ts, sess, current):
         # owner (turn.result); anything else taken in, an insertion mid-turn too, makes it an ordinary turn. A new turn
         # without a marker (Claude Code woke it: a background job of some earlier turn ended) is ordinary: its result may
         # be the owner's. The owner's "Send now" of the "FYI" (_fyi_now) is about no task, but its result is his: he asked
-        if took and all(m and delegations._service(m) and not m.get("fyi_now") for m in took) \
-                and (fresh or sess.get("turn_service")):
+        if took and all(m and delegations._service(m) and not m.get("fyi_now") for m in took) and (fresh or sess.get("turn_service")):
             sess["turn_service"] = True
         elif took or fresh:
             sess.pop("turn_service", None)   # no key on ordinary turns: the state (and a snapshot of it) stays as it was
@@ -3904,7 +3905,7 @@ def _heard_it(st, name, text):
     """The decision refers (mN, qN) to an owner word said to the session name itself: a message to it or an answer to its card."""
     for ref in re.findall(r"\b[mq]\d+\b", str(text or "")):
         msg = st["messages"].get(ref) or {}
-        if ref[0] == "m" and msg.get("session") == name and msg.get("from_owner"):
+        if ref[0] == "m" and msg.get("session") == name and spoken.his(msg):
             return True
         if ref[0] == "q" and any(m["session"] == name and m.get("answers_question") == ref for m in st["messages"].values()):
             return True
@@ -5466,7 +5467,7 @@ def _origin(data, tasks=(), st=None):
             forms.origin_from("member")
     if data.get("owner"):
         # an owner reply to an executor's answer goes straight to the executor
-        origin = forms.owner_origin(data) + (f", a reply to your answer on {data['reply_to']}" if data.get("reply_to") else "")
+        origin = forms.owner_origin(data) + spoken.tail(data) + (f", a reply to your answer on {data['reply_to']}" if data.get("reply_to") else "")
         origin += f", in reply to: «{_quote(data['quote'])}»" if data.get("quote") else ""
         return origin + (f", {board.tasks_label(tasks)}" if tasks else ""), forms.origin_from("owner")
     return "", None
@@ -5538,7 +5539,8 @@ def _received(st, ev, data, actions=None, queued=None):
     # him: modules write that way as well. An away that hands questions to deputies (core/deputies.py) is held until
     # his /back or the end of its term: his words do not end it (a flag no deputy fits hands nothing: it is a plain away),
     # they only put the cards asked without him in front of him (_away_asks_seen)
-    if st["owner"]["state"] == "away" and data.get("owner") is True and _he_writes(data.get("channel")):
+    if st["owner"]["state"] == "away" and data.get("owner") is True and _he_writes(data.get("channel")) \
+            and not spoken.sent(data):   # sent by voice: anyone near the page he left open could have said it
         if deputies.held(st):
             _away_asks_seen(st, ev)
         else:
@@ -5560,7 +5562,7 @@ def _received(st, ev, data, actions=None, queued=None):
     # and does not route words around the mini-hub straight to the executor. If the named card is gone (closed, someone
     # else's), the words are delivered but do not become an answer to another card or form: he answered the one he
     # saw (a stale client snapshot)
-    gone_card = False
+    gone_card = "spoken" in data   # dictated words answer no card or form (core/spoken.py)
     if data.get("card") and not data.get("for") and (any(
             data.get(k) for k in ("quote", "reply_to", "attachments", "redirected", "slash", "action")) or not any(
             a["id"] == data["card"] for a in owner.open_asks(st["sessions"].get(name) or {}, ev["ts"]))):
@@ -5572,14 +5574,14 @@ def _received(st, ev, data, actions=None, queued=None):
     # (owner.quoted_card). A script's `hub send` with no terminal (tools.typed_by_owner) answers no card this way either
     if tools.typed_by_owner(data) and name and not backbone.command(data.get("text")) and not any(
             data.get(k) for k in ("quote", "reply_to", "attachments", "for", "about", "redirected", "slash", "action",
-                                  "card", "fyi")):
+                                  "card", "fyi", "spoken")):
         card = owner.quoted_card(st, data.get("text"), ev["ts"], only=None if name == _hub(st) else name)
         if card:
             name, data = card[0], {**data, "text": card[2], "card": card[1]["id"]}
             gone_card = False   # he copied an open card verbatim: an answer to it
     # routing hints (who was written to, how to wake) are a service note to the recipient, not the sender's words: the
     # text (feed, quote, edit, a reply to it) holds only his words; the recipient gets the note as a block when typed (_typed)
-    routing = []
+    routing = spoken.note(data)
     group_note = _group_note(ev, data)   # who in the hub's Telegram group wrote it
     if group_note:
         routing.append(group_note)
@@ -5756,10 +5758,9 @@ def _received(st, ev, data, actions=None, queued=None):
         # the copy "for your information" to the mini-hub: no turn, it rides with its next message (_ride); a command
         # (/compact) is an action on the session, not words
         words = str(data.get("text") or "")
-        new_message(st, mid, up, SPEC_OWNER_COPY.format(
-            name=name, task=spec_task["id"],
-            text=(words[:SPEC_COPY_CHARS] + "…" if len(words) > SPEC_COPY_CHARS else words)
-            + attachments_note(data.get("attachments"))), ev["ts"], origin=forms.ORIGIN_CORE, fyi=True)
+        new_message(st, mid, up, SPEC_OWNER_COPY.format(name=name, task=spec_task["id"], text=(
+            words[:SPEC_COPY_CHARS] + "…" if len(words) > SPEC_COPY_CHARS else words)
+            + attachments_note(data.get("attachments")) + spoken.copied(data)), ev["ts"], origin=forms.ORIGIN_CORE, fyi=True)
     if fyi and msg["state"] == "aside":
         _merge_fyi(st, msg, ev["ts"])
     if reopen:   # a rework of an executor's task: it is in progress again, and the result of the turn on this message answers it
@@ -5827,7 +5828,7 @@ def _received(st, ev, data, actions=None, queued=None):
                     msg["for_delegation"] = ask["delegation"]
                 q = owner.question_text(ask)
                 coretext.prepend(msg, ANSWER_HEAD.format(id=ask["id"], question=q[:120]) + " ")
-        if not msg.get("answers_question") and not (data.get("redirected") or typed or msg.get("action") or fyi):
+        if not any((msg.get("answers_question"), data.get("redirected"), typed, msg.get("action"), fyi, msg.get("spoken"))):
             # words that answer no card by the rule above (a reply to a line, a quote, files, two cards open) are still
             # theirs on its open card: the turn on them puts up no new card either. An option of any open card is a
             # pick; words aimed at one card (its card, even one already gone) are about that one only
@@ -5952,7 +5953,7 @@ def _delegated_words_answer_form(st, ev, d, actions):
     The owner's words are the answer to the form, and the result of the resumed turn is the answer to the assignment."""
     src, msg, sess = st["messages"].get(d["for"] or ""), st["messages"].get(d["message"]), st["sessions"][d["session"]]
     if not (src and src.get("from_owner") and msg and msg["state"] == "queued") \
-            or any(src.get(k) for k in ("attachments", "action", "no_tty")):
+            or any(src.get(k) for k in ("attachments", "action", "no_tty", "spoken")):
         return
     # an answer is only words written after the question (05.10: a new request to the hub 2 s before the card closed
     # it), and only to a card the hub named (`hub task new --for mN --card qN`): without it this is a new task, not an
@@ -6418,7 +6419,7 @@ def _owed_note(st, sess, msg):
     if not owed or msg.get("command") or not card_after_words(st):
         return
     form = "answers" in msg or msg.get("card_declined") or msg.get("action")   # not his words to the line
-    if msg.get("from_owner") and not form and "shown" in owed and msg["created"] > owed["shown"]:
+    if spoken.his(msg) and not form and "shown" in owed and msg["created"] > owed["shown"]:
         sess.pop("card_owed")
         return
     if msg.get("worded"):
@@ -6525,7 +6526,7 @@ def _hub_on_his_word(st, sess, ts):
     change an area while away. The messages this turn took decide, not the chain's root: an insertion mid-turn does
     not take it away."""
     return sess.get("kind") == "hub" and any(
-        m.get("from_owner") and _he_writes(m.get("channel")) and ts - (m.get("created") or 0) <= owner.LIVE_WORD
+        spoken.his(m) and _he_writes(m.get("channel")) and ts - (m.get("created") or 0) <= owner.LIVE_WORD
         for m in map(st["messages"].get, _took(sess)) if m)
 
 
@@ -9694,8 +9695,8 @@ def _unread(st, msg):
     sess = st["sessions"].get(msg["session"])
     if sess is not None:
         # and the "FYI" lines that rode in the same input (_ride): delivered with it, unread with it
-        riders = [m["id"] for m in st["messages"].values() if m.get("with") == msg["id"]]
-        sess.setdefault("inserted_unread", []).extend([msg["id"], *riders])
+        sess.setdefault("inserted_unread", []).extend([msg["id"], *(m["id"] for m in st["messages"].values() if m.get("with") == msg["id"])])
+        spoken.on_turn(st, sess, [msg], False)   # the turn may read it with no turn.started of its own
 
 
 def _may_rush(st, data, module=False):

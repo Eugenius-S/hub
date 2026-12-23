@@ -1,0 +1,82 @@
+// What the page does without asking any model: the plain requests people make most, in the many ways they say them. "Open
+// <name>", "go back", "close it", "scroll down", "the next one", "find …", "press <a button's words>". The words are in the
+// catalogs (web.dive.say_*): "core|core+more|more" — a phrase is of that kind when one of the core words is in it and
+// nothing is left of it but the "more" ones and politeness. Anything else is not ours: null, and the small model reads it.
+import { plain } from "./sounds.js";
+
+const EN = {
+  back: "back|return+go|get|take|me|to|the|previous|page|screen|where|i|was",
+  close: "close+it|this|that|the|window|menu|panel|sheet|dialog|settings",
+  home: "home+go|take|me|to|the|page|main|hub",
+  list: "session list|list of sessions|all sessions|to the list+go|back|show|open|me|the",
+  down: "down|lower|further+scroll|go|page|a|bit|little|more",
+  up: "up|higher+scroll|go|page|a|bit|little|more",
+  end: "end|bottom+scroll|go|to|the|very",
+  top: "top|beginning+scroll|go|to|the|very",
+  next: "next+open|show|go|to|the|session|one|chat",
+  prev: "previous session|previous one|previous chat+open|show|go|to|the",
+  waiting: "who is waiting|who s waiting|what is waiting|what s waiting|who needs me+for|me|now",
+};
+const EN_WORDS = { open: "open|show|show me|go to|switch to|take me to", press: "press|click|choose|select|turn on|turn off|enable|disable|expand|collapse|switch to|set", off: "turn off|disable|collapse",
+  on: "turn on|enable|expand", find: "find|search for|search|look for", about: "everything about|all about|about", kind: "the|session|chat|agent|section|tab|page|button|menu|to", polite: "please|now|well|okay|ok|so|then|let s|can you|could you", hey: "hub|hey hub|okay hub" };
+
+export function createQuick(t, sounds) {
+  const forms = (key, en) => [...new Set([...en.split("|"), ...t(`web.dive.${key}`).split("|")].map(plain).filter(Boolean))].sort((a, b) => b.length - a.length);
+  const bags = Object.fromEntries(Object.entries(EN).map(([k, en]) => {
+    const [core, more = ""] = t(`web.dive.say_go_${k}`).split("+"), [enCore, enMore = ""] = en.split("+");
+    const list = (...x) => x.join("|").split("|").map(plain).filter(Boolean);
+    return [k, [[list(enCore), list(enMore)], [list(core), list(more)]]];
+  }));
+  const words = Object.fromEntries(Object.entries(EN_WORDS).map(([k, en]) => [k, forms(k === "off" ? "say_off_it" : `say_${k}`, en)]));
+  const without = (text, list) => list.reduce((s, f) => { while (` ${s} `.includes(` ${f} `)) s = ` ${s} `.replace(` ${f} `, " ").trim(); return s; }, text);
+  const head = (text, list) => list.find((f) => text === f || text.startsWith(f + " "));
+  const cut = (text, f) => text.slice(f.length).trim();
+  // `hey` — the hub called by its name, before a request only: after "open" it is the session of that name
+  function polite(text, hey = []) {
+    for (;;) {
+      const f = head(text, hey) || head(text, words.polite), g = words.polite.find((x) => text.endsWith(" " + x));
+      if (f && f !== text) text = cut(text, f); else if (g) text = text.slice(0, -g.length).trim(); else return text;
+    }
+  }
+  const bagOf = (text) => Object.keys(bags).find((k) => bags[k].some(([core, more]) => core.some((c) => ` ${text} `.includes(` ${c} `)
+    && !without(without(without(text, [c]), more), core))));
+  function named(rest, items) {
+    rest = polite(rest);
+    for (let f; (f = head(rest, words.kind)) && f !== rest;) rest = cut(rest, f);
+    const last = words.kind.find((f) => f.length > 2 && rest.endsWith(" " + f));   // "the plugins section"
+    if (last) rest = rest.slice(0, -last.length).trim();
+    return rest && sounds.pick(rest, items);
+  }
+  return {
+    // world: { places: [{ id, names }], controls: [{ id, names }] } → { do, … } or null
+    read(text, world) {
+      const p = polite(plain(text), words.hey);
+      if (!p) return null;
+      const bag = bagOf(p);
+      if (bag) return { do: bag, sure: true };
+      const find = head(p, words.find);
+      if (find) {
+        let rest = cut(p, find);
+        const about = head(rest, words.about);
+        if (about) rest = cut(rest, about);
+        return rest ? { do: "find", words: rest.split(" ").length, wait: true } : null;
+      }
+      const open = head(p, words.open), press = head(p, words.press);
+      const got = open && named(cut(p, open), world.places), hit = press && named(cut(p, press), world.controls || []);
+      if (got?.id && !(hit?.score > got.score)) return { do: "open", id: got.id, longer: got.longer, sure: got.score >= 0.85 };
+      if (hit?.id) return { do: "press", id: hit.id, want: head(p, words.off) ? false : head(p, words.on) ? true : null, sure: hit.score >= 0.85 };
+      return got?.ids ? { do: "which", ids: got.ids, wait: true } : null;
+    },
+    // the names that sound like some words of a longer request, for the model: "tell billin to check…" → billing
+    near(text, items) {
+      const said = plain(text).split(" ").slice(0, 8), out = new Set();
+      for (let i = 0; i < said.length; i++) for (const n of [1, 2]) {
+        const part = said.slice(i, i + n);
+        if (part.length === n && part.join("").length > 3) { const [first] = sounds.rank(part.join(" "), items); if (first?.score >= 0.6) out.add(first.id); }
+      }
+      return [...out].slice(0, 5);
+    },
+    // the name alone, as an answer to "which one?" — "open dmg2" is one too
+    name(text, items) { const p = polite(plain(text)), f = head(p, words.open); return named(f && f !== p ? cut(p, f) : p, items)?.id || ""; },
+  };
+}

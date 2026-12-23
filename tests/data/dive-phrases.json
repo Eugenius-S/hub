@@ -1,0 +1,83 @@
+{
+ "cases": {
+  "en": {
+   "open shop-site-dmg2": [
+    "Open dmg2",
+    "Open Demo Day 2.",
+    "open DMG two please",
+    "Show me the session D M G 2",
+    "Switch to shop site dmg 2"
+   ],
+   "open to-settings": [
+    "Open settings",
+    "Okay, open the settings, please."
+   ],
+   "open set-plugins": [
+    "Open settings, plugins",
+    "Open the plugins section"
+   ],
+   "open billing": [
+    "Open billing",
+    "Go to billing"
+   ],
+   "open cloud-accounts": [
+    "Open cloud accounts",
+    "Open Klaud Accounts."
+   ],
+   "back": [
+    "Go back",
+    "Back.",
+    "Take me back, please",
+    "Return to the previous page"
+   ],
+   "close": [
+    "Close it",
+    "Close the menu"
+   ],
+   "down": [
+    "Scroll down",
+    "A bit lower"
+   ],
+   "end": [
+    "Go to the very end"
+   ],
+   "next": [
+    "The next session"
+   ],
+   "waiting": [
+    "Who is waiting for me?"
+   ],
+   "find": [
+    "Find everything about refunds"
+   ]
+  }
+ },
+ "talk": {
+  "en": [
+   "He said open the settings",
+   "I will call you back",
+   "We should close the deal this week",
+   "Open the window, it is hot in here",
+   "Send it back to the shop",
+   "Don't open billing",
+   "Next week I am away"
+  ]
+ },
+ "names": {
+  "en": [
+   "hub",
+   "shop-site",
+   "shop-site-dmg2",
+   "shop-site-look",
+   "demofiles",
+   "cloud-accounts",
+   "pixup",
+   "maps",
+   "billing",
+   "chats",
+   "chats-orders",
+   "plugin-kit",
+   "search"
+  ]
+ }
+}

@@ -58,6 +58,8 @@ def on_his_words(st, data):
     a schedule job on its behalf is not its turn)."""
     from core import chain
     sess = st["sessions"].get(data.get("sender") or "") or {}
+    if sess.get("turn_spoken"):   # words sent by voice are not his word (core/spoken.py)
+        return False
     return bool(sess.get("turn_his")) and sess.get("state") in chain.BUSY and not data.get("schedule_job")
 
 

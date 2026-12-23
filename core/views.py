@@ -10,7 +10,7 @@ import time
 import unicodedata
 import uuid
 from core import appwatch, budget, carry, coretext, corewrite, deputies, deputyroute, executors, filerows, flow, forms, hubrun, i18n, journal, minihub, modprompt, reducer, schedule, tools
-from core import langdata, limitresume, machines, mcpwatch, owner, parking, questions, refusals, secretfold, snapcut, specmode, system, toolsuggest
+from core import langdata, limitresume, machines, mcpwatch, owner, parking, questions, refusals, secretfold, snapcut, specmode, spoken, system, toolsuggest
 # getattr: a process of v1.4.0 ("Files" during the update's self-check) imports this file with its own core.machines
 # in memory, without these names (tests/test_old_page_server)
 ENDED = getattr(machines, "ENDED", ("done", "archived"))
@@ -1286,7 +1286,7 @@ def _items(st, ev):
                                        # the board cards he named: chips under the words; "Send again" repeats them
                                        **({"tasks": msg["tasks"]} if msg.get("tasks") else {}),
                                        "channel": data.get("channel") or ev.get("src"),
-                                       "sender": _sender_of(data),
+                                       "sender": _sender_of(data), **spoken.row(data),
                                        **_member_of(data),   # the words of a member of the Telegram group: not the owner's
                                        # the owner wrote to a session that is gone or never was: the words went to the hub
                                        # or to whoever raised a removed executor (reducer._received decides, the row only
@@ -1602,7 +1602,7 @@ def _item_text(it, full=False, result=False):
         # the words of the core or of a session with the core's phrases in them: in the reader's language (label,
         # core/coretext.py) — the owner's in his terminal; a session's own process reads the core's lines as it got
         # them, with the tag and the numbers (_words); the owner's own row keeps his words
-        return f"{sender_word(it.get('sender')) if it.get('sender') else i18n.t('cli.show.owner')}{via}: {one(_words(it))}"
+        return f"{sender_word(it.get('sender')) if it.get('sender') else i18n.t('cli.show.owner') + spoken.shown(it)}{via}: {one(_words(it))}"
     # the lines below are in the reader's language too: a session's process reads English, the owner's terminal his
     if kind == "out":
         who = i18n.t("core.views.line.error" if it.get("error") else "core.views.line.session")
@@ -1811,7 +1811,7 @@ def entry(state_dir, ref, reader=None, tz=None, now=None):
     tz = tz or ((reader.state.get("owner") or {}).get("tz") if reader else None)
     kind, data = m[1], (ev or {}).get("data") or {}
     if kind == "m" and ev and ev["type"] == "message.received":
-        frm = data.get("sender") or (i18n.t("cli.show.owner") if data.get("owner") else "?")
+        frm = data.get("sender") or (i18n.t("cli.show.owner") + spoken.shown(data) if data.get("owner") else "?")
         out = [i18n.t("cli.show.entry_head", ref=ref, when=_clock(ev["ts"], tz, year=True), frm=frm,
                       to=data.get("to") or "?")]
         if data.get("for"):
