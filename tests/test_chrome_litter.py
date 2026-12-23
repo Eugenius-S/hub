@@ -457,8 +457,10 @@ class RunChromes(unittest.TestCase):
             with self.again(out):
                 litter.stop_proof_chromes(tempfile.gettempdir(), ps=lambda: out, kill=killed.append)
             self.assertEqual(killed, stopped)
-        litter.drop(made)
+        with mock.patch.object(litter, "AGE", -1):   # and a dead one's folder goes with the test runs'
+            litter.sweep_runs(tempfile.gettempdir())
         self.assertFalse(os.path.exists(made))
+        litter.drop(made)   # gone already: nothing to say
 
     @unittest.skipUnless(hasattr(os, "getuid") and shutil.which("ps"), "ps -o uid= is macOS and Linux (not the ps from Git on Windows)")
     def test_the_second_look_reads_the_same_line_as_the_list(self):

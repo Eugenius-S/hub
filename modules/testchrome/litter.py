@@ -9,7 +9,7 @@ empty BlobRegistryFiles* into the system temp folder, bypassing TMPDIR, and does
                  empty network request directories (url_fetcher), the request finished long ago; empty BlobRegistryFiles*,
                  except those created in the first START_GAP seconds of a still-live Chrome's life (its directory, Chrome creates it at
                  start): do not touch a live Chrome of your own (yours, an agent's)
-  sweep_runs(base)  test run directories (tests/__init__.py) older than an hour with no live process
+  sweep_runs(base)  test run directories (tests/__init__.py) and hub-proof-* profiles older than an hour with no live process
   stop_run_chromes(base)  kill the main Chrome whose profile is in a test run with no live process (or already
                  removed): a run killed by a timeout left it living for days (09.10); likewise the stub
                  tests/fakes/fake_chrome.py (it runs under python, lived outside sweep for 4 days, 23.10)
@@ -191,7 +191,7 @@ def _term(pid):
 
 # the exact mkdtemp name (tests/__init__.py, modules/proof/cdp.py): prefix and 8 characters of tempfile's alphabet
 MKDTEMP = r"[a-z0-9_]{8}"
-RUN_NAME = re.compile(r"hub-core-tests-run-" + MKDTEMP + r"\Z")
+RUN_NAME = re.compile(r"(?:hub-core-tests-run|hub-proof)-" + MKDTEMP + r"\Z")
 RUN_PROFILE = re.compile(r"--user-data-dir=(\S*[/\\]hub-core-tests-run-" + MKDTEMP + r")(?=[/\\\s]|\Z)")
 PROOF_PROFILE = re.compile(r"--user-data-dir=(\S*[/\\]hub-proof-" + MKDTEMP + r")(?=[/\\\s]|\Z)")
 
@@ -286,7 +286,7 @@ def _stop_chromes(base, profile, now, ps, kill):
 def sweep_runs(base, now=None):
     import platforms
     now = time.time() if now is None else now
-    for d in glob.glob(os.path.join(base, "hub-core-tests-run-*")):
+    for d in glob.glob(os.path.join(base, "hub-core-tests-run-*")) + glob.glob(os.path.join(base, "hub-proof-*")):
         try:
             if not RUN_NAME.match(os.path.basename(d)) or not _ours(d) or now - os.path.getmtime(d) < AGE:
                 continue

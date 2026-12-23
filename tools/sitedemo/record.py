@@ -81,6 +81,15 @@ class Browser:
         self.cdp = free_port()
         root = ["--no-sandbox"] if testchrome.sandbox_blocked() or (hasattr(os, "geteuid") and os.geteuid() == 0) else []
         self.profile = profile = litter.profile()   # marked with our pid: killed before stop(), it does not live on
+        try:
+            self._start(profile, root, size, lang, agent, flags)
+            wait_port(self.cdp, self.p)
+        except BaseException:   # nobody has this object yet to stop it
+            self.stop()
+            raise
+
+    def _start(self, profile, root, size, lang, agent, flags):
+        from modules.testchrome import chrome as testchrome
         self.p = subprocess.Popen([self.bin, "--headless=new", *testchrome.NO_AUDIO, *root,
                                    f"--remote-debugging-port={self.cdp}", f"--user-data-dir={profile}",
                                    f"--window-size={size[0]},{size[1]}", f"--lang={lang}", f"--accept-lang={lang}",
@@ -88,7 +97,6 @@ class Browser:
                                    "--disable-component-update", "--disable-background-networking", "--no-first-run",
                                    "--no-default-browser-check", "about:blank"],
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-        wait_port(self.cdp, self.p)
 
     def steps(self, base, items):
         items = [{**s, "go": base + s["go"].lstrip("/")} if "go" in s else s for s in items]
@@ -100,7 +108,8 @@ class Browser:
     def stop(self):
         """The test Chrome's own stop: asked to close by its profile, its whole tree if it does not (modules/testchrome)."""
         from modules.testchrome import chrome as testchrome, litter
-        testchrome.stop(self.p, profile=self.profile)
+        if getattr(self, "p", None):
+            testchrome.stop(self.p, profile=self.profile)
         litter.drop(self.profile)
 
 

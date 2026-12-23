@@ -264,7 +264,7 @@ class Shooter:
                                    "--disable-component-update", "--disable-background-networking", "--no-first-run",
                                    "--no-default-browser-check", "about:blank"],
                                   env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-        self.procs.append(chrome)
+        self.chrome = chrome
         wait_port(self.cdp, chrome)
 
     def stop(self):
@@ -278,7 +278,9 @@ class Shooter:
                 p.terminate()
         shutil.rmtree(self.work, ignore_errors=True)
         if getattr(self, "profile", None):
-            from modules.testchrome import litter
+            from modules.testchrome import chrome as testchrome, litter
+            if getattr(self, "chrome", None):
+                testchrome.stop(self.chrome, profile=self.profile)   # and waits for it: then its profile can go
             litter.drop(self.profile)
 
     def scan(self, label, got):
