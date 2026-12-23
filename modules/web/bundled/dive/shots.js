@@ -49,8 +49,7 @@ export function attach(dive, hub) {
       release(false);
       track = next; lost = failed = false;
       track.onended = () => release(true);
-      little.video.srcObject = new MediaStream([track]);
-      await little.video.play().catch(() => {});
+      await watch(track);
       picture();
       dive.say({ ...tale(), stay: true });
     } catch (e) {
@@ -68,6 +67,18 @@ export function attach(dive, hub) {
       stream = await little.window.navigator.mediaDevices.getDisplayMedia(want);
     }
     return stream.getVideoTracks()[0];
+  }
+
+  // A still window sends its first frame once, and it can come before the video is there to take it (seen once in some
+  // seventy starts of Chrome): with nothing to show the video asks for the window anew. Without a frame the choice still
+  // stands, "snap" then says that it took nothing
+  async function watch(one) {
+    for (let i = 0; i < 5 && track === one && little.video; i++) {
+      const v = little.video;
+      v.srcObject = new MediaStream([one]);
+      v.play().catch(() => {});
+      for (let end = performance.now() + 600; performance.now() < end; await new Promise((r) => setTimeout(r, 30))) if (v.readyState >= 2 && v.videoWidth) return;
+    }
   }
 
   // ---- frames
@@ -128,6 +139,7 @@ export function attach(dive, hub) {
     return { id: "note", text,
       run() {
         failed = wanted && live() && !c;
+        if (failed) watch(track);
         const pic = c && { file: c.convertToBlob({ type: "image/png" }) };
         // "snap" on its own goes to the remark said last
         const last = book.items.at(-1);
@@ -203,7 +215,10 @@ export function attach(dive, hub) {
     if (view.mode === "sending" && sent) view = { ...view, more: d("sending", { n: sent }) };
     else if (view.act && view.more) view = { ...view, more: d("how") };   // Esc and a click on another program do not get here
     else if (!view.line && !view.act) view = { ...view, ...tale() };
-    else if (view.mode === "answer" && !view.stay) back = setTimeout(() => little.say(calm(tale())), 8000);
+    else if (view.mode === "answer" && !view.stay) {   // the line here never goes empty: after an answer, where the list stands
+      view = { ...view, stay: true };
+      back = setTimeout(() => little.say(calm(tale())), 8000);
+    }
     little.say(view);
   }
 

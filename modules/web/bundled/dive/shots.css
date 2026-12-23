@@ -1,8 +1,8 @@
 /* The small window of voice remarks: the page's own sheets are there too, so its body is put back to a plain box. */
 html.dive-small, html.dive-small body { height: 100%; min-height: 0; margin: 0; padding: 0; overflow: hidden; }
-html.dive-small body { display: block; background: var(--background); }
+html.dive-small body { display: block; background: var(--shell); }
 html.dive-small body::before, html.dive-small body::after { content: none; }
-.dive-small .dive-cloud { top: calc(50% - 16px); inset-inline-start: 10px; }
+.dive-small .dive-cloud { top: calc(50% - 16px); left: auto; margin-left: 0; inset-inline-start: 10px; }
 .dive-small .dive-line { top: 0; bottom: 0; inset-inline: 114px 12px; }
 .dive-small .dive:has(+ .dive-face:not([hidden])) .dive-line { inset-inline-end: 86px; }
 .dive-face { position: fixed; inset-block: 0; inset-inline-end: 12px; width: 64px; height: 44px; margin-block: auto; border-radius: 5px; overflow: hidden;

@@ -13,15 +13,36 @@ function dress(doc) {
   to.classList.remove("dive-on");
   to.classList.add("dive-small");
 }
-const sheets = (doc) => doc.head.append(...[...document.querySelectorAll("link[rel=stylesheet], style")].map((n) => {
-  const copy = doc.importNode(n, true);
-  if (n.href) copy.href = n.href;   // whole: the window's document has an address of its own
-  return copy;
-}));
+// Chrome tells this window that the system is dark whatever it is (seen in 156): the sheets' own question about it gets the
+// page's answer
+const DARK = matchMedia("(prefers-color-scheme: dark)"), ASKS = /\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)/g;
+const asked = new WeakMap();   // a rule → its own words
+function tint(sheet) {
+  let rules = [];
+  try { rules = sheet?.cssRules || []; } catch {}   // a sheet of another origin does not show its rules
+  for (const r of rules) {
+    if (!r.media || !(asked.has(r) || r.media.mediaText.match(ASKS))) continue;
+    if (!asked.has(r)) asked.set(r, r.media.mediaText);
+    r.media.mediaText = asked.get(r).replace(ASKS, (_, want) => ((want === "dark") === DARK.matches ? "(min-width: 0px)" : "(max-width: 0px)"));
+  }
+}
+const tintAll = (doc) => { for (const s of doc.styleSheets) tint(s); };
+function sheets(doc) {
+  for (const n of document.querySelectorAll("link[rel=stylesheet], style")) {
+    const copy = doc.importNode(n, true);
+    if (n.href) {
+      copy.href = n.href;   // whole: the window's document has an address of its own
+      copy.addEventListener("load", () => tint(copy.sheet));
+    }
+    doc.head.append(copy);
+  }
+  tintAll(doc);
+}
 
 export function createLittle({ el, t, onStop, onOff, onName, onClose }) {
   let win = null, cloud = null, face = null, video = null, still = null;
   const look = new MutationObserver(() => win && dress(win.document));
+  DARK.addEventListener("change", () => win && tintAll(win.document));
   const isOpen = () => !!win && !win.closed;
 
   function build() {

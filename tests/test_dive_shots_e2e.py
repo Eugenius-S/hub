@@ -36,6 +36,7 @@ class Shots(D.Dive):
 
     def setUp(self):
         super().setUp()
+        self.home = self.first()
         self.site = self.tab("data:text/html," + SITE)
 
     def tab(self, url):
@@ -43,12 +44,12 @@ class Shots(D.Dive):
         with urllib.request.urlopen(req, timeout=10) as r:
             tab = json.load(r)
         # the hub's tab is the one the steps go to: it comes to the front again
-        urllib.request.urlopen(f"http://127.0.0.1:{self.cdp}/json/activate/{self.first()}", timeout=10).close()
+        urllib.request.urlopen(f"http://127.0.0.1:{self.cdp}/json/activate/{self.home}", timeout=10).close()
         return tab["id"]
 
     def first(self):
         with urllib.request.urlopen(f"http://127.0.0.1:{self.cdp}/json", timeout=10) as r:
-            return [t["id"] for t in json.load(r) if t["type"] == "page"][-1]
+            return next(t["id"] for t in json.load(r) if t["type"] == "page")
 
     def picked(self):
         return [*self.at(), SAY, said("Remark."), line("The list of remarks is open|Choose a window"), {"mclick": ".dive-press"},
@@ -101,6 +102,25 @@ class Shots(D.Dive):
                         {"eval": "document.querySelectorAll('.dive-press').length"}, said("That's all for design"),
                         {"until": "D.runner.state().mode === 'done'", "ms": 9000}, {"eval": "document.getElementById('msg').value"})
         self.assertEqual([g["eval"] for g in got if "eval" in g][-3:], [0, True, "The label is small"])
+
+    def test_a_first_frame_that_was_lost_is_asked_for_again(self):
+        # the first stream given to the video is an empty one: no frame ever comes from it
+        lost = """(window.given = 0, window.real = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'srcObject'),
+          Object.defineProperty(HTMLMediaElement.prototype, 'srcObject', { configurable: true, get() { return real.get.call(this); },
+            set(s) { real.set.call(this, s && !given++ ? new MediaStream() : s); } }), 1)"""
+        got = self.page(*self.at(), SAY, {"eval": lost}, said("Remark."), {"mclick": ".dive-press"}, line("The window is chosen|Say “snap”", LITTLE),
+                        said("Remark: the label is small, snap"), line("Snapped, 1 in all|The label is small", LITTLE), {"eval": "given"})
+        self.assertGreaterEqual(got[-1]["eval"], 2)
+        self.assertTrue(got[-2]["until"])
+
+    def test_the_small_window_has_the_colors_of_the_page(self):
+        # Chrome tells the small window that the system is dark while the page is told it is light
+        for theme in ("classic", "clean"):
+            with self.subTest(theme):
+                got = self.page({"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}}, *self.picked(), {"sleep": 300},
+                                {"eval": f"[document, {SMALL}].map((d) => d.defaultView.getComputedStyle(d.body)).map((c) => c.backgroundColor + c.color)"},
+                                {"eval": "(documentPictureInPicture.window.close(), sessionStorage.clear(), 1)"})
+                self.assertEqual(*got[-2]["eval"])
 
     def test_a_picture_that_did_not_reach_the_hub_brings_the_list_back(self):
         got = self.page(*self.picked(), said("Remark: the label is small, snap"), line("Snapped, 1 in all|The label is small", LITTLE),
