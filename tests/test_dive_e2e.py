@@ -360,3 +360,12 @@ class Dive(E.PageInChrome):
         got = self.page({"until": "!window.before && document.querySelectorAll('#list li[data-s]').length > 1", "ms": 9000}, {"sleep": 1000},
                         {"eval": "[!!document.querySelector('.live-nav'), !!document.querySelector('.dive'), document.documentElement.classList.contains('dive-on')]"})
         self.assertEqual(got[-1]["eval"], [False, False, False])   # a page of its own again: the microphone went with the old one
+
+
+def load_tests(loader, _standard, _pattern):
+    # the tests of the page this class stands on are run in their own file
+    return unittest.TestSuite(Dive(n) for n in loader.getTestCaseNames(Dive) if n in vars(Dive))
+
+
+if __name__ == "__main__":
+    unittest.main()
