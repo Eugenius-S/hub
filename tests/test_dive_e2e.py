@@ -257,7 +257,7 @@ class Dive(E.PageInChrome):
     def test_off_and_on_again_leaves_one_microphone(self):
         # the first press is still at the browser's question when the person turns the mode off and on
         fake = """import('/ext/dive/ears.js').then((m) => { window.tracks = []; window.give = [];
-          navigator.mediaDevices.getUserMedia = () => new Promise((ok) => give.push(() => { const s = new AudioContext({ sinkId: { type: 'none' } }).createMediaStreamDestination().stream; tracks.push(s.getTracks()[0]); ok(s); }));
+          navigator.mediaDevices.getUserMedia = () => new Promise((ok) => give.push(() => { const s = new AudioContext({sinkId: {type: 'none'}}).createMediaStreamDestination().stream; tracks.push(s.getTracks()[0]); ok(s); }));
           window.stops = []; const f = window.fetch; window.fetch = (u, o) => { if (String(u).includes('/api/dive/start')) return Promise.resolve(new Response('{"run":"r1","sdp":"bad"}'));
             if (String(u).includes('/api/dive/stop')) stops.push(JSON.parse(o.body).run); return f(u, o); };
           window.E = m.createEars({ speech() {}, live() {}, final() {}, plan() {}, over() {} }); window.out = []; })"""
