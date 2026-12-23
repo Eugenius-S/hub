@@ -73,7 +73,7 @@ test("the chat head: floats over the feed, the feed leaves room, the band never 
   assert.ok(head, "the head rule");
   assert.match(head[1], /position: absolute/);
   assert.match(head[1], /pointer-events: none/);
-  assert.ok(rules.some(([s, b]) => /main > \.head:has\(> \.head-name\) > \*$/.test(s) && /pointer-events: auto/.test(b)), "the capsules take taps");
+  assert.ok(rules.some(([s, b]) => /main > \.head > \*$/.test(s) && /pointer-events: auto/.test(b)), "the capsules take taps");
   const fade = rules.find(([s]) => /\.head:has\(> \.head-name\)::before$/.test(s));
   assert.ok(fade && /height: max\(84px,/.test(fade[1]) && /85%/.test(fade[1]) && /55%/.test(fade[1]), "the 84 px fade (more under a taller head): 100% → 85% at .55 → 0");
   const feed = rules.find(([s]) => /~ \.feed$/.test(s));

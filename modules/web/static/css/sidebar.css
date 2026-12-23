@@ -187,7 +187,7 @@ html:not(.th-clean) .aside-foot .counts span::before { margin-inline-end: 4px; }
    the focus a closed plate hands to the other one's cross would keep the stack open after the mouse has left) */
 .star-card:is([data-open="1"], :has(:focus-visible)) { row-gap: 8px; }
 .star-card[data-plates]:is([data-open="1"], :has(:focus-visible)) .star-plate[data-plate] { margin: 0; height: auto; overflow: visible; opacity: 1; }   /* outweighs the folded rules */
-.star-card:is([data-open="1"], :has(:focus-visible)) .star-plate > * { visibility: visible; }
+.star-card:is([data-open="1"], :has(:focus-visible)) .star-plate > :where(.star-x, .star-go, .star-pr) { visibility: visible; }   /* its children by name, not "*": feed.css, .row.out > .b */
 .star-card:is([data-open="1"], :has(:focus-visible)) .star-x { opacity: 1; pointer-events: auto; }
 .star-card:is([data-open="1"], :has(:focus-visible)) [data-plate="star"] { grid-row: 1; }
 .star-card:is([data-open="1"], :has(:focus-visible))[data-plates~="star"] [data-plate="review"] { grid-row: 2; }

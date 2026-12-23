@@ -231,7 +231,7 @@ html:not(.th-clean) .composer.rec:has(> .attach):not(:has(> .to-line, > .reply-b
 .recstrip .t { white-space: nowrap; }
 /* a sentence, not a label: up to two lines on a phone, and it gives way, not the spinner and the cross */
 .recstrip .rec-ask { flex: 1; min-width: 0; font-family: var(--font); white-space: normal; text-wrap: pretty; }
-.recstrip:has(> .rec-ask) > :not(.rec-ask) { flex: none; }
+.recstrip:has(> .rec-ask) > :is(.spin-dot, .spacer, .rec-cancel) { flex: none; }   /* the rest of the strip then (js/voice.js), by name */
 @media (max-width: 760px) { .recstrip .rec-ask { font-size: var(--text-xs); } }
 .recstrip .rec-wait { color: var(--muted-foreground); }
 /* "Done": stop and put the words into the field (the × beside it cancels, the red button sends) */
