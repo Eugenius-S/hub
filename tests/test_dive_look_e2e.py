@@ -116,6 +116,24 @@ class Look(D.Dive):
                                 {"eval": "(() => { const r = document.querySelector('.dive-cloud').getBoundingClientRect(); return [r.top >= 47, r.bottom <= 844 - 34]; })()"})
                 self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)], [[], [True, True]])
 
+    def test_a_change_of_the_session_does_not_dissolve_over_the_plate(self):
+        # main dissolves as a layer of its own (html.vt-pane): the plate vanished under it at every "open billing"
+        got = self.page(*self.at(), PLACED, js("document.documentElement.classList.add('vt-pane')"),
+                        {"eval": "[getComputedStyle(document.getElementById('main')).viewTransitionName, getComputedStyle(document.querySelector('.dive')).viewTransitionName]"})
+        self.assertEqual(got[-1]["eval"], ["pane", "dive"])
+
+    def test_on_other_pages_it_keeps_off_what_can_be_pressed(self):
+        free = """(() => { const c = document.querySelector('.dive-cloud').getBoundingClientRect(), hit = [];
+          const look = (doc, dx, dy) => { for (const n of doc.querySelectorAll('button, input, select, a[href]')) { const r = n.getBoundingClientRect();
+            if (n.closest('.dive') || !n.offsetWidth || !n.checkVisibility() || n.closest('#list')) continue;
+            if (r.left + dx < c.right && c.left < r.right + dx && r.top + dy < c.bottom && c.top < r.bottom + dy) hit.push(n.outerHTML.slice(0, 80)); } };
+          look(document, 0, 0); for (const f of document.querySelectorAll('iframe')) { const r = f.getBoundingClientRect(); if (r.width) look(f.contentDocument, r.x, r.y); } return hit; })()"""
+        for w, h in ((1300, 820), (390, 844)):
+            with self.subTest(w):
+                pages = [x for hsh in ("settings/general", "settings/theme", "schedule", "x/files", "") for x in (js(f"location.hash = '#/{hsh}'"), {"sleep": 1200}, {"eval": free})]
+                got = self.page(*self.theme("clean", w, h), *self.at(), PLACED, *pages)
+                self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)], [[]] * 5)
+
     def shot(self, name):
         return [{"shot": os.path.join(SHOTS, f"plate-{name}.png")}] if SHOTS else []
 

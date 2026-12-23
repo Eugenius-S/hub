@@ -6,24 +6,24 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-23
-- Voice control of the page. A new button in the session's field turns the microphone on, and a strip with a cloud
-  appears over the page: say "open billing", "what about billing", "who is waiting for me", "find everything about tiles",
-  "scroll down", "undo", or "tell billing to check the refunds" and the words lie in that session's field. The strip
-  covers nothing and says who is in control: blue while the hub listens, orange while it acts. "Stop", Esc, a click or a
-  press on the cloud take the page back at once and say what was done and what was not; the microphone stays on until you
-  press it. When the words are in the field, say "send": a ring gives you a second and a half to take it back, any sound of
+- Voice control of the page. Turn it on in the ☰ menu, "Voice control": the microphone goes on and a small plate appears
+  over the page, moving nothing and staying off the field, the header and the cards. Say "open billing", "what about billing", "who is waiting for me", "find everything about tiles",
+  "scroll down", "undo", or "tell billing to check the refunds" and the words lie in that session's field. The plate says
+  in a word or two what is going on: a wave that moves with your voice while the hub listens, an orange "stop" while it
+  acts; what it heard is shown only when it did not understand or asks which one you meant. "Stop", Esc, a click or a
+  press on the plate take the page back at once and say what was done and what was not; the cross turns the microphone off
+  and takes the plate away, "?" shows what to say. When the words are in the field, say "send": a ring gives you a second and a half to take it back, any sound of
   speech cancels it, and the message is marked as said aloud. It goes only to that session and answers no card; cards,
   deleting and writing to people stay your own press. The sound goes to OpenAI under the
   ChatGPT sign-in of Codex, only while the microphone is on; it turns off after 5 minutes with nothing said to the hub.
-  Works on Linux, where Codex can be shut off from the rest of the machine; elsewhere the strip says why it does not
-  start. Turn the button off in Settings → Plugins → dive. Needs `hub restart` and a reload of the page
+  Works on Linux, where Codex can be shut off from the rest of the machine; elsewhere the plate says why it does not
+  start. Turn it off in Settings → Plugins → dive. Needs `hub restart` and a reload of the page
 - Voice control: remarks with pictures. Say "remark: the label is small, snap" and the hub keeps the words with one picture
   of a window you chose; "that's all for design" puts the numbered list with its pictures into that session's field, and
   "send" sends it. A small window over other programs shows the microphone and the last picture. Chrome, Edge and Firefox
   on a computer. Needs a reload of the page
 - Voice control finds its way on a hub with hundreds of sessions: sections of Settings, cards and the agents come first,
-  and a page opened over plain http says it needs https instead of "no microphone found". The button has a sign of its
-  own, a sound wave. Reload the page
+  and a page opened over plain http says it needs https instead of "no microphone found". Reload the page
 - A page plugin whose file did not come once comes back by itself. A request that failed while the hub was restarting or
   the connection broke (in the phone app too) left the plugin out until the page was reloaded; now the page asks for its
   code and styles again, with a growing pause of up to a minute, and Settings → Plugins names the plugin until its code
