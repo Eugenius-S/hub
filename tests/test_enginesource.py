@@ -4,6 +4,7 @@ first; "local" with nothing found keeps the pinned copy and says why."""
 import tests  # noqa: F401 — keep the machine's settings out
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -13,6 +14,7 @@ from unittest import mock
 
 import platforms
 from core import codexinstall, enginesource, i18n, ownclaude
+from tests.fakes import exe
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -46,6 +48,12 @@ class Base(unittest.TestCase):
         os.chmod(path, 0o755)
         return path
 
+    def runs(self, version="9.9.9"):
+        """The person's claude on PATH, one that starts on this OS and prints its version (Windows: claude.cmd, as npm
+        puts it — a script under the name claude.exe does not start there)."""
+        os.makedirs(self.bin, exist_ok=True)
+        return exe.script(os.path.join(self.bin, "claude"), f"print({version!r})\n")
+
     def source(self, **keys):
         with open(self.cfg, "w") as f:
             json.dump(keys, f)
@@ -69,7 +77,7 @@ class Claude(Base):
         self.assertEqual(self.norm(ownclaude.command()[0]), self.norm(on_path))
 
     def test_local_takes_the_persons_claude_and_the_pinned_copy_stays(self):
-        on_path = self.put(os.path.join(self.bin, self.exe))
+        on_path = self.runs()
         mine = self.put(ownclaude.path(self.state, "2.1.400"))
         self.source(claude_source="local")
         self.assertEqual(self.norm(ownclaude.command()[0]), self.norm(on_path))
@@ -107,10 +115,12 @@ class Claude(Base):
 
     def test_a_session_wrapper_on_path_is_not_the_persons_claude(self):
         """Inside a session PATH starts with the core's wrapper (hosts/nested/claude): never taken as the local one."""
-        wrapper = self.put(os.path.join(self.tmp, "wrap", self.exe), "#!/bin/sh\n# HUB_NESTED_FLAGS\n")
+        shim = os.path.join(ROOT, "hosts", "nested", "claude")
+        wrap = platforms.current.nested(shim, self.state)[0]   # the folder a session gets, as this OS makes it
         real = self.put(os.path.join(self.bin, self.exe))
         self.source(claude_source="local")
-        with mock.patch.dict(os.environ, {"PATH": os.pathsep.join([os.path.dirname(wrapper), self.bin])}):
+        with mock.patch.dict(os.environ, {"PATH": os.pathsep.join([wrap, self.bin])}):
+            self.assertEqual(self.norm(os.path.dirname(shutil.which("claude"))), self.norm(wrap))   # it is found first
             self.assertEqual(self.norm(enginesource.find_claude()), self.norm(real))
 
     def test_a_call_outside_a_session_follows_the_setting(self):
@@ -123,7 +133,7 @@ class Claude(Base):
 
     def test_local_below_the_floor_keeps_the_pinned_copy(self):
         mine = self.put(ownclaude.path(self.state, "2.1.400"))
-        self.put(os.path.join(self.bin, self.exe), "#!/bin/sh\necho 2.0.1\n")
+        self.runs("2.0.1")
         self.source(claude_source="local")
         self.assertEqual(ownclaude.command(), [mine])
         got = enginesource.status("claude", self.state)
@@ -158,7 +168,7 @@ class Claude(Base):
 
     def test_local_below_the_floor_is_said_even_when_path_runs_it(self):
         """No pinned copy (a working copy): the PATH fallback runs the same old program — the reason still says so."""
-        self.put(os.path.join(self.bin, self.exe), "#!/bin/sh\necho 2.0.1\n")
+        self.runs("2.0.1")
         self.source(claude_source="local")
         with mock.patch.dict(os.environ, {"HUB_TEST_CLAUDE_RELEASE": ""}):
             got = enginesource.status("claude", self.state)
