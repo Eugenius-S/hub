@@ -21,6 +21,7 @@ const EN_WORDS = { open: "open|show|show me|go to|switch to|take me to", press: 
   on: "turn on|enable|expand", find: "find|search for|search|look for", about: "everything about|all about|about", kind: "the|session|chat|agent|section|tab|page|button|menu|to", polite: "please|now|well|okay|ok|so|then|let s|can you|could you", hey: "hub|hey hub|okay hub" };
 
 const FAINT = 0.45;   // a name alike enough to ask about, too little to open
+const SOLE = 0.52;    // alike enough to open, when no other name is anywhere near
 
 export function createQuick(t, sounds) {
   const forms = (key, en) => [...new Set([...en.split("|"), ...t(`web.dive.${key}`).split("|")].map(plain).filter(Boolean))].sort((a, b) => b.length - a.length);
@@ -56,6 +57,10 @@ export function createQuick(t, sounds) {
     if (last) rest = rest.slice(0, -last.length).trim();
     return rest && choose(rest);
   }
+  function faint(text, items) {
+    const p = polite(plain(text), words.hey), open = head(p, words.open);
+    return (open && named(cut(p, open), items, (rest) => sounds.rank(rest, items, FAINT))) || [];
+  }
   return {
     // world: { places: [{ id, names }], controls: [{ id, names }] } → { do, … } or null
     read(text, world) {
@@ -83,11 +88,12 @@ export function createQuick(t, sounds) {
       return got?.ids ? { do: "which", ids: got.ids, wait: true } : null;
     },
     // nothing was near enough and the model has not understood either: the nearest names, to ask about
-    guess(text, items) {
-      const p = polite(plain(text), words.hey), open = head(p, words.open);
-      const near = (open && named(cut(p, open), items, (rest) => sounds.rank(rest, items, FAINT))) || [];
-      return near.filter((x) => x.score >= Math.max(FAINT, near[0].score - 0.1)).slice(0, 2).map((x) => x.id);
+    guess(text, items, most = 2) {
+      const near = faint(text, items);
+      return near.filter((x) => x.score >= Math.max(FAINT, near[0].score - 0.05 * most)).slice(0, most).map((x) => x.id);
     },
+    // the only name it can be: far ahead of any other
+    sole(text, items) { const [first, next] = faint(text, items); return first?.score >= SOLE && first.score - (next?.score || 0) >= 0.15 ? first.id : ""; },
     // the names that sound like some words of a longer request, for the model: "tell billin to check…" → billing
     near(text, items) {
       const said = plain(text).split(" ").slice(0, 8), out = new Set();
@@ -95,7 +101,7 @@ export function createQuick(t, sounds) {
         const part = said.slice(i, i + n);
         if (part.length === n && part.join("").length > 3) { const [first] = sounds.rank(part.join(" "), items); if (first?.score >= 0.6) out.add(first.id); }
       }
-      return [...new Set([...this.guess(text, items), ...out])].slice(0, 5);
+      return [...new Set([...this.guess(text, items, 4), ...out])].slice(0, 5);
     },
     // the name alone, as an answer to "which one?" — "open dmg2" is one too
     name(text, items) { const p = polite(plain(text)), f = head(p, words.open); return named(f && f !== p ? cut(p, f) : p, items)?.id || ""; },

@@ -29,3 +29,14 @@ test("a name that goes on as another one asks to wait", () => {
   assert.equal(quick.read("open shop site", here).longer, true);
   assert.equal(quick.read("open dmg2", here).longer, false);
 });
+test("the nearest name when nothing was clear: one far ahead is it, talk names nobody", () => {
+  const b = book("en"), t = (k) => b[k] ?? k, quick = createQuick(t, createSounds(t));
+  const items = ["shop-site-dmg2", "tiles-dev", "maps-dev", "chats-dev", "moon-launch", "jira", "dive-look", "dive-core"].map((n) => ({ id: n, names: [n] }));
+  assert.equal(quick.sole("open dm pr 2", items), "shop-site-dmg2");
+  for (const talk of ["open the door", "open the window", "open a beer"]) assert.equal(quick.sole(talk, items), "", talk);
+  // "dev" is a part of three names and nobody's own
+  assert.deepEqual(quick.near("open Jivu", items).slice(0, 1), ["jira"]);
+  assert.deepEqual(quick.read("open dive", { places: items }).ids, ["dive-look", "dive-core"]);
+  // of two about as near, the one the person works with
+  assert.equal(createSounds(t).rank("report", [{ id: "a", names: ["old-reports"], idle: true }, { id: "b", names: ["new-reports"] }])[0].id, "b");
+});

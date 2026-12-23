@@ -47,6 +47,9 @@ export function places() {
   const known = new Set(), out = [];
   const put = (id, title, ...names) => { const p = plain(title); if (p && !known.has(p)) { known.add(p); out.push({ id, title, names: [title, ...names] }); } };
   for (const s of live()) put(s.name, sessionName(s.name), ...(sessionName(s.name) === s.name ? [] : [s.name]));
+  // three days in one state: a session asleep, not one the person works with now
+  const old = Date.now() / 1000 - 3 * 86_400, asleep = new Set(live().filter((s) => s.role !== "agent" && s.since && s.since < old).map((s) => s.name));
+  for (const p of out) p.idle = asleep.has(p.id);
   for (const id of Object.keys(PAGES)) put(id, t(`web.dive.${id.replace("-", "_")}`));
   for (const x of sectionNames()) put(`set-${x.id}`, x.title, `${t("web.dive.to_settings")} ${x.title}`);
   for (const v of views()) put(v.id, v.title);
