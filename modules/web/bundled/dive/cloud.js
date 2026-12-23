@@ -43,7 +43,7 @@ export function createCloud({ el, t, onStop, onClose, onName, doc = null }) {
   cloud.append(sign, line, ...(doc ? [] : [help]), close, ...(doc ? [] : [hint]));
   root.append(light, pointer, cloud);
 
-  let view = null, pressed = false, fade = 0, over = false, last = "", at = null, settling = 0, frame = 0;
+  let view = null, pressed = false, fade = 0, over = false, last = "", at = null, page = "", settling = 0, frame = 0;
   const acting = () => !!view?.act;
 
   // what a press means is decided when it begins: the finger went down on a stop, the action ended under it — still a stop
@@ -151,7 +151,11 @@ export function createCloud({ el, t, onStop, onClose, onName, doc = null }) {
     settling = setTimeout(() => {
       settling = 0;
       if (!root.isConnected || (over && at)) return;
-      const next = spot({ ...lay(top()), size: { width: cloud.offsetWidth, height: cloud.offsetHeight }, was: at });
+      const next = spot({ ...lay(top()), size: { width: cloud.offsetWidth, height: cloud.offsetHeight }, was: page === location.hash ? at : null });   // another page: from the start
+      if (page !== location.hash) {   // a page drawn in steps, or in a frame of its own whose changes are not seen from here
+        page = location.hash;
+        for (const later of [600, 1500, 3000]) setTimeout(moved, later);
+      }
       if (at && Math.abs(at.x - next.x) < 1 && at.y === next.y) return;
       cloud.toggleAttribute("data-new", !at);   // the first place is taken at once, the next ones are moved to
       at = next;
