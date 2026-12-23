@@ -39,7 +39,6 @@ import { mountThemeColor } from "./themecolor.js";
 import { AGO, PAUSE, byRecent, detailOf, liveLine, pauseTitle, pausedByLimit, pausedPill, pausedPrev, sessionIndex } from "./rows.js";
 import { WORDS as USAGE_WORDS, emailSteps, usageModel } from "./usage.js";
 import { countsDown, pctNum, pctText } from "../js/limitpct.js";
-import { already } from "../js/still.js";
 import { characterOf, faceByName, glyphOf, hubCharacter, isEmoji, loadTags, tileOf } from "./faces.js";
 
 const on = () => document.documentElement.classList.contains("th-clean");
@@ -1079,7 +1078,11 @@ export default function register(hub, core = {}) {
     putLine(root, line);
   };
   // the line of limits is built on every snapshot and changes a few times an hour: the same one stays on the page
-  const putLine = (root, line, keep = true) => { if (!keep || root.childNodes.length !== 1 || !already(root, line.outerHTML)) root.replaceChildren(line); };
+  // (its markup is kept on the line itself: the bars or the other engine's line may have taken its place in between)
+  const putLine = (root, line, keep = true) => {
+    line.__built = line.outerHTML;
+    if (!keep || root.childNodes.length !== 1 || root.firstChild.__built !== line.__built) root.replaceChildren(line);
+  };
   // one window of the line: the short name and the percent, the full name and the reset in the tooltip
   const winSeg = (name, w, now, down, left, tone) => {
     const used = w.resets && w.resets < now ? 0 : Math.round(w.used * 100);
