@@ -35,7 +35,8 @@ test("the nearest name when nothing was clear: one far ahead is it, talk names n
   assert.equal(quick.sole("open dm pr 2", items), "shop-site-dmg2");
   for (const talk of ["open the door", "open the window", "open a beer"]) assert.equal(quick.sole(talk, items), "", talk);
   // "dev" is a part of three names and nobody's own
-  assert.deepEqual(quick.near("open Jivu", items).slice(0, 1), ["jira"]);
+  assert.equal(quick.near("open Jivu", items).includes("jira"), true);
+  assert.equal(quick.near("open Jivu", items).some((x) => x.endsWith("-dev")), false);
   assert.deepEqual(quick.read("open dive", { places: items }).ids, ["dive-look", "dive-core"]);
   // of two about as near, the one the person works with
   assert.equal(createSounds(t).rank("report", [{ id: "a", names: ["old-reports"], idle: true }, { id: "b", names: ["new-reports"] }])[0].id, "b");

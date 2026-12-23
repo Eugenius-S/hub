@@ -293,13 +293,13 @@ class Dive(E.PageInChrome):
         self.assertEqual(got[-1]["eval"][:2], ["#/s/design", 0])   # nowhere further: the page never leaves the hub
 
     def test_names_said_alike_are_asked_about(self):
-        for n in ("maps-new", "maps-old"):
+        for n in ("site-new", "site-old"):
             self.ev("session.requested", n, session_id="s-" + n, cwd="/home/x/" + n, channel="cli", owner=True)
             self.ev("session.started", n, session_id="s-" + n)
-        got = self.page(*self.at(), {"until": "!!document.querySelector('#list li[data-s=maps-old]')", "ms": 5000}, js("phrase('open maps no')"), {"sleep": 200},
+        got = self.page(*self.at(), {"until": "!!document.querySelector('#list li[data-s=site-old]')", "ms": 5000}, js("phrase('open site')"), {"sleep": 200},
                         {"eval": "[...document.querySelectorAll('.dive-first .dive-name')].map((x) => x.textContent).sort()"},
-                        js("phrase('maps old')"), {"until": "location.hash === '#/s/maps-old'", "ms": 5000}, {"eval": "asked.length"})
-        self.assertEqual((got[-4]["eval"], got[-1]["eval"]), (["maps", "maps-new", "maps-old"], 0))
+                        js("phrase('site old')"), {"until": "location.hash === '#/s/site-old'", "ms": 5000}, {"eval": "asked.length"})
+        self.assertEqual((got[-4]["eval"], got[-1]["eval"]), (["site-new", "site-old"], 0))
 
     # ears that tell how long the person has been silent: the live words are enough
     SOON = """import('/ext/dive/main.js').then((m) => { D.turn(false); window.asked = [];
