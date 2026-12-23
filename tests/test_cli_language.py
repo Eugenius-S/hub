@@ -68,6 +68,25 @@ WALK = [
     (("version",), {}),
     (("projects",), {}),
 ]
+# The walk is cut into so many tests per language: as one it takes minutes on a slow machine (tools/test.py CASE_SECONDS).
+# A part is a run of neighbours: `status` shows the messages the `send`s before it left
+PARTS = 3
+
+
+def part_of(n):
+    return WALK[len(WALK) * n // PARTS:len(WALK) * (n + 1) // PARTS]
+
+
+def _russian_refusal(case, said):
+    case.assertIn(i18n.tr("ru", "cli.send.empty", usage="x").split(" \u2014 ")[0], said)
+
+
+def _russian_words(case, said):
+    case.assertTrue(CYRILLIC.search(said), said)
+
+
+# what the Russian owner's walk must say: args -> its check
+RUSSIAN = {("send", "--now", "--now"): _russian_refusal, ("schedule", "list"): _russian_words}
 
 
 class FakeCore(threading.Thread):
@@ -88,8 +107,10 @@ class FakeCore(threading.Thread):
             time.sleep(0.02)
 
 
-class Walk(unittest.TestCase):
+class Walk:
+    """One part of the walk (PART), on a hub of its own: the parts do not depend on each other."""
     maxDiff = None
+    PART = None
 
     def setUp(self):
         self.state = tempfile.mkdtemp(prefix="cli-lang-")
@@ -116,10 +137,10 @@ class Walk(unittest.TestCase):
         return r.stdout + r.stderr
 
     def run_walk(self, lang, me=None):
-        """[(args, output)] of every command of the walk, without the lines of its help (`hub help <command>`):
+        """[(args, output)] of every command of this part, without the lines of its help (`hub help <command>`):
         core/hubhelp.txt is translated by its own slice, one English file."""
         out = []
-        for args, extra in WALK:
+        for args, extra in part_of(self.PART):
             env = {**self.env, "HUB_LANG": lang, **{k: v for k, v in extra.items() if k != "REFUSE"}}
             if me:
                 env["HUB_SESSION"] = me
@@ -135,16 +156,35 @@ class Walk(unittest.TestCase):
         self.assertEqual(bad, [])
 
     def test_the_owner_gets_every_string_from_the_catalog(self):
-        bad = [(a, o[:300]) for a, o in self.run_walk("xx") if CYRILLIC.search(o)]
-        self.assertEqual(bad, [])
+        got = self.run_walk("xx")
+        self.assertEqual([(a, o[:300]) for a, o in got if CYRILLIC.search(o)], [])
         # and something of it really came from the catalog (the wrapping): an English literal would bypass it
-        said = [(a, o) for a, o in self.run_walk("xx") if o.strip()]
-        self.assertEqual([a for a, o in said if "\u27e6" not in o], [])
+        self.assertEqual([a for a, o in got if o.strip() and "\u27e6" not in o], [])
 
     def test_the_russian_owner_reads_russian(self):
-        got = dict(self.run_walk("ru"))
-        self.assertIn(i18n.tr("ru", "cli.send.empty", usage="x").split(" \u2014 ")[0], got[("send", "--now", "--now")])
-        self.assertTrue(CYRILLIC.search(got[("schedule", "list")]), got[("schedule", "list")])
+        for args, said in self.run_walk("ru"):
+            if args in RUSSIAN:
+                RUSSIAN[args](self, said)
+
+
+class Part0(Walk, unittest.TestCase):
+    PART = 0
+
+
+class Part1(Walk, unittest.TestCase):
+    PART = 1
+
+
+class Part2(Walk, unittest.TestCase):
+    PART = 2
+
+
+class Whole(unittest.TestCase):
+    def test_the_parts_are_the_whole_walk(self):
+        """Every command is in a part that runs, and every check of the Russian words has its command."""
+        self.assertEqual(sorted(c.PART for c in Walk.__subclasses__()), list(range(PARTS)))
+        self.assertEqual([c for n in range(PARTS) for c in part_of(n)], WALK)
+        self.assertEqual(set(RUSSIAN) - {args for args, _ in WALK}, set())
 
 
 if __name__ == "__main__":

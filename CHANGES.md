@@ -33,6 +33,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   sections. The sections scroll above them, in Clean with the same fading edge as the list of sessions, and the open one
   is in sight as Settings open; a list you scrolled yourself and the search you type in stay where they are. Reload the
   page; no setting is needed — thanks: @eniwito (PR #267)
+- External hubs: a letter with files from another hub comes once. It used to reach the hub's session for external hubs
+  twice, at once without the files and again when they came, so the same request could be passed on two times. Now it
+  waits for its files (two minutes at most) and goes to its reader one time, together with them; files that come later
+  still follow in a note of their own. Needs `hub restart` — thanks: @Serjiios
 - A hub that has had thousands of sessions works faster. The core went over every session there ever was on each event
   and three times a second; now it skips the removed ones. On a hub with 8,000 of them, 324 still in the list, the
   core's regular pass takes about a fifth of the time, an event in the journal is taken in four times faster, the page's
