@@ -4,6 +4,7 @@ stay with the session they were said to and are nobody's proof of the owner's wo
 import tests  # noqa: F401 — keep the machine's settings out
 import copy
 import unittest
+from unittest import mock
 
 from core import layout, modstate, reducer, spoken, tools, views
 from tests import test_spoken
@@ -27,8 +28,36 @@ class Turn(test_spoken.Fold):
             self.assertEqual(self.may(), may, how)
             self.ev("turn.result", "notes", text="done")
             self.ev("turn.stopped", "notes")
-        self.ev("turn.started", "notes", marker=None, prompt_head="x")
-        self.assertNotIn("turn_spoken", self.st["sessions"]["notes"])   # the next turn begins clean
+        self.assertNotIn("turn_spoken", self.st["sessions"]["notes"])   # someone's words again: a turn like any other
+
+    def test_inserted_and_read_with_no_turn_of_its_own(self):
+        for how, may in (("sent", False), (None, True)):
+            _, typed = self.send("notes", how=None)
+            self.ev("turn.started", "notes", marker=typed["id"])
+            _, msg = self.send("notes", how=how)
+            self.assertIsNone(self.ev("message.inject", msg["id"], **CORE))
+            self.assertEqual(self.may(), may, how)
+            self.ev("turn.result", "notes", text="done")
+            self.ev("turn.stopped", "notes")
+
+    def test_inserted_into_a_turn_on_typed_words_that_is_cut(self):
+        """The continuation answers the message the turn began with (`re`), and it is the typed one."""
+        _, typed = self.send("notes", how=None)
+        self.ev("turn.started", "notes", marker=typed["id"])
+        _, msg = self.send("notes")
+        self.assertIsNone(self.ev("message.inject", msg["id"], **CORE))
+        self.ev("session.exited", "notes", why="reconcile")
+        self.ev("session.started", "notes")
+        (again,) = [m for m in self.st["messages"].values() if m.get("re") == typed["id"]]
+        self.ev("turn.started", "notes", marker=again["id"])
+        self.assertFalse(self.may())
+
+    def test_a_card_in_the_hubs_turn_on_them_waits_for_an_owner_who_is_away(self):
+        for how, held in (("sent", True), ("typed", False)):
+            msg = {"from_owner": True, "channel": "web", "created": 1000, **({"spoken": how} if held else {})}
+            self.st["messages"]["m900"] = {"id": "m900", **msg}
+            hub = {**self.st["sessions"]["hub"], "turn_head": "m900", "turn_also": []}
+            self.assertEqual(reducer._hub_on_his_word(self.st, hub, 1001), not held)
 
     def test_a_turn_cut_by_a_restart_and_continued(self):
         for how, may in (("sent", False), (None, True)):
@@ -76,7 +105,8 @@ class Elsewhere(test_spoken.Fold):
             self.assertEqual((why, msg["session"]), (None, "notes-ci"))
             (copied,) = self.to("notes", mark)
             self.assertIn("add the night map", copied["text"])
-            self.assertEqual(spoken.RULE in copied["text"], there)
+            self.assertEqual(spoken.COPIED in copied["text"], there)
+            self.assertNotIn(spoken.RULE, copied["text"])   # "do it" is for the one they were said to
 
 
 class Word(test_spoken.Fold):
@@ -106,8 +136,18 @@ class Word(test_spoken.Fold):
         self.assertTrue(self.decide(f"tiles for 1 h ({typed['id']})"))
         self.ev("turn.result", "notes-ci", text="done")
         self.ev("turn.stopped", "notes-ci")
+        self.ev("turn.started", "notes-ci", marker=None, prompt_head="x")   # its background ended: the same matter
+        self.assertFalse(self.decide("tiles for 1 h"))
+        self.ev("turn.result", "notes-ci", text="done")
+        self.ev("turn.stopped", "notes-ci")
         self.ev("turn.started", "notes-ci", marker=typed["id"])
         self.assertTrue(self.decide("tiles for 1 h"))
+
+    def test_who_raised_the_executor_did_not_hear_the_owner_by_voice(self):
+        self.assertIsNone(self.run_task("notes-ci"))
+        self.start("notes-ci")
+        said, typed = self.send("notes")[1], self.send("notes-ci", how=None)[1]
+        self.assertTrue(self.decide(f"tiles for 1 h: {said['id']}, confirmed in {typed['id']}"))
 
     def test_a_module_does_not_take_them_for_his(self):
         said, typed = self.send("notes")[1], self.send("api-x", how=None)[1]
@@ -134,6 +174,8 @@ class Word(test_spoken.Fold):
             line = views._item_text(row)
             self.assertIn("add the night map", line)
             self.assertEqual("nearby" in line, bool(mark), how)
+            with mock.patch.object(views.journal, "event_at", return_value=self.events[-1]):
+                self.assertEqual("nearby" in views.entry("/x", row["id"])[0], bool(mark), how)
 
     def test_a_repeat_after_the_session_is_gone_is_still_the_same_message(self):
         self.assertIsNone(self.send("api-x", client_id="v-1")[0])

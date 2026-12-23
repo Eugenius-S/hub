@@ -52,7 +52,8 @@ class Spoken(E.PageInChrome):
         self.ev("session.started", "a", session_id="s-a")
         self.ev("message.received", None, to="a", text="add the night map", spoken="sent", **WEB)
         patch = ("(() => { const {S, render} = window.__m; const id = S.snap.timelines.a.filter((i) => i.kind === 'in').pop().id; "
-                 "S.snap.messages[id] = {state: 'failed', reason: 'x'}; render(); return id; })()")
+                 "S.snap.messages[id] = {state: 'failed', reason: 'session stopped'}; "
+                 "S.snap.sessions.find((x) => x.name === 'a').retired = true; render(); return id; })()")
         click = ("(() => { const b = [...document.querySelectorAll('.strip-row button')].find((x) => x.textContent === 'Send again'); "
                  "if (!b) return 0; b.click(); return 1; })()")
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "add the night map"}, {"eval": self.PREP}, {"sleep": 400},
@@ -60,6 +61,7 @@ class Spoken(E.PageInChrome):
         self.assertEqual(got[6]["eval"], 1)
         ((path, body),) = json.loads(got[8]["eval"])
         self.assertEqual((path, body["text"], body["spoken"]), ("/api/send", "add the night map", "draft"))
+        self.assertTrue(body["wake"])   # a stopped executor gets them itself, not whoever raised it
         self.assertRegex(body["client_id"], "^[0-9a-f]{32}$")
 
 
