@@ -7,6 +7,7 @@ import unittest
 import urllib.parse
 import urllib.request
 
+from core import cutout
 from tests import test_dive_e2e as D
 from tests import test_web_e2e as E
 
@@ -39,6 +40,8 @@ class Shots(D.Dive):
     CHROME_FLAGS = ("--auto-select-tab-capture-source-by-title=shop-page",)
 
     def setUp(self):
+        if not cutout.present("listen"):
+            self.skipTest("a build without the ears has no voice control")
         super().setUp()
         self.home = self.first()
         self.site = self.tab("data:text/html," + SITE)
