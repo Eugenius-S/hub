@@ -161,8 +161,8 @@ class Dive(E.PageInChrome):
     def test_a_name_said_aloud_answers_for_whom(self):
         for how in ([js("phrase('To billing.')")], [js("phrase('Bilings')"), js("plan(['open', 'billing', ''])")]):   # as in the list, as the model heard it
             got = self.page(*self.at(), *self.WHOM, js("phrase('Mum, I will call you back')"), js("plan(['ignore', '', ''])"), *how, {"until": "!!document.getElementById('msg')?.value", "ms": 8000},
-                            {"eval": "[location.hash, document.getElementById('msg').value]"}, js("localStorage.clear()"))
-            self.assertEqual(got[-2]["eval"], ["#/s/billing", "check the refunds"])
+                            {"eval": "[location.hash, document.getElementById('msg').value]"}, js("D.undo()"), {"sleep": 700})   # the field is free for the next one
+            self.assertEqual(got[-3]["eval"], ["#/s/billing", "check the refunds"])
 
     def test_words_said_before_a_stop_do_nothing_when_their_text_comes_after_it(self):
         # the person fell silent, the text is on its way: Esc is still theirs, and the text finds everything closed

@@ -47,6 +47,17 @@ def events(web, handler):
     return 200, json.dumps(ears.events(run, int(after)), ensure_ascii=False)
 
 
+def _start(web, ears, body):
+    sdp, names = body.get("sdp"), body.get("names")
+    if not isinstance(sdp, str) or not 0 < len(sdp) <= SDP_MAX:
+        return 400, {"error": "sdp"}
+    names = [n for n in names if isinstance(n, str)][:NAMES_MAX] if isinstance(names, list) else []
+    try:
+        return 200, ears.start(web.state_dir, sdp, names)
+    except ears.Failure as e:
+        return 409, {"error": e.code, "why": e.code}
+
+
 def act(web, path, body):
     ears = _ears()
     if not ears:
@@ -56,14 +67,7 @@ def act(web, path, body):
         ears.stop(run)
         return 200, {"ok": True}
     if path == "/api/dive/start":
-        sdp = body.get("sdp")
-        if not isinstance(sdp, str) or not 0 < len(sdp) <= SDP_MAX:
-            return 400, {"error": "sdp"}
-        try:
-            names = body.get("names")
-            return 200, ears.start(web.state_dir, sdp, [n for n in names if isinstance(n, str)][:NAMES_MAX] if isinstance(names, list) else [])
-        except ears.Failure as e:
-            return 409, {"error": e.code, "why": e.code}
+        return _start(web, ears, body)
     text, no = body.get("text"), body.get("no")
     if not isinstance(text, str) or not 0 < len(text) <= TEXT_MAX or not isinstance(no, int) or isinstance(no, bool):
         return 400, {"error": "no and text"}
