@@ -24,6 +24,11 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Voice control finds its way on a hub with hundreds of sessions: sections of Settings, cards and the agents come first,
   and a page opened over plain http says it needs https instead of "no microphone found". The button has a sign of its
   own, a sound wave. Reload the page
+- A page plugin whose file did not come once comes back by itself. A request that failed while the hub was restarting or
+  the connection broke (in the phone app too) left the plugin out until the page was reloaded; now the page asks for its
+  code and styles again, with a growing pause of up to a minute, and Settings → Plugins names the plugin until its code
+  comes. A file the hub does not have, or code that is broken, still stops at once with the error in Settings → Plugins,
+  and a missing stylesheet is named there now too. Reload the page — thanks: @GreatMedivack
 
 ## 2026-12-23
 - Settings → Secrets: the line under a secret and the "Last time" row of its window start with the date and time, then
