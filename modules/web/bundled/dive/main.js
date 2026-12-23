@@ -15,9 +15,10 @@ import { createPhrases, plain } from "./phrases.js";
 import { createRunner } from "./plan.js";
 import { attachSend } from "./send.js";
 import { attach as remarks } from "./shots.js";
+import { trouble } from "./why.js";
 import { NAME, said, undone } from "./words.js";
 
-const NARROW = matchMedia("(max-width: 760px)"), TOUCH = matchMedia("(pointer: coarse)");
+const TOUCH = matchMedia("(pointer: coarse)");
 const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "Fn"]);
 const LOOK = 250;            // ms the light stands on the target before the step, so that the eye finds it
 const SILENT = 3000;         // ms after the person fell silent: no words came — the frozen plan is stopped
@@ -28,7 +29,7 @@ const PLAN = 20_000;         // ms for the small model to answer about a phrase
 const ANSWER = 60_000;       // ms the strip's own question waits for a "yes": a later one is not about it
 const IDLE = 5 * 60_000;     // ms with nothing said to the hub: the microphone goes off by itself
 
-export function createDive(hub, { ears = createEars, parts = [attachSend] } = {}) {
+export function createDive(hub, { ears = createEars, parts = [attachSend], changed = () => {} } = {}) {
   const t = hub.t, words = createPhrases(t);
   let on = false, first = true, heard = "", note = null, last = null;
   let no = 0, closed = 0, starts = 0, stopped = 0;   // phrases and beginnings of speech; those up to the last stop are closed
@@ -63,8 +64,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend] } = {}
       if (end && draft && ["write", "collect"].includes(end.id)) say({ line: t("web.dive.send_ready", { name: named(draft.name) }), more: t(sendable() ? "web.dive.send_how" : "web.dive.send_press"), stay: true });
     },
   });
-  const cloud = createCloud({ el: hub.el, t, onStop: stop, onOff: micPress, onName: pick });
-  const mic = ears({ speech, live, final, plan, over: (why) => turn(false, why) });
+  const cloud = createCloud({ el: hub.el, t, onStop: stop, onClose: shut, onName: pick });
+  const mic = ears({ speech, live, final, plan, level: (v) => cloud.level(v), over: (why) => turn(false, why) });
   const sendable = () => attached.some((p) => p.send && p.ready());
 
   // --- what the strip shows: the runner's state, else a line of our own, else what is being heard
@@ -72,20 +73,19 @@ export function createDive(hub, { ears = createEars, parts = [attachSend] } = {}
     if (!on) return;
     const st = runner.state();
     const quiet = { mode: "listening", word: t("web.dive.listening"), sign: "wave", line: "", more: "" };
-    const view = (narrow) => {
-      const own = said(t, st, { first, narrow, touch: TOUCH.matches });
-      const hearing = heard && !own?.act ? { ...quiet, line: heard, hear: true } : null;
-      return (own?.act && own) || (!note && own?.stay && own) || hearing || note || own || quiet;
-    };
-    cloud.show(view(NARROW.matches));
-    for (const p of attached) p.show?.(view(true));   // the small window of remarks is as narrow as a phone
+    const own = said(t, st, { first, touch: TOUCH.matches });
+    // what is being said is not printed: the wave shows that it is heard
+    const thinking = asked.size && !question && note?.no !== no ? { mode: "thinking", word: t("web.dive.thinking"), sign: "dots", line: "", more: "", act: true } : null;
+    const view = (own?.act && own) || (!note && own?.stay && own) || thinking || note || own || quiet;
+    cloud.show(view);
+    for (const p of attached) p.show?.(view);   // the small window of remarks
   }
   // a line of the strip: an answer goes out by itself, `stay` — it stands until the next request; press — the second line is
   // a button; aside — nobody asked for it now: it does not cover a question or the outcome of a stop
   function say({ line, more = "", stay = false, mode = "answer", aim = null, press = null, aside = false }) {
     if (aside && (question || ["acting", "frozen", "stopped"].includes(runner.state().mode))) return;
     last = { line, more, stay, mode, press };
-    note = { mode, word: t(mode === "ask" ? "web.dive.ask" : "web.dive.answer"), sign: "wave", line, more, stay, press };
+    note = { mode, word: t(mode === "ask" ? "web.dive.ask" : "web.dive.answer"), sign: "wave", line, more, stay, press, no };
     draw();
     if (aim) cloud.aim(aim);
   }
@@ -331,20 +331,21 @@ export function createDive(hub, { ears = createEars, parts = [attachSend] } = {}
     document.removeEventListener("visibilitychange", seen);
     cloud.off();
   }
-  // the microphone is off and the strip says why; it goes away by itself, or its microphone turns everything on again
+  function shut() { clearTimeout(leaving); if (on) turn(false); else cloud.off(); }
+  // the microphone is off and the plate says why, with the way to turn it on again; it stands until its cross is pressed
   let leaving = 0;
   function why(code) {
     cloud.on();
-    const line = reason(code);
-    cloud.show({ mode: "off", word: t("web.dive.off"), sign: "none", line, more: t("web.dive.turn_on") });
+    cloud.show(trouble(t, code, { again: () => turn(true) }));
     clearTimeout(leaving);
-    leaving = setTimeout(function go() { if (on) return; if (Date.now() - typed < TYPING) { leaving = setTimeout(go, TYPING); return; } cloud.off(); }, code === "quiet" ? 10_000 : 20_000);
+    if (code === "quiet") leaving = setTimeout(() => { if (!on) cloud.off(); }, 10_000);   // nobody is there: nothing to keep it for
   }
-  function micPress() { turn(!on); }
 
   async function turn(next, code = "") {
     if (next === on) return;
     on = next;
+    document.documentElement.classList.toggle("dive-on", on);   // Esc is the voice's while the mode is on (dialogs.js voiceOn)
+    changed(on);
     const mine = ++round;
     clearTimeout(leaving);
     if (!on) {
@@ -357,7 +358,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend] } = {}
       return;
     }
     up();
-    cloud.show({ mode: "listening", word: t("web.dive.connecting"), sign: "none", line: "", more: "" });
+    cloud.show({ mode: "listening", word: t("web.dive.connecting"), sign: "dots", line: "", more: "" });
     let bad = "failed";
     try { bad = await mic.start(); } catch {}
     if (mine !== round) return;   // turned off meanwhile, or off and on again
@@ -375,11 +376,13 @@ export function createDive(hub, { ears = createEars, parts = [attachSend] } = {}
 
 export let dive = null;
 export default async function register(hub) {
-  dive = createDive(hub, { parts: [attachSend, remarks] });
+  let key = null;   // the item of the ☰ menu
+  dive = createDive(hub, { parts: [attachSend, remarks], changed: () => key && setLiveKey(key) });
   // a machine where it cannot start still has the button when the reason is the person's to mend (a sign-in, Codex itself)
   let can = { ok: false, why: "failed" };
   try { can = await (await fetch("/api/dive")).json(); } catch { return; }
   if (!can.ok && can.why === "no_ears") return;
-  // switched off in Settings, the page reloads without the plugin: the button, the strip and the microphone go with it
-  setLiveKey({ label: hub.t("web.dive.key"), icon: "wave", press: () => dive.turn(!dive.on) });
+  // switched off in Settings, the page reloads without the plugin: the item, the plate and the microphone go with it
+  key = { label: hub.t("web.dive.key"), icon: "wave", press: () => dive.turn(!dive.on), on: () => dive.on };
+  setLiveKey(key);
 }
