@@ -2,7 +2,7 @@
 // each part on its own line. Nothing in between ("2 and 1"), and the choice does not depend on the numbers: it is made by the width of
 // the column and the longest form of every part (the plural of its word, the digits it has now), so "idle" → "idles" or 2 → 3
 // does not move the block, and a column dragged back and forth changes it once, at one width.
-import { el } from "./dom.js";
+import { el, lookSig } from "./dom.js";
 import { S } from "./state.js";
 import { t } from "./i18n.js";
 import { rolesOn } from "./roles.js";
@@ -35,6 +35,10 @@ export function stateCounts() {
     box.append(item);
   }
   if (!box.childElementCount) box.append(el("span", null, t("web.sidebar.no_sessions")));
+  // the same words: the row on the page stays, already in its form (its foot and the fonts are watched below)
+  const key = lookSig() + "\0" + box.outerHTML;
+  if (last?.isConnected && last.__built === key) return last;
+  box.__built = key;
   return box;
 }
 
@@ -58,7 +62,7 @@ export function fitCounts(box) {
     document.fonts.ready?.then(refit);
   }
   // Clean keeps its own counts row as it was (its wrap, font and gaps): no mark, nothing measured
-  if (document.documentElement.classList.contains("th-clean")) return void box.removeAttribute("data-stack");
+  if (document.documentElement.classList.contains("th-clean")) { box.__fit = true; return void box.removeAttribute("data-stack"); }
   if (!box.offsetParent) return;   // not shown: no layout to read; showing it resizes the foot
   // the same row, unseen, every part in its longest form and on one line: its width against the room the row has
   const probe = box.cloneNode(false);
@@ -69,4 +73,5 @@ export function fitCounts(box) {
   const need = probe.scrollWidth, room = box.clientWidth;
   probe.remove();
   box.toggleAttribute("data-stack", need > room);
+  box.__fit = true;   // the same row needs no measuring on the next redraw (sidebar.js)
 }

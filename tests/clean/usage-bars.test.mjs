@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { already } from "../../modules/web/static/js/still.js";
 
 const ROOT = path.join(import.meta.dirname, "..", "..");
 const DIR = path.join(ROOT, "modules", "web", "static", "clean");
@@ -125,9 +126,9 @@ test("the text line: yellow only while the core says economy (budget.mode), grey
     let line = null;
     const el = (tag, cls, text) => { const n = { cls, text, dataset: {}, kids: [], classList: { add() {} }, append(...k) { this.kids.push(...k); },
       querySelectorAll: () => [], addEventListener() {} }; if (cls === "clean-lim") line = n; return n; };
-    const root = { replaceChildren() {} };
-    new Function("hub", "on", "T", "clock", "USAGE_WORDS", "countsDown", "pctNum", "pctText", `${code}; return limitsLine;`)(
-      { el }, () => true, (k, fb) => fb, clock, WORDS, countsDown, pctNum, pctText)(root, s);
+    const root = { childNodes: [], replaceChildren() {} };
+    new Function("hub", "on", "T", "clock", "USAGE_WORDS", "countsDown", "pctNum", "pctText", "already", `${code}; return limitsLine;`)(
+      { el }, () => true, (k, fb) => fb, clock, WORDS, countsDown, pctNum, pctText, already)(root, s);
     return line.kids.filter((k) => k.cls === "limseg").map(pick);
   };
   assert.deepEqual(run(snap({ five: 0.4, week: 0.2, eco: true })), ["eco", "eco"], "economy — yellow");

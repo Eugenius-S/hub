@@ -34,10 +34,12 @@ import { mountFit } from "./fit.js";
 import { mountWave } from "./wave.js";
 import { mountRest } from "./rest.js";
 import { mountEdge } from "./edge.js";
+import { mountTabs } from "./tabs.js";
 import { mountThemeColor } from "./themecolor.js";
 import { AGO, PAUSE, byRecent, detailOf, liveLine, pauseTitle, pausedByLimit, pausedPill, pausedPrev, sessionIndex } from "./rows.js";
 import { WORDS as USAGE_WORDS, emailSteps, usageModel } from "./usage.js";
 import { countsDown, pctNum, pctText } from "../js/limitpct.js";
+import { already } from "../js/still.js";
 import { characterOf, faceByName, glyphOf, hubCharacter, isEmoji, loadTags, tileOf } from "./faces.js";
 
 const on = () => document.documentElement.classList.contains("th-clean");
@@ -70,29 +72,7 @@ export default function register(hub, core = {}) {
       if (who === "owner" || who === n.owner.toLowerCase()) b.dataset.cleanOwner = "";   // the core sends "owner" in lowercase; like "Hub" and "Schedule" — capitalized
     }
   };
-  // "All · 38" → "All" and a "38" badge; the "Counts in the list" option off (the default) — the tab keeps its word alone: a count
-  // of everyone is decoration next to the red "waiting for you" number on a row. The core writes the number again on each
-  // redraw, the sweep takes it off again
-  const fitHook = { run: null };   // the app's limits line (topFit): the chips set its room, so it is fitted once they have their final words
-  const splitTabs = () => {
-    const bar = document.getElementById("active-bar");
-    if (!bar || !on()) return;
-    const counts = !!hub.option?.("counts");
-    let moved = false;   // a chip changed its width: the room of the limits line beside them did too
-    for (const b of bar.querySelectorAll(":scope > button")) {
-      const badge = b.querySelector(".c-n");
-      if (badge) { if (!counts) { b.replaceChildren(document.createTextNode(b.firstChild?.textContent || "")); moved = true; } continue; }
-      const m = /^(.*?)[\s\p{Bidi_Control}]+(\d+)\p{Bidi_Control}*$/u.exec(b.textContent || "");   // a right-to-left page isolates the number (i18n.js: first strong isolate … pop) and may mark directions: they are not part of the word
-      if (!m) continue;
-      moved = true;
-      if (!counts) { b.replaceChildren(document.createTextNode(m[1])); continue; }
-      const n = document.createElement("span");
-      n.className = "c-n";
-      n.textContent = m[2];
-      b.replaceChildren(document.createTextNode(m[1]), n);
-    }
-    if (moved) fitHook.run?.();
-  };
+  const { splitTabs, fitHook } = mountTabs(on, () => !!hub.option?.("counts"));   // the "All | Now" chips (tabs.js)
   // the theme hides the session row caption (what it does, what it waits for), as in the mockup — it stays in the row tooltip
   const rowTitles = () => {
     if (!on()) return;
@@ -1096,8 +1076,10 @@ export default function register(hub, core = {}) {
       line.addEventListener("click", open);
       line.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
     }
-    root.replaceChildren(line);
+    putLine(root, line);
   };
+  // the line of limits is built on every snapshot and changes a few times an hour: the same one stays on the page
+  const putLine = (root, line, keep = true) => { if (!keep || root.childNodes.length !== 1 || !already(root, line.outerHTML)) root.replaceChildren(line); };
   // one window of the line: the short name and the percent, the full name and the reset in the tooltip
   const winSeg = (name, w, now, down, left, tone) => {
     const used = w.resets && w.resets < now ? 0 : Math.round(w.used * 100);
@@ -1155,7 +1137,7 @@ export default function register(hub, core = {}) {
     }
     const box = hub.el("span", worst ? "clean-lim-engines clean-lim-worst" : "clean-lim-engines");   // one under the other, or side by side
     box.append(...lines);
-    root.replaceChildren(box);
+    putLine(root, box, !worst);   // the worst line is cut to its room after it is put in (fitWorst): built whole each time
   };
 
   // The usage bars — as LimitsBlock in the native app; data — usage.js.

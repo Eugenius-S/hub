@@ -9,11 +9,13 @@ import path from "node:path";
 const DIR = path.join(import.meta.dirname, "..", "..", "modules", "web", "static", "clean");
 const js = fs.readFileSync(path.join(DIR, "clean.js"), "utf8");
 const css = fs.readFileSync(path.join(DIR, "clean.css"), "utf8");
+const tabs = fs.readFileSync(path.join(DIR, "tabs.js"), "utf8");
+const split = tabs.slice(tabs.indexOf("const splitTabs"));
 const body = (from, upto) => js.slice(js.indexOf(from), js.indexOf(upto, js.indexOf(from)));
 
 test("a filter tab is split on the space before the number: \"All 38\" is the word and the badge", () => {
-  const src = body("const splitTabs", "\n  };");
-  const lit = /const m = (\/.*\/[a-z]*)\.exec\(b\.textContent/.exec(src);
+  const src = split;
+  const lit = /const m = (\/.*\/[a-z]*)\.exec\(b\.__said/.exec(src);
   assert.ok(lit, "the split is a regular expression on the tab's text");
   const re = new Function(`return ${lit[1]}`)();
   assert.deepEqual(re.exec("All 38").slice(1), ["All", "38"]);
@@ -23,8 +25,8 @@ test("a filter tab is split on the space before the number: \"All 38\" is the wo
 });
 
 test("on a right-to-left page the number comes isolated and the tab is still split: the word, not the marks, stays", () => {
-  const src = body("const splitTabs", "\n  };");
-  const re = new Function(`return ${/const m = (\/.*\/[a-z]*)\.exec\(b\.textContent/.exec(src)[1]}`)();
+  const src = split;
+  const re = new Function(`return ${/const m = (\/.*\/[a-z]*)\.exec\(b\.__said/.exec(src)[1]}`)();
   const FSI = String.fromCharCode(0x2068), PDI = String.fromCharCode(0x2069), RLM = String.fromCharCode(0x200f), LRI = String.fromCharCode(0x2066);
   // i18n.js wraps each substituted value of a right-to-left page: first strong isolate, the number, pop
   assert.deepEqual(re.exec(`الكل ${FSI}2${PDI}`).slice(1), ["الكل", "2"]);
