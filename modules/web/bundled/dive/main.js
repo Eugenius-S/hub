@@ -286,5 +286,16 @@ export default async function register(hub) {
   let can = { ok: false, why: "failed" };
   try { can = await (await fetch("/api/dive")).json(); } catch { return; }
   if (!can.ok && can.why === "no_ears") return;
-  setLiveKey({ label: hub.t("web.dive.key"), icon: "sound", press: () => dive.turn(!dive.on) });
+  const key = { label: hub.t("web.dive.key"), icon: "sound", press: () => dive.turn(!dive.on) };
+  // switched off in Settings: the button, the strip and the microphone go at once, with no reload; switched on — back again
+  let here = false;
+  const follow = () => {
+    const now = (hub.snapshot()?.extensions || []).some((e) => e.name === "dive");
+    if (now === here) return;
+    here = now;
+    setLiveKey(now ? key : null);
+    if (!now) dive.turn(false);
+  };
+  follow();
+  setInterval(follow, 1000);
 }

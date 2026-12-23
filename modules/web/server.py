@@ -2514,6 +2514,7 @@ class Web:
                     man = json.load(f)
             except (OSError, ValueError):
                 continue
+            if not all(cutout.present(s) for s in man.get("needs") or []): own.pop(name, None); continue   # the build carries no code for it: not a plugin here
             out[name] = {"path": os.path.join(BUNDLED, name), "bundled": True, "version": str(man.get("version") or ""),
                          "hub": man.get("hub"), **{k: man[k] for k in ("web", "themes", "css") if man.get(k)},
                          **({"default_off": True} if man.get("default_off") else {})}
