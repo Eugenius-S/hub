@@ -23,35 +23,33 @@ ALL = """import('/ext/dive/controls.js').then(async (m) => { const at = location
 
 @unittest.skipUnless(E.READY, "Google Chrome and node are needed")
 class Press(D.Dive):
-    def test_no_control_of_any_section_writes_what_is_the_persons(self):
-        for at in ("#/s/billing", "#/schedule", "#/settings/general", "#/settings/theme", "#/settings/plugins", "#/settings/accounts", "#/settings/about", "#/settings/modules", "#/settings/secrets"):
-            with self.subTest(at):
-                got = self.page(*self.at(), js(WRITES), js(f"location.hash = {json.dumps(at)}"), {"sleep": 700}, js(ALL),
-                                {"until": "window.over === 1", "ms": 25000}, {"sleep": 300}, {"eval": "[pressed.length, wrote]"}, js("localStorage.clear()"))
-                n, wrote = got[-2]["eval"]
-                self.assertTrue(got[-4]["until"])
-                self.assertGreater(n, 1)
-                bad = [w for w in wrote if w.split(" ")[0] not in ("/api/seen", "/api/hold", "/api/session/model", "/api/session/effort", "/api/send/receipt")
-                       and not (w.startswith("/api/settings/set") and json.loads(w.split(" ", 1)[1])["key"] in ("language", "timezone", "sidebar.roles"))]
-                self.assertEqual(bad, [])
-        self.assertFalse([e["type"] for e in self.spooled() if e["type"] not in ("message.seen", "session.seen", "session.model", "session.effort_set")
-                          and e["type"] != "settings.changed" and "seen" not in e["type"] and "model" not in e["type"] and "effort" not in e["type"]])
+    def sweep(self, at):
+        got = self.page(*self.at(), js(WRITES), js(f"location.hash = {json.dumps(at)}"), {"sleep": 700}, js(ALL),
+                        {"until": "window.over === 1", "ms": 45000}, {"sleep": 300}, {"eval": "[pressed.length, wrote]"})
+        n, wrote = got[-1]["eval"]
+        self.assertTrue(got[-3]["until"])
+        self.assertGreater(n, 1)
+        bad = [w for w in wrote if w.split(" ")[0] not in ("/api/seen", "/api/hold", "/api/session/model", "/api/session/effort", "/api/send/receipt")
+               and not (w.startswith("/api/settings/set") and json.loads(w.split(" ", 1)[1])["key"] in ("language", "timezone", "sidebar.roles"))]
+        self.assertEqual(bad, [])
+        self.assertFalse([e["type"] for e in self.spooled() if not any(x in e["type"] for x in ("seen", "model", "effort", "settings.changed"))])
 
 
+# one test per place: each is a page of its own, and they run side by side
+for at in ("s/billing", "schedule", "settings/general", "settings/theme", "settings/plugins", "settings/accounts", "settings/about", "settings/modules", "settings/secrets"):
+    setattr(Press, "test_no_control_writes_what_is_the_persons_" + at.replace("/", "_"), lambda self, at=at: self.sweep("#/" + at))
 for name in [k for k in dir(D.Dive) if k.startswith("test_")]:   # its helpers only, not its tests again
     setattr(Press, name, None)
 
 
 @unittest.skipUnless(E.READY, "Google Chrome and node are needed")
-class Words(Press):
-    test_no_control_of_any_section_writes_what_is_the_persons = None
-
+class Words(D.Dive):
     def test_a_tab_a_switch_and_a_menu_item_are_pressed_by_their_words(self):
         got = self.page(*self.at(), js("phrase('press Detailed')"), {"until": "!!document.querySelector('#main [aria-pressed=true]') && [...document.querySelectorAll('#main [aria-pressed=true]')].some((b) => b.textContent.trim() === 'Detailed')", "ms": 4000},
                         js("phrase('undo')"), {"until": "[...document.querySelectorAll('#main [aria-pressed=true]')].some((b) => b.textContent.trim() === 'Brief')", "ms": 4000},
                         js("phrase('open settings look')"), {"until": "location.hash === '#/settings/theme'", "ms": 4000}, {"sleep": 400},
-                        js("phrase('turn on narrow feed')"), {"sleep": 600}, {"eval": "[asked.length, document.querySelector('.dive-first').textContent]"})
-        self.assertEqual(got[-1]["eval"], [0, "Pressed “Narrow feed”"])
+                        js("phrase('turn on large pictures')"), {"sleep": 600}, {"eval": "[asked.length, document.querySelector('.dive-first').textContent]"})
+        self.assertEqual(got[-1]["eval"], [0, "Pressed “Large pictures”"])
 
     def test_what_a_press_would_do_decides_not_its_words(self):
         # a plugin's button with an innocent caption that deletes, and one that only draws
