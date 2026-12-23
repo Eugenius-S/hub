@@ -4,8 +4,9 @@ import tests  # noqa: F401 — keeps the machine's settings out
 import json
 import platforms
 import unittest
+from unittest import mock
 
-from tests.test_httpbody import Early, request
+from tests.test_httpbody import Early, request, talk
 from tests.test_hubbus import need_ssh
 from tests.test_hubbus_s2 import Ident, server_module
 from tests.test_relay_pipe import Relay, v3
@@ -73,6 +74,31 @@ class Relayed(Early, unittest.TestCase):
                             ("another length after", [n, "Content-Length: 0"]), ("a folded line", [n, " x"])):
             with self.subTest(name):
                 self.one_answer(self.signed("POST", "/v1/allow", payload, lines=lines, extra=self.inner()), 411)
+
+    def test_a_number_that_is_not_plain_digits_is_a_counted_refusal(self):
+        wait, h = "/v1/inbox?wait=", dict(v3(self.hub)._signed("GET", "/v1/inbox", b"")[0])
+        pipe = f"/v1/pipe/{self.hub.fp}/{'0' * 32}?at="
+        cases = [("GET", "/v1/inbox", {**h, "X-Hub-Time": t}, 401) for t in (chr(0xb2), "9" * 5000, "-1", "")]
+        cases += [("GET", wait + n, h, 400) for n in ("%C2%B2", "9" * 5000, "-1", "%D9%A3")]
+        cases += [("GET", pipe + n + "&try=1", h, 400) for n in ("%C2%B2", "9" * 5000)]
+        cases += [("GET", "/v1/inbox?" + chr(0xe9), h, 401), ("GET", "/v1/inbox", {**h, "X-Hub-Bus-V": chr(0xb2)}, 400)]
+        core = self.relay.core
+        for method, path, headers, code in cases:
+            with self.subTest(path=path[:60], time=headers["X-Hub-Time"][:12]):
+                core.loose.clear()
+                raw = "".join([f"{method} {path} HTTP/1.1\r\n", *(f"{k}: {v}\r\n" for k, v in headers.items()), "\r\n"])
+                codes, closed, got = talk(self.port, raw.encode("latin-1"))
+                self.assertEqual((codes, closed), ([code], True), got[:300])
+                self.assertEqual([n for _, n in core.loose.values()], [1])
+
+    def test_the_address_limit_stops_them(self):
+        raw = b"GET /v1/inbox HTTP/1.1\r\n" + b"".join(
+            f"{k}: {v}\r\n".encode("latin-1") for k, v in {**v3(self.hub)._signed("GET", "/v1/inbox", b"")[0],
+                                                          "X-Hub-Time": chr(0xb2)}.items()) + b"\r\n"
+        now = self.relay.core.now()
+        with mock.patch.object(self.relay.core, "now", return_value=now):   # one minute, however slow the machine
+            codes = [talk(self.port, raw)[0] for _ in range(32)]
+        self.assertEqual(codes, [[401]] * 30 + [[429]] * 2)
 
     def test_a_body_over_the_limit(self):
         self.one_answer(request("POST", "/v1/send", ["Content-Length: 99999999"], self.inner(), length=False), 413)

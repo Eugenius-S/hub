@@ -168,6 +168,7 @@ MEET_AGAIN = 60            # a want is paired again at most this often; a pair n
 ONLINE_FOR = 10            # a hub whose long poll ended this recently is still online (it opens the next one)
 PIPE_PATH = re.compile(r"/v1/pipe/(hb1-[a-z2-7]{26})/([0-9a-f]{32})")
 BUS_V_HEADER = re.compile(r"[1-9][0-9]?")
+DIGITS = re.compile(r"[0-9]{1,12}")   # a number in a request, before int(): isdigit() also passes what int() refuses
 CLASSES = ("chat", "line", "liaison", "ctl")   # a v2 box's class: the receiving core counts by it before it opens
 # what a v2 introduction may carry, at most one: the link B came by (the one-time key's signature), A's answer bound
 # to that B and its introduction, or A's refusal
@@ -779,8 +780,9 @@ class Relay:
         in the signed line: a hub of version 2 talks to a relay of the code before it as before, and the only one who
         could change a header on the way is whoever stands behind the TLS — the operator or the proxy the operator put
         in front, who can drop or delay any request anyway; a changed version only lowers what peers send (v1)."""
-        fp, ts, nonce, sig = (headers.get(h) for h in ("X-Hub-Fp", "X-Hub-Time", "X-Hub-Nonce", "X-Hub-Sig"))
-        if not (fp and FP.fullmatch(fp) and ts and ts.isdigit() and nonce and NONCE.fullmatch(nonce) and sig):
+        fp, ts, nonce, sig = (headers.get(h, "") for h in ("X-Hub-Fp", "X-Hub-Time", "X-Hub-Nonce", "X-Hub-Sig"))
+        # the signed line is ASCII: a target that is not has no signature
+        if not (FP.fullmatch(fp) and DIGITS.fullmatch(ts) and NONCE.fullmatch(nonce) and sig and target.isascii()):
             raise Refused(401, "unsigned")
         version = headers.get("X-Hub-Bus-V")
         if version is not None and not BUS_V_HEADER.fullmatch(version):
@@ -1666,9 +1668,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             req = relay.authenticate(method, target, self.headers, body)
             return self.answer(*getattr(relay, POSTS[path])(req, body), nonce=nonce)
         if method == "GET" and path == "/v1/inbox":
-            q = urllib.parse.parse_qs(query)
-            wait = (q.get("wait") or ["0"])[0]
-            if not wait.isdigit():
+            wait = (urllib.parse.parse_qs(query).get("wait") or ["0"])[0]
+            if not DIGITS.fullmatch(wait):
                 raise Refused(400, "bad_request")
             req = relay.authenticate(method, target, self.headers, body)
             return self.answer(*relay.inbox(req, min(int(wait), WAIT_MAX)), nonce=nonce)
