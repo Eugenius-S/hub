@@ -65,6 +65,9 @@ attaches to each session's next message only what it has not seen yet; the page 
 - The "Away" panel takes the "Other" term in hours or in days: a unit menu stands beside the number, hours by default.
   More than 30 days is refused right under the field, and an empty or zero term asks for a number above zero. A term
   already set shows in days from two days up. Reload the page — thanks: @kalimullin (PR #263)
+- `hub task run critic-…` is refused at once: these names belong to the critics. Before, the request was taken, waited
+  in the queue and failed at its start, saying the name was taken by another session. Needs `hub restart` — thanks:
+  @visualpharm (PR #254)
 
 ## 2026-12-21
 - An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed

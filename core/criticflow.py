@@ -7,7 +7,9 @@ was stopped. One request per asking session at a time; the critic falls asleep a
 st["critics"][id] = {id, by, session, draft, evidence, task, folder, ts, deadline, state, brief, model, effort, engine,
                      instead, spare, round, text | why}
 state: requested → running → answered | failed | cancelled."""
-from core import critic, forms
+import sys
+
+from core import critic, forms, i18n
 from core.coretext import T
 from core.tools import Rejected
 
@@ -45,6 +47,15 @@ def from_critic(st, data):
     sender = data.get("sender")
     return data.get("channel") == "session" and critic.is_critic(sender) and \
         bool((st["sessions"].get(sender) or {}).get("critic"))
+
+
+def executor_name(name):
+    """The name `hub task run` was given; critic-… stops the command here, before its fact is put: taken into the queue, it
+    failed hours later, at its start. Not a rule of the fold (refusal): a journal in which an earlier core took such a
+    request folds as it was lived."""
+    if critic.is_critic(name):
+        sys.exit(i18n.t("core.critic.name"))
+    return name
 
 
 def refusal(st, kind, data, entity=None):
