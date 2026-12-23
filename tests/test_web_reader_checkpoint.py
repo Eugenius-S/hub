@@ -6,10 +6,11 @@ import io
 import os
 import pickle
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
-from core import i18n, journal, reader_cache, reducer, views
+from core import i18n, journal, reader_cache, reducer, tailstart, views
 from core.tail import Tail, _cache_key
 
 OWNER = {"channel": "web", "owner": True}
@@ -132,6 +133,96 @@ class ReaderCheckpoint(unittest.TestCase):
             self.assertIsNone(reader_cache.Checkpoint(self.path).restore())
         self.assertIsNotNone(first.checkpoint.restore())
 
+    def started_by_other_code(self):
+        """A page started on a checkpoint of other code -> (its tail after the first read, how many events that folded)"""
+        folded = []
+        feed = views.Reader.feed
+        with mock.patch.object(reader_cache, "code_signature", return_value="new code"):
+            tail = Tail(self.path, checkpoint=True)
+            with mock.patch.object(views.Reader, "feed", lambda r, e, known=None: (folded.append(e), feed(r, e, known))[1]):
+                self.assertTrue(tail.poll())
+        return tail, len(folded)
+
+    def test_a_checkpoint_of_other_code_is_shown_at_once_and_then_made_anew(self):
+        # 12-23: every restart of the page after an update read the day's journal from its start: up to 44 s of an
+        # empty page
+        self.saved()
+        for n in range(5):   # with refusals among them: a slice must not part a fact from its rejection
+            self.j.append("message.received", None, {"to": "a", "text": f"line {n}", **OWNER})
+            bad = self.j.event("message.received", None, {"to": "nobody", "text": "refused", **OWNER})
+            self.j.write(bad, self.j.event("core.rejected", None, {"of": bad["seq"], "type": bad["type"], "reason": "no"}))
+        tail, folded = self.started_by_other_code()
+        self.assertEqual(folded, 15)   # only what came after the checkpoint
+        self.assertTrue(tail.ready and tail.published and tail.renewing)
+        self.assertIn("Earlier message", str(tail.snapshot["timelines"]))
+        first, rev, epoch = tail.reader, tail.rev, tail.snapshot["epoch"]
+        self.j.append("message.received", None, {"to": "a", "text": "while it was made", **OWNER})
+        stop = threading.Event()
+        whole = tailstart._fold
+
+        def slow(reader, path, ino, start, end, stop=None):
+            done = whole(reader, path, ino, start, end, stop)
+            if start == 0:
+                tail.poll()   # the page goes on reading meanwhile
+                self.assertIn("while it was made", str(tail.snapshot["timelines"]))
+            return done
+        with mock.patch.object(tailstart, "SLICE", 1), mock.patch.object(tailstart, "BREATH", 0), \
+                mock.patch.object(tailstart, "_fold", slow):
+            self.assertTrue(tailstart.renewed(tail, stop))
+        self.assertIsNot(tail.reader, first)
+        self.assertNotEqual(tail.snapshot["epoch"], epoch)   # the page asks for its open feed again
+        self.assertGreater(tail.rev, rev)                    # and the streams see a change with no new event
+        fresh = Tail(self.path)
+        fresh.poll()
+        self.equal_reader(tail, fresh)
+        self.j.append("message.received", None, {"to": "a", "text": "and after", **OWNER})
+        tail.poll()
+        fresh.poll()
+        self.equal_reader(tail, fresh)
+
+    def test_the_reader_s_thread_makes_it_anew_once(self):
+        self.saved()
+        tail, _ = self.started_by_other_code()
+        first, stop = tail.reader, threading.Event()
+        self.addCleanup(stop.set)
+        tailstart.renew(tail, stop)
+        self.assertFalse(tail.renewing)
+        for t in [t for t in threading.enumerate() if t.name == "reader-renew"]:
+            t.join(10)
+        self.assertIsNot(tail.reader, first)
+        again = tail.reader
+        tailstart.renew(tail, stop)
+        self.assertIs(tail.reader, again)
+        tail.poll()
+        with mock.patch.object(reader_cache, "code_signature", return_value="new code"):
+            save(tail)
+            self.assertIsNotNone(reader_cache.Checkpoint(self.path).restore())   # the next start has one of its own code
+
+    def test_a_reader_read_anew_meanwhile_is_not_replaced(self):
+        self.saved()
+        tail, _ = self.started_by_other_code()
+        whole = tailstart._fold
+
+        def reset(*a, **k):
+            tail.reader = views.Reader()   # another language, a journal it could not go on into
+            return whole(*a, **k)
+        with mock.patch.object(tailstart, "_fold", reset):
+            self.assertFalse(tailstart.renewed(tail, threading.Event()))
+
+    def test_a_restart_of_the_whole_hub_goes_on_from_the_checkpoint_into_the_new_journal(self):
+        first = self.saved()
+        self.j.append("message.received", None, {"to": "a", "text": "after the checkpoint", **OWNER})
+        journal.rotate(self.tmp.name, reducer.replay(journal.read(self.path)))
+        tail = Tail(self.path, checkpoint=True)
+        tail.poll()
+        self.assertTrue(tail.renewing)
+        self.assertIn("after the checkpoint", str(tail.snapshot["timelines"]))
+        self.assertTrue(tailstart.renewed(tail, threading.Event()))
+        fresh = Tail(self.path)
+        fresh.poll()
+        self.equal_reader(tail, fresh)
+        self.assertNotEqual(tail.ino, first.ino)
+
     def test_in_place_journal_edit_invalidates_checkpoint(self):
         first = self.saved()
         with open(self.path, "r+b") as f:
@@ -156,14 +247,16 @@ class ReaderCheckpoint(unittest.TestCase):
         os.replace(replacement, self.path)
         self.assertIsNone(first.checkpoint.restore())
 
-    def test_reader_created_before_source_update_does_not_save_new_signature(self):
+    def test_reader_created_before_source_update_is_saved_as_other_code_s(self):
+        # neither the new code's nor its own: it may have loaded some of the new files. Not saved at all, as it was, it
+        # left the page after an update of a working copy with no checkpoint to start from
         first = self.saved()
-        with open(first.checkpoint.store, "rb") as f:
-            before = f.read()
         with mock.patch.object(reader_cache, "code_signature", return_value="updated on disk"):
             save(first)
-        with open(first.checkpoint.store, "rb") as f:
-            self.assertEqual(before, f.read())
+            self.assertIsNone(reader_cache.Checkpoint(self.path).restore())
+            self.assertFalse(reader_cache.Checkpoint(self.path).load()[3])
+        self.assertIsNone(reader_cache.Checkpoint(self.path).restore())
+        self.assertFalse(reader_cache.Checkpoint(self.path).load()[3])
 
     def test_cache_write_failure_does_not_prevent_publication(self):
         tail = Tail(self.path, checkpoint=True)
