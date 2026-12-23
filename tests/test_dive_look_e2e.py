@@ -90,6 +90,12 @@ class Look(D.Dive):
         self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)],
                          [["off", "The browser gives this page no microphone|Allow it next to the page's address Turn on again", False], [True], [0], [False, False]])
 
+    def test_the_press_of_a_reason_is_whole_on_a_phone(self):
+        # cut off with the second line of the text, "Turn on again" was not there at all
+        got = self.page({"size": [390, 844]}, *self.at(), js("D.turn(false, 'mic_denied')"), PLACED, {"sleep": 200},
+                        {"eval": "(() => { const b = document.querySelector('.dive-press'), r = b.getBoundingClientRect(); return [document.elementFromPoint(r.x + 8, r.y + r.height / 2) === b]; })()"})
+        self.assertEqual(got[-1]["eval"], [True])
+
     def test_the_wave_follows_the_voice(self):
         loud = """import('/ext/dive/cloud.js').then((m) => { window.C = m.createCloud({ el: D.hub.el, t: D.hub.t, onStop() {}, onClose() {}, onName() {} });
           C.on(); C.show({ mode: 'listening', word: 'x', sign: 'wave', line: '', more: '' }); })"""
