@@ -26,6 +26,9 @@ export function numberDlg(title, text, field, onOk) {
   queueMicrotask(() => { field.focus(); field.select(); });   // focus goes to the field, not to the "Keep" button (iOS)
 }
 
+// voice control is on (the bundled plugin "dive"): Esc there takes the hub's hands off the page, and a late one must not stop
+// the open session's turn or close its card
+export const voiceOn = () => document.documentElement.classList.contains("dive-on");
 export function go(name) { location.hash = name ? "#/s/" + encodeURIComponent(name) : "#/"; }
 // a session at one of its cards (qN): #/s/<session>/qN, main.js lands on the card; at that very address — no hashchange,
 // the page is asked again

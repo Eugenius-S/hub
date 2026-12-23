@@ -1,0 +1,11 @@
+{
+  "name": "dive",
+  "icon": "icon.svg",
+  "description": "Voice control of the page, in the making: a strip over the page shows what the hub is doing on it and stops it in one press. It offers nothing yet, the listening part is not there",
+  "why": "You will open sessions, search and dictate without touching the page, and see at every moment who is in control",
+  "version": "0.1.0",
+  "hub": "^1.48",
+  "default_off": true,
+  "web": "main.js",
+  "css": ["dive.css"]
+}
