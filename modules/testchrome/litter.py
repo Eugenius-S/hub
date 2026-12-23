@@ -283,10 +283,24 @@ def _stop_chromes(base, profile, now, ps, kill):
             continue
 
 
+def _left_profiles(base, now):
+    """The hub-proof-* folders no live Chrome runs on, for sweep_runs. One left by a dead owner is stopped first: its
+    folder gone from under it, nothing would know it for ours."""
+    found = glob.glob(os.path.join(base, "hub-proof-*"))
+    if not found:
+        return []
+    stop_proof_chromes(base, now)
+    try:
+        live = _ps_pids()
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [d for d in found if os.path.basename(d) not in live]   # one still on its way out: the next sweep
+
+
 def sweep_runs(base, now=None):
     import platforms
     now = time.time() if now is None else now
-    for d in glob.glob(os.path.join(base, "hub-core-tests-run-*")) + glob.glob(os.path.join(base, "hub-proof-*")):
+    for d in glob.glob(os.path.join(base, "hub-core-tests-run-*")) + _left_profiles(base, now):
         try:
             if not RUN_NAME.match(os.path.basename(d)) or not _ours(d) or now - os.path.getmtime(d) < AGE:
                 continue

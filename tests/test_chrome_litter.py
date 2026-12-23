@@ -456,8 +456,13 @@ class RunChromes(unittest.TestCase):
             with self.again(out):
                 litter.stop_proof_chromes(tempfile.gettempdir(), ps=lambda: out, kill=killed.append)
             self.assertEqual(killed, stopped)
-        with mock.patch.object(litter, "AGE", -1):   # and a dead one's folder goes with the test runs'
-            litter.sweep_runs(tempfile.gettempdir())
+        with mock.patch.object(litter, "AGE", -1), mock.patch.object(litter, "stop_proof_chromes") as stop:
+            with mock.patch.object(litter, "_ps_pids", return_value=out):   # not from under a Chrome that still runs
+                litter.sweep_runs(tempfile.gettempdir())
+            self.assertTrue(os.path.exists(made))
+            stop.assert_called_once()   # which is stopped first
+            with mock.patch.object(litter, "_ps_pids", return_value=""):   # a dead one's folder goes with the test runs'
+                litter.sweep_runs(tempfile.gettempdir())
         self.assertFalse(os.path.exists(made))
         litter.drop(made)   # gone already: nothing to say
 

@@ -63,6 +63,7 @@ def poll(tail):
             raise
         _say("the reader of other code is dropped", e)
         tail.reader, tail.offset, tail.ready, tail.fresh, tail.hold = views.Reader(), 0, False, True, Hold()
+        tail.foreign = tail.core_of = None   # and let go: it is hundreds of MB on a big hub
         return tail._poll()
 
 
@@ -86,6 +87,7 @@ def _renew(tail, stop):
             _say("not made anew", e)
             return
         stop.wait(pause)
+    tail.foreign = None   # the tail has read the journal anew itself: the one of other code is let go
 
 
 def _say(what, e):
@@ -107,7 +109,8 @@ def renewed(tail, stop):
             return False
         if tail.core_of is was:   # it is at the same place, and the core's own
             reader.state = was.state
-        tail.reader = reader
+            tail.core_of = reader
+        tail.reader, tail.foreign = reader, None   # the earlier one is let go: it is hundreds of MB on a big hub
         if tail.rows:   # whoever holds the row of a running step gets the one its end will come to (core/library.py)
             tail.rows([(it.get("session"), it) for it in list(reader.tools.values())])
         tail.adopted += 1   # the snapshot changes with no new event: the streams see it by this (Tail.rev)

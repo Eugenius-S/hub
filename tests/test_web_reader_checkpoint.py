@@ -170,6 +170,7 @@ class ReaderCheckpoint(unittest.TestCase):
                 mock.patch.object(tailstart, "_fold", slow):
             self.assertTrue(tailstart.renewed(tail, stop))
         self.assertIsNot(tail.reader, first)
+        self.assertFalse(any(x is first for x in vars(tail).values()))   # the earlier reader is let go
         self.assertNotEqual(tail.snapshot["epoch"], epoch)   # the page asks for its open feed again
         self.assertGreater(tail.rev, rev)                    # and the streams see a change with no new event
         fresh = Tail(self.path)
@@ -213,6 +214,7 @@ class ReaderCheckpoint(unittest.TestCase):
             with mock.patch.object(views.Reader, "feed", feed):
                 self.assertTrue(tail.poll())
         self.assertTrue(broken and tail.ready)
+        self.assertIsNone(tail.foreign)
         self.assertFalse(tailstart.foreign(tail))
         self.assertIn("newer", str(tail.snapshot["timelines"]))
         self.saved()
