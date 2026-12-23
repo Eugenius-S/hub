@@ -307,7 +307,10 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     if (got.whom) return whom(got, text);
     if (got.answer === "waiting") return say({ line: t("web.dive.wait_one", { names: got.names.map(named).join(", ") }) });
     if (got.answer === "status") return say({ line: t("web.dive.status", { name: named(got.names[0]), text: got.text }) });
-    if (got.say === "clarify") return say(unheard(t, text));
+    if (got.say === "clarify") {
+      const near = quick.guess(text, places());
+      return near.length ? choose(near, (id) => obeyed({ do: "open", id }, text)) : say(unheard(t, text));
+    }
     tell(got.say, got.args);
     if (got.aim) cloud.aim(got.aim);
   }

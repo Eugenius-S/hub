@@ -28,11 +28,11 @@ function total(s) {
   return n;
 }
 // 1 — the same sound, 0 — nothing in common
-export function alike(a, b) {
+export function alike(a, b, least = NEAR) {
   if (a === b) return a ? 1 : 0;
   const A = total(a), B = total(b);
-  if (Math.min(A, B) < NEAR * Math.max(A, B)) return 0;   // too short or too long to be near: hundreds of names are looked through
-  const W = Array.from(b, weight), most = (1 - NEAR) * Math.max(A, B);
+  if (Math.min(A, B) < least * Math.max(A, B)) return 0;   // too short or too long to be near: hundreds of names are looked through
+  const W = Array.from(b, weight), most = (1 - least) * Math.max(A, B);
   let row = [0];
   for (const w of W) row.push(row.at(-1) + w);
   for (const x of a) {
@@ -86,10 +86,10 @@ export function createSounds(t) {
   }
   return {
     // items: [{ id, names }] → [{ id, score }], the best first
-    rank(text, items) {
+    rank(text, items, least = NEAR) {
       const said = heard(text);
       if (!said[0]) return [];
-      return items.map(({ id, names }) => ({ id, name: plain(names[0]), parts: split(names[0]).length, score: Math.max(0, ...names.flatMap((n) => keys(n).flatMap(([k, w]) => said.map((h) => alike(h, k) * w)))) }))
+      return items.map(({ id, names }) => ({ id, name: plain(names[0]), parts: split(names[0]).length, score: Math.max(0, ...names.flatMap((n) => keys(n).flatMap(([k, w]) => said.map((h) => alike(h, k, least) * w)))) }))
         .sort((a, b) => b.score - a.score);
     },
     // one of the names was clearly said → { id }, two or three are about as near → { ids }, nothing near → null

@@ -20,6 +20,8 @@ const EN = {
 const EN_WORDS = { open: "open|show|show me|go to|switch to|take me to", press: "press|click|choose|select|turn on|turn off|enable|disable|expand|collapse|switch to|set", off: "turn off|disable|collapse",
   on: "turn on|enable|expand", find: "find|search for|search|look for", about: "everything about|all about|about", kind: "the|session|chat|agent|section|tab|page|button|menu|to", polite: "please|now|well|okay|ok|so|then|let s|can you|could you", hey: "hub|hey hub|okay hub" };
 
+const FAINT = 0.45;   // a name alike enough to ask about, too little to open
+
 export function createQuick(t, sounds) {
   const forms = (key, en) => [...new Set([...en.split("|"), ...t(`web.dive.${key}`).split("|")].map(plain).filter(Boolean))].sort((a, b) => b.length - a.length);
   const bags = Object.fromEntries(Object.entries(EN).map(([k, en]) => {
@@ -47,12 +49,12 @@ export function createQuick(t, sounds) {
   }
   const bagOf = (text) => Object.keys(bags).find((k) => bags[k].some(([core, more]) => core.some((c) => ` ${text} `.includes(` ${c} `)
     && !without(without(without(text, [c]), more), core))));
-  function named(rest, items) {
-    rest = polite(rest);
-    for (let f; (f = head(rest, words.kind)) && f !== rest;) rest = cut(rest, f);
+  function named(rest, items, choose = (text) => sounds.pick(text, items)) {
+    const kinds = () => { for (let f; (f = head(rest, words.kind)) && f !== rest;) rest = cut(rest, f); };
+    kinds(); rest = polite(rest); kinds();
     const last = words.kind.find((f) => f.length > 2 && rest.endsWith(" " + f));   // "the plugins section"
     if (last) rest = rest.slice(0, -last.length).trim();
-    return rest && sounds.pick(rest, items);
+    return rest && choose(rest);
   }
   return {
     // world: { places: [{ id, names }], controls: [{ id, names }] } → { do, … } or null
@@ -79,6 +81,12 @@ export function createQuick(t, sounds) {
       if (got?.id && !(hit?.score > got.score)) return { do: "open", id: got.id, longer: got.longer, sure: got.score >= 0.85 };
       if (hit && (press || hit.score >= 0.85)) return { do: "press", id: hit.id, want: head(p, words.off) ? false : head(p, words.on) ? true : null, sure: hit.score >= 0.85 };
       return got?.ids ? { do: "which", ids: got.ids, wait: true } : null;
+    },
+    // nothing was near enough and the model has not understood either: the nearest names, to ask about
+    guess(text, items) {
+      const p = polite(plain(text), words.hey), open = head(p, words.open);
+      const near = (open && named(cut(p, open), items, (rest) => sounds.rank(rest, items, FAINT))) || [];
+      return near.filter((x) => x.score >= Math.max(FAINT, near[0].score - 0.1)).slice(0, 2).map((x) => x.id);
     },
     // the names that sound like some words of a longer request, for the model: "tell billin to check…" → billing
     near(text, items) {
