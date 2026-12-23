@@ -95,7 +95,7 @@ export function createQuick(t, sounds) {
         const part = said.slice(i, i + n);
         if (part.length === n && part.join("").length > 3) { const [first] = sounds.rank(part.join(" "), items); if (first?.score >= 0.6) out.add(first.id); }
       }
-      return [...out].slice(0, 5);
+      return [...new Set([...this.guess(text, items), ...out])].slice(0, 5);
     },
     // the name alone, as an answer to "which one?" — "open dmg2" is one too
     name(text, items) { const p = polite(plain(text)), f = head(p, words.open); return named(f && f !== p ? cut(p, f) : p, items)?.id || ""; },
