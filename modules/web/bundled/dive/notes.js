@@ -42,7 +42,12 @@ export function createReader(say) {
   }
   // a remark's own words: without "remark:" and "also:" in front and without the request for a picture
   // "next" with nothing after it but the words themselves is one of them: "remark: next button does nothing"
-  const clean = (text) => bare(text.replace(rx.note, "").replace(rx.more, (all, gap) => (/[:,.\u2013\u2014-]/u.test(gap) ? "" : all)));
+  // while in "one more snapshot" there are no words of a remark at all
+  function clean(text) {
+    const own = text.replace(rx.note, ""), rest = own.replace(rx.more, "");
+    if (rest.trim() && !bare(rest)) return "";
+    return bare(own.replace(rx.more, (all, gap) => (/[:,.\u2013\u2014-]/u.test(gap) ? "" : all)));
+  }
 
   return {
     clean, shot,

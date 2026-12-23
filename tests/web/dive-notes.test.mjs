@@ -19,6 +19,7 @@ test("ordinary talk is not a remark, a picture word in it takes nothing", () => 
 test("a word of the remark itself is not taken for an introduction", () => {
   assert.equal(en.read("Remark: next button does nothing").text, "Next button does nothing");
   assert.equal(en.clean("also: the gap is wide"), "The gap is wide");
+  assert.deepEqual(en.read("One more snapshot", OPEN), { kind: "shot", shot: true });
 });
 test("with the list open: also, a picture word, all of it", () => {
   assert.deepEqual(en.read("Also: the left gap is wider", OPEN), { kind: "note", text: "The left gap is wider", shot: false });

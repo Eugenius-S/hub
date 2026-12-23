@@ -39,13 +39,17 @@ export function createEars(on) {
 
   function listen(c) {
     const sound = c.sound = new AudioContext();
-    sound.resume().catch(() => {});
+    const wake = () => { if (!c.gone && sound.state !== "running") sound.resume().catch(() => {}); };
+    wake(); sound.onstatechange = wake;   // a call or another device took the sound away: it comes back by itself
     const look = sound.createAnalyser(), buf = new Float32Array(look.fftSize = 1024);
     sound.createMediaStreamSource(c.stream).connect(look);
     let floor = 0.004, loud = 0, last = 0;
     c.timer = setInterval(() => {
       // a sound that does not run is not silence: nothing has been looked through, so nothing is sent (send.js)
-      if (sound.state !== "running" || !c.stream.getAudioTracks()[0]?.enabled) return;
+      if (sound.state !== "running" || !c.stream.getAudioTracks()[0]?.enabled) {
+        if (c.speaking) { c.speaking = false; on.speech(false); }
+        return;
+      }
       look.getFloatTimeDomainData(buf);
       let sum = 0;
       for (const v of buf) sum += v * v;
