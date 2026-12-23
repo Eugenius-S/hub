@@ -449,6 +449,16 @@ def next_part(folder, n_parts):
     return n
 
 
+def status(state_dir, rec):
+    """The transport's last word on a file it brings (status.json of the file's pipe folder); {} — none."""
+    try:
+        with open(os.path.join(pipe_dir(state_dir, rec["fp"], rec["id"]), "status.json"), encoding="utf-8") as f:
+            got = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return got if isinstance(got, dict) else {}
+
+
 def open_parts(state_dir, fp, rec, target, budget=64 * 2 ** 20, spent_out=None):
     """Open the parts lying in the pipe's folder, in order, into `target` + '.part' (up to `budget` bytes this time,
     the hash's catch-up included; `spent_out` — a list the bytes read are added to):
