@@ -15,7 +15,9 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
+import unittest.mock
 import urllib.error
 import urllib.request
 
@@ -45,6 +47,7 @@ READ, WRITE = "read-key-for-the-test-only", "write-key-for-the-test-only"
 class Stand(unittest.TestCase):
     """A server over a temporary data folder, keys READ (the build) and WRITE (the release)."""
     max_body = 1 << 20
+    days = None              # of the cleanup: off unless a class sets it
 
     def setUp(self):
         self.server_mod = load("deliver_server", SERVER)
@@ -52,7 +55,8 @@ class Stand(unittest.TestCase):
         self.addCleanup(platforms.current.rmtree, self.data)
         self.logs = []
         self.srv = self.server_mod.make(self.data, "127.0.0.1", 0, read=[sha(READ.encode())],
-                                        write=[sha(WRITE.encode())], max_body=self.max_body, say=self.logs.append)
+                                        write=[sha(WRITE.encode())], max_body=self.max_body, say=self.logs.append,
+                                        **({"days": self.days} if self.days else {}))
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.addCleanup(self.srv.server_close)
         self.addCleanup(self.srv.shutdown)
@@ -929,6 +933,143 @@ class ReleaseKeyStaysHome(unittest.TestCase):
         status, _, _ = send.Client(f"http://127.0.0.1:{front.server_address[1]}", WRITE).call("GET", "/v1/releases.json")
         self.assertEqual(seen, [])
         self.assertEqual(status, 302)
+
+
+class Cleanup(Stand):
+    """Old files go by themselves (the server's text, Storage): a file no release names, past the 3 newest of its row
+    and older than the days goes; a named one and the newest stay whatever their age, a fresh one stays. The meta of a
+    file that went stays: the name takes again only the same bytes."""
+    days = 14
+    DAY = 86400
+
+    def publish(self, kind, name, age_days):
+        data = name.encode()
+        self.assertEqual(self.put_file(kind, name, data)[0], 201, name)
+        when = time.time() - age_days * self.DAY
+        os.utime(os.path.join(self.data, "files", kind, name), (when, when))
+        return {"url": f"/v1/{kind}/{name}", "sha256": sha(data), "size": len(data)}
+
+    def there(self, kind, name):
+        """(the file is there, its meta is there)"""
+        return os.path.exists(os.path.join(self.data, "files", kind, name)), \
+            os.path.exists(os.path.join(self.data, "meta", kind, name + ".json"))
+
+    def pruned(self):
+        with open(os.path.join(self.data, "log.jsonl")) as f:
+            return sorted((x["path"], x["result"]) for x in map(json.loads, f) if x.get("by") == "prune")
+
+    def put_releases(self, doc):
+        st, h, _ = self.call("GET", "/v1/releases.json", key=WRITE)
+        head = {"If-Match": h["ETag"]} if st == 200 else {"If-None-Match": "*"}
+        self.assertEqual(self.call("PUT", "/v1/releases.json", json.dumps(doc).encode(), key=WRITE, headers=head)[0],
+                         200)
+
+    def setUp(self):
+        super().setUp()
+        # layers 100..50 days old: 1.0.1 is named, 1.0.4-1.0.6 are the newest three, 1.0.2 and 1.0.3 go
+        refs = {v: self.publish("layer", f"code-1.0.{v}-team.tar.gz", 110 - 10 * v) for v in range(1, 7)}
+        # installers of one platform: the two past the newest three are fresh (10 and 9 days) — they stay
+        for age in (10, 9, 3, 2, 1):
+            self.publish("app", f"agents-hub-{age}-mac-arm64.dmg", age)
+        self.shell = self.publish("app", "agents-hub-v1.0.1-linux-x64.tar.gz", 60)
+        for v in (2, 3, 4, 5):
+            self.publish("app", f"agents-hub-v1.0.{v}-linux-x64.tar.gz", 60 - v)
+        self.doc = {"channels": {"stable": {"version": "1.0.1", "layer": refs[1]}},
+                    "runtime": {"current": 1, "apps": {}, "shells": {"linux-x64": {**self.shell, "runtime": 1}}}}
+
+    def test_a_named_file_and_the_newest_three_stay_old_unnamed_ones_go(self):
+        self.assertTrue(all(self.there("layer", f"code-1.0.{v}-team.tar.gz") == (True, True) for v in range(1, 7)))
+        self.put_releases(self.doc)
+        for v, kept in ((1, True), (2, False), (3, False), (4, True), (5, True), (6, True)):
+            self.assertEqual(self.there("layer", f"code-1.0.{v}-team.tar.gz"), (kept, True), v)
+        for age in (10, 9, 3, 2, 1):            # fresh: past the newest three, still within the days
+            self.assertEqual(self.there("app", f"agents-hub-{age}-mac-arm64.dmg"), (True, True), age)
+        # the environments: v1.0.1 is named (the oldest), v1.0.3-v1.0.5 the newest, v1.0.2 goes
+        for v, kept in ((1, True), (2, False), (3, True), (4, True), (5, True)):
+            self.assertEqual(self.there("app", f"agents-hub-v1.0.{v}-linux-x64.tar.gz"), (kept, True), v)
+        self.assertEqual(self.pruned(), [("/v1/app/agents-hub-v1.0.2-linux-x64.tar.gz", "pruned"),
+                                         ("/v1/layer/code-1.0.2-team.tar.gz", "pruned"),
+                                         ("/v1/layer/code-1.0.3-team.tar.gz", "pruned")])
+        self.assertEqual(self.call("GET", "/v1/layer/code-1.0.1-team.tar.gz", key=READ)[2], b"code-1.0.1-team.tar.gz")
+        self.assertEqual(self.call("GET", "/v1/layer/code-1.0.2-team.tar.gz", key=READ)[0], 404)
+        # a name that went is still never replaced: other bytes — 409; its own bytes publish it again
+        self.assertEqual(self.put_file("layer", "code-1.0.2-team.tar.gz", b"other bytes")[0], 409)
+        self.assertEqual(self.put_file("layer", "code-1.0.2-team.tar.gz", b"code-1.0.2-team.tar.gz")[0], 201)
+
+    def test_nothing_goes_without_a_trusted_releases_json_and_the_start_cleans_too(self):
+        stale = os.path.join(self.data, "uploads", "layer--code-9-team.tar.gz.part")
+        with open(stale, "wb") as f:
+            f.write(b"x")
+        old = time.time() - 3 * self.DAY
+        os.utime(stale, (old, old))
+        self.srv.store.prune()                  # no releases.json: no file goes (stale parts neither: it stops early)
+        doc_path = os.path.join(self.data, "files", "releases.json")
+        for broken in (b"null", b"[]", b"{}", b'{"channels": []}', b'{"channels": {}}', b"{",
+                       b'{"channels": {"stable": {"version": "1.0.1"}}}'):
+            with open(doc_path, "wb") as f:
+                f.write(broken)
+            self.assertEqual(self.srv.store.prune(), [], broken)
+        self.assertEqual(self.there("layer", "code-1.0.2-team.tar.gz"), (True, True))
+        self.assertTrue(os.path.exists(stale))
+        with open(doc_path, "w") as f:
+            json.dump(self.doc, f)
+        srv = self.server_mod.make(self.data, "127.0.0.1", 0, read=[], write=[], say=lambda line: None, days=14)
+        self.addCleanup(srv.server_close)
+        self.assertEqual(self.there("layer", "code-1.0.2-team.tar.gz"), (False, True))
+        self.assertFalse(os.path.exists(stale))
+
+    def test_a_deletion_that_fails_is_logged_and_the_rest_goes_on(self):
+        with open(os.path.join(self.data, "files", "releases.json"), "w") as f:
+            json.dump(self.doc, f)
+        real = os.unlink
+
+        def refuse(path, *a, **kw):
+            if path.endswith("code-1.0.2-team.tar.gz"):
+                raise PermissionError(13, "refused")
+            return real(path, *a, **kw)
+        with unittest.mock.patch.object(self.server_mod.os, "unlink", refuse):
+            gone = self.srv.store.prune()
+        self.assertEqual(gone, [("app", "agents-hub-v1.0.2-linux-x64.tar.gz"), ("layer", "code-1.0.3-team.tar.gz")])
+        self.assertIn(("/v1/layer/code-1.0.2-team.tar.gz", "prune-failed:13"), self.pruned())
+        self.assertEqual(self.there("layer", "code-1.0.2-team.tar.gz"), (True, True))
+
+    def test_a_tie_with_the_last_of_the_newest_stays(self):
+        old = time.time() - 100 * self.DAY
+        files = [("layer", f"code-1.0.{v}-team.tar.gz", old) for v in range(1, 5)]   # one day, four files
+        self.assertEqual(self.server_mod.doomed(files, set(), time.time(), 14), [])
+        files[0] = ("layer", "code-1.0.1-team.tar.gz", old - 1)
+        self.assertEqual(self.server_mod.doomed(files, set(), time.time(), 14), [("layer", "code-1.0.1-team.tar.gz")])
+
+    def test_the_days_setting(self):
+        off = self.server_mod.keep_days("off")
+        self.assertEqual((off, self.server_mod.keep_days(""), self.server_mod.keep_days("30")), (None, 14, 30))
+        self.assertRaises(ValueError, self.server_mod.keep_days, "0")
+
+    def test_the_plan_of_a_listing_follows_the_same_rule(self):
+        lines = ["# container=x", "4.0K\t/data/uploads"]
+        for kind in self.server_mod.KINDS:
+            for name in sorted(os.listdir(os.path.join(self.data, "files", kind))):
+                st = os.stat(os.path.join(self.data, "files", kind, name))
+                lines.append(f"{st.st_mtime:.1f} {st.st_size} /data/files/{kind}/{name}")  # portable: publish() set it, days apart
+        lines.append("2026-01-02 10 /data/files/releases.json")
+        lines.append("2026-01-02 10 /data/files/layer/code-0.9.1-team.tar.gz")   # a day: older than any of the days
+        tmp = tempfile.mkdtemp(prefix="deliver-plan-")
+        self.addCleanup(platforms.current.rmtree, tmp)
+        with open(os.path.join(tmp, "listing.txt"), "w") as f:
+            f.write("\n".join(lines) + "\n")
+        with open(os.path.join(tmp, "show.txt"), "w") as f:     # the output of `upload.py <server> show`
+            f.write(json.dumps(self.doc, indent=1) + "\nno min.json\n")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = self.server_mod.main(["plan", os.path.join(tmp, "listing.txt"), os.path.join(tmp, "show.txt"),
+                                         "14", "60"])
+        self.assertEqual(code, 0)
+        head14, *rest = out.getvalue().split("# 60 days")[0].splitlines()
+        self.assertTrue(head14.startswith("# 14 days: 4 files"), head14)
+        self.assertEqual(rest, ["/data/files/app/agents-hub-v1.0.2-linux-x64.tar.gz",
+                                "/data/files/layer/code-0.9.1-team.tar.gz", "/data/files/layer/code-1.0.2-team.tar.gz",
+                                "/data/files/layer/code-1.0.3-team.tar.gz"])
+        self.assertIn("# 60 days: 3 files", out.getvalue())     # the environment of 58 days is younger than 60: stays
 
 
 if __name__ == "__main__":
