@@ -8,9 +8,10 @@ without it, the running page still has it (tests/test_mixed_versions).
 GET /api/health — whether the page's process still reads the journal (core/tail.py Tail.health) and, where the system
 tells it, how many descriptors it holds: what a watchdog of the machine looks at before the process runs out of them.
 200 either way: `ok` says it."""
+import json
 import os
 
-from modules.web import library
+from modules.web import diveweb, library
 
 
 def descriptors():
@@ -89,7 +90,18 @@ def past_page(web, page, known):
             "messages": snapcut.records(known, [m for m in found if m], views.MESSAGE_LABELS)}
 
 
-PLAIN = {"/api/health": health, "/api/signin": signin, "/api/connect": connect, "/api/instances": instances,
+def bundled(folder):
+    """The manifest of a bundled plugin, or None: not a plugin's folder, or the build carries no code for what it `needs`
+    (slots of core/embed.py) — then there is no such plugin here, nor in the list of Settings."""
+    try:
+        with open(os.path.join(folder, "hub-plugin.json"), encoding="utf-8") as f:
+            man = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return man if all(diveweb.carried(s) for s in man.get("needs") or []) else None
+
+
+PLAIN = {"/api/health": health, "/api/dive": diveweb.status, "/api/signin": signin, "/api/connect": connect, "/api/instances": instances,
          "/api/secrets": secrets, "/api/schedule/ended": schedule_ended}
 # the section "Files" and a chat's "Files" panel (modules/web/library.py): its query, 404 while the library is off
-ROUTES = {"/api/library": library.get}
+ROUTES = {"/api/library": library.get, "/api/dive/events": diveweb.events}

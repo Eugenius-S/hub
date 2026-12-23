@@ -383,6 +383,27 @@ t = await tab();
 assert.equal(t.S.drafts.a, undefined);
 """)
 
+    def test_the_mark_of_dictated_words_lives_as_long_as_the_draft(self):
+        self.js(r"""
+let t = await tab();
+const say = (k, v) => as(t, () => { t.m.keep(k); t.S.drafts[k] = v; t.S.dictated[k] = v; });
+say('a', 'check the refnuds'); tick(500);
+t = await tab();
+assert.equal(t.S.dictated.a, 'check the refnuds');         // a reload brings the mark back with the words
+const other = await tab();
+t.set('a', 'check the refunds'); tick(500);                // a word corrected by hand: dictated still, in the other tab too
+assert.equal(other.S.dictated.a, 'check the refnuds');
+assert.equal(t.m.takeDictated('a', 'check the refunds'), true);
+assert.equal(t.S.dictated.a, undefined);                   // gone with the words that went out
+say('a', 'check the refunds'); t.set('a', ''); t.set('a', 'yes, check the refunds');
+assert.equal(t.m.takeDictated('a', 'yes, check the refunds'), false);   // emptied: the next words are typed
+say('a', 'check the refunds');
+assert.equal(t.m.takeDictated('a', 'yes'), false);         // typed all over them
+say('a', 'check the refunds'); tick(500); t.set('a', ''); tick(500);
+assert.equal((await tab()).S.dictated.a, undefined);
+assert.equal(other.S.dictated.a, undefined);
+""")
+
     def test_outside_the_app_nothing_goes_to_an_app_store(self):
         self.js(r"""
 let t = await tab();

@@ -95,7 +95,7 @@ class Page(unittest.TestCase):
         h = self.helper
         h.seed()
         snap = json.loads(h.req("GET", "/api/snapshot")[1])
-        self.assertEqual([e["name"] for e in snap["extensions"]], ["files", "flow", "tools", "usage", "alice:slots"])   # a theme without code, an outdated and a disabled one are absent; "Files", "Flow", "Tools" and "Usage" are preinstalled
+        self.assertEqual([e["name"] for e in snap["extensions"]], ["dive", "files", "flow", "tools", "usage", "alice:slots"])   # a theme without code, an outdated and a disabled one are absent; "Voice control", "Files", "Flow", "Tools" and "Usage" are preinstalled
         plugins = {p["name"]: p for p in snap["plugins"]}
         self.assertEqual((plugins["bob:old"]["compat"], plugins["mine"]["disabled"]), ("incompatible", True))
         self.assertIn("outdated", plugins["bob:old"]["warning"])

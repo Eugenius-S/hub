@@ -818,7 +818,7 @@ def cards_note(st, mid, now, hub=None):
     the hub got it as a card of the away when it was asked). A script's message (no_tty, core/tools.py written_from)
     answers no card, relayed neither: no hint with it."""
     msg = st["messages"].get(mid) or {}
-    if msg.get("no_tty"):
+    if msg.get("no_tty") or msg.get("spoken"):   # nor do dictated words (core/spoken.py)
         return None
     created = msg.get("created", now)
     cards = [(name, a) for name, s in st["sessions"].items() if name != hub for a in open_asks(s, now)

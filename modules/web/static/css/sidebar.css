@@ -93,6 +93,9 @@ html:not(.th-clean) #list .srow > .glyph[data-task="done"] + .txt .lb:empty::bef
   font-variant-numeric: tabular-nums; }
 .srow .nav-count { margin-inline-start: auto; align-self: center; flex: none; padding-inline-start: 8px; color: var(--foreground); font: 500 var(--text-xs) var(--font); font-variant-numeric: tabular-nums; }
 .srow .nav-count[hidden] { display: none; }
+.srow .nav-on { align-self: center; flex: none; margin-inline-start: auto; display: grid; color: var(--primary); }   /* the item is turned on: voice control (livekey.js) */
+.srow .nav-on:empty { display: none; }
+.srow .nav-on .icon { width: 16px; height: 16px; }
 .srow .txt { display: grid; min-width: 0; }
 .srow.more-done .txt { color: var(--muted-foreground); font-size: var(--text-xs); }   /* by roles: "12 more done" under an agent's tasks */
 .glyph { font-family: var(--font-mono); width: 18px; text-align: center; color: var(--muted-foreground); }
@@ -126,7 +129,9 @@ html:not(.th-clean) #list .srow > .glyph[data-task="done"] + .txt .lb:empty::bef
 details.resting > summary { list-style: none; }
 details.resting > summary::-webkit-details-marker { display: none; }
 details.resting > .btn { margin: var(--space-1) var(--space-2); }
-.aside-foot { padding: var(--space-2) var(--space-3) var(--space-3); color: var(--muted-foreground); font-size: var(--text-xs); }
+/* the foot keeps its height in a low column: what is above it (the sessions, the sections of Settings) gets less and scrolls.
+   Let it shrink, and a theme that gives it a min-height (Clean) gets it squeezed below what it holds, drawn over the list */
+.aside-foot { flex-shrink: 0; padding: var(--space-2) var(--space-3) var(--space-3); color: var(--muted-foreground); font-size: var(--text-xs); }
 .aside-foot .srow.foot { margin: 0 0 var(--space-1); width: 100%; }
 .aside-foot .counts { padding: 0 var(--space-2); display: flex; flex-wrap: wrap; gap: var(--space-050) var(--space-3); }
 .aside-foot .counts span::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 5px; border-radius: 9999px; background: var(--st-rest); }

@@ -6,7 +6,7 @@ import { filesOrigin, themeParam } from "./origin.js";
 import { banner, post } from "./api.js";
 import { copyText, md, linkAbsPaths, linkAll, shownCards } from "./markdown.js";
 import { diffEl, langOf, pre, readEl } from "./code.js";
-import { byline, memberOf, nameOf, paint, whoOf, whoOfMember } from "./who.js";
+import { byline, heard, memberOf, nameOf, paint, whoOf, whoOfMember } from "./who.js";
 import { t, CLOSED, TO, isolate } from "./i18n.js";
 import "./lightbox.js";   // click on a feed image — enlarge it
 import { chipRow } from "./mention.js";
@@ -1016,7 +1016,7 @@ const KINDS = {
     const words = cast ? cast.text : shownText(it);   // what the owner sees as his words (a recording's own text without its note)
     const r = row(mine ? "me mine" : "me from", "", (b) => {
       if (mine) {
-        b.append(quiet ? meta("", it.ts) : meta(t("web.feed.you_via", { channel: CHANNELS[it.channel] || it.channel }), it.ts, status));
+        b.append(heard(it, quiet ? meta("", it.ts) : meta(t("web.feed.you_via", { channel: CHANNELS[it.channel] || it.channel }), it.ts, status)));
         if (it.quote) b.append(...inReply(it));   // a reply made via "Reply": what it answers is visible next to the words
         if (it.tasks?.length) b.append(chipRow(it.tasks));   // the board cards he picked for this message (js/mention.js)
         if (cast) b.append(castBlock(cast, it.seq));

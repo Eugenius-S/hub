@@ -992,7 +992,7 @@
   "modules/update/update.py": [1247, 98],
   "modules/watch/watch.py": [1023, 69],
   "modules/web/server.py": [3131, 174],
-  "modules/web/static/clean/clean.js": [1384, 0],
+  "modules/web/static/clean/clean.js": [1378, 0],
   "modules/web/static/js/feed.js": [1172, 0],
   "modules/web/static/js/hubs.js": [1239, 0],
   "modules/web/static/js/main.js": [1483, 0],

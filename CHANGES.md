@@ -6,6 +6,33 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-23
+- Voice control of the page. Turn it on in the ☰ menu, "Voice control": a small plate lies over the page and moves nothing
+  on it. Say "open billing", "open Settings", "go back", "close it", "the next session", "scroll down", "who is waiting for
+  me", "what about billing", "find everything about tiles", or "tell billing to check the refunds", and the words lie in
+  that session's field. The plain requests are done within about a second. Names are found by their sound, as people say
+  them: "D M G two" opens site-dmg2; when two are about as near, the plate asks which. It does not print what you say, only
+  what it did not understand. "Stop", Esc, a click or a press on the plate take the page back at once; the cross turns the
+  microphone off. When the words are in the field, say "send": a ring gives you a second and a half to take it back, any
+  sound of speech cancels it, and the message is marked as said aloud. It goes only to that session and answers no card;
+  cards, deleting and writing to people stay your own press. The sound and the names of your sessions go to OpenAI under
+  the ChatGPT sign-in of Codex, only while the microphone is on; it turns off after 5 minutes with nothing said to the hub.
+  Works on Linux, where Codex can be shut off from the rest of the machine; elsewhere the plate says why it does not start.
+  Turn it off for good in Settings → Plugins → Voice control. Needs `hub restart` and a reload of the page
+- Voice control: remarks with pictures. Say "remark: the label is small, snap" and the hub keeps the words with one picture
+  of a window you chose; "that's all for design" puts the numbered list with its pictures into that session's field, and
+  "send" sends it. A small window over other programs shows the microphone and the last picture. Chrome, Edge and Firefox
+  on a computer. Needs a reload of the page
+- Voice control finds its way on a hub with hundreds of sessions: sections of Settings, cards and the agents come first,
+  and a page opened over plain http says it needs https instead of "no microphone found". Reload the page
+- A page plugin whose file did not come once comes back by itself. A request that failed while the hub was restarting or
+  the connection broke (in the phone app too) left the plugin out until the page was reloaded; now the page asks for its
+  code and styles again, with a growing pause of up to a minute, and Settings → Plugins names the plugin until its code
+  comes. A file the hub does not have, or code that is broken, still stops at once with the error in Settings → Plugins,
+  and a missing stylesheet is named there now too. Reload the page — thanks: @GreatMedivack
+- Settings in a low window: the counts and the limits at the bottom of the side column no longer lie over the last
+  sections. The sections scroll above them, in Clean with the same fading edge as the list of sessions, and the open one
+  is in sight as Settings open; a list you scrolled yourself and the search you type in stay where they are. Reload the
+  page; no setting is needed — thanks: @eniwito (PR #267)
 - Settings → Secrets: the line under a secret and the "Last time" row of its window start with the date and time, then
   say who did what: "session maps filled it in on console.example.com", "you copied it", "given to session maps,
   outcome unknown", "Nobody has used it yet". In Russian and Ukrainian the verb now agrees with "session". Reload the
