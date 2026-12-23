@@ -4,6 +4,7 @@ import { acts, fieldFree } from "/static/js/pageacts.js";
 import { S, sessionName } from "/static/js/state.js";
 import { t } from "/static/js/i18n.js";
 import { sectionNames } from "/static/js/settings.js";
+import { controls, press, theirs } from "./controls.js";
 import { plain, tail } from "./phrases.js";
 
 const live = () => (S.snap?.sessions || []).filter((s) => !["closed", "failed", "removed"].includes(s.state));
@@ -13,7 +14,14 @@ const cards = () => live().flatMap((s) => (s.pending || []).filter((r) => r.tool
   title: r.input?.questions?.[0]?.question || "" }))).filter((c) => /^q\d+$/.test(c.id || ""));
 const PAGES = { "to-settings": "#/settings", "to-schedule": "#/schedule", "to-sessions": "#/sessions" };
 const pageOf = (id) => PAGES[id] || (id.startsWith("set-") && sectionNames().some((x) => `set-${x.id}` === id) ? `#/settings/${id.slice(4)}` : "");
-const MOST = 100;   // names the model gets: a big hub has hundreds of sleeping sessions, and each name costs time
+// what can be pressed on the page now; the numbers live until the next look, so the last one is kept for an answer on its way
+let seen = [];
+export const pressable = () => (seen = controls());
+export { theirs };
+const byId = (id) => { const c = seen.find((x) => x.id === id); return c?.node.isConnected ? c : c && controls().find((x) => x.title === c.title); };
+const pressing = (id, want) => { const c = byId(id); return c ? { steps: [press(c, want, t("web.dive.press_only"))] } : say("clarify"); };
+const CONTROLS = 40;   // of them the model gets: the page's tabs, buttons and switches in sight
+const MOST = 140;   // names the model gets: a big hub has hundreds of sleeping sessions, and each name costs time
 
 // what the model sees: names, never the words of a feed. The page's own places first, then the cards, the sessions named in
 // the phrase, the hub with its agents, the rest from the newest
@@ -23,6 +31,7 @@ export function context(_, extra = {}, text = "") {
   for (const id of Object.keys(PAGES)) put(id, t(`web.dive.${id.replace("-", "_")}`));
   for (const v of views()) put(v.id, v.title);
   for (const x of sectionNames()) put(`set-${x.id}`, `${t("web.dive.to_settings")}: ${x.title}`);
+  for (const c of pressable().filter((x) => !x.option).slice(0, CONTROLS)) put(c.id, c.title);
   for (const c of cards().slice(0, 12)) put(c.id, `${t("web.dive.card_of", { name: c.name })}: ${c.title}`);
   const said = ` ${plain(text)} `, rank = (s) => (said.includes(` ${plain(s.name)} `) ? 3 : s.name === S.cur?.name || s.kind === "hub" || s.system ? 2 : s.role === "agent" ? 1 : 0);
   for (const s of live().map((x) => [rank(x), x.last_out || 0, x]).sort((a, b) => b[0] - a[0] || b[1] - a[1])) put(s[2].name, sessionName(s[2].name));
@@ -58,6 +67,7 @@ const oneOf = {
     const card = cards().find((c) => c.id === id);
     if (card) return { steps: [acts.card(card.name, card.id)], about: card.name };
     if (pageOf(id)) return { steps: [acts.view(pageOf(id), title(id))] };
+    if (/^c\d+$/.test(id)) return pressing(id, null);
     const view = views().find((v) => v.id === id);
     if (view) return { steps: [viewStep(view)] };
     return say("clarify");
@@ -85,9 +95,9 @@ const oneOf = {
     if (!fieldFree(id)) return say("field_busy", { name: id });
     return { steps: S.cur?.name === id ? [acts.write(id, words)] : [acts.open(id), acts.write(id, words)], about: id, draft: id };
   },
-  press() {
-    const node = document.querySelector("#main .ask-card:not([hidden])");   // a card on the screen: shown, never pressed
-    return node ? { ...say("press_only"), aim: node } : { ignore: true };
+  toggle: ([, id, want]) => pressing(id, want === "on"),
+  press() {   // a card on the screen: shown, never pressed
+    return { ...say("press_only"), aim: document.querySelector("#main .ask-card:not([hidden])") };
   },
   ignore: () => ({ ignore: true }),
   clarify: () => say("clarify"),
@@ -101,6 +111,8 @@ const plainOne = {
   list: () => ({ steps: [acts.view("#/sessions", t("web.dive.to_sessions"))] }),
   close() { const step = acts.close() || (/^#\/s\/|^(#\/?)?$/.test(location.hash) ? null : acts.back()); return step ? { steps: [step] } : say("nothing"); },
   back: () => oneOf.back(),
+  press: (got) => pressing(got.id, got.want),
+  theirs: (got) => ({ ...say("press_only"), aim: theirs().find((c) => c.id === got.id)?.node }),
   next: () => { const name = beside(1); return name ? { steps: [acts.open(name)], about: name } : say("nothing"); },
   prev: () => { const name = beside(-1); return name ? { steps: [acts.open(name)], about: name } : say("nothing"); },
   waiting: () => oneOf.waiting(),

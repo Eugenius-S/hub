@@ -10,7 +10,8 @@ import { S } from "/static/js/state.js";
 import { setLiveKey } from "/static/js/livekey.js";
 import { createCloud } from "./cloud.js";
 import { createEars } from "./ears.js";
-import { context, intend, obey, places, spoken } from "./intents.js";
+import { release } from "./controls.js";
+import { context, intend, obey, places, pressable, spoken, theirs } from "./intents.js";
 import { createPhrases, plain, without } from "./phrases.js";
 import { createRunner } from "./plan.js";
 import { createQuick } from "./quick.js";
@@ -63,7 +64,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
       if (st.mode === "done" || st.mode === "stopped") first = false;
       if (st.mode === "done" || st.mode === "stopped") note = null;
       draw();
-      const end = st.mode === "done" && st.results.at(-1);
+      const end = st.mode === "done" && st.results.at(-1), no = st.mode === "stopped" && st.results.find((r) => r.step.refused);
+      if (no) return say({ line: t("web.dive.press_only"), aim: no.step.target?.() });
       if (end?.id === "collect") draft = { name: end.step.name, text: S.drafts[end.step.name], files: [...(S.pending[end.step.name] || [])] };   // the remarks put into a field
       if (end && draft && ["write", "collect"].includes(end.id)) say({ line: t("web.dive.send_ready", { name: named(draft.name) }), more: t(sendable() ? "web.dive.send_how" : "web.dive.send_press"), stay: true });
     },
@@ -177,8 +179,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   }
   // a request the page reads by itself: { do, key, … } or null
   function request(text) {
-    const got = quick.read(text, { places: places() });
-    return got && { ...got, key: [got.do, got.id || "", got.do === "find" ? plain(text) : ""].join(" ") };
+    const got = quick.read(text, { places: places(), controls: pressable(), theirs: theirs() });
+    return got && { ...got, key: [got.do, got.id || "", got.want ?? "", got.do === "find" ? plain(text) : ""].join(" ") };
   }
   function obeyed(got, text) {
     if (got.do === "which") return choose(got.ids, (id) => obeyed({ do: "open", id }, text));
@@ -361,7 +363,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
       if (MODIFIERS.has(e.key) || e.key === "Escape") return;
       typed = Date.now();
     }
-    hands = Date.now();
+    hands = Date.now(); release();
     if (runner.busy()) stop();
   }
   // Esc takes the hands off the page and drops the words being said; with nothing to stop it is the page's own (main.js

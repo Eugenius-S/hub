@@ -26,6 +26,9 @@ let keyNav = false;       // scrolling to a key's target can send pointerenter u
 // not "hover: none": a browser without a pointer device, headless Chrome, says that too)
 const narrow = () => matchMedia("(max-width: 640px), (pointer: coarse)").matches;
 
+// the items of every menu as last built, by its key: voice control (bundled/dive/controls.js) names them while they are closed
+export const menus = new Map();
+
 // what a part drawn only when its data changed (the critic's block) adds to its signature: which menu is open and where
 export const menuState = () => `${openKey}|${subAt}|${subOpen}`;
 
@@ -128,6 +131,8 @@ function restoreColumns(key, menu, list, pane, acts, subs) {
 
 export function moreMenu(key, items, label = t("web.menu.more"), { up = false, focusChecked = false } = {}) {
   bind();
+  if (menus.size > 200) menus.clear();   // the menus on the page are put back by their next drawing
+  menus.set(key, items);
   const wrap = el("div", "menu-wrap");
   const open = openKey === key;
   const btn = el("button", "btn quiet menu-btn", label);

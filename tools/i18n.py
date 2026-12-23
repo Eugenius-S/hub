@@ -46,7 +46,7 @@ SCOPE = re.compile(r"^(modules/web/(static/|bundled/|[^/]+\.py$)|modules/files/|
 # keys the code assembles from parts (t(`web.x.${k}`)): a text search does not see them
 DYNAMIC = {f"web.{p}.manifest_{f}" for p in ("files", "flow", "usage", "tools", "components", "dive") for f in ("description", "why")}   # server.manifest_text
 # the strip of voice control: the words of a step (words.js), the page's own phrases (phrases.js), why it is off (main.js)
-DYNAMIC |= {f"web.dive.{s}_{e}" for s in ("open", "view", "back", "find", "scroll", "write", "send", "note", "collect", "close") for e in ("doing", "done", "not", "unknown")}
+DYNAMIC |= {f"web.dive.{s}_{e}" for s in ("open", "view", "back", "find", "scroll", "write", "send", "note", "collect", "close", "press") for e in ("doing", "done", "not", "unknown")}
 DYNAMIC |= {f"web.dive.say_{k}" for k in ("stop", "off", "send", "undo", "resume", "yes", "no", "open", "press", "on", "off_it", "find", "about", "kind", "polite", "hey")} | {"web.dive.send_asking"}
 DYNAMIC |= {f"web.dive.{k}" for k in ("do_again", "do_here", "do_to_connect", "fix_browser", "fix_mic_denied", "fix_mic_none")}
 DYNAMIC |= {f"web.dive.say_go_{k}" for k in ("back", "close", "home", "list", "down", "up", "end", "top", "next", "prev", "waiting")}

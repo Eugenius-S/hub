@@ -62,9 +62,13 @@ export function createQuick(t, sounds) {
         return rest ? { do: "find", words: rest.split(" ").length, wait: true } : null;
       }
       const open = head(p, words.open), press = head(p, words.press);
-      const got = open && named(cut(p, open), world.places), hit = press && named(cut(p, press), world.controls || []);
+      const verb = open && press ? [open, press].sort((a, b) => b.length - a.length)[0] : open || press;
+      // a button may be called by its whole caption, its verb with it: "show all"
+      const best = (list) => verb && [named(cut(p, verb), list), sounds.pick(p, list)].filter((x) => x?.id).sort((a, b) => b.score - a.score)[0];
+      const got = open && named(cut(p, open), world.places), hit = best(world.controls || []), own = best(world.theirs || []);
+      if (own?.score >= 0.85 && own.score > Math.max(got?.score || 0, hit?.score || 0)) return { do: "theirs", id: own.id, wait: true };
       if (got?.id && !(hit?.score > got.score)) return { do: "open", id: got.id, longer: got.longer, sure: got.score >= 0.85 };
-      if (hit?.id) return { do: "press", id: hit.id, want: head(p, words.off) ? false : head(p, words.on) ? true : null, sure: hit.score >= 0.85 };
+      if (hit && (press || hit.score >= 0.85)) return { do: "press", id: hit.id, want: head(p, words.off) ? false : head(p, words.on) ? true : null, sure: hit.score >= 0.85 };
       return got?.ids ? { do: "which", ids: got.ids, wait: true } : null;
     },
     // the names that sound like some words of a longer request, for the model: "tell billin to check…" → billing
