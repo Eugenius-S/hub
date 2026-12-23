@@ -46,10 +46,27 @@ class Spoken(E.PageInChrome):
                             self.assertEqual(marks, [["words sent", said], ["words draft", ""], ["words None", ""]])
                             self.assertTrue(fits)
 
+    def test_a_resend_of_words_sent_by_voice_is_a_dictated_one(self):
+        """An undelivered one sent again by a press: "draft" with a number, so that it answers no card opened since."""
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("message.received", None, to="a", text="add the night map", spoken="sent", **WEB)
+        patch = ("(() => { const {S, render} = window.__m; const id = S.snap.timelines.a.filter((i) => i.kind === 'in').pop().id; "
+                 "S.snap.messages[id] = {state: 'failed', reason: 'x'}; render(); return id; })()")
+        click = ("(() => { const b = [...document.querySelectorAll('.strip-row button')].find((x) => x.textContent === 'Send again'); "
+                 "if (!b) return 0; b.click(); return 1; })()")
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "add the night map"}, {"eval": self.PREP}, {"sleep": 400},
+                        {"eval": patch}, {"sleep": 300}, {"eval": click}, {"sleep": 800}, {"eval": "JSON.stringify(window.__calls)"})
+        self.assertEqual(got[6]["eval"], 1)
+        ((path, body),) = json.loads(got[8]["eval"])
+        self.assertEqual((path, body["text"], body["spoken"]), ("/api/send", "add the night map", "draft"))
+        self.assertRegex(body["client_id"], "^[0-9a-f]{32}$")
+
 
 def load_tests(loader, standard, pattern):
-    """Only this module's test: the page's own run in tests/test_web_e2e.py."""
-    return unittest.TestSuite([Spoken("test_words_sent_by_voice_say_so")])
+    """Only this module's tests: the page's own run in tests/test_web_e2e.py."""
+    return unittest.TestSuite([Spoken(n) for n in ("test_words_sent_by_voice_say_so",
+                                                      "test_a_resend_of_words_sent_by_voice_is_a_dictated_one")])
 
 
 if __name__ == "__main__":

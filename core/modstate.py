@@ -246,11 +246,12 @@ def owner_index(st):
     core.pruned): ({mN: {to, ts, answers, form}}, {session: {id, ts} of the last one to it}). to - the addressee as the core
     understood it (session; the core carries a rename over); answers - the card qN the core counted it as an answer to; form
     - the request_id of the form he answered. As in the core (tools.card_answer): "Deny" is his message but not an answer; the
-    core's note about closing a card with the x is not his message. No text."""
-    from core import tools
+    core's note about closing a card with the x is not his message, and one sent by voice is not his word (core/spoken.py:
+    a module checks a yes of his by this list). No text."""
+    from core import spoken, tools
     index, last = {}, {}
     for mid, m in (st.get("messages") or {}).items():
-        if not isinstance(m, dict) or m.get("from_owner") is not True or tools.dismissal(m):
+        if not isinstance(m, dict) or not spoken.his(m) or tools.dismissal(m):
             continue
         to, ts = m.get("session"), m.get("created")
         index[mid] = {"to": to, "ts": ts,

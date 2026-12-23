@@ -5,7 +5,7 @@
 import { el, btn, icon, stepNode, chevron } from "./dom.js";
 import { S, render, isRunner, runningStep, msgOf } from "./state.js";
 import { interrupt, stopping, stopExecutor, stoppingUntil } from "./dialogs.js";
-import { post, banner } from "./api.js";
+import { post, banner, newClientId } from "./api.js";
 import { inBubble } from "./outgoing.js";
 import { t } from "./i18n.js";
 import { stopTaskLabel } from "./roles.js";
@@ -254,7 +254,9 @@ async function resend(s, it) {
   const m = stateOf(it);
   const files = Array.isArray(m.attachments) && m.attachments.length ? m.attachments : (it.attachments || []);
   const r = await post("/api/send", { session: s.name, text: it.text, attachments: files, quote: it.quote ?? null, reply_to: it.reply_to ?? null, wake: it.wake === true,
-    ...(it.tasks?.length ? { tasks: it.tasks } : {}) });
+    ...(it.tasks?.length ? { tasks: it.tasks } : {}),
+    // words sent by voice, now sent by a press: dictated ones, they answer no card that has opened since (core/spoken.py)
+    ...(it.spoken ? { spoken: "draft", client_id: newClientId() } : {}) });
   sending.delete(it.id);
   if (r.error) resendFailed.add(it.id); else { resendFailed.delete(it.id); hide(it.id); }
   render();
