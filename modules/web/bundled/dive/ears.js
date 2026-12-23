@@ -65,6 +65,8 @@ export function createEars(on) {
     // called inside a press: the microphone is asked for before anything else
     async start() {
       gone = false;
+      if (!window.isSecureContext) return "https";   // a page over plain http has no microphone at all
+      if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) return "browser";
       try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
       catch (e) { return e?.name === "NotAllowedError" ? "mic_denied" : "mic_none"; }
       if (gone) { this.stop(); return "off"; }

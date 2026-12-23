@@ -50,7 +50,7 @@ DYNAMIC |= {f"web.dive.{s}_{e}" for s in ("open", "view", "back", "find", "scrol
 DYNAMIC |= {f"web.dive.say_{k}" for k in ("stop", "off", "send", "undo", "resume", "yes", "no")} | {"web.dive.send_asking"}
 DYNAMIC |= {f"web.dive.{k}" for k in ("clarify", "nobody", "no_result", "field_busy", "press_only", "again", "nothing_to_send", "sent", "send_not_line",
                                       "send_unknown_line", "to_schedule", "to_settings", "to_sessions")}   # main.js tell(), intents.js
-DYNAMIC |= {f"web.dive.why_{w}" for w in ("no_ears", "no_codex", "no_login", "no_wall", "limit", "failed", "network", "mic_denied", "mic_none",
+DYNAMIC |= {f"web.dive.why_{w}" for w in ("no_ears", "no_codex", "no_login", "no_wall", "limit", "failed", "network", "mic_denied", "mic_none", "https", "browser",
                                           "other_tab", "quiet")}
 # complete in all ready languages: the agent's CLAUDE.md template — the agent maintains the file in the language it is written in
 EVERYWHERE = ("agent_file.",)

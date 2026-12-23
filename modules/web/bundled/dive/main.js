@@ -123,7 +123,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend] } = {}
     }
     asked.set(p.no, { text });
     heard = text; draw();
-    mic.ask(p.no, text, context(t, { focus, notes: attached.some((x) => x.notes?.()) })).then((r) => {
+    mic.ask(p.no, text, context(t, { focus, notes: attached.some((x) => x.notes?.()) }, text)).then((r) => {
       if (r?.error && asked.delete(p.no)) { heard = ""; tell("why_failed"); }
     });
   }
@@ -287,5 +287,5 @@ export default async function register(hub) {
   try { can = await (await fetch("/api/dive")).json(); } catch { return; }
   if (!can.ok && can.why === "no_ears") return;
   // switched off in Settings, the page reloads without the plugin: the button, the strip and the microphone go with it
-  setLiveKey({ label: hub.t("web.dive.key"), icon: "sound", press: () => dive.turn(!dive.on) });
+  setLiveKey({ label: hub.t("web.dive.key"), icon: "wave", press: () => dive.turn(!dive.on) });
 }

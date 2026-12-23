@@ -76,6 +76,7 @@ const SUBTITLE = {
   modules: () => t("web.settings.sub_modules"), plugins: () => t("web.settings.sub_plugins"), theme: () => t("web.settings.sub_look"),
 };
 const tabs = () => [...builtinTabs(), ...settingsTabs()];
+export const sectionNames = () => (S.snap ? builtinTabs().map(({ id, title }) => ({ id, title })) : []);   // for voice control: what can be asked for
 // the browser and the check come first, before the facts and «What's new»: on the app they are what the person comes here for
 const withSetup = (about) => { about.prepend(appSetupSection()); return about; };
 

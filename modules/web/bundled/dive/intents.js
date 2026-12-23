@@ -3,30 +3,41 @@
 import { acts, fieldFree } from "/static/js/pageacts.js";
 import { goCard } from "/static/js/dialogs.js";
 import { S, sessionName } from "/static/js/state.js";
-import { tail } from "./phrases.js";
+import { t } from "/static/js/i18n.js";
+import { sectionNames } from "/static/js/settings.js";
+import { plain, tail } from "./phrases.js";
 
 const live = () => (S.snap?.sessions || []).filter((s) => !["closed", "failed", "removed"].includes(s.state));
 const has = (name) => live().some((s) => s.name === name);
-export const waiting = () => live().filter((s) => s.state === "dialog" || (s.requests || []).some((r) => r.state === "needs-owner")).map((s) => s.name);
-const cards = () => live().flatMap((s) => (s.asks || []).map((a) => ({ id: a.id || a.qid, name: s.name, title: a.title || a.header || "" }))).filter((c) => c.id);
-const SECTIONS = { "to-schedule": "#/schedule", "to-settings": "#/settings/about", "to-sessions": "#/sessions" };
+export const waiting = () => live().filter((s) => s.status === "waiting").map((s) => s.name);
+const cards = () => live().flatMap((s) => (s.pending || []).filter((r) => r.tool === "AskUserQuestion").map((r) => ({ id: r.qid || r.id, name: s.name,
+  title: r.input?.questions?.[0]?.question || "" }))).filter((c) => /^q\d+$/.test(c.id || ""));
+const PAGES = { "to-schedule": "#/schedule", "to-sessions": "#/sessions" };
+const pageOf = (id) => PAGES[id] || (id.startsWith("set-") && sectionNames().some((x) => `set-${x.id}` === id) ? `#/settings/${id.slice(4)}` : "");
+const MOST = 100;   // names the model gets: a big hub has hundreds of sleeping sessions, and each name costs time
 
-// what the model sees: names, never the words of a feed
-export function context(t, extra = {}) {
-  const objects = Object.fromEntries(live().map((s) => [s.name, sessionName(s.name)]));
-  for (const c of cards()) objects[c.id] = `${t("web.dive.card_of", { name: c.name })}: ${c.title}`.slice(0, 80);
-  for (const id of Object.keys(SECTIONS)) objects[id] = t(`web.dive.${id.replace("-", "_")}`);
+// what the model sees: names, never the words of a feed. The page's own places first, then the cards, the sessions named in
+// the phrase, the hub with its agents, the rest from the newest
+export function context(_, extra = {}, text = "") {
+  const out = {}, put = (id, title) => { if (!(id in out) && Object.keys(out).length < MOST) out[id] = title.slice(0, 80); };
+  for (const id of Object.keys(PAGES)) put(id, t(`web.dive.${id.replace("-", "_")}`));
+  put("set-about", t("web.dive.to_settings"));
+  for (const x of sectionNames()) put(`set-${x.id}`, `${t("web.dive.to_settings")}: ${x.title}`);
+  for (const c of cards().slice(0, 12)) put(c.id, `${t("web.dive.card_of", { name: c.name })}: ${c.title}`);
+  const said = ` ${plain(text)} `, rank = (s) => (said.includes(` ${plain(s.name)} `) ? 3 : s.name === S.cur?.name || s.kind === "hub" || s.system ? 2 : s.role === "agent" ? 1 : 0);
+  for (const s of live().map((x) => [rank(x), x.last_out || 0, x]).sort((a, b) => b[0] - a[0] || b[1] - a[1])) put(s[2].name, sessionName(s[2].name));
   const open = document.querySelector("#main .ask-card:not([hidden])");
-  return { objects, active: S.cur?.name || "", focus: "", notes: false, card: open ? cards().find((c) => c.name === S.cur?.name)?.id || "" : "", ...extra };
+  return { objects: out, active: S.cur?.name || "", focus: "", notes: false, card: open ? cards().find((c) => c.name === S.cur?.name)?.id || "" : "", ...extra };
 }
 
+const title = (id) => sectionNames().find((x) => `set-${x.id}` === id)?.title || t(`web.dive.${id.replace("-", "_")}`);
 const say = (key, args) => ({ say: key, args });
 const oneOf = {
   open([, id]) {
     if (has(id)) return { steps: [acts.open(id)], about: id };
     const card = cards().find((c) => c.id === id);
     if (card) return { steps: [{ ...acts.open(card.name), run: async () => goCard(card.name, card.id) }], about: card.name };
-    if (SECTIONS[id]) return { steps: [acts.view(SECTIONS[id], id)] };
+    if (pageOf(id)) return { steps: [acts.view(pageOf(id), title(id))] };
     return say("clarify");
   },
   next([, n]) {
