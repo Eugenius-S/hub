@@ -21,12 +21,14 @@ async function until(ok, ms = 3000) {
 }
 
 // the places of this page the person has been to, the present one last: the browser's own history may lead out of the hub
-const place = () => ({ hash: location.hash, at: window.navigation?.currentEntry?.index ?? -1 });
+const place = () => ({ hash: location.hash, key: window.navigation?.currentEntry?.key || "" });
 const trail = [place()];
 addEventListener("hashchange", () => {
   const now = place();
-  // the browser's own "back" stands earlier in its history: what lay after that place is no longer behind the person
-  while (now.at >= 0 && trail.length && trail.at(-1).at >= now.at) trail.pop();
+  // the browser's own "back" comes to an entry it has been at: what lay after that place is no longer behind the person. By the
+  // entry's key, not its number: the browser keeps fifty, and the last one's number stops growing
+  const been = now.key ? trail.findIndex((x) => x.key === now.key) : -1;
+  if (been >= 0) trail.length = been;
   if (trail.at(-1)?.hash === now.hash) trail.pop();
   trail.push(now);
   if (trail.length > 100) trail.shift();

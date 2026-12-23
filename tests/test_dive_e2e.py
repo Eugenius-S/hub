@@ -334,6 +334,13 @@ class Dive(E.PageInChrome):
         got = self.page(*self.at("billing"), *go("maps"), *go("billing"), js("phrase('Go back')"), {"until": "location.hash === '#/s/maps'", "ms": 4000}, {"eval": "location.hash"})
         self.assertEqual(got[-1]["eval"], "#/s/maps")
 
+    def test_back_holds_after_more_places_than_the_browser_keeps(self):
+        walk = """(async () => { for (let i = 0; i < 60; i++) { location.hash = i % 2 ? '#/s/maps' : '#/s/design'; await new Promise((r) => setTimeout(r, 25)); }
+          for (const h of ['#/s/billing', '#/schedule']) { location.hash = h; await new Promise((r) => setTimeout(r, 60)); } window.walked = 1; })()"""
+        got = self.page(*self.at(), js(walk), {"until": "window.walked === 1", "ms": 9000}, js("phrase('Go back')"), {"until": "location.hash === '#/s/billing'", "ms": 4000},
+                        js("phrase('Go back')"), {"until": "location.hash === '#/s/maps'", "ms": 4000}, js("history.back()"), {"sleep": 500}, {"eval": "location.hash"})
+        self.assertTrue(got[-6]["until"] and got[-4]["until"], got[-6:])
+
     def test_a_section_is_no_session_to_press(self):
         got = self.page(*self.at(), js("phrase('open the schedule')"), js("plan(['open', 'to-schedule', ''])"), {"until": "location.hash === '#/schedule'", "ms": 5000},
                         {"sleep": 400}, {"eval": "[document.querySelector('.dive-first').textContent, document.querySelectorAll('.dive-first .dive-name').length]"})
