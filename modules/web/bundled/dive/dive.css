@@ -1,0 +1,85 @@
+/* Voice control: a strip over the page. The page starts under it (html.dive-on is there only while the mode is on), so
+   nothing of the page is covered. Blue is the microphone, orange is the hub acting. */
+html.dive-on { --dive-h: 56px; --dive-top: 0px; }
+html.dive-on body { box-sizing: border-box; padding-top: calc(var(--dive-h) + var(--dive-top)); }
+html.dive-on .app { height: calc(100dvh - var(--dive-h) - var(--dive-top)); }
+
+.dive { --dive-mic: light-dark(#1f5fd0, #7fb0ff); --dive-act: light-dark(#b84a08, #e8762c); --dive-cloud: light-dark(#fff, #3a3a42);
+  position: fixed; inset: 0; z-index: 110; box-sizing: border-box; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0;
+  border: 0; overflow: visible; background: none; color: var(--foreground); pointer-events: none; font: var(--text-md)/1.3 var(--font); }
+.dive button { font: inherit; color: inherit; background: none; border: 0; margin: 0; padding: 0; cursor: pointer; }
+
+.dive-cloud { position: absolute; top: calc(17px + var(--dive-top)); left: 50%; width: 196px; height: 40px; margin-left: -98px;   /* physical: centred */
+  display: flex; align-items: center; isolation: isolate; pointer-events: auto;
+  filter: drop-shadow(0 0 .5px rgb(0 0 0 / .4)) drop-shadow(0 2px 5px rgb(0 0 0 / .12)); }
+.dive-cloud::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 20px; background: var(--dive-cloud); }
+.dive-cloud > i { position: absolute; z-index: -1; border-radius: 50%; background: var(--dive-cloud); }
+.dive-cloud > .b1 { width: 30px; height: 30px; left: 47px; top: -8px; }
+.dive-cloud > .b2 { width: 44px; height: 44px; left: 71px; top: -13px; }
+.dive-cloud > .b3 { width: 28px; height: 28px; left: 109px; top: -6px; }
+.dive-cloud[data-act], .dive-cloud[data-act] button { cursor: pointer; }
+.dive .dive-off, .dive .dive-sign { position: relative; flex: none; display: grid; place-items: center; width: 46px; height: 40px; border-radius: 20px; color: var(--dive-mic); }
+.dive .dive-off::after { content: ""; position: absolute; inset: -4px 0; }   /* 48 px under the finger */
+.dive-word { flex: 1; min-width: 0; font-weight: 500; white-space: nowrap; }
+.dive-mic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.dive-mic .fill { fill: currentColor; stroke: none; }
+.dive-mic .slash { display: none; }
+.dive[data-mode="off"] .dive-off { color: var(--muted-foreground); }
+.dive[data-mode="off"] .dive-mic .slash { display: block; }
+
+.dive-sign { gap: 3px; grid-auto-flow: column; justify-content: center; }
+.dive-sign > b { width: 3px; height: 4px; border-radius: 2px; background: currentColor; transition: height 120ms; }
+.dive[data-hear] .dive-sign > b:nth-child(1) { height: 9px; }
+.dive[data-hear] .dive-sign > b:nth-child(2) { height: 17px; }
+.dive[data-hear] .dive-sign > b:nth-child(3) { height: 12px; }
+.dive[data-hear] .dive-sign > b:nth-child(4) { height: 7px; }
+.dive-sign > i { grid-area: 1 / 1; }
+.dive-stop { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--dive-act); }
+.dive-stop::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: #fff; }
+[data-sign="ring"] > .dive-stop { width: 20px; height: 20px; }
+.dive-ring { width: 32px; height: 32px; border-radius: 50%; background: conic-gradient(var(--dive-act) var(--dive-ring, 0%), color-mix(in oklab, var(--foreground) 14%, transparent) 0);
+  mask: radial-gradient(circle, transparent 13px, #000 13.5px); }
+.dive-idle { width: 18px; height: 20px; fill: none; stroke: var(--muted-foreground); stroke-width: 2; stroke-linejoin: round; }
+
+.dive-line { position: absolute; top: calc(17px + var(--dive-top)); inset-inline-start: calc(50% + 114px); inset-inline-end: 16px; min-height: 40px;
+  display: flex; flex-direction: column; justify-content: center; align-items: flex-start; }
+.dive-line > * { max-width: 100%; overflow: hidden; pointer-events: auto; cursor: pointer; }
+.dive-line > [hidden] { display: none; }
+.dive-first { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: calc(14px * var(--ui-scale, 1)); line-height: 19px; font-weight: 500; }
+.dive-more { white-space: nowrap; text-overflow: ellipsis; font-size: calc(13px * var(--ui-scale, 1)); line-height: 18px; color: var(--muted-foreground); }
+.dive-first:not([hidden]) + .dive-more:not([hidden]) { margin-top: 1px; }
+.dive-first:has(+ .dive-more:not([hidden])) { -webkit-line-clamp: 1; }   /* two lines in all */
+.dive-line[data-open] { padding: var(--space-2) var(--space-3); margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-3)); border-radius: var(--radius-lg);
+  background: var(--popover, var(--card)); box-shadow: 0 8px 28px rgb(0 0 0 / .2); }
+.dive-line[data-open] > * { display: block; white-space: normal; }
+.dive .dive-name { display: inline; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: var(--muted-foreground); }
+
+.dive-pointer { position: absolute; left: 0; top: 0; width: 24px; height: 26px; opacity: 0; fill: var(--dive-act); stroke: #fff; stroke-width: 1.8; stroke-linejoin: round;   /* physical: placed by the target's box */
+  filter: drop-shadow(0 1px 3px rgb(0 0 0 / .3)); transition: opacity 140ms; }
+.dive-light { position: absolute; opacity: 0; background: color-mix(in oklab, var(--dive-act) 12%, transparent);
+  box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--dive-act) 75%, transparent); transition: opacity 120ms; }
+.dive[data-aim] :is(.dive-pointer, .dive-light) { opacity: 1; }
+.dive[data-mode="waiting"] .dive-light { opacity: .4; }
+
+@media (max-width: 959px) {
+  .dive-cloud { left: auto; margin-left: 0; inset-inline-start: 16px; }
+  .dive-line { inset-inline-start: 228px; }
+}
+@media (max-width: 760px) {
+  html.dive-on { --dive-h: 62px; }
+  .dive-cloud { inset-inline-start: 8px; width: 92px; }
+  .dive-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }   /* the line says it here */
+  .dive-cloud > .b1 { left: 16px; }
+  .dive-cloud > .b2 { left: 29px; width: 36px; height: 36px; top: -11px; }
+  .dive-cloud > .b3 { left: 53px; }
+  .dive-line { inset-inline-start: 110px; inset-inline-end: 10px; }
+  /* what takes the whole screen of a phone starts under the strip too */
+  html.dive-on .side { inset-block-start: calc(var(--dive-h) + var(--dive-top)); }
+  html.dive-on :is(.askbox, .sec-dlg)[open] { height: calc(100dvh - var(--dive-h) - var(--dive-top)); max-height: none; margin-top: calc(var(--dive-h) + var(--dive-top)); }
+}
+html.dive-on .lightbox { inset-block-start: calc(var(--dive-h) + var(--dive-top)); }
+/* the phone app: the strip stands under the status bar and takes its room, the windows no longer do */
+html.dive-on.in-app { --dive-top: env(safe-area-inset-top, 0px); }
+@media (max-width: 760px) { html.dive-on.in-app :is(main, .app > aside, .side) { border-top: 0; } }
+@media (min-width: 761px) { html.dive-on.in-app .app { height: calc(100dvh - var(--dive-h) - var(--dive-top) - env(safe-area-inset-bottom, 0px)); } }
+@media (prefers-reduced-motion: reduce) { .dive * { transition: none; } }

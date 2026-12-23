@@ -8,7 +8,7 @@ import { quoteSource } from "./quotefind.js";
 import { isOpen as searching, open as openSearch, painted, setup as setupSearch, toggle as toggleSearch, trimmed as searchTrimmed } from "./feedsearch.js";
 import { dock, dockKey, ownerCards, refreshTodosAndStatus } from "./dock.js";
 import { dismissAsk } from "./cards.js";
-import { askTrain, goCard, interrupt, lifeItems, STOPPABLE, stopExecutor, stoppedExecutor, stopping, stoppingExecutor } from "./dialogs.js";
+import { askTrain, goCard, interrupt, lifeItems, STOPPABLE, stopExecutor, stoppedExecutor, stopping, stoppingExecutor, voiceOn } from "./dialogs.js";
 import { avatar, awayTitle, bindSearch, renderList, shortName } from "./sidebar.js";
 import { findKey } from "./pullfind.js";
 import { bindAttachments } from "./attachments.js";
@@ -1791,10 +1791,10 @@ document.addEventListener("keydown", (e) => {
     settingsEsc();
     return;
   }
-  const ask = e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]")
+  const ask = e.key === "Escape" && !voiceOn() && !e.defaultPrevented && !document.querySelector("dialog[open]")
     && document.activeElement !== $("filter") && S.cur && document.querySelector(`.ask-card[data-asker="${CSS.escape(S.cur.name)}"]:not([hidden]):not(.frozen):not(.sent)`);   // it does not close another's card (one shown by the hub)
   if (ask) { e.preventDefault(); dismissAsk(ask); return; }
-  if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]") && document.activeElement !== $("filter")
+  if (e.key === "Escape" && !voiceOn() && !e.defaultPrevented && !document.querySelector("dialog[open]") && document.activeElement !== $("filter")
       && S.cur && ["busy", "dialog"].includes(S.cur.state)) { e.preventDefault(); interrupt(S.cur); }
 });
 
