@@ -353,6 +353,7 @@ function sideNav(list, cur) {
     find.append(icon("search"), input);
     nav.append(back, el("h2", "setnav-title", t("web.settings.tab.general")), find, el("div", "setnav-groups"));
     aside.insertBefore(nav, aside.querySelector("#aside-foot"));
+    watchChosen(nav);
   }
   const q = query.trim().toLocaleLowerCase();
   const shown = list.filter((tab) => !q || words(tab).some((w) => w.includes(q)));
@@ -376,6 +377,20 @@ function sideNav(list, cur) {
   }).filter(Boolean);
   box.replaceChildren(...(groups.length ? groups : [el("p", "setnav-none", t("web.settings.find_none"))]));
   if (focused) box.querySelector(`[data-settings-tab="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+  if (chosen !== cur.id) { chosen = cur.id; showChosen(); }
+}
+// the chosen section is in sight in a column lower than the sections: as Settings open, as another one is chosen, and when the
+// column gets lower while it was in sight (a list the person scrolled away stays). A phone's list of sections has none chosen
+let chosen = "";
+const chosenItem = () => nav.querySelector("[aria-current=page]");
+const showChosen = () => { if (!narrowScreen.matches) chosenItem()?.scrollIntoView({ block: "nearest" }); };
+function watchChosen(box) {
+  let was = 0;   // the height before this change; 0 — the sections were not on the screen
+  new ResizeObserver(() => {
+    const item = chosenItem();
+    if (item && (!was || item.getBoundingClientRect().bottom - box.getBoundingClientRect().top <= was + 1)) showChosen();
+    was = box.clientHeight;
+  }).observe(box);
 }
 function navItem(tab, cur) {
   const on = tab.id === cur.id && !settingsListScreen(), n = count(tab);
