@@ -5,6 +5,10 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-24
+- Security: update. Nothing changes in how you use the hub. If you run your own relay, run the release's `relay.sh` on its
+  server again
+
 ## 2026-12-23
 - Settings → Secrets: the line under a secret and the "Last time" row of its window start with the date and time, then
   say who did what: "session maps filled it in on console.example.com", "you copied it", "given to session maps,

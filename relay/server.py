@@ -1510,15 +1510,44 @@ def _pipe_query(query):
     return int(at[0]), int(t[0])
 
 
+HEAD = re.compile(rb"(?:[!#$%&'*+\-.^_`|~0-9A-Za-z]+:[^\r\n\0]*\r\n)*\r\n")   # the lines and the empty one
+LENGTH = re.compile(rb"content-length:[ \t]*([0-9]{1,18})[ \t]*\r\n", re.I)
+
+
+def body_size(lines):
+    """The body's length by the header lines as they came: 0 without one, None when it is not certain (chunked, sent
+    twice, not a plain number, a line that is no header or ends otherwise than CRLF)."""
+    sizes = [LENGTH.fullmatch(x) for x in lines if x.lower().startswith((b"content-length:", b"transfer-encoding:"))]
+    if len(sizes) > 1 or None in sizes or not HEAD.fullmatch(b"".join(lines)):
+        return None
+    return int(sizes[0][1]) if sizes else 0
+
+
+class Lines:
+    """A request's header lines as they are read, kept."""
+
+    def __init__(self, raw):
+        self.raw, self.got = raw, []
+
+    def readline(self, limit):
+        self.got.append(self.raw.readline(limit))
+        return self.got[-1]
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     server_version = "agents-hub-relay/1"
     sys_version = ""
     protocol_version = "HTTP/1.1"
+    timeout = 15   # the socket's: a slow client does not hold a thread
     relay = None   # set by serve()
 
-    def setup(self):
-        super().setup()
-        self.request.settimeout(15)   # a slow client does not hold a thread
+    def parse_request(self):
+        """`unread` — how much of this request's body is still to be read, None — not certain (body_size)."""
+        raw, self.rfile = self.rfile, Lines(self.rfile)
+        try:
+            return super().parse_request()
+        finally:
+            self.unread, self.rfile = body_size(self.rfile.got), raw
 
     def handle_one_request(self):
         """One request with its reading clock (READ_FOR): a request not read by then is cut — a long poll's waiting and
@@ -1534,31 +1563,39 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):   # no addresses in the log
         pass
 
+    def begin(self, status, kind, length):
+        """The answer's first lines. The connection goes on to the next request only after a success with this request's
+        body read to its end; otherwise it closes and says so (send_header sets close_connection by that line)."""
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(length))
+        self.send_header("Cache-Control", "no-store")
+        if status >= 400 or self.close_connection or self.unread != 0:
+            self.send_header("Connection", "close")
+
+    def signature(self, line, nonce, status, what):
+        """X-Relay-Sig: `line` (response_line, pipe_line) of this request's answer, signed by the relay's key."""
+        h = self.headers
+        got = request_digest(h.get("X-Hub-Fp"), h.get("X-Hub-Time"), nonce, h.get("X-Hub-Sig"), self.command,
+                             self.path, self.req_body)
+        return base64.b64encode(sign(self.relay.key_file, line(nonce, status, what, got)).encode("ascii")).decode("ascii")
+
     def answer(self, status, payload, nonce=None):
         body = payload if isinstance(payload, bytes) else json.dumps(payload, separators=(",", ":")).encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", "text/plain" if isinstance(payload, bytes) else "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        if status >= 400 or self.close_connection:   # the rest of a refused request may still be unread (a pipe's
-            self.send_header("Connection", "close")   # connection never goes on): the connection does not go on
-            self.close_connection = True
+        self.begin(status, "text/plain" if isinstance(payload, bytes) else "application/json", len(body))
         if nonce:
-            h = self.headers
-            got = request_digest(h.get("X-Hub-Fp"), h.get("X-Hub-Time"), nonce, h.get("X-Hub-Sig"), self.command,
-                                 self.path, self.req_body)
-            sig = sign(self.relay.key_file, response_line(nonce, status, body, got))
-            self.send_header("X-Relay-Sig", base64.b64encode(sig.encode("ascii")).decode("ascii"))
+            self.send_header("X-Relay-Sig", self.signature(response_line, nonce, status, body))
         self.end_headers()
         self.wfile.write(body)
 
     def body(self):
-        n = self.headers.get("Content-Length")
-        if n is None or not n.isdigit() or int(n) > BODY_MAX:
-            raise Refused(413 if n and n.isdigit() else 411, "body")
-        body = self.rfile.read(int(n))
-        if len(body) != int(n):   # the client went, or its reading clock cut it: nothing to answer
+        n = self.unread
+        if n is None or n > BODY_MAX:
+            raise Refused(413 if n else 411, "body")
+        body = self.rfile.read(n)
+        if len(body) != n:   # the client went, or its reading clock cut it: nothing to answer
             raise ConnectionError("the body ended early")
+        self.unread = 0
         return body
 
     def addr(self):
@@ -1635,21 +1672,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 raise Refused(400, "bad_request")
             req = relay.authenticate(method, target, self.headers, body)
             return self.answer(*relay.inbox(req, min(int(wait), WAIT_MAX)), nonce=nonce)
-        if method == "GET" and path == "/v1/invites":
+        if method == "GET" and path in ("/v1/invites", "/v1/peer"):
             req = relay.authenticate(method, target, self.headers, body)
-            return self.answer(*relay.invites(req, body), nonce=nonce)
-        if method == "GET" and path == "/v1/peer":
-            req = relay.authenticate(method, target, self.headers, body)
-            return self.answer(*relay.peer(req, query), nonce=nonce)
+            return self.answer(*(relay.peer(req, query) if path == "/v1/peer" else relay.invites(req, body)), nonce=nonce)
         m = PIPE_PATH.fullmatch(path)
         if m and method in ("GET", "PUT"):
             self.close_connection = True   # a pipe's connection ends with it
             at, t = _pipe_query(query)
-            if method == "PUT":
-                n = self.headers.get("Content-Length")
-                if self.headers.get("Transfer-Encoding") or not (n and n.isascii() and n.isdigit()
-                                                                 and 0 < int(n) <= PIPE_MAX):
-                    raise Refused(400, "bad_request", "a pipe's body: its Content-Length, 1 byte to the most")
+            if method == "PUT" and not 0 < (self.unread or 0) <= PIPE_MAX:
+                raise Refused(400, "bad_request", "a pipe's body: its Content-Length, 1 byte to the most")
             req = relay.authenticate(method, target, self.headers, body)
             return self.pipe(req, method, m.group(1), m.group(2), at, t, nonce)
         raise Refused(404, "not_found")
@@ -1661,7 +1692,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         relay = self.relay
         put = method == "PUT"
         got = relay.pipe_join(req, "put" if put else "get", other, fid, at, t,
-                              (self.rfile, int(self.headers["Content-Length"])) if put else None)
+                              (self.rfile, self.unread) if put else None)
         if not isinstance(got, Pipe):
             return self.answer(*got, nonce=nonce)
         p = got
@@ -1679,18 +1710,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.answer(PIPE_ENDS.get(p.code, 502), {"code": p.code or "broken", "sent": p.sent}, nonce=nonce)
         src, dst, _ = p.key
         head = f"{src} {dst} {fid} {at} {t} {p.writer[1]}"
-        h = self.headers
-        got = request_digest(h.get("X-Hub-Fp"), h.get("X-Hub-Time"), nonce, h.get("X-Hub-Sig"), self.command,
-                             self.path, self.req_body)
         try:
-            sig = sign(relay.key_file, pipe_line(nonce, 200, head, got))
-            self.send_response(200)
-            self.send_header("Content-Type", "application/octet-stream")
-            self.send_header("Content-Length", str(p.writer[1]))
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Connection", "close")
+            sig = self.signature(pipe_line, nonce, 200, head)
+            self.begin(200, "application/octet-stream", p.writer[1])
             self.send_header("X-Hub-Pipe", head)
-            self.send_header("X-Relay-Sig", base64.b64encode(sig.encode("ascii")).decode("ascii"))
+            self.send_header("X-Relay-Sig", sig)
             self.end_headers()
         except BaseException:
             p.code = "broken"
@@ -1702,13 +1726,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         relay.pump(p, self.wfile)
 
     def do_GET(self):
-        self.handle_one("GET")
+        self.handle_one(self.command)
 
-    def do_PUT(self):
-        self.handle_one("PUT")
-
-    def do_POST(self):
-        self.handle_one("POST")
+    do_PUT = do_POST = do_GET
 
 
 def trusting():
