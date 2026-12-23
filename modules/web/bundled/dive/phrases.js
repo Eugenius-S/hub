@@ -1,9 +1,13 @@
 // The phrases the page understands by itself, before any model: stop, turn off, send, take back, go on, yes, no. The words
 // of the page's language are in the catalogs (web.dive.say_*, forms split by "|"), the English ones work everywhere.
+import { plain } from "./sounds.js";
+
 const EN = { stop: "stop|wait|hold on", off: "stop listening|voice off", send: "send|send it|send the message|send the remarks",
   undo: "undo|take it back", resume: "go on|finish it", yes: "yes|yeah", no: "no" };
 
-export const plain = (text) => text.toLowerCase().replaceAll("\u0451", "\u0435").replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
+export { plain };
+// the last n words off a text as it was written: the same words plain() counts
+export const without = (text, n) => text.replace(new RegExp(`(?:[^\\p{L}\\p{M}\\p{N}]*[\\p{L}\\p{M}\\p{N}]+){${n}}[^\\p{L}\\p{M}\\p{N}]*$`, "u"), "");
 
 export function createPhrases(t) {
   const forms = {};
@@ -12,7 +16,7 @@ export function createPhrases(t) {
   const heads = (kind, text) => { const p = plain(text) + " "; return [...forms[kind]].some((f) => p.startsWith(f + " ")); };
   return {
     // a stop is the word alone, or the word at the start and a break after it: "stop the session" is a request about a session
-    stops: (text) => whole("stop", text) || [...forms.stop].some((f) => new RegExp(`^${f}\\s*[.,!?]`, "u").test(text.trim().toLowerCase().replaceAll("\u0451", "\u0435"))),
+    stops: (text) => whole("stop", text) || [...forms.stop].some((f) => new RegExp(`^${f}\\s*[.,!?\u0964\u060c\u3001\u3002\uff01\uff1f]`, "u").test(text.trim().toLowerCase().replaceAll("\u0451", "\u0435"))),
     // the kind of a finished phrase that is one of the forms and nothing else, or ""
     kind: (text) => Object.keys(forms).find((k) => k !== "stop" && whole(k, text)) || "",
     refuses: (text) => heads("no", text),

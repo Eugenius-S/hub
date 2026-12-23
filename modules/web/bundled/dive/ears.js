@@ -19,11 +19,11 @@ async function offer(pc) {
   return pc.localDescription.sdp;
 }
 
-// on: { speech(start), live(text), final(text), plan({no, steps}), over(why) }
+// on: { speech(start), live(text), final(text), plan({no, steps}), over(why), names() — what the recognizer should know, level?(rms) }
 export function createEars(on) {
   // the conversation on the air. Each start has its own, so what answers late finds its own closed, never a newer one: the
   // microphone given after "off" is let go, two starts in a row leave one
-  let now = null, until = 0;
+  let now = null, until = 0, sounded = 0;
 
   function close(c) {
     if (!c || c.gone) return;
@@ -55,8 +55,9 @@ export function createEars(on) {
       for (const v of buf) sum += v * v;
       const level = Math.sqrt(sum / buf.length), at = performance.now();
       until = at;
+      on.level?.(level);
       if (level > Math.max(LOUD, floor * 3)) {
-        last = at;
+        last = sounded = at;
         if (!c.speaking && ++loud >= 2) { c.speaking = true; on.speech(true); }
       } else {
         loud = 0;
@@ -94,7 +95,7 @@ export function createEars(on) {
     c.pc = new RTCPeerConnection();
     c.pc.addTrack(c.stream.getAudioTracks()[0], c.stream);   // its own voice comes back on a track of its own: never played
     c.pc.createDataChannel("oai-events");
-    const r = await post("/api/dive/start", { sdp: await offer(c.pc) });
+    const r = await post("/api/dive/start", { sdp: await offer(c.pc), names: on.names?.() || [] });
     if (c.gone) { end(r.data?.run); return "off"; }
     if (r.error) return r.data?.why || "failed";
     c.run = r.data.run;
@@ -118,8 +119,10 @@ export function createEars(on) {
       catch (e) { return e?.name === "NotAllowedError" ? "mic_denied" : "mic_none"; }
       if (c.gone) { for (const track of stream.getTracks()) track.stop(); return "off"; }
       c.stream = stream;
+      stream.getAudioTracks()[0].addEventListener("ended", () => { if (!c.gone) on.over("mic_none"); });   // the headset is gone
       try { return await connect(c); } catch { return c.gone ? "off" : "failed"; }
     },
+    quiet: () => (now?.sound?.state === "running" ? performance.now() - sounded : 0),   // ms the person has been silent
     until: () => until,   // the sound up to this moment has been looked through
     ask: (no, text, ctx) => post("/api/dive/ask", { run: now?.run || "", no, text, ctx }),
     // the strip cannot be seen: nothing is heard

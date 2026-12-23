@@ -139,7 +139,7 @@ class Dive(E.PageInChrome):
         self.assertEqual(self.sent(), [])
 
     def test_a_stop_word_closes_what_was_said_and_a_late_plan_does_nothing(self):
-        got = self.page(*self.at(), js("phrase('open billing')"), js("D.hear.speech(true)"), js("D.hear.live('stop')"),
+        got = self.page(*self.at(), js("phrase('is billing done yet')"), js("D.hear.speech(true)"), js("D.hear.live('stop')"),
                         js("D.hear.plan({ no: asked.at(-1)[0], steps: [['open', 'billing', '']] })"), js("D.hear.final('Stop.')"), {"sleep": 700},
                         {"eval": "[location.hash, D.runner.state().mode, D.on]"})
         self.assertEqual(got[-1]["eval"], ["#/s/design", "idle", True])
@@ -160,23 +160,23 @@ class Dive(E.PageInChrome):
 
     def test_a_name_said_aloud_answers_for_whom(self):
         for how in ([js("phrase('To billing.')")], [js("phrase('Bilings')"), js("plan(['open', 'billing', ''])")]):   # as in the list, as the model heard it
-            got = self.page(*self.at(), *self.WHOM, js("phrase('Mum, I will call you back')"), js("plan(['ignore', '', ''])"), *how, {"sleep": 1500},
-                            {"eval": "[location.hash, document.getElementById('msg').value]"}, js("localStorage.clear()"))
-            self.assertEqual(got[-2]["eval"], ["#/s/billing", "check the refunds"])
+            got = self.page(*self.at(), *self.WHOM, js("phrase('Mum, I will call you back')"), js("plan(['ignore', '', ''])"), *how, {"until": "!!document.getElementById('msg')?.value", "ms": 8000},
+                            {"eval": "[location.hash, document.getElementById('msg').value]"}, js("D.undo()"), {"sleep": 700})   # the field is free for the next one
+            self.assertEqual(got[-3]["eval"], ["#/s/billing", "check the refunds"])
 
     def test_words_said_before_a_stop_do_nothing_when_their_text_comes_after_it(self):
         # the person fell silent, the text is on its way: Esc is still theirs, and the text finds everything closed
-        got = self.page(*self.at(), js("(D.hear.speech(true), D.hear.speech(false))"), {"key": "Escape"}, js("D.hear.final('open billing')"),
-                        {"eval": "asked.length"}, js("phrase('open maps')"), {"eval": "asked.map((x) => x[1]).join()"})
-        self.assertEqual((got[-3]["eval"], got[-1]["eval"]), (0, "open maps"))
+        got = self.page(*self.at(), js("(D.hear.speech(true), D.hear.speech(false))"), {"key": "Escape"}, js("D.hear.final('is billing done yet')"),
+                        {"eval": "asked.length"}, js("phrase('are the maps ready')"), {"eval": "asked.map((x) => x[1]).join()"})
+        self.assertEqual((got[-3]["eval"], got[-1]["eval"]), (0, "are the maps ready"))
 
     def test_texts_that_come_late_find_the_stop_even_under_new_words(self):
         turn = "(D.hear.speech(true), D.hear.speech(false))"
-        got = self.page(*self.at(), js(turn), js("D.stop()"), js(turn), js("D.hear.final('open billing')"), {"eval": "asked.length"},
+        got = self.page(*self.at(), js(turn), js("D.stop()"), js(turn), js("D.hear.final('is billing done yet')"), {"eval": "asked.length"},
                         # the stop word itself comes as text after the next words have begun: those are heard
-                        js(f"(asked.length = 0, {turn})"), {"sleep": 30}, js(turn), js("(D.hear.live('Stop'), D.hear.final('Stop.'), D.hear.final('open maps'))"),
+                        js(f"(asked.length = 0, {turn})"), {"sleep": 30}, js(turn), js("(D.hear.live('Stop'), D.hear.final('Stop.'), D.hear.final('are the maps ready'))"),
                         {"eval": "asked.map((x) => x[1]).join()"})
-        self.assertEqual((got[-6]["eval"], got[-1]["eval"]), (0, "open maps"))
+        self.assertEqual((got[-6]["eval"], got[-1]["eval"]), (0, "are the maps ready"))
 
     def test_for_whom_is_answered_by_a_bare_name_only(self):
         for text, step in (("Not billing", ["ignore", "", ""]), ("Open maps", ["open", "maps", ""]), ("yes", None), ("go on", None)):
@@ -257,7 +257,7 @@ class Dive(E.PageInChrome):
     def test_off_and_on_again_leaves_one_microphone(self):
         # the first press is still at the browser's question when the person turns the mode off and on
         fake = """import('/ext/dive/ears.js').then((m) => { window.tracks = []; window.give = [];
-          navigator.mediaDevices.getUserMedia = () => new Promise((ok) => give.push(() => { const s = new AudioContext().createMediaStreamDestination().stream; tracks.push(s.getTracks()[0]); ok(s); }));
+          navigator.mediaDevices.getUserMedia = () => new Promise((ok) => give.push(() => { const s = new AudioContext({ sinkId: { type: 'none' } }).createMediaStreamDestination().stream; tracks.push(s.getTracks()[0]); ok(s); }));
           window.stops = []; const f = window.fetch; window.fetch = (u, o) => { if (String(u).includes('/api/dive/start')) return Promise.resolve(new Response('{"run":"r1","sdp":"bad"}'));
             if (String(u).includes('/api/dive/stop')) stops.push(JSON.parse(o.body).run); return f(u, o); };
           window.E = m.createEars({ speech() {}, live() {}, final() {}, plan() {}, over() {} }); window.out = []; })"""
@@ -272,7 +272,7 @@ class Dive(E.PageInChrome):
         fake = """import('/ext/dive/ears.js').then(async (m) => { window.woken = 0; window.said = []; window.ctx = null;
           window.AudioContext = class { constructor() { this.state = 'running'; ctx = this; } resume() { woken += 1; return Promise.resolve(); } close() { return Promise.resolve(); }
             createAnalyser() { return { getFloatTimeDomainData: (b) => b.fill(0.5) }; } createMediaStreamSource() { return { connect() {} }; } };
-          const track = { enabled: true, stop() {} }, stream = { getAudioTracks: () => [track], getTracks: () => [track] };
+          const track = { enabled: true, stop() {}, addEventListener() {} }, stream = { getAudioTracks: () => [track], getTracks: () => [track] };
           navigator.mediaDevices.getUserMedia = async () => stream;
           window.RTCPeerConnection = class extends EventTarget { iceGatheringState = 'complete'; localDescription = { sdp: 'x' }; addTrack() {} createDataChannel() {} createOffer() {} setLocalDescription() {} setRemoteDescription() {} close() {} };
           const f = window.fetch; window.fetch = (u, o) => String(u).includes('/api/dive/start') ? Promise.resolve(new Response('{"run":"r1","sdp":"y"}')) : String(u).includes('/api/dive/events') ? new Promise(() => {}) : f(u, o);
@@ -280,6 +280,54 @@ class Dive(E.PageInChrome):
         got = self.page(*self.at(), js(fake), {"until": "window.said?.length === 1", "ms": 5000}, js("(ctx.state = 'interrupted', ctx.onstatechange())"), {"sleep": 150},
                         js("window.till = E.until()"), {"sleep": 200}, {"eval": "[said.join(), woken, E.until() === till]"}, js("E.stop()"))
         self.assertEqual(got[-2]["eval"], ["true,false", 1, True])
+
+    def test_plain_requests_need_no_model(self):
+        for n in ("site-dmg2", "demofiles"):
+            self.ev("session.requested", n, session_id="s-" + n, cwd="/home/x/" + n, channel="cli", owner=True)
+            self.ev("session.started", n, session_id="s-" + n)
+        at = lambda want: {"until": f"location.hash === {json.dumps(want)}", "ms": 5000}   # noqa: E731
+        got = self.page(*self.at(), {"until": "!!document.querySelector('#list li[data-s=site-dmg2]')", "ms": 5000}, js("phrase('Open Demo Day 2.')"), at("#/s/site-dmg2"),
+                        js("phrase('Open settings')"), at("#/settings"), js("phrase('open settings, plugins')"), at("#/settings/plugins"),
+                        js("phrase('Go back, please')"), at("#/s/site-dmg2"), js("phrase('Go back')"), at("#/s/design"), {"sleep": 300},
+                        js("phrase('Go back')"), {"eval": f"[location.hash, asked.length, {LINE}]"})
+        self.assertEqual(got[-1]["eval"][:2], ["#/s/design", 0])   # nowhere further: the page never leaves the hub
+
+    def test_names_said_alike_are_asked_about(self):
+        for n in ("maps-new", "maps-old"):
+            self.ev("session.requested", n, session_id="s-" + n, cwd="/home/x/" + n, channel="cli", owner=True)
+            self.ev("session.started", n, session_id="s-" + n)
+        got = self.page(*self.at(), {"until": "!!document.querySelector('#list li[data-s=maps-old]')", "ms": 5000}, js("phrase('open maps no')"), {"sleep": 200},
+                        {"eval": "[...document.querySelectorAll('.dive-first .dive-name')].map((x) => x.textContent).sort()"},
+                        js("phrase('maps old')"), {"until": "location.hash === '#/s/maps-old'", "ms": 5000}, {"eval": "asked.length"})
+        self.assertEqual((got[-4]["eval"], got[-1]["eval"]), (["maps", "maps-new", "maps-old"], 0))
+
+    # ears that tell how long the person has been silent: the live words are enough
+    SOON = """import('/ext/dive/main.js').then((m) => { D.turn(false); window.asked = [];
+      window.D = m.createDive(m.dive.hub, { ears: () => ({ start: async () => '', hear() {}, stop() {}, quiet: () => still, ask: async (no, text) => { asked.push([no, text]); return {}; } }) }); D.turn(true); window.still = 1000; })"""
+    LIVE = "((text) => { D.hear.speech(true); D.hear.live(text); })"
+
+    def test_a_plain_request_is_done_by_the_live_words_once(self):
+        got = self.page(*self.at(), js(self.SOON), {"until": "window.still && D.on", "ms": 3000}, js(f"{self.LIVE}('Open billing')"), {"until": "location.hash === '#/s/billing'", "ms": 4000},
+                        js("(window.n = D.runner.state().no, D.hear.speech(false), D.hear.final('Open billing.'))"), {"sleep": 300}, {"eval": "[D.runner.state().no - n, asked.length]"},
+                        # the finished text says something else: what was done ahead is taken back
+                        js(f"{self.LIVE}('Open maps')"), {"until": "location.hash === '#/s/maps'", "ms": 4000},
+                        js("(D.hear.speech(false), D.hear.final('Open maps is what he said to me'))"), {"until": "location.hash === '#/s/billing'", "ms": 4000}, {"eval": "asked.length"})
+        self.assertEqual((got[-6]["eval"], got[-1]["eval"]), ([0, 0], 1))
+
+    def test_nothing_is_done_ahead_while_the_person_speaks(self):
+        got = self.page(*self.at(), js(self.SOON), {"until": "window.still && D.on", "ms": 3000}, js(f"(still = 0, {self.LIVE}('Open billing'))"), {"sleep": 700}, {"eval": "location.hash"})
+        self.assertEqual(got[-1]["eval"], "#/s/design")
+
+    def test_the_model_reads_the_live_words_ahead_and_its_plan_waits_for_the_finished_text(self):
+        got = self.page(*self.at(), js(self.SOON), {"until": "window.still && D.on", "ms": 3000}, js(f"{self.LIVE}('Is billing done yet')"), {"until": "asked.length === 1", "ms": 3000},
+                        js("D.hear.plan({ no: asked[0][0], steps: [['open', 'billing', '']] })"), {"sleep": 500}, {"eval": "location.hash"},
+                        js("(D.hear.speech(false), D.hear.final('Is billing done yet?'))"), {"until": "location.hash === '#/s/billing'", "ms": 4000}, {"eval": "asked.length"})
+        self.assertEqual((got[-4]["eval"], got[-1]["eval"]), ("#/s/design", 1))
+
+    def test_a_plan_that_comes_under_new_words_waits_for_their_end(self):
+        got = self.page(*self.at(), js("phrase('is billing done yet')"), js("D.hear.speech(true)"), js("plan(['open', 'billing', ''])"), {"sleep": 900}, {"eval": "location.hash"},
+                        js("(D.hear.speech(false), D.hear.final('no, not that one'))"), {"sleep": 600}, {"eval": "location.hash"})
+        self.assertEqual((got[-4]["eval"], got[-1]["eval"]), ("#/s/design", "#/s/design"))
 
     def test_a_section_is_no_session_to_press(self):
         got = self.page(*self.at(), js("phrase('open the schedule')"), js("plan(['open', 'to-schedule', ''])"), {"until": "location.hash === '#/schedule'", "ms": 5000},

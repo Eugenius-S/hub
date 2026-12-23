@@ -10,13 +10,16 @@ import { S } from "/static/js/state.js";
 import { setLiveKey } from "/static/js/livekey.js";
 import { createCloud } from "./cloud.js";
 import { createEars } from "./ears.js";
-import { context, intend } from "./intents.js";
-import { createPhrases, plain } from "./phrases.js";
+import { context, intend, obey, places, spoken } from "./intents.js";
+import { createPhrases, plain, without } from "./phrases.js";
 import { createRunner } from "./plan.js";
+import { createQuick } from "./quick.js";
 import { attachSend } from "./send.js";
 import { attach as remarks } from "./shots.js";
+import { createSoon } from "./soon.js";
+import { createSounds } from "./sounds.js";
+import { NAME, said, undone, unheard, which } from "./words.js";
 import { trouble } from "./why.js";
-import { NAME, said, undone } from "./words.js";
 
 const TOUCH = matchMedia("(pointer: coarse)");
 const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "Fn"]);
@@ -30,13 +33,14 @@ const ANSWER = 60_000;       // ms the strip's own question waits for a "yes": a
 const IDLE = 5 * 60_000;     // ms with nothing said to the hub: the microphone goes off by itself
 
 export function createDive(hub, { ears = createEars, parts = [attachSend], changed = () => {} } = {}) {
-  const t = hub.t, words = createPhrases(t);
+  const t = hub.t, words = createPhrases(t), quick = createQuick(t, createSounds(t));
   let on = false, first = true, heard = "", note = null, last = null;
   let no = 0, closed = 0, starts = 0, stopped = 0;   // phrases and beginnings of speech; those up to the last stop are closed
   let begun = [];              // stretches of speech whose text has not come yet: { from, to } (to 0 — still going on)
   let doubt = "", stoppedAt = 0;   // after a stop: "tail" — text of the words before it may still come, "word" — of the stop word itself
   let talking = false, quiet = 0, silent = 0, idle = 0, typed = 0, hands = 0, saidFrom = 0, round = 0;
   const asked = new Map();     // phrase number → { text, focus }
+  let ahead = false;           // a request is done by its live words: the person has fallen silent already
   let question = null;         // { yes(), names?: (name) → void }
   let focus = "", draft = null;   // the session last spoken of; the draft put by voice: { name, text, files? }
   const named = (name) => NAME + name + NAME;
@@ -44,7 +48,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   // the light and the pointer on what the step is about to touch
   async function near(step) {
     const target = step.target?.();
-    if (!target) return cloud.aim(null);
+    if (!target || step.swift) return cloud.aim(null);   // a plain request: what it opens is the answer by itself
     target.scrollIntoView?.({ block: "nearest" });
     await cloud.aim(target);
     await new Promise((r) => setTimeout(r, LOOK));
@@ -65,7 +69,15 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     },
   });
   const cloud = createCloud({ el: hub.el, t, onStop: stop, onClose: shut, onName: pick });
-  const mic = ears({ speech, live, final, plan, level: (v) => cloud.level(v), over: (why) => turn(false, why) });
+  const mic = ears({ speech, live, final, plan, over: (why) => turn(false, why), names: spoken, level: (v) => cloud.level(v) });
+  // a plain request by the live words, and any other sent to the model ahead of its finished text
+  const soon = createSoon({ quiet: mic.quiet,
+    read: (text) => (question || doubt || words.kind(text) || starts <= stopped ? null : request(text)),
+    act(got) { awake(); closed = no; asked.clear(); ahead = true; try { obeyed(got, heard); } finally { ahead = false; } return runner.state().no; },
+    ask: (text) => (question || doubt || words.kind(text) || starts <= stopped || plain(text).split(" ").length < 2 || attached.some((p) => p.notes?.()) ? 0 : inquire(text, true)),
+    drop: (n) => asked.delete(n) });
+  // somebody is speaking: a plan goes on only after the end of these words
+  const thaw = () => { if (!talking) runner.thaw(); };
   const sendable = () => attached.some((p) => p.send && p.ready());
 
   // --- what the strip shows: the runner's state, else a line of our own, else what is being heard
@@ -73,12 +85,14 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     if (!on) return;
     const st = runner.state();
     const quiet = { mode: "listening", word: t("web.dive.listening"), sign: "wave", line: "", more: "" };
-    const own = said(t, st, { first, touch: TOUCH.matches });
     // what is being said is not printed: the wave shows that it is heard
-    const thinking = asked.size && !question && note?.no !== no ? { mode: "thinking", word: t("web.dive.thinking"), sign: "dots", line: "", more: "", act: true } : null;
-    const view = (own?.act && own) || (!note && own?.stay && own) || thinking || note || own || quiet;
-    cloud.show(view);
-    for (const p of attached) p.show?.(view);   // the small window of remarks
+    const view = () => {
+      const own = said(t, st, { first, touch: TOUCH.matches });
+      const thinking = !question && note?.no !== no && [...asked.values()].some((a) => !a.ahead) ? { mode: "thinking", word: t("web.dive.thinking"), sign: "dots", line: "", more: "", act: true } : null;
+      return (own?.act && own) || (!note && own?.stay && own) || thinking || note || own || quiet;
+    };
+    cloud.show(view());
+    for (const p of attached) p.show?.(view());
   }
   // a line of the strip: an answer goes out by itself, `stay` — it stands until the next request; press — the second line is
   // a button; aside — nobody asked for it now: it does not cover a question or the outcome of a stop
@@ -96,6 +110,15 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     say({ line, more, mode: "ask", stay: true });
     const q = question = { yes, names };
     if (yes) setTimeout(() => { if (question === q) { question = null; note = null; draw(); } }, ANSWER);
+  }
+  // which of the names said about as clearly: the answer is a name, said or pressed
+  function choose(ids, go) {
+    const all = places(), near = ids.map((id) => all.find((p) => p.id === id)).filter(Boolean);
+    if (!near.length) return say(unheard(t, heard));
+    const by = (title) => near.find((p) => p.title === title);
+    ask(which(t, near.map((p) => p.title)), t("web.dive.which_more"), null, (title) => { if (by(title)) go(by(title).id); });
+    question.said = (text) => { const id = quick.name(text, near); return near.find((p) => p.id === id)?.title || ""; };
+    thaw();
   }
   function pick(name) {
     if (question?.names) { const q = question; question = null; note = null; q.names(name); } else go(name);
@@ -128,7 +151,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     if (!doubt && owed()) doubt = "tail";
     begun = talking ? begun.slice(-1) : [];
     closed = no; stopped = starts; stoppedAt = Date.now(); asked.clear(); question = null; heard = "";
-    note = null;
+    note = null; soon.reset();
     if (!runner.stop()) draw();
   }
 
@@ -139,7 +162,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
       if (doubt && !talking && Date.now() - Math.max(stoppedAt, quiet) > TAIL) doubt = "";   // the text it waited for never came
       talking = true; starts += 1; heard = "";
       begun.push({ from: Date.now(), to: 0 });
-      runner.freeze(); for (const p of attached) p.speech?.(true);
+      soon.reset(); runner.freeze(); for (const p of attached) p.speech?.(true);
       return;
     }
     talking = false; quiet = Date.now();
@@ -150,12 +173,24 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   function live(text) {
     heard += text;
     if (words.stops(heard)) { stop(); doubt = "word"; return; }   // its own finished text is still to come
-    draw();
+    soon.live(heard);
+  }
+  // a request the page reads by itself: { do, key, … } or null
+  function request(text) {
+    const got = quick.read(text, { places: places() });
+    return got && { ...got, key: [got.do, got.id || "", got.do === "find" ? plain(text) : ""].join(" ") };
+  }
+  function obeyed(got, text) {
+    if (got.do === "which") return choose(got.ids, (id) => obeyed({ do: "open", id }, text));
+    const what = obey(got, text, { focus });
+    for (const s of what.steps || []) s.swift = true;
+    done(what, text);
   }
   function final(text) {
     clearTimeout(silent);
     heard = "";
-    if (!text) { came(); return runner.thaw(); }
+    const before = soon.final();
+    if (!text) { came(); return thaw(); }
     // nothing was said since the stop: whatever comes now was said before it
     const late = starts <= stopped && Date.now() - stoppedAt < TAIL, was = doubt;
     came();
@@ -167,26 +202,44 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
       if (was !== "word" || !words.begins(text)) return late || question ? draw() : tell("again");
     }
     if (words.stops(text)) return stop();
+    if (before.done) {
+      if (request(text)?.key === before.done.key) return;   // done already, by the live words
+      if (runner.state().no === before.done.no) { if (runner.busy()) runner.stop(); runner.undo(); }   // it was the beginning of something else
+    }
     runner.freeze();   // a text may come without its beginning heard: a send does not go under it either
     awake();
     const kind = words.kind(text);
     if (kind) return own[kind](text);
     if (words.refuses(text)) { runner.stop(); question = null; }
     if (question?.names) {
-      const names = dive.names(text);
-      if (names.length === 1 && bare(text, names[0])) return pick(names[0]);
+      const names = question.said ? [question.said(text)].filter(Boolean) : dive.names(text);
+      if (names.length === 1 && (question.said || bare(text, names[0]))) return pick(names[0]);
     }
-    const p = { no: ++no, text, at: Date.now() };
+    const p = { no: no + 1, text, at: Date.now() };
     for (const part of attached) {
       const got = part.phrase?.(p);
-      if (got === true) { question = null; return runner.thaw(); }
+      if (got === true) { question = null; return thaw(); }
       if (Array.isArray(got)) return run(got);
     }
-    asked.set(p.no, { text });
-    heard = text; draw();
-    asked.get(p.no).held = runner.busy() ? runner.state().no : 0;
-    setTimeout(() => lost(p.no, "failed"), PLAN);
-    mic.ask(p.no, text, context(t, { focus, notes: attached.some((x) => x.notes?.()) }, text)).then((r) => { if (r?.error) lost(p.no, r.data?.why || "failed"); });
+    const got = request(text);
+    if (got) return obeyed(got, text);
+    const early = before.sent && asked.get(before.sent.no);
+    if (early && plain(before.sent.text) === plain(text)) {   // the model has been reading these very words
+      early.ahead = false; early.text = text; draw();
+      if (early.plan) plan(early.plan);
+      return;
+    }
+    if (early) asked.delete(before.sent.no);
+    inquire(text);
+  }
+  // to the small model; ahead — by the live words: its answer waits for the finished text
+  function inquire(text, ahead = false) {
+    const n = ++no;
+    asked.set(n, { text, ahead, held: runner.busy() ? runner.state().no : 0 });
+    if (!ahead) draw();
+    setTimeout(() => lost(n, "failed"), PLAN);
+    mic.ask(n, text, context(t, { focus, near: quick.near(text, places()), notes: attached.some((x) => x.notes?.()) }, text)).then((r) => { if (r?.error) lost(n, r.data?.why || "failed"); });
+    return n;
   }
   // no answer about a phrase: the plan it held up may have been what the phrase was against
   function lost(n, code) {
@@ -202,12 +255,12 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   const own = {
     off: () => turn(false),
     undo: () => undo(),
-    resume() { if (question) return own.yes(); if (runner.busy()) return runner.thaw(); note = null; const r = runner.resume(); if (r === "unknown") draw(); else if (r === "nothing") tell("nothing"); },
-    yes() { if (question && !question.yes) { runner.thaw(); return draw(); } const q = question; question = null; if (q?.yes) { note = null; q.yes(); } else runner.thaw(); },
+    resume() { if (question) return own.yes(); if (runner.busy()) return thaw(); note = null; const r = runner.resume(); if (r === "unknown") draw(); else if (r === "nothing") tell("nothing"); },
+    yes() { if (question && !question.yes) { thaw(); return draw(); } const q = question; question = null; if (q?.yes) { note = null; q.yes(); } else thaw(); },
     no() { question = null; note = null; if (!runner.stop()) draw(); },
     send(text) {
       if (question?.glued) return own.yes();
-      if (runner.busy()) return runner.thaw();   // the words are still on their way into the field
+      if (runner.busy()) return thaw();   // the words are still on their way into the field
       if (question) return draw();
       if (talking || begun.length || asked.size) return tell("again");   // somebody speaks again: whose words these are is not known
       if (hands > saidFrom) return tell("page_changed");
@@ -219,9 +272,10 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   };
 
   // --- the plan of the small model
-  function plan({ no: n, steps, why: code }) {
-    const was = asked.get(n);
+  function plan(answer) {
+    const { no: n, steps, why: code } = answer, was = asked.get(n);
     if (!was || n <= closed) return;
+    if (was.ahead) { was.plan = answer; return; }
     if (code) return lost(n, code);
     asked.delete(n);
     heard = "";
@@ -231,26 +285,34 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     }
     const got = intend(steps, was.text, { focus });
     // a question of the strip stands until something else is asked for
-    if (got.ignore || (question && got.say === "clarify")) { runner.thaw(); return draw(); }
+    if (got.ignore || (question && got.say === "clarify")) { thaw(); return draw(); }
     if (question?.names && steps.length === 1 && got.steps?.[0].id === "open" && got.about && bare(was.text, got.about)) return pick(got.about);
+    done(got, was.text);
+  }
+  // what a phrase came to: steps of the page, an answer or a question
+  function done(got, text) {
     question = null;
     if (got.about) focus = got.about;
-    if (got.steps) return run(got.steps, got.draft && was.text);
-    runner.thaw();
+    if (got.steps) return run(got.steps, got.draft && text);
+    thaw();
     if (got.undo) return undo();
     if (got.repeat) return last ? say(last) : tell("nothing");
-    if (got.whom) return whom(got, was.text);
+    if (got.whom) return whom(got, text);
     if (got.answer === "waiting") return say({ line: t("web.dive.wait_one", { names: got.names.map(named).join(", ") }) });
     if (got.answer === "status") return say({ line: t("web.dive.status", { name: named(got.names[0]), text: got.text }) });
+    if (got.say === "clarify") return say(unheard(t, text));
     tell(got.say, got.args);
     if (got.aim) cloud.aim(got.aim);
   }
   function whom(got, text) {
-    if (!got.names.length) return tell("clarify");
+    if (!got.names.length) return say(unheard(t, text));
     ask(t("web.dive.whom"), t("web.dive.whom_more", { names: got.names.map(named).join(", ") }), null,
-      (name) => { focus = name; run([acts.open(name), acts.write(name, got.whom)], text); });
+      (name) => {
+        if (!fieldFree(name)) { tell("field_busy", { name }); setTimeout(() => { if (on && !question && !runner.busy()) whom(got, text); }, 2500); return; }   // the words are not lost: asked again
+        focus = name; run([acts.open(name), acts.write(name, got.whom)], text);
+      });
   }
-  function run(steps, spoken = "") {
+  function run(steps, spoken = "", now = ahead) {
     const begin = () => {
       note = null; question = null;
       const put = steps.find((s) => s.id === "write");
@@ -259,10 +321,10 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
         if (spoken && words.glued(put.text)) runner.start([...steps, glued(put)]);
         else runner.start(steps);
       } else runner.start(steps);
-      runner.thaw();
+      if (talking && !now) runner.freeze(); else runner.thaw();
     };
     if (Date.now() - typed > TYPING || steps.some((s) => s.send)) return begin();   // a send does not take the page away
-    runner.thaw();
+    thaw();
     ask(t("web.dive.typing"), t("web.dive.typing_more"), begin);
   }
   // "… send" at the end of the dictated words: they are all in the field, the word goes only by the person's answer
@@ -276,7 +338,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
           if (!on) return;
           ask(t("web.dive.glued"), t("web.dive.glued_more"), () => {
             if (S.drafts[put.name] !== put.text) return tell("page_changed");
-            const cut = put.text.replace(new RegExp(`(?:[\\s.,!?]*[\\p{L}\\p{N}]+){${extra}}[\\s.,!?]*$`, "u"), "");
+            const cut = without(put.text, extra);
             runner.start([{ ...acts.write(put.name, cut), guard: () => S.drafts[put.name] === put.text, undo: () => "kept" }]);
             draft = { name: put.name, text: cut };
           });
@@ -338,14 +400,15 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     cloud.on();
     cloud.show(trouble(t, code, { again: () => turn(true) }));
     clearTimeout(leaving);
-    if (code === "quiet") leaving = setTimeout(() => { if (!on) cloud.off(); }, 10_000);   // nobody is there: nothing to keep it for
+    if (code === "quiet") leaving = setTimeout(function go() { if (on) return; if (Date.now() - typed < TYPING) { leaving = setTimeout(go, TYPING); return; } cloud.off(); }, 10_000);
   }
 
   async function turn(next, code = "") {
     if (next === on) return;
     on = next;
-    document.documentElement.classList.toggle("dive-on", on);   // Esc is the voice's while the mode is on (dialogs.js voiceOn)
+    document.documentElement.classList.toggle("dive-on", on);   // Esc is the voice's own only while it is on (dialogs.js voiceOn)
     changed(on);
+    soon.reset();
     const mine = ++round;
     clearTimeout(leaving);
     if (!on) {
@@ -376,13 +439,12 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
 
 export let dive = null;
 export default async function register(hub) {
-  let key = null;   // the item of the ☰ menu
+  let key = null;
   dive = createDive(hub, { parts: [attachSend, remarks], changed: () => key && setLiveKey(key) });
   // a machine where it cannot start still has the button when the reason is the person's to mend (a sign-in, Codex itself)
   let can = { ok: false, why: "failed" };
   try { can = await (await fetch("/api/dive")).json(); } catch { return; }
   if (!can.ok && can.why === "no_ears") return;
-  // switched off in Settings, the page reloads without the plugin: the item, the plate and the microphone go with it
-  key = { label: hub.t("web.dive.key"), icon: "wave", press: () => dive.turn(!dive.on), on: () => dive.on };
-  setLiveKey(key);
+  // switched off in Settings, the page reloads without the plugin: the button, the strip and the microphone go with it
+  setLiveKey(key = { label: hub.t("web.dive.key"), icon: "wave", press: () => dive.turn(!dive.on), on: () => dive.on });
 }

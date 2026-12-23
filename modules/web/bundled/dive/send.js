@@ -6,6 +6,7 @@ import { newClientId, receiptOf, sendMessage } from "/static/js/api.js";
 import { boxes } from "/static/js/boxes.js";
 import { sendSig } from "/static/js/composer.js";
 import { unsent } from "/static/js/drafts.js";
+import * as mention from "/static/js/mention.js";
 
 const RING = 1500;      // ms the send can be taken back; any sound of speech does it
 const HEARD = 150;      // ms of sound past the ring that must be looked through before the request goes
@@ -77,6 +78,7 @@ export function attachSend(dive) {
     ready: () => (S.snap?.features || []).includes("message.spoken"),
     async send(d) {
       if (!mine(d)) return dive.tell("nothing_to_send");
+      if (mention.list(d.name).length) return dive.tell("send_press");   // cards picked on the board go with the button's message
       if (again(d) && !sent.lost) {   // went a moment ago: only asked about
         const got = await fate(d, sent.id, 0);
         if (got === true) { emptied(d); sent = null; return dive.tell("sent", { name: d.name }); }
