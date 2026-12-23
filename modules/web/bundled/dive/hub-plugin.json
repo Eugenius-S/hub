@@ -7,5 +7,5 @@
   "hub": "^1.48",
   "needs": ["listen"],
   "web": "main.js",
-  "css": ["dive.css"]
+  "css": ["dive.css", "shots.css"]
 }

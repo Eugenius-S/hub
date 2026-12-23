@@ -14,11 +14,15 @@ const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 export function attachSend(dive) {
   let sent = null;   // the last request whose fate is not known: { name, text, id }
 
-  const mine = (d) => S.cur?.name === d.name && S.drafts[d.name] === d.text && !(S.pending[d.name] || []).length
+  // the draft's own pictures (remarks, shots.js), all of them and nothing else attached
+  const same = (a = [], b = []) => a.length === b.length && a.every((f, i) => f === b[i]);
+  const again = (d) => sent?.name === d.name && sent.text === d.text && same(sent.files, d.files);
+  const mine = (d) => S.cur?.name === d.name && S.drafts[d.name] === d.text && same(S.pending[d.name], d.files) && (d.files || []).every((f) => f.meta)
     && S.replyTarget?.view !== d.name && S.cardAim?.view !== d.name;
   function emptied(d) {
     if (S.drafts[d.name] !== d.text) return;
     S.drafts[d.name] = "";
+    S.pending[d.name] = (S.pending[d.name] || []).filter((f) => !d.files?.includes(f));
     boxes.get(d.name)?.refresh();
   }
   // true — arrived, false — refused, null — still not known; sent.lost — the core has never heard of it
@@ -35,7 +39,7 @@ export function attachSend(dive) {
 
   function step(d) {
     // the same words again go under the same number: whatever became of the first request, the core keeps one message
-    const id = sent?.name === d.name && sent.text === d.text ? sent.id : newClientId(), at = dive.beginnings();
+    const id = again(d) ? sent.id : newClientId(), at = dive.beginnings();
     let result = false;
     return { id: "send", name: d.name, send: true, target: () => document.querySelector("#main form.composer .send"),
       // the ring round the stop sign; the light and the pointer already stand on the button
@@ -53,7 +57,7 @@ export function attachSend(dive) {
       async run() {
         this.asking = true; dive.redraw();
         sent = { ...d, id }; result = null;
-        const r = await sendMessage({ session: d.name, text: d.text, client_id: id, spoken: "sent" });
+        const r = await sendMessage({ session: d.name, text: d.text, client_id: id, spoken: "sent", ...(d.files?.length ? { attachments: d.files.map((f) => f.meta) } : {}) });
         result = r.receipt === "accepted" ? true : r.receipt === "refused" ? false : await fate(d, id, TELL);
         this.asking = false;
         if (result === false) { this.why = r.error || ""; sent = null; }
@@ -66,7 +70,7 @@ export function attachSend(dive) {
     ready: () => (S.snap?.features || []).includes("message.spoken"),
     async send(d) {
       if (!mine(d)) return dive.tell("nothing_to_send");
-      if (sent && !sent.lost && sent.name === d.name && sent.text === d.text) {   // went a moment ago: only asked about
+      if (again(d) && !sent.lost) {   // went a moment ago: only asked about
         const got = await fate(d, sent.id, 0);
         if (got === true) { emptied(d); sent = null; return dive.tell("sent", { name: d.name }); }
         if (got === false) { sent = null; return dive.tell("send_not_line"); }

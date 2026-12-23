@@ -14,6 +14,7 @@ import { context, intend } from "./intents.js";
 import { createPhrases, plain } from "./phrases.js";
 import { createRunner } from "./plan.js";
 import { attachSend } from "./send.js";
+import { attach as remarks } from "./shots.js";
 import { NAME, said, undone } from "./words.js";
 
 const NARROW = matchMedia("(max-width: 760px)"), TOUCH = matchMedia("(pointer: coarse)");
@@ -30,7 +31,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend] } = {}
   let doubt = false, talking = false, silent = 0, idle = 0, typed = 0;
   const asked = new Map();     // phrase number → { text, focus }
   let question = null;         // { yes(), names?: (name) → void }
-  let focus = "", draft = null;   // the session last spoken of; the draft put by voice: { name, text }
+  let focus = "", draft = null;   // the session last spoken of; the draft put by voice: { name, text, files? }
   const named = (name) => NAME + name + NAME;
 
   // the light and the pointer on what the step is about to touch
@@ -51,7 +52,9 @@ export function createDive(hub, { ears = createEars, parts = [attachSend] } = {}
       if (st.mode === "done" || st.mode === "stopped") first = false;
       if (st.mode === "done" || st.mode === "stopped") note = null;
       draw();
-      if (st.mode === "done" && draft && st.results.at(-1)?.id === "write") say({ line: t("web.dive.send_ready", { name: named(draft.name) }), more: t(sendable() ? "web.dive.send_how" : "web.dive.send_press"), stay: true });
+      const end = st.mode === "done" && st.results.at(-1);
+      if (end?.id === "collect") draft = { name: end.step.name, text: S.drafts[end.step.name], files: [...(S.pending[end.step.name] || [])] };   // the remarks put into a field
+      if (end && draft && ["write", "collect"].includes(end.id)) say({ line: t("web.dive.send_ready", { name: named(draft.name) }), more: t(sendable() ? "web.dive.send_how" : "web.dive.send_press"), stay: true });
     },
   });
   const cloud = createCloud({ el: hub.el, t, onStop: stop, onOff: micPress, onName: pick });
@@ -61,15 +64,22 @@ export function createDive(hub, { ears = createEars, parts = [attachSend] } = {}
   // --- what the strip shows: the runner's state, else a line of our own, else what is being heard
   function draw() {
     if (!on) return;
-    const st = runner.state(), own = said(t, st, { first, narrow: NARROW.matches, touch: TOUCH.matches });
+    const st = runner.state();
     const quiet = { mode: "listening", word: t("web.dive.listening"), sign: "wave", line: "", more: "" };
-    const hearing = heard && !own?.act ? { ...quiet, line: heard, hear: true } : null;
-    cloud.show((own?.act && own) || (!note && own?.stay && own) || hearing || note || own || quiet);
+    const view = (narrow) => {
+      const own = said(t, st, { first, narrow, touch: TOUCH.matches });
+      const hearing = heard && !own?.act ? { ...quiet, line: heard, hear: true } : null;
+      return (own?.act && own) || (!note && own?.stay && own) || hearing || note || own || quiet;
+    };
+    cloud.show(view(NARROW.matches));
+    for (const p of attached) p.show?.(view(true));   // the small window of remarks is as narrow as a phone
   }
-  // a line of the strip: an answer goes out by itself, `stay` — it stands until the next request
-  function say({ line, more = "", stay = false, mode = "answer", aim = null }) {
-    last = { line, more, stay, mode };
-    note = { mode, word: t(mode === "ask" ? "web.dive.ask" : "web.dive.answer"), sign: "wave", line, more, stay };
+  // a line of the strip: an answer goes out by itself, `stay` — it stands until the next request; press — the second line is
+  // a button; aside — nobody asked for it now: it does not cover a question or the outcome of a stop
+  function say({ line, more = "", stay = false, mode = "answer", aim = null, press = null, aside = false }) {
+    if (aside && (question || ["acting", "frozen", "stopped"].includes(runner.state().mode))) return;
+    last = { line, more, stay, mode, press };
+    note = { mode, word: t(mode === "ask" ? "web.dive.ask" : "web.dive.answer"), sign: "wave", line, more, stay, press };
     draw();
     if (aim) cloud.aim(aim);
   }
@@ -148,6 +158,10 @@ export function createDive(hub, { ears = createEars, parts = [attachSend] } = {}
     if (!was || n <= closed) return;
     asked.delete(n);
     heard = "";
+    for (const part of attached) {
+      const mine = part.plan?.(steps, was.text);
+      if (mine) return run(mine);
+    }
     const got = intend(steps, was.text, { focus });
     if (got.ignore) { runner.thaw(); return draw(); }
     if (got.about) focus = got.about;
@@ -271,7 +285,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend] } = {}
     awake(); seen(); draw();
   }
 
-  const dive = { t, hub, acts, tell, redraw: draw, beginnings: () => starts, heardUntil: () => mic.until?.() ?? performance.now(), fieldFree, runner, cloud, say, ask, run, stop, undo, turn, named, words, context, get on() { return on; }, get draft() { return draft; },
+  const dive = { t, hub, acts, tell, redraw: draw, beginnings: () => starts, heardUntil: () => mic.until?.() ?? performance.now(), fieldFree, runner, cloud, say, ask, run, stop, undo, turn, pick, seen, named, words, context, get on() { return on; }, get draft() { return draft; },
     // sessions whose name is in the words, by the list's own names
     names: (text) => { const p = ` ${plain(text)} `; return (S.snap?.sessions || []).map((s) => s.name).filter((n) => p.includes(` ${plain(n)} `)); },
     hear: { speech, live, final, plan } };   // what the ears call: a test speaks through it
@@ -281,7 +295,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend] } = {}
 
 export let dive = null;
 export default async function register(hub) {
-  dive = createDive(hub);
+  dive = createDive(hub, { parts: [attachSend, remarks] });
   // a machine where it cannot start still has the button when the reason is the person's to mend (a sign-in, Codex itself)
   let can = { ok: false, why: "failed" };
   try { can = await (await fetch("/api/dive")).json(); } catch { return; }
