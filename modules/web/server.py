@@ -34,7 +34,7 @@ from modules.scheduler.clock import read_status  # noqa: E402
 from core.daemon import default_state_dir  # noqa: E402
 from modules.tailnet import access  # noqa: E402
 from modules.web import attach  # noqa: E402
-from modules.web import apphello, modelentry, pagecache, plainget, preload, refusallog, stream_feed, toolsweb  # noqa: E402 — toolsweb at start: a rollback keeps it
+from modules.web import apphello, modelentry, pagecache, plainget, preload, refusallog, spokenweb, stream_feed, toolsweb  # noqa: E402 — toolsweb at start: a rollback keeps it
 from modules.web import linkweb  # noqa: E402 — a plugin by a GitHub link (spec d3825777)
 from modules.web import stream_delta, stream_lean  # noqa: E402
 from modules.web.settings import reactions_on  # noqa: E402
@@ -1205,7 +1205,7 @@ class Web:
                 if not (isinstance(item, str) and 0 < len(item) <= modstate.DEDUP_KEY_MAX):
                     return 400, self.t("web.srv.ref_bad", n=modstate.DEDUP_KEY_MAX)
                 data["ref"] = item
-            return self.send_receipt(name, data)
+            return spokenweb.send(self, name, body, data)
         if path == "/api/react":   # the owner's emoji reaction: to their own message mN or to a session row (event number)
             if not reactions_on(self.config()):
                 return 409, self.t("web.srv.reactions_off")
@@ -1985,7 +1985,7 @@ class Web:
                 + (["modules"] if mods else []) + ["upload.raw"]
                 # a Claude account pool (the built-in one or a login module's): "Accounts", the account in the usage
                 # block, choosing an account; the open flavor without a login module has none, its clients show none
-                + (["accounts", "accounts.use"] if self.pooled(cfg) else []) + ["send.tasks", "feed.post_by_id", "bus", "about.addresses", "about.lite", "send.app", "setup", "feed.on_behalf", "session.resume", "stream.delta2", "stream.feed", "stream.lean", "page.password", "file.thumb", "file.poster"]
+                + (["accounts", "accounts.use"] if self.pooled(cfg) else []) + ["send.tasks", "feed.post_by_id", "bus", "about.addresses", "about.lite", "send.app", "setup", "feed.on_behalf", "session.resume", "stream.delta2", "stream.feed", "stream.lean", "page.password", "file.thumb", "file.poster", *spokenweb.features(self)]
                 + (["voice.raw", "voice.send"] if voice_on else [])
                 # the app (app spec §4a): the steps run by themselves, the band is the only view of them
                 + (["setup.app"] if getattr(self.setup(), "app", False) else []),
