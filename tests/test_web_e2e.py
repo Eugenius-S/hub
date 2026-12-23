@@ -16113,6 +16113,109 @@ class PageInChrome(test_web.WebTest):
                 self.assertTrue(foot, what)
                 self.assertEqual(max(foot) - min(foot), 0, (what, foot))   # the same distance from the bottom on every frame
 
+    # the side column with Settings open: the sections (.setnav), the foot and what is drawn in it, the chosen section
+    SECTIONS_AND_FOOT = (
+        "(() => { const n = document.getElementById('setnav'), f = document.getElementById('aside-foot'); if (!n || !f) return null;"
+        " const r = (e) => e.getBoundingClientRect(), v = r(n), c = n.querySelector('[aria-current=page]'),"
+        " all = [...n.querySelectorAll('.setnav-item')], last = r(all[all.length - 1]);"
+        " const ink = Math.min(r(f).top, ...[...f.querySelectorAll('*')].filter((e) => e.getClientRects().length).map((e) => r(e).top));"
+        " return {over: Math.round(v.bottom - ink), scrolls: n.scrollHeight > n.clientHeight, fade: n.dataset.cleanFade || '',"
+        " mask: getComputedStyle(n).maskImage !== 'none',"
+        " chosen: c && [Math.round(r(c).top - v.top), Math.round(v.bottom - r(c).bottom)], last: Math.round(v.bottom - last.bottom)}; })()")
+
+    def test_a_short_window_scrolls_the_sections_of_settings_above_the_foot_of_the_column(self):
+        # a window too low for the sections: the flex column shrank the foot together with them (Clean sets its min-height,
+        # which lets it get smaller than what it holds), and the counts were drawn over the last section ("Look")
+        import time as _t
+        for n in ("a", "b", "c"):
+            self.ev("session.requested", n, session_id=f"s-{n}", cwd="/w", channel="cli", owner=True)
+            self.ev("session.started", n, session_id=f"s-{n}")
+        self.ev("account.limits", None, status="allowed", windows={"five_hour": {"used": 0.7, "resets": _t.time() + 3600},
+                                                                   "seven_day": {"used": 0.4, "resets": _t.time() + 86400 * 2}})
+        self.settle()
+        base = f"http://127.0.0.1:{self.port}"
+        drawn = ("!!document.querySelector('#setnav .setnav-item[aria-current=page]') && "
+                 "!!document.querySelector('#aside-foot .counts')")
+        state = self.SECTIONS_AND_FOOT
+        for theme in ("core:clean", "core:classic"):
+            clean = theme == "core:clean"
+            ready = drawn + (" && !!document.querySelector('#aside-foot .cu-track')" if clean else "")   # Clean: the limit bars too
+            opts = {"hub.theme": json.dumps({"id": theme}), "hub.leftW": "300", "clean.usage": "open",
+                    "hub.opt.core:clean": '{"footcounts":true,"usage":true}'}
+            # the last section is the chosen one: it is in sight as Settings open
+            got = self.page({"go": "about:blank", "look": None}, {"local": opts}, {"size": [1440, 420]},
+                            {"go": f"{base}/#/settings/theme", "look": None}, {"until": ready, "ms": 10000},
+                            {"until": f"(() => {{ const s = {state}; return !!s && s.chosen[1] >= 0 && s.over <= 0; }})()"},
+                            {"eval": state},
+                            # the first section: the list goes on below, and Tab to the last one brings it into sight
+                            {"eval": "document.getElementById('setnav').scrollTop = 0"},
+                            {"hash": "#/settings/about"},
+                            {"until": "document.querySelector('#setnav [aria-current=page]')?.dataset.settingsTab === 'about'"},
+                            {"until": f"/down/.test(document.getElementById('setnav').dataset.cleanFade || '') === {str(clean).lower()}"},
+                            {"eval": state},
+                            {"eval": "[...document.querySelectorAll('#setnav .setnav-item')].at(-2).focus({preventScroll: true})"},
+                            {"key": "Tab"},
+                            {"eval": "document.activeElement === [...document.querySelectorAll('#setnav .setnav-item')].at(-1)"},
+                            {"eval": state})
+            what = (theme, got)
+            self.assertTrue(got[4]["until"], what)
+            opened, top, tabbed = got[6]["eval"], got[11]["eval"], got[15]["eval"]
+            for s in (opened, top, tabbed):
+                self.assertLessEqual(s["over"], 0, what)   # nothing of the foot is drawn over the sections
+                self.assertTrue(s["scrolls"], what)
+            self.assertGreaterEqual(min(opened["chosen"]), 0, what)
+            # Clean fades the edge the list goes on past, as the list of sessions does, and the chosen row stands clear of it
+            self.assertEqual(("down" in top["fade"], top["mask"]), (clean, clean), what)
+            self.assertGreaterEqual(top["chosen"][1], 64 if clean else 0, what)
+            self.assertTrue(got[14]["eval"], what)
+            # at the end of the scroll the last row stands off the edge: the plate of the chosen one is a shadow outside it
+            # (Clean), which a row flush with the edge loses at the bottom. Clean is at the end as it opens (its scroll
+            # padding), Classic only once Tab has taken it there
+            self.assertGreaterEqual(opened["last"], 1 if clean else 0, what)
+            self.assertGreaterEqual(tabbed["last"], 1, what)
+        # a window that holds them all: nothing scrolls and nothing fades
+        got = self.page({"go": "about:blank", "look": None}, {"local": opts}, {"size": [1440, 1000]},
+                        {"go": f"{base}/#/settings/theme", "look": None}, {"until": ready, "ms": 10000}, {"eval": state})
+        self.assertEqual([got[-1]["eval"][k] for k in ("scrolls", "fade", "mask")], [False, "", False], got)
+        self.assertLessEqual(got[-1]["eval"]["over"], 0, got)
+
+    def test_the_chosen_section_of_settings_stays_in_sight_as_the_column_gets_lower(self):
+        # the window gets lower (or the foot gets taller): the chosen section follows while it was in sight; a list the
+        # person scrolled away from it stays where they left it. A phone's padding under the last row alone does not fade it
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.settle()
+        base = f"http://127.0.0.1:{self.port}"
+        state = self.SECTIONS_AND_FOOT
+        sight = f"(() => {{ const s = {state}; return !!s && !!s.chosen && Math.min(...s.chosen) >= 0; }})()"
+        # two frames later what watches the column's size has run
+        frames = "(window.__two = 0, requestAnimationFrame(() => requestAnimationFrame(() => { window.__two = 1; })), 1)"
+        got = self.page({"go": "about:blank", "look": None}, {"local": {"hub.theme": json.dumps({"id": "core:clean"})}},
+                        {"size": [1440, 900]}, {"go": f"{base}/#/settings/theme", "look": None}, {"until": sight, "ms": 10000},
+                        {"size": [1440, 360]}, {"until": sight}, {"eval": state},
+                        {"eval": "document.getElementById('setnav').scrollTop = 0"}, {"eval": frames}, {"until": "window.__two"},
+                        {"size": [1440, 330]}, {"eval": frames}, {"until": "window.__two"},
+                        {"eval": "document.getElementById('setnav').scrollTop"})
+        self.assertTrue(got[4]["until"] and got[6]["until"], got)
+        self.assertTrue(got[7]["eval"]["scrolls"], got)
+        self.assertEqual(got[-1]["eval"], 0, got)
+        # a phone's list of sections, a couple of px short of its height: only its bottom padding is past the edge — no fade
+        sizes = ("(() => { const n = document.getElementById('setnav');"
+                 " return [n.scrollHeight - n.clientHeight, parseFloat(getComputedStyle(n).paddingBottom)]; })()")
+        phone = ({"go": "about:blank", "look": None}, {"local": {"hub.theme": json.dumps({"id": "core:clean"})}})
+        drawn = "!!document.querySelector('#setnav .setnav-item')"
+        got = self.page(*phone, {"size": [390, 1200]}, {"go": f"{base}/#/settings", "look": None}, {"until": drawn, "ms": 10000},
+                        {"eval": "(() => { const n = document.getElementById('setnav'), g = n.querySelector('.setnav-groups');"
+                                 " return [n.clientHeight, Math.ceil(g.getBoundingClientRect().bottom - n.getBoundingClientRect().top"
+                                 " + parseFloat(getComputedStyle(n).paddingBottom))]; })()"})
+        tall, whole = got[-1]["eval"]
+        got = self.page(*phone, {"size": [390, 1200 - (tall - whole) - 2]}, {"go": f"{base}/#/settings", "look": None},
+                        {"until": drawn, "ms": 10000}, {"eval": frames}, {"until": "window.__two"}, {"eval": sizes},
+                        {"eval": "document.getElementById('setnav').dataset.cleanFade || ''"})
+        past, padding = got[-2]["eval"]
+        self.assertTrue(1 < past < padding, got)   # something is past the edge, and it is padding alone
+        self.assertEqual(got[-1]["eval"], "", got)
+
     def test_the_settings_frame_and_the_settings_page_come_on_the_same_frame(self):
         # the frame (the column's sections, the widths) was switched on at once, but the page came with the view transition a few
         # frames later: on a phone the screen stood empty (only the foot) between the list and the page

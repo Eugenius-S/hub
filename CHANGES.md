@@ -6,6 +6,9 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-23
+- Settings in a low window: the counts and the limits at the bottom of the side column no longer lie over the last
+  sections. The sections scroll above them, in Clean with the same fading edge as the list of sessions, and the open one
+  is in sight as Settings open. Reload the page; no setting is needed
 - Settings → Secrets: the line under a secret and the "Last time" row of its window start with the date and time, then
   say who did what: "session maps filled it in on console.example.com", "you copied it", "given to session maps,
   outcome unknown", "Nobody has used it yet". In Russian and Ukrainian the verb now agrees with "session". Reload the

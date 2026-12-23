@@ -389,12 +389,13 @@ html.th-clean .list { padding: 28px 12px 0; }
    as its own, so the rows still end 24 from the edge, as they start 24 from the left (the phone hides the bar) */
 @media (min-width: 761px) { html.th-clean .list { margin-inline-end: -12px; padding-inline-end: 24px; } }
 html.th-clean .list.scrolled { border-top-color: transparent; }
-/* scroll edge — a soft fade, not a hard cut: 24 at the top, 64 at the bottom (mockup), only where there is something to scroll to (clean.js) */
-html.th-clean .list[data-clean-fade] { --fade-top: 0px; --fade-bottom: 0px;
+/* scroll edge — a soft fade, not a hard cut: 24 at the top, 64 at the bottom (mockup), only where there is something to scroll to
+   (clean.js); the sections of Settings, which take the list's place, fade the same way */
+html.th-clean :is(.list, .setnav)[data-clean-fade] { --fade-top: 0px; --fade-bottom: 0px;
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
   mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent); }
-html.th-clean .list[data-clean-fade~="up"] { --fade-top: 24px; }
-html.th-clean .list[data-clean-fade~="down"] { --fade-bottom: 64px; }
+html.th-clean :is(.list, .setnav)[data-clean-fade~="up"] { --fade-top: 24px; }
+html.th-clean :is(.list, .setnav)[data-clean-fade~="down"] { --fade-bottom: 64px; }
 /* "New group", "Sort into groups" (and "Reset groups" when the layout is custom) — under the groups, before the sleeping ones
    (clean.js moves them): each a full-width button on its own row, icon on the left */
 html.th-clean #list .g-tools { display: flex; flex-direction: column; align-items: stretch; gap: 4px; margin: -12px 0 24px; padding: 0; }
@@ -3074,7 +3075,9 @@ html.th-clean main > .fsearch .fs-status { padding-inline-start: 0; }
    The column: "All sessions" with its Esc, the title in Lora, a grey search field, grey group headings, items 36 r8 with a
    Forma icon; the open one is a white plate with a hairline. The page: a column of 720, the title Lora 24, groups over a
    line, rows of 56 with thin lines, a pink band on top, switches 32x20 ink ---- */
-html.th-clean .setnav { padding: 12px 12px 0; gap: 0; font: 400 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
+/* scroll-padding: a section brought into sight (the chosen one, Tab) stops clear of the fade. 4 under the last row: its plate
+   and its focus ring are shadows outside it, which the scrolled box cuts at a flush edge */
+html.th-clean .setnav { padding: 12px 12px 4px; gap: 0; scroll-padding-block: 24px 64px; font: 400 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
 html.th-clean .setnav-back { height: calc(32px * var(--c-rel)); min-height: 0; padding: 0 8px; margin: 0 -8px; width: calc(100% + 16px); border-radius: 8px;
   color: var(--c-t2); font: 500 var(--c-fs)/var(--c-lh) var(--font); }
 html.th-clean .setnav-back kbd { font: 500 calc(11px * var(--c-rel))/calc(16px * var(--c-rel)) var(--font); color: var(--c-t3); border-color: var(--c-line); }

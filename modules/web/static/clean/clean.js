@@ -554,13 +554,15 @@ export default function register(hub, core = {}) {
       if (s.textContent !== text) s.textContent = text;
     }
   };
-  // the list edge fades on scroll: a mask only on the side where there is more to scroll
+  // the edge of the list (and of the sections of Settings) fades on scroll: a mask only on the side where there is more to scroll
   const fade = () => {
-    const l = document.getElementById("list");
-    if (!l) return;
-    if (!l.dataset.cleanFadeOn) { l.dataset.cleanFadeOn = "1"; l.addEventListener("scroll", fade, { passive: true }); }
-    const v = on() ? [l.scrollTop > 1 && "up", l.scrollTop + l.clientHeight < l.scrollHeight - 1 && "down"].filter(Boolean).join(" ") : "";
-    if (v) { if (l.dataset.cleanFade !== v) l.dataset.cleanFade = v; } else if (l.hasAttribute("data-clean-fade")) delete l.dataset.cleanFade;
+    for (const l of document.querySelectorAll("#list, #setnav")) {
+      if (!l.dataset.cleanFadeOn) { l.dataset.cleanFadeOn = "1"; l.addEventListener("scroll", fade, { passive: true }); }
+      // under the sections a few px of their bottom padding alone are not "more": the fade would dim a row that is all there
+      const end = l.id === "setnav" && parseFloat(getComputedStyle(l).paddingBottom) || 1;
+      const v = on() ? [l.scrollTop > 1 && "up", l.scrollTop + l.clientHeight < l.scrollHeight - end && "down"].filter(Boolean).join(" ") : "";
+      if (v) { if (l.dataset.cleanFade !== v) l.dataset.cleanFade = v; } else if (l.hasAttribute("data-clean-fade")) delete l.dataset.cleanFade;
+    }
   };
   addEventListener("resize", fade, { passive: true });
   // the fade under the feed (behind the input field) dies out toward the end of scrolling: --clean-end on .dock (only .dock::before
