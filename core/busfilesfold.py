@@ -310,51 +310,66 @@ def _release(st, ev, data):
         r = (bus.get("files_in") or {}).get(k)
         if r is not None and r.get("state") == "pending" and isinstance(w, dict) and w.get("code") in WAITING:
             r["why"] = {"code": w["code"], **({"done": w["done"]} if type(w.get("done")) is int else {})}
-    if st.get("bus_files_once") and _given(st, item):
-        _told_since(st, ev, data["inbox"], item)
-    else:
-        busstate._route(st, ev, data["inbox"], item)
+    if st.get("bus_files_once"):
+        if _given(st, item):
+            _told_since(st, ev, data["inbox"], item)
+            return None
+        # an outcome put on it over its thread or by the bus turned off, while no one had read it, decides nothing:
+        # with it, a letter that finds the liaison away would not go again (busstate.undelivered)
+        item["outcome"] = None
+        item.pop("why", None)
+        item.pop("done", None)
+    busstate._route(st, ev, data["inbox"], item)
     return None
 
 
 def _given(st, item):
-    """A held letter is with a reader already: decided on, or its message to the liaison did not fail."""
+    """A held letter is with a reader already: passed to a session, closed by the liaison itself (declined, read), or
+    its message to the liaison did not fail. Not by any outcome: words of ours in the thread mark all its letters
+    answered, the bus turned off declines them all — a held one too, which no one has read."""
+    if item.get("passed_to") or item.get("outcome") in ("declined", "read") and item.get("why") != "bus_off":
+        return True
     msg = item.get("message")
-    return item.get("outcome") is not None or \
-        msg is not None and ((st.get("messages") or {}).get(msg) or {}).get("state") != "failed"
+    return msg is not None and ((st.get("messages") or {}).get(msg) or {}).get("state") != "failed"
 
 
 def _told_since(st, ev, bid, item):
-    """The files decided while a letter given before its release was still held: _late told no one of them then. A
-    reader whose message was made after a file was decided has it there."""
+    """The files decided while a letter given before its release was still held (_late told no one of them then): one
+    note to each of its readers, those that came and those that did not apart. A reader whose message was made after a
+    file was decided has it there."""
     from core import busstate
+    bus = busstate._bus(st)
     got = {}
     for m in (st.get("messages") or {}).values():
         if (m.get("hubbus") or {}).get("inbox") == bid:
             got[m.get("to")] = max(got.get(m.get("to")) or 0, m.get("created") or 0)
-    files = busstate._bus(st).get("files_in") or {}
-    for r in [files[k] for k in item.get("files") or [] if k in files]:
-        if r.get("state") != "pending":
-            _late(st, ev, r, got)
+    for i, to in enumerate(_readers(item)):
+        for state in ("ready", "failed"):
+            new = [r for r in rows(bus, item) if r.get("state") == state and (r.get("done") or 0) >= got.get(to, 0)]
+            if new:
+                _files_note(st, ev, to, new, f"r{state[0]}{i}")
 
 
-def _late(st, ev, r, got=None):
+def _files_note(st, ev, to, shown, k):
+    """The core's note to a reader of a letter about its files, all of one state (ready or failed), in their frame."""
+    from core import busstate, coretext, liaison
+    r = shown[0]
+    head = (LATE_CAME if r["state"] == "ready" else LATE_FAILED).format(inbox=r["inbox"], contact=r["contact"])
+    busstate._say(st, ev, to, coretext.join(head, "\n", liaison.files_block(shown, liaison=to == liaison.NAME)), k)
+
+
+def _late(st, ev, r):
     """A file decided after its letter went to its readers: each of them hears it in the same frame — every session the
     letter was passed to, else the liaison while it still holds it; the owners' chat shows it on the page. A letter
-    still held, or not given to anyone yet (a card, muted), tells no one: its readers get the files with it. `got`: when
-    each reader got the words — a file decided before that is in them (_told_since)."""
-    from core import busstate, coretext, liaison
+    still held, or not given to anyone yet (a card, muted), tells no one: its readers get the files with it."""
+    from core import busstate, liaison
     bus = busstate._bus(st)
     item = bus["inbox"].get(r["inbox"]) or {}
     if item.get("files_hold") or not (item.get("passed_to") or item.get("message")):
         return
-    head = (LATE_CAME if r["state"] == "ready" else LATE_FAILED).format(inbox=r["inbox"], contact=r["contact"])
     shown = next(x for x in rows(bus, item) if x["id"] == r["id"] and x["fp"] == r["fp"])
     for i, to in enumerate(_readers(item)):
-        if (r.get("done") or 0) >= (got or {}).get(to, 0):
-            lia = to == liaison.NAME
-            busstate._say(st, ev, to, coretext.join(head, "\n", liaison.files_block([shown], liaison=lia)),
-                          f"r{r['n']}{'' if lia else i}")
+        _files_note(st, ev, to, [shown], f"r{r['n']}{'' if to == liaison.NAME else i}")
 
 
 def _readers(item):

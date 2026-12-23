@@ -561,6 +561,48 @@ class HeldOnce(unittest.TestCase):
                 tick(b)
         self.assertEqual(len(self.words(bid)), 1)
 
+    def test_words_of_ours_in_the_thread_do_not_close_a_letter_no_one_has_read(self):
+        """The liaison answers an earlier letter of the thread while a letter with files is held: that marks every
+        letter of the thread answered — the held one still goes to it, and again if it was away."""
+        for away in (False, True):
+            with self.subTest(away=away):
+                self.setUp()
+                b, bid = self.b, self.letter()
+                item = b.bus["inbox"][bid]
+                _, why = b.as_liaison("bus.send_requested", {"contact": item["contact"], "thread": item["thread"],
+                                                             "text": "The earlier question: yes."})
+                self.assertIsNone(why)
+                self.assertEqual(item.get("outcome"), "answered")
+                if away:
+                    self.liaison_away()
+                carry(self.a, b)
+                tick(b)
+                b.up(liaison.NAME)
+                tick(b)
+                tick(b)
+                self.assertEqual(len([m for m in self.words(bid) if m["state"] != "failed"]), 1)
+
+    def test_the_bus_off_and_on_in_the_middle_of_the_hold_loses_nothing(self):
+        b, bid = self.b, self.letter()
+        b.ask("bus.off_requested", {})
+        self.assertEqual(b.bus["inbox"][bid]["why"], "bus_off")
+        b.ask("bus.on_requested", {"label": b.label})
+        b.up(liaison.NAME)
+        b.now += busfiles.HOLD
+        tick(b)
+        tick(b)
+        self.assertEqual(len(self.words(bid)), 1)
+        self.assertIsNone(b.bus["inbox"][bid]["outcome"])
+
+    def test_a_held_letter_the_liaison_closed_itself_is_not_given(self):
+        b, bid = self.b, self.letter()
+        _, why = b.as_liaison("bus.done_requested", {"inbox": bid})
+        self.assertIsNone(why)
+        carry(self.a, b)
+        tick(b)
+        tick(b)
+        self.assertEqual((self.words(bid), b.bus["inbox"][bid]["outcome"]), ([], "read"))
+
     # --- a letter an earlier core gave to the liaison while it was held
 
     def given_early(self, *names):
@@ -577,9 +619,9 @@ class HeldOnce(unittest.TestCase):
         tick(b)
         self.assertNotIn("files_hold", b.bus["inbox"][bid])
         self.assertEqual(len(self.words(bid)), 1)
-        notes = self.notes(bid)
-        self.assertEqual(len(notes), 2)
-        self.assertTrue(any("before.png" in n for n in notes) and any("notes.txt" in n for n in notes))
+        (note,) = self.notes(bid)   # one note for all of them
+        self.assertIn("before.png", note)
+        self.assertIn("notes.txt", note)
 
     def test_a_letter_passed_on_before_its_files_came_tells_the_session_their_paths(self):
         b, bid = self.b, self.given_early()
@@ -611,6 +653,7 @@ class HeldOnce(unittest.TestCase):
         tick(b)
         (note,) = self.notes(bid, "maps")
         self.assertIn("notes.txt", note)
+        self.assertNotIn("before.png", note)
 
     def test_a_letter_whose_early_message_failed_is_given_at_the_release(self):
         b = self.b
