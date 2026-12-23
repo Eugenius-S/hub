@@ -181,6 +181,24 @@ class Dive(E.PageInChrome):
                     self.assertTrue(got[-4]["eval"], "the cloud does not take a press over a modal window")
                     self.assertTrue(got[-1]["eval"])
 
+    def test_switched_off_in_settings_it_is_gone(self):
+        self.page(*self.at(), js("window.before = 1"))
+        self.assertEqual(self.req("POST", "/api/plugins/toggle", {"name": "dive", "enabled": False})[0], 200)
+        self.ev("session.gist", "maps", text="tiles")   # the next snapshot carries the plugins as they are now
+        got = self.page({"until": "!window.before && document.querySelectorAll('#list li[data-s]').length > 1", "ms": 9000}, {"sleep": 1000},
+                        {"eval": "[!!document.querySelector('.live-key'), !!document.querySelector('.dive'), document.documentElement.classList.contains('dive-on')]"})
+        self.assertEqual(got[-1]["eval"], [False, False, False])   # a page of its own again: the microphone went with the old one
+
+    def test_in_the_phone_app_the_strip_stands_under_the_status_bar(self):
+        app = "Object.defineProperty(navigator, 'userAgent', { configurable: true, get: () => 'Mozilla/5.0 (iPhone) AgentsHub/1.0 (iOS) AgentsHubSwitch/1' });"
+        phone = [{"size": [390, 844]}, {"safe": {"top": 47, "bottom": 34}}]
+        got = self.page(*phone, *[{**x, "init": app} if x.get("go", "about:blank") != "about:blank" else x for x in self.at("billing")], {"eval": "document.documentElement.classList.contains('in-app')"}, {"eval": CLEAR},
+                        {"eval": "document.querySelector('.dive-cloud').getBoundingClientRect().top - 13 >= 47"},
+                        js("D.runner.start([D.acts.write('billing', 'check the refunds')])"), {"sleep": 400}, *self.shot("app-390"),
+                        {"eval": "document.querySelector('form.composer').getBoundingClientRect().bottom <= 844"})
+        evals = [g["eval"] for g in got if isinstance(g.get("eval"), (bool, list))]
+        self.assertEqual(evals[-4:], [True, [True, True, True], True, True])
+
     def shot(self, name):
         return [{"shot": os.path.join(SHOTS, f"dive-{name}.png")}] if SHOTS else []
 

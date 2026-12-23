@@ -2509,10 +2509,9 @@ class Web:
         own = dict(self.config().get("extensions") or {})
         out = {}
         for name in sorted(os.listdir(BUNDLED)) if os.path.isdir(BUNDLED) else []:
-            try:
-                with open(os.path.join(BUNDLED, name, "hub-plugin.json"), encoding="utf-8") as f:
-                    man = json.load(f)
-            except (OSError, ValueError):
+            man = plainget.bundled(os.path.join(BUNDLED, name))
+            if man is None:
+                own.pop(name, None)
                 continue
             out[name] = {"path": os.path.join(BUNDLED, name), "bundled": True, "version": str(man.get("version") or ""),
                          "hub": man.get("hub"), **{k: man[k] for k in ("web", "themes", "css") if man.get(k)},

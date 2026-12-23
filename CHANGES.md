@@ -17,12 +17,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   ChatGPT sign-in of Codex, only while the microphone is on; it turns off after 5 minutes with nothing said to the hub.
   Works on Linux, where Codex can be shut off from the rest of the machine; elsewhere the strip says why it does not
   start. Turn the button off in Settings → Plugins → dive. Needs `hub restart` and a reload of the page
-- The first press on the microphone waits for you. When the system or the browser asks whether to allow it and you take
-  longer than 5 seconds, the page no longer says in red that the microphone did not turn on. It says "Answer the system's
-  or browser's question about the microphone" and keeps waiting; after "Allow" it asks you to press again, and nothing is
-  recorded before that. Cancel, Esc or another press on a microphone ends the wait and says what to check. In a field you
-  dictate into, these words stand at the top of the page. A microphone that worked on this page and then stopped
-  answering is reported after 5 seconds, as before. Reload the page
 
 ## 2026-12-23
 - Settings → Secrets: the line under a secret and the "Last time" row of its window start with the date and time, then

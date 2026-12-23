@@ -72,6 +72,14 @@ class Bundled(unittest.TestCase):
         code, _ = self.h.req("POST", "/api/plugins/remove", {"name": "flow"})
         self.assertNotEqual(code, 200)
 
+    def test_a_plugin_whose_code_the_build_does_not_carry_is_nowhere(self):
+        self.h.seed()
+        with mock.patch.dict(os.environ, {"HUB_TEST_CUT": "listen"}):   # as the open flavor
+            snap = self.snap()
+            self.assertNotIn("dive", [e["name"] for e in snap["extensions"]] + [p["name"] for p in snap["plugins"]])
+            self.assertEqual(self.h.req("GET", "/ext/dive/main.js")[0], 404)
+            self.assertEqual(json.loads(self.h.req("GET", "/api/dive")[1]), {"ok": False, "why": "no_ears"})
+
     def test_default_off_stays_off_until_the_owner_turns_it_on(self):
         # owner decision 2026-10-05: a bundled plugin with default_off in its manifest is off by default; turned on —
         # "enabled" in the settings, turned off again — no entry; one that was disabled earlier stays disabled

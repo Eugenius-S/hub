@@ -5,6 +5,7 @@
   "why": "Hands-free work with many sessions; the microphone turns on only by your press",
   "version": "1.0.0",
   "hub": "^1.48",
+  "needs": ["listen"],
   "web": "main.js",
   "css": ["dive.css", "shots.css"]
 }
