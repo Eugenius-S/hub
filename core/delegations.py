@@ -1711,6 +1711,8 @@ def pending(st, now=None):
     nudged_at = last_nudged(st)
     out = []
     for d in st["delegations"].values():
+        if d["state"] not in ("stopped", "replied", "working", "waiting-owner"):
+            continue   # ended: most of the tasks a hub ever had
         # a handed-in task's too (_bg_hold); one at the owner's question keeps it for its next result, no timer
         bg = _bg_due(d["bg_held"]) if d.get("bg_held") and d["state"] in BG_HOLDING else None
         held = d["held"]["ts"] + MONITOR_HOLD if d.get("held") else None
@@ -1723,8 +1725,6 @@ def pending(st, now=None):
             at = [x for x in (q[0] if q else None, held, bg) if x is not None]
             if at:
                 out.append((min(at), d["id"], None))
-            continue
-        if d["state"] not in ("working", "waiting-owner"):
             continue
         at = [x for x in (None if d["timed_out"] else d["deadline"], nudge_at(st, d, queued, now=now, kids=kids), bg)
               if x is not None]

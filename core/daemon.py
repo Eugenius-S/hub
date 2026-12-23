@@ -22,7 +22,7 @@ import platforms
 from core import admit, appwatch, askexpired, board, budget, busd, busstate, catalog, codexslot, configwatch, coretext, corewrite, cutout, delegations, engines, executors, forms, i18n, journal, limitresume, lock, mcplogin, \
     mcpwatch, minihub, modrun, modstate, modules, news, oldlayout, owner, parking, profcap, profiles, providers, redact, reducer, repocard, restart, specmode, spool, \
     statemark, system, taskrec, workspace, zones
-from core import archivepass, fyifree, keptcopies, keptfiles, machines, ownclaude, questions, routes, runjobs
+from core import archivepass, fyifree, keptcopies, keptfiles, machines, ownclaude, questions, routes, runjobs, sessionrows
 from core.machines import LIVE
 # getattr: a process of v1.4.0 (the stats report, the watchdog) may import this file during the update's self-check with
 # its own core.machines in memory, without SLEEP (tests/test_old_page_server)
@@ -792,12 +792,12 @@ class Hub:
     def profile_pending(self):
         """An eviction that waited (the agent or its executors were busy, the file moved under it): again once nobody of
         the agent is in a turn — without its next turn."""
-        for name, sess in list(self.state["sessions"].items()):
+        for name, sess in [x for x in self.state["sessions"].items() if (x[1].get("profile_size") or {}).get("pending")]:
             prof = reducer.profile_of(sess)
             failed = self.profile_failed().get(name)
             if failed is not None and self.clock() - failed < PROFILE_RETRY:
                 continue
-            if prof and (sess.get("profile_size") or {}).get("pending") and not self.profile_busy(name, prof):
+            if prof and not self.profile_busy(name, prof):
                 self.profile_do({"do": "profile_check", "session": name, "profile": prof})
 
     def bus_do(self, action):
@@ -1669,7 +1669,7 @@ class Hub:
         """Idle for longer than park_after_hours with no work — the process is stopped, the conversation stays (owner decision 2026-10-07)."""
         hours = parking.park_hours(self.config.get("park_after_hours"))
         now = self.clock()
-        for name, sess in list(self.state["sessions"].items()):
+        for name, sess in sessionrows.listed(self.state):
             if parking.idle_too_long(sess, now, hours) and parking.parkable(self.state, sess, now=now):
                 self.record("session.parked", name, {"channel": "core", "why": "idle"})
 
@@ -2000,7 +2000,7 @@ class Hub:
         from core import instance
         if not self.machine_hubs()["owner"]:
             return
-        cwds = sorted({s["cwd"] for s in self.state["sessions"].values()
+        cwds = sorted({s["cwd"] for _, s in sessionrows.listed(self.state)
                        if s["state"] not in minihub.GONE and isinstance(s.get("cwd"), str) and s["cwd"]})
         now = time.time()   # the readers judge the file by its mtime: the wall clock, not the awake one (a sleep)
         if cwds == self.published_folders and 0 <= now - self.published_at < instance.FOLDERS_EVERY:
@@ -2020,7 +2020,7 @@ class Hub:
     def compact_idle(self):
         """A long conversation of an idle session — compact it while the cache is warm (core/parking.compactable)."""
         cfg, now = parking.compact_section(self.config), self.clock()
-        for name, sess in list(self.state["sessions"].items()):
+        for name, sess in sessionrows.listed(self.state):
             if parking.compactable(self.state, sess, now, cfg):
                 self.record("session.compact_requested", name, {"channel": "core", "why": "idle"})
 
@@ -3688,11 +3688,11 @@ class Hub:
         the module's gateway takes the same place — port and secret)."""
         from modules.gateway import gateway as gw
         if self.profiles.gateway():
-            users = sum(1 for s in self.state["sessions"].values() if s.get("gateway") and s["state"] in LIVE)
+            users = sum(1 for _, s in sessionrows.listed(self.state) if s.get("gateway") and s["state"] in LIVE)
             extra = {}
         else:
             place = (gw.identity(self.state_dir) or {}).get("ident")
-            users = sum(1 for s in self.state["sessions"].values() if place and s.get("gateway") == place
+            users = sum(1 for _, s in sessionrows.listed(self.state) if place and s.get("gateway") == place
                         and s["state"] in LIVE)
             route = getattr(self, "route_seen", None) or {}
             extra = {"yield": True} if place and route.get("on") and route.get("ident") == place else {}
