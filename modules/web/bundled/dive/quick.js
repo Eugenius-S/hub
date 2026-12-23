@@ -31,11 +31,18 @@ export function createQuick(t, sounds) {
   const without = (text, list) => list.reduce((s, f) => { while (` ${s} `.includes(` ${f} `)) s = ` ${s} `.replace(` ${f} `, " ").trim(); return s; }, text);
   const head = (text, list) => list.find((f) => text === f || text.startsWith(f + " "));
   const cut = (text, f) => text.slice(f.length).trim();
+  // "press", "switch to the": nothing is named yet
+  function verbOnly(text) {
+    const verb = head(text, words.press) || head(text, words.open);
+    return !!verb && cut(text, verb).split(" ").every((w) => !w || words.kind.includes(w));
+  }
   // `hey` — the hub called by its name, before a request only: after "open" it is the session of that name
   function polite(text, hey = []) {
     for (;;) {
       const f = head(text, hey) || head(text, words.polite), g = words.polite.find((x) => text.endsWith(" " + x));
-      if (f && f !== text) text = cut(text, f); else if (g) text = text.slice(0, -g.length).trim(); else return text;
+      const left = g && text.slice(0, -g.length).trim();
+      // a verb alone is no request: "press now" is about the tab "Now"
+      if (f && f !== text) text = cut(text, f); else if (g && !verbOnly(left)) text = left; else return text;
     }
   }
   const bagOf = (text) => Object.keys(bags).find((k) => bags[k].some(([core, more]) => core.some((c) => ` ${text} `.includes(` ${c} `)

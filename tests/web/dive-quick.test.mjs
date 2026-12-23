@@ -8,13 +8,13 @@ import { createSounds } from "../../modules/web/bundled/dive/sounds.js";
 const book = (lang) => JSON.parse(readFileSync(new URL(`../../i18n/${lang}.json`, import.meta.url)));
 const make = (lang) => { const all = book(lang), t = (k) => all[k] ?? k; return createQuick(t, createSounds(t)); };
 // other languages' texts lie with the build that has the ears
-const cases = {}, talk = {}, names = {};
+const cases = {}, talk = {}, names = {}, controls = {};
 for (const at of ["../data/dive-phrases.json", "../../embed/icons8/tests/dive-phrases.json"].map((x) => new URL(x, import.meta.url)).filter(existsSync)) {
   const got = JSON.parse(readFileSync(at));
-  Object.assign(cases, got.cases); Object.assign(talk, got.talk); Object.assign(names, got.names);
+  Object.assign(cases, got.cases); Object.assign(talk, got.talk); Object.assign(names, got.names); Object.assign(controls, got.controls);
 }
 const world = (lang) => { const b = book(lang), s = b["web.dive.to_settings"], plugins = b["web.settings.tab.plugins"];
-  return { places: [...names[lang].map((n) => ({ id: n, names: [n] })), { id: "to-settings", names: [s] }, { id: "to-schedule", names: [b["web.dive.to_schedule"]] }, { id: "set-plugins", names: [plugins, `${s} ${plugins}`] }] }; };
+  return { places: [...names[lang].map((n) => ({ id: n, names: [n] })), { id: "to-settings", names: [s] }, { id: "to-schedule", names: [b["web.dive.to_schedule"]] }, { id: "set-plugins", names: [plugins, `${s} ${plugins}`] }], controls: controls[lang] }; };
 const told = (got) => (got ? [got.do, got.id || got.ids?.join() || ""].join(" ").trim() : "");
 
 for (const lang of Object.keys(cases)) {

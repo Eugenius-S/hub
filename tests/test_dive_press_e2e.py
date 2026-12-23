@@ -11,10 +11,10 @@ from tests.test_dive_e2e import js
 WRITES = """(() => { window.wrote = []; const f = window.fetch; window.fetch = (u, o) => { if ((o?.method || 'GET') !== 'GET') wrote.push(new URL(u, location).pathname + ' ' + (o.body || '')); return f(u, o); }; })()"""
 # each control in turn: a step of the runner, its end, and back to the page it was on
 ALL = """import('/ext/dive/controls.js').then(async (m) => { const at = location.hash, done = window.pressed = []; confirm = alert = () => false;
-  for (const title of m.controls().filter((c) => !c.option).map((c) => c.title)) {
+  for (const title of m.controls().filter((c) => c.option === undefined).map((c) => c.title)) {
     const c = m.controls().find((x) => x.title === title);
     if (!c || /^#[/]s[/]/.test(c.node.getAttribute('href') || '')) continue;
-    await m.press(c, null, 'yours').run(); done.push(title);
+    window.pressing = title; await m.press(c, null, 'yours').run(); done.push(title);
     for (const d of document.querySelectorAll('dialog[open]')) d.close('');
     if (location.hash !== at) { location.hash = at; await new Promise((r) => setTimeout(r, 120)); }
   }

@@ -30,7 +30,7 @@ export function context(_, extra = {}, text = "") {
   for (const id of Object.keys(PAGES)) put(id, t(`web.dive.${id.replace("-", "_")}`));
   for (const v of views()) put(v.id, v.title);
   for (const x of sectionNames()) put(`set-${x.id}`, `${t("web.dive.to_settings")}: ${x.title}`);
-  for (const c of pressable().filter((x) => !x.option).slice(0, CONTROLS)) put(c.id, c.title);
+  for (const c of pressable().filter((x) => x.option === undefined).slice(0, CONTROLS)) put(c.id, c.title);
   for (const c of cards().slice(0, 12)) put(c.id, `${t("web.dive.card_of", { name: c.name })}: ${c.title}`);
   const said = ` ${plain(text)} `, rank = (s) => (said.includes(` ${plain(s.name)} `) ? 3 : s.name === S.cur?.name || s.kind === "hub" || s.system ? 2 : s.role === "agent" ? 1 : 0);
   for (const s of live().map((x) => [rank(x), x.last_out || 0, x]).sort((a, b) => b[0] - a[0] || b[1] - a[1])) put(s[2].name, sessionName(s[2].name));

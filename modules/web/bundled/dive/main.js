@@ -24,7 +24,7 @@ import { trouble } from "./why.js";
 
 const TOUCH = matchMedia("(pointer: coarse)");
 const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "Fn"]);
-const LOOK = 250;            // ms the light stands on the target before the step, so that the eye finds it
+const LOOK = 150;            // ms the light stands on the target before the step, so that the eye finds it
 const SILENT = 3000;         // ms after the person fell silent: no words came — the frozen plan is stopped
 const TYPING = 2000;         // ms since the last key: the person is typing, the page is not theirs to lose
 const TAIL = 8000;           // ms after the person fell silent: the text of those words may still come
@@ -299,7 +299,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   function done(got, text) {
     question = null;
     if (got.about) focus = got.about;
-    if (got.steps) return run(got.steps, got.draft && text);
+    // a place that opens is seen by itself: the light is for what is written into and pressed
+    if (got.steps) return run(got.steps.map((s) => (["open", "view", "back", "close", "scroll"].includes(s.id) ? Object.assign(s, { swift: true }) : s)), got.draft && text);
     thaw();
     if (got.undo) return undo();
     if (got.repeat) return last ? say(last) : tell("nothing");

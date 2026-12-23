@@ -49,6 +49,14 @@
    ],
    "find": [
     "Find everything about refunds"
+   ],
+   "press now": [
+    "Press now",
+    "Choose Now, please"
+   ],
+   "press full": [
+    "Press Detailed",
+    "Switch to detailed"
    ]
   }
  },
@@ -78,6 +86,22 @@
    "chats-orders",
    "plugin-kit",
    "search"
+  ]
+ },
+ "controls": {
+  "en": [
+   {
+    "id": "now",
+    "names": [
+     "Now"
+    ]
+   },
+   {
+    "id": "full",
+    "names": [
+     "Detailed"
+    ]
+   }
   ]
  }
 }
