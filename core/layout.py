@@ -7,6 +7,7 @@ import re
 import unicodedata
 
 from core.coretext import T
+from core import spoken
 from core.guards import HUB_OR_OWNER, from_owner, from_owner_or_hub
 
 # default groups: the same keys as hub.addOrder on the page; if the layout was never touched, these are visible. The
@@ -58,6 +59,9 @@ def on_his_words(st, data):
     a schedule job on its behalf is not its turn)."""
     from core import chain
     sess = st["sessions"].get(data.get("sender") or "") or {}
+    took = (st["messages"].get(m) for m in (sess.get("turn_head", sess.get("turn_marker")), *(sess.get("turn_also") or ())))
+    if any(map(spoken.sent, took)):   # words sent by voice are not his word (core/spoken.py)
+        return False
     return bool(sess.get("turn_his")) and sess.get("state") in chain.BUSY and not data.get("schedule_job")
 
 

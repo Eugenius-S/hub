@@ -17,8 +17,10 @@ SMALL = "documentPictureInPicture.window.document"
 LITTLE = LINE.replace("document.", SMALL + ".")
 # the parts of the mode as the page puts them together, the ears a stub (tests/test_dive_e2e.py); P — the part of remarks
 PART = "ears: () => ({ start"
-UP = [{"eval": x["eval"].replace("{ " + PART, "{ parts: [(d, h) => (window.P = window.R.attach(d, h))], " + PART)} if PART in x.get("eval", "") else x for x in D.UP]
-UP.insert(2, {"until": "(import('/ext/dive/shots.js').then((m) => { window.R = m; }), !!window.R)", "ms": 8000})
+LOAD = """(Promise.all(['main', 'shots', 'send'].map((f) => import(`/ext/dive/${f}.js`))).then(([m, r, s]) => { window.R = m.dive && { ...r, ...s }; }), !!window.R)"""
+UP = [{"eval": x["eval"].replace("{ " + PART, "{ parts: [R.attachSend, (d, h) => (window.P = R.attach(d, h))], " + PART)} if PART in x.get("eval", "") else x
+      # a build without the ears has no button in the field: the plugin itself is waited for
+      for x in ({"until": LOAD, "ms": 8000} if ".live-key" in x.get("until", "") else x for x in D.UP)]
 # the color of the middle of a picture that is a blob or a file of the hub
 COLOR = """(async (url) => { const b = await createImageBitmap(await (await fetch(url)).blob()), c = new OffscreenCanvas(b.width, b.height).getContext('2d');
   c.drawImage(b, 0, 0); return [...c.getImageData(b.width >> 1, b.height >> 1, 1, 1).data].slice(0, 3).map((x) => x > 128 ? 1 : 0).join(''); })"""
@@ -79,6 +81,27 @@ class Shots(D.Dive):
                         said("That's all for design"), {"until": "D.runner.state().mode === 'done'", "ms": 9000},
                         {"eval": "[document.getElementById('msg').value, document.querySelectorAll('#main .pchip').length]"})
         self.assertEqual(got[-1]["eval"], ["The label is small", 0])
+
+    def test_the_list_goes_by_voice_with_its_own_pictures_only(self):
+        self.ev("core.started", None, i18n=1, spoken=1)
+        # no core runs here: its answer that the message has arrived is played
+        accepted = """(window.f1 = fetch, window.fetch = (u, o) => String(u.url || u).includes('/api/send/receipt')
+          ? Promise.resolve(new Response('{"receipt":"accepted"}', { headers: { 'content-type': 'application/json' } })) : f1(u, o), 1)"""
+        chips = "document.querySelectorAll('#main .pchip').length"
+        got = self.page(*self.picked(), {"until": "(D.hub.snapshot().features || []).includes('message.spoken')", "ms": 5000}, {"eval": accepted},
+                        said("Remark: the label is small, snap"), line("Snapped, 1 in all|The label is small", LITTLE), said("That's all for billing"),
+                        {"until": "D.runner.state().mode === 'done'", "ms": 9000},
+                        # one more file by hand: not the draft of the voice any more
+                        {"eval": "(import('/static/js/attachments.js').then((m) => m.addFiles('billing', [new File(['x'], 'x.txt')])), 1)"},
+                        {"until": f"{chips} === 2", "ms": 4000}, said("send"), {"sleep": 300}, {"eval": LINE},
+                        {"eval": "([...document.querySelectorAll('#main .pchip .x')].at(-1).click(), 1)"}, {"until": f"{chips} === 1", "ms": 4000},
+                        said("send"), {"until": f"{SMALL}.querySelector('.dive').dataset.mode === 'sending'", "ms": 5000}, {"eval": LITTLE},
+                        {"until": f"{chips} === 0", "ms": 9000}, {"eval": f"[document.getElementById('msg').value, {LITTLE}]"})
+        self.assertEqual(got[-8]["eval"], "There is nothing to send|")
+        self.assertEqual(got[-3]["eval"], "Sending to billing|Pictures: 1")
+        self.assertEqual(got[-1]["eval"][0], "")
+        (data,) = self.sent()
+        self.assertEqual((data["to"], data["text"], data["spoken"], len(data["attachments"])), ("billing", "The label is small [Image #1]", "sent", 1))
 
     def test_the_small_model_names_a_remark_and_whose_the_list_is(self):
         got = self.page(*self.at(), said("Remark: the label is small"), said("The gap is wide as well"), {"eval": "(plan(['note', '', 'The gap']), P.notes())"},

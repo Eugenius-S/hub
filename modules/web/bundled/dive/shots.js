@@ -17,7 +17,7 @@ export function attach(dive, hub) {
   const { t, el } = hub;
   const d = (key, p) => t(`web.dive.shot_${key}`, p);
   const reader = createReader((k) => d(`say_${k}`)), book = createBook();
-  let track = null, asking = false, lost = false, failed = false, lastPicture = null, sent = 0, frames = [], back = 0, reloaded = false, awake = false;
+  let track = null, asking = false, lost = false, failed = false, lastPicture = null, frames = [], back = 0, turning = 0, reloaded = false, awake = false;
 
   const little = createLittle({ el, t, onStop: () => dive.stop(), onOff: () => dive.turn(!dive.on), onName: (name) => dive.pick(name),
     onSeen: () => dive.on && dive.seen(), onClose: () => release(true) });
@@ -33,7 +33,9 @@ export function attach(dive, hub) {
     if (!had) return;
     lost = true;
     little.picture(null);
-    if (told && dive.on) dive.say({ ...offer("lost"), aside: true });
+    if (!told || !dive.on) return;
+    dive.say({ ...offer("lost"), aside: true });
+    if (!dive.runner.busy()) little.say(calm(offer("lost")));   // the strip may keep the outcome of a stop, here it is about the window
   }
   const offer = (key) => ({ line: d(key), more: d("pick"), press: pick, stay: true });
 
@@ -185,7 +187,7 @@ export function attach(dive, hub) {
         });
         boxes.get(name)?.refresh();
         text = now(); mine = (S.pending[name] || []).slice(-n || Infinity);
-        sent = n; keep();
+        keep();
         const end = Date.now() + UPLOAD_MS;
         while (mine.some((p) => !p.meta && !p.failed) && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
         const bad = mine.filter((p) => p.failed);
@@ -226,14 +228,21 @@ export function attach(dive, hub) {
       if (reloaded) { reloaded = false; dive.say({ line: d("reloaded"), more: supported() ? d("pick") : "", press: supported() ? pick : null, stay: true }); return; }
     }
     if (!little.open) return;
-    if (view.mode === "sending" && sent) view = { ...view, more: d("sending", { n: sent }) };
-    else if (view.act && view.more) view = { ...view, more: d("how") };   // Esc and a click on another program do not get here
+    const n = view.mode === "sending" && dive.draft?.files?.length;
+    if (n) view = { ...view, more: d("sending", { n }) };
+    else if (view.mode === "acting" && view.more) view = { ...view, more: d("how") };   // Esc and a click on another program do not get here
     else if (!view.line && !view.act) view = { ...view, ...tale() };
     else if (view.mode === "answer" && !view.stay) {   // the line here never goes empty: after an answer, where the list stands
       view = { ...view, stay: true };
       back = setTimeout(() => little.say(calm(tale())), 8000);
     }
     little.say(view);
+    if (view.sign === "ring") ring();
+  }
+  // the time left to take the send back runs round the stop here too
+  function ring() {
+    clearInterval(turning);
+    turning = setInterval(() => { if (!little.ring(dive.cloud.root.style.getPropertyValue("--dive-ring"))) clearInterval(turning); }, 40);
   }
 
   recall();

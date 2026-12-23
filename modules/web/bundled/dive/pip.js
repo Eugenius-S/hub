@@ -90,6 +90,12 @@ export function createLittle({ el, t, onStop, onOff, onName, onSeen, onClose }) 
       cloud.show(view);
       if (view.mode === "off") cloud.root.querySelector(".dive-off").setAttribute("aria-label", t("web.dive.shot_on"));
     },
+    // false — no ring here any more
+    ring(part) {
+      if (cloud?.root.dataset.sign !== "ring") return false;
+      cloud.root.style.setProperty("--dive-ring", part);
+      return true;
+    },
     // null — nothing to show; "live" — the chosen window; a frame — that very picture. pale — the last try took nothing
     picture(what, { pale = false } = {}) {
       if (!face) return;

@@ -52,6 +52,12 @@ export function whoOfMember(name) {
   return { key: `tg:${label}`, label, initial: label.charAt(0).toUpperCase(), quiet: false, hue: hues[hash(`tg:${label}`) % 12], owner: false };
 }
 
+// words sent by voice (core/spoken.py: an in row's `spoken`): the line above them says so — someone nearby could have said them
+export function heard(it, line) {
+  if (it.spoken === "sent") line.append(el("span", "said-aloud", `, ${t("web.feed.spoken")}`));
+  return line;
+}
+
 // marks a node as "somebody's": the .who class and the --h hue (the tokens derive the color and background from it)
 export function paint(node, who) {
   node.classList.add("who");

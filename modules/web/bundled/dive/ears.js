@@ -20,7 +20,7 @@ async function offer(pc) {
 
 // on: { speech(start), live(text), final(text), plan({no, steps}), over(why) }
 export function createEars(on) {
-  let pc = null, stream = null, sound = null, timer = 0, run = "", speaking = false, gone = false;
+  let pc = null, stream = null, sound = null, timer = 0, run = "", speaking = false, gone = false, until = 0;
 
   function listen() {
     sound = new AudioContext();
@@ -33,6 +33,7 @@ export function createEars(on) {
       let sum = 0;
       for (const v of buf) sum += v * v;
       const level = Math.sqrt(sum / buf.length), now = performance.now();
+      until = now;
       if (level > Math.max(LOUD, floor * 3)) {
         last = now;
         if (!speaking && ++loud >= 2) { speaking = true; on.speech(true); }
@@ -80,6 +81,7 @@ export function createEars(on) {
       follow();
       return "";
     },
+    until: () => until,   // the sound up to this moment has been looked through
     ask: (no, text, ctx) => post("/api/dive/ask", { run, no, text, ctx }),
     // the strip cannot be seen: nothing is heard
     hear(yes) { const track = stream?.getAudioTracks()[0]; if (track) track.enabled = yes; if (!yes && speaking) { speaking = false; on.speech(false); } },

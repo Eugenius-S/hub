@@ -8,7 +8,7 @@ releases it and brings it up again via --resume with the new set (see reducer._t
 import re
 import time
 
-from core import coretext, forms, langdata, mcpwatch, toolsuggest
+from core import coretext, forms, langdata, mcpwatch, spoken, toolsuggest
 from core.coretext import T
 from core.machines import SLEEP
 
@@ -429,7 +429,7 @@ def typed_by_owner(data):
     message is delivered as his, but it answers no card or form and is not his presence (a daily report written this
     way closed a session's open card as answered by him); an answer from a script is `hub answer`. The mark counts only
     from the CLI, where bin/hub writes it."""
-    return from_owner(data) and not (data.get("no_tty") is True and data.get("channel") == "cli")
+    return from_owner(data) and not spoken.sent(data) and not (data.get("no_tty") is True and data.get("channel") == "cli")
 
 
 def written_from(data):
@@ -437,7 +437,8 @@ def written_from(data):
     the hub may pass it on (--for mN) later, and it is no answer to a card then either."""
     if not from_owner(data):
         return {}
-    return {"channel": data.get("channel"), **({} if typed_by_owner(data) else {"no_tty": True})}
+    return {"channel": data.get("channel"), **spoken.fields(data),
+            **({} if typed_by_owner(data) or spoken.sent(data) else {"no_tty": True})}
 
 
 OWNER_WORD_TTL = 24 * 3600
@@ -505,7 +506,7 @@ def owner_word(st, data, ts, own=False, lead=None, cards=False, lift=False, trai
     # which condition failed, first (13.11: one phrase for every reason, and a session repeated the same --for)
     why = None if not trusted or not ref else (
         (FOR_NO_ANSWER if cards and re.fullmatch(r"q\d+", ref) else FOR_NO_MESSAGE) if not msg else
-        FOR_NOT_OWNER if not (msg.get("from_owner") or dep) else
+        spoken.why_not_his(msg, FOR_NOT_OWNER) if not (spoken.his(msg) or dep) else
         FOR_OLD.format(hours=int((ts - msg["created"]) // 3600)) if ts - msg["created"] > OWNER_WORD_TTL else
         FOR_ELSEWHERE.format(to=msg["session"]) if not (msg["session"] in (sender["name"], lead) or hub and (card or dep or lift)
                                                         or spec and msg.get("spec_card") == spec)
@@ -633,8 +634,10 @@ NOT_TYPED = T("core.tools.not_typed",
 def cited_task(msg, card=None):
     """`hub task new <session> --for mN [--card qN]`: the words become a "task from the owner", so it must be the
     owner's message, and one a person typed when it is to answer a card. None means yes, otherwise the reason."""
-    if not msg.get("from_owner"):
-        return NOT_OWNERS.format(id=msg["id"])
+    if not spoken.his(msg):
+        return coretext.join(msg["id"], ": ", spoken.NOT_HIS) if spoken.sent(msg) else NOT_OWNERS.format(id=msg["id"])
+    if card and msg.get("spoken"):
+        return spoken.NO_CARD.format(card=card, id=msg["id"])
     return NOT_TYPED.format(card=card, id=msg["id"]) if card and msg.get("no_tty") else None
 
 

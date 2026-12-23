@@ -71,7 +71,7 @@ export const acts = {
     const box = () => boxes.get(name), put = (v) => { S.drafts[name] = v; box().refresh(); };
     return { id: "write", name, text, target: () => seen(document.querySelector("#main form.composer")),
       guard: () => shown(name) && !!box() && fieldFree(name),
-      run() { put(text); },
+      run() { put(text); S.dictated[name] = text; },
       check: () => S.drafts[name] === text && box()?.ta.value === text,
       undo() { if (S.drafts[name] !== text) return "kept"; put(""); return "undone"; } };
   },

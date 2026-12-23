@@ -2262,6 +2262,14 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   owner, the tail only names where the words came from. An unknown `app`, a version with anything else, or a version
   without `app` is a 400 with the reason in `error`, and nothing is sent. Only a client that names itself sends them: the page
   and the Telegram bot do not, their label stays as it was. A hub without `send.app` in `features` ignores both fields.
+- Dictated words (API 1.50, `message.spoken` in `features`): `POST /api/send` takes `spoken`, with a `client_id` (either one
+  missing or another value is a 400). `"draft"`: the words were dictated, a person pressed Send — the owner's message as
+  usual, but it answers no open card. `"sent"`: the command to send was spoken too, and someone nearby could have said it.
+  Such a message goes to the very session it names or nowhere, answers no card and is not the owner's word for `--for`; the
+  session reads the mark and the rule to ask by a card before money, production, the irreversible and words to people. A
+  command (`/…`), a quote, a reply, a card, the liaison, a mini-hub's executor and a session that is gone are a 409
+  `{receipt: "refused", code: "spoken_route", error}`: nothing was sent, keep the draft. Its feed row carries
+  `spoken: "sent"`: say so next to the words. A hub without the feature: do not send by voice.
 - `news: true` on a feed row `out` (API 1.32) is a result that the core counts as new for the owner (the same one as `out_head`
   and `unread`: an answer to the owner, not an answer to the hub or a result sent to another session). The page counts
   "New N" from such rows and places the "Last read" line; a plugin that draws its own "new" mark should take them too, not

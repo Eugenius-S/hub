@@ -13,6 +13,7 @@ import { createEars } from "./ears.js";
 import { context, intend } from "./intents.js";
 import { createPhrases, plain } from "./phrases.js";
 import { createRunner } from "./plan.js";
+import { attachSend } from "./send.js";
 import { attach as remarks } from "./shots.js";
 import { NAME, said, undone } from "./words.js";
 
@@ -23,37 +24,42 @@ const SILENT = 3000;         // ms after the person fell silent: no words came �
 const TYPING = 2000;         // ms since the last key: the person is typing, the page is not theirs to lose
 const IDLE = 5 * 60_000;     // ms with nothing said to the hub: the microphone goes off by itself
 
-export function createDive(hub, { ears = createEars, parts = [] } = {}) {
+export function createDive(hub, { ears = createEars, parts = [attachSend] } = {}) {
   const t = hub.t, words = createPhrases(t);
   let on = false, first = true, heard = "", note = null, last = null;
   let no = 0, closed = 0, starts = 0, stopped = 0;   // phrases and beginnings of speech; those up to the last stop are closed
   let doubt = false, talking = false, silent = 0, idle = 0, typed = 0;
   const asked = new Map();     // phrase number → { text, focus }
   let question = null;         // { yes(), names?: (name) → void }
-  let focus = "", draft = null;   // the session last spoken of; the draft put by voice: { name, text }
+  let focus = "", draft = null;   // the session last spoken of; the draft put by voice: { name, text, files? }
   const named = (name) => NAME + name + NAME;
 
+  // the light and the pointer on what the step is about to touch
+  async function near(step) {
+    const target = step.target?.();
+    if (!target) return cloud.aim(null);
+    target.scrollIntoView?.({ block: "nearest" });
+    await cloud.aim(target);
+    await new Promise((r) => setTimeout(r, LOOK));
+  }
   const runner = createRunner({
     async approach(step) {
-      const target = step.target?.();
-      if (!target) return cloud.aim(null);
-      target.scrollIntoView?.({ block: "nearest" });
-      await cloud.aim(target);
-      await new Promise((r) => setTimeout(r, LOOK));
+      await near(step);
+      await step.hold?.();
     },
     changed(st) {
       if (!on) return;
       if (st.mode === "done" || st.mode === "stopped") first = false;
-      if (st.mode === "done") note = null;
+      if (st.mode === "done" || st.mode === "stopped") note = null;
       draw();
       const end = st.mode === "done" && st.results.at(-1);
-      if (end?.id === "collect") draft = { name: end.step.name, text: S.drafts[end.step.name] };   // the remarks put into a field
+      if (end?.id === "collect") draft = { name: end.step.name, text: S.drafts[end.step.name], files: [...(S.pending[end.step.name] || [])] };   // the remarks put into a field
       if (end && draft && ["write", "collect"].includes(end.id)) say({ line: t("web.dive.send_ready", { name: named(draft.name) }), more: t(sendable() ? "web.dive.send_how" : "web.dive.send_press"), stay: true });
     },
   });
   const cloud = createCloud({ el: hub.el, t, onStop: stop, onOff: micPress, onName: pick });
   const mic = ears({ speech, live, final, plan, over: (why) => turn(false, why) });
-  const sendable = () => attached.some((p) => p.send);
+  const sendable = () => attached.some((p) => p.send && p.ready());
 
   // --- what the strip shows: the runner's state, else a line of our own, else what is being heard
   function draw() {
@@ -63,7 +69,7 @@ export function createDive(hub, { ears = createEars, parts = [] } = {}) {
     const view = (narrow) => {
       const own = said(t, st, { first, narrow, touch: TOUCH.matches });
       const hearing = heard && !own?.act ? { ...quiet, line: heard, hear: true } : null;
-      return (own?.act && own) || note || hearing || own || quiet;
+      return (own?.act && own) || (!note && own?.stay && own) || hearing || note || own || quiet;
     };
     cloud.show(view(NARROW.matches));
     for (const p of attached) p.show?.(view(true));   // the small window of remarks is as narrow as a phone
@@ -141,7 +147,7 @@ export function createDive(hub, { ears = createEars, parts = [] } = {}) {
       if (question?.glued) return own.yes();
       if (!draft || S.drafts[draft.name] !== draft.text || S.cur?.name !== draft.name) return tell("nothing_to_send");
       const by = attached.find((p) => p.send);
-      if (!by) return tell("send_press");
+      if (!by?.ready()) return tell("send_press");
       by.send(draft, text);
     },
   };
@@ -279,7 +285,7 @@ export function createDive(hub, { ears = createEars, parts = [] } = {}) {
     awake(); seen(); draw();
   }
 
-  const dive = { t, hub, acts, fieldFree, runner, cloud, say, ask, run, stop, undo, turn, pick, seen, named, words, context, get on() { return on; }, get draft() { return draft; },
+  const dive = { t, hub, acts, tell, redraw: draw, beginnings: () => starts, heardUntil: () => mic.until?.() ?? performance.now(), fieldFree, runner, cloud, say, ask, run, stop, undo, turn, pick, seen, named, words, context, get on() { return on; }, get draft() { return draft; },
     // sessions whose name is in the words, by the list's own names
     names: (text) => { const p = ` ${plain(text)} `; return (S.snap?.sessions || []).map((s) => s.name).filter((n) => p.includes(` ${plain(n)} `)); },
     hear: { speech, live, final, plan } };   // what the ears call: a test speaks through it
@@ -289,7 +295,7 @@ export function createDive(hub, { ears = createEars, parts = [] } = {}) {
 
 export let dive = null;
 export default async function register(hub) {
-  dive = createDive(hub, { parts: [remarks] });
+  dive = createDive(hub, { parts: [attachSend, remarks] });
   // a machine where it cannot start still has the button when the reason is the person's to mend (a sign-in, Codex itself)
   let can = { ok: false, why: "failed" };
   try { can = await (await fetch("/api/dive")).json(); } catch { return; }
