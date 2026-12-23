@@ -5,6 +5,22 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-23
+- Settings → Secrets: the line under a secret and the "Last time" row of its window start with the date and time, then
+  say who did what: "session maps filled it in on console.example.com", "you copied it", "given to session maps,
+  outcome unknown", "Nobody has used it yet". In Russian and Ukrainian the verb now agrees with "session". Reload the
+  page — thanks: @kalimullin (PR #261)
+- Settings → Secrets: a hidden or code field of a secret has an eye at its end. It shows what you are typing there and
+  hides it again; a saved value never comes to the page, so the eye has nothing else to show. The "Open"/"Hidden" chip
+  next to each field's name is gone: the kind of a field stays in its "…" menu. Reload the page; no setting is
+  needed — thanks: @kalimullin (PR #262)
+- The "Away" panel takes the "Other" term in hours or in days: a unit menu stands beside the number, hours by default.
+  More than 30 days is refused right under the field, and an empty or zero term asks for a number above zero. A term
+  already set shows in days from two days up. Reload the page — thanks: @kalimullin (PR #263)
+- `hub task run critic-…` is refused at once: these names belong to the critics. Before, the request was taken, waited
+  in the queue and failed at its start, saying the name was taken by another session. Needs `hub restart` — thanks:
+  @visualpharm (PR #254)
+
 ## 2026-12-22
 - Sessions run on Claude Code 2.1.355: opus and sonnet are the 5.6 models. The model button under the input field and
   its menu now say "Opus 5.6" and "Sonnet 5.6"; a session set to opus or sonnet moves to the new model on its next
@@ -54,20 +70,6 @@ attaches to each session's next message only what it has not seen yet; the page 
 - In the dark theme the selected half of a switch is visible again: "All | Now" above the session list and the other
   two-part switches of the Clean look. Its plate was almost the colour of the track around it, so both halves looked the
   same. The light theme is unchanged. Reload the page — thanks: @visualpharm (PR #248)
-- Settings → Secrets: the line under a secret and the "Last time" row of its window start with the date and time, then
-  say who did what: "session maps filled it in on console.example.com", "you copied it", "given to session maps,
-  outcome unknown", "Nobody has used it yet". In Russian and Ukrainian the verb now agrees with "session". Reload the
-  page — thanks: @kalimullin (PR #261)
-- Settings → Secrets: a hidden or code field of a secret has an eye at its end. It shows what you are typing there and
-  hides it again; a saved value never comes to the page, so the eye has nothing else to show. The "Open"/"Hidden" chip
-  next to each field's name is gone: the kind of a field stays in its "…" menu. Reload the page; no setting is
-  needed — thanks: @kalimullin (PR #262)
-- The "Away" panel takes the "Other" term in hours or in days: a unit menu stands beside the number, hours by default.
-  More than 30 days is refused right under the field, and an empty or zero term asks for a number above zero. A term
-  already set shows in days from two days up. Reload the page — thanks: @kalimullin (PR #263)
-- `hub task run critic-…` is refused at once: these names belong to the critics. Before, the request was taken, waited
-  in the queue and failed at its start, saying the name was taken by another session. Needs `hub restart` — thanks:
-  @visualpharm (PR #254)
 
 ## 2026-12-21
 - An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed
