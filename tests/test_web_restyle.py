@@ -117,6 +117,19 @@ class SameData(PageInChrome):
         after = self.page({"until": f"{chip} !== __was[0] && {foot} !== __was[1]", "ms": 8000}, {"eval": f"[{chip}, {foot}]"})
         self.assertTrue(after[0]["until"], (got[2], after))
 
+    def test_a_redraw_held_by_a_selection_comes_when_the_hold_ends(self):
+        """Nothing else asks for it on a quiet hub: a plugin that connected meanwhile stayed unseen until the next event."""
+        self.fleet()
+        select = "(getSelection().selectAllChildren(document.querySelector('.feed-inner [data-key] .b')), String(getSelection()))"
+        rows = "document.querySelectorAll('#list .srow').length"
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a", "init": "window.__hubHoldMs = 2500"},
+                        {"until": f"{rows} >= 4 && !!document.querySelector('.feed-inner [data-key] .b')", "ms": 10000}, {"sleep": 500},
+                        {"eval": select}, {"eval": f"window.__n = {rows}"})
+        self.assertTrue(got[3]["eval"], got)
+        self.ev("session.requested", "e", session_id="s-e", cwd="/w")
+        got = self.page({"until": f"{rows} > window.__n", "ms": 8000}, {"eval": "String(getSelection()) !== ''"})
+        self.assertEqual([got[0]["until"], got[1]["eval"]], [True, True], got)   # drawn with the text still selected
+
 
 def load_tests(loader, standard, pattern):
     """Only its own tests: the page's class comes with the import, and its tests already run in test_web_e2e."""
