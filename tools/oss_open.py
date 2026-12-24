@@ -311,14 +311,33 @@ def check_pages(folder, forbid):
     return bad
 
 
-def suite(tree):
-    """The whole suite on the tree; it must leave the tree as it was (the tree is what goes out, checked before)."""
+def keep_output(path, text):
+    """The whole output of a red suite in the file, and what a refusal says of it: where it is and the tests it names
+    (failed after the retry, or hung) — its last lines have only a count of chunks."""
+    from tools import test as runner   # here: it reads the names of the test files as it loads
+    names = list(dict.fromkeys(runner.names_in([text]) + re.findall(r"(?m)^(HUNG: .+?) — over ", text)))
+    red = f"red tests ({len(names)}): {', '.join(names)}" if names else "no test is named in the output"
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8", errors="replace") as f:
+            f.write(text)
+    except OSError as e:   # a full disk hides neither the red nor the names
+        return f"{red}; the whole output is not saved: {e}"
+    return f"{red}; the whole output: {path}"
+
+
+def suite(tree, log=None):
+    """The whole suite on the tree; it must leave the tree as it was (the tree is what goes out, checked before). The
+    output of a red one goes to the file log, when it is given."""
     try:
         r = run([sys.executable, os.path.join("tools", "test.py")], cwd=tree, check=False)
     except Failed as e:
         return [f"the whole suite: {e}"]
-    tail = (r.stdout + r.stderr).strip().splitlines()[-3:]
+    text = r.stdout + r.stderr
+    tail = text.strip().splitlines()[-3:]
     bad = [] if r.returncode == 0 and tail and tail[-1].startswith("OK") else ["the whole suite: " + " | ".join(tail)]
+    if bad and log:
+        bad.append(keep_output(log, text))
     left = run(["git", "status", "--porcelain"], cwd=tree).stdout.strip()
     return bad + ([f"the suite changed the tree: {left[:300]}"] if left else [])
 
