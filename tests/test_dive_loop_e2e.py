@@ -243,6 +243,69 @@ class Loop(D.Dive):
         self.assertNotIn("Delete now", got[-1]["eval"])
         self.assertEqual(list(ctx["cards"].values()), ["billing"])
 
+    # a field and a long text of the page's own, put into the page by the test
+    FIELD = """((type, value) => { const i = document.createElement('input'); i.type = type; i.value = value; i.setAttribute('aria-label', 'Zed'); i.className = 'zed'; document.querySelector('#main .feed').prepend(i); })"""
+    TYPE = """((text) => { const f = JSON.parse(told.at(-1)[1]).fields; return calls(['type', { id: Object.keys(f).find((k) => f[k] === 'Zed'), text }]); })"""
+
+    def typed(self, kind, was, text):
+        return [js(f"{self.FIELD}('{kind}', '{was}')"), js("phrase('fill it in for me please')"), *calls(["look", {}]), js(f"{self.TYPE}('{text}')"), {"until": "window.ended === 2", "ms": 6000}]
+
+    def test_a_value_the_field_does_not_take_leaves_what_was_there(self):
+        got = self.page(*self.start(), *self.typed("number", "8", "1.5 hours"), {"eval": "[document.querySelector('.zed').value, JSON.parse(told.at(-1)[1]).done]"})
+        self.assertEqual(got[-1]["eval"], ["8", False])
+
+    def test_the_caption_of_a_filled_field_is_no_session_to_press(self):
+        got = self.page(*self.start(), *self.typed("text", "", "north"), js("answer('.')"), {"sleep": 200}, {"eval": f"[document.querySelector('.zed').value, ({LINE}).includes('Zed'), !!document.querySelector('.dive-first .dive-name')]"})
+        self.assertEqual(got[-1]["eval"], ["north", True, False])
+
+    def test_undo_that_keeps_the_persons_edit_goes_nowhere(self):
+        """In some languages the word is "go back" too: that is for when the hub has done nothing."""
+        with open(os.path.join(self.state, "hub.json")) as f:
+            config = json.load(f)
+        with open(os.path.join(self.state, "hub.json"), "w") as f:
+            json.dump({**config, "language": "pt-BR"}, f)
+        got = self.page(*self.start("maps"), js("location.hash = '#/s/design'"), {"sleep": 500}, *self.typed("text", "", "north"), js("answer('.')"), js("document.querySelector('.zed').value = 'mine'"),
+                        js("phrase('desfazer')"), {"sleep": 700}, {"eval": "[location.hash, document.querySelector('.zed')?.value]"})
+        self.assertEqual(got[-1]["eval"], ["#/s/design", "mine"])
+
+    def test_a_step_that_was_not_done_does_not_end_in_silence(self):
+        got = self.page(*self.start(), js("phrase('make the page dark please')"), *calls(["press", {"id": "c9999"}]), js("answer('?')"), {"sleep": 200}, {"eval": LINE})
+        self.assertIn("Didn't get", got[-1]["eval"])
+
+    def test_a_long_page_is_read_from_its_beginning(self):
+        got = self.page(*self.start(), js("location.hash = '#/settings/theme'"), {"sleep": 700},
+                        js("(() => { const p = document.createElement('p'); p.textContent = 'Newest. ' + 'older '.repeat(1500); document.querySelector('#main .feed').prepend(p); })()"),
+                        js("phrase('what does it say here')"), *calls(["read", {"then": "answer"}]), {"eval": "told.at(-1)[1].includes('Newest.')"})
+        self.assertIs(got[-1]["eval"], True)
+
+    def test_an_answer_about_no_session_offers_no_details_of_the_one_before(self):
+        got = self.page(*self.start(), *about("is maps done with the north"), js("answer('maps cuts the tiles.')"), {"sleep": 200}, {"eval": LINE}, js("phrase('what does the schedule have for tomorrow')"),
+                        *calls(["hub", {"what": "schedule", "then": "answer"}]), js("answer('The schedule is empty.')"), {"sleep": 200}, {"eval": LINE})
+        self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), str)], ["maps cuts the tiles.|More details", "The schedule is empty.|"])
+
+    def test_a_short_word_is_searched_for(self):
+        got = self.page(*self.start(), js("import('/ext/dive/reads.js').then(async ({ reads }) => { window.none = await reads.search({ id: 'maps', words: ' ' }); await reads.search({ id: 'maps', words: 'CI' }); window.looked = performance.getEntriesByType('resource').filter((r) => r.name.includes('/api/history/search')).map((r) => new URL(r.name).searchParams.get('q')); })"),
+                        {"until": "!!window.looked", "ms": 9000}, {"eval": "[none, looked[0]]"})
+        self.assertEqual(got[-1]["eval"], ["Give the words to look for.", "CI"])
+
+    def test_nothing_to_add_to_a_question_of_other_words_shows_the_sessions_line(self):
+        got = self.page(*self.start(), *about("is maps done with the north"), js("answer('.')"), {"sleep": 200}, {"eval": LINE})
+        self.assertIn("Cuts the tiles of the south", got[-1]["eval"])
+
+    def test_words_dictated_ahead_are_found_in_the_finished_text(self):
+        """The model read "tell maps check the north"; the finished text has a capital and a comma there."""
+        got = self.page(*self.start(), js("phrase('Tell maps: Check the north, please look')"), *calls(["draft", {"id": "maps", "from": "check the north please"}]),
+                        {"until": "document.getElementById('msg')?.value === 'Check the north, please look'", "ms": 4000})
+        self.assertTrue(got[-1]["until"])
+
+    def test_of_a_long_story_of_a_session_the_newest_stays(self):
+        code = """import('/ext/dive/reads.js').then(async ({ reads }) => { const real = window.fetch, items = Array.from({ length: 13 }, (_, i) => ({ kind: 'out', ts: 1, text: `row${i}. ` + 'x'.repeat(1500) }));
+          for (let i = 0; i < 40; i++) D.hub.snapshot().delegations.push({ session: 'maps', state: 'working', since: 1, words: 'w'.repeat(300) });
+          window.fetch = (url, ...more) => (String(url).includes('/api/timeline') ? Promise.resolve(new Response(JSON.stringify({ items }), { headers: { 'content-type': 'application/json' } })) : real(url, ...more));
+          try { const got = JSON.stringify(await reads.session({ id: 'maps' })); window.story = [got.length < 8001, got.includes('row11.'), got.includes('row12.'), got.includes('row0.')]; } catch (e) { window.story = String(e); } finally { window.fetch = real; } })"""
+        got = self.page(*self.start(), js(code), {"until": "!!window.story", "ms": 5000}, {"eval": "story"})
+        self.assertEqual(got[-1]["eval"], [True, True, True, False])
+
     def test_the_secrets_are_not_read(self):
         got = self.page(*self.start(), js("location.hash = '#/settings/secrets'"), {"sleep": 700}, js("phrase('what does it say here')"),
                         *calls(["look", {}], ["read", {"then": "answer"}]), {"eval": "told.map((x) => x[1])"})

@@ -54,7 +54,7 @@ export function screenText() {
   for (const n of from.querySelectorAll(SECRET)) if (n.innerText) text = text.replace(n.innerText, "");
   // of a conversation the end is on the screen, of anything else the beginning
   text = text.replace(/\n\s*\n+/g, "\n").trim();
-  return `${title()}\n${from.querySelector(".feed") ? text.slice(-TEXT) : text.slice(0, TEXT)}`;
+  return `${title()}\n${S.cur && top() === document ? text.slice(-TEXT) : text.slice(0, TEXT)}`;
 }
 
 // after a step: the page draws in steps of its own, a list comes from the server
@@ -80,7 +80,7 @@ export function typing(id, text) {
       f.node.focus({ preventScroll: true }); put(text);
       for (let i = 0; i < 10 && !refusedNow(); i++) await new Promise((r) => setTimeout(r, 20));   // a field that saves by itself
       step.refused = refusedNow();
-      if (step.refused) put(was);   // the page shows what the hub has
+      if (step.refused || f.node.value !== text) put(was);   // the page shows what the hub has; a number or a time the field did not take left it empty
     },
     check: () => f.node.value === text && !step.refused,
     undo() { if (f.node.value !== text) return "kept"; put(was); return "undone"; } };

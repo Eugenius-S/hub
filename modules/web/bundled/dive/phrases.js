@@ -32,8 +32,12 @@ export function createPhrases(t) {
   };
 }
 
-// the person's own words from where the model says they begin: found once, else null
+// the person's own words from where the model says they begin: found once, else null. The model may have read the live words, and
+// the finished text has other capitals and commas: then by the words themselves
 export function tail(text, anchor) {
   const at = text.indexOf(anchor);
-  return at < 0 || text.indexOf(anchor, at + 1) >= 0 ? null : text.slice(at).trim();
+  if (at >= 0) return text.indexOf(anchor, at + 1) >= 0 ? null : text.slice(at).trim();
+  const all = [...text.matchAll(/[\p{L}\p{M}\p{N}]+/gu)], want = plain(anchor).split(" ").filter(Boolean);
+  const hits = want.length ? all.filter((_, i) => want.every((w, k) => all[i + k] && plain(all[i + k][0]) === w)) : [];
+  return hits.length === 1 ? text.slice(hits[0].index).trim() : null;
 }

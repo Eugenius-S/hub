@@ -113,6 +113,14 @@ class Shots(D.Dive):
         (data,) = self.sent()
         self.assertEqual((data["to"], data["text"], data["spoken"], len(data["attachments"])), ("billing", "The label is small [Image #1]", "sent", 1))
 
+    def test_a_remark_heard_ahead_leaves_no_request_behind(self):
+        """The live words had sent it to the model; taken as a remark, it is waited for no more: "send" is not refused."""
+        soon = self.SOON.replace("{ " + PART.split(" ({")[0], "{ parts: [R.attachSend, (d, h) => (window.P = R.attach(d, h))], " + PART.split(" ({")[0])
+        got = self.page(*self.at(), js(soon), {"until": "window.still && D.on", "ms": 3000}, js(f"{self.LIVE}('Remark: the label is small')"), {"until": "asked.length === 1", "ms": 3000},
+                        js("(D.hear.speech(false), D.hear.final('Remark: the label is small'))"), {"sleep": 500}, {"eval": "[gone.length, P.notes()]"})
+        self.assertTrue(got[-4]["until"])
+        self.assertEqual(got[-1]["eval"], [1, True])
+
     def test_the_small_model_names_a_remark_and_whose_the_list_is(self):
         got = self.page(*self.at(), said("Remark: the label is small"), said("The gap is wide as well"), {"eval": "(plan(['note', '', 'The gap']), P.notes())"},
                         line("No. 2 has no picture|Choose a window"), said("Give them to the design people"), {"eval": "(plan(['collect', 'design', '']), 1)"},

@@ -10,6 +10,7 @@ import { plain } from "./phrases.js";
 
 const ROWS = 12, ROW = 400, LAST = 1200;   // rows of a feed's end, characters of a row and of the last message
 let searches = 0;
+const ALL = 8000;       // characters of all that is told of a session
 const NEAR = 250;       // ms the feed may take to go with the question
 const FOUND = 15, HITS = 12, WAIT = 6000;
 const KINDS = { in: "to it", out: "it said", sys: "note" };
@@ -50,12 +51,14 @@ async function session({ id }) {
   let feed = [];
   try { feed = (await get(`/api/timeline?session=${encodeURIComponent(id)}`)).items || []; } catch { feed = null; }
   const said = (feed || []).filter((i) => KINDS[i.kind] && i.text), last = said.findLast((i) => i.kind === "out");
-  return compact({ id, "what it is": cut(s.about, 200), state: stateOf(s), since: ago(s.since),
-    "what it needs from the person": awaited(s), "waits for": cut(s.waiting?.text, ROW), "tasks given to it": tasksOf(id).map(task),
+  const rows = said.filter((i) => i !== last).slice(-ROWS).map(row), out = compact({ id, "what it is": cut(s.about, 200), state: stateOf(s), since: ago(s.since),
+    "what it needs from the person": awaited(s), "waits for": cut(s.waiting?.text, ROW), "tasks given to it": tasksOf(id).slice(-ROWS).map(task),
     "runs in the background": (s.background || []).map((b) => `${cut(b.title, 120)}, since ${ago(b.since)}`), "its executors at work": s.executors_live || 0,
     "in short": s.gist && `${ago(s.gist.ts)}: ${cut(gist(s), ROW)}`, "for the person who comes back": s.away && `${ago(s.away.ts)}: ${cut(s.away.text, LAST)}`,
     "doing now": s.status === "working" ? cut(s.recap?.text, ROW) : "", "its last message": last && `${ago(last.ts)}: ${cut(last.text, LAST)}`,
-    "the end of the feed, the oldest first": feed ? said.filter((i) => i !== last).slice(-ROWS).map(row) : "could not be read" });
+    "the end of the feed, the oldest first": feed ? rows : "could not be read" });
+  while (rows.length && JSON.stringify(out).length > ALL) rows.shift();   // the oldest go, not the newest: what is longer is cut at its end on the way
+  return out;
 }
 
 // the same from the snapshot alone, at once and short
@@ -122,7 +125,9 @@ const hub = (args) => HUB[args.what]?.(args).join("\n") || "Nothing.";
 
 async function search({ id, words }) {
   if (!live().some((s) => s.name === id)) return "There is no session with this id.";
-  const own = (words || "").split(/\s+/).filter((w) => w.length > 2).slice(0, 3), hits = new Map(), end = performance.now() + WAIT;
+  // short words ("CI", most words of Chinese) only when there are no longer ones
+  const all = (words || "").split(/\s+/).filter(Boolean), long = all.filter((w) => w.length > 2), own = (long.length ? long : all).slice(0, 3), hits = new Map(), end = performance.now() + WAIT;
+  if (!own.length) return "Give the words to look for.";
   // the past comes in portions, the newest first: gone on with until there is enough, all is searched or the time is over
   const one = async (w, tab) => { try { return await portions(w, tab); } catch { return false; } };   // what was found by then stays
   const portions = async (w, tab) => {

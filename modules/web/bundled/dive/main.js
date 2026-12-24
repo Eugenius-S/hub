@@ -262,17 +262,18 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     awake();
     if (early && !mine) unlead(early, text);
     const kind = words.kind(text);
-    if (kind) { if (mine) drop(before.sent.no); return own[kind](text); }
+    const taken = () => { if (mine) drop(early.no); };   // done without the model: what it was asked ahead is waited for no more
+    if (kind) { taken(); return own[kind](text); }
     if (words.refuses(text)) { forget(mine ? early.no - 1 : no); runner.stop(); question = null; }   // "no, open maps": the request itself stays
     if (question?.names) {
       const names = question.said ? [question.said(text)].filter(Boolean) : dive.names(text);
-      if (names.length === 1 && (question.said || bare(text, names[0]))) return pick(names[0]);
+      if (names.length === 1 && (question.said || bare(text, names[0]))) { taken(); return pick(names[0]); }
     }
     const p = { no: no + 1, text, at: Date.now() };
     for (const part of attached) {
       const got = part.phrase?.(p);
-      if (got === true) { question = null; return thaw(); }
-      if (Array.isArray(got)) return run(got);
+      if (got === true) { taken(); question = null; return thaw(); }
+      if (Array.isArray(got)) { taken(); return run(got); }
     }
     const got = request(text);
     if (got) { forget(); return obeyed(got, text); }
@@ -409,6 +410,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   // whole — words put into a field end the phrase, as a question or a line of the page's own does: nothing more is waited for
   // from the model, so that "send" said at once finds nobody at work
   async function step(a, steps, spoken = "") {
+    a.acted = true;   // a call that was refused before it came to a step is nothing done
     const st = await new Promise((ok) => run(unlit(steps), spoken, false, { a, plan: a.plan, over: () => drop(a.no), begun: (n) => { a.plan = n; ends.push({ no: n, ok }); } }));
     if (a.whole) return drop(a.no);
     if (st.no !== a.plan || st.mode !== "stopped") return { done: true, screen: await after() };
@@ -448,10 +450,12 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
       a.said = ""; a.at = Date.now();
       return pass(a);
     }
+    const line = kind === "done" && !a.head && !code;   // nothing to say beyond the session's own line, and it is not on the plate yet
+    if (line) a.head = headline(a.id);
     if (kind !== "answer" && !a.head) return lost(a.no, code || "failed");
     if (a.ahead) a.over = true; else asked.delete(a.no);
     focus = a.id; before = [...before, { text: a.text, about: [a.id] }].slice(-3);
-    if (kind === "answer") show(a, text); else draw();
+    if (kind === "answer" || line) show(a, line ? "" : text); else draw();
   }
   function answer(a, text) {
     const about = names(text);
@@ -467,7 +471,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     if ([...asked.values()].some((b) => b.no > a.no && !b.ahead)) { held = { a, words }; return; }
     held = null; latest = a.no; forget(a.no - 1);
     // the answer is short; the rest — for the asking, by the word or by this press
-    const id = a.id || (a.then && focus), more = id && !a.details ? { press: () => { awake(); tellAbout(id, a.text, true); }, label: t("web.dive.details") } : {};
+    // about the session this answer names or was read from, not the one spoken of before it
+    const id = a.id || (a.then && (names(words)[0] || a.read)), more = id && !a.details ? { press: () => { awake(); tellAbout(id, a.text, true); }, label: t("web.dive.details") } : {};
     const head = a.head ? t({ waits: "web.dive.brief_waits", works: "web.dive.brief_works", rests: "web.dive.brief_rests" }[a.head.kind], { name: named(a.head.id), text: a.head.text }) : "", own = link(words, names(words));
     say({ line: head && own ? `${head}${/[.!?\u2026]$/.test(head) ? "" : "."} ${own}` : head || own, more: a.head?.ts ? ago(a.head.ts) : "", long: true, from: a, ...more });
   }
@@ -546,7 +551,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   // "put it back as it was": all the hub has done by the last request; it has done nothing — to where the person was before
   function takeBack(text) {
     const r = undo();
-    if (!r?.undone.length && !r?.cannot.length && request(text)?.do === "back") obeyed({ do: "back" }, text);
+    if (!r?.undone.length && !r?.cannot.length && !r?.kept.length && request(text)?.do === "back") obeyed({ do: "back" }, text);
   }
   function undo() {
     question = null; held = null; forget();

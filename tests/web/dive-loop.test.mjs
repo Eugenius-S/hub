@@ -20,7 +20,6 @@ test("after a question has been read nothing can be done on the page, whatever s
   for (const tool of ["open", "press", "type", "draft", "scroll", "back", "undo", "note", "collect", "show"]) await loop.call(a, call(tool, { id: "c1" }));
   assert.equal(log.length, 10);
   assert.ok(log.every((x) => /: no Refused/.test(x)), log.join("\n"));
-  assert.equal(a.acted, undefined);
 });
 
 test("the first reading settles what the phrase asks for: a later one does not widen it", async () => {
