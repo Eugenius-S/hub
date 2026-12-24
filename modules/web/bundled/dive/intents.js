@@ -25,7 +25,7 @@ const CONTROLS = 40;   // of them the model gets: the page's tabs, buttons and s
 const MOST = 140;   // names the model gets: a big hub has hundreds of sleeping sessions, and each name costs time
 
 // what is on the screen: a section by its id, else the session
-function here() {
+export function here() {
   const section = /^#\/settings\/([\w-]+)/.exec(location.hash)?.[1];
   return section ? `set-${section}` : Object.keys(PAGES).find((id) => location.hash === PAGES[id]) || S.cur?.name || "";
 }

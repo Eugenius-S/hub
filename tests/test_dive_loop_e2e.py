@@ -173,10 +173,10 @@ class Loop(D.Dive):
         self.assertEqual(got[-1]["eval"], "billing has two left.|More details")
 
     def test_the_plain_beginning_is_done_at_once_and_taken_back_with_the_rest(self):
-        got = self.page(*self.at(), js(self.SOON), {"until": "window.still && D.on", "ms": 3000}, DO, js(f"{self.LIVE}('Open maps and make it all')"), {"until": "location.hash === '#/s/maps' && asked.length === 1", "ms": 3000},
+        got = self.page(*self.at(), js(self.SOON), {"until": "window.still && D.on", "ms": 3000}, DO, js(f"{self.LIVE}('Open maps and turn on all')"), {"until": "location.hash === '#/s/maps' && asked.length === 1", "ms": 3000},
                         # the words go on: the same beginning is not done twice
                         js("D.hear.live(' dark')"), {"until": "asked.length === 2", "ms": 3000}, {"eval": "D.runner.state().results.length"},
-                        js("(D.hear.speech(false), D.hear.final('Open maps and make it all dark.'))"), *calls(["open", {"id": "maps", "asked": "open"}], ["open", {"id": "set-theme", "asked": "make it"}]),
+                        js("(D.hear.speech(false), D.hear.final('Open maps and turn on all dark.'))"), *calls(["open", {"id": "maps", "asked": "open"}], ["open", {"id": "set-theme", "asked": "turn on"}]),
                         {"eval": "[told.at(-2)[1], location.hash, D.runner.state().results.length]"}, js("answer('.')"), js("phrase('undo')"), {"until": "location.hash === '#/s/design'", "ms": 4000})
         evals = [g["eval"] for g in got if "eval" in g and g["eval"] not in (1, True, {})]
         self.assertEqual(evals[-1][0], "It is on the screen already. Go on with the rest, or finish.")
@@ -184,10 +184,19 @@ class Loop(D.Dive):
         self.assertTrue(got[-1]["until"])
 
     def test_a_beginning_that_was_not_said_after_all_is_taken_back(self):
-        got = self.page(*self.at(), js(self.SOON), {"until": "window.still && D.on", "ms": 3000}, DO, js(f"{self.LIVE}('Open maps and make it dark')"), {"until": "location.hash === '#/s/maps' && asked.length === 1", "ms": 3000},
-                        js("(D.hear.speech(false), D.hear.final('He said open maps and make it dark'))"), {"until": "location.hash === '#/s/design'", "ms": 4000}, {"eval": "gone.length"})
+        got = self.page(*self.at(), js(self.SOON), {"until": "window.still && D.on", "ms": 3000}, DO, js(f"{self.LIVE}('Open maps and turn on the dark')"), {"until": "location.hash === '#/s/maps' && asked.length === 1", "ms": 3000},
+                        js("(D.hear.speech(false), D.hear.final('He said open maps and turn on the dark'))"), {"until": "location.hash === '#/s/design'", "ms": 4000}, {"eval": "gone.length"})
         self.assertTrue(got[-2]["until"])
         self.assertEqual(got[-1]["eval"], 1)
+
+    def test_the_rest_goes_to_the_model_and_a_talk_nearby_puts_the_page_back(self):
+        for said, place in (("-", "#/s/design"), ("?", "#/s/maps"), (".", "#/s/maps")):
+            with self.subTest(said):
+                got = self.page(*self.start(), js("phrase('Open maps and tell me when you are free')"), {"until": "asked.length === 1", "ms": 4000}, {"eval": "asked[0][1]"}, js(f"answer({json.dumps(said)})"), {"sleep": 500},
+                                {"eval": f"[location.hash, {LINE}]"})
+                self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), str)][-1], "tell me when you are free")
+                self.assertEqual(got[-1]["eval"][0], place)
+                self.assertEqual("Didn't get" in got[-1]["eval"][1], said == "?", got[-1]["eval"])
 
     def test_a_request_that_begins_with_a_no_is_done(self):
         got = self.page(*self.at(), js(self.SOON), {"until": "window.still && D.on", "ms": 3000}, DO, js(f"{self.LIVE}('No, make the page dark')"), {"until": "asked.length === 1", "ms": 3000},

@@ -78,9 +78,11 @@ test("it and more are about the session last spoken of, and about nothing when t
   assert.deepEqual([quick.read("open it", here), quick.read("more details", here)], [null, null]);
 });
 test("the plain beginning of a longer request", () => {
-  const quick = make("en"), here = world("en"), lead = (text) => { const got = quick.lead(text, here); return got && [got.do, got.id].filter(Boolean).join(" "); };
-  assert.deepEqual(["Open the settings and turn on large pictures", "Open billing, then tell it to check", "Go back and open maps"].map(lead), ["open to-settings", "open billing", "back"]);
-  assert.deepEqual(["Open the settings, and then turn on large pictures, please.", "Now go back and open Maps"].map((x) => quick.lead(x, here).rest), ["turn on large pictures, please.", "open Maps"]);
+  const quick = make("en"), here = world("en"), lead = (text) => { const got = quick.lead(text, here); return got && [got.id, got.rest]; };
+  assert.deepEqual(["Open the settings and turn on large pictures", "Open billing, then tell it to check", "Okay, now then open maps and go back", "Please open shop-site and then find tiles"].map(lead),
+    [["to-settings", "turn on large pictures"], ["billing", "tell it to check"], ["maps", "go back"], ["shop-site", "find tiles"]]);
+  assert.deepEqual(["Open billing and maps", "Go back and open maps", "Turn off the sounds and open maps"].map(lead), [null, null, null]);
+  assert.deepEqual(["Open the settings, and then turn on large pictures, please."].map((x) => quick.lead(x, here).rest), ["turn on large pictures, please."]);
   assert.deepEqual(["Open the settings", "Open the settings and", "Find the session that did it and open it", "Tell billing to open maps and wait", "He said open maps and left", "Mum and I open the shop"].map(lead), [null, null, null, null, null, null]);
 });
 test("find with a task after it is not a search for all those words", () => {

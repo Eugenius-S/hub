@@ -104,19 +104,23 @@ export function createQuick(t, sounds) {
     const p = polite(plain(text), words.hey), open = head(p, words.open);
     return (open && named(cut(p, open), items, (rest) => sounds.rank(rest, items, FAINT).map((x) => ({ ...x, long: sounds.long(rest) })))) || [];
   }
-  const FIRST = new Set(["open", "press", "back", "home", "list", "close", "next", "prev", "down", "up", "end", "top"]);
   return {
-    // "open the settings and turn on …": the plain request the phrase begins with, when more comes after it
+    // "open the settings and turn on …": the place the phrase begins with, when a request with a verb of its own comes after
+    // it → { id, rest: the words after it as they were written }. Only a place: to open it twice does no harm
     lead(text, world) {
-      const all = polite(plain(text), words.hey).split(" "), ands = new Set(["and", "then", ...plain(t("web.dive.say_and")).split(" ")]), i = all.findIndex((w, n) => n > 1 && ands.has(w));
-      if (i < 0 || !all.slice(i).some((w) => !ands.has(w))) return null;
+      const whole = plain(text).split(" "), all = polite(plain(text), words.hey).split(" ");
+      const ands = new Set(["and", "then", ...plain(t("web.dive.say_and")).split(" ")]), i = all.findIndex((w, n) => n > 1 && ands.has(w));
+      let from = i;
+      while (from > 0 && ands.has(all[from])) from += 1;
+      const rest = i > 0 ? all.slice(from).join(" ") : "";
+      if (!rest || !([words.open, words.press, words.tell, words.find].some((list) => head(rest, list)) || bagOf(rest))) return null;
       const got = this.read(all.slice(0, i).join(" "), world);
-      if (!got || !FIRST.has(got.do) || !got.sure || got.wait) return null;
-      // the rest as it was written: the model gets that alone, the beginning is not done twice
-      const raw = text.trim().split(/\s+/), at = raw.findIndex((w, n) => n > 1 && ands.has(plain(w)));
-      let from = at;
-      while (ands.has(plain(raw[from] || "")) || !plain(raw[from] || "x")) from += 1;
-      return at > 0 && raw.length > from ? { ...got, rest: raw.slice(from).join(" ") } : null;
+      if (got?.do !== "open" || !got.sure || got.wait) return null;
+      // a written word may be several here ("hub-dev"), and politeness stands before them
+      let left = ` ${whole.join(" ")} `.indexOf(` ${all.join(" ")} `);
+      left = whole.join(" ").slice(0, left).split(" ").filter(Boolean).length + from;
+      const raw = text.trim().split(/\s+/), at = raw.findIndex((w) => { if (left <= 0 && plain(w)) return true; left -= plain(w).split(" ").filter(Boolean).length; return false; });
+      return at > 0 ? { id: got.id, rest: raw.slice(at).join(" ") } : null;
     },
     // world: { places: [{ id, names }], controls: [{ id, names }] } → { do, … } or null
     read(text, world) {
