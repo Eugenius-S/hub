@@ -96,7 +96,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   const soon = createSoon({ quiet: mic.quiet,
     read(text) {
       if (question || doubt || starts <= stopped) return null;
-      if (words.kind(text) === "undo") return { do: "undo", key: "undo", sure: true };
+      if (words.kind(text) === "undo") return { do: "undo", key: "undo", sure: true, brief: true };
       return words.kind(text) || words.undoing(text) ? null : request(text);
     },
     act(got) {

@@ -5,6 +5,9 @@ const PAUSE = 250;     // ms of silence
 // ms the live words stay the same: for a request that is clear, for a name only alike, for a name that may go on
 // ("shop-site…"), and for the model — the rest of the words may still be on its way
 const CLEAR = 80, ALIKE = 300, LONGER = 550, ASK = 300;
+// the live words come later than they are said: after "next" the rest of "next on the agenda is..." may still be on its way. A
+// request of a word or two waits for the mark the recognizer ends a phrase with, or for the longer time
+const ENDED = /[\s.!?\u2026\u0964\u3002]$/u;
 const LOOK = 40;
 const TRIES = 3;       // requests to the model ahead of time for one phrase
 
@@ -22,7 +25,7 @@ export function createSoon({ quiet, read, act, ask, drop, same = (a, b) => a ===
     const got = read(now.text);
     if (got) {
       if (got.wait) return;   // free words, or a name to ask about: the finished text says
-      if (!wait(steady >= (got.longer ? LONGER : got.sure ? CLEAR : ALIKE))) return;
+      if (!wait(steady >= (got.longer || (got.brief && !ENDED.test(now.text)) ? LONGER : got.sure ? CLEAR : ALIKE))) return;
       if (now.done?.key !== got.key) { now.done = { key: got.key, no: 0, text: now.text }; now.done.no = act(got); } else now.done.text = now.text;
       return;
     }

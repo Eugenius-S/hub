@@ -48,3 +48,12 @@ test("two phrases that come back as one finished text are both done already", as
   assert.equal(soon.final("Next one next two.".toLowerCase().replace(".", "")).done.key, "next two");
   assert.deepEqual(log, ["next one", "next two"]);
 });
+test("a request of a word or two waits for the end of the phrase: the live words lag behind the speech", async () => {
+  const log = [], soon = () => createSoon({ quiet: () => 1000, read: (t) => (t.trim() === "next" ? { key: "next", sure: true, brief: true } : null), act: () => { log.push("next"); return 0; }, ask: () => 0, drop() {} });
+  const a = soon(); a.live(" next"); await wait(300); a.live(" next on the agenda"); await wait(700);
+  assert.deepEqual(log, []);
+  const b = soon(); b.live(" next"); await wait(100); b.live(" next "); await wait(200);
+  assert.deepEqual(log, ["next"]);
+  const c = soon(); c.live(" next"); await wait(750);
+  assert.deepEqual(log, ["next", "next"]);
+});

@@ -127,7 +127,7 @@ export function createQuick(t, sounds) {
       const p = polite(plain(text), words.hey);
       if (!p) return null;
       const bag = bagOf(p);
-      if (bag) return { do: bag, sure: true };
+      if (bag) return { do: bag, sure: true, brief: true };
       const what = infoOf(p);
       if (what) return { do: "info", id: what.join("+"), sure: true };
       const about = asked(p, world.places, world.focus);

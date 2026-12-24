@@ -8,7 +8,8 @@ attaches to each session's next message only what it has not seen yet; the page 
 ## 2026-12-24
 - Voice control: "undo" said in several words ("put it back as it was") takes back every step of the last request. Said word
   by word, its first word alone was taken for "go back": the page returned, and a switch turned on by the request stayed
-  on. Needs a reload of the page
+  on. A request of a word or two ("next", "close it", "back") waits for the end of the phrase: the first words of "next on
+  the agenda is..." said to somebody else moved the page for a moment. Needs a reload of the page
 - Voice control: requests of several steps go through, and the plain beginning of one ("open the settings and …") is done at
   once, before the rest has been worked out. A press is no longer reported as "only your own press" when the page
   has merely asked the hub something of its own at that moment; "find the session that mended the relay and open it" is a
