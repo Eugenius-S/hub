@@ -5450,6 +5450,7 @@
  "web.dive.say_polite": "please|now|well|okay|ok|so|then|let's|can you|could you",
  "web.dive.say_press": "press|click|choose|select|turn on|turn off|enable|disable|expand|collapse|switch to|set",
  "web.dive.say_resume": "go on|finish it",
+ "web.dive.say_said": "he said|she said|they said|i said|i was told",
  "web.dive.say_self": "what can you do|who are you|what can i say|how do you work|how fast are you",
  "web.dive.say_send": "send|send it|send the message|send the remarks",
  "web.dive.say_stop": "stop|wait|hold on",

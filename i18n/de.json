@@ -6259,6 +6259,7 @@
  "web.dive.say_polite": "bitte|jetzt|also|okay|ok|so|dann|na|mal|kannst du|könntest du",
  "web.dive.say_press": "drücke|drück|klicke|klick|wähle|schalte ein|schalte aus|aktiviere|deaktiviere|ausklappen|einklappen|wechsle zu|stelle",
  "web.dive.say_resume": "mach weiter|mach es fertig",
+ "web.dive.say_said": "er sagte|sie sagte|sie sagten|ich sagte|mir wurde gesagt|man sagte mir|er sagt|sie sagt|sie sagen|er bat|sie bat|er fragte|sie fragte|ich fragte",
  "web.dive.say_self": "was kannst du|wer bist du|was kann ich sagen|wie funktionierst du|wie arbeitest du|wie schnell bist du|was kann der hub|was können Sie|wie benutze ich dich|was kann ich fragen|deine funktionen",
  "web.dive.say_send": "senden|schick es ab|Nachricht senden|Anmerkungen senden",
  "web.dive.say_stop": "stopp|warte|halt",
