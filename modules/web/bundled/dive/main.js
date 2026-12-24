@@ -94,7 +94,11 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   const same = (a, b) => plain(a).replaceAll(" ", "") === plain(b).replaceAll(" ", "");
   // a plain request by the live words, and any other sent to the model ahead of its finished text
   const soon = createSoon({ quiet: mic.quiet,
-    read: (text) => (question || doubt || words.kind(text) || starts <= stopped ? null : request(text)),
+    read(text) {
+      if (question || doubt || starts <= stopped) return null;
+      if (words.kind(text) === "undo") return { do: "undo", key: "undo", sure: true };
+      return words.kind(text) || words.undoing(text) ? null : request(text);
+    },
     act(got) {
       const was = runner.state().no;
       awake(); closed = no; forget(); ahead = true;
@@ -223,6 +227,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   }
   function obeyed(got, text) {
     held = null;
+    if (got.do === "undo") return takeBack(text);
     if (got.do === "ask" || got.do === "more") return tellAbout(got.id, text, got.do === "more");
     if (got.do === "info") { question = null; thaw(); return say({ line: got.id.split("+").map(fact).join(" "), long: true, from: { live: ahead } }); }
     if (got.do === "which") return choose(got.ids, (id) => obeyed({ do: "open", id }, text));
@@ -365,7 +370,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   }
   const own = {
     off: () => turn(false),
-    undo: () => undo(),
+    undo: (text) => takeBack(text),
     resume() { if (question) return own.yes(); if (runner.busy()) return thaw(); note = null; const r = runner.resume(); if (r === "unknown") draw(); else if (r === "nothing") tell("nothing"); },
     yes() { if (question && !question.yes) { thaw(); return draw(); } const q = question; question = null; if (q?.yes) { note = null; q.yes(); } else thaw(); },
     no() { const q = question; question = null; note = null; forget(); q?.no?.(); if (!runner.stop()) draw(); },
@@ -537,6 +542,11 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
           question.glued = true;
         });
       } };
+  }
+  // "put it back as it was": all the hub has done by the last request; it has done nothing — to where the person was before
+  function takeBack(text) {
+    const r = undo();
+    if (!r?.undone.length && !r?.cannot.length && request(text)?.do === "back") obeyed({ do: "back" }, text);
   }
   function undo() {
     question = null; held = null; forget();

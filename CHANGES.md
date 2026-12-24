@@ -6,6 +6,9 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-24
+- Voice control: "undo" said in several words ("put it back as it was") takes back every step of the last request. Said word
+  by word, its first word alone was taken for "go back": the page returned, and a switch turned on by the request stayed
+  on. Needs a reload of the page
 - Voice control: requests of several steps go through, and the plain beginning of one ("open the settings and …") is done at
   once, before the rest has been worked out. A press is no longer reported as "only your own press" when the page
   has merely asked the hub something of its own at that moment; "find the session that mended the relay and open it" is a

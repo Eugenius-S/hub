@@ -3,6 +3,7 @@ page as the listening part hands them: a question is read and answered and touch
 what stands in a feed is never a request."""
 import tests  # noqa: F401 — keep the machine's settings out
 import json
+import os
 import time
 import unittest
 
@@ -10,6 +11,7 @@ from tests import test_dive_e2e as D
 from tests.fakes import cut
 
 js, LINE = D.js, D.LINE
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # what the model did about the last phrase: its calls one after another, what came of each goes to told
 DO = js("""window.ctx = null, window.calls = async (...all) => { const no = asked.at(-1)[0]; for (const [tool, args] of all) await D.hear.call({ no, id: tool, tool, args: { to: 'hub', ...args } }); window.ended = (window.ended || 0) + 1; },
   window.answer = (text) => D.hear.answer({ no: asked.at(-1)[0], text })""")
@@ -197,6 +199,25 @@ class Loop(D.Dive):
                 self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), str)][-1], "tell me when you are free")
                 self.assertEqual(got[-1]["eval"][0], place)
                 self.assertEqual("Didn't get" in got[-1]["eval"][1], said == "?", got[-1]["eval"])
+
+    def test_put_back_as_it_was_takes_back_every_step_word_by_word(self):
+        """The first word alone is "go back" in some languages: done by the live words, it left the switch on."""
+        with open(os.path.join(self.state, "hub.json")) as f:
+            config = json.load(f)
+        with open(os.path.join(self.state, "hub.json"), "w") as f:
+            json.dump({**config, "language": "ru"}, f)
+        with open(os.path.join(ROOT, "i18n", "ru.json"), encoding="utf-8") as f:
+            book = json.load(f)
+        whole = next(x for x in book["web.dive.say_undo"].split("|") if " " in x)
+        on = "[...document.querySelectorAll('label')].find((n) => n.textContent.includes(%s))?.querySelector('input')?.checked + ''" % json.dumps(book["web.brief.big"])
+        press = "(() => { const at = JSON.parse(told.at(-1)[1]).screen['to press']; return calls(['press', { id: Object.keys(at).find((k) => at[k].startsWith(%s)), on: true }]); })()" % json.dumps(book["web.brief.big"])
+        words = whole.split(" ")
+        got = self.page(*self.at(), js(self.SOON), {"until": "window.still && D.on", "ms": 3000}, DO, js("(D.hear.speech(true), D.hear.speech(false), D.hear.final('please make them all large'))"), {"sleep": 200},
+                        *calls(["open", {"id": "set-theme"}]), js(press), {"until": "window.ended === 2", "ms": 6000}, {"eval": on}, js("answer('.')"),
+                        js(f"{self.LIVE}({json.dumps(words[0])})"), {"sleep": 500}, {"eval": "location.hash"}, js(f"D.hear.live({json.dumps(' ' + ' '.join(words[1:]))})"),
+                        {"until": "location.hash === '#/s/design'", "ms": 3000}, js(f"(D.hear.speech(false), D.hear.final({json.dumps(whole)}))"), {"sleep": 300}, {"eval": "location.hash"},
+                        js("location.hash = '#/settings/theme'"), {"sleep": 700}, {"eval": on})
+        self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), str)], ["true", "#/settings/theme", "#/s/design", "false"])
 
     def test_a_request_that_begins_with_a_no_is_done(self):
         got = self.page(*self.at(), js(self.SOON), {"until": "window.still && D.on", "ms": 3000}, DO, js(f"{self.LIVE}('No, make the page dark')"), {"until": "asked.length === 1", "ms": 3000},

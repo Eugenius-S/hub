@@ -22,6 +22,9 @@ export function createPhrases(t) {
     stops: (text) => whole("stop", text) || [...forms.stop].some((f) => new RegExp(`^${f}\\s*[.,!?\u0964\u060c\u3001\u3002\uff01\uff1f]`, "u").test(text.trim().toLowerCase().replaceAll("\u0451", "\u0435"))),
     // the kind of a finished phrase that is one of the forms and nothing else, or ""
     kind: (text) => Object.keys(forms).find((k) => k !== "stop" && whole(k, text)) || "",
+    // the first words of a form that takes back ("bring" of "bring it all back"): alone they may be a request of their own, so
+    // by the live words nothing is done before the next one comes
+    undoing: (text) => { const p = plain(text); return !!p && [...forms.undo].some((f) => f.startsWith(p + " ")); },
     refuses: (text) => heads("no", text),
     begins: (text) => heads("stop", text),
     // the word for sending glued to the end of dictated words: how many words it takes there, 0 — none
