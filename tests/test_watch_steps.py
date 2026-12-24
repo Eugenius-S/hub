@@ -36,6 +36,7 @@ class Case(unittest.TestCase):
     def watcher(self):
         w = watch.Watcher(self.dir, cfg={"off": True}, recap=lambda *a, **k: "")
         w.running.cpu = self.look
+        w.running.tasks.cpu = lambda asks: {}
         return w
 
     def look(self, pid, since):
@@ -117,6 +118,14 @@ class HungStep(Case):
         self.tool()
         self.cpu = lambda n: {50: 0.01 * n}   # the shell wakes up and falls asleep: hundredths of a second a minute
         self.assertEqual(len(self.watch(T0, T0 + 1500)), 1)
+
+    def test_a_poll_is_told_however_long_it_adds_up(self):
+        """A live loop with `sleep 1` or a check between sleeps uses 0.05 to 0.2 % of a processor: over the minutes that
+        is more than a second, and still a wait."""
+        self.tool()
+        self.cpu = lambda n: {50: 0.12 * n}   # 0.2 %: 1.2 s in 10 minutes
+        (hit,) = self.watch(T0, T0 + 3600)
+        self.assertTrue(T0 + 600 <= hit[0] <= T0 + 660, hit[0] - T0)
 
     def test_a_command_that_stopped_moving_is_told_later(self):
         self.tool()
@@ -255,6 +264,183 @@ class NoHang(Case):
         self.assertEqual(len(self.asked), 29)
 
 
+class Background(Case):
+    """A background command that stands: told after 15 minutes, not after the 3 hours of the older rule."""
+
+    def setUp(self):
+        super().setUp()
+        self.used, self.ports, self.stands = {}, [], "lockf -k /w/heavy.lock run-tests --all"
+        self.ear = False
+        self.patch_tasks()
+
+    def patch_tasks(self):
+        tasks = self.w.running.tasks
+        tasks.cpu = lambda asks: {k: self.spent(k[1]) for k in asks}
+        tasks.listens = lambda pids: self.ports.append(sorted(pids)) or self.ear
+        tasks.stands_at = lambda pids: self.stands
+
+    def spent(self, id):
+        used = self.used.get(id, {50: 0.02})
+        return used(self.now) if callable(used) else used
+
+    def start(self, id="b1", ts=T0, title="Run the tests in turn", kind="bash", file=True):
+        out = os.path.join(self.folder, f"{id}.output")
+        if file:
+            with open(out, "w"):
+                pass
+            os.utime(out, (ts, ts))
+        self.ev(ts, "session.background", id=id, kind=kind, title=title, **({"output": out} if file else {}))
+        return out
+
+    def watch(self, start, end, every=30):
+        out = []
+        for now in range(int(start), int(end) + 1, every):
+            self.now = now
+            self.w.step(now)
+            for path, e in spool.take(os.path.join(self.dir, "spool")):
+                os.remove(path)
+                if e["type"] == "watch.alert":
+                    out.append((now, e["data"]))
+                    self.ev(now, "watch.alert", e["entity"], **e["data"])
+        return out
+
+    def in_time(self, hit, since=T0):
+        self.assertTrue(since + 900 <= hit[0] <= since + 960, hit[0] - since)
+
+    def test_a_command_that_stands_is_told_once(self):
+        self.start()
+        (hit,) = self.watch(T0, T0 + 5 * 3600)   # and the rule of 3 hours does not say it again
+        self.in_time(hit)
+        self.assertEqual((hit[1]["kind"], hit[1]["task"]), ("background", "b1"))
+        self.assertIn("Run the tests in turn", hit[1]["reason"])
+        self.assertIn("15 min", hit[1]["reason"])
+
+    def test_the_command_it_stands_at_is_named_and_masked(self):
+        key = "sk-ant-" + "api03-" + "a1B2" * 20
+        self.stands = f"lockf -k /w/heavy.lock run --key {key} " + "x" * 400
+        self.start()
+        (hit,) = self.watch(T0, T0 + 1000)
+        self.assertIn("lockf -k /w/heavy.lock run", hit[1]["reason"])
+        self.assertNotIn(key, json.dumps(hit[1]))
+        self.assertNotIn("x" * 200, hit[1]["reason"])
+
+    def test_an_unknown_name_of_what_it_stands_at_does_not_stop_the_alert(self):
+        self.stands = ""
+        self.start()
+        self.assertEqual(len(self.watch(T0, T0 + 1000)), 1)
+
+    def test_a_silent_poll_is_told(self):
+        self.start()
+        self.used["b1"] = lambda now: {50: 0.002 * (now - T0), now: 0.01}   # 0.2 % and a new sleep at every look
+        (hit,) = self.watch(T0, T0 + 2 * 3600)
+        self.in_time(hit)
+
+    def test_an_hour_of_silent_work_is_not(self):
+        self.start()
+        self.used["b1"] = lambda now: {50: 0.02, 51: 0.9 * (now - T0)}
+        self.quiet(T0, T0 + 3600)
+
+    def test_a_silent_run_of_short_processes_is_not(self):
+        self.start()
+        self.used["b1"] = lambda now: {50: 0.018 * (now - T0)}   # the least work measured on a live machine: 1.8 %
+        self.quiet(T0, T0 + 3600)
+
+    def test_an_hour_of_output_is_not(self):
+        out = self.start()
+        for at in range(T0 + 60, T0 + 3600, 600):
+            with open(out, "a") as f:
+                f.write("line\n")
+            os.utime(out, (at, at))
+            self.quiet(at, at + 570)
+
+    def test_the_silence_is_counted_from_the_last_output(self):
+        out = self.start()
+        self.quiet(T0, T0 + 600)
+        os.utime(out, (T0 + 600, T0 + 600))
+        (hit,) = self.watch(T0 + 630, T0 + 3600)
+        self.in_time(hit, T0 + 600)
+
+    def test_a_server_is_not_told_before_the_older_rule_and_asked_about_once(self):
+        self.ear = True
+        self.start()
+        self.quiet(T0, T0 + watch.BG_LONG - 30)
+        self.assertEqual(self.ports, [[50]])
+        self.assertEqual(len(self.watch(T0 + watch.BG_LONG, T0 + watch.BG_LONG + 60)), 1)
+
+    def test_ports_that_could_not_be_read_keep_it_silent(self):
+        self.ear = None
+        self.start()
+        self.quiet(T0, T0 + 3600)
+        self.assertEqual(self.ports, [[50]])
+
+    def test_no_port_is_asked_about_while_it_works(self):
+        self.start()
+        self.quiet(T0, T0 + 870)
+        self.assertEqual(self.ports, [])
+
+    def test_what_was_not_measured_is_left_to_the_older_rule(self):
+        self.start()
+        self.used["b1"] = None
+        self.quiet(T0, T0 + watch.BG_LONG - 30)
+        self.assertEqual(len(self.watch(T0 + watch.BG_LONG, T0 + watch.BG_LONG + 60)), 1)
+
+    def test_the_machine_slept(self):
+        self.start()
+        self.quiet(T0, T0 + 60)
+        self.ev(T0 + 7000, "core.slept", None, **{"from": T0 + 60, "to": T0 + 7000, "seconds": 6940})
+        self.quiet(T0 + 7010, T0 + 7000 + 830)
+        self.assertEqual(len(self.watch(T0 + 7000 + 840, T0 + 7000 + 1100)), 1)
+
+    def test_of_two_only_the_one_that_stands_is_told(self):
+        self.start("b1")
+        self.start("b2", T0 + 5, title="Build")
+        self.used["b2"] = lambda now: {60: 0.5 * (now - T0)}
+        (hit,) = self.watch(T0, T0 + 2 * 3600)
+        self.assertEqual(hit[1]["task"], "b1")
+
+    def test_two_that_stand_are_both_told_with_the_pause_of_the_core_between(self):
+        self.start("b1")
+        self.start("b2", T0 + 5)
+        first, second = self.watch(T0, T0 + 3 * 3600)
+        self.assertEqual({first[1]["task"], second[1]["task"]}, {"b1", "b2"})
+        self.assertGreater(second[0] - first[0], reducer.WATCH_COOLDOWN)
+
+    def test_a_restarted_watchdog_does_not_repeat_it(self):
+        self.start()
+        self.assertEqual(len(self.watch(T0, T0 + 1000)), 1)
+        self.w = self.watcher()
+        self.patch_tasks()
+        self.quiet(T0 + 1030, T0 + 5 * 3600)
+
+    def test_a_free_session_is_watched_too_and_an_ended_command_is_not(self):
+        self.start()
+        self.ev(T0 + 1, "turn.result", text="waiting for it")
+        self.start("b2", T0 + 2)
+        self.ev(T0 + 800, "session.background", id="b2", done=True)
+        (hit,) = self.watch(T0, T0 + 2 * 3600)
+        self.assertEqual(hit[1]["task"], "b1")
+
+    def test_a_helper_keeps_its_own_term(self):
+        self.start(kind="agent", file=False)
+        self.quiet(T0, T0 + watch.BG_AGENT - 30)
+        self.assertEqual(len(self.watch(T0 + watch.BG_AGENT, T0 + watch.BG_AGENT + 60)), 1)
+
+    def test_all_commands_take_one_look_a_minute(self):
+        for i in range(6):
+            self.start(f"b{i}", T0 + i)
+        looks, spent = [], self.w.running.tasks.cpu
+        self.w.running.tasks.cpu = lambda asks: looks.append(len(asks)) or spent(asks)
+        self.quiet(T0 + 6, T0 + 606, every=2)
+        self.assertEqual(set(looks), {6})
+        self.assertLessEqual(len(looks), 11)
+
+    def test_nobody_is_stopped(self):
+        self.start()
+        with mock.patch("os.kill") as kill, mock.patch("os.killpg", create=True) as group:
+            self.assertEqual(len(self.watch(T0, T0 + 1000)), 1)
+        self.assertEqual((kill.call_count, group.call_count), (0, 0))
+
+
 class ProcessTimes(unittest.TestCase):
     """The table of the processes as the system gives it (platforms/steptimes.py)."""
 
@@ -271,6 +457,38 @@ class ProcessTimes(unittest.TestCase):
             self.assertIsNone(steptimes.of(77, now))              # no such process: not seen, not "no movement"
         with mock.patch.object(steptimes, read, side_effect=OSError):
             self.assertIsNone(steptimes.of(10, now))
+
+    @unittest.skipIf(sys.platform == "win32", "the table of POSIX systems")
+    def test_the_processes_of_one_background_command(self):
+        now = time.time()
+        table = {10: (1, 9000, 90.0), 11: (10, 8000, 40.0), 12: (11, 700, 3.0),   # the session, its server
+                 20: (10, 701, 0.5), 21: (20, 690, 0.1), 22: (21, 5, 0.2),         # the command
+                 30: (10, 600, 9.0), 40: (10, 300, 1.0), 41: (10, 299, 2.0)}       # later ones; two at the same time
+        read = "_linux" if os.path.isdir("/proc/self") else "_ps"
+        ask = {"a": (10, now - 700, "a.output"), "b": (10, now - 300, "b.output"), "c": (10, now - 300, "c.output"),
+               "none": (10, now - 100, "n.output"), "gone": (77, now, "g.output")}
+        with mock.patch.object(steptimes, read, side_effect=lambda: table) as look, \
+                mock.patch.object(steptimes, "_stdout", lambda pids: {40: "/t/b.output", 41: "pipe"}):
+            self.assertEqual(steptimes.tasks(ask), {"a": {20: 0.5, 21: 0.1, 22: 0.2}, "b": {40: 1.0}, "c": {41: 2.0},
+                                                    "none": None, "gone": None})
+            self.assertEqual(look.call_count, 1)
+            self.assertEqual(steptimes._deepest({20, 21}), 21)
+        with mock.patch.object(steptimes, read, lambda: table), mock.patch.object(steptimes, "_stdout", lambda pids: {}):
+            self.assertEqual(steptimes.tasks(ask)["b"], {40: 1.0, 41: 2.0})   # not told apart: the movement of either counts
+        with mock.patch.object(steptimes, read, side_effect=OSError):
+            self.assertEqual(steptimes.tasks({"a": ask["a"]}), {"a": None})
+
+    def test_a_port_and_the_name_of_a_live_process(self):
+        code = ("import socket, sys; s = socket.socket(); s.bind(('127.0.0.1', 0)); "
+                "sys.argv[1] == 'server' and s.listen(); print(1, flush=True); input()")
+        for role, heard in (("server", True), ("client", False)):
+            child = subprocess.Popen([sys.executable, "-c", code, role], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+            try:
+                child.stdout.readline()
+                self.assertIs(steptimes.listens({child.pid}), heard)
+                self.assertIn(role, steptimes.stands_at({child.pid}))
+            finally:
+                child.communicate(b"\n")
 
     def test_times_of_ps(self):
         self.assertEqual([steptimes._seconds(x) for x in ("0:00.01", "05:07", "1:02:03", "01-02:36:18")],

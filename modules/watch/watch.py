@@ -1366,7 +1366,7 @@ class Watcher:
                 what = BG_AGENT_WORD if b.get("kind") == "agent" else BG_COMMAND_WORD
                 said = (BG_LAST_OUT.format(minutes=int(quiet // 60), line=line) if line and out_at
                         else "" if agent else BG_NO_OUT)
-                self.emit(name, now, {"kind": "background", "reason": BG_WHY.format(
+                self.emit(name, now, {"kind": "background", "task": b["id"], "reason": BG_WHY.format(
                     dur=_dur(age), what=what, title=b.get("title") or b["id"], said=said), "advice": BG_ADVICE})
 
     def emit(self, name, now, data):
