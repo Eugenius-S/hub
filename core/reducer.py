@@ -4407,7 +4407,7 @@ def _closing(st, ev, data, actions, ctx):
 
 def _closing_after_turn(st, ev, actions, pumped=None):
     """A request to put to sleep made mid-turn: the turn ended and the session is free, so start the handover (or keep
-    waiting). pumped — sessionsessionrows.pumped, taken once per event for this and _pump: only a free session counts here, and no
+    waiting). pumped — sessionrows.pumped, taken once per event for this and _pump: only a free session counts here, and no
     session turns free in the loop."""
     for _name, sess in sessionrows.pumped(st, PUMPED) if pumped is None else pumped:
         if sess.get("closing") == "ready" and sess["state"] == "idle":
@@ -8784,7 +8784,7 @@ def _fyi_held(st, sess, ts):
 
 
 def _pump(st, ev, actions, pumped=None):
-    """For a free session with no message being typed, type the oldest from the queue. pumped — sessionsessionrows.pumped, when the
+    """For a free session with no message being typed, type the oldest from the queue. pumped — sessionrows.pumped, when the
     caller took it already."""
     ts = ev["ts"]
     active = {}  # queue and typing per session: one pass over messages per event, not per session (01.10)
