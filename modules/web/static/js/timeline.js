@@ -148,11 +148,19 @@ function merge(items, fresh, name) {
 // a whole feed of this run in place of a feed carried over from an earlier one (carry): the rows the page held above the
 // new first row stay while the feed is read above its bottom (the same cap as merge), numbered below the new rows — row
 // numbers are each run's own and merge() orders by them. Otherwise a reader far up in a long chat lost the rows under
-// the finger when the new run's feed came with only its last rows
+// the finger when the new run's feed came with only its last rows.
+// A whole feed of the same run (a change above the window the server sends rows from) keeps them too, under their own
+// numbers, when it goes on from the rows held; when it does not, what was between is unknown, and they go.
+// Nothing will ever update a kept row, so a step in it is not running any more
 function whole(t, items, name) {
   const fresh = items.slice(-LIMIT), first = fresh.length ? fresh[0].seq : Infinity;
   const cap = (S.reading?.(name) ? LIMIT * 4 : LIMIT) - fresh.length;
-  const before = t.epoch && t.epoch !== S.snap.epoch && cap > 0 ? t.items.filter((it) => it.seq < first).slice(-cap) : [];
+  const own = t.epoch === S.snap.epoch, joins = !own || (fresh.length > 0 && t.items.some((it) => it.k >= fresh[0].k));
+  const before = (t.epoch && joins && cap > 0 ? t.items.filter((it) => (own ? it.k < fresh[0].k : it.seq < first)).slice(-cap) : [])
+    .map((it) => (it.status === "running" ? { ...it, status: "stopped" } : it));
+  // the top of the feed moved down: the earlier rows loaded over it no longer join up
+  if (own && t.items.length && (before[0] || fresh[0])?.k !== t.items[0].k) S.trimmed?.(name);
+  if (own) return before.concat(fresh);
   // between the new first row's number and the one before it: never the number of a row of this run
   const low = fresh.length ? fresh[0].k : 0;
   return before.map((it, i) => ({ ...it, k: low - 1 + (i + 1) / (before.length + 1) })).concat(fresh);

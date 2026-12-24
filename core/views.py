@@ -9,7 +9,7 @@ import re
 import time
 import unicodedata
 import uuid
-from core import appwatch, budget, carry, coretext, corewrite, deputies, deputyroute, executors, filerows, flow, forms, hubrun, i18n, journal, minihub, modprompt, reducer, schedule, tools
+from core import appwatch, budget, carry, coretext, corewrite, deputies, deputyroute, executors, feedwindow, filerows, flow, forms, hubrun, i18n, journal, minihub, modprompt, reducer, schedule, tools
 from core import langdata, limitresume, machines, mcpwatch, owner, parking, questions, refusals, secretfold, sessionrows, snapcut, specmode, spoken, system, toolsuggest
 # getattr: a process of v1.4.0 ("Files" during the update's self-check) imports this file with its own core.machines
 # in memory, without these names (tests/test_old_page_server)
@@ -168,6 +168,7 @@ class Reader:
         self.rev = 0
         self.keys = 0
         self.tl_rev = {}
+        self.lost = {}    # session -> the newest edit of a row no longer in its timeline (cut to limit): core/feedwindow
         # whether a timeline has anything earlier than what was given ("Show earlier", owner decision 2026-10-03: a button on an empty fork history):
         # born — the reader saw the session from birth; cut — its timeline is cut to limit
         self.born, self.cut = set(), set()
@@ -187,6 +188,7 @@ class Reader:
         self.rev += 1
         if item is not None:
             item["rev"] = self.rev
+            feedwindow.late(self, name, item)
         if name:
             self.tl_rev[name] = self.rev
 
@@ -198,18 +200,9 @@ class Reader:
         return snapcut.records(st, [m for m in found if m], MESSAGE_LABELS)
 
     def timeline(self, name, since=0, epoch=None):
-        """Timeline rows changed after edit since; full — the whole live timeline (since 0, another reader)."""
-        line = self.timelines.get(name) or []
-        full = not since or epoch != self.epoch or since > self.rev
-        tail = [it for it in line[-SNAPSHOT_TAIL:] if not quiet_line(it)]   # developer-only service rows — only hub show
-        items = tail if full else [it for it in tail if it.get("rev", 0) > since]
-        # an empty live timeline does not mean "nothing earlier": the journal may have started with a rotation, and the session history lies in the archive (10-13)
-        known = bool(line) or (self.state["sessions"].get(name) or {}).get("state") not in (None, "removed")
-        # earlier — only if there is something to show there: the page does not get developer-only service rows
-        older = known and (name not in self.born or name in self.cut
-                           or any(not quiet_line(it) for it in line[:-SNAPSHOT_TAIL]))
-        return {"epoch": self.epoch, "rev": self.tl_rev.get(name, 0), "full": full, "older": older,
-                "items": json.loads(json.dumps(items, ensure_ascii=False)), "messages": self.message_records(items)}
+        """Timeline rows changed after edit since; full — the whole live timeline (since 0, another reader, or a change
+        above the window of the newest SNAPSHOT_TAIL rows): core/feedwindow."""
+        return feedwindow.give(self, name, since, epoch, SNAPSHOT_TAIL, quiet_line)
 
     def drop_removed(self):
         """Timelines and accumulators of deleted sessions go away: the page survives journal rotations without re-reading the journal
@@ -217,7 +210,7 @@ class Reader:
         session returns (revive) — its past is in the archives (core/history)."""
         gone = {n for n, x in self.state["sessions"].items() if x.get("state") == "removed"}
         gone |= {n for n in self.timelines if n not in self.state["sessions"]}
-        for box in (self.timelines, self.todos, self.usage, self.asked, self.tl_rev):
+        for box in (self.timelines, self.todos, self.usage, self.asked, self.tl_rev, self.lost):
             for name in gone & set(box):
                 del box[name]
         self.interrupted -= gone
@@ -480,6 +473,7 @@ class Reader:
                 self.tools[item["id"]] = item
             if len(line) > self.limit:
                 self.cut.add(who)
+                feedwindow.cut(self, who, line[:-self.limit])
             del line[:-self.limit]
 
     def _command_result(self, ev, produced):

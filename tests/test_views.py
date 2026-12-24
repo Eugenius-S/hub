@@ -1,4 +1,5 @@
 import unittest
+from unittest import mock
 
 from core import i18n, reducer, views
 from tests.fakes import lang
@@ -116,6 +117,98 @@ class RemovedSessionTimeline(unittest.TestCase):
         r.feed({"seq": 10, "ts": 10, "src": "test", "type": "session.requested", "entity": "devops-2",
                "data": {"session_id": "s2", "cwd": "/other"}})
         self.assertEqual(len(r.timelines.get("devops-2", [])), 1)  # only the new "session created" mark, no earlier ones
+
+
+class ChangeOutsideTheWindow(unittest.TestCase):
+    """The page asks for what changed after its revision; a change it cannot get as a few rows brings the feed whole. A
+    step that ended 150 rows later never reached the page: it showed "running" for an hour and a half."""
+
+    def setUp(self):
+        self.r, self.seq = views.Reader(), 0
+        self.feed("session.requested", session_id="s", cwd="/w")
+        self.feed("session.started", session_id="s")
+        self.page, self.since, self.epoch, self.fulls = {}, 0, None, 0
+
+    def feed(self, kind, **data):
+        self.seq += 1
+        self.r.feed({"seq": self.seq, "ts": float(self.seq), "type": kind, "entity": "a", "data": data})
+
+    def said(self, count, sync=False):
+        for i in range(count):
+            self.feed("session.said", text=f"note {self.seq}")
+            if sync:
+                self.sync()
+
+    def sync(self):
+        """What the page does with an answer: a whole feed replaces its rows, a part is merged by k."""
+        got = self.r.timeline("a", self.since, self.epoch)
+        self.fulls += got["full"]
+        self.page = {**({} if got["full"] else self.page), **{it["k"]: it for it in got["items"]}}
+        self.since, self.epoch = got["rev"], got["epoch"]
+        return got
+
+    def running(self):
+        return [it["id"] for it in self.page.values() if it["kind"] == "tool" and it["status"] == "running"]
+
+    def start(self, tid="t1"):
+        self.feed("turn.tool", id=tid, name="Bash", input={"command": "make tiles"})
+
+    def test_a_step_that_ended_below_the_window_stops_running_on_the_page(self):
+        self.start()
+        self.sync()
+        self.said(200, sync=True)
+        self.assertEqual(self.running(), ["t1"])         # it is still running, and the page knows
+        self.assertEqual(self.fulls, 1)                  # an open chat takes rows, not the feed whole on every event
+        self.feed("turn.tool_result", id="t1", text="done")
+        self.assertTrue(self.sync()["full"])
+        self.assertEqual(self.running(), [])
+        self.assertIn("done", [it["status"] for it in self.page.values() if it["kind"] == "tool"])
+        self.said(5, sync=True)
+        self.assertEqual(self.fulls, 2)                  # once, not from now on
+
+    def test_a_step_that_fell_out_of_the_feed_stops_running_on_the_page(self):
+        self.start()
+        self.sync()
+        self.said(views.TIMELINE_LIMIT + 5, sync=True)
+        self.assertEqual((self.running(), self.fulls), (["t1"], 1))
+        self.feed("turn.tool_result", id="t1", text="done")
+        self.assertTrue(self.sync()["full"])
+        self.assertEqual(self.running(), [])
+        self.said(5, sync=True)
+        self.assertEqual(self.fulls, 2)
+
+    def test_a_step_that_ended_and_then_fell_out_while_the_page_was_away(self):
+        self.start()
+        self.sync()
+        self.feed("turn.tool_result", id="t1", text="done")
+        self.said(views.TIMELINE_LIMIT + 5)
+        self.assertTrue(self.sync()["full"])
+        self.assertEqual(self.running(), [])
+
+    def test_more_new_rows_than_the_window_leave_no_hole(self):
+        self.said(3)
+        self.sync()
+        self.said(200)
+        self.assertTrue(self.sync()["full"])
+        ks = sorted(self.page)
+        self.assertEqual(ks, list(range(ks[0], ks[0] + len(ks))))
+        self.assertGreaterEqual(len(ks), 200)
+
+    def test_a_small_gap_comes_as_its_rows(self):
+        self.said(200)
+        self.sync()
+        self.said(20)
+        got = self.sync()
+        self.assertEqual((got["full"], len(got["items"])), (False, 20))
+
+    def test_a_service_row_the_page_never_gets_does_not_bring_the_feed_whole(self):
+        self.said(200)
+        self.sync()
+        line = self.r.timelines["a"]
+        quiet = next(it for it in line if it["kind"] == "sys")
+        with mock.patch.object(views, "quiet_line", lambda it: it is quiet):
+            self.r.touch("a", quiet)
+            self.assertFalse(self.sync()["full"])
 
 
 class ToolsStopWithProcess(unittest.TestCase):
