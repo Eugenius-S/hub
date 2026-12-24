@@ -111,7 +111,12 @@ export function createQuick(t, sounds) {
       const all = polite(plain(text), words.hey).split(" "), ands = new Set(["and", "then", ...plain(t("web.dive.say_and")).split(" ")]), i = all.findIndex((w, n) => n > 1 && ands.has(w));
       if (i < 0 || !all.slice(i).some((w) => !ands.has(w))) return null;
       const got = this.read(all.slice(0, i).join(" "), world);
-      return got && FIRST.has(got.do) && got.sure && !got.wait ? got : null;
+      if (!got || !FIRST.has(got.do) || !got.sure || got.wait) return null;
+      // the rest as it was written: the model gets that alone, the beginning is not done twice
+      const raw = text.trim().split(/\s+/), at = raw.findIndex((w, n) => n > 1 && ands.has(plain(w)));
+      let from = at;
+      while (ands.has(plain(raw[from] || "")) || !plain(raw[from] || "x")) from += 1;
+      return at > 0 && raw.length > from ? { ...got, rest: raw.slice(from).join(" ") } : null;
     },
     // world: { places: [{ id, names }], controls: [{ id, names }] } → { do, … } or null
     read(text, world) {

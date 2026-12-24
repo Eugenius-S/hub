@@ -298,7 +298,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   // from there. The same beginning asked about again (the words went on) is not done twice
   async function begin(a, got) {
     const key = keyOf(got);
-    a.acted = true;
+    a.acted = true; a.begun = got.id || got.do; a.rest = got.rest;
     if (led?.key === key && led.from === soundFrom && runner.state().no === led.plan) a.plan = led.plan;
     else {
       const what = obey(got, a.text, { focus });
@@ -320,7 +320,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   function pass(a) {
     const sent = (r) => { if (r?.error) lost(a.no, r.data?.why || "failed"); };
     if (a.id) return void Promise.resolve(a.details || a.full ? reads.session({ id: a.id }) : reads.soon({ id: a.id })).then((data) => asked.get(a.no) === a && mic.ask(a.no, a.text, { data, shown: a.head?.text || "", details: !!a.details }, "answer")).then(sent);
-    mic.ask(a.no, a.text, context(t, { focus: recent(), before, near: quick.near(a.text, places()), notes: attached.some((x) => x.notes?.()) }, a.text)).then(sent);
+    mic.ask(a.no, a.rest || a.text, context(t, { focus: recent(), before, near: quick.near(a.text, places()), notes: attached.some((x) => x.notes?.()), done: a.begun || "" }, a.text)).then(sent);
   }
   const foreign = (text) => quick.foreign(text, places(), recent());
   const aboutOne = (text) => { const id = quick.about(text, places()); return id ? { id } : {}; };

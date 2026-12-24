@@ -80,6 +80,7 @@ test("it and more are about the session last spoken of, and about nothing when t
 test("the plain beginning of a longer request", () => {
   const quick = make("en"), here = world("en"), lead = (text) => { const got = quick.lead(text, here); return got && [got.do, got.id].filter(Boolean).join(" "); };
   assert.deepEqual(["Open the settings and turn on large pictures", "Open billing, then tell it to check", "Go back and open maps"].map(lead), ["open to-settings", "open billing", "back"]);
+  assert.deepEqual(["Open the settings, and then turn on large pictures, please.", "Now go back and open Maps"].map((x) => quick.lead(x, here).rest), ["turn on large pictures, please.", "open Maps"]);
   assert.deepEqual(["Open the settings", "Open the settings and", "Find the session that did it and open it", "Tell billing to open maps and wait", "He said open maps and left", "Mum and I open the shop"].map(lead), [null, null, null, null, null, null]);
 });
 test("find with a task after it is not a search for all those words", () => {
