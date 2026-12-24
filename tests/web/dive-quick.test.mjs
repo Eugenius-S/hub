@@ -77,6 +77,12 @@ test("it and more are about the session last spoken of, and about nothing when t
   assert.deepEqual([quick.read("what is it doing", { ...here, focus: "maps" }).do, quick.read("more details", { ...here, focus: "maps" }).do], ["ask", "more"]);
   assert.deepEqual([quick.read("open it", here), quick.read("more details", here)], [null, null]);
 });
+test("find with a task after it is not a search for all those words", () => {
+  const quick = make("en"), here = world("en");
+  for (const text of ["Find the session that mended the relay and open it", "Find who did the tiles", "Search for billing and open it"]) assert.equal(quick.read(text, here), null, text);
+  assert.equal(quick.read("Find everything about tiles", here).do, "find");
+  assert.equal(quick.about("Which session mended the relay?", here.places), "");
+});
 test("a question of other words that names one session goes with its data; a request for it does not", () => {
   const quick = make("en"), { places } = world("en");
   assert.equal(quick.about("Is billing done with the refunds?", places), "billing");

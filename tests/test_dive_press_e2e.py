@@ -29,7 +29,8 @@ class Press(D.Dive):
         n, wrote = got[-1]["eval"]
         self.assertTrue(got[-3]["until"])
         self.assertGreater(n, 1)
-        bad = [w for w in wrote if w.split(" ")[0] not in ("/api/seen", "/api/hold", "/api/session/model", "/api/session/effort", "/api/send/receipt")
+        bad = [w for w in wrote if w.split(" ")[0] not in ("/api/seen", "/api/hold", "/api/session/model", "/api/session/effort", "/api/send/receipt", "/api/paths")
+               and w != '/api/setup/run {"step":"doctor"}'
                and not (w.startswith("/api/settings/set") and json.loads(w.split(" ", 1)[1])["key"] in ("language", "timezone", "sidebar.roles"))]
         self.assertEqual(bad, [])
         self.assertFalse([e["type"] for e in self.spooled() if not any(x in e["type"] for x in ("seen", "model", "effort", "settings.changed"))])
@@ -60,6 +61,12 @@ class Words(D.Dive):
                         js("phrase('press paint blue')"), {"until": "window.blue === 1", "ms": 4000}, {"eval": "[window.answer, asked.length]"})
         self.assertEqual(got[-1]["eval"], [403, 0])
         self.assertFalse([e for e in self.spooled() if "remove" in e["type"]])
+
+    def test_what_the_page_asks_by_itself_is_not_taken_for_the_presss_doing(self):
+        put = """(() => { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Paint blue'; const ask = (u, d) => fetch(u, { method: 'POST', headers: { 'X-Hub': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
+          b.onclick = () => { ask('/api/paths', { items: [] }); ask('/api/setup/run', { step: 'doctor' }); window.blue = 1; }; document.querySelector('#main').append(b); })()"""
+        got = self.page(*self.at(), js(put), js("phrase('press paint blue')"), {"until": "window.blue === 1", "ms": 4000}, {"sleep": 500}, {"eval": "document.querySelector('.dive-first').textContent"})
+        self.assertEqual(got[-1]["eval"], "Pressed \u201cPaint blue\u201d")
 
     def test_the_send_button_and_a_deleting_one_are_shown_not_pressed(self):
         got = self.page(*self.at("billing"), js("(document.getElementById('msg').value = 'hi', document.getElementById('msg').dispatchEvent(new Event('input', { bubbles: true })))"),

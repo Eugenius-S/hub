@@ -50,6 +50,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   let talking = false, soundFrom = 0, quiet = 0, silent = 0, idle = 0, typed = 0, hands = 0, saidFrom = 0, round = 0;
   const asked = new Map();     // phrase number → what the model is doing about it: { no, text, ahead, then, acted, doing, plan }
   const ends = [];             // who waits for the end of a plan: { no, ok }
+  let held = null;             // an answer that waits for what a newer phrase turns out to be
   let latest = 0;              // the newest phrase answered on the plate
   let spoke = 0;               // when the hub last said or did something for the person
   let before = [];             // the last phrases and the sessions they were about: "open it", "ask him"
@@ -180,13 +181,14 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     // what was said before the stop and has not come as text yet may come later and look like the next phrase
     if (!doubt && owed()) doubt = "tail";
     begun = talking ? begun.slice(-1) : [];
-    closed = no; stopped = starts; stoppedAt = Date.now(); forget(); question = null; heard = "";
+    closed = no; stopped = starts; stoppedAt = Date.now(); forget(); held = null; question = null; heard = "";
     note = null; soon.reset();
     if (!runner.stop()) draw();
   }
 
   // nobody waits for the model about this phrase, about any phrase up to this one
   function drop(n) { const a = asked.get(n); if (!a) return; if (a.ahead && note?.from === a) note = null; asked.delete(n); loop.drop(a); mic.drop?.(n); }
+  function late() { const h = held; held = null; if (h && h.a.no >= latest) show(h.a, h.words); }
   function forget(upTo = no) { for (const n of [...asked.keys()]) if (n <= upTo) drop(n); }
 
   const recent = () => (Date.now() - spoke < FRESH ? focus : "");   // what "it" and "more" are about
@@ -389,8 +391,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     const kind = meant(text), told = a.told || a.acted;
     if (a.acted) before = [...before, { text: a.text, about: focus ? [focus] : [] }].slice(-3);
     // a question of the strip stands until something else is asked for
-    if (kind === "ignore" || (kind !== "answer" && told) || (question && kind === "clarify")) { if (!told) thaw(); return draw(); }
-    forget(a.no - 1);
+    if (kind === "ignore" || (kind !== "answer" && told) || (question && kind === "clarify")) { if (!told) { thaw(); if (held) return late(); } return draw(); }
+    held = null; forget(a.no - 1);
     if (kind !== "answer") return done(kind === "repeat" ? { repeat: true } : { say: "clarify" }, a.text);
     if (a.told) return draw();
     thaw();
@@ -398,10 +400,11 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   }
   // the one round about a session is over: its words, nothing to add to the line, or the data did not answer it
   function ended(a, kind, text, code) {
-    // asked again with all that can be read of the session, then by the tools; under the same number, so the finished text
-    // still finds it
+    // asked once more with all that can be read of the session, under the same number: the finished text still finds it
     if (kind === "clarify" && !code) {
-      if (a.full) a.id = ""; else a.full = true;   // by the tools it still only reads: `then` stays
+      // no answer in all that is known of the session: its own line stands, or the phrase was heard wrong
+      if (a.full) { asked.delete(a.no); a.ahead = false; return a.head ? draw() : done({ say: "clarify" }, a.text); }
+      a.full = true;
       a.said = ""; a.at = Date.now();
       return pass(a);
     }
@@ -412,7 +415,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   }
   function answer(a, text) {
     const about = names(text);
-    if (about.length === 1) focus = about[0];
+    if (about.length) focus = about[0];   // of several the first is what the answer is about
     before = [...before, { text: a.text, about }].slice(-3);
     question = null;
     show(a, text);
@@ -420,7 +423,9 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   // an answer on the plate: the session's own line, if there is one, and after it what the model says, as it comes
   function show(a, words) {
     if (a.no < latest) return;   // something newer has been answered since
-    latest = a.no; forget(a.no - 1);
+    // a newer phrase is being worked on: it may be a talk nearby, so the answer waits for it, and does not flash before its own
+    if ([...asked.values()].some((b) => b.no > a.no && !b.ahead)) { held = { a, words }; return; }
+    held = null; latest = a.no; forget(a.no - 1);
     // the answer is short; the rest — for the asking, by the word or by this press
     const id = a.id || (a.then && focus), more = id && !a.details ? { press: () => { awake(); tellAbout(id, a.text, true); }, label: t("web.dive.details") } : {};
     const head = a.head ? t(`web.dive.brief_${a.head.kind}`, { name: named(a.head.id), text: a.head.text }) : "", own = link(words, names(words));

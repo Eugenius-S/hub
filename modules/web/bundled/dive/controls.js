@@ -8,7 +8,7 @@ import { S } from "/static/js/state.js";
 
 const GUARD = 2500;   // ms after a press in which what it started may still write
 // the writes a press by voice may cause: what the page tells about itself, and what is taken back by the same control
-const HARMLESS = new Set(["/api/seen", "/api/hold", "/api/dive/start", "/api/dive/ask", "/api/dive/tool", "/api/dive/drop", "/api/dive/stop", "/api/send/receipt"]);
+const HARMLESS = new Set(["/api/seen", "/api/hold", "/api/dive/start", "/api/dive/ask", "/api/dive/tool", "/api/dive/drop", "/api/dive/stop", "/api/send/receipt", "/api/paths"]);   // the last one only asks which of the paths in a message exist
 const OPEN_ONES = new Set(["/api/session/model", "/api/session/effort"]);   // of the session on the screen
 const SETTINGS = new Set(["language", "timezone", "sidebar.roles"]);
 
@@ -16,7 +16,8 @@ export function mayWrite(path, body, open = S.cur?.name) {
   let b = {};
   try { b = JSON.parse(body || "{}") || {}; } catch { return false; }
   if (path === "/api/send") return b.spoken === "sent";   // the sending by voice (send.js) has its own rules, here and in the core
-  return HARMLESS.has(path) || (OPEN_ONES.has(path) && !!open && b.session === open) || (path === "/api/settings/set" && SETTINGS.has(b.key));
+  return HARMLESS.has(path) || (path === "/api/setup/run" && b.step === "doctor") ||   // the check that "About" starts by itself
+    (OPEN_ONES.has(path) && !!open && b.session === open) || (path === "/api/settings/set" && SETTINGS.has(b.key));
 }
 
 // --- the guard: one at a time, over every way a page sends something
@@ -126,7 +127,8 @@ export const theirs = () => [...document.querySelectorAll(PRESS)].filter((n) => 
 
 // the press as a step of the runner; want — true or false for a switch, null — a plain press. `refused` — what it does is not
 // for the voice
-export function press(c, want, words) {
+// again() finds the same control when the page has drawn it anew meanwhile
+export function press(c, want, words, again = () => null) {
   const from = location.hash, was = stateOf(c), before = c.node.matches("select") ? c.node.value : null;
   // one of a choice (tabs, "Brief | Detailed"): the one chosen before it, to go back to
   const mark = !c.item && ["aria-pressed", "aria-selected", "aria-checked"].find((a) => c.node.hasAttribute(a));
@@ -141,7 +143,7 @@ export function press(c, want, words) {
       else c.node.click();
     });
   };
-  const step = { id: "press", name: c.title, target: () => (c.node.getClientRects().length ? c.node : null), guard: () => c.node.isConnected,
+  const step = { id: "press", name: c.title, target: () => (c.node.getClientRects().length ? c.node : null), guard: () => c.node.isConnected || !!Object.assign(c, again() || {}).node.isConnected,
     async run() {
       if (typeof want !== "boolean" || was === null || want !== was) act();
       ran = true;

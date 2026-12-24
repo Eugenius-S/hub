@@ -28,7 +28,7 @@ const EN_INFO = {
 // questions about one session, * is its name
 const EN_ASK = "what is * doing|what s * doing|what does * do|what is * working on|what s * working on|what is * up to|what about *|what s up with *|what s with *|how is *|how s * doing|how is * doing|status of *|what is the status of *|has * finished|is * done|did * finish|is * working|why has * stopped|why did * stop|why is * waiting|what is * waiting for|where did we leave off with *|what did * say|what has * done";
 const EN_WORDS = { open: "open|show|show me|go to|switch to|take me to", press: "press|click|choose|select|turn on|turn off|enable|disable|expand|collapse|switch to|set", off: "turn off|disable|collapse",
-  on: "turn on|enable|expand", find: "find|search for|search|look for", about: "everything about|all about|about", tell: "tell|ask|let|write to|say to|remind|remark|note", what: "what|why|who|when|how|where|which|has|is|did|does", said: "he said|she said|they said|i said|he says|she says|they say|he told|she told|they told|i told|i was told|he asked|she asked|they asked|i heard", self: "what can you do|what do you do|what are you|who are you|what can i say|what can i ask|how do you work|how fast are you|your function", hub: "session|agent|hub|executor|card|schedule|limit|task|screen|page|written|here|setting|file|finish|update|plugin|model|token|voice|feed|working|fast|job|theme|fail|stuck|stopped|error|button|menu|text|search|font|colou", more: "more details|details|more|tell me more|in detail", kind: "the|session|chat|agent|section|tab|page|button|menu|to", polite: "please|now|well|okay|ok|so|then|let s|can you|could you", hey: "hub|hey hub|okay hub", it: "it|he|she|him|her|that one|this one" };
+  on: "turn on|enable|expand", find: "find|search for|search|look for", about: "everything about|all about|about", tell: "tell|ask|let|write to|say to|remind|remark|note", what: "what|why|who|when|how|where|which|has|is|did|does", said: "he said|she said|they said|i said|he says|she says|they say|he told|she told|they told|i told|i was told|he asked|she asked|they asked|i heard", self: "what can you do|what do you do|what are you|who are you|what can i say|what can i ask|how do you work|how fast are you|your function", hub: "session|agent|hub|executor|card|schedule|limit|task|screen|page|written|here|setting|file|finish|update|plugin|model|token|voice|feed|working|fast|job|theme|fail|stuck|stopped|error|button|menu|text|search|font|colou", more: "more details|details|more|tell me more|in detail", kind: "the|session|chat|agent|section|tab|page|button|menu|to", polite: "please|now|well|okay|ok|so|then|let s|can you|could you", hey: "hub|hey hub|okay hub", one: "which session|what session|who|which one", which: "that|which|who|whose|where|when", it: "it|he|she|him|her|that one|this one" };
 
 const ARTICLE = /^(?:\u0648|\u0628|\u0643|\u0641)?(?:\u0627\u0644|\u0644\u0644)/;   // in Arabic it is written together with the word
 const FAINT = 0.45;   // a name alike enough to ask about, too little to open
@@ -112,6 +112,8 @@ export function createQuick(t, sounds) {
       const find = head(p, words.find);
       if (find) {
         let rest = cut(p, find);
+        // "find the session that mended the relay and open it": not words to look for but a task
+        if ([words.which, words.open, words.press, words.tell, words.it].some((list) => list.some((w) => ` ${rest} `.includes(` ${w} `)))) return null;
         const about = head(rest, words.about);
         if (about) rest = cut(rest, about);
         // how many words to look for, and how many of politeness stand after them
@@ -152,6 +154,7 @@ export function createQuick(t, sounds) {
     // a question of other words that names one session and asks to do nothing: its data goes with the first request
     about(text, items) {
       const p = polite(plain(text), words.hey), has = (list) => list.some((w) => ` ${p} `.includes(` ${w} `));
+      if (words.one.some((w) => ` ${p} `.includes(` ${w} `))) return "";   // "which session mended the relay": the name is what is asked for
       if (!has(words.what) || has(words.tell) || has(words.open) || has(words.find) || has(words.press)) return "";
       const asking = new Set(asks.flat().join(" ").split(" ")), all = p.split(" ").filter((w) => !asking.has(w)), out = new Map(), near = awake(p, items);
       for (let i = 0; i < all.length; i++) for (const n of [1, 2, 3]) {
