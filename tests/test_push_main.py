@@ -4,7 +4,9 @@ and without it; the release metadata (the Claude Code the stable channel names, 
 own; published.json as before plus the embed's commit (tools/release.py holds a release to both). Bare repositories in
 a temp folder stand for GitHub; the checks are stood in for — their own tests are test_dev_hooks, test_i18n."""
 import tests  # noqa: F401 — hide the machine's settings
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import subprocess
@@ -236,7 +238,7 @@ class Suite(Base):
         mod = load("push_main")   # its own suite, not the stand-in
         seen = []
 
-        def run(tree):
+        def run(tree, log):
             nested = os.path.join(tree, "embed", "acme")
             inside = os.path.exists(os.path.join(nested, ".git"))
             seen.append((os.path.isfile(os.path.join(nested, "embed.json")),
@@ -261,6 +263,46 @@ class Suite(Base):
         # move's shims the open history never carried); without it — the open tree; both clean, both of the core's
         # commit that push gated and pushes, not of a later HEAD
         self.assertEqual(seen, [(True, True, False, "", (head, "main", "")), (False, True, False, "", False)])
+
+    def test_a_red_suite_is_refused_with_its_tests_and_keeps_its_whole_output(self):
+        """The refusal said "FAILED (chunks: 1)" alone, and finding the names took another whole run."""
+        write(self.repo, "tools/test.py", """import os, sys
+print("the first line of a long output")
+if os.path.isdir("embed"):
+    print("OK")
+    sys.exit(0)
+print("===== tests.test_maps.A.test_x …")
+print("FAIL: test_x (tests.test_maps.A.test_x) (i=1)")
+print("FAIL: test_x (tests.test_maps.A.test_x) (i=2)")
+print("ERROR: setUpClass (tests.test_maps.B)")
+print("HUNG: test_y (tests.test_maps.C.test_y) — over 300 s without a result; its process was stopped")
+print("one\\ntwo\\nRan 9 tests in 1.0s (3 chunks, 2 processes)")
+print("a warning", file=sys.stderr)
+print("FAILED (chunks: 1)", file=sys.stderr)
+sys.exit(1)
+""")
+        git("add", "-A", cwd=self.repo)
+        git("commit", "-q", "-m", "tests", cwd=self.repo)
+        said = io.StringIO()
+        with mock.patch.object(self.mod, "suite", load("push_main").suite), contextlib.redirect_stderr(said):
+            self.assertEqual(self.push(), 3)
+        self.assertIsNone(self.tip(self.core))
+        self.assertIn("without the embed: red tests (3): tests.test_maps.A.test_x, tests.test_maps.B, "
+                      "HUNG: test_y (tests.test_maps.C.test_y); ", said.getvalue())
+        folder = os.path.join(self.state, "logs", "push_main")
+        (name,) = os.listdir(folder)   # the green run with the embed leaves none
+        self.assertIn(os.path.join(folder, name), said.getvalue())
+        with open(os.path.join(folder, name), encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("the first line of a long output", text)
+        self.assertIn("a warning", text)
+
+    def test_an_output_that_cannot_be_saved_still_names_the_tests(self):
+        from tools import oss_open
+        write(self.state, "logs", "a file in the folder's place")
+        said = oss_open.keep_output(os.path.join(self.state, "logs", "push_main", "x.log"), "FAIL: test_x (tests.test_maps.A.test_x)\n")
+        self.assertIn("tests.test_maps.A.test_x", said)
+        self.assertIn("not saved", said)
 
 
 class Release(unittest.TestCase):

@@ -14,7 +14,8 @@ closed one — no snapshot, the commits themselves. All or nothing up to the fir
   untested claude for nothing);
 - the checks: the leak gate over every commit the public main does not have and the tip as a tree (tools/leak_gate.py),
   the translations (tools/i18n.py check --release), new CHANGES.md lines under the day's heading (UTC; code 4), the
-  whole suite twice — on HEAD with the embed (the main copy's hub, a team build) and without it (an open hub);
+  whole suite twice — on HEAD with the embed (the main copy's hub, a team build) and without it (an open hub); a red
+  one is refused with the names of its tests, its whole output is kept in logs/push_main/ of the state folder;
 - the pushes: the embed first (nobody but the team's build reads it), then the core; never forced;
 - published.json (tools/publish_state.py): sha and pub — HEAD, url, open, embed_url, embed_pub, embed_sha — the
   embed's HEAD (tools/release.py holds a release while the embed has commits after it).
@@ -95,7 +96,10 @@ def suite(tree, embed, sha=None, core="HEAD"):
             git(dest, "remote", "remove", "origin")
             with open(os.path.join(out, ".git", "info", "exclude"), "a", encoding="utf-8") as f:
                 f.write(f"/{embeds.FOLDER}/\n")   # nested, as in the main copy: not this repository's files
-        return [f"{'with' if embed else 'without'} the embed: {x}" for x in oss_open.suite(out)]
+        which = "with" if embed else "without"
+        stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S")
+        log = os.path.join(release.state_dir(), "logs", "push_main", f"{stamp}-{which}-embed.log")
+        return [f"{which} the embed: {x}" for x in oss_open.suite(out, log)]
     finally:
         appcode.remove_tree(work)
 
