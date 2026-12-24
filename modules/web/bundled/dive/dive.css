@@ -34,6 +34,8 @@
 .dive-line > * { max-width: 100%; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .dive-first { font-size: calc(14px * var(--ui-scale, 1)); line-height: 19px; font-weight: 500; }
 .dive-more { font-size: calc(13px * var(--ui-scale, 1)); line-height: 18px; color: var(--muted-foreground); }
+.dive[data-long] .dive-cloud { max-width: min(520px, calc(100vw - 16px)); align-items: start; }
+.dive[data-long] .dive-first { -webkit-line-clamp: 6; font-weight: 400; }   /* an answer is read, not glanced at */
 .dive-line[data-open] > * { display: block; }
 .dive-line > [hidden] { display: none; }
 .dive .dive-name { display: inline; text-align: start; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: var(--muted-foreground); }

@@ -13,10 +13,12 @@ from tests.fakes import cut
 SHOTS = os.environ.get("HUB_TEST_SHOTS")
 UP = [{"until": "document.querySelectorAll('#list li[data-s]').length > 1", "ms": 8000},
       {"until": "!!document.querySelector('.live-nav')", "ms": 8000},   # the plugin is up, its item in the ☰ menu
-      {"eval": """import('/ext/dive/main.js').then((m) => { window.asked = [];
-        window.D = m.createDive(m.dive.hub, { ears: () => ({ start: async () => '', hear() {}, stop() {}, ask: async (no, text) => { asked.push([no, text]); return window.unheard || {}; } }) });
+      {"eval": """import('/ext/dive/main.js').then((m) => { window.asked = []; window.told = []; window.gone = [];
+        window.D = m.createDive(m.dive.hub, { ears: () => ({ start: async () => '', hear() {}, stop() {}, ask: async (no, text) => { asked.push([no, text]); return window.unheard || {}; }, tell: (id, text, ok) => told.push([id, text, ok]), drop: (no) => gone.push(no) }) });
         window.phrase = (text) => { D.hear.speech(true); D.hear.live(text); D.hear.speech(false); D.hear.final(text); };
-        window.plan = (...steps) => D.hear.plan({ no: asked.at(-1)[0], steps }); return !!D; })"""},
+        window.plan = async (...steps) => { const no = asked.at(-1)[0], last = { ignore: '-', clarify: '?' };
+          for (const [tool, id, from] of steps) { if (last[tool]) return D.hear.answer({ no, text: last[tool] }); await D.hear.call({ no, id: 'x', tool, args: { id, from } }); }
+          D.hear.answer({ no, text: '.' }); }; return !!D; })"""},
       {"until": "!!window.D", "ms": 5000}, {"eval": "(D.turn(true), 1)"}]
 MODE = "document.querySelector('.dive').dataset.mode"
 LINE = "document.querySelector('.dive-first').textContent + '|' + document.querySelector('.dive-more').textContent"
@@ -142,7 +144,7 @@ class Dive(E.PageInChrome):
 
     def test_a_stop_word_closes_what_was_said_and_a_late_plan_does_nothing(self):
         got = self.page(*self.at(), js("phrase('is billing done yet')"), js("D.hear.speech(true)"), js("D.hear.live('stop')"),
-                        js("D.hear.plan({ no: asked.at(-1)[0], steps: [['open', 'billing', '']] })"), js("D.hear.final('Stop.')"), {"sleep": 700},
+                        js("D.hear.call({ no: asked.at(-1)[0], id: 'x', tool: 'open', args: { id: 'billing' } })"), js("D.hear.final('Stop.')"), {"sleep": 700},
                         {"eval": "[location.hash, D.runner.state().mode, D.on]"})
         self.assertEqual(got[-1]["eval"], ["#/s/design", "idle", True])
 
@@ -154,7 +156,7 @@ class Dive(E.PageInChrome):
                         {"until": "document.querySelector('.dive-first').textContent.startsWith('Opened')", "ms": 8000}, {"sleep": 700}, {"mclick": ".dive-first .dive-name"},
                         {"sleep": 900}, {"eval": "[location.hash, document.getElementById('msg').value]"},
                         js("(document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true })), phrase('open billing'))"), js("plan(['open', 'billing', ''])"),
-                        {"eval": "document.querySelector('.dive-first').textContent"}, js("phrase('scroll down')"), js("plan(['status', 'billing', ''])"),
+                        {"eval": "document.querySelector('.dive-first').textContent"}, js("phrase('scroll down')"), js("D.hear.answer({ no: asked.at(-1)[0], text: 'billing has checked the refunds.' })"),
                         js("phrase('yes')"), {"sleep": 900}, {"eval": "location.hash"})
         said = [g["eval"] for g in got if "eval" in g and g["eval"] not in (1, True, {})]
         # the words for "whom" did not land in maps, and a "yes" long after "Go on with it?" opened nothing
@@ -225,7 +227,7 @@ class Dive(E.PageInChrome):
                         # the small model does not answer: what it held up is stopped, and the reason is there
                         *self.at(), js("window.unheard = { error: 'x', data: { why: 'limit' } }"), js("D.runner.start([D.acts.open('billing')])"), js("phrase('whatever')"),
                         {"sleep": 300}, {"eval": f"[D.runner.state().mode, {LINE}]"},
-                        *self.at(), js("phrase('whatever')"), js("D.hear.plan({ no: asked.at(-1)[0], steps: [['clarify', '', '']], why: 'limit' })"), {"eval": LINE},
+                        *self.at(), js("phrase('whatever')"), js("D.hear.answer({ no: asked.at(-1)[0], text: '', why: 'limit' })"), {"eval": LINE},
                         js("D.runner.start([D.acts.open('billing')])"), js("phrase('undo')"), {"sleep": 700}, {"eval": "[location.hash, D.runner.busy()]"})
         said = [g["eval"] for g in got if "eval" in g]
         self.assertIn(["stopped", "The ChatGPT limit is used up|"], said)
@@ -260,9 +262,9 @@ class Dive(E.PageInChrome):
         # the first press is still at the browser's question when the person turns the mode off and on
         fake = """import('/ext/dive/ears.js').then((m) => { window.tracks = []; window.give = [];
           navigator.mediaDevices.getUserMedia = () => new Promise((ok) => give.push(() => { const s = new AudioContext({sinkId: {type: 'none'}}).createMediaStreamDestination().stream; tracks.push(s.getTracks()[0]); ok(s); }));
-          window.stops = []; const f = window.fetch; window.fetch = (u, o) => { if (String(u).includes('/api/dive/start')) return Promise.resolve(new Response('{"run":"r1","sdp":"bad"}'));
+          window.stops = []; const f = window.fetch; window.fetch = (u, o) => { if (String(u).includes('/api/dive/start')) return Promise.resolve(new Response('{"run":"r1","sdp":"bad","hands":1}'));
             if (String(u).includes('/api/dive/stop')) stops.push(JSON.parse(o.body).run); return f(u, o); };
-          window.E = m.createEars({ speech() {}, live() {}, final() {}, plan() {}, over() {} }); window.out = []; })"""
+          window.E = m.createEars({ speech() {}, live() {}, final() {}, call() {}, answer() {}, over() {} }); window.out = []; })"""
         got = self.page(*self.at(), js(fake), {"until": "!!window.E", "ms": 4000}, js("(E.start().then((x) => out.push(x)), E.stop(), E.start().then((x) => out.push(x)))"),
                         js("give.forEach((f) => f())"), {"until": "out.length === 2", "ms": 6000}, {"eval": "[tracks[0].readyState, out.join()]"},
                         js("E.stop()"), {"eval": "[tracks.map((x) => x.readyState).join(), stops.join()]"})
@@ -277,8 +279,8 @@ class Dive(E.PageInChrome):
           const track = { enabled: true, stop() {}, addEventListener() {} }, stream = { getAudioTracks: () => [track], getTracks: () => [track] };
           navigator.mediaDevices.getUserMedia = async () => stream;
           window.RTCPeerConnection = class extends EventTarget { iceGatheringState = 'complete'; localDescription = { sdp: 'x' }; addTrack() {} createDataChannel() {} createOffer() {} setLocalDescription() {} setRemoteDescription() {} close() {} };
-          const f = window.fetch; window.fetch = (u, o) => String(u).includes('/api/dive/start') ? Promise.resolve(new Response('{"run":"r1","sdp":"y"}')) : String(u).includes('/api/dive/events') ? new Promise(() => {}) : f(u, o);
-          window.E = m.createEars({ speech: (x) => said.push(x), live() {}, final() {}, plan() {}, over() {} }); await E.start(); })"""
+          const f = window.fetch; window.fetch = (u, o) => String(u).includes('/api/dive/start') ? Promise.resolve(new Response('{"run":"r1","sdp":"y","hands":1}')) : String(u).includes('/api/dive/events') ? new Promise(() => {}) : f(u, o);
+          window.E = m.createEars({ speech: (x) => said.push(x), live() {}, final() {}, call() {}, answer() {}, over() {} }); await E.start(); })"""
         got = self.page(*self.at(), js(fake), {"until": "window.said?.length === 1", "ms": 5000}, js("(ctx.state = 'interrupted', ctx.onstatechange())"), {"sleep": 150},
                         js("window.till = E.until()"), {"sleep": 200}, {"eval": "[said.join(), woken, E.until() === till]"}, js("E.stop()"))
         self.assertEqual(got[-2]["eval"], ["true,false", 1, True])
@@ -320,9 +322,9 @@ class Dive(E.PageInChrome):
         got = self.page(*self.at(), js(self.SOON), {"until": "window.still && D.on", "ms": 3000}, js(f"(still = 0, {self.LIVE}('Open billing'))"), {"sleep": 700}, {"eval": "location.hash"})
         self.assertEqual(got[-1]["eval"], "#/s/design")
 
-    def test_the_model_reads_the_live_words_ahead_and_its_plan_waits_for_the_finished_text(self):
+    def test_the_model_reads_the_live_words_ahead_and_what_it_does_waits_for_the_finished_text(self):
         got = self.page(*self.at(), js(self.SOON), {"until": "window.still && D.on", "ms": 3000}, js(f"{self.LIVE}('Is billing done yet')"), {"until": "asked.length === 1", "ms": 3000},
-                        js("D.hear.plan({ no: asked[0][0], steps: [['open', 'billing', '']] })"), {"sleep": 500}, {"eval": "location.hash"},
+                        js("D.hear.call({ no: asked[0][0], id: 'x', tool: 'open', args: { id: 'billing' } })"), {"sleep": 500}, {"eval": "location.hash"},
                         js("(D.hear.speech(false), D.hear.final('Is billing done yet?'))"), {"until": "location.hash === '#/s/billing'", "ms": 4000}, {"eval": "asked.length"})
         self.assertEqual((got[-4]["eval"], got[-1]["eval"]), ("#/s/design", 1))
 

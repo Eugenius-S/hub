@@ -6,7 +6,7 @@ const PAUSE = 250;     // ms of silence
 // ("shop-site…"), and for the model — the rest of the words may still be on its way
 const CLEAR = 80, ALIKE = 300, LONGER = 550, ASK = 300;
 const LOOK = 40;
-const TRIES = 2;       // requests to the model ahead of time for one phrase
+const TRIES = 3;       // requests to the model ahead of time for one phrase
 
 const LATE = 8000;     // ms the finished text of a stretch of speech may still come after the next one has begun
 
@@ -26,7 +26,7 @@ export function createSoon({ quiet, read, act, ask, drop, same = (a, b) => a ===
       if (now.done?.key !== got.key) { now.done = { key: got.key, no: 0, text: now.text }; now.done.no = act(got); } else now.done.text = now.text;
       return;
     }
-    if (now.tries >= TRIES || now.sent?.text === now.text || !wait(steady >= ASK)) return;
+    if (now.tries >= TRIES || (now.sent && same(now.sent.text, now.text)) || !wait(steady >= ASK)) return;
     if (now.sent) drop(now.sent.no);
     const no = ask(now.text);
     if (no) { now.tries += 1; now.sent = { text: now.text, no }; }

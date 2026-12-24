@@ -101,6 +101,7 @@ export function createCloud({ el, t, onStop, onClose, onName, doc = null }) {
     view = next;
     root.dataset.mode = next.mode;
     root.dataset.sign = next.sign;
+    root.toggleAttribute("data-long", !!next.long);
     cloud.toggleAttribute("data-act", !!next.act);
     draw(next);
     const text = next.line || next.word, now = [text, next.more, !!next.press, next.label].join("\n");
@@ -116,7 +117,7 @@ export function createCloud({ el, t, onStop, onClose, onName, doc = null }) {
     }
     if (next.mode !== "listening" && !hint.hidden) examples(false);
     clearTimeout(fade);
-    if (next.mode === "answer" && !next.stay) fade = setTimeout(away, Math.min(10000, Math.max(5000, next.line.length * 90)));
+    if (next.mode === "answer" && !next.stay) fade = setTimeout(away, next.long ? Math.min(60_000, Math.max(15_000, next.line.length * 150)) : Math.min(10_000, Math.max(5000, next.line.length * 90)));   // long — an answer to read, perhaps after a look at the page
     if (!next.act) aim(null);
     settle(0);
   }

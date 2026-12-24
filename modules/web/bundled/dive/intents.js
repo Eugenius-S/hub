@@ -1,17 +1,19 @@
-// From the plan of the small model to the steps of the page. The model only names things; whether they are here, whose words
-// go into a field and what stays a press of the person is decided here.
+// From a request to the steps of the page: a plain one read by the page itself (quick.js) and the calls of the small model
+// (loop.js). The model only names things; whether they are here, whose words go into a field and what stays a press of the
+// person is decided here.
 import { acts, fieldFree } from "/static/js/pageacts.js";
 import { S, sessionName } from "/static/js/state.js";
 import { t } from "/static/js/i18n.js";
 import { sectionNames } from "/static/js/settings.js";
 import { controls, press, theirs } from "./controls.js";
+import { listOrder, own, screen, secrets, settled, typing } from "./look.js";
 import { ending, plain, tail, without } from "./phrases.js";
 
-const live = () => (S.snap?.sessions || []).filter((s) => !["closed", "failed", "removed"].includes(s.state));
+export const live = () => (S.snap?.sessions || []).filter((s) => !["closed", "failed", "removed"].includes(s.state));
 const has = (name) => live().some((s) => s.name === name);
-export const waiting = () => live().filter((s) => s.status === "waiting").map((s) => s.name);
-const cards = () => live().flatMap((s) => (s.pending || []).filter((r) => r.tool === "AskUserQuestion").map((r) => ({ id: r.qid || r.id, name: s.name,
-  title: r.input?.questions?.[0]?.question || "" }))).filter((c) => /^q\d+$/.test(c.id || ""));
+export const ofWaiting = (s) => s.status === "waiting";
+export const waiting = () => live().filter(ofWaiting).map((s) => s.name);
+const cards = () => live().flatMap((s) => (s.pending || []).filter((r) => r.tool === "AskUserQuestion").map((r) => ({ id: r.qid || r.id, name: s.name }))).filter((c) => /^q\d+$/.test(c.id || ""));
 const PAGES = { "to-settings": "#/settings", "to-schedule": "#/schedule", "to-sessions": "#/sessions" };
 const pageOf = (id) => PAGES[id] || (id.startsWith("set-") && sectionNames().some((x) => `set-${x.id}` === id) ? `#/settings/${id.slice(4)}` : "");
 // what can be pressed on the page now
@@ -22,20 +24,16 @@ const pressing = (id, want) => { const c = byId(id); return c ? { steps: [press(
 const CONTROLS = 40;   // of them the model gets: the page's tabs, buttons and switches in sight
 const MOST = 140;   // names the model gets: a big hub has hundreds of sleeping sessions, and each name costs time
 
-// what the model sees: names, never the words of a feed. The page's own places first, then the cards, the sessions named in
+// what the model sees with the phrase: names, never the words of a feed, of a card or of a message. The sessions named in
 // the phrase, the hub with its agents, the rest from the newest
 export function context(_, extra = {}, text = "") {
-  const out = {}, put = (id, title) => { if (!(id in out) && Object.keys(out).length < MOST) out[id] = title.slice(0, 80); };
-  for (const id of extra.near || []) if (has(id)) put(id, sessionName(id));
-  for (const id of Object.keys(PAGES)) put(id, t(`web.dive.${id.replace("-", "_")}`));
-  for (const v of views()) put(v.id, v.title);
-  for (const x of sectionNames()) put(`set-${x.id}`, `${t("web.dive.to_settings")}: ${x.title}`);
-  for (const c of pressable().filter((x) => x.option === undefined).slice(0, CONTROLS)) put(c.id, c.title);
-  for (const c of cards().slice(0, 12)) put(c.id, `${t("web.dive.card_of", { name: c.name })}: ${c.title}`);
-  const said = ` ${plain(text)} `, rank = (s) => (said.includes(` ${plain(s.name)} `) ? 3 : s.name === S.cur?.name || s.kind === "hub" || s.system ? 2 : s.role === "agent" ? 1 : 0);
-  for (const s of live().map((x) => [rank(x), x.last_out || 0, x]).sort((a, b) => b[0] - a[0] || b[1] - a[1])) put(s[2].name, sessionName(s[2].name));
-  const open = document.querySelector("#main .ask-card:not([hidden])");
-  return { objects: out, active: S.cur?.name || "", focus: "", notes: false, card: open ? cards().find((c) => c.name === S.cur?.name)?.id || "" : "", ...extra };
+  const table = (rows, most) => Object.fromEntries(rows.slice(0, most).map(([id, title]) => [id, title.slice(0, 80)]));
+  const said = ` ${plain(text)} `, rank = (s) => (said.includes(` ${plain(s.name)} `) || extra.near?.includes(s.name) ? 3 : s.name === S.cur?.name || s.kind === "hub" || s.system ? 2 : s.role === "agent" ? 1 : 0);
+  const rows = live().map((x) => [rank(x), x.last_out || 0, x]).sort((a, b) => b[0] - a[0] || b[1] - a[1]).map(([, , x]) => [x.name, sessionName(x.name)]);
+  return { sessions: table(rows, MOST), active: S.cur?.name || "", focus: "", notes: false, list: listOrder(),
+    places: Object.fromEntries([...Object.keys(PAGES).map((id) => [id, t(`web.dive.${id.replace("-", "_")}`)]), ...views().map((v) => [v.id, v.title]),
+      ...sectionNames().map((x) => [`set-${x.id}`, `${t("web.dive.to_settings")}: ${x.title}`])]),
+    screen: secrets() ? {} : table(own().filter((x) => x.option === undefined).map((c) => [c.id, c.title]), CONTROLS), cards: table(cards().map((c) => [c.id, c.name]), 20), ...extra };
 }
 
 // the views the ☰ menu leads to (Files, Flow, a plugin's own), open or closed; what else is there is not a place
@@ -65,7 +63,7 @@ export function spoken(most = 80) {
 const title = (id) => sectionNames().find((x) => `set-${x.id}` === id)?.title || t(`web.dive.${id.replace("-", "_")}`);
 const say = (key, args) => ({ say: key, args });
 const oneOf = {
-  open([, id]) {
+  open(id) {
     if (has(id)) return { steps: [acts.open(id)], about: id };
     const card = cards().find((c) => c.id === id);
     if (card) return { steps: [acts.card(card.name, card.id)], about: card.name };
@@ -75,42 +73,20 @@ const oneOf = {
     if (view) return { steps: [viewStep(view)] };
     return say("clarify");
   },
-  next([, n]) {
-    const row = [...document.querySelectorAll('#list li[data-s] > .srow[data-search-match="true"]')][n - 1] || [...document.querySelectorAll("#list li[data-s] > .srow")][n - 1];
-    const name = row?.parentNode.dataset.s;
-    return name ? { steps: [acts.open(name)], about: name } : say("clarify");
-  },
-  scroll: ([, to]) => ({ steps: [acts.scroll(to === "home" ? "top" : to)] }),
   back() { const step = acts.close() || acts.back(); return step ? { steps: [step] } : say("nothing"); },
-  search([, , anchor], text) { const words = tail(text, anchor); return words ? { steps: [acts.find(words.replace(/[.!?]+$/, ""))] } : say("clarify"); },
   waiting() { const names = waiting(); return names.length ? { answer: "waiting", names } : say("nobody"); },
-  status([, id]) {
-    const s = live().find((x) => x.name === id);
-    const last = s && (s.gist?.text || s.out_head || "");
-    return !s ? say("clarify") : last ? { answer: "status", names: [id], text: last, about: id } : say("no_result", { name: id });
-  },
-  repeat: () => ({ repeat: true }),
-  undo: () => ({ undo: true }),
-  draft([, id, anchor], text, { focus }) {
-    const words = tail(text, anchor);
-    if (!words) return say("clarify");
+  draft(id, words, focus) {
     if (id === "?" || !has(id)) return { whom: words, names: [...new Set([focus, S.cur?.name, ...live().map((s) => s.name)])].filter((n) => has(n) && fieldFree(n)).slice(0, 3) };
     if (!fieldFree(id)) return say("field_busy", { name: id });
     return { steps: S.cur?.name === id ? [acts.write(id, words)] : [acts.open(id), acts.write(id, words)], about: id, draft: id };
   },
-  toggle: ([, id, want]) => pressing(id, want === "on"),
-  press() {   // a card on the screen: shown, never pressed
-    return { ...say("press_only"), aim: document.querySelector("#main .ask-card:not([hidden])") };
-  },
-  ignore: () => ({ ignore: true }),
-  clarify: () => say("clarify"),
 };
 
 // a plain request (quick.js) → the same kind of answer as the model's; the words of a search are the end of the text itself
 // a phone hides the whole list while a session is open: its order still holds
 const beside = (n) => { const shown = !!document.getElementById("list")?.getClientRects().length, rows = [...document.querySelectorAll("#list li[data-s]")].filter((r) => !shown || r.getClientRects().length).map((r) => r.dataset.s), at = rows.indexOf(S.cur?.name); return at < 0 ? "" : rows[at + n] || ""; };
 const plainOne = {
-  open: (got, text, state) => oneOf.open(["open", got.id, ""], text, state),
+  open: (got, text, state) => oneOf.open(got.id),
   home() { const hub = live().find((s) => s.kind === "hub" || s.system && s.name === "hub"); return hub ? { steps: [acts.open(hub.name)], about: hub.name } : plainOne.list(); },
   list: () => ({ steps: [acts.view("#/sessions", t("web.dive.to_sessions"))] }),
   close() { const step = acts.close() || (/^#\/s\/|^(#\/?)?$/.test(location.hash) ? null : acts.back()); return step ? { steps: [step] } : say("nothing"); },
@@ -124,10 +100,18 @@ const plainOne = {
 };
 export const obey = (got, text, state) => (["down", "up", "end", "top"].includes(got.do) ? { steps: [acts.scroll(got.do)] } : plainOne[got.do](got, text, state));
 
-// the plan's steps for the page, or what to say instead; several steps go only if each has become one
-export function intend(steps, text, state) {
-  const got = steps.map((s) => (oneOf[s[0]] || oneOf.clarify)(s, text, state));
-  if (got.length === 1) return got[0];
-  if (!got.every((g) => g.steps)) return say("clarify");
-  return { steps: got.flatMap((g) => g.steps), about: got.map((g) => g.about).filter(Boolean).at(-1), draft: got.at(-1).draft };
-}
+// a call of the model → the same kind of answer; `bad` — it goes back to the model alone, the person is told nothing
+const wrong = (bad) => ({ bad });
+const calls = {
+  open: ({ id = "", asked }, text) => { if (asked !== undefined && !plain(text).includes(plain(asked) || "?")) return wrong("These words are not in the phrase: it does not ask to open anything. A question is read and answered."); if (id === S.cur?.name) return wrong("It is on the screen already. Nothing to do: finish."); const got = oneOf.open(id); return got.say === "clarify" ? wrong("There is nothing with this id. Look again.") : got; },
+  press: ({ id, on }) => (byId(id) ? pressing(id, typeof on === "boolean" ? on : null) : wrong("There is no such control on the screen now. Look again.")),
+  type: ({ id, text = "" }) => { const step = typing(id, text); return step ? { steps: [step] } : wrong("There is no such field on the screen now. Look again."); },
+  scroll: ({ to }) => ({ steps: [acts.scroll(to)] }),
+  back: () => { const got = oneOf.back(); return got.steps ? got : wrong("There is nowhere to go back to."); },
+  undo: () => ({ undo: true }),
+  // the person's own words, cut from the phrase: the model gives only where they begin
+  draft: ({ id, from = "" }, text, { focus }) => { const words = tail(text, from); return words ? oneOf.draft(id, words, focus) : wrong("These words are not in the phrase, or stand there twice. Give the first words of the message exactly."); },
+  show({ id }) { const c = theirs().find((x) => x.id === id); return c ? { ...say("press_only"), aim: c.node } : wrong("There is no such button on the screen now. Look again."); },
+};
+export const called = (tool, args, text, state) => (Object.hasOwn(calls, tool) ? calls[tool](args, text, state) : wrong("There is no such tool."));
+export async function after() { await settled(); return screen(); }

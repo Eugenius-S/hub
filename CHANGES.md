@@ -6,6 +6,17 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-24
+- Voice control answers questions and is no longer bound to a list of commands. Ask "what is billing doing", "why has maps
+  stopped", "who is working and who waits for me", "what is new", "how much of the limit is left", "what does it say here":
+  the hub reads the session or the screen itself and answers in the plate in a sentence or two. The name in the answer
+  opens the session, "More details" (a press or the words) tells the rest; scrolling and clicking meanwhile does not lose
+  the answer, and nothing is opened or typed for a question. What to do can be said in your own words, several steps at
+  once: "open the settings and turn on large pictures", "find the session that mended the relay and open it". Words for a
+  session still go into its field when you say so ("ask it when it will finish") and leave only by "send". Unchanged:
+  answers to cards, deleting, stopping, installing, rights, secrets and writing to people are your own press; the hub takes
+  you there and shows the button. What a session has written is never taken for a request. For an answer the part of the
+  feed or of the screen you ask about now goes to OpenAI too, with keys masked, never the screen of the secrets. Needs
+  `hub restart web` and a reload of the page
 - Voice control: "Send again" on dictated words that were not delivered answers no card that has opened since, like the
   first send. Needs `hub restart web` and a reload of the page
 

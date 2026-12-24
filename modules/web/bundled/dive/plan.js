@@ -81,9 +81,17 @@ export function createRunner({ approach = async () => {}, changed = () => {} } =
     state,
     busy: () => mode === "acting" || mode === "frozen",
     start(steps) {
-      const p = { no: ++last, steps, results: steps.map(() => NOT), at: 0 };
+      const p = { no: ++last, steps: [...steps], results: steps.map(() => NOT), at: 0 };
       if (mode === "acting" || mode === "frozen") { queue.push(p); changed(state()); } else begin(p);
       return p.no;
+    },
+    // more steps for the plan that has just ended well: a request whose next step is known only after the last one. "Undo"
+    // takes all of them back; false — it is over, a stop or another plan came after it
+    more(no, steps) {
+      if (plan?.no !== no || mode !== "done" || plan.undone || no <= closed) return false;
+      plan.steps.push(...steps); plan.results.push(...steps.map(() => NOT)); plan.heard = false;
+      set("acting"); go(plan);
+      return true;
     },
     // true — something was stopped
     stop() {

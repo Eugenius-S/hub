@@ -35,3 +35,9 @@ test("the words of a search are cut as they were written", () => {
   assert.equal(ending("find shop-site.", 2), "shop-site");
   assert.equal(ending(without("Find the old tiles, please", 1), 2), "old tiles");
 });
+test("a mark at the end of the live words is no reason to ask the model again", async () => {
+  const { soon, log } = make();
+  soon.live("tell maps"); await wait(450);
+  soon.live("tell maps."); await wait(450);
+  assert.deepEqual(log, ["? tell maps"]);
+});

@@ -8,7 +8,7 @@ import { S } from "/static/js/state.js";
 
 const GUARD = 2500;   // ms after a press in which what it started may still write
 // the writes a press by voice may cause: what the page tells about itself, and what is taken back by the same control
-const HARMLESS = new Set(["/api/seen", "/api/hold", "/api/dive/start", "/api/dive/ask", "/api/dive/stop", "/api/send/receipt"]);
+const HARMLESS = new Set(["/api/seen", "/api/hold", "/api/dive/start", "/api/dive/ask", "/api/dive/tool", "/api/dive/drop", "/api/dive/stop", "/api/send/receipt"]);
 const OPEN_ONES = new Set(["/api/session/model", "/api/session/effort"]);   // of the session on the screen
 const SETTINGS = new Set(["language", "timezone", "sidebar.roles"]);
 
@@ -47,6 +47,8 @@ function guard() {
   navigator.sendBeacon = function (url) { if (guarded()) { refuse(); return false; } return real.beacon.apply(navigator, arguments); };
   window.open = function () { if (guarded()) { refuse(); return null; } return real.win.apply(window, arguments); };
 }
+// a change made by voice in some other way than a press: what it writes goes by the same list
+export function guardedly(run, words = "") { guard.words = words; guard(); return under(run); }
 export const release = () => { until = 0; };   // the person's own hand: what it starts is theirs
 
 // --- what there is to press
@@ -79,7 +81,7 @@ function usable(node) {
 // on, off, or null — it has no such state: a button to press
 const MARKS = ["aria-checked", "aria-pressed", "aria-selected", "aria-expanded"];
 const markOf = (node) => MARKS.find((a) => node.hasAttribute(a));
-function isOn(c) {
+export function stateOf(c) {
   if (c.item) return c.item.checked === undefined ? null : !!c.item.checked;
   const n = c.node, mark = markOf(n);
   return n.matches("input") ? n.checked : n.matches("summary") ? n.parentElement.open : mark ? n.getAttribute(mark) === "true" : null;
@@ -124,7 +126,7 @@ export const theirs = () => [...document.querySelectorAll(PRESS)].filter((n) => 
 // the press as a step of the runner; want — true or false for a switch, null — a plain press. `refused` — what it does is not
 // for the voice
 export function press(c, want, words) {
-  const from = location.hash, was = isOn(c), before = c.node.matches("select") ? c.node.value : null;
+  const from = location.hash, was = stateOf(c), before = c.node.matches("select") ? c.node.value : null;
   // one of a choice (tabs, "Brief | Detailed"): the one chosen before it, to go back to
   const mark = !c.item && ["aria-pressed", "aria-selected", "aria-checked"].find((a) => c.node.hasAttribute(a));
   const other = (mark && [...c.node.parentElement.children].find((n) => n !== c.node && n.matches(PRESS) && n.getAttribute(mark) === "true")) || null;
@@ -153,7 +155,7 @@ export function press(c, want, words) {
       if (at !== from) { location.hash = from || "#/"; return "undone"; }
       guard();
       if (before !== null) { c.node.value = before; c.node.dispatchEvent(new Event("change", { bubbles: true })); return "undone"; }
-      const back = other?.isConnected ? other : c.node.isConnected && !c.item && was !== null && isOn(c) !== was ? c.node : null;
+      const back = other?.isConnected ? other : c.node.isConnected && !c.item && was !== null && stateOf(c) !== was ? c.node : null;
       if (back) under(() => back.click());
       return back ? "undone" : "cannot";
     } };

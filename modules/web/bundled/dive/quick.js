@@ -18,7 +18,7 @@ const EN = {
   waiting: "who is waiting|who s waiting|what is waiting|what s waiting|who needs me+for|me|now",
 };
 const EN_WORDS = { open: "open|show|show me|go to|switch to|take me to", press: "press|click|choose|select|turn on|turn off|enable|disable|expand|collapse|switch to|set", off: "turn off|disable|collapse",
-  on: "turn on|enable|expand", find: "find|search for|search|look for", about: "everything about|all about|about", kind: "the|session|chat|agent|section|tab|page|button|menu|to", polite: "please|now|well|okay|ok|so|then|let s|can you|could you", hey: "hub|hey hub|okay hub" };
+  on: "turn on|enable|expand", find: "find|search for|search|look for", about: "everything about|all about|about", kind: "the|session|chat|agent|section|tab|page|button|menu|to", polite: "please|now|well|okay|ok|so|then|let s|can you|could you", hey: "hub|hey hub|okay hub", it: "it|him|her|that one|this one" };
 
 const FAINT = 0.45;   // a name alike enough to ask about, too little to open
 const SOLE = 0.55;    // alike enough to open, when no other name is anywhere near; "show me the details" is 0.53 of "tiles"
@@ -79,6 +79,8 @@ export function createQuick(t, sounds) {
       }
       const open = head(p, words.open), press = head(p, words.press);
       const verb = open && press ? [open, press].sort((a, b) => b.length - a.length)[0] : open || press;
+      // "open it": the session last spoken of
+      if (open && world.focus && words.it.includes(polite(cut(p, open)))) return { do: "open", id: world.focus, sure: true };
       // a button may be called by its whole caption, its verb with it: "show all"
       const best = (list) => verb && [named(cut(p, verb), list), sounds.pick(p, list)].filter((x) => x?.id).sort((a, b) => b.score - a.score)[0];
       const got = open && named(cut(p, open), world.places), hit = best(world.controls || []), own = best(world.theirs || []);
