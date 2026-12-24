@@ -9018,6 +9018,7 @@
  "web.srv.voice_session_gap": "هذا الجزء لا يتبع ما وصل إلى المركز. تابِع من الحجم المذكور في الرد",
  "web.srv.voice_session_none": "رفع هذا التسجيل غير مفتوح (انتهى أو انتهت صلاحيته). ابدأ رفع التسجيل من جديد",
  "web.srv.voice_why_cloud_failed": "لم يستجب ChatGPT (الشبكة أو الخدمة)",
+ "web.srv.voice_why_cloud_blocked": "لا يستجيب ChatGPT من هذه الشبكة: يلزم VPN أو وكيل (proxy)",
  "web.srv.voice_why_cloud_limit": "ChatGPT: بلغ تسجيل دخول Codex حدّه",
  "web.srv.voice_why_cloud_login": "ChatGPT: تسجيل دخول Codex للمركز غير موجود أو مفقود",
  "web.srv.voice_why_engine_busy": "التعرّف على الكلام مشغول بتسجيل آخر",

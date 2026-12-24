@@ -21,14 +21,14 @@ import threading
 import time
 
 import platforms
+from modules.voice import cloud
 
 BACKOFF = (10, 30, 90, 270)  # 5 attempts
 LOCAL_BACKOFF = (10, 30, 90)   # the built-in model: only "busy with another recording" is worth waiting for (no network)
 LOCAL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "local.py")
-# the cloud row (modules/voice/chatgpt.py, spec d2140189): the team flavor only — the open one has no such file
-CLOUD = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "bin", "hub-part")
-CLOUD_CODES = ("cloud_login", "cloud_limit", "cloud_failed")
-CLOUD_WAIT = 30
+# the cloud row (modules/voice/chatgpt.py, spec d2140189): the team flavor only — the open one has no such file; its
+# process, network and parts of a long recording — modules/voice/cloud.py
+CLOUD_CODES = ("cloud_login", "cloud_limit", "cloud_blocked", "cloud_failed")
 TIMEOUT = 300
 # we name the ffmpeg input format instead of guessing: audio from outside could turn out to be a playlist or a network stream
 FORMATS = {".ogg": "ogg", ".oga": "ogg", ".opus": "ogg", ".mp4": "mp4", ".m4a": "mp4", ".webm": "webm",
@@ -42,7 +42,7 @@ class VoiceError(RuntimeError):
     partial = ""   # what the command managed to transcribe before the failure ({"partial": …} in its output) — show it to the owner
     kind = ""      # reason code: format, ffmpeg_start, ffmpeg_timeout, ffmpeg_failed, engine_start, engine_timeout, engine_failed,
     # engine_output; the built-in model also model_missing, engine_busy (local.CODES); the cloud row cloud_login,
-    # cloud_limit, cloud_failed (CLOUD_CODES); "" — other
+    # cloud_limit, cloud_blocked, cloud_failed (CLOUD_CODES); "" — other
 
 
 def _fail(text, kind):
@@ -95,7 +95,7 @@ def cloud_argv(state=None):
     from core import i18n
     from modules.voice import install
     lang = install.base(i18n.current())
-    return [sys.executable, CLOUD, "voice_cloud", "{wav}", "--state", state, *(["--lang", lang] if lang else [])]
+    return cloud.argv("{wav}", state, lang)
 
 
 def enabled(cfg, state=None):
@@ -238,7 +238,7 @@ def transcribe(audio, cfg, suffix=".ogg", cancel=None, deadline=None, state=None
             raise _fail(f"ffmpeg rc={conv.returncode}: {conv.stderr.decode(errors='replace').strip()[-200:]}", "ffmpeg_failed")
         for i, (who, argv) in enumerate(plan):
             try:
-                return _recognize(argv, wav, who, cancel, deadline)
+                return _in_parts(argv, wav, who, cfg, cancel, deadline)
             except (Empty, Stopped):   # no speech is the answer; a cancel or a deadline stops the fallback too
                 raise
             except VoiceError as e:
@@ -250,23 +250,40 @@ def transcribe(audio, cfg, suffix=".ogg", cancel=None, deadline=None, state=None
                     raise
 
 
-def _recognize(argv, wav, who, cancel, deadline):
+def _in_parts(argv, wav, who, cfg, cancel, deadline):
+    """The cloud row on the WAV, a long one part by part in order -> one text; a part without speech is skipped, a
+    part that failed fails the recording (the local model then takes the whole of it). Any other recognizer gets the
+    WAV whole."""
+    if who != "cloud":
+        return _recognize(argv, wav, who, cancel, deadline)
+    env, texts = cloud.env(cfg), []
+    for part in cloud.parts(wav):
+        try:
+            texts.append(_recognize(argv, part, "cloud", cancel, deadline, env))
+        except Empty:
+            pass
+    if not texts:
+        raise Empty("empty transcription")
+    return " ".join(texts)
+
+
+def _recognize(argv, wav, who, cancel, deadline, env=None):
     """One recognizer on the WAV: the command (cmd), the cloud row or the local model -> the text."""
-    # the cloud has its own time: 30 s and the length of the recording (16 kHz, 16 bit: 32000 bytes a second), then
-    # the local model still has its own
-    timeout = CLOUD_WAIT + os.path.getsize(wav) // 32000 if who == "cloud" else TIMEOUT
+    # the cloud has its own time, by the length of the recording; then the local model still has its own
+    timeout = cloud.budget(wav) if who == "cloud" else TIMEOUT
     try:
-        out = _run([a.replace("{wav}", wav) for a in argv], timeout, cancel, deadline, stdin=subprocess.DEVNULL)
+        out = _run([a.replace("{wav}", wav) for a in argv], timeout, cancel, deadline, stdin=subprocess.DEVNULL, env=env)
+        cloud.log(who, out.stderr)
         # bytes — and parsing is done here: on Windows text=True decodes in the reader thread, and non-UTF-8 output gave
         # stdout None instead of an error (ValueError — the output is not UTF-8)
         stdout = out.stdout.decode("utf-8")
     except (OSError, ValueError, subprocess.TimeoutExpired) as e:
         raise _fail(f"recognition: {e}", "engine_output" if isinstance(e, ValueError) else
                     "engine_timeout" if isinstance(e, subprocess.TimeoutExpired) else "engine_start") from None
-    if out.returncode and who != "cmd":   # the built-in recognizers name their failure: {"error": code}
-        code = _local_error(stdout)
-        if code:
-            raise _fail(f"built-in {'cloud' if who == 'cloud' else 'model'}: {code}", code)
+    # the built-in recognizers name their failure: {"error": code}
+    code = _local_error(stdout) if out.returncode and who != "cmd" else None
+    if code:
+        raise _fail(f"built-in {'cloud' if who == 'cloud' else 'model'}: {code}", code)
     if out.returncode:
         lines = [x for x in out.stderr.decode("utf-8", "replace").splitlines() if x.strip()]
         err = _fail(f"recognition rc={out.returncode}: {lines[-1] if lines else ''}".strip(), "engine_failed")
@@ -308,7 +325,8 @@ def transcribe_file(path, cfg, remove=False, state=None):
     -> its text on stdout, through the same voice as the page microphone (one call, no retries: the session runs it
     again). Its type by the first bytes, then by the extension, a browser recording (webm) otherwise. remove — the file
     goes only after the text is out. Exit code 0 — the text is out; 1 — no file, voice off, no speech or a failure: the
-    reason on stderr and the file stays. No cutting of a long recording: the recognizer has TIMEOUT for the whole of it."""
+    reason on stderr and the file stays. The cloud row takes a long recording in parts
+    (cloud.PART); the command and the built-in model have TIMEOUT for the whole of it."""
     from core import i18n
     try:
         with open(path, "rb") as f:

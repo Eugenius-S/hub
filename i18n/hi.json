@@ -8510,6 +8510,7 @@
  "web.srv.voice_session_gap": "यह हिस्सा हब के पास पहले से मौजूद डेटा के आगे नहीं जुड़ता। उत्तर में दिए गए आकार से आगे जारी रखें",
  "web.srv.voice_session_none": "यह रिकॉर्डिंग अपलोड खुला नहीं है (यह पूरा हो चुका है या इसकी समय-सीमा खत्म हो गई है)। रिकॉर्डिंग अपलोड फिर से शुरू करें",
  "web.srv.voice_why_cloud_failed": "ChatGPT ने जवाब नहीं दिया (नेटवर्क या सेवा)",
+ "web.srv.voice_why_cloud_blocked": "ChatGPT इस नेटवर्क से जवाब नहीं देता: VPN या प्रॉक्सी चाहिए",
  "web.srv.voice_why_cloud_limit": "ChatGPT: Codex साइन-इन की सीमा पूरी हो गई",
  "web.srv.voice_why_cloud_login": "ChatGPT: हब का Codex साइन-इन नहीं है या खो गया है",
  "web.srv.voice_why_engine_busy": "पहचान किसी दूसरी रिकॉर्डिंग में व्यस्त है",

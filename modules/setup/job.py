@@ -485,7 +485,7 @@ def step_voice(job, run=subprocess.run):
 
 # the cloud row's refusal (modules/voice/chatgpt.CODES) -> the reason the page shows, as for a recording
 CLOUD_WHY = {"cloud_login": "web.srv.voice_why_cloud_login", "cloud_limit": "web.srv.voice_why_cloud_limit",
-             "cloud_failed": "web.srv.voice_why_cloud_failed"}
+             "cloud_blocked": "web.srv.voice_why_cloud_blocked", "cloud_failed": "web.srv.voice_why_cloud_failed"}
 
 
 def step_voice_cloud(job):
@@ -495,19 +495,20 @@ def step_voice_cloud(job):
     package since 2026-12-04). The open flavor has no such row."""
     from core import cutout, fetch
     from modules.setup import ffmpeg
-    from modules.voice import install
+    from modules.voice import cloud, install
     job.set(model=job.arg)
+    cfg = catalog.config_or_last(job.state) or {}
     if not cutout.present("voice_cloud"):
         return job.finish("failed", why="model", text=i18n.t("cli.setup.voice_no_model", model=job.arg))
     try:
-        ff = install.ffmpeg_pin(catalog.config_or_last(job.state) or {})
+        ff = install.ffmpeg_pin(cfg)
         if ff:
             ffmpeg.install(job.state, ff, say=job.say, progress=job.progress, log=job.log)
     except (install.Refused, ffmpeg.Refused, fetch.Failed, OSError) as e:
         return job.finish("failed", why=getattr(e, "why", None) or "ffmpeg", text=str(e)[-800:])
     from modules.voice import chatgpt
     job.say(i18n.t("cli.setup.voice_checking"))
-    why = chatgpt.check(job.state, install.base(i18n.current()))
+    why = cloud.check(job.state, cfg, install.base(i18n.current()))
     if job.cancelled() or install.off_marked(job.state) or install.stop_marked(job.state):
         return job.finish("cancelled")
     if why:

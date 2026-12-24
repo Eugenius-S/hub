@@ -27,7 +27,7 @@ import sys
 import tarfile
 import zipfile
 
-from modules.voice import local
+from modules.voice import cloud, local
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 VERSIONS = os.path.join(REPO, "tools", "package", "versions.json")
@@ -138,7 +138,7 @@ def cloud_row(lang, state):
         return None
     from modules.voice import chatgpt
     rec = local.read_record(state) or {}
-    return chatgpt.row(base(lang), state, fallback=rec.get("name") if local.installed(state) else None)
+    return cloud.teach(chatgpt).row(base(lang), state, fallback=rec.get("name") if local.installed(state) else None)
 
 
 def rows(lang, state=None, path=MODELS):
@@ -508,7 +508,7 @@ def status(state, lang, plat=None, cfg=None):
     if cloud_on(state) and not out.get("why"):
         from modules.voice import chatgpt
         return {**out, "on": True, "model": CLOUD, "name": "ChatGPT", "lang": base(lang), "hears": True,
-                "cloud": chatgpt.summary(state, rec.get("name") if rec else None)}
+                "cloud": cloud.teach(chatgpt).summary(state, rec.get("name") if rec else None)}
     raw = None if rec else local.read_record(state)
     missing = raw is not None   # a record whose files are gone: recordings are routed to it (transcribe.enabled)
     if missing:

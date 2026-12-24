@@ -308,7 +308,7 @@ Control the service with `hub off` and `hub on`, open the page with `hub ui`, ch
 Optional features are switched on in settings: Telegram (create a bot with @BotFather; enter its token in a terminal on the
 machine that runs the hub, not in the chat with the hub: `hub-telegram token`, paste the token, Enter; then send `/start`
 to the bot and run `hub-telegram pair <code>`; for a team, `/start` in a group instead: its admins speak for the owner,
-other members only ask, `/here <session>` gives a topic to a session), voice (Settings → Modules → Voice: a built-in recognition model chosen for the hub's language, or your own recognition command in `voice.cmd`), the watchdog (`watch.json` with a model key).
+other members only ask, `/here <session>` gives a topic to a session), voice (Settings → Modules → Voice: a built-in recognition model chosen for the hub's language, or your own recognition command in `voice.cmd`; ChatGPT closed to your network: `"voice": {"proxy": true}` sends its recognition through the `HTTPS_PROXY` of the Claude Code settings), the watchdog (`watch.json` with a model key).
 Tailscale access (Settings → Modules → Tailscale, or `"tailnet": {"enabled": true}`): the page and "Files" also listen
 on the machine's tailnet address for the devices of its Tailscale login (`tailnet.owners` names other logins;
 `"tailnet": {"enabled": false}` turns it back off). A hub that updates from a release without this switch keeps it on if Tailscale worked there at the update; if Tailscale

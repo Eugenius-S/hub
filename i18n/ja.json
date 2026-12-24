@@ -8383,6 +8383,7 @@
  "web.srv.voice_session_gap": "このチャンクは、ハブが受信済みのデータの続きではありません。応答に示されたサイズから続けてください",
  "web.srv.voice_session_none": "この録音のアップロードは開いていません（完了したか、期限切れです）。録音のアップロードをやり直してください",
  "web.srv.voice_why_cloud_failed": "ChatGPT が応答しませんでした（ネットワークまたはサービス）",
+ "web.srv.voice_why_cloud_blocked": "このネットワークからは ChatGPT が応答しません。VPN またはプロキシが必要です",
  "web.srv.voice_why_cloud_limit": "ChatGPT: Codex サインインの上限に達しました",
  "web.srv.voice_why_cloud_login": "ChatGPT: ハブの Codex サインインがないか、失われています",
  "web.srv.voice_why_engine_busy": "音声認識は別の録音を処理中です",

@@ -8555,6 +8555,7 @@
  "web.srv.voice_session_gap": "Ce fragment ne fait pas suite à ce que le hub a déjà reçu. Reprenez à partir de la taille indiquée dans la réponse",
  "web.srv.voice_session_none": "Cet envoi d'enregistrement n'est pas ouvert (il est terminé ou a expiré). Relancez l'envoi de l'enregistrement",
  "web.srv.voice_why_cloud_failed": "ChatGPT n'a pas répondu (réseau ou service)",
+ "web.srv.voice_why_cloud_blocked": "ChatGPT ne répond pas depuis ce réseau : il faut un VPN ou un proxy",
  "web.srv.voice_why_cloud_limit": "ChatGPT : la limite de la connexion Codex est atteinte",
  "web.srv.voice_why_cloud_login": "ChatGPT : la connexion Codex du hub est absente ou perdue",
  "web.srv.voice_why_engine_busy": "la reconnaissance est occupée par un autre enregistrement",

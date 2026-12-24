@@ -795,7 +795,8 @@ hub voice transcribe <file> [--remove]
 : a saved recording into text, through the hub's voice
   The same voice as the page microphone; the text goes to the output.
   Voice off, no speech or a failure: the reason on stderr, exit code 1, the file stays.
-  Audio ffmpeg reads (webm, ogg, m4a, mp4, mp3, wav, flac); recognition has up to 5 min for the whole recording.
+  Audio ffmpeg reads (webm, ogg, m4a, mp4, mp3, wav, flac); a long recording is fine with ChatGPT chosen (it goes in parts);
+  the built-in model and `voice.cmd` have up to 5 min for the whole of it.
 --remove  delete the file once its text is out
 @ anyone
 $ hub voice transcribe /home/x/feedback/rec-1.webm --remove

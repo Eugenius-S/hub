@@ -1651,7 +1651,7 @@ class Web:
                  "engine_failed": "web.srv.voice_why_engine_failed", "engine_output": "web.srv.voice_why_engine_output",
                  "model_missing": "web.srv.voice_why_model_missing", "engine_busy": "web.srv.voice_why_engine_busy",
                  "cloud_login": "web.srv.voice_why_cloud_login", "cloud_limit": "web.srv.voice_why_cloud_limit",
-                 "cloud_failed": "web.srv.voice_why_cloud_failed"}
+                 "cloud_failed": "web.srv.voice_why_cloud_failed", "cloud_blocked": "web.srv.voice_why_cloud_blocked"}
     # transcription failure codes (voice.VoiceError.kind) -> the hub's words; any other code — web.srv.voice_why_other
     VOICE_FAILED_DAYS = 7                       # failed voice recordings are kept for a week…
     VOICE_FAILED_BYTES = 200 * 1024 * 1024      # …and no more than 200 MB in total: beyond that the oldest go

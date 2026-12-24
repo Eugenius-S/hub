@@ -8291,6 +8291,7 @@
  "web.srv.voice_why_cloud_login": "ChatGPT: the hub's Codex sign-in is missing or lost",
  "web.srv.voice_why_cloud_limit": "ChatGPT: the limit of the Codex sign-in is reached",
  "web.srv.voice_why_cloud_failed": "ChatGPT did not answer (the network or the service)",
+ "web.srv.voice_why_cloud_blocked": "ChatGPT does not answer from this network: a VPN or a proxy is needed",
  "web.srv.voice_why_engine_failed": "transcription failed with an error",
  "web.srv.voice_why_engine_output": "transcription returned an unreadable answer",
  "web.srv.voice_why_engine_start": "the transcription program is missing or won't start",

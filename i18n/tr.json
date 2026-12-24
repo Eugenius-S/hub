@@ -8510,6 +8510,7 @@
  "web.srv.voice_session_gap": "Bu parça, hub'da zaten bulunan veriyle uyuşmuyor. Yanıttaki boyuttan devam edin",
  "web.srv.voice_session_none": "Bu kayıt yüklemesi açık değil (tamamlandı veya süresi doldu). Kayıt yüklemesini yeniden başlatın",
  "web.srv.voice_why_cloud_failed": "ChatGPT yanıt vermedi (ağ veya hizmet)",
+ "web.srv.voice_why_cloud_blocked": "ChatGPT bu ağdan yanıt vermiyor: VPN veya proxy gerekiyor",
  "web.srv.voice_why_cloud_limit": "ChatGPT: Codex girişinin limiti doldu",
  "web.srv.voice_why_cloud_login": "ChatGPT: hub'ın Codex girişi yok veya kayboldu",
  "web.srv.voice_why_engine_busy": "tanıma başka bir kayıtla meşgul",

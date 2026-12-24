@@ -33,6 +33,15 @@ attaches to each session's next message only what it has not seen yet; the page 
   core's regular pass takes about a fifth of the time, an event in the journal is taken in four times faster, the page's
   data is put together twice as fast, and commands such as `hub status` and `hub send` spend half the time. The schedule
   starts seconds after a restart, not minutes. Needs `hub restart`; no setting is needed
+- Voice with ChatGPT chosen no longer says "the sign-in is missing or lost" when the service is simply closed to your
+  network (a 403 by country). The reason now reads "ChatGPT does not answer from this network: a VPN or a proxy is
+  needed", on the page, in Telegram and in the voice settings
+- ChatGPT's recognition can go through your proxy: `"voice": {"proxy": true}` in hub.json (off by default). It takes
+  `HTTPS_PROXY` from the `env` of your Claude Code settings and gives it to the recognition process only; the built-in
+  model and `voice.cmd` are not touched. A hub that already runs with a proxy needs no setting
+- Long recordings are recognized by ChatGPT: the wait for an answer grows with the length of the sound, a dropped
+  connection or a server error is tried again, and a recording over 10 minutes goes in parts cut where it is quiet.
+  Before, about 5 minutes was the limit. Takes effect after `hub restart`
 - The page opens in seconds after a restart that brings new code: the list of sessions and their feeds are there at once,
   as they were a few minutes ago plus everything since, and the hub reads the day's journal anew in the background.
   Before, the page stayed empty all that time, up to 44 seconds on a busy machine. Works from the second restart on: the
@@ -46,6 +55,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   title is taken from a longer prompt. Two such jobs of one session are two rows now: they were joined into one, which
   showed only the first job's check. Takes effect after `hub restart`; reload the page — thanks:
   @visualpharm (PR #250)
+
+### For sessions
+- `hub voice transcribe` takes recordings over 10 minutes when ChatGPT is the chosen voice. The hub's log names the
+  HTTP status of a refusal (`voice: the cloud answered HTTP 403`).
 
 ## 2026-12-23
 - Voice control of the page. Turn it on in the ☰ menu, "Voice control": a small plate appears over the page, moving nothing

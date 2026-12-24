@@ -365,7 +365,7 @@ VOICE_WHY = {"format": "web.srv.voice_why_format", "ffmpeg_start": "web.srv.voic
              "engine_failed": "web.srv.voice_why_engine_failed", "engine_output": "web.srv.voice_why_engine_output",
              "model_missing": "web.srv.voice_why_model_missing", "engine_busy": "web.srv.voice_why_engine_busy",
              "cloud_login": "web.srv.voice_why_cloud_login", "cloud_limit": "web.srv.voice_why_cloud_limit",
-             "cloud_failed": "web.srv.voice_why_cloud_failed"}
+             "cloud_failed": "web.srv.voice_why_cloud_failed", "cloud_blocked": "web.srv.voice_why_cloud_blocked"}
 CATALOG_DESC = {"/status": "telegram.cmd_status", "/away": "telegram.cmd_away", "/back": "telegram.cmd_back",
                 "/stop": "telegram.cmd_stop", "/spec": "telegram.cmd_spec", "/page": "telegram.cmd_page",
                 "/link": "telegram.cmd_link_hub", "/devices": "telegram.cmd_devices"}   # command descriptions from the catalog

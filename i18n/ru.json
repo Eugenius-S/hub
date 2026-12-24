@@ -8525,6 +8525,7 @@
  "web.srv.voice_why_cloud_login": "ChatGPT: у хаба нет входа Codex или он потерян",
  "web.srv.voice_why_cloud_limit": "ChatGPT: исчерпан лимит входа Codex",
  "web.srv.voice_why_cloud_failed": "ChatGPT не ответил (сеть или сервис)",
+ "web.srv.voice_why_cloud_blocked": "ChatGPT не отвечает из этой сети: нужен VPN или прокси",
  "web.srv.voice_why_engine_failed": "распознавание завершилось с ошибкой",
  "web.srv.voice_why_engine_output": "распознавание вернуло непонятный ответ",
  "web.srv.voice_why_engine_start": "программа распознавания не найдена или не запускается",

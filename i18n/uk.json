@@ -8764,6 +8764,7 @@
  "web.srv.voice_session_gap": "Фрагмент не продовжує те, що вже є в хаба. Продовжте з розміру, указаного у відповіді",
  "web.srv.voice_session_none": "Це завантаження запису не відкрите (його завершено або строк минув). Почніть завантаження запису знову",
  "web.srv.voice_why_cloud_failed": "ChatGPT не відповів (мережа або сервіс)",
+ "web.srv.voice_why_cloud_blocked": "ChatGPT не відповідає з цієї мережі: потрібен VPN або проксі",
  "web.srv.voice_why_cloud_limit": "ChatGPT: вичерпано ліміт входу Codex",
  "web.srv.voice_why_cloud_login": "ChatGPT: у хаба немає входу Codex або його втрачено",
  "web.srv.voice_why_engine_busy": "розпізнавання зайняте іншим записом",

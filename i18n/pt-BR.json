@@ -8536,6 +8536,7 @@
  "web.srv.voice_session_gap": "O trecho não continua o que o hub já recebeu. Continue a partir do tamanho indicado na resposta",
  "web.srv.voice_session_none": "Este envio de gravação não está aberto (foi concluído ou expirou). Inicie o envio da gravação novamente",
  "web.srv.voice_why_cloud_failed": "O ChatGPT não respondeu (rede ou serviço)",
+ "web.srv.voice_why_cloud_blocked": "O ChatGPT não responde a partir desta rede: é preciso uma VPN ou um proxy",
  "web.srv.voice_why_cloud_limit": "ChatGPT: o limite do login do Codex foi atingido",
  "web.srv.voice_why_cloud_login": "ChatGPT: o login do Codex do hub está ausente ou foi perdido",
  "web.srv.voice_why_engine_busy": "o reconhecimento está ocupado com outra gravação",
