@@ -17,6 +17,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   first one still has nothing to start from
 - Test browsers left behind by a killed test run or a demo recording are found and stopped, also when the run had a
   temporary folder of its own
+- Voice control: "Send again" on dictated words that were not delivered answers no card that has opened since, like the
+  first send. Needs `hub restart web` and a reload of the page
 
 ## 2026-12-23
 - Voice control of the page. Turn it on in the ☰ menu, "Voice control": a small plate appears over the page, moving nothing
