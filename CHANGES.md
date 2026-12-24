@@ -19,6 +19,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   temporary folder of its own
 - Voice control: "Send again" on dictated words that were not delivered answers no card that has opened since, like the
   first send. Needs `hub restart web` and a reload of the page
+- A scheduled job whose prompt has no words (a dash, for a job that only its check wakes) is titled by its id on the
+  Schedule page. It read "—", so several such jobs could not be told apart. A line of signs only is also skipped when the
+  title is taken from a longer prompt. Two such jobs of one session are two rows now: they were joined into one, which
+  showed only the first job's check. Takes effect after `hub restart`; reload the page — thanks:
+  @visualpharm (PR #250)
 
 ## 2026-12-23
 - Voice control of the page. Turn it on in the ☰ menu, "Voice control": a small plate appears over the page, moving nothing
