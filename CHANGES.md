@@ -28,6 +28,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   you there and shows the button. What a session has written is never taken for a request. For an answer the part of the
   feed or of the screen you ask about now goes to OpenAI too, with keys masked, never the screen of the secrets. Needs
   `hub restart web` and a reload of the page
+- A browser that is already open gets no empty tab from the hub on a loaded computer. When the list of processes did not
+  come in time and the browser was slow to answer, the hub took it for closed and started it a second time: the open
+  window got one more empty tab, and the hub's log said "Chrome died at start". Now the browser's own profile is asked as
+  well, and while it is in use nothing is started. Needs `hub restart browser`
 - A hub that has had thousands of sessions works faster. The core went over every session there ever was on each event
   and three times a second; now it skips the removed ones. On a hub with 8,000 of them, 324 still in the list, the
   core's regular pass takes about a fifth of the time, an event in the journal is taken in four times faster, the page's
