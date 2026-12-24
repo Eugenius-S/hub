@@ -8,6 +8,7 @@ import unittest
 from unittest import mock
 
 from tests import test_web_e2e as E
+from tests.fakes import cut
 
 SHOTS = os.environ.get("HUB_TEST_SHOTS")
 UP = [{"until": "document.querySelectorAll('#list li[data-s]').length > 1", "ms": 8000},
@@ -29,6 +30,7 @@ def mode(want, ms=5000):
     return {"until": f"{MODE} === {json.dumps(want)}", "ms": ms}
 
 
+@cut.needs("listen")   # a build without the ears has no such plugin (tests/test_bundled_plugins.py); the classes on this one go with it
 @unittest.skipUnless(E.READY, "Google Chrome and node are needed")
 class Dive(E.PageInChrome):
     def setUp(self):
@@ -360,3 +362,12 @@ class Dive(E.PageInChrome):
         got = self.page({"until": "!window.before && document.querySelectorAll('#list li[data-s]').length > 1", "ms": 9000}, {"sleep": 1000},
                         {"eval": "[!!document.querySelector('.live-nav'), !!document.querySelector('.dive'), document.documentElement.classList.contains('dive-on')]"})
         self.assertEqual(got[-1]["eval"], [False, False, False])   # a page of its own again: the microphone went with the old one
+
+
+def load_tests(loader, _standard, _pattern):
+    # the tests of the page this class stands on are run in their own file
+    return unittest.TestSuite(Dive(n) for n in loader.getTestCaseNames(Dive) if n in vars(Dive))
+
+
+if __name__ == "__main__":
+    unittest.main()

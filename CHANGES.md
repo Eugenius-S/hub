@@ -5,6 +5,19 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-24
+- A hub that has had thousands of sessions works faster. The core went over every session there ever was on each event
+  and three times a second; now it skips the removed ones. On a hub with 8,000 of them, 324 still in the list, the
+  core's regular pass takes about a fifth of the time, an event in the journal is taken in four times faster, the page's
+  data is put together twice as fast, and commands such as `hub status` and `hub send` spend half the time. The schedule
+  starts seconds after a restart, not minutes. Needs `hub restart`; no setting is needed
+- The page opens in seconds after a restart that brings new code: the list of sessions and their feeds are there at once,
+  as they were a few minutes ago plus everything since, and the hub reads the day's journal anew in the background.
+  Before, the page stayed empty all that time, up to 44 seconds on a busy machine. Works from the second restart on: the
+  first one still has nothing to start from
+- Test browsers left behind by a killed test run or a demo recording are found and stopped, also when the run had a
+  temporary folder of its own
+
 ## 2026-12-23
 - Voice control of the page. Turn it on in the ☰ menu, "Voice control": a small plate appears over the page, moving nothing
   and staying off the field, the header and the cards. Say "open billing", "open Settings", "go back", "close it", "the
@@ -78,17 +91,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   stays as it was; open the link again. Reload the Files page once; no restart — thanks: @visualpharm (PR #266)
 - Security: update. Nothing changes in how you use the hub. If you run your own relay, run the release's `relay.sh` on its
   server again
-- A hub that has had thousands of sessions works faster. The core went over every session there ever was on each event
-  and three times a second; now it skips the removed ones. On a hub with 8,000 of them, 324 still in the list, the
-  core's regular pass takes about a fifth of the time, an event in the journal is taken in four times faster, the page's
-  data is put together twice as fast, and commands such as `hub status` and `hub send` spend half the time. The schedule
-  starts seconds after a restart, not minutes. Needs `hub restart`; no setting is needed
-- The page opens in seconds after a restart that brings new code: the list of sessions and their feeds are there at once,
-  as they were a few minutes ago plus everything since, and the hub reads the day's journal anew in the background.
-  Before, the page stayed empty all that time, up to 44 seconds on a busy machine. Works from the second restart on: the
-  first one still has nothing to start from
-- Test browsers left behind by a killed test run or a demo recording are found and stopped, also when the run had a
-  temporary folder of its own
+- The page no longer stutters on a hub with hundreds of sessions. Every event of a working fleet, about one a second, used
+  to freeze an open tab for some 0.4 s, and a press or a letter typed in that time waited. Now an event takes a fifth of
+  that and a tab nobody touches leaves the processor alone most of the time. Nothing looks different. Reload the page
 
 ## 2026-12-22
 - Sessions run on Claude Code 2.1.355: opus and sonnet are the 5.6 models. The model button under the input field and

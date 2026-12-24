@@ -21,7 +21,7 @@ const EN_WORDS = { open: "open|show|show me|go to|switch to|take me to", press: 
   on: "turn on|enable|expand", find: "find|search for|search|look for", about: "everything about|all about|about", kind: "the|session|chat|agent|section|tab|page|button|menu|to", polite: "please|now|well|okay|ok|so|then|let s|can you|could you", hey: "hub|hey hub|okay hub" };
 
 const FAINT = 0.45;   // a name alike enough to ask about, too little to open
-const SOLE = 0.52;    // alike enough to open, when no other name is anywhere near
+const SOLE = 0.55;    // alike enough to open, when no other name is anywhere near; "show me the details" is 0.53 of "tiles"
 
 export function createQuick(t, sounds) {
   const forms = (key, en) => [...new Set([...en.split("|"), ...t(`web.dive.${key}`).split("|")].map(plain).filter(Boolean))].sort((a, b) => b.length - a.length);
@@ -90,10 +90,10 @@ export function createQuick(t, sounds) {
     // nothing was near enough and the model has not understood either: the nearest names, to ask about
     guess(text, items, most = 2) {
       const near = faint(text, items);
-      return near.filter((x) => x.score >= Math.max(FAINT, near[0].score - 0.05 * most)).slice(0, most).map((x) => x.id);
+      return near.filter((x) => x.score >= FAINT && x.rate >= near[0].rate - 0.05 * most).slice(0, most).map((x) => x.id);
     },
     // the only name it can be: far ahead of any other
-    sole(text, items) { const [first, next] = faint(text, items); return first?.long && first.score >= SOLE && first.score - (next?.score || 0) >= 0.15 ? first.id : ""; },
+    sole(text, items) { const [first, next] = faint(text, items); return first?.long && first.score >= SOLE && first.rate - (next?.rate || 0) >= 0.15 ? first.id : ""; },
     // the names that sound like some words of a longer request, for the model: "tell billin to check…" → billing
     near(text, items) {
       const said = plain(text).split(" ").slice(0, 8), out = new Set();

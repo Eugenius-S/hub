@@ -29,6 +29,8 @@ CHROME = testchrome.find()   # HUB_TEST_CHROME, else headless-shell / Chrome for
 CDP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "e2e", "cdp.mjs")
 NODE, NODE_WHY = testchrome.node()   # Node 22+ (global WebSocket, navigator); an older one: skipped with the reason
 READY = bool(CHROME) and bool(NODE)
+# "Voice control" is an item of the ☰ menu in a build that has its ears (modules/web/diveweb.py); an open hub has none
+VOICE_ITEM = cut.cutout.present("listen")
 # a stub microphone with sound (a tone through WebAudio): a real MediaRecorder on it writes sound frames, as on a real
 # microphone. A bare destination of a suspended context gives none, and its recording is the header alone (recorder.js
 # keeps such a recording from being sent)
@@ -22121,7 +22123,7 @@ class PageInChrome(test_web.WebTest):
                                      f"const l = {row}.querySelector('.plugin-part'); [l.getAttribute('aria-expanded'), l.classList.contains('clamp-1')]"},
                             {"errors": 1500})
         self.assertTrue(got[2]["until"], got[2])
-        self.assertEqual(got[3]["eval"], ["Installed 6", "Catalog", "Available to install 3", "Claude and Codex plugins 1", "Marketplaces 2"])   # Components, Files, Flow, Tools, Usage, Voice control
+        self.assertEqual(got[3]["eval"], [f"Installed {5 + VOICE_ITEM}", "Catalog", "Available to install 3", "Claude and Codex plugins 1", "Marketplaces 2"])   # Components, Files, Flow, Tools, Usage, Voice control
         self.assertEqual(got[4]["eval"], "dusk,notes,owl")       # fox of zeta is not in the shared list
         self.assertFalse(got[5]["eval"])                          # one catalog left there: no catalog filter
         self.assertEqual(got[6]["eval"], "shop,zeta")             # the catalogs themselves stay at the bottom
@@ -24151,7 +24153,7 @@ class PageInChrome(test_web.WebTest):
                         {"until": "(" + item + ")?.getAttribute('aria-current') === 'true'"})
         same, glyph, sched, hover, names = got[0]["eval"]
         self.assertEqual([same, glyph, sched, hover], [True, True, True, True], got)
-        self.assertEqual(names, ["Settings", "Away…", "Schedule", "Files", "Flow", "Usage", "Board"])   # same order
+        self.assertEqual(names, ["Settings", *(["Voice control"] if VOICE_ITEM else []), "Away…", "Schedule", "Files", "Flow", "Usage", "Board"])   # same order
         self.assertTrue(got[-1]["until"], got)                   # the chosen kind is marked, on the same item
 
     def test_menu_items_follow_the_theme_icons(self):
@@ -24185,9 +24187,9 @@ class PageInChrome(test_web.WebTest):
         # how many items (schedule, kind) carry the theme's icon
         kits = "document.querySelectorAll('#nav-extra .srow.nav .glyph .kit-img').length"
         items = "[...document.querySelectorAll('#nav-extra .srow.nav')]"
-        same = "(() => { const n = " + items + "; return n.length === 7 && n.every((b, i) => b === window.__nav[i]); })()"
+        same = "(() => { const n = " + items + "; return n.length === " + str(7 + VOICE_ITEM) + " && n.every((b, i) => b === window.__nav[i]); })()"
         got = self.page({"local": {"hub.settingsTab": "theme"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
-                        {"wait": "Bricks"}, {"until": items + ".length === 7"},   # the plugin view, "Files", "Flow" and "Usage" arrive later
+                        {"wait": "Bricks"}, {"until": f"{items}.length === {7 + VOICE_ITEM}"},   # the plugin view, "Files", "Flow", "Usage" and "Voice control" arrive later
                         {"eval": kits}, {"eval": "(window.__nav = " + items + ", 1)"},
                         {"click": "Bricks"}, {"until": kits + " === 2"}, {"eval": kits}, {"eval": same},
                         {"click": "Classic"}, {"until": kits + " === 0"}, {"eval": kits}, {"eval": same})
@@ -35528,7 +35530,7 @@ class CleanTheme(PageInChrome):
                  " sheet: !box.hidden && Math.abs(r.bottom - innerHeight) <= 1 && r.left <= 0 && r.right >= innerWidth,"
                  " last: box.hidden ? null : items[items.length - 1]?.id || null, focus: document.activeElement === box ? 'sheet'"
                  " : box.contains(document.activeElement) ? 'item' : document.activeElement === m ? 'menu' : 'other',"
-                 " order: box.hidden ? null : items.map((n) => n.dataset.view || (n.matches('.away-nav') ? 'away' : n.id"
+                 " order: box.hidden ? null : items.map((n) => n.dataset.view || (n.matches('.live-nav') ? 'voice' : n.matches('.away-nav') ? 'away' : n.id"
                  " || (n.textContent.startsWith('Schedule') ? 'schedule' : 'other'))),"
                  " sign: box.hidden ? null : document.getElementById('app-hubs')?.dataset.icon || null }; })())")
         chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
@@ -35543,11 +35545,13 @@ class CleanTheme(PageInChrome):
                         {"key": "End"}, {"key": "Tab"}, {"sleep": 200}, {"eval": state})
         self.assertTrue(got[6]["until"], got)
         # a tap gives the sheet itself the focus (no ring on an item, the layout), Enter its first item; the sheet's order is
-        # the layout's 1103:61986: "Flow", "Schedule", "Away", "Spending", the plugins' views, a line, "Settings"
+        # the layout's 1103:61986: "Flow", "Schedule", "Away", "Spending", the plugins' views, a line, "Settings"; "Voice
+        # control" (livekey.js), newer than the layout, stands over them all
         rest = {"row": True, "foot": False, "open": False, "sheet": False, "last": None, "order": None, "sign": None}
+        voice = ["voice"] if VOICE_ITEM else []
         # (under the line "Hubs" with the link sign, the owner's q778888, then "Settings")
         opened = {"row": True, "foot": False, "open": True, "sheet": True, "last": "conn",
-                  "order": ["flow", "schedule", "away", "usage", "files", "app-hubs", "conn"], "sign": "link"}
+                  "order": [*voice, "flow", "schedule", "away", "usage", "files", "app-hubs", "conn"], "sign": "link"}
         self.assertEqual([json.loads(s["eval"]) for s in got if "eval" in s],
                          [dict(rest, focus="other"), dict(opened, focus="sheet"), dict(rest, focus="menu"),
                           dict(opened, focus="item"), dict(rest, focus="other")])
@@ -35588,7 +35592,7 @@ class CleanTheme(PageInChrome):
         first, opened = (json.loads(s["eval"]) for s in got if "eval" in s)
         self.assertEqual(first, {"row": False, "foot": True, "open": False, "sheet": False, "last": None, "focus": "other", "order": None, "sign": None})
         self.assertEqual(opened["sign"], "back", "the popover keeps main's sign for \"Hubs\"")
-        self.assertEqual(opened["order"][:4], ["conn", "app-hubs", "away", "schedule"], "a popover below keeps main's order")
+        self.assertEqual(opened["order"][:4 + VOICE_ITEM], ["conn", "app-hubs", *voice, "away", "schedule"], "a popover below keeps main's order")
         self.assertEqual((opened["open"], opened["sheet"], opened["last"] == "conn"), (True, False, False))
 
     def test_in_the_phone_app_row_a_held_press_on_the_other_tab_shows_the_plate(self):

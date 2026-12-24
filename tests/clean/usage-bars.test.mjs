@@ -125,7 +125,7 @@ test("the text line: yellow only while the core says economy (budget.mode), grey
     let line = null;
     const el = (tag, cls, text) => { const n = { cls, text, dataset: {}, kids: [], classList: { add() {} }, append(...k) { this.kids.push(...k); },
       querySelectorAll: () => [], addEventListener() {} }; if (cls === "clean-lim") line = n; return n; };
-    const root = { replaceChildren() {} };
+    const root = { childNodes: [], replaceChildren() {} };
     new Function("hub", "on", "T", "clock", "USAGE_WORDS", "countsDown", "pctNum", "pctText", `${code}; return limitsLine;`)(
       { el }, () => true, (k, fb) => fb, clock, WORDS, countsDown, pctNum, pctText)(root, s);
     return line.kids.filter((k) => k.cls === "limseg").map(pick);
@@ -352,4 +352,18 @@ test("the view switch icons come from the theme's Icons8 pack, none drawn by han
     assert.match(svg, /viewBox="0 0 24 24"/, `${name}.svg keeps the pack's 24 grid, as the other Forma icons`);
   }
   assert.equal(icons.items.bars.commonName, "equal-sign");
+});
+
+test("the text line stays while it says the same, and comes back after the bars stood in its place", () => {
+  const code = main.slice(main.indexOf("  const putLine = "), main.indexOf("  // one window of the line"));
+  const putLine = new Function(`${code}; return putLine;`)();
+  const root = { childNodes: [], writes: 0, get firstChild() { return this.childNodes[0]; }, replaceChildren(...n) { this.writes++; this.childNodes = n; } };
+  putLine(root, { outerHTML: "week 53%" });
+  putLine(root, { outerHTML: "week 53%" });
+  assert.equal(root.writes, 1);
+  root.replaceChildren({ outerHTML: "bars" });
+  putLine(root, { outerHTML: "week 53%" });
+  assert.equal(root.firstChild.outerHTML, "week 53%");
+  putLine(root, { outerHTML: "week 53%" }, false);
+  assert.equal(root.writes, 4, "a line cut to its room is put in whole each time");
 });

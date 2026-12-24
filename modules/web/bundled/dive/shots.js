@@ -18,7 +18,7 @@ export function attach(dive, hub) {
   const { t, el } = hub;
   const d = (key, p) => t(`web.dive.shot_${key}`, p);
   const reader = createReader((k) => d(`say_${k}`)), book = createBook();
-  let track = null, asking = false, lost = false, failed = false, lastPicture = null, frames = [], back = 0, turning = 0, reloaded = false, awake = false;
+  let track = null, asking = false, lost = false, failed = false, lastPicture = null, frames = [], back = 0, turning = 0, moving = 0, reloaded = false, awake = false;
 
   const little = createLittle({ el, t, onStop: () => dive.stop(), onOff: () => dive.turn(!dive.on), onName: (name) => dive.pick(name),
     onSeen: () => dive.on && dive.seen(), onClose: () => release(true) });
@@ -179,15 +179,18 @@ export function attach(dive, hub) {
     return { id: "collect", name, target: () => document.querySelector("#main form.composer"),
       guard: () => S.cur?.name === name && !!boxes.get(name) && book.size > 0 && dive.fieldFree(name),
       async run() {
-        items = book.take();
-        const files = await Promise.all(items.map((x) => Promise.all(x.pictures.map((p) => p.file))));
-        if (!dive.fieldFree(name)) { book.back(items); return; }
         let n = 0;
-        items.forEach((x, i) => {
-          S.drafts[name] = now() + lead(i, items);
-          // one by one: each puts its mark at the end of the words it belongs to
-          for (const f of files[i]) addFiles(name, [new File([f], `remark-${++n}.png`, { type: "image/png" })]);
-        });
+        moving++;   // out of the list and not in the field yet: the page does not reload over the pictures here either
+        try {
+          items = book.take();
+          const files = await Promise.all(items.map((x) => Promise.all(x.pictures.map((p) => p.file))));
+          if (!dive.fieldFree(name)) { book.back(items); return; }
+          items.forEach((x, i) => {
+            S.drafts[name] = now() + lead(i, items);
+            // one by one: each puts its mark at the end of the words it belongs to
+            for (const f of files[i]) addFiles(name, [new File([f], `remark-${++n}.png`, { type: "image/png" })]);
+          });
+        } finally { moving--; hold(); }
         boxes.get(name)?.refresh();
         text = S.dictated[name] = now(); mine = (S.pending[name] || []).slice(-n || Infinity);
         keep();
@@ -225,15 +228,14 @@ export function attach(dive, hub) {
   // the strip's view for the small window; with nothing to say there it tells where the list stands
   // the pictures live in this tab only: while the voice is on and the list has some, the page does not reload under them by itself
   // (js/api.js pageHolds). Off, or five minutes with nothing said, and the hub's update goes on
-  let holding = false;
-  function hold(yes) {
-    const root = document.documentElement;
-    if (yes === holding || (yes && root.hasAttribute("data-hub-hold"))) return;
-    holding = yes;
-    if (yes) root.setAttribute("data-hub-hold", "remarks"); else root.removeAttribute("data-hub-hold");
+  // The mark is one for the page: another plugin's is neither covered nor taken away
+  function hold(on = dive.on) {
+    const root = document.documentElement, mark = root.getAttribute("data-hub-hold"), yes = moving > 0 || (on && book.pictures > 0);
+    if (yes && mark === null) root.setAttribute("data-hub-hold", "remarks");
+    else if (!yes && mark === "remarks") root.removeAttribute("data-hub-hold");
   }
   function show(view) {
-    hold(dive.on && book.pictures > 0);
+    hold();
     clearTimeout(back);
     if (!awake) {   // the first one since the microphone was turned on
       awake = true;
@@ -265,7 +267,7 @@ export function attach(dive, hub) {
     notes: () => book.open,
     seen: () => little.seen(),
     off() {
-      hold(false);
+      hold(false);   // not while the pictures are on their way to the field
       awake = false;
       release(false);
       clearTimeout(back);
