@@ -6,8 +6,9 @@ import os
 import unittest
 from unittest import mock
 
-from core import i18n
+from core import i18n, journal, machines, reducer
 from tests import test_web_e2e as E
+from tests.test_minihub_bus import ASK
 
 SHOTS = os.environ.get("HUB_TEST_SHOTS")
 WEB = {"channel": "web", "owner": True}
@@ -64,6 +65,36 @@ class Spoken(E.PageInChrome):
         self.assertTrue(body["wake"])   # a stopped executor gets them itself, not whoever raised it
         self.assertRegex(body["client_id"], "^[0-9a-f]{32}$")
 
+    def test_a_resend_of_dictated_words_leaves_the_card_opened_since(self):
+        """Dictated words sent by a press were not delivered, a card came up meanwhile: "Send again" says they were
+        dictated, as the first send did, and the card waits on. Typed ones answer the only open card, as ever."""
+        self.ev("core.started", None, i18n=1, spoken=1)
+        for name, how in (("maps", "draft"), ("tiles", None)):
+            self.ev("session.requested", name, session_id="s-" + name, cwd="/w", channel="cli", owner=True)
+            self.ev("session.started", name, session_id="s-" + name)
+            words = "check the refunds " + name
+            e = self.j.append("message.received", None, {"to": name, "text": words, **WEB, **({"spoken": how} if how else {})})
+            mid = f"m{e['seq']}"
+            for n in range(1, machines.MAX_ATTEMPTS + 1):
+                self.ev("timer.fired", mid, attempt=n, n=n)
+            self.ev("turn.started", name, marker=None, prompt_head="x")
+            self.ev("permission.requested", name, request_id="r-" + name, **ASK)
+            self.ev("turn.result", name, text="asked")
+            self.ev("turn.stopped", name)
+            state = self.folded()
+            self.assertEqual((state["messages"][mid]["state"], len(state["sessions"][name]["asks"])), ("failed", 1))
+            with self.subTest(name):
+                self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/s/{name}"},
+                          {"until": "!!document.querySelector('.strip-row[data-k=fail] button')", "ms": 8000},
+                          {"eval": "document.querySelector('.strip-row[data-k=fail] button').click(), 1"}, {"sleep": 1200})
+                (again,) = [x["data"] for x in self.spooled() if x["type"] == "message.received" and x["data"]["text"] == words]
+                self.assertEqual((again["to"], again.get("spoken")), (name, how))
+                self.j.append("message.received", None, again)
+                state = self.folded()
+                self.assertEqual(len(state["sessions"][name]["asks"]), 1 if how else 0)
+
+    def folded(self):
+        return reducer.replay(journal.read(self.j.path))
 
     def test_dictated_words_corrected_by_hand_or_kept_over_a_reload_answer_no_card(self):
         self.ev("core.started", None, i18n=1, spoken=1)
@@ -87,7 +118,8 @@ def load_tests(loader, standard, pattern):
     """Only this module's tests: the page's own run in tests/test_web_e2e.py."""
     return unittest.TestSuite([Spoken(n) for n in ("test_words_sent_by_voice_say_so",
                                                       "test_dictated_words_corrected_by_hand_or_kept_over_a_reload_answer_no_card",
-                                                      "test_a_resend_of_words_sent_by_voice_is_a_dictated_one")])
+                                                      "test_a_resend_of_words_sent_by_voice_is_a_dictated_one",
+                                                      "test_a_resend_of_dictated_words_leaves_the_card_opened_since")])
 
 
 if __name__ == "__main__":

@@ -252,12 +252,13 @@ async function resend(s, it) {
   if (sending.has(it.id)) return;
   sending.add(it.id);
   const m = stateOf(it);
+  const aloud = m.spoken || it.spoken;   // the record knows the dictated ones too, the row only those sent by voice
   const files = Array.isArray(m.attachments) && m.attachments.length ? m.attachments : (it.attachments || []);
   const r = await post("/api/send", { session: s.name, text: it.text, attachments: files, quote: it.quote ?? null, reply_to: it.reply_to ?? null,
     wake: it.wake === true || Boolean(it.spoken && s.retired),   // to the stopped executor itself, as from its input field
     ...(it.tasks?.length ? { tasks: it.tasks } : {}),
-    // words sent by voice, now sent by a press: dictated ones, they answer no card that has opened since (core/spoken.py)
-    ...(it.spoken ? { spoken: "draft", client_id: newClientId() } : {}) });
+    // dictated words, and those sent by voice, now sent by a press: they answer no card that has opened since (core/spoken.py)
+    ...(aloud ? { spoken: "draft", client_id: newClientId() } : {}) });
   sending.delete(it.id);
   if (r.error) resendFailed.add(it.id); else { resendFailed.delete(it.id); hide(it.id); }
   render();

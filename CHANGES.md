@@ -5,6 +5,10 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-24
+- Voice control: "Send again" on dictated words that were not delivered answers no card that has opened since, like the
+  first send. Needs `hub restart web` and a reload of the page
+
 ## 2026-12-23
 - Voice control of the page. Turn it on in the ☰ menu, "Voice control": a small plate appears over the page, moving nothing
   and staying off the field, the header and the cards. Say "open billing", "open Settings", "go back", "close it", "the
